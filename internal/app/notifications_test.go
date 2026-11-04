@@ -36,6 +36,26 @@ func TestCopyAnnouncesWhatWasCopied(t *testing.T) {
 	}
 }
 
+func TestErrorsAndToastsRedactCredentials(t *testing.T) {
+	a := &app{}
+	err := errors.New("fetch https://alice:super-secret@example.com/private.git failed: Authorization: Bearer toast-secret")
+	a.actionError = safeError(err)
+	a.notifyError(err)
+
+	if len(a.pendingToasts) != 1 {
+		t.Fatalf("%d error toasts, want 1", len(a.pendingToasts))
+	}
+	presented := a.actionError + "\n" + a.pendingToasts[0].description
+	for _, secret := range []string{"alice", "super-secret", "toast-secret"} {
+		if strings.Contains(presented, secret) {
+			t.Fatalf("presented error contains %q: %q", secret, presented)
+		}
+	}
+	if !strings.Contains(presented, "[redacted]") || !strings.Contains(presented, "example.com/private.git") {
+		t.Fatalf("redaction removed the useful failure context: %q", presented)
+	}
+}
+
 func TestFailedActionOffersTheCommandLog(t *testing.T) {
 	session := failingSession{fakeSession{
 		snapshot: repository.Snapshot{
@@ -58,6 +78,7 @@ func TestFailedActionOffersTheCommandLog(t *testing.T) {
 	if err := h.tester.Click("Push"); err != nil {
 		t.Fatal(err)
 	}
+	h.confirmAttentionForTest(t)
 	h.waitFor(t, "the push to fail", func() bool {
 		return slices.Contains(h.texts(), "Git action failed")
 	})
@@ -216,6 +237,7 @@ func TestBranchMenuSyncsAndForcesCheckout(t *testing.T) {
 	h.rightClick(t, "main (local)")
 	h.requireMenuLabels(t, "Pull latest", "Fast-forward")
 	h.chooseMenuItem(t, "Fast-forward")
+	h.confirmAttentionForTest(t)
 	h.waitFor(t, "the fast-forward", func() bool { return calls.has("fast-forward:main") })
 
 	// Another branch can be checked out over the work in the way, once the
@@ -312,6 +334,7 @@ func TestLongActionErrorStaysOnOneStatusLine(t *testing.T) {
 	if err := h.tester.Click("Push"); err != nil {
 		t.Fatal(err)
 	}
+	h.confirmAttentionForTest(t)
 	h.waitFor(t, "the push to fail", func() bool {
 		return slices.Contains(h.texts(), "Git action failed")
 	})
