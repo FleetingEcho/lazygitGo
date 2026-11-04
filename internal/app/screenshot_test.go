@@ -163,12 +163,20 @@ func (s screenshotSession) Snapshot(context.Context) (repository.Snapshot, error
 	return s.snapshot, nil
 }
 
-func (s screenshotSession) Diff(_ context.Context, file repository.File) (repository.Diff, error) {
+func (s screenshotSession) Diff(_ context.Context, file repository.File, options repository.DiffOptions) (repository.Diff, error) {
 	if !file.Tracked {
 		// A file git does not know is shown as the patch that adds it.
 		return repository.Diff{Patch: screenshotNewFilePatch, Kind: "Untracked"}, nil
 	}
 	return repository.Diff{Patch: screenshotPatch, Kind: "Staged"}, nil
+}
+
+func (s screenshotSession) CompareFiles(context.Context, string, string, repository.DiffOptions) ([]repository.CommitFile, error) {
+	return []repository.CommitFile{{Path: "changed.txt", Status: "M", LinesAdded: 2, LinesDeleted: 1}}, nil
+}
+
+func (s screenshotSession) CompareFileDiff(context.Context, string, string, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
+	return repository.Diff{Patch: screenshotPatch, Kind: "Compare"}, nil
 }
 
 func (s screenshotSession) Stage(context.Context, repository.File) error         { return nil }
@@ -200,6 +208,8 @@ func (s screenshotSession) ApplyFixupCommits(context.Context, repository.Commit)
 	return nil
 }
 func (s screenshotSession) Discard(context.Context, repository.File) error     { return nil }
+func (s screenshotSession) IgnoreFile(context.Context, repository.File) error  { return nil }
+func (s screenshotSession) ExcludeFile(context.Context, repository.File) error { return nil }
 func (s screenshotSession) CheckoutBranch(context.Context, string) error       { return nil }
 func (s screenshotSession) CreateBranch(context.Context, string, string) error { return nil }
 func (s screenshotSession) DeleteBranch(context.Context, string, bool) error   { return nil }
@@ -242,7 +252,7 @@ func (s screenshotSession) StashFiles(context.Context, int) ([]repository.Commit
 		{Path: "docs/saved-work.md", Status: "A"},
 	}, nil
 }
-func (s screenshotSession) StashFileDiff(context.Context, int, repository.CommitFile) (repository.Diff, error) {
+func (s screenshotSession) StashFileDiff(context.Context, int, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
 	return repository.Diff{Patch: screenshotPatch, Kind: "Stash"}, nil
 }
 func (s screenshotSession) ApplyStashFile(context.Context, int, repository.CommitFile) error {
@@ -288,7 +298,11 @@ func (s screenshotSession) CommitFiles(context.Context, repository.Commit) ([]re
 		{Path: "docs/notes.md", Status: "A", LinesAdded: 24},
 	}, nil
 }
-func (s screenshotSession) CommitFileDiff(context.Context, repository.Commit, repository.CommitFile) (repository.Diff, error) {
+func (s screenshotSession) RestoreCommitFile(context.Context, repository.Commit, repository.CommitFile) error {
+	return nil
+}
+
+func (s screenshotSession) CommitFileDiff(context.Context, repository.Commit, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
 	return repository.Diff{Patch: screenshotPatch, Kind: "Commit"}, nil
 }
 
@@ -577,6 +591,19 @@ func TestScreenshot(t *testing.T) {
 		saveScreenshot(t, dir, "07-branches-light", tt)
 	})
 
+	t.Run("branches-chinese-light", func(t *testing.T) {
+		t.Cleanup(func() { currentLanguage = defaultLanguage })
+		a, tt, updated := newScreenshotHarness(t, false)
+		a.settings.Language = "zh-Hans"
+		a.selectedBranch = 1
+		a.workspaceTab = sectionBranches
+		tt.Frame()
+		settleShot(t, tt, updated, func() bool {
+			return !a.branchCommitsLoading && a.branchCommitDiffState != nil
+		})
+		saveScreenshot(t, dir, "62-branches-chinese-light", tt)
+	})
+
 	// The plus beside Local branches opens one modal naming the new branch
 	// and the branch it starts from.
 	t.Run("branch-create-modal-light", func(t *testing.T) {
@@ -731,6 +758,25 @@ func TestScreenshot(t *testing.T) {
 		tt.SetSize(720, 800)
 		tt.Frame()
 		saveScreenshot(t, dir, "17b-settings-narrow-light", tt)
+	})
+
+	t.Run("settings-language-menu-light", func(t *testing.T) {
+		a, tt := newScreenshotApp(t, false)
+		a.openSettings()
+		tt.Frame()
+		if err := tt.Click("English"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		saveScreenshot(t, dir, "60-settings-language-menu-light", tt)
+	})
+
+	t.Run("settings-french-light", func(t *testing.T) {
+		a, tt := newScreenshotApp(t, false)
+		a.settings.Language = "fr"
+		a.openSettings()
+		tt.Frame()
+		saveScreenshot(t, dir, "61-settings-french-light", tt)
 	})
 
 	t.Run("settings-dark", func(t *testing.T) {
@@ -1208,6 +1254,13 @@ func TestScreenshot(t *testing.T) {
 	t.Run("shell-changes-tokyo-night", func(t *testing.T) {
 		_, tt, _, _ := newShellShot(t, true, defaultTheme)
 		saveScreenshot(t, dir, "44-shell-tokyo-night", tt)
+	})
+
+	t.Run("shell-update-available-tokyo-night", func(t *testing.T) {
+		s, tt, _, _ := newShellShot(t, true, defaultTheme)
+		s.availableUpdate = "1.1.0"
+		tt.Frame()
+		saveScreenshot(t, dir, "63-shell-update-available-tokyo-night", tt)
 	})
 
 	t.Run("shell-kanagawa-wave", func(t *testing.T) {
