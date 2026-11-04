@@ -19,6 +19,7 @@
 </p>
 
 ![TanGit workspace](docs/screenshots/workspace.png)
+![TanGit workspace (Light)](docs/screenshots/workspace_light.png)
 
 TanGit brings Lazygit's fast, keyboard-driven Git workflow to a real desktop
 window. The Git work — staging lines, cherry-picking, rebasing, reading the
@@ -37,6 +38,9 @@ every action reachable from both the keyboard and the mouse.
 - The working tree keeps itself current: changes, commits, and branches made
   in another app appear within seconds without pressing `F5`, and the file or
   commit you were reading stays chosen.
+- Confirmation modals explain the target and consequences before publishing,
+  pulling, switching branches, applying or saving stashes, changing tracking,
+  updating submodules, resolving entire conflict files, or rewriting history.
 - Stage, unstage, or discard everything at once, with a confirmation before
   anything is thrown away.
 - Switch Changes, commit, branch-commit, and stash file lists between flat
@@ -79,6 +83,14 @@ every action reachable from both the keyboard and the mouse.
   same list you already use.
 - Per-commit actions: copy hash, soft, mixed, or hard reset, create a tag or
   branch there, cherry-pick onto the current branch, or revert.
+- Select multiple commits in History or Graph using their checkboxes or `Ctrl+Space`.
+  **Batch actions** and the selected rows’ context menus offer cherry-pick,
+  squash, fixup, drop, and moving the selection toward newer or older history.
+  Rewrites require consecutive commits on the current branch; squash and fixup
+  retain the oldest selected commit.
+- **Push options → Force push with lease** publishes rewritten branch history
+  after confirmation. The current branch’s context menu offers the same action.
+  Git refuses the push if the remote differs from its remote-tracking reference.
 - Edit history without leaving the app: reword, drop, reorder, squash, fix up,
   amend older commits, and create or apply fixup commits. Git's todo-file editor
   handoff runs inside the TanGit executable rather than a terminal editor.
@@ -111,8 +123,9 @@ every action reachable from both the keyboard and the mouse.
 
 - Open several repositories in **tabs** (`Ctrl+T`, `Ctrl+W`, `Ctrl+Tab`), with
   a picker that remembers recent repositories.
-- Open a repository directly from a terminal with **`tangit <path>`**, including
-  relative paths such as `tangit ./` and quoted paths containing spaces.
+- Open a repository directly from a terminal, including relative paths and
+  paths containing spaces. Linux packages provide **`tangit <path>`**; macOS
+  and Windows launcher setup is covered below.
 - A **tabbed title bar** that drags the window: the system's traffic lights on
   the left on macOS, and minimize, full screen, and close drawn on the right on
   Linux and Windows.
@@ -194,19 +207,24 @@ go tool mygo dev
 # Build for the host platform.
 go tool mygo build
 
-# Build every release target for v1.0.1.
+# Build every release target for v1.0.2.
 go tool mygo build -platform darwin/universal,windows/amd64,windows/arm64,linux/amd64,linux/arm64
 
 # Install on Debian or Ubuntu.
-sudo apt install ./build/linux-amd64/tangit_1.0.1_amd64.deb
+sudo apt install ./build/linux-amd64/tangit_1.0.2_amd64.deb
 ```
 
 ### Open a repository from the terminal
 
-Linux packages install a `tangit` command on `PATH` (the standalone installer
-uses `~/.local/bin`). Pass the repository to open, just as you would with a
-terminal editor: **`tangit <path>`**. Relative paths are resolved from the
-directory where you run the command.
+TanGit accepts a repository path on every platform. Relative paths are resolved
+from the directory where you run the command; quote paths containing spaces.
+
+#### Linux
+
+The v1.0.1 and later packages install **`tangit <path>`** on `PATH` (the
+standalone installer uses `~/.local/bin`). An in-app update from v1.0.0 does
+not add the newly introduced launcher, so reinstall a v1.0.2 or later package
+once when upgrading that installation.
 
 ```sh
 # Open the current repository from inside it.
@@ -214,8 +232,49 @@ tangit ./
 
 # Open another repository, quoting paths that contain spaces.
 tangit "./path with spaces/repo"
+```
 
-# Development equivalent, run from the TanGit source tree.
+#### macOS
+
+The DMG installs `TanGit.app` but does not install a shell command. To create
+a `tangit` launcher on the standard `/usr/local/bin` path, run this once:
+
+```sh
+sudo mkdir -p /usr/local/bin
+sudo ln -sf "/Applications/TanGit.app/Contents/MacOS/TanGit" /usr/local/bin/tangit
+```
+
+If the app is in your user Applications folder, replace `/Applications` in the
+command with `"$HOME/Applications"`. Open a new terminal afterwards. The link
+continues to work after in-place updates while the app stays in that folder.
+
+#### Windows
+
+The installer puts `TanGit.exe` in `%LOCALAPPDATA%\Programs\TanGit` but does not
+add that folder to `PATH`. PowerShell can open the current repository without
+changing `PATH`:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\TanGit\TanGit.exe" .
+```
+
+To enable `tangit <path>` in new PowerShell and Command Prompt windows, add
+the install folder to your user `PATH`:
+
+```powershell
+$dir = Join-Path $env:LOCALAPPDATA 'Programs\TanGit'
+$oldPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+if (($oldPath -split ';') -notcontains $dir) {
+    [Environment]::SetEnvironmentVariable('Path', "$oldPath;$dir", 'User')
+}
+```
+
+For a custom installation folder, use that folder instead of the default above.
+
+For development on any platform, this equivalent runs from the TanGit source
+tree:
+
+```sh
 go run ./cmd/tangit .
 ```
 
@@ -227,15 +286,15 @@ Each target gets its own directory under `build/`:
 build/
 ├── darwin-universal/
 │   ├── TanGit.app                  # arm64 + Intel, one bundle
-│   └── tangit-1.0.1.dmg            # on macOS, signed when configured
+│   └── tangit-1.0.2.dmg            # on macOS, signed when configured
 ├── windows-amd64/  windows-arm64/
 │   ├── TanGit.exe
 │   ├── ghostty-vt.dll
-│   └── tangit-setup-1.0.1-<arch>.exe   # when NSIS is installed
+│   └── tangit-setup-1.0.2-<arch>.exe   # when NSIS is installed
 ├── linux-amd64/    linux-arm64/
 │   ├── tangit
-│   ├── tangit_1.0.1_<arch>.deb
-│   ├── tangit-1.0.1-linux-<arch>.tar.gz
+│   ├── tangit_1.0.2_<arch>.deb
+│   ├── tangit-1.0.2-linux-<arch>.tar.gz
 │   ├── PKGBUILD                    # Arch package recipe
 │   └── install.sh
 └── ...
@@ -263,7 +322,7 @@ gh secret set MYGO_UPDATER_PRIVATE_KEY \
 ```
 
 For each release, bump `version` in `mygo.json`, commit it, then push the
-matching tag (for example, `v1.0.1`). After the workflow finishes, review and
+matching tag (for example, `v1.0.2`). After the workflow finishes, review and
 publish its draft release. Installed copies will then discover the signed
 update automatically.
 
@@ -272,33 +331,46 @@ update automatically.
 TanGit is keyboard-first. Press **?** for the shortcuts available on the
 current page, or **F1** for the complete, filterable shortcut list; the header's
 more menu opens the same full reference.
+The switch in the shortcut reference and Settings enables or disables keyboard
+shortcuts immediately and saves the choice. The keyboard icon in the bottom
+status card opens the reference, even when shortcuts are disabled.
 
-| Everywhere | |
-| --- | --- |
-| `F1` | Open the complete shortcut list |
-| `?` | Show shortcuts for the current page |
-| `Ctrl+,` | Open settings |
-| `Ctrl+L` | Show the command log |
-| `` Ctrl+` `` | Toggle the terminal |
-| `F5` | Refresh the repository |
-| `/` | Search the active panel; History and Graph open their commit filter |
-| `F3` / `Shift+F3` | Next / previous quick-search result |
-| `Alt+W` / `Alt+U` | Toggle whitespace-only diff changes / cycle ordinary diff context |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo an eligible Git operation through the reflog |
-| `Escape` | Close a dialog or cancel the current step |
+The repository path receives focus on launch. Tab also reaches each recent
+repository's Open action. In workspace lists and read-only diffs, Tab moves to
+the next panel rather than through every row’s controls. Git action shortcuts
+follow the focused list or diff;
+text fields and the terminal keep ordinary typing. Dangerous actions still ask
+for confirmation, and dialogs return focus to the workspace when closed.
+Uppercase letters below mean **Shift + letter**.
 
-| Section | Keys |
+| Navigation | Keys |
 | --- | --- |
-| Workspace | `1`–`9`, `0` switch sections; arrows, `Home`/`End`, `PageUp`/`PageDown` move; `Enter` opens |
-| Changes | `Space` stage/unstage, `C` write a commit message, `Ctrl+Enter` commit, `B` blame, `I`/`Shift+I` ignore/exclude, `D` discard |
-| History / Graph | `H` compare with HEAD, `Shift+H` compare parent with commit, `Shift+R` restore selected historical file, `P` cherry-pick, `V` revert |
-| File history | `H` compare with HEAD, `Shift+H` compare parent with commit, `Shift+R` restore selected historical file |
-| Branches | `H`/`Shift+H` compare selected commit, `Shift+R` restore selected file, `Space` check out, `N` create, `M` merge, `U` unset upstream, `D` delete |
-| Remotes | `N` add, `F` fetch, `E` edit, `Space` check out as local branch, `Shift+Space` check out detached, `M` merge, `R` rebase, `U` set upstream, `C` copy branch name, `Shift+D` delete remote branch, `D` remove remote |
-| Stash | `Space` apply, `P` pop, `D` drop |
-| Tags | `N` create, `P` push, `D` delete |
-| Worktrees | `N` create, `O` open, `D` remove |
-| Submodules | `N` add, `U` update, `D` delete |
+| Toolbar and dialog controls | `Tab` / `Shift+Tab`; `Enter` or `Space` activates |
+| Panels | `Tab` / `Shift+Tab` from lists and diffs; `F6` / `Shift+F6` also work; `Enter` moves into details; `Escape` returns |
+| Lists | Arrows or `j` / `k`; `Home` / `End`; `Shift+F10` opens the selected row's menu |
+| Sections | `1`–`9`, `0` switch visible workspace sections |
+| Repository tabs | `Cmd/Ctrl+T`, `Cmd/Ctrl+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab` |
+| Help and search | `?` current context, `F1` complete reference, `/` search, `F3` / `Shift+F3` next / previous match |
+| Preferences and tools | `Ctrl+,` settings, `Ctrl+L` command log, ``Ctrl+` `` terminal |
+
+| Git operations | Keys |
+| --- | --- |
+| Global | `p` pull, `P` push, `z` / `Z` undo / redo; `Ctrl+Z` / `Ctrl+Shift+Z` remain aliases; `F5` refresh |
+| Changes | `Space` stage/unstage, `a` stage all, `c` compose, `A` amend, `s` stash, `f` fetch, `i` / `I` ignore/exclude, `d` discard, `b` blame |
+| Commit form | `Enter` submits the summary; `Ctrl+Enter` commits from either message field; `Escape` closes |
+| History / Graph | `r` reword, `s` squash, `f` fixup, `F` create fixup, `S` apply fixups, `A` amend, `d` drop, `t` revert; `Ctrl+J` / `Ctrl+K` reorder |
+| Cherry-pick | `C` copies selected commits; `V` confirms applying copied commits to the current branch |
+| Historical files | `h` compare with HEAD, `H` compare parent with commit, `Shift+R` restore selected file |
+| Branches | `Space` checkout, `n` create, `M` merge, `r` rebase onto, `u` unset upstream, `d` delete |
+| Remotes | `n` add, `f` fetch, `e` edit, `d` remove; Enter focuses remote branches |
+| Remote branches | `Space` checkout as local, `Shift+Space` checkout detached, `M` merge, `r` rebase, `u` upstream, `d` delete |
+| Stash | `Space` apply, `g` pop, `d` drop |
+| Tags | `n` create, `P` push, `d` delete |
+| Worktrees | `n` create, `o` open, `d` remove |
+| Submodules | `n` add, `u` update, `d` delete |
+| Diff review | `[` / `]` previous / next hunk; `j` / `k` move; in Changes, `v` starts line selection, `Shift+Up/Down` or `j` / `k` extend it, `Space` stages/unstages selected lines |
+| Diff display | `W` compare refs, `Alt+W` ignore whitespace, `Alt+U` cycle context |
+| Conflicts | `F7` / `Shift+F7` navigate; `Alt+1`–`Alt+4` keep current/ancestor/incoming/both; `Alt+Z` undo a choice |
 
 ## How it works
 

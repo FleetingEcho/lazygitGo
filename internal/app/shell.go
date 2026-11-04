@@ -18,11 +18,12 @@ const (
 	// window stays a place to work rather than a wall of tabs.
 	maxRepositoryTabs = 10
 
-	titleBarHeight float32 = 40
-	tabPillHeight  float32 = 26
-	tabStripGap    float32 = 4
-	tabMinWidth    float32 = 36
-	tabMaxWidth    float32 = 208
+	titleBarHeight     float32 = 40
+	windowCornerRadius float32 = 12
+	tabPillHeight      float32 = 26
+	tabStripGap        float32 = 4
+	tabMinWidth        float32 = 36
+	tabMaxWidth        float32 = 208
 	// tabNarrowWidth is where a pill gives up its title so its close control
 	// still fits: ten repositories and a picker at the window's smallest
 	// width leave about that much room each.
@@ -131,10 +132,11 @@ func (t *tab) statusColor(theme *ui.Theme) ui.Color {
 // preferences, and the strip that switches pages. Closing a tab shuts its app
 // down; the settings and the history keep their home in the shell.
 type shell struct {
-	window     *mygo.Window
-	opener     repositoryOpener
-	update     func(func())
-	invalidate func()
+	nativeHelpItem *mygo.MenuItem
+	window         *mygo.Window
+	opener         repositoryOpener
+	update         func(func())
+	invalidate     func()
 
 	settings       appSettings
 	settingsLoaded bool
@@ -254,6 +256,10 @@ func (s *shell) view(c *ui.Context) {
 	defer s.recoverView(c)
 	defer s.applyPending()
 	s.applyPending()
+	// CornerRadius only rounds native frameless windows on macOS and Windows.
+	// Clear the root instead, then clip the app surface on every platform;
+	// keeping the native hidden-title-bar frame preserves its resize edges.
+	c.Root().Background(ui.Transparent)
 	if s.crash != "" {
 		s.crashView(c)
 		return
@@ -271,15 +277,20 @@ func (s *shell) view(c *ui.Context) {
 	// The page starts below the title bar and its divider, and the
 	// notifications start below that, on the page's own top edge.
 	chrome := max(float32(titleBarHeight), c.TitleBar().Height) + 1
-	ui.Column(c).Fill().Children(func() {
+	ui.Column(c).Fill().Radius(windowCornerRadius).Clip().Background(c.Theme().Background).Children(func() {
 		s.titleBarView(c)
 		ui.Divider(c)
 		ui.Column(c).Grow(1).FillWidth().Children(func() {
 			if a := s.activeApp(); a != nil {
 				a.frame(c, systemDark, chrome)
+				s.refreshNativeHelpEnabled()
 			}
 		})
 	})
+	// The page settles its own theme through the shared context. Clear the
+	// root last so neither that call nor the shell's replaces the transparent
+	// corner cutouts with the palette's window-sized background.
+	c.Root().Background(ui.Transparent)
 }
 
 // recoverView contains a fault in the chrome, as the app contains one in a
@@ -302,7 +313,8 @@ func (s *shell) recoverView(c *ui.Context) {
 // a way to try the frame again.
 func (s *shell) crashView(c *ui.Context) {
 	theme := c.Theme()
-	ui.Column(c).Fill().Center().Gap(14).Padding(28).Children(func() {
+	ui.Column(c).Fill().Center().Gap(14).Padding(28).Radius(windowCornerRadius).Clip().
+		Background(c.Theme().Background).Children(func() {
 		ui.Box(c).Size(52, 52).Radius(14).Center().
 			Background(theme.Danger.Alpha(0.14)).Children(func() {
 			ui.Icon(c, conflictIcon).FontSize(26).TextColor(theme.Danger)
@@ -1027,9 +1039,10 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 	if narrow {
 		gap, pad = 3, 4
 	}
+	c.Key(t)
 	pill := ui.Row(c).Height(tabPillHeight).Width(width).AlignItems(ui.Center).
 		Gap(gap).Padding(0, pad).Radius(pillRadius(theme)).
-		Role(ui.RoleTab).Checked(active).Label(t.title())
+		Role(ui.RoleTab).Checked(active).Label(t.title()).Focusable().FocusRing(true)
 	hovered := pill.Hovered()
 	switch {
 	case active:
@@ -1040,6 +1053,8 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 		pill.Background(ui.Transparent).Border(1, ui.Transparent)
 	}
 	pill.Tooltip(t.tooltip())
+	pill.OnShortcut(0, ui.KeyEnter, func() { s.request(func() { s.activateTab(t) }) })
+	pill.OnShortcut(0, ui.KeySpace, func() { s.request(func() { s.activateTab(t) }) })
 	services := c.Services()
 	closeClicked := false
 	pill.Children(func() {

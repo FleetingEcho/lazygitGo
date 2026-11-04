@@ -87,6 +87,7 @@ func (a *app) resetCommitDetails() {
 	a.commitDiffPath = ""
 	a.commitDiffPatch = ""
 	a.commitDiffState = nil
+	a.commitDiffMedia = nil
 	a.commitDiffLoading = false
 	a.commitDiffError = ""
 }
@@ -113,6 +114,7 @@ func (a *app) requestCommitDetails(commit repository.Commit) {
 	a.commitDiffLoading = false
 	a.commitDiffError = ""
 	a.commitDiffState = nil
+	a.commitDiffMedia = nil
 
 	go func() {
 		defer a.recoverBackground()
@@ -132,7 +134,7 @@ func (a *app) requestCommitDetails(commit repository.Commit) {
 			}
 			a.commitFilesLoading = false
 			if err != nil {
-				a.commitFilesError = err.Error()
+				a.commitFilesError = safeError(err)
 				return
 			}
 			a.commitFiles = files
@@ -162,6 +164,7 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 	a.commitDiffError = ""
 	a.commitDiffPatch = ""
 	a.commitDiffState = nil
+	a.commitDiffMedia = nil
 
 	layout, wrap := a.diffLayout(), a.diffWrap
 	options := a.diffOptions
@@ -169,8 +172,14 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 		defer a.recoverBackground()
 		diff, err := session.CommitFileDiff(context.Background(), commit, file, options)
 		var state *editor.DiffState
+		var media *mediaReview
 		if err == nil {
 			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, options)
+			if err == nil && state == nil && isMediaPath(file.Path) {
+				media, err = loadMediaReview(context.Background(), session, repository.MediaRequest{
+					Source: repository.MediaCommit, Commit: commit, CommitFile: file,
+				})
+			}
 		}
 		a.update(func() {
 			if repositoryGeneration != a.generation {
@@ -189,11 +198,12 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 			}
 			a.commitDiffLoading = false
 			if err != nil {
-				a.commitDiffError = err.Error()
+				a.commitDiffError = safeError(err)
 				return
 			}
 			a.commitDiffPatch = diff.Patch
 			a.commitDiffState = state
+			a.commitDiffMedia = media
 		})
 	}()
 }
@@ -225,7 +235,7 @@ func (a *app) requestMoreCommits() {
 			}
 			a.commitsLoading = false
 			if err != nil {
-				a.commitsError = err.Error()
+				a.commitsError = safeError(err)
 				return
 			}
 			a.commitsMore = len(commits) == repository.SnapshotCommitLimit
@@ -306,6 +316,7 @@ func (a *app) historyView(c *ui.Context) {
 		"Expand list pane", func() {
 			islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
 				a.historyListHeader(c)
+				a.commitSelectionBar(c)
 				commits := a.visibleCommits()
 				if len(commits) == 0 {
 					a.commitEmptyView(c, theme, sectionHistory)
@@ -315,12 +326,13 @@ func (a *app) historyView(c *ui.Context) {
 					ui.Text(c, a.historyFilter.err).TextColor(theme.Danger).SingleLine().
 						Tooltip(a.historyFilter.err)
 				}
-				ui.List(c, &a.commitList, len(commits)).Grow(1).Rows(func(row ui.ListRow) {
+				a.keyboardList(c, &a.commitList, len(commits)).Grow(1).Rows(func(row ui.ListRow) {
 					commit := commits[row.Index]
 					services := row.Context.Services()
 					rowElement := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(7, 8)
 					reveal := rowElement.Hovered() || row.Selected()
 					rowElement.Children(func() {
+						a.commitSelectionCheckbox(row.Context, commit)
 						authorAvatar(row.Context, commit.AuthorName, commit.AuthorEmail, 18)
 						ui.Column(row.Context).Gap(2).Grow(1).Children(func() {
 							// The actions sit on the subject's line, at the row's
@@ -361,7 +373,7 @@ func (a *app) historyView(c *ui.Context) {
 }
 
 // historyListHeader is the commit list's title, its match count while a
-// filter narrows it, and the control that opens the filter.
+// filter narrows it, and its multi-select and filter controls.
 func (a *app) historyListHeader(c *ui.Context) {
 	// History opens on the branch checked out, and follows a checkout while
 	// it holds that default. Keeping it here reads it as the pane draws.
@@ -378,6 +390,7 @@ func (a *app) historyListHeader(c *ui.Context) {
 			ui.Badge(c, commitFilterSummary(a.historyFilter.applied))
 		}
 		ui.Spacer(c).Grow(1)
+		a.commitSelectionModeButton(c)
 		commitFilterButton(c, "Search and filter the commit list", filtered, func() {
 			a.openCommitFilter(sectionHistory)
 		})
@@ -459,6 +472,7 @@ func (a *app) selectCommitFileRow(row int) {
 	a.commitDiffPath = ""
 	a.commitDiffPatch = ""
 	a.commitDiffState = nil
+	a.commitDiffMedia = nil
 	a.commitDiffLoading = false
 	a.commitDiffError = ""
 }
@@ -535,7 +549,7 @@ func (a *app) commitDetailCard(c *ui.Context, commit *repository.Commit, emptyLa
 					ui.Badge(c, fmt.Sprintf("%d", len(a.commitFiles)))
 					a.fileTreeButtons(c, fileTreeCommitScope, paths)
 				})
-				list := ui.List(c, &a.commitFileList, len(a.commitFileRows)).Grow(1).Rows(func(row ui.ListRow) {
+				list := a.keyboardList(c, &a.commitFileList, len(a.commitFileRows)).Grow(1).Rows(func(row ui.ListRow) {
 					item := a.commitFileRows[row.Index]
 					if item.isDirectory() {
 						a.fileTreeDirectoryRow(row.Context, fileTreeCommitScope, item, row.Selected(), func() {
@@ -555,7 +569,7 @@ func (a *app) commitDetailCard(c *ui.Context, commit *repository.Commit, emptyLa
 						a.commitFileMenu(m, commit, file, services)
 					})
 				})
-				if list.Changed() {
+				if a.keyboardListChanged(&a.commitFileList, list) {
 					a.selectCommitFileRow(a.selectedCommitFileRow)
 				}
 				normalizeFileTreeRow(a.commitFileRows, &a.selectedCommitFileRow, &a.selectedCommitFile)
@@ -574,9 +588,9 @@ func (a *app) commitDetailCard(c *ui.Context, commit *repository.Commit, emptyLa
 				case a.commitDiffError != "":
 					ui.Text(c, a.commitDiffError).TextColor(theme.Danger)
 				case a.commitDiffState != nil:
-					diffViewer(c, a.commitDiffState)
+					a.keyboardDiffViewer(c, a.commitDiffState)
 				default:
-					ui.Text(c, tr("No textual diff")).TextColor(theme.TextMuted)
+					noTextualDiffOrMedia(c, a.commitDiffMedia, a.commitDiffPath)
 				}
 			})
 		}).Grow(1)
