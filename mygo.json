@@ -1,12 +1,15 @@
 {
   "name": "TanGit",
   "identifier": "dev.tangit.desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "main": "./cmd/tangit",
   "out": "build",
   "updates": {
     "publicKey": "1rrogZ62wSzE01n1qmMjC5ZWdTf18oXbVz34aN/zShw=",
     "github": "FleetingEcho/TanGit"
+  },
+  "windows": {
+    "installerInclude": "packaging/windows/installer.nsh"
   },
   "linux": {
     "depends": ["libayatana-appindicator3-1"],
