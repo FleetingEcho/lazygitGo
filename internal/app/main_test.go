@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ type fakeOpener struct {
 	result  openResult
 	release <-chan struct{}
 	calls   *callRecorder
+	patch   string
 	// initErr makes the picker's offer to initialize a folder fail, as a
 	// folder the user may not write to does.
 	initErr error
@@ -42,7 +44,7 @@ func (f fakeOpener) Open(context.Context, string) (repository.Session, error) {
 	if f.result.err != nil {
 		return nil, f.result.err
 	}
-	return fakeSession{snapshot: f.result.snapshot, calls: f.calls}, nil
+	return fakeSession{snapshot: f.result.snapshot, calls: f.calls, patch: f.patch}, nil
 }
 
 // openFixture submits the picker's path field with Enter, which is how a
@@ -57,6 +59,7 @@ func openFixture(t *testing.T, tt *ui.Tester) {
 
 type fakeSession struct {
 	snapshot repository.Snapshot
+	patch    string
 	// calls records what the fake was asked to do, for tests that click an
 	// action and assert it reached the session. Nil records nothing.
 	calls *callRecorder
@@ -108,7 +111,7 @@ func (f fakeSession) Snapshot(context.Context) (repository.Snapshot, error) {
 	return f.snapshot, nil
 }
 
-func (f fakeSession) Diff(_ context.Context, file repository.File) (repository.Diff, error) {
+func (f fakeSession) Diff(_ context.Context, file repository.File, options repository.DiffOptions) (repository.Diff, error) {
 	side := "unstaged"
 	if file.Staged && !file.Unstaged {
 		side = "staged"
@@ -116,6 +119,13 @@ func (f fakeSession) Diff(_ context.Context, file repository.File) (repository.D
 	f.calls.record("diff:" + file.Path + ":" + side)
 	if !file.Tracked {
 		return repository.Diff{Patch: fakeNewFilePatch, Kind: "Untracked"}, nil
+	}
+	if f.patch != "" {
+		kind := "Unstaged"
+		if side == "staged" {
+			kind = "Staged"
+		}
+		return repository.Diff{Patch: f.patch, Kind: kind}, nil
 	}
 	kind := "Unstaged"
 	if side == "staged" {
@@ -235,6 +245,16 @@ func (f fakeSession) ApplyFixupCommits(_ context.Context, commit repository.Comm
 
 func (f fakeSession) Discard(_ context.Context, file repository.File) error {
 	f.calls.record("discard:" + file.Path)
+	return nil
+}
+
+func (f fakeSession) IgnoreFile(_ context.Context, file repository.File) error {
+	f.calls.record("ignore:" + file.Path)
+	return nil
+}
+
+func (f fakeSession) ExcludeFile(_ context.Context, file repository.File) error {
+	f.calls.record("exclude:" + file.Path)
 	return nil
 }
 
@@ -384,7 +404,7 @@ func (f fakeSession) StashFiles(_ context.Context, index int) ([]repository.Comm
 	}, nil
 }
 
-func (f fakeSession) StashFileDiff(_ context.Context, index int, file repository.CommitFile) (repository.Diff, error) {
+func (f fakeSession) StashFileDiff(_ context.Context, index int, file repository.CommitFile, options repository.DiffOptions) (repository.Diff, error) {
 	f.calls.record("stash-file-diff:" + strconv.Itoa(index) + ":" + file.Path)
 	return repository.Diff{Patch: "diff --git a/" + file.Path + " b/" + file.Path +
 		"\n--- a/" + file.Path + "\n+++ b/" + file.Path + "\n@@ -1 +1 @@\n-old\n+new\n",
@@ -429,6 +449,7 @@ func (f fakeSession) ResolveConflict(_ context.Context, file repository.File, cu
 }
 
 func (f fakeSession) ContinueOperation(context.Context) error {
+	f.calls.record("continue")
 	return nil
 }
 
@@ -469,9 +490,29 @@ func (f fakeSession) CommitFiles(_ context.Context, commit repository.Commit) ([
 	}, nil
 }
 
-func (f fakeSession) CommitFileDiff(_ context.Context, commit repository.Commit, file repository.CommitFile) (repository.Diff, error) {
+func (f fakeSession) CommitFileDiff(_ context.Context, commit repository.Commit, file repository.CommitFile, options repository.DiffOptions) (repository.Diff, error) {
 	f.calls.record("commit-file-diff:" + commit.Hash + ":" + file.Path)
 	return repository.Diff{NewText: "changed\n", Kind: "Commit"}, nil
+}
+
+func (f fakeSession) RestoreCommitFile(_ context.Context, commit repository.Commit, file repository.CommitFile) error {
+	f.calls.record("restore:" + commit.Hash + ":" + file.Path)
+	return nil
+}
+
+func (f fakeSession) CompareFiles(_ context.Context, from, to string, options repository.DiffOptions) ([]repository.CommitFile, error) {
+	f.calls.record("compare-files:" + from + ":" + to + ":" +
+		strconv.FormatBool(options.IgnoreWhitespace) + ":" + strconv.Itoa(options.ContextLines))
+	return []repository.CommitFile{
+		{Path: "compare-one.txt", Status: "M", LinesAdded: 2, LinesDeleted: 1},
+		{Path: "compare-two.txt", Status: "M", LinesAdded: 1, LinesDeleted: 2},
+	}, nil
+}
+
+func (f fakeSession) CompareFileDiff(_ context.Context, from, to string, file repository.CommitFile, options repository.DiffOptions) (repository.Diff, error) {
+	f.calls.record("compare-file-diff:" + from + ":" + to + ":" + file.Path + ":" +
+		strconv.FormatBool(options.IgnoreWhitespace) + ":" + strconv.Itoa(options.ContextLines))
+	return repository.Diff{Patch: fakeWorkingTreePatch, Kind: "Compare"}, nil
 }
 
 // BranchCommits answers with the snapshot's commits: a test fixture describes
@@ -777,6 +818,7 @@ func TestBuildDiffStateForUntrackedFile(t *testing.T) {
 		false,
 		repository.File{Path: "new.go"},
 		repository.Diff{NewText: "package new\n", Kind: "Untracked"},
+		repository.DiffOptions{ContextLines: 3},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -894,15 +936,76 @@ func (u *updates) waitForUpdate(t *testing.T) {
 	}
 }
 
+// The command-line path travels through the same shell startup as the real
+// app. Exercise actual Git repositories, including `tangit ./` from inside
+// one and a path containing whitespace, without opening a native window.
+func TestLaunchPathOpensRealRepository(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		folder   string
+		argument string
+		inside   bool
+	}{
+		{name: "current directory", folder: "current-repo", argument: "./", inside: true},
+		{name: "path with spaces", folder: "repository with spaces", argument: "./repository with spaces"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			runGitIn(t, parent, "init", "--initial-branch=main", test.folder)
+			root := filepath.Join(parent, test.folder)
+			if test.inside {
+				t.Chdir(root)
+			} else {
+				t.Chdir(parent)
+			}
+
+			s := newShell(repository.Opener{})
+			updated := newUpdates()
+			s.update = updated.update
+			s.invalidate = func() {}
+			t.Cleanup(s.shutdown)
+			s.start(launchPath([]string{test.argument}))
+			tester := ui.NewTester(s.view, 1000, 700)
+			a := s.activeApp()
+			for range 20 {
+				tester.Frame()
+				if a.state == stateReady && !a.repositoryDetailsLoading && len(updated.done) == 0 {
+					break
+				}
+				updated.waitForUpdate(t)
+			}
+			tester.Frame()
+			if a.state != stateReady || !s.activeTab().repository() {
+				t.Fatalf("%s did not open directly: state=%v error=%q", test.argument, a.state, a.errMessage)
+			}
+			want, err := filepath.EvalSymlinks(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.path != want {
+				t.Fatalf("opened root = %q, want %q", a.path, want)
+			}
+		})
+	}
+}
+
 // A launch from the terminal opens the path it names; flags, such as the
 // -psn_… a macOS bundle passes, are not paths and are skipped.
 func TestLaunchPath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	cwd, err := filepath.Abs(".")
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		args []string
 		want string
 	}{
 		{nil, ""},
 		{[]string{"/tmp/repo"}, "/tmp/repo"},
+		{[]string{"./"}, cwd},
+		{[]string{"./work/repo"}, filepath.Join(cwd, "work", "repo")},
+		{[]string{"./repository with spaces"}, filepath.Join(cwd, "repository with spaces")},
 		{[]string{"-psn_0_12345"}, ""},
 		{[]string{"-psn_0_12345", "/tmp/repo"}, "/tmp/repo"},
 		{[]string{"", "/tmp/repo"}, "/tmp/repo"},
