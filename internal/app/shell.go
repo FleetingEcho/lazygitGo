@@ -28,7 +28,7 @@ const (
 	// still fits: ten repositories and a picker at the window's smallest
 	// width leave about that much room each.
 	tabNarrowWidth float32 = 76
-	// tabTinyWidth is where a pill has room for its dot alone.
+	// tabTinyWidth is where a pill has no room for its title or close control.
 	tabTinyWidth      float32 = 34
 	pinnedTabWidth    float32 = 46
 	windowControlSize float32 = 32
@@ -107,25 +107,6 @@ func (t *tab) tooltip() string {
 		path += " · " + tr("Pinned")
 	}
 	return path
-}
-
-// statusColor is the dot on the pill: the state of the page at a glance.
-func (t *tab) statusColor(theme *ui.Theme) ui.Color {
-	a := t.app
-	switch {
-	case a == nil:
-		return theme.TextMuted
-	case a.crash != "" || a.state == stateError || hasConflictedFiles(a.snapshot.Files):
-		return theme.Danger
-	case a.state == stateLoading:
-		return theme.Accent
-	case !t.repository():
-		return theme.TextMuted
-	case a.snapshot.ChangeCount() > 0 || a.snapshot.Operation != "":
-		return theme.Warning
-	default:
-		return theme.Success
-	}
 }
 
 // shell is the window around the tabs: it owns the frame, the shared
@@ -690,6 +671,27 @@ func (s *shell) canClose(t *tab) bool {
 // closeTab closes a page. The last page is never dropped to nothing: a lone
 // repository leaves the picker behind, and a lone picker stays.
 func (s *shell) closeTab(t *tab) {
+	s.confirmCodeTabs([]*tab{t}, func() { s.closeTabConfirmed(t) })
+}
+
+// confirmCodeTabs visits each affected repository, showing its unsaved prompt
+// before any page is removed. Cancelling leaves every page intact.
+func (s *shell) confirmCodeTabs(tabs []*tab, run func()) {
+	for index, candidate := range tabs {
+		if s.indexOf(candidate) < 0 || len(candidate.app.dirtyCodePaths()) == 0 {
+			continue
+		}
+		s.activate(s.indexOf(candidate))
+		candidate.app.confirmCodeChanges(candidate.app.dirtyCodePaths(), func() {
+			s.confirmCodeTabs(tabs[index+1:], run)
+		})
+		s.invalidate()
+		return
+	}
+	run()
+}
+
+func (s *shell) closeTabConfirmed(t *tab) {
 	i := s.indexOf(t)
 	if i < 0 {
 		return
@@ -716,6 +718,16 @@ func (s *shell) closeTab(t *tab) {
 // closeOthers closes every page that can be closed besides t, keeping pinned
 // pages as Chrome does.
 func (s *shell) closeOthers(t *tab) {
+	var closing []*tab
+	for _, candidate := range s.tabs {
+		if candidate != t && !candidate.pinned {
+			closing = append(closing, candidate)
+		}
+	}
+	s.confirmCodeTabs(closing, func() { s.closeOthersConfirmed(t) })
+}
+
+func (s *shell) closeOthersConfirmed(t *tab) {
 	if s.indexOf(t) < 0 {
 		return
 	}
@@ -740,6 +752,20 @@ func (s *shell) closeOthers(t *tab) {
 
 // closeRight closes the pages after t that can be closed, leaving pinned ones.
 func (s *shell) closeRight(t *tab) {
+	index := s.indexOf(t)
+	if index < 0 {
+		return
+	}
+	var closing []*tab
+	for _, candidate := range s.tabs[index+1:] {
+		if !candidate.pinned {
+			closing = append(closing, candidate)
+		}
+	}
+	s.confirmCodeTabs(closing, func() { s.closeRightConfirmed(t) })
+}
+
+func (s *shell) closeRightConfirmed(t *tab) {
 	i := s.indexOf(t)
 	if i < 0 {
 		return
@@ -760,6 +786,10 @@ func (s *shell) closeRight(t *tab) {
 
 // closeAll closes every page and leaves the picker in the window.
 func (s *shell) closeAll() {
+	s.confirmCodeTabs(append([]*tab(nil), s.tabs...), s.closeAllConfirmed)
+}
+
+func (s *shell) closeAllConfirmed() {
 	for _, t := range s.tabs {
 		t.app.shutdown()
 	}
@@ -1027,8 +1057,8 @@ func pillRadius(theme *ui.Theme) float32 {
 	return min(max(theme.Radius+2, 3), 10)
 }
 
-// tabView is one pill: its state, its name, and the close control on the page
-// the pointer is on. A right click opens the tab's menu.
+// tabView is one pill: its name and the close control on the page the pointer
+// is on. A right click opens the tab's menu.
 func (s *shell) tabView(c *ui.Context, i int, width float32) {
 	theme := c.Theme()
 	t := s.tabs[i]
@@ -1058,7 +1088,6 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 	services := c.Services()
 	closeClicked := false
 	pill.Children(func() {
-		ui.Box(c).Size(7, 7).Radius(4).Background(t.statusColor(theme))
 		if t.pinned {
 			ui.Icon(c, pinIcon).FontSize(11).TextColor(theme.TextMuted)
 			return
@@ -1071,8 +1100,8 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 			return
 		}
 		if tiny {
-			// Too narrow for a name or a control: the dot alone says a page
-			// is here, and its tooltip and menu still name it.
+			// The tooltip and menu still name a page too narrow for either a
+			// title or a control.
 			return
 		}
 		color := theme.TextMuted

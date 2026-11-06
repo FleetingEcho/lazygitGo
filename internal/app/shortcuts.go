@@ -62,10 +62,6 @@ func (a *app) registerShortcuts(c *ui.Context) {
 		c.OnShortcut(0, ui.KeyEscape, a.closeSettings)
 		return
 	}
-	if a.compare.open {
-		c.OnShortcut(0, ui.KeyEscape, a.closeCompare)
-		return
-	}
 	if a.diffFullscreen {
 		c.OnShortcut(0, ui.KeyEscape, a.closeDiffFullscreen)
 		return
@@ -106,6 +102,14 @@ func (a *app) registerShortcuts(c *ui.Context) {
 		c.OnShortcut(ui.Shift, ui.KeyF6, func() { a.cycleKeyboardPane(c, -1) })
 		c.OnShortcut(0, ui.KeyEscape, a.stopLineSelection)
 		return
+	}
+	// Saving belongs to editing, including while the file explorer has focus.
+	if a.workspaceTab == sectionCode && a.state == stateReady {
+		c.OnShortcut(ui.Cmd, ui.KeyS, func() { a.saveCodeDocument(a.activeCodeDocument()) })
+		if ui.Cmd != ui.Ctrl {
+			c.OnShortcut(ui.Ctrl, ui.KeyS, func() { a.saveCodeDocument(a.activeCodeDocument()) })
+		}
+		c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyS, a.saveCodeEdits)
 	}
 	// The hotkeys switch turns every action shortcut off. The
 	// header icons still reach each action, and the dialogs keep Escape.
@@ -229,6 +233,8 @@ func (a *app) focusActiveSearch() {
 		count = len(a.snapshot.Submodules)
 	case sectionReflog:
 		count = len(a.snapshot.Reflog)
+	case sectionCompare:
+		count = len(a.compare.files)
 	}
 	if count == 0 {
 		return
