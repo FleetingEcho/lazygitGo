@@ -51,7 +51,7 @@ keyboard navigation and visual tools for the work that needs a closer look.
 - **Turn mixed edits into clean commits.** Stage, unstage, or stash selected lines across separate hunks, keeping the rest of your changes untouched.
 - **Shape history visually.** Follow the commit graph and file history, then batch cherry-pick, squash, fix up, drop, or reorder commits.
 - **Resolve conflicts in place.** Compare base, current, and incoming versions; choose individual hunks, edit the result, and undo a choice before staging.
-- **Keep your development tools together.** Switch repository tabs, edit files in the Editor workspace, run a shell in the built-in terminal, and open your configured editor with one click.
+- **Keep your development tools together.** Switch repository tabs, edit code with syntax highlighting and language-server assistance, run a shell in the built-in terminal, and open your configured editor with one click.
 - **Make the workspace yours.** Resize and expand panels, browse directory trees, and choose from 20 palettes, custom fonts, and six interface languages.
 
 Confirmations explain consequential actions. Force push with lease, eligible
@@ -65,7 +65,7 @@ undo/redo operations, and reflog recovery help you manage changes deliberately.
 | **History & graph** | Filter commits, inspect file history, cherry-pick batches, reword, squash, and reorder commits. |
 | **Branches & recovery** | Manage remotes, tags, stashes, worktrees, and submodules; inspect the reflog and undo eligible operations. |
 | **Conflict resolution** | Review base, current, and incoming versions; choose hunks, edit the result, and stage the resolution. |
-| **Editor workspace** | Browse the repository tree, keep multiple editor tabs, quick-open files, and search tracked and non-ignored content. |
+| **Editor workspace** | Edit with syntax highlighting and language-server assistance; manage files and tabs; use fzf Quick Open, advanced content search, and Markdown preview. |
 | **Your workspace** | Repository tabs, directory trees, resizable panels, expanded branch/diff views, a terminal, and external editors. |
 | **Your preferences** | Themes, fonts, six interface languages, configurable visible sections, and signed in-app updates. |
 
@@ -74,11 +74,24 @@ number to start multiple-line selection; Shift-click selects a range.
 
 [Common workflows →](docs/guide.md#common-workflows)
 
+### A code editor inside your Git workspace
+
+- **Write and review code.** Use syntax highlighting, undo/redo, temporary previews and persistent tabs, back/forward navigation, and unsaved-change prompts. Save with `Ctrl/Cmd+S`, save all with `Ctrl/Cmd+Shift+S`, preview Markdown beside its source, and inspect images without another app.
+- **Find and understand code.** Open paths with fuzzy fzf matching. Search by case, whole word, or regular expression; add include/exclude globs; page through grouped results; and jump directly to a match. Optional language servers add completion, hover documentation, diagnostics, and go-to-definition.
+- **Use your existing tools.** Install a supported language server through TanGit, configure a custom one, or switch the search backend between ripgrep and the built-in Go scanner.
+- **Manage files without leaving Editor.** Create files and folders, rename or delete them, and drag items between folders. Open tabs and unsaved buffers follow renames and moves, and a repository subfolder can become the workspace root.
+
 ## Get started
 
 1. Install [Git](https://git-scm.com/) and download a [TanGit release](https://github.com/FleetingEcho/TanGit/releases).
 2. Use the **DMG** on macOS, the **setup executable** on Windows, or the matching **`.deb` / archive** on Linux.
 3. Open a repository, review its changes, stage what you need, and commit.
+
+Install [ripgrep](https://github.com/BurntSushi/ripgrep) for faster Editor content searches in large repositories. TanGit uses its built-in search when `rg` is unavailable and ranks Quick Open paths and content results with [fzf](https://github.com/junegunn/fzf).
+
+Edit **Workspace folder** and press Enter, or use its folder button, to open a repository subfolder as the Editor root. The Explorer then lists only that folder and its descendants (without ancestor or outside rows), Quick Open and content search use the same scope, root-level file creation or drops target the opened folder, and the external-editor menu opens that folder too. Unsubmitted text remains a draft and does not change the workspace; the clear button restores the entire repository. Optional include/exclude globs stay collapsed under **File filters**. Common generated and dependency folders are excluded before searching. In **Settings → Editor → Search exclusions**, add folder names, remove any default, clear the list, or restore the defaults. Exclusions match at any depth; source folders such as `vendor` remain searchable unless you add them.
+
+Changing branches refreshes the Explorer, reloads clean open documents, and reruns active searches against the new tree. Unsaved editor buffers remain open with a previous-branch warning until you explicitly save them.
 
 **From the terminal**, after [setting up the command for your platform](docs/guide.md#open-a-repository-from-the-terminal):
 
