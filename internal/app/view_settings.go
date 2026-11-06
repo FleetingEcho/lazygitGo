@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -25,7 +26,7 @@ const (
 )
 
 func (a *app) openSettings() {
-	a.sectionsOpen = false
+	a.loadGoLanguageServerDraft()
 	a.settingsOpen = true
 }
 
@@ -63,8 +64,8 @@ func (a *app) themeMenuItems(m *ui.Menu, c *ui.Context) {
 }
 
 func (a *app) closeSettings() {
-	a.sectionsOpen = false
 	a.settingsOpen = false
+	a.closeCustomEditorForm()
 	a.saveSettings()
 }
 
@@ -218,7 +219,6 @@ func (a *app) settingsPageButton(c *ui.Context, page int, icon *ui.SVG, label st
 		button.Background(theme.SurfaceHover)
 	}
 	if button.Clicked() {
-		a.sectionsOpen = false
 		a.settingsPage = page
 	}
 }
@@ -312,10 +312,8 @@ func (a *app) typographySettings(c *ui.Context) {
 		settingsGroup(c, fontIcon, "Typography and layout", "Comfortable text and spacing, everywhere")
 		typographyGroup(c, "Interface", "Menus, labels, and controls", func() {
 			settingRow(c, "Interface font size", "Text size in controls and panes", func() {
-				ui.Text(c, fmt.Sprintf("%.0f pt", a.settings.FontSize)).
-					TextColor(c.Theme().TextMuted).Width(48)
-				stepper := ui.Stepper(c, &a.settings.FontSize, 9, 26, 1).Label(trf("%s settings", tr("Interface font size")))
-				if stepper.Changed() {
+				input := ui.NumberInput(c, &a.settings.FontSize, 9, 26, 1).Label(trf("%s settings", tr("Interface font size")))
+				if input.Changed() {
 					a.settingsChanged(c)
 				}
 			})
@@ -327,20 +325,16 @@ func (a *app) typographySettings(c *ui.Context) {
 				}
 			})
 			settingRow(c, "Interface spacing", "Padding inside and between controls", func() {
-				ui.Text(c, fmt.Sprintf("%.0f", a.settings.Spacing)).
-					TextColor(c.Theme().TextMuted).Width(28)
-				stepper := ui.Stepper(c, &a.settings.Spacing, 2, 10, 1).Label(trf("%s settings", tr("Interface spacing")))
-				if stepper.Changed() {
+				input := ui.NumberInput(c, &a.settings.Spacing, 2, 10, 1).Label(trf("%s settings", tr("Interface spacing")))
+				if input.Changed() {
 					a.settingsChanged(c)
 				}
 			})
 		})
 		typographyGroup(c, "Code buffers", "Diffs, source files, conflicts, and blame", func() {
 			settingRow(c, "Buffer font size", "Text size in diffs and code buffers", func() {
-				ui.Text(c, fmt.Sprintf("%.0f pt", a.settings.BufferFontSize)).
-					TextColor(c.Theme().TextMuted).Width(48)
-				stepper := ui.Stepper(c, &a.settings.BufferFontSize, 9, 26, 1).Label(trf("%s settings", tr("Buffer font size")))
-				if stepper.Changed() {
+				input := ui.NumberInput(c, &a.settings.BufferFontSize, 9, 26, 1).Label(trf("%s settings", tr("Buffer font size")))
+				if input.Changed() {
 					a.settingsChanged(c)
 				}
 			})
@@ -352,20 +346,16 @@ func (a *app) typographySettings(c *ui.Context) {
 				}
 			})
 			settingRow(c, "Buffer line spacing", "Line height as a multiple of font size", func() {
-				ui.Text(c, fmt.Sprintf("%.1f ×", a.settings.BufferLineHeight)).
-					TextColor(c.Theme().TextMuted).Width(48)
-				stepper := ui.Stepper(c, &a.settings.BufferLineHeight, 1, 2.5, 0.1).Label(trf("%s settings", tr("Buffer line spacing")))
-				if stepper.Changed() {
+				input := ui.NumberInput(c, &a.settings.BufferLineHeight, 1, 2.5, 0.1).Label(trf("%s settings", tr("Buffer line spacing")))
+				if input.Changed() {
 					a.settingsChanged(c)
 				}
 			})
 		})
 		typographyGroup(c, "Layout", "Button and panel rounding", func() {
 			settingRow(c, "Corner radius", "Button and panel rounding", func() {
-				ui.Text(c, fmt.Sprintf("%.0f", a.settings.Radius)).
-					TextColor(c.Theme().TextMuted).Width(28)
-				stepper := ui.Stepper(c, &a.settings.Radius, 0, 20, 1).Label(trf("%s settings", tr("Corner radius")))
-				if stepper.Changed() {
+				input := ui.NumberInput(c, &a.settings.Radius, 0, 20, 1).Label(trf("%s settings", tr("Corner radius")))
+				if input.Changed() {
 					a.settingsChanged(c)
 				}
 			})
@@ -402,6 +392,80 @@ func (a *app) behaviorSettings(c *ui.Context) {
 	})
 }
 
+func (a *app) openCustomEditorForm() {
+	a.customEditorFormOpen = true
+	a.customEditorFormName = ""
+	a.customEditorFormCommand = ""
+	a.customEditorFormError = ""
+}
+
+func (a *app) closeCustomEditorForm() {
+	a.customEditorFormOpen = false
+	a.customEditorFormName = ""
+	a.customEditorFormCommand = ""
+	a.customEditorFormError = ""
+}
+
+func (a *app) submitCustomEditorForm(c *ui.Context) {
+	editor := editorPreset{
+		Name:    strings.TrimSpace(a.customEditorFormName),
+		Command: strings.TrimSpace(a.customEditorFormCommand),
+	}
+	if editor.Name == "" || editor.Command == "" {
+		a.customEditorFormError = tr("Enter an editor name and command line.")
+		return
+	}
+	for _, preset := range a.allEditorPresets() {
+		if strings.EqualFold(editor.Name, preset.Name) {
+			a.customEditorFormError = tr("Enter a unique editor name.")
+			return
+		}
+	}
+	if !validExternalEditor(editor) {
+		a.customEditorFormError = tr("Enter a valid single-line command.")
+		return
+	}
+	a.settings.ExternalEditors = append(a.settings.ExternalEditors, editor)
+	a.closeCustomEditorForm()
+	a.settingsChanged(c)
+}
+
+func (a *app) customEditorForm(c *ui.Context) {
+	if !a.customEditorFormOpen {
+		return
+	}
+	theme := c.Theme()
+	ui.Column(c).Gap(12).Padding(15).Background(theme.Surface.Alpha(0.55)).
+		Border(1, theme.Border).Radius(theme.Radius + 5).Children(func() {
+		ui.Text(c, tr("New external editor")).Bold()
+		settingRow(c, "Editor name", "Shown in the external-editor menu", func() {
+			ui.TextInput(c, &a.customEditorFormName).Label(tr("Custom editor name")).
+				Placeholder(tr("Editor name")).Grow(1).AutoFocus()
+		})
+		settingRow(c, "Command line", "Command and arguments", func() {
+			input := ui.TextInput(c, &a.customEditorFormCommand).Label(tr("Custom editor command line")).
+				Placeholder("my-editor --wait {{filename}}").Grow(1)
+			if input.Submitted() {
+				a.submitCustomEditorForm(c)
+			}
+		})
+		if a.customEditorFormError != "" {
+			ui.Text(c, a.customEditorFormError).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+		} else {
+			ui.Text(c, tr("Use {{filename}} for the repository path and {{line}} for a line number.")).
+				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		}
+		ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+			if ui.Button(c, tr("Cancel")).Clicked() {
+				a.closeCustomEditorForm()
+			}
+			if ui.PrimaryButton(c, tr("Add editor")).Clicked() {
+				a.submitCustomEditorForm(c)
+			}
+		})
+	})
+}
+
 func (a *app) editorSettings(c *ui.Context) {
 	settingsSection(c, func() {
 		settingsGroup(c, fileCodeIcon, "Editor", "Built-in Code or an external program")
@@ -417,7 +481,7 @@ func (a *app) editorSettings(c *ui.Context) {
 			})
 		}
 		settingRow(c, "Presets", "Choose the editor buttons' destination", func() {
-			for _, preset := range editorPresets {
+			for _, preset := range a.allEditorPresets() {
 				chosen := effectiveEditorCommand(a.settings.EditorCommand) == preset.Command
 				var button ui.Element
 				if chosen {
@@ -430,20 +494,99 @@ func (a *app) editorSettings(c *ui.Context) {
 					a.settingsChanged(c)
 				}
 			}
+			flatIconButton(c, "Add editor…", "Add a custom external editor", plusIcon, 14, 4,
+				a.customEditorFormOpen, a.openCustomEditorForm)
 		})
+		a.customEditorForm(c)
 		explanation := "Repository cards and file actions use this command without changing your open repository."
 		if builtIn {
 			explanation = "Editor buttons open the Code page; file actions also open and reveal the selected file."
 		}
 		ui.Text(c, tr(explanation)).TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize - 1).MaxWidth(480)
+		ui.Divider(c)
+		a.searchExclusionSettings(c)
+		ui.Divider(c)
+		a.languageServerCatalog(c)
+	})
+}
+
+// searchExclusionSettings edits one durable list shared by content search.
+// Entries are folder names rather than globs, which makes their behavior
+// consistent at every repository depth and across both backends.
+func (a *app) searchExclusionSettings(c *ui.Context) {
+	theme := c.Theme()
+	ui.Text(c, tr("Search exclusions")).Bold().FontSize(theme.FontSize + 1)
+	ui.Text(c, tr("Folder names skipped by content search")).
+		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MaxWidth(480)
+	settingRow(c, "Excluded folder name", "Match this folder at any depth", func() {
+		input := ui.TextInput(c, &a.searchExcludedDirectoryDraft).
+			Label(tr("New excluded folder")).Placeholder("node_modules").Grow(1)
+		submitted := input.Submitted()
+		added := false
+		iconTextButtonState(c, "Add", "Add this folder to the search exclusions", plusIcon, false,
+			len(normalizeWorkspaceSearchExcludedDirectories([]string{a.searchExcludedDirectoryDraft})) == 0,
+			func() { added = true })
+		if !submitted && !added {
+			return
+		}
+		name := normalizeWorkspaceSearchExcludedDirectories([]string{a.searchExcludedDirectoryDraft})
+		if len(name) == 0 {
+			return
+		}
+		a.settings.SearchExcludedDirectories = normalizeWorkspaceSearchExcludedDirectories(
+			append(a.settings.SearchExcludedDirectories, name[0]))
+		a.searchExcludedDirectoryDraft = ""
+		a.settingsChanged(c)
+	})
+	settingRow(c, "Excluded folders", "Applied before searching", func() {
+		if len(a.settings.SearchExcludedDirectories) == 0 {
+			ui.Text(c, tr("No excluded folders")).TextColor(theme.TextMuted)
+			return
+		}
+		for _, directory := range a.settings.SearchExcludedDirectories {
+			c.Key("search-exclusion:" + directory)
+			button := ui.ButtonBase(c).Height(28).Padding(3, 8).Gap(6).Radius(theme.Radius).
+				Background(theme.Surface).Border(1, theme.Border).
+				Label(trf("Remove excluded folder %s", directory)).
+				Tooltip(trf("Stop excluding %s from content search", directory))
+			button.Children(func() {
+				ui.Text(c, directory).SingleLine()
+				ui.Icon(c, closeIcon).FontSize(12).TextColor(theme.TextMuted)
+			})
+			if button.Hovered() {
+				button.Background(theme.SurfaceHover)
+			}
+			if button.Clicked() {
+				kept := make([]string, 0, len(a.settings.SearchExcludedDirectories)-1)
+				for _, candidate := range a.settings.SearchExcludedDirectories {
+					if candidate != directory {
+						kept = append(kept, candidate)
+					}
+				}
+				a.settings.SearchExcludedDirectories = kept
+				a.settingsChanged(c)
+			}
+		}
+	})
+	ui.Row(c).Gap(8).Wrap().Children(func() {
+		if len(a.settings.SearchExcludedDirectories) > 0 {
+			iconTextButton(c, "Clear list", "Allow content search in every folder", closeIcon, false, func() {
+				a.settings.SearchExcludedDirectories = []string{}
+				a.settingsChanged(c)
+			})
+		}
+		iconTextButton(c, "Restore defaults", "Restore the common generated and dependency folder exclusions", refreshIcon, false, func() {
+			a.settings.SearchExcludedDirectories = defaultWorkspaceSearchExcludedDirectories()
+			a.settingsChanged(c)
+		})
 	})
 }
 
 func (a *app) workspaceSettings(c *ui.Context) {
 	settingsSection(c, func() {
 		settingsGroup(c, worktreesIcon, "Workspace sections", "The tabs the sidebar lists")
-		settingRow(c, "Sidebar tabs", "Pick any number of tabs", func() {
-			a.workspaceSectionsSelect(c)
+		settingRow(c, "Sidebar tabs", "Click to toggle; drag to reorder", func() {
+			a.workspaceSectionChips(c)
 		})
 		ui.Text(c, tr("Keep the tools you use close at hand. At least one section always stays visible.")).
 			TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize - 1).MaxWidth(480)
@@ -488,61 +631,58 @@ func (a *app) updatesSettings(c *ui.Context) {
 	})
 }
 
-// workspaceSectionsSelect is the settings' one multiple selector: a field
-// summarizing the sections that show, whose popup lists them all and toggles
-// each as it is clicked, staying open for the next.
-func (a *app) workspaceSectionsSelect(c *ui.Context) {
-	theme := c.Theme()
-	field := ui.ButtonBase(c).Grow(1).Padding(7, 10).Gap(8).Radius(theme.Radius).
-		Background(theme.Surface).Border(1, theme.Border).
-		Label(tr("Shown sections")).
-		Tooltip(tr("Choose which tabs the sidebar shows"))
-	field.Children(func() {
-		ui.Text(c, a.workspaceSectionsSummary()).Grow(1).SingleLine()
-		ui.Text(c, "▾").TextColor(theme.TextMuted)
-	})
-	if field.Clicked() {
-		a.sectionsOpen = !a.sectionsOpen
-	}
-	ui.Popover(c, field, &a.sectionsOpen, func() {
-		// The rows fit in the panel at the default size, but scroll if a
-		// smaller window or a larger font makes them too tall.
-		ui.Scroll(c).MaxHeight(theme.Space(80)).Children(func() {
-			visible := a.visibleSections()
-			for section := range workspaceSectionIDs {
-				shown := a.sectionVisible(section)
-				row := ui.ButtonBase(c).Padding(5, 10).Gap(8).Radius(theme.Radius)
-				row.Label(trf("Show %s", tr(workspaceSections[section])))
-				row.Children(func() {
-					ui.Icon(c, sectionIcons[section]).FontSize(14).TextColor(theme.TextMuted)
-					ui.Text(c, tr(workspaceSections[section])).Grow(1).SingleLine()
-					if shown {
-						ui.Icon(c, commitIcon).FontSize(14).TextColor(theme.Accent)
-					}
-				})
-				if row.Hovered() {
-					row.Background(theme.SurfaceHover)
-				}
-				// The workspace always keeps one pane, so the last visible
-				// section cannot be turned off.
-				if shown && len(visible) <= 1 {
-					row.Disabled(true).Tooltip(tr("The workspace keeps at least one section"))
-				} else if row.Clicked() {
-					a.setSectionVisible(section, !shown)
-					a.settingsChanged(c)
-				}
-			}
-		})
-	})
-}
+// workspaceSectionChips toggles sidebar pages directly, keeping their state
+// visible while users choose which pages to keep.
+type workspaceSectionDrag struct{ id string }
 
-// workspaceSectionsSummary says how many of the workspace's sections show.
-func (a *app) workspaceSectionsSummary() string {
-	shown, total := len(a.visibleSections()), len(workspaceSectionIDs)
-	if shown == total {
-		return tr("All sections")
+func (a *app) workspaceSectionChips(c *ui.Context) {
+	theme := c.Theme()
+	visible := a.visibleSections()
+	var moveSource, moveTarget string
+	for _, section := range a.orderedSections() {
+		id := workspaceSectionIDs[section]
+		shown := a.sectionVisible(section)
+		last := shown && len(visible) == 1
+		c.Key("workspace-section:" + id)
+		chip := ui.ButtonBase(c).Height(28).Padding(3, 8).Gap(6).Radius(theme.Radius).
+			Role(ui.RoleCheckBox).Checked(shown).
+			Background(theme.Surface).Border(1, theme.Border).TextColor(theme.TextMuted).
+			Label(trf("Show %s", tr(workspaceSections[section]))).
+			Tooltip(tr("Click to toggle; drag to reorder")).Drag(workspaceSectionDrag{id: id})
+		if shown {
+			chip.Background(theme.Accent.Alpha(0.16)).Border(1, theme.Accent.Alpha(0.45)).TextColor(theme.Accent)
+		}
+		if chip.Hovered() {
+			if shown {
+				chip.Background(theme.Accent.Alpha(0.24))
+			} else {
+				chip.Background(theme.SurfaceHover)
+			}
+		}
+		if last {
+			chip.Tooltip(tr("The workspace keeps at least one section"))
+		}
+		if dragged, over := ui.DragOver[workspaceSectionDrag](chip); over && dragged.id != id {
+			chip.Background(theme.Accent.Alpha(0.3)).Border(2, theme.Accent)
+		}
+		if dragged, dropped := ui.Drop[workspaceSectionDrag](chip); dropped {
+			moveSource, moveTarget = dragged.id, id
+		}
+		chip.Children(func() {
+			ui.Icon(c, sectionIcons[section]).FontSize(14)
+			ui.Text(c, tr(workspaceSections[section])).SingleLine()
+		})
+		chip.OnClick(func() {
+			if last {
+				return
+			}
+			a.setSectionVisible(section, !shown)
+			a.settingsChanged(c)
+		})
 	}
-	return trf("%d of %d sections", shown, total)
+	if moveSource != "" && a.moveWorkspaceSection(moveSource, moveTarget) {
+		a.settingsChanged(c)
+	}
 }
 
 // settingsSection groups the heading and rows of one settings part, so the
@@ -685,6 +825,7 @@ func (a *app) settingsFooter(c *ui.Context) {
 			Clicked() {
 			a.invalidateHomeBackgroundWork()
 			a.settings = defaultSettings()
+			a.loadGoLanguageServerDraft()
 			a.applySettingsChange()
 		}
 		ui.Text(c, tr("Changes apply immediately and are saved automatically")).

@@ -17,32 +17,30 @@ type codeExplorerDrag struct {
 func (a *app) applyPendingCodeActions() {
 	kind, selected := a.code.pendingTabClose, a.code.pendingTabClosePath
 	a.code.pendingTabClose, a.code.pendingTabClosePath = codeTabCloseNone, ""
+	var closing []string
 	switch kind {
 	case codeTabCloseOne:
-		a.closeCodeFile(selected)
+		closing = append(closing, selected)
 	case codeTabCloseOthers:
-		if a.code.documents[selected] == nil {
-			break
-		}
-		for _, candidate := range append([]string(nil), a.code.tabs...) {
-			if candidate != selected {
-				a.closeCodeFile(candidate)
+		if a.code.documents[selected] != nil {
+			for _, candidate := range a.code.tabs {
+				if candidate != selected {
+					closing = append(closing, candidate)
+				}
 			}
 		}
-		a.openCodeFile(selected, 0)
 	case codeTabCloseRight:
 		for index, candidate := range a.code.tabs {
 			if candidate == selected {
-				for _, right := range append([]string(nil), a.code.tabs[index+1:]...) {
-					a.closeCodeFile(right)
-				}
+				closing = append(closing, a.code.tabs[index+1:]...)
 				break
 			}
 		}
 	case codeTabCloseAll:
-		for _, candidate := range append([]string(nil), a.code.tabs...) {
-			a.closeCodeFile(candidate)
-		}
+		closing = append(closing, a.code.tabs...)
+	}
+	if len(closing) > 0 {
+		a.closeCodeFiles(closing)
 	}
 
 	source, directory := a.code.pendingMoveSource, a.code.pendingMoveTarget
@@ -85,6 +83,13 @@ func (a *app) codeExplorerMenu(m *ui.Menu, item fileTreeRow, services ui.Service
 		return
 	}
 	a.selectCodeTreePath(item.path, item.isDirectory())
+	if item.isDirectory() && m.Item(tr("Open folder as workspace")).Chosen() {
+		a.openCodeWorkspaceFolder(item.path)
+		a.focusCodeSearch()
+		if strings.TrimSpace(a.code.searchQuery) != "" {
+			a.beginCodeSearch()
+		}
+	}
 	directory := item.path
 	if !item.isDirectory() {
 		directory = path.Dir(item.path)
@@ -132,7 +137,7 @@ func (a *app) selectCodeTreePath(path string, directory bool) {
 
 func (a *app) selectedCodeDirectory() string {
 	if a.code.selectedRow < 0 || a.code.selectedRow >= len(a.code.rows) {
-		return ""
+		return a.code.searchFolder
 	}
 	item := a.code.rows[a.code.selectedRow]
 	if item.isDirectory() {
@@ -224,14 +229,7 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 		(kind != codeFileCreateFile && kind != codeFileCreateFolder && !validCodeManagedPath(source)) {
 		return
 	}
-	a.saveCodeEdits()
 	if source != "" {
-		for documentPath, document := range a.code.documents {
-			if codePathWithin(documentPath, source) && document.saveError != "" {
-				a.notify("error", "Could not save", tr("Save the open file before changing its path."))
-				return
-			}
-		}
 		if a.fileEditing && codePathWithin(a.fileEditKey, source) {
 			a.saveFileEdits()
 			if a.fileEditSaveError != "" {
@@ -277,6 +275,10 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 			a.code.filesToken++
 			a.code.filesLoading = false
 			a.code.filesLoaded = false
+			a.code.filesOperationRefresh = true
+			// A repository read that started before this mutation is stale. Let the
+			// operation queue its replacement rather than applying the old snapshot.
+			a.snapshotSeq++
 			a.requestCodeFiles()
 			a.requestQuietRefresh()
 			title := "Created file"
@@ -295,7 +297,7 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 }
 
 // completeCodeFileOperation keeps open buffers and view state attached to a
-// renamed path. It runs before the next frame can autosave under an old name.
+// renamed path without saving or losing any unsaved edits.
 func (a *app) completeCodeFileOperation(kind codeFileOperationKind, source, destination string, directory bool) {
 	switch kind {
 	case codeFileCreateFile:
@@ -352,10 +354,12 @@ func (a *app) rekeyCodeDocument(source, destination string) {
 		return
 	}
 	delete(a.code.documents, source)
+	if a.code.preview == source {
+		a.code.preview = destination
+	}
 	document.path = destination
 	document.generation++
 	document.saveError = ""
-	document.triedVersion = 0
 	if document.state != nil {
 		document.state.Label = destination
 		document.state.Buffer.SetLanguage(editor.LanguageFor(destination))
@@ -363,6 +367,7 @@ func (a *app) rekeyCodeDocument(source, destination string) {
 		document.loading = false
 		document.loadError = ""
 		document.binary = false
+		document.imagePreview = nil
 	}
 	a.code.documents[destination] = document
 	if document.state == nil {
@@ -427,6 +432,7 @@ func (a *app) revealCodeDirectory(directory string) {
 func (a *app) clearCodeSearchResults() {
 	a.code.searchSubmitted = ""
 	a.code.searchResults = nil
+	a.code.searchBackend = workspaceSearchBackendNone
 	a.code.searchSelected, a.code.searchSelectedRow = -1, -1
 	a.rebuildCodeSearchRows()
 }

@@ -27,12 +27,13 @@ const (
 	sectionWorktrees
 	sectionSubmodules
 	sectionReflog
+	sectionCompare
 	workspaceSectionCount
 )
 
 var workspaceSections = []string{
 	"Editor", "Changes", "History", "Graph", "Branches", "Remotes", "Stash", "Tags",
-	"Worktrees", "Submodules", "Reflog",
+	"Worktrees", "Submodules", "Reflog", "Compare refs",
 }
 
 // workspaceSectionIDs are the stable names of the sections the settings
@@ -40,7 +41,7 @@ var workspaceSections = []string{
 // sections are ever reordered.
 var workspaceSectionIDs = []string{
 	"code", "changes", "history", "graph", "branches", "remotes", "stash", "tags",
-	"worktrees", "submodules", "reflog",
+	"worktrees", "submodules", "reflog", "compare",
 }
 
 // defaultVisibleSections shows every workspace section on a fresh install.
@@ -88,6 +89,7 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.keyboardPrevious = append(a.keyboardPrevious[:0], a.keyboardPanes...)
 	a.keyboardPanes = a.keyboardPanes[:0]
 	a.applyPendingRecent()
+	a.services = c.Services()
 	a.registerShortcuts(c)
 	overlayTopInset := float32(0)
 	if systemWindowControls {
@@ -104,11 +106,11 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	}
 	a.branchFullscreenView(c, overlayTopInset)
 	a.diffFullscreenView(c, overlayTopInset)
-	a.compareModal(c)
 	a.commitActionModals(c)
 	a.branchFormModal(c)
 	a.stashFormModal(c)
 	a.remoteFormModal(c)
+	a.remoteWebURLFormModal(c)
 	a.tagFormModal(c)
 	a.worktreeFormModal(c)
 	a.submoduleFormModal(c)
@@ -211,7 +213,7 @@ func (a *app) welcomeView(c *ui.Context) {
 	// has nowhere to go.
 	viewport := max(height-titleBarHeight-1-pickerHeaderHeight, 0)
 	page := max(viewport-pickerPadTop-pickerPadBottom, 0)
-	ui.Box(c).Fill().RadialGradient(pickerGlow(c)).Children(func() {
+	ui.Box(c).Fill().Background(c.Theme().Background).Children(func() {
 		a.homeBackgroundView(c)
 		ui.Column(c).Fill().Children(func() {
 			a.pickerHeaderView(c)
@@ -255,29 +257,6 @@ const (
 	pickerPadBottom    float32 = 44
 	pickerContentWidth float32 = 1000
 )
-
-// pickerGlow is the quiet light behind the launcher: the accent color, let
-// go of before it reaches the history, so the page has a place to look first
-// without a picture or a second border. It paints the page itself rather than
-// a box over it, so it never stands between the pointer and a control.
-func pickerGlow(c *ui.Context) ui.RadialGradient {
-	theme := c.Theme()
-	// The same light reads stronger on white than on a dark page, so the
-	// dark theme asks for a little more of it.
-	center, mid := float32(0.16), float32(0.06)
-	if theme.Dark {
-		center, mid = 0.26, 0.10
-	}
-	return ui.RadialGradient{
-		Center: ui.Point{X: 0.5, Y: 0.02},
-		Radius: 820,
-		Stops: []ui.GradientStop{
-			{Color: theme.Accent.Alpha(center), At: 0},
-			{Color: theme.Accent.Alpha(mid), At: 0.45},
-			{Color: theme.Accent.Alpha(0), At: 1},
-		},
-	}
-}
 
 // pickerHeaderView is the picker's own bar: the app's name on the left, the
 // three app-wide controls on the right. The window's title bar already names
@@ -375,7 +354,7 @@ func (a *app) pickerErrorView(c *ui.Context) {
 // history and the shortcuts step aside for one quiet page with the way out.
 func (a *app) loadingView(c *ui.Context) {
 	theme := c.Theme()
-	ui.Box(c).Fill().RadialGradient(pickerGlow(c)).Children(func() {
+	ui.Box(c).Fill().Background(theme.Background).Children(func() {
 		a.homeBackgroundView(c)
 		ui.Column(c).Fill().Center().Gap(16).Padding(28).Children(func() {
 			ui.Box(c).Size(64, 64).Radius(18).Center().
@@ -758,8 +737,6 @@ func (a *app) headerView(c *ui.Context) {
 					})
 			}
 			// Labeled actions lead the toolbar; icon-only actions follow them.
-			iconButton(c, "Compare refs", "Compare two branches, tags, or commits (W)", compareIcon,
-				a.actionBusy, a.openCompare)
 			iconButton(c, "Fetch", "Fetch from the remotes", fetchIcon,
 				a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
 					a.beginRepositoryActionMessage(tr("Fetched from the remotes"), "",
@@ -793,15 +770,39 @@ func (a *app) sectionVisible(section int) bool {
 	return slices.Contains(a.settings.VisibleSections, workspaceSectionIDs[section])
 }
 
-// visibleSections lists the sections the sidebar shows, in tab order.
+// orderedSections lists every page in the user's chosen order.
+func (a *app) orderedSections() []int {
+	sections := make([]int, 0, len(workspaceSectionIDs))
+	for _, id := range normalizeSectionOrder(a.settings.SectionOrder) {
+		sections = append(sections, slices.Index(workspaceSectionIDs, id))
+	}
+	return sections
+}
+
+// visibleSections lists the sections the sidebar shows, in the user's order.
 func (a *app) visibleSections() []int {
 	sections := make([]int, 0, len(workspaceSectionIDs))
-	for section := range workspaceSectionIDs {
+	for _, section := range a.orderedSections() {
 		if a.sectionVisible(section) {
 			sections = append(sections, section)
 		}
 	}
 	return sections
+}
+
+// moveWorkspaceSection moves a page to the target's position. Visibility is
+// independent, so disabled pages can be arranged before they are enabled.
+func (a *app) moveWorkspaceSection(source, target string) bool {
+	order := normalizeSectionOrder(a.settings.SectionOrder)
+	from, to := slices.Index(order, source), slices.Index(order, target)
+	if from < 0 || to < 0 || from == to {
+		return false
+	}
+	order = slices.Delete(order, from, from+1)
+	order = slices.Insert(order, to, source)
+	a.settings.SectionOrder = order
+	a.syncNavSelection()
+	return true
 }
 
 // navRow maps a sidebar row to the section it shows. The row is out of range
@@ -967,6 +968,8 @@ func (a *app) contentView(c *ui.Context) {
 		a.reflogView(c)
 	case sectionCode:
 		a.codeView(c)
+	case sectionCompare:
+		a.comparePage(c)
 	}
 }
 

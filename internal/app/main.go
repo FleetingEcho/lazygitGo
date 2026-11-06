@@ -61,6 +61,9 @@ type app struct {
 	opener repositoryOpener
 	update func(func())
 	window *mygo.Window
+	// services is refreshed from the active window so keyboard-only actions
+	// can use the same clipboard and browser services as pointer actions.
+	services ui.Services
 
 	path       string
 	state      openState
@@ -118,6 +121,35 @@ type app struct {
 	settingsLoaded bool
 	settingsOpen   bool
 	settingsPage   int
+	// customEditorForm drafts a persistent external-editor preset in Settings.
+	customEditorFormOpen    bool
+	customEditorFormName    string
+	customEditorFormCommand string
+	customEditorFormError   string
+	// The Go language-server draft backs stable Settings controls while the
+	// persisted profile keeps arguments as a safe array rather than a shell command.
+	goLanguageServerEnabled       bool
+	goLanguageServerPath          string
+	goLanguageServerArgs          string
+	searchExcludedDirectoryDraft  string
+	languageServerDrafts          map[string]*languageServerDraft
+	languageServerTestID          string
+	languageServerTestSeq         uint64
+	languageServerTestBusy        bool
+	languageServerTestOK          bool
+	languageServerTestResult      string
+	languageServerInstallPrompted map[string]bool
+	languageServerInstalling      map[string]bool
+	languageServerCatalogQuery    string
+	languageServerCatalogSelected string
+	customLanguageServerForm      customLanguageServerForm
+	goLanguageServer              languageServerConnection
+	goLanguageServerStarting      bool
+	goLanguageServerMissing       bool
+	goLanguageServerSeq           uint64
+	goLanguageServerError         string
+	goLanguageServerDocs          map[string]uint64
+	additionalLanguageServers     map[string]*managedLanguageServer
 	// customAccent backs ColorWell while Accent keeps its serializable hex.
 	customAccent ui.Color
 	// homeBackground is decoded once for the path in settings, then reused
@@ -134,9 +166,6 @@ type app struct {
 	// standalone app views keep harmless defaults.
 	checkForUpdates func()
 	updateInfo      func() appUpdateInfo
-	// sectionsOpen is the popup of the settings' section picker, which
-	// stays open while several sections are chosen.
-	sectionsOpen bool
 	// keybindingsOpen shows the shortcut reference, with the switch that
 	// turns every shortcut off; keybindingFilter narrows its list.
 	keybindingsOpen        bool
@@ -409,7 +438,7 @@ type app struct {
 	conflictDiffPatch string
 	// fileEditing swaps the selected file's diff for an editor of the file
 	// itself. fileEditState is that editor's buffer, fileEditKey the file it
-	// was read from, and the loading, binary, error and save fields say what
+	// was read from, and the loading, binary, preview, error and save fields say what
 	// the pane should draw around it. fileEditToken drops a read the choice
 	// replaced.
 	fileEditing          bool
@@ -417,6 +446,7 @@ type app struct {
 	fileEditState        *editor.State
 	fileEditLoading      bool
 	fileEditBinary       bool
+	fileEditPreview      *mediaPreview
 	fileEditError        string
 	fileEditSaveError    string
 	fileEditTriedVersion uint64
@@ -466,8 +496,13 @@ type app struct {
 	renameBranch           string
 	showRemoteForm         bool
 	remoteOriginalName     string
+	remoteOriginalURL      string
 	remoteName             string
 	remoteURL              string
+	showRemoteWebURLForm   bool
+	remoteWebOriginalName  string
+	remoteWebURL           string
+	remoteWebURLError      string
 	showRemoteCheckoutForm bool
 	remoteLocalBranch      string
 	showStashForm          bool
@@ -686,6 +721,7 @@ func newApp(opener repositoryOpener) *app {
 		},
 	}
 	a.code.paneWidth = 300
+	a.code.markdownPreviewPercent = 50
 	a.code.selectedRow, a.code.selectedSource = -1, -1
 	a.code.searchSelected, a.code.searchSelectedRow = -1, -1
 	a.code.list.Selected = &a.code.selectedRow
@@ -714,18 +750,12 @@ func newApp(opener repositoryOpener) *app {
 		match := a.code.searchResults[item.match]
 		return fmt.Sprintf("%s:%d: %s", match.Path, match.Line, match.Text)
 	}
-	a.compare.list.Selected = &a.compare.selected
+	a.compare.list.Selected = &a.compare.selectedRow
 	a.compare.list.Key = func(row int) any {
-		if row < 0 || row >= len(a.compare.files) {
-			return row
-		}
-		return a.compare.files[row].Path
+		return fileTreeKey(a.compare.fileRows, row)
 	}
 	a.compare.list.Label = func(row int) string {
-		if row < 0 || row >= len(a.compare.files) {
-			return ""
-		}
-		return a.compare.files[row].Path
+		return fileTreeLabel(a.compare.fileRows, row)
 	}
 	a.navList.Selected = &a.navSelected
 	a.navList.Key = func(row int) any {
@@ -1016,7 +1046,37 @@ func openAppWindow(opener repositoryOpener, path string) {
 	s.invalidate = win.Invalidate
 	watchUpdater(s)
 	mainWindow = win
-	win.OnClose(hideOnClose)
+	allowClose := false
+	win.OnClose(func(e *mygo.CloseEvent) {
+		if hideOnCloseEnabled() {
+			hideOnClose(e)
+			return
+		}
+		if allowClose {
+			allowClose = false
+			return
+		}
+		dirty := false
+		for _, page := range s.tabs {
+			dirty = dirty || len(page.app.dirtyCodePaths()) > 0
+		}
+		if !dirty {
+			return
+		}
+		e.PreventDefault()
+		wasQuitting := quitting
+		quitting = false
+		win.Show()
+		win.Focus()
+		s.confirmCodeTabs(append([]*tab(nil), s.tabs...), func() {
+			allowClose = true
+			if wasQuitting {
+				mygo.App.Quit()
+			} else {
+				win.Close()
+			}
+		})
+	})
 	win.OnClosed(s.shutdown)
 	// A window shown, focused or restored reads its repositories again, so
 	// what another app changed while TanGit was hidden appears without an
