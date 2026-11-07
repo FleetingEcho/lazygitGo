@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"lazygitapp/internal/repository"
+	"lazygitapp/internal/workspace"
 )
 
 // pathOpener opens a repository rooted at the folder it was asked for, so a
@@ -129,6 +130,36 @@ func TestShellUpdateButtonAdvertisesAndOpensAnAvailableUpdate(t *testing.T) {
 	}
 }
 
+func TestShellBackgroundPageUpdatesDoNotRepaintActiveTab(t *testing.T) {
+	s := newShell(pathOpener{})
+	s.update = func(fn func()) { fn() }
+	invalidations := 0
+	s.invalidate = func() { invalidations++ }
+	s.start("")
+	first := readyShellTab(s, "/work/first")
+	second := readyShellTab(s, "/work/second")
+	s.active = s.indexOf(second)
+
+	s.updateAppChanged(first.app, func() bool {
+		first.app.snapshot.Files = []repository.File{{Path: "background.txt", Status: "M", Tracked: true}}
+		return true
+	})
+	if invalidations != 0 {
+		t.Fatal("a background page's content update repainted the active tab")
+	}
+	s.updateAppChanged(first.app, func() bool {
+		first.app.snapshot.Root = "/work/renamed"
+		return true
+	})
+	if invalidations != 1 {
+		t.Fatalf("a background tab title change caused %d frames, want 1", invalidations)
+	}
+	s.updateAppChanged(second.app, func() bool { return true })
+	if invalidations != 2 {
+		t.Fatalf("an active page update caused %d total frames, want 2", invalidations)
+	}
+}
+
 // Clicking a pill brings its page to the front, as the strip's tabs do in a
 // browser.
 func TestShellClickingATabSwitchesPages(t *testing.T) {
@@ -238,6 +269,28 @@ func TestShellClaimsAReformattedPath(t *testing.T) {
 	tt.Frame()
 	if len(s.tabs) != 1 || !s.activeTab().repository() {
 		t.Fatalf("a reformatted path opened a second page: %d tabs", len(s.tabs))
+	}
+}
+
+func TestShellRemoteWorkspaceIdentityUsesProfileAndPOSIXRoot(t *testing.T) {
+	s := newShell(pathOpener{})
+	s.start("")
+	first := readyShellTab(s, "/work/project")
+	first.app.location = workspace.Location{Kind: workspace.SSH, ProfileID: "first", Root: "/work/project"}
+	first.app.path = first.app.location.String()
+
+	canonical := "ssh://first/work/project"
+	if got := cleanRepoPath("ssh://first/work/./project/../project"); got != canonical {
+		t.Fatalf("canonical remote identity = %q, want %q", got, canonical)
+	}
+	if existing := s.tabForPath("ssh://first/work/./project", nil); existing != first {
+		t.Fatalf("canonical remote open did not find its existing tab: %+v", existing)
+	}
+	if existing := s.tabForPath("ssh://second/work/project", nil); existing != nil {
+		t.Fatalf("another server's identical root collided with the first tab: %+v", existing)
+	}
+	if got := repoName("ssh://first/work/my%20project"); got != "my project" {
+		t.Fatalf("remote repository name = %q", got)
 	}
 }
 

@@ -165,6 +165,47 @@ func (p *pipe) Close() error {
 	return nil
 }
 
+func TestOutputInvalidationFollowsViewMount(t *testing.T) {
+	loadLib(t)
+	term, err := New(Options{Conn: newPipe(), NoBlink: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	mounted := true
+	parent := "old"
+	tt := ui.NewTester(func(c *ui.Context) {
+		if mounted {
+			ui.Box(c).Key(parent).Children(func() { View(c, term).Fill() })
+		}
+	}, 400, 200)
+
+	term.Feed([]byte("visible"))
+	if !tt.FramePending() {
+		t.Fatal("output in a mounted terminal did not request a frame")
+	}
+	tt.Frame()
+	mounted = false
+	tt.Frame()
+	term.Feed([]byte(" hidden"))
+	if tt.FramePending() {
+		t.Fatal("output in an unmounted terminal requested a frame")
+	}
+	mounted = true
+	tt.Frame()
+	term.Feed([]byte(" visible again"))
+	if !tt.FramePending() {
+		t.Fatal("output after remounting did not request a frame")
+	}
+	tt.Frame()
+	parent = "new"
+	tt.Frame()
+	term.Feed([]byte(" moved"))
+	if !tt.FramePending() {
+		t.Fatal("output after moving to a new parent did not request a frame")
+	}
+}
+
 func TestPaint(t *testing.T) {
 	loadLib(t)
 	term, err := New(Options{Conn: newPipe()})
@@ -727,6 +768,32 @@ func TestMouse(t *testing.T) {
 	// Focus reports.
 	term.Feed([]byte("\x1b[?1004h"))
 	tt.Frame()
+}
+
+// TestKilledJobModes: a job killed with the mouse's reports on leaves them
+// on, which the terminal turns off as the shell takes it back; the
+// program the terminal runs keeps those it sets.
+func TestKilledJobModes(t *testing.T) {
+	loadLib(t)
+	tracking := func(term *Terminal) bool {
+		term.mu.Lock()
+		defer term.mu.Unlock()
+		return term.term.MouseTracking()
+	}
+	term := shell(t, Options{Command: []string{"/bin/sh", "-i"}})
+	tt := ui.NewTester(func(c *ui.Context) { View(c, term).Fill() }, 300, 200)
+	waitFor(t, tt, "the prompt", func() bool { return strings.Contains(term.Text(), "$") })
+	term.Send([]byte("sh -c 'printf \"\\033[?1000h\\033[?1006h\"; read x; kill -9 $$'\r"))
+	waitFor(t, tt, "the mouse's reports", func() bool { return tracking(term) })
+	term.Send([]byte("\r"))
+	waitFor(t, tt, "the mouse's reports to end", func() bool { return !tracking(term) })
+
+	own := shell(t, Options{Command: []string{"/bin/sh", "-c", "printf '\\033[?1000h'; echo done; sleep 30"}})
+	tt = ui.NewTester(func(c *ui.Context) { View(c, own).Fill() }, 300, 200)
+	waitFor(t, tt, "done", func() bool { return strings.Contains(own.Text(), "done") })
+	if !tracking(own) {
+		t.Error("the terminal's program lost the mouse's reports")
+	}
 }
 
 func TestExit(t *testing.T) {
