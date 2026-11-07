@@ -72,10 +72,14 @@ func (a *app) currentLineSelections() []editor.DiffLineRange {
 	if a.lineSelectMode && len(a.lineSelectRanges) > 0 {
 		return a.lineSelectRanges
 	}
-	if a.diffState == nil {
+	state := a.diffState
+	if a.customPatchLineSelectionAvailable() {
+		state = a.commitDiffState
+	}
+	if state == nil {
 		return nil
 	}
-	selection, ok := a.diffState.SelectedLines()
+	selection, ok := state.SelectedLines()
 	if !ok || selection.End < selection.Start {
 		return nil
 	}
@@ -113,13 +117,17 @@ func (a *app) clearMultipleLineSelection() {
 // Shift-click adds a contiguous range. It starts afresh, so the button never
 // adds to a selection the user has forgotten.
 func (a *app) startLineSelection() {
-	if !a.lineSelectionAvailable() {
+	if !a.lineSelectionAvailable() && !a.customPatchLineSelectionAvailable() {
 		return
 	}
 	a.lineSelectMode = true
 	a.clearMultipleLineSelection()
-	if a.diffState != nil {
-		a.diffState.SetSelectedLines(editor.DiffLineRange{}, false)
+	state := a.diffState
+	if a.customPatchLineSelectionAvailable() {
+		state = a.commitDiffState
+	}
+	if state != nil {
+		state.SetSelectedLines(editor.DiffLineRange{}, false)
 	}
 }
 
@@ -128,20 +136,28 @@ func (a *app) startLineSelection() {
 func (a *app) stopLineSelection() {
 	a.lineSelectMode = false
 	a.clearMultipleLineSelection()
-	if a.diffState != nil {
-		a.diffState.SetSelectedLines(editor.DiffLineRange{}, false)
+	state := a.diffState
+	if a.customPatchActive() && a.commitDiffState != nil {
+		state = a.commitDiffState
+	}
+	if state != nil {
+		state.SetSelectedLines(editor.DiffLineRange{}, false)
 	}
 }
 
 // syncLineSelection preserves independent selections across frames. The native
 // viewer range remains the Shift-click anchor, not a replacement for the model.
 func (a *app) syncLineSelection() {
-	if !a.lineSelectMode || a.diffState == nil {
+	state := a.diffState
+	if a.customPatchActive() && a.commitDiffState != nil {
+		state = a.commitDiffState
+	}
+	if !a.lineSelectMode || state == nil {
 		a.clearMultipleLineSelection()
 		return
 	}
 	if len(a.lineSelectRanges) == 0 {
-		if selection, ok := a.diffState.SelectedLines(); ok {
+		if selection, ok := state.SelectedLines(); ok {
 			a.lineSelectRanges = []editor.DiffLineRange{selection}
 			a.lineSelectRange, a.lineSelectHas = selection, true
 		}
@@ -183,7 +199,9 @@ func mergeLineSelections(ranges []editor.DiffLineRange) []editor.DiffLineRange {
 // click. A plain click adds just that line; only an actual Shift/drag range
 // adds the unchanged lines between its endpoints.
 func (a *app) extendLineSelection(state *editor.DiffState, clicked editor.DiffLineRange) {
-	if state == nil || state != a.diffState || !a.lineSelectionAvailable() || clicked.End < clicked.Start {
+	ordinary := state != nil && state == a.diffState && a.lineSelectionAvailable()
+	custom := state != nil && state == a.commitDiffState && a.customPatchLineSelectionAvailable()
+	if (!ordinary && !custom) || clicked.End < clicked.Start {
 		return
 	}
 	if !a.lineSelectMode {
@@ -231,6 +249,16 @@ func (a *app) lineSelectionControls(c *ui.Context, withHint bool) {
 						SingleLine().Width(0).Grow(1).Tooltip(tr(hint))
 				}
 			})
+			if !a.customPatchActive() && a.diffState != nil && a.diffPatch != "" {
+				label, tooltip := "Send current hunk to worktree…", "Preview and copy the current hunk to another worktree"
+				action := a.beginCurrentHunkCourier
+				if selected {
+					label, tooltip = "Send selected lines to worktree…", "Preview and copy only the selected lines to another worktree"
+					action = a.beginSelectedLinesCourier
+				}
+				iconButton(c, label, a.courierButtonTooltip(tooltip), worktreesIcon,
+					a.actionBusy || len(courierDestinations(a.snapshot)) == 0, action)
+			}
 			if a.lineSelectMode {
 				button := ui.ButtonBase(c).Size(22, 22).Padding(3).Radius(4).
 					Label(tr("Cancel")).Tooltip(tr("Leave the selection alone and stop choosing lines"))
@@ -416,6 +444,10 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services ui.Services) {
 	}
 	if m.Item(tr(reviewLabel)).Shortcut(0, ui.KeyR).Disabled(a.actionBusy).Chosen() {
 		a.setFileReviewed(file, !a.reviewedFiles[file.Path])
+	}
+	m.Separator()
+	if !file.HasMergeConflicts && m.Item(tr("Send file to worktree…")).Disabled(a.actionBusy || len(courierDestinations(a.snapshot)) == 0).Chosen() {
+		a.beginWorkingTreeCourier(file, nil, trf("File · %s", file.Path))
 	}
 	m.Separator()
 	if file.HasMergeConflicts {
