@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -488,6 +489,13 @@ func (a *app) codeLanguageServerStatuses() []codeLanguageServerStatus {
 	return statuses
 }
 
+// codeLanguageServerPresentationChanged compares the status data used by the
+// Code toolbar and its popover. Internal progress details that leave that
+// presentation unchanged do not need a whole-window frame.
+func (a *app) codeLanguageServerPresentationChanged(before []codeLanguageServerStatus) bool {
+	return a.workspaceTab == sectionCode && !slices.Equal(before, a.codeLanguageServerStatuses())
+}
+
 // codeLanguageServersButton keeps the document path readable. The persistent
 // control is just an online-style status icon; names and errors belong to its
 // hover panel rather than consuming the editor toolbar on every frame.
@@ -741,6 +749,7 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 	if document.state == nil {
 		return
 	}
+	a.syncCodeBlame(document)
 	source := func() {
 		editorView := editor.View(c, document.state).Grow(1).FillWidth().ReadOnly(document.readOnly)
 		a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
