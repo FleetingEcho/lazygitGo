@@ -28,6 +28,10 @@ type managedLanguageServer struct {
 }
 
 func (a *app) syncAdditionalLanguageServers() {
+	if a.location.IsRemote() {
+		a.stopAdditionalLanguageServers()
+		return
+	}
 	if a.settingsOpen || a.snapshot.Root == "" {
 		a.stopAdditionalLanguageServers()
 		return
@@ -175,6 +179,10 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 	}()
 }
 
+// languageServerStat is a test seam for proving that remote synchronization
+// returns before Rust manifest discovery touches the local filesystem.
+var languageServerStat = os.Stat
+
 // Git roots often contain nested Cargo projects (for example src-tauri).
 // Link those manifests explicitly, and treat loose Rust files as standalone
 // projects instead of asking rust-analyzer to discover a nonexistent workspace.
@@ -182,7 +190,7 @@ func rustLanguageServerInitializationOptions(root string, files, openFiles []str
 	projects := make(map[string]bool)
 	addManifest := func(relative string) bool {
 		full := filepath.Join(root, filepath.FromSlash(relative))
-		if info, err := os.Stat(full); err == nil && info.Mode().IsRegular() {
+		if info, err := languageServerStat(full); err == nil && info.Mode().IsRegular() {
 			projects[full] = true
 			return true
 		}
@@ -385,6 +393,9 @@ func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence 
 
 func (a *app) requestAdditionalLanguageHover(document *codeDocument, request editor.HoverRequest) {
 	a.additionalLanguageRequest(document, &document.hoverSeq, request.Offset, "textDocument/hover", func(raw json.RawMessage, text string) bool {
+		if a.workspaceTab != sectionCode || a.activeCodeDocument() != document {
+			return false
+		}
 		content, hoverRange, ok := parseLanguageServerHover(raw)
 		if !ok || strings.TrimSpace(content) == "" {
 			return false
@@ -412,6 +423,9 @@ func (a *app) requestAdditionalLanguageDefinition(document *codeDocument, offset
 
 func (a *app) requestAdditionalLanguageCompletions(document *codeDocument, request editor.CompletionRequest) {
 	a.additionalLanguageRequest(document, &document.completionSeq, request.Offset, "textDocument/completion", func(raw json.RawMessage, _ string) bool {
+		if a.workspaceTab != sectionCode || a.activeCodeDocument() != document {
+			return false
+		}
 		items := parseLanguageServerCompletions(raw)
 		if len(items) == 0 {
 			return false
