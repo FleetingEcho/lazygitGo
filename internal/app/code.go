@@ -73,6 +73,17 @@ type codeDocument struct {
 	definitionSeq       uint64
 	completionSeq       uint64
 	languageDiagnostics map[string][]editor.Diagnostic
+	blameEnabled        bool
+	blameLoading        bool
+	blameLoaded         bool
+	blameError          string
+	blameToken          uint64
+	blameVersion        uint64
+	blameLines          []repository.BlameLine
+	blameInlays         []editor.Inlay
+	blameOffsets        map[int]int
+	blameActiveLine     int
+	blameAnnotationSet  bool
 	markdownPreviewOpen bool
 }
 
@@ -196,7 +207,9 @@ func (a *app) resetCode() {
 	a.code.searchDebounceSeq++
 	for _, document := range a.code.documents {
 		document.generation++
+		invalidateCodeBlame(document)
 	}
+	a.closeCodeBlameDetails()
 	a.code.files = nil
 	a.code.visiblePaths = nil
 	a.code.rows = nil
@@ -266,6 +279,7 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 		return false
 	}
 
+	a.closeCodeBlameDetails()
 	reloadFiles := a.code.filesLoaded || a.code.filesLoading || a.workspaceTab == sectionCode || len(a.code.documents) > 0
 	a.code.filesToken++
 	a.code.filesLoading, a.code.filesLoaded = false, false
@@ -293,6 +307,7 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 		if document == nil || document.readOnly {
 			continue
 		}
+		invalidateCodeBlame(document)
 		if codeDocumentModified(document) {
 			document.branchNotice = tr("Unsaved changes kept from previous branch")
 			document.generation++
@@ -336,15 +351,15 @@ func (a *app) requestCodeFiles() {
 		if err == nil {
 			emptyDirectories = listCodeEmptyDirectories(root)
 		}
-		a.update(func() {
+		a.updateChanged(func() bool {
 			if token != a.code.filesToken {
-				return
+				return false
 			}
 			a.code.filesLoading = false
 			a.code.filesLoaded = true
 			if err != nil {
 				a.code.filesError = safeError(err)
-				return
+				return a.workspaceTab == sectionCode
 			}
 			a.code.files = paths
 			for _, directory := range emptyDirectories {
@@ -360,6 +375,7 @@ func (a *app) requestCodeFiles() {
 				a.code.searchAfterFiles = false
 				a.beginCodeSearch()
 			}
+			return a.workspaceTab == sectionCode
 		})
 	}()
 }
@@ -597,11 +613,13 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	}
 	document := a.code.documents[path]
 	if document == nil {
-		document = &codeDocument{path: path, diskPath: diskPath, readOnly: readOnly}
+		document = &codeDocument{path: path, diskPath: diskPath, readOnly: readOnly, blameEnabled: !readOnly}
 		a.code.documents[path] = document
 		if a.code.preview != "" {
 			previewPath := a.code.preview
 			if previewDocument := a.code.documents[previewPath]; previewDocument != nil {
+				a.closeCodeBlameDetailsFor(previewDocument)
+				invalidateCodeBlame(previewDocument)
 				previewDocument.generation++
 			}
 			delete(a.code.documents, previewPath)
@@ -652,6 +670,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 	if document == nil || document.loading || a.snapshot.Root == "" {
 		return
 	}
+	invalidateCodeBlame(document)
 	root := a.snapshot.Root
 	path := document.path
 	onDisk := document.diskPath
@@ -690,24 +709,27 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 				}
 			}
 		}
-		a.update(func() {
+		a.updateChanged(func() bool {
 			current := a.code.documents[path]
 			if current != document || token != document.generation {
-				return
+				return false
 			}
 			document.loading = false
 			if err != nil {
 				document.loadError = safeError(err)
-				return
+				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
 			}
 			if binary {
 				document.binary = true
 				document.imagePreview = preview
-				return
+				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
 			}
 			document.state = state
 			a.configureGoLanguageDocument(document)
+			a.configureCodeBlame(document)
 			a.revealCodeLine(document)
+			a.requestCodeBlame(document)
+			return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
 		})
 	}()
 }
@@ -757,6 +779,7 @@ func (a *app) saveCodeDocument(document *codeDocument) {
 		a.syncManagedLanguageServerDocument(server, document.path, document)
 		server.connection.DidSave(languageServerFileURI(a.workingFilePath(document.path)))
 	}
+	a.requestCodeBlame(document)
 }
 
 func (a *app) saveCodeEdits() {
@@ -848,6 +871,8 @@ func (a *app) removeCodeDocument(path string) {
 		return
 	}
 	document.generation++
+	a.closeCodeBlameDetailsFor(document)
+	invalidateCodeBlame(document)
 	delete(a.code.documents, path)
 	if a.code.preview == path {
 		a.code.preview = ""
@@ -990,10 +1015,12 @@ func (a *app) codeSearchQueryChanged() {
 	a.code.searchDebounceSeq++
 	sequence := a.code.searchDebounceSeq
 	scheduleCodeSearch(codeSearchDebounceDelay, func() {
-		a.update(func() {
-			if sequence == a.code.searchDebounceSeq {
-				a.beginCodeSearch()
+		a.updateChanged(func() bool {
+			if sequence != a.code.searchDebounceSeq {
+				return false
 			}
+			a.beginCodeSearch()
+			return a.workspaceTab == sectionCode
 		})
 	})
 }
@@ -1094,9 +1121,9 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		if ctx.Err() == nil {
 			matches = rankWorkspaceSearchMatches(matches, options)
 		}
-		a.update(func() {
+		a.updateChanged(func() bool {
 			if token != a.code.searchToken {
-				return
+				return false
 			}
 			a.code.searchRunning = false
 			a.code.searchLoadingMore = false
@@ -1113,6 +1140,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			if loadingMore {
 				a.scrollToFirstNewCodeSearchFile(previousResults)
 			}
+			return a.workspaceTab == sectionCode
 		})
 	}()
 }
