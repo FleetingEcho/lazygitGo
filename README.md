@@ -20,12 +20,11 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workspace.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/workspace_light.png">
-    <img src="docs/screenshots/workspace.png" alt="TanGit workspace with repository navigation, changes, and a file diff">
+    <img src="docs/screenshots/workspace_light.png" alt="TanGit workspace with repository navigation, changes, and a file diff">
   </picture>
 </p>
 
-<details>
-<summary><strong>Screenshot gallery · 6 views</strong></summary>
+<p><strong>Screenshot gallery · 8 views</strong></p>
 
 <table>
   <tr>
@@ -40,8 +39,11 @@
     <td width="50%"><a href="docs/screenshots/picker.png"><img src="docs/screenshots/picker.png" alt="Repository picker"></a><br><sub>Repository picker</sub></td>
     <td width="50%"><a href="docs/screenshots/file-history.png"><img src="docs/screenshots/file-history.png" alt="File history"></a><br><sub>File history</sub></td>
   </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="Code editor"></a><br><sub>Code editor</sub></td>
+    <td width="50%"><a href="docs/screenshots/i18n.png"><img src="docs/screenshots/i18n.png" alt="Multiple Languages"></a><br><sub>Multiple Languages</sub></td>
+  </tr>
 </table>
-</details>
 
 ## What is TanGit?
 
@@ -101,8 +103,10 @@ tangit .
 tangit "./repository with spaces"
 ```
 
-The macOS launcher and Windows PATH need one-time setup. The guide includes
-instructions for existing installations and custom app locations.
+The command returns immediately and reuses a running TanGit window, selecting
+an existing repository tab or opening a new one. The macOS launcher and Windows
+PATH need one-time setup. The guide includes instructions for existing
+installations and custom app locations.
 
 **From your editor workflow:** choose a preset or command in **Settings → Editor**.
 Editor buttons launch it directly. Neovim opens in a terminal; on macOS,
