@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"context"
@@ -21,6 +22,17 @@ func (a *app) beginOpen() {
 		a.state = stateError
 		a.errMessage = "Choose a repository folder first."
 		return
+	}
+
+	// Check a remembered local worktree before reclaiming its existing tab.
+	// Otherwise a deleted checkout would just activate that tab's stale page,
+	// bypassing the gentle error handling below. Remote paths are not local
+	// filesystem paths and must continue through their SSH opener.
+	if _, remote := canonicalRemoteReference(path); !remote && a.recentWorktree(path) {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			a.showMissingRecentWorktree(path)
+			return
+		}
 	}
 
 	// A window with tabs takes the open over when the repository already has
@@ -140,6 +152,9 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		}
 		selected := a.captureSelection("")
 		a.snapshot = a.snapshot.WithDetails(details)
+		// The lightweight core has no worktree metadata. Now that the current
+		// checkout is known, retain its identity on its recent-repository card.
+		a.rememberOpened(a.path)
 		// The core has no branches, so its first default-filter attempt could
 		// not name the checked-out branch. Now that details supply it, start
 		// both commit pages on that branch as a full-snapshot open does.
@@ -150,12 +165,26 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 	})
 }
 
+// showMissingRecentWorktree keeps the picker useful when its checkout was
+// removed outside TanGit. The recent card remains available for cleanup.
+func (a *app) showMissingRecentWorktree(path string) {
+	a.state = stateEmpty
+	a.path = ""
+	a.errMessage = ""
+	a.offerInitPath = ""
+	a.notify("warning", tr("Open worktree"), tr("Repository folder no longer exists")+"\n"+path)
+}
+
 // setOpenError handles a failed initial or core read on the UI loop.
 func (a *app) setOpenError(path string, generation uint64, err error) {
 	if generation != a.generation {
 		return
 	}
 	a.cancelOpen = nil
+	if errors.Is(err, os.ErrNotExist) && a.recentWorktree(path) {
+		a.showMissingRecentWorktree(path)
+		return
+	}
 	if errors.Is(err, repository.ErrNotRepository) {
 		if location, parseErr := workspace.Parse(path); parseErr == nil && location.IsRemote() {
 			a.state = stateEmpty
@@ -279,6 +308,23 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 		a.selectedTag, a.selectedTagRow = 0, 0
 	}
 	a.worktreeFilter = ""
+	a.resetAgentReview()
+	a.resetAgentOverlap()
+	a.resetAgentIntegration()
+	a.resetAgentUpdates()
+	a.resetAgentBatch()
+	a.agents.loadToken++
+	a.agents.tasks = nil
+	a.agents.loadedRepo = ""
+	a.agents.selectedTaskID = ""
+	a.agents.selectedRow = 0
+	a.agents.loading = false
+	a.agents.err = ""
+	a.agents.mutating = nil
+	// Pending terminal outcomes remain quarantined with their originating
+	// generation. Their old mutation callback must still persist them without
+	// admitting the old task into this repository's UI; dropping the entries
+	// here would strand the durable result as Running.
 	a.selectedWorktreeRow, a.selectedWorktree = -1, -1
 	if len(snapshot.Worktrees) > 0 {
 		a.selectedWorktreeRow, a.selectedWorktree = 0, 0
