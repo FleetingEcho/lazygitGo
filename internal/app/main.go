@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -18,6 +19,8 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	"github.com/sirupsen/logrus"
 
+	"lazygitapp/internal/agentcli"
+	"lazygitapp/internal/agentwork"
 	"lazygitapp/internal/repository"
 	"lazygitapp/internal/sshworkspace"
 	"lazygitapp/internal/workspace"
@@ -123,6 +126,10 @@ type app struct {
 
 	// term owns the bottom panel's shells, tabs, splits and restored height.
 	term terminalState
+	// agents links durable tasks to this repository family's worktrees.
+	agents           agentUIState
+	agentIntegration agentIntegrationUIState
+	agentStore       *agentwork.Store
 
 	// remoteTransfers owns this page's lazy transfer manager and all of its
 	// callbacks. The shell closes it before replacing or shutting down a page.
@@ -144,6 +151,7 @@ type app struct {
 	visibleRecent  []int
 	recentGrid     ui.GridState
 	selectedRecent int
+	homeWorktrees  homeWorktreePickerState
 
 	// pathCopiedAt is when the status bar's path was put on the clipboard,
 	// zero while the bar shows the path itself. It shows "Copied" in its
@@ -655,6 +663,29 @@ type app struct {
 	worktreeBase            string
 	worktreeBranch          string
 	worktreeDetach          bool
+	worktreeForce           bool
+	worktreeTrack           bool
+	worktreeGuessRemote     bool
+	worktreeLock            bool
+	worktreeLockReason      string
+	worktreeOrphan          bool
+	worktreeNoCheckout      bool
+	worktreeSparsePaths     string
+	worktreeTemporary       bool
+	showWorktreeMoveForm    bool
+	worktreeMovePath        string
+	worktreeMoveForce       bool
+	showWorktreeLockForm    bool
+	worktreeLockTarget      string
+	worktreeLockTargetName  string
+	showWorktreeRepairForm  bool
+	worktreeRepairPaths     string
+	showWorktreePruneForm   bool
+	worktreePruneExpire     string
+	worktreePrunePreview    []string
+	worktreePruneError      string
+	worktreePruneLoading    bool
+	worktreePruneToken      uint64
 	showSubmoduleForm       bool
 	submoduleName           string
 	submodulePath           string
@@ -1164,8 +1195,22 @@ func launchPathFrom(workingDir string, args []string) string {
 	return ""
 }
 
-// Main runs the TanGit desktop application.
+// runAgentCommand handles only the explicit agent subcommand. Dispatching it
+// before daemon, launcher and single-instance setup keeps automation headless
+// and prevents a second TanGit window or a forwarded repository-open request.
+func runAgentCommand(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) (int, bool) {
+	if len(args) == 0 || args[0] != "agent" {
+		return 0, false
+	}
+	return agentcli.Execute(ctx, args[1:], stdin, stdout, stderr), true
+}
+
+// Main runs the TanGit desktop application or its explicit headless CLI.
 func Main() {
+	if code, handled := runAgentCommand(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
+		os.Exit(code)
+	}
+
 	// Lazygit's history-editing commands invoke this executable as Git's editor.
 	// Handle their short-lived todo-file instructions before any GUI or updater
 	// initialization, or Git would open another TanGit window and hang the rebase.
@@ -1197,6 +1242,7 @@ func Main() {
 		openAppWindow(opener, path)
 		setupTray()
 	})
+	deliverAgentDesktopNotification = showAgentDesktopNotification
 	runErr := mygo.App.Run()
 	// OnClosed has already cancelled every page's queue. Let their SFTP
 	// cleanup finish before the opener closes the clients those queues use.

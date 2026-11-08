@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"path/filepath"
@@ -116,6 +117,15 @@ func (r *callRecorder) has(call string) bool {
 
 func (f fakeSession) Snapshot(context.Context) (repository.Snapshot, error) {
 	return f.snapshot, nil
+}
+
+func (f fakeSession) AgentTargetStatus(context.Context, string) (repository.AgentTargetStatus, error) {
+	return repository.AgentTargetStatus{}, nil
+}
+
+func (f fakeSession) CopyAgentIgnoredFiles(_ context.Context, sourceWorktree string, relativePaths []string) error {
+	f.calls.record("copy-agent-ignored:" + sourceWorktree + ":" + strings.Join(relativePaths, ","))
+	return nil
 }
 
 func (f fakeSession) ReviewedFiles(context.Context, []repository.File) (map[string]bool, error) {
@@ -566,11 +576,68 @@ func (f fakeSession) AbortOperation(context.Context) error {
 	return nil
 }
 
-func (f fakeSession) CreateWorktree(context.Context, string, string, string, bool) error {
+func (f fakeSession) CreateWorktree(context.Context, repository.WorktreeCreateOptions) error {
 	return nil
 }
 
-func (f fakeSession) DeleteWorktree(context.Context, string, bool) error {
+func (f fakeSession) ResolveCommit(_ context.Context, ref string) (string, error) {
+	f.calls.record("resolve-commit:" + ref)
+	return f.snapshot.HeadHash, nil
+}
+
+func (f fakeSession) CommitRange(context.Context, string, string, int, int) ([]repository.Commit, error) {
+	return append([]repository.Commit(nil), f.snapshot.Commits...), nil
+}
+
+func (f fakeSession) FinalFiles(context.Context, string, repository.DiffOptions) ([]repository.CommitFile, error) {
+	return nil, nil
+}
+
+func (f fakeSession) FinalFileDiff(context.Context, string, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
+	return repository.Diff{}, nil
+}
+
+func (f fakeSession) DeleteWorktree(_ context.Context, path string, force bool) error {
+	f.calls.record("delete-worktree:" + path + ":" + strconv.FormatBool(force))
+	return nil
+}
+
+func (f fakeSession) MoveWorktree(_ context.Context, oldPath, newPath string, force bool) error {
+	f.calls.record("move-worktree:" + oldPath + ":" + newPath + ":" + strconv.FormatBool(force))
+	return nil
+}
+
+func (f fakeSession) FetchWorktree(_ context.Context, path string) error {
+	f.calls.record("fetch-worktree:" + path)
+	return nil
+}
+
+func (f fakeSession) PullWorktree(_ context.Context, path string) error {
+	f.calls.record("pull-worktree:" + path)
+	return nil
+}
+
+func (f fakeSession) LockWorktree(_ context.Context, path string, reason string) error {
+	f.calls.record("lock-worktree:" + path + ":" + reason)
+	return nil
+}
+
+func (f fakeSession) UnlockWorktree(_ context.Context, path string) error {
+	f.calls.record("unlock-worktree:" + path)
+	return nil
+}
+
+func (f fakeSession) PreviewPruneWorktrees(context.Context, string) ([]string, error) {
+	return []string{"Removing stale worktree record"}, nil
+}
+
+func (f fakeSession) PruneWorktrees(context.Context, string) error {
+	f.calls.record("prune-worktrees")
+	return nil
+}
+
+func (f fakeSession) RepairWorktrees(context.Context, []string) error {
+	f.calls.record("repair-worktrees")
 	return nil
 }
 
@@ -913,7 +980,7 @@ func TestViewOpensRepository(t *testing.T) {
 	if err := tt.Click("feature-tree"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Open worktree") || !tt.HasText("Remove…") {
+	if !tt.HasText("Open worktree") || !tt.HasText("Remove worktree…") {
 		t.Fatalf("worktree actions not shown in texts %q", tt.Texts())
 	}
 	if err := tt.Click("New worktree…"); err != nil {
@@ -1129,6 +1196,31 @@ func TestLaunchPathOpensRealRepository(t *testing.T) {
 			}
 			if a.path != want {
 				t.Fatalf("opened root = %q, want %q", a.path, want)
+			}
+		})
+	}
+}
+
+func TestHeadlessAgentCommandDispatch(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		args     []string
+		handled  bool
+		code     int
+		contains string
+	}{
+		{name: "desktop", args: []string{"/work/repository"}, handled: false},
+		{name: "agent help", args: []string{"agent", "help"}, handled: true, code: 0, contains: "tangit agent"},
+		{name: "usage error", args: []string{"agent"}, handled: true, code: 2, contains: "tangit agent"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code, handled := runAgentCommand(context.Background(), test.args, strings.NewReader(""), &stdout, &stderr)
+			if handled != test.handled || code != test.code {
+				t.Fatalf("runAgentCommand() = (%d, %v), want (%d, %v)", code, handled, test.code, test.handled)
+			}
+			if test.contains != "" && !strings.Contains(stdout.String()+stderr.String(), test.contains) {
+				t.Fatalf("output %q does not contain %q", stdout.String()+stderr.String(), test.contains)
 			}
 		})
 	}
