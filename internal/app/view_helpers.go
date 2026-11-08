@@ -525,11 +525,18 @@ func (a *app) closeAllForms() {
 	a.showTagForm = false
 	a.showTagPushForm = false
 	a.showWorktreeForm = false
+	a.showWorktreeMoveForm = false
+	a.showWorktreeLockForm = false
+	a.showWorktreeRepairForm = false
+	a.showWorktreePruneForm = false
+	a.worktreePruneToken++
+	a.agents.formOpen = false
 	a.showSubmoduleForm = false
 	a.showCommitTagForm = false
 	a.showCommitBranchForm = false
 	a.closeCommitRewordForm()
 	a.showRenameRecent = false
+	a.closeHomeWorktrees()
 	a.closeCodeFileForm()
 	a.closeTerminalRename()
 	a.cancelCloneOperation()
@@ -570,11 +577,17 @@ func (a *app) anyFormOpen() bool {
 		a.showTagPushForm ||
 		a.showTagRemoteDeleteForm ||
 		a.showWorktreeForm ||
+		a.showWorktreeMoveForm ||
+		a.showWorktreeLockForm ||
+		a.showWorktreeRepairForm ||
+		a.showWorktreePruneForm ||
+		a.agents.formOpen ||
 		a.showSubmoduleForm ||
 		a.showCommitTagForm ||
 		a.showCommitBranchForm ||
 		a.showCommitRewordForm ||
 		a.showRenameRecent ||
+		(a.homeWorktrees.open && !a.homeWorktrees.dropdown) ||
 		a.sshProfileFormOpen ||
 		a.cloneOpen ||
 		a.code.fileForm != codeFileFormNone ||
