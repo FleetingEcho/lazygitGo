@@ -103,6 +103,9 @@ type app struct {
 	cloneProgress          repository.CloneProgress
 	cloneGeneration        uint64
 	cancelClone            context.CancelFunc
+	// pickerOpenMode is Home's transient Git/Editor choice. It is request
+	// policy, not the active workspace's identity and not a persisted setting.
+	pickerOpenMode int
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string
@@ -124,7 +127,7 @@ type app struct {
 	// page the user can see. Nil means a standalone app refreshes directly.
 	externalRefresh func()
 
-	// term owns the bottom panel's shells, tabs, splits and restored height.
+	// term owns the shared dock's shells, tabs, splits, edge and restored size.
 	term terminalState
 	// agents links durable tasks to this repository family's worktrees.
 	agents           agentUIState
@@ -163,7 +166,7 @@ type app struct {
 
 	// pathCopiedAt is when the status bar's path was put on the clipboard,
 	// zero while the bar shows the path itself. It shows "Copied" in its
-	// place for two seconds, then the path again.
+	// place for half a second, then the path again.
 	pathCopiedAt time.Time
 
 	// settings is the persisted preferences the settings modal edits.
@@ -171,6 +174,9 @@ type app struct {
 	settingsLoaded bool
 	settingsOpen   bool
 	settingsPage   int
+	// autoFetchChoice is the Settings selector's stable UI state. Its custom
+	// sentinel keeps the numeric editor visible between input and repaint.
+	autoFetchChoice int
 	// SSH profiles persist in settings, but their credentials never do. The
 	// form's sensitive drafts are cleared on save/close; session secrets shadow
 	// older keychain values when the system credential store is unavailable.
@@ -214,28 +220,32 @@ type app struct {
 	customCommandFormError    string
 	// The Go language-server draft backs stable Settings controls while the
 	// persisted profile keeps arguments as a safe array rather than a shell command.
-	goLanguageServerEnabled       bool
-	goLanguageServerPath          string
-	goLanguageServerArgs          string
-	searchExcludedDirectoryDraft  string
-	languageServerDrafts          map[string]*languageServerDraft
-	languageServerTestID          string
-	languageServerTestSeq         uint64
-	languageServerTestBusy        bool
-	languageServerTestOK          bool
-	languageServerTestResult      string
-	languageServerInstallPrompted map[string]bool
-	languageServerInstalling      map[string]bool
-	languageServerCatalogQuery    string
-	languageServerCatalogSelected string
-	customLanguageServerForm      customLanguageServerForm
-	goLanguageServer              languageServerConnection
-	goLanguageServerStarting      bool
-	goLanguageServerMissing       bool
-	goLanguageServerSeq           uint64
-	goLanguageServerError         string
-	goLanguageServerDocs          map[string]uint64
-	additionalLanguageServers     map[string]*managedLanguageServer
+	goLanguageServerEnabled        bool
+	goLanguageServerPath           string
+	goLanguageServerArgs           string
+	goFormatterCommand             string
+	searchExcludedDirectoryDraft   string
+	languageServerDrafts           map[string]*languageServerDraft
+	languageServerTestID           string
+	languageServerTestSeq          uint64
+	languageServerTestBusy         bool
+	languageServerTestOK           bool
+	languageServerTestResult       string
+	languageServerInstallPrompted  map[string]bool
+	languageServerInstalling       map[string]bool
+	languageServerUninstalling     map[string]bool
+	languageServerCatalogQuery     string
+	languageServerCatalogSelected  string
+	customLanguageServerForm       customLanguageServerForm
+	goLanguageServer               languageServerConnection
+	goLanguageServerStarting       bool
+	goLanguageServerMissing        bool
+	goLanguageServerSeq            uint64
+	goLanguageServerError          string
+	goLanguageServerRestartPending bool
+	goLanguageServerRestartUsed    bool
+	goLanguageServerDocs           map[string]uint64
+	additionalLanguageServers      map[string]*managedLanguageServer
 	// customAccent backs ColorWell while Accent keeps its serializable hex.
 	customAccent ui.Color
 	// homeBackground is decoded once for the path in settings, then reused
@@ -291,7 +301,8 @@ type app struct {
 	// pendingForget is a repository whose entry the picker's context menu
 	// removed, applied at the top of the next build pass: a menu must not
 	// rewrite the list a pass is reading.
-	pendingForget string
+	pendingForget           string
+	pendingForgetEditorOnly bool
 	// pendingRename is the name a card was given, and the repository it
 	// belongs to, applied at the top of the next build pass for the same
 	// reason.
@@ -950,7 +961,8 @@ func newApp(opener repositoryOpener) *app {
 	// card insets, leaving a lip at the corners where the two disagree.
 	a.recentGrid.Key = func(item int) any {
 		if item >= 0 && item < len(a.visibleRecent) {
-			return a.recentRepositories[a.visibleRecent[item]].Path
+			repo := a.recentRepositories[a.visibleRecent[item]]
+			return recentKey(repo.Path, repo.EditorOnly)
 		}
 		return item
 	}
