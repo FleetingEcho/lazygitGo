@@ -90,6 +90,9 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 		}
 		if len(a.code.rows) == 0 {
 			message := "This repository has no files"
+			if a.editorOnlyWorkspace() {
+				message = "This folder has no files"
+			}
 			if strings.TrimSpace(a.code.filter) != "" {
 				message = "No files match this filter"
 			}
@@ -168,6 +171,9 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 func (a *app) codeRepositoryRootRow(c *ui.Context, theme *ui.Theme) {
 	folder := a.code.searchFolder
 	label := tr("Repository root")
+	if a.editorOnlyWorkspace() {
+		label = tr("Workspace folder")
+	}
 	tooltip := a.snapshot.Root
 	if folder != "" {
 		label = tr("Workspace root") + " " + folder
@@ -342,10 +348,16 @@ func (a *app) codeSearchSidebar(c *ui.Context) {
 		return
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
-		ui.Text(c, trf("%d matches in %d files", len(a.code.searchResults), codeSearchResultFileCount(a.code.searchResults))).
-			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
+		matches, files := len(a.code.searchResults), codeSearchResultFileCount(a.code.searchResults)
+		label := trf("%d matches in %d files", matches, files)
 		if a.code.searchLoadingMore {
-			ui.Spinner(c).Label(tr("Loading more matches"))
+			// Counts are only a lower bound while the single completing scan
+			// collects matches beyond the initial page.
+			label = trf("%d+ matches in %d+ files", matches, files)
+		}
+		ui.Text(c, label).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
+		if a.code.searchLoadingMore {
+			ui.Spinner(c).Label(tr("Completing search"))
 		}
 	})
 	list := a.keyboardList(c, &a.code.searchList, len(a.code.searchRows)).Grow(1).Rows(func(row ui.ListRow) {
@@ -366,12 +378,6 @@ func (a *app) codeSearchSidebar(c *ui.Context) {
 	// chosen match through keyboardEnter; a pointer click opens it directly.
 	if a.keyboardListChanged(&a.code.searchList, list) {
 		a.selectCodeSearchRow(a.code.searchSelectedRow)
-	}
-	// Visible reports the previous committed frame. Prefetch shortly before the
-	// end, without discarding the viewport or jumping to newly discovered files.
-	if _, last := a.code.searchList.Visible(); last >= 0 &&
-		last >= len(a.code.searchRows)-1-codeSearchPrefetchRows {
-		a.loadMoreCodeSearch()
 	}
 }
 
@@ -504,6 +510,7 @@ func (a *app) codeFileStatus(path string) string {
 type codeLanguageServerStatus struct {
 	id         string
 	name       string
+	custom     bool
 	running    bool
 	starting   bool
 	analyzing  bool
@@ -519,7 +526,7 @@ type codeLanguageServerStatus struct {
 func (a *app) codeLanguageServerStatuses() []codeLanguageServerStatus {
 	statuses := make([]codeLanguageServerStatus, 0, len(a.additionalLanguageServers)+1)
 	for _, profile := range languageServerProfilesWithSettings(a.settings.LanguageServers) {
-		status := codeLanguageServerStatus{id: profile.ID, name: profile.Name,
+		status := codeLanguageServerStatus{id: profile.ID, name: profile.Name, custom: profile.Custom,
 			installing: a.languageServerInstalling[profile.ID]}
 		if profile.ID == goLanguageServerID {
 			status.running = a.goLanguageServer != nil
@@ -635,10 +642,13 @@ func (a *app) codeLanguageServersButton(c *ui.Context) {
 					ui.Text(c, "●").TextColor(stateColor).FontSize(theme.FontSize - 2)
 					ui.Text(c, status.name).Grow(1).SingleLine()
 					ui.Text(c, label).TextColor(stateColor).FontSize(theme.FontSize - 1)
-					if status.missing && !status.installing {
-						download := compactTextButton(ui.Button(c, tr("Download"))).
-							Label(tr("Download") + " " + status.name)
-						if download.Clicked() {
+					if !status.custom && !status.installing && (status.missing || status.failed) {
+						action := tr("Install managed")
+						if status.missing {
+							action = tr("Download")
+						}
+						install := compactTextButton(ui.Button(c, action)).Label(action + " " + status.name)
+						if install.Clicked() {
 							a.installLanguageServer(status.id)
 						}
 					}
