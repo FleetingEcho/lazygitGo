@@ -90,6 +90,13 @@ type appSettings struct {
 	VisibleSections []string `json:"visibleSections"`
 	// SectionOrder includes hidden pages so toggling a page retains its position.
 	SectionOrder []string `json:"sectionOrder"`
+	// TerminalDock is the default edge for a new terminal dock. Toolbar moves
+	// remain local to their repository tab and do not rewrite this preference.
+	TerminalDock string `json:"terminalDock"`
+	// HiddenHeaderActions and HiddenStatusActions hide individual global
+	// buttons. Nil, including in older settings files, shows every action.
+	HiddenHeaderActions []string `json:"hiddenHeaderActions,omitempty"`
+	HiddenStatusActions []string `json:"hiddenStatusActions,omitempty"`
 	// RemoteWebURLs stores browser-page overrides by repository root and then
 	// remote name, allowing origin, upstream, and arbitrary hosts to differ.
 	RemoteWebURLs map[string]map[string]string `json:"remoteWebUrls,omitempty"`
@@ -103,9 +110,21 @@ type languageServerSettings struct {
 	Path           string   `json:"path,omitempty"`
 	Arguments      []string `json:"arguments,omitempty"`
 	ProbeArguments []string `json:"probeArguments,omitempty"`
+	// Formatter is an optional user-installed command for Format Document and
+	// Format Selection. It reads source from stdin and prints the replacement.
+	Formatter string `json:"formatter,omitempty"`
+	// Managed identifies an isolated copy installed and owned by TanGit. It is
+	// deliberately explicit: a path under the tools directory alone never
+	// grants permission to remove user files.
+	Managed *managedLanguageServerSettings `json:"managed,omitempty"`
 	// Custom is present only for user-defined servers. Keeping the definition
 	// with its launch settings preserves the profile while it is disabled.
 	Custom *customLanguageServerDefinition `json:"custom,omitempty"`
+}
+
+type managedLanguageServerSettings struct {
+	Root    string `json:"root"`
+	Version string `json:"version,omitempty"`
 }
 
 // settingsFile is the name of the settings inside MyGo's user data directory,
@@ -145,6 +164,7 @@ func defaultSettings() appSettings {
 		HomeBackgroundOpacity:     defaultHomeBackgroundOpacity,
 		VisibleSections:           slices.Clone(defaultVisibleSections),
 		SectionOrder:              slices.Clone(workspaceSectionIDs),
+		TerminalDock:              terminalDockBottom,
 	}
 }
 
@@ -204,6 +224,9 @@ func normalizeSettings(s appSettings) appSettings {
 	s.HomeBackgroundOpacity = normalizeHomeBackgroundOpacity(s.HomeBackgroundOpacity)
 	s.VisibleSections = normalizeVisibleSections(s.VisibleSections)
 	s.SectionOrder = normalizeSectionOrder(s.SectionOrder)
+	s.TerminalDock = normalizeTerminalDock(s.TerminalDock)
+	s.HiddenHeaderActions = normalizeHiddenToolbarActions(s.HiddenHeaderActions, headerToolbarActions)
+	s.HiddenStatusActions = normalizeHiddenToolbarActions(s.HiddenStatusActions, statusToolbarActions)
 	s.RemoteWebURLs = normalizeRemoteWebURLs(s.RemoteWebURLs)
 	s.SSHProfiles = normalizeSSHProfiles(s.SSHProfiles)
 	return s
@@ -220,6 +243,7 @@ func normalizeLanguageServerSettings(servers map[string]languageServerSettings) 
 			continue
 		}
 		server.Path = strings.TrimSpace(server.Path)
+		server.Formatter = strings.TrimSpace(server.Formatter)
 		arguments := make([]string, 0, len(server.Arguments))
 		for _, argument := range server.Arguments {
 			if argument = strings.TrimSpace(argument); argument != "" {
@@ -257,8 +281,9 @@ func normalizeLanguageServerSettings(servers map[string]languageServerSettings) 
 			}
 		}
 		profile, knownProfile := languageServerProfileByID(language)
+		server.Managed = normalizeManagedLanguageServerSettings(language, profile, knownProfile, server)
 		if server.Custom == nil && !server.Disabled && server.Path == "" && len(server.Arguments) == 0 &&
-			(!knownProfile || profile.EnabledByDefault) {
+			server.Formatter == "" && (!knownProfile || profile.EnabledByDefault) {
 			continue
 		}
 		normalized[language] = server
@@ -267,6 +292,49 @@ func normalizeLanguageServerSettings(servers map[string]languageServerSettings) 
 		return nil
 	}
 	return normalized
+}
+
+func normalizeManagedLanguageServerSettings(id string, profile languageServerProfile, known bool,
+	server languageServerSettings) *managedLanguageServerSettings {
+	if server.Managed == nil {
+		return nil
+	}
+	managed := *server.Managed
+	managed.Root = strings.TrimSpace(managed.Root)
+	managed.Version = shorten(strings.TrimSpace(managed.Version), 160)
+	// Invalid or forged ownership is treated as an external launch setting.
+	// Keeping the executable configuration is safer than discarding it, and
+	// crucially gives the uninstall worker no deletion authority.
+	if !known || profile.Custom || id == "rust" || server.Custom != nil || !validManagedLanguageServerRoot(id, managed.Root) ||
+		!languageServerSettingsReferenceRoot(server, managed.Root) {
+		return nil
+	}
+	return &managed
+}
+
+func validManagedLanguageServerRoot(id, root string) bool {
+	if root == "" || !filepath.IsAbs(root) || filepath.Clean(root) != root {
+		return false
+	}
+	return filepath.Base(root) == id && filepath.Base(filepath.Dir(root)) == "lsp" &&
+		filepath.Base(filepath.Dir(filepath.Dir(root))) == "tools"
+}
+
+func languageServerSettingsReferenceRoot(server languageServerSettings, root string) bool {
+	programs := languageServerExecutableCandidates(server.Path, "")
+	for _, program := range programs {
+		if program != "" && pathWithin(root, program) {
+			return true
+		}
+	}
+	for _, arguments := range [][]string{server.Arguments, server.ProbeArguments} {
+		for _, argument := range arguments {
+			if pathWithin(root, argument) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // normalizeHomeBackgroundOpacity accepts only useful visible strengths. Zero

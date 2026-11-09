@@ -641,6 +641,71 @@ func TestScreenshot(t *testing.T) {
 		saveScreenshot(t, dir, "01-empty-light", tt)
 	})
 
+	t.Run("home-populated-light", func(t *testing.T) {
+		a := newApp(fakeOpener{})
+		a.settings.Theme = "System"
+		a.recentRepositories = []recentRepository{
+			{Path: "/work/projects/fsoc-ui", Branch: "connector-tools-test", LastOpened: timeNow()},
+			{Path: "/work/projects/tangit", Branch: "main", LastOpened: timeNow() - 14*3600},
+			{
+				Path:     "/work/worktrees/tangit-typography-window",
+				Worktree: true, WorktreeName: "tangit-typography-window", RepositoryPath: "/work/projects/tangit",
+				LastOpened: timeNow() - 14*3600,
+			},
+			{Path: "/work/projects/admin-console", Branch: "feature/campaign", LastOpened: timeNow() - 23*3600},
+		}
+		tt := ui.NewTester(a.view, 1280, 800)
+		tt.SetDark(false)
+		tt.Frame()
+		saveScreenshot(t, dir, "01a-home-populated-light", tt)
+	})
+
+	t.Run("home-editor-light", func(t *testing.T) {
+		a := newApp(fakeOpener{})
+		a.settings.Theme = "System"
+		a.pickerOpenMode = int(openAllowPlainEditor)
+		a.recentRepositories = []recentRepository{
+			{Path: "/work/client/project", Branch: "main", LastOpened: timeNow()},
+			{Path: "/work/notes", LastOpened: timeNow(), EditorOnly: true},
+			{Path: "/work/writing", Name: "Writing", LastOpened: timeNow() - 3600, EditorOnly: true},
+		}
+		tt := ui.NewTester(a.view, 1280, 800)
+		tt.SetDark(false)
+		tt.Frame()
+		saveScreenshot(t, dir, "01b-home-editor-light", tt)
+	})
+
+	t.Run("home-editor-dark", func(t *testing.T) {
+		a := newApp(fakeOpener{})
+		a.settings.Theme = "System"
+		a.pickerOpenMode = int(openAllowPlainEditor)
+		tt := ui.NewTester(a.view, 1280, 800)
+		tt.SetDark(true)
+		tt.Frame()
+		saveScreenshot(t, dir, "01b-home-editor-dark", tt)
+	})
+
+	t.Run("plain-editor-dark", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "Plain Notes")
+		writeCodeTestFile(t, root, "README.md", "# Plain Notes\n\nEdit, search, and save without Git.\n")
+		writeCodeTestFile(t, root, "notes/today.txt", "A local workspace\n")
+		writeCodeTestFile(t, root, "notes/ideas.txt", "No repository required\n")
+		a := newApp(fakeOpener{})
+		a.settings.Theme = "System"
+		updated := newUpdates()
+		a.update = updated.update
+		a.installOpenedRepository(nil, repository.Snapshot{Root: root})
+		t.Cleanup(a.shutdown)
+		tt := ui.NewTester(a.view, 1280, 800)
+		tt.SetDark(true)
+		h := &harness{app: a, tester: tt, updates: updated}
+		openCodePageForTest(t, h, 3)
+		a.openCodeFile("README.md", 0)
+		waitForCodeDocument(t, h, "README.md")
+		tt.Frame()
+		saveScreenshot(t, dir, "01c-plain-editor-dark", tt)
+	})
+
 	t.Run("changes-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.reviewedFiles["ui/appevents.go"] = true
@@ -882,6 +947,37 @@ func TestScreenshot(t *testing.T) {
 		saveScreenshot(t, dir, "75-code-clear-filter-dark", tt)
 	})
 
+	t.Run("code-french-language-server-recovery-light", func(t *testing.T) {
+		stubCodeWorkspace(t, map[string]string{"main.cpp": "int main() { return 0; }\n"})
+		a, tt, updated := newScreenshotHarness(t, false)
+		a.settings.Language = "fr"
+		a.settings.LanguageServers = map[string]languageServerSettings{
+			"go":     {Disabled: true},
+			"clangd": {Path: "/work/tools/missing-clangd"},
+		}
+		a.setWorkspaceTab(sectionCode)
+		settleShot(t, tt, updated, func() bool { return a.code.filesLoaded && !a.code.filesLoading })
+		a.openCodeFile("main.cpp", 0)
+		settleShot(t, tt, updated, func() bool {
+			document := a.code.documents["main.cpp"]
+			return document != nil && document.state != nil && a.additionalLanguageServers["clangd"] != nil
+		})
+		server := a.additionalLanguageServers["clangd"]
+		server.missing = false
+		server.error = "External server exited"
+		tt.Frame()
+		if _, ok := tt.Find("Serveurs de langage"); !ok {
+			t.Fatal("the failed external language server has no status icon")
+		}
+		a.code.languageServersOpen = true
+		tt.Move(0, 0)
+		tt.Frame()
+		if _, ok := tt.Find("Installer la version gérée clangd"); !ok {
+			t.Fatalf("the translated recovery menu has no managed-install action: %q", tt.Texts())
+		}
+		saveScreenshot(t, dir, "84-code-french-language-server-recovery-light", tt)
+	})
+
 	t.Run("terminal-dock-light", func(t *testing.T) {
 		original := newTerminal
 		peers := make(chan monitoredTerminalPeer, 3)
@@ -910,9 +1006,10 @@ func TestScreenshot(t *testing.T) {
 		if err := tt.Click("Maximize terminal"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Advance(250 * time.Millisecond)
 		tt.Frame()
 		saveScreenshot(t, dir, "74-terminal-maximized-light", tt)
+		tt.Advance(250 * time.Millisecond)
+		tt.Frame()
 		if err := tt.Click("Restore terminal size"); err != nil {
 			t.Fatal(err)
 		}
@@ -951,6 +1048,72 @@ func TestScreenshot(t *testing.T) {
 		tt.Frame()
 	})
 
+	t.Run("terminal-dock-directions-light", func(t *testing.T) {
+		stubCodeWorkspace(t, map[string]string{
+			"internal/app/code.go": "package app\n\nfunc editorWithTerminal() {\n\t// Keep editing while the same shell runs beside the source.\n}\n",
+		})
+		original := newTerminal
+		peers := make(chan monitoredTerminalPeer, 1)
+		newTerminal = func(options terminal.Options) (*terminal.Terminal, error) {
+			return newMonitoredTerminal(options, peers)
+		}
+		defer func() { newTerminal = original }()
+		a, tt, updated := newScreenshotHarness(t, false)
+		a.setWorkspaceTab(sectionCode)
+		settleShot(t, tt, updated, func() bool { return a.code.filesLoaded && !a.code.filesLoading })
+		a.openCodeFile("internal/app/code.go", 0)
+		settleShot(t, tt, updated, func() bool {
+			document := a.code.documents["internal/app/code.go"]
+			return document != nil && document.state != nil
+		})
+		a.openTerminal()
+		tt.Frame()
+		settleShot(t, tt, updated, func() bool { return a.term.sessions[0].pane != nil })
+		peer := <-peers
+		defer peer.Close()
+		if _, found := tt.Find("Dismiss notification"); found {
+			if err := tt.Click("Dismiss notification"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+		}
+		for _, dock := range []string{terminalDockRight, terminalDockTop, terminalDockLeft, terminalDockBottom} {
+			a.setTerminalDock(dock)
+			tt.Advance(250 * time.Millisecond)
+			tt.Frame()
+			saveScreenshot(t, dir, "87-terminal-"+dock+"-editor-light", tt)
+		}
+		a.setTerminalDock(terminalDockRight)
+		tt.Advance(250 * time.Millisecond)
+		tt.Frame()
+		if err := tt.Click("Terminal position"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		saveScreenshot(t, dir, "88-terminal-position-menu-light", tt)
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		a.openSettingsSection(settingsPageWorkspace)
+		tt.Frame()
+		saveScreenshot(t, dir, "89-toolbar-visibility-settings-light", tt)
+		tt.Scroll(700, 480, 0, 500)
+		tt.Frame()
+		saveScreenshot(t, dir, "89-terminal-position-settings-light", tt)
+		a.closeSettings()
+		a.settings.HiddenHeaderActions = []string{"pull", "push", "theme"}
+		a.settings.HiddenStatusActions = []string{"commands", "pull-requests", "keyboard-shortcuts"}
+		tt.Frame()
+		saveScreenshot(t, dir, "90-toolbar-visibility-light", tt)
+		for _, action := range headerToolbarActions {
+			a.settings.HiddenHeaderActions = append(a.settings.HiddenHeaderActions, action.id)
+		}
+		for _, action := range statusToolbarActions {
+			a.settings.HiddenStatusActions = append(a.settings.HiddenStatusActions, action.id)
+		}
+		tt.Frame()
+		saveScreenshot(t, dir, "91-toolbar-all-hidden-light", tt)
+	})
+
 	t.Run("terminal-split-dark", func(t *testing.T) {
 		original := newTerminal
 		peers := make(chan monitoredTerminalPeer, terminalSessionLimit)
@@ -977,7 +1140,7 @@ func TestScreenshot(t *testing.T) {
 		if _, err := second.Write([]byte("build finished: needle in scrollback\r\n")); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.Click("Search terminal"); err != nil {
+		if err := tt.Click("Search terminal 2"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -1468,6 +1631,20 @@ func TestScreenshot(t *testing.T) {
 		saveScreenshot(t, dir, "80-settings-go-language-server-catalog-dark", tt)
 	})
 
+	t.Run("settings-french-language-server-catalog-light", func(t *testing.T) {
+		a, tt := newScreenshotApp(t, false)
+		a.settings.Language = "fr"
+		a.settings.LanguageServers = map[string]languageServerSettings{"clangd": {}}
+		a.settingsPage = settingsPageEditor
+		a.openSettings()
+		a.languageServerCatalogQuery = "clangd"
+		a.languageServerCatalogSelected = "clangd"
+		tt.Frame()
+		tt.Scroll(700, 480, 0, 1800)
+		tt.Frame()
+		saveScreenshot(t, dir, "83-settings-french-language-server-catalog-light", tt)
+	})
+
 	t.Run("settings-custom-language-server-dark", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.settingsPage = settingsPageEditor
@@ -1564,17 +1741,18 @@ func TestScreenshot(t *testing.T) {
 			"Please make sure you have the correct access rights\n" +
 			"and the repository exists."
 		log := repository.NewCommandLog()
-		log.Note(output)
+		log.BeginUserCommand("git push")(output, false)
 		a.commandLog = log
 		a.openCommandLog()
 		tt.Frame()
-		box, ok := tt.Find(output)
-		if !ok {
+		first, firstOK := tt.Find("remote: OTP verification is required to access the repository.")
+		last, lastOK := tt.Find("and the repository exists.")
+		if !firstOK || !lastOK {
 			t.Fatalf("the log does not show its output: %v", tt.Texts())
 		}
-		tt.Press(box.X+box.W*0.05, box.Y+box.H*0.2)
-		tt.Move(box.X+box.W*0.62, box.Y+box.H*0.6)
-		tt.Release(box.X+box.W*0.62, box.Y+box.H*0.6)
+		tt.Press(first.X+first.W*0.05, first.Y+first.H*0.2)
+		tt.Move(last.X+last.W*0.62, last.Y+last.H*0.6)
+		tt.Release(last.X+last.W*0.62, last.Y+last.H*0.6)
 		saveScreenshot(t, dir, "50-command-log-selection-tokyo-night", tt)
 	})
 
@@ -1614,6 +1792,16 @@ func TestScreenshot(t *testing.T) {
 		}
 		tt.Frame()
 		saveScreenshot(t, dir, "55-settings-behavior-light", tt)
+		if err := tt.Click("Background fetch interval"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		saveScreenshot(t, dir, "55b-background-fetch-selector-light", tt)
+		if err := tt.Click("Custom fetch interval"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		saveScreenshot(t, dir, "55c-background-fetch-custom-light", tt)
 	})
 
 	// The version row and the button that opens the releases page; nothing is
@@ -1823,7 +2011,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("picker-narrow-dark", func(t *testing.T) {
 		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
 		a.recentRepositories = []recentRepository{
-			{Path: "/work/lazygitApp", LastOpened: timeNow()},
+			{Path: "/work/projects/tangit", LastOpened: timeNow()},
 			{Path: "/work/project", LastOpened: timeNow() - 3*3600},
 		}
 		tt := ui.NewTester(a.view, 720, 900)
@@ -1856,7 +2044,7 @@ func TestScreenshot(t *testing.T) {
 		saveScreenshot(t, dir, "38-picker-names-light", tt)
 	})
 
-	// The pencil on a card opens one modal that names the card alone; the
+	// The card's More menu opens one modal that names the card alone; the
 	// folder's own name is offered as the placeholder.
 	t.Run("picker-rename-light", func(t *testing.T) {
 		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
