@@ -145,6 +145,7 @@ type app struct {
 	// data such as Zoekt shards outside every repository working tree.
 	pathUserData       string
 	pathCache          string
+	authorAvatars      *authorAvatarStore
 	recentRepositories []recentRepository
 	// historyLoading and historyLoaded keep filesystem reads away from
 	// picker creation and rendering. Results join the UI-owned history only
@@ -1288,6 +1289,11 @@ func openAppWindow(opener repositoryOpener, path string) {
 	watchUpdater(s)
 	mainWindow = win
 	mygo.App.OnSecondInstance(s.openSecondInstance)
+	resumeQuit := mygo.App.Quit
+	stopQuitWatch := mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+		resumeQuit = e.Retry
+	})
+	win.OnClosed(stopQuitWatch)
 	allowClose := false
 	win.OnClose(func(e *mygo.CloseEvent) {
 		if hideOnCloseEnabled() {
@@ -1300,6 +1306,12 @@ func openAppWindow(opener repositoryOpener, path string) {
 		}
 		e.PreventDefault()
 		wasQuitting := quitting
+		finishClose := win.Close
+		if wasQuitting {
+			// Capture this request before confirmation yields to another event.
+			// A plain Quit here would lose Relaunch after PreventDefault cancels it.
+			finishClose = resumeQuit
+		}
 		quitting = false
 		closing := append([]*tab(nil), s.tabs...)
 		dirty := false
@@ -1315,11 +1327,7 @@ func openAppWindow(opener repositoryOpener, path string) {
 			// its event loop may already be gone. Prepare first, then close for real.
 			s.prepareTabsShutdown(closing, func() {
 				allowClose = true
-				if wasQuitting {
-					mygo.App.Quit()
-				} else {
-					win.Close()
-				}
+				finishClose()
 			})
 		})
 	})
@@ -1335,6 +1343,12 @@ func openAppWindow(opener repositoryOpener, path string) {
 	// The settings and history are read once the window exists, because the
 	// data directory is resolved from it.
 	s.loadPreferences()
+	avatarDirectory := ""
+	if s.pathCache != "" {
+		avatarDirectory = filepath.Join(s.pathCache, "avatars")
+	}
+	s.authorAvatars = newAuthorAvatarStore(avatarDirectory)
+	win.OnClosed(s.authorAvatars.cancel)
 	installNativeHelpShortcut(s)
 	s.start(path)
 	s.startAutoRefresh()
