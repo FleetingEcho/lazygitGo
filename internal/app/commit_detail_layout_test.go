@@ -48,6 +48,141 @@ func TestCommitActionButtonsUseDistinctIcons(t *testing.T) {
 	}
 }
 
+func TestCommitDetailsSplitLeavesSpaceBetweenPanes(t *testing.T) {
+	for _, layout := range []int{commitDetailsLeftRight, commitDetailsTopBottom} {
+		t.Run(fmt.Sprint(layout), func(t *testing.T) {
+			a := newApp(fakeOpener{})
+			a.commitDetailsLayout = layout
+			a.commitFilesWidth, a.commitFilesHeight = 100, 80
+			tt := ui.NewTester(func(c *ui.Context) {
+				a.commitDetailsSplit(c,
+					func() { ui.Box(c).Fill().Label("First commit details pane").Background(c.Theme().Surface) },
+					func() { ui.Box(c).Fill().Label("Second commit details pane").Background(c.Theme().Surface) },
+				).Fill()
+			}, 240, 200)
+			tt.Frame()
+			first, firstOK := tt.Find("First commit details pane")
+			second, secondOK := tt.Find("Second commit details pane")
+			if !firstOK || !secondOK {
+				t.Fatalf("split panes are missing: first=%+v second=%+v", first, second)
+			}
+			gap := second.X - (first.X + first.W)
+			if layout == commitDetailsTopBottom {
+				gap = second.Y - (first.Y + first.H)
+			}
+			if gap < commitDetailsPaneGap-1 {
+				t.Fatalf("space between commit details panes = %.1f, want at least %.1f: first=%+v second=%+v",
+					gap, commitDetailsPaneGap-1, first, second)
+			}
+		})
+	}
+}
+
+func TestCommitFilesPanelCollapsesAndRestores(t *testing.T) {
+	for _, layout := range []int{commitDetailsLeftRight, commitDetailsTopBottom} {
+		t.Run(fmt.Sprint(layout), func(t *testing.T) {
+			h, _ := historyHarness(t)
+			h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
+			h.waitFor(t, "the commit diff", func() bool {
+				return h.app.commitDiffState != nil && !h.app.commitDiffLoading
+			})
+			h.app.commitDetailsLayout = layout
+			h.tester.Frame()
+			width, height := h.app.commitFilesWidth, h.app.commitFilesHeight
+			diff, path, selected := h.app.commitDiffState, h.app.commitDiffPath, h.app.selectedCommitFile
+			if layout == commitDetailsLeftRight {
+				mode, modeOK := h.tester.Find("Show files as a flat list")
+				collapse, collapseOK := h.tester.Find("Collapse changed files")
+				grip := gripRect(t, h.tester, false)
+				buttonGap := collapse.X - (mode.X + mode.W)
+				if !modeOK || !collapseOK || buttonGap < 4 || buttonGap > 9 {
+					t.Fatalf("commit file header icon gap = %.1f, want 4–9 DIP: mode=%+v collapse=%+v",
+						buttonGap, mode, collapse)
+				}
+				if grip.X-(collapse.X+collapse.W) < 7 {
+					t.Fatalf("collapse button has no trailing margin before the divider: collapse=%+v grip=%+v",
+						collapse, grip)
+				}
+			}
+
+			if err := h.tester.Click("Collapse changed files"); err != nil {
+				t.Fatal(err)
+			}
+			h.tester.Frame()
+			if !h.app.commitFilesCollapsed || h.tester.HasText("Commit files") ||
+				!h.tester.HasText("Expand changed files") {
+				t.Fatalf("collapsed commit files left the wrong controls: %q", h.texts())
+			}
+			if h.app.commitDiffState != diff || h.app.commitDiffPath != path || h.app.selectedCommitFile != selected {
+				t.Fatal("collapsing commit files changed or unloaded the selected diff")
+			}
+
+			if err := h.tester.Click("Expand changed files"); err != nil {
+				t.Fatal(err)
+			}
+			h.tester.Frame()
+			if h.app.commitFilesCollapsed || !h.tester.HasText("Commit files") ||
+				h.app.commitFilesWidth != width || h.app.commitFilesHeight != height {
+				t.Fatalf("restoring commit files lost its pane state: collapsed=%v width=%v height=%v",
+					h.app.commitFilesCollapsed, h.app.commitFilesWidth, h.app.commitFilesHeight)
+			}
+			if h.app.commitDiffState != diff || h.app.commitDiffPath != path || h.app.selectedCommitFile != selected {
+				t.Fatal("restoring commit files changed or unloaded the selected diff")
+			}
+		})
+	}
+}
+
+func TestBranchCommitFilesPanelMatchesHistoryAndCollapses(t *testing.T) {
+	for _, layout := range []int{commitDetailsLeftRight, commitDetailsTopBottom} {
+		t.Run(fmt.Sprint(layout), func(t *testing.T) {
+			h := branchPageHarness(t)
+			h.waitFor(t, "the branch commit files", func() bool { return len(h.app.branchCommitFiles) > 0 })
+			h.waitFor(t, "the branch commit diff", func() bool {
+				return h.app.branchCommitDiffState != nil && !h.app.branchCommitDiffLoading
+			})
+			h.app.commitDetailsLayout = layout
+			h.tester.Frame()
+			for _, label := range []string{
+				"Commit files", "Collapse changed files",
+				"Switch layout (Left/Right)", "Switch layout (Top/Bottom)",
+			} {
+				if _, ok := h.tester.Find(tr(label)); !ok {
+					t.Fatalf("branch commit details lack the History control %q: %q", label, h.texts())
+				}
+			}
+			if h.tester.HasText("Changed files") {
+				t.Fatal("branch commit details kept their separate legacy file-pane header")
+			}
+
+			diff := h.app.branchCommitDiffState
+			path, selected := h.app.branchCommitDiffPath, h.app.selectedBranchCommitFile
+			if err := h.tester.Click("Collapse changed files"); err != nil {
+				t.Fatal(err)
+			}
+			h.tester.Frame()
+			if h.tester.HasText("Commit files") || !h.tester.HasText("Expand changed files") {
+				t.Fatalf("collapsed branch commit files left the wrong controls: %q", h.texts())
+			}
+			if h.app.branchCommitDiffState != diff || h.app.branchCommitDiffPath != path ||
+				h.app.selectedBranchCommitFile != selected {
+				t.Fatal("collapsing branch commit files changed or unloaded the selected diff")
+			}
+			if err := h.tester.Click("Expand changed files"); err != nil {
+				t.Fatal(err)
+			}
+			h.tester.Frame()
+			if !h.tester.HasText("Commit files") || h.app.branchCommitDiffState != diff ||
+				h.app.branchCommitDiffPath != path || h.app.selectedBranchCommitFile != selected {
+				t.Fatal("restoring branch commit files did not retain its content and selected diff")
+			}
+			if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+				saveScreenshot(t, dir, fmt.Sprintf("branch-commit-details-layout-%d", layout), h.tester)
+			}
+		})
+	}
+}
+
 func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 	for _, width := range []int{260, 320, 480} {
 		for _, branchView := range []bool{false, true} {
@@ -92,6 +227,16 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 				if bottom-top > 60 {
 					t.Fatalf("diff controls form a vertical stack %.1f points tall", bottom-top)
 				}
+				if !branchView {
+					leftRight, leftRightOK := tt.Find(tr("Switch layout (Left/Right)"))
+					topBottom, topBottomOK := tt.Find(tr("Switch layout (Top/Bottom)"))
+					whitespace, whitespaceOK := tt.Find(tr("Toggle whitespace-only diff changes"))
+					if !leftRightOK || !topBottomOK || !whitespaceOK ||
+						leftRight.X >= whitespace.X || topBottom.X >= whitespace.X {
+						t.Fatalf("commit layout control is not at the left of the diff toolbar: left/right=%+v top/bottom=%+v whitespace=%+v",
+							leftRight, topBottom, whitespace)
+					}
+				}
 				for _, label := range []string{commit.Subject, commit.Hash, "Copy commit hash", "Compare commit with HEAD"} {
 					r, ok := tt.Find(label)
 					if !ok || r.X < 0 || r.X+r.W > float32(width)+1 {
@@ -103,6 +248,15 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 				if copyHash.X < hash.X+hash.W || copyHash.X-hash.X-hash.W > 5 ||
 					copyHash.Y >= hash.Y+hash.H || copyHash.Y+copyHash.H <= hash.Y {
 					t.Fatalf("copy control is not immediately after the hash on its row: hash=%+v copy=%+v", hash, copyHash)
+				}
+				if !branchView {
+					subject, _ := tt.Find(commit.Subject)
+					expand, _ := tt.Find(tr("Expand diff"))
+					if expand.X <= subject.X || expand.Y >= subject.Y+subject.H || expand.Y+expand.H <= subject.Y ||
+						float32(width)-(expand.X+expand.W) > 24 {
+						t.Fatalf("expand control is not at the commit header's top-right: subject=%+v expand=%+v width=%d",
+							subject, expand, width)
+					}
 				}
 				if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 					saveScreenshot(t, dir, fmt.Sprintf("commit-detail-%d-branch-%v", width, branchView), tt)
