@@ -252,6 +252,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.commitSelection = nil
 	a.keyboardCopied = nil
 	a.keyboardSectionKnown = false
+	a.fileRecoveryRefreshSeq++
 	a.snapshot = snapshot
 	a.snapshotSeq++
 	a.repositoryDetailsLoading = false
@@ -279,6 +280,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 // repository that was open before, so a new one starts with its own choices.
 func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	a.shutdownLocalTransfers()
+	a.resetRebaseWorkspace()
 	// The first frame of the Changes section chooses its first file and
 	// reads its diff, so nothing here reads the old repository's rows.
 	a.changeRows = nil
@@ -380,6 +382,7 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	}
 	a.resetBranchCommits()
 	a.resetCommitDetails()
+	a.stackSync.reset()
 	a.resetComparison()
 	a.resetCustomPatch()
 	a.resetChangeCourier()
@@ -397,6 +400,7 @@ func (a *app) resetCommitPaging(snapshot repository.Snapshot) {
 
 // resetFileDiff drops the working-tree diff and anything reading one.
 func (a *app) resetFileDiff() {
+	a.cancelAssistance()
 	if a.cancelDiff != nil {
 		a.cancelDiff()
 		a.cancelDiff = nil
@@ -512,6 +516,11 @@ func (a *app) requestFileDiffMode(quiet bool) {
 				media, err = loadMediaReview(ctx, session, repository.MediaRequest{Source: repository.MediaWorkingTree, File: file})
 			}
 			if err == nil && state != nil {
+				// A newly loaded Changes diff has an actionable hunk immediately;
+				// the caret otherwise starts just before the first one.
+				if len(state.Hunks()) > 0 {
+					state.GoToHunk(0)
+				}
 				state.LineSelection = canonicalDiffOptions(options) && diffSupportsLineStaging(file, diff.Kind)
 				if state.LineSelection {
 					// Clicks on the numbers are reported back so the mode
@@ -690,6 +699,7 @@ func (a *app) beginRepositoryActionMessage(
 					a.commitSelection = nil
 				}
 				oldSnapshot := a.snapshot
+				a.fileRecoveryRefreshSeq++
 				a.snapshot = snapshot
 				a.snapshotSeq++
 				a.refreshCodeAfterCheckout(oldSnapshot, snapshot)
