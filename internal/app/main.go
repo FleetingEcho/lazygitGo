@@ -48,24 +48,25 @@ type repositoryOpener interface {
 
 type app struct {
 	// Keyboard state belongs to the UI thread; only stable handles survive builds.
-	keyboardDiffCanSelect bool
-	keyboardTextFocus     bool
-	keyboardFocusVisible  bool
-	keyboardModalWasOpen  bool
-	keyboardModalReturn   string
-	keyboardLastPane      string
-	keyboardCurrentGroup  string
-	keybindingsScope      string
-	keyboardPrevious      []keyboardPane
-	keyboardLastList      *ui.ListState
-	keyboardLineAnchor    int
-	keyboardCopied        []repository.Commit
-	keyboardPanes         []keyboardPane
-	keyboardHandles       map[string]*ui.Handle
-	keyboardFocus         string
-	keyboardSection       int
-	keyboardSectionKnown  bool
-	keyboardMoved         map[*ui.ListState]bool
+	keyboardDiffCanSelect      bool
+	keyboardDiffCanMutateHunks bool
+	keyboardTextFocus          bool
+	keyboardFocusVisible       bool
+	keyboardModalWasOpen       bool
+	keyboardModalReturn        string
+	keyboardLastPane           string
+	keyboardCurrentGroup       string
+	keybindingsScope           string
+	keyboardPrevious           []keyboardPane
+	keyboardLastList           *ui.ListState
+	keyboardLineAnchor         int
+	keyboardCopied             []repository.Commit
+	keyboardPanes              []keyboardPane
+	keyboardHandles            map[string]*ui.Handle
+	keyboardFocus              string
+	keyboardSection            int
+	keyboardSectionKnown       bool
+	keyboardMoved              map[*ui.ListState]bool
 
 	opener repositoryOpener
 	update func(func())
@@ -131,6 +132,7 @@ type app struct {
 	term terminalState
 	// agents links durable tasks to this repository family's worktrees.
 	agents           agentUIState
+	assistance       assistUIState
 	agentIntegration agentIntegrationUIState
 	agentStore       *agentwork.Store
 
@@ -175,6 +177,9 @@ type app struct {
 	settingsLoaded bool
 	settingsOpen   bool
 	settingsPage   int
+	// conflictActionStyleChoice backs the segmented Settings control. Persist
+	// the canonical string in settings, not this transient numeric selection.
+	conflictActionStyleChoice int
 	// autoFetchChoice is the Settings selector's stable UI state. Its custom
 	// sentinel keeps the numeric editor visible between input and repaint.
 	autoFetchChoice int
@@ -394,12 +399,26 @@ type app struct {
 	code codeState
 	// navSelected is the sidebar row the active section shows, which differs
 	// from workspaceTab once sections are hidden.
-	navSelected         int
-	navList             ui.ListState
-	commitList          ui.ListState
-	selectedCommit      int
-	commitSelectionMode bool
-	commitSelection     map[string]bool
+	navSelected    int
+	navList        ui.ListState
+	commitList     ui.ListState
+	selectedCommit int
+	// History's Rebase mode reads OperationState.Steps directly. A marked
+	// base is session-local UI state and always stores Git's full commit ID.
+	historyWorkspace     int
+	markedBaseCommit     repository.Commit
+	rebaseStepList       ui.ListState
+	selectedRebaseStep   int
+	rebaseTargetRef      string
+	rebaseDraft          *repository.RebasePlan
+	rebasePlan           *repository.RebasePlan
+	rebasePlanText       string
+	rebasePlanEditorOpen bool
+	rebasePlanLoading    bool
+	rebasePlanError      string
+	rebasePlanToken      uint64
+	commitSelectionMode  bool
+	commitSelection      map[string]bool
 	// commitsMore says the commit list has another page below it; loading
 	// and error are that read's own state, and token drops one a newer
 	// snapshot or page replaced.
@@ -477,6 +496,7 @@ type app struct {
 	branchListWidth            float32
 	branchCommitsWidth         float32
 	branchCommitsCollapsed     bool
+	stackSync                  stackSyncUIState
 	branchFullscreen           bool
 	branchHeaderHeight         float32
 	remoteList                 ui.ListState
@@ -491,6 +511,7 @@ type app struct {
 	savedWorkPanel             int
 	workSnapshotList           ui.ListState
 	selectedWorkSnapshotRow    int
+	fileRecoveryRows           ui.ListState
 	stashFilter                string
 	selectedStashRow           int
 	selectedStash              int
@@ -669,6 +690,8 @@ type app struct {
 	stashMessage            string
 	stashIncludeUntracked   bool
 	showRecoveryModal       bool
+	fileRecoveryFocus       string
+	fileRecoveryRefreshSeq  uint64
 	checkpointName          string
 	showStashRenameForm     bool
 	stashRename             string
@@ -853,6 +876,7 @@ func newApp(opener repositoryOpener) *app {
 		filePaneWidth:               340,
 		navPaneWidth:                navPaneDefault,
 		selectedCommit:              -1,
+		selectedRebaseStep:          -1,
 		selectedBranchRow:           -1,
 		selectedBranch:              -1,
 		selectedBranchCommit:        -1,
@@ -999,6 +1023,22 @@ func newApp(opener repositoryOpener) *app {
 	a.stagedList.Label = func(row int) string { return changeLabel(a.stagedRows, row) }
 	a.mergeList.Label = func(row int) string { return changeLabel(a.mergeRows, row) }
 	a.commitList.Selected = &a.selectedCommit
+	a.rebaseStepList.Selected = &a.selectedRebaseStep
+	a.rebaseStepList.Key = func(row int) any {
+		steps := a.visibleRebaseSteps()
+		if row < 0 || row >= len(steps) {
+			return row
+		}
+		step := steps[row]
+		return fmt.Sprintf("%s\x00%s\x00%s\x00%d", step.Action, step.Hash, step.UpdateRef, row)
+	}
+	a.rebaseStepList.Label = func(row int) string {
+		steps := a.visibleRebaseSteps()
+		if row < 0 || row >= len(steps) {
+			return ""
+		}
+		return rebaseStepLabel(steps[row])
+	}
 	a.commitList.EndReached = func(int) { a.requestMoreCommits() }
 	a.commitList.Key = func(row int) any {
 		commits := a.visibleCommits()

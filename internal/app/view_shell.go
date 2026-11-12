@@ -108,7 +108,9 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.branchFullscreenView(c, overlayTopInset)
 	a.diffFullscreenView(c, overlayTopInset)
 	a.commitActionModals(c)
+	a.rebasePlanModal(c)
 	a.branchFormModal(c)
+	a.stackSyncModal(c)
 	a.moveCommitsModal(c)
 	a.recoveryModal(c)
 	a.stashFormModal(c)
@@ -117,6 +119,8 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.tagFormModal(c)
 	a.worktreeFormModal(c)
 	a.agentTaskFormModal(c)
+	a.conflictAssistantModal(c)
+	a.changeSplitterModal(c)
 	a.worktreeMoveFormModal(c)
 	a.worktreeLockFormModal(c)
 	a.worktreeRepairFormModal(c)
@@ -135,6 +139,7 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.sshWorkspaceModal(c)
 	a.patchPreviewModal(c)
 	a.customPatchModal(c)
+	a.customPatchHistoryModal(c)
 	a.changeCourierModal(c)
 	a.commandLogModal(c)
 	a.commandPromptModal(c)
@@ -940,20 +945,28 @@ func (a *app) headerViewWithID(c *ui.Context, keyboardID string) {
 				if conflicts > 0 {
 					continueTooltip = trf("Resolve conflicts before continuing (%d remaining)", conflicts)
 				}
-				iconTextButtonState(c, "Continue", continueTooltip, continueIcon, false,
-					a.actionBusy || conflicts > 0, func() {
-						if a.actionBusy || hasConflictedFiles(a.snapshot.Files) {
-							return
-						}
-						a.confirmContinueOperation()
-					})
-				iconTextButton(c, "Abort…", "Abort the interrupted operation", abortIcon, false,
-					func() {
-						if a.actionBusy {
-							return
-						}
-						a.confirmAbortOperation()
-					})
+				if a.operationCan(repository.OperationActionContinue) {
+					iconTextButtonState(c, "Continue", continueTooltip, continueIcon, false,
+						a.actionBusy || conflicts > 0, func() {
+							if a.actionBusy || hasConflictedFiles(a.snapshot.Files) {
+								return
+							}
+							a.confirmContinueOperation()
+						})
+				}
+				if a.operationCan(repository.OperationActionSkip) {
+					iconTextButtonState(c, "Skip…", "Skip the stopped step and continue the remaining operation", skipIcon, false,
+						a.actionBusy, a.confirmSkipOperation)
+				}
+				if a.operationCan(repository.OperationActionAbort) {
+					iconTextButton(c, "Abort…", "Abort the interrupted operation", abortIcon, false,
+						func() {
+							if a.actionBusy {
+								return
+							}
+							a.confirmAbortOperation()
+						})
+				}
 			}
 			// Labeled actions lead the toolbar; optional icon-only actions follow.
 			editorOnly := a.editorOnlyWorkspace()

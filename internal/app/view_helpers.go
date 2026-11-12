@@ -632,6 +632,7 @@ func (a *app) anyFormOpen() bool {
 		a.showCommitTagForm ||
 		a.showCommitBranchForm ||
 		a.showCommitRewordForm ||
+		a.rebasePlanEditorOpen ||
 		a.showRenameRecent ||
 		(a.homeWorktrees.open && !a.homeWorktrees.dropdown) ||
 		a.sshProfileFormOpen ||
@@ -666,6 +667,7 @@ func (a *app) modalOpenIncludingDiffFullscreen(includeDiffFullscreen bool) bool 
 		a.commandLogOpen ||
 		a.commandPromptOpen ||
 		a.patchPreviewOpen ||
+		a.stackSync.open ||
 		a.customPatch.open ||
 		a.courier.open ||
 		a.sshWorkspaceOpen ||

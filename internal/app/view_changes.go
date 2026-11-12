@@ -347,14 +347,16 @@ func (a *app) filesView(c *ui.Context) {
 		a.commitBox(c)
 		a.changesFilter(c)
 		a.reviewFilterRow(c)
+		if a.snapshot.OperationState != nil {
+			a.operationContextView(c)
+		} else if hasConflictedFiles(a.snapshot.Files) {
+			a.conflictBanner(c)
+		}
 		if len(a.snapshot.Files) == 0 {
 			ui.Column(c).Grow(1).Center().Children(func() {
 				ui.Text(c, tr("Working tree clean")).TextColor(theme.TextMuted)
 			})
 			return
-		}
-		if hasConflictedFiles(a.snapshot.Files) {
-			a.conflictBanner(c)
 		}
 		a.changeSectionsBody(c, sections)
 	})
@@ -367,8 +369,48 @@ func (a *app) filesView(c *ui.Context) {
 // file in it, or one folded shut, leaves the room to the changes: there is
 // nothing above them to resize.
 func (a *app) changeSectionsBody(c *ui.Context, sections changeSections) {
+	// A sole expanded section is the workspace the user is actually using.
+	// Give it all the room between the other sections' folded headers rather
+	// than keeping empty split panes or capping its list at a handful of rows.
+	sole := changeSectionChanges
+	expanded := 0
+	if sections.mergeBase >= 0 && a.mergeExpanded {
+		sole, expanded = changeSectionMerge, expanded+1
+	}
+	if a.stagedExpanded {
+		sole, expanded = changeSectionStaged, expanded+1
+	}
+	if a.changesExpanded {
+		sole, expanded = changeSectionChanges, expanded+1
+	}
+	if expanded == 1 {
+		box := ui.Box(c).Grow(1).Label(tr("Changes sections"))
+		box.Children(func() {
+			ui.Column(c).Fill().Gap(10).Children(func() {
+				a.mergeSectionView(c, sections, sole == changeSectionMerge)
+				a.stagedSectionView(c, sections, sole == changeSectionStaged)
+				a.changesSectionView(c, sections, sole == changeSectionChanges)
+			})
+		})
+		return
+	}
+
 	mergeShown := len(sections.merge) > 0 && a.mergeExpanded
 	stagedShown := len(sections.staged) > 0 && a.stagedExpanded
+	if !a.changesExpanded && (mergeShown || stagedShown) {
+		// A folded Changes section must not leave an empty split pane at the
+		// bottom. Merge is the active recovery workspace, so it gets the
+		// remaining height first; without merge files, staged changes get it.
+		box := ui.Box(c).Grow(1).Label(tr("Changes sections"))
+		box.Children(func() {
+			ui.Column(c).Fill().Gap(10).Children(func() {
+				a.mergeSectionView(c, sections, mergeShown)
+				a.stagedSectionView(c, sections, !mergeShown && stagedShown)
+				a.changesSectionView(c, sections, false)
+			})
+		})
+		return
+	}
 	if !mergeShown && !stagedShown {
 		ui.Column(c).Grow(1).Gap(10).Children(func() {
 			a.mergeSectionView(c, sections, false)
@@ -699,6 +741,10 @@ func (a *app) changesHeader(c *ui.Context) {
 				if m.Item(tr("Apply patch…")).Disabled(a.actionBusy || a.session == nil).Chosen() {
 					a.beginPatchImport()
 				}
+				_, canSplit := a.selectedChangeSplitFile()
+				if m.Item(tr("Change Splitter…")).Tooltip(tr("Group original diff identities and stage only an explicitly applied group")).Disabled(a.actionBusy || a.session == nil || !canSplit).Chosen() {
+					a.openChangeSplitter()
+				}
 				if m.Item(tr("Apply mailbox patch…")).Disabled(a.actionBusy || a.session == nil).Chosen() {
 					a.beginMailboxPatchImport()
 				}
@@ -968,6 +1014,14 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int) {
 			fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted)
 			if reveal {
 				if change.staged {
+					// Whole-file resolution keeps its original unresolved record in
+					// the staged context, next to the operation's recovery actions.
+					if recovery, ok := a.latestFileRecovery(file.Path, true); ok {
+						rowIconButton(row.Context, trf("Restore unresolved %s", file.Path),
+							"Restore the original conflict markers and index stages 1/2/3…", softResetIcon, func() {
+								a.confirmRestoreFileRecovery(recovery)
+							})
+					}
 					// A staged row offers only unstage: discarding there would
 					// throw away the index and working tree at once, so the
 					// action stays in the row's context menu.
@@ -1039,7 +1093,9 @@ func (a *app) resolveConflictFile(file repository.File, current bool) {
 	}
 	a.confirmAttention("Resolve conflict", file.Path+"\n"+side, "This replaces the entire conflicted file with the chosen side and stages it. Manual resolutions in the file may be lost.", func() {
 		a.beginRepositoryAction(file.Path, func(ctx context.Context, session repository.Session) error {
-			return session.ResolveConflict(ctx, file, current)
+			return runFileRecoveryMutation(ctx, session, file.Path, func() error {
+				return session.ResolveConflict(ctx, file, current)
+			})
 		}, nil)
 	})
 }
@@ -1051,35 +1107,23 @@ func (a *app) beginStageFile(file repository.File, stage bool) {
 	}
 	a.beginRepositoryAction(file.Path, func(ctx context.Context, session repository.Session) error {
 		if stage {
+			if file.HasMergeConflicts {
+				return runFileRecoveryMutation(ctx, session, file.Path, func() error {
+					return session.Stage(ctx, file)
+				})
+			}
 			return session.Stage(ctx, file)
 		}
 		return session.Unstage(ctx, file)
 	}, nil)
 }
 
-// iconButton is a compact panel button showing icon, with label for
-// accessibility and tooltip for the pointer.
+// iconButton is a compact panel button showing an icon, with an accessible
+// label and the same Tooltip in enabled and disabled states.
 func iconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, disabled bool, run func()) {
-	render := func() {
-		button := compactIconButton(ui.Button(c, ""))
-		if !disabled {
-			button.Tooltip(tr(tooltip))
-		}
-		clicked := button.Label(tr(label)).Disabled(disabled).Clicked()
-		button.Children(func() {
-			ui.Icon(c, icon).FontSize(14)
-		})
-		if clicked {
-			run()
-		}
-	}
-	if disabled {
-		// Disabled buttons do not receive pointer hover, so the wrapper owns
-		// the tooltip that explains why the action is unavailable.
-		ui.Row(c).Tooltip(tr(tooltip)).Children(render)
-		return
-	}
-	render()
+	renderActionControl(c, actionControl{
+		label: label, tooltip: tooltip, icon: icon, disabled: disabled, run: run,
+	}, false)
 }
 
 // rowIconButton is the small flat icon button of a file row. Its padding and

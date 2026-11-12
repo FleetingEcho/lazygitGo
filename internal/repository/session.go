@@ -81,20 +81,24 @@ type Snapshot struct {
 	Branch string
 	// Head remains nonempty only for detached HEAD. HeadHash is the resolved
 	// commit on both attached and detached HEAD, independent of all-ref order.
-	Head          string
-	HeadHash      string
-	Files         []File
-	Commits       []Commit
-	Branches      []Branch
-	Remotes       []Remote
-	Stashes       []Stash
-	WorkSnapshots []WorkSnapshot
-	Operations    []OperationRecord
-	Tags          []Tag
-	Operation     string
-	Worktrees     []Worktree
-	Submodules    []Submodule
-	Reflog        []Commit
+	Head           string
+	HeadHash       string
+	Files          []File
+	Commits        []Commit
+	Branches       []Branch
+	Remotes        []Remote
+	Stashes        []Stash
+	WorkSnapshots  []WorkSnapshot
+	FileRecoveries []FileRecoveryRecord
+	Operations     []OperationRecord
+	Tags           []Tag
+	Operation      string
+	// OperationState is populated for supported active Git operations while
+	// Operation remains the legacy display string for existing consumers.
+	OperationState *OperationState
+	Worktrees      []Worktree
+	Submodules     []Submodule
+	Reflog         []Commit
 	// Bisect reports an in-progress or finished bisect, or nil when none is
 	// running. It is read on every snapshot so the banner and menus can
 	// react without a separate probe.
@@ -254,6 +258,7 @@ func (s Snapshot) WithDetails(details Snapshot) Snapshot {
 	s.Remotes = details.Remotes
 	s.Stashes = details.Stashes
 	s.WorkSnapshots = details.WorkSnapshots
+	s.FileRecoveries = details.FileRecoveries
 	s.Operations = details.Operations
 	s.Tags = details.Tags
 	s.Worktrees = details.Worktrees
@@ -312,11 +317,14 @@ type Session interface {
 	// ApplyWorkingTreePatch applies a canonical patch to files only, leaving
 	// the index untouched. Reverse is used to discard selected hunks.
 	ApplyWorkingTreePatch(context.Context, string, bool) error
-	// PreviewPatch checks an external patch without changing the repository.
-	// PreviewPatchText does the same for a patch already held in memory.
-	// ApplyPatch applies the exact approved bytes to the working tree only.
+	// PreviewPatch checks an external worktree patch without changing Git.
+	// PreviewPatchText is its ordinary in-memory form. PreviewPatchRequest
+	// additionally binds index/worktree destination, direction, and three-way
+	// behavior. ApplyPatch accepts only that exact private, state-digested
+	// preview; public preview text is display data, not mutation authority.
 	PreviewPatch(context.Context, string) (PatchPreview, error)
 	PreviewPatchText(context.Context, string) (PatchPreview, error)
+	PreviewPatchRequest(context.Context, PatchRequest) (PatchPreview, error)
 	ApplyPatch(context.Context, PatchPreview) error
 	StageAll(context.Context) error
 	UnstageAll(context.Context) error
@@ -767,8 +775,20 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	}
 	workingTreeState := s.workingTreeState()
 	operation := ""
+	var operationState *OperationState
 	if workingTreeState.Any() {
 		operation = workingTreeState.Effective().CommandName()
+	}
+	// A Custom Patch history edit also has a durable post-rebase index/stash
+	// stop. Always consult the model so that stop remains recoverable after a
+	// restart even though Git no longer reports an active rebase.
+	state, stateErr := s.OperationState(ctx)
+	if stateErr != nil {
+		return Snapshot{}, fmt.Errorf("load operation state: %w", stateErr)
+	}
+	if state.Type != OperationTypeNone {
+		operation = string(state.Type)
+		operationState = &state
 	}
 
 	// Snapshots run unattended and the filesystem watcher observes .git. Keep
@@ -857,13 +877,14 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	// not fail the snapshot: treat it as "no bisect".
 	bisectState, _ := s.BisectState(ctx)
 	return Snapshot{
-		Root:      s.git.RepoPaths.WorktreePath(),
-		Branch:    branchInfo.DisplayName,
-		Head:      head,
-		HeadHash:  headHash,
-		Files:     files,
-		Operation: operation,
-		Bisect:    bisectState,
+		Root:           s.git.RepoPaths.WorktreePath(),
+		Branch:         branchInfo.DisplayName,
+		Head:           head,
+		HeadHash:       headHash,
+		Files:          files,
+		Operation:      operation,
+		OperationState: operationState,
+		Bisect:         bisectState,
 	}, nil
 }
 
@@ -955,6 +976,10 @@ func (s *gitSession) DetailsSnapshot(ctx context.Context) (Snapshot, error) {
 		submodules = append(submodules, Submodule{Name: submodule.FullName(), Path: submodule.FullPath(), URL: RedactSecrets(submodule.Url)})
 	}
 	workSnapshots, _ := s.WorkSnapshots(ctx)
+	// Recovery discovery is ancillary like the V1 journal: an unreadable entry
+	// must not make unrelated repository work unavailable. Restore still reads
+	// the selected manifest explicitly and reports any failure to the user.
+	fileRecoveries, _ := s.ListFileRecovery(ctx)
 	operations, _ := s.Operations(ctx)
 	modelReflog, _ := s.recentReflog(SnapshotCommitLimit)
 	reflog := make([]Commit, 0, len(modelReflog))
@@ -966,16 +991,17 @@ func (s *gitSession) DetailsSnapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	return Snapshot{
-		Commits:       commits,
-		Branches:      branches,
-		Remotes:       remotes,
-		Stashes:       stashes,
-		WorkSnapshots: workSnapshots,
-		Operations:    operations,
-		Tags:          tags,
-		Worktrees:     worktrees,
-		Submodules:    submodules,
-		Reflog:        reflog,
+		Commits:        commits,
+		Branches:       branches,
+		Remotes:        remotes,
+		Stashes:        stashes,
+		WorkSnapshots:  workSnapshots,
+		FileRecoveries: fileRecoveries,
+		Operations:     operations,
+		Tags:           tags,
+		Worktrees:      worktrees,
+		Submodules:     submodules,
+		Reflog:         reflog,
 	}, nil
 }
 
@@ -1271,61 +1297,30 @@ func (s *gitSession) Unstage(ctx context.Context, file File) error {
 	return nil
 }
 
-// ApplyCachedPatch applies a partial diff to the index only, leaving the
-// working tree untouched: forward it stages the lines the patch holds, and
-// reversed it takes them back out of the index. The patch names the file it
-// changes, so no path has to be passed with it.
+// ApplyCachedPatch is retained for callers of the original selected-line
+// API. It now crosses the same request/preview/CAS boundary as every other
+// patch mutation; new UI code holds its private preview explicitly.
 func (s *gitSession) ApplyCachedPatch(ctx context.Context, patchText string, reverse bool) error {
-	if err := ctx.Err(); err != nil {
+	preview, err := s.PreviewPatchRequest(ctx, PatchRequest{
+		Text: patchText, Target: PatchIndex, Reverse: reverse,
+	})
+	if err != nil {
 		return err
 	}
-	// Git reads the patch from a file of the app's own, which is absolute:
-	// the command runs in the worktree, so a relative path would resolve
-	// against it rather than against the process' temporary folder.
-	name, cleanup, err := s.temporaryFile("tangit-line-stage-*.patch", []byte(patchText), 0o600)
-	if err != nil {
-		return fmt.Errorf("write the patch: %w", err)
-	}
-	defer cleanup()
-	args := []string{"git", "apply", "--cached"}
-	if reverse {
-		args = append(args, "--reverse")
-	}
-	args = append(args, name)
-	output, err := s.cmd.New(args).RunWithOutput()
-	if err != nil {
-		return fmt.Errorf("apply lines to the index: %w: %s", err, strings.TrimSpace(output))
-	}
-	return nil
+	return s.ApplyPatch(ctx, preview)
 }
 
-// ApplyWorkingTreePatch applies a partial diff to the working tree only. The
-// check runs immediately before the mutation so a stale or inapplicable patch
-// cannot partially change a file; the real index is never involved.
+// ApplyWorkingTreePatch is the corresponding compatibility path for ordinary
+// worktree patches. Reverse application also keeps the established recovery
+// snapshot and restore-work behavior.
 func (s *gitSession) ApplyWorkingTreePatch(ctx context.Context, patchText string, reverse bool) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	unlock := s.lockWorktreeMutation()
-	defer unlock()
-	if !reverse {
-		return s.applyWorkingTreePatch(ctx, patchText, false)
-	}
-	snapshot, err := s.captureWorkSnapshot(ctx, RecoverySnapshotKind, "Discard a hunk")
+	preview, err := s.PreviewPatchRequest(ctx, PatchRequest{
+		Text: patchText, Target: PatchWorktree, Reverse: reverse,
+	})
 	if err != nil {
 		return err
 	}
-	record, err := s.beginOperation(OperationDiscard, "Discard a hunk", UndoRestoreWork, &snapshot)
-	if err != nil {
-		return err
-	}
-	if err := s.applyWorkingTreePatch(ctx, patchText, true); err != nil {
-		return s.failJournalOperation(record, err)
-	}
-	if err := s.completeJournalOperation(record, nil); err != nil {
-		return err
-	}
-	return s.pruneRecovery(ctx)
+	return s.ApplyPatch(ctx, preview)
 }
 
 func (s *gitSession) applyWorkingTreePatch(ctx context.Context, patchText string, reverse bool) error {
@@ -1603,6 +1598,16 @@ func (s *gitSession) pull(ctx context.Context, strategy PullStrategy) error {
 	if branch.UpstreamRemote == "" || branch.UpstreamBranch == "" {
 		return fmt.Errorf("pull: branch %s: %w", branch.Name, ErrNoUpstream)
 	}
+	var journal *OperationRecord
+	if strategy == PullRebase {
+		unlock := s.lockWorktreeMutation()
+		defer unlock()
+		record, recordErr := s.beginOperation(OperationRebase, "Pull with rebase", "", nil)
+		if recordErr != nil {
+			return recordErr
+		}
+		journal = &record
+	}
 	var pullErr error
 	if strategy == pullConfigured {
 		pullErr = s.git.Sync.Pull(nil, git_commands.PullOptions{
@@ -1621,7 +1626,14 @@ func (s *gitSession) pull(ctx context.Context, strategy PullStrategy) error {
 			Run()
 	}
 	if pullErr != nil {
-		return fmt.Errorf("pull: %w", safeNetworkError(pullErr, false))
+		pullErr = fmt.Errorf("pull: %w", safeNetworkError(pullErr, false))
+		if journal != nil {
+			return s.finishStartedJournalOperation(*journal, OperationTypePullRebase, pullErr)
+		}
+		return pullErr
+	}
+	if journal != nil {
+		return s.completeJournalOperation(*journal, nil)
 	}
 	return nil
 }
@@ -1979,46 +1991,9 @@ func (s *gitSession) fetchUpstream(branch *models.Branch) (string, error) {
 }
 
 func (s *gitSession) RebaseOntoBranch(ctx context.Context, name string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	unlock := s.lockWorktreeMutation()
-	defer unlock()
-	current, err := s.currentBranch()
-	if err != nil {
-		return err
-	}
-	if current.Name == name {
-		return fmt.Errorf("rebase: cannot rebase %s onto itself", name)
-	}
-	var snapshot *WorkSnapshot
-	hasWork, err := s.repositoryHasWork()
-	if err != nil {
-		return err
-	}
-	if hasWork {
-		captured, err := s.captureWorkSnapshot(ctx, RecoverySnapshotKind, "Before rebase onto "+name)
-		if err != nil {
-			return err
-		}
-		snapshot = &captured
-	}
-	record, err := s.beginOperation(OperationRebase, "Rebase onto "+name, UndoResetHead, snapshot)
-	if err != nil {
-		return err
-	}
-	if record, err = s.pinOperationBefore(record); err != nil {
-		return err
-	}
-	// The library's rebase runs this program as Git's sequence editor, which
-	// a GUI cannot answer; a plain rebase with no editor replays the commits
-	// as they are, which is what "rebase current onto this" means.
-	cmd := s.cmd.New([]string{"git", "rebase", "--autostash", name})
-	cmd.AddEnvVars("GIT_EDITOR=:", "GIT_SEQUENCE_EDITOR=:")
-	if err := cmd.Run(); err != nil {
-		return s.failJournalOperation(record, fmt.Errorf("rebase onto %s: %w", name, err))
-	}
-	return s.completeJournalOperation(record, nil)
+	// A plain rebase deliberately has no marked-base or --onto input. The
+	// shared implementation adds --onto only for an explicitly marked commit.
+	return s.rebaseOntoBranch(ctx, name, "", "", "", nil)
 }
 
 func (s *gitSession) SetUpstream(ctx context.Context, remote string, remoteBranch string, localBranch string) error {
@@ -2987,26 +2962,11 @@ func (s *gitSession) ResolveConflict(ctx context.Context, file File, current boo
 }
 
 func (s *gitSession) ContinueOperation(ctx context.Context) error {
-	return s.finishOperation(ctx, "continue")
+	return s.DriveOperation(ctx, OperationDriveOptions{Action: OperationActionContinue})
 }
 
 func (s *gitSession) AbortOperation(ctx context.Context) error {
-	return s.finishOperation(ctx, "abort")
-}
-
-func (s *gitSession) finishOperation(ctx context.Context, action string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	state := s.workingTreeState()
-	if state.None() {
-		return fmt.Errorf("no merge, rebase, cherry-pick, or revert is in progress")
-	}
-	operation := state.Effective().CommandName()
-	if err := s.finishGitOperation(operation, action); err != nil {
-		return fmt.Errorf("%s %s: %w", action, operation, err)
-	}
-	return s.finalizePausedRebaseJournal(ctx, action)
+	return s.DriveOperation(ctx, OperationDriveOptions{Action: OperationActionAbort})
 }
 
 // ResolveCommit freezes a user-selected base ref to the commit an agent task
