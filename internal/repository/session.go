@@ -979,7 +979,13 @@ func (s *gitSession) DetailsSnapshot(ctx context.Context) (Snapshot, error) {
 	// Recovery discovery is ancillary like the V1 journal: an unreadable entry
 	// must not make unrelated repository work unavailable. Restore still reads
 	// the selected manifest explicitly and reports any failure to the user.
-	fileRecoveries, _ := s.ListFileRecovery(ctx)
+	fileRecoveries, recoveryErr := s.ListFileRecovery(ctx)
+	if recoveryErr != nil {
+		// An empty list is degraded metadata, not proof that recovery is
+		// unnecessary. Leave restoration to the explicit per-manifest read and
+		// retain an inspectable failure rather than silently dropping the error.
+		s.commandLog.Record("File recovery metadata (degraded)", recoveryErr.Error(), true)
+	}
 	operations, _ := s.Operations(ctx)
 	modelReflog, _ := s.recentReflog(SnapshotCommitLimit)
 	reflog := make([]Commit, 0, len(modelReflog))
@@ -3441,33 +3447,27 @@ type commitLineStats struct {
 // textual line additions or deletions.
 func parseCommitLineStats(output string) map[string]commitLineStats {
 	stats := make(map[string]commitLineStats)
-	fields := strings.Split(output, "\x00")
-	for i := 0; i < len(fields); {
-		columns := strings.SplitN(fields[i], "\t", 3)
-		i++
-		if len(columns) != 3 {
+	at := 0
+	for at < len(output) {
+		field, _ := nextNULField(output, &at)
+		stat, path, ok := splitNumstatField(field)
+		if !ok {
 			continue
 		}
-		added, addedErr := strconv.Atoi(columns[0])
-		deleted, deletedErr := strconv.Atoi(columns[1])
-		if addedErr != nil {
-			added = 0
-		}
-		if deletedErr != nil {
-			deleted = 0
-		}
-		path := columns[2]
 		if path == "" {
 			// Skip the old path and key the rename by its new path, matching
-			// the name-status records returned by the commit file loader.
-			if i+1 >= len(fields) {
+			// the name-status records returned by the raw records.
+			if _, oldOK := nextNULField(output, &at); !oldOK {
 				break
 			}
-			path = fields[i+1]
-			i += 2
+			newPath, newOK := nextNULField(output, &at)
+			if !newOK {
+				break
+			}
+			path = newPath
 		}
 		if path != "" {
-			stats[path] = commitLineStats{added: added, deleted: deleted}
+			stats[path] = stat
 		}
 	}
 	return stats
