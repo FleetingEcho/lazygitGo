@@ -279,6 +279,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 // resetRepositoryState clears everything a frame would read from the
 // repository that was open before, so a new one starts with its own choices.
 func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
+	a.closeContinueReview()
 	a.shutdownLocalTransfers()
 	a.resetRebaseWorkspace()
 	// The first frame of the Changes section chooses its first file and
@@ -474,6 +475,12 @@ func (a *app) requestFileDiffMode(quiet bool) {
 
 	session := a.session
 	repositoryGeneration := a.generation
+	if a.cancelDiff != nil {
+		// A newer file replaces the old read, not just its publication.
+		a.cancelDiff()
+	}
+	previousTextDiff := quiet && a.diffState != nil
+	previousPatch, previousKind := a.diffPatch, a.diffKind
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancelDiff = cancel
 	a.diffGeneration++
@@ -507,10 +514,19 @@ func (a *app) requestFileDiffMode(quiet bool) {
 	options := a.diffOptions
 	go func() {
 		defer a.recoverBackground()
+		defer cancel()
 		diff, err := session.Diff(ctx, file, options)
+		if err == nil && ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		// Quiet reloads used to parse and lay out the complete patch before
+		// discovering these same bytes. Reuse only an existing textual state;
+		// binary media and patchless buffers still take their original paths.
+		reused := quiet && previousTextDiff && err == nil && diff.Patch != "" &&
+			diff.Patch == previousPatch && diff.Kind == previousKind
 		var state *editor.DiffState
 		var media *mediaReview
-		if err == nil {
+		if err == nil && !reused {
 			state, err = buildDiffState(layout, wrap, file, diff, options)
 			if err == nil && state == nil && isMediaPath(file.Path) {
 				media, err = loadMediaReview(ctx, session, repository.MediaRequest{Source: repository.MediaWorkingTree, File: file})
@@ -1115,6 +1131,7 @@ func (a *app) prepareShutdown(done func(bool)) {
 // the picker, so another repository can be opened without restarting.
 func (a *app) shutdown() {
 	a.generation++
+	a.shutdownContinuePreflight()
 	if a.customCommandCancel != nil {
 		a.customCommandCancel()
 		a.customCommandCancel = nil
