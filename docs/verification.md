@@ -66,6 +66,61 @@ both slices, and a successful Linux test does not prove macOS or Windows tests
 passed. The normal tests and race tests run on Ubuntu only; the other two
 platforms have the build/headless-smoke scope shown above.
 
+## Feature-specific evidence and limits
+
+The operation, recovery, and assisted-review behaviors described in the
+[workflow guide](guide.md#operation-recovery-history-and-assisted-review) have
+focused checks in the current test tree. The table identifies evidence to run
+and inspect; it is not a claim that a particular commit passed on a particular
+host without the corresponding log.
+
+| Area | Current source-level and headless checks | Scope that must not be inferred |
+| --- | --- | --- |
+| Real operation context and Continue/Skip/Abort | `internal/repository/operation_test.go` exercises Git operation metadata, actions, progress, and CAS refusal; `internal/app/operation_test.go` and the operation UI tests check operation-dependent controls | Every Git version, every unusual sequencer state, or every remote SSH transition; unsupported transitions are expected to fail closed |
+| Guided conflict mode | [`action_controls_test.go`](../internal/app/action_controls_test.go) checks the third `guided` style value and control layouts; [`guided_conflict_test.go`](../internal/app/guided_conflict_test.go) checks live stage help, localization, and narrow/wide reflow; [`operation_view_test.go`](../internal/app/operation_view_test.go) checks real step/current/next/available positions and that a selected path with no recovery record gets neither Restore nor Retry | Persisted completion attestations (the checklist deliberately derives positions), automatic resolution/Continue, or manual visual approval on every native OS and display size |
+| Trusted Continue preflight | [`continue_review_test.go`](../internal/repository/continue_review_test.go) covers canonical index/worktree and untracked-content identity; [`continue_execute_test.go`](../internal/app/continue_execute_test.go) executes the real local shell helper and a real merge review with same-length edits; [`continue_preflight_test.go`](../internal/app/continue_preflight_test.go) drives fake and UI gates for missing/failing Required, Optional skip/failure override, output, cancellation, retry, checkpoints, stale generations, shutdown, and final driver CAS | A command sandbox (none is provided or claimed), network availability for particular configured commands, every external process's cancellation behavior, or Continue over SSH (the action is explicitly disabled). The digest covers tracked and ordinary non-ignored untracked content, not ignored files, outside writes, or network side effects |
+| Changes hunks and patch CAS | `internal/app/hunk_actions_test.go`, `hunk_actions_real_test.go`, and the repository patch request/import tests cover canonical hunk patches, explicit targets, stale previews, and real temporary repositories | Binary/mode-only hunk support, combined-conflict hunk staging, or arbitrary third-party patch compatibility |
+| Single-file durable recovery and conflict Result publication | [`file_recovery_test.go`](../internal/repository/file_recovery_test.go), [`file_recovery_workflow_test.go`](../internal/repository/file_recovery_workflow_test.go), [`conflict_result_test.go`](../internal/repository/conflict_result_test.go), and [`file_recovery_integration_test.go`](../internal/app/file_recovery_integration_test.go) cover exact text/binary file/index states, before/after CAS, interrupted progress, explicit retries, and Result-only writes | Repository-wide transactions, recovery of symlinks/gitlinks/non-regular paths, or immunity to uncoordinated external Git processes |
+| V2 structure, corruption, concurrent sessions, and degraded discovery | [`file_recovery_hardening_test.go`](../internal/repository/file_recovery_hardening_test.go) covers the fixed V2 golden, unknown/malformed fields, binary and trailing-garbage rejection, payload digest/truncation corruption before CAS with newer work preserved, three-session update/restore CAS, and degraded metadata logging without stale actions. [`file_recovery_fuzz_test.go`](../internal/repository/file_recovery_fuzz_test.go) adds structured manifest/status/digest fuzzing, whole-input binary/malformed/truncated fuzzing, and canonical path-containment fuzzing | An open-ended fuzz campaign or proof against every malformed input and damaged-store recovery strategy; normal `go test` runs seed corpora unless fuzzing is explicitly enabled. Unknown future V2 fields are rejected, not guessed |
+| Numstat streaming and refresh publication | [`commit_stats_test.go`](../internal/repository/commit_stats_test.go) checks commit boundaries, renames, binary dashes, cache behavior, and canceled cache waiters; [`performance_regression_test.go`](../internal/app/performance_regression_test.go) checks obsolete-read cancellation, A-B-A publication refusal, no stale repaint, and exact same-patch quiet state/byte reuse | A blanket `CoreSnapshot` speedup, removal of the quiet Git read, or an end-to-end UI percentage. The fixed host/workload and both positive and negative results are in [performance evidence](performance.md#large-repository-performance-evidence) |
+| Visual Rebase TODO and Custom Patch history | `internal/repository/rebase_plan_test.go`, `rebase_plan_safety_test.go`, `history_patch_test.go`, and related app tests cover full-todo identity, marked-base plans, operation CAS, replay/resume, and invalid-source refusal | New-before a root commit, multi-source history replay, merge source/destination editing, or `commit.gpgsign=true`; those are intentional current limitations |
+| Stack Sync plan/apply and publication | `internal/repository/stack_sync_test.go` uses local/bare repositories for expected-old-OID updates, frozen-plan invalidation, real `rebase.updateRefs` TODO ownership, preview-approved publication only, preview-OID lease rejection, and independent push outcomes | Remote stack atomicity, automatic rollback after later failures, or successful publication to external hosting providers |
+| Conflict Assistant and Change Splitter | `internal/agentassist` tests use real controlled helper processes and malformed/late/cross-source responses; app tests check source/index/operation digests, exact private preview consumption, group-only index changes, unchanged HEAD/worktree, and late-dialog invalidation | Correctness or safety of an arbitrary installed helper, model/provider quality, network behavior, or an OS sandbox boundary |
+| Grouped conflict and operation header layouts | `internal/app/responsive_clipping_test.go` and action-control tests exercise wide/compact groups, menus, disabled reasons, and parent geometry in MyGo's headless tester across specified sizes and themes | Manual visual approval on every native OS, font, display scale, or window size |
+| Agent task persistence and coordinated tools | `internal/agentwork`, `internal/agentcli`, and focused app agent tests cover revision guards, task/review identities, checkpoints, isolated integration, coordinated updates, and independent results | Provider-specific agent correctness, remote generic-terminal launch, or automatic review approval/integration |
+
+The recovery fuzz targets are part of the ordinary test inventory, so a normal
+`go test` run exercises their checked-in seeds and corpus. That is different
+from a sustained fuzzing result. To deliberately fuzz one target on a local
+host, run one target at a time and retain its command, duration, tool versions,
+and output, for example:
+
+```sh
+go test ./internal/repository -run '^$' -fuzz '^FuzzReadFileRecoveryRecord$' -fuzztime 30s
+```
+
+The other targets are `FuzzValidateFileRecoveryRecord` and
+`FuzzFileRecoveryPath`. A seed-corpus pass, or a 30-second local campaign, must
+not be presented as exhaustive validation on every platform or Git version.
+
+Run the complete required suite rather than selecting only these examples when
+validating a release candidate. A focused documentation/source check can use:
+
+```sh
+CGO_ENABLED=0 go test ./internal/repository ./internal/agentassist ./internal/agentwork ./internal/agentcli ./internal/app
+go test -race ./internal/repository ./internal/agentwork ./internal/agentcli ./internal/app
+```
+
+These focused checks do not expand the platform/version evidence above. In
+particular, **Git 2.32 remains unverified**, the configured CI Git is the logged
+hosted-image version, and no broad statement such as "all Git versions are
+supported" follows from them. OpenSSH required mode exercises the logged
+loopback client/server setup; it is not a test of every SSH server,
+authentication method, hosting service, or remote desktop layout. Controlled
+helper fixtures do not contact or certify a real model/service provider.
+Headless geometry checks do not replace manual native-GUI review where that
+distinction matters.
+
 ## Requiring local OpenSSH tests
 
 `internal/sshintegration.Start` starts an isolated sshd on an ephemeral

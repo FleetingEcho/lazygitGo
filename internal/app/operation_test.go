@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -73,11 +74,24 @@ func richRebaseOperation() repository.OperationState {
 func TestOperationContextShowsRealRefsAndProgress(t *testing.T) {
 	h, _ := operationTestApp(t, richRebaseOperation())
 	h.tester.Frame()
-	for _, want := range []string{"refs/heads/feature", "Step 2 of 5", "1 completed"} {
+	for _, want := range []string{"feature", "Step 2 of 5"} {
 		if !slices.Contains(h.texts(), want) {
 			t.Fatalf("operation context does not show %q: %q", want, h.texts())
 		}
 	}
+	card, found := h.tester.Find("Operation context")
+	if !found {
+		t.Fatal("operation context card is missing")
+	}
+	h.tester.Move(card.X+card.W/2, card.Y+card.H/2)
+	h.tester.Advance(time.Second)
+	for _, want := range []string{"refs/heads/feature", "onto: " + richRebaseOperation().OntoSHA, "orig: " + richRebaseOperation().OrigSHA} {
+		if !h.tester.HasText(want) {
+			t.Errorf("the full operation tooltip does not show %q: %q", want, h.texts())
+		}
+	}
+	h.tester.Move(0, 0)
+	h.tester.Advance(2 * time.Second)
 	if _, found := h.tester.Find("Skip…"); !found {
 		t.Fatal("rebase Skip entry is missing")
 	}
@@ -85,16 +99,14 @@ func TestOperationContextShowsRealRefsAndProgress(t *testing.T) {
 
 func TestOperationControlsDriveConfirmedFingerprint(t *testing.T) {
 	for _, action := range []repository.OperationAction{
-		repository.OperationActionContinue,
 		repository.OperationActionSkip,
 		repository.OperationActionAbort,
 	} {
 		t.Run(string(action), func(t *testing.T) {
 			h, calls := operationTestApp(t, richRebaseOperation())
 			button := map[repository.OperationAction]string{
-				repository.OperationActionContinue: "Continue",
-				repository.OperationActionSkip:     "Skip…",
-				repository.OperationActionAbort:    "Abort…",
+				repository.OperationActionSkip:  "Skip…",
+				repository.OperationActionAbort: "Abort…",
 			}[action]
 			if err := h.tester.Click(button); err != nil {
 				t.Fatalf("open %s confirmation: %v", action, err)
@@ -109,6 +121,40 @@ func TestOperationControlsDriveConfirmedFingerprint(t *testing.T) {
 			want := "drive:" + string(action) + ":approved-operation"
 			if !calls.has(want) {
 				t.Fatalf("session calls = %q, want %q (confirmation %#v)", calls.all(), want, h.app.confirm)
+			}
+		})
+	}
+}
+
+func TestGuidedStyleKeepsExistingOperationDrivers(t *testing.T) {
+	for _, test := range []struct {
+		action repository.OperationAction
+		button string
+	}{
+		{action: repository.OperationActionContinue, button: "Continue"},
+		{action: repository.OperationActionSkip, button: "Skip…"},
+		{action: repository.OperationActionAbort, button: "Abort…"},
+	} {
+		t.Run(string(test.action), func(t *testing.T) {
+			h, calls := operationTestApp(t, richRebaseOperation())
+			h.app.settings.ConflictActionStyle = conflictActionStyleGuided
+			h.tester.Frame()
+			if err := h.tester.Click(test.button); err != nil {
+				t.Fatalf("open the existing %s confirmation: %v", test.action, err)
+			}
+			h.tester.Frame()
+			if h.app.confirm == nil {
+				t.Fatalf("guided style removed %s preflight", test.action)
+			}
+			if test.action == repository.OperationActionContinue && h.app.confirm.title != "Continue" {
+				t.Fatalf("guided style replaced Continue preflight: %#v", h.app.confirm)
+			}
+			h.app.confirm.run()
+			h.tester.Frame()
+			h.settle(t)
+			want := "drive:" + string(test.action) + ":approved-operation"
+			if !calls.has(want) {
+				t.Fatalf("guided %s bypassed the fingerprint driver: %q", test.action, calls.all())
 			}
 		})
 	}

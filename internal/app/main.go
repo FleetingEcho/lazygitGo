@@ -290,6 +290,10 @@ type app struct {
 	customCommandRunning bool
 	customCommandCancel  context.CancelFunc
 	customCommandDone    chan struct{}
+	// Continue preflight owns its trusted local checks independently of custom
+	// commands. Its source, cancellation and generation are repository-scoped.
+	continuePreflight  continuePreflightUIState
+	continueTestRunner continueTestRunner
 	// commandLogUser selects the user's commands instead of background Git
 	// commands; commandLogQuery filters the selected section, highlighted.
 	commandLogUser  bool
@@ -581,6 +585,9 @@ type app struct {
 	// of the editable merge text, so the change between this branch and the
 	// incoming one can be read side by side or unified and saved.
 	conflictReview bool
+	// Guided help visibility is transient view state only. Workflow progress
+	// always comes from the live operation, index and conflict buffers.
+	guidedOperationGuideHidden bool
 	// conflictDiffState is that review, and conflictDiffPatch the combined
 	// diff Git prints for the conflicted file, kept so the review can be
 	// saved as the other diffs are.
@@ -793,9 +800,15 @@ type app struct {
 	commitFilesHash      string
 	commitFilesLoading   bool
 	commitFilesError     string
-	commitDiffHash       string
-	commitDiffPath       string
-	commitDiffOptions    repository.DiffOptions
+	// File and diff reads have independent cancellation and request tokens.
+	// Tokens, not only the selected hash/path, reject an A-B-A completion.
+	cancelCommitFiles     context.CancelFunc
+	commitFilesGeneration uint64
+	commitDiffHash        string
+	commitDiffPath        string
+	commitDiffOptions     repository.DiffOptions
+	cancelCommitDiff      context.CancelFunc
+	commitDiffGeneration  uint64
 	// commitDiffPatch is the diff the pane shows, kept so it can be saved.
 	commitDiffPatch   string
 	commitDiffLoading bool
