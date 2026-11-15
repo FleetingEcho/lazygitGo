@@ -456,8 +456,9 @@ func TestListRowHighlightedDoesNotChangeSelection(t *testing.T) {
 	shown := map[int]bool{}
 	tt := NewTester(func(c *Context) {
 		List(c, &s, 2).Rows(func(row ListRow) {
+			// Custom row decoration sees the independent highlight, not the cursor.
 			shown[row.Index] = row.Selected()
-			Textf(c, "Row %d", row.Index)
+			Textf(row.Context, "Row %d", row.Index)
 		})
 	}, 200, 100)
 	if sel != 0 || shown[0] || !shown[1] {
@@ -482,7 +483,7 @@ func TestListRowHighlightedDoesNotChangeEditableSelection(t *testing.T) {
 	s := ListState{Selected: &sel, RowHighlighted: func(int) bool { return false }}
 	tt := NewTester(func(c *Context) {
 		List(c, &s, 1).Rows(func(row ListRow) {
-			EditableText(c, &name)
+			EditableText(row.Context, &name)
 		})
 	}, 200, 100)
 	if err := tt.Click("Name"); err != nil {
@@ -505,7 +506,7 @@ func TestListRowHighlightedOnlyVisitsBuiltRows(t *testing.T) {
 	NewTester(func(c *Context) {
 		List(c, &s, 10000).Rows(func(row ListRow) {
 			built++
-			Textf(c, "Row %d", row.Index)
+			Textf(row.Context, "Row %d", row.Index)
 		})
 	}, 200, 100)
 	if built == 0 || built >= 100 {
