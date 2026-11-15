@@ -167,6 +167,15 @@ func TestQuitRetryPreservesRelaunchAfterWindowCancellation(t *testing.T) {
 	}
 }
 
+func TestQuitRetryDoesNothingWhenSessionEnding(t *testing.T) {
+	called := false
+	e := &QuitEvent{SessionEnding: true, retry: func() { called = true }}
+	e.Retry()
+	if called {
+		t.Fatal("session-ending quit was retried")
+	}
+}
+
 func TestPermissionHandler(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	ask := func(kinds []string, origin string) bool {

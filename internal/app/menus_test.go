@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -86,6 +87,9 @@ func (h *harness) settle(t *testing.T) {
 // press presses a key and settles the frame it changed.
 func (h *harness) press(t *testing.T, key ui.Key) {
 	t.Helper()
+	// Shortcut routing belongs to the committed view. In particular, a
+	// fixture's new custom binding must be registered before F5 is injected.
+	h.tester.Frame()
 	h.tester.Key(0, key)
 	h.tester.Frame()
 	h.settle(t)
@@ -122,7 +126,22 @@ func (h *harness) waitFor(t *testing.T, what string, cond func() bool) {
 		h.tester.Frame()
 	}
 	if !cond() {
-		t.Fatalf("timed out waiting for %s", what)
+		state := "no app"
+		if h.app != nil {
+			focused := []string{}
+			if h.tester != nil {
+				for _, info := range h.tester.AccessAll() {
+					if info.Focused {
+						focused = append(focused, info.Name)
+					}
+				}
+			}
+			state = fmt.Sprintf("page=%d focus=%q native_focus=%v action_busy=%v command_running=%v forms=%v terminal=%v editor_only=%v shortcuts_disabled=%v",
+				h.app.workspaceTab, h.app.keyboardFocus, focused, h.app.actionBusy,
+				h.app.customCommandRunning, h.app.anyFormOpen(), h.app.terminalVisible(),
+				h.app.editorOnlyWorkspace(), h.app.settings.DisableShortcuts)
+		}
+		t.Fatalf("timed out waiting for %s (%s)", what, state)
 	}
 }
 
