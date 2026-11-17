@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"lazygitapp/internal/app/launch"
 	"log"
 	"os"
 	"path/filepath"
@@ -177,6 +178,9 @@ type app struct {
 	settingsLoaded bool
 	settingsOpen   bool
 	settingsPage   int
+	// settingsRevealShortcuts reveals the shortcuts after opening the
+	// legacy Code editor entry, whose section is last on the Editor page.
+	settingsRevealShortcuts bool
 	// conflictActionStyleChoice backs the segmented Settings control. Persist
 	// the canonical string in settings, not this transient numeric selection.
 	conflictActionStyleChoice int
@@ -367,6 +371,7 @@ type app struct {
 	fileSearch         string
 	ignoreUntracked    bool
 	changesFiltersOpen bool
+	fileStatusFilter   changesStatusFilter
 	// reviewedFiles is the content-current review state read from the local
 	// repository. The sequence/token guards reject obsolete asynchronous reads.
 	reviewedFiles      map[string]bool
@@ -1316,7 +1321,7 @@ func Main() {
 		return
 	}
 
-	launched, err := launchInBackground()
+	launched, err := launch.LaunchInBackground()
 	if err != nil {
 		log.Printf("Could not detach the TanGit launcher: %v", err)
 	}

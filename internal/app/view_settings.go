@@ -25,6 +25,8 @@ const (
 	settingsPageCommands
 	settingsPageUpdates
 	settingsPageSSHProfiles
+	settingsPageCodeEditor
+	settingsPageLSP
 )
 
 func (a *app) openSettings() {
@@ -46,7 +48,11 @@ func (a *app) openSettingsSection(page int) {
 	if backgroundFetchCustomInterval(a.autoFetchChoice) {
 		a.autoFetchChoice = backgroundFetchCustomChoice
 	}
+	if page != a.settingsPage {
+		a.stopEditorShortcutRecording()
+	}
 	a.settingsPage = page
+	a.settingsRevealShortcuts = page == settingsPageCodeEditor
 	a.settingsOpen = true
 }
 
@@ -84,7 +90,9 @@ func (a *app) themeMenuItems(m *ui.Menu, c *ui.Context) {
 }
 
 func (a *app) closeSettings() {
+	a.stopEditorShortcutRecording()
 	a.settingsOpen = false
+	a.settingsRevealShortcuts = false
 	a.closeCustomEditorForm()
 	a.closeSSHProfileForm()
 	a.saveSettings()
@@ -103,7 +111,7 @@ func (a *app) settingsModal(c *ui.Context) {
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(860).Height(660).MaxWidthPercent(94).MaxHeightPercent(92).
+			panel := ui.Column(c).Width(960).Height(660).MaxWidthPercent(94).MaxHeightPercent(92).
 				Padding(22).Gap(18).Background(theme.Background).
 				Border(1, theme.Border).Radius(theme.Radius+10).
 				Shadow(0, 24, 64, 0, ui.RGBA(0, 0, 0, 0.3)).Clip().
@@ -116,20 +124,24 @@ func (a *app) settingsModal(c *ui.Context) {
 				})
 			// Help belongs to the workspace underneath Settings. Opening it here
 			// closes Settings first so two modal overlays never compete for input.
-			if !a.settings.DisableShortcuts && !c.FocusTakesText() {
-				if back.OverlayShortcut(ui.Shift, ui.KeySlash) {
+			if !a.settings.DisableShortcuts && !c.FocusTakesText() && a.code.shortcutRecording == "" {
+				if a.onOverlayShortcut(back, ui.Shift, ui.KeySlash, shortcut("settings/modal-current-shortcuts", "?", tr("Show shortcuts for the current page")), nil) {
 					a.closeSettings()
 					a.openCurrentKeybindings()
 				}
-				if back.OverlayShortcut(0, ui.KeyF1) {
+				if a.onOverlayShortcut(back, 0, ui.KeyF1, shortcut("settings/modal-all-shortcuts", "F1", tr("Open the complete shortcut list")), nil) {
 					a.closeSettings()
 					a.openKeybindings()
 				}
 			}
 			// Testing an SSH profile can put host verification above Settings.
 			// A click in that overlay must not dismiss this dialog and cancel it.
-			if a.sshHostKeyPrompt == nil && (panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape)) {
-				a.closeSettings()
+			if a.sshHostKeyPrompt == nil && (panel.PressedOutside() || a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("settings/modal-close", "Escape", tr("Close settings")), nil)) {
+				if a.code.shortcutRecording != "" {
+					a.stopEditorShortcutRecording()
+				} else {
+					a.closeSettings()
+				}
 			}
 		})
 	})
@@ -198,6 +210,7 @@ func (a *app) settingsBody(c *ui.Context) {
 				a.settingsPageButton(c, settingsPageTypography, fontIcon, "Typography")
 				a.settingsPageButton(c, settingsPageBehavior, commitIcon, "Behavior")
 				a.settingsPageButton(c, settingsPageEditor, fileCodeIcon, "Editor")
+				a.settingsPageButton(c, settingsPageLSP, terminalIcon, "LSP")
 				a.settingsPageButton(c, settingsPageWorkspace, worktreesIcon, "Workspace")
 				a.settingsPageButton(c, settingsPageCommands, commandIcon, "Commands")
 				a.settingsPageButton(c, settingsPageSSHProfiles, remotesIcon, "SSH profiles")
@@ -211,8 +224,10 @@ func (a *app) settingsBody(c *ui.Context) {
 					a.typographySettings(c)
 				case settingsPageBehavior:
 					a.behaviorSettings(c)
-				case settingsPageEditor:
-					a.editorSettings(c)
+				case settingsPageEditor, settingsPageCodeEditor:
+					a.codeEditorSettings(c)
+				case settingsPageLSP:
+					settingsSection(c, func() { a.languageServerCatalog(c) })
 				case settingsPageWorkspace:
 					a.workspaceSettings(c)
 				case settingsPageCommands:
@@ -231,7 +246,7 @@ func (a *app) settingsBody(c *ui.Context) {
 
 func (a *app) settingsPageButton(c *ui.Context, page int, icon *ui.SVG, label string) {
 	theme := c.Theme()
-	selected := a.settingsPage == page
+	selected := a.settingsPage == page || page == settingsPageEditor && a.settingsPage == settingsPageCodeEditor
 	button := ui.ButtonBase(c).FillWidth().Height(40).Padding(9, 10).Gap(10).
 		Radius(theme.Radius + 2).Label(trf("%s settings", tr(label)))
 	button.Children(func() {
@@ -248,6 +263,10 @@ func (a *app) settingsPageButton(c *ui.Context, page int, icon *ui.SVG, label st
 		button.Background(theme.SurfaceHover)
 	}
 	if button.Clicked() {
+		if a.settingsPage != page {
+			a.stopEditorShortcutRecording()
+		}
+		a.settingsRevealShortcuts = false
 		a.settingsPage = page
 	}
 }
@@ -650,9 +669,50 @@ func (a *app) editorSettings(c *ui.Context) {
 		ui.Text(c, tr(explanation)).TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize - 1).MaxWidth(480)
 		ui.Divider(c)
 		a.searchExclusionSettings(c)
-		ui.Divider(c)
-		a.languageServerCatalog(c)
 	})
+}
+
+func (a *app) codeEditorSettings(c *ui.Context) {
+	a.ensureBuiltInEditorPreferences()
+	settingsSection(c, func() {
+		a.editorSettings(c)
+		ui.Divider(c)
+		a.builtInEditorPreferenceSettings(c)
+		ui.Divider(c)
+		a.editorShortcutSettings(c)
+	})
+}
+
+func (a *app) builtInEditorPreferenceSettings(c *ui.Context) {
+	ui.Text(c, tr("Built-in editor preferences")).Bold().FontSize(c.Theme().FontSize + 1)
+	settingRow(c, "Line numbers", "Absolute, relative, or hidden", func() {
+		choice := ui.Combobox(c, &a.settings.EditorLineNumbers, []string{"on", "relative", "off"}).Label(tr("Line numbers"))
+		if choice.Changed() {
+			a.settingsChanged(c)
+		}
+	})
+	settingRow(c, "Whitespace", "Choose which spaces and tabs are visible", func() {
+		choice := ui.Combobox(c, &a.settings.EditorWhitespace, []string{"selection", "none", "all", "trailing", "boundary"}).Label(tr("Whitespace"))
+		if choice.Changed() {
+			a.settingsChanged(c)
+		}
+	})
+	for _, item := range []struct {
+		label string
+		value *bool
+	}{
+		{"Wrap long lines", &a.settings.EditorWordWrap},
+		{"Auto-close brackets and quotes", &a.settings.EditorAutoClose},
+		{"Inlay hints", &a.settings.EditorInlayHints},
+		{"Semantic highlighting", &a.settings.EditorSemanticHighlighting},
+		{"Minimap", &a.settings.EditorMinimap},
+		{"Sticky symbol header", &a.settings.EditorStickyScroll},
+	} {
+		box := ui.Checkbox(c, item.value, tr(item.label))
+		if box.Changed() {
+			a.settingsChanged(c)
+		}
+	}
 }
 
 // searchExclusionSettings edits one durable list shared by content search.

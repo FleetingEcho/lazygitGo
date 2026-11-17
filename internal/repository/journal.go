@@ -28,6 +28,7 @@ const (
 	OperationSucceeded   = "succeeded"
 	OperationFailed      = "failed"
 	OperationInterrupted = "interrupted"
+	OperationUndoing     = "undoing"
 
 	UndoRestoreWork    = "restore-work"
 	UndoResetHead      = "reset-head"
@@ -48,27 +49,34 @@ type OperationRecord struct {
 	Kind    string `json:"kind"`
 	Summary string `json:"summary"`
 	Status  string `json:"status"`
-	// Partial marks a failed multi-file discard after at least one file was
-	// completely discarded. Its recorded final state and snapshot still support
-	// the same revalidated Undo as a successful discard.
-	Partial     bool          `json:"partial,omitempty"`
-	CreatedAt   int64         `json:"created_at"`
-	FinishedAt  int64         `json:"finished_at,omitempty"`
-	UndoneAt    int64         `json:"undone_at,omitempty"`
-	Worktree    string        `json:"worktree"`
-	Branch      string        `json:"branch_before,omitempty"`
-	BranchAfter string        `json:"branch_after,omitempty"`
-	HeadBefore  string        `json:"head_before,omitempty"`
-	HeadAfter   string        `json:"head_after,omitempty"`
-	BeforeState string        `json:"before_state,omitempty"`
-	AfterState  string        `json:"after_state,omitempty"`
-	StashAfter  string        `json:"stash_after,omitempty"`
-	ObjectID    string        `json:"object_id,omitempty"`
-	RefName     string        `json:"ref_name,omitempty"`
-	Message     string        `json:"message,omitempty"`
-	UndoKind    string        `json:"undo_kind,omitempty"`
-	Snapshot    *WorkSnapshot `json:"snapshot,omitempty"`
-	Error       string        `json:"error,omitempty"`
+	// Partial marks a changed workspace after a failed or conflict-stopped
+	// action. Exact before and after recovery points support a revalidated
+	// Undo without assuming that a non-zero Git exit means that nothing ran.
+	Partial              bool              `json:"partial,omitempty"`
+	CreatedAt            int64             `json:"created_at"`
+	FinishedAt           int64             `json:"finished_at,omitempty"`
+	UndoneAt             int64             `json:"undone_at,omitempty"`
+	UndoStartedAt        int64             `json:"undo_started_at,omitempty"`
+	Worktree             string            `json:"worktree"`
+	Branch               string            `json:"branch_before,omitempty"`
+	BranchAfter          string            `json:"branch_after,omitempty"`
+	HeadBefore           string            `json:"head_before,omitempty"`
+	HeadAfter            string            `json:"head_after,omitempty"`
+	BeforeState          string            `json:"before_state,omitempty"`
+	AfterState           string            `json:"after_state,omitempty"`
+	GitStateBefore       string            `json:"git_state_before,omitempty"`
+	GitStateAfter        string            `json:"git_state_after,omitempty"`
+	RemoteEffects        []RemoteRefEffect `json:"remote_effects,omitempty"`
+	WorkspaceGuardBefore string            `json:"workspace_guard_before,omitempty"`
+	WorkspaceGuardAfter  string            `json:"workspace_guard_after,omitempty"`
+	StashAfter           string            `json:"stash_after,omitempty"`
+	ObjectID             string            `json:"object_id,omitempty"`
+	RefName              string            `json:"ref_name,omitempty"`
+	Message              string            `json:"message,omitempty"`
+	UndoKind             string            `json:"undo_kind,omitempty"`
+	Snapshot             *WorkSnapshot     `json:"snapshot,omitempty"`
+	AfterSnapshot        *WorkSnapshot     `json:"after_snapshot,omitempty"`
+	Error                string            `json:"error,omitempty"`
 	// RebasePaused is the legacy active-rebase marker used by edit-stops and
 	// conflict pauses. Its undo is finalized only after the rebase returns to
 	// the branch, not against the temporary detached HEAD.
@@ -86,6 +94,9 @@ type OperationRecord struct {
 
 // CanUndo is only a UI hint. Repository preflights remain authoritative.
 func (r OperationRecord) CanUndo() bool {
+	if len(r.RemoteEffects) != 0 || r.UndoStartedAt != 0 || r.WorkspaceGuardBefore != "" && r.AfterSnapshot == nil {
+		return false
+	}
 	recoverable := r.Status == OperationSucceeded || (r.Status == OperationFailed && r.Partial)
 	return recoverable && r.UndoneAt == 0 && r.UndoKind != "" && !r.RebasePaused && r.ActiveOperation == OperationTypeNone
 }
@@ -245,11 +256,37 @@ func (s *gitSession) beginOperation(kind, summary string, undoKind string, snaps
 		Branch: branch, HeadBefore: head, BeforeState: state,
 		UndoKind: undoKind, Snapshot: snapshot,
 	}
+	scope, enabled, err := storedWorkspaceScope(s, snapshot)
+	if err != nil {
+		return OperationRecord{}, err
+	}
+	if enabled {
+		current, err := s.currentWorkspaceScope(scope)
+		if err != nil {
+			return OperationRecord{}, fmt.Errorf("verify operation recovery start: %w", err)
+		}
+		if current.GitStateGuard != scope.GitStateGuard || current.WorkspaceGuard != scope.WorkspaceGuard {
+			return OperationRecord{}, fmt.Errorf("workspace changed while creating the recovery point; the action was not run")
+		}
+		record.GitStateBefore = scope.GitStateGuard
+		record.WorkspaceGuardBefore = scope.WorkspaceGuard
+	}
 	name, _ := s.operationPath(record.ID)
 	if err := s.writeOperationRecord(name, record); err != nil {
 		return OperationRecord{}, err
 	}
 	return record, nil
+}
+
+func storedWorkspaceScope(s *gitSession, snapshot *WorkSnapshot) (workspaceArchiveScope, bool, error) {
+	if snapshot == nil {
+		return workspaceArchiveScope{}, false, nil
+	}
+	archive, present, err := readWorkspaceRepositoryArchive(s, snapshot.Hash)
+	if err != nil || !present {
+		return workspaceArchiveScope{}, present, err
+	}
+	return archive.Scope, true, nil
 }
 
 func (s *gitSession) pinOperationBefore(record OperationRecord) (OperationRecord, error) {
@@ -281,6 +318,19 @@ func (s *gitSession) stashOperationState() (string, error) {
 }
 
 func (s *gitSession) completeJournalOperation(record OperationRecord, actionErr error) error {
+	if record.UndoStartedAt != 0 {
+		if actionErr == nil {
+			actionErr = errors.New("undo was interrupted before completion")
+		}
+		record.Status = OperationFailed
+		record.Error = RedactSecrets(actionErr.Error())
+		record.FinishedAt = time.Now().Unix()
+		name, _ := s.operationPath(record.ID)
+		if err := s.writeOperationRecord(name, record); err != nil {
+			return fmt.Errorf("undo was interrupted and its journal could not be updated: %w (also %v)", actionErr, err)
+		}
+		return fmt.Errorf("%w (Undo was interrupted; its before and after recovery points remain available)", actionErr)
+	}
 	branch, head, identityErr := s.currentOperationIdentity()
 	var state string
 	var stateErr error
@@ -293,20 +343,39 @@ func (s *gitSession) completeJournalOperation(record OperationRecord, actionErr 
 	if stateErr == nil {
 		record.AfterState = state
 	}
+	var guardErr error
+	if record.WorkspaceGuardBefore != "" {
+		var point WorkSnapshot
+		var scope workspaceArchiveScope
+		point, scope, guardErr = s.capturePostOperationSnapshot(record)
+		if guardErr == nil {
+			record.AfterSnapshot = &point
+			record.GitStateAfter = scope.GitStateGuard
+			record.WorkspaceGuardAfter = scope.WorkspaceGuard
+		}
+	}
 	var stashErr error
-	if actionErr == nil && record.UndoKind == UndoRestoreStash {
+	if stashStateTrackedOperation(record.Kind) {
 		record.StashAfter, stashErr = s.stashOperationState()
 	}
 	record.FinishedAt = time.Now().Unix()
 	record.Status = OperationSucceeded
+	if actionErr != nil && record.WorkspaceGuardBefore != "" {
+		if record.Snapshot != nil && record.AfterSnapshot != nil {
+			record.Partial = record.GitStateAfter != record.GitStateBefore || record.WorkspaceGuardAfter != record.WorkspaceGuardBefore
+		}
+	}
 	if actionErr != nil {
-		record.Status = OperationFailed
 		record.Error = RedactSecrets(actionErr.Error())
+		record.Status = OperationFailed
 		if !record.Partial {
 			record.UndoKind = ""
 		}
 	}
-	if identityErr != nil || stateErr != nil || stashErr != nil {
+	if guardErr != nil && actionErr == nil {
+		record.Error = RedactSecrets(guardErr.Error())
+	}
+	if identityErr != nil || stateErr != nil || guardErr != nil || stashErr != nil {
 		record.Status = OperationInterrupted
 		record.UndoKind = ""
 	}
@@ -383,7 +452,11 @@ func (s *gitSession) validateJournalSnapshot(snapshot *WorkSnapshot) error {
 	if err != nil || strings.TrimSpace(hash) != snapshot.Hash {
 		return fmt.Errorf("saved work was deleted or changed; undo stopped before modifying the repository")
 	}
-	return nil
+	if _, err = s.readWorkspacePermissions(snapshot.Hash); err != nil {
+		return err
+	}
+	_, _, err = readWorkspaceRepositoryArchive(s, snapshot.Hash)
+	return err
 }
 
 func (s *gitSession) validateJournalPin(ref, object string) error {
@@ -401,7 +474,7 @@ func (s *gitSession) requireUnchangedOperation(record OperationRecord) error {
 	if record.Worktree != s.git.RepoPaths.WorktreePath() {
 		return fmt.Errorf("operation belongs to a different worktree")
 	}
-	if state := s.workingTreeState(); state.Any() {
+	if state := s.workingTreeState(); state.Any() && (record.WorkspaceGuardAfter == "" || record.GitStateAfter == "" || record.AfterSnapshot == nil) {
 		return fmt.Errorf("cannot undo while %s is in progress", state.Effective().CommandName())
 	}
 	branch, head, err := s.currentOperationIdentity()
@@ -423,13 +496,35 @@ func (s *gitSession) requireUnchangedOperation(record OperationRecord) error {
 	if state != record.AfterState {
 		return fmt.Errorf("the worktree changed after this operation; preserve the newer work instead of undoing")
 	}
-	if record.UndoKind == UndoRestoreStash {
+	if stashStateTrackedOperation(record.Kind) {
 		stashState, err := s.stashOperationState()
 		if err != nil {
 			return err
 		}
 		if stashState != record.StashAfter {
 			return fmt.Errorf("the stash list changed after this operation; preserve the newer stash state instead of undoing")
+		}
+	}
+	scope, enabled, guardErr := storedWorkspaceScope(s, record.Snapshot)
+	if guardErr != nil {
+		return guardErr
+	}
+	if enabled {
+		if scope.GitStateGuard != record.GitStateBefore || scope.WorkspaceGuard != record.WorkspaceGuardBefore {
+			return fmt.Errorf("the recovery point does not match this operation's original state")
+		}
+		if scope.WorkspaceGuard == "" || record.GitStateBefore == "" || record.GitStateAfter == "" || record.WorkspaceGuardBefore == "" || record.WorkspaceGuardAfter == "" {
+			return fmt.Errorf("the operation's workspace recovery information is incomplete")
+		}
+		if branch != record.BranchAfter || head != record.HeadAfter {
+			return fmt.Errorf("HEAD or its branch moved after this operation; undo would overwrite newer history")
+		}
+		current, err := s.currentWorkspaceScope(scope)
+		if err != nil {
+			return err
+		}
+		if current.GitStateGuard != record.GitStateAfter || current.WorkspaceGuard != record.WorkspaceGuardAfter {
+			return fmt.Errorf("the worktree changed after this operation; preserve the newer work and Git metadata instead of undoing")
 		}
 	}
 	if err := s.validateJournalSnapshot(record.Snapshot); err != nil {
@@ -445,6 +540,9 @@ func (s *gitSession) requireUnchangedOperation(record OperationRecord) error {
 }
 
 func (s *gitSession) markOperationUndone(record OperationRecord) error {
+	if record.UndoStartedAt != 0 {
+		record.Status = OperationSucceeded
+	}
 	record.UndoneAt = time.Now().Unix()
 	name, _ := s.operationPath(record.ID)
 	if err := s.writeOperationRecord(name, record); err != nil {
@@ -483,10 +581,16 @@ func (s *gitSession) trackedSnapshotWithoutUntracked(snapshot WorkSnapshot) (Wor
 // parent. Exact literal pathspecs avoid both false stash collisions and the
 // tracked-file deletions that restoring an entire tree would cause.
 func (s *gitSession) restoreSnapshotUntracked(snapshot WorkSnapshot) error {
-	untracked, err := s.gitText("rev-parse", "--verify", "--quiet", snapshot.Hash+"^3^{tree}")
+	untrackedCommit, err := s.snapshotUntrackedCommit(snapshot.Hash)
 	if err != nil {
-		// Snapshots without an untracked parent have only tracked work to undo.
+		return err
+	}
+	if untrackedCommit == "" {
 		return nil
+	}
+	untracked, err := s.gitText("rev-parse", "--verify", untrackedCommit+"^{tree}")
+	if err != nil {
+		return fmt.Errorf("saved untracked parent is unavailable: %w", err)
 	}
 	untrackedTree := strings.TrimSpace(untracked)
 	listing, err := s.cmd.New([]string{"git", "ls-tree", "-r", "--name-only", "-z", untrackedTree}).RunWithOutput()
@@ -508,27 +612,32 @@ func (s *gitSession) restoreSnapshotUntracked(snapshot WorkSnapshot) error {
 	if err != nil {
 		return fmt.Errorf("restore saved untracked files: %w: %s", err, strings.TrimSpace(output))
 	}
-	return nil
+	paths, err := workspacePathsFromNul(listing)
+	if err != nil {
+		return err
+	}
+	return s.restoreRawWorkspacePaths(snapshot.Hash, paths)
 }
 
 // restoreResetWorkSnapshot restores tracked index/worktree state separately
 // from the pure-untracked parent. Reset can overwrite or remove an untracked
 // file when the target tracks the same path, so that parent is still required.
-func (s *gitSession) restoreResetWorkSnapshot(ctx context.Context, snapshot WorkSnapshot) error {
-	tracked, err := s.trackedSnapshotWithoutUntracked(snapshot)
-	if err != nil {
+func (s *gitSession) restoreResetWorkSnapshot(ctx context.Context, snapshot WorkSnapshot, expectedAfter ...*WorkSnapshot) error {
+	if len(expectedAfter) > 1 {
+		return fmt.Errorf("reset recovery has multiple reviewed post states")
+	}
+	if len(expectedAfter) == 1 {
+		handled, err := s.restoreCompleteWorkspaceSnapshot(ctx, snapshot, expectedAfter[0])
+		if handled || err != nil {
+			return err
+		}
+	}
+	// Legacy snapshots retain the stash-aware path. The public RestoreWorkSnapshot
+	// overlap guard must not reject pre-existing untracked work which was part
+	// of the exact after-state already checked by the journal CAS.
+	if err := s.reconcileWorkspacePaths(snapshot.Hash); err != nil {
 		return err
 	}
-	if err := s.RestoreWorkSnapshot(ctx, tracked); err != nil {
-		return err
-	}
-	return s.restoreSnapshotUntracked(snapshot)
-}
-
-// restoreJournalWorkSnapshot undoes discard after its exact after-state has
-// matched. Tracked state uses stash's index-aware apply; surviving untracked
-// files are then overwritten only where the saved tree has a version.
-func (s *gitSession) restoreJournalWorkSnapshot(snapshot WorkSnapshot) error {
 	tracked, err := s.trackedSnapshotWithoutUntracked(snapshot)
 	if err != nil {
 		return err
@@ -536,7 +645,50 @@ func (s *gitSession) restoreJournalWorkSnapshot(snapshot WorkSnapshot) error {
 	if err := s.applyWorkSnapshot(tracked); err != nil {
 		return err
 	}
-	return s.restoreSnapshotUntracked(snapshot)
+	if err := s.restoreSnapshotUntracked(snapshot); err != nil {
+		return err
+	}
+	if err := s.restoreWorkspaceRepositoryArchive(snapshot.Hash); err != nil {
+		return err
+	}
+	return s.restoreWorkspacePermissions(snapshot.Hash)
+}
+
+// restoreJournalWorkSnapshot undoes discard after its exact after-state has
+// matched. Tracked state uses stash's index-aware apply; surviving untracked
+// files are then overwritten only where the saved tree has a version.
+func (s *gitSession) restoreJournalWorkSnapshot(snapshot WorkSnapshot, expectedAfter ...*WorkSnapshot) error {
+	return s.restoreJournalWorkSnapshotContext(context.Background(), snapshot, expectedAfter...)
+}
+
+func (s *gitSession) restoreJournalWorkSnapshotContext(ctx context.Context, snapshot WorkSnapshot, expectedAfter ...*WorkSnapshot) error {
+	if len(expectedAfter) > 1 {
+		return fmt.Errorf("workspace recovery has multiple reviewed post states")
+	}
+	if len(expectedAfter) == 1 {
+		handled, err := s.restoreCompleteWorkspaceSnapshot(ctx, snapshot, expectedAfter[0])
+		if handled || err != nil {
+			return err
+		}
+	}
+	// Legacy snapshots retain the stash-aware apply and untracked parent path.
+	if err := s.reconcileWorkspacePaths(snapshot.Hash); err != nil {
+		return err
+	}
+	tracked, err := s.trackedSnapshotWithoutUntracked(snapshot)
+	if err != nil {
+		return err
+	}
+	if err := s.applyWorkSnapshot(tracked); err != nil {
+		return err
+	}
+	if err := s.restoreSnapshotUntracked(snapshot); err != nil {
+		return err
+	}
+	if err := s.restoreWorkspaceRepositoryArchive(snapshot.Hash); err != nil {
+		return err
+	}
+	return s.restoreWorkspacePermissions(snapshot.Hash)
 }
 
 // UndoOperation performs only the operation-specific plan stored with id.
@@ -558,11 +710,39 @@ func (s *gitSession) UndoOperation(ctx context.Context, id string) error {
 	if record.ID != id {
 		return fmt.Errorf("safety journal operation identity does not match its record")
 	}
+	if len(record.RemoteEffects) != 0 {
+		return fmt.Errorf("undo operation: %w", ErrRemoteCompensationRequired)
+	}
 	if !record.CanUndo() {
 		return fmt.Errorf("this operation has no safe undo available")
 	}
 	if err := s.requireUnchangedOperation(record); err != nil {
 		return fmt.Errorf("undo operation: %w", err)
+	}
+	if record.WorkspaceGuardBefore != "" {
+		if record.AfterSnapshot == nil {
+			return fmt.Errorf("undo operation: the post-operation recovery point is missing")
+		}
+		if err := s.validateJournalSnapshot(record.AfterSnapshot); err != nil {
+			return fmt.Errorf("undo operation: validate the post-operation recovery point: %w", err)
+		}
+		afterScope, present, err := storedWorkspaceScope(s, record.AfterSnapshot)
+		if err != nil || !present {
+			return fmt.Errorf("undo operation: the post-operation capture policy is incomplete")
+		}
+		if afterScope.GitStateGuard != record.GitStateAfter || afterScope.WorkspaceGuard != record.WorkspaceGuardAfter {
+			return fmt.Errorf("undo operation: the post-operation recovery point does not match its journal entry")
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if record.WorkspaceGuardBefore != "" {
+		record.UndoStartedAt = time.Now().Unix()
+		record.Status = OperationUndoing
+		if err := s.writeOperationRecord(name, record); err != nil {
+			return fmt.Errorf("undo operation: could not record its start; no recovery writes were made: %w", err)
+		}
 	}
 
 	switch record.UndoKind {
@@ -574,8 +754,8 @@ func (s *gitSession) UndoOperation(ctx context.Context, id string) error {
 		// against this operation's final state. Unselected pre-existing changes
 		// therefore are not newer conflicts: they are part of the exact state
 		// being replaced by the saved snapshot.
-		if err := s.restoreJournalWorkSnapshot(*record.Snapshot); err != nil {
-			return err
+		if err := s.restoreJournalWorkSnapshotContext(ctx, *record.Snapshot, record.AfterSnapshot); err != nil {
+			return s.failJournalOperation(record, err)
 		}
 	case UndoResetHead:
 		if record.HeadBefore == "" {
@@ -584,12 +764,23 @@ func (s *gitSession) UndoOperation(ctx context.Context, id string) error {
 		if _, err := s.gitText("rev-parse", "--verify", record.RefName); record.RefName == "" || err != nil {
 			return fmt.Errorf("undo operation: the previous HEAD is no longer pinned")
 		}
-		if err := s.git.Commit.ResetToCommit(record.HeadBefore, string(ResetHard), nil); err != nil {
-			return fmt.Errorf("restore previous HEAD: %w", err)
-		}
-		if record.Snapshot != nil {
-			if err := s.restoreResetWorkSnapshot(ctx, *record.Snapshot); err != nil {
-				return fmt.Errorf("HEAD was restored, but saved work still needs recovery: %w", err)
+		if record.WorkspaceGuardBefore != "" && record.Snapshot != nil {
+			// New checkpoints already contain the raw target tree, index,
+			// operation metadata and local refs. Restore them without a hard reset.
+			if err := s.restoreResetWorkSnapshot(ctx, *record.Snapshot, record.AfterSnapshot); err != nil {
+				return s.failJournalOperation(record, fmt.Errorf("HEAD was restored, but saved work still needs recovery: %w", err))
+			}
+			if err := s.restoreOperationHead(record); err != nil {
+				return s.failJournalOperation(record, err)
+			}
+		} else {
+			if err := s.git.Commit.ResetToCommit(record.HeadBefore, string(ResetHard), nil); err != nil {
+				return fmt.Errorf("restore previous HEAD: %w", err)
+			}
+			if record.Snapshot != nil {
+				if err := s.restoreResetWorkSnapshot(ctx, *record.Snapshot); err != nil {
+					return fmt.Errorf("HEAD was restored, but saved work still needs recovery: %w", err)
+				}
 			}
 		}
 	case UndoRecreateBranch:
@@ -599,7 +790,11 @@ func (s *gitSession) UndoOperation(ctx context.Context, id string) error {
 		if err := s.cmd.New([]string{"git", "show-ref", "--verify", "--quiet", "refs/heads/" + record.Branch}).Run(); err == nil {
 			return fmt.Errorf("branch %s already exists; it will not be replaced", record.Branch)
 		}
-		if err := s.git.Branch.New(record.Branch, record.RefName); err != nil {
+		if record.WorkspaceGuardBefore != "" && record.Snapshot != nil {
+			if _, err := s.restoreCompleteWorkspaceSnapshot(ctx, *record.Snapshot, record.AfterSnapshot); err != nil {
+				return s.failJournalOperation(record, err)
+			}
+		} else if err := s.git.Branch.New(record.Branch, record.RefName); err != nil {
 			return fmt.Errorf("recreate branch: %w", err)
 		}
 	case UndoRestoreStash:
@@ -625,6 +820,9 @@ func (s *gitSession) UndoOperation(ctx context.Context, id string) error {
 		}
 	default:
 		return fmt.Errorf("undo operation: unsupported recovery plan")
+	}
+	if err := s.verifyWorkspaceUndo(record); err != nil {
+		return err
 	}
 	return s.markOperationUndone(record)
 }
@@ -674,28 +872,17 @@ func (s *gitSession) finalizeActiveOperationJournal(ctx context.Context, finishe
 		record.RebasePaused = false
 		switch action {
 		case "continue", "skip":
-			branch, head, identityErr := s.currentOperationIdentity()
+			branch, _, identityErr := s.currentOperationIdentity()
 			if identityErr != nil {
 				return fmt.Errorf("finish operation recovery: %w", identityErr)
 			}
 			if record.Branch != "" && branch != record.Branch {
 				return fmt.Errorf("operation finished on %s instead of the original branch %s", branch, record.Branch)
 			}
-			var afterState string
-			var stateErr error
-			if record.UndoKind == UndoResetHead {
-				afterState, stateErr = s.resetRepositoryState(record.HeadBefore, head)
-			} else {
-				afterState, stateErr = s.patchRepositoryState()
-			}
-			if stateErr != nil {
-				return fmt.Errorf("finish operation recovery: %w", stateErr)
-			}
-			record.BranchAfter, record.HeadAfter = branch, head
-			record.AfterState = afterState
-			record.Status = OperationSucceeded
 			record.Error = ""
-			record.FinishedAt = time.Now().Unix()
+			// Completion is no longer the paused state. Refresh the durable
+			// post snapshot and both guard fingerprints before offering Undo.
+			return s.completeJournalOperation(record, nil)
 		case "abort":
 			record.Status = OperationInterrupted
 			record.Message = fmt.Sprintf("The active %s was aborted.", active)
