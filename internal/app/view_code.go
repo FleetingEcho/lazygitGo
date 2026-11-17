@@ -12,6 +12,7 @@ import (
 )
 
 func (a *app) codeView(c *ui.Context) {
+	a.syncCodeRecovery()
 	a.applyPendingCodeActions()
 	a.ensureCodeFiles()
 	a.ensureCodeSearchIndex()
@@ -669,6 +670,7 @@ func (a *app) codeEditorPane(c *ui.Context) {
 	pane.OnShortcut(ui.Cmd|ui.Shift, ui.KeyS, a.saveCodeEdits)
 	pane.OnShortcut(ui.Alt, ui.KeyLeft, func() { a.navigateCodeHistory(true) })
 	pane.OnShortcut(ui.Alt, ui.KeyRight, func() { a.navigateCodeHistory(false) })
+	a.codeEditorOutlineShortcuts(pane)
 	pane.Children(func() {
 		if len(a.code.tabs) == 0 {
 			a.codeEmptyEditor(c)
@@ -687,19 +689,34 @@ func (a *app) codeEditorPane(c *ui.Context) {
 			return
 		}
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(7, 14).Children(func() {
-			back := compactIconButton(ui.Button(c, "")).Label(tr("Navigate back")).
-				Tooltip(tr("Navigate back") + " (Alt+Left)").Disabled(len(a.code.back) == 0)
-			back.Children(func() { ui.Text(c, "←").FontSize(theme.FontSize + 1) })
-			if back.Clicked() {
-				a.navigateCodeHistory(true)
+			breadcrumb := ""
+			if document.state != nil && document.state.Buffer != nil {
+				if offset, ok := codeLanguageOffset(document); ok {
+					breadcrumb = languageServerSymbolBreadcrumb(document.symbols, document.state.Buffer.String(), offset)
+				}
 			}
-			forward := compactIconButton(ui.Button(c, "")).Label(tr("Navigate forward")).
-				Tooltip(tr("Navigate forward") + " (Alt+Right)").Disabled(len(a.code.forward) == 0)
-			forward.Children(func() { ui.Text(c, "→").FontSize(theme.FontSize + 1) })
-			if forward.Clicked() {
-				a.navigateCodeHistory(false)
+			location := document.path
+			if breadcrumb != "" {
+				location += "  ›  " + breadcrumb
 			}
-			ui.Text(c, document.path).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1).SingleLine().Tooltip(document.path)
+			ui.Text(c, location).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1).SingleLine().Tooltip(location)
+			if len(a.code.back) > 0 || len(a.code.forward) > 0 {
+				back := compactIconButton(ui.Button(c, "")).Label(tr("Navigate back")).
+					Tooltip(tr("Navigate back") + " (Alt+Left)").Disabled(len(a.code.back) == 0)
+				back.Children(func() { ui.Text(c, "←").FontSize(theme.FontSize + 1) })
+				if back.Clicked() {
+					a.navigateCodeHistory(true)
+				}
+				forward := compactIconButton(ui.Button(c, "")).Label(tr("Navigate forward")).
+					Tooltip(tr("Navigate forward") + " (Alt+Right)").Disabled(len(a.code.forward) == 0)
+				forward.Children(func() { ui.Text(c, "→").FontSize(theme.FontSize + 1) })
+				if forward.Clicked() {
+					a.navigateCodeHistory(false)
+				}
+			}
+			flatIconButton(c, "Outline", "Symbols in the current document", fileBracesIcon, 14, 4, false, func() {
+				a.openLanguageSymbols(document)
+			})
 			a.codeLanguageServersButton(c)
 			if isMarkdownDocument(document.path) {
 				tooltip := "Show Markdown preview"
@@ -810,18 +827,69 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 	if document.state == nil {
 		return
 	}
+	a.applyCodeEditorPreferences(document.state)
+	a.syncLanguageDocumentFeatures(document)
 	a.syncCodeBlame(document)
+	settings := effectiveBuiltInEditorPreferences(a.settings)
 	source := func() {
-		editorView := editor.View(c, document.state).Grow(1).FillWidth().ReadOnly(document.readOnly)
-		a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
+		if !settings.EditorMinimap {
+			editorView := editor.View(c, document.state).Grow(1).FillWidth().ReadOnly(document.readOnly)
+			a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
+			return
+		}
+		ui.Row(c).Grow(1).FillWidth().MinWidth(0).Children(func() {
+			editorView := editor.View(c, document.state).Grow(1).FillWidth().FillHeight().ReadOnly(document.readOnly)
+			a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
+			a.codeMinimap(c, document)
+		})
+	}
+	content := source
+	if settings.EditorStickyScroll {
+		content = func() {
+			ui.Column(c).Grow(1).Fill().MinWidth(0).Children(func() {
+				a.codeStickySymbolHeader(c, document)
+				source()
+			})
+		}
 	}
 	if !document.markdownPreviewOpen {
-		source()
+		content()
 		return
 	}
-	paneSplitPercent(c, &a.code.markdownPreviewPercent, source, func() {
+	paneSplitPercent(c, &a.code.markdownPreviewPercent, content, func() {
 		a.codeMarkdownPreview(c, document)
 	})
+}
+
+func (a *app) codeStickySymbolHeader(c *ui.Context, document *codeDocument) {
+	if document == nil || document.state == nil || document.state.Buffer == nil {
+		return
+	}
+	first, _ := document.state.VisibleLines()
+	if first <= 0 {
+		return
+	}
+	buffer := document.state.Buffer
+	if buffer.LineCount() == 0 {
+		return
+	}
+	offset := buffer.Offset(editor.Pos{Line: min(first, buffer.LineCount()-1)})
+	crumb := languageServerSymbolBreadcrumb(document.symbols, buffer.String(), offset)
+	if crumb == "" {
+		return
+	}
+	ui.Row(c).FillWidth().Padding(4, 12).Background(c.Theme().Surface.Alpha(0.92)).Children(func() {
+		ui.Text(c, crumb).FontSize(c.Theme().FontSize - 1).TextColor(c.Theme().TextMuted).SingleLine()
+	})
+	ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border)
+}
+
+func (a *app) codeMinimap(c *ui.Context, document *codeDocument) {
+	if document == nil || document.state == nil {
+		return
+	}
+	theme := c.Theme()
+	editor.Minimap(c, document.state).Width(86).FillHeight().Background(theme.Surface.Alpha(0.55)).Label(tr("Minimap"))
 }
 
 func isMarkdownDocument(name string) bool {

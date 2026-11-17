@@ -63,14 +63,21 @@ func workSnapshotRef(kind, id string) (string, error) {
 // publishes it under a hidden TanGit ref instead of refs/stash and never cleans
 // the working tree. A failed capture therefore cannot destroy user work.
 func (s *gitSession) captureWorkSnapshot(ctx context.Context, kind, name string) (WorkSnapshot, error) {
-	return s.captureWorkSnapshotWithIgnored(ctx, kind, name, nil)
+	ignored, err := s.ignoredWorkspacePaths()
+	if err != nil {
+		return WorkSnapshot{}, err
+	}
+	return s.captureWorkSnapshotWithIgnored(ctx, kind, name, ignored, workspaceArchiveScope{AllIgnored: true})
 }
 
 // captureWorkSnapshotWithIgnored also saves selected ignored paths. Ordinary
-// snapshots omit dependency and build trees; destructive reset passes only the
+// snapshots include ignored files as well; destructive reset passes only the
 // ignored paths its target can overwrite.
-func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, name string, ignored []string) (WorkSnapshot, error) {
+func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, name string, ignored []string, policies ...workspaceArchiveScope) (WorkSnapshot, error) {
 	if err := ctx.Err(); err != nil {
+		return WorkSnapshot{}, err
+	}
+	if err := s.checkWorkspaceIndexLock(); err != nil {
 		return WorkSnapshot{}, err
 	}
 	listing, err := s.recoveryUntrackedListing(ignored)
@@ -81,20 +88,58 @@ func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, n
 	if name == "" {
 		name = "TanGit snapshot"
 	}
-	hash, err := s.gitText("stash", "create", name)
+	policy := workspaceArchiveScope{IgnoredPaths: append([]string(nil), ignored...)}
+	if len(policies) > 1 {
+		return WorkSnapshot{}, fmt.Errorf("workspace snapshot has multiple capture policies")
+	}
+	if len(policies) == 1 {
+		policy = policies[0]
+		policy.IgnoredPaths = append(policy.IgnoredPaths[:0], ignored...)
+	}
+	archive, err := s.captureWorkspaceArchive(listing, policy)
+	if err != nil {
+		return WorkSnapshot{}, fmt.Errorf("capture workspace archive: %w", err)
+	}
+	var hash string
+	trackedChanges := true
+	if !archive.HasUnmerged {
+		trackedChanges, err = s.hasTrackedWorkspaceChanges()
+		if err != nil {
+			return WorkSnapshot{}, fmt.Errorf("inspect recovery worktree: %w", err)
+		}
+	}
+	if archive.HasUnmerged || !trackedChanges {
+		hash, err = s.captureRawWorkSnapshot(ctx, name, archive)
+	} else {
+		hash, err = s.gitText("stash", "create", name)
+		if err != nil {
+			// Fail closed on an actual capture failure. A raw fallback is not
+			// a licence to continue after a failed or damaged Git capture.
+			return WorkSnapshot{}, fmt.Errorf("capture recovery: %w", err)
+		} else {
+			hash = strings.TrimSpace(hash)
+			if hash == "" && listing == "" {
+				hash, err = s.captureRawWorkSnapshot(ctx, name, archive)
+			} else {
+				if hash == "" {
+					hash, err = s.untrackedOnlySnapshotBase(name, listing)
+					if err != nil {
+						return WorkSnapshot{}, err
+					}
+				}
+				hash, err = s.addUntrackedSnapshotParent(hash, name, listing)
+			}
+		}
+	}
 	if err != nil {
 		return WorkSnapshot{}, fmt.Errorf("capture recovery: %w", err)
 	}
-	hash = strings.TrimSpace(hash)
-	if hash == "" {
-		hash, err = s.untrackedOnlySnapshotBase(name, listing)
-		if err != nil {
-			return WorkSnapshot{}, err
-		}
+	if err := ctx.Err(); err != nil {
+		return WorkSnapshot{}, err
 	}
-	hash, err = s.addUntrackedSnapshotParent(hash, name, listing)
+	hash, err = s.attachWorkspacePermissions(hash, name, listing, archive.MetadataCommit)
 	if err != nil {
-		return WorkSnapshot{}, fmt.Errorf("capture untracked recovery: %w", err)
+		return WorkSnapshot{}, fmt.Errorf("capture workspace permissions: %w", err)
 	}
 	ref, err := workSnapshotRef(kind, hash)
 	if err != nil {
@@ -105,6 +150,24 @@ func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, n
 		return WorkSnapshot{}, fmt.Errorf("publish recovery: %w: %s", err, strings.TrimSpace(output))
 	}
 	return WorkSnapshot{ID: hash, Hash: hash, Kind: kind, Name: name, CreatedAt: time.Now().Unix()}, nil
+}
+
+// hasTrackedWorkspaceChanges distinguishes a genuinely clean tracked state
+// from a failed write. Untracked and ignored files are already in the raw
+// archive and do not require a stash write of their own. A symbolic unborn
+// HEAD is valid, but a broken or unreadable detached HEAD remains an error.
+func (s *gitSession) hasTrackedWorkspaceChanges() (bool, error) {
+	stdout, stderr, err := s.cmd.New([]string{"git", "diff", "--quiet", "--no-ext-diff", "--no-textconv", "HEAD", "--"}).RunWithOutputs()
+	if err == nil {
+		return false, nil
+	}
+	if code, ok := commandExitCode(err); ok && code == 1 {
+		return true, nil
+	}
+	if head, headErr := s.gitText("symbolic-ref", "--quiet", "HEAD"); headErr == nil && head != "" {
+		return false, nil
+	}
+	return false, fmt.Errorf("compare tracked workspace: %w: %s", err, strings.TrimSpace(stdout+stderr))
 }
 
 func (s *gitSession) recoveryUntrackedListing(ignored []string) (string, error) {
@@ -121,6 +184,28 @@ func (s *gitSession) recoveryUntrackedListing(ignored []string) (string, error) 
 // resetIgnoredPaths finds ignored files that a hard reset between before and
 // after can replace. Only added target paths matter: a path tracked on both
 // sides cannot also be ignored, and unrelated ignored trees need no hashing.
+// ignoredWorkspacePaths lists ignored files without interpreting them as
+// tracked changes or flattening symlink entries. Recovery includes them in
+// both snapshots and compare-and-swap fingerprints, not only reset collisions.
+func (s *gitSession) ignoredWorkspacePaths() ([]string, error) {
+	output, err := s.cmd.New([]string{"git", "ls-files", "--others", "--ignored", "--exclude-standard", "-z"}).RunWithOutput()
+	if err != nil {
+		return nil, fmt.Errorf("list ignored recovery files: %w: %s", err, strings.TrimSpace(output))
+	}
+	var paths []string
+	for _, name := range strings.Split(strings.TrimSuffix(output, "\x00"), "\x00") {
+		if name == "" {
+			continue
+		}
+		if err := validateFileRecoveryPath(name); err != nil {
+			return nil, fmt.Errorf("unsupported recovery path %q: %w", name, err)
+		}
+		paths = append(paths, name)
+	}
+	sort.Strings(paths)
+	return paths, nil
+}
+
 func (s *gitSession) resetIgnoredPaths(before, after string) ([]string, error) {
 	if before == after {
 		return nil, nil
@@ -311,25 +396,63 @@ func (s *gitSession) CreateCheckpoint(ctx context.Context, name string) (WorkSna
 	return s.captureWorkSnapshot(ctx, CheckpointSnapshotKind, strings.TrimSpace(name))
 }
 
-// savedSnapshotPaths is the set a stash apply may touch, including renames and
-// the third-parent untracked tree. Any later work on one makes restore unsafe.
+// savedSnapshotPaths is the set a restore may touch, including deletions and
+// the actual untracked parent. A TanGit metadata parent is repository object
+// storage, not a list of worktree paths, so do not use `git stash show` here.
 func (s *gitSession) savedSnapshotPaths(hash string) ([]string, error) {
-	output, err := s.cmd.New([]string{"git", "stash", "show", "--name-status", "-z", "-u", hash}).RunWithOutput()
+	output, err := s.cmd.New([]string{"git", "diff", "--no-renames", "--name-only", "-z", hash + "^1", hash, "--"}).RunWithOutput()
 	if err != nil {
 		return nil, fmt.Errorf("read recovery paths: %w: %s", err, strings.TrimSpace(output))
 	}
-	files, err := parseNameStatus(output)
+	paths, err := workspacePathsFromNul(output)
 	if err != nil {
 		return nil, fmt.Errorf("read recovery paths: %w", err)
 	}
-	var paths []string
-	for _, file := range files {
-		paths = append(paths, file.Path)
-		if file.PreviousPath != "" {
-			paths = append(paths, file.PreviousPath)
+	untracked, err := s.snapshotUntrackedCommit(hash)
+	if err != nil || untracked == "" {
+		return paths, err
+	}
+	listing, err := s.cmd.New([]string{"git", "ls-tree", "-r", "--name-only", "-z", untracked + "^{tree}"}).RunWithOutput()
+	if err != nil {
+		return nil, fmt.Errorf("read recovery untracked paths: %w", err)
+	}
+	extra, err := workspacePathsFromNul(listing)
+	if err != nil {
+		return nil, err
+	}
+	return append(paths, extra...), nil
+}
+
+func (s *gitSession) snapshotUntrackedCommit(hash string) (string, error) {
+	metadata, present, err := workspaceMetadataLocation(s, hash)
+	if err != nil {
+		return "", err
+	}
+	object, err := s.gitText("cat-file", "commit", hash)
+	if err != nil {
+		return "", err
+	}
+	header, _, _ := strings.Cut(object, "\n\n")
+	var parents []string
+	for _, line := range strings.Split(header, "\n") {
+		if strings.HasPrefix(line, "parent ") {
+			oid := strings.TrimSpace(strings.TrimPrefix(line, "parent "))
+			if !fileRecoveryOID(oid) {
+				return "", fmt.Errorf("saved snapshot contains an invalid parent")
+			}
+			parents = append(parents, oid)
 		}
 	}
-	return paths, nil
+	if present {
+		if len(parents) < 3 || parents[len(parents)-1] != metadata {
+			return "", fmt.Errorf("saved snapshot metadata parent is inconsistent")
+		}
+		parents = parents[:len(parents)-1]
+	}
+	if len(parents) < 3 {
+		return "", nil
+	}
+	return parents[2], nil
 }
 
 func (s *gitSession) RestoreWorkSnapshot(ctx context.Context, snapshot WorkSnapshot) error {
@@ -374,12 +497,93 @@ func (s *gitSession) RestoreWorkSnapshot(ctx context.Context, snapshot WorkSnaps
 // applyWorkSnapshot performs the write after the caller has completed the
 // appropriate validation. Public snapshot restores reject overlaps above;
 // journal Undo instead validates the operation's complete exact after-state.
-func (s *gitSession) applyWorkSnapshot(snapshot WorkSnapshot) error {
-	output, err := s.cmd.New([]string{"git", "stash", "apply", "--index", snapshot.Hash}).RunWithOutput()
-	if err != nil {
-		return fmt.Errorf("restore recovery: %w: %s", err, strings.TrimSpace(output))
+func snapshotRepositoryPath(name string) error {
+	if name == ".git" || strings.HasPrefix(name, ".git/") {
+		return fmt.Errorf("%w: snapshot points into .git metadata", ErrFileRecoveryUnsupported)
 	}
-	return nil
+	return validateFileRecoveryPath(name)
+}
+
+func (s *gitSession) restoreSnapshotPaths(hash string, paths []string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	for _, name := range paths {
+		if err := snapshotRepositoryPath(name); err != nil {
+			return err
+		}
+	}
+	listing := strings.Join(paths, "\x00")
+	name, cleanup, err := s.temporaryFile("tangit-recovery-paths-", []byte(listing), 0o600)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	output, err := s.cmd.New([]string{
+		"git", "--literal-pathspecs", "restore", "--source=" + hash,
+		"--worktree", "--pathspec-from-file=" + name, "--pathspec-file-nul", "--",
+	}).RunWithOutput()
+	if err != nil {
+		return fmt.Errorf("restore selected snapshot paths: %w: %s", err, strings.TrimSpace(output))
+	}
+	return s.restoreRawWorkspacePaths(hash, paths)
+}
+
+func (s *gitSession) applyWorkSnapshot(snapshot WorkSnapshot) error {
+	if _, err := s.gitText("rev-parse", "--verify", snapshot.Hash+"^{tree}"); err != nil {
+		return fmt.Errorf("recovery snapshot is not a complete work tree: %w", err)
+	}
+	var paths, deleted []string
+	for _, filter := range []struct {
+		filter string
+		to     *[]string
+	}{{"D", &deleted}, {"AM", &paths}} {
+		out, err := s.cmd.New([]string{
+			"git", "diff", "--no-renames", "--name-only", "--diff-filter=" + filter.filter,
+			"-z", snapshot.Hash + "^1", snapshot.Hash, "--",
+		}).RunWithOutput()
+		if err != nil {
+			return fmt.Errorf("compare recovery to its base tree: %w: %s", err, strings.TrimSpace(out))
+		}
+		for _, name := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+			if name == "" {
+				continue
+			}
+			if err := snapshotRepositoryPath(name); err != nil {
+				return err
+			}
+			*filter.to = append(*filter.to, name)
+		}
+	}
+	for _, name := range deleted {
+		if err := snapshotRepositoryPath(name); err != nil {
+			return err
+		}
+		file := s.fileRecoveryWorktreePath(name)
+		description, err := s.fileService().Lstat(file)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !description.Mode().IsRegular() && description.Mode()&os.ModeSymlink == 0 {
+			return fmt.Errorf("%w: unsupported deletion target %s", ErrFileRecoveryUnsupported, name)
+		}
+		if err := s.fileService().Remove(file); err != nil {
+			return fmt.Errorf("remove deleted snapshot file %s: %w", name, err)
+		}
+	}
+	if err := s.restoreSnapshotPaths(snapshot.Hash, paths); err != nil {
+		return err
+	}
+	if _, err := s.cmd.New([]string{"git", "read-tree", snapshot.Hash + "^2^{tree}"}).RunWithOutput(); err != nil {
+		return fmt.Errorf("restore recovery index: %w", err)
+	}
+	if err := s.restoreSnapshotUntracked(snapshot); err != nil {
+		return err
+	}
+	return s.restoreWorkspacePermissions(snapshot.Hash)
 }
 
 func (s *gitSession) DeleteWorkSnapshot(ctx context.Context, snapshot WorkSnapshot) error {
@@ -411,8 +615,11 @@ func (s *gitSession) pruneRecovery(ctx context.Context) error {
 	}
 	protected := make(map[string]bool)
 	for _, record := range operations {
-		if record.CanUndo() && record.Snapshot != nil {
+		if record.Snapshot != nil && (record.CanUndo() || record.UndoStartedAt != 0) {
 			protected[record.Snapshot.ID] = true
+		}
+		if record.AfterSnapshot != nil && (record.CanUndo() || record.UndoStartedAt != 0) {
+			protected[record.AfterSnapshot.ID] = true
 		}
 	}
 	var automatic []WorkSnapshot
