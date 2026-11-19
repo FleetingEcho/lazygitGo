@@ -76,6 +76,10 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 			loadingPane(c, "Loading files", "Loading files…")
 			return
 		}
+		if a.code.filesTruncated {
+			ui.Text(c, trf("Too many files; showing the first %d in this folder", plainFileLimit)).
+				FontSize(theme.FontSize - 1).TextColor(theme.Warning)
+		}
 		if a.code.filesError != "" {
 			ui.Column(c).Grow(1).Center().Gap(8).Padding(8).Children(func() {
 				ui.Text(c, tr("The file list could not be read.")).Bold().TextAlign(ui.Center)
@@ -692,7 +696,7 @@ func (a *app) codeEditorPane(c *ui.Context) {
 			breadcrumb := ""
 			if document.state != nil && document.state.Buffer != nil {
 				if offset, ok := codeLanguageOffset(document); ok {
-					breadcrumb = languageServerSymbolBreadcrumb(document.symbols, document.state.Buffer.String(), offset)
+					breadcrumb = document.breadcrumbMemo.cachedSymbolBreadcrumb(document.state.Buffer, document.symbols, offset)
 				}
 			}
 			location := document.path
@@ -806,10 +810,6 @@ func (a *app) codeEmptyEditor(c *ui.Context) {
 
 func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 	theme := c.Theme()
-	if document.loading {
-		loadingPane(c, "Loading file", "Loading file…")
-		return
-	}
 	if document.binary {
 		binaryFileView(c, document.path, document.imagePreview, nil)
 		return
@@ -825,6 +825,9 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 		return
 	}
 	if document.state == nil {
+		if document.loading {
+			loadingPane(c, "Loading file", "Loading file…")
+		}
 		return
 	}
 	a.applyCodeEditorPreferences(document.state)
@@ -833,12 +836,12 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 	settings := effectiveBuiltInEditorPreferences(a.settings)
 	source := func() {
 		if !settings.EditorMinimap {
-			editorView := editor.View(c, document.state).Grow(1).FillWidth().ReadOnly(document.readOnly)
+			editorView := editor.View(c, document.state).Grow(1).FillWidth().ReadOnly(document.readOnly || document.loading)
 			a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
 			return
 		}
 		ui.Row(c).Grow(1).FillWidth().MinWidth(0).Children(func() {
-			editorView := editor.View(c, document.state).Grow(1).FillWidth().FillHeight().ReadOnly(document.readOnly)
+			editorView := editor.View(c, document.state).Grow(1).FillWidth().FillHeight().ReadOnly(document.readOnly || document.loading)
 			a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
 			a.codeMinimap(c, document)
 		})
@@ -874,7 +877,7 @@ func (a *app) codeStickySymbolHeader(c *ui.Context, document *codeDocument) {
 		return
 	}
 	offset := buffer.Offset(editor.Pos{Line: min(first, buffer.LineCount()-1)})
-	crumb := languageServerSymbolBreadcrumb(document.symbols, buffer.String(), offset)
+	crumb := document.stickyMemo.cachedSymbolBreadcrumb(buffer, document.symbols, offset)
 	if crumb == "" {
 		return
 	}

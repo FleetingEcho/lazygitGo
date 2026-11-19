@@ -317,7 +317,7 @@ func branchDisplay(branch repository.Branch) string {
 }
 
 func (a *app) visibleBranches() []int {
-	return filteredSourceRows(len(a.snapshot.Branches), a.branchSearch, func(source int) string {
+	return filteredCached(&a.branchVisibleCache, a.snapshotSeq, len(a.snapshot.Branches), a.branchSearch, func(source int) string {
 		branch := a.snapshot.Branches[source]
 		return strings.Join([]string{branch.Name, branch.DisplayName, branch.Subject,
 			branch.UpstreamRemote, branch.UpstreamBranch}, "\x00")
@@ -640,6 +640,7 @@ func (a *app) branchHeaderView(c *ui.Context, branch repository.Branch) {
 // reads the branch then selected again. An action changed the commits, and a
 // read still in flight must not land on the new state.
 func (a *app) resetBranchCommits() {
+	a.branchCommitDetailMessage.reset()
 	a.branchCommitsToken++
 	a.branchCommitToken++
 	a.branchCommits = nil
@@ -703,6 +704,7 @@ func (a *app) requestBranchCommits(branch string) {
 	a.branchCommitsLoadingMore = false
 	a.branchCommitsToken++
 	token := a.branchCommitsToken
+	a.branchCommitDetailMessage.reset()
 	a.branchCommits = nil
 	a.selectedBranchCommit = -1
 	a.branchCommitToken++
@@ -819,6 +821,12 @@ func (a *app) requestMoreBranchCommits(branch string) {
 	}()
 }
 
+func (a *app) requestBranchCommitMessage(commit repository.Commit) {
+	a.requestCommitMessage(&a.branchCommitDetailMessage, commit, func() bool {
+		return a.workspaceTab == sectionBranches
+	})
+}
+
 // requestBranchCommitFiles lists the files the chosen commit changed, unless
 // the column already holds them. It is asked for while the column draws, so a
 // read an action dropped starts again on the next frame instead of leaving the
@@ -836,16 +844,10 @@ func (a *app) requestBranchCommitFiles(commit repository.Commit) {
 	a.branchCommitToken++
 	token := a.branchCommitToken
 	a.branchCommitFilesHash = commit.Hash
-	a.branchCommitFiles = nil
-	a.selectedBranchCommitFileRow = -1
-	a.selectedBranchCommitFile = -1
 	a.branchCommitFilesLoading = true
 	a.branchCommitFilesError = ""
-	a.branchCommitDiffState = nil
-	a.branchCommitDiffMedia = nil
-	a.branchCommitDiffHash = ""
-	a.branchCommitDiffPath = ""
-	a.branchCommitDiffPatch = ""
+	// Keep the last painted files and diff while this branch's next commit
+	// loads. The shared detail renderer shows progress beside that content.
 	a.branchCommitDiffLoading = false
 	a.branchCommitDiffError = ""
 
@@ -900,9 +902,6 @@ func (a *app) requestBranchCommitFileDiff(commit repository.Commit, file reposit
 	token := a.branchCommitToken
 	a.branchCommitDiffHash = commit.Hash
 	a.branchCommitDiffPath = file.Path
-	a.branchCommitDiffState = nil
-	a.branchCommitDiffMedia = nil
-	a.branchCommitDiffPatch = ""
 	a.branchCommitDiffLoading = true
 	a.branchCommitDiffError = ""
 
@@ -1082,8 +1081,10 @@ func (a *app) selectBranchCommitFileRow(row int) {
 
 func (a *app) branchCommitDetailViewState() commitDetailViewState {
 	return commitDetailViewState{
-		scope:     fileTreeBranchScope,
-		filesHash: &a.branchCommitFilesHash, filesLoading: &a.branchCommitFilesLoading, filesError: &a.branchCommitFilesError,
+		scope:          fileTreeBranchScope,
+		message:        &a.branchCommitDetailMessage,
+		requestMessage: a.requestBranchCommitMessage,
+		filesHash:      &a.branchCommitFilesHash, filesLoading: &a.branchCommitFilesLoading, filesError: &a.branchCommitFilesError,
 		files: &a.branchCommitFiles, fileRows: &a.branchCommitFileRows, fileList: &a.branchCommitFileList,
 		selectedFileRow: &a.selectedBranchCommitFileRow, selectedFile: &a.selectedBranchCommitFile,
 		filesHeight: &a.branchCommitFilesHeight, filesWidth: &a.branchCommitFilesWidth, filesCollapsed: &a.branchCommitFilesCollapsed,

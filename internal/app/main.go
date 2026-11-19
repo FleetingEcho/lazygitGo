@@ -164,7 +164,6 @@ type app struct {
 	// opening, renaming, and removing a match always affect the right entry.
 	recentFilter   string
 	visibleRecent  []int
-	recentGrid     ui.GridState
 	selectedRecent int
 	homeWorktrees  homeWorktreePickerState
 
@@ -439,8 +438,17 @@ type app struct {
 	// the list shows, the draft the modal edits, and the matches, which page
 	// in by asking for a larger limit as the list reaches its end. The Graph
 	// keeps its own, so narrowing one page leaves the other whole.
-	historyFilter commitQuery
-	graphFilter   commitQuery
+	historyFilter    commitQuery
+	graphFilter      commitQuery
+	graphLayoutCache graphLayoutCacheState
+	// terminalDockHandle identifies the terminal dock's root control across
+	// frames, so the app can tell whether the dock owns the keyboard.
+	terminalDockHandle ui.Handle
+	branchVisibleCache filteredCache
+	reflogVisibleCache filteredCache
+	remoteVisibleCache filteredCache
+	filePathsMemo      map[filePathsMemoKey][]string
+	fileTreeRowsMemo   map[fileTreeRowsMemoKeyType][]fileTreeRow
 	// filterOpen is the commit filter modal, for History, the Graph, or a
 	// branch's commit list; filterTarget is the section it was opened from.
 	filterOpen   bool
@@ -480,6 +488,7 @@ type app struct {
 	// file it keeps chosen within that commit. They are empty otherwise.
 	branchCommitsKeep           string
 	branchCommitFilesKeepPath   string
+	branchCommitDetailMessage   commitMessageDetailState
 	branchCommitFiles           []repository.CommitFile
 	branchCommitFileRows        []fileTreeRow
 	branchCommitFileList        ui.ListState
@@ -615,6 +624,10 @@ type app struct {
 	fileEditToken        uint64
 	// diffFullscreen shows the active diff over the whole window.
 	diffFullscreen bool
+	// diffFullscreenDetailsHeight starts at the title card's compact
+	// height and grows when its middle divider is dragged down.
+	diffFullscreenDetailsHeight float32
+	diffFullscreenMessageScroll ui.ScrollState
 	// The whole-window diff lists the files of the pane it reads, so another
 	// file can be read without leaving it. diffFullscreenFile is the row
 	// chosen, diffFullscreenRows the rows the frame built (the list's key and
@@ -790,6 +803,7 @@ type app struct {
 	codeBlameHover         codeBlameHoverState
 	codeBlameHistoryTarget *codeBlameHistoryTarget
 
+	commitDetailMessage   commitMessageDetailState
 	commitFiles           []repository.CommitFile
 	commitFileRows        []fileTreeRow
 	commitFileList        ui.ListState
@@ -920,14 +934,15 @@ func newApp(opener repositoryOpener) *app {
 		// The whole-window diff's file list starts wide enough for a path.
 		diffFullscreenFile:       -1,
 		diffFullscreenFilesWidth: 300,
-		// The commit's files start at the height they had before the line
-		// between them and the diff could be dragged.
-		commitFilesHeight: 150,
-		commitFilesWidth:  300,
-		stashFilesHeight:  180,
-		// The branches column is narrower, so its two panes start smaller.
-		branchCommitFilesHeight: 110,
-		branchCommitFilesWidth:  300,
+		// Commit message and file/diff panes have independently adjustable heights.
+		commitDetailMessage: commitMessageDetailState{height: commitMessageDefaultHeight},
+		commitFilesHeight:   150,
+		commitFilesWidth:    300,
+		stashFilesHeight:    180,
+		// Branch details keep their own message and file/diff pane sizes.
+		branchCommitDetailMessage: commitMessageDetailState{height: commitMessageDefaultHeight},
+		branchCommitFilesHeight:   110,
+		branchCommitFilesWidth:    300,
 		// Give commit metadata (subject/hash/author/time) enough horizontal room
 		// to read without cramping CJK labels or burying names in the diff stats.
 		// The splitter remains available for further manual adjustment.
@@ -1013,22 +1028,6 @@ func newApp(opener repositoryOpener) *app {
 	a.navList.Label = func(row int) string {
 		if section, ok := a.navRow(row); ok {
 			return tr(workspaceSections[section])
-		}
-		return ""
-	}
-	// The cards draw their own frame: the grid only places them, since a
-	// chosen cell paints a frame of the theme's radius around content the
-	// card insets, leaving a lip at the corners where the two disagree.
-	a.recentGrid.Key = func(item int) any {
-		if item >= 0 && item < len(a.visibleRecent) {
-			repo := a.recentRepositories[a.visibleRecent[item]]
-			return recentKey(repo.Path, repo.EditorOnly)
-		}
-		return item
-	}
-	a.recentGrid.Label = func(item int) string {
-		if item >= 0 && item < len(a.visibleRecent) {
-			return a.recentRepositories[a.visibleRecent[item]].Path
 		}
 		return ""
 	}
