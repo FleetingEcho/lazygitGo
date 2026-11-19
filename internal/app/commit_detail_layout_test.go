@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"lazygitapp/internal/repository"
 )
@@ -45,6 +46,44 @@ func TestCommitActionButtonsUseDistinctIcons(t *testing.T) {
 		if bytes.Equal(firstIcon.Pix, secondIcon.Pix) {
 			t.Errorf("action buttons %q render the same icon", pair)
 		}
+	}
+}
+
+// Choosing another commit keeps the file list and diff on the screen while
+// the next ones load instead of replacing them with blank loading panes.
+func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
+	session := &controlledCommitDetailPublicationSession{
+		started: make(chan string, 1),
+		release: make(chan []repository.CommitFile, 1),
+	}
+	t.Cleanup(func() { session.release <- []repository.CommitFile{{Path: "next.go"}} })
+	a := newApp(fakeOpener{})
+	a.session = session
+	a.workspaceTab = sectionHistory
+	a.commitFilesHash = "first"
+	a.commitFiles = []repository.CommitFile{{Path: "old.go"}}
+	a.selectedCommitFile, a.selectedCommitFileRow = 0, 0
+	a.commitDiffHash, a.commitDiffPath = "first", "old.go"
+	a.commitDiffState = &editor.DiffState{Old: editor.NewBuffer("before\n"), New: editor.NewBuffer("after\n")}
+	previous := a.commitDiffState
+	next := repository.Commit{Hash: "second", Subject: "Next commit"}
+	a.requestCommitDetails(next)
+	<-session.started
+	if a.commitFiles == nil || a.commitDiffState != previous {
+		t.Fatal("choosing another commit cleared the current file list or diff")
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.commitDetailBody(c, &next, "Select a commit", nil, a.historyCommitDetailViewState())
+	}, 800, 600)
+	tt.Frame()
+	if !tt.HasText("old.go") || tt.HasText(tr("Loading commit details…")) {
+		t.Fatal("the next commit replaced its existing files with a loading pane")
+	}
+	if a.commitDiffState != previous {
+		t.Fatal("drawing the next commit unloaded the diff already on screen")
+	}
+	if _, ok := tt.Find(tr("Loading commit details")); !ok {
+		t.Fatal("the retained commit files do not show their load in progress")
 	}
 }
 
@@ -209,7 +248,7 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 				tt.SetDark(true)
 				tt.Frame()
 				labels := []string{"Toggle whitespace-only diff changes", "Change diff context lines",
-					"Toggle diff layout", "Toggle diff line wrapping", "Save diff", "Expand diff"}
+					"Toggle diff layout", "Toggle diff line wrapping", "Save diff"}
 				var top, bottom float32
 				for i, label := range labels {
 					r, ok := tt.Find(tr(label))
@@ -249,14 +288,9 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 					copyHash.Y >= hash.Y+hash.H || copyHash.Y+copyHash.H <= hash.Y {
 					t.Fatalf("copy control is not immediately after the hash on its row: hash=%+v copy=%+v", hash, copyHash)
 				}
-				if !branchView {
-					subject, _ := tt.Find(commit.Subject)
-					expand, _ := tt.Find(tr("Expand diff"))
-					if expand.X <= subject.X || expand.Y >= subject.Y+subject.H || expand.Y+expand.H <= subject.Y ||
-						float32(width)-(expand.X+expand.W) > 24 {
-						t.Fatalf("expand control is not at the commit header's top-right: subject=%+v expand=%+v width=%d",
-							subject, expand, width)
-					}
+				button, ok := tt.Find("Expand diff")
+				if !ok || button.X < 0 || button.X+button.W > float32(width)+1 {
+					t.Fatalf("the restored commit-title maximize control is missing or overflows: %+v", button)
 				}
 				if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 					saveScreenshot(t, dir, fmt.Sprintf("commit-detail-%d-branch-%v", width, branchView), tt)

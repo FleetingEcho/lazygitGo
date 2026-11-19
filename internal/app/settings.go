@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 
@@ -60,6 +61,9 @@ type appSettings struct {
 	// DisableShortcutToasts suppresses only shortcut acknowledgement notices.
 	// The audit log and operation results remain visible.
 	DisableShortcutToasts bool `json:"disableShortcutToasts,omitempty"`
+	// ShortcutToastsConfigured distinguishes a deliberate toggle from an older
+	// settings file written before the default-off behavior; older files stay off.
+	ShortcutToastsConfigured bool `json:"shortcutToastsConfigured,omitempty"`
 	// AutoFetchInterval is how often, in minutes, the window fetches every
 	// remote while it is open and idle. Zero disables background fetching.
 	AutoFetchInterval int `json:"autoFetchInterval"`
@@ -197,6 +201,8 @@ func defaultSettings() appSettings {
 		EditorSemanticHighlighting:  true,
 		EditorMinimap:               true,
 		EditorStickyScroll:          true,
+		DisableShortcutToasts:       true,
+		ShortcutToastsConfigured:    true,
 		AutoFetchInterval:           5,
 		AutoFetchConfigured:         true,
 		SearchExcludedDirectories:   defaultWorkspaceSearchExcludedDirectories(),
@@ -211,6 +217,13 @@ func defaultSettings() appSettings {
 // normalizeSettings fills what a damaged or older file leaves empty and
 // rejects values no theme can use, so the app starts with something sane.
 func normalizeSettings(s appSettings) appSettings {
+	if !s.ShortcutToastsConfigured {
+		// An older settings file predates the default-off behavior, so the
+		// fresh or legacy file starts with acknowledgements off; the first
+		// save writes the configured marker together with the preference.
+		s.DisableShortcutToasts = true
+		s.ShortcutToastsConfigured = true
+	}
 	if _, ok := themeChoices[s.Theme]; !ok {
 		s.Theme = defaultTheme
 	}
@@ -929,6 +942,48 @@ func applyAccent(t *ui.Theme, color ui.Color) {
 		t.Selection = color.Alpha(0.22)
 	}
 	t.Focus = color.Alpha(0.6)
+}
+
+// themeCache memoizes the constructed themes: a frame asks for its theme on
+// every paint, and rebuilding the base palette allocates a struct and about
+// twenty colors each time. The key covers every field that can influence the
+// result, and callers treat the theme as read-only.
+var themeCacheMu sync.Mutex
+var themeCache = map[string]*ui.Theme{}
+
+// themeSignature keys the theme cache by the metrics and colors a frame may
+// differ on. The buffer font is deliberately absent: it does not reach the
+// window theme.
+func themeSignature(s appSettings) string {
+	return s.Theme + "|" +
+		strconv.FormatFloat(s.FontSize, 'f', -1, 64) + "|" +
+		s.Font + "|" +
+		strconv.FormatFloat(s.Spacing, 'f', -1, 64) + "|" +
+		strconv.FormatFloat(s.Radius, 'f', -1, 64) + "|" +
+		s.Accent
+}
+
+func themeForSettingsCached(s appSettings, systemDark bool) *ui.Theme {
+	key := themeSignature(s)
+	if systemDark {
+		key += "|dark"
+	} else {
+		key += "|light"
+	}
+	themeCacheMu.Lock()
+	cached, ok := themeCache[key]
+	themeCacheMu.Unlock()
+	if ok {
+		return cached
+	}
+	built := themeForSettings(s, systemDark)
+	themeCacheMu.Lock()
+	if len(themeCache) >= 16 {
+		themeCache = map[string]*ui.Theme{}
+	}
+	themeCache[key] = built
+	themeCacheMu.Unlock()
+	return built
 }
 
 // themeForSettings builds the theme of a frame: the chosen palette, or, for

@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"lazygitapp/internal/repository"
 )
@@ -75,9 +76,83 @@ func (a *app) confirmAbortOperation() {
 	})
 }
 
+// commitMessageDetailState is the lazily read, read-only message of the
+// selected commit. Its generation rejects an A-B-A completion even when a
+// backend returns a result after its context has been cancelled.
+type commitMessageDetailState struct {
+	hash       string
+	message    repository.CommitMessage
+	loading    bool
+	error      string
+	height     float32
+	raw        bool
+	markdown   *markdown.Options
+	scroll     ui.ScrollState
+	cancel     context.CancelFunc
+	generation uint64
+}
+
+func (s *commitMessageDetailState) reset() {
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	s.generation++
+	s.hash = ""
+	s.message = repository.CommitMessage{}
+	s.loading = false
+	s.error = ""
+	s.scroll = ui.ScrollState{}
+}
+
+func (a *app) requestCommitMessage(state *commitMessageDetailState, commit repository.Commit, visible func() bool) {
+	if a.session == nil || state.hash == commit.Hash {
+		return
+	}
+	session := a.session
+	repositoryGeneration := a.generation
+	state.reset()
+	requestGeneration := state.generation
+	ctx, cancel := context.WithCancel(context.Background())
+	state.cancel = cancel
+	state.hash = commit.Hash
+	state.loading = true
+
+	go func() {
+		defer a.recoverBackground()
+		defer cancel()
+		message, err := session.CommitMessage(ctx, commit)
+		a.updateChanged(func() bool {
+			if requestGeneration != state.generation || state.hash != commit.Hash {
+				return false
+			}
+			state.cancel = nil
+			state.loading = false
+			if repositoryGeneration != a.generation {
+				// An action rewrote the repository. Drop the key so the next
+				// frame reads the selected commit again.
+				state.hash = ""
+				state.message = repository.CommitMessage{}
+				return visible()
+			}
+			if err != nil {
+				state.error = safeError(err)
+				return visible()
+			}
+			state.message = message
+			return visible()
+		})
+	}()
+}
+
+func (a *app) requestHistoryCommitMessage(commit repository.Commit) {
+	a.requestCommitMessage(&a.commitDetailMessage, commit, a.commitDetailsVisible)
+}
+
 // resetCommitDetails drops what the commit detail pane read, so the next
 // frame reads the chosen commit again after an action changed it.
 func (a *app) resetCommitDetails() {
+	a.commitDetailMessage.reset()
 	a.codeBlameHistoryTarget = nil
 	if a.cancelCommitFiles != nil {
 		a.cancelCommitFiles()
@@ -136,16 +211,11 @@ func (a *app) requestCommitDetails(commit repository.Commit) {
 	a.commitFilesHash = commit.Hash
 	a.commitFilesLoading = true
 	a.commitFilesError = ""
-	a.commitFiles = nil
-	a.selectedCommitFileRow = -1
-	a.selectedCommitFile = -1
-	a.commitDiffHash = ""
-	a.commitDiffPath = ""
-	a.commitDiffPatch = ""
+	// The current details remain on screen until the next ones are ready.
+	// In particular, do not flash a blank file list and diff between two
+	// commits whose contents are both already painted.
 	a.commitDiffLoading = false
 	a.commitDiffError = ""
-	a.commitDiffState = nil
-	a.commitDiffMedia = nil
 
 	go func() {
 		defer a.recoverBackground()
@@ -232,9 +302,8 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 	a.commitDiffOptions = a.diffOptions
 	a.commitDiffLoading = true
 	a.commitDiffError = ""
-	a.commitDiffPatch = ""
-	a.commitDiffState = nil
-	a.commitDiffMedia = nil
+	// Retain the previous diff until this request can replace it: progress
+	// belongs beside content, not in place of the whole viewer.
 
 	layout, wrap := a.diffLayout(), a.diffWrap
 	options := a.diffOptions
@@ -677,6 +746,8 @@ func (a *app) commitDetailsSplitWith(c *ui.Context, width, height *float32, coll
 // selections, async reads, keyboard identities, and pane sizes.
 type commitDetailViewState struct {
 	scope           string
+	message         *commitMessageDetailState
+	requestMessage  func(repository.Commit)
 	filesHash       *string
 	filesLoading    *bool
 	filesError      *string
@@ -700,8 +771,10 @@ type commitDetailViewState struct {
 
 func (a *app) historyCommitDetailViewState() commitDetailViewState {
 	return commitDetailViewState{
-		scope:     fileTreeCommitScope,
-		filesHash: &a.commitFilesHash, filesLoading: &a.commitFilesLoading, filesError: &a.commitFilesError,
+		scope:          fileTreeCommitScope,
+		message:        &a.commitDetailMessage,
+		requestMessage: a.requestHistoryCommitMessage,
+		filesHash:      &a.commitFilesHash, filesLoading: &a.commitFilesLoading, filesError: &a.commitFilesError,
 		files: &a.commitFiles, fileRows: &a.commitFileRows, fileList: &a.commitFileList,
 		selectedFileRow: &a.selectedCommitFileRow, selectedFile: &a.selectedCommitFile,
 		filesHeight: &a.commitFilesHeight, filesWidth: &a.commitFilesWidth, filesCollapsed: &a.commitFilesCollapsed,
@@ -719,10 +792,81 @@ func (a *app) commitDetailCard(c *ui.Context, commit *repository.Commit, emptyLa
 	})
 }
 
+const commitMessageDefaultHeight = float32(120)
+
+// commitMessageBody shows the message read-only. When a body is present,
+// commitDetailBody places this view above a draggable middle divider.
+func (a *app) commitMessageBody(c *ui.Context, commit repository.Commit, state commitDetailViewState) {
+	a.commitMessageBodyWithScrollState(c, commit, state, &state.message.scroll)
+}
+
+// commitMessageBodyWithScrollState accepts a distinct widget state when the
+// normal details and fullscreen details are mounted together. A nil state
+// keeps scrolling in the element's own identity instead of sharing a Handle.
+func (a *app) commitMessageBodyWithScrollState(c *ui.Context, commit repository.Commit, state commitDetailViewState, scrollState *ui.ScrollState) {
+	state.requestMessage(commit)
+	message := state.message
+	switch {
+	case message.loading:
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Spinner(c).Label(tr("Loading the full commit message…"))
+			ui.Text(c, tr("Loading the full commit message…")).TextColor(c.Theme().TextMuted)
+		})
+	case message.error != "":
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, message.error).TextColor(c.Theme().Danger).SingleLine().Tooltip(message.error).Grow(1).MinWidth(0)
+			if ui.Button(c, tr("Retry")).Clicked() {
+				message.hash = ""
+				state.requestMessage(commit)
+			}
+		})
+	case message.message.Description != "":
+		ui.Column(c).Fill().Gap(4).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, tr("Description")).Bold().TextColor(c.Theme().TextMuted).Grow(1)
+				label, icon := "Show raw commit message", fileCodeIcon
+				if message.raw {
+					label, icon = "Show rendered commit message", fileDocIcon
+				}
+				flatIconButton(c, label, label, icon, 14, 3, false, func() {
+					message.raw = !message.raw
+				})
+			})
+			body := ui.Scroll(c).Grow(1).FillWidth().Label(tr("Commit message"))
+			if scrollState != nil {
+				body.TrackScroll(scrollState)
+			}
+			body.Children(func() {
+				if message.raw {
+					ui.Text(c, message.message.Description).Selectable().FillWidth()
+					return
+				}
+				if message.markdown == nil {
+					message.markdown = &markdown.Options{WrapCode: true}
+				}
+				markdown.View(c, message.message.Description, message.markdown)
+			})
+		})
+	}
+}
+
 // commitDetailBody is the one presentation used by History, Graph, Reflog,
 // and Branches. Data loading and commit actions remain specific to the caller.
 func (a *app) commitDetailBody(c *ui.Context, commit *repository.Commit, emptyLabel string,
 	actionIcons func(*ui.Context, repository.Commit), state commitDetailViewState) {
+	a.commitDetailBodyWithOptions(c, commit, emptyLabel, actionIcons, state, false, nil)
+}
+
+// commitDetailMetadataBody reuses the commit metadata and Markdown body
+// without duplicating the files/diff that the fullscreen diff already owns.
+func (a *app) commitDetailMetadataBody(c *ui.Context, commit *repository.Commit, state commitDetailViewState, scrollState *ui.ScrollState) {
+	a.commitDetailBodyWithOptions(c, commit, "Select a commit", nil, state, true, scrollState)
+}
+
+// commitDetailBodyWithOptions optionally restricts the shared renderer to
+// metadata and message content for the expandable full-window detail pane.
+func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Commit, emptyLabel string,
+	actionIcons func(*ui.Context, repository.Commit), state commitDetailViewState, metadataOnly bool, scrollState *ui.ScrollState) {
 	theme := c.Theme()
 	if commit == nil {
 		ui.Column(c).Grow(1).Center().Children(func() {
@@ -733,13 +877,17 @@ func (a *app) commitDetailBody(c *ui.Context, commit *repository.Commit, emptyLa
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, commit.Subject).FontSize(18).Bold().SingleLine().Tooltip(commit.Subject).
 			Grow(1).MinWidth(0)
-		a.expandDiffButton(c)
+		if !metadataOnly {
+			a.expandDiffButton(c)
+		}
 	})
 	if actionIcons != nil {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Wrap().Children(func() { actionIcons(c, *commit) })
 	}
-	a.diffViewOptionsWith(c, a.commitDetailsLayoutControl, false)
-	a.customPatchBar(c)
+	if !metadataOnly {
+		a.diffViewOptionsWith(c, a.commitDetailsLayoutControl, false)
+		a.customPatchBar(c)
+	}
 	copyLabel := "Copy commit hash"
 	if a.workspaceTab == sectionReflog {
 		copyLabel = "Copy reflog commit hash"
@@ -765,89 +913,111 @@ func (a *app) commitDetailBody(c *ui.Context, commit *repository.Commit, emptyLa
 	if len(commit.Tags) > 0 {
 		ui.Textf(c, tr("Tags: %s"), strings.Join(commit.Tags, ", ")).TextColor(theme.TextMuted)
 	}
+	state.requestMessage(*commit)
+	if metadataOnly {
+		a.commitMessageBodyWithScrollState(c, *commit, state, scrollState)
+		return
+	}
 	state.requestDetails(*commit)
-	if *state.filesLoading {
-		loadingPane(c, "Loading commit details", "Loading commit details…")
-		return
-	}
-	if *state.filesError != "" {
-		ui.Text(c, *state.filesError).TextColor(theme.Danger)
-	}
-	if *state.files == nil {
-		ui.Column(c).Grow(1).Center().Children(func() {
-			if ui.Button(c, tr("Load changed files")).Clicked() {
-				// Drop the failed read's key so this click reads it again.
-				*state.filesHash = ""
-				state.requestDetails(*commit)
-			}
-		})
-		return
-	}
-	files := *state.files
-	paths := commitFilePaths(files)
-	previousSelectedRow := *state.selectedFileRow
-	*state.fileRows = a.syncFileTreeRows(state.scope, paths, *state.fileRows,
-		state.selectedFileRow, state.selectedFile)
-	revealSelectedRow := *state.selectedFileRow >= 0 && *state.selectedFileRow != previousSelectedRow
-	// The files and the diff share the rest of the pane, and the line
-	// between them is dragged to give one more room than the other.
-	a.commitDetailsSplitWith(c, state.filesWidth, state.filesHeight, state.filesCollapsed, func() {
-		ui.Column(c).Fill().Gap(6).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-				ui.Icon(c, folderIcon).FontSize(13).TextColor(theme.Accent)
-				ui.Text(c, tr("Commit files")).Bold().Grow(1)
-				ui.Badge(c, fmt.Sprintf("%d", len(files)))
-				a.fileTreeModeButton(c)
-				paneCollapseButton(c, state.filesCollapsed, "Collapse changed files").MarginEnd(8)
-			})
-			guides := treeGuideGroups(*state.fileRows)
-			list := a.keyboardList(c, state.fileList, len(*state.fileRows)).Grow(1).Rows(func(row ui.ListRow) {
-				item := (*state.fileRows)[row.Index]
-				if item.isDirectory() {
-					directory := a.fileTreeDirectoryRow(row.Context, state.scope, item, row.Selected(), func() {
-						state.selectFileRow(row.Index)
-					})
-					guides.decorate(directory, item, row)
-					return
+	filesAndDiff := func() {
+		if *state.filesLoading && *state.files == nil {
+			loadingPane(c, "Loading commit details", "Loading commit details…")
+			return
+		}
+		if *state.filesError != "" {
+			ui.Text(c, *state.filesError).TextColor(theme.Danger)
+		}
+		if *state.files == nil {
+			ui.Column(c).Grow(1).Center().Children(func() {
+				if ui.Button(c, tr("Load changed files")).Clicked() {
+					// Drop the failed read's key so this click reads it again.
+					*state.filesHash = ""
+					state.requestDetails(*commit)
 				}
-				file := files[item.source]
-				services := row.Context.Services()
-				fileRow := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(6, 8, 6, float32(8+16*item.depth))
-				guides.decorate(fileRow, item, row).Children(func() {
-					fileTypeMark(row.Context, file.Path, 13, row.Selected())
-					ui.Text(row.Context, item.name).Grow(1).SingleLine().Tooltip(file.Path)
-					fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted)
-					statusSlot(row.Context, statusLetter(file.Status),
-						rowStatusColor(theme, row, theme.Warning))
-				}).PopoverMenu(func(m *ui.Menu) {
-					a.commitFileMenu(m, commit, file, services)
-				})
 			})
-			if a.keyboardListChanged(state.fileList, list) {
-				state.selectFileRow(*state.selectedFileRow)
-			}
-			if revealSelectedRow {
-				// A programmatic choice has no list input for MyGo to reveal.
-				// Scroll after its rows exist, not when the async read chooses it.
-				state.fileList.ScrollIntoView(*state.selectedFileRow)
-			}
-			normalizeFileTreeRow(*state.fileRows, state.selectedFileRow, state.selectedFile)
-		})
-	}, func() {
-		ui.Column(c).Fill().Children(func() {
-			if *state.selectedFile >= 0 && *state.selectedFile < len(files) {
-				state.requestDiff(*commit, files[*state.selectedFile])
-			}
-			switch {
-			case *state.diffLoading:
-				loadingPane(c, "Loading diff", "Loading diff…")
-			case *state.diffError != "":
-				ui.Text(c, *state.diffError).TextColor(theme.Danger)
-			case *state.diffState != nil:
-				a.keyboardDiffViewer(c, *state.diffState)
-			default:
-				noTextualDiffOrMedia(c, *state.diffMedia, *state.diffPath)
-			}
-		})
-	}).Grow(1)
+			return
+		}
+		files := *state.files
+		previousSelectedRow := *state.selectedFileRow
+		*state.fileRows = a.syncFileTreeRows(state.scope, files, *state.fileRows,
+			state.selectedFileRow, state.selectedFile)
+		revealSelectedRow := *state.selectedFileRow >= 0 && *state.selectedFileRow != previousSelectedRow
+		// The files and the diff share the rest of the pane, and the line
+		// between them is dragged to give one more room than the other.
+		a.commitDetailsSplitWith(c, state.filesWidth, state.filesHeight, state.filesCollapsed, func() {
+			ui.Column(c).Fill().Gap(6).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+					ui.Icon(c, folderIcon).FontSize(13).TextColor(theme.Accent)
+					ui.Text(c, tr("Commit files")).Bold().Grow(1)
+					ui.Badge(c, fmt.Sprintf("%d", len(files)))
+					a.fileTreeModeButton(c)
+					if *state.filesLoading {
+						ui.Spinner(c).Label(tr("Loading commit details"))
+					}
+					paneCollapseButton(c, state.filesCollapsed, "Collapse changed files").MarginEnd(8)
+				})
+				guides := treeGuideGroups(*state.fileRows)
+				list := a.keyboardList(c, state.fileList, len(*state.fileRows)).Grow(1).Rows(func(row ui.ListRow) {
+					item := (*state.fileRows)[row.Index]
+					if item.isDirectory() {
+						directory := a.fileTreeDirectoryRow(row.Context, state.scope, item, row.Selected(), func() {
+							state.selectFileRow(row.Index)
+						})
+						guides.decorate(directory, item, row)
+						return
+					}
+					file := files[item.source]
+					services := row.Context.Services()
+					fileRow := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(6, 8, 6, float32(8+16*item.depth))
+					guides.decorate(fileRow, item, row).Children(func() {
+						fileTypeMark(row.Context, file.Path, 13, row.Selected())
+						ui.Text(row.Context, item.name).Grow(1).SingleLine().Tooltip(file.Path)
+						fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted)
+						statusSlot(row.Context, statusLetter(file.Status),
+							rowStatusColor(theme, row, theme.Warning))
+					}).PopoverMenu(func(m *ui.Menu) {
+						a.commitFileMenu(m, commit, file, services)
+					})
+				})
+				if a.keyboardListChanged(state.fileList, list) {
+					state.selectFileRow(*state.selectedFileRow)
+				}
+				if revealSelectedRow {
+					// A programmatic choice has no list input for MyGo to reveal.
+					// Scroll after its rows exist, not when the async read chooses it.
+					state.fileList.ScrollIntoView(*state.selectedFileRow)
+				}
+				normalizeFileTreeRow(*state.fileRows, state.selectedFileRow, state.selectedFile)
+			})
+		}, func() {
+			ui.Column(c).Fill().Children(func() {
+				if *state.selectedFile >= 0 && *state.selectedFile < len(files) && !*state.filesLoading && *state.filesError == "" {
+					state.requestDiff(*commit, files[*state.selectedFile])
+				}
+				if *state.diffLoading && (*state.diffState != nil || *state.diffMedia != nil) {
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Spinner(c).Label(tr("Loading diff"))
+						ui.Text(c, tr("Loading diff…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+					})
+				}
+				switch {
+				case *state.diffLoading && *state.diffState == nil && *state.diffMedia == nil:
+					loadingPane(c, "Loading diff", "Loading diff…")
+				case *state.diffError != "":
+					ui.Text(c, *state.diffError).TextColor(theme.Danger)
+				case *state.diffState != nil:
+					a.keyboardDiffViewer(c, *state.diffState)
+				default:
+					noTextualDiffOrMedia(c, *state.diffMedia, *state.diffPath)
+				}
+			})
+		}).Grow(1)
+	}
+	if state.message.message.Description != "" && !state.message.loading && state.message.error == "" {
+		paneSplitVerticalReserve(c, &state.message.height, diffRegionMinHeight,
+			func() { a.commitMessageBody(c, *commit, state) }, filesAndDiff).Grow(1)
+		return
+	}
+	a.commitMessageBody(c, *commit, state)
+	filesAndDiff()
 }
