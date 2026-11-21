@@ -47,9 +47,9 @@ func (a *app) confirmCommitActionFor(commit repository.Commit, revert bool) {
 			a.beginRepositoryActionMessage(message, "",
 				func(ctx context.Context, session repository.Session) error {
 					if revert {
-						return session.RevertCommit(ctx, commit)
+						return requireHistorySession(session).RevertCommit(ctx, commit)
 					}
-					return session.CherryPickCommit(ctx, commit)
+					return requireHistorySession(session).CherryPickCommit(ctx, commit)
 				}, nil)
 		},
 	})
@@ -80,16 +80,17 @@ func (a *app) confirmAbortOperation() {
 // selected commit. Its generation rejects an A-B-A completion even when a
 // backend returns a result after its context has been cancelled.
 type commitMessageDetailState struct {
-	hash       string
-	message    repository.CommitMessage
-	loading    bool
-	error      string
-	height     float32
-	raw        bool
-	markdown   *markdown.Options
-	scroll     ui.ScrollState
-	cancel     context.CancelFunc
-	generation uint64
+	hash           string
+	message        repository.CommitMessage
+	loading        bool
+	error          string
+	height         float32
+	heightByCommit map[string]float32
+	raw            bool
+	markdown       *markdown.Options
+	scroll         ui.ScrollState
+	cancel         context.CancelFunc
+	generation     uint64
 }
 
 func (s *commitMessageDetailState) reset() {
@@ -113,7 +114,7 @@ func (a *app) requestCommitMessage(state *commitMessageDetailState, commit repos
 	repositoryGeneration := a.generation
 	state.reset()
 	requestGeneration := state.generation
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	state.cancel = cancel
 	state.hash = commit.Hash
 	state.loading = true
@@ -121,7 +122,7 @@ func (a *app) requestCommitMessage(state *commitMessageDetailState, commit repos
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		message, err := session.CommitMessage(ctx, commit)
+		message, err := requireHistorySession(session).CommitMessage(ctx, commit)
 		a.updateChanged(func() bool {
 			if requestGeneration != state.generation || state.hash != commit.Hash {
 				return false
@@ -206,7 +207,7 @@ func (a *app) requestCommitDetails(commit repository.Commit) {
 	a.commitFilesGeneration++
 	a.commitDiffGeneration++
 	requestGeneration := a.commitFilesGeneration
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	a.cancelCommitFiles = cancel
 	a.commitFilesHash = commit.Hash
 	a.commitFilesLoading = true
@@ -220,7 +221,7 @@ func (a *app) requestCommitDetails(commit repository.Commit) {
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		files, err := session.CommitFiles(ctx, commit)
+		files, err := requireHistorySession(session).CommitFiles(ctx, commit)
 		a.updateChanged(func() bool {
 			if repositoryGeneration != a.generation {
 				// An action rewrote the repository: drop the request so
@@ -294,7 +295,7 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 	}
 	a.commitDiffGeneration++
 	requestGeneration := a.commitDiffGeneration
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	a.cancelCommitDiff = cancel
 	a.stopLineSelection()
 	a.commitDiffHash = commit.Hash
@@ -311,7 +312,7 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		diff, err := session.CommitFileDiff(ctx, commit, file, options)
+		diff, err := requireHistorySession(session).CommitFileDiff(ctx, commit, file, options)
 		if err == nil && ctx.Err() != nil {
 			err = ctx.Err()
 		}
@@ -383,9 +384,10 @@ func (a *app) requestMoreCommits() {
 	a.commitsLoading = true
 	a.commitsError = ""
 	skip := len(a.snapshot.Commits)
+	ctx := a.repositoryWork.Context()
 	go func() {
 		defer a.recoverBackground()
-		commits, err := session.RecentCommits(context.Background(), repository.SnapshotCommitLimit, skip)
+		commits, err := requireHistorySession(session).RecentCommits(ctx, repository.SnapshotCommitLimit, skip)
 		a.updateChanged(func() bool {
 			if repositoryGeneration != a.generation || token != a.commitsToken {
 				return false
@@ -804,50 +806,7 @@ func (a *app) commitMessageBody(c *ui.Context, commit repository.Commit, state c
 // normal details and fullscreen details are mounted together. A nil state
 // keeps scrolling in the element's own identity instead of sharing a Handle.
 func (a *app) commitMessageBodyWithScrollState(c *ui.Context, commit repository.Commit, state commitDetailViewState, scrollState *ui.ScrollState) {
-	state.requestMessage(commit)
-	message := state.message
-	switch {
-	case message.loading:
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Spinner(c).Label(tr("Loading the full commit message…"))
-			ui.Text(c, tr("Loading the full commit message…")).TextColor(c.Theme().TextMuted)
-		})
-	case message.error != "":
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, message.error).TextColor(c.Theme().Danger).SingleLine().Tooltip(message.error).Grow(1).MinWidth(0)
-			if ui.Button(c, tr("Retry")).Clicked() {
-				message.hash = ""
-				state.requestMessage(commit)
-			}
-		})
-	case message.message.Description != "":
-		ui.Column(c).Fill().Gap(4).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, tr("Description")).Bold().TextColor(c.Theme().TextMuted).Grow(1)
-				label, icon := "Show raw commit message", fileCodeIcon
-				if message.raw {
-					label, icon = "Show rendered commit message", fileDocIcon
-				}
-				flatIconButton(c, label, label, icon, 14, 3, false, func() {
-					message.raw = !message.raw
-				})
-			})
-			body := ui.Scroll(c).Grow(1).FillWidth().Label(tr("Commit message"))
-			if scrollState != nil {
-				body.TrackScroll(scrollState)
-			}
-			body.Children(func() {
-				if message.raw {
-					ui.Text(c, message.message.Description).Selectable().FillWidth()
-					return
-				}
-				if message.markdown == nil {
-					message.markdown = &markdown.Options{WrapCode: true}
-				}
-				markdown.View(c, message.message.Description, message.markdown)
-			})
-		})
-	}
+	_ = a.preferredCommitDescriptionHeight(c, commit, state, scrollState)
 }
 
 // commitDetailBody is the one presentation used by History, Graph, Reflog,
@@ -1014,8 +973,7 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 		}).Grow(1)
 	}
 	if state.message.message.Description != "" && !state.message.loading && state.message.error == "" {
-		paneSplitVerticalReserve(c, &state.message.height, diffRegionMinHeight,
-			func() { a.commitMessageBody(c, *commit, state) }, filesAndDiff).Grow(1)
+		a.commitDescriptionSplit(c, *commit, state, filesAndDiff).Grow(1)
 		return
 	}
 	a.commitMessageBody(c, *commit, state)

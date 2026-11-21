@@ -395,6 +395,37 @@ func TestClearApplicationCacheReclaimsOnlyRegenerableData(t *testing.T) {
 	}
 }
 
+func TestClearRegenerableCachesIncludesUnfinishedIndexes(t *testing.T) {
+	cacheDir := t.TempDir()
+	root := filepath.Join(cacheDir, codeSearchCacheDirName)
+	for _, file := range []string{
+		filepath.Join(root, "0123456789abcdef0123456789abcdef", "complete.zoekt"),
+		filepath.Join(root, ".tangit-index-2313360354", "partial.zoekt"),
+		filepath.Join(root, ".tangit-index-428520547-previous", "previous.zoekt"),
+		filepath.Join(root, "operator-owned", "keep.dat"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("cache"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	freed := clearRegenerableCaches(cacheDir)
+	if freed != 15 {
+		t.Fatalf("freed bytes = %d, want the three owned generations only", freed)
+	}
+	for _, name := range []string{"0123456789abcdef0123456789abcdef", ".tangit-index-2313360354", ".tangit-index-428520547-previous"} {
+		if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
+			t.Fatalf("owned cache directory %s survived global cleanup: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "operator-owned", "keep.dat")); err != nil {
+		t.Fatalf("unrelated directory was deleted: %v", err)
+	}
+}
+
 func TestOpenCacheCleanerOnEmptyCacheDoesNotConfirm(t *testing.T) {
 	syncCacheCleanup(t)
 	a := newApp(nil)
@@ -441,8 +472,8 @@ func TestCacheConfirmationCancelKeepsSettingsOpen(t *testing.T) {
 	}
 	h.updates.runPending()
 	h.tester.Frame()
-	if h.app.confirm == nil || !h.app.settingsOpen {
-		t.Fatalf("cache confirmation was not opened above Settings: confirm=%+v settings=%v", h.app.confirm, h.app.settingsOpen)
+	if h.app.confirm == nil || !h.app.settingsUI.open {
+		t.Fatalf("cache confirmation was not opened above Settings: confirm=%+v settings=%v", h.app.confirm, h.app.settingsUI.open)
 	}
 
 	if err := h.tester.Click("Cancel"); err != nil {
@@ -452,7 +483,7 @@ func TestCacheConfirmationCancelKeepsSettingsOpen(t *testing.T) {
 	if h.app.confirm != nil {
 		t.Fatalf("Cancel left the cache confirmation open: %+v", h.app.confirm)
 	}
-	if !h.app.settingsOpen {
+	if !h.app.settingsUI.open {
 		t.Fatal("cancelling cache cleanup also closed the Settings modal")
 	}
 
@@ -469,7 +500,7 @@ func TestCacheConfirmationCancelKeepsSettingsOpen(t *testing.T) {
 	if h.app.confirm != nil {
 		t.Fatalf("Escape left the cache confirmation open: %+v", h.app.confirm)
 	}
-	if !h.app.settingsOpen {
+	if !h.app.settingsUI.open {
 		t.Fatal("Escape in the cache confirmation also closed the Settings modal")
 	}
 }
@@ -478,8 +509,8 @@ func TestCacheMeasurementDoesNotRepaintOtherSettingsPages(t *testing.T) {
 	syncCacheCleanup(t)
 	a := newApp(nil)
 	a.pathCache = t.TempDir()
-	a.settingsOpen = true
-	a.settingsPage = settingsPageAppearance
+	a.settingsUI.open = true
+	a.settingsUI.page = settingsPageAppearance
 	paint := make(chan bool, 1)
 	a.updateChanged = func(fn func() bool) { paint <- fn() }
 
@@ -526,8 +557,8 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 	h.tester.Frame()
 	h.updates.runPending()
 	h.tester.Frame()
-	if h.app.settingsPage != settingsPageCache {
-		t.Fatalf("Cache rail selected settings page %d", h.app.settingsPage)
+	if h.app.settingsUI.page != settingsPageCache {
+		t.Fatalf("Cache rail selected settings page %d", h.app.settingsUI.page)
 	}
 	for _, text := range []string{
 		"Total cache", "Zoekt search indexes", "Cached avatars", "4.0 MiB", "3.0 MiB", "1.0 MiB",

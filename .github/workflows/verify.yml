@@ -13,7 +13,7 @@ jobs:
   test:
     name: Test and vet
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       TANGIT_TEST_REQUIRE_OPENSSH: "1"
     steps:
@@ -31,6 +31,10 @@ jobs:
           go tool mygo version
           git --version
           ssh -V
+      - name: Configure Git for repository fixtures
+        run: |
+          git config --global user.name "TanGit CI"
+          git config --global user.email "ci@tangit.invalid"
       - name: Check the required OpenSSH test environment
         run: |
           if [ "$(id -u)" -eq 0 ]; then
@@ -39,12 +43,21 @@ jobs:
           fi
           test -x /usr/sbin/sshd
           command -v ssh-keygen
+      - name: Check Go formatting
+        run: test -z "$(gofmt -l cmd internal)"
       - name: Vet Go and MyGo UI lifetimes
         run: go tool mygo vet .
       - name: Test all packages with required OpenSSH coverage
         run: CGO_ENABLED=0 go test ./...
+      - name: Stress asynchronous UI publication
+        run: >-
+          go test ./internal/app
+          -run '^(TestRealGitContinueDetectsLengthInvariantChangesBeforeDriver|TestCodeCheckoutRefreshesFilesDocumentsAndSearchWithoutDiscardingEdits|TestAgentUpdateStaleGenerationCannotPublishResult|TestShowingTheWindowRefreshesEveryPage|TestClosingRepositoryCancelsReviewRead|TestReplacingRepositoryCancelsReviewRead|TestWorktreeTerminalWaitsForTargetTabAndKeepsIsolation|TestPushShowsConfirmationBeforeDiscoveryWithoutStartingWork|TestCancelingPushDuringDiscoveryDoesNotReopenConfirmation|TestWaitForUpdateRunsPendingCallbackAfterWakeCoalesces)$'
+          -count=10 -timeout=5m
       - name: Race-test shared repository and agent state
-        run: go test -race ./internal/repository ./internal/agentwork ./internal/agentcli ./internal/app
+        run: >-
+          go test -race -timeout=20m
+          ./internal/repository ./internal/agentwork ./internal/agentcli ./internal/app
 
   build-smoke:
     name: ${{ matrix.name }} build and smoke
