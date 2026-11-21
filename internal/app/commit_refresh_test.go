@@ -410,7 +410,10 @@ func TestRepositoryActionsStayAvailableWhileDiffMaximized(t *testing.T) {
 	if err := h.tester.Click("Push"); err != nil {
 		t.Fatalf("click Push: %v", err)
 	}
-	h.waitFor(t, "the push confirmation", func() bool { return h.app.confirm != nil })
+	h.waitFor(t, "the push confirmation", func() bool { return h.app.confirm != nil && !h.app.confirm.disabled })
+	// The preview enables Continue on publication. Build that newly enabled
+	// frame before clicking it, then ordinary UI interactions continue.
+	h.tester.Frame()
 	if err := h.tester.Click("Continue"); err != nil {
 		t.Fatalf("confirm the push: %v", err)
 	}
@@ -481,7 +484,7 @@ func TestExternalCommitAppearsWhileDiffMaximized(t *testing.T) {
 	}
 
 	// A dialog holds the refresh back even over the whole-window diff.
-	a.settingsOpen = true
+	a.settingsUI.open = true
 	opener.set(repository.Snapshot{
 		Root:    "/work/repo",
 		Branch:  "main",
@@ -494,7 +497,7 @@ func TestExternalCommitAppearsWhileDiffMaximized(t *testing.T) {
 	if len(a.snapshot.Commits) != 2 {
 		t.Fatalf("a dialog did not hold the refresh back: %+v", a.snapshot.Commits)
 	}
-	a.settingsOpen = false
+	a.settingsUI.open = false
 	a.requestQuietRefresh()
 	waitForUpdates(t, updated, "the refresh after the dialog closed", func() bool {
 		return len(a.snapshot.Commits) == 3

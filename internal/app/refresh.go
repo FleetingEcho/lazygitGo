@@ -43,14 +43,17 @@ func (a *app) requestQuietRefresh() {
 	generation := a.generation
 	sequence := a.snapshotSeq
 	remote := a.location.IsRemote()
+	ctx := a.repositoryWork.Context()
 	a.refreshBusy = true
 	go func() {
 		defer a.recoverQuietRefresh(refreshToken)
 		snapshot, err := func() (repository.Snapshot, error) {
-			if quiet, ok := session.(interface{ SnapshotQuiet(context.Context) (repository.Snapshot, error) }); ok {
-				return quiet.SnapshotQuiet(context.Background())
+			if quiet, ok := session.(interface {
+				SnapshotQuiet(context.Context) (repository.Snapshot, error)
+			}); ok {
+				return quiet.SnapshotQuiet(ctx)
 			}
-			return session.Snapshot(context.Background())
+			return session.Snapshot(ctx)
 		}()
 		a.updateChanged(func() bool {
 			if refreshToken != a.refreshToken {
@@ -105,9 +108,9 @@ func (a *app) requestAmbientRefresh() {
 // pruning when the user turned pruning on.
 func (a *app) fetchWithSetting(ctx context.Context, session repository.Session) error {
 	if a.settings.FetchPrune {
-		return session.FetchPrune(ctx)
+		return requireBranchRemoteSession(session).FetchPrune(ctx)
 	}
-	return session.Fetch(ctx)
+	return requireBranchRemoteSession(session).Fetch(ctx)
 }
 
 // fetchSuccessMessage names what the fetch did, so the toast matches the
@@ -142,14 +145,15 @@ func (a *app) maybeAutoFetch() {
 	a.lastAutoFetch = time.Now()
 	session := a.session
 	prune := a.settings.FetchPrune
+	parent := a.repositoryWork.Context()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		ctx, cancel := context.WithTimeout(parent, 3*time.Minute)
 		defer cancel()
 		var err error
 		if prune {
-			err = session.FetchPrune(ctx)
+			err = requireBranchRemoteSession(session).FetchPrune(ctx)
 		} else {
-			err = session.Fetch(ctx)
+			err = requireBranchRemoteSession(session).Fetch(ctx)
 		}
 		if err != nil {
 			// The command log already holds the failure; do not nag.
@@ -232,6 +236,17 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 	refsChanged := was.refs != now.refs
 	filesChanged := was.files != now.files
 	codeFilesChanged := was.codeFiles != now.codeFiles
+	visibleCount := 0
+	checkout := a.refreshCodeAfterCheckout(old, snapshot)
+	if refsChanged && !checkout && a.session != nil && old.Root == snapshot.Root && isCommitSection(a.workspaceTab) &&
+		!a.commitQueryFor(a.workspaceTab).narrows() {
+		// Never replace a reader's long history by the snapshot's first page
+		// while its preserved range is being re-read.
+		visibleCount = len(a.visibleCommits())
+	}
+	if visibleCount > repository.SnapshotCommitLimit {
+		snapshot.Commits = append([]repository.Commit(nil), old.Commits...)
+	}
 	selected := a.captureSelection("")
 
 	if !refsChanged {
@@ -245,7 +260,6 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 	a.fileRecoveryRefreshSeq++
 	a.snapshot = snapshot
 	a.snapshotSeq++
-	checkout := a.refreshCodeAfterCheckout(old, snapshot)
 	if refsChanged && !checkout {
 		a.refreshCodeBlameAfterRepositoryMutation()
 	}
@@ -258,6 +272,9 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 	}
 	a.restoreSelection(selected)
 
+	if refsChanged && visibleCount > repository.SnapshotCommitLimit {
+		a.reloadVisibleCommitHistory(visibleCount)
+	}
 	if refsChanged {
 		// The branch browse is a read of its own, against a branch that
 		// moved: ask for it again, keeping the commit and the file the user
@@ -272,10 +289,18 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 		// A narrowed list is a snapshot of Git's search, so each filtered
 		// page is read again for the changed commits to show.
 		if a.historyFilter.narrows() {
-			a.runCommitFilter(sectionHistory, selected.commit)
+			if checkout {
+				a.runCommitFilter(sectionHistory, selected.commit)
+			} else {
+				a.runCommitFilterMode(sectionHistory, selected.commit, false)
+			}
 		}
 		if a.graphFilter.narrows() {
-			a.runCommitFilter(sectionGraph, selected.commit)
+			if checkout {
+				a.runCommitFilter(sectionGraph, selected.commit)
+			} else {
+				a.runCommitFilterMode(sectionGraph, selected.commit, false)
+			}
 		}
 	}
 	if filesChanged {
@@ -290,6 +315,36 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 			a.requestQuietFileDiff()
 		}
 	}
+}
+
+// reloadVisibleCommitHistory reloads only the range the user has already
+// paged through. The visible old range remains in place until the coherent
+// replacement arrives; failures do not truncate it or move the reader's view.
+func (a *app) reloadVisibleCommitHistory(count int) {
+	session := a.session
+	generation := a.generation
+	token := a.commitsToken
+	a.commitsLoading = true
+	a.commitsError = ""
+	ctx := a.repositoryWork.Context()
+	go func() {
+		defer a.recoverBackground()
+		commits, err := requireHistorySession(session).RecentCommits(ctx, count, 0)
+		a.updateChanged(func() bool {
+			if generation != a.generation || token != a.commitsToken {
+				return false
+			}
+			a.commitsLoading = false
+			if err != nil {
+				a.commitsError = safeError(err)
+				return isCommitSection(a.workspaceTab)
+			}
+			a.snapshot.Commits = commits
+			a.commitsMore = len(commits) == count
+
+			return isCommitSection(a.workspaceTab)
+		})
+	}()
 }
 
 // fileState names one file as the working-tree signature does: its status and

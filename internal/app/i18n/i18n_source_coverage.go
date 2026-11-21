@@ -5,6 +5,13 @@ package i18n
 // future additions to be translated in the same change.
 var sourceCoverageTranslations = map[string]map[string]string{
 	"zh-Hans": {
+		"Checking stacked branches…":      "正在检查堆叠分支…",
+		"Undo Conflict Resolution":        "撤销冲突解决",
+		"Undo the last resolution in %s?": "要撤销 %s 中的上一次解决操作吗？",
+		"This replaces the current Result with the text before the last resolution. The index and Git operation are not changed.": "这会将当前 Result 替换为上一次解决前的文本，不会更改 index 或 Git 操作。",
+		"Undo resolution":     "撤销解决",
+		"Activity & recovery": "活动与恢复",
+		"Review repository operations and safely restore supported actions": "查看仓库操作，并安全恢复支持的操作",
 
 		"Clear cache": "清理缓存",
 		"Clear all Zoekt search indexes and cached avatars?":                                           "清理所有 Zoekt 搜索索引和头像缓存？",
@@ -423,6 +430,7 @@ var sourceCoverageTranslations = map[string]map[string]string{
 		"This fast-forwards the selected worktree and changes its checked-out files. Review its local changes first.": "这将快进所选工作树并更改其中检出的文件。请先检查其本地更改。",
 		"Pulled %s":                                   "已拉取 %s",
 		"Moved worktree %s":                           "已移动工作树 %s",
+		"Open system terminal here":                   "在此处的系统终端中打开",
 		"Open terminal here":                          "在此处打开终端",
 		"Show in file manager":                        "在文件管理器中显示",
 		"Compare with current worktree":               "与当前工作树比较",
@@ -523,6 +531,13 @@ var sourceCoverageTranslations = map[string]map[string]string{
 		"TanGit saves the current WIP first, then restores the checkpoint's staged, unstaged, and untracked files. Newer commits prevent restoration.": "TanGit 会先保存当前的未完成工作，再恢复检查点中已暂存、未暂存和未跟踪的文件。存在更新的提交时无法恢复。",
 	},
 	"zh-Hant": {
+		"Checking stacked branches…":      "正在檢查堆疊分支…",
+		"Undo Conflict Resolution":        "撤銷衝突解決",
+		"Undo the last resolution in %s?": "要撤銷 %s 中的上一次解決操作嗎？",
+		"This replaces the current Result with the text before the last resolution. The index and Git operation are not changed.": "這會將目前 Result 替換為上一次解決前的文字，不會變更 index 或 Git 操作。",
+		"Undo resolution":     "撤銷解決",
+		"Activity & recovery": "活動與復原",
+		"Review repository operations and safely restore supported actions": "檢視倉儲操作，並安全復原支援的動作",
 
 		"Clear cache": "清除快取",
 		"Clear all Zoekt search indexes and cached avatars?":                                           "清除所有 Zoekt 搜尋索引與頭像快取？",
@@ -941,6 +956,7 @@ var sourceCoverageTranslations = map[string]map[string]string{
 		"This fast-forwards the selected worktree and changes its checked-out files. Review its local changes first.": "這將快轉所選工作樹並變更其中檢出的檔案。請先檢查其本機變更。",
 		"Pulled %s":                                   "已拉取 %s",
 		"Moved worktree %s":                           "已移動工作樹 %s",
+		"Open system terminal here":                   "在此處的系統終端機中開啟",
 		"Open terminal here":                          "在此處開啟終端機",
 		"Show in file manager":                        "在檔案總管中顯示",
 		"Compare with current worktree":               "與目前工作樹比較",
@@ -1041,6 +1057,13 @@ var sourceCoverageTranslations = map[string]map[string]string{
 		"TanGit saves the current WIP first, then restores the checkpoint's staged, unstaged, and untracked files. Newer commits prevent restoration.": "TanGit 會先儲存目前的未完成工作，再還原檢查點中已暫存、未暫存和未追蹤的檔案。存在較新的提交時無法還原。",
 	},
 	"ja": {
+		"Checking stacked branches…":      "スタックされたブランチを確認しています…",
+		"Undo Conflict Resolution":        "競合解決を元に戻す",
+		"Undo the last resolution in %s?": "%s の直前の解決を元に戻しますか？",
+		"This replaces the current Result with the text before the last resolution. The index and Git operation are not changed.": "現在の Result を直前の解決前のテキストに置き換えます。index と Git 操作は変更されません。",
+		"Undo resolution":     "解決を元に戻す",
+		"Activity & recovery": "アクティビティと復元",
+		"Review repository operations and safely restore supported actions": "リポジトリの操作を確認し、対応する操作を安全に復元します",
 
 		"Clear cache": "キャッシュを消去",
 		"Clear all Zoekt search indexes and cached avatars?":                                           "すべての Zoekt 検索インデックスとアバターキャッシュを消去しますか？",
@@ -1459,6 +1482,7 @@ var sourceCoverageTranslations = map[string]map[string]string{
 		"This fast-forwards the selected worktree and changes its checked-out files. Review its local changes first.": "選択したワークツリーを fast-forward し、チェックアウト済みファイルを変更します。先にローカルの変更を確認してください。",
 		"Pulled %s":                                   "%s をプルしました",
 		"Moved worktree %s":                           "ワークツリー %s を移動しました",
+		"Open system terminal here":                   "ここでシステムターミナルを開く",
 		"Open terminal here":                          "ここでターミナルを開く",
 		"Show in file manager":                        "ファイルマネージャーで表示",
 		"Compare with current worktree":               "現在のワークツリーと比較",
@@ -1559,6 +1583,13 @@ var sourceCoverageTranslations = map[string]map[string]string{
 		"TanGit saves the current WIP first, then restores the checkpoint's staged, unstaged, and untracked files. Newer commits prevent restoration.": "TanGit は現在の作業中の変更を先に保存してから、チェックポイントのステージ済み、未ステージ、未追跡のファイルを復元します。新しいコミットがある場合は復元できません。",
 	},
 	"es": {
+		"Checking stacked branches…":      "Comprobando ramas apiladas…",
+		"Undo Conflict Resolution":        "Deshacer resolución de conflictos",
+		"Undo the last resolution in %s?": "¿Deshacer la última resolución en %s?",
+		"This replaces the current Result with the text before the last resolution. The index and Git operation are not changed.": "Esto reemplaza el Result actual con el texto anterior a la última resolución. El índice y la operación de Git no cambian.",
+		"Undo resolution":     "Deshacer resolución",
+		"Activity & recovery": "Actividad y recuperación",
+		"Review repository operations and safely restore supported actions": "Revisa las operaciones del repositorio y restaura de forma segura las acciones compatibles",
 
 		"Clear cache": "Limpiar caché",
 		"Clear all Zoekt search indexes and cached avatars?":                                           "¿Limpiar todos los índices de búsqueda de Zoekt y avatares almacenados en caché?",
@@ -1977,6 +2008,7 @@ var sourceCoverageTranslations = map[string]map[string]string{
 		"This fast-forwards the selected worktree and changes its checked-out files. Review its local changes first.": "Esto realiza un avance rápido (fast-forward) del árbol de trabajo seleccionado y cambia sus archivos extraídos. Revisa primero sus cambios locales.",
 		"Pulled %s":                                   "%s actualizado mediante pull",
 		"Moved worktree %s":                           "Árbol de trabajo %s movido",
+		"Open system terminal here":                   "Abrir en el terminal del sistema",
 		"Open terminal here":                          "Abrir terminal aquí",
 		"Show in file manager":                        "Mostrar en el gestor de archivos",
 		"Compare with current worktree":               "Comparar con el árbol de trabajo actual",
@@ -2077,6 +2109,13 @@ var sourceCoverageTranslations = map[string]map[string]string{
 		"TanGit saves the current WIP first, then restores the checkpoint's staged, unstaged, and untracked files. Newer commits prevent restoration.": "TanGit guarda primero el trabajo en curso actual y después restaura los archivos preparados, sin preparar y sin seguimiento del punto de control. La existencia de commits posteriores impide la restauración.",
 	},
 	"fr": {
+		"Checking stacked branches…":      "Vérification des branches empilées…",
+		"Undo Conflict Resolution":        "Annuler la résolution du conflit",
+		"Undo the last resolution in %s?": "Annuler la dernière résolution dans %s ?",
+		"This replaces the current Result with the text before the last resolution. The index and Git operation are not changed.": "Ceci remplace le Result actuel par le texte d’avant la dernière résolution. L’index et l’opération Git ne sont pas modifiés.",
+		"Undo resolution":     "Annuler la résolution",
+		"Activity & recovery": "Activité et récupération",
+		"Review repository operations and safely restore supported actions": "Examinez les opérations du dépôt et restaurez prudemment les actions prises en charge",
 
 		"Clear cache": "Vider le cache",
 		"Clear all Zoekt search indexes and cached avatars?":                                           "Vider tous les index de recherche Zoekt et avatars mis en cache ?",
@@ -2495,6 +2534,7 @@ var sourceCoverageTranslations = map[string]map[string]string{
 		"This fast-forwards the selected worktree and changes its checked-out files. Review its local changes first.": "Cette action effectue une avance rapide (fast-forward) de l’arbre de travail sélectionné et modifie ses fichiers extraits. Vérifiez d’abord ses modifications locales.",
 		"Pulled %s":                                   "%s mis à jour par pull",
 		"Moved worktree %s":                           "Arbre de travail %s déplacé",
+		"Open system terminal here":                   "Ouvrir dans le terminal système",
 		"Open terminal here":                          "Ouvrir un terminal ici",
 		"Show in file manager":                        "Afficher dans le gestionnaire de fichiers",
 		"Compare with current worktree":               "Comparer avec l’arbre de travail actuel",
@@ -2597,9 +2637,11 @@ var sourceCoverageTranslations = map[string]map[string]string{
 }
 
 func init() {
-	for language, additions := range sourceCoverageTranslations {
-		for english, translated := range additions {
-			Translations[language][english] = translated
+	for _, catalogs := range []map[string]map[string]string{sourceCoverageTranslations, cacheRepositoryTranslations} {
+		for language, additions := range catalogs {
+			for english, translated := range additions {
+				Translations[language][english] = translated
+			}
 		}
 	}
 }
