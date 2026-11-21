@@ -6,10 +6,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func showBackgroundFetchInterval(t *testing.T, h *harness) {
+	t.Helper()
+	for range 12 {
+		bounds, found := h.tester.Find("Background fetch interval")
+		if found && bounds.W > 0 && bounds.H > 0 && bounds.Y >= 0 && bounds.Y+bounds.H <= 800 {
+			return
+		}
+		delta := float32(260)
+		if found && bounds.Y < 0 {
+			delta = -260
+		}
+		h.tester.Scroll(700, 400, 0, delta)
+		h.tester.Frame()
+	}
+	t.Fatalf("could not scroll Background fetch interval into view: %v", h.tester.Texts())
+}
+
 func TestBackgroundFetchSelectorChoosesPreset(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettingsSection(settingsPageBehavior)
 	h.tester.Frame()
+	showBackgroundFetchInterval(t, h)
 	if err := h.tester.Click("Background fetch interval"); err != nil {
 		t.Fatal(err)
 	}
@@ -19,7 +37,7 @@ func TestBackgroundFetchSelectorChoosesPreset(t *testing.T) {
 	}
 	h.tester.Frame()
 	if h.app.settings.AutoFetchInterval != 30 {
-		t.Fatalf("interval = %d, want 30; selector = %d", h.app.settings.AutoFetchInterval, h.app.autoFetchChoice)
+		t.Fatalf("interval = %d, want 30; selector = %d", h.app.settings.AutoFetchInterval, h.app.settingsUI.autoFetchChoice)
 	}
 }
 
@@ -28,6 +46,7 @@ func TestBackgroundFetchSelectorAcceptsAndPersistsCustomMinutes(t *testing.T) {
 	h.app.pathUserData = t.TempDir()
 	h.app.openSettingsSection(settingsPageBehavior)
 	h.tester.Frame()
+	showBackgroundFetchInterval(t, h)
 
 	if !h.tester.HasText("5 min") {
 		t.Fatalf("the current interval is missing from the selector: %v", h.tester.Texts())
@@ -51,7 +70,7 @@ func TestBackgroundFetchSelectorAcceptsAndPersistsCustomMinutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if h.app.autoFetchChoice != backgroundFetchCustomChoice {
+	if h.app.settingsUI.autoFetchChoice != backgroundFetchCustomChoice {
 		t.Fatal("Custom did not enable the numeric interval editor")
 	}
 	if _, found := h.tester.Find("Custom fetch interval in minutes"); !found {
@@ -86,7 +105,8 @@ func TestBackgroundFetchSelectorAcceptsAndPersistsCustomMinutes(t *testing.T) {
 	h.app.closeSettings()
 	h.app.openSettingsSection(settingsPageBehavior)
 	h.tester.Frame()
-	if h.app.autoFetchChoice != backgroundFetchCustomChoice || !h.tester.HasText("Custom…") {
+	showBackgroundFetchInterval(t, h)
+	if h.app.settingsUI.autoFetchChoice != backgroundFetchCustomChoice || !h.tester.HasText("Custom…") {
 		t.Fatal("an existing custom interval was not restored as Custom")
 	}
 	if err := h.tester.Click("Background fetch interval"); err != nil {
@@ -97,8 +117,8 @@ func TestBackgroundFetchSelectorAcceptsAndPersistsCustomMinutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if h.app.autoFetchChoice == backgroundFetchCustomChoice || h.app.settings.AutoFetchInterval != 30 {
-		t.Fatalf("preset selection left custom=%v interval=%d", h.app.autoFetchChoice == backgroundFetchCustomChoice, h.app.settings.AutoFetchInterval)
+	if h.app.settingsUI.autoFetchChoice == backgroundFetchCustomChoice || h.app.settings.AutoFetchInterval != 30 {
+		t.Fatalf("preset selection left custom=%v interval=%d", h.app.settingsUI.autoFetchChoice == backgroundFetchCustomChoice, h.app.settings.AutoFetchInterval)
 	}
 	if _, found := h.tester.Find("Custom fetch interval in minutes"); found {
 		t.Fatal("choosing a preset left the custom editor visible")

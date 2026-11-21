@@ -1410,13 +1410,29 @@ func (a *app) statusBar(c *ui.Context) {
 			// workspace off the top of the window. The whole message is
 			// in the command log, which the button beside it opens.
 			line := statusErrorLine(a.actionError)
-			ui.Text(c, line).TextColor(theme.Danger).
-				SingleLine().MaxWidth(520).Tooltip(shorten(a.actionError, 400))
+			errorButton := ui.ButtonBase(c).Padding(1, 3).Radius(theme.Radius).
+				Label(tr("Command log") + ": " + line).Tooltip(tr("Command log") + "\n" + shorten(a.actionError, 400))
+			errorButton.Children(func() {
+				ui.Text(c, line).TextColor(theme.Danger).
+					SingleLine().MaxWidth(520)
+			})
+			if errorButton.Hovered() {
+				errorButton.Background(theme.Danger.Alpha(0.08))
+			}
+			if errorButton.Clicked() {
+				a.openFailedCommand(a.actionFailure)
+			}
 		}
 		a.keyboardPane(c, "status", ui.Row(c).Grow(1).Justify(ui.End).Gap(8).Focusable()).Children(func() {
-			if a.actionBusy || a.customCommandRunning {
-				ui.Spinner(c).Label(tr("Working"))
-				ui.Text(c, tr("Working…")).TextColor(theme.TextMuted)
+			if a.customCommandRunning || a.actionBusy && a.fileMutation.phase != fileMutationChecking {
+				// The island's ordinary text is muted by design. Ongoing work must
+				// not disappear into it: use a quiet but clearly tinted patch for
+				// both the shape and the high-contrast text/spinner.
+				ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(2, 6).Radius(theme.Radius).
+					Background(theme.Warning.Alpha(0.14)).Children(func() {
+					ui.Spinner(c).TextColor(theme.Warning).Label(tr("Working"))
+					ui.Text(c, tr("Working…")).Bold().TextColor(theme.Warning)
+				})
 			}
 			if !a.editorOnlyWorkspace() && a.statusActionVisible("commands") {
 				a.commandsMenuButton(c)
@@ -1430,6 +1446,10 @@ func (a *app) statusBar(c *ui.Context) {
 			if a.statusActionVisible("keyboard-shortcuts") {
 				iconButton(c, "Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon,
 					false, a.openKeybindings)
+			}
+			if !a.editorOnlyWorkspace() && a.statusActionVisible("activity") {
+				iconButton(c, "Activity & recovery", "Review repository operations and safely restore supported actions",
+					historyIcon, false, a.openActivityRecovery)
 			}
 			if !a.editorOnlyWorkspace() && a.statusActionVisible("command-log") {
 				button := ui.ButtonBase(c).AlignItems(ui.Center).Gap(5).Padding(2, 7).

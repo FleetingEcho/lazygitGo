@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
@@ -316,12 +315,6 @@ func (a *app) runCommitFilterMode(target int, selectedHash string, resetScroll b
 	if a.session == nil {
 		return
 	}
-	firstVisible := -1
-	if !resetScroll && a.workspaceTab == target {
-		// Replacing the enlarged result prefix changes list anchoring on some
-		// datasets. Keep the reader's actual top row across that replacement.
-		firstVisible, _ = a.commitList.Visible()
-	}
 	query := a.commitQueryFor(target)
 	filter := query.applied
 	if filter.Limit <= 0 {
@@ -332,13 +325,14 @@ func (a *app) runCommitFilterMode(target int, selectedHash string, resetScroll b
 	}
 	session := a.session
 	repositoryGeneration := a.generation
+	ctx := a.repositoryWork.Context()
 	query.token++
 	token := query.token
 	query.loading = true
 	query.err = ""
 	go func() {
 		defer a.recoverBackground()
-		commits, err := session.SearchCommits(context.Background(), filter)
+		commits, err := requireCommitSearchSession(session).SearchCommits(ctx, filter)
 		a.update(func() {
 			if repositoryGeneration != a.generation || token != query.token {
 				return
@@ -353,12 +347,18 @@ func (a *app) runCommitFilterMode(target int, selectedHash string, resetScroll b
 			// A read for a page the user has left must not move the
 			// selection the page on screen is showing.
 			if a.workspaceTab == target {
+				// A newer selection wins over a stale read initiated for the
+				// previous choice. Empty retains the normal initial selection.
+				currentSelection := commitHashAt(a.visibleCommits(), a.selectedCommit)
+				if selectedHash != "" && currentSelection != selectedHash {
+					a.selectedCommit = selectedCommitIndex(commits, currentSelection)
+					return
+				}
 				a.selectedCommit = selectedCommitIndex(commits, selectedHash)
-				switch {
-				case resetScroll:
+				if resetScroll {
 					a.commitList.ScrollTo(0, ui.Start)
-				case firstVisible >= 0:
-					a.commitList.ScrollTo(firstVisible, ui.Start)
+					// Otherwise list keys preserve the reader's commit without
+					// overwriting a newer manual scroll with an older row index.
 				}
 			}
 		})
@@ -385,13 +385,14 @@ func (a *app) loadCommitAuthors() {
 	}
 	session := a.session
 	repositoryGeneration := a.generation
+	ctx := a.repositoryWork.Context()
 	a.authorsToken++
 	token := a.authorsToken
 	a.authorsLoading = true
 	a.authorsError = ""
 	go func() {
 		defer a.recoverBackground()
-		authors, err := session.Authors(context.Background())
+		authors, err := requireHistorySession(session).Authors(ctx)
 		a.update(func() {
 			if repositoryGeneration != a.generation || token != a.authorsToken {
 				return
