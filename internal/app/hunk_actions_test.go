@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +35,8 @@ func twoHunkChangesApp(t *testing.T, files []repository.File) (*harness, *callRe
 	t.Helper()
 	h, calls := changesHunkApp(t, files, twoHunkPatch)
 	h.waitFor(t, "the two-hunk diff", func() bool { return h.app.diffState != nil })
+	h.app.hunkMode = true
+	h.tester.Frame()
 	return h, calls
 }
 
@@ -234,6 +238,8 @@ func TestUnsupportedHunkActionsStayVisibleAndExplainWhy(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h, _ := changesHunkApp(t, test.files, test.patch)
+			h.app.hunkMode = true
+			h.tester.Frame()
 			if !test.files[0].HasMergeConflicts {
 				h.waitFor(t, "unsupported diff", func() bool { return h.app.diffPatch == test.patch })
 				h.tester.Frame()
@@ -280,4 +286,74 @@ func TestChangedFileNavigationButtonsAndShortcuts(t *testing.T) {
 	if change, _ := h.app.selectedChange(); change.file.Path != "b.txt" {
 		t.Fatalf("previous button did not wrap to %q", change.file.Path)
 	}
+}
+
+// The hunk actions stay out of the way until hunk mode is entered from the
+// toolbar's single icon button, and leaving it hides them again.
+func TestHunkActionsAreHiddenUntilHunkMode(t *testing.T) {
+	h, _ := twoHunkChangesApp(t, unstagedTrackedFile())
+	h.app.hunkMode = false
+	h.app.stopLineSelection()
+	h.tester.Frame()
+	for _, action := range []string{"Stage hunk", "Discard hunk", "Next hunk"} {
+		if h.tester.HasText(action) {
+			t.Fatalf("%q is shown outside hunk mode", action)
+		}
+	}
+	if err := h.tester.Click("Select changes"); err != nil {
+		t.Fatalf("enter hunk mode: %v", err)
+	}
+	h.tester.Frame()
+	if !h.app.hunkMode || !h.tester.HasText("Hunk 1/3") {
+		t.Fatalf("hunk mode did not show the hunk actions: %q", h.texts())
+	}
+	if err := h.tester.Click("Stop selecting changes"); err != nil {
+		t.Fatalf("leave hunk mode: %v", err)
+	}
+	h.tester.Frame()
+	if h.app.hunkMode || h.tester.HasText("Next hunk") {
+		t.Fatal("hunk actions remain after leaving hunk mode")
+	}
+}
+
+type failingApplySession struct{ fakeSession }
+
+func (failingApplySession) ApplyPatch(context.Context, repository.PatchPreview) error {
+	return errors.New("apply patch: error: patch failed: internal/app/i18n/i18n_palette_modes.go:3\nerror: internal/app/i18n/i18n_palette_modes.go: patch does not apply")
+}
+
+// A hunk patch that Git refuses (the file changed after its diff loaded) is
+// reported, the diff is read again, and the Changes page keeps working: a later
+// attempt against the fresh state goes through.
+func TestRejectedHunkPatchLeavesTheChangesPageUsable(t *testing.T) {
+	h, calls := twoHunkChangesApp(t, []repository.File{{Path: "app.go", Status: " M", Unstaged: true, Tracked: true}})
+	good := h.app.session.(fakeSession)
+	h.app.session = failingApplySession{fakeSession: good}
+	diffReads := func() int {
+		count := 0
+		for _, call := range calls.all() {
+			if strings.HasPrefix(call, "diff:") {
+				count++
+			}
+		}
+		return count
+	}
+	before := diffReads()
+	if err := h.tester.Click("Stage hunk"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "the rejected action to finish", func() bool { return !h.app.actionBusy && h.app.actionError != "" })
+	if !strings.Contains(h.app.actionError, "patch does not apply") {
+		t.Fatalf("error = %q", h.app.actionError)
+	}
+	h.waitFor(t, "the diff to be read again", func() bool { return diffReads() > before && h.app.diffState != nil && !h.app.diffLoading })
+	h.tester.Frame()
+	if _, ok := h.tester.Find("Stage hunk"); !ok {
+		t.Fatalf("the hunk toolbar is gone after the rejection: %q", h.texts())
+	}
+	h.app.session = good
+	if err := h.tester.Click("Stage hunk"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "a later attempt", func() bool { return findCall(calls, "apply-patch:false:") != "" })
 }

@@ -15,6 +15,9 @@ const commandLogLimit = 400
 // bound applies to an incomplete, not-yet-redacted line.
 const commandOutputLimit = 16 * 1024
 
+// CommandOutputLimit is how much of one command's output a record keeps.
+const CommandOutputLimit = commandOutputLimit
+
 // CommandEntry is one Git or custom command and its output.
 type CommandEntry struct {
 	At      time.Time
@@ -27,6 +30,11 @@ type CommandEntry struct {
 	// Origin distinguishes commands explicitly requested by the user from
 	// Git commands started by this repository session.
 	Origin CommandOrigin
+	// InvocationID and InvocationSource retain the stable command/provenance
+	// of accepted shortcut and palette entries. They are empty for ordinary
+	// process output.
+	InvocationID     string
+	InvocationSource string
 	// Running reports commands accepted but not yet completed.
 	Running bool
 	// id binds streams and completions to this particular entry even when
@@ -188,6 +196,11 @@ func (l *CommandLog) streamLocked(id uint64) *commandLogStream {
 	return stream
 }
 
+// AppendOutput adds live output to a running command's record. Complete lines
+// are redacted and published as they arrive; completion then replaces the
+// output with the command's full, redacted result.
+func (l *CommandLog) AppendOutput(id uint64, text string) { l.appendOutput(id, text) }
+
 func (l *CommandLog) appendOutput(id uint64, text string) {
 	if l == nil || text == "" || id == 0 {
 		return
@@ -300,7 +313,7 @@ func (l *CommandLog) Note(text string) {
 	// another writer's pending secret fragments, so that stays in its stream.
 	l.flushPendingLocked()
 	index := len(l.entries) - 1
-	for index >= 0 && l.entries[index].Shortcut != nil {
+	for index >= 0 && l.entries[index].InvocationSource != "" {
 		index--
 	}
 	if index < 0 {
@@ -328,6 +341,37 @@ func (l *CommandLog) Entries() []CommandEntry {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return append([]CommandEntry(nil), l.entries...)
+}
+
+// Entry returns one record by ID without copying the rest of the log, for a
+// view that follows a single command every frame.
+func (l *CommandLog) Entry(id uint64) (CommandEntry, bool) {
+	if l == nil || id == 0 {
+		return CommandEntry{}, false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if index := l.entryIndexLocked(id); index >= 0 {
+		return l.entries[index], true
+	}
+	return CommandEntry{}, false
+}
+
+// LatestFailedUserCommand returns the newest finished user command that
+// failed, scanning in place instead of copying the log.
+func (l *CommandLog) LatestFailedUserCommand() (CommandEntry, bool) {
+	if l == nil {
+		return CommandEntry{}, false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for index := len(l.entries) - 1; index >= 0; index-- {
+		entry := l.entries[index]
+		if entry.Origin == CommandOriginUser && entry.Failed && !entry.Running {
+			return entry, true
+		}
+	}
+	return CommandEntry{}, false
 }
 
 // Clear drops all recorded commands and stream ownership without causing an
@@ -359,10 +403,21 @@ func (l *CommandLog) BeginUserCommand(command string) func(output string, failed
 	return l.BeginOrigin(command, CommandOriginUser)
 }
 
+// BeginUserCommandEntry is BeginUserCommand that also returns the record's
+// ID, so a caller can follow that one command's progress and output.
+func (l *CommandLog) BeginUserCommandEntry(command string) (uint64, func(output string, failed bool)) {
+	return l.beginOrigin(command, CommandOriginUser)
+}
+
 // BeginOrigin records an accepted command before it executes.
 func (l *CommandLog) BeginOrigin(command string, origin CommandOrigin) func(output string, failed bool) {
+	_, complete := l.beginOrigin(command, origin)
+	return complete
+}
+
+func (l *CommandLog) beginOrigin(command string, origin CommandOrigin) (uint64, func(output string, failed bool)) {
 	if l == nil {
-		return func(string, bool) {}
+		return 0, func(string, bool) {}
 	}
 	l.mu.Lock()
 	id := l.appendEntryLocked(CommandEntry{
@@ -370,13 +425,14 @@ func (l *CommandLog) BeginOrigin(command string, origin CommandOrigin) func(outp
 	})
 	l.mu.Unlock()
 	l.notifyListener()
-	return func(output string, failed bool) {
+	return id, func(output string, failed bool) {
 		l.mu.Lock()
 		index := l.entryIndexLocked(id)
 		if index >= 0 && l.entries[index].Running {
 			entry := &l.entries[index]
 			entry.Running = false
 			entry.Failed = failed
+			delete(l.streams, id)
 			entry.Output = RedactSecrets(output)
 			if len(entry.Output) > commandOutputLimit {
 				entry.Output = entry.Output[:commandOutputLimit]

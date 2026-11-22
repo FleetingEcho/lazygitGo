@@ -12,6 +12,9 @@ var (
 	rebaseIcon          = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3" r="1.5"/><circle cx="4" cy="13" r="1.5"/><circle cx="12" cy="13" r="1.5"/><path d="M4 4.5v7M5.5 3H9a3 3 0 0 1 3 3v3M10 7l2 2 2-2"/></svg>`))
 	mergeIcon           = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3" r="1.5"/><circle cx="12" cy="3" r="1.5"/><circle cx="12" cy="13" r="1.5"/><path d="M12 4.5v7M4 4.5V6a4 4 0 0 0 4 4h4"/></svg>`))
 	commitIcon          = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.5 12 13 4.5"/></svg>`))
+	// commandSuccessIcon is deliberately different from the ordinary commit
+	// check: this circle-and-chevron matches the command log success icon.
+	commandSuccessIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="m6.25 5.25 3 2.75-3 2.75"/></svg>`))
 	// Review is separate from Git state: eyes distinguish it from the checks
 	// that stage or resolve a file.
 	markReviewedIcon   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z"/><circle cx="8" cy="8" r="2"/></svg>`))
@@ -118,6 +121,9 @@ var (
 	// selectLinesIcon starts the mode that picks a range of lines: a
 	// bracket holding the rows it will span, which the mode then stages as
 	// one patch.
+	// hunkModeIcon enters the mode that shows the hunk actions: one block
+	// of a diff, set off between its neighbours.
+	hunkModeIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3h11"/><rect x="3" y="5.8" width="10" height="4.4" rx="1.1"/><path d="M2.5 13h11"/></svg>`))
 	selectLinesIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.6H2.6v10.8h1.6"/><path d="M7.2 4.2h6.2"/><path d="M7.2 8h6.2"/><path d="M7.2 11.8h6.2"/></svg>`))
 	// selectCommitsIcon toggles the checkboxes used to choose several commits.
 	selectCommitsIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4 1.2 1.2L6 2.8"/><path d="M8.5 4h5"/><path d="m2.5 11 1.2 1.2L6 9.8"/><path d="M8.5 11h5"/></svg>`))
@@ -209,4 +215,5 @@ var sectionIcons = []*ui.SVG{
 	submodulesIcon,
 	reflogIcon,
 	compareIcon,
+	appIcon,
 }

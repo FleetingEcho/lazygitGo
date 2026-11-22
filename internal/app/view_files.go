@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -122,6 +123,7 @@ func (a *app) startLineSelection() {
 	}
 	a.lineSelectMode = true
 	a.clearMultipleLineSelection()
+	a.clearExtraSelectedLines()
 	state := a.diffState
 	if a.customPatchLineSelectionAvailable() {
 		state = a.commitDiffState
@@ -136,6 +138,7 @@ func (a *app) startLineSelection() {
 func (a *app) stopLineSelection() {
 	a.lineSelectMode = false
 	a.clearMultipleLineSelection()
+	a.clearExtraSelectedLines()
 	state := a.diffState
 	if a.customPatchActive() && a.commitDiffState != nil {
 		state = a.commitDiffState
@@ -154,6 +157,9 @@ func (a *app) syncLineSelection() {
 	}
 	if !a.lineSelectMode || state == nil {
 		a.clearMultipleLineSelection()
+		if state != nil {
+			state.SetExtraSelectedLines(nil)
+		}
 		return
 	}
 	if len(a.lineSelectRanges) == 0 {
@@ -161,6 +167,13 @@ func (a *app) syncLineSelection() {
 			a.lineSelectRanges = []editor.DiffLineRange{selection}
 			a.lineSelectRange, a.lineSelectHas = selection, true
 		}
+	}
+	// The viewer extends one range; every independent selection is painted
+	// through the extra ranges so the lines counted are the lines shown.
+	if len(a.lineSelectRanges) > 1 {
+		state.SetExtraSelectedLines(a.lineSelectRanges)
+	} else {
+		state.SetExtraSelectedLines(nil)
 	}
 }
 
@@ -224,41 +237,51 @@ func (a *app) extendLineSelection(state *editor.DiffState, clicked editor.DiffLi
 func (a *app) lineSelectionControls(c *ui.Context, withHint bool) {
 	theme := c.Theme()
 	count, selected := a.selectedLineCount()
-	ui.Column(c).FillWidth().Gap(4).Children(func() {
+	// One selection mode serves hunks and lines: its row exists only after
+	// the toolbar's Select changes button, a line-number click or a selection.
+	if !a.hunkMode && !a.lineSelectMode && !selected {
+		// An empty placeholder keeps the viewer's position in the column, so
+		// the row appearing never makes MyGo see a new diff viewer and drop its
+		// keyboard focus.
+		ui.Column(c)
+		return
+	}
+	ui.Column(c).FillWidth().Gap(4).Padding(3, 8).Radius(theme.Radius+2).
+		Border(1, theme.Accent.Alpha(0.35)).Background(theme.Accent.Alpha(0.05)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+				label := "Select lines to stage"
 				if a.lineSelectMode {
-					ui.Icon(c, selectLinesIcon).FontSize(14).TextColor(theme.Accent).
-						Label(tr("Selecting multiple lines")).Tooltip(tr("Selecting multiple lines")).Shrink(0)
-				} else {
-					iconButton(c, "Select multiple lines",
-						"Click line numbers to add them to one selection, then stage them together",
-						selectLinesIcon, false, a.startLineSelection)
+					label = "Selecting multiple lines"
 				}
+				ui.Icon(c, selectLinesIcon).FontSize(14).TextColor(theme.Accent).
+					Label(tr(label)).Tooltip(tr(label)).Shrink(0)
 				if selected {
+					summary := selectedLinesSummary(a.currentLineSelections())
 					ui.Text(c, selectedLinesLabel(count)).TextColor(theme.TextMuted).
-						FontSize(theme.FontSize - 2).SingleLine().Shrink(0)
+						FontSize(theme.FontSize - 2).SingleLine().Shrink(0).Tooltip(summary)
+					if summary != "" {
+						ui.Text(c, "("+summary+")").TextColor(theme.TextMuted).
+							FontSize(theme.FontSize - 2).SingleLine().Shrink(1).MinWidth(0).Tooltip(summary)
+					}
 					a.diffLineButton(c)
 				} else if withHint {
-					hint := "Click line numbers to select lines"
-					if a.lineSelectMode {
-						hint = "Click line numbers to choose changes; Shift-click to choose a range."
+					var hint string
+					switch {
+					case a.hunkMode && a.lineSelectMode:
+						hint = tr("Click line numbers to pick lines (Shift-click for a range), or use the hunk actions above.")
+					case a.hunkMode:
+						hint = tr("Click line numbers to pick lines, or use the hunk actions above.")
+					case a.lineSelectMode:
+						hint = tr("Click line numbers to pick lines (Shift-click for a range).")
+					default:
+						hint = tr("Click line numbers to pick lines.")
 					}
-					ui.Text(c, tr(hint)).
+					ui.Text(c, hint).
 						TextColor(theme.TextMuted).FontSize(theme.FontSize - 2).
-						SingleLine().Width(0).Grow(1).Tooltip(tr(hint))
+						SingleLine().Width(0).Grow(1).Tooltip(hint)
 				}
 			})
-			if !a.customPatchActive() && a.diffState != nil && a.diffPatch != "" {
-				label, tooltip := "Send current hunk to worktree…", "Preview and copy the current hunk to another worktree"
-				action := a.beginCurrentHunkCourier
-				if selected {
-					label, tooltip = "Send selected lines to worktree…", "Preview and copy only the selected lines to another worktree"
-					action = a.beginSelectedLinesCourier
-				}
-				iconButton(c, label, a.courierButtonTooltip(tooltip), worktreesIcon,
-					a.actionBusy || len(courierDestinations(a.snapshot)) == 0, action)
-			}
 			if a.lineSelectMode {
 				button := ui.ButtonBase(c).Size(22, 22).Padding(3).Radius(4).
 					Label(tr("Cancel")).Tooltip(tr("Leave the selection alone and stop choosing lines"))
@@ -267,6 +290,7 @@ func (a *app) lineSelectionControls(c *ui.Context, withHint bool) {
 				})
 				if button.Clicked() {
 					a.stopLineSelection()
+					a.hunkMode = false
 				}
 			}
 		})
@@ -294,7 +318,75 @@ func (a *app) diffLineButton(c *ui.Context) {
 			Tooltip(tr("Save only the selected lines in a stash")).Disabled(a.actionBusy).Clicked() {
 			a.openLineStash()
 		}
+		if compact(ui.Button(c, tr("Discard")+"…")).Label(tr("Discard selected lines…")).
+			Tooltip(tr("Remove only the selected lines from the working tree after confirmation")).Disabled(a.actionBusy).Clicked() {
+			a.confirmDiscardSelectedLines()
+		}
 	}
+	if compact(ui.Button(c, tr("Copy"))).Label(tr("Copy selected lines")).
+		Tooltip(tr("Copy the selected lines as a patch")).Clicked() {
+		a.copySelectedLines()
+	}
+}
+
+// confirmDiscardSelectedLines removes just the selected lines' working-tree
+// changes after asking, the way Discard hunk does for a hunk: the index is left
+// alone and a recovery copy is kept.
+func (a *app) confirmDiscardSelectedLines() {
+	change, ok := a.selectedChange()
+	if a.actionBusy || a.session == nil || !ok || a.diffKind == "Staged" || !a.lineSelectionAvailable() {
+		return
+	}
+	file := change.diffFile()
+	count, _ := a.selectedLineCount()
+	patchText, wholeFile, err := partialPatchSelections(a.diffPatch, file, a.currentLineSelections(), true)
+	if err != nil {
+		a.notifyError(err)
+		return
+	}
+	if patchText == "" && !wholeFile {
+		a.notify("", tr("Nothing to discard"), tr("Select changed lines, not unchanged ones."))
+		return
+	}
+	if wholeFile {
+		// A whole-file selection keeps the original patch, so discard reverses
+		// only the working tree and never resets the index.
+		patchText = a.diffPatch
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Discard Lines",
+		message:      trf("Discard the %d selected lines in %s?", count, file.Path),
+		detail:       "Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
+		confirmLabel: "Discard lines",
+		destructive:  true,
+		run: func() {
+			a.beginRepositoryActionMessage(trf("Discarded selected lines in %s", file.Path), file.Path,
+				func(ctx context.Context, session repository.Session) error {
+					return previewAndApplyPatch(ctx, session, repository.PatchRequest{
+						Text: patchText, Target: repository.PatchWorktree, Reverse: true,
+					})
+				}, a.stopLineSelection)
+		},
+	})
+}
+
+// copySelectedLines puts the selected lines on the clipboard as the patch that
+// would stage them.
+func (a *app) copySelectedLines() {
+	change, ok := a.selectedChange()
+	if !ok || !a.lineSelectionAvailable() {
+		return
+	}
+	patchText, _, ok := a.selectedLinePatch(change.diffFile(), a.diffKind == "Staged")
+	if !ok {
+		return
+	}
+	if patchText == "" {
+		patchText = a.diffPatch
+	}
+	count, _ := a.selectedLineCount()
+	a.services.WriteClipboard(patchText)
+	a.notify("success", tr("Copied selected lines"), selectedLinesLabel(count))
 }
 
 // selectedLinePatch builds the patch shared by selected-line stage and stash.
@@ -1019,15 +1111,8 @@ func (a *app) conflictToolbar(c *ui.Context, theme *ui.Theme) {
 	if a.actionBusy {
 		busyReason = "Wait for the current Git action to finish."
 	}
-	markResolved := actionControl{
-		label: "Mark resolved", description: "Stage the file as it is", primary: true, textOnly: true,
-		disabled: a.actionBusy, disabledReason: busyReason,
-		run: func() {
-			if change, ok := a.selectedChange(); ok {
-				a.beginStageFile(change.file, true)
-			}
-		},
-	}
+	markResolved := a.markResolvedAction()
+	markResolved.disabledReason = busyReason
 	statusBadge := func() {
 		if count == 0 {
 			ui.Row(c).Padding(0, theme.Space(1.5)).Radius(999).
@@ -1090,4 +1175,35 @@ func (a *app) conflictToolbar(c *ui.Context, theme *ui.Theme) {
 		conflictToolbarSeparator(c, theme, "Apply separator")
 		a.conflictActionButton(c, markResolved)
 	})
+}
+
+// selectedLinesSummary names the picked lines by number, 1-based, as
+// "2, 6, 11–12"; lines of the old side carry a minus sign. The tooltip always
+// holds the full text when the visible one is cut short by the pane's width.
+func selectedLinesSummary(ranges []editor.DiffLineRange) string {
+	parts := make([]string, 0, len(ranges))
+	for _, r := range ranges {
+		prefix := ""
+		if r.Side == editor.DiffOld {
+			prefix = "−"
+		}
+		if r.Start == r.End {
+			parts = append(parts, fmt.Sprintf("%s%d", prefix, r.Start+1))
+		} else {
+			parts = append(parts, fmt.Sprintf("%s%d–%d", prefix, r.Start+1, r.End+1))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// clearExtraSelectedLines drops the viewer's extra highlighted ranges right
+// away, on both viewers, so ending a selection never leaves lines painted
+// until some later frame happens to rebuild the pane that syncs them.
+func (a *app) clearExtraSelectedLines() {
+	if a.diffState != nil {
+		a.diffState.SetExtraSelectedLines(nil)
+	}
+	if a.commitDiffState != nil {
+		a.commitDiffState.SetExtraSelectedLines(nil)
+	}
 }

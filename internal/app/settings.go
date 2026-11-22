@@ -128,6 +128,11 @@ type appSettings struct {
 	VisibleSections []string `json:"visibleSections"`
 	// SectionOrder includes hidden pages so toggling a page retains its position.
 	SectionOrder []string `json:"sectionOrder"`
+	// OpenRepositoriesOnOverview controls the initial Git-repository landing
+	// page. OverviewStartConfigured distinguishes a fresh install from legacy
+	// settings whose false zero value must retain their original landing page.
+	OpenRepositoriesOnOverview bool `json:"openRepositoriesOnOverview"`
+	OverviewStartConfigured    bool `json:"overviewStartConfigured,omitempty"`
 	// TerminalDock is the default edge for a new terminal dock. Toolbar moves
 	// remain local to their repository tab and do not rewrite this preference.
 	TerminalDock string `json:"terminalDock"`
@@ -135,6 +140,15 @@ type appSettings struct {
 	// buttons. Nil, including in older settings files, shows every action.
 	HiddenHeaderActions []string `json:"hiddenHeaderActions,omitempty"`
 	HiddenStatusActions []string `json:"hiddenStatusActions,omitempty"`
+	// PinnedCommands, RecentCommands and ShellHistory are the command
+	// palette's pinned and recently run commands (by ID) and the shell lines
+	// run with its ! mode, newest first.
+	PinnedCommands []string `json:"pinnedCommands,omitempty"`
+	RecentCommands []string `json:"recentCommands,omitempty"`
+	ShellHistory   []string `json:"shellHistory,omitempty"`
+	// CommandUses counts how often each palette command ran, so the commands
+	// used most rise in the list.
+	CommandUses map[string]int `json:"commandUses,omitempty"`
 	// RemoteWebURLs stores browser-page overrides by repository root and then
 	// remote name, allowing origin, upstream, and arbitrary hosts to differ.
 	RemoteWebURLs map[string]map[string]string `json:"remoteWebUrls,omitempty"`
@@ -212,7 +226,9 @@ func defaultSettings() appSettings {
 		SearchExcludedDirectories:   defaultWorkspaceSearchExcludedDirectories(),
 		HomeBackgroundOpacity:       defaultHomeBackgroundOpacity,
 		VisibleSections:             slices.Clone(defaultVisibleSections),
-		SectionOrder:                slices.Clone(workspaceSectionIDs),
+		SectionOrder:                defaultSectionOrder(),
+		OpenRepositoriesOnOverview:  true,
+		OverviewStartConfigured:     true,
 		TerminalDock:                terminalDockBottom,
 		ConflictActionStyle:         conflictActionStyleIcons,
 	}
@@ -297,10 +313,19 @@ func normalizeSettings(s appSettings) appSettings {
 	s.HomeBackgroundOpacity = normalizeHomeBackgroundOpacity(s.HomeBackgroundOpacity)
 	s.VisibleSections = normalizeVisibleSections(s.VisibleSections)
 	s.SectionOrder = normalizeSectionOrder(s.SectionOrder)
+	if !s.OverviewStartConfigured {
+		// Legacy files had no Overview preference. Keep their existing landing
+		// page while writing an explicit migration marker on the next save.
+		s.OpenRepositoriesOnOverview = false
+		s.OverviewStartConfigured = true
+	}
 	s.TerminalDock = normalizeTerminalDock(s.TerminalDock)
 	s.ConflictActionStyle = normalizeConflictActionStyle(s.ConflictActionStyle)
 	s.HiddenHeaderActions = normalizeHiddenToolbarActions(s.HiddenHeaderActions, headerToolbarActions)
 	s.HiddenStatusActions = normalizeHiddenToolbarActions(s.HiddenStatusActions, statusToolbarActions)
+	s.PinnedCommands = normalizeCommandList(s.PinnedCommands, 50)
+	s.RecentCommands = normalizeCommandList(s.RecentCommands, 20)
+	s.ShellHistory = normalizeCommandList(s.ShellHistory, 50)
 	s.RemoteWebURLs = normalizeRemoteWebURLs(s.RemoteWebURLs)
 	s.SSHProfiles = normalizeSSHProfiles(s.SSHProfiles)
 	return s
@@ -444,6 +469,9 @@ func normalizeVisibleSections(visible []string) []string {
 // normalizeSectionOrder preserves the user's order and appends missing pages,
 // including pages introduced by a newer app version.
 func normalizeSectionOrder(order []string) []string {
+	if len(order) == 0 {
+		return defaultSectionOrder()
+	}
 	kept := make([]string, 0, len(workspaceSectionIDs))
 	for _, id := range order {
 		if slices.Contains(workspaceSectionIDs, id) && !slices.Contains(kept, id) {
@@ -1044,4 +1072,25 @@ func fontChoicesFrom(families []ui.FontFamily, selected string) []string {
 		return strings.ToLower(choices[i+1]) < strings.ToLower(choices[j+1])
 	})
 	return slices.Compact(choices)
+}
+
+// normalizeCommandList drops blanks and duplicates, keeps the first (newest)
+// occurrence and caps the list.
+func normalizeCommandList(values []string, limit int) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	out := make([]string, 0, min(len(values), limit))
+	seen := make(map[string]bool, len(values))
+	for _, value := range values {
+		if strings.TrimSpace(value) == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+		if len(out) == limit {
+			break
+		}
+	}
+	return out
 }

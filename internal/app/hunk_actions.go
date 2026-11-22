@@ -47,15 +47,72 @@ func (a *app) changedFileNavigation(direction int) {
 // the existing conflict editor at narrow widths.
 func (a *app) changedFileAndHunkNavigationControls(c *ui.Context) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
-		a.hunkActionControls(c)
+		if a.hunkMode {
+			// The selection tools sit in one bordered group, so what belongs to
+			// choosing changes reads apart from the file navigation beside it.
+			selectionToolGroup(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
+				a.hunkModeButton(c)
+				a.hunkActionControls(c)
+			})
+		} else {
+			a.hunkModeButton(c)
+			ui.Row(c).Grow(1).MinWidth(0)
+		}
+		if width, _ := c.Size(); width >= 1000 {
+			toolbarSeparator(c)
+		}
 		a.changedFileNavigationControls(c)
 	})
+}
+
+// selectionModeButton is the one way into choosing changes, whether by hunk
+// or by line: it shows the hunk actions and the line-selection row, which stay
+// hidden otherwise so the diff toolbar is a single quiet row of icons.
+func (a *app) hunkModeButton(c *ui.Context) {
+	theme := c.Theme()
+	active := a.hunkMode || a.lineSelectMode
+	label, tooltip := "Select changes", "Choose changes to stage or discard: click line numbers to pick lines, or use the hunk actions ([ and ] move between hunks)"
+	if active {
+		label, tooltip = "Stop selecting changes", "Stop selecting changes and hide the hunk and line actions"
+	}
+	visible := "Select changes"
+	if active {
+		visible = "Done"
+	}
+	windowWidth, _ := c.Size()
+	narrow := windowWidth < 1000
+	button := ui.ButtonBase(c).Height(26).Padding(0, 8).AlignItems(ui.Center).Gap(6).Radius(theme.Radius).
+		Border(1, theme.Border).Label(tr(label)).Tooltip(tr(tooltip)).Selected(active)
+	switch {
+	case active:
+		button.Background(theme.Accent.Alpha(0.18)).Border(1, theme.Accent.Alpha(0.6))
+	case button.Hovered():
+		button.Background(theme.SurfaceHover)
+	}
+	button.Children(func() {
+		color := theme.TextMuted
+		if active {
+			color = theme.Accent
+		}
+		ui.Icon(c, hunkModeIcon).FontSize(15).TextColor(color)
+		if !narrow {
+			ui.Text(c, tr(visible)).FontSize(theme.FontSize - 1).TextColor(color).SingleLine()
+		}
+	})
+	if button.Clicked() {
+		a.toggleSelectionMode()
+	}
 }
 
 // changedFileNavigationControls stays available while the newly chosen diff
 // loads, so repeated next/previous actions never depend on network-speed work.
 func (a *app) changedFileNavigationControls(c *ui.Context) {
-	ui.Row(c).Justify(ui.End).Children(func() {
+	ui.Row(c).Justify(ui.End).AlignItems(ui.Center).Gap(2).Children(func() {
+		// The same chevrons move between hunks; this label says these move
+		// between files.
+		if width, _ := c.Size(); width >= 1000 {
+			ui.Text(c, tr("File")).TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize-2).Margin(0, 4, 0, 0)
+		}
 		flatIconButton(c, "Previous changed file", "Go to the previous changed file (Alt+K)", chevronUpIcon, 14, 4, false, func() {
 			a.changedFileNavigation(-1)
 		})
@@ -236,32 +293,32 @@ func navigateDiffHunk(state *editor.DiffState, direction int) {
 // diff. It shares conflictActionToolbar with conflict Hunk/Apply actions;
 // wrapping and narrow-window grouping keep labels reachable without squeezing text.
 func (a *app) hunkActionControls(c *ui.Context) {
-	status := a.currentHunkActionStatus()
-	mutationReason := status.reason
-	if mutationReason == "" && status.hunk < 0 {
-		mutationReason = "Move the caret into a diff hunk first."
-	}
-	if mutationReason == "" {
-		switch {
-		case a.actionBusy:
-			mutationReason = "Wait for the current Git action to finish."
-		case a.session == nil:
-			mutationReason = "Open a repository before changing hunks."
-		}
-	}
+	status, mutationReason := a.hunkMutationAvailability()
 	disabled := mutationReason != ""
 	theme := c.Theme()
 	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(5)
+	// The hunk-mode button shares this toolbar row; count its room so the
+	// compact layout still starts at the same pane width as before it existed.
 	paneWidth := a.measuredActionGroupWidth(c, row)
+	if paneWidth > 0 {
+		paneWidth += 30
+	}
 	compactLabels := normalizeConflictActionStyle(a.settings.ConflictActionStyle) == conflictActionStyleIconsLabels &&
 		(paneWidth <= 0 || paneWidth < conflictCompactPaneWidth)
+	// A wide toolbar keeps the hunk position beside its previous/next buttons; a
+	// narrow one lets the position give way so the actions never clip.
+	windowWidth, _ := c.Size()
+	narrowToolbar := windowWidth < 1000
 	row.Children(func() {
 		if mutationReason != "" {
 			ui.Text(c, tr(mutationReason)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2).
 				SingleLine().Width(0).Grow(1).Tooltip(tr(mutationReason))
 		} else {
-			ui.Text(c, trf("Hunk %d/%d", status.hunk+1, status.count)).TextColor(theme.TextMuted).
-				FontSize(theme.FontSize - 2).Grow(1)
+			position := ui.Text(c, trf("Hunk %d/%d", status.hunk+1, status.count)).TextColor(theme.TextMuted).
+				FontSize(theme.FontSize - 2).SingleLine()
+			if narrowToolbar {
+				position.Width(0).Grow(1)
+			}
 		}
 		actions := make([]actionControl, 0, 4)
 		if status.staged {
@@ -277,27 +334,8 @@ func (a *app) hunkActionControls(c *ui.Context) {
 					disabled: disabled, disabledReason: mutationReason, run: a.confirmDiscardCurrentHunk},
 			)
 		}
-		navigationReason := ""
-		if a.actionBusy {
-			navigationReason = "Wait for the current Git action to finish."
-		}
-		previousReason, nextReason := navigationReason, navigationReason
-		if previousReason == "" {
-			switch {
-			case status.count == 0:
-				previousReason = "No diff hunk is available."
-			case status.hunk <= 0:
-				previousReason = "Already at the first diff hunk."
-			}
-		}
-		if nextReason == "" {
-			switch {
-			case status.count == 0:
-				nextReason = "No diff hunk is available."
-			case status.hunk >= status.count-1:
-				nextReason = "Already at the last diff hunk."
-			}
-		}
+		previousReason := a.hunkNavigationDisabledReason(-1)
+		nextReason := a.hunkNavigationDisabledReason(1)
 		actions = append(actions,
 			actionControl{label: "Previous hunk", shortcut: "[", description: "Go to the previous diff hunk", icon: chevronUpIcon,
 				disabled: previousReason != "", disabledReason: previousReason, run: func() { navigateDiffHunk(a.diffState, -1) }},
@@ -309,8 +347,38 @@ func (a *app) hunkActionControls(c *ui.Context) {
 				label: "Diff hunk actions", visibleLabel: "More", icon: moreIcon,
 				description: "Show this action group with labels and unavailable reasons", menu: actions,
 			}, true)
-		} else {
+		} else if narrowToolbar {
+			// One wrapping group keeps every action reachable in a narrow pane.
 			a.conflictActionToolbar(c, "Diff hunk actions", actions)
+		} else {
+			// Moving between hunks sits beside the "Hunk n/m" position it changes;
+			// the actions that change the hunk follow, set off by a divider.
+			split := len(actions) - 2
+			a.conflictActionToolbar(c, "Diff hunk navigation", actions[split:])
+			toolbarSeparator(c)
+			a.conflictActionToolbar(c, "Diff hunk actions", actions[:split])
+			ui.Spacer(c).Grow(1)
 		}
 	})
+}
+
+// selectionToolGroup is the bordered, softly tinted frame around the tools for
+// choosing changes: the hunk actions and the line-selection row.
+func selectionToolGroup(c *ui.Context) ui.Element {
+	theme := c.Theme()
+	return ui.Row(c).Padding(3, 6).Radius(theme.Radius+2).
+		Border(1, theme.Accent.Alpha(0.35)).Background(theme.Accent.Alpha(0.05))
+}
+
+// toggleSelectionMode is the Select changes button and its keyboard shortcut:
+// on shows the hunk actions and starts picking lines; off hides both and drops
+// the selection.
+func (a *app) toggleSelectionMode() {
+	if a.hunkMode || a.lineSelectMode {
+		a.hunkMode = false
+		a.stopLineSelection()
+		return
+	}
+	a.hunkMode = true
+	a.startLineSelection()
 }

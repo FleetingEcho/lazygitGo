@@ -125,6 +125,14 @@ type app struct {
 	openHomeTab     func()
 	claimOpen       func(path string) bool
 	closeTab        func()
+	// Shell-owned workflows are hooked rather than stored MyGo elements or
+	// contexts, keeping standalone app tests independent of window chrome.
+	shellOverlayOpen   func() bool
+	showActivityCenter func()
+	showCommandPalette func()
+	invokeCommand      func(commandID) commandInvokeResult
+	resolveCommand     func(commandID) commandState
+	openActivityTarget func(activityTarget) activityOpenResult
 	// onRecentRenamed carries a name given to one page's repository to the
 	// window's other pages, so a pill, a card, and the next opening agree.
 	onRecentRenamed func(path, name string)
@@ -223,6 +231,9 @@ type app struct {
 	commandLogOpen    bool
 	commandLog        *repository.CommandLog
 	commandLogVisible atomic.Bool
+	// paletteOutputVisible is set while the command palette shows this app's
+	// shell-command output, which then needs the same live repaints as the log.
+	paletteOutputVisible atomic.Bool
 	// commandLogFramePending coalesces output bursts into one queued UI
 	// publication, which checks tab and modal visibility when it runs.
 	commandLogFramePending atomic.Bool
@@ -236,10 +247,21 @@ type app struct {
 	// commands. Its source, cancellation and generation are repository-scoped.
 	continuePreflight  continuePreflightUIState
 	continueTestRunner continueTestRunner
-	// commandLogUser selects the user's commands instead of background Git
-	// commands; commandLogQuery filters the selected section, highlighted.
-	commandLogUser  bool
-	commandLogQuery string
+	// commandLogUser selects the user's commands instead of background Git.
+	// Query, status, source and time range narrow that section independently.
+	// The clock is replaceable only by deterministic real-geometry tests.
+	commandLogUser   bool
+	commandLogQuery  string
+	commandLogStatus string
+	commandLogSource string
+	commandLogRange  string
+	commandLogClock  func() time.Time
+	// Pagination controls only how many already-recorded matches are rendered.
+	// Expansion is user-scroll driven and never performs I/O in a frame.
+	commandLogLimit     int
+	commandLogList      ui.ListState
+	commandLogExpanded  map[uint64]bool
+	commandLogCollapsed map[uint64]bool
 	// commandLogScroll belongs to the document, not one command entry.
 	// commandLogReveal is a one-shot, identity-bound scroll request.
 	commandLogScroll ui.ScrollState
@@ -257,6 +279,10 @@ type app struct {
 	// next frame; toastSeq names each AddToast so two alike still stack.
 	pendingToasts []appToast
 	toastSeq      int
+	// activityNotices is an explicit, bounded session projection for important
+	// events with no canonical command/journal/agent/transfer record.
+	activityNotices   []activityNotice
+	activityNoticeSeq uint64
 	// pendingForget is a repository whose entry the picker's context menu
 	// removed, applied at the top of the next build pass: a menu must not
 	// rewrite the list a pass is reading.
@@ -341,6 +367,7 @@ type app struct {
 	// active section on screen and a narrow restore rail within reach.
 	navPaneCollapsed bool
 	workspaceTab     int
+	cockpit          cockpitUIState
 	// code owns the repository explorer, persistent editor documents and
 	// workspace search independently of the diff-specific file editor.
 	code codeState
@@ -466,6 +493,9 @@ type app struct {
 	selectedRemoteBranch       int
 	stashList                  ui.ListState
 	savedWorkPanel             int
+	journalScroll              ui.ScrollState
+	journalReveal              string
+	journalNotice              string
 	workSnapshotList           ui.ListState
 	selectedWorkSnapshotRow    int
 	fileRecoveryRows           ui.ListState
@@ -564,9 +594,12 @@ type app struct {
 	// diffFullscreen shows the active diff over the whole window.
 	diffFullscreen bool
 	// diffFullscreenDetailsHeight starts at the title card's compact
-	// height and grows when its middle divider is dragged down.
+	// height and grows when its middle divider is dragged down. The details
+	// scroll keeps metadata reachable when that chosen height is short.
 	diffFullscreenDetailsHeight float32
+	diffFullscreenDetailsScroll ui.ScrollState
 	diffFullscreenMessageScroll ui.ScrollState
+	diffFullscreenMessageHeight float32
 	// The whole-window diff lists the files of the pane it reads, so another
 	// file can be read without leaving it. diffFullscreenFile is the row
 	// chosen, diffFullscreenRows the rows the frame built (the list's key and
@@ -581,7 +614,10 @@ type app struct {
 	// lineSelectMode adds independently clicked lines to lineSelectRanges;
 	// adjacent ones coalesce, while gaps stay unselected. lineSelectRange and
 	// lineSelectHas retain the viewer's latest range as the Shift-click anchor.
-	lineSelectMode   bool
+	lineSelectMode bool
+	// hunkMode shows the diff's hunk actions (stage, discard, previous and
+	// next hunk); the toolbar otherwise keeps to a single button for it.
+	hunkMode         bool
 	lineSelectRange  editor.DiffLineRange
 	lineSelectHas    bool
 	lineSelectRanges []editor.DiffLineRange
