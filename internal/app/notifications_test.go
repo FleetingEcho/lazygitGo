@@ -299,6 +299,16 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	// The fake session has no log of its own; the open keeps what the
 	// session gave, so the fixture's is put in its place.
 	a.commandLog = log
+	entries := log.Entries()
+	if len(entries) != 1 {
+		t.Fatalf("fixture has %d commands, want 1", len(entries))
+	}
+	a.actionError = "fatal: not a git repository"
+	a.actionFailure = &commandLogFailureTarget{log: log, id: entries[0].ID()}
+	h.tester.Frame()
+	if !h.tester.HasText(statusErrorLine(a.actionError)) {
+		t.Fatalf("fixture does not show the status-island error: %q", h.texts())
+	}
 
 	// The status bar's control opens the log.
 	if err := h.tester.Click("Command log"); err != nil {
@@ -345,6 +355,16 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	}
 	if !slices.Contains(h.texts(), "No commands in this section yet.") {
 		t.Fatalf("the cleared log shows no empty state: %q", h.texts())
+	}
+	if a.actionError != "" || a.actionFailure != nil {
+		t.Fatalf("Clear left the old failure in the status island: error=%q target=%+v", a.actionError, a.actionFailure)
+	}
+	if err := h.tester.Click("Done"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if h.tester.HasText("fatal: not a git repository") {
+		t.Fatalf("the cleared command's error is still visible: %q", h.texts())
 	}
 }
 

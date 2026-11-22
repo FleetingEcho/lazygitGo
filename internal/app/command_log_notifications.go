@@ -40,16 +40,15 @@ func (a *app) attachRepositoryCommandLog(log *repository.CommandLog) {
 	if log != a.commandLog {
 		a.actionFailure = nil
 		a.commandLogReveal = nil
-		a.commandLogScroll.X = 0
-		a.commandLogScroll.Y = 0
-		a.commandLogScroll.MaxY = 0
+		a.commandLogExpanded = nil
+		a.resetCommandLogPaging()
 	}
 	a.commandLog = log
 	if log == nil {
 		return
 	}
 	log.SetListener(func() {
-		if !a.commandLogVisible.Load() || !a.commandLogFramePending.CompareAndSwap(false, true) {
+		if !a.liveOutputVisible() || !a.commandLogFramePending.CompareAndSwap(false, true) {
 			return
 		}
 		// Queue one publication for a burst rather than allowing every output
@@ -57,27 +56,46 @@ func (a *app) attachRepositoryCommandLog(log *repository.CommandLog) {
 		// again on the UI thread so a closed log or background tab stays quiet.
 		a.updateChanged(func() bool {
 			a.commandLogFramePending.Store(false)
-			return a.commandLogVisible.Load()
+			return a.liveOutputVisible()
 		})
 	})
 }
 
-// openCommandLog shows background Git commands by default. User commands stay
-// one explicit tab away, and command errors land directly in that section.
+// liveOutputVisible reports whether anything on screen shows command output as
+// it arrives: the command log, or the palette's shell-command panel.
+func (a *app) liveOutputVisible() bool {
+	return a.commandLogVisible.Load() || a.paletteOutputVisible.Load()
+}
+
+// openCommandLog shows a fresh, bounded page of background Git commands. User
+// commands stay one explicit tab away; no records are fetched during rendering.
 func (a *app) openCommandLog() {
 	a.commandLogOpen = true
 	a.commandLogVisible.Store(true)
 	a.commandLogReveal = nil
 	a.commandLogUser = false
 	a.commandLogQuery = ""
+	a.commandLogExpanded = nil
+	a.resetCommandLogFilters()
+	a.resetCommandLogPaging()
 }
 
 func (a *app) openGitCommandLog() {
-	a.commandLogOpen = true
-	a.commandLogVisible.Store(true)
+	a.openCommandLog()
+}
+
+// clearCommandLog removes the records and every view that still presents
+// them. The status island's error and navigation target are command-log state,
+// so neither may outlive the record the user explicitly cleared.
+func (a *app) clearCommandLog() {
+	if a.commandLog != nil {
+		a.commandLog.Clear()
+	}
+	a.actionError = ""
+	a.actionFailure = nil
 	a.commandLogReveal = nil
-	a.commandLogUser = false
-	a.commandLogQuery = ""
+	a.commandLogExpanded = nil
+	a.resetCommandLogPaging()
 }
 
 func (a *app) closeCommandLog() {
