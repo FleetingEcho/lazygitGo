@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/editor"
 
-	"lazygitapp/internal/repository"
-	"lazygitapp/internal/workspace"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 	"time"
 )
 
@@ -192,7 +192,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 }
 
 // showMissingRecentWorktree keeps the picker useful when its checkout was
-// removed outside TanGit. The recent card remains available for cleanup.
+// removed outside lazygitGo. The recent card remains available for cleanup.
 func (a *app) showMissingRecentWorktree(path string) {
 	a.state = stateEmpty
 	a.path = ""
@@ -276,12 +276,19 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 		a.syncNavSelection()
 		a.stopRepositoryWatch()
 	} else {
-		if a.repositoryStartsOnOverview() {
+		switch start := a.repositoryStartSection(); start {
+		case sectionCode:
+		case sectionOverview:
 			a.workspaceTab = sectionOverview
 			a.syncNavSelection()
 			a.prepareCockpit()
+		default:
+			a.setWorkspaceTab(start)
 		}
 		a.startRepositoryWatch(session)
+		// Reading the file list in the background lets the search index start
+		// right away, unless Zoekt is off for this repository.
+		a.startCodeSearchIndexOnOpen()
 	}
 	if len(snapshot.Warnings) > 0 {
 		// The repository opened with some optional data unavailable (see the
@@ -748,6 +755,7 @@ func (a *app) beginRepositoryActionMessage(
 				a.fileRecoveryRefreshSeq++
 				a.snapshot = snapshot
 				a.snapshotSeq++
+				a.cockpitRepositoryMoved(oldSnapshot)
 				checkout := a.refreshCodeAfterCheckout(oldSnapshot, snapshot)
 				a.refreshCodeBlameAfterRepositoryMutation()
 				a.resetCommitPaging(snapshot)
@@ -863,6 +871,10 @@ func (a *app) recordActionFailure(log *repository.CommandLog, start, end uint64,
 }
 
 func (a *app) beginRefresh() {
+	if a.workspaceTab == sectionOverview {
+		// The Overview's own reads are not part of the repository snapshot.
+		a.refreshCockpit()
+	}
 	selectedPath := ""
 	if row, ok := a.selectedChange(); ok {
 		selectedPath = row.file.Path

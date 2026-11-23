@@ -7,14 +7,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"lazygitapp/internal/agentwork"
-	"lazygitapp/internal/repository"
-	"lazygitapp/internal/transfer"
+	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/transfer"
 )
 
 // TestWorkflowEntryScreenshots is opt-in like the other screenshot harnesses:
 //
-//	MYGO_SHOTS=/home/zteng/work/Tools/tmp/tangit-workflow-shots go test ./internal/app -run TestWorkflowEntryScreenshots
+//	MYGO_SHOTS=/path/to/shots go test ./internal/app -run TestWorkflowEntryScreenshots
 //
 // Tester images are for visual review; they are not native-window acceptance.
 func TestWorkflowEntryScreenshots(t *testing.T) {
