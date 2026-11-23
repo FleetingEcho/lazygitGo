@@ -31,7 +31,7 @@ func (s searchSession) SearchCommits(_ context.Context, filter repository.Commit
 		if query != "" && !strings.Contains(strings.ToLower(commit.Subject), query) && !strings.HasPrefix(commit.Hash, query) {
 			continue
 		}
-		if author != "" && !strings.Contains(strings.ToLower(commit.AuthorName), author) {
+		if author != "" && !strings.Contains(strings.ToLower(commit.AuthorName), author) && !strings.Contains(strings.ToLower(commit.AuthorEmail), author) {
 			continue
 		}
 		out = append(out, commit)
@@ -49,7 +49,7 @@ func commitSearchShell(t *testing.T) (*shell, *harness, *[]repository.CommitFilt
 	filters := &[]repository.CommitFilter{}
 	old := repository.Commit{
 		Hash: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", ShortHash: "deadbee", Subject: "Fix the ancient parser",
-		AuthorName: "Alice Example", Parents: []string{"abc"},
+		AuthorName: "Alice Example", AuthorEmail: "alice@example.com", Parents: []string{"abc"},
 	}
 	h.app.session = searchSession{fakeSession: h.app.session.(fakeSession), commits: []repository.Commit{old}, mu: &mu, filters: filters}
 	h.app.snapshot.Commits = []repository.Commit{{Hash: "1111111111111111111111111111111111111111", ShortHash: "1111111", Subject: "Recent work"}}
@@ -206,5 +206,33 @@ func TestAuthorSuggestionsCompleteAByWord(t *testing.T) {
 	commits := s.catalogFor(ctx).Search(ctx, s.palette.query, nil)
 	if _, ok := catalogCandidate(commits, "history/commit/deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"); !ok {
 		t.Fatalf("the completed author did not find their commit: %+v", commits)
+	}
+}
+
+func TestBranchSuggestionsCompleteABranchWord(t *testing.T) {
+	s, h, filters := commitSearchShell(t)
+	h.app.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}, {Name: "feature/login"}}
+	h.app.snapshot.Remotes = []repository.Remote{{Name: "origin", Branches: []repository.RemoteBranch{{Name: "release/1.0", RemoteName: "origin"}}}}
+	ctx := commandContext{Shell: s, App: h.app}
+
+	s.palette.query = "#fix branch:fea"
+	got := s.catalogFor(ctx).Search(ctx, s.palette.query, nil)
+	if len(got) != 1 || got[0].ID != "branch-suggestions/feature/login" {
+		t.Fatalf("suggestions for branch:fea = %+v", got)
+	}
+	if len(*filters) != 0 {
+		t.Fatalf("a half-typed branch must not start a Git search: %+v", *filters)
+	}
+	s.palette.query = "#on:"
+	if got := s.catalogFor(ctx).Search(ctx, s.palette.query, nil); len(got) != 3 {
+		t.Fatalf("an empty on: should list every branch, local and remote: %+v", got)
+	}
+	s.palette.query = "#fix branch:rel"
+	result := s.invokeCommand("branch-suggestions/origin/release/1.0")
+	if !result.Accepted() || !s.palette.open || s.palette.query != "#fix branch:origin/release/1.0 " {
+		t.Fatalf("choosing a branch gave %q (open=%v)", s.palette.query, s.palette.open)
+	}
+	if filter, _ := parseCommitSearch(strings.TrimSpace(s.palette.query[1:])); filter.Branch != "origin/release/1.0" || filter.Query != "fix" {
+		t.Fatalf("completed branch did not parse: %+v", filter)
 	}
 }
