@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"lazygitapp/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // autoRefreshInterval is how often a focused window asks its repository
@@ -260,6 +260,7 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 	a.fileRecoveryRefreshSeq++
 	a.snapshot = snapshot
 	a.snapshotSeq++
+	a.cockpitRepositoryMoved(old)
 	if refsChanged && !checkout {
 		a.refreshCodeBlameAfterRepositoryMutation()
 	}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -13,7 +14,9 @@ func (a *app) settingsChanged(c *ui.Context) {
 	a.saveSettings()
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	refreshTrayMenu()
-	c.Invalidate()
+	if c != nil {
+		c.Invalidate()
+	}
 }
 
 const (
@@ -162,7 +165,7 @@ func (a *app) settingsHeader(c *ui.Context) {
 		})
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
 			ui.Text(c, tr("Settings")).FontSize(21).Bold()
-			ui.Text(c, tr("Make TanGit look and work the way you do")).
+			ui.Text(c, tr("Make lazygitGo look and work the way you do")).
 				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		})
 		iconButton(c, "Close settings", "Escape", closeIcon, false, a.closeSettings)
@@ -322,6 +325,9 @@ func (a *app) cacheSettings(c *ui.Context) {
 		}, func() {
 			iconButton(c, "Refresh cache size", "Remeasure the disk space used by Zoekt indexes and cached author avatars", refreshIcon,
 				a.cacheUsage.loading || a.cacheCleanupBusy, a.refreshCacheUsage)
+		}, func() {
+			iconButton(c, "Clear cache", "Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.",
+				trashIcon, a.cacheCleanupBusy, a.openCacheCleaner)
 		})
 		switch {
 		case a.cacheCleanupBusy:
@@ -342,14 +348,76 @@ func (a *app) cacheSettings(c *ui.Context) {
 			cacheUsageRow("Zoekt search indexes", indexDescription, a.cacheUsage.indexBytes)
 			cacheUsageRow("Cached avatars", avatarDescription, a.cacheUsage.avatarBytes)
 		}
-		ui.Divider(c)
-		settingRow(c, "Cache", "", func() {
-			iconTextButtonState(c, "Clear cache", "Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.", trashIcon,
-				false, a.cacheCleanupBusy, a.openCacheCleaner)
-		})
+		a.indexLimitSelect(c)
 		ui.Text(c, tr("Only Zoekt indexes and downloaded avatars are included. Unsaved editor recovery and Git safety journals are never cleared.")).
 			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 	})
+}
+
+// codeSearchIndexLimitChoicesGiB are the per-repository budgets Settings offers.
+var codeSearchIndexLimitChoicesGiB = []int{0, 1, 2, 5, 10, 20, 50}
+
+func indexLimitLabel(gib int) string {
+	if gib == 0 {
+		gib = defaultCodeSearchIndexLimitGiB
+	}
+	return trf("%d GiB", gib)
+}
+
+// indexLimitSelect chooses how much source one repository may put into its
+// Zoekt index. Repositories over it use ripgrep and the native search instead.
+// Choosing again lets a repository that was too large try its index again.
+func (a *app) indexLimitSelect(c *ui.Context) {
+	options := make([]string, 0, len(codeSearchIndexLimitChoicesGiB))
+	for _, gib := range codeSearchIndexLimitChoicesGiB {
+		if gib == 0 {
+			continue
+		}
+		options = append(options, indexLimitLabel(gib))
+	}
+	if a.settingsUI.indexLimitChoice == "" || !slices.Contains(options, a.settingsUI.indexLimitChoice) {
+		a.settingsUI.indexLimitChoice = indexLimitLabel(a.settings.CodeSearchIndexLimitGiB)
+	}
+	before := a.settingsUI.indexLimitChoice
+	// The same row as the usage figures above: the title, an info badge that
+	// carries the explanation, and the control at the end.
+	const label = "Index size limit"
+	const description = "The most source content one repository may put into its search index. Larger repositories use ripgrep instead. The index on disk is several times bigger than the source it covers."
+	ui.Row(c).AlignItems(ui.Center).Gap(8).MinHeight(36).Children(func() {
+		ui.Text(c, tr(label)).Bold()
+		cacheInfoBadge(c, label, description)
+		ui.Box(c).Grow(1)
+		ui.Select(c, &a.settingsUI.indexLimitChoice, options).Label(tr("Index size limit per repository")).Width(130)
+	})
+	if a.settingsUI.indexLimitChoice == before {
+		return
+	}
+	a.applyIndexLimitChoice(c, a.settingsUI.indexLimitChoice)
+}
+
+// applyIndexLimitChoice makes a chosen size the budget and stores it.
+func (a *app) applyIndexLimitChoice(c *ui.Context, label string) {
+	gib := -1
+	for _, choice := range codeSearchIndexLimitChoicesGiB {
+		if choice != 0 && indexLimitLabel(choice) == label {
+			gib = choice
+		}
+	}
+	if gib < 0 {
+		return
+	}
+	if gib == defaultCodeSearchIndexLimitGiB {
+		gib = 0
+	}
+	a.settings.CodeSearchIndexLimitGiB = gib
+	setCodeSearchIndexLimitGiB(gib)
+	a.settingsChanged(c)
+	// A repository that was over the old budget may fit this one: look again.
+	if state := &a.code.searchIndex; state.status == codeSearchIndexUnavailable {
+		state.status = codeSearchIndexMissing
+		state.requested = false
+		a.ensureCodeSearchIndex()
+	}
 }
 
 func cacheInfoBadge(c *ui.Context, label, description string) {
@@ -814,9 +882,21 @@ func (a *app) zoektSearchSettings(c *ui.Context) {
 func (a *app) searchExclusionSettings(c *ui.Context) {
 	theme := c.Theme()
 	ui.Text(c, tr("Search exclusions")).Bold().FontSize(theme.FontSize + 1)
-	ui.Text(c, tr("Folder names skipped by content search")).
+	ui.Text(c, tr("Folders skipped by content search and by the search index")).
 		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MaxWidth(480)
-	settingRow(c, "Excluded folder name", "Match this folder at any depth", func() {
+	// Folders of other people's code and generated files, recognized by their
+	// names and by what they contain, so unknown ones are covered too.
+	smart := !a.settings.SmartSearchSkipDisabled
+	if settingsSwitch(c, "Skip dependencies and generated folders automatically",
+		"Leaves out folders such as third_party and generated, folders marked linguist-vendored or linguist-generated in .gitattributes, and whole upstream projects copied into the repository (a folder with its own license and configure or Kconfig step, such as a Linux kernel tree). Searching and indexing are faster; turn the switch off to search them.", &smart) {
+		a.settings.SmartSearchSkipDisabled = !smart
+		a.searchExclusionsChanged(c)
+	}
+	if len(a.code.smartSkips) > 0 && smart {
+		ui.Text(c, trf("Skipped in this repository: %s", strings.Join(a.code.smartSkips, ", "))).
+			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MaxWidth(560).Selectable()
+	}
+	settingRow(c, "Excluded folder", "A folder name matches at any depth; a path such as docs/archive matches one folder", func() {
 		input := ui.TextInput(c, &a.settingsUI.searchExcludedDirectoryDraft).
 			Label(tr("New excluded folder")).Placeholder("node_modules").Grow(1)
 		submitted := input.Submitted()
@@ -834,7 +914,7 @@ func (a *app) searchExclusionSettings(c *ui.Context) {
 		a.settings.SearchExcludedDirectories = normalizeWorkspaceSearchExcludedDirectories(
 			append(a.settings.SearchExcludedDirectories, name[0]))
 		a.settingsUI.searchExcludedDirectoryDraft = ""
-		a.settingsChanged(c)
+		a.searchExclusionsChanged(c)
 	})
 	settingsChoiceCard(c, "Excluded folders", "Applied before searching", func() {
 		ui.Row(c).Gap(8).Wrap().Children(func() {
@@ -863,7 +943,7 @@ func (a *app) searchExclusionSettings(c *ui.Context) {
 						}
 					}
 					a.settings.SearchExcludedDirectories = kept
-					a.settingsChanged(c)
+					a.searchExclusionsChanged(c)
 				}
 			}
 		})
@@ -872,12 +952,12 @@ func (a *app) searchExclusionSettings(c *ui.Context) {
 		if len(a.settings.SearchExcludedDirectories) > 0 {
 			iconTextButton(c, "Clear list", "Allow content search in every folder", closeIcon, false, func() {
 				a.settings.SearchExcludedDirectories = []string{}
-				a.settingsChanged(c)
+				a.searchExclusionsChanged(c)
 			})
 		}
 		iconTextButton(c, "Restore defaults", "Restore the common generated and dependency folder exclusions", refreshIcon, false, func() {
 			a.settings.SearchExcludedDirectories = defaultWorkspaceSearchExcludedDirectories()
-			a.settingsChanged(c)
+			a.searchExclusionsChanged(c)
 		})
 	})
 }
@@ -1021,28 +1101,58 @@ func (a *app) workspaceSettings(c *ui.Context) {
 		})
 		ui.Divider(c)
 		settingsGroup(c, appIcon, "Repository start", "Choose the first page for newly opened repositories")
-		toggle := ui.Checkbox(c, &a.settings.OpenRepositoriesOnOverview,
-			tr("Open repositories on Overview")).
-			Label(tr("Open repositories on Overview")).
-			Tooltip(tr("Existing settings retain their previous landing page until this is enabled"))
-		if toggle.Changed() {
-			a.settings.OverviewStartConfigured = true
-			a.settingsChanged(c)
-		}
+		a.startSectionSelect(c)
 	})
 }
 
-// updatesSettings is the settings' release group: the version this build is
-// and a button that opens the releases page on GitHub. Update checks and
-// installation live in the shared title bar's update button.
+// startSectionSelect chooses the page a newly opened repository starts on, among
+// the pages the sidebar shows.
+func (a *app) startSectionSelect(c *ui.Context) {
+	sections := a.visibleSections()
+	labels := make([]string, 0, len(sections))
+	current := a.repositoryStartSection()
+	for _, section := range sections {
+		labels = append(labels, tr(workspaceSections[section]))
+	}
+	if label := tr(workspaceSections[current]); slices.Contains(labels, label) {
+		a.startSectionChoice = label
+	} else if len(labels) > 0 {
+		a.startSectionChoice = labels[0]
+	}
+	before := a.startSectionChoice
+	settingRow(c, "Start page", "The first page of a repository you open", func() {
+		ui.Select(c, &a.startSectionChoice, labels).Label(tr("Start page")).Grow(1)
+	})
+	if a.startSectionChoice == before {
+		return
+	}
+	index := slices.Index(labels, a.startSectionChoice)
+	if index < 0 {
+		return
+	}
+	section := sections[index]
+	a.settings.StartSection = workspaceSectionIDs[section]
+	a.settings.OpenRepositoriesOnOverview = section == sectionOverview
+	a.settings.OverviewStartConfigured = true
+	a.settingsChanged(c)
+}
+
 func (a *app) updatesSettings(c *ui.Context) {
 	theme := c.Theme()
 	info := a.updateInfo()
-	settingsGroup(c, updateIcon, "Updates", "Signed updates from GitHub")
-	settingRow(c, "Version", "The release this build came from", func() {
+	openURL := a.openExternalURL
+	if openURL == nil {
+		openURL = c.Services().OpenURL
+	}
+	settingsGroup(c, updateIcon, "Updates", "TanGit is now lazygitGo.", func() {
+		flatIconButton(c, "Open GitHub repository",
+			"Open the new lazygitGo repository in your browser",
+			externalLinkIcon, 16, 6, false, func() { openURL(projectRepositoryURL) })
+	})
+	settingRow(c, "Version", "", func() {
 		ui.Text(c, currentAppVersion()).TextColor(theme.TextMuted)
 	})
-	settingRow(c, "Update status", "TanGit also checks automatically after launch", func() {
+	settingRow(c, "Update status", "", func() {
 		text, color := tr("Waiting for the first update check"), theme.TextMuted
 		switch {
 		case info.AvailableVersion != "":
@@ -1055,18 +1165,6 @@ func (a *app) updatesSettings(c *ui.Context) {
 			color = theme.Success
 		}
 		ui.Text(c, text).TextColor(color)
-	})
-	ui.Text(c, tr("After an update installs, restart TanGit to use the new version.")).
-		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-		iconTextButton(c, "Check for updates",
-			"Check GitHub for a newer signed release",
-			updateIcon, info.AvailableVersion != "", a.checkForUpdates)
-		iconTextButton(c, "Open GitHub releases",
-			"Release notes and downloads, opened in your browser",
-			externalLinkIcon, false, func() {
-				c.Services().OpenURL(releasesPage)
-			})
 	})
 }
 

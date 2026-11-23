@@ -14,7 +14,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"lazygitapp/internal/sshworkspace"
+	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
 // continuePreflightSettings names the two independent Continue gates. The
@@ -105,10 +105,16 @@ type appSettings struct {
 	// content search. Nil in an older settings file selects the
 	// defaults; a saved empty slice deliberately disables every exclusion.
 	SearchExcludedDirectories []string `json:"searchExcludedDirectories"`
+	// SmartSearchSkipDisabled turns off the folders skipped automatically, other
+	// people's code and generated files found by name or by content.
+	SmartSearchSkipDisabled bool `json:"smartSearchSkipDisabled,omitempty"`
 	// ZoektDisabledRepositories remembers which local roots use the complete
 	// ripgrep/native search fallback instead of a full-text Zoekt index. An
 	// absent or empty list keeps Zoekt enabled, including for older settings.
 	ZoektDisabledRepositories []string `json:"zoektDisabledRepositories,omitempty"`
+	// CodeSearchIndexLimitGiB is the most source content one repository may feed
+	// into its Zoekt index; 0 takes the default.
+	CodeSearchIndexLimitGiB int `json:"codeSearchIndexLimitGiB,omitempty"`
 	// LanguageServers keeps per-language executable choices. An absent entry
 	// means the built-in default: enabled and discovered on PATH.
 	LanguageServers map[string]languageServerSettings `json:"languageServers,omitempty"`
@@ -133,6 +139,9 @@ type appSettings struct {
 	// settings whose false zero value must retain their original landing page.
 	OpenRepositoriesOnOverview bool `json:"openRepositoriesOnOverview"`
 	OverviewStartConfigured    bool `json:"overviewStartConfigured,omitempty"`
+	// StartSection is the id of the page a newly opened repository starts on.
+	// Empty follows OpenRepositoriesOnOverview, as older settings files do.
+	StartSection string `json:"startSection,omitempty"`
 	// OverviewPlacementMigrated marks that an existing profile has been given the
 	// Overview section once: shown, and first in the sidebar. After that the
 	// user's own choices to hide or move it are kept.
@@ -169,7 +178,7 @@ type languageServerSettings struct {
 	// Formatter is an optional user-installed command for Format Document and
 	// Format Selection. It reads source from stdin and prints the replacement.
 	Formatter string `json:"formatter,omitempty"`
-	// Managed identifies an isolated copy installed and owned by TanGit. It is
+	// Managed identifies an isolated copy installed and owned by lazygitGo. It is
 	// deliberately explicit: a path under the tools directory alone never
 	// grants permission to remove user files.
 	Managed *managedLanguageServerSettings `json:"managed,omitempty"`
@@ -302,6 +311,9 @@ func normalizeSettings(s appSettings) appSettings {
 		s.SearchExcludedDirectories = normalizeWorkspaceSearchExcludedDirectories(s.SearchExcludedDirectories)
 	}
 	s.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(s.ZoektDisabledRepositories)
+	if !slices.Contains(codeSearchIndexLimitChoicesGiB, s.CodeSearchIndexLimitGiB) {
+		s.CodeSearchIndexLimitGiB = 0
+	}
 	s.LanguageServers = normalizeLanguageServerSettings(s.LanguageServers)
 	if !s.AutoFetchConfigured {
 		if s.AutoFetchInterval == 0 {
@@ -337,6 +349,9 @@ func normalizeSettings(s appSettings) appSettings {
 		// Existing profiles also land on Overview, once; they can change it back.
 		s.OpenRepositoriesOnOverview = true
 		s.OverviewPlacementMigrated = true
+	}
+	if !slices.Contains(workspaceSectionIDs, s.StartSection) {
+		s.StartSection = ""
 	}
 	s.TerminalDock = normalizeTerminalDock(s.TerminalDock)
 	s.ConflictActionStyle = normalizeConflictActionStyle(s.ConflictActionStyle)
@@ -566,6 +581,7 @@ func (a *app) loadSettings() {
 	}
 	a.settings = normalizeSettings(loadAppSettings(dir))
 	a.settingsLoaded = true
+	setCodeSearchIndexLimitGiB(a.settings.CodeSearchIndexLimitGiB)
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap
