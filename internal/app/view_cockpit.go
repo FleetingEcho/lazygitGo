@@ -1,14 +1,222 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"lazygitapp/internal/repository"
 )
 
 type cockpitUIState struct {
 	scroll ui.ScrollState
+	// tileInRow says the card being built shares a row with another, so it takes
+	// an equal share of the width; otherwise it fills the width of its column.
+	tileInRow bool
+	// contributors is the history statistics the Overview's Contributors card
+	// shows, read in the background when the Overview is entered.
+	contributors cockpitContributors
+	// insights are the heat map, code volume and branch health views.
+	insights cockpitInsights
+}
+
+// contributorSummarySession is the optional capability behind the card;
+// sessions without it leave the card out. An empty branch is every branch.
+type contributorSummarySession interface {
+	ContributorSummary(ctx context.Context, branch string) (repository.ContributorSummary, error)
+}
+
+type contributorCacheEntry struct {
+	summary    repository.ContributorSummary
+	generation uint64
+	loadedAt   time.Time
+}
+
+type cockpitContributors struct {
+	loading     bool
+	loaded      bool
+	unavailable bool
+	err         string
+	summary     repository.ContributorSummary
+	// period is the chosen range and stats the history counted for it.
+	period int
+	stats  contributorRangeStats
+	// branch is the branch whose history is counted, "" for every branch;
+	// branchInput is the text of the branch picker.
+	branch      string
+	branchInput string
+	// cache keeps each branch's read for a while, so going back to a branch is
+	// instant.
+	cache      map[string]contributorCacheEntry
+	generation uint64
+	loadedAt   time.Time
+	token      uint64
+}
+
+// cockpitContributorsMaxAge is how long a read of the history is reused when
+// the Overview is entered again.
+const cockpitContributorsMaxAge = 2 * time.Minute
+
+// loadCockpitContributors counts the contributors of the chosen branch: from
+// the cache when a recent read is held, otherwise from Git in the background.
+func (a *app) loadCockpitContributors() {
+	state := &a.cockpit.contributors
+	if state.loading || a.session == nil {
+		return
+	}
+	session, ok := a.session.(contributorSummarySession)
+	if !ok {
+		state.unavailable = true
+		return
+	}
+	state.unavailable = false
+	branch := state.branch
+	if entry, ok := state.cache[branch]; ok && entry.generation == a.generation && time.Since(entry.loadedAt) < cockpitContributorsMaxAge {
+		if !state.loaded || state.summary.TotalCommits != entry.summary.TotalCommits || state.generation != entry.generation {
+			state.summary, state.loaded, state.generation, state.loadedAt = entry.summary, true, entry.generation, entry.loadedAt
+		}
+		state.err = ""
+		a.recomputeContributorStats()
+		return
+	}
+	state.loading, state.loaded = true, false
+	state.token++
+	token := state.token
+	generation := a.generation
+	ctx := a.repositoryWork.Context()
+	go func() {
+		defer a.recoverBackground()
+		summary, err := session.ContributorSummary(ctx, branch)
+		a.update(func() {
+			current := &a.cockpit.contributors
+			if generation != a.generation || current.token != token {
+				return
+			}
+			current.loading = false
+			if err != nil {
+				current.err = safeError(err)
+				return
+			}
+			current.err = ""
+			if current.cache == nil {
+				current.cache = map[string]contributorCacheEntry{}
+			}
+			now := time.Now()
+			current.cache[branch] = contributorCacheEntry{summary: summary, generation: generation, loadedAt: now}
+			current.summary, current.loaded = summary, true
+			current.generation, current.loadedAt = generation, now
+			a.recomputeContributorStats()
+		})
+	}()
+}
+
+// selectContributorBranch counts another branch's history ("" is every
+// branch). A read of the previous branch still in flight is dropped.
+func (a *app) selectContributorBranch(branch, label string) {
+	state := &a.cockpit.contributors
+	if state.branch == branch && state.branchInput == label {
+		return
+	}
+	state.branch, state.branchInput = branch, label
+	state.loading = false
+	state.token++
+	state.loaded = false
+	a.loadCockpitContributors()
+	a.loadCockpitCodeVolume()
+}
+
+// contributorBranchChoices are the branches the picker offers: every branch,
+// the current one, then the other local branches and the remote ones.
+func (a *app) contributorBranchChoices() []contributorBranchChoice {
+	choices := []contributorBranchChoice{{label: tr("All branches")}}
+	current := a.currentBranchName()
+	if current != "" {
+		choices = append(choices, contributorBranchChoice{branch: current, label: current + " (" + tr("current") + ")"})
+	}
+	for _, branch := range a.snapshot.Branches {
+		if branch.Name == current {
+			continue
+		}
+		choices = append(choices, contributorBranchChoice{branch: branch.Name, label: branchDisplay(branch)})
+	}
+	for _, remote := range a.snapshot.Remotes {
+		for _, branch := range remote.Branches {
+			name := remote.Name + "/" + branch.Name
+			choices = append(choices, contributorBranchChoice{branch: name, label: name})
+		}
+	}
+	return choices
+}
+
+type contributorBranchChoice struct {
+	branch string
+	label  string
+}
+
+const contributorBranchChoiceLimit = 60
+
+// contributorBranchPicker is the searchable branch menu of the contributor
+// views. A repository with hundreds of branches shows the first matches and
+// says how many more there are.
+func (a *app) contributorBranchPicker(c *ui.Context, width float32) {
+	theme := c.Theme()
+	state := &a.cockpit.contributors
+	ui.Row(c).AlignItems(ui.Center).Gap(6).Shrink(0).Children(func() {
+		ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.TextMuted)
+		combo := ui.ComboboxBase(c, &state.branchInput)
+		combo.Input.Width(width).Padding(3, 10).Background(theme.Surface).Border(1, theme.Border).
+			Radius(999).Label(tr("Branch for contributors")).Placeholder(tr("All branches"))
+		combo.Popup(func(panel ui.Element) {
+			panel.Padding(4).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
+			needle := ""
+			if combo.Filtering() {
+				needle = strings.ToLower(strings.TrimSpace(state.branchInput))
+			}
+			var matches []contributorBranchChoice
+			for _, choice := range a.contributorBranchChoices() {
+				if needle == "" || strings.Contains(strings.ToLower(choice.label), needle) {
+					matches = append(matches, choice)
+				}
+			}
+			shown := matches
+			if len(shown) > contributorBranchChoiceLimit {
+				shown = shown[:contributorBranchChoiceLimit]
+			}
+			filterPopupList(c, theme, func() {
+				if len(matches) == 0 {
+					ui.Row(c).Padding(7, 10).Children(func() {
+						ui.Text(c, tr("No branches match")).TextColor(theme.TextMuted)
+					})
+					return
+				}
+				for _, choice := range shown {
+					item := combo.Item(choice.branch+"\x00"+choice.label).Padding(7, 10)
+					if item.Highlighted() {
+						item.Background(theme.SurfaceHover)
+					}
+					item.Children(func() {
+						ui.Text(c, choice.label).SingleLine().Tooltip(choice.label)
+					})
+				}
+				if len(matches) > len(shown) {
+					ui.Row(c).Padding(7, 10).Children(func() {
+						ui.Text(c, trf("%d more — type to narrow the list", len(matches)-len(shown))).
+							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+					})
+				}
+			})
+		})
+		if value, ok := combo.Chosen(); ok {
+			branch, label, _ := strings.Cut(value, "\x00")
+			if branch == "" {
+				label = ""
+			}
+			a.selectContributorBranch(branch, label)
+		}
+	})
 }
 
 func (a *app) cockpitInput() cockpitInput {
@@ -145,6 +353,40 @@ func cockpitSeverityLabel(severity attentionSeverity) string {
 	}
 }
 
+func cockpitSeverityColor(theme *ui.Theme, severity attentionSeverity) ui.Color {
+	switch severity {
+	case attentionSeverityError:
+		return theme.Danger
+	case attentionSeverityWarning:
+		return theme.Warning
+	case attentionSeveritySuccess:
+		return theme.Success
+	}
+	return theme.Accent
+}
+
+func cockpitSeverityGlyph(severity attentionSeverity) *ui.SVG {
+	switch severity {
+	case attentionSeverityError, attentionSeverityWarning:
+		return conflictIcon
+	case attentionSeveritySuccess:
+		return commandSuccessIcon
+	}
+	return infoIcon
+}
+
+// cockpitChip is a small rounded label: a status the eye can read in passing.
+func cockpitChip(c *ui.Context, text string, color ui.Color, icon *ui.SVG) {
+	theme := c.Theme()
+	ui.Row(c).AlignItems(ui.Center).Gap(5).Padding(2, 9).Radius(999).Shrink(0).
+		Background(color.Alpha(0.14)).Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).FontSize(12).TextColor(color)
+		}
+		ui.Text(c, text).FontSize(theme.FontSize - 1).TextColor(color).SingleLine()
+	})
+}
+
 func (a *app) cockpitView(c *ui.Context) {
 	if a.editorOnlyWorkspace() {
 		return
@@ -155,131 +397,138 @@ func (a *app) cockpitView(c *ui.Context) {
 	width := a.measuredActionGroupWidth(c, root)
 	root.Children(func() {
 		ui.Scroll(c).Grow(1).TrackScroll(&a.cockpit.scroll).Children(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(12).Padding(2, 4).Children(func() {
-				a.cockpitRepositoryHeader(c, summary)
-				c.Key("cockpit-attention")
-				islandCard(c, ui.Column(c).FillWidth().Gap(10).Padding(14)).Label(tr("Continue where you left off")).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, tr("Continue where you left off")).Bold().FontSize(16).Grow(1)
-						ui.Badge(c, trf("%d items", len(summary.Attention)))
-					})
-					for _, attention := range summary.Attention {
-						attention := attention
-						c.Key("cockpit-attention:" + attention.ID)
-						color := theme.TextMuted
-						if attention.Severity == attentionSeverityError {
-							color = theme.Danger
-						} else if attention.Severity == attentionSeverityWarning {
-							color = theme.Warning
-						} else if attention.Severity == attentionSeveritySuccess {
-							color = theme.Success
-						}
-						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Padding(8, 10).
-							Background(theme.Surface).Radius(theme.Radius).Children(func() {
-							ui.Icon(c, infoIcon).FontSize(15).TextColor(color)
-							ui.Column(c).Gap(3).Grow(1).MinWidth(0).Children(func() {
-								ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-									ui.Text(c, tr(attention.Title)).Bold().Grow(1).SingleLine().MinWidth(0)
-									ui.Text(c, cockpitSeverityLabel(attention.Severity)).TextColor(color).
-										FontSize(theme.FontSize - 2)
-								})
-								ui.Text(c, tr(attention.Description)).TextColor(theme.TextMuted).
-									FontSize(theme.FontSize - 1).MaxWidth(760)
-							})
-							a.cockpitCommandButton(c, attention.Command, "Open", attention.ID == summary.Attention[0].ID)
-						})
-					}
-				})
-				wide := width >= 980
-				if wide {
-					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(12).Children(func() {
-						ui.Column(c).Grow(1).MinWidth(0).Gap(12).Children(func() {
-							a.cockpitWorkingTreeCard(c, summary)
-							a.cockpitAgentsCard(c, summary)
-						})
-						ui.Column(c).Grow(1).MinWidth(0).Gap(12).Children(func() {
-							a.cockpitOperationCard(c, summary)
-							a.cockpitCollaborationCard(c, summary)
-							a.cockpitRecentCard(c, summary)
-						})
+			ui.Column(c).FillWidth().MinWidth(0).Gap(0).Padding(0, 2, 6, 2).Children(func() {
+				a.cockpit.tileInRow = false
+				a.cockpitContributorsCard(c, width >= 760)
+				a.cockpitHeatmapCard(c, width)
+				a.cockpit.tileInRow = width >= 760
+				if width >= 760 {
+					c.Key("cockpit-insight-row")
+					ui.Row(c).FillWidth().MinWidth(0).Gap(0).AlignItems(ui.Stretch).Children(func() {
+						a.cockpitCodeChangesCard(c)
+						a.cockpitBranchHealthCard(c)
 					})
 				} else {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-						a.cockpitWorkingTreeCard(c, summary)
-						a.cockpitOperationCard(c, summary)
-						a.cockpitCollaborationCard(c, summary)
-						a.cockpitAgentsCard(c, summary)
-						a.cockpitRecentCard(c, summary)
-					})
+					a.cockpitCodeChangesCard(c)
+					a.cockpitBranchHealthCard(c)
 				}
+				a.cockpit.tileInRow = false
+				a.cockpitAttentionCard(c, theme, summary)
+				// Four status tiles: two across when there is room, one otherwise.
+				tiles := []func(){
+					func() { a.cockpitWorkingTreeCard(c, summary) },
+					func() { a.cockpitCollaborationCard(c, summary) },
+					func() { a.cockpitOperationCard(c, summary) },
+					func() { a.cockpitAgentsCard(c, summary) },
+				}
+				a.cockpit.tileInRow = width >= 760
+				if width >= 760 {
+					for row := 0; row < len(tiles); row += 2 {
+						c.Key(fmt.Sprintf("cockpit-tile-row:%d", row))
+						ui.Row(c).FillWidth().MinWidth(0).Gap(0).AlignItems(ui.Stretch).Children(func() {
+							tiles[row]()
+							tiles[row+1]()
+						})
+					}
+				} else {
+					for _, tile := range tiles {
+						tile()
+					}
+				}
+				a.cockpit.tileInRow = false
+				a.cockpitRecentCard(c, summary)
 			})
 		})
 	})
 }
 
-func (a *app) cockpitRepositoryHeader(c *ui.Context, summary cockpitSummary) {
-	theme := c.Theme()
-	islandCard(c, ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(12).Padding(10, 14)).Children(func() {
-		ui.Icon(c, appIcon).FontSize(22).TextColor(theme.Accent)
-		ui.Column(c).Gap(3).Grow(1).MinWidth(0).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).MinWidth(0).Children(func() {
-				ui.Text(c, summary.Repository.Name).FontSize(18).Bold().SingleLine().Grow(1).MinWidth(0)
-				if summary.Repository.Remote {
-					ui.Badge(c, tr("SSH"))
-				} else {
-					ui.Badge(c, tr("Local"))
-				}
-				if summary.Repository.Clean {
-					ui.Badge(c, tr("Clean"))
-				} else {
-					ui.Badge(c, tr("Dirty"))
-				}
-			})
-			branch := summary.Repository.Branch
-			if branch == "" {
-				branch = tr("Detached HEAD")
-			}
-			line := branch
-			if summary.Collaboration.DivergenceKnown {
-				line += fmt.Sprintf(" · ↑%d ↓%d", summary.Collaboration.Ahead, summary.Collaboration.Behind)
-			}
-			if summary.Repository.DetailsLoading {
-				line += " · " + tr("loading details")
-			}
-			ui.Text(c, line).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine()
+// cockpitAttentionCard lists what needs doing next, most important first, each
+// with a stripe in its severity color and one action.
+func (a *app) cockpitAttentionCard(c *ui.Context, theme *ui.Theme, summary cockpitSummary) {
+	c.Key("cockpit-attention")
+	islandCard(c, ui.Column(c).FillWidth().Gap(4).Padding(7, 10)).Label(tr("Continue where you left off")).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, tr("Continue where you left off")).Bold().FontSize(16).Grow(1)
+			ui.Text(c, trf("%d items", len(summary.Attention))).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted)
 		})
-		a.cockpitCommandButton(c, commandOpenRefresh, "Refresh", false)
-		if summary.Collaboration.Ahead > 0 {
-			a.cockpitCommandButton(c, commandOpenPush, "Push", true)
-		} else if summary.Collaboration.Behind > 0 {
-			a.cockpitCommandButton(c, commandOpenPull, "Pull", true)
+		for _, attention := range summary.Attention {
+			attention := attention
+			c.Key("cockpit-attention:" + attention.ID)
+			color := cockpitSeverityColor(theme, attention.Severity)
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Padding(4, 8, 4, 0).
+				Background(theme.Surface).Radius(theme.Radius).Clip().Children(func() {
+				ui.Box(c).Width(3).Height(24).Radius(2).Background(color).Shrink(0)
+				ui.Icon(c, cockpitSeverityGlyph(attention.Severity)).FontSize(16).TextColor(color).Shrink(0)
+				ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+					ui.Text(c, tr(attention.Title)).Bold().SingleLine().MinWidth(0)
+					ui.Text(c, tr(attention.Description)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).
+						SingleLine().MinWidth(0).Tooltip(tr(attention.Description))
+				})
+				a.cockpitCommandButton(c, attention.Command, "Open", false)
+			})
 		}
 	})
 }
 
-func cockpitCard(c *ui.Context, id, title string, icon *ui.SVG, body func()) {
+// cockpitCard is one status tile: a tinted icon and title, then its content.
+// Tiles in a row share its width and height.
+func (a *app) cockpitCard(c *ui.Context, id, title string, icon *ui.SVG, body func()) {
+	theme := c.Theme()
 	c.Key("cockpit-card:" + id)
-	islandCard(c, ui.Column(c).FillWidth().MinWidth(0).Gap(10).Padding(14)).Label(tr(title)).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Icon(c, icon).FontSize(15).TextColor(c.Theme().Accent)
-			ui.Text(c, tr(title)).Bold().FontSize(15).Grow(1)
+	card := ui.Column(c).MinWidth(0).Gap(4).Padding(7, 10)
+	if a.cockpit.tileInRow {
+		card = card.Width(0).Grow(1)
+	} else {
+		card = card.FillWidth()
+	}
+	islandCard(c, card).Label(tr(title)).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+			ui.Box(c).Size(20, 20).Radius(6).Center().Shrink(0).Background(theme.Accent.Alpha(0.14)).Children(func() {
+				ui.Icon(c, icon).FontSize(12).TextColor(theme.Accent)
+			})
+			ui.Text(c, tr(title)).Bold().FontSize(14).Grow(1)
 		})
 		body()
 	})
 }
 
+// cockpitMetric is a tile's headline number with what it counts.
+func cockpitMetric(c *ui.Context, value, caption string, color ui.Color) {
+	theme := c.Theme()
+	ui.Row(c).AlignItems(ui.End).Gap(8).Children(func() {
+		ui.Text(c, value).FontSize(22).Bold().TextColor(color).SingleLine()
+		ui.Text(c, caption).FontSize(theme.FontSize-1).TextColor(theme.TextMuted).SingleLine().Margin(0, 0, 3, 0)
+	})
+}
+
 func (a *app) cockpitWorkingTreeCard(c *ui.Context, summary cockpitSummary) {
-	cockpitCard(c, "working-tree", "Working tree", folderIcon, func() {
+	a.cockpitCard(c, "working-tree", "Working tree", folderIcon, func() {
+		theme := c.Theme()
 		work := summary.WorkingTree
-		ui.Text(c, fmt.Sprintf(tr("%d staged · %d modified · %d untracked · %d conflicts"),
-			work.Staged, work.Unstaged, work.Untracked, work.Conflicted)).Selectable()
+		total := work.Staged + work.Unstaged + work.Untracked + work.Conflicted
+		color := theme.Text
+		if work.Conflicted > 0 {
+			color = theme.Danger
+		}
+		cockpitMetric(c, fmt.Sprintf("%d", total), tr("changed files"), color)
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+			cockpitChip(c, fmt.Sprintf(tr("%d staged"), work.Staged), theme.Success, nil)
+			cockpitChip(c, fmt.Sprintf(tr("%d modified"), work.Unstaged), theme.Warning, nil)
+			cockpitChip(c, fmt.Sprintf(tr("%d untracked"), work.Untracked), theme.TextMuted, nil)
+			if work.Conflicted > 0 {
+				cockpitChip(c, fmt.Sprintf(tr("%d conflicts"), work.Conflicted), theme.Danger, conflictIcon)
+			}
+		})
+		if work.ReviewTotal > 0 {
+			ui.Progress(c, float64(work.Reviewed)/float64(work.ReviewTotal)).Height(5)
+		}
 		review := fmt.Sprintf(tr("%d of %d files reviewed"), work.Reviewed, work.ReviewTotal)
 		if work.ReviewLoading {
 			review += " · " + tr("review marks loading")
 		}
-		ui.Text(c, review).TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize - 1)
+		ui.Text(c, review).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		ui.Row(c).Gap(7).Wrap().Children(func() {
-			a.cockpitCommandButton(c, commandOpenChanges, "Open Changes", true)
+			a.cockpitCommandButton(c, commandOpenChanges, "Open Changes", false)
 			if work.Staged > 0 {
 				a.cockpitCommandButton(c, commandCommitStaged, "Commit staged", false)
 			}
@@ -291,40 +540,46 @@ func (a *app) cockpitWorkingTreeCard(c *ui.Context, summary cockpitSummary) {
 }
 
 func (a *app) cockpitOperationCard(c *ui.Context, summary cockpitSummary) {
-	cockpitCard(c, "operation", "Operation & recovery", continueIcon, func() {
+	a.cockpitCard(c, "operation", "Operation & recovery", continueIcon, func() {
+		theme := c.Theme()
 		if summary.Operation == nil {
-			ui.Text(c, tr("No interrupted Git operation")).TextColor(c.Theme().TextMuted)
-			a.cockpitCommandButton(c, commandOpenRecovery, "Open Safety Journal", false)
+			cockpitMetric(c, tr("None"), tr("no interrupted Git operation"), theme.Success)
+			ui.Row(c).Gap(7).Wrap().Children(func() {
+				a.cockpitCommandButton(c, commandOpenRecovery, "Open Safety Journal", false)
+			})
 			return
 		}
-		ui.Text(c, strings.ToUpper(summary.Operation.Name)).Bold()
-		ui.Text(c, tr(summary.Operation.Description)).TextColor(c.Theme().TextMuted)
+		cockpitMetric(c, strings.ToUpper(summary.Operation.Name), tr("in progress"), theme.Warning)
+		ui.Text(c, tr(summary.Operation.Description)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		ui.Row(c).Gap(7).Wrap().Children(func() {
-			a.cockpitCommandButton(c, summary.Operation.Command, "Review next step", true)
+			a.cockpitCommandButton(c, summary.Operation.Command, "Review next step", false)
 			a.cockpitCommandButton(c, commandOpenRecovery, "Open Safety Journal", false)
 		})
 	})
 }
 
 func (a *app) cockpitCollaborationCard(c *ui.Context, summary cockpitSummary) {
-	cockpitCard(c, "collaboration", "Collaboration", branchesIcon, func() {
+	a.cockpitCard(c, "collaboration", "Collaboration", branchesIcon, func() {
+		theme := c.Theme()
 		collaboration := summary.Collaboration
-		divergence := tr("Upstream divergence unavailable")
 		if collaboration.DivergenceKnown {
-			divergence = fmt.Sprintf(tr("%d ahead · %d behind"), collaboration.Ahead, collaboration.Behind)
+			cockpitMetric(c, fmt.Sprintf("↑%d  ↓%d", collaboration.Ahead, collaboration.Behind), tr("ahead · behind"), theme.Text)
+		} else {
+			cockpitMetric(c, "—", tr("Upstream divergence unavailable"), theme.TextMuted)
 		}
 		if collaboration.Upstream != "" {
-			divergence += " · " + collaboration.Upstream
+			ui.Text(c, collaboration.Upstream).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine().MinWidth(0)
 		}
-		ui.Text(c, divergence).Selectable()
 		checksLabel := tr("Cached checks")
 		if !collaboration.ChecksCached {
 			checksLabel = tr("Checks not requested")
 		}
-		ui.Text(c, checksLabel).Bold()
-		ui.Text(c, tr(collaboration.ChecksSummary)).TextColor(c.Theme().TextMuted).MaxWidth(700)
+		ui.Column(c).Gap(2).Children(func() {
+			ui.Text(c, checksLabel).Bold().FontSize(theme.FontSize - 1)
+			ui.Text(c, tr(collaboration.ChecksSummary)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		})
 		ui.Row(c).Gap(7).Wrap().Children(func() {
-			a.cockpitCommandButton(c, commandOpenPRChecks, "Open PR checks", true)
+			a.cockpitCommandButton(c, commandOpenPRChecks, "Open PR checks", false)
 			a.cockpitCommandButton(c, commandOpenPull, "Pull", false)
 			a.cockpitCommandButton(c, commandOpenPush, "Push", false)
 		})
@@ -332,52 +587,74 @@ func (a *app) cockpitCollaborationCard(c *ui.Context, summary cockpitSummary) {
 }
 
 func (a *app) cockpitAgentsCard(c *ui.Context, summary cockpitSummary) {
-	cockpitCard(c, "agents", "Agent tasks", appIcon, func() {
+	a.cockpitCard(c, "agents", "Agent tasks", appIcon, func() {
+		theme := c.Theme()
 		agents := summary.Agents
 		switch {
 		case agents.Loading:
-			ui.Text(c, tr("Loading Agent tasks…")).TextColor(c.Theme().TextMuted)
+			cockpitMetric(c, "…", tr("Loading Agent tasks…"), theme.TextMuted)
 		case agents.Error != "":
-			ui.Text(c, agents.Error).TextColor(c.Theme().Danger).Selectable()
+			ui.Text(c, agents.Error).TextColor(theme.Danger).Selectable()
 		case !agents.Loaded:
+			cockpitMetric(c, "—", tr("not loaded"), theme.TextMuted)
 			ui.Text(c, tr("Agent tasks have not been loaded for this repository")).
-				TextColor(c.Theme().TextMuted)
+				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		default:
-			ui.Text(c, fmt.Sprintf(tr("%d running · %d need input · %d testing · %d ready · %d blocked"),
-				agents.Running, agents.NeedsInput, agents.Testing, agents.ReadyReview, agents.Blocked)).Selectable()
+			active := agents.Running + agents.NeedsInput + agents.Testing + agents.ReadyReview + agents.Blocked
+			color := theme.Text
+			if agents.NeedsInput > 0 || agents.FailedTests > 0 {
+				color = theme.Warning
+			}
+			cockpitMetric(c, fmt.Sprintf("%d", active), tr("active tasks"), color)
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+				cockpitChip(c, fmt.Sprintf(tr("%d running"), agents.Running), theme.Accent, nil)
+				cockpitChip(c, fmt.Sprintf(tr("%d need input"), agents.NeedsInput), theme.Warning, nil)
+				cockpitChip(c, fmt.Sprintf(tr("%d testing"), agents.Testing), theme.TextMuted, nil)
+				cockpitChip(c, fmt.Sprintf(tr("%d ready"), agents.ReadyReview), theme.Success, nil)
+				cockpitChip(c, fmt.Sprintf(tr("%d blocked"), agents.Blocked), theme.Danger, nil)
+			})
 			if agents.FailedTests > 0 {
 				ui.Text(c, fmt.Sprintf(tr("%d tasks have failed tests"), agents.FailedTests)).
-					TextColor(c.Theme().Danger)
-			} else if agents.Running+agents.NeedsInput+agents.Testing+agents.ReadyReview+agents.Blocked == 0 {
-				ui.Text(c, tr("No Agent task needs attention")).TextColor(c.Theme().TextMuted)
+					TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+			} else if active == 0 {
+				ui.Text(c, tr("No Agent task needs attention")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 			}
 		}
-		a.cockpitCommandButton(c, commandOpenAgents, "Open Agent tasks", true)
+		ui.Row(c).Gap(7).Wrap().Children(func() {
+			a.cockpitCommandButton(c, commandOpenAgents, "Open Agent tasks", false)
+		})
 	})
 }
 
 func (a *app) cockpitRecentCard(c *ui.Context, summary cockpitSummary) {
-	cockpitCard(c, "recent", "Recent activity", historyIcon, func() {
+	a.cockpitCard(c, "recent", "Recent activity", historyIcon, func() {
+		theme := c.Theme()
 		if len(summary.Recent) == 0 {
 			ui.Text(c, tr("No activity has been recorded in this session")).
-				TextColor(c.Theme().TextMuted)
+				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		}
+		now := time.Now()
 		for _, item := range summary.Recent {
 			item := item
 			c.Key("cockpit-activity:" + item.ID.String())
-			row := ui.ButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 7).
-				AlignItems(ui.Center).Radius(c.Theme().Radius).Role(ui.RoleOption).
+			row := ui.ButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(2, 8).
+				AlignItems(ui.Center).Radius(theme.Radius).Role(ui.RoleOption).
 				Label(item.Title + " — " + activityStateLabel(item.State))
 			if row.Hovered() {
-				row.Background(c.Theme().SurfaceHover)
+				row.Background(theme.SurfaceHover)
 			}
 			row.Children(func() {
-				ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+				glyph, color := activitySeverityGlyph(theme, item.Severity)
+				ui.Icon(c, glyph).FontSize(15).TextColor(color).Shrink(0)
+				ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
 					ui.Text(c, item.Title).SingleLine().Grow(1).MinWidth(0)
 					ui.Text(c, activitySourceLabel(item.Source)+" · "+activityPersistenceLabel(item.Persistence)).
-						TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize - 2)
+						TextColor(theme.TextMuted).FontSize(theme.FontSize - 2)
 				})
-				ui.Icon(c, chevronRightIcon).FontSize(12).TextColor(c.Theme().TextMuted)
+				if when := activityTimeLabel(activityTimestamp(item.OccurredAt, item.UpdatedAt), now); when != "" {
+					ui.Text(c, when).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine().Shrink(0)
+				}
+				ui.Icon(c, chevronRightIcon).FontSize(12).TextColor(theme.TextMuted).Shrink(0)
 			})
 			if row.Clicked() && a.openActivityTarget != nil {
 				if result := a.openActivityTarget(item.Target); !result.Opened && result.Reason != "" {
@@ -385,12 +662,195 @@ func (a *app) cockpitRecentCard(c *ui.Context, summary cockpitSummary) {
 				}
 			}
 		}
-		if a.showActivityCenter != nil {
-			if ui.Button(c, tr("View all activity")).Label(tr("View all activity")).
-				Tooltip(tr("Open the Activity Center for every open repository")).Clicked() {
-				a.showActivityCenter()
+		ui.Row(c).Gap(7).Wrap().Children(func() {
+			if a.showActivityCenter != nil {
+				if ui.Button(c, tr("View all activity")).Label(tr("View all activity")).
+					Tooltip(tr("Open the Activity Center for every open repository")).Clicked() {
+					a.showActivityCenter()
+				}
+			}
+			a.cockpitCommandButton(c, commandOpenLog, "Open Command log", false)
+		})
+	})
+}
+
+// cockpitContributorsCard shows who has been working in a period the user
+// picks: totals and trend, a chart of commits over the period and the most
+// active contributors. It is left out when the session cannot read contributors.
+func (a *app) cockpitContributorsCard(c *ui.Context, wide bool) {
+	state := a.cockpit.contributors
+	if state.unavailable {
+		return
+	}
+	a.cockpitCard(c, "contributors", "Contributors", personIcon, func() {
+		theme := c.Theme()
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+			a.contributorBranchPicker(c, 190)
+			ui.Row(c).AlignItems(ui.Center).Gap(4).Wrap().Label(tr("Contributor period")).Children(func() {
+				for index, period := range contributorRanges {
+					index := index
+					active := state.period == index
+					label := tr(period.label)
+					c.Key(fmt.Sprintf("cockpit-period:%d", index))
+					button := ui.ButtonBase(c).Padding(2, 9).Radius(999).Border(1, theme.Border).Label(label).Selected(active)
+					switch {
+					case active:
+						button.Background(theme.Accent.Alpha(0.18)).Border(1, theme.Accent.Alpha(0.6))
+					case button.Hovered():
+						button.Background(theme.SurfaceHover)
+					}
+					button.Children(func() {
+						color := theme.TextMuted
+						if active {
+							color = theme.Accent
+						}
+						ui.Text(c, label).FontSize(theme.FontSize - 1).TextColor(color).SingleLine()
+					})
+					if button.Clicked() {
+						a.cockpit.contributors.period = index
+						a.recomputeContributorStats()
+						a.loadCockpitCodeVolume()
+					}
+				}
+			})
+		})
+		switch {
+		case state.err != "":
+			ui.Text(c, tr("Could not read the contributors")).Bold().FontSize(theme.FontSize - 1)
+			ui.Text(c, state.err).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+			return
+		case !state.loaded:
+			ui.Text(c, tr("Reading the history…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			return
+		case state.summary.TotalCommits == 0:
+			ui.Text(c, tr("No commits yet")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			return
+		}
+		stats := state.stats
+		period := contributorRanges[stats.Range]
+		summary := state.summary
+		statsColumn := func() {
+			cockpitMetric(c, fmt.Sprintf("%d", stats.Active), trf("of %d contributors were active", stats.Total), theme.Text)
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+				cockpitChip(c, contributorCountLabel(stats.Commits), theme.Success, nil)
+				if period.days != 0 && stats.PreviousCommits > 0 {
+					change := (stats.Commits - stats.PreviousCommits) * 100 / stats.PreviousCommits
+					color := theme.TextMuted
+					text := tr("same as the period before")
+					switch {
+					case change > 0:
+						color, text = theme.Success, trf("%s more than the period before", fmt.Sprintf("%d%%", change))
+					case change < 0:
+						color, text = theme.Warning, trf("%s fewer than the period before", fmt.Sprintf("%d%%", -change))
+					}
+					cockpitChip(c, text, color, nil)
+				}
+				if first := contributorDate(summary.FirstCommit); first != "" && period.days == 0 {
+					cockpitChip(c, trf("since %s", first), theme.TextMuted, nil)
+				}
+			})
+			cockpitCommitChart(c, stats)
+		}
+		topColumn := func() {
+			if len(stats.Top) == 0 {
+				ui.Text(c, tr("No commits in this period")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+				return
+			}
+			heading := tr("Most active")
+			if len(stats.Top) > 5 {
+				heading = trf("Top 5 of %d active · their share of commits %s", len(stats.Top), fmt.Sprintf("%d%%", stats.TopFiveShare))
+			}
+			ui.Text(c, heading).Bold().FontSize(theme.FontSize - 1)
+			most := 1
+			for _, share := range stats.Top {
+				most = max(most, share.Commits)
+			}
+			for index, share := range stats.Top {
+				if index == 5 {
+					break
+				}
+				share := share
+				c.Key("cockpit-contributor:" + contributorKey(share.Contributor))
+				name := authorLabel(share.Contributor.Name, share.Contributor.Email)
+				row := ui.ButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(2, 4).AlignItems(ui.Center).
+					Radius(theme.Radius).Role(ui.RoleOption).Label(name + " — " + contributorCountLabel(share.Commits))
+				if row.Hovered() {
+					row.Background(theme.SurfaceHover)
+				}
+				row.Children(func() {
+					drawAuthorAvatar(c, share.Contributor.Name, share.Contributor.Email, 20, nil)
+					ui.Text(c, name).SingleLine().Width(0).Grow(1).MinWidth(0)
+					ui.Box(c).Height(4).Width(float32(max(4, 90*share.Commits/most))).Radius(2).
+						Background(theme.Accent.Alpha(0.6)).Shrink(0)
+					ui.Text(c, fmt.Sprintf("%d", share.Commits)).FontSize(theme.FontSize - 1).
+						TextColor(theme.TextMuted).SingleLine().Width(40).TextAlign(ui.End).Shrink(0)
+				})
+				if row.Clicked() && a.showContributors != nil {
+					a.showContributors()
+				}
 			}
 		}
-		a.cockpitCommandButton(c, commandOpenLog, "Open Command log", false)
+		if wide {
+			ui.Row(c).FillWidth().MinWidth(0).Gap(16).AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(6).Children(statsColumn)
+				ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(2).Children(topColumn)
+			})
+		} else {
+			statsColumn()
+			topColumn()
+		}
+		if a.showContributors != nil {
+			ui.Row(c).Gap(7).Wrap().Children(func() {
+				label := tr("View all contributors")
+				if remaining := stats.Total - 5; remaining > 0 {
+					label = trf("View all contributors (%d more)", remaining)
+				}
+				if ui.Button(c, label).Label(tr("View all contributors")).
+					Tooltip(tr("Open the Activity Center's contributor list")).Clicked() {
+					a.showContributors()
+				}
+			})
+		}
+	})
+}
+
+// cockpitCommitChart draws the period's commits as small bars, newest last,
+// each with its date range and count in its tooltip.
+func cockpitCommitChart(c *ui.Context, stats contributorRangeStats) {
+	theme := c.Theme()
+	most := 1
+	for _, count := range stats.Buckets {
+		most = max(most, count)
+	}
+	const chartHeight = 34
+	barWidth := float32(12)
+	switch {
+	case len(stats.Buckets) > 24:
+		barWidth = 7
+	case len(stats.Buckets) > 13:
+		barWidth = 10
+	}
+	ui.Column(c).Gap(3).Children(func() {
+		ui.Row(c).AlignItems(ui.End).Gap(3).Height(chartHeight).Label(tr("Commits over the period")).Children(func() {
+			for index, count := range stats.Buckets {
+				c.Key(fmt.Sprintf("cockpit-bar:%d", index))
+				height := float32(3)
+				if count > 0 {
+					height = float32(max(5, chartHeight*count/most))
+				}
+				color := theme.Accent.Alpha(0.45)
+				if index == len(stats.Buckets)-1 {
+					color = theme.Accent
+				}
+				from := time.Unix(stats.BucketStart+int64(index)*stats.BucketSeconds, 0).Local()
+				tip := from.Format("2006-01-02")
+				if stats.BucketSeconds > secondsPerDay {
+					tip += " – " + from.Add(time.Duration(stats.BucketSeconds-1)*time.Second).Format("2006-01-02")
+				}
+				ui.Box(c).Width(barWidth).Height(height).Radius(2).Background(color).
+					Tooltip(tip + " · " + contributorCountLabel(count))
+			}
+		})
+		ui.Text(c, tr("Commits over the period")).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted)
 	})
 }
