@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"lazygitapp/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func enabledCommandState(commandContext) commandState {
@@ -301,5 +301,227 @@ func TestCommandPaletteNarrowDialogAndOptionsStayInBounds(t *testing.T) {
 		if access.Bounds.X < dialog.Bounds.X || access.Bounds.X+access.Bounds.W > dialog.Bounds.X+dialog.Bounds.W+0.5 {
 			t.Fatalf("result %q overflows dialog: row=%+v dialog=%+v", access.Name, access.Bounds, dialog.Bounds)
 		}
+	}
+}
+
+// A shell line always shows its command text on both of its rows, next to the
+// badge that says where it runs.
+func TestCommandPaletteShellRowsShowTheCommand(t *testing.T) {
+	s, tt, _ := readyPaletteShell(t)
+	s.openCommandPalette(nil)
+	tt.Frame()
+	s.palette.query = "!git status"
+	tt.Frame()
+	tt.Frame()
+	rects := 0
+	for _, text := range []string{"git status", "Terminal", "Command log"} {
+		rect, ok := tt.Find(text)
+		if !ok {
+			t.Fatalf("%q is not on the shell rows", text)
+		}
+		if rect.W < 20 {
+			t.Fatalf("%q is only %.0f DIP wide", text, rect.W)
+		}
+		rects++
+	}
+	if rects != 3 {
+		t.Fatal("missing text")
+	}
+}
+
+// Up and Down move between the two rows of a typed shell line even when the
+// shell history has entries; they used to walk the history instead.
+func TestCommandPaletteArrowsMoveBetweenShellRows(t *testing.T) {
+	s, tt, _ := readyPaletteShell(t)
+	s.palette.shellHistory = []string{"git status", "git log"}
+	s.openCommandPalette(nil)
+	tt.Frame()
+	s.palette.query = "!git pull origin main"
+	tt.Frame()
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if s.palette.selected != 1 {
+		t.Fatalf("Down left the selection on row %d, query %q", s.palette.selected, s.palette.query)
+	}
+	tt.Key(0, ui.KeyUp)
+	tt.Frame()
+	if s.palette.selected != 0 || s.palette.query != "!git pull origin main" {
+		t.Fatalf("Up did not return to the first row: row %d, query %q", s.palette.selected, s.palette.query)
+	}
+}
+
+// A custom command's row has an edit button that opens its form, and the
+// palette shows the edited command afterwards.
+func TestCommandPaletteCustomCommandCanBeEdited(t *testing.T) {
+	s, tt, a := readyPaletteShell(t)
+	a.pathUserData = t.TempDir()
+	a.settings.CustomCommands = []customCommandSetting{{Name: "git pull", Command: "git pull origin main", Contexts: []string{"everywhere"}}}
+	s.openCommandPalette(nil)
+	tt.Frame()
+	s.palette.query = "git pull"
+	tt.Frame()
+	tt.Frame()
+	if row, ok := tt.Find("git pull origin main"); ok {
+		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		tt.Frame()
+		tt.Frame()
+	}
+	if err := tt.Click("Edit command"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.palette.open || !a.settingsUI.open || !a.settingsUI.customCommandFormOpen || a.settingsUI.customCommandFormEdit != 0 {
+		t.Fatalf("the edit form did not open for the command: palette=%v settings=%v form=%v edit=%d",
+			s.palette.open, a.settingsUI.open, a.settingsUI.customCommandFormOpen, a.settingsUI.customCommandFormEdit)
+	}
+	a.settingsUI.customCommandFormName = "pull main"
+	a.settingsUI.customCommandFormCommand = "git pull --ff-only origin main"
+	a.submitCustomCommandForm(nil)
+	a.settingsUI.open = false
+	s.openCommandPalette(nil)
+	ctx := commandContext{Shell: s, App: a}
+	found := false
+	for _, candidate := range s.catalogFor(ctx).Search(ctx, "pull main", nil) {
+		if candidate.Label == "pull main" && candidate.Detail == "git pull --ff-only origin main" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the palette does not show the edited command")
+	}
+}
+
+// The commit message box and the list filter sit in a page, so the palette
+// opens over them; a real dialog still keeps it from opening, and the message
+// names that dialog.
+func TestCommandPaletteOpensOverInlineFormsButNotDialogs(t *testing.T) {
+	s, tt, a := readyPaletteShell(t)
+	a.showCommitForm, a.filterOpen = true, true
+	s.openCommandPalette(nil)
+	tt.Frame()
+	if !s.palette.open {
+		t.Fatal("the palette did not open over the commit message box")
+	}
+	s.closeCommandPalette(false)
+	a.showCommitForm, a.filterOpen = false, false
+
+	a.settingsUI.open = true
+	s.openCommandPalette(nil)
+	if s.palette.open {
+		t.Fatal("the palette opened over Settings")
+	}
+	if got := a.paletteBlockReason(); got != "Settings" {
+		t.Fatalf("block reason = %q, want Settings", got)
+	}
+}
+
+// A command form left open in Settings is not a form once Settings is closed, so
+// it must not keep the palette (or the window's shortcuts) from working.
+func TestClosedSettingsFormDoesNotBlockThePalette(t *testing.T) {
+	s, tt, a := readyPaletteShell(t)
+	a.openSettingsSection(settingsPageCommands)
+	a.openCustomCommandForm(-1)
+	a.closeSettings()
+	if a.anyFormOpen() || a.paletteBlocked() {
+		t.Fatalf("a closed Settings still counts as a form: %q", a.openFormName(false))
+	}
+	s.openCommandPalette(nil)
+	tt.Frame()
+	if !s.palette.open {
+		t.Fatal("the palette did not open")
+	}
+}
+
+// Every command row has a pin button that pins it, and the button then offers
+// to unpin it.
+func TestCommandPaletteRowsHaveAPinButton(t *testing.T) {
+	s, tt, a := readyPaletteShell(t)
+	a.pathUserData = t.TempDir()
+	s.pathUserData = a.pathUserData
+	s.openCommandPalette(nil)
+	tt.Frame()
+	s.palette.query = "Open Settings"
+	tt.Frame()
+	tt.Frame()
+	// The pin is not there until the pointer is over the row, and showing it
+	// does not change the row's height.
+	if _, ok := tt.Find("Pin command"); ok {
+		t.Fatal("the pin button shows without hovering the row")
+	}
+	row, ok := tt.Find("Open Settings")
+	if !ok {
+		t.Fatal("the row is missing")
+	}
+	rowBefore, _ := tt.Access("Open Settings")
+	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find("Pin command"); !ok {
+		t.Fatal("the pin button does not show when the row is hovered")
+	}
+	if rowAfter, _ := tt.Access("Open Settings"); rowAfter.Bounds.H != rowBefore.Bounds.H {
+		t.Fatalf("hovering changed the row height from %.1f to %.1f", rowBefore.Bounds.H, rowAfter.Bounds.H)
+	}
+	if err := tt.Click("Pin command"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(s.palette.pinned) != 1 {
+		t.Fatalf("pinned after the click = %v", s.palette.pinned)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("Unpin command"); !ok {
+		t.Fatal("a pinned row does not offer to unpin")
+	}
+}
+
+// The / list has a switch: on (the default) it lists only the changed files, off
+// it searches every file and a click opens it in the Editor.
+func TestCommandPaletteFilesSwitch(t *testing.T) {
+	s, tt, a := readyPaletteShell(t)
+	a.code.files = []string{"README.md", "internal/app/palette.go"}
+	a.code.filesLoaded = true
+	s.openCommandPalette(nil)
+	tt.Frame()
+	if _, ok := tt.Find("Changed files only"); ok {
+		t.Fatal("the switch shows outside the file list")
+	}
+	s.palette.query = "/palette"
+	tt.Frame()
+	tt.Frame()
+	if s.palette.filesAll {
+		t.Fatal("the file list should start with changed files only")
+	}
+	if err := tt.Click("Changed files only"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !s.palette.filesAll {
+		t.Fatal("the switch did not turn off the changed-files filter")
+	}
+	if _, ok := tt.Find("internal/app/palette.go"); !ok {
+		t.Fatal("the repository file is not listed with the switch off")
+	}
+}
+
+// Choosing a file in the / list opens it in the Editor and shows the Editor page.
+func TestCommandPaletteFileOpensInTheEditor(t *testing.T) {
+	s, tt, a := readyPaletteShell(t)
+	a.snapshot.Root = t.TempDir()
+	a.code.files = []string{"internal/app/palette.go"}
+	a.code.filesLoaded = true
+	a.setWorkspaceTab(sectionChanges)
+	s.openCommandPalette(nil)
+	tt.Frame()
+	s.palette.filesAll = true
+	s.palette.query = "/palette"
+	tt.Frame()
+	tt.Frame()
+	s.invokeCommand("files/open/internal/app/palette.go")
+	tt.Frame()
+	if a.workspaceTab != sectionCode || a.code.active != "internal/app/palette.go" {
+		t.Fatalf("the file did not open in the Editor: tab %d, active %q", a.workspaceTab, a.code.active)
 	}
 }

@@ -2,9 +2,10 @@ package app
 
 import (
 	"sort"
+	"strconv"
 	"time"
 
-	"lazygitapp/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // The Overview's contributor card answers "who has been working lately" for a
@@ -153,5 +154,8 @@ func (a *app) recomputeContributorStats() {
 	}
 	now := time.Now()
 	state.stats = computeContributorRange(state.summary, state.period, now)
-	a.cockpit.insights.heatmap = buildCommitHeatmap(state.summary, heatmapMaxWeeks, now)
+}
+
+func contributorCacheKey(branch string, period int) string {
+	return branch + "\x00" + strconv.Itoa(period)
 }
