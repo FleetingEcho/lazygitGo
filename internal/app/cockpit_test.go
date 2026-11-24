@@ -313,6 +313,10 @@ func TestOverviewShowsContributorStatistics(t *testing.T) {
 	if h.app.cockpit.insights.volumePeriod != contributorRangeWeek {
 		t.Fatal("the Contributors period must not change the Code changes period")
 	}
+	// A longer period reads the history again (it covers twice the period), so
+	// wait for that read before counting.
+	h.waitFor(t, "the year's contributors", func() bool { return h.app.cockpit.contributors.loaded })
+	h.tester.Frame()
 	if _, ok := h.tester.Find("Alice Example — 4 commits"); !ok {
 		t.Fatalf("switching to a year did not recount: %q", h.texts())
 	}
@@ -580,7 +584,7 @@ func TestOverviewShowsHeatmapCodeChangesAndBranchHealth(t *testing.T) {
 	}
 	// The merged group is first. Branches are only listed here: deleting them
 	// is left to the Branches page.
-	if _, ok := h.tester.Find("1 merged — safe to delete"); !ok {
+	if _, ok := h.tester.Find("1 Merged"); !ok {
 		t.Fatalf("merged group chip is missing: %q", texts)
 	}
 	if _, ok := h.tester.Find("Delete branch done"); ok {
@@ -590,7 +594,7 @@ func TestOverviewShowsHeatmapCodeChangesAndBranchHealth(t *testing.T) {
 		t.Fatalf("the Open Branches button is missing: %q", texts)
 	}
 	// The stale group lists the old branch.
-	if err := h.tester.Click("1 stale (90+ days)"); err != nil {
+	if err := h.tester.Click("1 Stale"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
