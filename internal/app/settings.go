@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
@@ -34,6 +35,9 @@ type appSettings struct {
 	// Accent is a name from accentNames or a custom #rrggbb color, painting
 	// buttons and highlights in place of the palette's own; empty keeps it.
 	Accent string `json:"accent"`
+	// CustomThemes are the palettes saved from the theme editor; Theme names
+	// one of them as "custom:<name>".
+	CustomThemes []namedCustomTheme `json:"customThemes,omitempty"`
 	// FontSize, Spacing and Radius are the theme metrics; 0 keeps the
 	// palette's own value (except Radius, where 0 is a sharp corner).
 	FontSize float64 `json:"fontSize"`
@@ -58,6 +62,10 @@ type appSettings struct {
 	// DisableShortcuts switches the window's keyboard shortcuts off. The
 	// header icons keep working, so every action stays reachable.
 	DisableShortcuts bool `json:"disableShortcuts"`
+	// EnableSafetyJournal takes a recovery point before actions so they can be
+	// undone. Its zero value keeps recovery points opt-in on fresh installs and
+	// older settings files.
+	EnableSafetyJournal bool `json:"enableSafetyJournal,omitempty"`
 	// DisableShortcutToasts suppresses only shortcut acknowledgement notices.
 	// The audit log and operation results remain visible.
 	DisableShortcutToasts bool `json:"disableShortcutToasts,omitempty"`
@@ -258,7 +266,8 @@ func normalizeSettings(s appSettings) appSettings {
 		s.DisableShortcutToasts = true
 		s.ShortcutToastsConfigured = true
 	}
-	if _, ok := themeChoices[s.Theme]; !ok {
+	s.CustomThemes = normalizeCustomThemes(s.CustomThemes)
+	if _, ok := themeChoices[s.Theme]; !ok && customThemeIndex(s.CustomThemes, s.Theme) < 0 {
 		s.Theme = defaultTheme
 	}
 	if _, ok := accentChoices[s.Accent]; !ok {
@@ -600,6 +609,7 @@ func (a *app) saveSettings() {
 // applySettingsChange mirrors the toggles a settings change carries into the
 // running app and stores the new file.
 func (a *app) applySettingsChange() {
+	repository.SetSafetyJournalEnabled(a.settings.EnableSafetyJournal)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap
 	a.commitDetailsLayout = a.settings.CommitDetailsLayout
@@ -1039,7 +1049,11 @@ var themeCache = map[string]*ui.Theme{}
 // differ on. The buffer font is deliberately absent: it does not reach the
 // window theme.
 func themeSignature(s appSettings) string {
-	return s.Theme + "|" +
+	custom := ""
+	if i := customThemeIndex(s.CustomThemes, s.Theme); i >= 0 {
+		custom = customThemeSignature(s.CustomThemes[i].customThemeSetting)
+	}
+	return s.Theme + "|" + custom + "|" +
 		strconv.FormatFloat(s.FontSize, 'f', -1, 64) + "|" +
 		s.Font + "|" +
 		strconv.FormatFloat(s.Spacing, 'f', -1, 64) + "|" +
@@ -1076,7 +1090,9 @@ func themeForSettingsCached(s appSettings, systemDark bool) *ui.Theme {
 func themeForSettings(s appSettings, systemDark bool) *ui.Theme {
 	var t *ui.Theme
 	choice, ok := themeChoices[s.Theme]
-	if !ok || s.Theme == "System" {
+	if i := customThemeIndex(s.CustomThemes, s.Theme); i >= 0 {
+		t = buildCustomTheme(s.CustomThemes[i].customThemeSetting)
+	} else if !ok || s.Theme == "System" {
 		t = systemLightTheme()
 		if systemDark {
 			t = ui.DarkTheme()
@@ -1097,6 +1113,9 @@ func themeForSettings(s appSettings, systemDark bool) *ui.Theme {
 	if color, ok := accentColor(s.Accent); ok {
 		applyAccent(t, color)
 	}
+	// Preserve selected rows and the active navigation when another app owns
+	// the keyboard. MyGo otherwise replaces the accent with a neutral gray.
+	t.InactiveAccent = t.Accent
 	return t
 }
 

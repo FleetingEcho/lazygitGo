@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
@@ -430,12 +431,36 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 	}()
 }
 
-// completeCodeFileOperation keeps open buffers and view state attached to a
-// renamed path without saving or losing any unsaved edits.
+// syncDiscardedCodeFiles applies untracked-file deletions accepted in Changes
+// to the independent Code browser. Complete the tabs without autosaving them,
+// invalidate any older index read, and fetch the now-current paths at once.
+func (a *app) syncDiscardedCodeFiles(files []repository.File) {
+	deleted := false
+	for _, file := range files {
+		if file.Tracked {
+			continue
+		}
+		a.completeCodeFileOperation(codeFileDelete, file.Path, file.Path, false)
+		deleted = true
+	}
+	if !deleted {
+		return
+	}
+	a.code.filesToken++
+	a.code.filesLoading = false
+	a.code.filesLoaded = false
+	a.code.filesOperationRefresh = true
+	a.requestCodeFiles()
+}
+
+// completeCodeFileOperation opens new files and carries editor state through
+// filesystem changes.
 func (a *app) completeCodeFileOperation(kind codeFileOperationKind, source, destination string, directory bool) {
 	switch kind {
 	case codeFileCreateFile:
 		a.revealCodeFile(destination)
+		a.openPinnedCodeFile(destination, 0)
+		a.keyboardFocus = "code-editor"
 		return
 	case codeFileCreateFolder:
 		if a.code.extraDirectories == nil {

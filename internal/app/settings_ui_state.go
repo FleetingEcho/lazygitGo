@@ -11,6 +11,8 @@ type settingsUIState struct {
 	conflictActionStyleChoice int
 	autoFetchChoice           int
 	indexLimitChoice          string
+	searchQuery               string
+	searchInput               ui.Handle
 
 	customEditorFormOpen    bool
 	customEditorFormName    string
@@ -27,6 +29,23 @@ type settingsUIState struct {
 
 	searchExcludedDirectoryDraft string
 	customAccent                 ui.Color
+
+	// The theme editor is its own dialog over the window (and over Settings).
+	themeEditorOpen bool
+	// themeEditorIndex is the saved theme being edited, or -1 for a new one
+	// that is saved on its first edit (themeEditorDraft holds it until then).
+	themeEditorIndex     int
+	themeEditorDraft     namedCustomTheme
+	themeEditorPrevious  string
+	themeEditorCreated   bool
+	themeEditorName      string
+	themeEditorNameErr   string
+	themeEditorNameInput ui.Handle
+	themeEditorRenaming  bool
+	themeEditorStart     string
+	themeEditorColors    [themeColorCount]ui.Color
+	themeEditorMode      int
+	themeEditorJSON      themeJSONDraft
 
 	homeBackground             *ui.Bitmap
 	homeBackgroundPath         string
@@ -48,6 +67,8 @@ func (s *settingsUIState) closeCustomEditorForm() {
 func (s *settingsUIState) close() {
 	s.open = false
 	s.revealShortcuts = false
+	s.searchQuery = ""
+	s.searchInput.CancelFocus()
 	s.closeCustomEditorForm()
 }
 

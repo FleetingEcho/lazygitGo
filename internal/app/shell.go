@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // The window chrome: one title bar over the tabs' pages. The bar is drawn by
@@ -175,6 +177,8 @@ type shell struct {
 	windowFocused bool
 	// refreshStop ends the auto-refresh timer when the window closes.
 	refreshStop chan struct{}
+	// traySignature is what the tray menu last showed.
+	traySignature string
 	// availableUpdate is the version the updater's last automatic check
 	// found. checkForUpdates opens its native window; both are seams so the
 	// shell's UI tests do not need a running MyGo application.
@@ -298,8 +302,8 @@ func (s *shell) newTab(path string) *tab {
 	a.path = path
 	a.checkForUpdates = func() { s.checkForUpdates() }
 	a.updateInfo = s.updateInfo
-	a.openTab = func(path string) {
-		s.request(func() { s.openTab(path) })
+	a.openTab = func(path string, policy openPolicy) {
+		s.request(func() { s.openTabWithPolicy(path, policy) })
 	}
 	a.openTerminalTab = func(path string) {
 		s.request(func() { s.openTabWithPolicyAndTerminal(path, openGitOnly, true) })
@@ -379,14 +383,20 @@ func (s *shell) updateAppChanged(a *app, fn func() bool) {
 	if t != nil {
 		repository, path, title = t.repository(), t.path(), t.title()
 	}
-	if !fn() {
-		return
-	}
+	filesWereLoading := a.code.filesLoading
+	changed := fn()
 	if s.activeApp() == a {
-		s.invalidate()
+		// File listing can finish while the palette is showing its results
+		// over a page other than the Editor.
+		mode, _ := commandQueryMode(s.palette.query)
+		paletteFilesReady := filesWereLoading && !a.code.filesLoading &&
+			s.palette.open && s.palette.target == nil && mode == '/' && !s.palette.filesChangedOnly
+		if changed || paletteFilesReady {
+			s.invalidate()
+		}
 		return
 	}
-	if t != nil && s.indexOf(t) >= 0 &&
+	if changed && t != nil && s.indexOf(t) >= 0 &&
 		(t.repository() != repository || t.path() != path || t.title() != title) {
 		s.refreshTitle()
 		s.invalidate()
@@ -510,6 +520,8 @@ func (s *shell) pullSettings() {
 	}
 	s.settings = a.settings
 	s.settingsLoaded = a.settingsLoaded
+	// The safety journal switch is the window's, read by every tab's session.
+	repository.SetSafetyJournalEnabled(a.settings.EnableSafetyJournal)
 }
 
 // pushSettings gives a page the window's preferences, with the toggles the
@@ -647,6 +659,7 @@ func (s *shell) startAutoRefresh() {
 // autoRefreshTick reads the active page's repository again if the user can
 // see the window. It runs on the main thread, where the state lives.
 func (s *shell) autoRefreshTick() {
+	s.syncTrayMenu(false)
 	if !s.windowVisible || !s.windowFocused {
 		return
 	}
@@ -684,6 +697,7 @@ func (s *shell) handleWindowBlurred() {
 // handleWindowHidden records that the window went to the tray.
 func (s *shell) handleWindowHidden() {
 	s.windowVisible = false
+	s.syncTrayMenu(false)
 	s.windowFocused = false
 	if s.authorAvatars != nil {
 		s.authorAvatars.beginFrame(false)
@@ -731,6 +745,8 @@ func (s *shell) refreshTitle() {
 			title = name + " — " + appName
 		}
 	}
+	// The tray shows the same repository state, so it follows the same hook.
+	s.syncTrayMenu(false)
 	if title == s.title {
 		return
 	}
@@ -1377,15 +1393,17 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 		}
 	case hovered:
 		if hasTabColor {
-			pill.Background(tabColor.Mix(ui.Hex("#ffffff"), 0.18)).Border(1, ui.Transparent)
+			pill.Background(tabColor.Mix(ui.Hex("#ffffff"), 0.18)).Border(1, tabColor.Mix(ui.Hex("#000000"), 0.2))
 		} else {
-			pill.Background(theme.SurfaceHover.Alpha(0.6)).Border(1, ui.Transparent)
+			pill.Background(theme.SurfaceHover.Alpha(0.6)).Border(1, theme.Border.Alpha(0.8))
 		}
 	default:
 		if hasTabColor {
-			pill.Background(tabColor.Alpha(0.82)).Border(1, ui.Transparent)
+			pill.Background(tabColor.Alpha(0.82)).Border(1, tabColor.Mix(ui.Hex("#000000"), 0.2).Alpha(0.6))
 		} else {
-			pill.Background(ui.Transparent).Border(1, ui.Transparent)
+			// A quiet outline, lighter than the active tab's, so every tab
+			// reads as a tab rather than loose text.
+			pill.Background(ui.Transparent).Border(1, theme.Border.Alpha(0.5))
 		}
 	}
 	pill.Tooltip(t.tooltip())

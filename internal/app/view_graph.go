@@ -1,8 +1,6 @@
 package app
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,10 +27,10 @@ func (a *app) graphView(c *ui.Context) {
 							if a.graphFilter.loading {
 								ui.Spinner(c).Label(tr("Searching commits"))
 							} else if a.graphFilter.err == "" {
-								ui.Badge(c, fmt.Sprintf("%d", len(commits)))
+								commitCountBadge(c, len(commits), a.graphFilter.more)
 							}
 						} else if len(commits) > 0 {
-							ui.Badge(c, fmt.Sprintf("%d", len(commits)))
+							commitCountBadge(c, len(commits), a.commitsMore)
 						}
 						ui.Spacer(c).Grow(1)
 						a.commitSelectionModeButton(c)
@@ -73,7 +71,8 @@ func (a *app) graphView(c *ui.Context) {
 					commit := commits[row.Index]
 					rowGraph := rows[row.Index]
 					services := row.Context.Services()
-					line := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(5, 6)
+					line := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).
+						Padding(5, 6+scrollbarGutter(theme), 5, 6)
 					// The lanes are painted on the row itself, so they run the
 					// row's full height and meet the rows above and below.
 					line.Draw(func(p *ui.Painter, r ui.Rect) {

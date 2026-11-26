@@ -104,7 +104,7 @@ their package installer.
 
 | Task | Steps |
 | --- | --- |
-| Clone and open a repository | On Home, choose **Clone** or press `C`. Enter an HTTPS, SSH, or scp-like URL, optionally choose a branch, and select a native destination parent. **Clone and open** shows Git's real progress and opens the completed repository. Escape cancels Git without deleting the destination. Credential-bearing URLs are rejected; authentication uses your configured Git credential helpers or SSH agent. |
+| Clone and open a repository | On Home, choose **Clone** or press `C`. Enter an HTTPS, SSH, or scp-like URL, optionally choose a branch, and select a native destination parent. **Clone and open** shows Git's real progress and opens the completed repository. Escape cancels Git without deleting the destination. Credential-bearing URLs are rejected; authentication uses your configured Git credential helpers or SSH agent. For large repositories, **Clone mode** chooses **Blobless** (`--filter=blob:none`: full history, file contents on demand), **Treeless** (`--filter=tree:0`: commits only) or **Shallow** (`--depth`, with a commit count). **Fetch only the cloned branch** adds `--single-branch`, and **Sparse checkout folders** checks out only the listed folders in cone mode. If the sparse step fails, the clone still opens and a notice explains why. |
 | Open a plain folder | At the top of Home, switch **Open mode** to **Editor**, then enter or browse to a folder. The workspace shows only **Editor**, with the file tree, content search and replace, editing and saving, structural file operations, and the local terminal. lazygitGo does not initialize Git or change your saved section visibility. **Recent folders** is independent of **Recent repositories**, including when the same path appears in both; Editor recents persist across restarts. If the selected folder already belongs to a Git repository, it opens the full Git workspace instead. |
 | Open an SSH workspace | On Home, choose **Open SSH**, then select or edit a profile. Agent, private-key, and password authentication are supported; secrets use the OS keychain when available and otherwise remain session-only. Unknown host keys require confirmation and changed keys are rejected. Git, files, search, terminals, and transfers execute directly on the remote Linux host without a local mirror or server agent. |
 | Stage selected lines | Click diff line numbers, then **Stage**. Shift-click selects a range; Escape clears the selection. **Select changes** (or `m` in the diff) shows the hunk actions and the line row together; the selected lines are listed by number, highlighted all at once, and can also be discarded (after confirmation) or copied as a patch. |
@@ -711,6 +711,29 @@ folders skipped in the open repository are listed under the switch. Turn it off
 to search them.
 
 ## Large repositories and refresh
+
+### Repository performance settings
+
+Run **Optimize repository performance** from the Command Palette. When a
+repository with at least 20,000 tracked files opens without the recommended
+settings, a notice offers the same dialog once per window. The tracked-file
+count comes from the index header, so the check stays instant in very large
+repositories.
+
+| Setting | What it changes |
+| --- | --- |
+| File system monitor | `core.fsmonitor=true`. Git's built-in daemon reports changed files, so status no longer checks every file. Available on macOS and Windows with Git 2.37 or later; not on Linux or in SSH workspaces. |
+| Untracked cache | `core.untrackedCache=true`. Status skips folders that had no new files. |
+| Commit-graph | `fetch.writeCommitGraph=true` and `git commit-graph write --reachable --changed-paths`. History, Graph, file history and blame read commits and changed paths faster. |
+| Background maintenance | `git maintenance start`: scheduled prefetch, commit-graph, loose-object and pack maintenance through the system scheduler. Never preselected, and not available in SSH workspaces. |
+
+Each setting is plain repository configuration that Git and other clients
+also honor. Turning one off writes `false` locally, which also overrides a
+global value; turning off maintenance runs `git maintenance unregister`. The
+repository watcher ignores the monitor's cookie folder
+(`.git/fsmonitor--daemon`), so status queries do not trigger more refreshes.
+
+### Refresh
 
 No separate mode or setting is required. Open **History**, **Graph**, and
 **Changes** normally. The shared numstat reader advances through each

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	pathpkg "path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -125,12 +126,15 @@ type Commit struct {
 
 // CommitFilter narrows the commits History and a branch's commit list show.
 // Query matches the commit message or hash, Author the author's name or email,
-// and Branch the history read; an empty field does not narrow. Limit bounds
-// the result, which pages in as the list scrolls.
+// Branch the history read, and Since and Until an inclusive time window: a
+// zero time leaves that end open, and both are taken to the minute. Limit
+// bounds the result, which pages in as the list scrolls.
 type CommitFilter struct {
 	Query  string
 	Author string
 	Branch string
+	Since  time.Time
+	Until  time.Time
 	Limit  int
 }
 
@@ -498,6 +502,16 @@ type gitSession struct {
 	// modification time, so saving a file re-reads it and nothing else.
 	untrackedMu         sync.Mutex
 	untrackedStatsCache map[string]untrackedStatsCacheEntry
+	// fileHashes remembers the object ID of each file a recovery snapshot has
+	// already hashed, validated by size, mode and modification time, so the
+	// several scans one action makes read only the files that changed.
+	fileHashMu sync.Mutex
+	fileHashes map[string]fileHashEntry
+	// objectMemo remembers which Git object a given tree listing or metadata
+	// blob produced. Git names an object by its content, so the same input is
+	// the same object and need not be written again for each scan.
+	objectMemoMu sync.Mutex
+	objectMemo   map[[32]byte]objectMemoEntry
 }
 
 // untrackedStatsCacheEntry is one memoized untracked file line count.
@@ -620,6 +634,10 @@ func (s *gitSession) Snapshot(ctx context.Context) (Snapshot, error) {
 // CoreSnapshot reads only what the first Changes screen needs: the current
 // branch, an operation in progress, and the working tree. In particular it
 // does not wait for history, tags, remotes or the reflog.
+// MaxLineStatsFiles is the changed-file count above which a snapshot leaves
+// per-file line counts at zero rather than computing them.
+const MaxLineStatsFiles = 5000
+
 func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
@@ -690,7 +708,14 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	unstagedStats := map[string]commitLineStats{}
 	needsTrackedStats := false
 	needsSideStats := false
+	// The counters are decoration, but producing them diffs every changed file
+	// and reads every untracked one before the first screen can show. A huge
+	// working tree skips them so the list opens as fast as git status answers.
+	skipLineStats := len(modelFiles) > MaxLineStatsFiles
 	for _, modelFile := range modelFiles {
+		if skipLineStats {
+			break
+		}
 		file := snapshotFile(modelFile)
 		if file.Tracked || file.Staged {
 			needsTrackedStats = true
@@ -720,6 +745,10 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	files := make([]File, 0, len(modelFiles))
 	for _, modelFile := range modelFiles {
 		file := snapshotFile(modelFile)
+		if skipLineStats {
+			files = append(files, file)
+			continue
+		}
 		if !file.Tracked && !file.Staged {
 			stat, err := s.untrackedLineStats(file.Path)
 			if err != nil {
@@ -922,6 +951,32 @@ func (s *gitSession) RecentCommits(ctx context.Context, limit, skip int) ([]Comm
 		commits = append(commits, snapshotCommit(commit))
 	}
 	return s.withCommitLineStats(ctx, commits)
+}
+
+// Reflog reads a display page of HEAD's reference log, newest first. Git
+// performs both the skip and limit, so opening an old page remains bounded.
+func (s *gitSession) Reflog(ctx context.Context, limit, skip int) ([]Commit, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		return nil, fmt.Errorf("read reflog: no limit chosen")
+	}
+	if skip < 0 {
+		skip = 0
+	}
+	modelEntries, err := s.recentReflogPage(limit, skip)
+	if err != nil {
+		return nil, fmt.Errorf("read reflog: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	entries := make([]Commit, 0, len(modelEntries))
+	for _, entry := range modelEntries {
+		entries = append(entries, snapshotCommit(entry))
+	}
+	return entries, nil
 }
 
 // diffOptionArgs gives every patch read the same explicit whitespace and
@@ -1146,7 +1201,9 @@ func (s *gitSession) untrackedLineStats(path string) (commitLineStats, error) {
 		return commitLineStats{}, nil
 	}
 	s.untrackedMu.Lock()
-	if s.untrackedStatsCache == nil || len(s.untrackedStatsCache) >= 512 {
+	// The cache holds at most the number of files a snapshot counts, so a
+	// working tree under that limit is read once, not on every refresh.
+	if s.untrackedStatsCache == nil || len(s.untrackedStatsCache) >= MaxLineStatsFiles {
 		s.untrackedStatsCache = make(map[string]untrackedStatsCacheEntry)
 	}
 	s.untrackedStatsCache[fullPath] = untrackedStatsCacheEntry{size: size, modTime: modTime, stats: stats}
@@ -1361,11 +1418,12 @@ func (s *gitSession) Discard(ctx context.Context, file File) error {
 	if file.HasMergeConflicts {
 		return fmt.Errorf("resolve merge conflicts before discarding %s", file.Path)
 	}
-	snapshot, err := s.captureWorkSnapshot(ctx, RecoverySnapshotKind, "Discard "+file.Path)
-	if err != nil {
-		return err
+	if !SafetyJournalEnabled() {
+		return s.discardFile(ctx, file)
 	}
-	record, err := s.beginOperation(OperationDiscard, "Discard "+file.Path, UndoRestoreWork, &snapshot)
+	_, record, err := s.captureAndBeginOperation(ctx, func(ctx context.Context) (WorkSnapshot, error) {
+		return s.captureWorkSnapshot(ctx, RecoverySnapshotKind, "Discard "+file.Path)
+	}, OperationDiscard, "Discard "+file.Path, UndoRestoreWork)
 	if err != nil {
 		return err
 	}
@@ -1392,11 +1450,18 @@ func (s *gitSession) DiscardFiles(ctx context.Context, files []File) error {
 			return fmt.Errorf("resolve merge conflicts before discarding %s", file.Path)
 		}
 	}
-	snapshot, err := s.captureWorkSnapshot(ctx, RecoverySnapshotKind, fmt.Sprintf("Discard %d changes", len(files)))
-	if err != nil {
-		return err
+	if !SafetyJournalEnabled() {
+		for _, file := range files {
+			if err := s.discardFile(ctx, file); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
-	record, err := s.beginOperation(OperationDiscard, fmt.Sprintf("Discard %d changes", len(files)), UndoRestoreWork, &snapshot)
+	summary := fmt.Sprintf("Discard %d changes", len(files))
+	_, record, err := s.captureAndBeginOperation(ctx, func(ctx context.Context) (WorkSnapshot, error) {
+		return s.captureWorkSnapshot(ctx, RecoverySnapshotKind, summary)
+	}, OperationDiscard, summary, UndoRestoreWork)
 	if err != nil {
 		return err
 	}
@@ -1448,6 +1513,12 @@ func (s *gitSession) DeleteBranch(ctx context.Context, name string, force bool) 
 	tip, err := s.gitText("rev-parse", "--verify", "refs/heads/"+name)
 	if err != nil {
 		return fmt.Errorf("delete branch: read its tip: %w", err)
+	}
+	if !SafetyJournalEnabled() {
+		if err := s.deleteBranchAtTip(name, strings.TrimSpace(tip), force); err != nil {
+			return fmt.Errorf("delete branch: %w", err)
+		}
+		return nil
 	}
 	snapshot, err := s.captureWorkSnapshot(ctx, RecoverySnapshotKind, "Before deleting branch "+name)
 	if err != nil {
@@ -2110,6 +2181,14 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 	if message == "" {
 		message = "Desktop stash"
 	}
+	// A chosen file Git does not track yet can only be stashed with
+	// --include-untracked, and choosing it already says so. The pathspec keeps
+	// the flag from sweeping up any other untracked file.
+	for _, file := range files {
+		if !file.Tracked {
+			includeUntracked = true
+		}
+	}
 	args := []string{"git", "stash", "push", "-m", message}
 	if includeUntracked {
 		args = append(args, "--include-untracked")
@@ -2123,13 +2202,6 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 			}
 			seen[path] = true
 			args = append(args, ":(literal)"+path)
-		}
-	}
-	if !includeUntracked {
-		for _, file := range files {
-			if !file.Tracked {
-				return fmt.Errorf("stash selected files: include untracked to save %s", file.Path)
-			}
 		}
 	}
 	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
@@ -2280,6 +2352,9 @@ func (s *gitSession) DropStash(ctx context.Context, index int) error {
 		return fmt.Errorf("drop stash: read its commit: %w", err)
 	}
 	message, _ := s.gitText("log", "-1", "--format=%s", ref)
+	if !SafetyJournalEnabled() {
+		return s.deleteStashEntry(ref, strings.TrimSpace(hash))
+	}
 	snapshot, err := s.captureWorkSnapshot(ctx, RecoverySnapshotKind, fmt.Sprintf("Before dropping stash@{%d}", index))
 	if err != nil {
 		return err
@@ -2296,24 +2371,33 @@ func (s *gitSession) DropStash(ctx context.Context, index int) error {
 	if err != nil || strings.TrimSpace(current) != record.ObjectID {
 		return s.failJournalOperation(record, fmt.Errorf("drop stash: the selected stash changed before it could be dropped"))
 	}
+	if err := s.deleteStashEntry(ref, record.ObjectID); err != nil {
+		return s.failJournalOperation(record, err)
+	}
+	return s.completeJournalOperation(record, nil)
+}
+
+// deleteStashEntry removes one stash reflog entry and, when it was the last,
+// the empty ref it leaves behind.
+func (s *gitSession) deleteStashEntry(ref, objectID string) error {
 	output, err := s.cmd.New([]string{"git", "reflog", "delete", "--updateref", ref}).RunWithOutput()
 	if err != nil {
-		return s.failJournalOperation(record, fmt.Errorf("drop stash: %w: %s", err, strings.TrimSpace(output)))
+		return fmt.Errorf("drop stash: %w: %s", err, strings.TrimSpace(output))
 	}
 	remaining, err := s.stashOperationState()
 	if err != nil {
-		return s.failJournalOperation(record, err)
+		return err
 	}
 	if remaining == "" {
 		// Deleting the only reflog entry leaves a ref with an empty reflog.
 		// Native stash drop removes it too, and doing so lets stash store create
 		// the restored entry on Undo instead of treating the same tip as a no-op.
-		output, err = s.cmd.New([]string{"git", "update-ref", "-d", "refs/stash", record.ObjectID}).RunWithOutput()
+		output, err = s.cmd.New([]string{"git", "update-ref", "-d", "refs/stash", objectID}).RunWithOutput()
 		if err != nil {
-			return s.failJournalOperation(record, fmt.Errorf("drop empty stash ref: %w: %s", err, strings.TrimSpace(output)))
+			return fmt.Errorf("drop empty stash ref: %w: %s", err, strings.TrimSpace(output))
 		}
 	}
-	return s.completeJournalOperation(record, nil)
+	return nil
 }
 
 func (s *gitSession) StashFiles(ctx context.Context, index int) ([]CommitFile, error) {
@@ -3616,6 +3700,22 @@ func (s *gitSession) qualifyCommitFilterBranch(branch string) string {
 	return branch
 }
 
+// commitFilterBounds reads the filter's time window. Both ends are taken to
+// the minute the user chose, and Until includes that whole minute, so a commit
+// made at 14:30:45 matches an end time of 14:30. A zero time leaves an end open.
+func commitFilterBounds(filter CommitFilter) (since, until time.Time, err error) {
+	if !filter.Since.IsZero() {
+		since = filter.Since.Truncate(time.Minute)
+	}
+	if !filter.Until.IsZero() {
+		until = filter.Until.Truncate(time.Minute).Add(time.Minute - time.Second)
+	}
+	if !since.IsZero() && !until.IsZero() && until.Before(since) {
+		return time.Time{}, time.Time{}, fmt.Errorf("search commits: the end time is before the start time")
+	}
+	return since, until, nil
+}
+
 // SearchCommits reads up to filter.Limit commits matching the filter with
 // `git log`, newest first. Filtering runs in Git rather than on the page the
 // snapshot carries, so a match older than that page is still found, and a
@@ -3632,6 +3732,10 @@ func (s *gitSession) SearchCommits(ctx context.Context, filter CommitFilter) ([]
 	if strings.HasPrefix(branch, "-") {
 		return nil, fmt.Errorf("search commits: invalid branch %q", branch)
 	}
+	since, until, err := commitFilterBounds(filter)
+	if err != nil {
+		return nil, err
+	}
 	branch = s.qualifyCommitFilterBranch(branch)
 	if commits, hashQuery, err := s.searchCommitHash(filter, query, branch); hashQuery {
 		if err != nil && s.isUnbornBranch(branch) {
@@ -3639,6 +3743,16 @@ func (s *gitSession) SearchCommits(ctx context.Context, filter CommitFilter) ([]
 		}
 		if err != nil {
 			return nil, err
+		}
+		if !since.IsZero() || !until.IsZero() {
+			matching := commits[:0]
+			for _, commit := range commits {
+				made := time.Unix(commit.UnixTimestamp, 0)
+				if (since.IsZero() || !made.Before(since)) && (until.IsZero() || !made.After(until)) {
+					matching = append(matching, commit)
+				}
+			}
+			commits = matching
 		}
 		return s.withCommitLineStats(ctx, commits)
 	}
@@ -3651,6 +3765,12 @@ func (s *gitSession) SearchCommits(ctx context.Context, filter CommitFilter) ([]
 	}
 	if author := strings.TrimSpace(filter.Author); author != "" {
 		args = append(args, "--author", author, "--regexp-ignore-case")
+	}
+	if !since.IsZero() {
+		args = append(args, "--since="+since.UTC().Format(time.RFC3339))
+	}
+	if !until.IsZero() {
+		args = append(args, "--until="+until.UTC().Format(time.RFC3339))
 	}
 	if branch != "" {
 		args = append(args, branch)
@@ -3840,7 +3960,7 @@ func (s *gitSession) FileCommits(ctx context.Context, path string, limit, skip i
 	if skip < 0 {
 		skip = 0
 	}
-	modelCommits, err := s.fileCommits(path, limit+skip)
+	modelCommits, err := s.fileCommitsWithin(ctx, path, limit+skip)
 	if err != nil {
 		return nil, fmt.Errorf("read the history of %s: %w", path, err)
 	}
@@ -3852,7 +3972,68 @@ func (s *gitSession) FileCommits(ctx context.Context, path string, limit, skip i
 	for _, commit := range modelCommits {
 		commits = append(commits, snapshotCommit(commit))
 	}
-	return s.withCommitLineStats(ctx, commits)
+	return s.withCommitStatsWithin(ctx, commits), nil
+}
+
+const (
+	// fileHistoryReadTimeout bounds `git log -- <path>`, which on a huge
+	// history can walk every commit to find a few that touched the file.
+	fileHistoryReadTimeout = 60 * time.Second
+	// fileHistoryStatsGrace is how long the +/- counts may delay the list.
+	// They are decoration; the list shows without them if they are slow, for
+	// example behind a History read holding the same lock.
+	fileHistoryStatsGrace = 3 * time.Second
+)
+
+// fileCommitsWithin reads the commits of a file, giving up after
+// fileHistoryReadTimeout or when ctx ends. Git is not interruptible here, so
+// a read that times out finishes in the background and its result is dropped.
+func (s *gitSession) fileCommitsWithin(ctx context.Context, path string, limit int) ([]*models.Commit, error) {
+	type result struct {
+		commits []*models.Commit
+		err     error
+	}
+	done := make(chan result, 1)
+	go func() {
+		commits, err := s.fileCommits(path, limit)
+		done <- result{commits, err}
+	}()
+	timer := time.NewTimer(fileHistoryReadTimeout)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		return r.commits, r.err
+	case <-timer.C:
+		return nil, fmt.Errorf("Git took longer than %d seconds. This repository is large: turn on the commit-graph in Optimize repository performance, then try again", int(fileHistoryReadTimeout/time.Second))
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// withCommitStatsWithin adds line counts to commits, but returns them as they
+// are, without counts, when the counts are slow to arrive. The read continues
+// and caches its result for the next time.
+func (s *gitSession) withCommitStatsWithin(ctx context.Context, commits []Commit) []Commit {
+	type result struct{ commits []Commit }
+	done := make(chan result, 1)
+	input := slices.Clone(commits)
+	go func() {
+		counted, err := s.withCommitLineStats(ctx, input)
+		if err != nil {
+			counted = input
+		}
+		done <- result{counted}
+	}()
+	timer := time.NewTimer(fileHistoryStatsGrace)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		return r.commits
+	case <-timer.C:
+		return commits
+	case <-ctx.Done():
+		return commits
+	}
 }
 
 func (s *gitSession) worktreeFilePath(root string, filePath string) (string, error) {

@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -56,6 +58,7 @@ func (a *app) openSettingsSection(page int) {
 		a.stopEditorShortcutRecording()
 	}
 	a.settingsUI.page = page
+	a.settingsUI.searchQuery = ""
 	a.settingsUI.revealShortcuts = page == settingsPageCodeEditor
 	a.settingsUI.open = true
 }
@@ -84,13 +87,93 @@ func (a *app) themeButton(c *ui.Context) {
 // theme, and applies a pick. The picker's theme button and the workspace
 // header's share it, so both list the same themes.
 func (a *app) themeMenuItems(m *ui.Menu, c *ui.Context) {
-	for _, name := range themeNames {
-		if m.Item(name).Radio(a.settings.Theme == name).Chosen() {
-			a.settings.Theme = name
-			a.saveSettings()
-			c.Invalidate()
+	choose := func(name string) {
+		a.settings.Theme = name
+		a.saveSettings()
+		c.Invalidate()
+	}
+	// Not a radio item: a radio mark reserves a wide column that the group
+	// entries below cannot use. The active entry carries the same small dot.
+	system := m.Item(tr("System"))
+	if a.settings.Theme == "System" {
+		system.Icon(activeGroupDot())
+	}
+	if system.Chosen() {
+		choose("System")
+	}
+	m.Separator()
+	light, dark := themeNamesByBrightness()
+	custom := make([]string, 0, len(a.settings.CustomThemes))
+	for _, t := range a.settings.CustomThemes {
+		custom = append(custom, t.Name)
+	}
+	groups := []struct {
+		label  string
+		names  []string
+		prefix string
+	}{{"Light themes", light, ""}, {"Dark themes", dark, ""}, {"Custom themes", custom, customThemePrefix}}
+	for _, group := range groups {
+		group := group
+		if len(group.names) == 0 {
+			continue
+		}
+		// The group that holds the active theme carries a dot, since the
+		// submenu hides which entry is chosen.
+		holdsActive := slices.Contains(group.names, strings.TrimPrefix(a.settings.Theme, group.prefix)) &&
+			isCustomThemeValue(a.settings.Theme) == (group.prefix != "")
+		item := m.Submenu(tr(group.label), func(sub *ui.Menu) {
+			for _, name := range group.names {
+				value := group.prefix + name
+				item := sub.Item(name).Radio(a.settings.Theme == value)
+				if group.prefix != "" {
+					name := name
+					// A saved theme carries its own delete button at the right
+					// of its name; the button takes its press, so choosing the
+					// row still applies the theme.
+					item.ID(value).Content(func(x ui.MenuItemContent) {
+						ui.Row(x.Context).AlignItems(ui.Center).Gap(10).Children(func() {
+							ui.Text(x.Context, name).Grow(1).SingleLine()
+							button := ui.ButtonBase(x.Context).Padding(3).Radius(x.Context.Theme().Radius)
+							clicked := button.Label(trf("Delete %s", name)).Tooltip(tr("Delete this custom theme")).Clicked()
+							button.Children(func() {
+								ui.Icon(x.Context, trashIcon).FontSize(13).TextColor(x.Muted)
+							})
+							if clicked {
+								a.confirmDeleteCustomTheme(name)
+							}
+						})
+					})
+				}
+				if item.Chosen() {
+					choose(value)
+				}
+			}
+		})
+		if holdsActive {
+			item.Icon(activeGroupDot())
 		}
 	}
+	m.Separator()
+	if m.Item(tr("Customize theme…")).Chosen() {
+		a.openThemeEditor()
+	}
+}
+
+// themeNamesByBrightness splits the built-in palettes, in menu order, into
+// those with a light page and those with a dark one. System is left out: it
+// follows the desktop and has its own entry.
+func themeNamesByBrightness() (light, dark []string) {
+	for _, name := range themeNames {
+		if name == "System" {
+			continue
+		}
+		if themeChoices[name].build().Dark {
+			dark = append(dark, name)
+		} else {
+			light = append(light, name)
+		}
+	}
+	return light, dark
 }
 
 func (a *app) closeSettings() {
@@ -105,6 +188,11 @@ func (a *app) closeSettings() {
 // showing, applies every change to the next frame, and stores it at once.
 func (a *app) settingsModal(c *ui.Context) {
 	if !a.settingsUI.open {
+		return
+	}
+	// The theme editor, like cache management, is a child modal: Settings
+	// stays mounted but does not compete for input.
+	if a.settingsUI.themeEditorOpen {
 		return
 	}
 	// Keep cache management as a child modal without competing parent input.
@@ -158,7 +246,7 @@ func (a *app) settingsModal(c *ui.Context) {
 
 func (a *app) settingsHeader(c *ui.Context) {
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
 		ui.Box(c).Size(38, 38).Radius(theme.Radius + 4).Center().
 			Background(theme.Accent.Alpha(0.12)).Children(func() {
 			ui.Icon(c, settingsIcon).FontSize(19).TextColor(theme.Accent)
@@ -168,6 +256,7 @@ func (a *app) settingsHeader(c *ui.Context) {
 			ui.Text(c, tr("Make lazygitGo look and work the way you do")).
 				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		})
+		a.settingsSearchInput(c)
 		iconButton(c, "Close settings", "Escape", closeIcon, false, a.closeSettings)
 	})
 }
@@ -238,48 +327,55 @@ func settingRow(c *ui.Context, label, hint string, control func()) {
 // became hard to scan and the footer disappeared below a long form.
 func (a *app) settingsBody(c *ui.Context) {
 	theme := c.Theme()
-	ui.Row(c).Grow(1).MinHeight(0).FillWidth().Gap(18).Children(func() {
-		ui.Column(c).Width(158).Gap(4).Padding(7).
-			Background(theme.Surface.Alpha(0.55)).Radius(theme.Radius + 6).
-			Children(func() {
-				ui.Text(c, tr("PREFERENCES")).FontSize(theme.FontSize-3).Bold().
-					TextColor(theme.TextMuted).Padding(4, 8, 9)
-				a.settingsPageButton(c, settingsPageAppearance, themeIcon, "Appearance")
-				a.settingsPageButton(c, settingsPageTypography, fontIcon, "Typography")
-				a.settingsPageButton(c, settingsPageBehavior, commitIcon, "Behavior")
-				a.settingsPageButton(c, settingsPageEditor, fileCodeIcon, "Editor")
-				a.settingsPageButton(c, settingsPageLSP, terminalIcon, "LSP")
-				a.settingsPageButton(c, settingsPageWorkspace, worktreesIcon, "Workspace")
-				a.settingsPageButton(c, settingsPageCache, trashIcon, "Cache")
-				a.settingsPageButton(c, settingsPageCommands, commandIcon, "Commands")
-				a.settingsPageButton(c, settingsPageSSHProfiles, remotesIcon, "SSH profiles")
-				a.settingsPageButton(c, settingsPageUpdates, updateIcon, "Updates")
-			})
-		ui.Box(c).Width(1).Background(theme.Border)
-		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Children(func() {
-			ui.Column(c).FillWidth().Padding(3, 8, 12, 4).Children(func() {
-				switch a.settingsUI.page {
-				case settingsPageTypography:
-					a.typographySettings(c)
-				case settingsPageBehavior:
-					a.behaviorSettings(c)
-				case settingsPageEditor, settingsPageCodeEditor:
-					a.codeEditorSettings(c)
-				case settingsPageLSP:
-					settingsSection(c, func() { a.languageServerCatalog(c) })
-				case settingsPageWorkspace:
-					a.workspaceSettings(c)
-				case settingsPageCommands:
-					a.commandsSettings(c)
-				case settingsPageSSHProfiles:
-					a.sshProfileSettings(c)
-				case settingsPageUpdates:
-					settingsSection(c, func() { a.updatesSettings(c) })
-				case settingsPageCache:
-					settingsSection(c, func() { a.cacheSettings(c) })
-				default:
-					a.appearanceSettings(c)
-				}
+	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Gap(12).Children(func() {
+		query := strings.TrimSpace(a.settingsUI.searchQuery)
+		if query != "" {
+			a.settingsSearchResults(c)
+			return
+		}
+		ui.Row(c).Grow(1).MinHeight(0).FillWidth().Gap(18).Children(func() {
+			ui.Column(c).Width(158).Gap(4).Padding(7).
+				Background(theme.Surface.Alpha(0.55)).Radius(theme.Radius + 6).
+				Children(func() {
+					ui.Text(c, tr("PREFERENCES")).FontSize(theme.FontSize-3).Bold().
+						TextColor(theme.TextMuted).Padding(4, 8, 9)
+					a.settingsPageButton(c, settingsPageAppearance, themeIcon, "Appearance")
+					a.settingsPageButton(c, settingsPageTypography, fontIcon, "Typography")
+					a.settingsPageButton(c, settingsPageBehavior, commitIcon, "Behavior")
+					a.settingsPageButton(c, settingsPageEditor, fileCodeIcon, "Editor")
+					a.settingsPageButton(c, settingsPageLSP, terminalIcon, "LSP")
+					a.settingsPageButton(c, settingsPageWorkspace, worktreesIcon, "Workspace")
+					a.settingsPageButton(c, settingsPageCache, trashIcon, "Cache")
+					a.settingsPageButton(c, settingsPageCommands, commandIcon, "Commands")
+					a.settingsPageButton(c, settingsPageSSHProfiles, remotesIcon, "SSH profiles")
+					a.settingsPageButton(c, settingsPageUpdates, updateIcon, "Updates")
+				})
+			ui.Box(c).Width(1).Background(theme.Border)
+			ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Children(func() {
+				ui.Column(c).FillWidth().Padding(3, 8, 12, 4).Children(func() {
+					switch a.settingsUI.page {
+					case settingsPageTypography:
+						a.typographySettings(c)
+					case settingsPageBehavior:
+						a.behaviorSettings(c)
+					case settingsPageEditor, settingsPageCodeEditor:
+						a.codeEditorSettings(c)
+					case settingsPageLSP:
+						settingsSection(c, func() { a.languageServerCatalog(c) })
+					case settingsPageWorkspace:
+						a.workspaceSettings(c)
+					case settingsPageCommands:
+						a.commandsSettings(c)
+					case settingsPageSSHProfiles:
+						a.sshProfileSettings(c)
+					case settingsPageUpdates:
+						settingsSection(c, func() { a.updatesSettings(c) })
+					case settingsPageCache:
+						settingsSection(c, func() { a.cacheSettings(c) })
+					default:
+						a.appearanceSettings(c)
+					}
+				})
 			})
 		})
 	})
@@ -309,6 +405,7 @@ func (a *app) settingsPageButton(c *ui.Context, page int, icon *ui.SVG, label st
 		}
 		a.settingsUI.revealShortcuts = false
 		a.settingsUI.page = page
+		a.settingsUI.searchQuery = ""
 	}
 }
 
@@ -435,10 +532,11 @@ func (a *app) appearanceSettings(c *ui.Context) {
 			a.languageSelect(c)
 		})
 		settingRow(c, "Theme", "Palettes for the whole window", func() {
-			selects := ui.Select(c, &a.settings.Theme, themeNames).Grow(1)
+			selects := ui.Select(c, &a.settings.Theme, a.themeSelectOptions()).Grow(1)
 			if selects.Changed() {
 				a.settingsChanged(c)
 			}
+			iconTextButton(c, "Customize…", "Build your own theme with a color picker", themeIcon, false, a.openThemeEditor)
 		})
 		a.themePreview(c)
 		settingRow(c, "Accent color", "Buttons and highlights", func() {
@@ -447,17 +545,32 @@ func (a *app) appearanceSettings(c *ui.Context) {
 		ui.Divider(c)
 		settingRow(c, "Home background", "An image behind the repository picker", func() {
 			enabled := !a.settings.HomeBackgroundDisabled
-			if settingsSwitch(c, "Enable Home background", "Show or hide the chosen image without removing it", &enabled) {
-				a.settings.HomeBackgroundDisabled = !enabled
-				a.settingsChanged(c)
+			toggle := func() {
+				if settingsSwitch(c, "Enable Home background", "Show or hide the chosen image without removing it", &enabled) {
+					a.settings.HomeBackgroundDisabled = !enabled
+					a.settingsChanged(c)
+				}
 			}
-			iconTextButton(c, "Choose image…", "Choose a PNG, JPEG, GIF, WebP, or BMP image, up to 10 MiB",
-				fileImageIcon, false, a.browseHomeBackground)
-			if a.settings.HomeBackgroundPath != "" {
-				iconTextButton(c, "Remove", "Remove the Home background", trashIcon, false,
-					a.removeHomeBackground)
+			choose := func() {
+				iconTextButton(c, "Choose image…", "Choose a PNG, JPEG, GIF, WebP, or BMP image, up to 10 MiB",
+					fileImageIcon, false, a.browseHomeBackground)
+			}
+			if a.settings.HomeBackgroundPath == "" {
+				toggle()
+				choose()
+				return
+			}
+			ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
 				a.homeBackgroundPreview(c)
-			}
+				ui.Column(c).Gap(8).Children(func() {
+					toggle()
+					ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+						choose()
+						iconTextButton(c, "Remove", "Remove the Home background", trashIcon, false,
+							a.removeHomeBackground)
+					})
+				})
+			})
 		})
 		if a.settings.HomeBackgroundPath != "" {
 			settingRow(c, "Background opacity", "How strongly the Home image shows", func() {
@@ -612,6 +725,8 @@ func (a *app) behaviorSettings(c *ui.Context) {
 				c.Invalidate()
 			}
 			a.hotkeysSwitch(c)
+			ui.Divider(c)
+			a.safetyJournalSetting(c)
 			ui.Divider(c)
 			ui.Text(c, tr("Background fetch")).Bold()
 			ui.Text(c, tr("Fetches every remote while the window is open so branches, ahead/behind counts and tags stay current. Your working tree is not touched.")).
@@ -1327,6 +1442,20 @@ func (a *app) themeSwatch(c *ui.Context, color ui.Color, label string) {
 		Background(color).Tooltip(tr(label))
 }
 
+func (a *app) confirmResetSettingsToDefaults() {
+	if a.languageServerLifecycleBusy() {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Reset settings to defaults",
+		message:      tr("Reset every setting to its default?"),
+		detail:       tr("Custom themes, custom commands and SSH profiles are removed. Repository files and Git history are not changed."),
+		confirmLabel: "Reset to defaults",
+		destructive:  true,
+		run:          a.resetSettingsToDefaults,
+	})
+}
+
 func (a *app) resetSettingsToDefaults() {
 	if a.languageServerLifecycleBusy() {
 		return
@@ -1343,14 +1472,37 @@ func (a *app) resetSettingsToDefaults() {
 func (a *app) settingsFooter(c *ui.Context) {
 	theme := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		if ui.Button(c, tr("Reset to defaults")).Tooltip(tr("Restore every setting")).
-			Disabled(a.languageServerLifecycleBusy()).Clicked() {
-			a.resetSettingsToDefaults()
-		}
+		iconButton(c, "Reset to defaults", "Restore every setting", revertIcon,
+			a.languageServerLifecycleBusy(), a.confirmResetSettingsToDefaults)
 		ui.Text(c, tr("Changes apply immediately and are saved automatically")).
 			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
 		if ui.PrimaryButton(c, tr("Done")).Clicked() {
 			a.closeSettings()
 		}
 	})
+}
+
+// themeSelectOptions lists the built-in themes; custom themes are chosen from
+// the theme menu, where they are grouped by name.
+func (a *app) themeSelectOptions() []string {
+	return append([]string(nil), themeNames...)
+}
+
+var (
+	activeGroupDotOnce sync.Once
+	activeGroupDotIcon *mygo.MenuIcon
+)
+
+// activeGroupDot is the small dot shown at the left of a theme group that
+// holds the active theme: the same mark a radio item gets, which a submenu
+// item cannot show. It is made once, as menu icons are meant to be.
+func activeGroupDot() ui.MenuIcon {
+	activeGroupDotOnce.Do(func() {
+		dot := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4" fill="#000"/></svg>`))
+		activeGroupDotIcon, _ = mygo.NewMenuIconSVG(dot, true)
+	})
+	if activeGroupDotIcon == nil {
+		return nil
+	}
+	return activeGroupDotIcon
 }
