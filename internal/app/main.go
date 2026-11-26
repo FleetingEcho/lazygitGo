@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	"github.com/sirupsen/logrus"
+	"golang.org/x/term"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentcli"
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
@@ -102,10 +104,18 @@ type app struct {
 	cloneURLError          string
 	cloneBranchError       string
 	cloneDestinationError  string
-	cloneError             string
-	cloneProgress          repository.CloneProgress
-	cloneGeneration        uint64
-	cancelClone            context.CancelFunc
+	// cloneModeChoice is the translated label of the chosen clone mode; the
+	// depth, single-branch and sparse fields only apply to some modes.
+	cloneModeChoice   string
+	cloneDepth        string
+	cloneSingleBranch bool
+	cloneSparse       string
+	cloneDepthError   string
+	cloneSparseError  string
+	cloneError        string
+	cloneProgress     repository.CloneProgress
+	cloneGeneration   uint64
+	cancelClone       context.CancelFunc
 	// pickerOpenMode is Home's transient Git/Editor choice. It is request
 	// policy, not the active workspace's identity and not a persisted setting.
 	pickerOpenMode int
@@ -120,7 +130,7 @@ type app struct {
 	// openHomeTab shows the picker in one, claimOpen reports that an open was
 	// taken over by an existing page or the window's cap, and closeTab gives
 	// this app's page up.
-	openTab         func(path string)
+	openTab         func(path string, policy openPolicy)
 	openTerminalTab func(path string)
 	openHomeTab     func()
 	claimOpen       func(path string) bool
@@ -383,7 +393,7 @@ type app struct {
 	selectedCommit int
 	// History's Rebase mode reads OperationState.Steps directly. A marked
 	// base is session-local UI state and always stores Git's full commit ID.
-	historyWorkspace     int
+	rebaseModalOpen      bool
 	markedBaseCommit     repository.Commit
 	rebaseStepList       ui.ListState
 	selectedRebaseStep   int
@@ -485,6 +495,7 @@ type app struct {
 	branchCommitsWidth         float32
 	branchCommitsCollapsed     bool
 	stackSync                  stackSyncUIState
+	performance                performanceUIState
 	branchFullscreen           bool
 	branchHeaderHeight         float32
 	remoteList                 ui.ListState
@@ -531,6 +542,11 @@ type app struct {
 	reflogFilter               string
 	selectedReflogRow          int
 	selectedReflog             int
+	// Reflog pages are appended from Git only after the list reaches its end.
+	reflogMore    bool
+	reflogLoading bool
+	reflogError   string
+	reflogToken   uint64
 
 	diffState *editor.DiffState
 	diffMedia *mediaReview
@@ -763,22 +779,27 @@ type app struct {
 	// Reword has its own modal because, unlike amending HEAD from Changes, it
 	// edits only the message of the selected historical commit. The token drops
 	// a slower message read after the form closes or switches to another commit.
-	showCommitRewordForm   bool
-	showBisectForm         bool
-	bisectBadCommit        repository.Commit
-	showExportPatchForm    bool
-	exportPatchDir         string
-	exportPatchCommits     []repository.Commit
-	bisectGoodRef          string
-	bisectFormError        string
-	commitRewordCommit     repository.Commit
-	commitRewordSummary    string
-	commitRewordBody       string
-	commitRewordLoading    bool
-	commitRewordError      string
-	commitRewordToken      uint64
-	blameState             *editor.State
-	blameLoading           bool
+	showCommitRewordForm bool
+	showBisectForm       bool
+	bisectBadCommit      repository.Commit
+	showExportPatchForm  bool
+	exportPatchDir       string
+	exportPatchCommits   []repository.Commit
+	bisectGoodRef        string
+	bisectFormError      string
+	commitRewordCommit   repository.Commit
+	commitRewordSummary  string
+	commitRewordBody     string
+	commitRewordLoading  bool
+	commitRewordError    string
+	commitRewordToken    uint64
+	blameState           *editor.State
+	blameLoading         bool
+	// blameNewFile says the blame on screen is of a file HEAD does not have yet,
+	// whose every line is new work.
+	blameNewFile bool
+	// blamePath is the file the blame on screen, or being read, is of.
+	blamePath              string
 	blameError             string
 	blameGeneration        uint64
 	codeBlameHover         codeBlameHoverState
@@ -824,8 +845,8 @@ type app struct {
 	diffWrap    bool
 	diffOptions repository.DiffOptions
 
-	// graphListPercent is the Graph section's share of the workspace width,
-	// wider than the other sections because the lanes need the room.
+	// graphListPercent is the Graph list's share of the workspace width.
+	// The splitter keeps whatever percentage the user drags it to.
 	graphListPercent float32
 
 	// fileHistory is the drawer in the commits pane: the commits that
@@ -931,9 +952,11 @@ func newApp(opener repositoryOpener) *app {
 		branchListWidth:    240,
 		branchCommitsWidth: 360,
 		branchHeaderHeight: 160,
-		// The Graph lays its lanes out from left to right, so the list pane
-		// takes the larger share of the workspace.
-		graphListPercent: 58,
+		// The Graph list starts at about a third of the workspace, wider than
+		// History's list so subjects and stats read well, and leaves the rest
+		// to the commit details. Its percentage splitter stays draggable and
+		// follows window resizing.
+		graphListPercent: 36,
 		// Both changes sections show their files until a click folds them.
 		mergeExpanded:   true,
 		stagedExpanded:  true,
@@ -1193,6 +1216,7 @@ func newApp(opener repositoryOpener) *app {
 		return submodule.Name
 	}
 	a.reflogList.Selected = &a.selectedReflogRow
+	a.reflogList.EndReached = func(int) { a.requestMoreReflog() }
 	a.reflogList.Key = func(row int) any {
 		rows := a.visibleReflog()
 		_, ok := sourceRow(rows, a.snapshot.Reflog, row)
@@ -1244,6 +1268,22 @@ func newApp(opener repositoryOpener) *app {
 // launchPath is the repository a launch from the terminal opens: the first
 // argument that is not a flag, since a bundle on macOS passes -psn_… and
 // other platforms pass their own switches.
+// argsWithTerminalDefault adds "." to a command line that names no
+// repository when it was typed in a terminal, so `lazygitGo` alone opens the
+// current directory. Flags alone do not name one, and neither does any other
+// launch.
+func argsWithTerminalDefault(args []string, fromTerminal bool) []string {
+	if !fromTerminal || len(args) == 0 {
+		return args
+	}
+	for _, arg := range args[1:] {
+		if arg != "" && !strings.HasPrefix(arg, "-") {
+			return args
+		}
+	}
+	return append(slices.Clone(args), ".")
+}
+
 func launchPath(args []string) string {
 	workingDir, _ := os.Getwd()
 	return launchPathFrom(workingDir, args)
@@ -1299,6 +1339,12 @@ func Main() {
 		daemon.Handle(logrus.New().WithField("component", "git-editor"))
 		return
 	}
+
+	// Typing the bare command in a terminal means "here", as `lazygitGo .`
+	// does. A desktop shortcut or the Dock has no terminal on stdin and keeps
+	// opening the picker. This runs before the launcher detaches, which
+	// removes the terminal the check needs.
+	os.Args = argsWithTerminalDefault(os.Args, term.IsTerminal(int(os.Stdin.Fd())))
 
 	launched, err := launch.LaunchInBackground()
 	if err != nil {
@@ -1370,6 +1416,7 @@ func openAppWindow(opener repositoryOpener, path string) {
 	s.invalidate = win.Invalidate
 	watchUpdater(s)
 	mainWindow = win
+	appShell = s
 	mygo.App.OnSecondInstance(s.openSecondInstance)
 	resumeQuit := mygo.App.Quit
 	stopQuitWatch := mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {

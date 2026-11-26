@@ -102,6 +102,7 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 - 通过 GitHub CLI（`gh`）或 GitLab CLI（`glab`）创建拉取请求、查看检查。
 - **Agent 任务**为每个任务提供独立的分支和工作树，状态持久保存并可审查；可通过本地 `lazygitGo agent …` CLI 或 RPC 驱动。详见 [Agent 工作区](docs/agent-workspaces.md)与[自动化](docs/agent-automation.md)（英文）。
 - 自定义命令支持 `{{branch}}`、`{{file}}` 等占位符和可选快捷键。
+- **优化仓库性能**：开启 Git 文件系统监视器、未跟踪缓存、commit-graph，并可选择开启后台维护。大型仓库打开时会提示一次。
 - 可配置的后台获取与清理、20 种配色、自定义字体，以及带签名验证的应用内更新。
 - **六种界面语言**：English、简体中文、繁體中文、日本語、Español 和 Français。菜单、对话框、提示、错误信息和命令面板均已翻译，见下方截图。
 
@@ -150,7 +151,7 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 | Windows（AMD64、ARM64） | 安装程序 |
 | Linux（AMD64、ARM64） | `.deb` 或压缩包。Debian：`sudo apt install ./lazygitgo_*.deb` |
 
-3. 打开本地仓库；点击 **打开 SSH** 操作远程 Linux 仓库；或在首页点击 **克隆**，通过 HTTPS 或 SSH 地址克隆并查看真实进度。克隆使用你现有的 Git 凭据助手或 SSH Agent。
+3. 打开本地仓库；点击 **打开 SSH** 操作远程 Linux 仓库；或在首页点击 **克隆**，通过 HTTPS 或 SSH 地址克隆并查看真实进度。克隆使用你现有的 Git 凭据助手或 SSH Agent。大型仓库可以选择无 Blob、无 Tree 或浅克隆，只取一个分支，或只检出部分文件夹。
 
 **从 TanGit 升级？** 在 **设置 → 更新 → 检查更新** 中安装。原有设置、最近的仓库和工作区都会保留。
 Debian 用户请安装新的 `.deb`，它会替换 `tangit`。[升级详情（英文）](docs/guide.md#upgrade-from-tangit)

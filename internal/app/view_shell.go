@@ -120,6 +120,7 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.rebasePlanModal(c)
 	a.branchFormModal(c)
 	a.stackSyncModal(c)
+	a.repositoryPerformanceModal(c)
 	a.moveCommitsModal(c)
 	a.recoveryModal(c)
 	a.stashFormModal(c)
@@ -155,6 +156,7 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.commandPromptModal(c)
 	a.continueReviewModal(c)
 	a.settingsModal(c)
+	a.themeEditorModal(c)
 	a.keybindingsModal(c)
 	a.commitFilterModal(c)
 	a.confirmModal(c)
@@ -767,7 +769,7 @@ func (a *app) recentCardMenu(m *ui.Menu, repo recentRepository, services ui.Serv
 		a.launchEditor(repo.Path, 0)
 	}
 	if !repo.EditorOnly && a.openTab != nil && m.Item(tr("Open in new tab")).Chosen() {
-		a.openTab(repo.Path)
+		a.openTab(repo.Path, a.pickerOpenPolicy())
 	}
 	if !repo.EditorOnly && m.Item(tr("Open worktree")).Chosen() {
 		a.openHomeWorktrees(repo.Path)
