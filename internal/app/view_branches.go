@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -681,7 +682,8 @@ func (a *app) branchCommitsKey(branch string) string {
 	if !commitFilterNarrows(a.branchFilter) {
 		return branch
 	}
-	return branch + "\x00" + a.branchFilter.Query + "\x00" + a.branchFilter.Author
+	return branch + "\x00" + a.branchFilter.Query + "\x00" + a.branchFilter.Author + "\x00" + a.branchFilter.Since.Format(time.RFC3339) +
+		"\x00" + a.branchFilter.Until.Format(time.RFC3339)
 }
 
 // requestBranchCommits reads the commits of branch when another branch's are
@@ -972,7 +974,7 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 			if a.branchCommitsLoading && len(a.branchCommits) > 0 {
 				ui.Spinner(c).Label(tr("Loading commits"))
 			} else if len(a.branchCommits) > 0 {
-				ui.Badge(c, fmt.Sprintf("%d", len(a.branchCommits)))
+				commitCountBadge(c, len(a.branchCommits), a.branchCommitsMore)
 			}
 			if filtered {
 				ui.Badge(c, commitFilterSummary(a.branchFilter))
@@ -1020,7 +1022,8 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 		a.keyboardList(c, &a.branchCommitList, len(a.branchCommits)).Grow(1).Rows(func(row ui.ListRow) {
 			commit := a.branchCommits[row.Index]
 			services := row.Context.Services()
-			ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(6, 8).Children(func() {
+			ui.Row(row.Context).Gap(8).AlignItems(ui.Center).
+				Padding(6, 8+scrollbarGutter(theme), 6, 8).Children(func() {
 				a.authorAvatar(row.Context, commit, 18)
 				ui.Column(row.Context).Gap(2).Grow(1).Children(func() {
 					ui.Text(row.Context, commit.Subject).SingleLine()
