@@ -352,6 +352,10 @@ func (f fakeSession) DeleteWorkSnapshot(_ context.Context, snapshot repository.W
 func (f fakeSession) Operations(context.Context) ([]repository.OperationRecord, error) {
 	return f.snapshot.Operations, nil
 }
+func (f fakeSession) DeleteOperation(_ context.Context, id string) error {
+	f.calls.record("delete-operation:" + id)
+	return nil
+}
 func (f fakeSession) UndoOperation(_ context.Context, id string) error {
 	f.calls.record("undo-operation:" + id)
 	return nil
@@ -690,6 +694,10 @@ func (f fakeSession) CommitFiles(_ context.Context, commit repository.Commit) ([
 	}, nil
 }
 
+func (f fakeSession) CommitFilesWithoutStats(ctx context.Context, commit repository.Commit) ([]repository.CommitFile, error) {
+	return f.CommitFiles(ctx, commit)
+}
+
 func (f fakeSession) CommitFileDiff(_ context.Context, commit repository.Commit, file repository.CommitFile, options repository.DiffOptions) (repository.Diff, error) {
 	f.calls.record("commit-file-diff:" + commit.Hash + ":" + file.Path)
 	return repository.Diff{NewText: "changed\n", Kind: "Commit"}, nil
@@ -801,6 +809,10 @@ func (f fakeSession) FileCommits(_ context.Context, path string, limit, skip int
 		commits = commits[:limit]
 	}
 	return commits, nil
+}
+
+func (f fakeSession) FileCommitsIncluding(ctx context.Context, path, _ string, limit, skip int) ([]repository.Commit, error) {
+	return f.FileCommits(ctx, path, limit, skip)
 }
 
 // RecentCommits pages the snapshot's commits the way a repository does, so a

@@ -317,6 +317,7 @@ type Session interface {
 	RestoreWorkSnapshot(context.Context, WorkSnapshot) error
 	DeleteWorkSnapshot(context.Context, WorkSnapshot) error
 	Operations(context.Context) ([]OperationRecord, error)
+	DeleteOperation(context.Context, string) error
 	UndoOperation(context.Context, string) error
 	CreateTag(context.Context, string, string, string, bool) error
 	DeleteTag(context.Context, string) error
@@ -805,6 +806,10 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 // tree useful. Snapshot and progressive opening attach them to a core with
 // WithDetails rather than duplicating their installation rules.
 func (s *gitSession) DetailsSnapshot(ctx context.Context) (Snapshot, error) {
+	return s.DetailsSnapshotWithCommitPage(ctx, nil)
+}
+
+func (s *gitSession) DetailsSnapshotWithCommitPage(ctx context.Context, publish func([]Commit)) (Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
 	}
@@ -816,6 +821,10 @@ func (s *gitSession) DetailsSnapshot(ctx context.Context) (Snapshot, error) {
 	commits := make([]Commit, 0, len(modelCommits))
 	for _, commit := range modelCommits {
 		commits = append(commits, snapshotCommit(commit))
+	}
+	if publish != nil && len(commits) > 0 && ctx.Err() == nil {
+		publish(commits)
+		commits = slices.Clone(commits)
 	}
 	if _, err := s.withCommitLineStats(ctx, commits); err != nil {
 		return Snapshot{}, err
@@ -3464,6 +3473,14 @@ func (s *gitSession) currentBranch() (*models.Branch, error) {
 }
 
 func (s *gitSession) CommitFiles(ctx context.Context, commit Commit) ([]CommitFile, error) {
+	return s.commitFiles(ctx, commit, true)
+}
+
+func (s *gitSession) CommitFilesWithoutStats(ctx context.Context, commit Commit) ([]CommitFile, error) {
+	return s.commitFiles(ctx, commit, false)
+}
+
+func (s *gitSession) commitFiles(ctx context.Context, commit Commit, includeStats bool) ([]CommitFile, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -3475,15 +3492,18 @@ func (s *gitSession) CommitFiles(ctx context.Context, commit Commit) ([]CommitFi
 	if err != nil {
 		return nil, fmt.Errorf("load commit files: %w", err)
 	}
-	output, err := s.cmd.New([]string{
-		"git", "diff", "--no-ext-diff", "--numstat", "-z",
-		fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
-		from, commit.Hash,
-	}).RunWithOutput()
-	if err != nil {
-		return nil, fmt.Errorf("load commit line statistics: %w", err)
+	var stats map[string]commitLineStats
+	if includeStats {
+		output, err := s.cmd.New([]string{
+			"git", "diff", "--no-ext-diff", "--numstat", "-z",
+			fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
+			from, commit.Hash,
+		}).RunWithOutput()
+		if err != nil {
+			return nil, fmt.Errorf("load commit line statistics: %w", err)
+		}
+		stats = parseCommitLineStats(output)
 	}
-	stats := parseCommitLineStats(output)
 	result := make([]CommitFile, 0, len(files))
 	for _, file := range files {
 		stat := stats[file.Path]
@@ -3721,6 +3741,22 @@ func commitFilterBounds(filter CommitFilter) (since, until time.Time, err error)
 // snapshot carries, so a match older than that page is still found, and a
 // branch's own history can be searched without checking it out.
 func (s *gitSession) SearchCommits(ctx context.Context, filter CommitFilter) ([]Commit, error) {
+	return s.SearchCommitsProgressively(ctx, filter, nil)
+}
+
+func (s *gitSession) SearchCommitsProgressively(ctx context.Context, filter CommitFilter, publish func([]Commit)) ([]Commit, error) {
+	commits, err := s.searchCommits(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	if publish != nil && len(commits) > 0 && ctx.Err() == nil {
+		publish(commits)
+		commits = slices.Clone(commits)
+	}
+	return s.withCommitLineStats(ctx, commits)
+}
+
+func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]Commit, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -3754,7 +3790,7 @@ func (s *gitSession) SearchCommits(ctx context.Context, filter CommitFilter) ([]
 			}
 			commits = matching
 		}
-		return s.withCommitLineStats(ctx, commits)
+		return commits, nil
 	}
 
 	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", filter.Limit), commitLogFormat}
@@ -3786,7 +3822,7 @@ func (s *gitSession) SearchCommits(ctx context.Context, filter CommitFilter) ([]
 		}
 		return nil, fmt.Errorf("search commits: %w", err)
 	}
-	return s.withCommitLineStats(ctx, parseCommitLog(output))
+	return parseCommitLog(output), nil
 }
 
 // isUnbornBranch recognizes only the checked-out symbolic branch whose ref
@@ -3947,6 +3983,26 @@ func (s *gitSession) Authors(ctx context.Context) ([]string, error) {
 // drawer scrolls. Git is asked for the skipped and wanted commits together,
 // since its log takes a count from the newest commit and no offset.
 func (s *gitSession) FileCommits(ctx context.Context, path string, limit, skip int) ([]Commit, error) {
+	return s.fileCommitsPage(ctx, path, []string{"HEAD"}, limit, skip)
+}
+
+// FileCommitsIncluding lets Git order the union of the checkout's file
+// history and the history at hash. In particular, it must not concatenate or
+// timestamp-sort two logs: either loses Git's order on non-linear history.
+// --show-pulls keeps a selected merge in the path history when its changed
+// file list includes path.
+func (s *gitSession) FileCommitsIncluding(ctx context.Context, path, hash string, limit, skip int) ([]Commit, error) {
+	if !fullRevisionObjectID(hash) {
+		return nil, fmt.Errorf("read file history: invalid commit ID")
+	}
+	refs := []string{hash}
+	if s.headHasCommit() {
+		refs = []string{"HEAD", hash}
+	}
+	return s.fileCommitsPage(ctx, path, refs, limit, skip)
+}
+
+func (s *gitSession) fileCommitsPage(ctx context.Context, path string, refs []string, limit, skip int) ([]Commit, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -3960,42 +4016,31 @@ func (s *gitSession) FileCommits(ctx context.Context, path string, limit, skip i
 	if skip < 0 {
 		skip = 0
 	}
-	modelCommits, err := s.fileCommitsWithin(ctx, path, limit+skip)
+	commits, err := s.fileCommitsWithin(ctx, path, refs, limit+skip, skip)
 	if err != nil {
 		return nil, fmt.Errorf("read the history of %s: %w", path, err)
 	}
-	if skip >= len(modelCommits) {
+	if len(commits) == 0 {
 		return nil, nil
 	}
-	modelCommits = modelCommits[skip:]
-	commits := make([]Commit, 0, len(modelCommits))
-	for _, commit := range modelCommits {
-		commits = append(commits, snapshotCommit(commit))
-	}
-	return s.withCommitStatsWithin(ctx, commits), nil
+	return commits, nil
 }
 
-const (
-	// fileHistoryReadTimeout bounds `git log -- <path>`, which on a huge
-	// history can walk every commit to find a few that touched the file.
-	fileHistoryReadTimeout = 60 * time.Second
-	// fileHistoryStatsGrace is how long the +/- counts may delay the list.
-	// They are decoration; the list shows without them if they are slow, for
-	// example behind a History read holding the same lock.
-	fileHistoryStatsGrace = 3 * time.Second
-)
+// fileHistoryReadTimeout bounds `git log -- <path>`, which on a huge
+// history can walk every commit to find a few that touched the file.
+const fileHistoryReadTimeout = 60 * time.Second
 
 // fileCommitsWithin reads the commits of a file, giving up after
 // fileHistoryReadTimeout or when ctx ends. Git is not interruptible here, so
 // a read that times out finishes in the background and its result is dropped.
-func (s *gitSession) fileCommitsWithin(ctx context.Context, path string, limit int) ([]*models.Commit, error) {
+func (s *gitSession) fileCommitsWithin(ctx context.Context, path string, refs []string, limit, skip int) ([]Commit, error) {
 	type result struct {
-		commits []*models.Commit
+		commits []Commit
 		err     error
 	}
 	done := make(chan result, 1)
 	go func() {
-		commits, err := s.fileCommits(path, limit)
+		commits, err := s.readFileHistory(ctx, path, refs, limit, skip)
 		done <- result{commits, err}
 	}()
 	timer := time.NewTimer(fileHistoryReadTimeout)
@@ -4010,30 +4055,67 @@ func (s *gitSession) fileCommitsWithin(ctx context.Context, path string, limit i
 	}
 }
 
-// withCommitStatsWithin adds line counts to commits, but returns them as they
-// are, without counts, when the counts are slow to arrive. The read continues
-// and caches its result for the next time.
-func (s *gitSession) withCommitStatsWithin(ctx context.Context, commits []Commit) []Commit {
-	type result struct{ commits []Commit }
-	done := make(chan result, 1)
-	input := slices.Clone(commits)
-	go func() {
-		counted, err := s.withCommitLineStats(ctx, input)
+func (s *gitSession) readFileHistory(ctx context.Context, path string, refs []string, limit, skip int) ([]Commit, error) {
+	var commits []Commit
+	if len(refs) == 1 {
+		modelCommits, err := s.fileCommits(path, refs[0], limit)
 		if err != nil {
-			counted = input
+			return nil, err
 		}
-		done <- result{counted}
-	}()
-	timer := time.NewTimer(fileHistoryStatsGrace)
-	defer timer.Stop()
-	select {
-	case r := <-done:
-		return r.commits
-	case <-timer.C:
-		return commits
-	case <-ctx.Done():
-		return commits
+		commits = make([]Commit, 0, len(modelCommits))
+		for _, commit := range modelCommits {
+			commits = append(commits, snapshotCommit(commit))
+		}
+	} else {
+		var err error
+		commits, err = s.readFileHistoryLog(path, refs, limit, true, true)
+		if err != nil {
+			return nil, err
+		}
 	}
+	if len(commits) > 0 {
+		return commits[min(skip, len(commits)):], nil
+	}
+	if slices.Equal(refs, []string{"HEAD"}) && !s.headHasCommit() {
+		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// --follow can lose the path entirely on non-linear history. The
+	// exact-path log can still show edits and merges that introduced it.
+	commits, err := s.readFileHistoryLog(path, refs, limit, false, true)
+	if err != nil {
+		return nil, err
+	}
+	return commits[min(skip, len(commits)):], nil
+}
+
+func (s *gitSession) readFileHistoryLog(path string, refs []string, limit int, follow, showPulls bool) ([]Commit, error) {
+	args := []string{
+		"git", "--literal-pathspecs", "log", "--no-patch", "--no-show-signature",
+		fmt.Sprintf("--max-count=%d", limit), commitLogFormat,
+	}
+	if follow {
+		args = append(args, "--follow")
+	} else {
+		args = append(args, "--no-follow")
+	}
+	if showPulls {
+		args = append(args, "--show-pulls")
+	}
+	// Match CommitLoader's configured history order rather than introducing
+	// another ordering rule just because this path has multiple starting refs.
+	if order := s.git.Loaders.CommitLoader.UserConfig().Git.Log.Order; order != "" && order != "default" {
+		args = append(args, "--"+order)
+	}
+	args = append(args, refs...)
+	args = append(args, "--", path)
+	output, err := s.cmd.New(args).RunWithOutput()
+	if err != nil {
+		return nil, err
+	}
+	return parseCommitLog(output), nil
 }
 
 func (s *gitSession) worktreeFilePath(root string, filePath string) (string, error) {
