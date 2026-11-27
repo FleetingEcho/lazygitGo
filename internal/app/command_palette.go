@@ -41,6 +41,7 @@ func (r paletteShellRun) entry() (repository.CommandEntry, bool) {
 }
 
 type commandPaletteState struct {
+	history      paletteHistoryState
 	open         bool
 	query        string
 	selected     int
@@ -63,6 +64,9 @@ type commandPaletteState struct {
 	actionIndex      int
 	notice           string
 	revealSelection  bool
+	// topID is the first candidate of the last frame. When results arrive late
+	// or re-rank and the first one changes, the list returns to the top.
+	topID commandID
 }
 
 func (s *shell) commandContext() commandContext {
@@ -96,6 +100,12 @@ func (s *shell) openCommandPaletteWithQuery(c *ui.Context, query string) {
 		s.palette.shellRun = paletteShellRun{}
 	}
 	s.loadPaletteState()
+	s.loadPaletteHistory(a)
+	if !s.palette.history.loadFailed {
+		s.syncPaletteHistoryRecents()
+	}
+	s.palette.history.open, s.palette.history.clear = false, false
+	s.palette.history.lastQuery = ""
 	s.palette.target = nil
 	s.palette.historyPos = -1
 	s.palette.actionIndex = 0
@@ -126,7 +136,11 @@ func (s *shell) closeCommandPalette(restore bool) {
 	if s == nil || !s.palette.open {
 		return
 	}
+	if s.palette.target == nil && !s.palette.history.open {
+		s.rememberPaletteQuery(s.activeApp(), s.palette.query)
+	}
 	s.palette.open = false
+	s.palette.history.open = false
 	s.palette.target = nil
 	if search := &s.palette.commitSearch; search.cancel != nil {
 		search.cancel()
@@ -157,6 +171,10 @@ func (s *shell) closeCommandPalette(restore bool) {
 }
 
 func (s *shell) rememberCommand(id commandID) {
+	s.loadPaletteHistory(s.activeApp())
+	if s.palette.history.Paused || s.palette.history.loadFailed {
+		return
+	}
 	recent := make([]commandID, 0, 20)
 	recent = append(recent, id)
 	for _, existing := range s.palette.recent {
@@ -221,6 +239,18 @@ func (s *shell) savePaletteState() {
 			a.settings.CommandUses[string(id)] = count
 		}
 	}
+	copyPreferences := func(settings *appSettings) {
+		settings.PinnedCommands = a.settings.PinnedCommands
+		settings.RecentCommands = a.settings.RecentCommands
+		settings.ShellHistory = a.settings.ShellHistory
+		settings.CommandUses = a.settings.CommandUses
+	}
+	copyPreferences(&s.settings)
+	for _, tab := range s.tabs {
+		if tab != nil && tab.app != nil {
+			copyPreferences(&tab.app.settings)
+		}
+	}
 	if a.dataDir() != "" {
 		a.saveSettings()
 	}
@@ -228,8 +258,16 @@ func (s *shell) savePaletteState() {
 
 // rememberShellLine records a ! command line, newest first.
 func (s *shell) rememberShellLine(line string) {
+	s.rememberShellLineAs(line, "commands/run-line")
+}
+
+func (s *shell) rememberShellLineAs(line string, id commandID) {
 	line = strings.TrimSpace(line)
 	if line == "" {
+		return
+	}
+	s.recordPaletteHistory(s.activeApp(), paletteHistoryEntry{Kind: paletteHistoryShell, Text: line, Command: id})
+	if s.palette.history.Paused || s.palette.history.loadFailed {
 		return
 	}
 	s.palette.shellHistory = normalizeCommandList(append([]string{line}, s.palette.shellHistory...), 50)
@@ -275,6 +313,7 @@ func (s *shell) invokeCommandAction(id commandID, action int) commandInvokeResul
 		return commandInvokeResult{Status: commandInvokeUnknown, Reason: "The window is unavailable"}
 	}
 	ctx := s.commandContext()
+	paletteOpen, query, target := s.palette.open, s.palette.query, s.palette.target
 	result := s.catalogFor(ctx).InvokeAction(ctx, id, action)
 	if !result.Accepted() {
 		if s.palette.open {
@@ -282,7 +321,23 @@ func (s *shell) invokeCommandAction(id commandID, action int) commandInvokeResul
 		}
 		return result
 	}
-	s.rememberCommand(id)
+	if paletteOpen {
+		if target == nil {
+			s.rememberPaletteQuery(ctx.App, query)
+		}
+		mode, _ := commandQueryMode(query)
+		if mode != '!' && result.Label != "" && !strings.HasPrefix(string(id), "commits/guide/") &&
+			id != "history/search-typed-code-changes" {
+			entry := paletteHistoryEntry{Kind: paletteHistoryCommand, Text: result.Label, Command: id, Query: query, Action: action}
+			if target != nil {
+				entry.Commit = &target.commit
+			} else if picked := s.palette.target; strings.HasPrefix(string(id), "history/commit/") && picked != nil {
+				entry.Commit = &picked.commit
+			}
+			s.recordPaletteHistory(ctx.App, entry)
+		}
+		s.rememberCommand(id)
+	}
 	if s.palette.open && !result.KeepOpen {
 		s.closeCommandPalette(true)
 	}
@@ -393,8 +448,12 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 		run.app.paletteOutputVisible.Store(false)
 	}
 	theme := c.Theme()
-	s.ensureCommitSearch(s.activeApp())
-	candidates := s.commandPaletteCandidates()
+	historyOpen := s.palette.history.open
+	var candidates []commandCandidate
+	if !historyOpen {
+		s.ensureCommitSearch(s.activeApp())
+		candidates = s.commandPaletteCandidates()
+	}
 	if len(candidates) == 0 {
 		s.palette.selected = 0
 	} else if s.palette.selected >= len(candidates) {
@@ -402,12 +461,36 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 	} else if s.palette.selected < 0 {
 		s.palette.selected = 0
 	}
+	top := commandID("")
+	if len(candidates) > 0 {
+		top = candidates[0].ID
+	}
+	if top != s.palette.topID {
+		s.palette.topID = top
+		if s.palette.selected == 0 {
+			// File and commit results come in after typing and can re-rank: the
+			// best match stays in view without the list being scrolled by hand.
+			s.palette.scroll.Y = 0
+			s.palette.revealSelection = true
+		}
+	}
 	mode, _ := commandQueryMode(s.palette.query)
 	if s.palette.target != nil {
 		mode = 'a'
 	}
 	// Escape steps back out of a commit's actions before it closes the palette.
 	backOut := func() {
+		if historyOpen {
+			if s.palette.history.clear {
+				s.palette.history.clear = false
+			} else if s.palette.history.multi {
+				s.palette.history.multi = false
+				s.palette.history.selected = nil
+			} else {
+				s.togglePaletteHistory(false)
+			}
+			return
+		}
 		if s.palette.target != nil {
 			s.closeCommitActions()
 			return
@@ -437,10 +520,6 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 			return
 		}
 		s.togglePinnedCommand(candidates[s.palette.selected].ID)
-	}
-	scope := ""
-	if tab := s.activeTab(); tab != nil {
-		scope = tab.title()
 	}
 	move := func(delta int) {
 		if mode == '!' && len(s.palette.shellHistory) > 0 {
@@ -487,9 +566,16 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 				Role(ui.RoleDialog).Label(tr("Command Palette"))
 			panel.Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+					if historyOpen {
+						iconButton(c, "Back to Command Palette", "Back to Command Palette", backIcon, false, func() { s.togglePaletteHistory(false) })
+					}
 					ui.Icon(c, searchIcon).FontSize(20).TextColor(theme.Accent)
 					ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
 						title := paletteTitle(s.palette.query, s.palette.target != nil)
+						if historyOpen {
+							ui.Text(c, tr("Recent")).FontSize(19).Bold()
+							return
+						}
 						ui.Text(c, title).FontSize(19).Bold()
 						subtitle := tr("Search navigation and actions for the current workspace") + " · " + cmdShortcutChord() + "+Shift+P"
 						if target := s.palette.target; target != nil {
@@ -497,11 +583,37 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 						}
 						ui.Text(c, subtitle).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine()
 					})
-					if scope != "" {
-						ui.Badge(c, scope).Tooltip(tr("Commands run against this workspace"))
+					if historyOpen {
+						h := &s.palette.history
+						// The badge names what the history is doing now, in the place the
+						// workspace badge holds elsewhere, so a click on the switch is
+						// answered where the eye already is.
+						recording := !h.Paused
+						status, tip := tr("Recording"), tr("New searches and commands are saved to Recent")
+						if h.Paused {
+							status, tip = tr("Not recording"), tr("New searches and commands are not saved to Recent")
+						}
+						ui.Badge(c, status).Tooltip(tip)
+						ui.Switch(c, &recording).Label(tr("Record history")).Tooltip(tip).Disabled(h.loadFailed).
+							OnChange(func() {
+								h.Paused = !recording
+								h.err = safeError(h.save())
+							})
+						iconButton(c, "Back to Command Palette", "Escape", closeIcon, false, func() { s.togglePaletteHistory(false) })
+						return
 					}
+					compactTextButton(ui.ButtonBase(c)).Gap(5).Label(tr("Recent")).Radius(theme.Radius).
+						Background(theme.Surface).OnClick(func() { s.togglePaletteHistory(true) }).
+						Children(func() {
+							ui.Icon(c, historyIcon).FontSize(13).TextColor(theme.TextMuted)
+							ui.Text(c, tr("Recent")).SingleLine()
+						})
 					iconButton(c, "Close Command Palette", "Escape", closeIcon, false, func() { s.closeCommandPalette(true) })
 				})
+				if historyOpen {
+					s.paletteHistoryView(c)
+					return
+				}
 				search := ui.TextInput(c, &s.palette.query).Bind(&s.palette.search).
 					Label(tr("Search commands")).Placeholder(searchPlaceholder(s.palette.target != nil)).Search().AutoFocus()
 				// Text fields consume Enter for submission and may use Escape for
@@ -523,6 +635,7 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 					s.palette.historyPos = -1
 					s.palette.actionIndex = 0
 					s.palette.selected = 0
+					s.palette.scroll.Y = 0
 					s.palette.revealSelection = true
 					s.palette.notice = ""
 				}
@@ -611,6 +724,15 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 					}
 				})
 			})
+			if historyOpen {
+				if panel.PressedOutside() {
+					s.closeCommandPalette(true)
+				}
+				if back.OverlayShortcut(0, ui.KeyEscape) {
+					backOut()
+				}
+				return
+			}
 			if back.OverlayShortcut(0, ui.KeyUp) {
 				move(-1)
 			}
@@ -649,7 +771,7 @@ func (s *shell) commandPaletteRow(c *ui.Context, candidate commandCandidate, sel
 		label += " — " + candidate.DisabledReason
 	}
 	row := ui.ButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
-		Padding(8, 10).Radius(theme.Radius).Role(ui.RoleOption).
+		Padding(8, 10).Height(56).Radius(theme.Radius).Role(ui.RoleOption).
 		Label(label).Selected(selected)
 	filePath := strings.HasPrefix(string(candidate.ID), "files/open/") ||
 		strings.HasPrefix(string(candidate.ID), "files/select/")
@@ -719,7 +841,8 @@ func (s *shell) commandPaletteRow(c *ui.Context, candidate commandCandidate, sel
 			}
 		})
 		ui.Column(c).Gap(2).Shrink(0).AlignItems(ui.End).Children(func() {
-			if selected && len(candidate.ActionLabels) > 0 {
+			hinted := selected && len(candidate.ActionLabels) > 0
+			if hinted {
 				hint := tr("Tab: more actions")
 				if s.palette.actionIndex > 0 && s.palette.actionIndex <= len(candidate.ActionLabels) {
 					hint = tr("Enter: ") + candidate.ActionLabels[s.palette.actionIndex-1]
@@ -766,7 +889,9 @@ func (s *shell) commandPaletteRow(c *ui.Context, candidate commandCandidate, sel
 				})
 				ui.Text(c, groupLabel).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine()
 			})
-			if candidate.Chord != "" {
+			// Every row has the same height, so the action hint takes the
+			// chord's line while it shows.
+			if candidate.Chord != "" && !hinted {
 				ui.Text(c, candidate.Chord).FontSize(theme.FontSize - 2).TextColor(theme.Accent).SingleLine()
 			}
 		})
@@ -968,11 +1093,11 @@ func paletteTitle(query string, actions bool) string {
 	case '#':
 		return tr("Search Commits")
 	case '/':
-		return tr("Search File")
+		return tr("Search files")
 	case '~':
 		return tr("Switch Repository")
 	case '!':
-		return tr("Execute Command")
+		return tr("Run Shell Command")
 	}
 	return tr("Command Palette")
 }

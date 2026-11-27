@@ -696,9 +696,12 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	// Snapshots run unattended and the filesystem watcher observes .git. Keep
 	// optional locks disabled so status does not refresh the index through an
 	// index.lock file and mistake its own housekeeping for an external change.
-	modelFiles, err := s.statusFiles(git_commands.GetStatusFileOptions{Background: true})
+	modelFiles, statusNote, err := s.statusFilesNoted(git_commands.GetStatusFileOptions{Background: true})
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("load working-tree status: %w", err)
+	}
+	if statusNote != "" {
+		warnings = append(warnings, statusNote)
 	}
 	// Lazygit's status loader leaves line counts at zero. One batch numstat
 	// from HEAD to the working tree counts the final content accurately even
@@ -3756,6 +3759,159 @@ func (s *gitSession) SearchCommitsProgressively(ctx context.Context, filter Comm
 	return s.withCommitLineStats(ctx, commits)
 }
 
+// CommitHistoryHead captures the checked-out branch and the revision to page
+// from. An unborn branch has a name but no revision.
+func (s *gitSession) CommitHistoryHead(ctx context.Context) (branch, revision string, err error) {
+	command, err := s.commandContext(ctx, []string{"git", "symbolic-ref", "--quiet", "HEAD"})
+	if err != nil {
+		return "", "", err
+	}
+	output, err := s.runWithOutputContext(ctx, command)
+	ref := "HEAD"
+	if err == nil {
+		ref = strings.TrimSpace(output)
+		branch = strings.TrimPrefix(ref, "refs/heads/")
+	} else if code, ok := commandExitCode(err); !ok || code != 1 {
+		return "", "", err
+	}
+	revision, err = s.ResolveCommit(ctx, ref)
+	if err != nil && branch != "" && ctx.Err() == nil && s.isUnbornBranch(ref) {
+		return branch, "", nil
+	}
+	return branch, revision, err
+}
+
+// CommitHistorySearch matches literal message terms and an optional author.
+type CommitHistorySearch struct {
+	Terms  []string
+	Author string
+	// Unpushed limits the walk to commits the upstream does not have yet. It
+	// ignores the period, and a branch without an upstream yields nothing.
+	Unpushed bool
+}
+
+// CommitAuthorMe stands for the repository's own configured identity, resolved
+// where the repository is read so each one answers with its own user.email.
+const CommitAuthorMe = "@me"
+
+// CommitHistoryOrder indexes the captured revision by committer time, so later
+// pages can read metadata without traversing history again. Bounds are inclusive
+// at second precision.
+func (s *gitSession) CommitHistoryOrder(ctx context.Context, revision string, from, to time.Time, search CommitHistorySearch) ([]string, error) {
+	if revision == "" {
+		return nil, nil
+	}
+	if !from.IsZero() && !to.IsZero() && from.After(to) {
+		return nil, fmt.Errorf("invalid commit history period")
+	}
+	if search.Author == CommitAuthorMe {
+		// Without a configured identity nothing is "mine", rather than everything.
+		output, err := s.cmd.New([]string{"git", "config", "user.email"}).DontLog().RunWithOutput()
+		search.Author = strings.TrimSpace(output)
+		if err != nil || search.Author == "" {
+			return nil, nil
+		}
+	}
+	if search.Unpushed {
+		from, to = time.Time{}, time.Time{}
+		check, err := s.commandContext(ctx, []string{"git", "rev-parse", "--verify", "--quiet", "@{u}"})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.runWithOutputContext(ctx, check); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, ctxErr
+			}
+			return nil, nil
+		}
+		revision = "@{u}.." + revision
+	}
+	args := []string{"git", "rev-list", "--timestamp"}
+	if len(search.Terms) == 1 && from.IsZero() && to.IsZero() && !search.Unpushed {
+		commits, matchedHash, err := s.searchCommitHash(ctx, CommitFilter{}, search.Terms[0], revision)
+		if matchedHash {
+			author := strings.ToLower(search.Author)
+			var hashes []string
+			for _, commit := range commits {
+				if strings.Contains(strings.ToLower(commit.AuthorName), author) ||
+					strings.Contains(strings.ToLower(commit.AuthorEmail), author) {
+					hashes = append(hashes, commit.Hash)
+				}
+			}
+			return hashes, err
+		}
+	}
+	if len(search.Terms) > 0 || search.Author != "" {
+		args = append(args, "--fixed-strings", "--regexp-ignore-case", "--all-match")
+		for _, term := range search.Terms {
+			args = append(args, "--grep="+term)
+		}
+		if search.Author != "" {
+			args = append(args, "--author="+search.Author)
+		}
+	}
+	if !from.IsZero() {
+		// Keep walking when a parent has a newer clock than its child.
+		args = append(args, "--since-as-filter="+from.UTC().Format(time.RFC3339))
+	}
+	if !to.IsZero() {
+		args = append(args, "--until="+to.UTC().Format(time.RFC3339))
+	}
+	args = append(args, "--end-of-options", revision, "--")
+	command, err := s.commandContext(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	output, err := s.runWithOutputContext(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		hash string
+		time int64
+	}
+	var entries []entry
+	for line := range strings.SplitSeq(strings.TrimSpace(output), "\n") {
+		seconds, hash, ok := strings.Cut(line, " ")
+		if !ok {
+			continue
+		}
+		timestamp, err := strconv.ParseInt(seconds, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("read commit history timestamp: %w", err)
+		}
+		entries = append(entries, entry{hash: hash, time: timestamp})
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		return entries[i].time > entries[j].time
+	})
+	hashes := make([]string, len(entries))
+	for i, entry := range entries {
+		hashes[i] = entry.hash
+	}
+	return hashes, nil
+}
+
+// CommitHistoryPage reads the requested hashes in the order supplied by
+// CommitHistoryOrder. The timeline displays committer, rather than author, time.
+func (s *gitSession) CommitHistoryPage(ctx context.Context, hashes []string) ([]Commit, error) {
+	if len(hashes) == 0 {
+		return nil, nil
+	}
+	format := strings.Replace(commitLogFormat, "%at", "%ct", 1)
+	args := []string{"git", "log", "--no-walk=unsorted", "--no-show-signature", format, "--end-of-options"}
+	args = append(args, hashes...)
+	command, err := s.commandContext(ctx, append(args, "--"))
+	if err != nil {
+		return nil, err
+	}
+	output, err := s.runWithOutputContext(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	return parseCommitLog(output), nil
+}
+
 func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]Commit, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -3773,7 +3929,7 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		return nil, err
 	}
 	branch = s.qualifyCommitFilterBranch(branch)
-	if commits, hashQuery, err := s.searchCommitHash(filter, query, branch); hashQuery {
+	if commits, hashQuery, err := s.searchCommitHash(ctx, filter, query, branch); hashQuery {
 		if err != nil && s.isUnbornBranch(branch) {
 			return nil, nil
 		}
@@ -3811,11 +3967,15 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	if branch != "" {
 		args = append(args, branch)
 	} else {
-		// History is every branch's history, like the snapshot it shows.
-		args = append(args, "--all")
+		// Match RecentCommits: internal recovery snapshots are not user history.
+		args = append(args, allUserHistoryArgs...)
 	}
 	args = append(args, "--")
-	output, err := s.cmd.New(args).RunWithOutput()
+	command, err := s.commandContext(ctx, args)
+	if err != nil {
+		return nil, fmt.Errorf("search commits: %w", err)
+	}
+	output, err := s.runWithOutputContext(ctx, command)
 	if err != nil {
 		if s.isUnbornBranch(branch) {
 			return nil, nil
@@ -3848,7 +4008,7 @@ func (s *gitSession) isUnbornBranch(branch string) bool {
 // only reads messages, so looking up the object separately also supports the
 // abbreviated hashes shown in the commit list. An unknown prefix falls back
 // to a message search: hexadecimal words can be prose too.
-func (s *gitSession) searchCommitHash(filter CommitFilter, query, branch string) (commits []Commit, hashQuery bool, err error) {
+func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, query, branch string) (commits []Commit, hashQuery bool, err error) {
 	if len(query) < 4 || len(query) > 64 {
 		return nil, false, nil
 	}
@@ -3874,9 +4034,13 @@ func (s *gitSession) searchCommitHash(filter CommitFilter, query, branch string)
 	if branch != "" {
 		args = append(args, branch)
 	} else {
-		args = append(args, "--all")
+		args = append(args, allUserHistoryArgs...)
 	}
-	output, err = s.cmd.New(args).RunWithOutput()
+	historyCommand, commandErr := s.commandContext(ctx, args)
+	if commandErr != nil {
+		return nil, true, fmt.Errorf("search commits: %w", commandErr)
+	}
+	output, err = s.runWithOutputContext(ctx, historyCommand)
 	if err != nil {
 		return nil, true, fmt.Errorf("search commits: %w", err)
 	}
@@ -3950,7 +4114,13 @@ func (s *gitSession) Authors(ctx context.Context) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	output, err := s.cmd.New([]string{"git", "log", "--all", "--format=%an"}).RunWithOutput()
+	args := append([]string{"git", "log"}, allUserHistoryArgs...)
+	args = append(args, "--format=%an")
+	command, err := s.commandContext(ctx, args)
+	if err != nil {
+		return nil, fmt.Errorf("read commit authors: %w", err)
+	}
+	output, err := s.runWithOutputContext(ctx, command)
 	if err != nil {
 		return nil, fmt.Errorf("read commit authors: %w", err)
 	}
@@ -3980,8 +4150,8 @@ func (s *gitSession) Authors(ctx context.Context) ([]string, error) {
 // FileCommits reads up to limit commits that changed path, newest first,
 // skipping the newest skip, following renames across the history, so the
 // file's own history is browsable without a checkout and pages in as the
-// drawer scrolls. Git is asked for the skipped and wanted commits together,
-// since its log takes a count from the newest commit and no offset.
+// drawer scrolls. Keep limit+skip: Git applies --skip before pathspec
+// filtering here, so unrelated commits would otherwise shift a file's pages.
 func (s *gitSession) FileCommits(ctx context.Context, path string, limit, skip int) ([]Commit, error) {
 	return s.fileCommitsPage(ctx, path, []string{"HEAD"}, limit, skip)
 }
@@ -4030,68 +4200,45 @@ func (s *gitSession) fileCommitsPage(ctx context.Context, path string, refs []st
 // history can walk every commit to find a few that touched the file.
 const fileHistoryReadTimeout = 60 * time.Second
 
-// fileCommitsWithin reads the commits of a file, giving up after
-// fileHistoryReadTimeout or when ctx ends. Git is not interruptible here, so
-// a read that times out finishes in the background and its result is dropped.
+// fileCommitsWithin gives one cancellable process context to the complete
+// File History read, including its exact-path fallback. Timing out now stops
+// Git rather than leaving an invisible full-history traversal running.
 func (s *gitSession) fileCommitsWithin(ctx context.Context, path string, refs []string, limit, skip int) ([]Commit, error) {
-	type result struct {
-		commits []Commit
-		err     error
-	}
-	done := make(chan result, 1)
-	go func() {
-		commits, err := s.readFileHistory(ctx, path, refs, limit, skip)
-		done <- result{commits, err}
-	}()
-	timer := time.NewTimer(fileHistoryReadTimeout)
-	defer timer.Stop()
-	select {
-	case r := <-done:
-		return r.commits, r.err
-	case <-timer.C:
+	timeoutContext, cancel := context.WithTimeout(ctx, fileHistoryReadTimeout)
+	defer cancel()
+	commits, err := s.readFileHistory(timeoutContext, path, refs, limit, skip)
+	if errors.Is(timeoutContext.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 		return nil, fmt.Errorf("Git took longer than %d seconds. This repository is large: turn on the commit-graph in Optimize repository performance, then try again", int(fileHistoryReadTimeout/time.Second))
-	case <-ctx.Done():
-		return nil, ctx.Err()
 	}
+	return commits, err
 }
 
 func (s *gitSession) readFileHistory(ctx context.Context, path string, refs []string, limit, skip int) ([]Commit, error) {
-	var commits []Commit
-	if len(refs) == 1 {
-		modelCommits, err := s.fileCommits(path, refs[0], limit)
-		if err != nil {
-			return nil, err
-		}
-		commits = make([]Commit, 0, len(modelCommits))
-		for _, commit := range modelCommits {
-			commits = append(commits, snapshotCommit(commit))
-		}
-	} else {
-		var err error
-		commits, err = s.readFileHistoryLog(path, refs, limit, true, true)
-		if err != nil {
-			return nil, err
-		}
+	// An unborn HEAD makes git log fail instead of printing nothing, so answer
+	// before asking Git (the previous model-loader path guarded this too).
+	if slices.Equal(refs, []string{"HEAD"}) && !s.headHasCommit() {
+		return nil, nil
+	}
+	commits, err := s.readFileHistoryLog(ctx, path, refs, limit, true, len(refs) > 1)
+	if err != nil {
+		return nil, err
 	}
 	if len(commits) > 0 {
 		return commits[min(skip, len(commits)):], nil
-	}
-	if slices.Equal(refs, []string{"HEAD"}) && !s.headHasCommit() {
-		return nil, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	// --follow can lose the path entirely on non-linear history. The
 	// exact-path log can still show edits and merges that introduced it.
-	commits, err := s.readFileHistoryLog(path, refs, limit, false, true)
+	commits, err = s.readFileHistoryLog(ctx, path, refs, limit, false, true)
 	if err != nil {
 		return nil, err
 	}
 	return commits[min(skip, len(commits)):], nil
 }
 
-func (s *gitSession) readFileHistoryLog(path string, refs []string, limit int, follow, showPulls bool) ([]Commit, error) {
+func (s *gitSession) readFileHistoryLog(ctx context.Context, path string, refs []string, limit int, follow, showPulls bool) ([]Commit, error) {
 	args := []string{
 		"git", "--literal-pathspecs", "log", "--no-patch", "--no-show-signature",
 		fmt.Sprintf("--max-count=%d", limit), commitLogFormat,
@@ -4111,7 +4258,11 @@ func (s *gitSession) readFileHistoryLog(path string, refs []string, limit int, f
 	}
 	args = append(args, refs...)
 	args = append(args, "--", path)
-	output, err := s.cmd.New(args).RunWithOutput()
+	command, err := s.commandContext(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	output, err := s.runWithOutputContext(ctx, command)
 	if err != nil {
 		return nil, err
 	}
