@@ -118,7 +118,9 @@ type app struct {
 	cancelClone       context.CancelFunc
 	// pickerOpenMode is Home's transient Git/Editor choice. It is request
 	// policy, not the active workspace's identity and not a persisted setting.
-	pickerOpenMode int
+	pickerOpenMode  int
+	pickerStacked   bool
+	pickerPathFocus ui.Handle
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string
@@ -130,20 +132,34 @@ type app struct {
 	// openHomeTab shows the picker in one, claimOpen reports that an open was
 	// taken over by an existing page or the window's cap, and closeTab gives
 	// this app's page up.
-	openTab         func(path string, policy openPolicy)
-	openTerminalTab func(path string)
-	openHomeTab     func()
-	claimOpen       func(path string) bool
-	closeTab        func()
+	openTab               func(path string, policy openPolicy)
+	openOverviewCommitTab func(path string, commit repository.Commit)
+	overviewCommitTarget  repository.Commit
+	openTerminalTab       func(path string)
+	openHomeTab           func()
+	claimOpen             func(path string) bool
+	closeTab              func()
+	// openOverviewTab shows the cross-repository Overview page in a tab of its
+	// own. overview is non-nil only on that tab's app: it is what marks the page
+	// as the Overview rather than the picker, since neither holds a repository.
+	openOverviewTab func(id string, intent overviewIntent)
+	overview        *overviewState
+	// overviewPicker is the home page's list of saved Overviews, shown when its
+	// Overview entry is clicked.
+	overviewPicker overviewPickerState
+	// pickerEdit holds the setup dialog the picker's Edit button opens, so an
+	// Overview can be renamed without opening its page.
+	pickerEdit *overviewState
 	// Shell-owned workflows are hooked rather than stored MyGo elements or
 	// contexts, keeping standalone app tests independent of window chrome.
-	shellOverlayOpen   func() bool
-	showActivityCenter func()
-	showContributors   func()
-	showCommandPalette func()
-	invokeCommand      func(commandID) commandInvokeResult
-	resolveCommand     func(commandID) commandState
-	openActivityTarget func(activityTarget) activityOpenResult
+	shellOverlayOpen    func() bool
+	showActivityCenter  func()
+	showContributors    func()
+	showCommandPalette  func()
+	recordHistorySearch func(repository.HistoryChangeQuery)
+	invokeCommand       func(commandID) commandInvokeResult
+	resolveCommand      func(commandID) commandState
+	openActivityTarget  func(activityTarget) activityOpenResult
 	// onRecentRenamed carries a name given to one page's repository to the
 	// window's other pages, so a pill, a card, and the next opening agree.
 	onRecentRenamed func(path, name string)
@@ -197,12 +213,13 @@ type app struct {
 	historyLoaded       bool
 	historyRevision     uint64
 	recentNameOverrides map[string]string
-	// recentFilter narrows the cards by their display name or path.
-	// visibleRecent holds original history indices for the filtered grid, so
+	// recentFilter narrows the rows by their display name or path.
+	// visibleRecent holds original history indices for the filtered list, so
 	// opening, renaming, and removing a match always affect the right entry.
 	recentFilter   string
 	visibleRecent  []int
 	selectedRecent int
+	revealRecent   bool
 	homeWorktrees  homeWorktreePickerState
 
 	// pathCopiedAt is when the status bar's path was put on the clipboard,
@@ -385,6 +402,9 @@ type app struct {
 	// code owns the repository explorer, persistent editor documents and
 	// workspace search independently of the diff-specific file editor.
 	code codeState
+	// remoteWrites orders physical saves independently of editor lifetime, so
+	// a retired request cannot overwrite its replacement after a reopen.
+	remoteWrites remoteWriteCoordinator
 	// navSelected is the sidebar row the active section shows, which differs
 	// from workspaceTab once sections are hidden.
 	navSelected    int
@@ -431,8 +451,9 @@ type app struct {
 	fileTreeRowsMemo   map[fileTreeRowsMemoKeyType][]fileTreeRow
 	// filterOpen is the commit filter modal, for History, the Graph, or a
 	// branch's commit list; filterTarget is the section it was opened from.
-	filterOpen   bool
-	filterTarget int
+	historyChanges historyChangesState
+	filterOpen     bool
+	filterTarget   int
 	// authors are the repository's commit authors the filter offers, read
 	// when the modal opens or is refreshed.
 	authors           []string
@@ -799,11 +820,11 @@ type app struct {
 	// whose every line is new work.
 	blameNewFile bool
 	// blamePath is the file the blame on screen, or being read, is of.
-	blamePath              string
-	blameError             string
-	blameGeneration        uint64
-	codeBlameHover         codeBlameHoverState
-	codeBlameHistoryTarget *codeBlameHistoryTarget
+	blamePath         string
+	blameError        string
+	blameGeneration   uint64
+	codeBlameHover    codeBlameHoverState
+	historyDiffTarget *historyDiffTarget
 
 	commitDetailMessage   commitMessageDetailState
 	commitFiles           []repository.CommitFile

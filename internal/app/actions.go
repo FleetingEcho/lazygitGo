@@ -31,6 +31,10 @@ func (a *app) beginOpen() {
 }
 
 func (a *app) beginOpenWithPolicy(policy openPolicy) {
+	a.beginOpenWithCommit(policy, repository.Commit{})
+}
+
+func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	a.openTerminalOnReady = false
 	path := strings.TrimSpace(a.path)
 	if path == "" {
@@ -53,10 +57,11 @@ func (a *app) beginOpenWithPolicy(policy openPolicy) {
 	// A window with tabs takes the open over when the repository already has
 	// a page, or when the window is full: the hook reports it, and nothing of
 	// this page's own read starts.
-	if a.claimOpen != nil && a.claimOpen(path) {
+	if commit.Hash == "" && a.claimOpen != nil && a.claimOpen(path) {
 		return
 	}
 
+	a.overviewCommitTarget = commit
 	a.repositoryWork.Cancel()
 	if a.cancelOpen != nil {
 		a.cancelOpen()
@@ -147,7 +152,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		}
 		a.installOpenedRepository(session, core)
 		a.repositoryDetailsLoading = true
-		if branchFromCore && !a.historyFilter.defaulted {
+		if branchFromCore && !a.graphFilter.defaulted {
 			a.openDefaultCommitFilters(core.Branch)
 		}
 		coreReady <- a.snapshotSeq
@@ -244,6 +249,7 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 		return
 	}
 	a.openTerminalOnReady = false
+	a.overviewCommitTarget = repository.Commit{}
 	a.cancelOpen = nil
 	if errors.Is(err, os.ErrNotExist) && a.recentWorktree(path) {
 		a.showMissingRecentWorktree(path)
@@ -313,9 +319,11 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 		a.syncNavSelection()
 		a.stopRepositoryWatch()
 	} else {
-		switch start := a.repositoryStartSection(); start {
-		case sectionCode:
-		case sectionOverview:
+		switch start := a.repositoryStartSection(); {
+		case a.overviewCommitTarget.Hash != "":
+			a.openOverviewCommitInHistory(a.overviewCommitTarget)
+		case start == sectionCode:
+		case start == sectionOverview:
 			a.workspaceTab = sectionOverview
 			a.syncNavSelection()
 			a.prepareCockpit()
@@ -341,6 +349,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 // resetRepositoryState clears everything a frame would read from the
 // repository that was open before, so a new one starts with its own choices.
 func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
+	a.resetHistoryChanges()
 	a.closeContinueReview()
 	a.shutdownLocalTransfers()
 	a.resetRebaseWorkspace()
@@ -665,51 +674,35 @@ func samePatchlessDiffText(state *editor.DiffState, oldText, newText string) boo
 
 func (a *app) beginBlame() {
 	change, ok := a.selectedChange()
-	if a.session == nil || !ok {
+	if a.session == nil || !ok || change.file.Deleted {
 		return
 	}
-	file := change.file
-	session := a.session
-	repositoryGeneration := a.generation
-	a.blameGeneration++
-	blameGeneration := a.blameGeneration
-	blameLabel := tr("Git blame output")
-	// A file HEAD does not have yet (newly added, staged or not) has no history
-	// to blame, so its saved lines are read as the new work they are.
-	newFile := !file.Tracked
-	a.blameNewFile = newFile
-	a.blamePath = file.Path
-	a.blameLoading = true
-	a.blameError = ""
-	a.blameState = nil
-	ctx := a.repositoryWork.Context()
-	go func() {
-		defer a.recoverBackground()
-		var lines []repository.BlameLine
-		var err error
-		if newFile {
-			lines, err = requireHistorySession(session).BlameWorkingTreeFile(ctx, file.Path)
-		} else {
-			lines, err = requireHistorySession(session).BlameFile(ctx, file)
-		}
-		var state *editor.State
-		if err == nil {
-			buffer := editor.NewBuffer(formatBlame(lines))
-			state = &editor.State{Buffer: buffer, ReadOnly: true, SoftWrap: false, NoIndentGuides: true, NoActiveLine: true, NoAutoClose: true, NoFolding: true, Label: blameLabel}
-		}
-		a.updateChanged(func() bool {
-			if repositoryGeneration != a.generation || blameGeneration != a.blameGeneration {
-				return false
-			}
-			a.blameLoading = false
-			if err != nil {
-				a.blameError = safeError(err)
-				return true
-			}
-			a.blameState = state
-			return true
-		})
-	}()
+
+	// Blame belongs beside the source it describes. Open the working-tree file
+	// in Code, pin its tab, and turn on the editor's active-line annotation and
+	// commit-details hover. This is the same surface used by an editor tab opened
+	// directly, so blame no longer replaces the diff with a second text editor.
+	a.closeBlame()
+	path := change.file.Path
+	a.openGitFileInBuiltInEditor(a.snapshot.Root, path)
+	if a.workspaceTab != sectionCode || a.code.active != path {
+		return
+	}
+	document := a.code.documents[path]
+	if document == nil {
+		return
+	}
+	if a.code.preview == path {
+		a.code.preview = ""
+	}
+	document.blameEnabled = true
+	if document.state != nil {
+		document.state.HoverDelay = codeBlameHoverDelay
+	}
+	if document.loaded {
+		a.requestCodeBlame(document)
+	}
+	a.keyboardFocus = "code-editor"
 }
 
 func (a *app) beginFileAction(stage bool) {
@@ -1308,6 +1301,7 @@ func (a *app) prepareShutdown(done func(bool)) {
 // the picker, so another repository can be opened without restarting.
 func (a *app) shutdown() {
 	a.openTerminalOnReady = false
+	a.stopOverview()
 	a.generation++
 	a.repositoryWork.Cancel()
 	a.shutdownContinuePreflight()

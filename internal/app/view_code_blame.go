@@ -5,10 +5,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
+
+// codeBlameFilesHeight shows about three changed files at once; the rest scroll.
+const codeBlameFilesHeight = float32(104)
 
 func codeBlameCardWidth(c *ui.Context) float32 {
 	width, _ := c.Size()
@@ -18,6 +22,7 @@ func codeBlameCardWidth(c *ui.Context) float32 {
 // A blame card must not inherit the language server's smaller scrolling
 // container. The editor still owns anchoring, pointer capture and Escape.
 func (a *app) renderCodeBlameHover(c *ui.Context, panel ui.Element, hover *editor.HoverCard) {
+	defer a.guardCodeBlame(a.codeBlameHover.source)
 	theme := c.Theme()
 	// Anchor at the range's midpoint instead of requiring all of a large
 	// card to fit strictly above or below it. AttachTo can then shift the
@@ -55,6 +60,7 @@ func codeBlameCurrentFileIndex(hover *codeBlameHoverState) int {
 // codeBlameDetailsCard stays inside the editor-owned interactive hover, so
 // moving into the card keeps it open and Escape returns to the editor.
 func (a *app) codeBlameDetailsCard(c *ui.Context) {
+	defer a.guardCodeBlame(a.codeBlameHover.source)
 	hover := &a.codeBlameHover
 	if !hover.open {
 		return
@@ -88,7 +94,7 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 			}
 			date := hover.blame.Date
 			if timestamp > 0 {
-				date = time.Unix(timestamp, 0).Format("Jan 2, 2006 · 15:04")
+				date = i18n.FullDateTimeLabel(time.Unix(timestamp, 0), currentLanguage)
 			}
 			historyDisabled := !a.sectionVisible(sectionHistory)
 			historyTooltip := "Open this commit in History"
@@ -127,7 +133,13 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 			}
 			ui.Text(c, subject).FillWidth().MinWidth(0).Bold().FontSize(theme.FontSize + 2)
 			if hover.description != "" {
-				ui.Text(c, hover.description).FillWidth().MinWidth(0).TextColor(theme.TextMuted)
+				// A long body scrolls inside its own bounded region instead of
+				// pushing the changed files out of the card.
+				descriptionHeight := min(float32(110), max(float32(64), height*0.2))
+				ui.Scroll(c.Key(fmt.Sprintf("blame-card-description-%d", hover.token))).Label(tr("Commit description")).
+					FillWidth().MaxHeight(descriptionHeight).Children(func() {
+					ui.Text(c, hover.description).FillWidth().MinWidth(0).TextColor(theme.TextMuted)
+				})
 			}
 			if a.snapshot.HeadHash == hover.blame.Hash || len(hover.commit.Tags) > 0 {
 				ui.Row(c).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
@@ -159,7 +171,7 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 				label := trf("Changes in this commit (%d)", len(hover.files))
 				codeBlameDisclosure(c, label, !hover.filesCollapsed, func() { hover.filesCollapsed = !hover.filesCollapsed })
 				if !hover.filesCollapsed {
-					ui.Scroll(c.Key("blame-files")).Label(tr("Changed files")).FillWidth().Height(144).Shrink(0).Children(func() {
+					ui.Scroll(c.Key("blame-files")).Label(tr("Changed files")).FillWidth().Height(codeBlameFilesHeight).Shrink(0).Children(func() {
 						ui.Column(c).Width(cardWidth-8).Padding(0, scrollbarGutter(theme), 0, 0).Gap(4).Children(func() {
 							currentIndex := codeBlameCurrentFileIndex(hover)
 							renderFile := func(file repository.CommitFile, current bool) {
@@ -191,16 +203,6 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 						})
 					})
 				}
-				added, deleted := 0, 0
-				for _, file := range hover.files {
-					added += file.LinesAdded
-					deleted += file.LinesDeleted
-				}
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Text(c, tr("Files changed")).TextColor(theme.TextMuted).Grow(1)
-					ui.Textf(c, "%d", len(hover.files)).TextColor(theme.TextMuted)
-					fileDiffStatCounts(c, hover.blame.Hash, added, deleted)
-				})
 			}
 			codeBlameDivider(c)
 			codeBlameDisclosure(c, tr("More info"), hover.infoExpanded, func() { hover.infoExpanded = !hover.infoExpanded })
