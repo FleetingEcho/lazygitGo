@@ -64,7 +64,9 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 	explorer.Children(func() {
 		field := ui.SearchField(c, &a.code.filter).Bind(&a.sectionSearch[sectionCode]).
 			Label(tr("Quick open")).Placeholder(tr("Filter files (Ctrl+P)"))
-		if field.Changed() {
+		if field.Changed() && (a.code.treeDirty || a.code.appliedFilter != a.code.filter) {
+			// codeView may already have consumed this bound edit earlier in the
+			// same build pass. Do not rank and rebuild the entire tree twice.
 			a.syncCodeTree()
 		}
 		if field.Submitted() {
@@ -700,7 +702,10 @@ func (a *app) codeEditorPane(c *ui.Context) {
 					breadcrumb = document.breadcrumbMemo.cachedSymbolBreadcrumb(document.state.Buffer, document.symbols, offset)
 				}
 			}
-			location := document.path
+			location := currentCodeBlamePath(document)
+			if document.blameRevision != "" {
+				location += " @ " + shortBlameHash(document.blameRevision)
+			}
 			if breadcrumb != "" {
 				location += "  ›  " + breadcrumb
 			}
@@ -719,9 +724,11 @@ func (a *app) codeEditorPane(c *ui.Context) {
 					a.navigateCodeHistory(false)
 				}
 			}
+			a.codeBlameNavigation(c, document)
 			flatIconButton(c, "Outline", "Symbols in the current document", fileBracesIcon, 14, 4, false, func() {
 				a.openLanguageSymbols(document)
 			})
+			a.codeBlameButton(c, document)
 			a.codeLanguageServersButton(c)
 			if isMarkdownDocument(document.path) {
 				tooltip := "Show Markdown preview"
@@ -735,6 +742,11 @@ func (a *app) codeEditorPane(c *ui.Context) {
 			}
 			if document.saveError != "" {
 				ui.Text(c, tr("Could not save")+": "+document.saveError).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+			} else if document.blameNavigationError != "" {
+				ui.Text(c, document.blameNavigationError).TextColor(theme.Warning).FontSize(theme.FontSize - 1).
+					SingleLine().Ellipsis("…").Tooltip(document.blameNavigationError)
+			} else if document.blameNavigationLoading {
+				ui.Text(c, tr("Loading earlier Git blame…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 			} else if document.branchNotice != "" {
 				ui.Text(c, document.branchNotice).TextColor(theme.Warning).FontSize(theme.FontSize - 1).
 					SingleLine().Ellipsis("…").Tooltip(document.branchNotice)
@@ -745,6 +757,27 @@ func (a *app) codeEditorPane(c *ui.Context) {
 		ui.Box(c).Height(1).Background(theme.Border)
 		a.codeDocumentView(c, document)
 	})
+}
+
+// codeBlameButton switches between the selected-line annotation and a full
+// file blame gutter. The selected-line annotation stays visible in both modes.
+func (a *app) codeBlameButton(c *ui.Context, document *codeDocument) {
+	if !codeBlameAvailable(document) {
+		return
+	}
+	tooltip := tr("Show full-file Git blame; keep the selected-line annotation")
+	switch {
+	case document.state.Buffer.Modified():
+		tooltip = tr("Save changes to refresh Git blame")
+	case document.blameError != "":
+		tooltip = trf("Git blame failed: %s. Click to retry.", document.blameError)
+	case document.blameLoading:
+		tooltip = tr("Loading Git blame…")
+	case document.blameFull:
+		tooltip = tr("Hide full-file Git blame; keep the selected-line annotation")
+	}
+	flatToggleIconButton(c, tr("Git Blame"), tooltip, blameIcon, 15, 4,
+		document.blameFull, func() { a.toggleCodeBlame(document) })
 }
 
 func (a *app) codeTabs(c *ui.Context) {
@@ -832,17 +865,18 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 		return
 	}
 	a.applyCodeEditorPreferences(document.state)
+	document.blameAvatarInvalidate = c.Services().Invalidate
 	a.syncLanguageDocumentFeatures(document)
 	a.syncCodeBlame(document)
 	settings := effectiveBuiltInEditorPreferences(a.settings)
 	source := func() {
 		if !settings.EditorMinimap {
-			editorView := editor.View(c, document.state).Grow(1).FillWidth().ReadOnly(document.readOnly || document.loading)
+			editorView := editor.View(c, document.state).Grow(1).FillWidth().ReadOnly(document.readOnly || document.loading || document.blameRevision != "")
 			a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
 			return
 		}
 		ui.Row(c).Grow(1).FillWidth().MinWidth(0).Children(func() {
-			editorView := editor.View(c, document.state).Grow(1).FillWidth().FillHeight().ReadOnly(document.readOnly || document.loading)
+			editorView := editor.View(c, document.state).Grow(1).FillWidth().FillHeight().ReadOnly(document.readOnly || document.loading || document.blameRevision != "")
 			a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
 			a.codeMinimap(c, document)
 		})

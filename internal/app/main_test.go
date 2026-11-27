@@ -54,7 +54,7 @@ func (f fakeOpener) Open(context.Context, string) (repository.Session, error) {
 // typed path opens now that the picker has no separate Open button.
 func openFixture(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	if err := tt.Click("Repository folder"); err != nil {
+	if err := tt.Click("Repository path"); err != nil {
 		t.Fatalf("focus the repository field: %v", err)
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -683,6 +683,11 @@ func (f fakeSession) BlameFile(_ context.Context, file repository.File) ([]repos
 func (f fakeSession) BlameWorkingTreeFile(_ context.Context, path string) ([]repository.BlameLine, error) {
 	f.calls.record("blame-working-tree:" + path)
 	return []repository.BlameLine{{Hash: "a1b2c3d4e5f60718", Author: "Ada", Date: "2026-01-01", Text: "changed"}}, nil
+}
+
+func (f fakeSession) BlameFileRevision(_ context.Context, revision, path string) (repository.RevisionBlame, error) {
+	f.calls.record("blame-revision:" + revision + ":" + path)
+	return repository.RevisionBlame{}, nil
 }
 
 func (f fakeSession) CommitFiles(_ context.Context, commit repository.Commit) ([]repository.CommitFile, error) {

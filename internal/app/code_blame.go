@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"hash/fnv"
 	"strings"
 	"time"
 
@@ -12,7 +13,10 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-const codeBlameHoverDelay = time.Second
+const (
+	codeBlameHoverDelay  = time.Second
+	codeBlameGutterWidth = float32(400)
+)
 
 // codeBlameHoverState owns the asynchronous details behind MyGo's native
 // editor hover. The hover itself remains editor-owned, so moving into the card
@@ -34,12 +38,13 @@ type codeBlameHoverState struct {
 	token          uint64
 }
 
-// codeBlameHistoryTarget survives the asynchronous History, file-list and
+// historyDiffTarget survives the asynchronous History, file-list and
 // diff reads needed to reveal one blamed source location.
-type codeBlameHistoryTarget struct {
-	hash string
-	path string
-	line int
+type historyDiffTarget struct {
+	change *repository.HistoryChangeQuery
+	hash   string
+	path   string
+	line   int
 }
 
 func codeBlameAvailable(document *codeDocument) bool {
@@ -54,8 +59,11 @@ func clearCodeBlameAnnotations(document *codeDocument) {
 	document.blameLines = nil
 	document.blameInlays = nil
 	document.blameOffsets = nil
+	document.blameGutterOffsets = nil
 	document.blameAnnotationSet = false
 	if document.state != nil {
+		document.state.LineAnnotationWidth = 0
+		document.state.SetLineAnnotations(nil)
 		syncCodeDocumentInlays(document)
 	}
 }
@@ -70,6 +78,7 @@ func invalidateCodeBlame(document *codeDocument) {
 }
 
 func (a *app) syncCodeBlame(document *codeDocument) {
+	defer a.guardCodeBlame(document)
 	if !codeBlameAvailable(document) || !document.blameEnabled {
 		return
 	}
@@ -93,6 +102,7 @@ func (a *app) syncCodeBlame(document *codeDocument) {
 // Data for the other lines remains cached, so cursor movement is local and does
 // not rerun Git or fetch commit details.
 func (a *app) syncCodeBlameActiveLine(document *codeDocument) {
+	defer a.guardCodeBlame(document)
 	if !codeBlameAvailable(document) || !document.blameEnabled || !document.blameLoaded ||
 		document.state.Buffer.Modified() {
 		return
@@ -124,6 +134,102 @@ func (a *app) syncCodeBlameActiveLine(document *codeDocument) {
 	syncCodeDocumentInlays(document)
 }
 
+func (a *app) codeBlameAnnotationAvatar(document *codeDocument, blame repository.BlameLine) *editor.LineAnnotationAvatar {
+	if document == nil || !committedBlameHash(blame.Hash) {
+		return nil
+	}
+	commit := repository.Commit{Hash: blame.Hash, AuthorName: blame.Author, AuthorEmail: blame.AuthorEmail}
+	return &editor.LineAnnotationAvatar{
+		Initial:    authorInitial(blame.Author, blame.AuthorEmail),
+		Background: avatarColor(blame.Author, blame.AuthorEmail),
+		Bitmap: func() *ui.Bitmap {
+			return a.authorAvatarBitmap(commit, document.blameAvatarInvalidate)
+		},
+	}
+}
+
+// syncCodeBlameGutter shows a compact commit summary at the first line of
+// every contiguous blamed range. Continuation lines stay blank without
+// allocating invisible gutter entries; selecting any line still reveals its
+// own trailing annotation and hover target.
+func (a *app) syncCodeBlameGutter(document *codeDocument) {
+	defer a.guardCodeBlame(document)
+	if document == nil || document.state == nil {
+		return
+	}
+	document.blameGutterOffsets = nil
+	if !codeBlameAvailable(document) || !document.blameEnabled || !document.blameFull ||
+		!document.blameLoaded || document.state.Buffer.Modified() {
+		document.state.LineAnnotationWidth = 0
+		document.state.SetLineAnnotations(nil)
+		return
+	}
+	snapshot := document.state.Buffer.Snapshot()
+	lineCount := min(len(document.blameLines), snapshot.LineCount())
+	annotations := make([]editor.LineAnnotation, 0)
+	offsets := make(map[int]int)
+	previousHash := ""
+	previousSlot := -1
+	for line := 0; line < lineCount; line++ {
+		blame := document.blameLines[line]
+		if !committedBlameHash(blame.Hash) && !uncommittedBlameHash(blame.Hash) {
+			previousHash = ""
+			continue
+		}
+		if line != 0 && blame.Hash == previousHash {
+			continue
+		}
+		offsets[snapshot.LineEnd(line)] = line
+		line := line
+		annotation := editor.LineAnnotation{
+			Line:     line,
+			LastLine: codeBlameRangeLastLine(document, line, blame.Hash),
+			Border:   codeBlameRangeColor(blame.Hash, &previousSlot),
+			Avatar:   a.codeBlameAnnotationAvatar(document, blame),
+		}
+		annotation.Date, annotation.Text = formatCodeBlameGutter(blame)
+		// Details open from the info button; hovering or clicking the gutter's
+		// text does nothing, so moving across it never pops a card up.
+		annotation.DetailsClick = func() { a.openCodeBlameDetails(document, line) }
+		annotation.DetailsTooltip = tr("Show commit details")
+		if committedBlameHash(blame.Hash) && blame.PreviousHash != "" && !document.blameNavigationLoading {
+			annotation.ActionClick = func() { a.openPreviousCodeBlame(document, line) }
+			annotation.ActionTooltip = tr("View blame before this change")
+		}
+		annotations = append(annotations, annotation)
+		previousHash = blame.Hash
+	}
+	document.blameGutterOffsets = offsets
+	width := document.blameGutterWidth
+	if width <= 0 {
+		width = codeBlameGutterWidth
+	}
+	document.state.LineAnnotationWidth = width
+	document.state.SetLineAnnotations(annotations)
+}
+
+// codeBlameRangeColor colors a blame range by its commit, not its author, so
+// two ranges stay apart even when one person wrote both. The color follows the
+// commit hash and is moved on when it would repeat the range just above.
+func codeBlameRangeColor(hash string, previousSlot *int) ui.Color {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(hash))
+	slot := int(h.Sum32() % uint32(len(accentNames)))
+	if slot == *previousSlot {
+		slot = (slot + 1) % len(accentNames)
+	}
+	*previousSlot = slot
+	return accentChoices[accentNames[slot]]
+}
+
+func codeBlameRangeLastLine(document *codeDocument, line int, hash string) int {
+	lastLine := line
+	for lastLine+1 < len(document.blameLines) && document.blameLines[lastLine+1].Hash == hash {
+		lastLine++
+	}
+	return lastLine
+}
+
 func syncCodeDocumentInlays(document *codeDocument) {
 	if document == nil || document.state == nil {
 		return
@@ -135,25 +241,74 @@ func syncCodeDocumentInlays(document *codeDocument) {
 }
 
 func (a *app) toggleCodeBlame(document *codeDocument) {
+	defer a.guardCodeBlame(document)
 	if !codeBlameAvailable(document) {
 		return
 	}
 	a.closeCodeBlameDetailsFor(document)
-	if document.blameEnabled {
-		document.blameEnabled = false
-		document.state.HoverDelay = 0
-		invalidateCodeBlame(document)
-		return
-	}
 	document.blameEnabled = true
 	document.state.HoverDelay = codeBlameHoverDelay
-	a.requestCodeBlame(document)
+	if document.blameError != "" {
+		a.requestCodeBlame(document)
+		return
+	}
+	document.blameFull = !document.blameFull
+	restoreWorking := !document.blameFull &&
+		(document.blameRevision != "" || document.blameNavigationLoading)
+	if restoreWorking {
+		a.restoreWorkingCodeBlame(document)
+	}
+	if restoreWorking {
+		// Historical lines belong to the read-only parent snapshot, not to the
+		// restored working copy. Re-blame the final code instead of reusing them.
+		a.requestCodeBlame(document)
+		return
+	}
+	if !document.blameLoaded && !document.blameLoading {
+		a.requestCodeBlame(document)
+		return
+	}
+	a.syncCodeBlameGutter(document)
+	a.syncCodeBlameActiveLine(document)
+}
+
+// openGitFileBlameInBuiltInEditor opens the file in the editor with the
+// full-file blame gutter showing, once the file has loaded.
+func (a *app) openGitFileBlameInBuiltInEditor(root, relative string) {
+	a.openGitFileInBuiltInEditor(root, relative)
+	document := a.code.documents[relative]
+	if document == nil || a.code.active != relative {
+		return
+	}
+	if document.loaded {
+		a.showFullCodeBlame(document)
+		return
+	}
+	document.pendingFullBlame = true
+}
+
+func (a *app) applyPendingFullBlame(document *codeDocument) {
+	if document == nil || !document.pendingFullBlame {
+		return
+	}
+	document.pendingFullBlame = false
+	a.showFullCodeBlame(document)
+}
+
+// showFullCodeBlame turns the full-file gutter on, never off, so choosing Blame
+// twice leaves it showing.
+func (a *app) showFullCodeBlame(document *codeDocument) {
+	if codeBlameAvailable(document) && !document.blameFull {
+		a.toggleCodeBlame(document)
+	}
 }
 
 func (a *app) requestCodeBlame(document *codeDocument) {
+	defer a.guardCodeBlame(document)
 	if !codeBlameAvailable(document) || !document.blameEnabled {
 		return
 	}
+	a.restoreWorkingCodeBlame(document)
 	a.closeCodeBlameDetailsFor(document)
 	invalidateCodeBlame(document)
 	document.state.HoverDelay = codeBlameHoverDelay
@@ -179,6 +334,7 @@ func (a *app) requestCodeBlame(document *codeDocument) {
 		defer a.recoverBackground()
 		lines, err := requireHistorySession(session).BlameWorkingTreeFile(ctx, path)
 		a.updateChanged(func() bool {
+			defer a.guardCodeBlame(document)
 			if repositoryGeneration != a.generation || documentGeneration != document.generation ||
 				token != document.blameToken || !document.blameEnabled || document.state != state ||
 				a.code.documents[path] != document || state.Buffer.Version() != version {
@@ -212,6 +368,7 @@ func (a *app) requestCodeBlame(document *codeDocument) {
 			document.blameLoaded = true
 			document.blameError = ""
 			a.syncCodeBlameActiveLine(document)
+			a.syncCodeBlameGutter(document)
 			return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
 		})
 	}()
@@ -242,6 +399,39 @@ func formatCodeBlame(line repository.BlameLine) string {
 		subject = shortBlameHash(line.Hash)
 	}
 	return fmt.Sprintf("  %s, %s • %s", author, when, subject)
+}
+
+func formatCodeBlameGutter(line repository.BlameLine) (string, string) {
+	if uncommittedBlameHash(line.Hash) {
+		return "", tr("Uncommitted changes")
+	}
+	author := line.Author
+	if author == "" {
+		author = line.AuthorEmail
+	}
+	if line.Current {
+		author = tr("You")
+	}
+	if author == "" {
+		author = shortBlameHash(line.Hash)
+	}
+	subject := line.Subject
+	if subject == "" {
+		subject = shortBlameHash(line.Hash)
+	}
+	return formatCodeBlameGutterDate(line), author + " • " + subject
+}
+
+func formatCodeBlameGutterDate(line repository.BlameLine) string {
+	// Prefer the author timezone already recorded by Git, so a commit never
+	// moves to an adjacent day because the developer viewing it is elsewhere.
+	if date, err := time.Parse("2006-01-02", line.Date); err == nil {
+		return date.Format("Jan 2,2006")
+	}
+	if line.UnixTimestamp > 0 {
+		return time.Unix(line.UnixTimestamp, 0).UTC().Format("Jan 2,2006")
+	}
+	return line.Date
 }
 
 func codeBlameRelativeTime(unix int64) string {
@@ -277,9 +467,54 @@ func codeBlameRelativeTime(unix int64) string {
 	}
 }
 
+// guardCodeBlame is deferred by every blame entry point that runs on the UI
+// thread. A fault there must never take the app down: it turns blame off for
+// the document, closes its card, and says so.
+func (a *app) guardCodeBlame(document *codeDocument) {
+	r := recover()
+	if r == nil {
+		return
+	}
+	a.disableCodeBlameAfterFault(document, describeFault(r))
+}
+
+func (a *app) disableCodeBlameAfterFault(document *codeDocument, reason string) {
+	defer func() { _ = recover() }()
+	a.codeBlameHover = codeBlameHoverState{token: a.codeBlameHover.token + 1}
+	if document != nil {
+		document.blameEnabled = false
+		document.blameFull = false
+		document.blameToken++
+		document.blameError = reason
+		document.blameNavigationLoading = false
+		document.blameLoading = false
+		document.blameLoaded = false
+		document.blameLines = nil
+		document.blameInlays = nil
+		document.blameOffsets = nil
+		document.blameGutterOffsets = nil
+		document.blameAnnotationSet = false
+		if document.state != nil {
+			document.state.HoverDelay = 0
+			func() {
+				defer func() { _ = recover() }()
+				document.state.ShowHover(-1, -1, "", nil)
+			}()
+			document.state.LineAnnotationWidth = 0
+			document.state.SetLineAnnotations(nil)
+			syncCodeDocumentInlays(document)
+		}
+	}
+	a.notify("error", tr("Git blame failed"), reason)
+}
+
 func (a *app) configureCodeBlame(document *codeDocument) {
 	if document == nil || document.state == nil {
 		return
+	}
+	document.state.OnLineAnnotationResize = func(width float32) {
+		document.blameGutterWidth = width
+		document.state.LineAnnotationWidth = width
 	}
 	previous := document.state.OnHover
 	previousRender := document.state.RenderHover
@@ -315,11 +550,14 @@ func codeBlameAt(document *codeDocument, request editor.HoverRequest) (int, bool
 		document.state.Buffer.Version() != document.blameVersion {
 		return 0, false
 	}
+	// Only the editor's own trailing annotation opens its card on hover. The
+	// full-file gutter has its own button.
 	line, ok := document.blameOffsets[request.Offset]
 	return line, ok
 }
 
 func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
+	defer a.guardCodeBlame(document)
 	if !codeBlameAvailable(document) || line < 0 || line >= len(document.blameLines) {
 		return
 	}
@@ -341,7 +579,8 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 	hover.files = nil
 	hover.filesLoaded = false
 	hover.filesCollapsed = false
-	hover.infoExpanded = true
+	// More info starts folded: the card stays short, and it opens on click.
+	hover.infoExpanded = false
 	hover.loading = false
 	hover.loadError = ""
 	offset := document.state.Buffer.Snapshot().LineEnd(line)
@@ -376,6 +615,7 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 			files, filesErr = requireHistorySession(session).CommitFiles(ctx, commits[0])
 		}
 		a.updateChanged(func() bool {
+			defer a.guardCodeBlame(document)
 			if repositoryGeneration != a.generation || token != hover.token || !hover.open || hover.blame.Hash != blame.Hash ||
 				document.generation != documentGeneration || document.blameToken != blameToken ||
 				document.path != sourcePath || a.code.documents[sourcePath] != document ||
@@ -466,6 +706,6 @@ func (a *app) openCodeBlameCommitInHistory() {
 	a.setWorkspaceTab(sectionHistory)
 	a.selectedCommit = -1
 	a.resetCommitDetails()
-	a.codeBlameHistoryTarget = &codeBlameHistoryTarget{hash: hash, path: path, line: line}
+	a.historyDiffTarget = &historyDiffTarget{hash: hash, path: path, line: line}
 	a.runCommitFilter(sectionHistory, hash)
 }
