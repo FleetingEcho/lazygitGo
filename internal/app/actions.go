@@ -114,9 +114,11 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 	}
 	progressive, ok := session.(repository.ProgressiveSession)
 	if !ok {
+		readStart := time.Now()
 		snapshot, err := readBeforeInstall(session, func() (repository.Snapshot, error) {
 			return session.Snapshot(ctx)
 		})
+		readTime := time.Since(readStart)
 		a.update(func() {
 			if generation != a.generation {
 				closeRepositorySession(session)
@@ -128,14 +130,17 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 				return
 			}
 			a.cancelOpen = nil
+			a.performance.statusRead = readTime
 			a.installOpenedRepository(session, snapshot)
 		})
 		return
 	}
 
+	coreStart := time.Now()
 	core, coreErr := readBeforeInstall(session, func() (repository.Snapshot, error) {
 		return progressive.CoreSnapshot(ctx)
 	})
+	coreTime := time.Since(coreStart)
 	branchFromCore := core.Head == "" && core.HeadHash != "" && core.Branch != ""
 	coreReady := make(chan uint64, 1)
 	a.update(func() {
@@ -150,6 +155,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			coreReady <- 0
 			return
 		}
+		a.performance.statusRead = coreTime
 		a.installOpenedRepository(session, core)
 		a.repositoryDetailsLoading = true
 		if branchFromCore && !a.graphFilter.defaulted {
@@ -249,6 +255,7 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 		return
 	}
 	a.openTerminalOnReady = false
+	a.startSectionOnce = 0
 	a.overviewCommitTarget = repository.Commit{}
 	a.cancelOpen = nil
 	if errors.Is(err, os.ErrNotExist) && a.recentWorktree(path) {
@@ -286,6 +293,9 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.repositoryWork.Replace()
 	a.state = stateReady
 	a.session = session
+	if deferrer, ok := session.(interface{ SetDeferCommitStats(bool) }); ok {
+		deferrer.SetDeferCommitStats(true)
+	}
 	var commandLog *repository.CommandLog
 	if session != nil {
 		commandLog = session.CommandLog()
@@ -315,6 +325,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	if a.editorOnlyWorkspace() {
 		// Plain folders borrow the local Editor without creating or guessing a
 		// Git session. Their one visible section is independent of preferences.
+		a.startSectionOnce = 0
 		a.workspaceTab = sectionCode
 		a.syncNavSelection()
 		a.stopRepositoryWatch()
@@ -323,6 +334,9 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 		case a.overviewCommitTarget.Hash != "":
 			a.openOverviewCommitInHistory(a.overviewCommitTarget)
 		case start == sectionCode:
+			if a.startSectionOnce == sectionCode+1 {
+				a.setWorkspaceTab(sectionCode)
+			}
 		case start == sectionOverview:
 			a.workspaceTab = sectionOverview
 			a.syncNavSelection()
@@ -330,6 +344,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 		default:
 			a.setWorkspaceTab(start)
 		}
+		a.startSectionOnce = 0
 		a.startRepositoryWatch(session)
 		a.suggestRepositoryPerformance()
 		// Reading the file list in the background lets the search index start
@@ -680,8 +695,9 @@ func (a *app) beginBlame() {
 
 	// Blame belongs beside the source it describes. Open the working-tree file
 	// in Code, pin its tab, and turn on the editor's active-line annotation and
-	// commit-details hover. This is the same surface used by an editor tab opened
-	// directly, so blame no longer replaces the diff with a second text editor.
+	// commit-details hover, and show the full-file blame gutter. This is the same
+	// surface used by an editor tab opened directly, so blame no longer replaces
+	// the diff with a second text editor.
 	a.closeBlame()
 	path := change.file.Path
 	a.openGitFileInBuiltInEditor(a.snapshot.Root, path)
@@ -701,6 +717,10 @@ func (a *app) beginBlame() {
 	}
 	if document.loaded {
 		a.requestCodeBlame(document)
+		a.showFullCodeBlame(document)
+	} else {
+		// The file is still being read: the gutter turns on once it has loaded.
+		document.pendingFullBlame = true
 	}
 	a.keyboardFocus = "code-editor"
 }

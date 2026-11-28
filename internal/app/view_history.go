@@ -550,7 +550,7 @@ func (a *app) historyView(c *ui.Context) {
 								}
 							})
 						})
-						commitDiffStatBlocks(row.Context, commit.ShortHash, commit.LinesAdded, commit.LinesDeleted)
+						a.commitDiffStatBlocks(row.Context, commit)
 					})
 					if a.commitSelectionMode && rowElement.RowClicked() {
 						a.toggleCommitForBatch(commit)
@@ -779,7 +779,7 @@ func (a *app) commitDetailsSplitWith(c *ui.Context, width, height *float32, coll
 				"Expand changed files", first, second)
 			return
 		}
-		collapsiblePaneSplit(c, width, collapsed,
+		collapsiblePaneSplitNested(c, width, collapsed,
 			"Expand changed files", first, second)
 	})
 	return host
