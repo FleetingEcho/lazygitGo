@@ -216,11 +216,20 @@ type app struct {
 	// recentFilter narrows the rows by their display name or path.
 	// visibleRecent holds original history indices for the filtered list, so
 	// opening, renaming, and removing a match always affect the right entry.
-	recentFilter   string
-	visibleRecent  []int
-	selectedRecent int
-	revealRecent   bool
-	homeWorktrees  homeWorktreePickerState
+	recentFilter string
+	// recentSortByName and recentSortReversed order the list by the column the
+	// user clicked. The zero values are the original order: last opened, newest
+	// first.
+	// startSectionOnce is the section the next opened repository starts on, as
+	// section+1, 0 for none: the Open in editor buttons use it once to land on
+	// the Code page instead of the start page the settings choose.
+	startSectionOnce   int
+	recentSortByName   bool
+	recentSortReversed bool
+	visibleRecent      []int
+	selectedRecent     int
+	revealRecent       bool
+	homeWorktrees      homeWorktreePickerState
 
 	// pathCopiedAt is when the status bar's path was put on the clipboard,
 	// zero while the bar shows the path itself. It shows "Copied" in its
@@ -692,24 +701,33 @@ type app struct {
 	snapshotSeq              uint64
 	cancelRepositoryWatch    context.CancelFunc
 
-	showCommitForm          bool
-	commitSummary           string
-	commitBody              string
-	commitAmend             bool
-	showBranchForm          bool
-	newBranchName           string
-	newBranchBase           string
-	showMoveCommitsForm     bool
-	moveCommitsName         string
-	showRenameForm          bool
-	renameBranch            string
-	showRemoteForm          bool
-	remoteOriginalName      string
-	remoteOriginalURL       string
-	remoteName              string
-	remoteURL               string
-	showRemoteWebURLForm    bool
-	remoteWebOriginalName   string
+	showCommitForm        bool
+	commitSummary         string
+	commitBody            string
+	commitAmend           bool
+	showBranchForm        bool
+	newBranchName         string
+	newBranchBase         string
+	showMoveCommitsForm   bool
+	moveCommitsName       string
+	showRenameForm        bool
+	renameBranch          string
+	showRemoteForm        bool
+	remoteOriginalName    string
+	remoteOriginalURL     string
+	remoteName            string
+	remoteURL             string
+	showRemoteWebURLForm  bool
+	remoteWebOriginalName string
+	// remoteWebHomePath is the repository the web address form edits when it
+	// opens from Home's list, where no repository is open; "" otherwise.
+	remoteWebHomePath string
+	// commitCounts holds the line counts read for commits the session listed
+	// without them; the queue and flag drive that read (commit_stats_loader.go).
+	commitCounts            map[string]commitLineCount
+	commitCountQueue        []repository.Commit
+	commitCountsBusy        bool
+	commitCountsGeneration  uint64
 	remoteWebURL            string
 	remoteWebURLError       string
 	showRemoteCheckoutForm  bool
@@ -929,7 +947,7 @@ func newApp(opener repositoryOpener) *app {
 		selectedFile:                -1,
 		review:                      newReviewUIState(),
 		fileTreeMode:                true,
-		filePaneWidth:               340,
+		filePaneWidth:               400,
 		navPaneWidth:                navPaneDefault,
 		selectedCommit:              -1,
 		selectedRebaseStep:          -1,
@@ -1272,14 +1290,34 @@ func newApp(opener repositoryOpener) *app {
 		return a.diffFullscreenRows[row].label
 	}
 	a.fileHistoryList.Selected = &a.fileHistorySelected
-	a.fileHistoryList.Key = func(row int) any { return a.fileHistoryCommits[row].Hash }
-	a.fileHistoryList.Label = func(row int) string { return a.fileHistoryCommits[row].Subject }
+	// The drawer reloads while its lists still draw, so a row can outlive the
+	// data it named for one frame; those callbacks must not index past it.
+	a.fileHistoryList.Key = func(row int) any {
+		if row < 0 || row >= len(a.fileHistoryCommits) {
+			return row
+		}
+		return a.fileHistoryCommits[row].Hash
+	}
+	a.fileHistoryList.Label = func(row int) string {
+		if row < 0 || row >= len(a.fileHistoryCommits) {
+			return ""
+		}
+		return a.fileHistoryCommits[row].Subject
+	}
 	a.fileHistoryFileList.Selected = &a.fileHistorySelectedFile
 	a.fileHistoryFileList.Key = func(row int) any {
+		if row < 0 || row >= len(a.fileHistoryFiles) {
+			return row
+		}
 		file := a.fileHistoryFiles[row]
 		return file.Path + "\x00" + file.Status
 	}
-	a.fileHistoryFileList.Label = func(row int) string { return a.fileHistoryFiles[row].Path }
+	a.fileHistoryFileList.Label = func(row int) string {
+		if row < 0 || row >= len(a.fileHistoryFiles) {
+			return ""
+		}
+		return a.fileHistoryFiles[row].Path
+	}
 	a.updateChanged = func(fn func() bool) {
 		a.update(func() { fn() })
 	}
