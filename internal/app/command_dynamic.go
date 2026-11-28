@@ -195,7 +195,16 @@ func (s *shell) dynamicCommandSpecs(ctx commandContext) []commandSpec {
 			specs = append(specs, commandSpec{
 				ID: "history/search-typed-code-changes", Label: historyChangesLabel, Detail: query.Text, Group: commandGroupHistory,
 				Prefix: '#', Glyph: searchIcon, NoFilter: true, Resolve: historyChangesCommandState,
-				Run: func(ctx commandContext) { ctx.App.openHistoryChanges(&query) },
+				Run: func(ctx commandContext) {
+					// Like resuming a remembered search: close the palette, show the
+					// query in the dialog, and run it.
+					ctx.Shell.closeCommandPalette(true)
+					held := ctx.App.historyChangesHolds(query)
+					ctx.App.openHistoryChanges(&query)
+					if !held {
+						ctx.App.startHistoryChanges()
+					}
+				},
 			})
 			break
 		}
@@ -213,6 +222,23 @@ func (s *shell) dynamicCommandSpecs(ctx commandContext) []commandSpec {
 			break
 		}
 		specs = append(specs, s.commitSearchSpecs(a, strings.TrimSpace(rest), '#')...)
+	case '%':
+		specs = append(specs, changeRequestPaletteSpecs(a, rest)...)
+	case '^':
+		// Every file, fuzzy-ranked like the Editor's quick open; choosing one
+		// opens the file history drawer for it.
+		if !a.code.filesLoaded && !a.code.filesLoading {
+			a.requestCodeFiles()
+		}
+		specs = append(specs, fileHistoryFileSpecs(a, rest)...)
+		if len(specs) == 0 && a.code.filesLoading {
+			specs = append(specs, commandSpec{
+				ID: "files/history-loading", Label: "Reading the files…", Group: commandGroupNavigation, Prefix: '^', Glyph: historyIcon, NoFilter: true,
+				Resolve: func(commandContext) commandState {
+					return commandState{Visible: true, DisabledReason: "The list of files is being read"}
+				},
+			})
+		}
 	case '/':
 		if !s.palette.filesChangedOnly {
 			// Every file of the repository, ranked as the Editor's quick open
@@ -370,6 +396,48 @@ func workspaceFileSpecs(a *app, query string) []commandSpec {
 	return specs
 }
 
+// fileHistoryFileSpecs is workspaceFileSpecs for the '^' mode: the same ranked
+// files, each opening its history drawer instead of the Editor.
+func fileHistoryFileSpecs(a *app, query string) []commandSpec {
+	query = strings.TrimSpace(query)
+	if cached := a.code.paletteHistoryFiles; cached.specs != nil && cached.query == query {
+		return cached.specs
+	}
+	if len(a.code.files) == 0 {
+		return nil
+	}
+	paths := a.code.files
+	if query != "" {
+		paths = filterCodePathsFzf(paths, query)
+	}
+	if len(paths) > workspaceFileMatchLimit {
+		paths = paths[:workspaceFileMatchLimit]
+	}
+	specs := make([]commandSpec, 0, len(paths))
+	for index, path := range paths {
+		path, score := path, workspaceFileMatchLimit-index
+		specs = append(specs, commandSpec{
+			ID: commandID("files/history/" + path), Label: path, Detail: "Open file history", NoFilter: true,
+			Group: commandGroupHistory, Prefix: '^', Glyph: historyIcon,
+			Resolve: func(ctx commandContext) commandState {
+				state := repositoryStateAllowBusy(ctx)
+				state.ContextScore = score
+				return state
+			},
+			Run: func(ctx commandContext) { ctx.App.openFileHistory(path) },
+			Actions: []commandAction{
+				{Label: "Open in the Editor", Run: func(ctx commandContext) {
+					ctx.App.setWorkspaceTab(sectionCode)
+					ctx.App.openCodeFile(path, 0)
+				}},
+				{Label: "Copy file path", Run: func(ctx commandContext) { ctx.App.notifyCopied(ctx.App.services, "file path", path) }},
+			},
+		})
+	}
+	a.code.paletteHistoryFiles = paletteFileMatches{query: query, specs: specs}
+	return specs
+}
+
 // branchActions are the alternatives to checking a branch out. Merging into,
 // rebasing onto or deleting the branch that is already checked out makes no
 // sense, so those are left out for it.
@@ -388,9 +456,9 @@ func branchActions(branch repository.Branch) []commandAction {
 		return actions
 	}
 	return append(actions,
-		commandAction{Label: "Merge into the current branch…", Run: func(ctx commandContext) { ctx.App.confirmMergeBranch(branch) }},
-		commandAction{Label: "Rebase the current branch onto this…", Run: func(ctx commandContext) { ctx.App.confirmRebaseOntoBranch(branch) }},
-		commandAction{Label: "Delete this branch…", Run: func(ctx commandContext) { ctx.App.confirmDeleteBranch(branch) }},
+		commandAction{Label: "Merge into the current branch", Run: func(ctx commandContext) { ctx.App.confirmMergeBranch(branch) }},
+		commandAction{Label: "Rebase the current branch onto this", Run: func(ctx commandContext) { ctx.App.confirmRebaseOntoBranch(branch) }},
+		commandAction{Label: "Delete this branch", Run: func(ctx commandContext) { ctx.App.confirmDeleteBranch(branch) }},
 	)
 }
 
@@ -398,9 +466,9 @@ func branchActions(branch repository.Branch) []commandAction {
 func commitActions(commit repository.Commit) []commandAction {
 	return []commandAction{
 		{Label: "Check out this commit", Run: func(ctx commandContext) { ctx.App.confirmCheckoutCommit(commit) }},
-		{Label: "Cherry-pick this commit…", Run: func(ctx commandContext) { ctx.App.confirmCommitActionFor(commit, false) }},
-		{Label: "Revert this commit…", Run: func(ctx commandContext) { ctx.App.confirmCommitActionFor(commit, true) }},
-		{Label: "Create a branch here…", Run: func(ctx commandContext) { ctx.App.openCommitBranchForm(commit) }},
+		{Label: "Cherry-pick this commit", Run: func(ctx commandContext) { ctx.App.confirmCommitActionFor(commit, false) }},
+		{Label: "Revert this commit", Run: func(ctx commandContext) { ctx.App.confirmCommitActionFor(commit, true) }},
+		{Label: "Create a branch here", Run: func(ctx commandContext) { ctx.App.openCommitBranchForm(commit) }},
 		{Label: "Copy commit hash", Run: func(ctx commandContext) { ctx.App.notifyCopied(ctx.App.services, "commit hash", commit.Hash) }},
 		{Label: "Copy commit subject", Run: func(ctx commandContext) { ctx.App.notifyCopied(ctx.App.services, "commit subject", commit.Subject) }},
 	}
@@ -442,4 +510,62 @@ func firstWord(line string) string {
 		return ""
 	}
 	return fields[0]
+}
+
+// changeRequestPaletteSpecs lists the loaded pull or merge requests for the %
+// mode and offers to search the host for text the loaded page may not hold.
+func changeRequestPaletteSpecs(a *app, rest string) []commandSpec {
+	state := &a.changeRequests
+	if a.session == nil {
+		return nil
+	}
+	if !state.loaded && !state.loading {
+		a.refreshChangeRequests()
+	}
+	var specs []commandSpec
+	if rest != "" {
+		specs = append(specs, commandSpec{
+			ID: "requests/search-host", Label: tr("Search the host for") + " “" + rest + "”", Detail: "Filter the PR/MR page by this text",
+			Group: commandGroupNavigation, Prefix: '%', Glyph: searchIcon, NoFilter: true, Resolve: repositoryStateAllowBusy,
+			Run: func(ctx commandContext) {
+				ctx.App.changeRequests.search = rest
+				ctx.App.setWorkspaceTab(sectionPullRequests)
+				ctx.App.chooseChangeRequestFilter()
+			},
+		})
+	}
+	for index, item := range state.items {
+		index, item := index, item
+		detail := item.Author
+		if item.SourceBranch != "" {
+			detail += " · " + item.SourceBranch + " → " + item.TargetBranch
+		}
+		keywords := append([]string{item.Author, item.SourceBranch, item.TargetBranch, string(item.State), "pr", "mr"}, item.Labels...)
+		keywords = append(keywords, fmt.Sprintf("#%d", item.Number), fmt.Sprintf("%d", item.Number))
+		badges := []commandBadge{{Text: string(item.State), Muted: true}}
+		if item.Draft {
+			badges = append(badges, commandBadge{Text: "Draft", Muted: true})
+		}
+		specs = append(specs, commandSpec{
+			ID: commandID("requests/open/" + changeRequestKey(item)), Label: fmt.Sprintf("#%d %s", item.Number, item.Title), Detail: detail,
+			Keywords: keywords, Badges: badges, Group: commandGroupNavigation, Prefix: '%', Glyph: sectionIcons[sectionPullRequests],
+			Resolve: repositoryStateAllowBusy,
+			Run: func(ctx commandContext) {
+				ctx.App.setWorkspaceTab(sectionPullRequests)
+				if index < len(ctx.App.changeRequests.items) {
+					ctx.App.changeRequests.selected = index
+					ctx.App.loadSelectedChangeRequestDetail(false)
+				}
+			},
+		})
+	}
+	if len(specs) == 0 && (state.loading || !state.loaded) {
+		specs = append(specs, commandSpec{
+			ID: "requests/loading", Label: "Reading the pull requests…", Group: commandGroupNavigation, Prefix: '%', Glyph: searchIcon, NoFilter: true,
+			Resolve: func(commandContext) commandState {
+				return commandState{Visible: true, DisabledReason: "The list is being read"}
+			},
+		})
+	}
+	return specs
 }
