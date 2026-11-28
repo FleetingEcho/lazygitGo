@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -61,13 +62,16 @@ func TestNormalizeRemoteWebURLsRejectsUnsafeValues(t *testing.T) {
 }
 
 func TestRemoteWebMenuKeyboardAndPersistence(t *testing.T) {
+	previous := remoteWebProbe
+	remoteWebProbe = func(context.Context, string) error { return nil }
+	t.Cleanup(func() { remoteWebProbe = previous })
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
 	h.app.workspaceTab = sectionRemotes
 	h.tester.Frame()
 
 	h.rightClick(t, "origin")
-	h.requireMenuLabels(t, "Open in browser", "Copy web URL", "Edit web URL…")
+	h.requireMenuLabels(t, "Open in browser", "Copy web URL", "Edit web URL")
 	h.chooseMenuItem(t, "Copy web URL")
 	const derived = "https://example.com/team/project"
 	if got := h.tester.Clipboard(); got != derived {
@@ -76,6 +80,7 @@ func TestRemoteWebMenuKeyboardAndPersistence(t *testing.T) {
 
 	h.rightClick(t, "origin")
 	h.chooseMenuItem(t, "Open in browser")
+	h.waitFor(t, "the page to open", func() bool { return len(h.tester.OpenedURLs()) == 1 })
 	if got := h.tester.OpenedURLs(); !slices.Equal(got, []string{derived}) {
 		t.Fatalf("opened URLs = %q, want %q", got, []string{derived})
 	}
@@ -149,7 +154,7 @@ func TestRemoteWebManualOverrideForUnknownTransport(t *testing.T) {
 	}
 
 	h.rightClick(t, "origin")
-	h.chooseMenuItem(t, "Edit web URL…")
+	h.chooseMenuItem(t, "Edit web URL")
 	h.tester.Frame()
 	if err := h.tester.Click("Remote web URL"); err != nil {
 		t.Fatal(err)
@@ -216,7 +221,7 @@ func TestRemoteWebOverrideFollowsRenameAndRemoval(t *testing.T) {
 
 func TestRemoteWebHelpIncludesActions(t *testing.T) {
 	commands := keyboardCommands()
-	for _, label := range []string{"Open the remote in a browser", "Copy the remote's web URL", "Edit the remote's web URL…"} {
+	for _, label := range []string{"Open the remote in a browser", "Copy the remote's web URL", "Edit the remote's web URL"} {
 		if !slices.ContainsFunc(commands, func(command keyboardCommand) bool {
 			return command.group == "Remotes" && command.label == label
 		}) {
