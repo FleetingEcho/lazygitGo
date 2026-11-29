@@ -274,7 +274,7 @@ func (a *app) downloadOverviewPatch(row overviewCommit) {
 				a.notify("error", "Could not save the patch", safeError(err))
 				return
 			}
-			a.notify("success", "Saved the patch", target)
+			a.notifySaved("Saved the patch", target)
 		})
 	}()
 }
@@ -328,7 +328,7 @@ func (a *app) exportOverview(o *overviewState) {
 			case err != nil:
 				a.notify("error", "Could not export the commits", safeError(err))
 			case target != "":
-				a.notify("success", trf("Exported %d commits", len(rows)), target)
+				a.notifySaved(trf("Exported %d commits", len(rows)), target)
 			}
 		})
 	}()

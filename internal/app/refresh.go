@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -156,10 +157,24 @@ func (a *app) maybeAutoFetch() {
 			err = requireBranchRemoteSession(session).Fetch(ctx)
 		}
 		if err != nil {
-			// The command log already holds the failure; do not nag.
+			// The command log holds the failure, and a lost connection is not
+			// worth a toast every few minutes. A missing sign-in or access is
+			// different: nothing will fetch until it is set up, so say so once.
+			if errors.Is(err, repository.ErrAuthentication) || errors.Is(err, repository.ErrRemoteNotFound) ||
+				errors.Is(err, repository.ErrHostKeyVerification) {
+				a.updateChanged(func() bool {
+					if a.autoFetchWarned {
+						return false
+					}
+					a.autoFetchWarned = true
+					a.notifyError(err)
+					return true
+				})
+			}
 			return
 		}
 		a.updateChanged(func() bool {
+			a.autoFetchWarned = false
 			a.requestQuietRefresh()
 			return false
 		})

@@ -43,7 +43,9 @@ command layer, wrapped in a native window with visual tools where they help.
 | --- | --- |
 | 🎯 **Precise commits** | Stage, unstage, discard or stash individual lines across hunks. The rest of your changes stay untouched. |
 | 🌳 **Visual history** | Follow the commit graph and file history. Cherry-pick, squash, fix up, drop and reorder commits in batches. |
-| 🧩 **Safer conflicts** | Compare Base, Current, Incoming and Result side by side, pick hunks, edit the result, and undo a choice before staging. |
+| 🧩 **Safer conflicts** | Resolve each hunk beside the diff with Keep HEAD, Take Incoming or Both, compare Base, Current and Incoming, edit the result, and undo or reset before staging. |
+| 🔀 **Review PRs in the app** | List, filter and open pull and merge requests, read the diff and checks, comment on lines, resolve threads and approve, without opening a browser. |
+| 🏢 **Your own Git host** | GitHub and GitLab, including GitHub Enterprise and self-managed servers. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🌏 **Your language** | The whole interface is translated into six languages: English, 简体中文, 繁體中文, 日本語, Español and Français. Switch any time in **Settings → Appearance**. |
@@ -54,13 +56,17 @@ command layer, wrapped in a native window with visual tools where they help.
 
 - **Commit box with a description.** The maximize button beside the commit message opens a larger form with a summary and a description.
 - **Line-level staging.** Click a diff line number to start a selection and Shift-click for a range. Press `m` for **Select changes**: stage, unstage or discard the current hunk or the lines you picked.
-- **Unified, side-by-side, image and media diffs**, patch export, and **Apply patch** for external `.patch` / `.diff` files (`Ctrl+I`).
+- **Unified, side-by-side, image and media diffs**, optional connector bands between the two sides, optional moved-line notes (off by default), patch export, and **Apply patch** for external `.patch` / `.diff` files (`Ctrl+I`).
 - **Custom Patch.** Collect changes from commits and historical files, then export them, apply them to the working tree, or move them to another commit or the index.
 - **Change Courier** previews a patch and copies it to another worktree as unstaged changes, with no history rewrite.
 
 ### Understand and reshape history
 
-- **Commit graph and file history** with filtering, blame, and bisect (`b`, `g`, `k`, `R`).
+- **Commit graph and file history** with filtering, blame, and bisect (`b`, `g`, `k`, `R`). The Graph has compact one-line rows or roomy rows with avatars.
+- **Branches** keeps a Local and a Remote list side by side, with a filter dialog, ahead/behind counts, remote management in the same page and **Open in graph**.
+- **Worktrees** lists each linked worktree with its uncommitted changes and diff. Open one in its own tab, compare it, lock, move or remove it, or create a temporary one.
+- **Compare refs** shows the commits only in each ref, the changed files and the diff, as branch changes or an exact difference.
+- **Reflog** can be filtered by operation, text, author, hash and time.
 - **Batch rewrites:** reword, squash, fixup, drop, reorder, edit an older commit (`e`), or rebase `--onto` a marked base.
 - **Rebase TODO** shows Git's real interactive todo list and lets you edit it with compare-and-swap checks.
 - **Sync stack** previews per-branch merge, rebase and update-ref plans, validates them, then optionally publishes each branch with a lease.
@@ -70,7 +76,8 @@ command layer, wrapped in a native window with visual tools where they help.
 
 ### Resolve conflicts where you review diffs
 
-- Four-pane **Base / Current / Incoming / Result** view with hunk, side and Result controls that adapt to narrow windows.
+- **Side-by-side resolver.** Choose the left side (Base, HEAD or Incoming), then resolve each conflict with **Keep HEAD**, **Take Incoming** or **Both**, on the conflict itself or from the toolbar. Resolve every hunk at once, undo a step, or **Reset** to the conflict as first opened. The Command Palette can switch to the plain markers editor.
+- A merge is finished from the commit box once every conflict is marked resolved.
 - An operation card that reads Git's real state (merge, rebase, `am`, cherry-pick, revert) and offers only the valid **Continue**, **Skip** and **Abort**.
 - **Guided mode** shows a live checklist: read the conflict, choose or edit Result, mark resolved, review staged, continue.
 - **Continue preflight** can run your own required and optional checks (for example `go test ./...`) before an operation continues.
@@ -81,7 +88,7 @@ command layer, wrapped in a native window with visual tools where they help.
 
 - **Overview** is the landing page: what needs attention next, working tree and operation state, pull request checks, Agent tasks, and recent activity.
 - **Contributors** (by period and branch), a **commit heat map**, **code changes** (lines added and removed) and **branch health** (merged, stale and far-behind branches).
-- **Command Palette** (`Ctrl/Cmd+Shift+P`) runs any action. Prefix it to switch modes: `@` branches, `#` commits, `/` files, `~` recent repositories, `!` shell.
+- **Command Palette** (`Ctrl/Cmd+Shift+P`) runs any action, and several words match in any order (`open stash page`). Prefix it to switch modes: `@` branches, `#` commits, `/` files, `~` recent repositories, `!` shell.
 - **Activity Center** (`Ctrl/Cmd+Shift+A`) gathers commands, Safety Journal records, Agent tasks, transfers and notices across open repositories.
 - A filterable **Command Log** shows every Git command that ran, with its output.
 
@@ -93,11 +100,16 @@ command layer, wrapped in a native window with visual tools where they help.
 - **Built-in terminal** that can dock on any edge, plus one-click launch of your external editor.
 - **SSH workspaces.** Git, editing, search, terminals and SFTP transfers run directly on a remote Linux host, with no mirror and no server agent.
 
-### Automate and collaborate
+### Review pull requests and use your own Git host
 
-- **Pull requests and merge requests.** The **PR/MR** page lists, searches and filters them (state, author, labels and more), and opens one with its description, changed files, commits, checks and review sidebar. Comment, reply, comment on a line, resolve threads and approve from the app. It uses the GitHub CLI (`gh`) or GitLab CLI (`glab`), so you can also create pull requests and read checks from the toolbar.
-- **Git hosting settings** (`Ctrl/Cmd+Shift+P`, then "Git hosting settings") hold the server, project, issue links and every remote's web address in one form. The access token is optional: leave it empty and `gh` or `glab` use their own login. A token is kept in your system keychain, never in settings. A repository can use any saved configuration, and a different host is flagged before you pick it. **Test connection** checks the result.
+- **Pull requests and merge requests, in the app.** The **PR/MR** page lists them by Open, Merged, Closed or All, searches and filters them (state, author, labels and more), and opens one with **Overview, Commits, Changes and Checks**. Read the side-by-side diff, comment, reply, comment on a line, resolve threads and approve. It uses the GitHub CLI (`gh`) or GitLab CLI (`glab`), so you can also create pull requests and read checks from the toolbar.
+- **Private and self-hosted Git servers.** **Git hosting settings** (`Ctrl/Cmd+Shift+P`, then "Git hosting settings") hold the provider, server address (for example `https://gitlab.example.com`), project, issue links and every remote's web address in one form. Fill in **Remote host** when the Git remote uses another host name. Works with GitHub, GitHub Enterprise, GitLab.com and self-managed GitLab.
+- **The token stays out of settings.** It is optional: leave it empty and `gh` or `glab` use their own login. A token is kept in your system keychain, never in settings. SSH workspaces keep using the remote machine's own login.
+- **Several configurations.** A repository can use any saved configuration, and a different host is flagged before you pick it. **Test connection** checks the result.
 - **Open on remote** first checks that the web page answers. If it does not, a notification takes you straight to Git hosting settings.
+
+### Automate and customize
+
 - **Agent tasks** give each task an isolated branch and worktree, with durable state and review. Drive them from a local `lazygitGo agent …` CLI or RPC. See [Agent workspaces](docs/agent-workspaces.md) and [automation](docs/agent-automation.md).
 - Add **custom commands** with placeholders such as `{{branch}}` and `{{file}}`, and optional shortcuts.
 - **Optimize repository performance** turns on Git's file system monitor, untracked cache, commit-graph and, if you choose, background maintenance. Large repositories get a one-time suggestion.
@@ -108,35 +120,43 @@ command layer, wrapped in a native window with visual tools where they help.
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/screenshots/overview_dark.png"><img src="docs/screenshots/overview_dark.png" alt="Overview, dark theme"></a><br><sub>Overview · Dark</sub></td>
-    <td width="50%"><a href="docs/screenshots/overview_light.png"><img src="docs/screenshots/overview_light.png" alt="Overview, light theme"></a><br><sub>Overview · Light</sub></td>
+    <td width="50%"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="Overview: contributors, commit activity, languages, branch health and the working tree"></a><br><sub>Overview</sub></td>
+    <td width="50%"><a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" alt="History with the commit list, changed files and a side-by-side diff"></a><br><sub>History</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" alt="History"></a><br><sub>History</sub></td>
     <td width="50%"><a href="docs/screenshots/graph.png"><img src="docs/screenshots/graph.png" alt="Commit graph with changed files and diff"></a><br><sub>Commit graph</sub></td>
+    <td width="50%"><a href="docs/screenshots/branches.png"><img src="docs/screenshots/branches.png" alt="Branches: local and remote lists, the chosen branch's commits and a diff"></a><br><sub>Branches</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/file_history.png"><img src="docs/screenshots/file_history.png" alt="File history"></a><br><sub>File history</sub></td>
-    <td width="50%"><a href="docs/screenshots/commit_context_menu.png"><img src="docs/screenshots/commit_context_menu.png" alt="Commit context menu"></a><br><sub>Commit actions</sub></td>
+    <td width="50%"><a href="docs/screenshots/compare_refs.png"><img src="docs/screenshots/compare_refs.png" alt="Compare refs: commits only in one ref, changed files and the diff"></a><br><sub>Compare refs</sub></td>
+    <td width="50%"><a href="docs/screenshots/reflog.png"><img src="docs/screenshots/reflog.png" alt="Reflog with its filter, the chosen entry's files and diff"></a><br><sub>Reflog</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/command_palette.png"><img src="docs/screenshots/command_palette.png" alt="Command Palette"></a><br><sub>Command Palette</sub></td>
-    <td width="50%"><a href="docs/screenshots/keyboard_shortcuts.png"><img src="docs/screenshots/keyboard_shortcuts.png" alt="Searchable keyboard shortcut list"></a><br><sub>Keyboard shortcuts</sub></td>
+    <td width="50%"><a href="docs/screenshots/worktree.png"><img src="docs/screenshots/worktree.png" alt="Linked worktrees with the chosen worktree's uncommitted changes and diff"></a><br><sub>Worktrees</sub></td>
+    <td width="50%"><a href="docs/screenshots/merge_conflict.png"><img src="docs/screenshots/merge_conflict.png" alt="Merge conflict resolver with Keep HEAD, Take Incoming and Both"></a><br><sub>Conflict resolver</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/remote_branches.png"><img src="docs/screenshots/remote_branches.png" alt="Remotes and remote branches"></a><br><sub>Remotes and remote branches</sub></td>
-    <td width="50%"><a href="docs/screenshots/terminal.png"><img src="docs/screenshots/terminal.png" alt="Built-in terminal docked beside the workspace"></a><br><sub>Built-in terminal</sub></td>
+    <td width="50%"><a href="docs/screenshots/review_pr.png"><img src="docs/screenshots/review_pr.png" alt="PR/MR page: a merged pull request with Overview, Commits, Changes and Checks"></a><br><sub>Review pull requests</sub></td>
+    <td width="50%"><a href="docs/screenshots/support_private_git_host.png"><img src="docs/screenshots/support_private_git_host.png" alt="Add Git host form with provider, server address, project, issue links and an optional token"></a><br><sub>Private and self-hosted Git hosts</sub></td>
   </tr>
   <tr>
     <td width="50%"><a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="Code editor with content search"></a><br><sub>Editor and search</sub></td>
-    <td width="50%"><a href="docs/screenshots/tokyo_night_theme.png"><img src="docs/screenshots/tokyo_night_theme.png" alt="Tokyo Night theme with the Chinese interface"></a><br><sub>Tokyo Night theme</sub></td>
+    <td width="50%"><a href="docs/screenshots/git_blame.png"><img src="docs/screenshots/git_blame.png" alt="Inline blame with a commit card over the editor"></a><br><sub>Blame in the editor</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><a href="docs/screenshots/i18n.png"><img src="docs/screenshots/i18n.png" alt="Chinese interface, light theme" width="50%"></a><br><sub>Interface languages · light theme</sub></td>
+    <td width="50%"><a href="docs/screenshots/file_history.png"><img src="docs/screenshots/file_history.png" alt="File history"></a><br><sub>File history</sub></td>
+    <td width="50%"><a href="docs/screenshots/command_palette.png"><img src="docs/screenshots/command_palette.png" alt="Command Palette"></a><br><sub>Command Palette</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/keyboard_shortcuts.png"><img src="docs/screenshots/keyboard_shortcuts.png" alt="Searchable keyboard shortcut list"></a><br><sub>Keyboard shortcuts</sub></td>
+    <td width="50%"><a href="docs/screenshots/terminal.png"><img src="docs/screenshots/terminal.png" alt="Built-in terminal docked beside the workspace"></a><br><sub>Built-in terminal</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="docs/screenshots/i18n.png"><img src="docs/screenshots/i18n.png" alt="Chinese interface, light theme, with the commit menu open" width="50%"></a><br><sub>Interface languages · light theme</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Screenshots show the open-source <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> repository.</sub></p>
+<p align="center"><sub>Screenshots show the open-source <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> repository, plus a small demo repository for the conflict and worktree views.</sub></p>
 
 ## Install
 

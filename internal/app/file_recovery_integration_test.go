@@ -29,6 +29,7 @@ func newFileRecoveryApp(t *testing.T, dir string, session repository.Session) *h
 	t.Helper()
 	a := newApp(fileRecoveryOpener{session: session})
 	a.workspaceTab = sectionChanges
+	a.settings.ConflictResolverOff = true
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1440, 900)
 	a.update = h.updates.update

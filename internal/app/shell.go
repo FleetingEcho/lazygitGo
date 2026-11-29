@@ -608,6 +608,7 @@ func (s *shell) pushSettings(a *app) {
 	a.diffSplit = s.settings.DiffSplit
 	a.diffWrap = s.settings.DiffWrap
 	diffConnectors.Store(!s.settings.DiffConnectorsOff)
+	diffMovedLines.Store(s.settings.ShowMovedLines)
 	a.commitDetailsLayout = s.settings.CommitDetailsLayout
 	a.ignoreUntracked = s.settings.IgnoreUntracked
 	a.ensureVisibleSection()

@@ -77,6 +77,10 @@ func TestBehaviorSettingsCanTurnTheSafetyJournalOn(t *testing.T) {
 	if !h.tester.HasText("Safety journal") {
 		t.Fatalf("the Behavior page has no Safety journal switch: %q", h.texts())
 	}
+	// The scroll that first shows the label can leave it under the page header,
+	// so bring it into the middle before clicking.
+	h.tester.Scroll(700, 400, 0, 120)
+	h.tester.Frame()
 	if h.app.settings.EnableSafetyJournal {
 		t.Fatal("the Settings switch should start off")
 	}

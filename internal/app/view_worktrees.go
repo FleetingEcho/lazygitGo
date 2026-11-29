@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"path"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -196,10 +196,41 @@ func (a *app) compareSelectedWorktree() {
 	if !ok || strings.TrimSpace(worktree.Head) == "" {
 		return
 	}
-	a.openCompare()
-	a.compare.from = "HEAD"
-	a.compare.to = worktree.Head
-	a.beginCompare()
+	dirty := worktree.Staged+worktree.Modified+worktree.Untracked > 0
+	reader, hasState := a.session.(worktreeStateSession)
+	if !dirty || !hasState || worktree.Missing {
+		a.openCompare()
+		a.compare.from = "HEAD"
+		a.compare.to = worktree.Head
+		a.beginCompare()
+		return
+	}
+	// A worktree with uncommitted work differs from here by more than its HEAD,
+	// so it is compared as it stands: its commit plus that work.
+	session := reader
+	generation := a.generation
+	ctx := a.repositoryWork.Context()
+	go func() {
+		defer a.recoverBackground()
+		state, err := session.WorktreeStateCommit(ctx, worktree.Path)
+		a.update(func() {
+			if generation != a.generation {
+				return
+			}
+			if err != nil {
+				a.notifyError(err)
+				return
+			}
+			a.openCompare()
+			a.compare.from = "HEAD"
+			a.compare.to = state
+			a.beginCompare()
+		})
+	}()
+}
+
+type worktreeStateSession interface {
+	WorktreeStateCommit(context.Context, string) (string, error)
 }
 
 func (a *app) fetchSelectedWorktree() {
@@ -227,8 +258,15 @@ func (a *app) confirmPullSelectedWorktree() {
 		})
 }
 
+// openWorktree opens a worktree in a tab of its own, beside the one showing the
+// repository: it never replaces what this tab shows. Only a window with no tabs
+// to open into falls back to loading it in place.
 func (a *app) openWorktree(worktree repository.Worktree) {
 	if worktree.Missing {
+		return
+	}
+	if a.openTab != nil {
+		a.openTab(a.worktreeOpenPath(worktree.Path), openGitOnly)
 		return
 	}
 	a.path = a.worktreeOpenPath(worktree.Path)
@@ -460,9 +498,15 @@ func (a *app) beginMoveWorktree() {
 }
 
 func (a *app) visibleWorktrees() []int {
-	return filteredSourceRows(len(a.snapshot.Worktrees), a.worktreeFilter, func(source int) string {
+	rows := filteredSourceRows(len(a.snapshot.Worktrees), a.worktreeFilter, func(source int) string {
 		worktree := a.snapshot.Worktrees[source]
 		return strings.Join([]string{worktree.Name, worktree.Path, worktree.Branch, worktree.Head}, "\x00")
+	})
+	if !a.worktreeFilterState.applied.active() {
+		return rows
+	}
+	return slicesKeep(rows, func(source int) bool {
+		return worktreePasses(a.snapshot.Worktrees[source], a.worktreeFilterState.applied)
 	})
 }
 
@@ -484,10 +528,6 @@ func (a *app) worktreeRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) 
 		if m.Item(tr("Open worktree")).Shortcut(a.menuKey("Worktrees", 0, ui.KeyO)).Disabled(a.actionBusy).Chosen() {
 			a.selectWorktreeRow(row.Index)
 			a.openWorktree(worktree)
-		}
-		if a.openTab != nil && m.Item(tr("Open worktree in new tab")).Disabled(a.actionBusy).Chosen() {
-			a.selectWorktreeRow(row.Index)
-			a.openSelectedWorktreeInTab()
 		}
 	}
 	if !worktree.Missing {
@@ -551,6 +591,17 @@ func (a *app) worktreeRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) 
 			a.selectWorktreeRow(row.Index)
 			a.confirmRemoveWorktree(worktree, true)
 		}
+	}
+	// The upkeep of every worktree at once.
+	m.Separator()
+	if m.Item(tr("New temporary worktree")).Disabled(a.actionBusy).Chosen() {
+		a.beginTemporaryWorktree()
+	}
+	if m.Item(tr("Repair worktree metadata")).Disabled(a.actionBusy).Chosen() {
+		a.repairWorktrees()
+	}
+	if m.Item(tr("Prune stale worktree records")).Disabled(a.actionBusy).Chosen() {
+		a.confirmPruneWorktrees()
 	}
 }
 
@@ -703,60 +754,31 @@ func (a *app) worktreesView(c *ui.Context) {
 							a.showWorktreeForm = true
 							a.worktreeBase = "HEAD"
 						}, func() {
+							a.listFilterButton(c, &a.worktreeFilterState, a.worktreeFilterSpec())
+						}, func() {
 							paneCollapseButton(c, &a.workspacePaneCollapsed[sectionWorktrees], "Collapse list pane")
 						})
-					ui.Row(c).Gap(6).Children(func() {
-						flatIconButton(c, "New temporary worktree", "Create a temporary detached worktree", historyIcon, 14, 4, a.actionBusy, a.beginTemporaryWorktree)
-						flatIconButton(c, "Repair worktree metadata", "Repair links after moving the repository or its worktrees", settingsIcon, 14, 4, a.actionBusy, a.repairWorktrees)
-						flatIconButton(c, "Prune stale worktree records", "Preview and prune stale administrative records", trashIcon, 14, 4, a.actionBusy, a.confirmPruneWorktrees)
-					})
+					a.listFilterChip(c, &a.worktreeFilterState, a.worktreeFilterSpec())
 					if len(a.snapshot.Worktrees) == 0 {
-						ui.Column(c).Grow(1).Center().Children(func() {
+						ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
+							ui.Icon(c, worktreesIcon).FontSize(22).TextColor(theme.TextMuted)
 							ui.Text(c, tr("No linked worktrees")).TextColor(theme.TextMuted)
 						})
 						return
 					}
 					visible := a.visibleWorktrees()
 					listSearchField(c, &a.sectionSearch[sectionWorktrees], &a.worktreeFilter,
-						"Search worktrees", "Filter by name, path, branch, or commit", "Clear worktree search",
-						len(visible), len(a.snapshot.Worktrees), func() { a.selectWorktreeRow(0) }, a.navigateWorktreeSearch)
+						"Search worktrees", "Filter by name, path, branch, or commit",
+						len(visible), len(a.snapshot.Worktrees), func() { a.selectWorktreeRow(0) })
 					visible = a.visibleWorktrees()
 					if len(visible) == 0 {
 						listSearchEmpty(c, "No worktrees match this search")
 						return
 					}
-					list := a.keyboardList(c, &a.worktreeList, len(visible)).Grow(1).Rows(func(row ui.ListRow) {
+					list := a.keyboardList(c, &a.worktreeList, len(visible)).Grow(1).Gap(4).Rows(func(row ui.ListRow) {
 						worktree, _ := sourceRow(visible, a.snapshot.Worktrees, row.Index)
 						services := row.Context.Services()
-						ui.Row(row.Context).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Padding(7, 8).Clip().Children(func() {
-							if worktree.Current {
-								ui.Text(row.Context, tr("●")).TextColor(theme.Success).SingleLine().Shrink(0)
-							}
-							ui.Text(row.Context, worktree.Name).Grow(1).Shrink(1).MinWidth(0).
-								SingleLine().Ellipsis("…").Tooltip(worktree.Name)
-							if worktree.Branch != "" {
-								ui.Row(row.Context).MaxWidthPercent(55).Shrink(1).MinWidth(0).
-									Padding(0, theme.Space(1.5)).Radius(999).Background(theme.Text.Alpha(0.1)).Children(func() {
-									ui.Text(row.Context, worktree.Branch).FontSize(theme.FontSize - 2).
-										SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).Tooltip(worktree.Branch)
-								})
-							}
-							if worktree.Locked {
-								ui.Badge(row.Context, tr("Locked"))
-							}
-							if worktree.Prunable {
-								ui.Badge(row.Context, tr("Stale"))
-							}
-							if dirty := worktree.Staged + worktree.Modified + worktree.Untracked; dirty > 0 {
-								ui.Badge(row.Context, trf("%d changes", dirty))
-							}
-							if worktree.Ahead > 0 {
-								ui.Badge(row.Context, trf("↑%d", worktree.Ahead))
-							}
-							if worktree.Behind > 0 {
-								ui.Badge(row.Context, trf("↓%d", worktree.Behind))
-							}
-						}).PopoverMenu(func(m *ui.Menu) { a.worktreeRowMenu(m, row, services) })
+						a.worktreeRow(row, worktree).PopoverMenu(func(m *ui.Menu) { a.worktreeRowMenu(m, row, services) })
 					})
 					if a.keyboardListChanged(&a.worktreeList, list) {
 						a.selectWorktreeRow(a.selectedWorktreeRow)
@@ -764,90 +786,211 @@ func (a *app) worktreesView(c *ui.Context) {
 					normalizeFilteredRow(visible, &a.selectedWorktreeRow, &a.selectedWorktree)
 				})
 			}, func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(10).Padding(16)).Children(func() {
+				islandCard(c, ui.Column(c).Grow(1).Gap(14).Padding(16)).Children(func() {
 					if a.selectedWorktree < 0 || a.selectedWorktree >= len(a.snapshot.Worktrees) {
 						ui.Column(c).Grow(1).Center().Children(func() {
 							ui.Text(c, tr("Select a worktree")).TextColor(theme.TextMuted)
 						})
 						return
 					}
-					worktree := a.snapshot.Worktrees[a.selectedWorktree]
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-						ui.Text(c, worktree.Name).FontSize(18).Bold().Grow(1).Shrink(1).MinWidth(0).
-							SingleLine().Ellipsis("…").Tooltip(worktree.Name)
-						if !worktree.Current && !worktree.Missing {
-							primaryIconButton(c, "Open worktree", "Open this worktree in lazygitGo (O)", folderOpenIcon, a.actionBusy, a.openSelectedWorktree)
-							if a.openTab != nil {
-								flatIconButton(c, "Open worktree in new tab", "Open this worktree in a separate lazygitGo tab, or focus its existing tab", plusIcon, 14, 4, a.actionBusy, a.openSelectedWorktreeInTab)
-							}
-						}
-						if !worktree.Main {
-							lockLabel, lockTooltip, lockGlyph := "Lock worktree", "Protect this worktree from pruning, moving, or removal (L)", lockIcon
-							if worktree.Locked {
-								lockLabel, lockTooltip, lockGlyph = "Unlock worktree", "Allow this worktree to be pruned, moved, or removed (L)", unlockIcon
-							}
-							flatIconButton(c, lockLabel, lockTooltip, lockGlyph, 14, 4, a.actionBusy, a.toggleSelectedWorktreeLock)
-						}
-						if !worktree.Current && !worktree.Main {
-							flatIconButton(c, "Remove worktree", "Remove this worktree after confirmation (D)", trashIcon, 14, 4, a.actionBusy, a.confirmDeleteSelectedWorktree)
-						}
-					})
-					ui.Text(c, worktree.Path).TextColor(theme.TextMuted).Selectable()
-					ui.Row(c).Gap(6).Children(func() {
-						flatIconButton(c, "Open worktree in editor", "Open this worktree in your editor", editIcon, 14, 4, a.actionBusy || worktree.Missing, a.openSelectedWorktreeInEditor)
-						flatIconButton(c, "Open worktree terminal", "Open a terminal in this worktree", terminalIcon, 14, 4, a.actionBusy || worktree.Missing, a.openSelectedWorktreeTerminal)
-						flatIconButton(c, "Compare worktree", "Compare the current worktree with this worktree's HEAD", compareIcon, 14, 4, a.actionBusy || worktree.Head == "", a.compareSelectedWorktree)
-						if !worktree.Current && !worktree.Main && !worktree.Missing {
-							flatIconButton(c, "Move worktree", "Move this worktree to another path", moveWorktreeIcon, 14, 4, a.actionBusy, a.openSelectedWorktreeMoveForm)
-						}
-					})
-					if worktree.Current || worktree.Main {
-						ui.Row(c).Gap(6).Children(func() {
-							if worktree.Current {
-								ui.Badge(c, tr("Current"))
-							}
-							if worktree.Main {
-								ui.Badge(c, tr("Main worktree"))
-							}
-						})
-					}
-					if worktree.Missing {
-						ui.Text(c, tr("The worktree path is missing.")).TextColor(theme.Danger)
-					}
-					if worktree.Locked {
-						reason := strings.TrimSpace(worktree.LockReason)
-						if reason == "" {
-							reason = tr("No reason provided")
-						}
-						ui.Textf(c, tr("Locked: %s"), reason).TextColor(theme.Warning)
-					}
-					if worktree.Prunable {
-						reason := strings.TrimSpace(worktree.PruneReason)
-						if reason == "" {
-							reason = tr("The administrative record is stale")
-						}
-						ui.Textf(c, tr("Prunable: %s"), reason).TextColor(theme.Warning)
-					}
-					if worktree.Branch != "" {
-						ui.Textf(c, tr("Branch: %s"), worktree.Branch)
-					} else {
-						ui.Textf(c, tr("Detached at %s"), worktree.Head)
-					}
-					if worktree.OperationLive {
-						ui.Text(c, tr("A rebase or bisect is active in this worktree.")).TextColor(theme.Warning)
-					}
-					ui.Textf(c, tr("Changes: %d staged · %d modified · %d untracked"), worktree.Staged, worktree.Modified, worktree.Untracked)
-					if worktree.Ahead > 0 || worktree.Behind > 0 {
-						ui.Textf(c, tr("Upstream: %d ahead · %d behind"), worktree.Ahead, worktree.Behind)
-					}
-					if worktree.LastSubject != "" {
-						when := ""
-						if worktree.LastCommitAt > 0 {
-							when = time.Unix(worktree.LastCommitAt, 0).Format("2006-01-02 15:04") + " · "
-						}
-						ui.Text(c, when+worktree.LastSubject).TextColor(theme.TextMuted).Selectable()
-					}
+					a.worktreeDetail(c, a.snapshot.Worktrees[a.selectedWorktree])
 				})
 			})
 	})
+}
+
+// worktreeMark is the square at the left of a worktree: green for the one open,
+// the accent for the others, red for one whose folder is gone.
+func worktreeMark(c *ui.Context, worktree repository.Worktree, size float32, selected bool) {
+	theme := c.Theme()
+	tint, glyph := theme.Accent.Alpha(0.14), theme.Accent
+	switch {
+	case worktree.Missing:
+		tint, glyph = theme.Danger.Alpha(0.16), theme.Danger
+	case worktree.Current:
+		tint, glyph = theme.Success.Alpha(0.18), theme.Success
+	}
+	if selected {
+		tint, glyph = theme.AccentText.Alpha(0.2), theme.AccentText
+	}
+	ui.Box(c).Size(size, size).Radius(size / 4).Shrink(0).Center().Background(tint).Children(func() {
+		ui.Icon(c, worktreesIcon).FontSize(size * 0.55).TextColor(glyph)
+	})
+}
+
+// worktreeRow is one worktree of the list: its mark, its name over the branch it
+// has out, and the state that needs a glance at the right.
+func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Element {
+	theme := row.Context.Theme()
+	rc := row.Context
+	element := ui.Row(rc).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
+		Padding(8, 8+scrollbarGutter(theme), 8, 8).Clip()
+	element.Children(func() {
+		worktreeMark(rc, worktree, 28, row.Selected())
+		ui.Column(rc).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+			ui.Text(rc, worktree.Name).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(worktree.Name)
+			where := worktree.Branch
+			if where == "" {
+				where = trf("Detached at %s", worktree.Head)
+			}
+			ui.Text(rc, where).TextColor(secondaryRowColor(theme, row)).FontSize(theme.FontSize - 1).
+				SingleLine().Ellipsis("…").MinWidth(0).Tooltip(where)
+		})
+		ui.Row(rc).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+			if worktree.Current {
+				currentTabBadge(rc, row.Selected())
+			}
+			if worktree.Locked {
+				ui.Icon(rc, lockIcon).FontSize(13).TextColor(secondaryRowColor(theme, row)).Tooltip(tr("Locked"))
+			}
+			if worktree.Prunable {
+				ui.Badge(rc, tr("Stale"))
+			}
+			if dirty := worktree.Staged + worktree.Modified + worktree.Untracked; dirty > 0 {
+				ui.Badge(rc, trf("%d changes", dirty))
+			}
+			if worktree.Ahead > 0 {
+				ui.Badge(rc, trf("↑%d", worktree.Ahead))
+			}
+			if worktree.Behind > 0 {
+				ui.Badge(rc, trf("↓%d", worktree.Behind))
+			}
+		})
+	})
+	return element
+}
+
+// currentTabBadge marks the worktree this tab has open, in the accent so it
+// stands out from the state badges beside it.
+func currentTabBadge(c *ui.Context, onSelected bool) {
+	theme := c.Theme()
+	fill, text := theme.Accent, theme.AccentText
+	if onSelected {
+		fill, text = theme.AccentText, theme.Accent
+	}
+	ui.Row(c).Padding(0, theme.Space(1.5)).Radius(999).Shrink(0).Background(fill).Children(func() {
+		ui.Text(c, tr("Current")).FontSize(theme.FontSize - 2).Bold().TextColor(text).SingleLine()
+	})
+}
+
+// worktreeDetail is the right-hand card: what the worktree is, the actions on
+// it, what is going on inside it, and the upkeep of all of them.
+func (a *app) worktreeDetail(c *ui.Context, worktree repository.Worktree) {
+	theme := c.Theme()
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+		worktreeMark(c, worktree, 34, false)
+		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+			title := ui.Text(c, worktree.Name).FontSize(18).Bold().SingleLine().Ellipsis("…").MinWidth(0).Tooltip(worktree.Name)
+			// The title is text worth taking: a double click copies it.
+			if title.DoubleClicked() {
+				a.notifyCopied(c.Services(), "title", worktree.Name)
+			}
+			ui.Text(c, worktree.Path).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).
+				SingleLine().Ellipsis("…").MinWidth(0).Tooltip(worktree.Path)
+		})
+		// The state sits at the right of the title, not on a row of its own.
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+			if worktree.Current {
+				currentTabBadge(c, false)
+			}
+			if worktree.Main {
+				ui.Badge(c, tr("Main worktree"))
+			}
+			if worktree.Locked {
+				ui.Badge(c, tr("Locked"))
+			}
+			if worktree.Prunable {
+				ui.Badge(c, tr("Stale"))
+			}
+			if worktree.Missing {
+				ui.Badge(c, tr("Missing"))
+			}
+		})
+	})
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+		if !worktree.Current && !worktree.Missing {
+			iconTextButtonState(c, "Open worktree", "Open this worktree in a new lazygitGo tab, or focus its existing tab (O)", folderOpenIcon,
+				true, a.actionBusy, a.openSelectedWorktree)
+			toolbarSeparator(c)
+		}
+		iconButton(c, "Open worktree in editor", "Open this worktree in your editor", editIcon, a.actionBusy || worktree.Missing, a.openSelectedWorktreeInEditor)
+		iconButton(c, "Open worktree terminal", "Open a terminal in this worktree", terminalIcon, a.actionBusy || worktree.Missing, a.openSelectedWorktreeTerminal)
+		if !worktree.Current {
+			iconButton(c, "Compare worktree", "Compare the current worktree with this worktree, including its uncommitted changes", compareIcon, a.actionBusy || worktree.Head == "", a.compareSelectedWorktree)
+		}
+		if !worktree.Current && !worktree.Main && !worktree.Missing {
+			iconButton(c, "Move worktree", "Move this worktree to another path", moveWorktreeIcon, a.actionBusy, a.openSelectedWorktreeMoveForm)
+		}
+		if !worktree.Main {
+			toolbarSeparator(c)
+			lockLabel, lockTooltip, lockGlyph := "Lock worktree", "Protect this worktree from pruning, moving, or removal (L)", lockIcon
+			if worktree.Locked {
+				lockLabel, lockTooltip, lockGlyph = "Unlock worktree", "Allow this worktree to be pruned, moved, or removed (L)", unlockIcon
+			}
+			iconButton(c, lockLabel, lockTooltip, lockGlyph, a.actionBusy, a.toggleSelectedWorktreeLock)
+		}
+		if !worktree.Current && !worktree.Main {
+			iconButton(c, "Remove worktree", "Remove this worktree after confirmation (D)", trashIcon, a.actionBusy, a.confirmDeleteSelectedWorktree)
+		}
+	})
+	notice := func(text string, color ui.Color) {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(9, 12).
+			Background(color.Alpha(0.1)).Border(1, color.Alpha(0.35)).Radius(theme.Radius).Children(func() {
+			ui.Icon(c, infoIcon).FontSize(14).TextColor(color).Shrink(0)
+			ui.Text(c, text).Grow(1).MinWidth(0)
+		})
+	}
+	if worktree.Missing {
+		notice(tr("The worktree path is missing."), theme.Danger)
+	}
+	if worktree.Locked {
+		reason := strings.TrimSpace(worktree.LockReason)
+		if reason == "" {
+			reason = tr("No reason provided")
+		}
+		notice(trf("Locked: %s", reason), theme.Warning)
+	}
+	if worktree.Prunable {
+		reason := strings.TrimSpace(worktree.PruneReason)
+		if reason == "" {
+			reason = tr("The administrative record is stale")
+		}
+		notice(trf("Prunable: %s", reason), theme.Warning)
+	}
+	if worktree.OperationLive {
+		notice(tr("A rebase or bisect is active in this worktree."), theme.Warning)
+	}
+	// Where it is and what it last did, on one quiet line: the changes below are
+	// what the page is about.
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.TextMuted).Shrink(0)
+		where := worktree.Branch
+		if where == "" {
+			where = trf("Detached at %s", worktree.Head)
+		}
+		ui.Text(c, where).Bold().SingleLine().Ellipsis("…").MinWidth(0).Shrink(0).MaxWidthPercent(40).Tooltip(where)
+		if worktree.Ahead > 0 || worktree.Behind > 0 {
+			ui.Text(c, fmt.Sprintf("↑%d ↓%d", worktree.Ahead, worktree.Behind)).TextColor(theme.TextMuted).Shrink(0)
+		}
+		if worktree.LastSubject != "" {
+			last := worktree.LastSubject
+			if worktree.LastCommitAt > 0 {
+				last += " · " + relTime(worktree.LastCommitAt)
+			}
+			ui.Text(c, "· "+last).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).
+				SingleLine().Ellipsis("…").MinWidth(0).Grow(1).Tooltip(worktree.LastSubject)
+		} else {
+			ui.Spacer(c).Grow(1)
+		}
+		control := ui.ButtonBase(c).Padding(3).Shrink(0).Label(tr("Copy worktree path")).
+			Tooltip(worktree.Path + "\n" + tr("Copy worktree path"))
+		control.Children(func() { ui.Icon(c, copyIcon).FontSize(13).TextColor(theme.TextMuted) })
+		if control.Clicked() {
+			a.notifyCopied(c.Services(), "worktree path", worktree.Path)
+		}
+	})
+	// The branch line above is about the worktree; the changes below are what is
+	// in it. A rule between them says where one stops and the other starts.
+	ui.Divider(c)
+	a.worktreeChangesPane(c, worktree)
 }

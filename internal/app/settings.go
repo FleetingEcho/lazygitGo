@@ -18,14 +18,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
-// continuePreflightSettings names the two independent Continue gates. The
-// persisted commands are data for the fully trusted local shell runner, never
-// approval tokens or output sentinels.
-type continuePreflightSettings struct {
-	RequiredCommand string `json:"requiredCommand,omitempty"`
-	OptionalCommand string `json:"optionalCommand,omitempty"`
-}
-
 // appSettings is what the settings modal edits and the app stores between
 // launches, beside the recent repositories.
 type appSettings struct {
@@ -55,13 +47,26 @@ type appSettings struct {
 	DiffSplit bool `json:"diffSplit"`
 	// DiffConnectorsOff turns off the bands that join the changed lines of a
 	// side-by-side diff; they show unless it is set.
-	DiffConnectorsOff   bool `json:"diffConnectorsOff"`
+	DiffConnectorsOff bool `json:"diffConnectorsOff"`
+	// ShowMovedLines marks lines that moved within a file with a "Moved to
+	// line N" note under each end. It is off unless set: the notes add rows
+	// to the diff and rarely help.
+	ShowMovedLines      bool `json:"showMovedLines"`
 	DiffWrap            bool `json:"diffWrap"`
 	CommitDetailsLayout int  `json:"commitDetailsLayout"`
 	IgnoreUntracked     bool `json:"ignoreUntracked"`
 	// ConflictActionStyle controls conflict and Changes hunk buttons and their
 	// optional guidance. Older files and unknown values normalize to icons.
 	ConflictActionStyle string `json:"conflictActionStyle"`
+	// ConflictResolverOff returns a conflicted file to its plain markers
+	// editor; the side-by-side resolver with per-conflict buttons shows
+	// unless it is set.
+	ConflictResolverOff bool `json:"conflictResolverOff"`
+	// GraphRowsCompact squeezes the Graph into one line a row, with the author
+	// at its right; the roomy two-line rows with avatars and details show
+	// unless it is set. (The older graphRowsRoomy key is ignored: it made the
+	// compact rows the default.)
+	GraphRowsCompact bool `json:"graphRowsCompact"`
 	// QuitOnClose makes the window's close button quit the app. The zero value
 	// keeps the app running in the tray when there is one.
 	QuitOnClose bool `json:"quitOnClose,omitempty"`
@@ -88,10 +93,8 @@ type appSettings struct {
 	// every fetch, manual and automatic alike.
 	FetchPrune bool `json:"fetchPrune"`
 	// CustomCommands are user-defined shell commands bound to keys, run in
-	// the repository root. ContinuePreflight has a separate required gate and
-	// an optional gate whose failure alone needs an explicit user override.
-	CustomCommands    []customCommandSetting    `json:"customCommands,omitempty"`
-	ContinuePreflight continuePreflightSettings `json:"continuePreflight,omitempty"`
+	// the repository root.
+	CustomCommands []customCommandSetting `json:"customCommands,omitempty"`
 	// Language is the code of the language the interface is drawn in, from
 	// languageChoices; English is the default.
 	Language string `json:"language"`
@@ -359,8 +362,6 @@ func normalizeSettings(s appSettings) appSettings {
 		s.AutoFetchInterval = defaultSettings().AutoFetchInterval
 	}
 	s.CustomCommands = normalizeCustomCommands(s.CustomCommands)
-	s.ContinuePreflight.RequiredCommand = strings.TrimSpace(s.ContinuePreflight.RequiredCommand)
-	s.ContinuePreflight.OptionalCommand = strings.TrimSpace(s.ContinuePreflight.OptionalCommand)
 	s.HomeBackgroundOpacity = normalizeHomeBackgroundOpacity(s.HomeBackgroundOpacity)
 	s.VisibleSections = normalizeVisibleSections(s.VisibleSections)
 	s.SectionOrder = normalizeSectionOrder(s.SectionOrder)
@@ -648,6 +649,7 @@ func (a *app) applySettingsChange() {
 	a.diffWrap = a.settings.DiffWrap
 	a.commitDetailsLayout = a.settings.CommitDetailsLayout
 	a.ignoreUntracked = a.settings.IgnoreUntracked
+	diffMovedLines.Store(a.settings.ShowMovedLines)
 	a.ensureVisibleSection()
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose

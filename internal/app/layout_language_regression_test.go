@@ -52,7 +52,7 @@ func TestBranchSearchGeometryDoesNotDependOnLanguage(t *testing.T) {
 			h.app.settings.Language = language
 			h.app.workspaceTab = sectionBranches
 			h.tester.Frame()
-			field, ok := h.tester.Find(tr("Search local branches"))
+			field, ok := h.tester.Find(tr("Search branches"))
 			if !ok {
 				t.Fatalf("the branch search field is missing: %q", h.texts())
 			}

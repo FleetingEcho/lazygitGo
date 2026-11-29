@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -53,9 +54,15 @@ func (a *app) confirmDeleteSubmodule(submodule repository.Submodule) {
 }
 
 func (a *app) visibleSubmodules() []int {
-	return filteredSourceRows(len(a.snapshot.Submodules), a.submoduleFilter, func(source int) string {
+	rows := filteredSourceRows(len(a.snapshot.Submodules), a.submoduleFilter, func(source int) string {
 		submodule := a.snapshot.Submodules[source]
 		return strings.Join([]string{submodule.Name, submodule.Path, submodule.URL}, "\x00")
+	})
+	if !a.submoduleFilterState.applied.active() {
+		return rows
+	}
+	return slicesKeep(rows, func(source int) bool {
+		return submodulePasses(a.snapshot.Submodules[source], a.submoduleFilterState.applied)
 	})
 }
 
@@ -132,18 +139,22 @@ func (a *app) submodulesView(c *ui.Context) {
 				islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
 					paneTitleAction(c, submodulesIcon, "Configured submodules", "Add submodule",
 						"Vendor another repository", a.actionBusy, func() { a.showSubmoduleForm = true }, func() {
+							a.listFilterButton(c, &a.submoduleFilterState, a.submoduleFilterSpec())
+						}, func() {
 							paneCollapseButton(c, &a.workspacePaneCollapsed[sectionSubmodules], "Collapse list pane")
 						})
+					a.listFilterChip(c, &a.submoduleFilterState, a.submoduleFilterSpec())
 					if len(a.snapshot.Submodules) == 0 {
-						ui.Column(c).Grow(1).Center().Children(func() {
+						ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
+							ui.Icon(c, submodulesIcon).FontSize(22).TextColor(theme.TextMuted)
 							ui.Text(c, tr("No submodules")).TextColor(theme.TextMuted)
 						})
 						return
 					}
 					visible := a.visibleSubmodules()
 					listSearchField(c, &a.sectionSearch[sectionSubmodules], &a.submoduleFilter,
-						"Search submodules", "Filter by name, path, or URL", "Clear submodule search",
-						len(visible), len(a.snapshot.Submodules), func() { a.selectSubmoduleRow(0) }, a.navigateSubmoduleSearch)
+						"Search submodules", "Filter by name, path, or URL",
+						len(visible), len(a.snapshot.Submodules), func() { a.selectSubmoduleRow(0) })
 					visible = a.visibleSubmodules()
 					if len(visible) == 0 {
 						listSearchEmpty(c, "No submodules match this search")
@@ -151,9 +162,25 @@ func (a *app) submodulesView(c *ui.Context) {
 					}
 					list := a.keyboardList(c, &a.submoduleList, len(visible)).Grow(1).Rows(func(row ui.ListRow) {
 						submodule, _ := sourceRow(visible, a.snapshot.Submodules, row.Index)
-						ui.Column(row.Context).Gap(2).Padding(7, 8).Children(func() {
-							ui.Text(row.Context, submodule.Name)
-							ui.Text(row.Context, submodule.Path).TextColor(secondaryRowColor(theme, row))
+						// A submodule row reads like a commit row: a mark at the left,
+						// the name, and what tells it apart under it.
+						ui.Row(row.Context).Gap(10).AlignItems(ui.Center).
+							Padding(8, 8+scrollbarGutter(theme), 8, 8).Children(func() {
+							tint, mark := theme.Accent.Alpha(0.14), theme.Accent
+							if row.Selected() {
+								tint, mark = theme.AccentText.Alpha(0.2), theme.AccentText
+							}
+							ui.Box(row.Context).Size(28, 28).Radius(7).Shrink(0).Center().
+								Background(tint).Children(func() {
+								ui.Icon(row.Context, submodulesIcon).FontSize(15).TextColor(mark)
+							})
+							ui.Column(row.Context).Gap(2).Grow(1).MinWidth(0).Children(func() {
+								ui.Text(row.Context, submodule.Name).SingleLine().MinWidth(0).Tooltip(submodule.Name)
+								if subtitle := submoduleSubtitle(submodule); subtitle != "" {
+									ui.Text(row.Context, subtitle).TextColor(secondaryRowColor(theme, row)).
+										SingleLine().MinWidth(0).Tooltip(subtitle)
+								}
+							})
 						}).PopoverMenu(func(m *ui.Menu) { a.submoduleRowMenu(m, row) })
 					})
 					if a.keyboardListChanged(&a.submoduleList, list) {
@@ -162,41 +189,107 @@ func (a *app) submodulesView(c *ui.Context) {
 					normalizeFilteredRow(visible, &a.selectedSubmoduleRow, &a.selectedSubmodule)
 				})
 			}, func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(10).Padding(16)).Children(func() {
+				islandCard(c, ui.Column(c).Grow(1).Gap(14).Padding(16)).Children(func() {
 					if a.selectedSubmodule < 0 || a.selectedSubmodule >= len(a.snapshot.Submodules) {
 						ui.Column(c).Grow(1).Center().Children(func() {
 							ui.Text(c, tr("Select a submodule")).TextColor(theme.TextMuted)
 						})
 						return
 					}
-					submodule := a.snapshot.Submodules[a.selectedSubmodule]
-					ui.Text(c, submodule.Name).FontSize(18).Bold()
-					ui.Text(c, submodule.Path).TextColor(theme.TextMuted).Selectable()
-					ui.Text(c, submodule.URL).TextColor(theme.TextMuted).Selectable()
-					ui.Row(c).Gap(8).Children(func() {
-						if ui.PrimaryButton(c, tr("Initialize / update")).Disabled(a.actionBusy).Clicked() {
-							a.updateSelectedSubmodule()
-						}
-						if ui.Button(c, tr("Update to remote")).Disabled(a.actionBusy).Clicked() {
-							a.updateSubmodules([]string{submodule.Path}, false, true)
-						}
-						if ui.Button(c, tr("Delete")).Disabled(a.actionBusy).Clicked() {
-							a.confirmDeleteSelectedSubmodule()
-						}
-					})
-					ui.Row(c).Gap(8).Children(func() {
-						if ui.Button(c, tr("Update all recursively")).Disabled(a.actionBusy).Clicked() {
-							a.updateSubmodules(nil, true, false)
-						}
-						if ui.Button(c, tr("Sync all URLs")).Disabled(a.actionBusy).Clicked() {
-							a.syncSubmodules(nil)
-						}
-					})
-					ui.Column(c).Grow(1).Center().Children(func() {
-						ui.Text(c, tr("Submodule changes are committed in the superproject.")).TextColor(theme.TextMuted)
-					})
+					a.submoduleDetail(c, a.snapshot.Submodules[a.selectedSubmodule])
 				})
 			})
+	})
+}
+
+// submoduleSubtitle is the line under a submodule's name: its path when that
+// is not the name already, else where it is cloned from.
+func submoduleSubtitle(submodule repository.Submodule) string {
+	if submodule.Path != "" && submodule.Path != submodule.Name {
+		return submodule.Path
+	}
+	return submodule.URL
+}
+
+// submoduleDetail is the right-hand card: what the submodule is, the actions on
+// it, and the ones that reach every submodule.
+func (a *app) submoduleDetail(c *ui.Context, submodule repository.Submodule) {
+	theme := c.Theme()
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+		ui.Box(c).Size(34, 34).Radius(9).Shrink(0).Center().
+			Background(theme.Accent.Alpha(0.14)).Children(func() {
+			ui.Icon(c, submodulesIcon).FontSize(18).TextColor(theme.Accent)
+		})
+		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+			title := ui.Text(c, submodule.Name).FontSize(18).Bold().SingleLine().MinWidth(0).Tooltip(submodule.Name)
+			// The title is text worth taking: a double click copies it.
+			if title.DoubleClicked() {
+				a.notifyCopied(c.Services(), "title", submodule.Name)
+			}
+			ui.Text(c, tr("Submodule")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		})
+	})
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+		iconTextButtonState(c, "Initialize / update", "Check out the commit the superproject records", pullIcon,
+			true, a.actionBusy, a.updateSelectedSubmodule)
+		iconTextButtonState(c, "Update to remote", "Move to the tip of the submodule's remote tracking branch", fetchIcon,
+			false, a.actionBusy, func() { a.updateSubmodules([]string{submodule.Path}, false, true) })
+		toolbarSeparator(c)
+		iconButton(c, "Update recursively", "Update this submodule and the submodules inside it", refreshIcon, a.actionBusy, func() {
+			a.updateSubmodules([]string{submodule.Path}, true, false)
+		})
+		iconButton(c, "Sync URL", "Copy this submodule's URL from .gitmodules into the repository's config", updateIcon, a.actionBusy, func() {
+			a.syncSubmodules([]string{submodule.Path})
+		})
+		iconButton(c, "Show in file manager", "Show the checkout in the file manager", folderOpenIcon,
+			a.actionBusy || a.location.IsRemote(), func() {
+				revealSavedFile(filepath.Join(a.snapshot.Root, filepath.FromSlash(submodule.Path)))
+			})
+		toolbarSeparator(c)
+		iconButton(c, "Delete", "Remove this submodule and stage the change", trashIcon, a.actionBusy, a.confirmDeleteSelectedSubmodule)
+	})
+	a.submoduleCard(c, func() {
+		a.submoduleField(c, "Path", submodule.Path, "submodule path")
+		a.submoduleField(c, "Repository URL", submodule.URL, "submodule URL")
+	})
+	a.submoduleCard(c, func() {
+		ui.Text(c, tr("Every submodule")).Bold().FontSize(theme.FontSize - 1)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+			iconTextButtonState(c, "Update all recursively", "Update every submodule and the ones inside them", refreshIcon,
+				false, a.actionBusy, func() { a.updateSubmodules(nil, true, false) })
+			iconTextButtonState(c, "Sync all URLs", "Copy every submodule's URL from .gitmodules into the config", updateIcon,
+				false, a.actionBusy, func() { a.syncSubmodules(nil) })
+		})
+	})
+	ui.Spacer(c).Grow(1)
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Icon(c, infoIcon).FontSize(14).TextColor(theme.TextMuted)
+		ui.Text(c, tr("Submodule changes are committed in the superproject.")).
+			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
+	})
+}
+
+// submoduleCard groups related facts or actions on a quiet raised surface.
+func (a *app) submoduleCard(c *ui.Context, content func()) {
+	theme := c.Theme()
+	ui.Column(c).FillWidth().Gap(10).Padding(12).Background(theme.Surface).
+		Border(1, theme.Border).Radius(theme.Radius + 2).Children(content)
+}
+
+// submoduleField is one labelled value with a button that copies it.
+func (a *app) submoduleField(c *ui.Context, label, value, copyName string) {
+	theme := c.Theme()
+	ui.Column(c).FillWidth().Gap(3).Children(func() {
+		ui.Text(c, tr(label)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
+			ui.Text(c, value).SingleLine().Selectable().Grow(1).MinWidth(0).Tooltip(value)
+			control := ui.ButtonBase(c).Padding(3).Shrink(0).Label(tr("Copy " + copyName)).
+				Tooltip(tr("Copy " + copyName)).Disabled(value == "")
+			control.Children(func() { ui.Icon(c, copyIcon).FontSize(14).TextColor(theme.TextMuted) })
+			if control.Clicked() {
+				a.notifyCopied(c.Services(), copyName, value)
+			}
+		})
 	})
 }
 

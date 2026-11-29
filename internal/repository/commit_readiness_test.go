@@ -99,8 +99,15 @@ func TestCommitReadinessRejectsConflictsAndActiveOperations(t *testing.T) {
 	if err := session.ResolveConflict(context.Background(), file, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := session.Commit(context.Background(), "wrong operation", "", false); err == nil || !strings.Contains(err.Error(), "merge in progress") {
-		t.Fatalf("active-operation readiness error = %v", err)
+	// A merge with every conflict resolved ends in the ordinary commit.
+	if err := session.Commit(context.Background(), "finish the merge", "", false); err != nil {
+		t.Fatalf("committing the resolved merge failed: %v", err)
+	}
+	if parents := strings.Fields(gitOutput(t, dir, "log", "-1", "--format=%P")); len(parents) != 2 {
+		t.Fatalf("merge commit has %d parents, want 2", len(parents))
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git", "MERGE_HEAD")); err == nil {
+		t.Fatal("the merge is still in progress after its commit")
 	}
 }
 

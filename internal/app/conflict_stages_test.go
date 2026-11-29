@@ -26,6 +26,7 @@ func TestThreeWayConflictTabsKeepStagesImmutable(t *testing.T) {
 		conflictStages: stages,
 	})
 	a.workspaceTab = sectionChanges
+	a.settings.ConflictResolverOff = true
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
 	a.update = h.updates.update
@@ -85,6 +86,7 @@ func TestThreeWayConflictMissingStageExplainsDeletion(t *testing.T) {
 		},
 	})
 	a.workspaceTab = sectionChanges
+	a.settings.ConflictResolverOff = true
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
 	a.update = h.updates.update

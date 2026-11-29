@@ -35,6 +35,9 @@ func changesTestAppIn(t *testing.T, files []repository.File, width, height int) 
 		},
 	}}, calls: calls})
 	a.workspaceTab = sectionChanges
+	// The side-by-side resolver is the default pane; these tests cover the
+	// plain-markers editor, which the setting still offers.
+	a.settings.ConflictResolverOff = true
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, width, height)
 	a.update = h.updates.update

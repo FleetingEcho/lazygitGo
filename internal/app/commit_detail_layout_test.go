@@ -92,6 +92,79 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	}
 }
 
+func TestInternalRecoveryMetadataDoesNotLoadItsArchiveAsCommitFiles(t *testing.T) {
+	a := newApp(fakeOpener{})
+	commit := repository.Commit{
+		Hash:      "metadata",
+		ShortHash: "metadata",
+		Subject:   "lazygitGo workspace metadata",
+	}
+	tester := ui.NewTester(func(c *ui.Context) {
+		a.commitDetailBody(c, &commit, "Select a commit", nil, a.historyCommitDetailViewState())
+	}, 800, 600)
+	tester.Frame()
+	if !tester.HasText(tr("Internal recovery structure")) {
+		t.Fatal("workspace metadata does not explain why its archive tree is not diffed")
+	}
+	if a.commitFilesHash != "" || a.commitFilesLoading {
+		t.Fatal("workspace metadata tried to load its archive tree as ordinary commit files")
+	}
+}
+
+func TestEmptyInternalRecoveryHelperExplainsThatLoadingFinished(t *testing.T) {
+	commit := repository.Commit{
+		Subject: "lazygitGo conflicted index snapshot",
+		Parents: []string{"0123456789abcdef"},
+	}
+	tester := ui.NewTester(func(c *ui.Context) {
+		emptyCommitNotice(c, commit)
+	}, 600, 240)
+	tester.Frame()
+	if !tester.HasText(tr("Internal recovery structure")) ||
+		!tester.HasText(tr("This helper commit has no changes against its first parent. Nothing failed to load.")) {
+		t.Fatal("an empty internal helper still looks like a failed or unfinished load")
+	}
+}
+
+func TestEmptyRecoveryPointExplainsWhereItsSavedContentLives(t *testing.T) {
+	commit := repository.Commit{
+		Subject:       "After force checkout main",
+		Parents:       []string{"0123456789abcdef", "fedcba9876543210"},
+		RecoveryPoint: true,
+	}
+	tester := ui.NewTester(func(c *ui.Context) {
+		emptyCommitNotice(c, commit)
+	}, 700, 260)
+	tester.Frame()
+	if !tester.HasText(tr("Recovery snapshot")) ||
+		!tester.HasText(tr("This recovery snapshot has no changes against its first parent. Its saved index, untracked files, and recovery metadata are retained in the other parents. Nothing failed to load.")) {
+		t.Fatal("an empty recovery point still uses the ordinary merge explanation")
+	}
+}
+
+func TestEmptyCommitHidesTheFileListPane(t *testing.T) {
+	a := newApp(fakeOpener{})
+	commit := repository.Commit{
+		Hash:          "recovery-snapshot",
+		ShortHash:     "recovery",
+		Subject:       "After force checkout main",
+		Parents:       []string{"0123456789abcdef", "fedcba9876543210"},
+		RecoveryPoint: true,
+	}
+	a.commitFilesHash = commit.Hash
+	a.commitFiles = []repository.CommitFile{}
+	tester := ui.NewTester(func(c *ui.Context) {
+		a.commitDetailBody(c, &commit, "Select a commit", nil, a.historyCommitDetailViewState())
+	}, 860, 620)
+	tester.Frame()
+	if tester.HasText(tr("Commit files")) {
+		t.Fatal("an empty commit still reserves a file-list pane")
+	}
+	if !tester.HasText(tr("Recovery snapshot")) {
+		t.Fatal("hiding the empty file-list pane also hid the recovery explanation")
+	}
+}
+
 func TestCommitDetailsSplitLeavesSpaceBetweenPanes(t *testing.T) {
 	for _, layout := range []int{commitDetailsLeftRight, commitDetailsTopBottom} {
 		t.Run(fmt.Sprint(layout), func(t *testing.T) {

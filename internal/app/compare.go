@@ -362,6 +362,11 @@ func (a *app) compareDiffViewOptions(c *ui.Context, fullscreen bool) {
 			wrapTooltip = "Long lines are wrapped — click to scroll them sideways"
 		}
 		compareDiffActionButton(c, "Toggle diff line wrapping", wrapTooltip, diffWrapIcon, a.diffWrap, false, a.toggleDiffWrap)
+		movedTooltip := "Mark lines that moved within the file (if any)"
+		if diffMovedLines.Load() {
+			movedTooltip = "Hide the moved-line notes"
+		}
+		compareDiffActionButton(c, "Toggle moved-line notes", movedTooltip, diffMovedLinesIcon, diffMovedLines.Load(), false, a.toggleDiffMovedLines)
 
 		shown, ok := a.activeDiff()
 		compareDiffActionButton(c, "Save diff", "Save this diff to a file", downloadIcon,

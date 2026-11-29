@@ -49,7 +49,7 @@ func (a *app) cancelCommitSelection() {
 // commits can never be acted on accidentally.
 func (a *app) commitSelectionModeButton(c *ui.Context) {
 	theme := c.Theme()
-	button := ui.Button(c, "").Padding(2, 3)
+	button := ui.Button(c, "").Padding(3, 5)
 	clicked := button.Label(tr("Select multiple commits")).Tooltip(tr("Show or hide commit selection checkboxes")).Disabled(a.actionBusy).Clicked()
 	button.Children(func() {
 		icon := ui.Icon(c, selectCommitsIcon).FontSize(13)

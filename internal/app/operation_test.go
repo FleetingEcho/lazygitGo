@@ -131,38 +131,22 @@ func TestGuidedStyleKeepsExistingOperationDrivers(t *testing.T) {
 		action repository.OperationAction
 		button string
 	}{
-		{action: repository.OperationActionContinue, button: "Continue operation"},
+		{action: repository.OperationActionContinue, button: "Continue"},
 		{action: repository.OperationActionSkip, button: "Skip"},
 		{action: repository.OperationActionAbort, button: "Abort"},
 	} {
 		t.Run(string(test.action), func(t *testing.T) {
-			h, _, calls := continueHarness(t, "required", "", continueTestRunnerFunc(func(context.Context, string, string) (string, error) {
-				return "required check passed", nil
-			}))
+			h, calls := operationTestApp(t, richRebaseOperation())
 			h.app.settings.ConflictActionStyle = conflictActionStyleGuided
 			h.tester.Frame()
-			switch test.action {
-			case repository.OperationActionContinue:
-				h.app.confirmContinueOperation()
-				waitContinueComplete(t, h)
-				if !h.tester.HasText("Continue preflight") {
-					t.Fatalf("guided style removed Continue preflight: %q", h.texts())
-				}
-			default:
-				if err := h.tester.Click(test.button); err != nil {
-					t.Fatalf("open the existing %s confirmation: %v", test.action, err)
-				}
-				h.tester.Frame()
-				if h.app.confirm == nil {
-					t.Fatalf("guided style removed %s confirmation", test.action)
-				}
-				h.app.confirm.run()
+			if err := h.tester.Click(test.button); err != nil {
+				t.Fatalf("open the existing %s confirmation: %v", test.action, err)
 			}
-			if test.action == repository.OperationActionContinue {
-				if err := h.tester.Click(test.button); err != nil {
-					t.Fatalf("approve Continue after preflight: %v", err)
-				}
+			h.tester.Frame()
+			if h.app.confirm == nil {
+				t.Fatalf("guided style removed %s confirmation", test.action)
 			}
+			h.app.confirm.run()
 			h.tester.Frame()
 			h.settle(t)
 			want := "drive:" + string(test.action) + ":approved-operation"
