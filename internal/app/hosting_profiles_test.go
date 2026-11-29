@@ -442,8 +442,10 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if _, found := a.settings.HostingBindings["/work/alpha"]; found {
-		t.Fatal("clicking the selected configuration did not clear the repository binding")
+	// Unchecking records an opt-out for the repository rather than deleting its
+	// binding, so it does not fall back to a configuration or open the PR page.
+	if binding, found := a.settings.HostingBindings["/work/alpha"]; !found || !binding.Disabled || binding.ProfileID != "" {
+		t.Fatalf("clicking the selected configuration left binding %+v, found=%v; want an opt-out marker", binding, found)
 	}
 	if selected, ok := tester.AccessByRole(ui.RoleCheckBox, "Use configuration Profile 2"); !ok || selected.Checked {
 		t.Fatalf("cleared profile stayed selected: %+v, found=%v", selected, ok)
@@ -509,5 +511,35 @@ func TestHomepageProviderButtonUsesSavedBrand(t *testing.T) {
 	}
 	if icon := hostingProviderIcon(hostingProviderName(hostingProviderGitHub)); icon != githubIcon {
 		t.Fatal("GitHub profile uses the wrong provider icon")
+	}
+}
+
+// While saved configurations exist but the repository uses none, the dialog
+// says so: pull requests and the remote's web links have nothing to work with.
+func TestHostingDialogWarnsWhenNoConfigurationIsApplied(t *testing.T) {
+	a, tester, _ := recentTester(t, recentRepository{Path: "/work/alpha", Name: "Alpha repository", LastOpened: timeNow()})
+	a.settings.HostingAccounts = normalizeHostingAccounts([]hostingAccount{{
+		ID: "profile-a", Name: "Profile A", Provider: hostingProviderGitLab, URL: "https://gitlab.example.com",
+	}})
+	warning := tr(hostingNoneAppliedWarning)
+
+	a.settings.HostingBindings = nil
+	a.openHostingAccessForRepository("/work/alpha")
+	tester.Frame()
+	if !tester.HasText(warning) {
+		t.Fatalf("no warning with nothing applied: %q", tester.Texts())
+	}
+
+	// An opt-out leaves the repository with no configuration too.
+	a.settings.HostingBindings = map[string]hostingBinding{"/work/alpha": {Disabled: true}}
+	tester.Frame()
+	if !tester.HasText(warning) {
+		t.Fatal("no warning after the configuration was switched off")
+	}
+
+	a.settings.HostingBindings = map[string]hostingBinding{"/work/alpha": {ProfileID: "profile-a"}}
+	tester.Frame()
+	if tester.HasText(warning) {
+		t.Fatal("the warning stayed with a configuration applied")
 	}
 }

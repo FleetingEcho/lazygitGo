@@ -264,6 +264,7 @@ type graphLayoutCacheState struct {
 	query    string
 	author   string
 	branch   string
+	internal bool
 	limit    int
 	length   int
 	first    string
@@ -284,6 +285,7 @@ func (a *app) graphLayoutFor(commits []repository.Commit) ([]graphRow, int) {
 	if cached := &a.graphLayoutCache; cached.set && cached.snapshot == a.snapshotSeq &&
 		cached.narrows == narrows && cached.query == applied.Query &&
 		cached.author == applied.Author && cached.branch == applied.Branch &&
+		cached.internal == applied.IncludeInternalRefs &&
 		cached.limit == applied.Limit && cached.length == len(commits) &&
 		cached.first == first && cached.last == last {
 		return cached.rows, cached.lanes
@@ -292,7 +294,8 @@ func (a *app) graphLayoutFor(commits []repository.Commit) ([]graphRow, int) {
 	lanes := graphLaneCount(rows)
 	a.graphLayoutCache = graphLayoutCacheState{
 		set: true, snapshot: a.snapshotSeq, narrows: narrows,
-		query: applied.Query, author: applied.Author, branch: applied.Branch, limit: applied.Limit,
+		query: applied.Query, author: applied.Author, branch: applied.Branch,
+		internal: applied.IncludeInternalRefs, limit: applied.Limit,
 		length: len(commits), first: first, last: last, rows: rows, lanes: lanes,
 	}
 	return rows, lanes
@@ -369,14 +372,11 @@ func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, h
 	}
 	top, bottom := r.Y, r.Y+r.H
 	midY := r.Y + r.H/2
+	// A lane keeps its own color on the chosen row, as on any other: the
+	// highlight is the row's background, and the lanes stay where the eye
+	// follows them.
 	lineWidth := float32(2)
-	if selected {
-		lineWidth = 2.25
-	}
 	colorOf := func(pipe graphPipe) ui.Color {
-		if selected {
-			return theme.AccentText
-		}
 		return graphLaneColor(pipe.color)
 	}
 	// The lanes are drawn over the row's background, so clearing a wider
@@ -440,9 +440,6 @@ func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, h
 	radius := min(4.5, max(3, pitch*0.28))
 	centerX, centerY := laneX(row.pos), midY
 	color := graphLaneColor(row.color)
-	if selected {
-		color = theme.AccentText
-	}
 	disc := ui.Rect{X: centerX - radius, Y: centerY - radius, W: 2 * radius, H: 2 * radius}
 	p.Fill(disc, color, radius)
 	p.Stroke(disc, bg.Alpha(0.75), radius, 1)

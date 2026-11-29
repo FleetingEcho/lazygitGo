@@ -283,6 +283,24 @@ func commandTextMatch(spec commandSpec, label, query string) (commandMatch, bool
 	if _, ok := subsequenceRanges(canonical, query); ok {
 		return commandMatch{rank: 5}, true
 	}
+	// Several words need not be one phrase: "open stash page" finds Open Stash
+	// when every word is somewhere in its label, id or keywords.
+	if words := strings.Fields(query); len(words) > 1 {
+		haystack := localized + " " + canonical + " " + id + " " + strings.ToLower(spec.Chord)
+		for _, keyword := range spec.Keywords {
+			haystack += " " + strings.ToLower(keyword)
+		}
+		all := true
+		for _, word := range words {
+			if !strings.Contains(haystack, word) {
+				all = false
+				break
+			}
+		}
+		if all {
+			return commandMatch{rank: 6}, true
+		}
+	}
 	return commandMatch{}, false
 }
 
@@ -794,6 +812,7 @@ func buildStaticCommandSpecs() []commandSpec {
 		})
 	}
 	specs = append(specs, workspaceExtraSpecs()...)
+	specs = append(specs, moreCommandSpecs()...)
 	return specs
 }
 
@@ -845,7 +864,11 @@ func pullRequestCommandState(ctx commandContext) commandState {
 		state.Visible = false
 		return state
 	}
-	if state.Enabled && len(ctx.App.snapshot.Remotes) == 0 {
+	if state.Enabled && ctx.App.hostingNotApplied() {
+		state.Enabled = false
+		state.DisabledReason = hostingNotAppliedMessage
+		state.FixID, state.FixLabel = commandOpenHostingAccess, "Git hosting settings"
+	} else if state.Enabled && len(ctx.App.snapshot.Remotes) == 0 {
 		state.Enabled = false
 		state.DisabledReason = "This repository has no remote"
 	} else if state.Enabled && ctx.App.snapshot.Branch == "" {
@@ -978,8 +1001,6 @@ func currentKeyboardGroup(a *app) string {
 		return "History and graph"
 	case sectionBranches:
 		return "Branches"
-	case sectionRemotes:
-		return "Remotes"
 	case sectionStash:
 		return "Stash"
 	case sectionTags:
@@ -1200,7 +1221,7 @@ func (spec commandSpec) formattedLabel() string {
 // sectionKeywords are the words that find a section's "Open …" command; the
 // PR/MR page also answers to the full names and to the hosting vocabulary.
 func sectionKeywords(section int) []string {
-	words := []string{workspaceSectionIDs[section], workspaceSections[section], "section", "navigate"}
+	words := []string{workspaceSectionIDs[section], workspaceSections[section], "section", "page", "tab", "navigate"}
 	if section == sectionPullRequests {
 		words = append(words, "pull request", "pull requests", "merge request", "merge requests", "pr", "mr", "github", "gitlab", "review")
 	}

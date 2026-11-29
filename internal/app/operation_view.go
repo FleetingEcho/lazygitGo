@@ -58,12 +58,9 @@ func (a *app) operationControls(c *ui.Context) {
 	}
 	ui.Row(c).FillWidth().MinWidth(0).Justify(ui.End).AlignItems(ui.Center).Gap(6).Wrap().
 		Padding(0, 10, 8, 10).Label(tr("Operation context")).Children(func() {
-		if a.operationCan(repository.OperationActionContinue) {
-			if a.location.IsRemote() {
-				continueTooltip = tr("Continue checks use fully trusted local commands and are disabled for SSH workspaces")
-			}
+		if a.operationCan(repository.OperationActionContinue) && !a.mergeInProgress() {
 			iconTextButtonState(c, "Continue", continueTooltip, continueIcon, false,
-				a.actionBusy || conflicts > 0 || a.location.IsRemote(), func() {
+				a.actionBusy || conflicts > 0, func() {
 					if a.actionBusy || hasConflictedFiles(a.snapshot.Files) {
 						return
 					}
@@ -138,11 +135,11 @@ func (a *app) operationContextView(c *ui.Context) {
 						}
 					}
 					if conflicts := conflictedFileCount(a.snapshot.Files); conflicts > 0 && !guidedDetail {
-						ui.Textf(c, tr("%d conflict%s to resolve"), conflicts, plural(conflicts)).
+						ui.Textf(c, tr("%d file%s with conflicts"), conflicts, plural(conflicts)).
 							Bold().TextColor(theme.Danger).FontSize(theme.FontSize - 1)
 						// Keep the guidance on its own line instead of squeezing it
 						// into the conflict count when space is tight.
-						ui.Text(c, tr("Pick a side, then Continue.")).
+						ui.Text(c, a.operationGuidance()).
 							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 					}
 				})

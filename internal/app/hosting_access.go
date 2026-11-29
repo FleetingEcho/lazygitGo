@@ -56,6 +56,10 @@ type hostingBinding struct {
 	Project   string `json:"project,omitempty"`
 	IssuesURL string `json:"issuesURL,omitempty"`
 	IssueLink string `json:"issueLink,omitempty"`
+	// Disabled records that the user chose no configuration for this
+	// repository. Without it, a configuration whose host matches a remote would
+	// be picked again on its own, as it is for a repository never set up.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 // hostingWebRemote is one remote's web address field; saved is what the field
@@ -236,8 +240,11 @@ func normalizeHostingBindings(bindings map[string]hostingBinding) map[string]hos
 		path = strings.TrimSpace(path)
 		binding.ProfileID = strings.TrimSpace(binding.ProfileID)
 		project, ok := normalizeHostingProject(binding.Project)
-		if path == "" || binding.ProfileID == "" || !ok {
+		if path == "" || (binding.ProfileID == "" && !binding.Disabled) || !ok {
 			continue
+		}
+		if binding.Disabled {
+			binding = hostingBinding{Disabled: true}
 		}
 		binding.Project = project
 		binding.IssuesURL = strings.TrimSpace(binding.IssuesURL)
@@ -372,6 +379,22 @@ func (a *app) hostingBindingForRepository(path string) (hostingBinding, bool) {
 	return binding, ok && binding.ProfileID != ""
 }
 
+// hostingAccessDisabled says the user turned configurations off for the
+// repository at path, so none is to be used, bound or matched by host.
+func (a *app) hostingAccessDisabled(path string) bool {
+	return a.settings.HostingBindings[hostingBindingKey(path)].Disabled
+}
+
+// hostingNotApplied says this repository's Git hosting was switched off: its
+// configuration was unticked, so pull requests must not quietly fall back on
+// whatever login gh or glab happen to hold.
+func (a *app) hostingNotApplied() bool {
+	return a.session != nil && a.hostingAccessDisabled(a.remoteWebRepositoryKey())
+}
+
+// hostingNotAppliedMessage is what the pull request actions say instead.
+const hostingNotAppliedMessage = "No Git hosting configuration is applied to this repository. Select one in Git hosting settings first."
+
 func hostingAccountWithBinding(account hostingAccount, binding hostingBinding) hostingAccount {
 	account.Project = binding.Project
 	account.IssuesURL = binding.IssuesURL
@@ -450,7 +473,9 @@ func (a *app) toggleHostingBinding(profileID string) {
 	account := a.settings.HostingAccounts[index]
 	binding, found := a.hostingBindingForRepository(state.repoKey)
 	if found && binding.ProfileID == profileID {
-		delete(a.settings.HostingBindings, state.repoKey)
+		// Not deleted: with no entry the host match below would use the
+		// configuration again, which is not what unticking it asks for.
+		a.settings.HostingBindings[state.repoKey] = hostingBinding{Disabled: true}
 		state.profileID = ""
 		state.err = ""
 		state.notice = ""
@@ -616,6 +641,10 @@ func (a *app) applyHostingAccess(session repository.Session) {
 			env = hostingLoginEnvironment(account, project)
 		}
 		provider = repository.PullRequestProvider(account.Provider)
+	}
+	if a.hostingAccessDisabled(a.remoteWebRepositoryKey()) {
+		setter.SetHostingEnvironment("", nil)
+		return
 	}
 	if account, bound := a.boundHostingAccount(); bound {
 		remoteProject, matches := matchedHostingProject(account, hosts)

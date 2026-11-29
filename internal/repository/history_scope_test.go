@@ -20,6 +20,7 @@ func TestHistoryReadsExcludeInternalSnapshotRefs(t *testing.T) {
 	runGit(t, dir, "commit", "--allow-empty", "-m", "private recovery snapshot")
 	internalHash := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
 	runGit(t, dir, "update-ref", "refs/tangit/test-snapshot", internalHash)
+	runGit(t, dir, "update-ref", "refs/tangit/recovery/"+internalHash, internalHash)
 	runGit(t, dir, "checkout", "main")
 
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
@@ -42,6 +43,29 @@ func TestHistoryReadsExcludeInternalSnapshotRefs(t *testing.T) {
 		if len(matches) != 0 {
 			t.Errorf("SearchCommits(%q) exposed internal refs: %#v", query, matches)
 		}
+		matches, err = session.SearchCommits(ctx, CommitFilter{Query: query, Limit: 20, IncludeInternalRefs: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(matches) != 1 || matches[0].Hash != internalHash {
+			t.Errorf("SearchCommits(%q) with internal refs = %#v, want %s", query, matches, internalHash)
+		} else if !matches[0].RecoveryPoint {
+			t.Errorf("SearchCommits(%q) did not identify the recovery ref tip", query)
+		}
+	}
+	ordinary, err := session.SearchCommits(ctx, CommitFilter{Query: "ordinary work", Limit: 20, IncludeInternalRefs: true})
+	if err != nil || len(ordinary) != 1 || ordinary[0].Hash != ordinaryHash {
+		t.Fatalf("all-refs search lost the ordinary commit: %#v, %v", ordinary, err)
+	}
+	if ordinary[0].RecoveryPoint {
+		t.Fatal("an ordinary branch commit was marked as a recovery point")
+	}
+	foundMain := false
+	for _, ref := range ordinary[0].Refs {
+		foundMain = foundMain || ref.Kind == CommitRefBranch && ref.Name == "main"
+	}
+	if !foundMain {
+		t.Fatalf("internal ref decorations hid the ordinary main branch: %#v", ordinary[0].Refs)
 	}
 	authors, err := session.Authors(ctx)
 	if err != nil {

@@ -17,6 +17,10 @@ func (a *app) withPullRequestSetup(onReady func()) {
 	if a.prSetupBusy || a.actionBusy || a.session == nil {
 		return
 	}
+	if a.hostingNotApplied() {
+		a.notifyHostingNotApplied()
+		return
+	}
 	a.prSetupBusy = true
 	session := a.session
 	a.applyHostingHints(session)

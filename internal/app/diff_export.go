@@ -1,11 +1,14 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // chooseSavePath asks the desktop where to save a file, with the folder, the
@@ -42,6 +45,9 @@ func (a *app) exportDiffButton(c *ui.Context) {
 func (a *app) exportDiff() {
 	shown, ok := a.activeDiff()
 	if !ok || shown.patch == "" {
+		return
+	}
+	if a.downloadChosenWork() {
 		return
 	}
 	opts := mygo.SaveDialogOptions{
@@ -126,7 +132,7 @@ func (a *app) writePatchBytes(opts mygo.SaveDialogOptions, patch []byte) {
 		return
 	}
 	a.update(func() {
-		a.notify("success", "Saved the diff", path)
+		a.notifySaved("Saved the diff", path)
 	})
 }
 
@@ -139,4 +145,51 @@ func diffFileName(shown shownDiff) string {
 		name = "diff"
 	}
 	return name + ".patch"
+}
+
+// downloadChosenWork saves the whole of what a stash or commit detail shows,
+// not just the file chosen in it, named after the stash or the commit's title.
+// It reports false where the pane shows neither, and the chosen file's own diff
+// is saved as before.
+func (a *app) downloadChosenWork() bool {
+	if a.fileHistoryOpen || a.session == nil {
+		return false
+	}
+	var commit repository.Commit
+	switch a.workspaceTab {
+	case sectionStash:
+		if a.selectedStash < 0 || a.selectedStash >= len(a.snapshot.Stashes) {
+			return false
+		}
+		a.downloadStashPatch(a.snapshot.Stashes[a.selectedStash])
+		return true
+	case sectionHistory, sectionGraph:
+		commits := a.visibleCommits()
+		if a.selectedCommit < 0 || a.selectedCommit >= len(commits) {
+			return false
+		}
+		commit = commits[a.selectedCommit]
+	case sectionTags:
+		commit = a.tagDetails.detail.Commit
+	case sectionReflog:
+		if a.selectedReflog < 0 || a.selectedReflog >= len(a.snapshot.Reflog) {
+			return false
+		}
+		commit = a.snapshot.Reflog[a.selectedReflog]
+	case sectionBranches:
+		if a.selectedBranchCommit < 0 || a.selectedBranchCommit >= len(a.branchCommits) {
+			return false
+		}
+		commit = a.branchCommits[a.selectedBranchCommit]
+	default:
+		return false
+	}
+	patcher, ok := a.session.(overviewPatchSession)
+	if !ok || commit.Hash == "" {
+		return false
+	}
+	a.downloadWholePatch(commit.Subject, func(ctx context.Context) (string, error) {
+		return patcher.CommitPatch(ctx, commit)
+	})
+	return true
 }

@@ -22,6 +22,9 @@ func changesHunkApp(t *testing.T, files []repository.File, patchText string) (*h
 		patch:  patchText,
 	})
 	a.workspaceTab = sectionChanges
+	// A conflicted file opens the side-by-side resolver by default; the combined
+	// conflict diff these cases cover is the plain-markers editor's.
+	a.settings.ConflictResolverOff = true
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
 	a.update = h.updates.update
@@ -240,10 +243,16 @@ func TestUnsupportedHunkActionsStayVisibleAndExplainWhy(t *testing.T) {
 			h, _ := changesHunkApp(t, test.files, test.patch)
 			h.app.hunkMode = true
 			h.tester.Frame()
-			if !test.files[0].HasMergeConflicts {
-				h.waitFor(t, "unsupported diff", func() bool { return h.app.diffPatch == test.patch })
-				h.tester.Frame()
+			if test.files[0].HasMergeConflicts {
+				// A conflicted file opens the conflict pane, which has no hunk bar;
+				// the rule that refuses hunk actions on it still holds and says why.
+				if got := h.app.currentHunkActionStatus().reason; got != test.reason+". Resolve the conflict or use a whole-file action." {
+					t.Fatalf("conflicted file hunk status reason = %q", got)
+				}
+				return
 			}
+			h.waitFor(t, "unsupported diff", func() bool { return h.app.diffPatch == test.patch })
+			h.tester.Frame()
 			if !h.tester.HasText("Stage hunk") || !h.tester.HasText(test.reason) {
 				t.Fatalf("unsupported action or reason is not visible: %q", h.texts())
 			}

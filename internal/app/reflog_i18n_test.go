@@ -32,7 +32,7 @@ func TestReflogChineseLabelsAndSearch(t *testing.T) {
 			query := ""
 			// Exercise the actual Chinese input binding too, not just the catalog.
 			ui.NewTester(func(c *ui.Context) {
-				listSearchField(c, &handle, &query, "Search reflog", "Filter by operation, hash, or author", "Clear reflog search", 20, 20, func() {})
+				listSearchField(c, &handle, &query, "Search reflog", "Filter by operation, hash, or author", 20, 20, func() {})
 			}, 340, 120)
 		})
 	}

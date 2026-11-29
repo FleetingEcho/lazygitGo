@@ -151,9 +151,25 @@ func (a *app) markResolvedAction() actionControl {
 		label: "Mark resolved", description: "Stage the file as it is", primary: true, textOnly: true,
 		disabled: reason != "", disabledReason: reason,
 		run: func() {
-			if change, ok := a.selectedChange(); ok {
-				a.beginStageFile(change.file, true)
+			change, ok := a.selectedChange()
+			if !ok {
+				return
 			}
+			// Staging a file that still holds conflict markers puts the markers
+			// into the commit the operation goes on to make.
+			if state := a.conflictState; state != nil && state.path == change.file.Path && len(state.regions) > 0 {
+				file := change.file
+				a.askConfirm(confirmRequest{
+					title:        "Conflict markers remain",
+					message:      trf("%s still has %d unresolved conflicts.", file.Path, len(state.regions)),
+					detail:       tr("Marking it resolved stages the markers as part of the file. Resolve the conflicts first, or stage it anyway."),
+					confirmLabel: "Stage anyway",
+					warning:      true,
+					run:          func() { a.beginStageFile(file, true) },
+				})
+				return
+			}
+			a.beginStageFile(change.file, true)
 		},
 	}
 }

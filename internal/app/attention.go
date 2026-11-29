@@ -142,9 +142,56 @@ func (a *app) confirmContinueOperation() {
 		!a.operationCan(repository.OperationActionContinue) {
 		return
 	}
-	if a.location.IsRemote() {
-		a.notify("warning", "Continue checks run locally", tr("Continue checks use fully trusted local shell commands in the repository root. They are not sandboxed and cannot safely act on an SSH workspace, so Continue is disabled here."))
-		return
+	operation := a.snapshot.Operation
+	expected := snapshotOperationFingerprint(a.snapshot)
+	state := a.snapshot.OperationState
+	historyPatch := state != nil && state.HistoryPatch != nil
+	request := confirmRequest{
+		title:        "Continue Operation",
+		message:      trf("Continue the %s?", operation),
+		detail:       "Git will carry on with the resolved files and finish or resume the operation.",
+		confirmLabel: "Continue",
 	}
-	a.openContinueReview()
+	// A merge ends in a commit: the user words it here, from Git's own message.
+	var message *string
+	if state != nil && state.Type == repository.OperationTypeMerge {
+		message = new(string)
+		*message = mergeCommitMessage(state.MergeMessage)
+		request.title, request.message = "Commit Merge", trf("Finish the %s with this message:", operation)
+		request.detail, request.confirmLabel = "Ctrl/Cmd+Enter commits. A blank message keeps Git's own.", "Commit merge"
+		request.input, request.inputLabel = message, "Merge commit message"
+	}
+	request.run = func() {
+		text := ""
+		if message != nil {
+			text = strings.TrimSpace(*message)
+		}
+		{
+			a.beginRepositoryActionMessage(tr("Continued the operation"), "", func(ctx context.Context, session repository.Session) error {
+				if operations, ok := session.(repository.OperationSession); ok && text != "" {
+					return operations.DriveOperation(ctx, repository.OperationDriveOptions{
+						Action: repository.OperationActionContinue, ExpectedFingerprint: expected, Message: text,
+					})
+				}
+				return driveOperation(ctx, session, repository.OperationActionContinue, expected)
+			}, func() {
+				if historyPatch {
+					a.clearCustomPatch()
+				}
+			})
+		}
+	}
+	a.askConfirm(request)
+}
+
+// mergeCommitMessage is Git's prepared merge message without the comment lines
+// it adds for the conflicts, which a commit would strip anyway.
+func mergeCommitMessage(raw string) string {
+	var kept []string
+	for _, line := range strings.Split(raw, "\n") {
+		if !strings.HasPrefix(line, "#") {
+			kept = append(kept, line)
+		}
+	}
+	return strings.TrimSpace(strings.Join(kept, "\n"))
 }

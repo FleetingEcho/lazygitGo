@@ -85,22 +85,22 @@ func normalizeFilteredRow(rows []int, selectedRow, selectedSource *int) {
 	}
 }
 
-// listSearchField is the common quick-search row: a slash-focusable input,
-// visible/total count, and an explicit clear action. onChange starts the list
-// at its first match and closes any inline action whose subject may have moved.
+// listSearchField is the common quick-search row: a slash-focusable native
+// search field and a visible/total count. SearchField keeps its magnifier and
+// clear action inside the input; onChange starts the list at its first match
+// and closes any inline action whose subject may have moved.
 func listSearchField(c *ui.Context, handle *ui.Handle, query *string,
-	label, placeholder, clearLabel string, matches, total int, onChange func(), onNavigate ...func(int),
+	label, placeholder string, matches, total int, onChange func(),
 ) {
-	listSearchFieldTip(c, handle, query, label, placeholder, clearLabel, "", matches, total, onChange, onNavigate...)
+	listSearchFieldTip(c, handle, query, label, placeholder, "", matches, total, onChange)
 }
 
 // listSearchFieldTip is listSearchField with a tooltip on the count, for a list
 // whose number is how far it has loaded and not how many entries there are: the
 // tooltip says how to reach the rest.
 func listSearchFieldTip(c *ui.Context, handle *ui.Handle, query *string,
-	label, placeholder, clearLabel, countTip string, matches, total int, onChange func(), onNavigate ...func(int),
+	label, placeholder, countTip string, matches, total int, onChange func(),
 ) {
-	theme := c.Theme()
 	badge := func(text string) {
 		element := ui.Badge(c, text)
 		if countTip != "" {
@@ -108,8 +108,7 @@ func listSearchFieldTip(c *ui.Context, handle *ui.Handle, query *string,
 		}
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-		input := ui.TextInput(c, query).Bind(handle).
+		input := ui.SearchField(c, query).Bind(handle).
 			Label(tr(label)).Placeholder(tr(placeholder)).Grow(1)
 		if input.Changed() {
 			onChange()
@@ -119,18 +118,6 @@ func listSearchFieldTip(c *ui.Context, handle *ui.Handle, query *string,
 			return
 		}
 		badge(fmt.Sprintf("%d / %d", matches, total))
-		if matches > 0 && len(onNavigate) > 0 && onNavigate[0] != nil {
-			commitHeaderButton(c, tr(label)+": "+tr("previous result"), "Shift+F3", chevronUpIcon, func() {
-				onNavigate[0](-1)
-			})
-			commitHeaderButton(c, tr(label)+": "+tr("next result"), "F3", chevronDownIcon, func() {
-				onNavigate[0](1)
-			})
-		}
-		commitHeaderButton(c, clearLabel, "Show every item", closeIcon, func() {
-			*query = ""
-			onChange()
-		})
 	})
 }
 

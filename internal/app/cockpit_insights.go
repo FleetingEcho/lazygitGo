@@ -453,9 +453,13 @@ func (a *app) loadCockpitInsights() {
 // revealBranch shows a local branch in the Branches section.
 func (a *app) revealBranch(name string) {
 	a.setWorkspaceTab(sectionBranches)
-	for row, source := range a.visibleBranches() {
-		if source >= 0 && source < len(a.snapshot.Branches) && a.snapshot.Branches[source].Name == name {
+	// The local group is unfolded and unsearched, so the branch has a row.
+	a.branchGroupCollapsed[0] = false
+	a.branchSearch = ""
+	for row, source := range a.branchLists().locals {
+		if a.snapshot.Branches[source].Name == name {
 			a.selectBranchRow(row)
+			a.branchList.ScrollIntoView(row)
 			return
 		}
 	}

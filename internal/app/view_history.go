@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"strings"
 
 	"context"
@@ -224,7 +225,7 @@ func (a *app) resetCommitDetails() {
 // on screen. Results still publish while another section is active, but only
 // these sections need a frame for that publication.
 func (a *app) commitDetailsVisible() bool {
-	return isCommitSection(a.workspaceTab) || a.workspaceTab == sectionReflog
+	return isCommitSection(a.workspaceTab) || a.workspaceTab == sectionReflog || a.workspaceTab == sectionTags
 }
 
 // requestCommitDetails lists the files commit changed, unless the pane
@@ -761,7 +762,10 @@ func (a *app) commitDetailsSplit(c *ui.Context, first, second func()) ui.Element
 // divider and collapse state independent.
 func (a *app) commitDetailsSplitWith(c *ui.Context, width, height *float32, collapsed *bool,
 	first, second func()) ui.Element {
-	vertical := a.commitDetailsLayout == commitDetailsTopBottom
+	// A pane too narrow for the files beside the diff stacks them instead, so
+	// the file list keeps its search and collapse controls whatever layout is
+	// chosen. The width read is the previous frame's, kept per pane.
+	vertical := a.commitDetailsLayout == commitDetailsTopBottom || a.commitDetailsNarrow[width]
 	withDividerSpace := func(before bool, content func()) func() {
 		return func() {
 			pane := ui.Box(c).Fill()
@@ -791,8 +795,24 @@ func (a *app) commitDetailsSplitWith(c *ui.Context, width, height *float32, coll
 		collapsiblePaneSplitNested(c, width, collapsed,
 			"Expand changed files", first, second)
 	})
+	if w := host.Bounds().W; w > 0 {
+		if a.commitDetailsNarrow == nil {
+			a.commitDetailsNarrow = map[*float32]bool{}
+		}
+		// A hysteresis band keeps the layout from flipping at the threshold.
+		switch {
+		case w < commitDetailsMinSideBySide:
+			a.commitDetailsNarrow[width] = true
+		case w > commitDetailsMinSideBySide+40:
+			a.commitDetailsNarrow[width] = false
+		}
+	}
 	return host
 }
+
+// commitDetailsMinSideBySide is the narrowest pane that still holds a file list
+// and a diff side by side with their controls.
+const commitDetailsMinSideBySide = float32(420)
 
 // commitDetailViewState binds the shared commit-detail renderer to one data
 // source. Keeping these as pointers preserves History and Branches' separate
@@ -820,6 +840,13 @@ type commitDetailViewState struct {
 	requestDetails  func(repository.Commit)
 	requestDiff     func(repository.Commit, repository.CommitFile)
 	selectFileRow   func(int)
+	// filesTitle heads the file list; empty reads "Commit files".
+	filesTitle string
+	// fileMenu, when set, replaces the right-click menu of a file row, and
+	// fileActions adds icon buttons to a row on the pointer's row or the chosen
+	// one. The Stash page uses both for applying and discarding one saved file.
+	fileMenu    func(m *ui.Menu, commit repository.Commit, file repository.CommitFile, services ui.Services)
+	fileActions func(c *ui.Context, commit repository.Commit, file repository.CommitFile)
 }
 
 func (a *app) historyCommitDetailViewState() commitDetailViewState {
@@ -885,8 +912,12 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 		return
 	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, commit.Subject).FontSize(18).Bold().SingleLine().Tooltip(commit.Subject).
+		title := ui.Text(c, commit.Subject).FontSize(18).Bold().SingleLine().Tooltip(commit.Subject).
 			Grow(1).MinWidth(0)
+		// The title is text worth taking: a double click copies it.
+		if title.DoubleClicked() {
+			a.notifyCopied(c.Services(), "title", commit.Subject)
+		}
 		if !metadataOnly {
 			a.expandDiffButton(c)
 		}
@@ -928,108 +959,13 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 		a.commitMessageBodyWithScrollState(c, *commit, state, scrollState)
 		return
 	}
-	state.requestDetails(*commit)
-	filesAndDiff := func() {
-		if *state.filesLoading && *state.files == nil {
-			loadingPane(c, "Loading commit details", "Loading commit details…")
-			return
-		}
-		if *state.filesError != "" {
-			ui.Text(c, *state.filesError).TextColor(theme.Danger)
-		}
-		if *state.files == nil {
-			ui.Column(c).Grow(1).Center().Children(func() {
-				if ui.Button(c, tr("Load changed files")).Clicked() {
-					// Drop the failed read's key so this click reads it again.
-					*state.filesHash = ""
-					state.requestDetails(*commit)
-				}
-			})
-			return
-		}
-		files := *state.files
-		previousSelectedRow := *state.selectedFileRow
-		*state.fileRows = a.syncCommitFileRows(state, files)
-		revealSelectedRow := *state.selectedFileRow >= 0 && *state.selectedFileRow != previousSelectedRow
-		// The files and the diff share the rest of the pane, and the line
-		// between them is dragged to give one more room than the other.
-		a.commitDetailsSplitWith(c, state.filesWidth, state.filesHeight, state.filesCollapsed, func() {
-			ui.Column(c).Fill().Gap(6).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-					ui.Icon(c, folderIcon).FontSize(13).TextColor(theme.Accent)
-					ui.Text(c, tr("Commit files")).Bold().Grow(1)
-					ui.Badge(c, fmt.Sprintf("%d", len(files)))
-					a.commitFileFinderButton(c)
-					a.fileTreeModeButton(c)
-					if *state.filesLoading {
-						ui.Spinner(c).Label(tr("Loading commit details"))
-					}
-					paneCollapseButton(c, state.filesCollapsed, "Collapse changed files").MarginEnd(8)
-				})
-				a.commitFileFinderRow(c, files)
-				if len(*state.fileRows) == 0 && a.commitFileFinderQuery() != "" {
-					listSearchEmpty(c, "No files match this filter")
-					return
-				}
-				guides := treeGuideGroups(*state.fileRows)
-				list := a.keyboardList(c, state.fileList, len(*state.fileRows)).Grow(1).Rows(func(row ui.ListRow) {
-					item := (*state.fileRows)[row.Index]
-					if item.isDirectory() {
-						directory := a.fileTreeDirectoryRow(row.Context, state.scope, item, row.Selected(), func() {
-							state.selectFileRow(row.Index)
-						})
-						guides.decorate(directory, item, row)
-						return
-					}
-					file := files[item.source]
-					services := row.Context.Services()
-					fileRow := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(6, 8, 6, float32(8+16*item.depth))
-					guides.decorate(fileRow, item, row).Children(func() {
-						fileTypeMark(row.Context, file.Path, 13, row.Selected())
-						ui.Text(row.Context, item.name).Grow(1).SingleLine().Tooltip(file.Path)
-						fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted)
-						statusSlot(row.Context, statusLetter(file.Status),
-							rowStatusColor(theme, row, theme.Warning))
-					}).PopoverMenu(func(m *ui.Menu) {
-						a.commitFileMenu(m, commit, file, services)
-					})
-				})
-				if a.keyboardListChanged(state.fileList, list) {
-					state.selectFileRow(*state.selectedFileRow)
-				}
-				if revealSelectedRow {
-					// A programmatic choice has no list input for MyGo to reveal.
-					// Scroll after its rows exist, not when the async read chooses it.
-					state.fileList.ScrollIntoView(*state.selectedFileRow)
-				}
-				normalizeFileTreeRow(*state.fileRows, state.selectedFileRow, state.selectedFile)
-			})
-		}, func() {
-			ui.Column(c).Fill().Children(func() {
-				if *state.selectedFile >= 0 && *state.selectedFile < len(files) && !*state.filesLoading && *state.filesError == "" {
-					state.requestDiff(*commit, files[*state.selectedFile])
-				}
-				if *state.diffLoading && (*state.diffState != nil || *state.diffMedia != nil) {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Spinner(c).Label(tr("Loading diff"))
-						ui.Text(c, tr("Loading diff…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-					})
-				}
-				switch {
-				case *state.diffLoading && *state.diffState == nil && *state.diffMedia == nil:
-					loadingPane(c, "Loading diff", "Loading diff…")
-				case *state.diffError != "":
-					ui.Text(c, *state.diffError).TextColor(theme.Danger)
-				case *state.diffState != nil:
-					a.keyboardDiffViewer(c, *state.diffState)
-				case len(files) == 0 && !*state.filesLoading && *state.filesError == "":
-					emptyCommitNotice(c, *commit)
-				default:
-					noTextualDiffOrMedia(c, *state.diffMedia, *state.diffPath)
-				}
-			})
-		}).Grow(1)
+	if commit.IsInternalRecoveryMetadata() {
+		a.commitMessageBody(c, *commit, state)
+		internalRecoveryMetadataNotice(c)
+		return
 	}
+	state.requestDetails(*commit)
+	filesAndDiff := func() { a.commitFilesAndDiff(c, commit, state) }
 	if state.message.reserveHeight || state.message.message.Description != "" {
 		a.commitDescriptionSplit(c, *commit, state, filesAndDiff).Grow(1)
 		return
@@ -1038,13 +974,140 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 	filesAndDiff()
 }
 
+// commitFilesAndDiff is the changed files of a commit beside the diff of the one
+// chosen, on the sash the user drags. The commit details and the Worktrees page
+// both draw their changes with it.
+func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state commitDetailViewState) {
+	theme := c.Theme()
+	if *state.filesLoading && *state.files == nil {
+		loadingPane(c, "Loading commit details", "Loading commit details…")
+		return
+	}
+	if *state.filesError != "" {
+		ui.Text(c, *state.filesError).TextColor(theme.Danger)
+	}
+	if *state.files == nil {
+		ui.Column(c).Grow(1).Center().Children(func() {
+			if ui.Button(c, tr("Load changed files")).Clicked() {
+				// Drop the failed read's key so this click reads it again.
+				*state.filesHash = ""
+				state.requestDetails(*commit)
+			}
+		})
+		return
+	}
+	files := *state.files
+	if len(files) == 0 && !*state.filesLoading && *state.filesError == "" {
+		// Once an empty result is final, a zero-row file list and its divider
+		// have no controls or content to offer. Give the explanation the whole
+		// remaining pane instead of reserving half of it for an empty list.
+		emptyCommitNotice(c, *commit)
+		return
+	}
+	previousSelectedRow := *state.selectedFileRow
+	*state.fileRows = a.syncCommitFileRows(state, files)
+	revealSelectedRow := *state.selectedFileRow >= 0 && *state.selectedFileRow != previousSelectedRow
+	// The files and the diff share the rest of the pane, and the line
+	// between them is dragged to give one more room than the other.
+	a.commitDetailsSplitWith(c, state.filesWidth, state.filesHeight, state.filesCollapsed, func() {
+		ui.Column(c).Fill().Gap(6).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+				ui.Icon(c, folderIcon).FontSize(13).TextColor(theme.Accent)
+				ui.Text(c, tr(cmp.Or(state.filesTitle, "Commit files"))).Bold().Grow(1)
+				ui.Badge(c, fmt.Sprintf("%d", len(files)))
+				a.commitFileFinderButton(c)
+				a.fileTreeModeButton(c)
+				if *state.filesLoading {
+					ui.Spinner(c).Label(tr("Loading commit details"))
+				}
+				paneCollapseButton(c, state.filesCollapsed, "Collapse changed files").MarginEnd(8)
+			})
+			a.commitFileFinderRow(c, files)
+			if len(*state.fileRows) == 0 && a.commitFileFinderQuery() != "" {
+				listSearchEmpty(c, "No files match this filter")
+				return
+			}
+			guides := treeGuideGroups(*state.fileRows)
+			list := a.keyboardList(c, state.fileList, len(*state.fileRows)).Grow(1).Rows(func(row ui.ListRow) {
+				item := (*state.fileRows)[row.Index]
+				if item.isDirectory() {
+					directory := a.fileTreeDirectoryRow(row.Context, state.scope, item, row.Selected(), func() {
+						state.selectFileRow(row.Index)
+					})
+					guides.decorate(directory, item, row)
+					return
+				}
+				file := files[item.source]
+				services := row.Context.Services()
+				fileRow := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(6, 8, 6, float32(8+16*item.depth))
+				reveal := state.fileActions != nil && (fileRow.Hovered() || row.Selected())
+				guides.decorate(fileRow, item, row).Children(func() {
+					fileTypeMark(row.Context, file.Path, 13, row.Selected())
+					ui.Text(row.Context, item.name).Grow(1).SingleLine().Tooltip(file.Path)
+					if reveal {
+						state.fileActions(row.Context, *commit, file)
+					}
+					fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted)
+					statusSlot(row.Context, statusLetter(file.Status),
+						rowStatusColor(theme, row, theme.Warning))
+				}).PopoverMenu(func(m *ui.Menu) {
+					if state.fileMenu != nil {
+						state.fileMenu(m, *commit, file, services)
+						return
+					}
+					a.commitFileMenu(m, commit, file, services)
+				})
+			})
+			if a.keyboardListChanged(state.fileList, list) {
+				state.selectFileRow(*state.selectedFileRow)
+			}
+			if revealSelectedRow {
+				// A programmatic choice has no list input for MyGo to reveal.
+				// Scroll after its rows exist, not when the async read chooses it.
+				state.fileList.ScrollIntoView(*state.selectedFileRow)
+			}
+			normalizeFileTreeRow(*state.fileRows, state.selectedFileRow, state.selectedFile)
+		})
+	}, func() {
+		ui.Column(c).Fill().Children(func() {
+			if *state.selectedFile >= 0 && *state.selectedFile < len(files) && !*state.filesLoading && *state.filesError == "" {
+				state.requestDiff(*commit, files[*state.selectedFile])
+			}
+			if *state.diffLoading && (*state.diffState != nil || *state.diffMedia != nil) {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Spinner(c).Label(tr("Loading diff"))
+					ui.Text(c, tr("Loading diff…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+				})
+			}
+			switch {
+			case *state.diffLoading && *state.diffState == nil && *state.diffMedia == nil:
+				loadingPane(c, "Loading diff", "Loading diff…")
+			case *state.diffError != "":
+				ui.Text(c, *state.diffError).TextColor(theme.Danger)
+			case *state.diffState != nil:
+				a.keyboardDiffViewer(c, *state.diffState)
+			case len(files) == 0 && !*state.filesLoading && *state.filesError == "":
+				emptyCommitNotice(c, *commit)
+			default:
+				noTextualDiffOrMedia(c, *state.diffMedia, *state.diffPath)
+			}
+		})
+	}).Grow(1)
+}
+
 // emptyCommitNotice says why a commit lists no files. A merge is compared with
 // its first parent, so one whose result equals it kept nothing from the other
 // parents; that is a finding about the merge, not a failed read.
 func emptyCommitNotice(c *ui.Context, commit repository.Commit) {
 	theme := c.Theme()
 	title, detail := tr("This commit changes no files"), ""
-	if len(commit.Parents) > 1 {
+	if commit.RecoveryPoint {
+		title = tr("Recovery snapshot")
+		detail = tr("This recovery snapshot has no changes against its first parent. Its saved index, untracked files, and recovery metadata are retained in the other parents. Nothing failed to load.")
+	} else if commit.IsInternalRecoveryHelper() {
+		title = tr("Internal recovery structure")
+		detail = tr("This helper commit has no changes against its first parent. Nothing failed to load.")
+	} else if len(commit.Parents) > 1 {
 		title = tr("No changes against the first parent")
 		detail = trf("This merge produced the same files as its first parent (%s), so nothing from the other parent changed the result. Its other parents differ from it, but those changes were not kept.",
 			shortParentHash(commit.Parents[0]))
@@ -1054,6 +1117,15 @@ func emptyCommitNotice(c *ui.Context, commit repository.Commit) {
 		if detail != "" {
 			ui.Text(c, detail).TextColor(theme.TextMuted).TextAlign(ui.Center).FontSize(theme.FontSize - 1)
 		}
+	})
+}
+
+func internalRecoveryMetadataNotice(c *ui.Context) {
+	theme := c.Theme()
+	ui.Column(c).Grow(1).Center().Gap(6).Padding(16).Children(func() {
+		ui.Text(c, tr("Internal recovery structure")).Bold().TextAlign(ui.Center)
+		ui.Text(c, tr("This commit stores the app's recovery archive. Its raw tree is intentionally not diffed because it can contain the full index, worktree, and pinned objects.")).
+			TextColor(theme.TextMuted).TextAlign(ui.Center).FontSize(theme.FontSize - 1)
 	})
 }
 

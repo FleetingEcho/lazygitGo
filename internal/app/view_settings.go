@@ -726,6 +726,10 @@ func (a *app) behaviorSettings(c *ui.Context) {
 				a.applySettingsChange()
 				c.Invalidate()
 			}
+			if settingsSwitch(c, "Mark moved lines in diffs", "", &a.settings.ShowMovedLines) {
+				a.applySettingsChange()
+				c.Invalidate()
+			}
 			untracked := settingsSwitch(c, "Ignore untracked files", "", &a.settings.IgnoreUntracked)
 			if untracked {
 				a.applySettingsChange()
@@ -760,8 +764,6 @@ func (a *app) behaviorSettings(c *ui.Context) {
 				c.Invalidate()
 			}
 		})
-		ui.Divider(c)
-		a.continuePreflightSettings(c)
 	})
 }
 

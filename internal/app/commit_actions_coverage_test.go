@@ -215,7 +215,9 @@ func commitCommands() []commitCommand {
 		{
 			name:     "checkout detached",
 			controls: []commitControl{menuControl("Checkout to this commit (detached)"), barControl("Checkout this commit")},
-			verify:   confirmed("Checkout Commit", "checkout-commit:"+coverageHash),
+			// A dirty tree stops at the uncommitted-changes warning instead.
+			prepare: func(h *harness) { h.app.snapshot.Files = nil },
+			verify:  confirmed("Checkout Commit", "checkout-commit:"+coverageHash),
 		},
 		{
 			name:     "undo latest commit keeping changes staged",
@@ -551,7 +553,7 @@ func TestReflogCountTooltipExplainsHowToSeeMore(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Row(c).Padding(20).Children(func() {
 					listSearchFieldTip(c, &handle, &query, "Search reflog", "Filter by operation, hash, or author",
-						"Clear reflog search", a.reflogCountTooltip(50), 50, 50, func() {})
+						a.reflogCountTooltip(50), 50, 50, func() {})
 				})
 			}, 900, 120)
 			tt.Frame()

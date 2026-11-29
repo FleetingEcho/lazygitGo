@@ -92,7 +92,11 @@ func TestOperationTextButtonsLiveInChangesCard(t *testing.T) {
 	h.tester.Frame()
 	header := requireRect(t, h.tester, "Repository header")
 	card := requireRect(t, h.tester, "Operation context")
-	for _, label := range []string{"Continue", "Abort"} {
+	// A merge is finished from the commit box, so the card offers only Abort.
+	if h.tester.HasText("Continue") {
+		t.Error("a merge must not offer Continue; the commit box finishes it")
+	}
+	for _, label := range []string{"Abort"} {
 		button := requireRect(t, h.tester, label)
 		requireRectInside(t, label, button, card)
 		if button.Y < header.Y+header.H {

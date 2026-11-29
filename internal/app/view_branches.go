@@ -325,23 +325,15 @@ func (a *app) visibleBranches() []int {
 	})
 }
 
-func (a *app) branchAt(row int) (repository.Branch, bool) {
-	return sourceRow(a.visibleBranches(), a.snapshot.Branches, row)
-}
-
-func (a *app) selectBranchRow(row int) {
-	selectFilteredRow(a.visibleBranches(), row, &a.selectedBranchRow, &a.selectedBranch)
-}
-
-func (a *app) syncBranchRow() {
-	syncFilteredRow(a.visibleBranches(), &a.selectedBranchRow, &a.selectedBranch)
-}
-
 func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	branch, ok := a.branchAt(row.Index)
 	if !ok {
 		return
 	}
+	if m.Item(tr("Open in graph")).Chosen() {
+		a.openBranchInGraph(branch.Name)
+	}
+	m.Separator()
 	if branch.Head {
 		if m.Item(tr("Push")).Disabled(a.actionBusy).Chosen() {
 			a.confirmPush()
@@ -432,7 +424,7 @@ func (a *app) branchesView(c *ui.Context) {
 		// Three columns: the branches, the selected branch's commits, and the
 		// commit chosen from them. The branch, which both columns are about,
 		// has its header over the two of them.
-		a.collapsibleContentPaneSplit(c, &a.branchListWidth, &a.workspacePaneCollapsed[sectionBranches],
+		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionBranches],
 			"Expand list pane", func() {
 				a.branchListView(c)
 			}, func() {
@@ -442,6 +434,10 @@ func (a *app) branchesView(c *ui.Context) {
 }
 
 func (a *app) branchPageView(c *ui.Context) {
+	if entry, ok := a.chosenTrackingBranch(); ok {
+		a.remoteBranchPage(c, entry)
+		return
+	}
 	// The card has no bottom padding of its own: the lane's panes carry it, so a
 	// collapsed rail can run to the card's edge (collapsiblePaneSplitInCard).
 	islandCard(c, ui.Column(c).Grow(1).Padding(16, 16, 0, 16)).Children(func() {
@@ -514,16 +510,23 @@ func (a *app) branchListView(c *ui.Context) {
 	islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 			ui.Icon(c, branchesIcon).FontSize(14).TextColor(theme.Accent)
-			ui.Text(c, tr("Local branches")).Bold().Grow(1)
+			ui.Text(c, tr("Branches")).Bold().Grow(1)
 			if stale := a.staleGoneBranches(); len(stale) > 0 {
 				flatIconButton(c, trf("Delete %d stale branch%s", len(stale), pluralS(len(stale))),
 					tr("Delete branches whose upstream is gone"), trashIcon, 14, 6,
 					a.actionBusy, a.confirmDeleteStaleBranches)
 			}
+			flatIconButton(c, "Refresh branches", "Read the branches again; the remote ones only change with a fetch",
+				refreshIcon, 14, 6, a.actionBusy, func() {
+					a.beginRefresh()
+					a.requestBranchTips(true)
+				})
 			rowIconButton(c, "New branch", "Create a branch from a local branch",
 				stageIcon, func() { a.openBranchForm("") })
 			flatIconButton(c, tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
 				a.actionBusy || len(a.snapshot.Branches) == 0, a.openStackSync)
+			commitFilterButton(c, "Filter branches by name, remote, author, last commit and state",
+				a.branchListFilterApplied.active(), a.openBranchListFilter)
 			paneCollapseButton(c, &a.workspacePaneCollapsed[sectionBranches], "Collapse list pane")
 		})
 		if len(a.snapshot.Branches) == 0 {
@@ -536,52 +539,33 @@ func (a *app) branchListView(c *ui.Context) {
 			ui.Text(c, tr("No branches")).TextColor(theme.TextMuted)
 			return
 		}
-		visible := a.visibleBranches()
-		listSearchField(c, &a.sectionSearch[sectionBranches], &a.branchSearch,
-			"Search local branches", "Filter by name, upstream, or commit", "Clear branch search",
-			len(visible), len(a.snapshot.Branches), func() {
-				a.selectBranchRow(0)
-				a.resetBranchCommits()
-				a.showRenameForm = false
-			}, a.navigateBranchSearch)
-		// Changed applies the pending text, so rows captured before the input
-		// may belong to its previous query. Re-read them before drawing.
-		visible = a.visibleBranches()
-		if len(visible) == 0 {
-			listSearchEmpty(c, "No local branches match this search")
-			return
+		a.ensureBranchTips()
+		if a.branchListFilterApplied.active() {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Badge(c, a.branchListFilterApplied.summary())
+				ui.Spacer(c).Grow(1)
+				clearFilterButton(c, "Clear every filter and show all branches", a.clearBranchListFilter)
+			})
 		}
-		list := a.keyboardList(c, &a.branchList, len(visible)).Grow(1).AutoFocus().Rows(func(row ui.ListRow) {
-			branch, _ := sourceRow(visible, a.snapshot.Branches, row.Index)
-			services := row.Context.Services()
-			ui.Row(row.Context).Gap(8).Padding(7, 8).Children(func() {
-				if branch.Head {
-					// The checked-out branch's dot is green, as in the title bar; on
-					// the selected row a light ring keeps it clear of the highlight.
-					dot := ui.Box(row.Context).Size(10, 10).Radius(5).Shrink(0).Background(theme.Success)
-					if row.Selected() {
-						dot.Border(2, theme.AccentText.Alpha(0.85))
-					}
-					dot.Label(tr("Current branch"))
-				}
-				ui.Text(row.Context, branchDisplay(branch)).Grow(1).SingleLine()
-				ahead, behind, known := aheadBehind(branch)
-				if known {
-					if n, show := count(ahead); show {
-						aheadCountView(row.Context, n, branch, secondaryRowColor(theme, row), theme.FontSize-1)
-					}
-					if n, show := count(behind); show {
-						behindCountView(row.Context, n, branch, secondaryRowColor(theme, row), theme.FontSize-1)
-					}
-				}
-			}).PopoverMenu(func(m *ui.Menu) { a.branchRowMenu(m, row, services) })
-		})
-		if a.keyboardListChanged(&a.branchList, list) {
-			a.selectBranchRow(a.selectedBranchRow)
+		a.branchSearchField(c, func() {
+			a.syncBranchRow()
 			a.resetBranchCommits()
 			a.showRenameForm = false
+		})
+		// Changed applies the pending text, so lists captured before the input
+		// may belong to its previous query; they are read again here.
+		lists := a.branchLists()
+		if len(lists.locals) == 0 && len(lists.remotes) == 0 {
+			listSearchEmpty(c, "No branches match this search")
+			return
 		}
-		normalizeFilteredRow(visible, &a.selectedBranchRow, &a.selectedBranch)
+		a.branchListsPane(c, theme)
+		// The list drops its row when its rows change, which a search does, so
+		// a chosen local branch that is still listed is found again here rather
+		// than left with no highlighted row.
+		if a.selectedBranchRow < 0 && a.branchRemoteSel < 0 && a.selectedRemoteRef == "" {
+			a.syncBranchRow()
+		}
 	})
 }
 
@@ -590,7 +574,10 @@ func (a *app) branchListView(c *ui.Context) {
 func (a *app) branchHeaderView(c *ui.Context, branch repository.Branch) {
 	theme := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, branchDisplay(branch)).FontSize(18).Bold().Grow(1).SingleLine().Tooltip(branchDisplay(branch))
+		title := ui.Text(c, branchDisplay(branch)).FontSize(18).Bold().Grow(1).SingleLine().Tooltip(branchDisplay(branch))
+		if title.DoubleClicked() {
+			a.notifyCopied(c.Services(), "title", branchDisplay(branch))
+		}
 		iconButton(c, "Rename", "Rename", editIcon, a.actionBusy, func() {
 			a.showRenameForm = true
 			a.renameBranch = branch.Name
@@ -1027,6 +1014,11 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 			ui.Text(c, tr("No commits on this branch yet.")).TextColor(theme.TextMuted)
 			return
 		}
+		// A branch opens on its newest commit. The list drops its choice when its
+		// rows change, so one is made again here, and the details open with it.
+		if a.selectedBranchCommit < 0 || a.selectedBranchCommit >= len(a.branchCommits) {
+			a.selectedBranchCommit = 0
+		}
 		a.keyboardList(c, &a.branchCommitList, len(a.branchCommits)).Grow(1).Rows(func(row ui.ListRow) {
 			commit := a.branchCommits[row.Index]
 			services := row.Context.Services()
@@ -1075,7 +1067,7 @@ func (a *app) branchCommitListFooter(c *ui.Context) {
 				ui.Text(c, tr("Could not load older commits.")).TextColor(theme.Danger).
 					FontSize(theme.FontSize - 1).Grow(1)
 				if ui.Button(c, tr("Retry")).Clicked() {
-					a.requestMoreBranchCommits(a.snapshot.Branches[a.selectedBranch].Name)
+					a.requestMoreBranchCommits(a.shownBranchName())
 				}
 			})
 			ui.Text(c, a.branchCommitsMoreError).TextColor(theme.TextMuted).

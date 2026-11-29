@@ -169,6 +169,12 @@ func (s screenshotSession) Snapshot(context.Context) (repository.Snapshot, error
 	return s.snapshot, nil
 }
 
+func (s screenshotSession) TagDetails(ctx context.Context, name string) (repository.TagDetails, error) {
+	return fakeSession{snapshot: s.snapshot}.TagDetails(ctx, name)
+}
+
+func (s screenshotSession) MergeTag(context.Context, string, string, string) error { return nil }
+
 func (s screenshotSession) ReviewedFiles(context.Context, []repository.File) (map[string]bool, error) {
 	return map[string]bool{}, nil
 }
@@ -744,34 +750,6 @@ func TestScreenshot(t *testing.T) {
 		settleShot(t, tt, updated, func() bool { return a.blameState != nil })
 		saveScreenshot(t, dir, "blame-dark", tt)
 	})
-
-	for _, appearance := range []struct {
-		name string
-		dark bool
-	}{{"remote-web-light", false}, {"remote-web-dark", true}} {
-		t.Run(appearance.name, func(t *testing.T) {
-			a, tt, _ := newScreenshotHarness(t, appearance.dark)
-			a.workspaceTab = sectionRemotes
-			a.selectedRemote, a.selectedRemoteRow = 0, 0
-			a.openEditRemoteWebURL(a.snapshot.Remotes[0])
-			tt.Frame()
-			saveScreenshot(t, dir, appearance.name, tt)
-		})
-	}
-
-	for _, appearance := range []struct {
-		name string
-		dark bool
-	}{{"remote-edit-light", false}, {"remote-edit-dark", true}} {
-		t.Run(appearance.name, func(t *testing.T) {
-			a, tt, _ := newScreenshotHarness(t, appearance.dark)
-			a.workspaceTab = sectionRemotes
-			a.selectedRemote, a.selectedRemoteRow = 0, 0
-			a.openEditRemote(a.snapshot.Remotes[0])
-			tt.Frame()
-			saveScreenshot(t, dir, appearance.name, tt)
-		})
-	}
 
 	for _, appearance := range []struct {
 		name string
@@ -1374,24 +1352,6 @@ func TestScreenshot(t *testing.T) {
 		saveScreenshot(t, dir, "33-branch-create-modal-light", tt)
 	})
 
-	t.Run("remote-create-modal-light", func(t *testing.T) {
-		a, tt := newScreenshotApp(t, false)
-		a.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
-		a.workspaceTab = sectionRemotes
-		a.showRemoteForm = true
-		tt.Frame()
-		saveScreenshot(t, dir, "53-remote-create-modal-light", tt)
-	})
-
-	t.Run("remote-edit-modal-light", func(t *testing.T) {
-		a, tt := newScreenshotApp(t, false)
-		a.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
-		a.workspaceTab = sectionRemotes
-		a.openEditRemote(a.snapshot.Remotes[0])
-		tt.Frame()
-		saveScreenshot(t, dir, "53b-remote-edit-modal-light", tt)
-	})
-
 	t.Run("worktree-create-modal-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
@@ -1459,9 +1419,13 @@ func TestScreenshot(t *testing.T) {
 	})
 
 	t.Run("tags-light", func(t *testing.T) {
-		a, tt := newScreenshotApp(t, false)
+		a, tt, updated := newScreenshotHarness(t, false)
 		a.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
 		a.workspaceTab = sectionTags
+		settleShot(t, tt, updated, func() bool {
+			return a.tagDetails.detail.Name != "" && !a.tagDetails.loading &&
+				!a.commitFilesLoading && !a.commitDiffLoading
+		})
 		saveScreenshot(t, dir, "09-tags-light", tt)
 	})
 
@@ -1840,7 +1804,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("current-keybindings-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
-		a.workspaceTab = sectionRemotes
+		a.workspaceTab = sectionBranches
 		a.openCurrentKeybindings()
 		tt.Frame()
 		saveScreenshot(t, dir, "26b-current-keybindings-light", tt)

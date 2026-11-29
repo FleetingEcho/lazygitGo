@@ -20,6 +20,14 @@ type confirmRequest struct {
 	alternative      func()
 	destructive      bool
 	run              func()
+	// input, when set, adds a text area under the message, bound to it, that
+	// run reads: the merge commit's message, for one. Enter then types a new
+	// line, and Ctrl/Cmd+Enter confirms.
+	input      *string
+	inputLabel string
+	// warning shows the dialog as a warning, in the warning color, for one that
+	// stops the action rather than asking to confirm it.
+	warning bool
 }
 
 // askConfirm opens the app's own confirmation dialog. It replaces the
@@ -82,6 +90,9 @@ func (a *app) confirmModal(c *ui.Context) {
 	request := a.confirm
 	theme := c.Theme()
 	icon, color := confirmIcon(theme, request.destructive)
+	if request.warning {
+		icon, color = conflictIcon, theme.Warning
+	}
 	ui.Overlay(c, func() {
 		c.Key("confirm-modal")
 		// A modal-scoped command claims Enter before the focused button,
@@ -89,10 +100,18 @@ func (a *app) confirmModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		a.onElementShortcut(back, 0, ui.KeyEnter, shortcut("confirmation/accept", "Enter", request.confirmLabel), a.acceptConfirm)
+		if request.input == nil {
+			a.onElementShortcut(back, 0, ui.KeyEnter, shortcut("confirmation/accept", "Enter", request.confirmLabel), a.acceptConfirm)
+		} else {
+			a.onElementShortcut(back, ui.Cmd, ui.KeyEnter, shortcut("confirmation/accept-input", cmdShortcutChord()+"+Enter", request.confirmLabel), a.acceptConfirm)
+		}
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(470).MaxWidthPercent(92).
+			width := float32(470)
+			if request.input != nil {
+				width = 560
+			}
+			panel := ui.Column(c).Width(width).MaxWidthPercent(92).
 				Padding(22).Gap(14).Background(theme.Background).
 				Border(1, theme.Border).Radius(theme.Radius + 4).
 				Role(ui.RoleDialog).Label(request.title).
@@ -105,6 +124,9 @@ func (a *app) confirmModal(c *ui.Context) {
 						ui.Text(c, request.title).FontSize(17).Bold().Grow(1)
 					})
 					ui.Text(c, request.message).FontSize(15)
+					if request.input != nil {
+						ui.TextArea(c, request.input).Label(tr(request.inputLabel)).Lines(3, 9).FillWidth()
+					}
 					if request.detail != "" {
 						ui.Text(c, request.detail).TextColor(theme.TextMuted)
 					}

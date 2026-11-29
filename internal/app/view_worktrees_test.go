@@ -60,7 +60,8 @@ func TestWorktreeNewTabActionsUseSelectedExplicitTarget(t *testing.T) {
 	h.app.openTab = func(path string, _ openPolicy) { opened = path }
 	h.tester.Frame()
 
-	if err := h.tester.Click("Open worktree in new tab"); err != nil {
+	// "Open worktree" opens the worktree in a new tab, or focuses its tab.
+	if err := h.tester.Click("Open worktree"); err != nil {
 		t.Fatal(err)
 	}
 	if opened != "/work/feature" || h.app.path != "/work/project" {
@@ -68,9 +69,9 @@ func TestWorktreeNewTabActionsUseSelectedExplicitTarget(t *testing.T) {
 	}
 
 	h.rightClick(t, "feature")
-	h.requireMenuLabels(t, "Open worktree in new tab")
+	h.requireMenuLabels(t, "Open worktree")
 	opened = ""
-	h.chooseMenuItem(t, "Open worktree in new tab")
+	h.chooseMenuItem(t, "Open worktree")
 	if opened != "/work/feature" {
 		t.Fatalf("row menu opened %q, want the selected worktree", opened)
 	}
@@ -83,9 +84,17 @@ func TestWorktreeMaintenanceActionsReachSession(t *testing.T) {
 	h.app.selectedWorktreeRow, h.app.selectedWorktree = 0, 0
 	h.app.openTab = func(string, openPolicy) {}
 	h.tester.Frame()
+	// The repository-wide upkeep lives in the row menu, beside the worktree's
+	// own actions, rather than as toolbar buttons.
+	h.rightClick(t, "feature")
+	h.requireMenuLabels(t, "New temporary worktree", "Repair worktree metadata", "Prune stale worktree records")
+	h.press(t, ui.KeyEscape)
+	h.tester.Frame()
+	if _, found := h.tester.Find("Open worktree"); !found {
+		t.Fatalf("the Open worktree button is missing from %q", h.tester.Texts())
+	}
 	for _, label := range []string{
-		"New temporary worktree", "Repair worktree metadata", "Prune stale worktree records",
-		"Open worktree", "Open worktree in new tab", "Open worktree in editor", "Open worktree terminal", "Compare worktree",
+		"Open worktree in editor", "Open worktree terminal", "Compare worktree",
 		"Move worktree", "Lock worktree", "Remove worktree",
 	} {
 		bounds, found := h.tester.Find(label)

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -48,6 +49,9 @@ func remoteConflictHarness(t *testing.T, client *remoteTestClient, root string) 
 	h.tester = ui.NewTester(a.view, 1280, 800)
 	a.update = h.updates.update
 	a.state = stateReady
+	// These tests cover the plain-markers editor's pick-and-write path; the
+	// side-by-side resolver edits a buffer instead.
+	a.settings.ConflictResolverOff = true
 	a.workspaceTab = sectionChanges
 	a.location = workspace.Location{Kind: workspace.SSH, ProfileID: "test", Root: root}
 	a.snapshot = snapshot
@@ -251,7 +255,11 @@ func TestRemoteConflictSaveCompletionCannotRestoreAClosedPane(t *testing.T) {
 		return nil
 	}
 	h.app.resolveConflictSide(conflictCurrent)
-	<-started
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the remote save never started")
+	}
 	h.app.resetFileDiff()
 	close(release)
 	h.waitFor(t, "the retired remote save", func() bool { return !h.app.actionBusy })

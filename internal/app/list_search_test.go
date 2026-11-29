@@ -55,11 +55,6 @@ func TestSlashSearchSelectsTheMatchingSourceItem(t *testing.T) {
 			row:      func(a *app) int { return a.selectedBranchRow },
 		},
 		{
-			name: "remotes by URL", section: sectionRemotes, query: "upstream.git",
-			selected: func(a *app) int { return a.selectedRemote },
-			row:      func(a *app) int { return a.selectedRemoteRow },
-		},
-		{
 			name: "stashes", section: sectionStash, query: "release prep",
 			selected: func(a *app) int { return a.selectedStash },
 			row:      func(a *app) int { return a.selectedStashRow },
@@ -141,10 +136,10 @@ func TestListSearchCanBeEmptiedAndCleared(t *testing.T) {
 		t.Fatalf("an empty search retained hidden selection source=%d row=%d",
 			h.app.selectedBranch, h.app.selectedBranchRow)
 	}
-	if !h.tester.HasText("No local branches match this search") || h.app.crash != "" {
+	if !h.tester.HasText("No branches match this search") || h.app.crash != "" {
 		t.Fatalf("empty search was not contained: crash=%q texts=%q", h.app.crash, h.texts())
 	}
-	if err := h.tester.Click("Clear branch search"); err != nil {
+	if err := h.tester.Click("Clear"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
