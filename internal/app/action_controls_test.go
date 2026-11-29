@@ -71,16 +71,21 @@ func actionPresentationSize(t *testing.T, h *harness, label, style string, width
 		bounds.X+bounds.W > float32(width)+0.5 {
 		t.Fatalf("%q is clipped or has no hit target at %dx%d: %+v", label, width, height, bounds)
 	}
-	if group, compact := h.tester.Access("Apply"); compact && group.HasPopup != ui.PopupNone &&
-		(style == conflictActionStyleIconsLabels || style == conflictActionStyleGuided) {
-		// A measured compact Apply group keeps common side choices as direct
-		// icons; opening Apply supplies their visible labels and descriptions.
-		style = conflictActionStyleIcons
+	if _, compact := h.tester.Access("More conflict actions"); compact &&
+		(label == "Use current" || label == "Use incoming") {
+		// A narrow toolbar names its common choices whatever the style says.
+		style = conflictActionStyleIconsLabels
+	}
+	// The conflict toolbar draws its icons one size down; the diff-hunk actions
+	// keep the established compact size.
+	iconWidth := float32(34)
+	if strings.HasPrefix(label, "Use ") || strings.HasSuffix(label, " conflict") || label == "Restore initial conflict" {
+		iconWidth = 28
 	}
 	switch style {
 	case conflictActionStyleIcons:
-		if bounds.W != 34 {
-			t.Fatalf("icons %q width = %.1f, want the established 34 DIP", label, bounds.W)
+		if bounds.W != iconWidth {
+			t.Fatalf("icons %q width = %.1f, want %.0f DIP", label, bounds.W, iconWidth)
 		}
 	case conflictActionStyleIconsLabels, conflictActionStyleGuided:
 		if bounds.W <= 34 {
@@ -103,7 +108,10 @@ func matrixAction(t *testing.T, h *harness, label, toolbarLabel, style string, w
 	if !found {
 		switch toolbarLabel {
 		case "Conflict apply actions":
-			triggerLabel = "Apply"
+			triggerLabel = "More conflict actions"
+			if _, ok := h.tester.Access(triggerLabel); !ok {
+				triggerLabel = "Resolve"
+			}
 		case "Conflict navigation":
 			triggerLabel = "Hunk"
 		}
@@ -238,7 +246,6 @@ func TestContextHelpExplainsConflictActionsWithoutInventedShortcuts(t *testing.T
 		"Undo resolution restores Result to before the last hunk pick. It does not change the index or Git operation history; Undo can also reverse Restore initial conflict.",
 		"Restore initial conflict resets Result to the conflict first opened, including markers removed by earlier picks. It does not reset a branch, index, or commit.",
 		"Mark resolved stages the file exactly as it is. Combined conflict diffs cannot use Stage hunk or Discard hunk; resolve the conflict or choose a whole-file action instead.",
-		"Conflict Assistant runs only after an explicit request. It previews suggestions on a clone; Accept writes Result only with V2 recovery and never stages, continues, or commits.",
 		"Undo unsaved Result text, or the last hunk resolution when Result has no unsaved edits",
 	} {
 		if !tester.HasText(text) {

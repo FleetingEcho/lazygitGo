@@ -223,6 +223,16 @@ func compactTextButton(button ui.Element) ui.Element {
 	return button.Height(26).Padding(2, 8).Center()
 }
 
+// smallIconButton and smallTextButton are one size below the compact pair, for
+// a dense strip such as the conflict toolbar.
+func smallIconButton(button ui.Element) ui.Element {
+	return button.Size(28, 24).Padding(0).Center()
+}
+
+func smallTextButton(button ui.Element) ui.Element {
+	return button.Height(24).Padding(1, 6).Center()
+}
+
 // flatToggleIconButton keeps a view mode's active state visible and exposes
 // it as a pressed toggle to assistive technology.
 func flatToggleIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, size, pad float32, active bool, run func()) ui.Element {
@@ -786,7 +796,6 @@ func (a *app) closeAllForms() {
 	a.showWorktreeRepairForm = false
 	a.showWorktreePruneForm = false
 	a.worktreePruneToken++
-	a.cancelAssistance()
 	a.agents.formOpen = false
 	a.showSubmoduleForm = false
 	a.showCommitTagForm = false
@@ -854,7 +863,6 @@ func (a *app) openFormName(inline bool) string {
 		{a.showWorktreeLockForm, "showWorktreeLockForm"},
 		{a.showWorktreeRepairForm, "showWorktreeRepairForm"},
 		{a.showWorktreePruneForm, "showWorktreePruneForm"},
-		{a.assistance.conflict.open, "conflict assistance"},
 		{a.agents.formOpen, "agent task form"},
 		{a.showSubmoduleForm, "showSubmoduleForm"},
 		{a.showCommitTagForm, "showCommitTagForm"},
@@ -941,7 +949,6 @@ func (a *app) dialogOpen(includeDiffFullscreen, inline bool) bool {
 		a.commandLogOpen ||
 		a.commandPromptOpen ||
 		a.patchPreviewOpen ||
-		a.assistance.conflict.open ||
 		a.stackSync.open ||
 		a.performance.open ||
 		a.customPatch.open ||
@@ -1155,7 +1162,47 @@ func relTime(unix int64) string {
 }
 
 func humanizeCount(value int64, unit string) string {
-	return trf("%d%s ago", value, tr(unit))
+	// Keep the compact English abbreviations used in dense repository lists.
+	// Other languages need complete units and, for Spanish and French, real
+	// singular/plural agreement instead of an English-style suffix.
+	if currentLanguage == defaultLanguage {
+		return trf("%d%s ago", value, tr(unit))
+	}
+	singular := value == 1
+	switch unit {
+	case "min":
+		if singular {
+			return trf("%d minute ago", value)
+		}
+		return trf("%d minutes ago", value)
+	case "h":
+		if singular {
+			return trf("%d hour ago", value)
+		}
+		return trf("%d hours ago", value)
+	case "d":
+		if singular {
+			return trf("%d day ago", value)
+		}
+		return trf("%d days ago", value)
+	case "w":
+		if singular {
+			return trf("%d week ago", value)
+		}
+		return trf("%d weeks ago", value)
+	case "mo":
+		if singular {
+			return trf("%d month ago", value)
+		}
+		return trf("%d months ago", value)
+	case "y":
+		if singular {
+			return trf("%d year ago", value)
+		}
+		return trf("%d years ago", value)
+	default:
+		return trf("%d%s ago", value, tr(unit))
+	}
 }
 
 // secondaryRowColor picks the secondary-text color for a list row: dimmed

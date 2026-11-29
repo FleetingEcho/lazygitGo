@@ -4,26 +4,26 @@ var settingsSearchTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Search settings":                       "搜索设置",
 		"Find an option by name or description": "按名称或说明查找选项",
-		"Clear settings search":                 "清除设置搜索",
+		"Clear settings search":                 "清除设置搜索条件",
 		"No settings match your search":         "没有匹配的设置",
 	},
 	"zh-Hant": {
 		"Search settings":                       "搜尋設定",
-		"Find an option by name or description": "按名稱或說明尋找選項",
-		"Clear settings search":                 "清除設定搜尋",
+		"Find an option by name or description": "依名稱或說明尋找選項",
+		"Clear settings search":                 "清除設定搜尋條件",
 		"No settings match your search":         "沒有符合的設定",
 	},
 	"ja": {
 		"Search settings":                       "設定を検索",
 		"Find an option by name or description": "名前または説明でオプションを検索",
-		"Clear settings search":                 "設定の検索をクリア",
+		"Clear settings search":                 "設定の検索条件をクリア",
 		"No settings match your search":         "一致する設定がありません",
 	},
 	"es": {
-		"Search settings":                       "Buscar ajustes",
+		"Search settings":                       "Buscar en la configuración",
 		"Find an option by name or description": "Buscar una opción por nombre o descripción",
-		"Clear settings search":                 "Borrar búsqueda de ajustes",
-		"No settings match your search":         "No hay ajustes que coincidan con tu búsqueda",
+		"Clear settings search":                 "Borrar la búsqueda en la configuración",
+		"No settings match your search":         "No hay opciones de configuración que coincidan con tu búsqueda",
 	},
 	"fr": {
 		"Search settings":                       "Rechercher dans les paramètres",

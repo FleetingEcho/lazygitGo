@@ -63,6 +63,8 @@ type actionControl struct {
 	menu           []actionControl
 	primary        bool
 	textOnly       bool
+	// small draws the button a size down, as the conflict toolbar's are.
+	small bool
 }
 
 func (action actionControl) localizedTooltip() string {
@@ -103,12 +105,20 @@ func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
 		} else {
 			button = ui.Button(c, "")
 		}
-		if showLabel {
+		switch {
+		case showLabel && action.small:
+			button = smallTextButton(button)
+			if showIcon {
+				button = button.Gap(5)
+			}
+		case showLabel:
 			button = compactTextButton(button)
 			if showIcon {
 				button = button.Gap(6)
 			}
-		} else {
+		case action.small:
+			button = smallIconButton(button)
+		default:
 			button = compactIconButton(button)
 		}
 		button.Label(tr(action.label)).Tooltip(tooltip).Disabled(action.disabled)
@@ -129,10 +139,17 @@ func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
 		clicked := button.Clicked()
 		button.Children(func() {
 			if showIcon {
-				ui.Icon(c, action.icon).FontSize(14)
+				size := float32(14)
+				if action.small {
+					size = 12
+				}
+				ui.Icon(c, action.icon).FontSize(size)
 			}
 			if showLabel {
-				ui.Text(c, tr(visibleLabel)).SingleLine()
+				text := ui.Text(c, tr(visibleLabel)).SingleLine()
+				if action.small {
+					text.FontSize(c.Theme().FontSize - 1)
+				}
 			}
 		})
 		if len(action.menu) == 0 && clicked && !action.disabled && action.run != nil {
@@ -155,6 +172,7 @@ func (a *app) conflictActionButton(c *ui.Context, action actionControl) {
 }
 
 func (a *app) conflictActionButtonWithLabels(c *ui.Context, action actionControl, showLabel bool) {
+	action.small = action.small || a.smallToolbarActions
 	if action.run != nil {
 		run := action.run
 		action.run = func() {
@@ -188,7 +206,7 @@ func (a *app) conflictCompactActionGroup(c *ui.Context, label string, icon *ui.S
 	ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(6).Label(tr(label) + " group").Children(func() {
 		if len(menu) > 0 {
 			renderActionControl(c, actionControl{
-				label: label, visibleLabel: label, icon: icon,
+				label: label, visibleLabel: label, icon: icon, small: a.smallToolbarActions,
 				description: "Show this action group with labels and unavailable reasons", menu: menu,
 			}, showGroupLabel)
 		} else if showGroupLabel {
@@ -244,42 +262,52 @@ func (a *app) measuredActionGroupWidth(c *ui.Context, row ui.Element) float32 {
 }
 
 func (a *app) conflictToolbarRow(c *ui.Context) (ui.Element, bool, bool) {
-	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Wrap().Label(tr("Conflict toolbar"))
+	theme := c.Theme()
+	// The toolbar is a card of its own, so it reads as one control strip above
+	// the file rather than loose buttons.
+	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(22).Wrap().Label(tr("Conflict toolbar")).
+		Padding(10, 12).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius + 2)
 	paneWidth := a.measuredActionGroupWidth(c, row)
 	compact := paneWidth <= 0 || paneWidth < conflictCompactPaneWidth
 	tiny := paneWidth <= 0 || paneWidth < conflictTinyPaneWidth
 	if compact {
-		row.Gap(6)
-	} else {
-		// Each group is a title above its controls. Centering the separators and
-		// the trailing button on that whole height lifts them above the controls
-		// beside them, so the full toolbar lines everything up on the control row.
-		row.AlignItems(ui.End)
+		row.Gap(8)
 	}
 	return row, compact, tiny
 }
 
-// conflictCompactApplyGroup keeps the two common side choices directly
-// reachable and overflows the remaining mutations. If a whole-file conflict
-// has only those two actions, its group menu repeats them rather than leaving
-// an inert Apply label beside an unexplained pair of icons.
+// conflictCompactApplyGroup is the Resolve group of a narrow toolbar. The
+// choices people make most (keep the current side, keep the incoming side, take
+// the last pick back) are buttons that name themselves; only the rarer ones
+// wait behind a "More" menu. When even the labels do not fit, every action is
+// an icon and the menu holds them all with their descriptions.
 func (a *app) conflictCompactApplyGroup(c *ui.Context, actions []actionControl, tiny bool) {
 	if tiny {
-		a.conflictCompactActionGroup(c, "Apply", applyFileIcon, actions, nil, false)
+		a.conflictCompactActionGroup(c, "Resolve", applyFileIcon, actions, nil, false)
 		return
 	}
 	var direct, overflow []actionControl
 	for _, action := range actions {
-		if action.label == "Use current" || action.label == "Use incoming" {
+		switch action.label {
+		case "Use current", "Use incoming", "Undo resolution":
 			direct = append(direct, action)
-		} else {
+		default:
 			overflow = append(overflow, action)
 		}
 	}
-	if len(overflow) == 0 {
-		overflow = actions
-	}
-	a.conflictCompactActionGroup(c, "Apply", applyFileIcon, overflow, direct, true)
+	ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(6).Label(tr("Resolve") + " group").Children(func() {
+		for _, action := range direct {
+			// The revert stays an icon: its tooltip and the confirmation it
+			// opens say what it does, and it keeps the row short.
+			a.conflictActionButtonWithLabels(c, action, action.label != "Undo resolution")
+		}
+		if len(overflow) > 0 {
+			renderActionControl(c, actionControl{
+				label: "More conflict actions", visibleLabel: "More", icon: moreIcon, small: a.smallToolbarActions,
+				description: "Show the other ways to resolve this conflict", menu: overflow,
+			}, false)
+		}
+	})
 }
 
 // conflictMutationReason applies to Result mutations, not to immutable stage
@@ -297,6 +325,19 @@ func (a *app) conflictMutationReason() string {
 
 func conflictNoMarkersReason() string {
 	return "There are no conflict markers left to resolve."
+}
+
+// conflictRevertAction takes the last resolved hunk back to its conflict. It is
+// disabled, with the reason, while nothing has been resolved yet.
+func (a *app) conflictRevertAction(state *conflictState) actionControl {
+	reason := a.conflictMutationReason()
+	if reason == "" && len(state.undo) == 0 {
+		reason = "No resolved hunk to revert yet."
+	}
+	return actionControl{
+		label: "Undo resolution", shortcut: "Ctrl/Cmd+Z or Alt+Z", description: "Undo the last conflict resolution without changing the index", icon: revertIcon,
+		disabled: reason != "", disabledReason: reason, run: a.confirmUndoConflictResolution,
+	}
 }
 
 func (a *app) inlineConflictApplyActions(state *conflictState, region conflictRegion, hasRegion bool) []actionControl {
@@ -327,13 +368,10 @@ func (a *app) inlineConflictApplyActions(state *conflictState, region conflictRe
 		label: "Restore initial conflict", description: "Restore every conflict marker this file had before any resolutions", icon: hardResetIcon,
 		disabled: restoreReason != "", disabledReason: restoreReason, run: a.restoreInitialConflict,
 	})
-	// Undo takes a slot only once a resolution actually exists, as before.
+	// Undo takes a slot only once a resolution actually exists; the narrow
+	// toolbar, which wraps, shows it from the start (see conflictRevertAction).
 	if len(state.undo) > 0 {
-		undoReason := a.conflictMutationReason()
-		actions = append(actions, actionControl{
-			label: "Undo resolution", shortcut: "Ctrl/Cmd+Z or Alt+Z", description: "Undo the last conflict resolution without changing the index", icon: revertIcon,
-			disabled: undoReason != "", disabledReason: undoReason, run: a.confirmUndoConflictResolution,
-		})
+		actions = append(actions, a.conflictRevertAction(state))
 	}
 	return actions
 }

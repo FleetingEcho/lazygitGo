@@ -607,6 +607,7 @@ func (s *shell) pushSettings(a *app) {
 	a.pathCache = s.pathCache
 	a.diffSplit = s.settings.DiffSplit
 	a.diffWrap = s.settings.DiffWrap
+	diffConnectors.Store(!s.settings.DiffConnectorsOff)
 	a.commitDetailsLayout = s.settings.CommitDetailsLayout
 	a.ignoreUntracked = s.settings.IgnoreUntracked
 	a.ensureVisibleSection()

@@ -32,6 +32,8 @@ func openChangesFilterPopover(t *testing.T, h *harness) {
 
 func TestChangesStatusPopoverMovesUnreviewedAndFiltersFiles(t *testing.T) {
 	h := menuTestApp(t)
+	h.app.review.mode = true
+	h.tester.Frame()
 	if _, found := h.tester.AccessByRole(ui.RoleCheckBox, "Unreviewed"); found {
 		t.Fatal("Unreviewed should not remain as a standalone row in the file list")
 	}
@@ -85,6 +87,8 @@ func TestChangesStatusPopoverMovesUnreviewedAndFiltersFiles(t *testing.T) {
 
 func TestChangesStatusPopoverUnreviewedEmptyStateAndClear(t *testing.T) {
 	h := menuTestApp(t)
+	h.app.review.mode = true
+	h.tester.Frame()
 	h.app.review.files = map[string]bool{"one.txt": true}
 	openChangesFilterPopover(t, h)
 	if err := h.tester.Click("Unreviewed"); err != nil {

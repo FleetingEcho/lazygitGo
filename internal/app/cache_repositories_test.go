@@ -240,7 +240,7 @@ func TestRepositoryCacheModalListsProjectsAndConfirmsRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	narrow.Frame()
-	if err := narrow.Click("清理缓存并移除最近记录"); err != nil {
+	if err := narrow.Click("清理缓存并从最近记录中移除"); err != nil {
 		t.Fatal(err)
 	}
 	h.updates.runPending()

@@ -188,7 +188,6 @@ type app struct {
 	openTerminalOnReady bool
 	// agents links durable tasks to this repository family's worktrees.
 	agents           agentUIState
-	assistance       assistUIState
 	agentIntegration agentIntegrationUIState
 	agentStore       *agentwork.Store
 
@@ -265,6 +264,13 @@ type app struct {
 	keybindingsOpen        bool
 	keybindingsCurrentOnly bool
 	keybindingFilter       string
+	keyEdit                keyEditState
+	// lastInputPointer is true while the latest key or click in a pane was a
+	// click, so a click that activates something is not logged as a key press.
+	lastInputPointer bool
+	// keyServices are the toolkit services of the latest frame, for keyboard
+	// commands that need the clipboard.
+	keyServices ui.Services
 	// commandLogOpen shows every Git command the session ran and what it
 	// printed; commandLog is that record, nil until a repository opens.
 	// openExternalURL launches external URLs in the user's desktop browser,
@@ -295,7 +301,9 @@ type app struct {
 	// commandLogUser selects the user's commands instead of background Git.
 	// Query, status, source and time range narrow that section independently.
 	// The clock is replaceable only by deterministic real-geometry tests.
-	commandLogUser   bool
+	commandLogUser bool
+	// commandLogKeys narrows the user section to the keys pressed.
+	commandLogKeys   bool
 	commandLogQuery  string
 	commandLogStatus string
 	commandLogSource string
@@ -388,6 +396,9 @@ type app struct {
 	// repository opens on.
 	startSectionChoice string
 	fileStatusFilter   changesStatusFilter
+	changeRowsMemo     changeRowsMemo
+	changeGuidesMemo   [3]changeGuidesMemo
+	changeSectionsMemo changeSectionsMemo
 	// review owns content-current review marks, filtering and asynchronous
 	// publication identity as one feature state.
 	review       reviewUIState
@@ -396,9 +407,6 @@ type app struct {
 	// Changes and a commit can be expanded independently.
 	fileTreeCollapsed map[string]bool
 	mergeExpanded     bool
-	// resolvedConflicts are the files resolved during the running operation,
-	// shown in Merge Changes as Resolved until the operation ends.
-	resolvedConflicts map[string]repository.File
 	stagedExpanded    bool
 	changesExpanded   bool
 	// changesTopHeight is the room the merge and staged lists take above the
@@ -420,7 +428,10 @@ type app struct {
 	workspaceTab     int
 	cockpit          cockpitUIState
 	changeRequests   changeRequestsUIState
-	hostingAccess    hostingAccessUIState
+	// smallToolbarActions makes the buttons drawn through renderActionControl
+	// smaller while the conflict toolbar is being built.
+	smallToolbarActions bool
+	hostingAccess       hostingAccessUIState
 	// code owns the repository explorer, persistent editor documents and
 	// workspace search independently of the diff-specific file editor.
 	code codeState
