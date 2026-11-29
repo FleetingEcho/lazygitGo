@@ -91,6 +91,7 @@ func TestReviewedFileWorkflow(t *testing.T) {
 		{Path: "b.txt", Status: " M", Unstaged: true, Tracked: true},
 		{Path: "c.txt", Status: " M", Unstaged: true, Tracked: true},
 	})
+	h.app.review.mode = true
 	h.waitFor(t, "initial review progress", func() bool {
 		return slices.Contains(h.texts(), "0/3 reviewed")
 	})
@@ -150,7 +151,9 @@ func TestReviewedRowHoverOffersUnreviewInsteadOfAnotherReview(t *testing.T) {
 		{Path: "a.txt", Status: " M", Unstaged: true, Tracked: true},
 		{Path: "b.txt", Status: " M", Unstaged: true, Tracked: true},
 	})
+	h.app.review.mode = true
 	h.app.review.files["a.txt"] = true
+	h.tester.Frame()
 	if err := h.tester.Click("b.txt"); err != nil {
 		t.Fatal(err)
 	}
@@ -159,15 +162,22 @@ func TestReviewedRowHoverOffersUnreviewInsteadOfAnotherReview(t *testing.T) {
 	if !h.tester.HasText("Reviewed") {
 		t.Fatalf("the reviewed row has no resting status badge: %q", h.texts())
 	}
-
+	// Hovering alone offers no review action: only the chosen row has one.
 	row, ok := h.tester.Find("a.txt")
 	if !ok {
 		t.Fatal("the reviewed file row is missing")
 	}
 	h.tester.Move(row.X+row.W/2, row.Y+row.H/2)
 	h.tester.Frame()
+	if _, found := h.tester.Find("Mark unreviewed a.txt"); found {
+		t.Fatal("hover alone offered the review action on an unchosen row")
+	}
+	if err := h.tester.Click("a.txt"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
 	if h.tester.HasText("Reviewed") {
-		t.Fatal("hover left the resting badge beside its action")
+		t.Fatal("the chosen row left the resting badge beside its action")
 	}
 	if _, found := h.tester.Find("Mark reviewed a.txt"); found {
 		t.Fatal("an already-reviewed row still offers a check to review it again")
@@ -183,6 +193,7 @@ func TestReviewedRowHoverOffersUnreviewInsteadOfAnotherReview(t *testing.T) {
 
 func TestReviewFailurePreservesVisibleFileAndDraft(t *testing.T) {
 	h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Unstaged: true, Tracked: true}})
+	h.app.review.mode = true
 	h.app.commitSummary = "keep this draft"
 	h.app.session = fakeSession{snapshot: h.app.snapshot, reviewErr: errors.New("review store is read-only")}
 	h.tester.Frame()
@@ -192,5 +203,27 @@ func TestReviewFailurePreservesVisibleFileAndDraft(t *testing.T) {
 	h.waitFor(t, "review failure", func() bool { return h.app.actionError != "" })
 	if h.app.commitSummary != "keep this draft" || h.app.review.files["a.txt"] {
 		t.Fatalf("failed review changed draft or mark: draft=%q reviewed=%v", h.app.commitSummary, h.app.review.files["a.txt"])
+	}
+}
+
+// Review controls stay out of the Changes list until the review mode is on.
+func TestReviewControlsAppearOnlyInReviewMode(t *testing.T) {
+	h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Unstaged: true, Tracked: true}})
+	h.tester.Frame()
+	if slices.Contains(h.texts(), "0/1 reviewed") {
+		t.Fatalf("review progress shows with review mode off: %q", h.texts())
+	}
+	if _, found := h.tester.Find("Mark reviewed a.txt"); found {
+		t.Fatal("review action shows with review mode off")
+	}
+	if err := h.tester.Click("Review mode"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if !slices.Contains(h.texts(), "0/1 reviewed") {
+		t.Fatalf("review progress is missing in review mode: %q", h.texts())
+	}
+	if _, found := h.tester.Find("Mark reviewed a.txt"); !found {
+		t.Fatal("the chosen row offers no review action in review mode")
 	}
 }

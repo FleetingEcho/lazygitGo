@@ -175,7 +175,7 @@ func (s *shell) dynamicCommandSpecs(ctx commandContext) []commandSpec {
 				remoteBranch := remoteBranch
 				qualified := remote.Name + "/" + remoteBranch.Name
 				specs = append(specs, commandSpec{
-					ID: commandID("branches/remote/" + qualified), Label: qualified, Detail: "Remote branch: check out a local branch that tracks it",
+					ID: commandID("branches/remote/" + qualified), Label: qualified, Detail: "Remote branch: check out this branch in detached HEAD mode",
 					Keywords: []string{remote.Name, remoteBranch.Name}, Group: commandGroupRemotes, Prefix: '@', Glyph: remotesIcon,
 					Resolve: repositoryState,
 					Run:     func(ctx commandContext) { ctx.App.confirmCheckoutRemoteBranch(remote, remoteBranch) },

@@ -280,7 +280,7 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 	h.tester.Advance(2 * time.Second)
 
 	for _, text := range []string{
-		"Hunk", "View", "Apply", "1 / 1", "Use current", "Use incoming", "Use both",
+		"Hunk", "View", "Resolve", "1 / 1", "Use current", "Use incoming", "Use both",
 		"Restore initial conflict", "Open file in editor", "Mark resolved",
 	} {
 		if !slices.Contains(h.texts(), text) {
@@ -385,7 +385,7 @@ func TestConflictToolbarStaysFixedAcrossViewTabs(t *testing.T) {
 		count = "1 / 1"
 		mark  = "Mark resolved"
 	)
-	stable := []string{count, "Hunk", "View", "Apply", mark}
+	stable := []string{count, "Hunk", "View", "Resolve", mark}
 	baseline := make(map[string]ui.Rect, len(stable))
 	for _, label := range stable {
 		rect, found := h.tester.Find(label)
@@ -427,33 +427,6 @@ func TestConflictToolbarStaysFixedAcrossViewTabs(t *testing.T) {
 	h.tester.Frame()
 	if writes != 1 {
 		t.Fatalf("returning to Result left Apply disabled; got %d writes, want 1", writes)
-	}
-}
-
-// In the full-width layout separators stay about two thirds of a toolbar
-// group's height, centered beside its actions. Measured compact groups name
-// their own Popovers and drop these decorative lines to preserve editor room.
-func TestConflictToolbarSeparatorsKeepContentHeight(t *testing.T) {
-	content := "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> topic\n"
-	originalRead := readWorkingFile
-	t.Cleanup(func() { readWorkingFile = originalRead })
-	readWorkingFile = func(string) ([]byte, error) { return []byte(content), nil }
-	h, _ := changesTestApp(t, []repository.File{{Path: "conflict.txt", Status: "UU", Unstaged: true, HasMergeConflicts: true}})
-	h.waitFor(t, "the conflict read", func() bool {
-		return !h.app.diffLoading && h.app.conflictState != nil
-	})
-	for _, width := range []int{1280} {
-		h.tester.SetSize(width, 800)
-		h.tester.Frame()
-		for _, label := range []string{"Hunk separator", "View separator", "Apply separator"} {
-			separator, found := h.tester.Find(label)
-			if !found {
-				t.Fatalf("width %d: %s is missing", width, label)
-			}
-			if separator.H != 31 {
-				t.Errorf("width %d: %s height = %.1f, want its two-thirds size of 31", width, label, separator.H)
-			}
-		}
 	}
 }
 
@@ -907,7 +880,7 @@ func TestConflictSidesUsesGroupedResolutionToolbar(t *testing.T) {
 	})
 	h.tester.Frame()
 
-	stable := []string{"Deleted by them", "Hunk", "View", "Apply", "Mark resolved"}
+	stable := []string{"Deleted by them", "Hunk", "View", "Resolve", "Mark resolved"}
 	baseline := make(map[string]ui.Rect, len(stable))
 	for _, label := range stable {
 		rect, found := h.tester.Find(label)

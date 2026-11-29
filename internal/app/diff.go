@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -19,6 +20,7 @@ func buildDiffState(layout editor.DiffLayout, wrap bool, file repository.File, d
 		ContextLines: options.ContextLines,
 		Wrap:         wrap,
 		Inline:       editor.DiffInlineWordAlt,
+		Connectors:   diffConnectors.Load(),
 	}
 	if diff.Patch != "" {
 		patches, err := editor.ParsePatch(diff.Patch)
@@ -66,6 +68,43 @@ func (a *app) toggleDiffLayout() {
 	a.settings.DiffSplit = a.diffSplit
 	a.applyDiffOptions()
 	a.saveSettings()
+}
+
+// diffConnectors is whether side-by-side diffs draw bands joining each
+// change on the old side to the new; diff states read it as they are built.
+var diffConnectors atomic.Bool
+
+// The bands show by default, until the settings say otherwise.
+func init() { diffConnectors.Store(true) }
+
+// toggleDiffConnectors turns the connecting bands between the sides of a
+// side-by-side diff on or off, and the diffs read from now on stay with it.
+func (a *app) toggleDiffConnectors() {
+	on := !diffConnectors.Load()
+	diffConnectors.Store(on)
+	a.settings.DiffConnectorsOff = !on
+	a.applyDiffOptions()
+	a.saveSettings()
+}
+
+// diffConnectorsButton is the icon beside the layout toggle that shows or
+// hides the bands of a side-by-side diff; filled while they show.
+func (a *app) diffConnectorsButton(c *ui.Context) {
+	tooltip := "Show connecting bands between the sides"
+	var button ui.Element
+	if diffConnectors.Load() {
+		tooltip = "Hide connecting bands between the sides"
+		button = compactIconButton(ui.PrimaryButton(c, ""))
+	} else {
+		button = compactIconButton(ui.Button(c, ""))
+	}
+	clicked := button.Label(tr("Toggle diff connectors")).Tooltip(tr(tooltip)).Clicked()
+	button.Children(func() {
+		ui.Icon(c, diffConnectorsIcon).FontSize(14)
+	})
+	if clicked {
+		a.toggleDiffConnectors()
+	}
 }
 
 // toggleDiffWrap switches every diff on screen between wrapping long lines
@@ -125,6 +164,7 @@ func (a *app) applyDiffOptions() {
 		if state != nil {
 			state.Layout = a.diffLayout()
 			state.Wrap = a.diffWrap
+			state.Connectors = diffConnectors.Load()
 		}
 	}
 	// The markers of a conflicted file are not a diff, but they wrap with
@@ -137,7 +177,7 @@ func (a *app) applyDiffOptions() {
 // liveDiffs are the diff viewers the app keeps, one per section that shows a
 // diff, plus the file-history drawer's.
 func (a *app) liveDiffs() []*editor.DiffState {
-	return []*editor.DiffState{
+	states := []*editor.DiffState{
 		a.diffState,
 		a.stashDiffState,
 		a.commitDiffState,
@@ -148,6 +188,10 @@ func (a *app) liveDiffs() []*editor.DiffState {
 		a.agents.review.diffState,
 		a.changeRequests.diffState,
 	}
+	for _, entry := range a.changeRequests.diffCache {
+		states = append(states, entry.state)
+	}
+	return states
 }
 
 // diffLayoutButton is the icon above a diff that toggles its layout. As the
@@ -173,6 +217,9 @@ func (a *app) diffLayoutButton(c *ui.Context) {
 	})
 	if clicked {
 		a.toggleDiffLayout()
+	}
+	if a.diffSplit {
+		a.diffConnectorsButton(c)
 	}
 }
 

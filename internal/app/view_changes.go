@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -28,9 +27,6 @@ type changeRow struct {
 	// merge says the row is in the merge-changes section; a conflicted file
 	// is resolved there rather than staged or unstaged like an ordinary one.
 	merge bool
-	// resolved marks the placeholder of a conflict resolved during the current
-	// operation; it stays in the merge section but offers no actions.
-	resolved bool
 }
 
 func (r changeRow) isHeader() bool    { return r.header != "" }
@@ -115,8 +111,8 @@ func buildChangeRows(files []repository.File, search string, ignoreUntracked, me
 		if !pathMatches(query, file.Path) && !pathMatches(query, file.PreviousPath) {
 			continue
 		}
-		if file.HasMergeConflicts || file.Resolved {
-			merge = append(merge, changeRow{file: file, merge: true, resolved: file.Resolved})
+		if file.HasMergeConflicts {
+			merge = append(merge, changeRow{file: file, merge: true})
 			continue
 		}
 		if file.Staged {
@@ -192,51 +188,64 @@ func buildChangeTreeRows(files []repository.File, search string, ignoreUntracked
 // changeRowsFrom filters the snapshot's files with the list's current search,
 // untracked setting and folded sections.
 func (a *app) changeRowsFrom(files []repository.File) []changeRow {
+	// Building the rows walks every changed file (and, as a tree, groups them
+	// by directory), which is the bulk of a repaint with thousands of files.
+	// Idle frames reuse the rows until one of their inputs changes. The review
+	// filter depends on state that is edited in place, so those frames build
+	// afresh.
+	cacheable := !a.review.filter
+	var key changeRowsMemoKey
+	if cacheable {
+		key = changeRowsMemoKey{
+			length: len(files), search: a.fileSearch, status: a.fileStatusFilter,
+			ignoreUntracked: a.ignoreUntracked, tree: a.fileTreeMode,
+			merge: a.mergeExpanded, staged: a.stagedExpanded, changes: a.changesExpanded,
+		}
+		if len(files) > 0 {
+			key.first = &files[0]
+		}
+		if a.fileTreeMode {
+			key.collapsed = collapsedSignature(a.fileTreeCollapsed)
+		}
+		if memo := a.changeRowsMemo; memo.valid && memo.key == key {
+			return memo.rows
+		}
+	}
+	rows := a.buildChangeRowsFrom(files)
+	if cacheable {
+		a.changeRowsMemo = changeRowsMemo{valid: true, key: key, rows: rows}
+	} else {
+		a.changeRowsMemo = changeRowsMemo{}
+	}
+	return rows
+}
+
+// changeRowsMemoKey names everything changeRowsFrom's rows are built from. The
+// files are identified by their backing array: a refresh publishes a new one.
+type changeRowsMemoKey struct {
+	first           *repository.File
+	length          int
+	search          string
+	status          changesStatusFilter
+	ignoreUntracked bool
+	tree            bool
+	merge, staged   bool
+	changes         bool
+	collapsed       uint64
+}
+
+type changeRowsMemo struct {
+	valid bool
+	key   changeRowsMemoKey
+	rows  []changeRow
+}
+
+func (a *app) buildChangeRowsFrom(files []repository.File) []changeRow {
 	files = a.visibleReviewFiles(files)
-	files = a.withResolvedConflicts(files)
 	if a.fileTreeMode {
 		return buildChangeTreeRows(files, a.fileSearch, a.ignoreUntracked, a.mergeExpanded, a.stagedExpanded, a.changesExpanded, a.fileTreeCollapsed)
 	}
 	return buildChangeRows(files, a.fileSearch, a.ignoreUntracked, a.mergeExpanded, a.stagedExpanded, a.changesExpanded)
-}
-
-// withResolvedConflicts adds a placeholder for each conflict resolved during
-// the running operation, so a file that left Git's status (resolved to HEAD's
-// content) does not simply vanish. The placeholders end with the operation, or
-// when Git reports the file as conflicted again.
-func (a *app) withResolvedConflicts(files []repository.File) []repository.File {
-	if len(a.resolvedConflicts) == 0 {
-		return files
-	}
-	if a.snapshot.OperationState == nil {
-		a.resolvedConflicts = nil
-		return files
-	}
-	conflicted := make(map[string]bool, len(files))
-	for _, file := range a.snapshot.Files {
-		if file.HasMergeConflicts {
-			conflicted[file.Path] = true
-		}
-	}
-	out := make([]repository.File, 0, len(files)+len(a.resolvedConflicts))
-	out = append(out, files...)
-	for path, file := range a.resolvedConflicts {
-		if conflicted[path] {
-			delete(a.resolvedConflicts, path)
-			continue
-		}
-		out = append(out, file)
-	}
-	sort.SliceStable(out[len(files):], func(i, j int) bool { return out[len(files)+i].Path < out[len(files)+j].Path })
-	return out
-}
-
-// markConflictResolved remembers a file whose conflict was just resolved.
-func (a *app) markConflictResolved(file repository.File) {
-	if a.resolvedConflicts == nil {
-		a.resolvedConflicts = map[string]repository.File{}
-	}
-	a.resolvedConflicts[file.Path] = repository.File{Path: file.Path, PreviousPath: file.PreviousPath, Resolved: true}
 }
 
 // selectedChange is the file row the Changes list has chosen, false when the
@@ -246,7 +255,7 @@ func (a *app) selectedChange() (changeRow, bool) {
 		return changeRow{}, false
 	}
 	change := a.changeRows[a.selectedFile]
-	if !change.isFile() || change.resolved {
+	if !change.isFile() {
 		return changeRow{}, false
 	}
 	return change, true
@@ -271,7 +280,7 @@ func changeDirectoryIndex(rows []changeRow, path string) int {
 // firstChangeFile is the row of the first file in rows, -1 when there is none.
 func firstChangeFile(rows []changeRow) int {
 	for i, row := range rows {
-		if row.isFile() && !row.resolved {
+		if row.isFile() {
 			return i
 		}
 	}
@@ -284,7 +293,7 @@ func firstChangeFile(rows []changeRow) int {
 func changeRowIndex(rows []changeRow, path string, staged bool) int {
 	other := -1
 	for i, row := range rows {
-		if !row.isFile() || row.resolved || row.file.Path != path {
+		if !row.isFile() || row.file.Path != path {
 			continue
 		}
 		if row.staged == staged {
@@ -392,7 +401,7 @@ func (a *app) filesView(c *ui.Context) {
 	} else if directory != "" {
 		a.selectedFile = changeDirectoryIndex(a.changeRows, directory)
 	}
-	sections := splitChangeRows(a.changeRows)
+	sections := a.changeSectionsOf(a.changeRows)
 	a.mergeRows, a.stagedRows, a.changesRows = sections.merge, sections.staged, sections.changes
 	if a.selectedFile < 0 || a.selectedFile >= len(a.changeRows) || a.changeRows[a.selectedFile].isHeader() {
 		a.selectedFile = firstChangeFile(a.changeRows)
@@ -406,7 +415,9 @@ func (a *app) filesView(c *ui.Context) {
 		a.changesHeader(c)
 		a.commitBox(c)
 		a.changesFilter(c)
-		a.reviewFilterRow(c)
+		if a.review.mode {
+			a.reviewFilterRow(c)
+		}
 		if a.snapshot.OperationState != nil {
 			a.operationContextView(c)
 		} else if hasConflictedFiles(a.snapshot.Files) {
@@ -417,7 +428,7 @@ func (a *app) filesView(c *ui.Context) {
 			return
 		}
 		if len(a.snapshot.Files) == 0 {
-			ui.Column(c).Grow(1).Center().Children(func() {
+			a.changesEmptyPane(c, ui.Column(c).Grow(1).Center()).Children(func() {
 				ui.Text(c, tr("Working tree clean")).TextColor(theme.TextMuted)
 				// The change that emptied this list can usually be taken back; say so
 				// here, but only just after it happened. Ctrl+Z keeps working later.
@@ -463,6 +474,11 @@ func (a *app) changeSectionsBody(c *ui.Context, sections changeSections) {
 	}
 	if stagedShown {
 		sole, expanded = changeSectionStaged, expanded+1
+	} else if mergeShown && a.stagedExpanded {
+		// An open but empty staged section still sits under the conflicts
+		// with the line between them, so it counts as a second section and
+		// the split below keeps the divider the user can drag.
+		expanded++
 	}
 	if a.changesExpanded {
 		sole, expanded = changeSectionChanges, expanded+1
@@ -758,16 +774,55 @@ func (a *app) changeSectionView(c *ui.Context, title string, icon *ui.SVG, count
 			}
 			list.Height(float32(visible) * changeRowHeight)
 		}
-		treeRows := make([]fileTreeRow, len(rows))
-		for index, change := range rows {
-			treeRows[index] = change.fileTreeRow()
-		}
-		guides := treeGuideGroups(treeRows)
+		guides := a.changeGuides(section, rows)
 		list.Rows(func(row ui.ListRow) {
 			a.changeFileRow(row, rows[row.Index], base+row.Index, guides)
 		})
 	})
 	return list
+}
+
+// changeSectionsOf is splitChangeRows for the rows the frame is drawing. The
+// cut copies every row, so while the rows are the cached slice it is kept: the
+// sections then keep their backing arrays, which changeGuides relies on too.
+func (a *app) changeSectionsOf(rows []changeRow) changeSections {
+	memo := &a.changeSectionsMemo
+	if len(rows) > 0 && memo.first == &rows[0] && memo.length == len(rows) {
+		return memo.sections
+	}
+	sections := splitChangeRows(rows)
+	if len(rows) > 0 {
+		*memo = changeSectionsMemo{first: &rows[0], length: len(rows), sections: sections}
+	}
+	return sections
+}
+
+type changeSectionsMemo struct {
+	first    *changeRow
+	length   int
+	sections changeSections
+}
+
+// changeGuides is the tree guide layout of one section's rows. The rows are
+// the cached slice of changeRowsFrom, so their backing array says whether they
+// are the ones the layout was last built for.
+func (a *app) changeGuides(section changeSection, rows []changeRow) treeGuideLayout {
+	memo := &a.changeGuidesMemo[section]
+	if memo.first == &rows[0] && memo.length == len(rows) {
+		return memo.guides
+	}
+	treeRows := make([]fileTreeRow, len(rows))
+	for index, change := range rows {
+		treeRows[index] = change.fileTreeRow()
+	}
+	*memo = changeGuidesMemo{first: &rows[0], length: len(rows), guides: treeGuideGroups(treeRows)}
+	return memo.guides
+}
+
+type changeGuidesMemo struct {
+	first  *changeRow
+	length int
+	guides treeGuideLayout
 }
 
 // conflictBanner explains an interrupted operation that left conflicts, so
@@ -799,13 +854,7 @@ func (a *app) conflictBanner(c *ui.Context) {
 }
 
 func plural(n int) string {
-	if currentLanguage != defaultLanguage {
-		return ""
-	}
-	if n == 1 {
-		return ""
-	}
-	return "s"
+	return pluralS(n)
 }
 
 // changesHeader is the panel's title row: the count of changed files, then
@@ -822,13 +871,25 @@ func (a *app) changesHeader(c *ui.Context) {
 		ui.Spacer(c).Grow(1)
 		a.fileMutationIndicator(c)
 		c.Key("changes-header-actions")
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(3).Children(func() {
 			treeLabel, treeTooltip := "Show files as tree", "Group files by directory"
 			if a.fileTreeMode {
 				treeLabel, treeTooltip = "Show files as a flat list", "Show every full file path"
 			}
 			flatToggleIconButton(c, treeLabel, treeTooltip, folderIcon, 15, 5, a.fileTreeMode, func() {
 				a.fileTreeMode = !a.fileTreeMode
+			})
+			a.safetyJournalHeaderButton(c)
+			flatToggleIconButton(c, "Review mode", "Show review progress and mark files reviewed", markReviewedIcon, 15, 5, a.review.mode, func() {
+				a.review.mode = !a.review.mode
+				// The sections below are sized from the panel's last measured
+				// height, and the review row changes it: draw once more so they
+				// settle now rather than at the next unrelated repaint.
+				c.Services().Invalidate()
+				if !a.review.mode {
+					// A hidden filter would silently hide files.
+					a.review.filter = false
+				}
 			})
 			flatIconButton(c, "Refresh", "F5", refreshIcon, 15, 5, a.actionBusy, a.beginRefresh)
 			flatIconButton(c, "Apply patch", "Preview and apply a patch or diff file (Ctrl+I)", patchImportIcon, 15, 5,
@@ -1033,15 +1094,6 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 	// The row's actions show on the pointer's row, or the chosen one, so the
 	// path keeps its room at rest, as in VS Code's Source Control view.
 	reveal := element.Hovered() || row.Selected()
-	if change.resolved {
-		element.Children(func() {
-			fileTypeMark(row.Context, file.Path, 13, row.Selected())
-			ui.Text(row.Context, displayPathFor(a.fileTreeMode, file.Path)).Grow(1).SingleLine().
-				TextColor(secondaryRowColor(theme, row)).Tooltip(file.Path)
-			ui.Badge(row.Context, tr("Resolved")).Background(theme.Success).TextColor(theme.Background)
-		})
-		return
-	}
 	element.Children(func() {
 		fileTypeMark(row.Context, file.Path, 13, row.Selected())
 		displayPath := file.Path
@@ -1057,7 +1109,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 					SingleLine()
 			}
 		})
-		if reveal {
+		if a.review.mode && row.Selected() {
 			reviewLabel := trf("Mark reviewed %s", file.Path)
 			reviewIcon := markReviewedIcon
 			if a.review.files[file.Path] {
@@ -1067,7 +1119,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 			rowIconButton(row.Context, reviewLabel, reviewActionTooltip(), reviewIcon, func() {
 				a.setFileReviewed(file, !a.review.files[file.Path])
 			})
-		} else if a.review.files[file.Path] {
+		} else if a.review.mode && a.review.files[file.Path] {
 			// Badge builds its text before TextColor can be chained onto it. Build
 			// this small pill directly so its label gets the contrasting
 			// foreground instead of inheriting the row's success green.
@@ -1188,7 +1240,7 @@ func (a *app) resolveConflictFile(file repository.File, current bool) {
 			return runFileRecoveryMutation(ctx, session, file.Path, func() error {
 				return requireChangesSession(session).ResolveConflict(ctx, file, current)
 			})
-		}, func() { a.markConflictResolved(file) })
+		}, nil)
 	})
 }
 
@@ -1221,9 +1273,6 @@ func (a *app) beginStageFile(file repository.File, stage bool) {
 		}
 		return requireChangesSession(session).Unstage(ctx, file)
 	}, func() {
-		if stage && file.HasMergeConflicts {
-			a.markConflictResolved(file)
-		}
 		if stage {
 			a.notifyUndoable(trf("Staged %s", file.Path))
 		} else {

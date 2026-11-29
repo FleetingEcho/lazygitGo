@@ -70,14 +70,6 @@ command layer, wrapped in a native window with visual tools where they help.
 
 ### Resolve conflicts where you review diffs
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/merge_conflict_dark_theme.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/merge_conflict_light_theme.png">
-    <img src="docs/screenshots/merge_conflict_light_theme.png" alt="A merge with two conflicts: the Changes list, the merge card and the Result editor with Continue and Abort">
-  </picture>
-</p>
-
 - Four-pane **Base / Current / Incoming / Result** view with hunk, side and Result controls that adapt to narrow windows.
 - An operation card that reads Git's real state (merge, rebase, `am`, cherry-pick, revert) and offers only the valid **Continue**, **Skip** and **Abort**.
 - **Guided mode** shows a live checklist: read the conflict, choose or edit Result, mark resolved, review staged, continue.

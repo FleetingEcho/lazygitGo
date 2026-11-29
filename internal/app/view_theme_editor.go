@@ -377,7 +377,11 @@ func (a *app) themeEditorPreview(c *ui.Context) {
 			ui.Text(c, tr("Commit message")).Bold().TextColor(t.Text)
 			ui.Text(c, tr("Muted text")).TextColor(t.TextMuted).FontSize(c.Theme().FontSize - 1)
 			ui.Row(c).Gap(6).Children(func() {
-				previewPill(c, tr("Primary"), t.Accent, t.AccentText, t.Accent)
+				primary := tr("Primary")
+				if currentLanguage != defaultLanguage {
+					primary = tr("Primary theme button")
+				}
+				previewPill(c, primary, t.Accent, t.AccentText, t.Accent)
 				previewPill(c, tr("Hover"), t.AccentHover, t.AccentText, t.AccentHover)
 				previewPill(c, tr("Pressed"), t.AccentPressed, t.AccentText, t.AccentPressed)
 			})

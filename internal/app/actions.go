@@ -377,7 +377,6 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	// reads its diff, so nothing here reads the old repository's rows.
 	a.changeRows = nil
 	a.selectedFile = -1
-	a.resolvedConflicts = nil
 	// The commit list starts at the page the snapshot carries; more pages
 	// exist only when that page filled.
 	a.resetCommitPaging(snapshot)
@@ -504,7 +503,6 @@ func (a *app) resetReflogPaging(snapshot repository.Snapshot) {
 
 // resetFileDiff drops the working-tree diff and anything reading one.
 func (a *app) resetFileDiff() {
-	a.cancelAssistance()
 	if a.cancelDiff != nil {
 		a.cancelDiff()
 		a.cancelDiff = nil

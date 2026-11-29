@@ -61,7 +61,7 @@ func assertConflictParentGeometry(t *testing.T, tester *ui.Tester) {
 	if content.Y < toolbar.Y+toolbar.H-1 {
 		t.Errorf("conflict toolbar overlaps its content: toolbar=%+v content=%+v", toolbar, content)
 	}
-	for _, group := range []string{"Hunk group", "View group", "Apply group"} {
+	for _, group := range []string{"Hunk group", "View group", "Resolve group"} {
 		r := requireRect(t, tester, group)
 		requireRectInside(t, group, r, toolbar)
 	}
@@ -88,7 +88,7 @@ func assertConflictParentGeometry(t *testing.T, tester *ui.Tester) {
 		return
 	}
 	tester.Frame()
-	for _, item := range []string{"Base", "Current", "Incoming", "Result", "Conflict Assistant"} {
+	for _, item := range []string{"Base", "Current", "Incoming", "Result"} {
 		r := requireRect(t, tester, item)
 		if r.W < 28 || r.H < 24 {
 			t.Errorf("View menu item %q has no usable target: %+v", item, r)
@@ -106,7 +106,7 @@ func closePopoverForTest(t *testing.T, tester *ui.Tester) {
 
 func assertCompactApplyActions(t *testing.T, tester *ui.Tester) {
 	t.Helper()
-	apply := requireRect(t, tester, "Apply group")
+	apply := requireRect(t, tester, "Resolve group")
 	_, direct := tester.Find("Use current")
 	if direct {
 		for _, action := range []string{"Use current", "Use incoming"} {
@@ -117,7 +117,11 @@ func assertCompactApplyActions(t *testing.T, tester *ui.Tester) {
 			}
 		}
 	}
-	if err := tester.Click("Apply"); err != nil {
+	overflow := "More conflict actions"
+	if _, found := tester.Access(overflow); !found {
+		overflow = "Resolve"
+	}
+	if err := tester.Click(overflow); err != nil {
 		t.Errorf("open compact Apply overflow: %v", err)
 		return
 	}

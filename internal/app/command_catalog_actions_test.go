@@ -48,7 +48,7 @@ func TestCommandCatalogConflictActionsReuseControlsAndReasons(t *testing.T) {
 	for _, target := range []struct {
 		id    commandID
 		query string
-	}{{"conflicts/view-base", "View Base"}, {"conflicts/use-current", "Use current"}, {"conflicts/use-incoming", "Use incoming"}, {"conflicts/use-both", "Use both"}, {"conflicts/mark-resolved", "Mark resolved"}, {"conflicts/assistant", "Conflict Assistant"}} {
+	}{{"conflicts/view-base", "View Base"}, {"conflicts/use-current", "Use current"}, {"conflicts/use-incoming", "Use incoming"}, {"conflicts/use-both", "Use both"}, {"conflicts/mark-resolved", "Mark resolved"}} {
 		id := target.id
 		candidate, ok := catalogCandidate(catalog.Search(ctx, target.query, nil), id)
 		if !ok || !candidate.Enabled {

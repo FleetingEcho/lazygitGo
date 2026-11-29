@@ -1139,8 +1139,12 @@ func TestViewShowsConflictRecoveryControls(t *testing.T) {
 		}
 	}
 	if !tt.HasText("Use both") {
-		if err := tt.Click("Apply"); err != nil {
-			t.Fatalf("open compact Apply actions: %v", err)
+		more := "More conflict actions"
+		if !tt.HasText("More") {
+			more = "Resolve"
+		}
+		if err := tt.Click(more); err != nil {
+			t.Fatalf("open compact Resolve actions: %v", err)
 		}
 		tt.Frame()
 		if !tt.HasText("Use both") {
