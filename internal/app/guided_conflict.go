@@ -162,7 +162,7 @@ func (a *app) guidedOperationGuide(c *ui.Context) {
 			}
 			conflicts := conflictedFileCount(a.snapshot.Files)
 			if conflicts > 0 {
-				ui.Textf(c, tr("%d conflict%s to resolve"), conflicts, plural(conflicts)).
+				ui.Textf(c, tr("%d file%s with conflicts"), conflicts, plural(conflicts)).
 					Bold().TextColor(theme.Danger).FontSize(theme.FontSize - 1)
 			} else {
 				ui.Text(c, tr("No conflicts left to resolve")).

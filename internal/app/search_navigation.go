@@ -27,19 +27,6 @@ func wrappedSearchRow(current, count, direction int) (int, bool) {
 	return (current + direction + count) % count, true
 }
 
-func (a *app) navigateBranchSearch(direction int) {
-	if strings.TrimSpace(a.branchSearch) == "" {
-		return
-	}
-	rows := a.visibleBranches()
-	if row, ok := wrappedSearchRow(a.selectedBranchRow, len(rows), direction); ok {
-		a.selectBranchRow(row)
-		a.resetBranchCommits()
-		a.showRenameForm = false
-		a.branchList.ScrollIntoView(row)
-	}
-}
-
 func (a *app) navigateRemoteSearch(direction int) {
 	if strings.TrimSpace(a.remoteFilter) == "" {
 		return
@@ -193,12 +180,6 @@ func (a *app) navigateActiveSearch(direction int) {
 		a.navigateChangeSearch(direction)
 	case sectionBranches:
 		a.navigateBranchSearch(direction)
-	case sectionRemotes:
-		if strings.TrimSpace(a.remoteBranchFilter) != "" {
-			a.navigateRemoteBranchSearch(direction)
-		} else {
-			a.navigateRemoteSearch(direction)
-		}
 	case sectionStash:
 		a.navigateStashSearch(direction)
 	case sectionTags:

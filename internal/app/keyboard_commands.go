@@ -247,8 +247,6 @@ func (a *app) keyboardActionGroup(c *ui.Context) string {
 		return "History and graph"
 	case sectionBranches:
 		return "Branches"
-	case sectionRemotes:
-		return "Remotes"
 	case sectionStash:
 		return "Stash"
 	case sectionTags:

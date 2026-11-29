@@ -73,6 +73,11 @@ func (a *app) selectedHistoricalFile() (repository.Commit, repository.CommitFile
 		if ok && a.selectedCommitFile >= 0 && a.selectedCommitFile < len(a.commitFiles) {
 			return commit, a.commitFiles[a.selectedCommitFile], true
 		}
+	case sectionTags:
+		if detail := a.tagDetails.detail; detail.Name != "" &&
+			a.selectedCommitFile >= 0 && a.selectedCommitFile < len(a.commitFiles) {
+			return detail.Commit, a.commitFiles[a.selectedCommitFile], true
+		}
 	case sectionBranches:
 		if a.selectedBranchCommit >= 0 && a.selectedBranchCommit < len(a.branchCommits) &&
 			a.selectedBranchCommitFile >= 0 && a.selectedBranchCommitFile < len(a.branchCommitFiles) {

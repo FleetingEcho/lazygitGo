@@ -242,7 +242,7 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 	for _, label := range []string{
 		"Previous conflict", "Next conflict",
 		"Base", "Current", "Incoming", "Result",
-		"Use current", "Use incoming", "Use both", "Restore initial conflict", "Mark resolved",
+		"Use current", "Use incoming", "Use both", "Reset", "Mark resolved",
 	} {
 		button, found := h.tester.Find(label)
 		if !found {
@@ -260,7 +260,7 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 		switch label {
 		case "Previous conflict":
 			navigationIcon = button
-		case "Use current", "Use incoming", "Use both", "Restore initial conflict":
+		case "Use current", "Use incoming", "Use both", "Reset":
 			if button.W != navigationIcon.W || button.H != navigationIcon.H {
 				t.Errorf("Apply action %q is %.1f×%.1f, want the Hunk icon-button dimensions %.1f×%.1f", label, button.W, button.H, navigationIcon.W, navigationIcon.H)
 			}
@@ -281,7 +281,7 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 
 	for _, text := range []string{
 		"Hunk", "View", "Resolve", "1 / 1", "Use current", "Use incoming", "Use both",
-		"Restore initial conflict", "Open file in editor", "Mark resolved",
+		"Reset", "Open file in editor", "Mark resolved",
 	} {
 		if !slices.Contains(h.texts(), text) {
 			t.Fatalf("conflict control %q missing from %q", text, h.texts())
@@ -329,6 +329,11 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 	if err := h.tester.Click("Mark resolved"); err != nil {
 		t.Fatalf("mark the file resolved: %v", err)
 	}
+	// The undo above brought the markers back, so staging asks first.
+	if h.app.confirm == nil || h.app.confirm.title != "Conflict markers remain" {
+		t.Fatalf("mark resolved with markers left did not ask first: %#v", h.app.confirm)
+	}
+	h.app.acceptConfirm()
 	h.tester.Frame()
 	h.settle(t)
 	if !calls.has("stage:conflict.txt") {
@@ -407,7 +412,7 @@ func TestConflictToolbarStaysFixedAcrossViewTabs(t *testing.T) {
 				t.Errorf("View tab %d moved %q from (%.1f, %.1f) to (%.1f, %.1f)", tab, label, want.X, want.Y, rect.X, rect.Y)
 			}
 		}
-		for _, action := range []string{"Base", "Current", "Incoming", "Result", "Use current", "Use incoming", "Use both", "Use base", "Restore initial conflict"} {
+		for _, action := range []string{"Base", "Current", "Incoming", "Result", "Use current", "Use incoming", "Use both", "Use base", "Reset"} {
 			if _, found := h.tester.Find(action); !found {
 				t.Errorf("View tab %d lost action %q", tab, action)
 			}
@@ -594,9 +599,13 @@ func TestConflictPaneRestoresInitialConflict(t *testing.T) {
 		t.Fatalf("two picks left text %q and regions %#v, want the fully resolved file", got, h.app.conflictState.regions)
 	}
 
-	if err := h.tester.Click("Restore initial conflict"); err != nil {
+	if err := h.tester.Click("Reset"); err != nil {
 		t.Fatalf("restore the initial conflict: %v", err)
 	}
+	if h.app.confirm == nil {
+		t.Fatal("Reset did not open its confirmation")
+	}
+	h.app.acceptConfirm()
 	h.tester.Frame()
 	if got := string(written); got != content {
 		t.Fatalf("restored file = %q, want the original conflict", got)
@@ -645,9 +654,13 @@ func TestConflictRestoreFailureKeepsCurrentResult(t *testing.T) {
 	}
 	undoLen := len(state.undo)
 	writeWorkingFile = func(string, []byte) error { return fs.ErrPermission }
-	if err := h.tester.Click("Restore initial conflict"); err != nil {
+	if err := h.tester.Click("Reset"); err != nil {
 		t.Fatalf("attempt restore: %v", err)
 	}
+	if h.app.confirm == nil {
+		t.Fatal("Reset did not open its confirmation")
+	}
+	h.app.acceptConfirm()
 	h.tester.Frame()
 	if got := state.text(); got != resolved {
 		t.Fatalf("failed restore changed Result to %q, want %q", got, resolved)
@@ -1329,7 +1342,7 @@ func TestAConflictedFileFitsItsControlsInTheDefaultWindow(t *testing.T) {
 		{"Previous conflict", "Conflict navigation"},
 		{"Next conflict", "Conflict navigation"},
 		{"Use both", "Conflict apply actions"},
-		{"Restore initial conflict", "Conflict apply actions"},
+		{"Reset", "Conflict apply actions"},
 	} {
 		matrixAction(t, h, action.label, action.group, conflictActionStyleIcons, opts.Width, opts.Height)
 	}

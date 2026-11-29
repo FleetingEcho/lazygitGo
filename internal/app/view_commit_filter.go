@@ -32,11 +32,24 @@ type commitQuery struct {
 	// while this holds; a filter the user shapes or clears is theirs from
 	// then on, and the page never takes it back.
 	defaulted bool
+	// all makes the Graph read the log of every branch itself, though nothing
+	// is left out: that read carries the branches and tags on each commit,
+	// which the snapshot's commits do not.
+	all bool
+	// pending says the page opened with no branch checked out (a rebase or a
+	// detached HEAD) and so no default was made: the first branch to be checked
+	// out becomes it, unless the user has shaped or cleared the filter by then.
+	pending bool
+	// headHash is the commit a detached HEAD sat on when the default last read:
+	// checking out another commit moves the default without a branch changing.
+	headHash string
 }
 
-// narrows reports whether the query leaves out any commit.
+// narrows reports whether the list shows the log's own read rather than the
+// snapshot's commits: a filter leaves some commit out, or the Graph asks for
+// every branch.
 func (q *commitQuery) narrows() bool {
-	return commitFilterNarrows(q.applied)
+	return q.all || commitFilterNarrows(q.applied)
 }
 
 // reset drops the query and the read it had in flight, showing every commit
@@ -52,6 +65,8 @@ func (q *commitQuery) reset() {
 	q.limit = 0
 	q.more = false
 	q.defaulted = false
+	q.all = false
+	q.pending = false
 }
 
 // commitQueryFor returns the list target narrows: History unless the target
@@ -81,19 +96,22 @@ func commitFilterNarrows(filter repository.CommitFilter) bool {
 	return strings.TrimSpace(filter.Query) != "" ||
 		strings.TrimSpace(filter.Author) != "" ||
 		strings.TrimSpace(filter.Branch) != "" ||
-		!filter.Since.IsZero() || !filter.Until.IsZero()
+		!filter.Since.IsZero() || !filter.Until.IsZero() ||
+		filter.IncludeInternalRefs
 }
 
 // normalizeCommitFilter trims the fields the user typed, so a field of spaces
 // does not narrow the list.
 func normalizeCommitFilter(filter repository.CommitFilter) repository.CommitFilter {
+	branch := strings.TrimSpace(filter.Branch)
 	return repository.CommitFilter{
-		Query:  strings.TrimSpace(filter.Query),
-		Author: strings.TrimSpace(filter.Author),
-		Branch: strings.TrimSpace(filter.Branch),
-		Since:  commitFilterMinute(filter.Since),
-		Until:  commitFilterMinute(filter.Until),
-		Limit:  filter.Limit,
+		Query:               strings.TrimSpace(filter.Query),
+		Author:              strings.TrimSpace(filter.Author),
+		Branch:              branch,
+		Since:               commitFilterMinute(filter.Since),
+		Until:               commitFilterMinute(filter.Until),
+		Limit:               filter.Limit,
+		IncludeInternalRefs: filter.IncludeInternalRefs && branch == "",
 	}
 }
 
@@ -112,7 +130,7 @@ func commitFilterMinute(value time.Time) time.Time {
 func commitFiltersEqual(left, right repository.CommitFilter) bool {
 	left, right = normalizeCommitFilter(left), normalizeCommitFilter(right)
 	return left.Query == right.Query && left.Author == right.Author &&
-		left.Branch == right.Branch &&
+		left.Branch == right.Branch && left.IncludeInternalRefs == right.IncludeInternalRefs &&
 		left.Since.Equal(right.Since) && left.Until.Equal(right.Until)
 }
 
@@ -128,6 +146,21 @@ func (a *app) currentBranchName() string {
 	return ""
 }
 
+// followedRef is the ref the commit pages follow by default: the branch checked
+// out, or HEAD itself while it is detached, so the list always starts where the
+// checkout is. It is "" only before any commit exists.
+func (a *app) followedRef() string {
+	if name := a.currentBranchName(); name != "" {
+		return name
+	}
+	for _, branch := range a.snapshot.Branches {
+		if branch.Head && branch.DetachedHead {
+			return "HEAD"
+		}
+	}
+	return ""
+}
+
 // applyDefaultCommitFilters gives both commit pages the filter they open
 // with: the history of the branch checked out, rather than the whole
 // repository's. Each page keeps its own, so clearing History's still leaves
@@ -136,14 +169,21 @@ func (a *app) currentBranchName() string {
 func (a *app) applyDefaultCommitFilters(snapshot repository.Snapshot) {
 	branch := ""
 	for _, candidate := range snapshot.Branches {
-		if candidate.Head && !candidate.DetachedHead {
+		if candidate.Head {
 			branch = candidate.Name
+			if candidate.DetachedHead {
+				branch = "HEAD"
+			}
 			break
 		}
 	}
 	// A symbolic unborn branch can appear before it names a readable commit.
 	// Keep the empty-repository view instead of starting a failing log search.
 	if branch == "" || len(snapshot.Commits) == 0 {
+		if branch == "" && len(snapshot.Commits) > 0 {
+			// No branch to follow yet: the page waits for one.
+			a.historyFilter.pending, a.graphFilter.pending = true, true
+		}
 		return
 	}
 	a.openDefaultCommitFilters(branch)
@@ -163,6 +203,9 @@ func (a *app) openDefaultCommitFilters(branch string) {
 		query.matches = nil
 		query.more = false
 	}
+	for _, target := range targets {
+		a.commitQueryFor(target).headHash = a.snapshot.HeadHash
+	}
 	a.runCommitFilterQueries("", true, targets...)
 }
 
@@ -174,11 +217,14 @@ func (a *app) openDefaultCommitFilters(branch string) {
 // say so.
 func (a *app) keepCommitFilterDefault(target int) {
 	query := a.commitQueryFor(target)
+	if query.pending && a.followedRef() != "" && !commitFilterNarrows(query.applied) && !query.all {
+		query.pending, query.defaulted = false, true
+	}
 	if !query.defaulted {
 		return
 	}
-	branch := a.currentBranchName()
-	if branch == "" || query.applied.Branch == branch {
+	branch := a.followedRef()
+	if branch == "" || (query.applied.Branch == branch && (branch != "HEAD" || query.headHash == a.snapshot.HeadHash)) {
 		return
 	}
 	// A default names a branch and nothing else. Any other field belongs to
@@ -191,6 +237,7 @@ func (a *app) keepCommitFilterDefault(target int) {
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
 	query.applied = repository.CommitFilter{Branch: branch}
 	query.draft = query.applied
+	query.headHash = a.snapshot.HeadHash
 	query.limit = repository.SnapshotCommitLimit
 	query.matches = nil
 	query.more = false
@@ -265,8 +312,10 @@ func (a *app) applyCommitFilter() {
 	// which then keeps following the checkout as a default does.
 	query.defaulted = normalized.Query == "" &&
 		normalized.Author == "" && normalized.Since.IsZero() && normalized.Until.IsZero() &&
-		normalized.Branch == a.currentBranchName()
+		!normalized.IncludeInternalRefs && (normalized.Branch == a.followedRef() || normalized.Branch == "HEAD")
 	a.filterOpen = false
+	query.pending = false
+	query.all = target == sectionGraph && normalized.Branch == ""
 	if !query.narrows() {
 		a.dropCommitFilter(target, selectedHash)
 		return
@@ -302,6 +351,14 @@ func (a *app) clearCommitFilter(target int) {
 		a.branchFilterDraft = repository.CommitFilter{}
 		a.branchCommitsBranch = ""
 		a.selectedBranchCommit = -1
+		return
+	}
+	if target == sectionGraph {
+		// The Graph cleared goes back to following the branch or HEAD checked
+		// out; All branches is a choice made in the filter's branch field.
+		a.filterTarget = sectionGraph
+		a.graphFilter.draft = repository.CommitFilter{Branch: a.followedRef()}
+		a.applyCommitFilter()
 		return
 	}
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
@@ -348,6 +405,20 @@ func (a *app) runCommitFilterQueries(selectedHash string, resetScroll bool, targ
 	}
 	query := a.commitQueryFor(targets[0])
 	filter := query.applied
+	graphQuery := false
+	for _, target := range targets {
+		if target == sectionGraph {
+			// graphLayout requires parents after every child and reads best when
+			// Git keeps each branch's commits together instead of interleaving
+			// them by timestamp.
+			filter.Topological = true
+			graphQuery = true
+			break
+		}
+	}
+	if !graphQuery {
+		filter.IncludeInternalRefs = false
+	}
 	if filter.Limit <= 0 {
 		filter.Limit = query.limit
 	}
@@ -436,7 +507,11 @@ func (a *app) requestMoreFilteredCommits(target int) {
 	if a.session == nil || query.loading || !query.more {
 		return
 	}
-	query.limit += repository.SnapshotCommitLimit
+	// A page is read by asking Git again for more from the top, so growing by a
+	// fixed 50 would read the history again and again as the user scrolls: tens of
+	// thousands of commits would mean hundreds of ever longer reads. Doubling
+	// keeps the whole walk to about twice the commits finally shown.
+	query.limit += max(repository.SnapshotCommitLimit, query.limit)
 	a.runCommitFilterMode(target, commitHashAt(a.visibleCommits(), a.selectedCommit), false)
 }
 
@@ -580,9 +655,19 @@ func (a *app) commitFilterBody(c *ui.Context, draft *repository.CommitFilter) {
 				choices := a.filterAuthorChoices(draft.Author, combo.Filtering())
 				filterPopupList(c, theme, func() {
 					if len(choices) == 0 {
-						item := ui.Row(c).Padding(7, 10)
+						// The authors are read as the dialog opens; the selector
+						// says so itself, so the dialog never gains a line.
+						item := ui.Row(c).Padding(7, 10).Gap(8).AlignItems(ui.Center)
 						item.Children(func() {
-							ui.Text(c, tr("No authors match")).TextColor(theme.TextMuted)
+							switch {
+							case a.authorsLoading:
+								ui.Spinner(c).Label(tr("Loading…"))
+								ui.Text(c, tr("Loading…")).TextColor(theme.TextMuted)
+							case a.authorsError != "":
+								ui.Text(c, trf("Authors could not be read: %s", a.authorsError)).TextColor(theme.Danger)
+							default:
+								ui.Text(c, tr("No authors match")).TextColor(theme.TextMuted)
+							}
 						})
 						return
 					}
@@ -609,20 +694,67 @@ func (a *app) commitFilterBody(c *ui.Context, draft *repository.CommitFilter) {
 					ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.TextMuted)
 					ui.Text(c, tr("Branch")).Bold().FontSize(theme.FontSize - 1)
 				})
-				selects := ui.SelectBase(c, &draft.Branch)
-				selects.Trigger.Grow(1).Padding(7, 10).Gap(8).
+				// Typing finds the branch among local and remote ones alike: a
+				// repository can have thousands, which a plain list could not hold.
+				combo := ui.ComboboxBase(c, &draft.Branch)
+				combo.Input.Grow(1).Padding(7, 10).
 					Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).
-					Label(tr("Filter by branch")).
-					Children(func() {
-						ui.Text(c, branchFilterLabel(a.snapshot.Branches, draft.Branch)).Grow(1)
-					})
-				selects.Popup(func(panel ui.Element) {
-					panel.Padding(4).Background(theme.Surface).Border(1, theme.Border).
-						Radius(theme.Radius)
+					Label(tr("Filter by branch")).Placeholder(tr("All branches"))
+				combo.Popup(func(panel ui.Element) {
+					panel.Padding(4).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
+					choices := a.filterBranchChoices(draft.Branch, combo.Filtering())
 					filterPopupList(c, theme, func() {
-						a.branchFilterOptions(c, selects, theme)
+						// Every branch, local and remote, is the first choice and in
+						// bold. It stands for the empty branch of the filter.
+						if !combo.Filtering() || strings.Contains("all branches", strings.ToLower(strings.TrimSpace(draft.Branch))) {
+							item := combo.Item(allBranchesChoice).Padding(7, 10)
+							if item.Highlighted() {
+								item.Background(theme.SurfaceHover)
+							}
+							item.Children(func() { ui.Text(c, tr("All branches")).Bold().SingleLine() })
+						}
+						if len(choices) == 0 && combo.Filtering() && !strings.Contains("all branches", strings.ToLower(strings.TrimSpace(draft.Branch))) {
+							ui.Row(c).Padding(7, 10).Children(func() {
+								ui.Text(c, tr("No branches match")).TextColor(theme.TextMuted)
+							})
+							return
+						}
+						for _, name := range choices {
+							item := combo.Item(name).Padding(7, 10)
+							if item.Highlighted() {
+								item.Background(theme.SurfaceHover)
+							}
+							label := a.filterBranchChoiceLabel(name)
+							item.Children(func() { ui.Text(c, label).SingleLine().Tooltip(name) })
+						}
 					})
 				})
+				if name, ok := combo.Chosen(); ok {
+					if name == allBranchesChoice {
+						name = ""
+					}
+					draft.Branch = name
+				}
+				if a.filterTarget == sectionGraph {
+					allBranches := strings.TrimSpace(draft.Branch) == ""
+					if !allBranches {
+						draft.IncludeInternalRefs = false
+					}
+					if allBranches {
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+							ui.Checkbox(c, &draft.IncludeInternalRefs, tr("Include internal recovery refs")).Grow(1)
+							tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/tangit recovery and safety commits; the graph becomes denser and may load more slowly.")
+							info := ui.ButtonBase(c).Size(22, 22).Radius(11).Center().
+								Label(tr("About internal recovery refs")).Tooltip(tooltip)
+							if info.Hovered() {
+								info.Background(theme.SurfaceHover)
+							}
+							info.Children(func() {
+								ui.Icon(c, infoIcon).FontSize(13).TextColor(theme.TextMuted)
+							})
+						})
+					}
+				}
 			})
 		}
 		a.commitFilterTimeRange(c, draft)
@@ -730,36 +862,26 @@ func (a *app) branchFilterOptions(c *ui.Context, selects ui.SelectParts[string],
 // filter that is applied.
 func (a *app) commitFilterStatus(c *ui.Context, draft *repository.CommitFilter) {
 	theme := c.Theme()
-	text := tr("Matches the commit message, hash, author and branch.")
-	if a.filterTargetBranches() {
-		text = tr("Matches the commit message, hash and author.")
-	}
+	// Only what needs saying is said: that something is being read, or why it
+	// failed. How many commits match is already in the list.
+	text := ""
 	color := theme.TextMuted
 	query := a.commitQueryFor(a.filterTarget)
 	switch {
-	case a.authorsLoading:
-		text = tr("Reading authors…")
-	case a.authorsError != "":
-		text = trf("Authors could not be read: %s", a.authorsError)
-		color = theme.Danger
 	case !a.filterTargetBranches() && query.loading:
 		text = tr("Searching commits…")
 	case !a.filterTargetBranches() && query.err != "":
 		text = query.err
 		color = theme.Danger
-	case !a.filterTargetBranches() && query.narrows() &&
-		commitFiltersEqual(query.applied, *draft):
-		text = trf("%d commits match", len(query.matches))
-	case a.filterTargetBranches() && a.branchFilterActive() &&
-		commitFiltersEqual(a.branchFilter, *draft):
-		text = trf("%d commits match", len(a.branchCommits))
+	}
+	if text == "" {
+		return
 	}
 	ui.Text(c, text).TextColor(color).FontSize(theme.FontSize - 1)
 }
 
 // commitFilterFooter is the modal's actions: clear, refresh, and search.
 func (a *app) commitFilterFooter(c *ui.Context) {
-	theme := c.Theme()
 	searching := a.commitQueryFor(a.filterTarget).loading
 	if a.filterTargetBranches() {
 		searching = a.branchCommitsLoading
@@ -769,8 +891,7 @@ func (a *app) commitFilterFooter(c *ui.Context) {
 			ui.Button(c, tr(historyChangesLabel)).OnClick(func() { a.openHistoryChanges(nil) })
 			ui.Spacer(c).Grow(1)
 		} else {
-			ui.Text(c, tr("Escape cancels")).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
+			ui.Spacer(c).Grow(1)
 		}
 		iconButton(c, "Clear filters", "Show every commit again", closeIcon, false, func() {
 			a.clearCommitFilter(a.filterTarget)
@@ -799,6 +920,9 @@ func commitFilterSummary(filter repository.CommitFilter) string {
 	if filter.Branch != "" {
 		parts = append(parts, filter.Branch)
 	}
+	if filter.IncludeInternalRefs {
+		parts = append(parts, tr("Internal recovery refs"))
+	}
 	if window := commitFilterTimeSummary(filter); window != "" {
 		parts = append(parts, window)
 	}
@@ -808,4 +932,71 @@ func commitFilterSummary(filter repository.CommitFilter) string {
 		return string(runes[:39]) + "…"
 	}
 	return summary
+}
+
+// allBranchesChoice is the value of the branch field's "All branches" entry, which
+// no branch can be named.
+const allBranchesChoice = "\x00all-branches"
+
+// filterBranchChoiceLabel shows a detached HEAD choice as Git does, with the
+// commit it sits on; every other choice is its own name.
+func (a *app) filterBranchChoiceLabel(name string) string {
+	if name == "HEAD" {
+		for _, branch := range a.snapshot.Branches {
+			if branch.DetachedHead {
+				return branchDisplay(branch)
+			}
+		}
+	}
+	return name
+}
+
+// filterBranchChoices are the branches the commit filter's branch field offers
+// as the user types: local ones first, then remote ones, at most 200.
+func (a *app) filterBranchChoices(typed string, filtering bool) []string {
+	needle := ""
+	if filtering {
+		needle = strings.ToLower(strings.TrimSpace(typed))
+	}
+	const limit = 200
+	var names []string
+	add := func(name string) bool {
+		if needle == "" || strings.Contains(strings.ToLower(name), needle) {
+			names = append(names, name)
+		}
+		return len(names) < limit
+	}
+	for _, branch := range a.snapshot.Branches {
+		name := branch.Name
+		if branch.DetachedHead {
+			// A detached HEAD has no branch name, only a hash: offer it as HEAD.
+			name = "HEAD"
+		}
+		if !add(name) {
+			return names
+		}
+	}
+	for _, remote := range a.snapshot.Remotes {
+		for _, branch := range remote.Branches {
+			if branch.Name == "HEAD" {
+				continue
+			}
+			if !add(remote.Name + "/" + branch.Name) {
+				return names
+			}
+		}
+	}
+	return names
+}
+
+// openBranchInGraph shows the Graph page narrowed to one branch, local or
+// remote (origin/main), as if it had been chosen in the filter.
+func (a *app) openBranchInGraph(ref string) {
+	if ref == "" {
+		return
+	}
+	a.setWorkspaceTab(sectionGraph)
+	a.filterTarget = sectionGraph
+	a.graphFilter.draft = repository.CommitFilter{Branch: ref}
+	a.applyCommitFilter()
 }

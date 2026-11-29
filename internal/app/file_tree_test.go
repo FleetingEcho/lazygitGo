@@ -162,6 +162,7 @@ func TestBranchAndStashFileTreesFoldDirectories(t *testing.T) {
 		h.app.selectedBranchCommitFile = 0
 		h.app.selectedBranchCommitFileRow = -1
 		h.tester.Frame()
+		h.tester.Frame() // a narrow detail pane restacks its files on the frame after it measures
 		if err := h.tester.Click("Collapse directory src"); err != nil {
 			t.Fatal(err)
 		}

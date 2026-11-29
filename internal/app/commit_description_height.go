@@ -9,6 +9,9 @@ import (
 
 const commitDescriptionMaxAutoHeight = float32(320)
 
+// commitDescriptionFullscreenMaxHeight bounds the message in the maximized view.
+const commitDescriptionFullscreenMaxHeight = float32(6000)
+
 // commitDescriptionMeasurement is the natural height of one real commit
 // message render. No Element is retained beyond the build that produced it.
 type commitDescriptionMeasurement struct {
@@ -109,7 +112,11 @@ func (a *app) preferredCommitDescriptionHeight(c *ui.Context, commit repository.
 		measured.width = contentWidth
 	}
 	if fullscreen && measured.valid() {
-		desired := min(max(measured.height, commitMessageDefaultHeight), commitDescriptionMaxAutoHeight)
+		// The maximized details already scroll as a whole, so the message takes
+		// the height it needs rather than the small cap of the narrow pane, which
+		// would cut a long message short with room to spare below it. The bound
+		// only keeps a message of many thousands of lines from one huge layout.
+		desired := min(max(measured.height, commitMessageDefaultHeight), commitDescriptionFullscreenMaxHeight)
 		if a.diffFullscreenMessageHeight != desired {
 			a.diffFullscreenMessageHeight = desired
 			c.Invalidate()

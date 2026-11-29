@@ -9,11 +9,12 @@ import (
 )
 
 func (a *app) visibleReflog() []int {
-	return filteredCached(&a.reflogVisibleCache, a.snapshotSeq, len(a.snapshot.Reflog), a.reflogFilter, func(source int) string {
+	rows := filteredCached(&a.reflogVisibleCache, a.snapshotSeq, len(a.snapshot.Reflog), a.reflogFilter, func(source int) string {
 		entry := a.snapshot.Reflog[source]
 		return strings.Join([]string{entry.Subject, entry.Hash, entry.ShortHash,
 			entry.AuthorName, entry.AuthorEmail}, "\x00")
 	})
+	return a.filterReflogRows(rows, a.reflogFilter)
 }
 
 func (a *app) selectReflogRow(row int) {
@@ -29,11 +30,28 @@ func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services ui.Ser
 		a.notifyCopied(services, "commit hash", entry.Hash)
 	}
 	m.Separator()
+	if m.Item(tr("Show in History")).Disabled(!a.sectionVisible(sectionHistory)).Chosen() {
+		a.showCommitInSection(sectionHistory, entry.Hash)
+	}
+	if m.Item(tr("Show in Graph")).Disabled(!a.sectionVisible(sectionGraph)).Chosen() {
+		a.showCommitInSection(sectionGraph, entry.Hash)
+	}
+	m.Separator()
 	if m.Item(tr("Checkout commit (detached)")).Disabled(a.actionBusy).Chosen() {
 		a.confirmCheckoutCommit(entry)
 	}
 	if m.Item(tr("Create a branch here")).Disabled(a.actionBusy).Chosen() {
 		a.openCommitBranchForm(entry)
+	}
+	if m.Item(tr("Create a tag here")).Disabled(a.actionBusy).Chosen() {
+		a.openCommitTagForm(entry)
+	}
+	m.Separator()
+	if m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).Chosen() {
+		a.confirmCommitActionFor(entry, false)
+	}
+	if m.Item(tr("Revert commit")).Disabled(a.actionBusy).Chosen() {
+		a.confirmCommitActionFor(entry, true)
 	}
 	m.Separator()
 	if m.Item(tr("Soft reset here")).Disabled(a.actionBusy).Chosen() {
@@ -127,9 +145,6 @@ func (a *app) reflogListFooter(c *ui.Context) {
 			ui.Text(c, a.reflogError).TextColor(theme.TextMuted).
 				FontSize(theme.FontSize - 2).SingleLine().Tooltip(a.reflogError)
 		})
-	case !a.reflogMore:
-		ui.Text(c, tr("Beginning of reflog")).TextColor(theme.TextMuted).
-			FontSize(theme.FontSize - 1)
 	}
 }
 
@@ -138,9 +153,11 @@ func (a *app) reflogView(c *ui.Context) {
 	a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionReflog],
 		"Expand list pane", func() {
 			islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 					paneTitle(c, reflogIcon, "Recent reference movements")
 					ui.Spacer(c).Grow(1)
+					filtered := a.reflogFilterApplied.active()
+					commitFilterButton(c, "Filter reflog by operation, text, author, hash and time", filtered, a.openReflogFilter)
 					paneCollapseButton(c, &a.workspacePaneCollapsed[sectionReflog], "Collapse list pane")
 				})
 				if len(a.snapshot.Reflog) == 0 {
@@ -149,22 +166,34 @@ func (a *app) reflogView(c *ui.Context) {
 					})
 					return
 				}
+				if a.reflogFilterApplied.active() {
+					ui.Row(c).AlignItems(ui.Center).Children(func() {
+						ui.Badge(c, a.reflogFilterApplied.summary())
+					})
+					// The filter reads the whole reflog, not only the page loaded so
+					// far, so the rest is fetched while it is in force.
+					if a.reflogMore && !a.reflogLoading && a.reflogError == "" {
+						a.requestMoreReflog()
+					}
+				}
 				visible := a.visibleReflog()
 				listSearchFieldTip(c, &a.sectionSearch[sectionReflog], &a.reflogFilter,
-					"Search reflog", "Filter by operation, hash, or author", "Clear reflog search",
+					"Search reflog", "Filter by operation, hash, or author",
 					a.reflogCountTooltip(len(a.snapshot.Reflog)),
-					len(visible), len(a.snapshot.Reflog), func() { a.selectReflogRow(0) }, a.navigateReflogSearch)
+					len(visible), len(a.snapshot.Reflog), func() { a.selectReflogRow(0) })
 				visible = a.visibleReflog()
 				if len(visible) == 0 {
 					listSearchEmpty(c, "No reflog entries match this search")
 					return
 				}
-				list := a.keyboardList(c, &a.reflogList, len(visible)).Grow(1).Rows(func(row ui.ListRow) {
+				// Every entry is two lines tall, with a gap between entries: a long
+				// message ends in an ellipsis, and the whole of it shows on hover.
+				list := a.keyboardList(c, &a.reflogList, len(visible)).Grow(1).Gap(4).Rows(func(row ui.ListRow) {
 					entry, _ := sourceRow(visible, a.snapshot.Reflog, row.Index)
 					services := row.Context.Services()
-					ui.Column(row.Context).Gap(2).
+					ui.Column(row.Context).Gap(2).MinWidth(0).
 						Padding(7, 8+scrollbarGutter(theme), 7, 8).Children(func() {
-						ui.Text(row.Context, entry.Subject)
+						ui.Text(row.Context, entry.Subject).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(entry.Subject)
 						ui.Row(row.Context).Gap(8).Children(func() {
 							ui.Text(row.Context, entry.ShortHash).TextColor(secondaryRowColor(theme, row))
 							if rel := relTime(entry.UnixTimestamp); rel != "" {

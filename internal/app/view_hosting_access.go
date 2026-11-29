@@ -85,6 +85,10 @@ func (a *app) hostingAccessModal(c *ui.Context) {
 	})
 }
 
+// hostingNoneAppliedWarning is shown while saved configurations exist but this
+// repository uses none of them.
+const hostingNoneAppliedWarning = "No configuration is applied to this repository. Pull requests, Open on remote and the remote's web links may not work until you select one."
+
 func (a *app) hostingAccessList(c *ui.Context) {
 	theme := c.Theme()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
@@ -103,6 +107,15 @@ func (a *app) hostingAccessList(c *ui.Context) {
 			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 	}
 	if a.hostingAccess.repoKey != "" && len(a.settings.HostingAccounts) > 0 {
+		if _, ok := a.hostingBindingForRepository(a.hostingAccess.repoKey); !ok {
+			// Nothing is applied: pull requests, Open on remote and the remote's
+			// web links have no server or token to use, so say so up front.
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(9, 12).
+				Background(theme.Danger.Alpha(0.1)).Border(1, theme.Danger.Alpha(0.35)).Radius(theme.Radius).Children(func() {
+				ui.Icon(c, infoIcon).FontSize(14).TextColor(theme.Danger).Shrink(0)
+				ui.Text(c, tr(hostingNoneAppliedWarning)).Grow(1).MinWidth(0)
+			})
+		}
 		hint := "Click a configuration to switch this repository to it, or add a new one."
 		if _, ok := a.hostingBindingForRepository(a.hostingAccess.repoKey); !ok {
 			hint = "Select a configuration for this repository by clicking it, or add a new one."
@@ -142,11 +155,24 @@ func (a *app) hostingAccessList(c *ui.Context) {
 				} else {
 					item = ui.Row(c)
 				}
+				// With a repository open, only the configuration it uses has a
+				// background; the others are bare until pointed at.
+				background, border := theme.Surface.Alpha(0.55), theme.Border
+				if a.hostingAccess.repoKey != "" {
+					background = ui.Color{}
+					if selected {
+						background, border = theme.Success.Alpha(0.14), theme.Success.Alpha(0.5)
+					}
+				}
 				item.FillWidth().Gap(0).AlignItems(ui.Stretch).
-					Background(theme.Surface.Alpha(0.55)).Border(1, theme.Border).
+					Background(background).Border(1, border).
 					Radius(theme.Radius + 3).Clip()
 				if a.hostingAccess.repoKey != "" && item.Hovered() {
-					item.Background(theme.SurfaceHover)
+					if selected {
+						item.Background(theme.Success.Alpha(0.2))
+					} else {
+						item.Background(theme.SurfaceHover)
+					}
 				}
 				item.Children(func() {
 					if a.hostingAccess.repoKey != "" {

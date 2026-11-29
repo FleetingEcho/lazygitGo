@@ -260,7 +260,7 @@ func TestWholeWindowDiffKeepsTwoHundredDIPForDiff(t *testing.T) {
 	}
 }
 
-func TestWholeWindowDiffLongDetailsKeepInternalScrolling(t *testing.T) {
+func TestWholeWindowDiffLongDetailsShowTheWholeMessage(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.waitFor(t, "the commit diff", func() bool {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
@@ -276,8 +276,15 @@ func TestWholeWindowDiffLongDetailsKeepInternalScrolling(t *testing.T) {
 	if h.app.diffFullscreenDetailsHeight <= diffFullscreenDetailsMinHeight {
 		t.Fatal("a long body was collapsed to the compact header instead of using available space")
 	}
-	if h.app.diffFullscreenMessageScroll.MaxY <= 0 {
-		t.Fatalf("a long body lost internal scrolling after fitting the divider: maxY=%v",
+	// The maximized details scroll as a whole, so a long message takes the
+	// height it needs instead of the narrow pane's cap, and is not cut short
+	// behind an inner scroll of its own.
+	if h.app.diffFullscreenMessageHeight <= commitDescriptionMaxAutoHeight {
+		t.Fatalf("a long body was held to %v DIP, the narrow pane's cap of %v",
+			h.app.diffFullscreenMessageHeight, commitDescriptionMaxAutoHeight)
+	}
+	if h.app.diffFullscreenMessageScroll.MaxY > 0 {
+		t.Fatalf("the maximized message still scrolls inside itself: maxY=%v",
 			h.app.diffFullscreenMessageScroll.MaxY)
 	}
 }

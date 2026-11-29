@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -294,10 +295,6 @@ type app struct {
 	customCommandRunning bool
 	customCommandCancel  context.CancelFunc
 	customCommandDone    chan struct{}
-	// Continue preflight owns its trusted local checks independently of custom
-	// commands. Its source, cancellation and generation are repository-scoped.
-	continuePreflight  continuePreflightUIState
-	continueTestRunner continueTestRunner
 	// commandLogUser selects the user's commands instead of background Git.
 	// Query, status, source and time range narrow that section independently.
 	// The clock is replaceable only by deterministic real-geometry tests.
@@ -474,14 +471,34 @@ type app struct {
 	historyFilter    commitQuery
 	graphFilter      commitQuery
 	graphLayoutCache graphLayoutCacheState
+	// graphHeadSeen is the HEAD commit the Graph last selected and scrolled to,
+	// so a checkout moves the selection once and the user's own choices stay.
+	graphHeadSeen string
 	// terminalDockHandle identifies the terminal dock's root control across
 	// frames, so the app can tell whether the dock owns the keyboard.
 	terminalDockHandle ui.Handle
 	branchVisibleCache filteredCache
 	reflogVisibleCache filteredCache
-	remoteVisibleCache filteredCache
-	filePathsMemo      map[filePathsMemoKey][]string
-	fileTreeRowsMemo   map[fileTreeRowsMemoKeyType][]fileTreeRow
+	// The reflog filter dialog: the draft it edits, the filter in force, a
+	// counter that tells the cache the filter changed, and the rows it left.
+	reflogFilterOpen bool
+	worktreeChanges  worktreeChangesState
+	// diffThemeFor and diffTheme keep the softened diff colors between frames, so
+	// the viewers see one theme rather than a new one each time.
+	diffThemeFor string
+	diffTheme    *editor.Theme
+	// The filters of the tag, stash, worktree and submodule lists.
+	tagFilterState       listFilterState
+	stashFilterState     listFilterState
+	worktreeFilterState  listFilterState
+	submoduleFilterState listFilterState
+	reflogFilterDraft    reflogFilter
+	reflogFilterApplied  reflogFilter
+	reflogFilterSeq      uint64
+	reflogFilterRows     reflogFilterCache
+	remoteVisibleCache   filteredCache
+	filePathsMemo        map[filePathsMemoKey][]string
+	fileTreeRowsMemo     map[fileTreeRowsMemoKeyType][]fileTreeRow
 	// filterOpen is the commit filter modal, for History, the Graph, or a
 	// branch's commit list; filterTarget is the section it was opened from.
 	historyChanges historyChangesState
@@ -496,7 +513,28 @@ type app struct {
 	branchList        ui.ListState
 	branchSearch      string
 	selectedBranchRow int
-	selectedBranch    int
+	// selectedRemoteRef is the remote branch chosen on the Branches page, as
+	// origin/main, or "" while a local branch is.
+	selectedRemoteRef string
+	// branchRowsCache holds the Branches list rows; branchGroupCollapsed says
+	// which group is folded: 0 the local branches, 1 the remote ones.
+	branchGroupsCache branchGroups
+	branchRemoteList  ui.ListState
+	branchRemoteSel   int
+	branchLocalHeight float32
+	// The Branches filter (view_branch_filter.go): its dialog, the filter in
+	// force, and the tips of the branches it filters by.
+	branchListFilterOpen    bool
+	branchListDraft         branchListFilter
+	branchListFilterApplied branchListFilter
+	branchRowsVersion       int
+	branchTips              map[string]repository.BranchTip
+	branchTipsSeq           uint64
+	branchTipsLoading       bool
+	branchTipsError         string
+	branchTipsToken         uint64
+	branchGroupCollapsed    [2]bool
+	selectedBranch          int
 	// sectionSearch gives the window-wide / shortcut a stable focus target
 	// for the active panel. remoteBranchSearch is the second search in Remotes.
 	sectionSearch      [workspaceSectionCount]ui.Handle
@@ -545,7 +583,6 @@ type app struct {
 	branchCommitDiffPatch      string
 	branchCommitToken          uint64
 	branchCommitPanePercent    float32
-	branchListWidth            float32
 	branchCommitsWidth         float32
 	branchCommitsCollapsed     bool
 	stackSync                  stackSyncUIState
@@ -575,6 +612,9 @@ type app struct {
 	stashFileRows              []fileTreeRow
 	stashFilesHash             string
 	stashFilesHeight           float32
+	stashFilesWidth            float32
+	stashFilesCollapsed        bool
+	stashDetailMessage         commitMessageDetailState
 	stashFilesLoading          bool
 	stashFilesError            string
 	stashFileList              ui.ListState
@@ -584,6 +624,7 @@ type app struct {
 	tagFilter                  string
 	selectedTagRow             int
 	selectedTag                int
+	tagDetails                 tagDetailsUIState
 	worktreeList               ui.ListState
 	worktreeFilter             string
 	selectedWorktreeRow        int
@@ -650,6 +691,12 @@ type app struct {
 	// saved as the other diffs are.
 	conflictDiffState *editor.DiffState
 	conflictDiffPatch string
+	// conflictResolver is the resolver's viewer (conflict_resolver.go); the
+	// fields after it say which version its left side was last built from.
+	conflictResolver         *editor.DiffState
+	conflictResolverOldTitle string
+	conflictResolverOldValue string
+	conflictResolverPath     string
 	// fileEditing swaps the selected file's diff for an editor of the file
 	// itself. fileEditState is that editor's buffer, fileEditKey the file it
 	// was read from, and the loading, binary, preview, error and save fields say what
@@ -671,6 +718,9 @@ type app struct {
 	// height and grows when its middle divider is dragged down. The details
 	// scroll keeps metadata reachable when that chosen height is short.
 	diffFullscreenDetailsHeight float32
+	// commitDetailsNarrow marks the detail panes (keyed by their file-pane width
+	// field) too narrow for the side-by-side layout; they stack instead.
+	commitDetailsNarrow         map[*float32]bool
 	diffFullscreenDetailsScroll ui.ScrollState
 	diffFullscreenMessageScroll ui.ScrollState
 	diffFullscreenMessageHeight float32
@@ -725,7 +775,17 @@ type app struct {
 	snapshotSeq              uint64
 	cancelRepositoryWatch    context.CancelFunc
 
-	showCommitForm        bool
+	showCommitForm bool
+	// mergeSeededFor is the merge (by its incoming commit) whose message was put
+	// in the commit box already.
+	mergeSeededFor string
+	// autoFetchWarned says the automatic fetch already told the user it cannot
+	// sign in, so it does not say so again until a fetch works.
+	autoFetchWarned bool
+	// commitKeys are the list keys of the commits on screen (commitRowKey),
+	// made again when the list is another slice.
+	commitKeys            []string
+	commitKeysFor         unsafe.Pointer
 	commitSummary         string
 	commitBody            string
 	commitAmend           bool
@@ -1024,6 +1084,8 @@ func newApp(opener repositoryOpener) *app {
 		commitFilesHeight:   150,
 		commitFilesWidth:    300,
 		stashFilesHeight:    180,
+		stashFilesWidth:     300,
+		stashDetailMessage:  commitMessageDetailState{height: commitMessageDefaultHeight},
 		// Branch details keep their own message and file/diff pane sizes.
 		branchCommitDetailMessage: commitMessageDetailState{height: commitMessageDefaultHeight},
 		branchCommitFilesHeight:   110,
@@ -1031,9 +1093,10 @@ func newApp(opener repositoryOpener) *app {
 		// Give commit metadata (subject/hash/author/time) enough horizontal room
 		// to read without cramping CJK labels or burying names in the diff stats.
 		// The splitter remains available for further manual adjustment.
-		branchListWidth:    240,
 		branchCommitsWidth: 360,
 		branchHeaderHeight: 160,
+		branchLocalHeight:  260,
+		branchRemoteSel:    -1,
 		// The Graph list starts at about a third of the workspace, wider than
 		// History's list so subjects and stats read well, and leaves the rest
 		// to the commit details. Its percentage splitter stays draggable and
@@ -1166,7 +1229,7 @@ func newApp(opener repositoryOpener) *app {
 		if row < 0 || row >= len(commits) {
 			return row
 		}
-		return commits[row].Hash
+		return a.commitRowKey(commits, row)
 	}
 	a.commitList.Label = func(row int) string {
 		commits := a.visibleCommits()
@@ -1190,13 +1253,29 @@ func newApp(opener repositoryOpener) *app {
 		}
 		return branchDisplay(branch)
 	}
+	a.branchRemoteList.Selected = &a.branchRemoteSel
+	a.branchRemoteList.Key = func(row int) any {
+		entry, ok := a.branchRemoteAt(row)
+		if !ok {
+			return row
+		}
+		return entry.ref()
+	}
+	a.branchRemoteList.Label = func(row int) string {
+		entry, _ := a.branchRemoteAt(row)
+		return entry.ref()
+	}
 	a.branchCommitList.Selected = &a.selectedBranchCommit
 	a.branchCommitList.EndReached = func(int) {
+		if entry, ok := a.chosenTrackingBranch(); ok {
+			a.requestMoreBranchCommits("refs/remotes/" + entry.ref())
+			return
+		}
 		if a.selectedBranch >= 0 && a.selectedBranch < len(a.snapshot.Branches) {
 			a.requestMoreBranchCommits(a.snapshot.Branches[a.selectedBranch].Name)
 		}
 	}
-	a.branchCommitList.Key = func(row int) any { return a.branchCommits[row].Hash }
+	a.branchCommitList.Key = func(row int) any { return a.commitRowKey(a.branchCommits, row) }
 	a.branchCommitList.Label = func(row int) string { return a.branchCommits[row].Subject }
 	a.branchCommitFileList.Selected = &a.selectedBranchCommitFileRow
 	a.branchCommitFileList.Key = func(row int) any { return fileTreeKey(a.branchCommitFileRows, row) }
@@ -1265,6 +1344,7 @@ func newApp(opener repositoryOpener) *app {
 		}
 		return stash.Name
 	}
+	a.initWorktreeChangesList()
 	a.stashFileList.Selected = &a.selectedStashFileRow
 	a.stashFileList.Key = func(row int) any { return fileTreeKey(a.stashFileRows, row) }
 	a.stashFileList.Label = func(row int) string { return fileTreeLabel(a.stashFileRows, row) }

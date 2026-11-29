@@ -20,8 +20,9 @@ func (a *app) visibleTags() []visibleTagRow {
 	query := strings.ToLower(strings.TrimSpace(a.tagFilter))
 	rows := make([]visibleTagRow, 0, len(a.snapshot.Tags))
 	for i, tag := range a.snapshot.Tags {
-		if query == "" || strings.Contains(strings.ToLower(tag.Name), query) ||
-			strings.Contains(strings.ToLower(tag.Message), query) {
+		if (query == "" || strings.Contains(strings.ToLower(tag.Name), query) ||
+			strings.Contains(strings.ToLower(tag.Message), query)) &&
+			(!a.tagFilterState.applied.active() || tagPasses(tag, a.tagFilterState.applied)) {
 			rows = append(rows, visibleTagRow{source: i, tag: tag})
 		}
 	}
@@ -37,11 +38,15 @@ func (a *app) tagAt(row int) (repository.Tag, bool) {
 }
 
 func (a *app) selectTagRow(row int) {
+	previous := a.selectedTag
 	a.selectedTagRow = row
 	a.selectedTag = -1
 	rows := a.visibleTags()
 	if row >= 0 && row < len(rows) {
 		a.selectedTag = rows[row].source
+	}
+	if a.selectedTag != previous {
+		a.resetTagDetails()
 	}
 }
 
@@ -137,6 +142,35 @@ func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	}
 	item := rows[row.Index]
 	tag := item.tag
+	detailsDisabled := a.actionBusy || a.session == nil
+	if m.Item(tr("Compare with current branch…")).Disabled(detailsDisabled).Chosen() {
+		a.openTagAction(tag, tagActionCompare)
+	}
+	mergeReason := ""
+	if detail, ready := a.selectedTagDetail(tag); ready {
+		mergeReason = a.tagMergeBlockedReason(detail)
+	} else if a.snapshot.Branch == "" {
+		mergeReason = tr("HEAD is detached. Check out a branch first.")
+	} else if a.snapshot.Operation != "" {
+		mergeReason = trf("Finish or abort the %s operation first.", a.snapshot.Operation)
+	}
+	mergeItem := m.Item(tr("Merge into current branch…")).Disabled(detailsDisabled || mergeReason != "")
+	if mergeReason != "" {
+		mergeItem.Tooltip(mergeReason)
+	}
+	if mergeItem.Chosen() {
+		a.openTagAction(tag, tagActionMerge)
+	}
+	if m.Item(tr("Create branch from tag…")).Disabled(detailsDisabled).Chosen() {
+		a.openTagAction(tag, tagActionCreateBranch)
+	}
+	if m.Item(tr("Checkout tag…")).Disabled(detailsDisabled).Chosen() {
+		a.openTagAction(tag, tagActionCheckout)
+	}
+	if m.Item(tr("Show target in Graph")).Disabled(detailsDisabled || !a.sectionVisible(sectionGraph)).Chosen() {
+		a.openTagAction(tag, tagActionShowInGraph)
+	}
+	m.Separator()
 	if m.Item(tr("Push tag")).Shortcut(a.menuKey("Tags", ui.Shift, ui.KeyP)).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).Chosen() {
 		a.selectedTag, a.selectedTagRow = item.source, row.Index
 		if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
@@ -196,8 +230,11 @@ func (a *app) tagsView(c *ui.Context) {
 							a.showTagForm = true
 							a.tagRef = "HEAD"
 						}, func() {
+							a.listFilterButton(c, &a.tagFilterState, a.tagFilterSpec())
+						}, func() {
 							paneCollapseButton(c, &a.workspacePaneCollapsed[sectionTags], "Collapse list pane")
 						})
+					a.listFilterChip(c, &a.tagFilterState, a.tagFilterSpec())
 					if len(a.snapshot.Tags) == 0 {
 						ui.Column(c).Grow(1).Center().Children(func() {
 							ui.Text(c, tr("No tags")).TextColor(theme.TextMuted)
@@ -206,11 +243,11 @@ func (a *app) tagsView(c *ui.Context) {
 					}
 					visible := a.visibleTags()
 					listSearchField(c, &a.sectionSearch[sectionTags], &a.tagFilter,
-						"Search repository tags", "Filter by tag name or message", "Clear tag search",
+						"Search repository tags", "Filter by tag name or message",
 						len(visible), len(a.snapshot.Tags), func() {
 							a.selectTagRow(0)
 							a.showTagPushForm = false
-						}, a.navigateTagSearch)
+						})
 					visible = a.visibleTags()
 					if len(visible) == 0 {
 						listSearchEmpty(c, "No repository tags match this search")
@@ -244,12 +281,34 @@ func (a *app) tagsView(c *ui.Context) {
 						return
 					}
 					tag := a.snapshot.Tags[a.selectedTag]
+					a.requestTagDetails(tag)
 					ui.Text(c, tag.Name).FontSize(18).Bold()
 					if tag.Message != "" {
 						ui.Text(c, tag.Message).TextColor(theme.TextMuted)
 					}
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-						primaryIconButton(c, "Push tag", "Push tag", pushIcon, a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
+						detail, detailReady := a.selectedTagDetail(tag)
+						compareDisabled := a.actionBusy || !detailReady || detail.HeadHash == ""
+						iconTextButtonState(c, "Compare", "Compare this tag with the current branch", compareIcon,
+							false, compareDisabled, func() { a.runTagAction(tag, detail, tagActionCompare) })
+						mergeReason := ""
+						if detailReady {
+							mergeReason = a.tagMergeBlockedReason(detail)
+						}
+						mergeTooltip := "Merge this tag into the current branch"
+						if mergeReason != "" {
+							mergeTooltip = mergeReason
+						}
+						iconTextButtonState(c, "Merge tag…", mergeTooltip, mergeIcon,
+							true, !detailReady || mergeReason != "", func() { a.runTagAction(tag, detail, tagActionMerge) })
+						iconTextButtonState(c, "Create branch…", "Create and check out a branch at this tag", branchIcon,
+							false, a.actionBusy || !detailReady, func() { a.runTagAction(tag, detail, tagActionCreateBranch) })
+						iconButton(c, "Show target in Graph", "Show this tag's target commit in Graph", graphIcon,
+							a.actionBusy || !detailReady || !a.sectionVisible(sectionGraph), func() {
+								a.runTagAction(tag, detail, tagActionShowInGraph)
+							})
+						toolbarSeparator(c)
+						iconButton(c, "Push tag", "Push tag", pushIcon, a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
 							a.showTagPushForm = true
 							if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
 								a.tagRemote = a.snapshot.Remotes[0].Name
@@ -287,9 +346,35 @@ func (a *app) tagsView(c *ui.Context) {
 							}
 						})
 					}
-					ui.Column(c).Grow(1).Center().Children(func() {
-						ui.Text(c, tr("Tags point to immutable repository history.")).TextColor(theme.TextMuted)
-					})
+					switch {
+					case a.tagDetails.loading && a.tagDetails.detail.Name == "":
+						loadingPane(c, "Loading tag details", "Reading this tag's target and its relationship to HEAD…")
+					case a.tagDetails.err != "":
+						ui.Column(c).Grow(1).Center().Gap(8).Padding(20).Children(func() {
+							ui.Text(c, tr("Could not load tag details")).Bold().TextColor(theme.Danger)
+							ui.Text(c, a.tagDetails.err).TextColor(theme.TextMuted).TextAlign(ui.Center)
+							if ui.Button(c, tr("Retry")).Clicked() {
+								a.tagDetails.key = ""
+							}
+						})
+					default:
+						detail, ready := a.selectedTagDetail(tag)
+						if !ready {
+							ui.Column(c).Grow(1).Center().Children(func() {
+								ui.Text(c, tr("Select a tag")).TextColor(theme.TextMuted)
+							})
+							return
+						}
+						a.tagMetadata(c, detail)
+						a.tagRelationCard(c, detail)
+						ui.Divider(c).FillWidth()
+						ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+							ui.Icon(c, commitIcon).FontSize(13).TextColor(theme.Accent)
+							ui.Text(c, tr("Target commit")).Bold()
+						})
+						a.commitDetailBody(c, &detail.Commit, "This tag does not point to a commit.", nil,
+							a.historyCommitDetailViewState())
+					}
 				})
 			})
 	})

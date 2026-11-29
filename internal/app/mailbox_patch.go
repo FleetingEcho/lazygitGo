@@ -65,7 +65,7 @@ func (a *app) beginExportPatches() {
 			return err
 		}, func() {
 			if len(paths) > 0 {
-				a.notify("success", trf("Exported %d patch%s", len(paths), pluralS(len(paths))), paths[0])
+				a.notifySaved(trf("Exported %d patch%s", len(paths), pluralS(len(paths))), paths[0])
 			}
 			a.exportPatchCommits = nil
 		})

@@ -124,9 +124,11 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
 			h, _ := historyHarness(t)
 			h.app.workspaceTab = section
+			h.tester.Frame() // entering a page selects its first commit; choose the second after
 			h.app.selectedCommit = 1
 			h.tester.Move(0, 0)
 			h.tester.Frame()
+			h.tester.Frame() // the Graph paints its selection a frame late
 			topSubject := h.app.visibleCommits()[0].Subject
 			accent := commitRowBackground(t, h, "Initial commit")
 			unselected := commitRowBackground(t, h, topSubject)
@@ -136,6 +138,7 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 			h.app.commitSelection = map[string]bool{"c1c1c1c1": true}
 			h.tester.Move(0, 0)
 			h.tester.Frame()
+			h.tester.Frame() // the Graph paints its selection a frame late
 			if h.app.selectedCommit != 0 {
 				t.Fatal("batch highlighting moved the commit-detail cursor")
 			}
@@ -155,6 +158,7 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.tester.Frame()
+			h.tester.Frame() // the Graph paints its selection a frame late
 			if got := commitRowBackground(t, h, topSubject); got != accent {
 				t.Fatal("leaving batch mode did not restore the detail-selected row background")
 			}
@@ -164,18 +168,13 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 
 func commitRowBackground(t *testing.T, h *harness, subject string) color.RGBA {
 	t.Helper()
-	var shortHash string
-	for _, commit := range h.app.visibleCommits() {
-		if commit.Subject == subject {
-			shortHash = commit.ShortHash
-			break
-		}
-	}
-	r, ok := h.tester.Find(shortHash)
+	// Sample the row's own left padding: the space right of the hash can hold a
+	// ref badge (the Graph draws one on the branch tip), which has its own fill.
+	row, ok := h.tester.AccessByRole(ui.RoleListItem, subject)
 	if !ok {
 		t.Fatalf("commit row %q is not visible", subject)
 	}
-	return color.RGBAModel.Convert(h.tester.Image().At(int(r.X+r.W+4), int(r.Y+r.H/2))).(color.RGBA)
+	return color.RGBAModel.Convert(h.tester.Image().At(int(row.Bounds.X+3), int(row.Bounds.Y+row.Bounds.H/2))).(color.RGBA)
 }
 
 func TestForcePushWithLeaseConfirmAndCancel(t *testing.T) {

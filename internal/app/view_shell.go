@@ -18,7 +18,6 @@ const (
 	sectionHistory
 	sectionGraph
 	sectionBranches
-	sectionRemotes
 	sectionStash
 	sectionTags
 	sectionWorktrees
@@ -32,7 +31,7 @@ const (
 )
 
 var workspaceSections = []string{
-	"Editor", "Changes", "History", "Graph", "Branches", "Remotes", "Stash", "Tags",
+	"Editor", "Changes", "History", "Graph", "Branches", "Stash", "Tags",
 	"Worktrees", "Agent tasks", "Submodules", "Reflog", "Compare refs", "Overview",
 	"PR/MR",
 }
@@ -41,7 +40,7 @@ var workspaceSections = []string{
 // store, in the order of workspaceSections. A stored id keeps working if the
 // sections are ever reordered.
 var workspaceSectionIDs = []string{
-	"code", "changes", "history", "graph", "branches", "remotes", "stash", "tags",
+	"code", "changes", "history", "graph", "branches", "stash", "tags",
 	"worktrees", "agents", "submodules", "reflog", "compare", "overview",
 	"pull-requests",
 }
@@ -130,6 +129,9 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.moveCommitsModal(c)
 	a.recoveryModal(c)
 	a.stashFormModal(c)
+	a.stashRenameModal(c)
+	a.reflogFilterModal(c)
+	a.listFilterModals(c)
 	a.remoteFormModal(c)
 	a.remoteWebURLFormModal(c)
 	a.commitFormModal(c)
@@ -164,11 +166,11 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.changeCourierModal(c)
 	a.commandLogModal(c)
 	a.commandPromptModal(c)
-	a.continueReviewModal(c)
 	a.settingsModal(c)
 	a.themeEditorModal(c)
 	a.keybindingsModal(c)
 	a.commitFilterModal(c)
+	a.branchListFilterModal(c)
 	a.historyChangesModal(c)
 	a.confirmModal(c)
 	a.sshHostKeyModal(c)
@@ -716,8 +718,6 @@ func (a *app) sectionCount(section int) int {
 		return len(a.snapshot.Files)
 	case sectionBranches:
 		return len(a.snapshot.Branches)
-	case sectionRemotes:
-		return len(a.snapshot.Remotes)
 	case sectionStash:
 		return len(a.snapshot.Stashes)
 	case sectionTags:
@@ -764,8 +764,6 @@ func (a *app) workspaceContentView(c *ui.Context) {
 		a.graphView(c)
 	case sectionBranches:
 		a.branchesView(c)
-	case sectionRemotes:
-		a.remotesView(c)
 	case sectionStash:
 		a.stashView(c)
 	case sectionTags:

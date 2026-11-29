@@ -12,6 +12,15 @@ import (
 // commitDiffStatBlocks keeps a fixed six-square footprint for every commit.
 // Mixed changes always show both colors, even for a very small minority.
 func (a *app) commitDiffStatBlocks(c *ui.Context, commit repository.Commit) {
+	if commit.IsInternalRecovery() {
+		// These are topology/archival nodes, not ordinary user commits. In
+		// particular, workspace metadata can contain the full index, worktree and
+		// pinned objects; asking Git for its line totals can take seconds and
+		// hundreds of megabytes. Keep the row explicit without entering the
+		// progressive statistics queue.
+		ui.Badge(c, tr("Recovery"))
+		return
+	}
 	size := max(float32(6), c.Theme().FontSize/2)
 	added, deleted, ready := a.commitLineCounts(commit)
 	if !ready {

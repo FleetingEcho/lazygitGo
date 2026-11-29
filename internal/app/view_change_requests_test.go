@@ -156,3 +156,82 @@ func TestPullRequestsSectionLoadsGitHubAndPublishesSelection(t *testing.T) {
 		t.Fatalf("detail = %#v", h.app.changeRequests.detail)
 	}
 }
+
+// Unticking the configuration switches Git hosting off for the repository: the
+// list it had is dropped and nothing is read from whatever login gh or glab
+// hold, until a configuration is applied again.
+func TestPullRequestsAreNotLoadedWhenHostingIsSwitchedOff(t *testing.T) {
+	h := menuTestApp(t)
+	session := &changeRequestListSession{
+		fakeSession: fakeSession{snapshot: repository.Snapshot{Branch: "feature"}},
+		tool:        "glab",
+		output:      `[{"iid":7,"title":"Ready","state":"opened","web_url":"https://gitlab.example.com/group/project/-/merge_requests/7","source_branch":"feature","target_branch":"main"}]`,
+	}
+	h.app.session = session
+	h.app.state = stateReady
+	h.app.setWorkspaceTab(sectionPullRequests)
+	h.waitFor(t, "the pull request list", func() bool { return len(h.app.changeRequests.items) == 1 })
+
+	key := h.app.remoteWebRepositoryKey()
+	h.app.settings.HostingBindings = map[string]hostingBinding{hostingBindingKey(key): {Disabled: true}}
+	before := len(session.calls)
+	h.app.pendingToasts = nil
+	h.app.reloadChangeRequestsAfterAccessChange()
+	// The notice is a notification with a way to the configuration modal, not
+	// red text in the page.
+	if len(h.app.pendingToasts) != 1 {
+		t.Fatalf("toasts = %+v, want one error notification", h.app.pendingToasts)
+	}
+	toast := h.app.pendingToasts[0]
+	if toast.kind != "error" || toast.title != "Git hosting is not applied" || toast.action != tr("Set up configuration") || toast.onAction == nil {
+		t.Fatalf("notification = %+v, want an error with a Set up configuration action", toast)
+	}
+	toast.onAction()
+	if !h.app.hostingAccess.open {
+		t.Fatal("the notification's action did not open the Git hosting modal")
+	}
+	h.app.closeHostingAccess()
+	h.tester.Frame()
+
+	if len(h.app.changeRequests.items) != 0 {
+		t.Fatal("the old pull request list stayed after hosting was switched off")
+	}
+	if len(session.calls) != before {
+		t.Fatalf("a pull request read ran with hosting switched off: %v", session.calls[before:])
+	}
+	// The message is drawn once, by the notification; the page itself adds no
+	// red copy of it.
+	copies := 0
+	for _, text := range h.texts() {
+		if text == tr(hostingNotAppliedMessage) {
+			copies++
+		}
+	}
+	if copies > 1 {
+		t.Fatalf("the error is drawn %d times, want the notification only", copies)
+	}
+	if !h.tester.HasText(tr("Select a Git hosting configuration for this repository to see its pull requests.")) {
+		t.Fatalf("the page does not guide the user to a configuration: %q", h.texts())
+	}
+	if _, ok := h.tester.Find(tr("Set up configuration")); !ok {
+		t.Fatalf("the page has no way to set up a configuration: %q", h.texts())
+	}
+
+	// The create, open and checks actions stop at the same gate.
+	h.app.pendingToasts = nil
+	h.app.openPullRequestChecks()
+	if len(h.app.pendingToasts) != 1 || h.app.pendingToasts[0].title != "Git hosting is not applied" {
+		t.Fatalf("a pull request action did not explain itself: %+v", h.app.pendingToasts)
+	}
+	if h.app.prSetupBusy || h.app.prChecksOpen {
+		t.Fatal("pull request checks ran with hosting switched off")
+	}
+	if len(session.calls) != before {
+		t.Fatalf("a pull request command ran with hosting switched off: %v", session.calls[before:])
+	}
+
+	// Applying a configuration again reads the list again.
+	h.app.settings.HostingBindings = nil
+	h.app.reloadChangeRequestsAfterAccessChange()
+	h.waitFor(t, "the list after hosting is applied again", func() bool { return len(h.app.changeRequests.items) == 1 })
+}

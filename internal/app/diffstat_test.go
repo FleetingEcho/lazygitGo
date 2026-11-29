@@ -215,6 +215,27 @@ func TestCommitDiffStatBlocksUseTheCountsPalette(t *testing.T) {
 	}
 }
 
+func TestInternalRecoveryHelperDoesNotQueueDiffStatistics(t *testing.T) {
+	for _, commit := range []repository.Commit{
+		{Hash: "metadata", ShortHash: "metadata", Subject: "lazygitGo workspace metadata", StatsPending: true},
+		{Hash: "snapshot", ShortHash: "snapshot", Subject: "After checkout main", StatsPending: true, RecoveryPoint: true},
+	} {
+		t.Run(commit.Subject, func(t *testing.T) {
+			a := newApp(fakeOpener{})
+			tester := ui.NewTester(func(c *ui.Context) {
+				a.commitDiffStatBlocks(c, commit)
+			}, 140, 40)
+			tester.Frame()
+			if !tester.HasText(tr("Recovery")) {
+				t.Fatal("the internal recovery row does not identify itself as recovery structure")
+			}
+			if len(a.commitCountQueue) != 0 || a.commitCountsBusy {
+				t.Fatal("the internal recovery commit entered the expensive commit statistics queue")
+			}
+		})
+	}
+}
+
 func rectHasColor(tester *ui.Tester, label string, want ui.Color) bool {
 	rect, ok := tester.Find(label)
 	if !ok {

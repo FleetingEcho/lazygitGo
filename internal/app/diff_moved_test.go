@@ -19,6 +19,8 @@ func TestDiffStateUsesInlineWordsAndAnnotatesMovedLines(t *testing.T) {
 		"+new changed value\n" +
 		" tail\n" +
 		"+move this line\n"
+	diffMovedLines.Store(true)
+	t.Cleanup(func() { diffMovedLines.Store(false) })
 	state, err := buildDiffState(editor.DiffUnified, false, repository.File{Path: "code.txt"},
 		repository.Diff{Patch: patch}, repository.DiffOptions{ContextLines: 3})
 	if err != nil {
@@ -50,5 +52,24 @@ func TestMovedLineDetectionRejectsEditsBlankAndDuplicateLines(t *testing.T) {
 	}
 	if annotations := movedLineAnnotations(patch[0]); len(annotations) != 0 {
 		t.Fatalf("unrelated edits or ambiguous lines were marked moved: %#v", annotations)
+	}
+}
+
+// Moved-line notes are off unless the setting asks for them.
+func TestMovedLineNotesAreOffByDefault(t *testing.T) {
+	if diffMovedLines.Load() {
+		t.Fatal("moved-line notes must default to off")
+	}
+	patch := "diff --git a/code.txt b/code.txt\n--- a/code.txt\n+++ b/code.txt\n@@ -1,3 +1,3 @@\n-move this line\n keep\n+move this line\n"
+	state, err := buildDiffState(editor.DiffUnified, false, repository.File{Path: "code.txt"},
+		repository.Diff{Patch: patch}, repository.DiffOptions{ContextLines: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.RenderAnnotation != nil {
+		t.Fatal("moved-line notes would draw with the setting off")
+	}
+	if len(state.Annotations) == 0 {
+		t.Fatal("the notes are kept so the toolbar button can show them at once")
 	}
 }

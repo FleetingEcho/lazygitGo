@@ -70,7 +70,7 @@ func (a *app) keyboardListID(s *ui.ListState) string {
 		return "branch-files"
 	case &a.remoteList:
 		return "remotes"
-	case &a.remoteBranches:
+	case &a.remoteBranches, &a.branchRemoteList:
 		return "remote-branches"
 	case &a.stashList:
 		return "stashes"
@@ -145,7 +145,7 @@ func (a *app) keyboardList(c *ui.Context, s *ui.ListState, n int) ui.Element {
 // paneReturnsToSidebar are the panes where Left goes back to the workspace
 // sidebar. Panes whose rows expand and collapse with the arrows keep them.
 var paneReturnsToSidebar = map[string]bool{
-	"commits": true, "branches": true, "remotes": true, "stashes": true,
+	"commits": true, "branches": true, "remotes": true, "remote-branches": true, "stashes": true,
 	"tags": true, "worktrees": true, "submodules": true, "reflog": true,
 	"overview": true, "changes-empty": true,
 }
@@ -203,6 +203,8 @@ func (a *app) moveKeyboardList(s *ui.ListState, n, delta int) {
 		}
 	case &a.branchList:
 		a.selectBranchRow(selected)
+	case &a.branchRemoteList:
+		a.selectBranchRemoteRow(selected)
 	case &a.remoteList:
 		a.selectRemoteRow(selected)
 	case &a.remoteBranches:
@@ -325,8 +327,6 @@ func (a *app) primaryKeyboardPane() string {
 		return "commits"
 	case sectionBranches:
 		return "branches"
-	case sectionRemotes:
-		return "remotes"
 	case sectionStash:
 		return "stashes"
 	case sectionTags:
@@ -435,6 +435,8 @@ func (a *app) keyboardEnter(id string) {
 		a.keyboardFocus = "branch-files"
 	case "remotes":
 		a.keyboardFocus = "remote-branches"
+	case "remote-branches":
+		a.keyboardFocus = "branch-commits"
 	case "stashes":
 		a.keyboardFocus = "stash-files"
 	case "file-history":
@@ -479,6 +481,11 @@ func (a *app) keyboardDiffViewerWithID(c *ui.Context, state *editor.DiffState, o
 	if override != "" {
 		id = override
 	}
+	// A maximized diff scrolls past its last line, so the end stays reachable
+	// even when wrapped lines are measured only as they come into view and the
+	// height the diff reports is short by a few rows.
+	state.ScrollPastEnd = a.diffFullscreen
+	state.Theme = a.diffEditorTheme(c)
 	diff := editor.DiffView(c, state).Grow(1)
 	if state == a.commitDiffState {
 		if target := a.historyDiffTarget; target != nil && target.hash == a.commitDiffHash && target.path == a.commitDiffPath && state.ViewportHeight() > 0 {
@@ -593,6 +600,10 @@ func (a *app) keyboardListMenu(c *ui.Context, s *ui.ListState, m *ui.Menu) {
 		}
 	case &a.branchList:
 		a.branchRowMenu(m, row, services)
+	case &a.branchRemoteList:
+		if entry, ok := a.branchRemoteAt(row.Index); ok {
+			a.remoteBranchMenu(m, entry)
+		}
 	case &a.remoteList:
 		a.remoteRowMenu(m, row, services)
 	case &a.remoteBranches:
@@ -652,7 +663,7 @@ func (a *app) keyboardBack(c *ui.Context) {
 	case "branch-commits":
 		a.keyboardFocus = "branches"
 	case "remote-branches":
-		a.keyboardFocus = "remotes"
+		a.keyboardFocus = "branches"
 	case "stash-files":
 		a.keyboardFocus = "stashes"
 	default:

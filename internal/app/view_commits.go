@@ -228,6 +228,9 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	if m.Item(tr("Checkout to this commit (detached)")).Disabled(a.actionBusy).Chosen() {
 		a.confirmCheckoutCommit(commit)
 	}
+	if m.Item(tr("Checkout as a new branch…")).Disabled(a.actionBusy).Chosen() {
+		a.checkoutCommitAsBranch(commit)
+	}
 	if historyEditable {
 		m.Submenu(tr("Reset"), func(sub *ui.Menu) {
 			if a.canUndoLatestCommit(commit) {
@@ -394,6 +397,9 @@ func (a *app) confirmCheckoutCommit(commit repository.Commit) {
 	if a.actionBusy || a.session == nil {
 		return
 	}
+	if a.warnUncommittedChanges(commit) {
+		return
+	}
 	a.askConfirm(confirmRequest{
 		title:        "Checkout Commit",
 		message:      trf("Check out %s in detached HEAD mode?", commit.ShortHash),
@@ -406,6 +412,36 @@ func (a *app) confirmCheckoutCommit(commit repository.Commit) {
 				}, nil)
 		},
 	})
+}
+
+// warnUncommittedChanges stops a checkout of commit while the working tree has
+// changes: they would be carried along or block it, and a detached HEAD is no
+// place to leave work half done. It says so before anything moves, offers the
+// way to the changes, and reports whether it did.
+func (a *app) warnUncommittedChanges(commit repository.Commit) bool {
+	changed := len(a.snapshot.Files)
+	if changed == 0 {
+		return false
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Uncommitted Changes",
+		message:      trf("You have %d changed files.", changed),
+		detail:       trf("Commit or stash them first, then come back and check out %s.", commit.ShortHash),
+		confirmLabel: "Show changes",
+		warning:      true,
+		run:          func() { a.setWorkspaceTab(sectionChanges) },
+	})
+	return true
+}
+
+// checkoutCommitAsBranch goes to commit on a branch of its own, so HEAD is not
+// detached: the name is asked for in the new-branch form, which creates the
+// branch at the commit and checks it out.
+func (a *app) checkoutCommitAsBranch(commit repository.Commit) {
+	if a.actionBusy || a.session == nil || a.warnUncommittedChanges(commit) {
+		return
+	}
+	a.openBranchForm(commit.Hash)
 }
 
 // openCommitTagForm asks for a tag name for commit, then creates the tag.

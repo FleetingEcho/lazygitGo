@@ -28,7 +28,9 @@ func buildDiffState(layout editor.DiffLayout, wrap bool, file repository.File, d
 			return nil, fmt.Errorf("parse file diff: %w", err)
 		}
 		if len(patches) == 0 {
-			return nil, fmt.Errorf("file diff contained no patches")
+			// A submodule entry or a bare mode change has a line of text from Git
+			// but no hunk to draw: that is not a failure, only nothing to show.
+			return nil, nil
 		}
 		// Git prints no lines of a binary change, so there is no viewer for
 		// it; the pane says there is no text to show instead of drawing an
@@ -37,8 +39,10 @@ func buildDiffState(layout editor.DiffLayout, wrap bool, file repository.File, d
 			return nil, nil
 		}
 		state.SetPatch(patches[0])
+		// The notes are always worked out and kept on the state, so the toolbar
+		// button can show or hide them at once; they draw only while it is on.
 		state.Annotations = movedLineAnnotations(patches[0])
-		if len(state.Annotations) > 0 {
+		if diffMovedLines.Load() && len(state.Annotations) > 0 {
 			state.RenderAnnotation = renderMovedLine
 		}
 	} else {
@@ -74,6 +78,11 @@ func (a *app) toggleDiffLayout() {
 // change on the old side to the new; diff states read it as they are built.
 var diffConnectors atomic.Bool
 
+// diffMovedLines is whether diffs annotate lines that moved within the file.
+// It is off by default; Settings turns it on, and diffs built from then on
+// carry the notes.
+var diffMovedLines atomic.Bool
+
 // The bands show by default, until the settings say otherwise.
 func init() { diffConnectors.Store(true) }
 
@@ -85,6 +94,36 @@ func (a *app) toggleDiffConnectors() {
 	a.settings.DiffConnectorsOff = !on
 	a.applyDiffOptions()
 	a.saveSettings()
+}
+
+// toggleDiffMovedLines shows or hides the "Moved to line N" notes under lines
+// that moved within a file, on every diff on screen and on those opened later.
+func (a *app) toggleDiffMovedLines() {
+	on := !diffMovedLines.Load()
+	diffMovedLines.Store(on)
+	a.settings.ShowMovedLines = on
+	a.applyDiffOptions()
+	a.saveSettings()
+}
+
+// diffMovedLinesButton is the icon beside the wrap toggle that shows or hides
+// the moved-line notes; filled while they show. They are off by default.
+func (a *app) diffMovedLinesButton(c *ui.Context) {
+	tooltip := "Mark lines that moved within the file (if any)"
+	var button ui.Element
+	if diffMovedLines.Load() {
+		tooltip = "Hide the moved-line notes"
+		button = compactIconButton(ui.PrimaryButton(c, ""))
+	} else {
+		button = compactIconButton(ui.Button(c, ""))
+	}
+	clicked := button.Label(tr("Toggle moved-line notes")).Tooltip(tr(tooltip)).Clicked()
+	button.Children(func() {
+		ui.Icon(c, diffMovedLinesIcon).FontSize(14)
+	})
+	if clicked {
+		a.toggleDiffMovedLines()
+	}
 }
 
 // diffConnectorsButton is the icon beside the layout toggle that shows or
@@ -165,6 +204,11 @@ func (a *app) applyDiffOptions() {
 			state.Layout = a.diffLayout()
 			state.Wrap = a.diffWrap
 			state.Connectors = diffConnectors.Load()
+			if diffMovedLines.Load() && len(state.Annotations) > 0 {
+				state.RenderAnnotation = renderMovedLine
+			} else {
+				state.RenderAnnotation = nil
+			}
 		}
 	}
 	// The markers of a conflicted file are not a diff, but they wrap with
@@ -184,6 +228,7 @@ func (a *app) liveDiffs() []*editor.DiffState {
 		a.branchCommitDiffState,
 		a.fileHistoryDiffState,
 		a.conflictDiffState,
+		a.conflictResolver,
 		a.compare.diffState,
 		a.agents.review.diffState,
 		a.changeRequests.diffState,
@@ -245,6 +290,7 @@ func (a *app) diffWrapButton(c *ui.Context) {
 	if clicked {
 		a.toggleDiffWrap()
 	}
+	a.diffMovedLinesButton(c)
 }
 
 // shownDiff is the diff a pane is showing, with what the full-window view
@@ -328,17 +374,49 @@ func (a *app) activeDiff() (shownDiff, bool) {
 			state:    a.diffState,
 			media:    a.diffMedia,
 		}, true
-	case sectionHistory, sectionGraph:
+	case sectionHistory, sectionGraph, sectionTags:
 		if a.commitDiffPath == "" {
 			return shownDiff{}, false
 		}
+		subject := a.commitSubject(a.selectedCommit)
+		if a.workspaceTab == sectionTags {
+			if detail := a.tagDetails.detail; detail.Name != "" {
+				subject = detail.Commit.Subject
+			}
+		}
 		return shownDiff{
 			title:    a.commitDiffPath,
-			subtitle: a.commitSubject(a.selectedCommit),
+			subtitle: subject,
 			path:     a.commitDiffPath,
 			patch:    a.commitDiffPatch,
 			state:    a.commitDiffState,
 			media:    a.commitDiffMedia,
+		}, true
+	case sectionReflog:
+		// A reflog entry is a commit, shown with the History detail's own reads.
+		if a.commitDiffPath == "" || a.selectedReflog < 0 || a.selectedReflog >= len(a.snapshot.Reflog) {
+			return shownDiff{}, false
+		}
+		return shownDiff{
+			title:    a.commitDiffPath,
+			subtitle: a.snapshot.Reflog[a.selectedReflog].Subject,
+			path:     a.commitDiffPath,
+			patch:    a.commitDiffPatch,
+			state:    a.commitDiffState,
+			media:    a.commitDiffMedia,
+		}, true
+	case sectionWorktrees:
+		state := &a.worktreeChanges
+		if state.diffPath == "" || a.selectedWorktree < 0 || a.selectedWorktree >= len(a.snapshot.Worktrees) {
+			return shownDiff{}, false
+		}
+		return shownDiff{
+			title:    state.diffPath,
+			subtitle: a.snapshot.Worktrees[a.selectedWorktree].Name,
+			path:     state.diffPath,
+			patch:    state.diffPatch,
+			state:    state.diffState,
+			media:    state.diffMedia,
 		}, true
 	case sectionBranches:
 		if a.branchCommitDiffPath == "" {
@@ -386,8 +464,10 @@ func (a *app) activeDiffLoading() bool {
 		return a.agents.review.diffLoading
 	case sectionChanges:
 		return a.diffLoading
-	case sectionHistory, sectionGraph:
+	case sectionHistory, sectionGraph, sectionTags, sectionReflog:
 		return a.commitDiffLoading
+	case sectionWorktrees:
+		return a.worktreeChanges.diffLoading
 	case sectionBranches:
 		return a.branchCommitDiffLoading
 	case sectionStash:
@@ -412,8 +492,10 @@ func (a *app) activeDiffError() string {
 		return a.agents.review.diffError
 	case sectionChanges:
 		return a.diffError
-	case sectionHistory, sectionGraph:
+	case sectionHistory, sectionGraph, sectionTags, sectionReflog:
 		return a.commitDiffError
+	case sectionWorktrees:
+		return a.worktreeChanges.diffError
 	case sectionBranches:
 		return a.branchCommitDiffError
 	case sectionStash:
@@ -635,6 +717,11 @@ func (a *app) fullscreenCommitDetail() (repository.Commit, commitDetailViewState
 	case sectionHistory, sectionGraph, sectionReflog:
 		commit, ok := a.selectedVisibleCommit()
 		return commit, a.historyCommitDetailViewState(), ok
+	case sectionTags:
+		if detail := a.tagDetails.detail; detail.Name != "" {
+			return detail.Commit, a.historyCommitDetailViewState(), true
+		}
+		return repository.Commit{}, commitDetailViewState{}, false
 	case sectionBranches:
 		if a.selectedBranchCommit < 0 || a.selectedBranchCommit >= len(a.branchCommits) {
 			return repository.Commit{}, commitDetailViewState{}, false
@@ -751,6 +838,9 @@ func (a *app) diffFullscreenView(c *ui.Context, overlayTopInset float32) {
 			// every other pane uses.
 			if a.workspaceTab == sectionChanges {
 				islandCard(c, ui.Column(c).Padding(8, 10).Gap(4)).Children(func() {
+					if !a.selectionToolsAvailable() {
+						return
+					}
 					if a.hunkMode {
 						selectionToolGroup(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
 							a.hunkModeButton(c)
@@ -832,7 +922,21 @@ func (a *app) fullscreenDiffFiles() []fullscreenFile {
 			})
 		}
 		return files
-	case sectionHistory, sectionGraph:
+	case sectionWorktrees:
+		state := &a.worktreeChanges
+		files := make([]fullscreenFile, 0, len(state.files))
+		for i, file := range state.files {
+			files = append(files, fullscreenFile{
+				id:       "worktree\x00" + file.Path,
+				label:    file.Path,
+				status:   file.Status,
+				previous: file.PreviousPath,
+				current:  i == state.selected,
+				choose:   func() { state.selected = i },
+			})
+		}
+		return files
+	case sectionHistory, sectionGraph, sectionTags, sectionReflog:
 		files := make([]fullscreenFile, 0, len(a.commitFiles))
 		for i, file := range a.commitFiles {
 			files = append(files, fullscreenFile{
@@ -997,4 +1101,37 @@ func (a *app) diffFullscreenDiff(c *ui.Context, theme *ui.Theme, target shownDif
 
 func (a *app) closeDiffFullscreen() {
 	a.diffFullscreen = false
+}
+
+// diffEditorTheme tunes what a changed line is tinted with under the high
+// contrast themes, whose grounds are pure black and pure white. The toolkit
+// tints a line by mixing a fifth of the added or deleted color into the ground:
+// on black that is too dark to see with the usual colors, so the dark one gets
+// brighter greens and reds and its lines show clearly; on white the usual
+// colors are vivid enough to be heavy, so the light one takes them halfway to
+// the ground. Other themes keep the defaults.
+func (a *app) diffEditorTheme(c *ui.Context) *editor.Theme {
+	dark := a.settings.Theme == "High Contrast"
+	if !dark && a.settings.Theme != "High Contrast Light" {
+		return nil
+	}
+	theme := c.Theme()
+	key := a.settings.Theme + fmt.Sprint(theme.Background)
+	if a.diffTheme != nil && a.diffThemeFor == key {
+		return a.diffTheme
+	}
+	var added, deleted, modified ui.Color
+	if dark {
+		added, deleted, modified = ui.Hex("#2eff7b"), ui.Hex("#ff5a5a"), ui.Hex("#4db8ff")
+	} else {
+		base := editor.DefaultTheme(theme)
+		toward := func(color ui.Color) ui.Color {
+			mix := func(from, to uint8) uint8 { return uint8((int(from) + int(to)) / 2) }
+			return ui.RGB(mix(theme.Background.R, color.R), mix(theme.Background.G, color.G), mix(theme.Background.B, color.B))
+		}
+		added, deleted, modified = toward(base.Added), toward(base.Deleted), toward(base.Modified)
+	}
+	a.diffThemeFor = key
+	a.diffTheme = &editor.Theme{Added: added, Deleted: deleted, Modified: modified}
+	return a.diffTheme
 }

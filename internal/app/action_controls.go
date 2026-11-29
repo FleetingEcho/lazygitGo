@@ -63,6 +63,8 @@ type actionControl struct {
 	menu           []actionControl
 	primary        bool
 	textOnly       bool
+	// keepIcon shows the icon beside the text of a textOnly action.
+	keepIcon bool
 	// small draws the button a size down, as the conflict toolbar's are.
 	small bool
 }
@@ -94,7 +96,7 @@ func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
 	if action.visibleLabel != "" {
 		visibleLabel = action.visibleLabel
 	}
-	showIcon := action.icon != nil && !action.textOnly
+	showIcon := action.icon != nil && (!action.textOnly || action.keepIcon)
 	if action.textOnly {
 		showLabel = true
 	}
@@ -317,7 +319,7 @@ func (a *app) conflictMutationReason() string {
 	if a.actionBusy {
 		return "Wait for the current Git action to finish."
 	}
-	if a.conflictStageTab != 3 {
+	if a.conflictStageTab != 3 && !a.conflictLeftTabs() {
 		return "Switch to Result to change the conflict."
 	}
 	return ""
@@ -331,12 +333,31 @@ func conflictNoMarkersReason() string {
 // disabled, with the reason, while nothing has been resolved yet.
 func (a *app) conflictRevertAction(state *conflictState) actionControl {
 	reason := a.conflictMutationReason()
-	if reason == "" && len(state.undo) == 0 {
+	if reason == "" && len(state.undo) == 0 && !a.conflictResolverCanUndo() {
 		reason = "No resolved hunk to revert yet."
+	}
+	if a.conflictResolverActive() {
+		return actionControl{
+			label: "Undo", shortcut: "Ctrl/Cmd+Z or Alt+Z", description: "Undo the last step and go back to the previous one", icon: undoIcon,
+			disabled: reason != "", disabledReason: reason, run: a.confirmUndoConflictResolution,
+		}
 	}
 	return actionControl{
 		label: "Undo resolution", shortcut: "Ctrl/Cmd+Z or Alt+Z", description: "Undo the last conflict resolution without changing the index", icon: revertIcon,
 		disabled: reason != "", disabledReason: reason, run: a.confirmUndoConflictResolution,
+	}
+}
+
+// conflictResetAction puts the file back to the conflict as first opened. It
+// asks first, and stays available however many picks and edits came before.
+func (a *app) conflictResetAction(state *conflictState) actionControl {
+	reason := a.conflictMutationReason()
+	if reason == "" && state.isInitial() && !(a.conflictResolverActive() && a.conflictView.Buffer.CanUndo()) {
+		reason = "Result already matches the initial conflict."
+	}
+	return actionControl{
+		label: "Reset", description: "Discard every pick and edit and return to the conflict as first opened", icon: conflictResetIcon,
+		disabled: reason != "", disabledReason: reason, run: a.confirmRestoreInitialConflict,
 	}
 }
 
@@ -360,18 +381,29 @@ func (a *app) inlineConflictApplyActions(state *conflictState, region conflictRe
 		actionControl{label: "Use both", shortcut: "Alt+4", description: "Keep the hunks of both sides, without the ancestor", icon: diffSplitIcon,
 			disabled: resolveDisabled, disabledReason: resolveReason, run: func() { a.resolveConflictSide(conflictBoth) }},
 	)
-	restoreReason := a.conflictMutationReason()
-	if restoreReason == "" && state.isInitial() {
-		restoreReason = "Result already matches the initial conflict."
+	if !a.conflictResolverActive() {
+		// The resolver keeps Reset apart, beside Mark resolved.
+		actions = append(actions, a.conflictResetAction(state))
 	}
-	actions = append(actions, actionControl{
-		label: "Restore initial conflict", description: "Restore every conflict marker this file had before any resolutions", icon: hardResetIcon,
-		disabled: restoreReason != "", disabledReason: restoreReason, run: a.restoreInitialConflict,
-	})
 	// Undo takes a slot only once a resolution actually exists; the narrow
 	// toolbar, which wraps, shows it from the start (see conflictRevertAction).
-	if len(state.undo) > 0 {
+	if a.conflictResolverActive() {
+		actions = append(actions, a.conflictResolveAllAction(len(state.regions)))
+	}
+	if len(state.undo) > 0 || a.conflictResolverActive() {
 		actions = append(actions, a.conflictRevertAction(state))
+	}
+	if a.conflictResolverActive() {
+		// The resolver's buttons read as text, in the words of the buttons on
+		// the conflicts themselves, so the toolbar and the diff agree.
+		names := map[string]string{
+			"Use current": "Keep HEAD", "Use base": "Keep Base", "Use incoming": "Take Incoming", "Use both": "Both",
+		}
+		for i := range actions {
+			if name, ok := names[actions[i].label]; ok {
+				actions[i].visibleLabel, actions[i].textOnly = name, true
+			}
+		}
 	}
 	return actions
 }

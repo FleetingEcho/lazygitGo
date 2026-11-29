@@ -202,7 +202,7 @@ func (a *app) registerShortcuts(c *ui.Context) {
 
 	// The pane's editor owns the keyboard while it shows: the letters it
 	// takes are text, not section switches or actions on the chosen file.
-	if a.fileEditing || (a.workspaceTab == sectionChanges && a.conflictState != nil && a.conflictStageTab == 3) {
+	if a.fileEditing || (a.workspaceTab == sectionChanges && a.conflictState != nil && (a.conflictStageTab == 3 || a.conflictResolverActive())) {
 		if a.fileEditing {
 			a.onShortcut(c, 0, ui.KeyEscape, shortcut("editor/close-file-edit", "Escape", tr("Close a dialog or cancel the current step")), a.closeFileEdit)
 		} else {
@@ -217,7 +217,8 @@ func (a *app) registerShortcuts(c *ui.Context) {
 			// While Result has no unsaved manual text, conventional undo applies
 			// to the hunk resolutions too. A dirty editor keeps its native text
 			// undo until that buffer is saved, so the two histories do not race.
-			if a.conflictView == nil || a.conflictView.Buffer == nil || !a.conflictView.Buffer.Modified() {
+			// The resolver's picks are edits of the buffer its own editor undoes.
+			if !a.conflictResolverActive() && (a.conflictView == nil || a.conflictView.Buffer == nil || !a.conflictView.Buffer.Modified()) {
 				a.onShortcut(c, ui.Cmd, ui.KeyZ, shortcut("conflicts/undo-command", cmdShortcutChord()+"+Z", tr("Undo the last conflict resolution")), a.confirmUndoConflictResolution)
 				if ui.Cmd != ui.Ctrl {
 					a.onShortcut(c, ui.Ctrl, ui.KeyZ, shortcut("conflicts/undo-control", "Ctrl+Z", tr("Undo the last conflict resolution")), a.confirmUndoConflictResolution)
@@ -310,8 +311,6 @@ func (a *app) focusActiveSearch() {
 		return
 	case sectionBranches:
 		count = len(a.snapshot.Branches)
-	case sectionRemotes:
-		count = len(a.snapshot.Remotes)
 	case sectionStash:
 		count = len(a.snapshot.Stashes)
 	case sectionTags:

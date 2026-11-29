@@ -757,8 +757,17 @@ func (a *app) changeSectionView(c *ui.Context, title string, icon *ui.SVG, count
 			return
 		}
 		if len(rows) == 0 {
-			ui.Text(c, tr("No files here")).TextColor(c.Theme().TextMuted).
-				FontSize(c.Theme().FontSize-1).Padding(4, 8)
+			empty := func() {
+				ui.Text(c, tr("No files here")).TextColor(c.Theme().TextMuted).
+					FontSize(c.Theme().FontSize-1).Padding(4, 8)
+			}
+			if fill {
+				// A section that takes the pane's spare room shows its note in
+				// the middle of it, where it is seen.
+				ui.Column(c).Grow(1).Center().Children(empty)
+			} else {
+				empty()
+			}
 			return
 		}
 		list = a.keyboardList(c, state, len(rows))
@@ -837,9 +846,9 @@ func (a *app) conflictBanner(c *ui.Context) {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Padding(8, 10).Children(func() {
 			ui.Icon(c, conflictIcon).FontSize(16).TextColor(theme.Danger)
 			ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-				ui.Textf(c, tr("%d conflict%s to resolve"), conflicts, plural(conflicts)).
+				ui.Textf(c, tr("%d file%s with conflicts"), conflicts, plural(conflicts)).
 					Bold().TextColor(theme.Danger)
-				ui.Text(c, tr("Pick a side, then Continue.")).
+				ui.Text(c, a.operationGuidance()).
 					TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine().
 					Tooltip(tr("Continue stays disabled until every conflict is staged"))
 			})
@@ -881,15 +890,11 @@ func (a *app) changesHeader(c *ui.Context) {
 			})
 			a.safetyJournalHeaderButton(c)
 			flatToggleIconButton(c, "Review mode", "Show review progress and mark files reviewed", markReviewedIcon, 15, 5, a.review.mode, func() {
-				a.review.mode = !a.review.mode
+				a.toggleReviewMode()
 				// The sections below are sized from the panel's last measured
 				// height, and the review row changes it: draw once more so they
 				// settle now rather than at the next unrelated repaint.
 				c.Services().Invalidate()
-				if !a.review.mode {
-					// A hidden filter would silently hide files.
-					a.review.filter = false
-				}
 			})
 			flatIconButton(c, "Refresh", "F5", refreshIcon, 15, 5, a.actionBusy, a.beginRefresh)
 			flatIconButton(c, "Apply patch", "Preview and apply a patch or diff file (Ctrl+I)", patchImportIcon, 15, 5,
@@ -939,6 +944,7 @@ func (a *app) changesHeader(c *ui.Context) {
 // commitBox keeps the commit message and action on one line. The destination
 // branch stays in the input tooltip instead of spending a second row on text.
 func (a *app) commitBox(c *ui.Context) {
+	a.seedMergeMessage()
 	theme := c.Theme()
 	on := a.snapshot.Branch
 	if on == "" {
@@ -963,7 +969,12 @@ func (a *app) commitBox(c *ui.Context) {
 			ui.Icon(c, commitIcon).FontSize(13).TextColor(theme.AccentText)
 			ui.Text(c, tr("Commit"))
 		})
-		richTooltip(c, commit, richTip{Title: tr("Commit the staged changes"), Shortcut: "Ctrl+Enter"})
+		if a.commitBlockedByOperation() {
+			richTooltip(c, commit, richTip{Title: tr("Commit is unavailable"),
+				Body: trf("A %s is in progress. Use Continue above: it makes the commit for you.", a.snapshot.Operation)})
+		} else {
+			richTooltip(c, commit, richTip{Title: tr("Commit the staged changes"), Shortcut: "Ctrl+Enter"})
+		}
 		if commit.Clicked() {
 			a.beginCommit()
 		}
@@ -972,7 +983,8 @@ func (a *app) commitBox(c *ui.Context) {
 
 // canCommit reports whether there is a message and staged files to commit.
 func (a *app) canCommit() bool {
-	return !a.actionBusy && strings.TrimSpace(a.commitSummary) != "" && hasStagedFiles(a.snapshot.Files)
+	return !a.actionBusy && !a.commitBlockedByOperation() && strings.TrimSpace(a.commitSummary) != "" &&
+		(hasStagedFiles(a.snapshot.Files) || a.mergeCommitReady())
 }
 
 // changesFilter is the quick file search and the untracked files toggle.

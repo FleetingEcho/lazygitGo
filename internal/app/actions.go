@@ -370,7 +370,6 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 // repository that was open before, so a new one starts with its own choices.
 func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	a.resetHistoryChanges()
-	a.closeContinueReview()
 	a.shutdownLocalTransfers()
 	a.resetRebaseWorkspace()
 	// The first frame of the Changes section chooses its first file and
@@ -412,7 +411,10 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 		a.selectedCommit = 0
 	}
 	a.branchSearch = ""
-	a.selectedBranchRow, a.selectedBranch = -1, -1
+	a.selectedBranchRow, a.selectedBranch, a.selectedRemoteRef, a.branchRemoteSel = -1, -1, "", -1
+	a.branchGroupCollapsed = [2]bool{}
+	a.branchGroupsCache.valid = false
+	a.autoFetchWarned = false
 	if len(snapshot.Branches) > 0 {
 		a.selectedBranchRow, a.selectedBranch = 0, 0
 	}
@@ -468,6 +470,10 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 		a.selectedSubmoduleRow, a.selectedSubmodule = 0, 0
 	}
 	a.reflogFilter = ""
+	a.reflogFilterApplied, a.reflogFilterDraft = reflogFilter{}, reflogFilter{}
+	a.resetListFilters()
+	a.reflogFilterOpen = false
+	a.reflogFilterSeq++
 	a.selectedReflogRow, a.selectedReflog = -1, -1
 	if len(snapshot.Reflog) > 0 {
 		a.selectedReflogRow, a.selectedReflog = 0, 0
@@ -526,6 +532,7 @@ func (a *app) resetFileDiff() {
 	a.conflictSaveVersion = 0
 	a.conflictDiffState = nil
 	a.conflictDiffPatch = ""
+	a.conflictResolver = nil
 	a.resetFileEdit()
 	a.lineSelectMode = false
 	a.clearMultipleLineSelection()
@@ -602,6 +609,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 		a.conflictSaveVersion = 0
 		a.conflictDiffState = nil
 		a.conflictDiffPatch = ""
+		a.conflictResolver = nil
 	}
 
 	if file.HasMergeConflicts {
@@ -975,10 +983,13 @@ type reflogSelection struct {
 }
 
 type repositorySelection struct {
-	path         string
-	staged       bool
-	branch       string
-	commit       string
+	path   string
+	staged bool
+	branch string
+	commit string
+	// commitRow is where that commit was, to tell apart rows that show the
+	// same hash (a rebase lists its pending picks beside the real commits).
+	commitRow    int
 	remote       string
 	remoteBranch string
 	stash        string
@@ -1004,6 +1015,7 @@ func (a *app) captureSelection(keepPath string) repositorySelection {
 		selected.branch = a.snapshot.Branches[a.selectedBranch].Name
 	}
 	selected.commit = commitHashAt(a.visibleCommits(), a.selectedCommit)
+	selected.commitRow = a.selectedCommit
 	if a.selectedRemote >= 0 && a.selectedRemote < len(a.snapshot.Remotes) {
 		selected.remote = a.snapshot.Remotes[a.selectedRemote].Name
 		branches := a.snapshot.Remotes[a.selectedRemote].Branches
@@ -1040,7 +1052,7 @@ func (a *app) restoreSelection(selected repositorySelection) {
 	}
 	a.selectedBranch = selectedBranchIndex(a.snapshot.Branches, selected.branch)
 	a.syncBranchRow()
-	a.selectedCommit = selectedCommitIndex(a.visibleCommits(), selected.commit)
+	a.selectedCommit = selectedCommitIndexNear(a.visibleCommits(), selected.commit, selected.commitRow)
 	a.selectedRemote = selectedRemoteIndex(a.snapshot.Remotes, selected.remote)
 	if a.selectedRemote >= 0 {
 		a.selectedRemoteBranch = selectedRemoteBranchIndex(a.snapshot.Remotes[a.selectedRemote].Branches, selected.remoteBranch)
@@ -1070,6 +1082,24 @@ func selectedBranchIndex(branches []repository.Branch, name string) int {
 		return 0
 	}
 	return -1
+}
+
+// selectedCommitIndexNear is selectedCommitIndex for a list that may show one
+// hash twice: of the rows with the hash, the one nearest where the choice was.
+func selectedCommitIndexNear(commits []repository.Commit, hash string, near int) int {
+	best, distance := -1, 0
+	for i, commit := range commits {
+		if commit.Hash != hash {
+			continue
+		}
+		if d := max(i-near, near-i); best < 0 || d < distance {
+			best, distance = i, d
+		}
+	}
+	if best >= 0 {
+		return best
+	}
+	return selectedCommitIndex(commits, hash)
 }
 
 func selectedCommitIndex(commits []repository.Commit, hash string) int {
@@ -1329,7 +1359,6 @@ func (a *app) shutdown() {
 	a.stopOverview()
 	a.generation++
 	a.repositoryWork.Cancel()
-	a.shutdownContinuePreflight()
 	if a.customCommandCancel != nil {
 		a.customCommandCancel()
 		a.customCommandCancel = nil

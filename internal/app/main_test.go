@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -401,6 +402,38 @@ func (f fakeSession) RenameBranch(context.Context, string, string) error {
 
 func (f fakeSession) MergeBranch(_ context.Context, name string) error {
 	f.calls.record("merge:" + name)
+	return nil
+}
+
+func (f fakeSession) TagDetails(_ context.Context, name string) (repository.TagDetails, error) {
+	for _, commit := range f.snapshot.Commits {
+		for _, tag := range commit.Tags {
+			if tag == name {
+				head := f.snapshot.HeadHash
+				if head == "" && f.snapshot.Branch != "" {
+					head = commit.Hash
+				}
+				relation := repository.TagRelationContained
+				if head == "" {
+					relation = repository.TagRelationUnborn
+				} else if head == commit.Hash {
+					relation = repository.TagRelationSame
+				}
+				return repository.TagDetails{Name: name, ObjectHash: commit.Hash, Commit: commit,
+					HeadHash: head, Relation: relation}, nil
+			}
+		}
+	}
+	if len(f.snapshot.Commits) > 0 {
+		commit := f.snapshot.Commits[0]
+		return repository.TagDetails{Name: name, ObjectHash: commit.Hash, Commit: commit,
+			HeadHash: f.snapshot.HeadHash, Relation: repository.TagRelationSame}, nil
+	}
+	return repository.TagDetails{}, fmt.Errorf("tag %s has no target commit", name)
+}
+
+func (f fakeSession) MergeTag(_ context.Context, name, target, head string) error {
+	f.calls.record("merge-tag:" + name + ":" + target + ":" + head)
 	return nil
 }
 
@@ -956,10 +989,9 @@ func TestViewOpensRepository(t *testing.T) {
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Remotes"); err != nil {
-		t.Fatal(err)
-	}
-	for _, text := range []string{"origin", "git@example.com:team/project.git", "Remote branches", "Checkout as local"} {
+	// Remotes are managed in the Branches page's Remote list now, not a page of
+	// their own.
+	for _, text := range []string{"REMOTE", "Remote branches", "Add remote", "Manage remotes"} {
 		if !tt.HasText(text) {
 			t.Fatalf("remote text %q not shown in texts %q", text, tt.Texts())
 		}

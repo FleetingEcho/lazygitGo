@@ -15,7 +15,6 @@ func TestRepositoryCreationFormsAreModal(t *testing.T) {
 		open    string
 		shown   func(*app) bool
 	}{
-		{"remote", sectionRemotes, "Add remote", func(a *app) bool { return a.showRemoteForm }},
 		{"tag", sectionTags, "Create tag", func(a *app) bool { return a.showTagForm }},
 		{"worktree", sectionWorktrees, "New worktree", func(a *app) bool { return a.showWorktreeForm }},
 		{"submodule", sectionSubmodules, "Add submodule", func(a *app) bool { return a.showSubmoduleForm }},

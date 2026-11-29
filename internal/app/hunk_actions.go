@@ -46,6 +46,13 @@ func (a *app) changedFileNavigation(direction int) {
 // actions. In particular, conflict help must not take another row and squeeze
 // the existing conflict editor at narrow widths.
 func (a *app) changedFileAndHunkNavigationControls(c *ui.Context) {
+	if !a.selectionToolsAvailable() {
+		// A conflicted file has no hunks to stage: the git index holds no
+		// merged content to split, so the file resolves as a whole. With
+		// nothing to select, the row would hold only the file arrows: it goes.
+		a.hunkMode = false
+		return
+	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
 		windowWidth, _ := c.Size()
 		narrow := windowWidth < 1000
@@ -383,10 +390,20 @@ func selectionToolGroup(c *ui.Context) ui.Element {
 		Border(1, theme.Accent.Alpha(0.35)).Background(theme.Accent.Alpha(0.05))
 }
 
+// selectionToolsAvailable says the chosen file can be staged or discarded by
+// hunk and line. A file in conflict cannot: it is resolved, then staged whole.
+func (a *app) selectionToolsAvailable() bool {
+	change, ok := a.selectedChange()
+	return !ok || !change.file.HasMergeConflicts
+}
+
 // toggleSelectionMode is the Select changes button and its keyboard shortcut:
 // on shows the hunk actions and starts picking lines; off hides both and drops
 // the selection.
 func (a *app) toggleSelectionMode() {
+	if !a.selectionToolsAvailable() {
+		return
+	}
 	if a.hunkMode || a.lineSelectMode {
 		a.hunkMode = false
 		a.stopLineSelection()

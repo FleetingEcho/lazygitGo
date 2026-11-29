@@ -45,7 +45,7 @@ func TestNetworkErrorDoesNotClassifyOrdinaryFailures(t *testing.T) {
 			t.Fatalf("DNS failure was classified as %v", kind)
 		}
 	}
-	if got, want := err.Error(), "could not resolve host: example.invalid"; got != want {
+	if got, want := err.Error(), "the remote could not be reached: could not resolve host: example.invalid"; got != want {
 		t.Fatalf("error %q, want %q", got, want)
 	}
 }

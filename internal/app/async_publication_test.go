@@ -94,6 +94,66 @@ type controlledCommitDetailPublicationSession struct {
 	release chan []repository.CommitFile
 }
 
+type controlledTagDetailPublicationSession struct {
+	fakeSession
+	started chan string
+	release map[string]chan repository.TagDetails
+}
+
+func (s *controlledTagDetailPublicationSession) TagDetails(_ context.Context, name string) (repository.TagDetails, error) {
+	s.started <- name
+	return <-s.release[name], nil
+}
+
+func (s *controlledTagDetailPublicationSession) MergeTag(context.Context, string, string, string) error {
+	return nil
+}
+
+func TestTagDetailsLoadOnlyTheSelectedTagAndRejectStaleResults(t *testing.T) {
+	session := &controlledTagDetailPublicationSession{
+		started: make(chan string, 2),
+		release: map[string]chan repository.TagDetails{
+			"v1": make(chan repository.TagDetails, 1),
+			"v2": make(chan repository.TagDetails, 1),
+		},
+	}
+	a := newApp(fakeOpener{})
+	a.session = session
+	a.workspaceTab = sectionTags
+	a.snapshot.HeadHash = "head"
+	acknowledged := acknowledgeAsyncPublications(a)
+
+	first := repository.Tag{Name: "v1"}
+	second := repository.Tag{Name: "v2"}
+	a.requestTagDetails(first)
+	if got := <-session.started; got != first.Name {
+		t.Fatalf("first tag read = %q, want %q", got, first.Name)
+	}
+	// Asking for the same selected tag again must not start duplicate work.
+	a.requestTagDetails(first)
+	select {
+	case duplicate := <-session.started:
+		t.Fatalf("duplicate tag read started for %q", duplicate)
+	default:
+	}
+
+	a.requestTagDetails(second)
+	if got := <-session.started; got != second.Name {
+		t.Fatalf("second tag read = %q, want %q", got, second.Name)
+	}
+	session.release[first.Name] <- repository.TagDetails{Name: first.Name, Commit: repository.Commit{Hash: "first"}}
+	if <-acknowledged {
+		t.Fatal("stale tag details requested a repaint")
+	}
+	session.release[second.Name] <- repository.TagDetails{Name: second.Name, Commit: repository.Commit{Hash: "second"}}
+	if !<-acknowledged {
+		t.Fatal("selected tag details did not request a repaint")
+	}
+	if got := a.tagDetails.detail; got.Name != second.Name || got.Commit.Hash != "second" {
+		t.Fatalf("selected tag details = %#v, want v2/second", got)
+	}
+}
+
 func (s *controlledCommitDetailPublicationSession) CommitFiles(_ context.Context, commit repository.Commit) ([]repository.CommitFile, error) {
 	s.started <- commit.Hash
 	return <-s.release, nil

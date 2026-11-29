@@ -417,7 +417,7 @@ func (a *app) keybindingsBody(c *ui.Context) {
 
 func (a *app) inlineConflictResultActive() bool {
 	return a.state == stateReady && a.workspaceTab == sectionChanges && a.conflictSides == nil &&
-		a.conflictState != nil && a.conflictStageTab == 3
+		a.conflictState != nil && (a.conflictStageTab == 3 || a.conflictResolverActive())
 }
 
 // contextualChangesBindings lists only shortcuts registered by the active

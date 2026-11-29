@@ -68,6 +68,10 @@ type conflictState struct {
 	markerSize int
 	// SSH reads and writes use the stamp of the bytes this state opened. The
 	// save state serializes writes and retires completions after a reload.
+	// recoveryBaseline is set once the conflict as first read has been archived
+	// for Undo after Mark resolved, which edits typed or picked in the pane
+	// must do before their first write, as the toolbar's picks do.
+	recoveryBaseline bool
 	remoteStamp      remoteFileStamp
 	remoteStampKnown bool
 	remoteSave       remoteSaveState
@@ -649,13 +653,23 @@ func (a *app) refreshConflictDiff() {
 // the working-tree Result. Every tab stays in the same file-resolution pane.
 func (a *app) conflictStageSelector(c *ui.Context) {
 	ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-		for tab, label := range []string{"Base", "Current", "Incoming", "Result"} {
+		tabs := []string{"Base", "Current", "Incoming", "Result"}
+		selectedTab := a.conflictStageTab
+		if a.conflictLeftTabs() {
+			// The tabs choose what the left side shows, as HEAD, Base or
+			// Incoming; the Result is always the right side.
+			tabs = []string{"Base", "HEAD", "Incoming"}
+			if selectedTab == 3 {
+				selectedTab = 1
+			}
+		}
+		for tab, label := range tabs {
 			tab, label := tab, tr(label)
 			// Widget constructors append immediately. Pick the visual role before
 			// constructing once; constructing Button and then PrimaryButton would
 			// draw both variants of the selected tab.
 			var button ui.Element
-			if a.conflictStageTab == tab {
+			if selectedTab == tab {
 				button = ui.PrimaryButton(c, label)
 			} else {
 				button = ui.Button(c, label)
@@ -870,7 +884,16 @@ func (a *app) syncConflictEdits() {
 	state.adoptText(view.Buffer.String())
 	a.invalidateConflictRead()
 	if a.location.IsRemote() {
-		a.startRemoteConflictWrite(state, state.text(), version, func(err error) {
+		var envelope func(func() error) error
+		if !state.recoveryBaseline {
+			session, ctx := a.session, a.repositoryWork.Context()
+			envelope = func(write func() error) error { return runFileRecoveryMutation(ctx, session, state.path, write) }
+		}
+		a.startRemoteConflictWriteWithMutation(state, state.text(), version, envelope, func(err error) {
+			if err == nil && envelope != nil {
+				state.recoveryBaseline = true
+				a.refreshFileRecoveries()
+			}
 			if err != nil {
 				if a.conflictSaveError != safeError(err) {
 					a.conflictSaveError = safeError(err)
@@ -890,12 +913,22 @@ func (a *app) syncConflictEdits() {
 		})
 		return
 	}
-	if err := a.writeConflictFileToDisk(); err != nil {
+	write := a.writeConflictFileToDisk
+	if !state.recoveryBaseline {
+		write = func() error {
+			return runFileRecoveryMutation(a.repositoryWork.Context(), a.session, state.path, a.writeConflictFileToDisk)
+		}
+	}
+	if err := write(); err != nil {
 		if a.conflictSaveError != safeError(err) {
 			a.conflictSaveError = safeError(err)
 			a.notify("error", "Could not save the file", safeError(err))
 		}
 		return
+	}
+	if !state.recoveryBaseline {
+		state.recoveryBaseline = true
+		a.refreshFileRecoveries()
 	}
 	a.conflictSaveError = ""
 	view.Buffer.MarkSaved()
@@ -933,6 +966,10 @@ func (a *app) invalidateConflictRead() {
 // content back, so the pane never claims a resolution the file does not hold.
 func (a *app) resolveConflictSide(side conflictSide) {
 	if a.conflictState == nil || a.actionBusy {
+		return
+	}
+	if a.conflictResolverActive() {
+		a.resolveSelectedInBuffer(side)
 		return
 	}
 	state := a.conflictState
@@ -981,6 +1018,11 @@ func (a *app) scrollToSelectedConflict() {
 // confirmUndoConflictResolution makes every resolution-undo entry stop at a
 // confirmation, including compact toolbar actions and each keyboard variant.
 func (a *app) confirmUndoConflictResolution() {
+	if a.conflictResolverActive() {
+		// The resolver's picks are edits of the Result, undone as typing is.
+		a.undoConflictInBuffer()
+		return
+	}
 	state := a.conflictState
 	if state == nil || len(state.undo) == 0 || a.conflictMutationReason() != "" {
 		return
@@ -1043,11 +1085,37 @@ func (a *app) undoConflictResolution() {
 	a.refreshConflictViewer()
 }
 
+// confirmRestoreInitialConflict asks before Reset throws the resolutions away.
+func (a *app) confirmRestoreInitialConflict() {
+	if a.conflictState == nil || a.actionBusy {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Reset conflict",
+		message:      trf("Reset %s to the conflict as first opened?", a.conflictState.path),
+		detail:       tr("Every pick and manual edit in Result is discarded and all conflict markers return. The index and Git operation are not changed."),
+		confirmLabel: "Reset",
+		destructive:  true,
+		run:          a.restoreInitialConflict,
+	})
+}
+
 // restoreInitialConflict rewrites Result to the conflict first read and
 // selects its first region. As with a hunk pick, this only changes this file's
 // working-tree text: it neither stages it nor aborts the repository operation.
 func (a *app) restoreInitialConflict() {
 	if a.conflictState == nil || a.actionBusy {
+		return
+	}
+	if a.conflictResolverActive() {
+		// One edit of the Result, so Undo can bring the resolutions back.
+		buffer := a.conflictView.Buffer
+		text := joinConflictLines(a.conflictState.originalLines, a.conflictState.trailingNewline)
+		if buffer.String() != text {
+			buffer.Edit(editor.Edit{Start: 0, End: buffer.Len(), Text: text})
+			a.conflictState.selected = 0
+			a.conflictScrollTo = 0
+		}
 		return
 	}
 	state := a.conflictState

@@ -207,7 +207,7 @@ func (a *app) rebaseOperationButtons(c *ui.Context) {
 			tooltip = "Continue checks use fully trusted local commands and are disabled for SSH workspaces"
 		}
 		iconTextButtonState(c, "Continue", tooltip, continueIcon, false,
-			a.actionBusy || conflicts > 0 || !planReadable || a.location.IsRemote(), a.confirmContinueOperation)
+			a.actionBusy || conflicts > 0 || !planReadable, a.confirmContinueOperation)
 	}
 	if a.operationCan(repository.OperationActionSkip) {
 		iconTextButtonState(c, "Skip", "Skip the current Git todo step", skipIcon, false, a.actionBusy || !planReadable, a.confirmSkipOperation)

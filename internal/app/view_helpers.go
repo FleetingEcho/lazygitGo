@@ -854,6 +854,8 @@ func (a *app) openFormName(inline bool) string {
 		{a.showRemoteCheckoutForm, "showRemoteCheckoutForm"},
 		{a.showRecoveryModal, "showRecoveryModal"},
 		{a.showStashForm, "showStashForm"},
+		{a.reflogFilterOpen, "reflogFilterOpen"},
+		{a.listFilterOpen(), "listFilterOpen"},
 		{a.showStashRenameForm, "showStashRenameForm"},
 		{a.showTagForm, "showTagForm"},
 		{a.showTagPushForm, "showTagPushForm"},

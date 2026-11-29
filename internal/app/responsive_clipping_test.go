@@ -126,7 +126,7 @@ func assertCompactApplyActions(t *testing.T, tester *ui.Tester) {
 		return
 	}
 	tester.Frame()
-	items := []string{"Use base", "Use both", "Restore initial conflict"}
+	items := []string{"Use base", "Use both", "Reset"}
 	if !direct {
 		items = append(items, "Use current", "Use incoming")
 	}

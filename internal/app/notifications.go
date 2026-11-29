@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -70,6 +71,24 @@ func (a *app) notify(kind, title, description string) {
 		title:       tr(title),
 		description: shorten(repository.RedactSecrets(description), 220),
 		timeout:     4 * time.Second,
+	})
+}
+
+// revealSavedFile shows a file in the desktop's file manager. It is a seam so a
+// test can observe the request without opening a window.
+var revealSavedFile = func(path string) { mygo.Shell.ShowItemInFolder(path) }
+
+// notifySaved reports a file the user asked to save, with an Open action that
+// shows it in the file manager. Files of a remote workspace are written on this
+// computer too, so the action is always local.
+func (a *app) notifySaved(title, path string) {
+	a.notifyToast(appToast{
+		kind:        "success",
+		title:       title,
+		description: path,
+		action:      "Open",
+		onAction:    func() { revealSavedFile(path) },
+		timeout:     8 * time.Second,
 	})
 }
 
@@ -138,6 +157,10 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		selected := targets[0]
 		target := &selected
 		openLog = a.openFailedCommandAction(target)
+	}
+	if toast, ok := a.remoteAccessToast(err, openLog); ok {
+		a.notifyToast(toast)
+		return
 	}
 	a.pendingToasts = append(a.pendingToasts, appToast{
 		kind:        "error",
@@ -291,6 +314,21 @@ func toastLook(theme *ui.Theme, kind string) (*ui.SVG, ui.Color) {
 	default:
 		return appIcon, theme.Accent
 	}
+}
+
+// notifyHostingNotApplied tells the user Git hosting is switched off for this
+// repository and offers the way out: the configuration modal. One toast at a
+// time, replaced in place, however many actions run into it.
+func (a *app) notifyHostingNotApplied() {
+	a.notifyToast(appToast{
+		id:          "hosting-not-applied",
+		kind:        "error",
+		title:       "Git hosting is not applied",
+		description: tr(hostingNotAppliedMessage),
+		action:      "Set up configuration",
+		onAction:    a.openHostingAccess,
+		timeout:     12 * time.Second,
+	})
 }
 
 // notifyPullRequestMissing keeps a non-existent PR distinct from a missing

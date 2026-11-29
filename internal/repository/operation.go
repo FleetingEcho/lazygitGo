@@ -75,6 +75,9 @@ type OperationState struct {
 	// also populated for the post-rebase index/stash stop, where Git itself has
 	// no rebase metadata left.
 	HistoryPatch *HistoryPatchState
+	// MergeMessage is the message Git prepared for the merge commit (MERGE_MSG),
+	// for a merge the user finishes.
+	MergeMessage string
 }
 
 // Can reports whether the active operation supports action.
@@ -88,6 +91,9 @@ func (s OperationState) Can(action OperationAction) bool {
 type OperationDriveOptions struct {
 	Action              OperationAction
 	ExpectedFingerprint string
+	// Message, for continuing a merge, is the merge commit's message in place
+	// of the one Git prepared.
+	Message string
 }
 
 // OperationSession is an optional extension of Session. Existing Session
@@ -281,7 +287,7 @@ func (s *gitSession) OperationState(ctx context.Context) (OperationState, error)
 			_, err = readOptional("MERGE_MODE")
 		}
 		if err == nil {
-			_, err = readOptional("MERGE_MSG")
+			state.MergeMessage, err = readOptional("MERGE_MSG")
 		}
 	case OperationTypeAM:
 		directory := "rebase-apply"
@@ -562,7 +568,13 @@ func (s *gitSession) driveCheckedOperation(ctx context.Context, current Operatio
 	}
 	workingTreeState := s.workingTreeState()
 	action := string(options.Action)
-	if s.sshClient == nil {
+	if current.Type == OperationTypeMerge && options.Action == OperationActionContinue && strings.TrimSpace(options.Message) != "" {
+		// The user wrote the merge commit's message: commit with it, which
+		// concludes the merge as `git merge --continue` would.
+		command := s.cmd.New([]string{"git", "commit", "--cleanup=strip", "-m", options.Message})
+		command.AddEnvVars("GIT_EDITOR=:")
+		err = command.Run()
+	} else if s.sshClient == nil {
 		err = s.git.Rebase.GenericMergeOrRebaseAction(workingTreeState.Effective(), action)
 	} else {
 		// Lazygit's lock-recovery callbacks inspect host files. SSH sessions use

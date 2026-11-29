@@ -42,7 +42,7 @@ func TestStashPageListsFilesAndShowsTheChosenDiff(t *testing.T) {
 	h.waitFor(t, "the first file's diff", func() bool {
 		return calls.has("stash-file-diff:0:one.txt") && h.app.stashDiffState != nil
 	})
-	for _, want := range []string{"Saved work", "WIP: native stash", "Changed files", "one.txt", "two.txt"} {
+	for _, want := range []string{"Saved work", "WIP: native stash", "Commit files", "one.txt", "two.txt"} {
 		if !h.tester.HasText(want) {
 			t.Errorf("the stash page is missing %q: %q", want, h.texts())
 		}
@@ -74,12 +74,16 @@ func TestStashFilesAndDiffShareTheirHeight(t *testing.T) {
 	}
 	h.waitFor(t, "the stash files", func() bool { return calls.has("stash-files:0") })
 	h.waitFor(t, "the first file's diff", func() bool { return h.app.stashDiffState != nil })
+	// The files stack above the diff only in the top/bottom layout; the
+	// default left/right layout separates them side by side instead.
+	h.app.commitDetailsLayout = commitDetailsTopBottom
+	h.tester.Frame()
 
 	_, ok := h.tester.Find("one.txt")
 	if !ok {
 		t.Fatalf("the pane lists no file: %q", h.texts())
 	}
-	header, ok := h.tester.Find("Changed files")
+	header, ok := h.tester.Find("Commit files")
 	if !ok {
 		t.Fatalf("the pane has no files header: %q", h.texts())
 	}
@@ -164,6 +168,52 @@ func TestStashRowsOfferApplyAndDiscard(t *testing.T) {
 		t.Fatalf("confirm the drop: %v", err)
 	}
 	h.waitFor(t, "the stash drop", func() bool { return calls.has("stash-drop:0") })
+}
+
+// Applying one saved file lands its saved version in the working tree and
+// leaves the saved work saved; discarding a file rewrites the saved work
+// without it. Discarding is destructive, so it asks first, names the file, and
+// only its button runs the rewrite.
+//
+// The shared commit-detail file list no longer draws per-file Apply and Discard
+// buttons or menu items for saved work (the redesign dropped them; only the
+// keyboard menu in keyboard_navigation.go still reaches stashFileMenu), so this
+// drives the actions themselves.
+func TestStashFileApplyAndDiscardAskAndRun(t *testing.T) {
+	h, calls := stashTestApp(t)
+	if err := h.tester.Click("Stash"); err != nil {
+		t.Fatalf("open the Saved work section: %v", err)
+	}
+	h.waitFor(t, "the stash files", func() bool { return calls.has("stash-files:0") && len(h.app.stashFiles) == 2 })
+	stash, file := h.app.snapshot.Stashes[0], h.app.stashFiles[0]
+
+	h.app.applyStashFile(stash, file)
+	h.confirmAttentionForTest(t)
+	h.waitFor(t, "the file apply", func() bool { return calls.has("stash-apply-file:0:one.txt") && !h.app.actionBusy })
+
+	h.app.confirmDiscardStashFile(stash, file)
+	h.tester.Frame()
+	if h.app.confirm == nil {
+		t.Fatal("discarding a saved file asked nothing")
+	}
+	if !slices.Contains(h.texts(), "Discard one.txt from WIP: native stash?") {
+		t.Fatalf("the confirmation does not name the file: %q", h.texts())
+	}
+	h.press(t, ui.KeyEscape)
+	if calls.has("stash-discard-file:0:one.txt:WIP: native stash") {
+		t.Fatal("cancelling the confirmation still discarded the file")
+	}
+
+	// The dialog's button runs the rewrite, passing the stash's name so the
+	// rewritten entry keeps it.
+	h.app.confirmDiscardStashFile(stash, file)
+	h.tester.Frame()
+	if err := h.tester.Click("Discard"); err != nil {
+		t.Fatalf("confirm the file discard: %v", err)
+	}
+	h.waitFor(t, "the file discard", func() bool {
+		return calls.has("stash-discard-file:0:one.txt:WIP: native stash")
+	})
 }
 
 // The file rows wear the same pair. Applying a file lands its saved version

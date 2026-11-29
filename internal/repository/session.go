@@ -126,25 +126,90 @@ type Commit struct {
 	AuthorEmail   string
 	UnixTimestamp int64
 	Tags          []string
-	Parents       []string
+	// Refs are the branches, remote branches and HEAD that point at the commit,
+	// where the log was read with full decorations (SearchCommits).
+	Refs    []CommitRef
+	Parents []string
 	// StatsPending is true on commits published before their line counts are
 	// read, so the list can show that the counts are on their way instead of
 	// a commit that changed nothing.
 	StatsPending bool
+	// RecoveryPoint is true when refs/tangit/recovery or checkpoints points
+	// directly at this commit. Such commits are stash-shaped containers whose
+	// additional parents retain the saved index, untracked files and metadata.
+	RecoveryPoint bool
+}
+
+// IsInternalRecoveryMetadata reports whether the commit is the private archive
+// tree that pins a recovery point's index, worktree and referenced objects. It
+// is deliberately not a normal user-facing file diff: comparing this tree with
+// a parent can enumerate the whole repository and consume substantial memory.
+func (c Commit) IsInternalRecoveryMetadata() bool {
+	return c.Subject == "lazygitGo workspace metadata"
+}
+
+// IsInternalRecoveryHelper reports whether the commit is structural data used
+// by recovery rather than a user commit. Recovery-point tips keep their normal
+// messages and are intentionally excluded: their first-parent diff is useful.
+func (c Commit) IsInternalRecoveryHelper() bool {
+	if c.IsInternalRecoveryMetadata() {
+		return true
+	}
+	switch c.Subject {
+	case "lazygitGo conflicted index snapshot",
+		"lazygitGo untracked snapshot",
+		"lazygitGo empty recovery base",
+		"lazygitGo recovery base",
+		"lazygitGo index snapshot",
+		"lazygitGo journal recovery",
+		"lazygitGo selected-line stash index":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsInternalRecovery reports whether the commit is either a recovery point
+// itself or one of the structural commits retained below it.
+func (c Commit) IsInternalRecovery() bool {
+	return c.RecoveryPoint || c.IsInternalRecoveryHelper()
+}
+
+// CommitRefKind is what a ref that decorates a commit is.
+type CommitRefKind string
+
+const (
+	CommitRefBranch CommitRefKind = "branch"
+	CommitRefRemote CommitRefKind = "remote"
+	CommitRefTag    CommitRefKind = "tag"
+	CommitRefHead   CommitRefKind = "head" // a detached HEAD
+)
+
+// CommitRef is one ref pointing at a commit. Head says it is the branch checked
+// out, which "HEAD -> main" names in Git's decorations.
+type CommitRef struct {
+	Name string
+	Kind CommitRefKind
+	Head bool
 }
 
 // CommitFilter narrows the commits History and a branch's commit list show.
 // Query matches the commit message or hash, Author the author's name or email,
 // Branch the history read, and Since and Until an inclusive time window: a
 // zero time leaves that end open, and both are taken to the minute. Limit
-// bounds the result, which pages in as the list scrolls.
+// bounds the result, which pages in as the list scrolls. Topological keeps a
+// graph's branch lines together rather than interleaving them by commit time.
+// IncludeInternalRefs broadens an all-branch read to this app's private
+// refs/tangit recovery history; an explicit Branch still names only that ref.
 type CommitFilter struct {
-	Query  string
-	Author string
-	Branch string
-	Since  time.Time
-	Until  time.Time
-	Limit  int
+	Query               string
+	Author              string
+	Branch              string
+	Since               time.Time
+	Until               time.Time
+	Limit               int
+	Topological         bool
+	IncludeInternalRefs bool
 }
 
 type CommitFile struct {
@@ -188,6 +253,11 @@ type Stash struct {
 	Name    string
 	Hash    string
 	Recency string
+	// AuthorName, AuthorEmail and UnixTimestamp say who saved the work and
+	// when, as a commit's do; they are empty when Git could not list them.
+	AuthorName    string
+	AuthorEmail   string
+	UnixTimestamp int64
 }
 
 type Tag struct {
@@ -882,8 +952,13 @@ func (s *gitSession) DetailsSnapshotWithCommitPage(ctx context.Context, publish 
 	}
 	modelStashes := s.git.Loaders.StashLoader.GetStashEntries("")
 	stashes := make([]Stash, 0, len(modelStashes))
+	authors := s.stashAuthors()
 	for _, stash := range modelStashes {
-		stashes = append(stashes, Stash{Index: stash.Index, Name: stash.Name, Hash: stash.Hash, Recency: stash.Recency})
+		item := Stash{Index: stash.Index, Name: stash.Name, Hash: stash.Hash, Recency: stash.Recency}
+		if author, ok := authors[stash.Hash]; ok {
+			item.AuthorName, item.AuthorEmail, item.UnixTimestamp = author.name, author.email, author.unix
+		}
+		stashes = append(stashes, item)
 	}
 	modelTags, _ := s.git.Loaders.TagLoader.GetTags()
 	tags := make([]Tag, 0, len(modelTags))
@@ -4022,7 +4097,15 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		pinned = commits
 	}
 
-	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", filter.Limit), commitLogFormat}
+	// Full decorations tell a local branch from a remote one, which the short
+	// names cannot: feature/x and origin/x look alike.
+	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", filter.Limit), "--decorate=full", commitLogFormat}
+	if filter.IncludeInternalRefs {
+		args = appendInternalCommitDecorations(args)
+	}
+	if filter.Topological {
+		args = append(args, "--topo-order")
+	}
 	author := strings.TrimSpace(filter.Author)
 	if query != "" || author != "" {
 		// A commit message and a name are prose, so the words are matched
@@ -4048,6 +4131,10 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	}
 	if branch != "" {
 		args = append(args, branch)
+	} else if filter.IncludeInternalRefs {
+		// The Graph exposes private recovery and safety refs only when the user
+		// explicitly asks for them in its all-branches filter.
+		args = append(args, "--all")
 	} else {
 		// Match RecentCommits: internal recovery snapshots are not user history.
 		args = append(args, allUserHistoryArgs...)
@@ -4133,7 +4220,7 @@ func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, 
 	}
 
 	// An object can exist without belonging to the history being filtered.
-	inHistory, err := s.commitInHistory(ctx, hash, branch)
+	inHistory, err := s.commitInHistory(ctx, hash, branch, filter.IncludeInternalRefs)
 	if err != nil {
 		return nil, true, fmt.Errorf("search commits: %w", err)
 	}
@@ -4142,6 +4229,10 @@ func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, 
 	}
 
 	args := []string{"git", "show", "--no-patch", commitLogFormat}
+	if filter.IncludeInternalRefs {
+		args = append(args, "--decorate=full")
+		args = appendInternalCommitDecorations(args)
+	}
 	if author := strings.TrimSpace(filter.Author); author != "" {
 		args = append(args, "--fixed-strings", "--regexp-ignore-case", "--author="+author)
 	}
@@ -4158,7 +4249,7 @@ func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, 
 // what "rev-list hash --not <refs>" leaves over is wrong on a history whose
 // commit dates run backwards (a clock that was behind), where Git's exclusion
 // walk stops early and reports commits that are in fact reachable.
-func (s *gitSession) commitInHistory(ctx context.Context, hash, branch string) (bool, error) {
+func (s *gitSession) commitInHistory(ctx context.Context, hash, branch string, includeInternalRefs bool) (bool, error) {
 	reachable := func(args []string) (bool, error) {
 		command, err := s.commandContext(ctx, args)
 		if err != nil {
@@ -4185,7 +4276,7 @@ func (s *gitSession) commitInHistory(ctx context.Context, hash, branch string) (
 		return false, err
 	}
 	for _, ref := range strings.Fields(output) {
-		if !strings.HasPrefix(ref, "refs/tangit/") {
+		if includeInternalRefs || !strings.HasPrefix(ref, "refs/tangit/") {
 			return true, nil
 		}
 	}
@@ -4224,10 +4315,38 @@ func parseCommitLog(output string) []Commit {
 			UnixTimestamp: timestamp,
 			Parents:       parents,
 			Tags:          commitLogTags(fields[6]),
+			Refs:          commitLogRefs(fields[6]),
 			Subject:       fields[7],
+			RecoveryPoint: commitLogRecoveryPoint(fields[6]),
 		})
 	}
 	return commits
+}
+
+// appendInternalCommitDecorations keeps the ordinary branch/tag decorations
+// while additionally exposing recovery-point refs to parseCommitLog. Naming a
+// --decorate-refs pattern replaces Git's defaults, so every ordinary namespace
+// and HEAD must be included explicitly.
+func appendInternalCommitDecorations(args []string) []string {
+	return append(args,
+		"--decorate-refs=HEAD",
+		"--decorate-refs=refs/heads/*",
+		"--decorate-refs=refs/remotes/*",
+		"--decorate-refs=refs/tags/*",
+		"--decorate-refs=refs/tangit/recovery/*",
+		"--decorate-refs=refs/tangit/checkpoints/*",
+	)
+}
+
+func commitLogRecoveryPoint(decorations string) bool {
+	for _, decoration := range strings.Split(decorations, ",") {
+		decoration = strings.TrimSpace(decoration)
+		if strings.HasPrefix(decoration, "refs/tangit/recovery/") ||
+			strings.HasPrefix(decoration, "refs/tangit/checkpoints/") {
+			return true
+		}
+	}
+	return false
 }
 
 // commitLogTags picks the tags out of a commit's decorations, which also name
@@ -4237,10 +4356,33 @@ func commitLogTags(decorations string) []string {
 	for _, decoration := range strings.Split(decorations, ",") {
 		decoration = strings.TrimSpace(decoration)
 		if tag, ok := strings.CutPrefix(decoration, "tag: "); ok && tag != "" {
-			tags = append(tags, tag)
+			tags = append(tags, strings.TrimPrefix(tag, "refs/tags/"))
 		}
 	}
 	return tags
+}
+
+// commitLogRefs reads the branches and HEAD out of full decorations, as
+// "HEAD -> refs/heads/main, refs/remotes/origin/main, tag: refs/tags/v1". Short
+// names, which cannot be told apart, give none.
+func commitLogRefs(decorations string) []CommitRef {
+	var refs []CommitRef
+	for _, decoration := range strings.Split(decorations, ",") {
+		decoration = strings.TrimSpace(decoration)
+		switch {
+		case decoration == "HEAD":
+			refs = append(refs, CommitRef{Name: "HEAD", Kind: CommitRefHead, Head: true})
+		case strings.HasPrefix(decoration, "HEAD -> refs/heads/"):
+			refs = append(refs, CommitRef{Name: strings.TrimPrefix(decoration, "HEAD -> refs/heads/"), Kind: CommitRefBranch, Head: true})
+		case strings.HasPrefix(decoration, "refs/heads/"):
+			refs = append(refs, CommitRef{Name: strings.TrimPrefix(decoration, "refs/heads/"), Kind: CommitRefBranch})
+		case strings.HasPrefix(decoration, "refs/remotes/"):
+			refs = append(refs, CommitRef{Name: strings.TrimPrefix(decoration, "refs/remotes/"), Kind: CommitRefRemote})
+		case strings.HasPrefix(decoration, "tag: refs/tags/"):
+			refs = append(refs, CommitRef{Name: strings.TrimPrefix(decoration, "tag: refs/tags/"), Kind: CommitRefTag})
+		}
+	}
+	return refs
 }
 
 // Authors lists the distinct author names of the whole history, sorted, so
@@ -4490,4 +4632,29 @@ func snapshotBranch(branch *models.Branch) Branch {
 		UpstreamGone:   branch.UpstreamGone,
 		Subject:        branch.Subject,
 	}
+}
+
+type stashAuthor struct {
+	name, email string
+	unix        int64
+}
+
+// stashAuthors reads who saved each stash and when, by commit hash, in one Git
+// call. A failure leaves the stashes without that line rather than failing the
+// snapshot.
+func (s *gitSession) stashAuthors() map[string]stashAuthor {
+	output, err := s.cmd.New([]string{"git", "stash", "list", "--format=%H%x1f%an%x1f%ae%x1f%at"}).RunWithOutput()
+	if err != nil {
+		return nil
+	}
+	authors := map[string]stashAuthor{}
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Split(strings.TrimRight(line, "\r"), "\x1f")
+		if len(fields) != 4 || fields[0] == "" {
+			continue
+		}
+		unix, _ := strconv.ParseInt(strings.TrimSpace(fields[3]), 10, 64)
+		authors[fields[0]] = stashAuthor{name: fields[1], email: fields[2], unix: unix}
+	}
+	return authors
 }

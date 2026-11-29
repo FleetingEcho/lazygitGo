@@ -36,7 +36,7 @@ func TestGuidedOperationUsesLiveProgressAndCanHide(t *testing.T) {
 
 	for _, want := range []string{
 		"Guided conflict resolution", "Step 2 of 5", "File: src/conflict.txt", "Hunk 2 of 2",
-		"1 conflict to resolve", "Read conflict", "Choose or edit Result", "Mark resolved",
+		"1 file with conflicts", "Read conflict", "Choose or edit Result", "Mark resolved",
 		"Review staged", "Continue", "Choose or edit Result: Current", "Mark resolved: Next",
 		"Made a mistake here? Restore unresolved returns the saved unresolved file and Git stages.",
 		"No recovery is available for the selected file.",
@@ -60,7 +60,7 @@ func TestGuidedOperationUsesLiveProgressAndCanHide(t *testing.T) {
 	if progressLabels != 1 || operationTypeLabels != 1 {
 		t.Fatalf("guided mode repeated progress/type %d/%d times: %q", progressLabels, operationTypeLabels, tt.Texts())
 	}
-	if tt.HasText("Pick a side, then Continue.") {
+	if tt.HasText("Resolve each file and mark it resolved, then Continue.") {
 		t.Fatal("generic guidance duplicated the detailed guided instructions")
 	}
 
@@ -245,11 +245,11 @@ func TestOperationContextRespondsToItsPaneWidth(t *testing.T) {
 			tt.SetDark(false)
 			tt.Frame()
 
-			count, found := tt.Find("2 conflicts to resolve")
+			count, found := tt.Find("2 files with conflicts")
 			if !found {
 				t.Fatalf("the operation's conflict headline is missing: %q", tt.Texts())
 			}
-			hint, found := tt.Find("Pick a side, then Continue.")
+			hint, found := tt.Find("Resolve each file and mark it resolved, then Continue.")
 			if !found {
 				t.Fatalf("the operation's conflict guidance is missing: %q", tt.Texts())
 			}

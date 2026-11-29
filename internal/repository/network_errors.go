@@ -17,6 +17,8 @@ var (
 	ErrPushLeaseRejected   = errors.New("force push with lease rejected; the remote changed since your last fetch")
 	ErrPromptCancelled     = errors.New("credential prompt cancelled")
 	ErrHostKeyVerification = errors.New("SSH host key verification failed")
+	ErrRemoteUnreachable   = errors.New("the remote could not be reached")
+	ErrRemoteNotFound      = errors.New("the remote repository was not found, or you may not have access to it")
 )
 
 // safeNetworkError retains errors.Is categories while ensuring an underlying
@@ -31,7 +33,7 @@ func safeNetworkError(err error, forceWithLease bool) error {
 	}
 	for _, kind := range []error{
 		ErrAuthentication, ErrNoUpstream, ErrPullDiverged, ErrPushRejected, ErrPushLeaseRejected,
-		ErrPromptCancelled, ErrHostKeyVerification,
+		ErrPromptCancelled, ErrHostKeyVerification, ErrRemoteUnreachable, ErrRemoteNotFound,
 	} {
 		if errors.Is(err, kind) {
 			return err
@@ -68,6 +70,18 @@ func safeNetworkError(err error, forceWithLease bool) error {
 		"terminal prompts disabled", "http basic: access denied",
 	):
 		kind = ErrAuthentication
+	case containsAny(lower,
+		"repository not found", "does not appear to be a git repository",
+		"could not be found or you don't have permission", "project you were looking for could not be found",
+		"the requested url returned error: 404",
+	):
+		kind = ErrRemoteNotFound
+	case containsAny(lower,
+		"could not resolve host", "connection timed out", "connection refused", "network is unreachable",
+		"failed to connect to", "operation timed out", "temporary failure in name resolution",
+		"could not resolve hostname", "no route to host",
+	):
+		kind = ErrRemoteUnreachable
 	case forceWithLease && pushRejected && containsAny(lower, "stale info", "non-fast-forward", "fetch first"):
 		kind = ErrPushLeaseRejected
 	case pushRejected:

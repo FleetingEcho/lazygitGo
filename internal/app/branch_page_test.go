@@ -68,7 +68,7 @@ func TestBranchPageExpandsAndRestores(t *testing.T) {
 		if !ok {
 			t.Fatal("the branch has no summary")
 		}
-		width, collapsed := h.app.branchListWidth, h.app.workspacePaneCollapsed[sectionBranches]
+		width, collapsed := h.app.filePaneWidth, h.app.workspacePaneCollapsed[sectionBranches]
 		h.app.branchFullscreen = true
 		h.tester.Frame()
 		h.tester.Frame()
@@ -100,7 +100,7 @@ func TestBranchPageExpandsAndRestores(t *testing.T) {
 		if h.app.branchFullscreen {
 			t.Fatalf("the branch page did not restore (Escape=%v): %q", escape, h.texts())
 		}
-		if h.app.branchListWidth != width || h.app.workspacePaneCollapsed[sectionBranches] != collapsed {
+		if h.app.filePaneWidth != width || h.app.workspacePaneCollapsed[sectionBranches] != collapsed {
 			t.Fatal("expanding the page changed the normal branch layout")
 		}
 	}

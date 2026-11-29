@@ -271,7 +271,19 @@ func (a *app) failChangeRequests(err error) {
 }
 
 func (a *app) refreshChangeRequests() {
-	if a.session == nil || a.changeRequests.loading {
+	if a.session == nil {
+		return
+	}
+	if a.hostingNotApplied() {
+		// Drop the list and anything read under the old configuration, and
+		// load nothing until one is applied again.
+		a.resetChangeRequests()
+		a.changeRequests.loaded = true
+		a.changeRequests.err = tr(hostingNotAppliedMessage)
+		a.notifyHostingNotApplied()
+		return
+	}
+	if a.changeRequests.loading {
 		return
 	}
 	runner, ok := a.session.(forgeCommandSession)
@@ -750,6 +762,8 @@ func (a *app) changeRequestsView(c *ui.Context) {
 						false, a.openHostingAccess)
 					flatIconButton(c, "Refresh pull requests", "Reload pull and merge requests", refreshIcon, 14, 3,
 						a.changeRequests.loading, a.refreshChangeRequests)
+					commitFilterButton(c, "Filter by author, branch, label or date",
+						a.changeRequests.filters.active() > 0, a.openChangeRequestFilters)
 					paneCollapseButton(c, &a.workspacePaneCollapsed[sectionPullRequests], "Collapse list pane")
 				})
 				labels := make([]string, len(changeRequestFilters))
@@ -770,8 +784,6 @@ func (a *app) changeRequestsView(c *ui.Context) {
 					if strings.TrimSpace(a.changeRequests.search) == "" && a.changeRequests.searchApplied != "" {
 						a.chooseChangeRequestFilter()
 					}
-					commitFilterButton(c, "Filter by author, branch, label or date",
-						a.changeRequests.filters.active() > 0, a.openChangeRequestFilters)
 				})
 				if a.changeRequests.loading && len(a.changeRequests.items) == 0 {
 					loadingPane(c, "Fetching", "Fetching…")
@@ -779,8 +791,16 @@ func (a *app) changeRequestsView(c *ui.Context) {
 				}
 				if a.changeRequests.err != "" {
 					ui.Column(c).Grow(1).Center().Gap(10).Padding(24).Children(func() {
-						ui.Text(c, tr("Check your Git hosting settings, then click Refresh to try again.")).TextColor(theme.TextMuted).TextAlign(ui.Center)
-						if ui.Button(c, tr("Git hosting settings")).Clicked() {
+						guidance := "Check your Git hosting settings, then click Refresh to try again."
+						if a.hostingNotApplied() {
+							guidance = "Select a Git hosting configuration for this repository to see its pull requests."
+						}
+						ui.Text(c, tr(guidance)).TextColor(theme.TextMuted).TextAlign(ui.Center)
+						buttonLabel := "Git hosting settings"
+						if a.hostingNotApplied() {
+							buttonLabel = "Set up configuration"
+						}
+						if ui.Button(c, tr(buttonLabel)).Clicked() {
 							a.openHostingAccess()
 						}
 					})

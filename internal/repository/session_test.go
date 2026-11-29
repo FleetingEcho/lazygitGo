@@ -705,6 +705,48 @@ func TestSearchCommitsPrefersLocalBranchOverSameNamedTag(t *testing.T) {
 	}
 }
 
+// A graph read keeps one side of a fork together even when the two branches'
+// commit times overlap. Without --topo-order, main-1 is separated from main-2
+// by the complete side branch and the graph draws a long line through it.
+func TestSearchCommitsTopologicalKeepsBranchBlocksTogether(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	runGit(t, dir, "config", "user.name", "Graph Test")
+	runGit(t, dir, "config", "user.email", "graph@example.com")
+	commitAt := func(subject, at string) {
+		t.Helper()
+		cmd := exec.Command("git", "-C", dir, "commit", "--allow-empty", "-m", subject)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+at, "GIT_COMMITTER_DATE="+at)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("commit %q: %v: %s", subject, err, output)
+		}
+	}
+	commitAt("base", "2000-01-01T00:00:00Z")
+	runGit(t, dir, "branch", "side")
+	commitAt("main-1", "2000-01-02T00:00:00Z")
+	commitAt("main-2", "2000-01-05T00:00:00Z")
+	runGit(t, dir, "checkout", "side")
+	commitAt("side-1", "2000-01-03T00:00:00Z")
+	commitAt("side-2", "2000-01-04T00:00:00Z")
+
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	commits, err := session.SearchCommits(context.Background(), CommitFilter{Limit: 10, Topological: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"main-2", "main-1", "side-2", "side-1", "base"}
+	got := make([]string, len(commits))
+	for i := range commits {
+		got[i] = commits[i].Subject
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("topological graph order = %v, want %v", got, want)
+	}
+}
+
 func TestSearchCommitsCombinesTimeWithMessageAndHashFilters(t *testing.T) {
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")

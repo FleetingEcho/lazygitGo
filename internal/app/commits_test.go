@@ -283,6 +283,11 @@ func TestBranchCommitRowMenuActionsAskAndUseTheClickedCommit(t *testing.T) {
 			if test.other {
 				subject = "Initial commit"
 			}
+			if test.confirm == "Checkout commit" {
+				// A dirty tree stops a checkout at its own warning; that is
+				// covered separately, so this case starts from a clean one.
+				h.app.snapshot.Files = nil
+			}
 			h.rightClick(t, subject)
 			h.chooseMenuItem(t, test.menu)
 			if h.app.confirm == nil {
@@ -867,5 +872,27 @@ func TestACherryPickStoppedOnAConflictShowsInChanges(t *testing.T) {
 	h.settle(t)
 	if !containsText(h.texts(), "Merge Changes") {
 		t.Fatalf("the Changes section shows no merge: %q", h.texts())
+	}
+}
+
+// A checkout with changes in the working tree stops at its own warning, which
+// offers the way to those changes and never reaches the repository.
+func TestCheckoutCommitWithUncommittedChangesWarnsFirst(t *testing.T) {
+	h, calls := branchCommitHarness(t, true)
+	if len(h.app.snapshot.Files) == 0 {
+		t.Fatal("the fixture must have changed files")
+	}
+	h.rightClick(t, "Initial commit")
+	h.chooseMenuItem(t, "Checkout to this commit (detached)")
+	if h.app.confirm == nil || h.app.confirm.title != "Uncommitted Changes" {
+		t.Fatalf("confirmation = %#v, want the uncommitted-changes warning", h.app.confirm)
+	}
+	h.app.acceptConfirm()
+	h.tester.Frame()
+	if h.app.workspaceTab != sectionChanges {
+		t.Fatalf("Show changes opened tab %v, want Changes", h.app.workspaceTab)
+	}
+	if calls.has("checkout-commit:c1c1c1c1") {
+		t.Fatal("the checkout ran despite uncommitted changes")
 	}
 }

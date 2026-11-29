@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"image/color"
 	"slices"
@@ -12,6 +13,51 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
+
+type commitFilterOrderSession struct {
+	fakeSession
+	filters chan repository.CommitFilter
+}
+
+func (s commitFilterOrderSession) SearchCommits(_ context.Context, filter repository.CommitFilter) ([]repository.Commit, error) {
+	s.filters <- filter
+	return nil, nil
+}
+
+func TestGraphCommitQueriesRequestTopologicalOrder(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		targets         []int
+		includeInternal bool
+		wantTopological bool
+		wantInternal    bool
+	}{
+		{name: "graph", targets: []int{sectionGraph}, wantTopological: true},
+		{name: "graph internal refs", targets: []int{sectionGraph}, includeInternal: true, wantTopological: true, wantInternal: true},
+		{name: "history strips internal refs", targets: []int{sectionHistory}, includeInternal: true},
+		{name: "shared history and graph", targets: []int{sectionHistory, sectionGraph}, includeInternal: true, wantTopological: true, wantInternal: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			filters := make(chan repository.CommitFilter, 1)
+			a := newApp(fakeOpener{})
+			a.session = commitFilterOrderSession{filters: filters}
+			a.updateChanged = func(fn func() bool) { fn() }
+			query := a.commitQueryFor(test.targets[0])
+			query.limit = repository.SnapshotCommitLimit
+			query.applied.IncludeInternalRefs = test.includeInternal
+			a.runCommitFilterQueries("", true, test.targets...)
+			select {
+			case filter := <-filters:
+				if filter.Topological != test.wantTopological || filter.IncludeInternalRefs != test.wantInternal {
+					t.Fatalf("query order/scope = %+v, want topological=%v internal=%v",
+						filter, test.wantTopological, test.wantInternal)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("commit query was not sent")
+			}
+		})
+	}
+}
 
 func TestCommitFilterTimeRangeDefaultsAndUpdatesState(t *testing.T) {
 	a := newApp(fakeOpener{})
@@ -57,6 +103,58 @@ func TestCommitFilterTimeRangeDefaultsAndUpdatesState(t *testing.T) {
 	}
 }
 
+func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
+	a := newApp(fakeOpener{})
+	a.filterTarget = sectionGraph
+	draft := repository.CommitFilter{}
+	tt := ui.NewTester(func(c *ui.Context) { a.commitFilterBody(c, &draft) }, 600, 820)
+	tt.Frame()
+	if !tt.HasText("Include internal recovery refs") {
+		t.Fatal("the Graph filter has no internal-ref option")
+	}
+	info, found := tt.Find("About internal recovery refs")
+	if !found {
+		t.Fatal("the internal-ref option has no information button")
+	}
+	tooltip := "Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/tangit recovery and safety commits; the graph becomes denser and may load more slowly."
+	tt.Move(info.X+info.W/2, info.Y+info.H/2)
+	tt.Advance(650 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText(tooltip) {
+		t.Fatalf("the internal-ref information button did not explain on/off behavior: %q", tt.Texts())
+	}
+	if err := tt.Click("Include internal recovery refs"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !draft.IncludeInternalRefs || !commitFilterNarrows(draft) {
+		t.Fatalf("internal refs did not shape the filter: %+v", draft)
+	}
+	withoutInternal := draft
+	withoutInternal.IncludeInternalRefs = false
+	if commitFiltersEqual(draft, withoutInternal) {
+		t.Fatal("filter equality ignored internal refs")
+	}
+	if summary := commitFilterSummary(draft); !strings.Contains(summary, "Internal recovery refs") {
+		t.Fatalf("filter summary = %q, want internal refs", summary)
+	}
+
+	draft.Branch = "main"
+	tt.Frame()
+	if draft.IncludeInternalRefs {
+		t.Fatal("choosing a branch left internal refs selected")
+	}
+	if _, found := tt.AccessByRole(ui.RoleCheckBox, "Include internal recovery refs"); found {
+		t.Fatal("branch-scoped filter still shows the internal refs checkbox")
+	}
+	if _, found := tt.Find("About internal recovery refs"); found {
+		t.Fatal("branch-scoped filter still shows the internal refs information button")
+	}
+	if normalized := normalizeCommitFilter(draft); normalized.IncludeInternalRefs {
+		t.Fatalf("branch-scoped filter kept internal refs: %+v", normalized)
+	}
+}
+
 // The History list's filter icon opens a modal that narrows the list through
 // Git. The list opens on the branch checked out, and the Graph keeps its own
 // filter while History is narrowed.
@@ -67,7 +165,7 @@ func TestHistoryFilterNarrowsTheCommitList(t *testing.T) {
 		t.Fatalf("open the commit filter: %v", err)
 	}
 	h.tester.Frame()
-	for _, want := range []string{"Filter commits", "Message or hash", "Author", "Branch", "main (local)"} {
+	for _, want := range []string{"Filter commits", "Message or hash", "Author", "Branch", "Filter by branch"} {
 		if !slices.Contains(h.texts(), want) {
 			t.Fatalf("the filter modal is missing %q: %q", want, h.texts())
 		}
@@ -322,9 +420,9 @@ func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 	h := menuTestApp(t)
 	h.press(t, ui.Key5)
 	h.settle(t)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the branch commit filter: %v", err)
-	}
+	// The Branches page has two filter buttons: the list's own, which filters
+	// branches, and the commit list's. Open the commit list's.
+	h.app.openCommitFilter(sectionBranches)
 	h.tester.Frame()
 	if slices.Contains(h.texts(), "All branches") {
 		t.Fatalf("the branch commit filter offers a branch choice: %q", h.texts())
@@ -353,9 +451,7 @@ func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 		t.Fatalf("the branch's filtered commits start with %q, want Initial commit", got)
 	}
 
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("reopen the branch commit filter: %v", err)
-	}
+	h.app.openCommitFilter(sectionBranches)
 	h.tester.Frame()
 	if err := h.tester.Click("Clear filters"); err != nil {
 		t.Fatalf("clear the branch filter: %v", err)
@@ -479,8 +575,10 @@ func TestGraphEmptyFilterClearsOnlyTheGraph(t *testing.T) {
 	}
 	h.tester.Frame()
 	h.settle(t)
-	if h.app.graphFilter.narrows() {
-		t.Fatalf("Clear left the graph filter applied: %#v", h.app.graphFilter.applied)
+	// A cleared Graph goes back to following the branch checked out; All
+	// branches is a choice made in the filter's branch field.
+	if want := (repository.CommitFilter{Branch: "main"}); h.app.graphFilter.applied != want {
+		t.Fatalf("Clear left the graph filter %#v, want it following the checked-out branch", h.app.graphFilter.applied)
 	}
 	if slices.Contains(h.texts(), "No commits match the filter.") {
 		t.Fatalf("the graph stayed empty after clearing: %q", h.texts())
@@ -586,5 +684,51 @@ func TestCommitHeaderClearsEveryFilter(t *testing.T) {
 	}
 	if !slices.Contains(h.texts(), "Second commit") || !slices.Contains(h.texts(), "Initial commit") {
 		t.Fatalf("the header clear did not restore every commit: %q", h.texts())
+	}
+}
+
+// The dialog keeps one height while the authors are read as it opens, and when
+// they arrive or fail: the status line it shows for that has a place of its own.
+func TestCommitFilterDialogHeightDoesNotJump(t *testing.T) {
+	h := menuTestApp(t)
+	h.press(t, ui.Key4)
+	h.app.openCommitFilter(sectionGraph)
+	height := func() float32 {
+		t.Helper()
+		h.tester.Frame()
+		panel, ok := h.tester.AccessByRole(ui.RoleDialog, "Filter commits")
+		if !ok {
+			t.Fatalf("no filter dialog: %q", h.texts())
+		}
+		return panel.Bounds.H
+	}
+	h.app.authorsLoading, h.app.authorsError = false, ""
+	idle := height()
+	h.app.authorsLoading = true
+	loading := height()
+	h.app.authorsLoading, h.app.authorsError = false, "git failed"
+	failed := height()
+	if loading != idle || failed != idle {
+		t.Fatalf("dialog height changes with the status line: idle=%v loading=%v failed=%v", idle, loading, failed)
+	}
+}
+
+// While the authors are read, the Author selector says so when it opens; the
+// dialog has no status line of its own for it.
+func TestAuthorSelectorShowsLoadingWhileAuthorsAreRead(t *testing.T) {
+	h := menuTestApp(t)
+	h.press(t, ui.Key4)
+	h.app.openCommitFilter(sectionGraph)
+	h.app.authorsLoading, h.app.authors = true, nil
+	h.tester.Frame()
+	if h.tester.HasText("Reading authors…") {
+		t.Fatal("the dialog still has a Reading authors line")
+	}
+	if err := h.tester.Click("Filter by author"); err != nil {
+		t.Fatalf("open the author selector: %v", err)
+	}
+	h.tester.Frame()
+	if !h.tester.HasText("Loading…") {
+		t.Fatalf("the author selector shows no loading state: %q", h.texts())
 	}
 }

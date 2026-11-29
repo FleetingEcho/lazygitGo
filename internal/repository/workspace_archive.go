@@ -180,7 +180,9 @@ func (s *gitSession) parseWorkspaceIndex(input string) ([]workspaceIndexEntry, e
 			return nil, fmt.Errorf("saved index contains duplicate stage %d for %q", stage, name)
 		}
 		seen[key] = struct{}{}
-		if stage == 0 || fields[0] != "160000" {
+		if fields[0] != "160000" {
+			// A submodule entry names a commit of the submodule's own repository,
+			// which this repository does not hold; only blob payloads are checked.
 			blobs = append(blobs, name)
 			blobOIDs = append(blobOIDs, fields[1])
 		}

@@ -24,7 +24,10 @@ func (s *gitSession) commitReadiness(amend bool) error {
 	if output != "" {
 		return fmt.Errorf("resolve merge conflicts before committing")
 	}
-	if command := commandBlockingCommit(s.workingTreeState()); command != "" {
+	// A merge with every conflict resolved ends in the ordinary commit, even
+	// when the resolutions left nothing staged: that commit is the merge.
+	merging := !amend && s.workingTreeState().Effective().CommandName() == "merge"
+	if command := commandBlockingCommit(s.workingTreeState()); command != "" && !merging {
 		// An interactive rebase edit-stop is deliberately amendable at HEAD;
 		// continue with the ordinary staged changes. Other interrupted
 		// operations still must be finished or aborted first.
@@ -38,7 +41,7 @@ func (s *gitSession) commitReadiness(amend bool) error {
 			return fmt.Errorf("configure Git author name and email before committing: %w: %s", err, strings.TrimSpace(output))
 		}
 	}
-	if !amend {
+	if !amend && !merging {
 		if err := s.requireStagedChanges(); err != nil {
 			return err
 		}

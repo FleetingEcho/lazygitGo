@@ -42,7 +42,9 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 | --- | --- |
 | 🎯 **精确提交** | 跨多个差异块，按行暂存、取消暂存、丢弃或储藏，其余修改保持不动。 |
 | 🌳 **直观历史** | 沿着提交图和文件历史追踪变化，批量拣选、压缩、修正、丢弃和重排提交。 |
-| 🧩 **更安全的冲突处理** | 并排对照 Base、Current、Incoming 和 Result，逐块选择、编辑结果，暂存前还能撤销选择。 |
+| 🧩 **更安全的冲突处理** | 在差异旁用 Keep HEAD、Take Incoming 或 Both 逐块解决，对照 Base、Current 和 Incoming，编辑结果，暂存前还能撤销或重置。 |
+| 🔀 **在应用内评审 PR** | 列出、筛选并打开拉取请求和合并请求，查看差异与检查，逐行评论、解决讨论串和批准，无需打开浏览器。 |
+| 🏢 **你自己的 Git 服务器** | 支持 GitHub 和 GitLab，包括 GitHub Enterprise 和自建服务器。一个表单管理服务器、项目、议题链接和网页地址，**测试连接**可检查结果。 |
 | 🛟 **内置恢复能力** | 引用日志、持久的安全日志和单文件冲突恢复。有风险的操作会先说明后果并请求确认。 |
 | 💻 **一个工作区** | 代码编辑器、搜索、终端和 SSH 工作区，与仓库标签页并排使用。 |
 | 🌏 **你的语言** | 整个界面已翻译成六种语言：English、简体中文、繁體中文、日本語、Español 和 Français，可随时在 **设置 → 外观** 中切换。 |
@@ -53,13 +55,17 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 - **带说明的提交框。** 提交信息旁的最大化按钮会打开更大的表单，可分别填写摘要和说明。
 - **按行暂存。** 点击差异的行号开始选择，Shift 点击选择连续范围。按 `m` 开启**选择更改**：对当前差异块或选中的行暂存、取消暂存或丢弃。
-- 支持**统一、左右对照、图片及媒体差异**、补丁导出，以及 **Apply patch** 应用外部 `.patch` / `.diff` 文件（`Ctrl+I`）。
+- 支持**统一、左右对照、图片及媒体差异**、左右两侧之间可选的连接带、可选的移动行提示（默认关闭）、补丁导出，以及 **Apply patch** 应用外部 `.patch` / `.diff` 文件（`Ctrl+I`）。
 - **自定义补丁。** 汇集多个提交和历史文件中的修改，再导出、应用到工作区，或移到其他提交或索引。
 - **Change Courier** 预览补丁，并作为未暂存更改复制到另一个工作树，不改写历史。
 
 ### 看懂并整理历史
 
-- **提交图与文件历史**，支持筛选、blame 和 bisect（`b`、`g`、`k`、`R`）。
+- **提交图与文件历史**，支持筛选、blame 和 bisect（`b`、`g`、`k`、`R`）。提交图可用紧凑的单行，也可用带头像的宽松行。
+- **分支**页并排显示本地和远程两个列表，带筛选对话框、领先／落后计数，远程仓库的管理也在同一页，并可**在图中打开**。
+- **工作树**页列出每个关联工作树及其未提交的更改和差异，可在单独的标签页中打开、比较、锁定、移动或删除，也能创建临时工作树。
+- **比较引用**显示只在某个引用里的提交、变更文件和差异，可按分支变更或精确差异查看。
+- **引用日志**可按操作、文本、作者、哈希和时间筛选。
 - **批量改写：** 修改信息、压缩、修正、丢弃、重排，暂停并编辑旧提交（`e`），或基于标记的基点执行 `--onto` 变基。
 - **Rebase TODO** 显示 Git 实际的交互式待办列表，并通过 CAS 校验后再编辑。
 - **Sync stack** 预览逐分支的合并、变基和 ref 更新计划，校验后可按租约逐分支发布。
@@ -69,7 +75,8 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 ### 在审查差异的地方解决冲突
 
-- 四栏 **Base / Current / Incoming / Result** 视图，差异块、版本和 Result 控件会随窄窗口自动调整。
+- **并排解决器。** 先选左侧版本（Base、HEAD 或 Incoming），再在冲突本身或工具栏上用 **Keep HEAD**、**Take Incoming** 或 **Both** 逐个解决；也可一次解决所有差异块、撤销一步，或**重置**为刚打开时的冲突。可在命令面板里切换回纯标记编辑器。
+- 所有冲突都标记为已解决后，直接在提交框里完成合并。
 - 操作卡片读取 Git 的真实状态（合并、变基、`am`、拣选、还原），只提供当前确实可用的 **Continue**、**Skip** 和 **Abort**。
 - **Guided 模式**提供实时清单：读冲突、选择或编辑 Result、标记已解决、检查暂存、继续。
 - **Continue preflight** 可在继续操作前运行你配置的必需和可选检查（例如 `go test ./...`）。
@@ -80,7 +87,7 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 - **概览**是默认首页：接下来该处理什么、工作区与操作状态、PR 检查、Agent 任务和近期活动。
 - **贡献者**（可按时间段和分支查看）、**提交热力图**、**代码更改**（新增与删除的行数）和**分支健康**（已合并、陈旧和严重落后的分支）。
-- **命令面板**（`Ctrl/Cmd+Shift+P`）可运行任何操作；加前缀可切换模式：`@` 分支、`#` 提交、`/` 文件、`~` 最近的仓库、`!` shell。
+- **命令面板**（`Ctrl/Cmd+Shift+P`）可运行任何操作，输入多个词即可不分顺序匹配（`open stash page`）；加前缀可切换模式：`@` 分支、`#` 提交、`/` 文件、`~` 最近的仓库、`!` shell。
 - **活动中心**（`Ctrl/Cmd+Shift+A`）汇总所有已打开仓库的命令、安全日志、Agent 任务、传输和通知。
 - 可筛选的**命令日志**记录每条已运行的 Git 命令及其输出。
 
@@ -92,11 +99,16 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 - **内置终端**可停靠在任意一侧，也可一键启动外部编辑器。
 - **SSH 工作区。** Git、编辑、搜索、终端和 SFTP 传输直接在远程 Linux 主机上执行，无需本地镜像，也无需服务器代理。
 
-### 自动化与协作
+### 评审拉取请求，并使用你自己的 Git 服务器
 
-- **拉取请求与合并请求。** **PR/MR** 页面可列出、搜索和筛选（状态、作者、标签等），并打开单个请求查看描述、变更文件、提交、检查和评审侧栏；还可在应用内评论、回复、逐行评论、解决讨论串和批准。它使用 GitHub CLI（`gh`）或 GitLab CLI（`glab`），因此也可以从工具栏创建拉取请求、查看检查。
-- **代码托管设置**（`Ctrl/Cmd+Shift+P`，再选“代码托管设置”）把服务器、项目、议题链接和每个远端的网页地址放在同一个表单里。访问令牌可选：留空时 `gh` 或 `glab` 使用它们自己的登录；令牌保存在系统钥匙串，不会写入设置。仓库可使用任何已保存的配置，主机不一致时会在选择前标出。**测试连接**可检查结果。
+- **在应用内处理拉取请求与合并请求。** **PR/MR** 页面按“打开／已合并／已关闭／全部”列出，可搜索和筛选（状态、作者、标签等），打开单个请求后有**概览、提交、变更和检查**四个标签。可查看左右对照的差异，评论、回复、逐行评论、解决讨论串和批准。它使用 GitHub CLI（`gh`）或 GitLab CLI（`glab`），因此也可以从工具栏创建拉取请求、查看检查。
+- **私有和自建的 Git 服务器。** **代码托管设置**（`Ctrl/Cmd+Shift+P`，再选“代码托管设置”）把提供方、服务器地址（例如 `https://gitlab.example.com`）、项目、议题链接和每个远端的网页地址放在同一个表单里。Git 远端使用另一个主机名时，填写**远端主机**。适用于 GitHub、GitHub Enterprise、GitLab.com 和自建 GitLab。
+- **令牌不会写入设置。** 访问令牌可选：留空时 `gh` 或 `glab` 使用它们自己的登录；令牌保存在系统钥匙串。SSH 工作区继续使用远程机器自己的登录。
+- **多套配置。** 仓库可使用任何已保存的配置，主机不一致时会在选择前标出。**测试连接**可检查结果。
 - **在远端打开**会先检查网页能否访问；不能时，通知会直接带你去代码托管设置。
+
+### 自动化与自定义
+
 - **Agent 任务**为每个任务提供独立的分支和工作树，状态持久保存并可审查；可通过本地 `lazygitGo agent …` CLI 或 RPC 驱动。详见 [Agent 工作区](docs/agent-workspaces.md)与[自动化](docs/agent-automation.md)（英文）。
 - 自定义命令支持 `{{branch}}`、`{{file}}` 等占位符和可选快捷键。
 - **优化仓库性能**：开启 Git 文件系统监视器、未跟踪缓存、commit-graph，并可选择开启后台维护。大型仓库打开时会提示一次。
@@ -107,35 +119,43 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/screenshots/overview_dark.png"><img src="docs/screenshots/overview_dark.png" alt="概览，深色主题"></a><br><sub>概览 · 深色</sub></td>
-    <td width="50%"><a href="docs/screenshots/overview_light.png"><img src="docs/screenshots/overview_light.png" alt="概览，浅色主题"></a><br><sub>概览 · 浅色</sub></td>
+    <td width="50%"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="概览：贡献者、提交活动、语言、分支健康和工作区"></a><br><sub>概览</sub></td>
+    <td width="50%"><a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" alt="历史：提交列表、变更文件与左右对照的差异"></a><br><sub>历史</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" alt="历史"></a><br><sub>历史</sub></td>
     <td width="50%"><a href="docs/screenshots/graph.png"><img src="docs/screenshots/graph.png" alt="提交图、变更文件与差异"></a><br><sub>提交图</sub></td>
+    <td width="50%"><a href="docs/screenshots/branches.png"><img src="docs/screenshots/branches.png" alt="分支：本地与远程列表、所选分支的提交和差异"></a><br><sub>分支</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/file_history.png"><img src="docs/screenshots/file_history.png" alt="文件历史"></a><br><sub>文件历史</sub></td>
-    <td width="50%"><a href="docs/screenshots/commit_context_menu.png"><img src="docs/screenshots/commit_context_menu.png" alt="提交右键菜单"></a><br><sub>提交操作</sub></td>
+    <td width="50%"><a href="docs/screenshots/compare_refs.png"><img src="docs/screenshots/compare_refs.png" alt="比较引用：只在某个引用里的提交、变更文件与差异"></a><br><sub>比较引用</sub></td>
+    <td width="50%"><a href="docs/screenshots/reflog.png"><img src="docs/screenshots/reflog.png" alt="引用日志：筛选、所选条目的文件与差异"></a><br><sub>引用日志</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/command_palette.png"><img src="docs/screenshots/command_palette.png" alt="命令面板"></a><br><sub>命令面板</sub></td>
-    <td width="50%"><a href="docs/screenshots/keyboard_shortcuts.png"><img src="docs/screenshots/keyboard_shortcuts.png" alt="可搜索的快捷键列表"></a><br><sub>快捷键</sub></td>
+    <td width="50%"><a href="docs/screenshots/worktree.png"><img src="docs/screenshots/worktree.png" alt="关联工作树及所选工作树的未提交更改与差异"></a><br><sub>工作树</sub></td>
+    <td width="50%"><a href="docs/screenshots/merge_conflict.png"><img src="docs/screenshots/merge_conflict.png" alt="合并冲突解决器：Keep HEAD、Take Incoming 与 Both"></a><br><sub>冲突解决器</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/remote_branches.png"><img src="docs/screenshots/remote_branches.png" alt="远程仓库与远程分支"></a><br><sub>远程仓库与远程分支</sub></td>
-    <td width="50%"><a href="docs/screenshots/terminal.png"><img src="docs/screenshots/terminal.png" alt="停靠在工作区旁的内置终端"></a><br><sub>内置终端</sub></td>
+    <td width="50%"><a href="docs/screenshots/review_pr.png"><img src="docs/screenshots/review_pr.png" alt="PR/MR 页面：已合并的拉取请求，含概览、提交、变更和检查"></a><br><sub>评审拉取请求</sub></td>
+    <td width="50%"><a href="docs/screenshots/support_private_git_host.png"><img src="docs/screenshots/support_private_git_host.png" alt="添加 Git 服务器表单：提供方、服务器地址、项目、议题链接和可选令牌"></a><br><sub>私有和自建 Git 服务器</sub></td>
   </tr>
   <tr>
     <td width="50%"><a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="代码编辑器与内容搜索"></a><br><sub>编辑器与搜索</sub></td>
-    <td width="50%"><a href="docs/screenshots/tokyo_night_theme.png"><img src="docs/screenshots/tokyo_night_theme.png" alt="Tokyo Night 主题与中文界面"></a><br><sub>Tokyo Night 主题</sub></td>
+    <td width="50%"><a href="docs/screenshots/git_blame.png"><img src="docs/screenshots/git_blame.png" alt="编辑器内的行内 blame 与提交卡片"></a><br><sub>编辑器内的 blame</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><a href="docs/screenshots/i18n.png"><img src="docs/screenshots/i18n.png" alt="中文界面，浅色主题" width="50%"></a><br><sub>界面语言 · 浅色主题</sub></td>
+    <td width="50%"><a href="docs/screenshots/file_history.png"><img src="docs/screenshots/file_history.png" alt="文件历史"></a><br><sub>文件历史</sub></td>
+    <td width="50%"><a href="docs/screenshots/command_palette.png"><img src="docs/screenshots/command_palette.png" alt="命令面板"></a><br><sub>命令面板</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/keyboard_shortcuts.png"><img src="docs/screenshots/keyboard_shortcuts.png" alt="可搜索的快捷键列表"></a><br><sub>快捷键</sub></td>
+    <td width="50%"><a href="docs/screenshots/terminal.png"><img src="docs/screenshots/terminal.png" alt="停靠在工作区旁的内置终端"></a><br><sub>内置终端</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="docs/screenshots/i18n.png"><img src="docs/screenshots/i18n.png" alt="中文界面，浅色主题，已打开提交菜单" width="50%"></a><br><sub>界面语言 · 浅色主题</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>截图中展示的是开源项目 <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> 的仓库。</sub></p>
+<p align="center"><sub>截图中展示的是开源项目 <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> 的仓库，冲突和工作树视图使用一个小型演示仓库。</sub></p>
 
 ## 安装
 

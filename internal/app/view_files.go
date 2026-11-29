@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -15,7 +16,16 @@ import (
 )
 
 func (a *app) beginCommit() {
-	if strings.TrimSpace(a.commitSummary) == "" || !hasStagedFiles(a.snapshot.Files) {
+	if a.commitBlockedByOperation() {
+		a.notifyToast(appToast{
+			kind:        "warning",
+			title:       trf("Continue the %s instead", a.snapshot.Operation),
+			description: tr("While it is in progress, Continue makes the commit. Resolve and stage the files, then click Continue."),
+			timeout:     8 * time.Second,
+		})
+		return
+	}
+	if strings.TrimSpace(a.commitSummary) == "" || (!hasStagedFiles(a.snapshot.Files) && !a.mergeCommitReady()) {
 		return
 	}
 	summary := strings.TrimSpace(a.commitSummary)
@@ -544,15 +554,18 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services ui.Services) {
 		a.setFileReviewed(file, !a.review.files[file.Path])
 	}
 	m.Separator()
-	if !file.HasMergeConflicts && m.Item(tr("Send file to worktree")).Disabled(a.actionBusy || len(courierDestinations(a.snapshot)) == 0).Chosen() {
-		a.beginWorkingTreeCourier(file, nil, trf("File · %s", file.Path))
+	if !file.HasMergeConflicts {
+		// A conflicted file has no courier item, so it gets no second rule.
+		if m.Item(tr("Send file to worktree")).Disabled(a.actionBusy || len(courierDestinations(a.snapshot)) == 0).Chosen() {
+			a.beginWorkingTreeCourier(file, nil, trf("File · %s", file.Path))
+		}
+		m.Separator()
 	}
-	m.Separator()
 	if file.HasMergeConflicts {
-		if m.Item(tr("Use current")).Disabled(a.actionBusy).Chosen() {
+		if m.Item(tr("Keep HEAD")).Disabled(a.actionBusy).Chosen() {
 			a.resolveConflictFile(file, true)
 		}
-		if m.Item(tr("Use incoming")).Disabled(a.actionBusy).Chosen() {
+		if m.Item(tr("Take Incoming")).Disabled(a.actionBusy).Chosen() {
 			a.resolveConflictFile(file, false)
 		}
 		m.Separator()
@@ -692,6 +705,9 @@ func (a *app) fileDetailsView(c *ui.Context) {
 				// sides is a diff, so it brings the layout toggle with it.
 				a.fileEditorButton(c, file)
 				a.conflictReviewButton(c)
+				if !a.conflictReview {
+					a.conflictResolverButton(c)
+				}
 				if a.conflictReview {
 					a.diffLayoutButton(c)
 				}
@@ -827,10 +843,10 @@ func (a *app) fileActionsMenu(c *ui.Context, theme *ui.Theme, file repository.Fi
 			// A conflicted file is resolved rather than staged or blamed:
 			// the menu offers the two picks and marking it resolved, as its
 			// row's menu does, then the two ways to copy its path.
-			if m.Item(tr("Use current")).Disabled(a.actionBusy).Chosen() {
+			if m.Item(tr("Keep HEAD")).Disabled(a.actionBusy).Chosen() {
 				a.resolveConflictFile(file, true)
 			}
-			if m.Item(tr("Use incoming")).Disabled(a.actionBusy).Chosen() {
+			if m.Item(tr("Take Incoming")).Disabled(a.actionBusy).Chosen() {
 				a.resolveConflictFile(file, false)
 			}
 			m.Separator()
@@ -910,6 +926,14 @@ func (a *app) conflictPane(c *ui.Context, theme *ui.Theme) {
 	if normalizeConflictActionStyle(a.settings.ConflictActionStyle) == conflictActionStyleGuided {
 		a.guidedConflictStageGuide(c)
 	}
+	if a.conflictResolverActive() {
+		a.conflictResolverPane(c, theme)
+		return
+	}
+	if a.conflictSides != nil && a.conflictLeftTabs() {
+		a.conflictSidesPane(c, theme)
+		return
+	}
 	if a.conflictStagePane(c, theme) {
 		return
 	}
@@ -988,6 +1012,10 @@ func (a *app) conflictSidesPane(c *ui.Context, theme *ui.Theme) {
 		if note := conflictSidesNote(sides.file.Status, !sides.current); note != "" {
 			ui.Text(c, tr(note)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		}
+		if a.conflictLeftTabs() {
+			a.conflictSidesDiff(c, theme)
+			return
+		}
 		if a.conflictReview {
 			if a.conflictDiffState == nil {
 				ui.Text(c, tr("No textual diff")).TextColor(theme.TextMuted)
@@ -1035,6 +1063,11 @@ func (a *app) conflictSidesToolbar(c *ui.Context, theme *ui.Theme) {
 		{label: "Use incoming", description: "Resolve with the incoming side", icon: useIncomingIcon,
 			disabled: disabled, disabledReason: reason, run: func() { a.resolveConflictFile(sides.file, false) }},
 	}
+	if a.conflictLeftTabs() {
+		// As in the resolver, the buttons say what they keep.
+		applyActions[0].visibleLabel, applyActions[0].textOnly = "Keep HEAD", true
+		applyActions[1].visibleLabel, applyActions[1].textOnly = "Take Incoming", true
+	}
 	busyReason := ""
 	if a.actionBusy {
 		busyReason = "Wait for the current Git action to finish."
@@ -1061,14 +1094,18 @@ func (a *app) conflictSidesToolbar(c *ui.Context, theme *ui.Theme) {
 		conflictToolbarGroup(c, theme, "Hunk", func() {
 			ui.Badge(c, tr(conflictStatusLabel(sides.file.Status))).Background(theme.Danger).TextColor(ui.Hex("#ffffff"))
 		})
-		conflictToolbarGroup(c, theme, "View", func() {
+		conflictToolbarGroup(c, theme, a.conflictViewGroupLabel(), func() {
 			a.conflictStageSelector(c)
 		})
 		conflictToolbarGroup(c, theme, "Resolve", func() {
 			a.conflictActionToolbar(c, "Whole-file conflict actions", applyActions)
 		})
 		ui.Spacer(c).Grow(1)
-		a.conflictActionButton(c, markResolved)
+		// A group of its own, with its caption above, so Mark resolved sits on
+		// the same line as the buttons of the groups beside it.
+		conflictToolbarGroup(c, theme, "Action", func() {
+			a.conflictActionButton(c, markResolved)
+		})
 	})
 }
 
@@ -1077,7 +1114,11 @@ func (a *app) conflictSidesToolbar(c *ui.Context, theme *ui.Theme) {
 // these menu actions; switching back rebuilds the ordinary tab buttons.
 func (a *app) conflictCompactViewActions() []actionControl {
 	actions := make([]actionControl, 0, 5)
-	for tab, label := range []string{"Base", "Current", "Incoming", "Result"} {
+	tabs := []string{"Base", "Current", "Incoming", "Result"}
+	if a.conflictLeftTabs() {
+		tabs = []string{"Base", "HEAD", "Incoming"}
+	}
+	for tab, label := range tabs {
 		tab, label := tab, label
 		actions = append(actions, actionControl{
 			label: label, description: conflictStageTooltip(tab),
@@ -1111,6 +1152,11 @@ func (a *app) conflictToolbar(c *ui.Context, theme *ui.Theme) {
 		}
 	}
 	applyActions := a.inlineConflictApplyActions(state, region, hasRegion)
+	// The picks act on the selected conflict only, and the group says which.
+	resolveGroupLabel := "Resolve"
+	if a.conflictResolverActive() && count > 0 {
+		resolveGroupLabel = trf("Resolve hunk %d / %d", state.selected+1, count)
+	}
 	busyReason := ""
 	if a.actionBusy {
 		busyReason = "Wait for the current Git action to finish."
@@ -1150,7 +1196,7 @@ func (a *app) conflictToolbar(c *ui.Context, theme *ui.Theme) {
 			}
 			a.conflictCompactActionGroup(c, "View", diffSplitIcon, a.conflictCompactViewActions(), nil, !tiny)
 			compactActions := applyActions
-			if len(state.undo) == 0 {
+			if len(state.undo) == 0 && !a.conflictResolverActive() {
 				compactActions = append(slices.Clone(applyActions), a.conflictRevertAction(state))
 			}
 			a.conflictCompactApplyGroup(c, compactActions, tiny)
@@ -1158,6 +1204,9 @@ func (a *app) conflictToolbar(c *ui.Context, theme *ui.Theme) {
 			// in the wide layout.
 			ui.Spacer(c).Grow(1)
 			a.conflictActionButton(c, markResolved)
+			if a.conflictResolverActive() {
+				a.conflictActionButtonWithLabels(c, a.conflictResetAction(state), false)
+			}
 			return
 		}
 		conflictToolbarGroup(c, theme, "Hunk", func() {
@@ -1166,14 +1215,19 @@ func (a *app) conflictToolbar(c *ui.Context, theme *ui.Theme) {
 				a.conflictActionToolbar(c, "Conflict navigation", navigation)
 			}
 		})
-		conflictToolbarGroup(c, theme, "View", func() {
+		conflictToolbarGroup(c, theme, a.conflictViewGroupLabel(), func() {
 			a.conflictStageSelector(c)
 		})
-		conflictToolbarGroup(c, theme, "Resolve", func() {
+		conflictToolbarGroup(c, theme, resolveGroupLabel, func() {
 			a.conflictActionToolbar(c, "Conflict apply actions", applyActions)
 		})
 		ui.Spacer(c).Grow(1)
-		a.conflictActionButton(c, markResolved)
+		conflictToolbarGroup(c, theme, "Action", func() {
+			a.conflictActionButton(c, markResolved)
+			if a.conflictResolverActive() {
+				a.conflictActionButtonWithLabels(c, a.conflictResetAction(state), false)
+			}
+		})
 	})
 }
 
