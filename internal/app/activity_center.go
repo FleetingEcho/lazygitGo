@@ -281,10 +281,14 @@ func (s *shell) activityCenterView(c *ui.Context) {
 							a.contributorBranchPicker(c, 190)
 						}
 						ui.Text(c, "·").TextColor(theme.TextMuted)
+						nameLabel := tr("Name")
+						if currentLanguage != defaultLanguage {
+							nameLabel = tr("Contributor name")
+						}
 						for _, order := range []struct {
 							label string
 							sort  int
-						}{{tr("Most commits"), contributorSortCommits}, {tr("Most recent"), contributorSortRecent}, {tr("Name"), contributorSortName}} {
+						}{{tr("Most commits"), contributorSortCommits}, {tr("Most recent"), contributorSortRecent}, {nameLabel, contributorSortName}} {
 							order := order
 							chip(order.label, s.activity.contributors.sortBy == order.sort, func() {
 								s.activity.contributors.sortBy = order.sort

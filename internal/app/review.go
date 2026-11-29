@@ -15,6 +15,8 @@ type reviewUIState struct {
 	requestToken uint64
 	loading      bool
 	filter       bool
+	// mode shows the review controls: the progress row and each row's mark.
+	mode bool
 }
 
 func newReviewUIState() reviewUIState {
@@ -27,6 +29,7 @@ func (s *reviewUIState) reset() {
 	s.requestToken++
 	s.loading = false
 	s.filter = false
+	s.mode = false
 }
 
 func reviewActionTooltip() string {

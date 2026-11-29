@@ -349,6 +349,14 @@ func (a *app) compareDiffViewOptions(c *ui.Context, fullscreen bool) {
 		}
 		compareDiffActionButton(c, "Toggle diff layout", layoutTooltip, layoutIcon, false, false, a.toggleDiffLayout)
 
+		if a.diffSplit {
+			tip := "Show connecting bands between the sides"
+			if diffConnectors.Load() {
+				tip = "Hide connecting bands between the sides"
+			}
+			compareDiffActionButton(c, "Toggle diff connectors", tip, diffConnectorsIcon, diffConnectors.Load(), false, a.toggleDiffConnectors)
+		}
+
 		wrapTooltip := "Long lines scroll sideways — click to wrap them"
 		if a.diffWrap {
 			wrapTooltip = "Long lines are wrapped — click to scroll them sideways"

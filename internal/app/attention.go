@@ -105,7 +105,15 @@ func pluralS(n int) string {
 	if n == 1 {
 		return ""
 	}
-	return "s"
+	// These source strings give Spanish and French the same regular -s
+	// plural suffix as English. Chinese and Japanese translations keep the
+	// placeholder for formatting compatibility but must not display it.
+	switch currentLanguage {
+	case defaultLanguage, "es", "fr":
+		return "s"
+	default:
+		return ""
+	}
 }
 
 func (a *app) confirmPull() {

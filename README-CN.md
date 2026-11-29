@@ -69,14 +69,6 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 ### 在审查差异的地方解决冲突
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/merge_conflict_dark_theme.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/merge_conflict_light_theme.png">
-    <img src="docs/screenshots/merge_conflict_light_theme.png" alt="一次有两处冲突的合并：变更列表、合并卡片，以及带 Continue 和 Abort 的 Result 编辑器">
-  </picture>
-</p>
-
 - 四栏 **Base / Current / Incoming / Result** 视图，差异块、版本和 Result 控件会随窄窗口自动调整。
 - 操作卡片读取 Git 的真实状态（合并、变基、`am`、拣选、还原），只提供当前确实可用的 **Continue**、**Skip** 和 **Abort**。
 - **Guided 模式**提供实时清单：读冲突、选择或编辑 Result、标记已解决、检查暂存、继续。
