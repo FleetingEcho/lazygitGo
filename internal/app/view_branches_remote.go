@@ -113,6 +113,37 @@ func (a *app) selectBranchRow(row int) {
 	}
 }
 
+// rightClickChooses makes the row a right-click lands on the chosen one before
+// its menu opens, so the highlight and the menu never name different branches.
+// The list alone leaves its choice where it was on a right-click.
+func (a *app) rightClickChooses(choose func()) func(ui.InputEvent) {
+	return func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown && ev.Button == 1 {
+			choose()
+		}
+	}
+}
+
+// chooseLocalBranchRow chooses the local branch on row, as a click on it does.
+func (a *app) chooseLocalBranchRow(row int) {
+	if a.selectedBranchRow == row && a.selectedRemoteRef == "" {
+		return
+	}
+	a.selectBranchRow(row)
+	a.resetBranchCommits()
+	a.showRenameForm = false
+}
+
+// chooseRemoteBranchRow chooses the remote branch on row, as a click on it does.
+func (a *app) chooseRemoteBranchRow(row int) {
+	if a.branchRemoteSel == row && a.selectedRemoteRef != "" {
+		return
+	}
+	a.selectBranchRemoteRow(row)
+	a.resetBranchCommits()
+	a.showRenameForm = false
+}
+
 // selectBranchRemoteRow chooses the remote branch on row, and drops a local one.
 func (a *app) selectBranchRemoteRow(row int) {
 	entry, ok := a.branchRemoteAt(row)
@@ -206,7 +237,9 @@ func (a *app) branchGroupHeader(c *ui.Context, theme *ui.Theme, group int, name 
 	if folded {
 		arrow = chevronRightIcon
 	}
-	header := ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Padding(6, 8).Shrink(0).
+	// A fixed height keeps LOCAL and REMOTE alike: only REMOTE carries the
+	// remote buttons, which would otherwise make it taller.
+	header := ui.Row(c).FillWidth().Height(32).Gap(6).AlignItems(ui.Center).Padding(0, 8).Shrink(0).
 		Background(theme.Accent.Alpha(0.12)).Radius(theme.Radius).Children(func() {
 		ui.Icon(c, arrow).FontSize(12).TextColor(theme.Accent)
 		ui.Text(c, strings.ToUpper(tr(name))).Bold().FontSize(theme.FontSize - 2).Grow(1)
@@ -306,10 +339,22 @@ func (a *app) localBranchGroup(c *ui.Context, theme *ui.Theme, lists *branchGrou
 		if folded {
 			return
 		}
-		list := a.keyboardList(c, &a.branchList, len(lists.locals)).Grow(1).AutoFocus().Rows(func(row ui.ListRow) {
+		a.branchList.RowHighlighted = nil
+		gap := float32(0)
+		if a.branchSelectionMode {
+			// Checked rows are tinted, so batch mode spaces them apart.
+			gap = 4
+			a.branchList.RowHighlighted = func(row int) bool {
+				return row >= 0 && row < len(lists.locals) && a.branchSelection[a.snapshot.Branches[lists.locals[row]].Name]
+			}
+		}
+		list := a.keyboardList(c, &a.branchList, len(lists.locals)).Gap(gap).Grow(1).AutoFocus().Rows(func(row ui.ListRow) {
 			branch := a.snapshot.Branches[lists.locals[row.Index]]
 			services := row.Context.Services()
-			ui.Row(row.Context).Gap(8).Padding(7, 8).Children(func() {
+			rowElement := ui.Row(row.Context).Gap(8).Padding(7, 8).Children(func() {
+				a.branchSelectionCheckbox(row.Context, "local:"+branch.Name, a.branchSelection[branch.Name], func() {
+					a.toggleBranchForBatch(branch.Name)
+				})
 				if branch.Head {
 					// The checked-out branch's dot is green, as in the title bar; on
 					// the selected row a light ring keeps it clear of the highlight.
@@ -336,7 +381,13 @@ func (a *app) localBranchGroup(c *ui.Context, theme *ui.Theme, lists *branchGrou
 						behindCountView(row.Context, n, branch, behindColor, theme.FontSize-1)
 					}
 				}
-			}).PopoverMenu(func(m *ui.Menu) { a.branchRowMenu(m, row, services) })
+			})
+			// In batch mode a click anywhere on the row checks it.
+			if a.branchSelectionMode && rowElement.RowClicked() {
+				a.toggleBranchForBatch(branch.Name)
+			}
+			rowElement.ObserveInput(a.rightClickChooses(func() { a.chooseLocalBranchRow(row.Index) })).
+				PopoverMenu(func(m *ui.Menu) { a.branchRowMenu(m, row, services) })
 		})
 		if a.keyboardListChanged(&a.branchList, list) {
 			a.selectBranchRow(a.selectedBranchRow)
@@ -359,14 +410,30 @@ func (a *app) remoteBranchGroup(c *ui.Context, theme *ui.Theme, lists *branchGro
 		if folded {
 			return
 		}
-		list := a.keyboardList(c, &a.branchRemoteList, len(lists.remotes)).Grow(1).Rows(func(row ui.ListRow) {
+		a.branchRemoteList.RowHighlighted = nil
+		gap := float32(0)
+		if a.branchSelectionMode {
+			gap = 4
+			a.branchRemoteList.RowHighlighted = func(row int) bool {
+				return row >= 0 && row < len(lists.remotes) && a.remoteBranchSelection[lists.remotes[row].ref()]
+			}
+		}
+		list := a.keyboardList(c, &a.branchRemoteList, len(lists.remotes)).Gap(gap).Grow(1).Rows(func(row ui.ListRow) {
 			entry := lists.remotes[row.Index]
-			ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(7, 8).Children(func() {
+			rowElement := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(7, 8).Children(func() {
+				a.branchSelectionCheckbox(row.Context, "remote:"+entry.ref(), a.remoteBranchSelection[entry.ref()], func() {
+					a.toggleRemoteBranchForBatch(entry.ref())
+				})
 				ui.Icon(row.Context, remotesIcon).FontSize(13).TextColor(secondaryRowColor(theme, row))
 				ui.Text(row.Context, entry.ref()).Grow(1).SingleLine().Tooltip(entry.ref())
-			}).PopoverMenu(func(m *ui.Menu) {
-				a.remoteBranchMenu(m, entry)
 			})
+			if a.branchSelectionMode && rowElement.RowClicked() {
+				a.toggleRemoteBranchForBatch(entry.ref())
+			}
+			rowElement.ObserveInput(a.rightClickChooses(func() { a.chooseRemoteBranchRow(row.Index) })).
+				PopoverMenu(func(m *ui.Menu) {
+					a.remoteBranchMenu(m, entry)
+				})
 		})
 		if a.keyboardListChanged(&a.branchRemoteList, list) {
 			a.selectBranchRemoteRow(a.branchRemoteSel)
@@ -400,8 +467,26 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry) {
 		a.beginFetchRemote(entry.remote)
 	}
 	m.Separator()
+	if m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).Chosen() {
+		a.toggleRemoteBranchForBatch(entry.ref())
+	}
 	if m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).Chosen() {
 		a.confirmDeleteRemoteBranch(entry.remote, entry.branch)
+	}
+	if local, found := a.localCounterpart(entry); found {
+		m.Separator()
+		if m.Item(tr("Delete local branch")).Disabled(a.actionBusy).Chosen() {
+			a.confirmDeleteBranch(local)
+		}
+		if m.Item(tr("Force delete local branch")).Disabled(a.actionBusy).Chosen() {
+			a.confirmForceDeleteBranch(local)
+		}
+		if m.Item(tr("Delete local and remote branch")).Disabled(a.actionBusy).Chosen() {
+			a.confirmDeleteLocalAndRemote(local, entry, false)
+		}
+		if m.Item(tr("Force delete local and remote branch")).Disabled(a.actionBusy).Chosen() {
+			a.confirmDeleteLocalAndRemote(local, entry, true)
+		}
 	}
 }
 

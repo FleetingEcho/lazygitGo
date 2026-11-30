@@ -110,6 +110,20 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		a.notifyPullRequestMissing()
 		return
 	}
+	if errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(strings.ToLower(err.Error()), "bitbucket") {
+		// Bitbucket has no CLI to install or sign in to: access comes from a
+		// token saved in Git hosting settings.
+		a.notifyToast(appToast{
+			kind:        "error",
+			title:       "Set up Bitbucket access",
+			description: tr("Add a Bitbucket access token, or the repository's workspace/repository, in Git hosting settings, then retry. The server's answer is in the command log."),
+			action:      "Git hosting settings",
+			onAction:    a.openHostingAccess,
+			moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
+			timeout:     12 * time.Second,
+		})
+		return
+	}
 	if errors.Is(err, repository.ErrPullRequestSetup) {
 		tool := "gh"
 		if strings.Contains(strings.ToLower(err.Error()), "glab") {
@@ -121,6 +135,7 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 			description: trf("Install %s or sign in with '%s auth login', then retry. The CLI output is in the command log.", tool, tool),
 			action:      "View log",
 			onAction:    a.openGitCommandLog,
+			moreActions: []appToastAction{{label: "Set gh/glab path", onAction: a.openHostingToolPaths}},
 			timeout:     12 * time.Second,
 		})
 		return
@@ -332,15 +347,13 @@ func (a *app) notifyHostingNotApplied() {
 }
 
 // notifyPullRequestMissing keeps a non-existent PR distinct from a missing
-// or unauthenticated CLI and gives the user a useful next action.
+// or unauthenticated CLI.
 func (a *app) notifyPullRequestMissing() {
 	a.notifyToast(appToast{
-		kind:        "info",
-		title:       tr("No pull request for this branch"),
-		description: tr("Create one to start a review and see its checks."),
-		action:      "Create pull request",
-		onAction:    a.openCreatePullRequestForm,
-		moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
-		timeout:     10 * time.Second,
+		kind:     "info",
+		title:    tr("No pull request for this branch"),
+		action:   "View log",
+		onAction: a.openGitCommandLog,
+		timeout:  10 * time.Second,
 	})
 }

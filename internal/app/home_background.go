@@ -194,6 +194,17 @@ func (a *app) syncHomeBackground() {
 	}()
 }
 
+// homePanel is a launcher panel's fill. While a Home image is on screen the
+// fill is thinned by the panel-opacity setting so the picture shows through;
+// without an image the theme's solid color is kept.
+func (a *app) homePanel(fill ui.Color) ui.Color {
+	if a.settings.HomeBackgroundDisabled || a.settingsUI.homeBackground == nil ||
+		a.settingsUI.homeBackgroundPath == "" || a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
+		return fill
+	}
+	return fill.Alpha(float32(normalizeHomePanelOpacity(a.settings.HomePanelOpacity)))
+}
+
 // homeBackgroundView paints below the launcher's normal-flow siblings. The
 // translucent image lets the theme's solid background preserve text contrast
 // without hiding the picture.

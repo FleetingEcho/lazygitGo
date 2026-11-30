@@ -44,8 +44,8 @@ command layer, wrapped in a native window with visual tools where they help.
 | 🎯 **Precise commits** | Stage, unstage, discard or stash individual lines across hunks. The rest of your changes stay untouched. |
 | 🌳 **Visual history** | Follow the commit graph and file history. Cherry-pick, squash, fix up, drop and reorder commits in batches. |
 | 🧩 **Safer conflicts** | Resolve each hunk beside the diff with Keep HEAD, Take Incoming or Both, compare Base, Current and Incoming, edit the result, and undo or reset before staging. |
-| 🔀 **Review PRs in the app** | List, filter and open pull and merge requests, read the diff and checks, comment on lines, resolve threads and approve, without opening a browser. |
-| 🏢 **Your own Git host** | GitHub and GitLab, including GitHub Enterprise and self-managed servers. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
+| 🔀 **Review PRs in the app** | List and filter pull and merge requests, then read their discussions, diffs and checks in the app. |
+| 🏢 **Your own Git host** | GitHub, GitLab and Bitbucket, including GitHub Enterprise, self-managed GitLab and Bitbucket Data Center. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🌏 **Your language** | The whole interface is translated into six languages: English, 简体中文, 繁體中文, 日本語, Español and Français. Switch any time in **Settings → Appearance**. |
@@ -86,7 +86,7 @@ command layer, wrapped in a native window with visual tools where they help.
 
 ### See the state of the repository at a glance
 
-- **Overview** is the landing page: what needs attention next, working tree and operation state, pull request checks, Agent tasks, and recent activity.
+- **Overview** is the landing page: what needs attention next, working tree and operation state, Agent tasks, and recent activity.
 - **Contributors** (by period and branch), a **commit heat map**, **code changes** (lines added and removed) and **branch health** (merged, stale and far-behind branches).
 - **Command Palette** (`Ctrl/Cmd+Shift+P`) runs any action, and several words match in any order (`open stash page`). Prefix it to switch modes: `@` branches, `#` commits, `/` files, `~` recent repositories, `!` shell.
 - **Activity Center** (`Ctrl/Cmd+Shift+A`) gathers commands, Safety Journal records, Agent tasks, transfers and notices across open repositories.
@@ -102,9 +102,9 @@ command layer, wrapped in a native window with visual tools where they help.
 
 ### Review pull requests and use your own Git host
 
-- **Pull requests and merge requests, in the app.** The **PR/MR** page lists them by Open, Merged, Closed or All, searches and filters them (state, author, labels and more), and opens one with **Overview, Commits, Changes and Checks**. Read the side-by-side diff, comment, reply, comment on a line, resolve threads and approve. It uses the GitHub CLI (`gh`) or GitLab CLI (`glab`), so you can also create pull requests and read checks from the toolbar.
-- **Private and self-hosted Git servers.** **Git hosting settings** (`Ctrl/Cmd+Shift+P`, then "Git hosting settings") hold the provider, server address (for example `https://gitlab.example.com`), project, issue links and every remote's web address in one form. Fill in **Remote host** when the Git remote uses another host name. Works with GitHub, GitHub Enterprise, GitLab.com and self-managed GitLab.
-- **The token stays out of settings.** It is optional: leave it empty and `gh` or `glab` use their own login. A token is kept in your system keychain, never in settings. SSH workspaces keep using the remote machine's own login.
+- **Pull requests and merge requests, in the app.** The **Pull Request** page lists them by Open, Merged, Closed or All, searches and filters them (state, author, labels and more), and opens one with **Overview, Commits, Changes** and **Checks** when the host reports results. Read side-by-side diffs, existing discussions and review activity. The in-app review is read-only. Click a request number to open its page on the host. For GitHub and GitLab, **New pull request** opens the host’s creation page.
+- **Private and self-hosted Git servers.** **Git hosting settings** (`Ctrl/Cmd+Shift+P`, then "Git hosting settings") hold the provider, server address (for example `https://gitlab.example.com`), project, issue links and every remote's web address in one form. Fill in **Remote host** when the Git remote uses another host name. Works with GitHub, GitHub Enterprise, GitLab.com, self-managed GitLab, Bitbucket Cloud and Bitbucket Data Center.
+- **The token stays out of settings.** GitHub and GitLab can use the existing `gh` or `glab` login when the token field is empty. Bitbucket uses the built-in API client, and private Bitbucket repositories require a token with read access. Tokens are stored in the system keychain. For GitHub and GitLab, SSH workspaces use the remote machine’s login.
 - **Several configurations.** A repository can use any saved configuration, and a different host is flagged before you pick it. **Test connection** checks the result.
 - **Open on remote** first checks that the web page answers. If it does not, a notification takes you straight to Git hosting settings.
 
@@ -136,7 +136,7 @@ command layer, wrapped in a native window with visual tools where they help.
     <td width="50%"><a href="docs/screenshots/merge_conflict.png"><img src="docs/screenshots/merge_conflict.png" alt="Merge conflict resolver with Keep HEAD, Take Incoming and Both"></a><br><sub>Conflict resolver</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/review_pr.png"><img src="docs/screenshots/review_pr.png" alt="PR/MR page: a merged pull request with Overview, Commits, Changes and Checks"></a><br><sub>Review pull requests</sub></td>
+    <td width="50%"><a href="docs/screenshots/review_pr.png"><img src="docs/screenshots/review_pr.png" alt="Pull Request page: a merged pull request with Overview, Commits, Changes and Checks"></a><br><sub>Review pull requests</sub></td>
     <td width="50%"><a href="docs/screenshots/support_private_git_host.png"><img src="docs/screenshots/support_private_git_host.png" alt="Add Git host form with provider, server address, project, issue links and an optional token"></a><br><sub>Private and self-hosted Git hosts</sub></td>
   </tr>
   <tr>

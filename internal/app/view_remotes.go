@@ -442,14 +442,14 @@ func (a *app) remoteFormModal(c *ui.Context) {
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			if editing {
-				if ui.Button(c, tr("Restore original")).
+				if dialogSecondaryButton(c, tr("Restore original")).
 					Tooltip(tr("Restore the remote name and fetch URL saved in Git.")).
 					Disabled(a.actionBusy).Clicked() {
 					a.restoreRemoteEdit()
 				}
 			}
 			ui.Spacer(c)
-			if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+			if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 				a.showRemoteForm = false
 			}
 			if ui.PrimaryButton(c, tr(submit)).

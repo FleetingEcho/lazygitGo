@@ -102,7 +102,7 @@ func (a *app) customLanguageServerEditor(c *ui.Context) {
 			if save.Clicked() {
 				a.saveCustomLanguageServer(c)
 			}
-			if ui.Button(c, tr("Cancel custom language server")).Label(tr("Cancel")).Clicked() {
+			if dialogSecondaryButton(c, tr("Cancel custom language server")).Label(tr("Cancel")).Clicked() {
 				form.Open = false
 				form.Error = ""
 			}

@@ -26,6 +26,9 @@ func (c *cliClient) Facets(ctx context.Context) (Facets, error) {
 	if err != nil {
 		return Facets{}, err
 	}
+	if isBitbucketTool(tool) {
+		return c.bitbucketFacets(ctx, tool)
+	}
 	var peoplePath, labelsPath string
 	var personKeys []string
 	switch tool {

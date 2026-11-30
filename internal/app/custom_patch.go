@@ -835,7 +835,7 @@ func (a *app) customPatchPreviewBody(c *ui.Context) {
 
 func (a *app) customPatchPreviewFooter(c *ui.Context) {
 	ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-		if ui.Button(c, tr("Back to Builder")).Disabled(a.actionBusy).Clicked() {
+		if dialogSecondaryButton(c, tr("Back to Builder")).Disabled(a.actionBusy).Clicked() {
 			a.backToCustomPatchBuilder()
 		}
 		if ui.Button(c, tr("Send to worktree")).Disabled(a.actionBusy || a.customPatch.previewLoad || a.customPatch.preview == nil || len(courierDestinations(a.snapshot)) == 0).Clicked() {

@@ -89,9 +89,9 @@ func (s *shell) packageUpdateView(c *ui.Context) {
 					})
 				}
 				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					ui.Button(c, tr("Close")).Disabled(p.installing).OnClick(closeDialog)
+					dialogSecondaryButton(c, tr("Close")).Disabled(p.installing).OnClick(closeDialog)
 					if p.release != nil && p.err != "" && !p.installing {
-						ui.Button(c, tr("Open GitHub releases")).OnClick(func() {
+						dialogSecondaryButton(c, tr("Open GitHub releases")).OnClick(func() {
 							services.OpenURL(projectRepositoryURL + "/releases")
 						})
 					}

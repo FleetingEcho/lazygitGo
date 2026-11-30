@@ -179,6 +179,13 @@ func TestHomeBackgroundOpacityControlPersistsAndChangesRendering(t *testing.T) {
 	if !ok {
 		t.Fatal("opacity slider has no accessible label")
 	}
+	// The Appearance page is taller than the window, so the slider starts
+	// clipped out of view; scroll it in before clicking it.
+	for i := 0; i < 12 && slider.W == 0; i++ {
+		tt.Scroll(800, 300, 0, 160)
+		tt.Frame()
+		slider, _ = tt.Find("Home image opacity")
+	}
 	tt.ClickAt(slider.X+slider.W*0.75, slider.Y+slider.H/2)
 	tt.Frame()
 	tt.Frame()

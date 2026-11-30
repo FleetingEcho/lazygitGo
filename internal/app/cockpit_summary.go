@@ -48,9 +48,6 @@ type cockpitCollaboration struct {
 	Behind          int
 	DivergenceKnown bool
 	Upstream        string
-	ChecksCached    bool
-	ChecksLoading   bool
-	ChecksSummary   string
 }
 
 type cockpitAgents struct {
@@ -105,9 +102,6 @@ type cockpitInput struct {
 	AgentsLoaded   bool
 	AgentsLoading  bool
 	AgentsError    string
-	ChecksText     string
-	ChecksError    string
-	ChecksLoading  bool
 	Transfers      []activityTransfer
 	Indexing       bool
 	LSPBusy        bool
@@ -172,17 +166,6 @@ func buildCockpitSummary(input cockpitInput) cockpitSummary {
 			summary.Collaboration.Behind, _ = strconv.Atoi(behind)
 		}
 		break
-	}
-	if input.ChecksLoading || strings.TrimSpace(input.ChecksText) != "" || strings.TrimSpace(input.ChecksError) != "" {
-		summary.Collaboration.ChecksCached = true
-	}
-	summary.Collaboration.ChecksLoading = input.ChecksLoading
-	summary.Collaboration.ChecksSummary = cockpitErrorSummary(input.ChecksError, input.ChecksText)
-	if input.ChecksLoading && summary.Collaboration.ChecksSummary == "" {
-		summary.Collaboration.ChecksSummary = "Checks are loading only because their existing dialog requested them."
-	}
-	if summary.Collaboration.ChecksSummary == "" && !input.ChecksLoading {
-		summary.Collaboration.ChecksSummary = "No checks have been requested in this session."
 	}
 	for _, transfer := range input.Transfers {
 		switch transfer.State {

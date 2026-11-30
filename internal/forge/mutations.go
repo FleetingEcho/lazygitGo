@@ -57,8 +57,11 @@ func (c *cliClient) Mutate(ctx context.Context, request ChangeRequest, mutation 
 	if err != nil {
 		return err
 	}
-	if (tool == "gh" && request.Provider != GitHub) || (tool == "glab" && request.Provider != GitLab) {
+	if !providerMatchesTool(request.Provider, tool) {
 		return errors.New("change request provider does not match repository")
+	}
+	if isBitbucketTool(tool) {
+		return errors.New("Bitbucket pull requests are read-only in this app")
 	}
 	var args []string
 	switch tool {
@@ -171,6 +174,20 @@ func gitlabMutationArgs(request ChangeRequest, mutation Mutation) ([]string, err
 	default:
 		return nil, fmt.Errorf("unsupported mutation %q", mutation.Kind)
 	}
+}
+
+// providerMatchesTool keeps an action on a request from one provider from
+// being sent to another provider's API.
+func providerMatchesTool(provider Provider, tool string) bool {
+	switch tool {
+	case "gh":
+		return provider == GitHub
+	case "glab":
+		return provider == GitLab
+	case bitbucketCloudTool, bitbucketServerTool:
+		return provider == Bitbucket
+	}
+	return true
 }
 
 func writeAPIArgs(endpoint, field, value string) []string {

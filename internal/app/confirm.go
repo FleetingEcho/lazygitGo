@@ -137,16 +137,16 @@ func (a *app) confirmModal(c *ui.Context) {
 						})
 					}
 					ui.Row(c).Justify(ui.End).Gap(8).Padding(4, 0).Children(func() {
-						if ui.Button(c, tr("Cancel")).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							a.cancelConfirm()
 						}
-						if request.alternativeLabel != "" && ui.Button(c, request.alternativeLabel).Clicked() {
+						if request.alternativeLabel != "" && dialogSecondaryButton(c, request.alternativeLabel).Clicked() {
 							a.confirm = nil
 							request.alternative()
 						}
-						button := ui.Button(c, request.confirmLabel).Disabled(request.disabled)
+						button := ui.PrimaryButton(c, request.confirmLabel).Disabled(request.disabled)
 						if request.destructive {
-							button.Background(theme.Danger).TextColor(ui.Hex("#ffffff"))
+							button.Background(theme.Danger).TextColor(accentText(theme.Danger))
 						}
 						if button.Clicked() {
 							a.acceptConfirm()

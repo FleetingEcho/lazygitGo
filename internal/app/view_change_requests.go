@@ -40,7 +40,10 @@ type changeRequestsUIState struct {
 	loading       bool
 	loaded        bool
 	err           string
+	errorTitle    string
 	token         uint64
+	workContext   context.Context
+	cancelWork    context.CancelFunc
 	detail        *forge.Detail
 	detailFor     string
 	detailLoading bool
@@ -127,6 +130,10 @@ type forgeCommandSession interface {
 }
 
 func (a *app) resetChangeRequests() {
+	if a.changeRequests.cancelWork != nil {
+		a.changeRequests.cancelWork()
+		a.changeRequests.workContext, a.changeRequests.cancelWork = nil, nil
+	}
 	a.changeRequests.waitingDetails = false
 	a.changeRequests.provider = ""
 	a.changeRequests.newURL, a.changeRequests.issuesURL = "", ""
@@ -137,7 +144,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.selected = -1
 	a.changeRequests.loading = false
 	a.changeRequests.loaded = false
-	a.changeRequests.err = ""
+	a.changeRequests.err, a.changeRequests.errorTitle = "", ""
 	a.changeRequests.commentDraft = ""
 	a.changeRequests.replyDraft = ""
 	a.changeRequests.replyFor = ""
@@ -151,7 +158,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.lineTarget = nil
 	a.changeRequests.lineDraft = ""
 	a.changeRequests.readOnly = false
-	a.changeRequests.search = ""
+	a.changeRequests.search, a.changeRequests.searchApplied = "", ""
 	a.changeRequests.filters = changeRequestFilterValues{}
 	a.changeRequests.filterOpen = false
 	a.changeRequests.facets = forge.Facets{}
@@ -160,7 +167,17 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.facetsToken++
 	a.changeRequests.diffState, a.changeRequests.diffKey, a.changeRequests.diffErr = nil, "", ""
 	a.changeRequests.diffCache = nil
+	a.changeRequests.diffMax = false
+	a.changeRequests.activity = requestActivityCache{}
 	a.resetChangeRequestDetail()
+}
+
+func (a *app) changeRequestWorkContext() context.Context {
+	state := &a.changeRequests
+	if state.workContext == nil {
+		state.workContext, state.cancelWork = context.WithCancel(a.repositoryWork.Context())
+	}
+	return state.workContext
 }
 
 func (a *app) resetChangeRequestDetail() {
@@ -234,7 +251,7 @@ func (a *app) loadMoreChangeRequests() {
 	query.Page = cr.page + 1
 	token, generation := cr.token, a.generation
 	client := forge.NewCLIClient(runner)
-	ctx := a.repositoryWork.Context()
+	ctx := a.changeRequestWorkContext()
 	cr.loadingMore = true
 	go func() {
 		defer a.recoverBackground()
@@ -267,6 +284,18 @@ func (a *app) loadMoreChangeRequests() {
 
 func (a *app) failChangeRequests(err error) {
 	a.changeRequests.err = changeRequestErrorMessage(err)
+	detail := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(detail, "not logged in"), strings.Contains(detail, "not authenticated"),
+		strings.Contains(detail, "authentication failed"), strings.Contains(detail, "http 401"),
+		strings.Contains(detail, "please run: gh auth login"),
+		errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(detail, "add a bitbucket access token"):
+		a.changeRequests.errorTitle = "Sign in to view pull requests"
+	case errors.Is(err, repository.ErrPullRequestSetup):
+		a.changeRequests.errorTitle = "Git hosting setup required"
+	default:
+		a.changeRequests.errorTitle = "Unable to load pull requests"
+	}
 	a.notifyError(err)
 }
 
@@ -304,7 +333,7 @@ func (a *app) refreshChangeRequests() {
 	token := a.changeRequests.token
 	generation := a.generation
 	client := forge.NewCLIClient(runner)
-	ctx := a.repositoryWork.Context()
+	ctx := a.changeRequestWorkContext()
 	query := a.changeRequestQuery()
 	a.changeRequests.loading = true
 	a.changeRequests.err = ""
@@ -312,6 +341,9 @@ func (a *app) refreshChangeRequests() {
 	go func() {
 		defer a.recoverBackground()
 		items, err := client.Search(ctx, query, changeRequestPage)
+		if ctx.Err() != nil {
+			return
+		}
 		provider := forge.Provider("")
 		if len(items) > 0 {
 			provider = items[0].Provider
@@ -321,6 +353,8 @@ func (a *app) refreshChangeRequests() {
 				provider = forge.GitHub
 			case "glab":
 				provider = forge.GitLab
+			case repository.BitbucketCloudTool, repository.BitbucketServerTool:
+				provider = forge.Bitbucket
 			}
 		}
 		caps, capsErr := client.Capabilities(ctx)
@@ -471,7 +505,7 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 	token := a.changeRequests.detailToken
 	generation := a.generation
 	client := forge.NewCLIClient(runner)
-	ctx := a.repositoryWork.Context()
+	ctx := a.changeRequestWorkContext()
 	a.changeRequests.detailFor = key
 	a.changeRequests.detail = nil
 	a.changeRequests.detailLoading = true
@@ -509,7 +543,7 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	generation := a.generation
 	key := changeRequestKey(item)
 	client := forge.NewCLIClient(runner)
-	ctx := a.repositoryWork.Context()
+	ctx := a.changeRequestWorkContext()
 	a.changeRequests.mutationBusy = true
 	a.changeRequests.mutationErr = ""
 	go func() {
@@ -553,8 +587,11 @@ func (a *app) selectedChangeRequest() (forge.ChangeRequest, bool) {
 }
 
 func changeRequestProviderName(provider forge.Provider) string {
-	if provider == forge.GitLab {
+	switch provider {
+	case forge.GitLab:
 		return "GitLab"
+	case forge.Bitbucket:
+		return "Bitbucket"
 	}
 	return "GitHub"
 }
@@ -640,6 +677,117 @@ func (a *app) requestIssuesURL() string {
 		return account.IssuesURL
 	}
 	return a.changeRequests.issuesURL
+}
+
+// changeRequestToolbarURLs falls back to the repository address when the list
+// has no request URLs, such as a project with no open requests.
+func (a *app) changeRequestToolbarURLs() (create, issues string) {
+	if a.hostingNotApplied() {
+		return "", ""
+	}
+	create, issues = a.changeRequests.newURL, a.requestIssuesURL()
+	if create != "" && issues != "" {
+		return create, issues
+	}
+	provider, project := a.changeRequestRemoteProject()
+	if create == "" {
+		switch provider {
+		case hostingProviderGitHub:
+			create = project + "/compare"
+		case hostingProviderGitLab:
+			create = project + "/-/merge_requests/new"
+		}
+	}
+	if issues == "" && project != "" {
+		issues = defaultHostingIssuesURL(provider, project)
+	}
+	return create, issues
+}
+
+func (a *app) changeRequestRemoteProject() (provider, project string) {
+	account, bound := a.boundHostingAccount()
+	if bound && account.Project != "" {
+		projectURL, err := url.JoinPath(account.URL, account.Project)
+		if err == nil {
+			if web, ok := normalizeRemoteWebURL(projectURL); ok {
+				return account.Provider, web
+			}
+		}
+	}
+
+	upstream := ""
+	for _, branch := range a.snapshot.Branches {
+		if branch.Name == a.snapshot.Branch {
+			upstream = branch.UpstreamRemote
+			break
+		}
+	}
+	for _, remote := range a.snapshot.Remotes {
+		web := a.remoteWebAddress(remote)
+		parsed, err := url.Parse(web)
+		if err != nil || !strings.Contains(strings.Trim(parsed.Path, "/"), "/") {
+			continue
+		}
+		parsed.Path = remoteWebRepositoryPath(parsed.Path)
+		parsed.RawPath, parsed.RawQuery, parsed.Fragment = "", "", ""
+		parsed.ForceQuery = false
+		remoteProject := parsed.String()
+		var remoteProvider string
+		if bound {
+			host := strings.ToLower(parsed.Hostname())
+			if host != hostingHostname(account.URL) && !slices.Contains(account.Aliases, host) {
+				continue
+			}
+			remoteProject, err = url.JoinPath(account.URL, parsed.EscapedPath())
+			if err != nil {
+				continue
+			}
+			remoteProvider = account.Provider
+		} else {
+			switch strings.ToLower(parsed.Hostname()) {
+			case "github.com":
+				remoteProvider = hostingProviderGitHub
+			case "gitlab.com":
+				remoteProvider = hostingProviderGitLab
+			case "bitbucket.org":
+				remoteProvider = hostingProviderBitbucket
+			default:
+				continue
+			}
+		}
+		if remote.Name == upstream {
+			return remoteProvider, remoteProject
+		}
+		if project == "" || remote.Name == "origin" {
+			provider, project = remoteProvider, remoteProject
+		}
+	}
+	return provider, project
+}
+
+func (a *app) changeRequestProjectLabel() string {
+	project := ""
+	for _, item := range a.changeRequests.items {
+		project, _ = bitbucketRequestBase(item.URL)
+		if project == "" {
+			project, _ = requestWebBase(item.URL)
+		}
+		if project != "" {
+			break
+		}
+	}
+	if project == "" {
+		_, project = a.changeRequestRemoteProject()
+	}
+	web, ok := normalizeRemoteWebURL(project)
+	if !ok {
+		return ""
+	}
+	parsed, err := url.Parse(web)
+	if err != nil {
+		return ""
+	}
+	return parsed.Host + strings.TrimRight(parsed.Path, "/")
 }
 
 var issueNumberPattern = regexp.MustCompile(`(^|[^\w&/#\[(])#(\d{3,})\b`)
@@ -739,20 +887,20 @@ func (a *app) requestStateColor(c *ui.Context, state forge.State) ui.Color {
 
 func (a *app) changeRequestsView(c *ui.Context) {
 	theme := c.Theme()
-	issuesURL := a.requestIssuesURL()
+	newURL, issuesURL := a.changeRequestToolbarURLs()
 	a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionPullRequests],
 		"Expand list pane", func() {
 			islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 					ui.Icon(c, pullRequestIcon).FontSize(14).TextColor(theme.Accent)
-					ui.Text(c, tr("PR/MR")).Bold().Tooltip(tr("Pull request or merge request"))
+					ui.Text(c, tr("Pull Request")).Bold()
 					if len(a.changeRequests.items) > 0 {
 						changeRequestCountBadge(c, len(a.changeRequests.items), a.changeRequests.more)
 					}
 					ui.Spacer(c).Grow(1)
 					flatIconButton(c, "New pull request", "Open the page that creates a pull or merge request",
-						plusIcon, 14, 3, a.changeRequests.newURL == "" || a.openExternalURL == nil, func() {
-							a.openExternalURL(a.changeRequests.newURL)
+						plusIcon, 14, 3, newURL == "" || a.openExternalURL == nil, func() {
+							a.openExternalURL(newURL)
 						})
 					flatIconButton(c, "Issues", "Open this project's issues in your browser",
 						issueIcon, 14, 3, issuesURL == "" || a.openExternalURL == nil, func() {
@@ -766,6 +914,9 @@ func (a *app) changeRequestsView(c *ui.Context) {
 						a.changeRequests.filters.active() > 0, a.openChangeRequestFilters)
 					paneCollapseButton(c, &a.workspacePaneCollapsed[sectionPullRequests], "Collapse list pane")
 				})
+				if project := a.changeRequestProjectLabel(); project != "" {
+					ui.Text(c, project).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).SingleLine().Tooltip(project)
+				}
 				labels := make([]string, len(changeRequestFilters))
 				for i, entry := range changeRequestFilters {
 					labels[i] = tr(entry.label)
@@ -791,15 +942,16 @@ func (a *app) changeRequestsView(c *ui.Context) {
 				}
 				if a.changeRequests.err != "" {
 					ui.Column(c).Grow(1).Center().Gap(10).Padding(24).Children(func() {
+						title := a.changeRequests.errorTitle
 						guidance := "Check your Git hosting settings, then click Refresh to try again."
-						if a.hostingNotApplied() {
-							guidance = "Select a Git hosting configuration for this repository to see its pull requests."
-						}
-						ui.Text(c, tr(guidance)).TextColor(theme.TextMuted).TextAlign(ui.Center)
 						buttonLabel := "Git hosting settings"
 						if a.hostingNotApplied() {
+							title = "Git hosting is turned off"
+							guidance = "Select a Git hosting configuration for this repository to see its pull requests."
 							buttonLabel = "Set up configuration"
 						}
+						ui.Text(c, tr(title)).Bold().TextAlign(ui.Center)
+						ui.Text(c, tr(guidance)).TextColor(theme.TextMuted).TextAlign(ui.Center)
 						if ui.Button(c, tr(buttonLabel)).Clicked() {
 							a.openHostingAccess()
 						}
@@ -808,7 +960,12 @@ func (a *app) changeRequestsView(c *ui.Context) {
 				}
 				if a.changeRequests.loaded && len(a.changeRequests.items) == 0 {
 					ui.Column(c).Grow(1).Center().Children(func() {
-						ui.Text(c, tr("No pull or merge requests found")).TextColor(theme.TextMuted)
+						message := "Connected · No matching pull requests"
+						if changeRequestFilters[a.changeRequests.filter].filter == forge.FilterOpen &&
+							a.changeRequests.searchApplied == "" && a.changeRequests.filters.active() == 0 {
+							message = "Connected · No open pull requests"
+						}
+						ui.Text(c, tr(message)).TextColor(theme.TextMuted).TextAlign(ui.Center)
 					})
 					return
 				}
@@ -882,7 +1039,8 @@ func (a *app) changeRequestsView(c *ui.Context) {
 								})
 							})
 						})
-					}).PopoverMenu(func(m *ui.Menu) { a.changeRequestRowMenu(m, row.Index, services) })
+					}).ObserveInput(a.rightClickChooses(func() { a.chooseChangeRequestRow(row.Index) })).
+						PopoverMenu(func(m *ui.Menu) { a.changeRequestRowMenu(m, row.Index, services) })
 				})
 				if a.keyboardListChanged(&a.changeRequests.list, list) {
 					a.loadSelectedChangeRequestDetail(false)
@@ -996,6 +1154,64 @@ func (a *app) changeRequestHeader(c *ui.Context, item forge.ChangeRequest) {
 			ui.Text(c, age).TextColor(theme.TextMuted).Tooltip(requestTime(item.UpdatedAt))
 		}
 	})
+	a.changeRequestUpdateNotice(c, item)
+}
+
+// requestNeedsUpdate reports whether the provider says the source branch has
+// to catch up with its target: it conflicts, or it has fallen behind.
+func requestNeedsUpdate(status string) (conflicts, needs bool) {
+	lower := strings.ToLower(status)
+	switch {
+	case strings.Contains(lower, "conflict"), lower == "dirty":
+		return true, true
+	case strings.Contains(lower, "need rebase"), lower == "behind":
+		return false, true
+	}
+	return false, false
+}
+
+// changeRequestUpdateNotice points a request that conflicts or is behind at
+// the one-step branch update. The page itself stays read-only: the update runs
+// on the local repository, the same as the Branches menu, and the forge only
+// sees the push the user makes afterwards.
+func (a *app) changeRequestUpdateNotice(c *ui.Context, item forge.ChangeRequest) {
+	detail := a.changeRequests.detail
+	if detail == nil || item.State != forge.StateOpen || item.CrossRepo || item.SourceBranch == "" || item.TargetBranch == "" {
+		return
+	}
+	conflicts, needs := requestNeedsUpdate(detail.MergeStatus)
+	if !needs {
+		return
+	}
+	theme := c.Theme()
+	message, color := tr("This request is behind its target branch."), theme.Warning
+	if conflicts {
+		message, color = tr("This request has conflicts with its target branch."), theme.Danger
+	}
+	remote := a.requestRemoteName()
+	ui.Row(c).Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Text(c, message).TextColor(color).Bold()
+		if ui.Button(c, tr("Update branch")).
+			Disabled(a.actionBusy || a.session == nil || remote == "").
+			Tooltip(tr("Check the branch out and rebase it onto the target branch")).Clicked() {
+			a.confirmUpdateRequestBranch(item, remote)
+		}
+	})
+}
+
+// requestRemoteName is the remote the request's branches live on: origin when
+// there is one, else the first remote.
+func (a *app) requestRemoteName() string {
+	name := ""
+	for _, remote := range a.snapshot.Remotes {
+		if remote.Name == "origin" {
+			return remote.Name
+		}
+		if name == "" {
+			name = remote.Name
+		}
+	}
+	return name
 }
 
 func (a *app) changeRequestDisplayOptions(c *ui.Context) {
@@ -1202,6 +1418,12 @@ func requestFileURL(item forge.ChangeRequest, path string) string {
 	section := requestSectionURL(item, "changes")
 	if section == "" {
 		return ""
+	}
+	if base, ok := bitbucketRequestBase(item.URL); ok {
+		if bitbucketServerWebBase(base) {
+			return section + "#" + escapePathKeepingSlashes(path)
+		}
+		return section + "#chg-" + escapePathKeepingSlashes(path)
 	}
 	if _, gitlab := requestWebBase(item.URL); gitlab {
 		return section + "#" + sha1Hex(path)
@@ -2329,6 +2551,15 @@ func (a *app) changeRequestSidebar(c *ui.Context, detail forge.Detail) {
 	})
 }
 
+// chooseChangeRequestRow makes the request on index the chosen one and reads
+// its details, unless it already is.
+func (a *app) chooseChangeRequestRow(index int) {
+	if a.changeRequests.selected != index {
+		a.changeRequests.selected = index
+		a.loadSelectedChangeRequestDetail(false)
+	}
+}
+
 // changeRequestRowMenu is the context menu of one listed request. Everything in
 // it reads or copies; nothing changes the request on the hosting site.
 func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services ui.Services) {
@@ -2336,12 +2567,7 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services ui.Services) 
 		return
 	}
 	item := a.changeRequests.items[index]
-	choose := func() {
-		if a.changeRequests.selected != index {
-			a.changeRequests.selected = index
-			a.loadSelectedChangeRequestDetail(false)
-		}
-	}
+	choose := func() { a.chooseChangeRequestRow(index) }
 	open := func(target string) {
 		if target != "" && ui.SafeToOpen(target) && a.openExternalURL != nil {
 			a.openExternalURL(target)
@@ -2419,8 +2645,24 @@ func requestCheckoutCommand(item forge.ChangeRequest) string {
 		return fmt.Sprintf("gh pr checkout %d", item.Number)
 	case forge.GitLab:
 		return fmt.Sprintf("glab mr checkout %d", item.Number)
+	case forge.Bitbucket:
+		// Bitbucket has no CLI; a same-repository request is just its branch.
+		if item.SourceBranch != "" && !item.CrossRepo {
+			return "git fetch origin " + checkoutBranchArgument(item.SourceBranch) + " && git switch " + checkoutBranchArgument(item.SourceBranch)
+		}
 	}
 	return ""
+}
+
+// checkoutBranchArgument leaves an ordinary branch name readable and quotes
+// anything a shell would treat specially.
+func checkoutBranchArgument(branch string) string {
+	for _, r := range branch {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._/-", r)) {
+			return shellQuote(branch)
+		}
+	}
+	return branch
 }
 
 // requestListTitle is the title as the list shows it: a draft's own "Draft:"

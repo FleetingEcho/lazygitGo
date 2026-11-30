@@ -1,5 +1,5 @@
-// Package forge presents GitHub pull requests and GitLab merge requests through
-// one read-only model. Provider-specific commands and response shapes stay
+// Package forge presents GitHub and Bitbucket pull requests and GitLab merge
+// requests through one model. Provider-specific commands and response shapes stay
 // behind Client so the application does not need to understand either CLI.
 package forge
 
@@ -17,8 +17,9 @@ import (
 type Provider string
 
 const (
-	GitHub Provider = "github"
-	GitLab Provider = "gitlab"
+	GitHub    Provider = "github"
+	GitLab    Provider = "gitlab"
+	Bitbucket Provider = "bitbucket"
 )
 
 type State string
@@ -111,6 +112,9 @@ func (c *cliClient) Search(ctx context.Context, query Query, limit int) ([]Chang
 	tool, err := c.runner.PullRequestTool(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if isBitbucketTool(tool) {
+		return c.searchBitbucket(ctx, tool, query, filter, limit)
 	}
 	page := max(query.Page, 1)
 	var args []string

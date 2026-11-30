@@ -255,7 +255,7 @@ func (a *app) customPatchHistoryModal(c *ui.Context) {
 				})
 				ui.Divider(c)
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 						a.closeCustomPatchHistoryReview()
 					}
 					if ui.PrimaryButton(c, tr("Rewrite history")).Disabled(a.actionBusy || reason != "" || (history.kind == repository.HistoryPatchNewBefore || history.kind == repository.HistoryPatchNewAfter) && strings.TrimSpace(a.customPatch.history.summary) == "").Clicked() {

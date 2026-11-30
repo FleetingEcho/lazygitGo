@@ -41,7 +41,7 @@ func TestStashPatchSavesAndRemovesOnlyOneHunk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := session.StashPatch(context.Background(), "first hunk", patch, patch); err != nil {
+	if err := session.StashPatch(context.Background(), "first hunk", "app.txt", patch, patch); err != nil {
 		t.Fatal(err)
 	}
 	content, err := os.ReadFile(filepath.Join(dir, "app.txt"))
@@ -101,5 +101,31 @@ func TestStashSelectedFilesLeavesOtherPathsAlone(t *testing.T) {
 	}
 	if content, _ := os.ReadFile(filepath.Join(dir, "a.txt")); string(content) != "selected\n" {
 		t.Fatalf("selected work did not restore: %q", content)
+	}
+}
+
+func TestStashPatchRestoresFullySelectedUntrackedFileAsUntracked(t *testing.T) {
+	dir, session := recoveryRepository(t)
+	ctx := context.Background()
+	const file = "untracked.txt"
+	path := filepath.Join(dir, file)
+	if err := os.WriteFile(path, []byte("selected\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	diff, err := session.Diff(ctx, File{Path: file, Unstaged: true}, DiffOptions{ContextLines: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.StashPatch(ctx, "one untracked line", file, diff.Patch, diff.Patch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("untracked file after stash: %v", err)
+	}
+	if err := session.ApplyStash(ctx, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitOutput(t, dir, "status", "--porcelain", "--", file); got != "?? untracked.txt\n" {
+		t.Fatalf("restored file status = %q", got)
 	}
 }

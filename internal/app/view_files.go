@@ -325,11 +325,11 @@ func (a *app) diffLineButton(c *ui.Context) {
 		a.beginLineAction()
 	}
 	if a.diffKind != "Staged" {
-		if compact(ui.Button(c, tr("Stash")+"…")).Label(tr("Stash selected lines")).
+		if compact(ui.Button(c, tr("Stash"))).Label(tr("Stash selected lines")).
 			Tooltip(tr("Save only the selected lines in a stash")).Disabled(a.actionBusy).Clicked() {
 			a.openLineStash()
 		}
-		if compact(ui.Button(c, tr("Discard")+"…")).Label(tr("Discard selected lines")).
+		if compact(ui.Button(c, tr("Discard"))).Label(tr("Discard selected lines")).
 			Tooltip(tr("Remove only the selected lines from the working tree after confirmation")).Disabled(a.actionBusy).Clicked() {
 			a.confirmDiscardSelectedLines()
 		}
@@ -419,8 +419,8 @@ func (a *app) selectedLinePatch(file repository.File, reverse bool) (string, boo
 	return patchText, wholeFile, true
 }
 
-// openLineStash names the selected-line patch before saving it. Selecting the
-// whole file uses the existing selected-file path, including untracked files.
+// openLineStash saves a selection from the unstaged diff. Even when the
+// selection covers the entire diff, the file can also have staged changes.
 func (a *app) openLineStash() {
 	change, ok := a.selectedChange()
 	if a.actionBusy || a.session == nil || !ok || a.diffKind == "Staged" || !a.lineSelectionAvailable() {
@@ -432,10 +432,10 @@ func (a *app) openLineStash() {
 		return
 	}
 	if wholeFile {
-		a.openSelectedFileStash(file)
+		a.openSelectedLinesStash(file, a.diffPatch, a.diffPatch)
 		return
 	}
-	// Creating the stash starts from HEAD, while removing the selected work
+	// Creating the stash starts from the index version of this path. Removal
 	// must match the actual working tree, including its unselected edits.
 	removalPatch, _, err := partialPatchSelections(a.diffPatch, file, a.currentLineSelections(), true)
 	if err != nil {
@@ -649,7 +649,7 @@ func (a *app) commitFormModal(c *ui.Context) {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, tr("Esc closes this form")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 				ui.Spacer(c).Grow(1)
-				if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 					a.showCommitForm = false
 				}
 				if ui.PrimaryButton(c, tr("Commit")).Disabled(!a.canCommit()).Clicked() {

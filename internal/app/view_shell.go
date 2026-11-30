@@ -33,7 +33,7 @@ const (
 var workspaceSections = []string{
 	"Editor", "Changes", "History", "Graph", "Branches", "Stash", "Tags",
 	"Worktrees", "Agent tasks", "Submodules", "Reflog", "Compare refs", "Overview",
-	"PR/MR",
+	"Pull Request",
 }
 
 // workspaceSectionIDs are the stable names of the sections the settings
@@ -154,10 +154,9 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.cloneModal(c)
 	a.bisectFormModal(c)
 	a.exportPatchFormModal(c)
-	a.pullRequestFormModal(c)
-	a.pullRequestChecksModal(c)
 	a.sshWorkspaceModal(c)
 	a.hostingAccessModal(c)
+	a.hostingToolPathsModal(c)
 	a.changeRequestFilterModal(c)
 	a.changeRequestDisplayOptions(c)
 	a.patchPreviewModal(c)
@@ -653,10 +652,7 @@ func (a *app) navView(c *ui.Context) {
 					iconColor = theme.AccentText
 				}
 				ui.Icon(row.Context, sectionIcons[section]).FontSize(14).TextColor(iconColor)
-				name := ui.Text(row.Context, tr(workspaceSections[section])).Grow(1).SingleLine()
-				if section == sectionPullRequests {
-					name.Tooltip(tr("Pull request or merge request"))
-				}
+				ui.Text(row.Context, tr(workspaceSections[section])).Grow(1).SingleLine()
 				if count := a.sectionCount(section); count > 0 {
 					ui.Badge(row.Context, fmt.Sprintf("%d", count))
 				}
@@ -710,7 +706,7 @@ func isCommitSection(tab int) bool {
 }
 
 // sectionCount is the badge a sidebar section shows, 0 for none. History and
-// PR/MR keep their counts on their list headers, where filters and paging give
+// Pull Request keep their counts on their list headers, where filters and paging give
 // the number its proper context.
 func (a *app) sectionCount(section int) int {
 	switch section {
@@ -876,7 +872,7 @@ func (a *app) statusBar(c *ui.Context) {
 				})
 			}
 			if !a.editorOnlyWorkspace() && a.statusActionVisible("pull-requests") {
-				a.pullRequestMenuButton(c)
+				a.hostingSettingsButton(c)
 			}
 			if a.statusActionVisible("terminal") {
 				a.terminalButton(c)
@@ -992,7 +988,7 @@ func (a *app) recentRenameModal(c *ui.Context) {
 					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
 						ui.Text(c, trf("Up to %d characters. Leave it empty to show the folder name again.", recentNameLimit)).
 							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-						if ui.Button(c, tr("Cancel")).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							closeModal()
 						}
 						if ui.PrimaryButton(c, tr("Save name")).Clicked() {

@@ -43,8 +43,8 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 | 🎯 **精确提交** | 跨多个差异块，按行暂存、取消暂存、丢弃或储藏，其余修改保持不动。 |
 | 🌳 **直观历史** | 沿着提交图和文件历史追踪变化，批量拣选、压缩、修正、丢弃和重排提交。 |
 | 🧩 **更安全的冲突处理** | 在差异旁用 Keep HEAD、Take Incoming 或 Both 逐块解决，对照 Base、Current 和 Incoming，编辑结果，暂存前还能撤销或重置。 |
-| 🔀 **在应用内评审 PR** | 列出、筛选并打开拉取请求和合并请求，查看差异与检查，逐行评论、解决讨论串和批准，无需打开浏览器。 |
-| 🏢 **你自己的 Git 服务器** | 支持 GitHub 和 GitLab，包括 GitHub Enterprise 和自建服务器。一个表单管理服务器、项目、议题链接和网页地址，**测试连接**可检查结果。 |
+| 🔀 **在应用内评审 PR** | 列出和筛选拉取请求与合并请求，在应用内查看讨论、差异和检查。 |
+| 🏢 **你自己的 Git 服务器** | 支持 GitHub、GitLab 和 Bitbucket，包括 GitHub Enterprise、自建 GitLab 和 Bitbucket Data Center。一个表单管理服务器、项目、议题链接和网页地址，**测试连接**可检查结果。 |
 | 🛟 **内置恢复能力** | 引用日志、持久的安全日志和单文件冲突恢复。有风险的操作会先说明后果并请求确认。 |
 | 💻 **一个工作区** | 代码编辑器、搜索、终端和 SSH 工作区，与仓库标签页并排使用。 |
 | 🌏 **你的语言** | 整个界面已翻译成六种语言：English、简体中文、繁體中文、日本語、Español 和 Français，可随时在 **设置 → 外观** 中切换。 |
@@ -85,7 +85,7 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 ### 一眼看清仓库状态
 
-- **概览**是默认首页：接下来该处理什么、工作区与操作状态、PR 检查、Agent 任务和近期活动。
+- **概览**是默认首页：接下来该处理什么、工作区与操作状态、Agent 任务和近期活动。
 - **贡献者**（可按时间段和分支查看）、**提交热力图**、**代码更改**（新增与删除的行数）和**分支健康**（已合并、陈旧和严重落后的分支）。
 - **命令面板**（`Ctrl/Cmd+Shift+P`）可运行任何操作，输入多个词即可不分顺序匹配（`open stash page`）；加前缀可切换模式：`@` 分支、`#` 提交、`/` 文件、`~` 最近的仓库、`!` shell。
 - **活动中心**（`Ctrl/Cmd+Shift+A`）汇总所有已打开仓库的命令、安全日志、Agent 任务、传输和通知。
@@ -101,9 +101,9 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 ### 评审拉取请求，并使用你自己的 Git 服务器
 
-- **在应用内处理拉取请求与合并请求。** **PR/MR** 页面按“打开／已合并／已关闭／全部”列出，可搜索和筛选（状态、作者、标签等），打开单个请求后有**概览、提交、变更和检查**四个标签。可查看左右对照的差异，评论、回复、逐行评论、解决讨论串和批准。它使用 GitHub CLI（`gh`）或 GitLab CLI（`glab`），因此也可以从工具栏创建拉取请求、查看检查。
-- **私有和自建的 Git 服务器。** **代码托管设置**（`Ctrl/Cmd+Shift+P`，再选“代码托管设置”）把提供方、服务器地址（例如 `https://gitlab.example.com`）、项目、议题链接和每个远端的网页地址放在同一个表单里。Git 远端使用另一个主机名时，填写**远端主机**。适用于 GitHub、GitHub Enterprise、GitLab.com 和自建 GitLab。
-- **令牌不会写入设置。** 访问令牌可选：留空时 `gh` 或 `glab` 使用它们自己的登录；令牌保存在系统钥匙串。SSH 工作区继续使用远程机器自己的登录。
+- **在应用内处理拉取请求与合并请求。** **Pull Request** 页面按“打开／已合并／已关闭／全部”列出，可搜索和筛选（状态、作者、标签等），打开单个请求后可查看**概览、提交和变更**，托管服务提供检查结果时也会显示**检查**标签。应用内评审为只读，可查看左右对照的差异、已有讨论和评审活动。点击请求编号可在浏览器打开详情。对于 GitHub 和 GitLab，**新建拉取请求**会打开托管网站的创建页面。
+- **私有和自建的 Git 服务器。** **代码托管设置**（`Ctrl/Cmd+Shift+P`，再选“代码托管设置”）把提供方、服务器地址（例如 `https://gitlab.example.com`）、项目、议题链接和每个远端的网页地址放在同一个表单里。Git 远端使用另一个主机名时，填写**远端主机**。适用于 GitHub、GitHub Enterprise、GitLab.com、自建 GitLab、Bitbucket Cloud 和 Bitbucket Data Center。
+- **令牌不会写入设置。** GitHub 和 GitLab 的令牌留空时，可使用 `gh` 或 `glab` 的现有登录。Bitbucket 使用内置 API 客户端，私有仓库需要有读取权限的令牌。令牌保存在系统钥匙串。GitHub 和 GitLab 的 SSH 工作区使用远程机器上的登录。
 - **多套配置。** 仓库可使用任何已保存的配置，主机不一致时会在选择前标出。**测试连接**可检查结果。
 - **在远端打开**会先检查网页能否访问；不能时，通知会直接带你去代码托管设置。
 
@@ -135,7 +135,7 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
     <td width="50%"><a href="docs/screenshots/merge_conflict.png"><img src="docs/screenshots/merge_conflict.png" alt="合并冲突解决器：Keep HEAD、Take Incoming 与 Both"></a><br><sub>冲突解决器</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/review_pr.png"><img src="docs/screenshots/review_pr.png" alt="PR/MR 页面：已合并的拉取请求，含概览、提交、变更和检查"></a><br><sub>评审拉取请求</sub></td>
+    <td width="50%"><a href="docs/screenshots/review_pr.png"><img src="docs/screenshots/review_pr.png" alt="Pull Request 页面：已合并的拉取请求，含概览、提交、变更和检查"></a><br><sub>评审拉取请求</sub></td>
     <td width="50%"><a href="docs/screenshots/support_private_git_host.png"><img src="docs/screenshots/support_private_git_host.png" alt="添加 Git 服务器表单：提供方、服务器地址、项目、议题链接和可选令牌"></a><br><sub>私有和自建 Git 服务器</sub></td>
   </tr>
   <tr>

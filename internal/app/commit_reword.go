@@ -117,7 +117,7 @@ func (a *app) commitRewordModal(c *ui.Context) {
 				ui.Text(c, tr("File changes stay untouched. Rewording an older commit rewrites later commit hashes.")).
 					TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 						a.closeCommitRewordForm()
 					}
 					invalid := strings.TrimSpace(a.commitRewordSummary) == "" || a.commitRewordLoading || a.commitRewordError != ""

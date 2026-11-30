@@ -25,7 +25,7 @@ func hostingSettingRow(c *ui.Context, label, explanation string, control func())
 // hostingAccessModal first presents the saved configurations, then opens a
 // separate add/edit layer. Tokens remain in the keychain rather than settings.
 func (a *app) hostingAccessModal(c *ui.Context) {
-	if !a.hostingAccess.open {
+	if !a.hostingAccess.open || a.hostingToolPaths.open {
 		return
 	}
 	theme := c.Theme()
@@ -68,6 +68,9 @@ func (a *app) hostingAccessModal(c *ui.Context) {
 				})
 				if !state.editing {
 					a.hostingAccessList(c)
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+						iconTextButton(c, "Set gh/glab path", "Set gh/glab path", folderIcon, false, a.openHostingToolPaths)
+					})
 				} else {
 					a.hostingAccessEditor(c)
 				}
@@ -291,8 +294,8 @@ func (a *app) hostingRepositoryUsagePopover(c *ui.Context, account hostingAccoun
 func (a *app) hostingAccessEditor(c *ui.Context) {
 	theme := c.Theme()
 	state := &a.hostingAccess
-	hostingSettingRow(c, "Provider", "Choose the GitHub or GitLab server type", func() {
-		names := []string{"GitLab", "GitHub"}
+	hostingSettingRow(c, "Provider", "Choose the GitHub, GitLab or Bitbucket server type", func() {
+		names := []string{"GitLab", "GitHub", "Bitbucket"}
 		chosen := hostingProviderName(state.provider)
 		selects := ui.SelectBase(c, &chosen)
 		selects.Trigger.Grow(1).Padding(7, 10).Gap(8).
@@ -315,7 +318,7 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 				})
 			}
 		})
-		if next := map[string]string{"GitLab": hostingProviderGitLab, "GitHub": hostingProviderGitHub}[chosen]; next != "" && next != state.provider {
+		if next := hostingProviderForName(chosen); next != "" && next != state.provider {
 			state.provider = next
 		}
 	})
@@ -323,13 +326,19 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 		placeholder := defaultHostingProfileName(hostingAccount{Provider: state.provider, URL: state.url})
 		ui.TextInput(c, &state.name).Label(tr("Configuration name")).Placeholder(placeholder).Grow(1).AutoFocus()
 	})
-	hostingSettingRow(c, "Server address", "For example https://gitlab.example.com", func() {
+	serverHint, serverPlaceholder := "For example https://gitlab.example.com", "https://gitlab.example.com"
+	projectHint, projectPlaceholder := "Optional: enter group/project, or leave empty to use each repository's remote", "group/project"
+	if state.provider == hostingProviderBitbucket {
+		serverHint, serverPlaceholder = "https://bitbucket.org for Bitbucket Cloud, or your Bitbucket Data Center address", "https://bitbucket.example.com"
+		projectHint, projectPlaceholder = "Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote", "workspace/repository"
+	}
+	hostingSettingRow(c, "Server address", serverHint, func() {
 		ui.TextInput(c, &state.url).Label(tr("Server address")).
-			Placeholder(tr("https://gitlab.example.com")).Grow(1)
+			Placeholder(tr(serverPlaceholder)).Grow(1)
 	})
-	hostingSettingRow(c, "Project", "Optional: enter group/project, or leave empty to use each repository's remote", func() {
+	hostingSettingRow(c, "Project", projectHint, func() {
 		ui.TextInput(c, &state.project).Label(tr("Project path")).
-			Placeholder(tr("group/project")).Grow(1)
+			Placeholder(tr(projectPlaceholder)).Grow(1)
 	})
 	hostingSettingRow(c, "Remote host", "Optional: use this when the Git remote has another host name, such as git.example.com", func() {
 		ui.TextInput(c, &state.alias).Label(tr("Git remote host")).
@@ -355,6 +364,9 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 			Placeholder(tr("https://tracker.example.com/view?id={id}")).Grow(1)
 	})
 	hint := "Optional: paste a personal access token (read_api is enough to browse). Leave it empty to use the login of gh or glab"
+	if state.provider == hostingProviderBitbucket {
+		hint = "Bitbucket access is read-only and has no CLI login, so add a token with read access (anonymous requests are heavily rate limited). Cloud: email:API token with repository and pull request read scopes. Data Center: an HTTP access token with repository read"
+	}
 	if state.hasToken {
 		hint = "A token is saved. It is hidden until you press the eye"
 	}
@@ -399,7 +411,11 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Gap(8).Children(func() {
-			iconTextButton(c, "Cancel", "Return to configurations without saving", closeIcon, false, a.closeHostingAccessEditor)
+			compactTextButton(dialogSecondaryButton(c, "")).Label(tr("Cancel")).Gap(6).
+				Tooltip(tr("Return to configurations without saving")).Children(func() {
+				ui.Icon(c, closeIcon).FontSize(14)
+				ui.Text(c, tr("Cancel"))
+			}).OnClick(a.closeHostingAccessEditor)
 			saveLabel := "Save"
 			if state.repoKey != "" {
 				saveLabel = "Save & use"

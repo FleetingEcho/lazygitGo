@@ -62,6 +62,9 @@ func setupTray() {
 	if err != nil {
 		return
 	}
+	if runtime.GOOS == "windows" {
+		tray.OnClick(showMainWindow)
+	}
 	appTray = tray
 	trayReady = true
 }

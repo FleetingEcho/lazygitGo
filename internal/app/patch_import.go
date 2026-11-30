@@ -255,10 +255,10 @@ func (a *app) patchPreviewBody(c *ui.Context) {
 
 func (a *app) patchPreviewFooter(c *ui.Context) {
 	ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-		if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+		if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 			a.discardPatchPreview()
 		}
-		if ui.Button(c, tr("Discard Patch")).Tooltip(tr("Close this preview without changing or deleting the patch file")).
+		if dialogSecondaryButton(c, tr("Discard Patch")).Tooltip(tr("Close this preview without changing or deleting the patch file")).
 			Disabled(a.actionBusy).Clicked() {
 			a.discardPatchPreview()
 		}

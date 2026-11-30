@@ -525,7 +525,7 @@ func changeRequestPaletteSpecs(a *app, rest string) []commandSpec {
 	var specs []commandSpec
 	if rest != "" {
 		specs = append(specs, commandSpec{
-			ID: "requests/search-host", Label: tr("Search the host for") + " “" + rest + "”", Detail: "Filter the PR/MR page by this text",
+			ID: "requests/search-host", Label: tr("Search the host for") + " “" + rest + "”", Detail: "Filter the Pull Request page by this text",
 			Group: commandGroupNavigation, Prefix: '%', Glyph: searchIcon, NoFilter: true, Resolve: repositoryStateAllowBusy,
 			Run: func(ctx commandContext) {
 				ctx.App.changeRequests.search = rest

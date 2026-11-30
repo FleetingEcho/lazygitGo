@@ -19,6 +19,10 @@ type keyboardCommand struct {
 	run                func(*app)
 }
 
+func (command keyboardCommand) opensChangesCommitForm() bool {
+	return command.group == "Changes" && command.key == ui.KeyC && command.mods == 0
+}
+
 func keyboardCommands() []keyboardCommand {
 	commands := []keyboardCommand{
 		{"Everywhere", "p", "Pull from the upstream branch", 0, ui.KeyP, (*app).confirmPull},
@@ -163,9 +167,7 @@ func keyboardCommands() []keyboardCommand {
 		}},
 		{"Branches", "d", "Delete the chosen branch", 0, ui.KeyD, (*app).confirmDeleteSelectedBranch},
 		{"Branches", "u", "Unset upstream", 0, ui.KeyU, (*app).unsetSelectedUpstream},
-		{"Branches", "Shift+O", "Create pull request", ui.Shift, ui.KeyO, (*app).openCreatePullRequestForm},
 		{"Branches", "Shift+G", "Open pull request in browser", ui.Shift, ui.KeyG, (*app).confirmOpenPullRequest},
-		{"Branches", "Shift+K", "View pull request checks", ui.Shift, ui.KeyK, (*app).openPullRequestChecks},
 		{"Remotes", "n", "Add remote", 0, ui.KeyN, (*app).openAddRemote},
 		{"Remotes", "f", "Fetch remote", 0, ui.KeyF, (*app).fetchSelectedRemote},
 		{"Remotes", "e", "Edit remote", 0, ui.KeyE, (*app).editSelectedRemote},
@@ -294,6 +296,10 @@ func (a *app) registerGitCommands(c *ui.Context) {
 		return
 	}
 	group := a.keyboardActionGroup(c)
+	changesDiff := a.workspaceTab == sectionChanges && group == "Diff review" && a.focusedKeyboardPane(c) == "diff" && a.diffState != nil
+	inScope := func(command keyboardCommand) bool {
+		return command.group == group || (changesDiff && command.opensChangesCommitForm())
+	}
 	a.keyServices = c.Services()
 	// The blame view is a read-only report on one file. While it is open the
 	// keys that act on the chosen file (Space to stage, D to discard, I to
@@ -311,7 +317,7 @@ func (a *app) registerGitCommands(c *ui.Context) {
 	// on the same key: a selected tag's Push tag keeps its P over global push.
 	scoped := map[boundKey]bool{}
 	for i, command := range commands {
-		if command.group == group && group != "Everywhere" {
+		if inScope(command) && command.group != "Everywhere" {
 			for _, b := range keys.byID[refs[i].id] {
 				scoped[b] = true
 			}
@@ -321,7 +327,7 @@ func (a *app) registerGitCommands(c *ui.Context) {
 		if blameOpen && command.group == "Changes" {
 			continue
 		}
-		if command.group != "Everywhere" && command.group != group {
+		if command.group != "Everywhere" && !inScope(command) {
 			continue
 		}
 		command, ref := command, refs[i]

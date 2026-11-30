@@ -36,7 +36,7 @@ func (a *app) agentTaskFormModal(c *ui.Context) {
 					})
 					ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
 						ui.TextInput(c, &a.agents.templateName).Label(tr("Template name")).Placeholder(tr("Go service with isolated database")).Grow(1)
-						if ui.Button(c, tr("Save profile as template")).Disabled(a.agents.templatesBusy || strings.TrimSpace(a.agents.templateName) == "").Clicked() {
+						if ui.PrimaryButton(c, tr("Save profile as template")).Disabled(a.agents.templatesBusy || strings.TrimSpace(a.agents.templateName) == "").Clicked() {
 							a.saveAgentTemplate()
 						}
 					})
@@ -73,7 +73,7 @@ func (a *app) agentTaskFormModal(c *ui.Context) {
 					})
 					ui.Checkbox(c, &a.agents.launchAfterAdd, tr("Launch after creating the worktree"))
 					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-						if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 							a.agents.formOpen = false
 						}
 						_, profileErr := a.agentFormProfile()

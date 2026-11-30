@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	hostingProviderGitLab = "gitlab"
-	hostingProviderGitHub = "github"
+	hostingProviderGitLab    = "gitlab"
+	hostingProviderGitHub    = "github"
+	hostingProviderBitbucket = "bitbucket"
 )
 
 // hostingAccount is the non-secret part of a connected hosting server. The
@@ -41,7 +42,7 @@ type hostingAccount struct {
 	// Aliases are other host names this server's repositories use in their git
 	// remotes, such as git.example.com for gitlab.example.com.
 	Aliases []string `json:"aliases,omitempty"`
-	// IssuesURL is the project issue-list page opened by the PR/MR toolbar.
+	// IssuesURL is the project issue-list page opened by the Pull Request toolbar.
 	IssuesURL string `json:"issuesURL,omitempty"`
 	// IssueLink turns a bare #1234 in a request's text into a link. {id} stands
 	// for the number; a link without it gets the number appended.
@@ -201,7 +202,7 @@ func normalizeHostingAccounts(accounts []hostingAccount) []hostingAccount {
 	seenIDs := map[string]bool{}
 	for _, account := range accounts {
 		account.Provider = strings.ToLower(strings.TrimSpace(account.Provider))
-		if account.Provider != hostingProviderGitLab && account.Provider != hostingProviderGitHub {
+		if account.Provider != hostingProviderGitLab && account.Provider != hostingProviderGitHub && account.Provider != hostingProviderBitbucket {
 			continue
 		}
 		serverURL, ok := normalizeHostingURL(account.URL)
@@ -280,10 +281,26 @@ func normalizeHostingAliases(aliases []string) []string {
 }
 
 func hostingProviderName(provider string) string {
-	if provider == hostingProviderGitHub {
+	switch provider {
+	case hostingProviderGitHub:
 		return "GitHub"
+	case hostingProviderBitbucket:
+		return "Bitbucket"
 	}
 	return "GitLab"
+}
+
+// hostingProviderForName is the inverse of hostingProviderName.
+func hostingProviderForName(name string) string {
+	switch name {
+	case "GitHub":
+		return hostingProviderGitHub
+	case "GitLab":
+		return hostingProviderGitLab
+	case "Bitbucket":
+		return hostingProviderBitbucket
+	}
+	return ""
 }
 
 func hostingHostname(serverURL string) string {
@@ -308,9 +325,16 @@ func defaultHostingIssuesURL(provider, projectURL string) string {
 	parsed.RawQuery = ""
 	parsed.Fragment = ""
 	parsed.Path = "/" + project
-	if provider == hostingProviderGitHub {
+	switch provider {
+	case hostingProviderGitHub:
 		parsed.Path += "/issues"
-	} else {
+	case hostingProviderBitbucket:
+		// Only Bitbucket Cloud has an issue tracker; Data Center uses Jira.
+		if !strings.EqualFold(parsed.Hostname(), "bitbucket.org") {
+			return ""
+		}
+		parsed.Path += "/issues"
+	default:
 		parsed.Path += "/-/issues"
 	}
 	return parsed.String()
@@ -546,6 +570,11 @@ func (a *app) hostingRepositories(profileID string) []hostingRepositoryUse {
 // and project without supplying a token, so it uses its own saved login.
 func hostingLoginEnvironment(account hostingAccount, project string) []string {
 	host := hostingHostname(account.URL)
+	if account.Provider == hostingProviderBitbucket {
+		// The built-in client has no login of its own: without a token it
+		// reads public repositories only.
+		return bitbucketEnvironment(account, "", project)
+	}
 	if account.Provider == hostingProviderGitHub {
 		var env []string
 		if host != "github.com" {
@@ -568,6 +597,8 @@ func hostingEnvironment(account hostingAccount, token, project string) []string 
 	}
 	host := hostingHostname(account.URL)
 	switch account.Provider {
+	case hostingProviderBitbucket:
+		return bitbucketEnvironment(account, token, project)
 	case hostingProviderGitHub:
 		env := []string{}
 		if host == "github.com" {
@@ -588,6 +619,19 @@ func hostingEnvironment(account hostingAccount, token, project string) []string 
 		}
 		return env
 	}
+}
+
+// bitbucketEnvironment is what the built-in Bitbucket client reads: the
+// server, the workspace/repository (or PROJECT/repository) and the token.
+func bitbucketEnvironment(account hostingAccount, token, project string) []string {
+	env := []string{"BITBUCKET_URL=" + account.URL}
+	if project != "" {
+		env = append(env, "BITBUCKET_REPO="+project)
+	}
+	if token != "" {
+		env = append(env, "BITBUCKET_TOKEN="+token)
+	}
+	return env
 }
 
 func matchedHostingProject(account hostingAccount, hosts map[string]string) (string, bool) {
@@ -683,13 +727,85 @@ func (a *app) openHostingAccess() {
 	a.openHostingAccessForRepository("")
 }
 
+// ensureDefaultHostingBinding saves the detected project when opening hosting
+// settings for a local repository that has no explicit choice yet.
+func (a *app) ensureDefaultHostingBinding(repoKey string) {
+	if _, chosen := a.settings.HostingBindings[repoKey]; chosen {
+		return
+	}
+	provider, projectURL := a.changeRequestRemoteProject()
+	if projectURL == "" {
+		return
+	}
+	server, ok := normalizeHostingURL(projectURL)
+	if !ok {
+		return
+	}
+	parsed, err := url.Parse(projectURL)
+	if err != nil {
+		return
+	}
+	project, ok := normalizeHostingProject(parsed.Path)
+	if !ok || project == "" {
+		return
+	}
+	host := hostingHostname(server)
+	var account hostingAccount
+	for _, saved := range a.settings.HostingAccounts {
+		if hostingHostname(saved.URL) != host && !slices.Contains(saved.Aliases, host) {
+			continue
+		}
+		if account.ID != "" || saved.Provider != provider {
+			return
+		}
+		account = saved
+	}
+	if account.ID == "" {
+		id, err := newHostingProfileID()
+		if err != nil {
+			return
+		}
+		account = hostingAccount{ID: id, Provider: provider, URL: server}
+		account.Name = uniqueHostingProfileName(a.settings.HostingAccounts, defaultHostingProfileName(account), "")
+		a.settings.HostingAccounts = append(a.settings.HostingAccounts, account)
+	}
+	binding := hostingBinding{ProfileID: account.ID, Project: account.Project, IssuesURL: account.IssuesURL, IssueLink: account.IssueLink}
+	if binding.Project == "" {
+		binding.Project = project
+		if binding.IssuesURL == "" {
+			binding.IssuesURL = defaultHostingIssuesURL(provider, projectURL)
+		}
+		if binding.IssueLink == "" {
+			binding.IssueLink = defaultHostingIssueLink(provider, projectURL)
+		}
+	}
+	if a.settings.HostingBindings == nil {
+		a.settings.HostingBindings = make(map[string]hostingBinding)
+	}
+	a.settings.HostingBindings[repoKey] = binding
+	a.saveSettings()
+	a.notifyHostingAccessChanged()
+	if a.changeRequests.loaded || a.workspaceTab == sectionPullRequests {
+		a.reloadChangeRequestsAfterAccessChange()
+	}
+}
+
 func (a *app) openHostingAccessForRepository(path string) {
 	a.settings.HostingAccounts = normalizeHostingAccounts(a.settings.HostingAccounts)
 	a.settings.HostingBindings = normalizeHostingBindings(a.settings.HostingBindings)
-	state := hostingAccessUIState{open: true, provider: hostingProviderGitLab, repoPath: path, repoKey: hostingBindingKey(path)}
+	repoKey := hostingBindingKey(path)
+	if repoKey != "" && a.session != nil && !a.location.IsRemote() && repoKey == hostingBindingKey(a.remoteWebRepositoryKey()) {
+		a.ensureDefaultHostingBinding(repoKey)
+	}
+	state := hostingAccessUIState{open: true, provider: hostingProviderGitLab, repoPath: path, repoKey: repoKey}
 	if runner, ok := a.session.(forgeCommandSession); ok {
-		if tool, err := runner.PullRequestTool(context.Background()); err == nil && tool == "gh" {
-			state.provider = hostingProviderGitHub
+		if tool, err := runner.PullRequestTool(context.Background()); err == nil {
+			switch tool {
+			case "gh":
+				state.provider = hostingProviderGitHub
+			case repository.BitbucketCloudTool, repository.BitbucketServerTool:
+				state.provider = hostingProviderBitbucket
+			}
 		}
 	}
 	useWebURL := func(webURL string) bool {
@@ -756,6 +872,9 @@ func (a *app) openHostingAccessForRepository(path string) {
 	}
 	if state.profileID == "" && strings.EqualFold(hostingHostname(state.url), "github.com") {
 		state.provider = hostingProviderGitHub
+	}
+	if state.profileID == "" && strings.EqualFold(hostingHostname(state.url), "bitbucket.org") {
+		state.provider = hostingProviderBitbucket
 	}
 	a.hostingAccess = state
 	a.loadHostingAccessDraft()
@@ -1025,14 +1144,13 @@ func (a *app) notifyHostingAccessChanged() {
 }
 
 func (a *app) reloadChangeRequestsAfterAccessChange() {
-	if a.session != nil {
-		a.applyHostingAccess(a.session)
-	}
-	if a.changeRequests.loading {
+	search, filters := a.changeRequests.search, a.changeRequests.filters
+	a.resetChangeRequests()
+	if a.session == nil {
 		return
 	}
-	a.changeRequests.loaded = false
-	a.changeRequests.err = ""
+	a.changeRequests.search, a.changeRequests.filters = search, filters
+	a.applyHostingAccess(a.session)
 	a.refreshChangeRequests()
 }
 
@@ -1049,10 +1167,7 @@ func (a *app) testHostingAccess() {
 		// No token: check the login gh or glab already holds for this server.
 		env = hostingLoginEnvironment(account, account.Project)
 	}
-	provider := repository.PullRequestGitLab
-	if account.Provider == hostingProviderGitHub {
-		provider = repository.PullRequestGitHub
-	}
+	provider := repository.PullRequestProvider(account.Provider)
 	state.seq++
 	seq := state.seq
 	state.busy, state.err, state.notice, state.noticeOK = true, "", tr("Testing connection…"), false

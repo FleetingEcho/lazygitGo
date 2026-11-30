@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -31,85 +32,34 @@ func newHostingSession(t *testing.T, url string) (string, HostingSession, *[]hos
 	return dir, session, calls
 }
 
-func TestGitHubPullRequestCommands(t *testing.T) {
-	dir, session, calls := newHostingSession(t, "git@github.com:team/project.git")
-	ctx := context.Background()
-
-	tool, err := session.PullRequestTool(ctx)
-	if err != nil || tool != "gh" {
-		t.Fatalf("tool = %q, %v, want gh", tool, err)
-	}
-	url, err := session.CreatePullRequest(ctx, "Improve history", "Explanation", "topic", "main", true)
-	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	if !strings.Contains(url, "/pulls/42") {
-		t.Fatalf("URL = %q", url)
-	}
-	call := (*calls)[0]
-	if call.program != "gh" || call.directory != dir {
-		t.Fatalf("command = %+v", call)
-	}
-	for _, argument := range []string{"pr", "create", "--title", "Improve history", "--body", "Explanation", "--head", "topic", "--base", "main", "--draft"} {
-		found := false
-		for _, got := range call.arguments {
-			if got == argument {
-				found = true
-				break
+func TestOpenPullRequestCommands(t *testing.T) {
+	for _, test := range []struct{ remote, tool, arguments string }{
+		{"git@github.com:team/project.git", "gh", "pr view topic --json url --jq .url"},
+		{"https://gitlab.com/team/project.git", "glab", "mr view topic --jq .web_url"},
+	} {
+		t.Run(test.tool, func(t *testing.T) {
+			dir, session, calls := newHostingSession(t, test.remote)
+			ctx := context.Background()
+			link, err := session.OpenPullRequest(ctx, "topic")
+			if err != nil || link != "https://host.example/team/project/pulls/42" {
+				t.Fatalf("resolved URL = %q, %v", link, err)
 			}
-		}
-		if !found {
-			t.Fatalf("missing %q in %v", argument, call.arguments)
-		}
-	}
-	link, err := session.OpenPullRequest(ctx, "topic")
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	if !strings.Contains(link, "/pulls/42") {
-		t.Fatalf("resolved URL = %q", link)
-	}
-	open := (*calls)[1].arguments
-	if strings.Join(open, " ") != "pr view topic --json url --jq .url" {
-		t.Fatalf("open arguments = %v", open)
-	}
-	output, err := session.PullRequestChecks(ctx, "topic")
-	if err != nil || !strings.Contains(output, "pulls/42") {
-		t.Fatalf("checks = %q, %v", output, err)
-	}
-	checks := (*calls)[2].arguments
-	if strings.Join(checks, " ") != "pr checks topic" {
-		t.Fatalf("checks arguments = %v", checks)
-	}
-}
-
-func TestGitLabMergeRequestCommands(t *testing.T) {
-	_, session, calls := newHostingSession(t, "https://gitlab.com/team/project.git")
-	ctx := context.Background()
-	if _, err := session.CreatePullRequest(ctx, "Draft MR", "Body", "topic", "dev", false); err != nil {
-		t.Fatal(err)
-	}
-	arguments := (*calls)[0].arguments
-	if (*calls)[0].program != "glab" {
-		t.Fatalf("program = %q", (*calls)[0].program)
-	}
-	for _, argument := range []string{"mr", "create", "--source-branch", "topic", "--target-branch", "dev", "--yes"} {
-		found := false
-		for _, got := range arguments {
-			if got == argument {
-				found = true
-				break
+			if len(*calls) != 1 {
+				t.Fatalf("commands = %+v, want one browser lookup", *calls)
 			}
-		}
-		if !found {
-			t.Fatalf("missing %q in %v", argument, arguments)
-		}
-	}
-	if _, err := session.PullRequestChecks(ctx, "topic"); err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join((*calls)[1].arguments, " "); got != "ci status --branch topic" {
-		t.Fatalf("pipeline arguments = %q", got)
+			call := (*calls)[0]
+			wantDir, err := filepath.EvalSymlinks(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			callDir, err := filepath.EvalSymlinks(call.directory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if call.program != test.tool || callDir != wantDir || strings.Join(call.arguments, " ") != test.arguments {
+				t.Fatalf("command = %+v, want %s %s from %s", call, test.tool, test.arguments, wantDir)
+			}
+		})
 	}
 }
 

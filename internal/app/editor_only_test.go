@@ -369,7 +369,7 @@ func TestPlainFolderEditorTreeSearchSaveAndChrome(t *testing.T) {
 			t.Errorf("plain Editor is missing %q: %q", want, h.texts())
 		}
 	}
-	for _, gone := range []string{"Changes", "History", "Clean", "Fetch", "Pull requests", "Command log"} {
+	for _, gone := range []string{"Changes", "History", "Clean", "Fetch", "Git hosting settings", "Command log"} {
 		if h.tester.HasText(gone) {
 			t.Errorf("plain Editor exposes Git control %q: %q", gone, h.texts())
 		}

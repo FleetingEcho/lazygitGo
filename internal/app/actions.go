@@ -518,6 +518,7 @@ func (a *app) resetFileDiff() {
 	a.diffKind = ""
 	a.diffPatch = ""
 	a.diffState = nil
+	a.diffResumeHunk = nil
 	a.diffMedia = nil
 	a.diffLoading = false
 	a.diffError = ""
@@ -596,6 +597,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 	a.diffKey = key
 	if !quiet {
 		a.diffLoading = true
+		a.diffResumeHunk = nil
 		a.diffError = ""
 		a.diffState = nil
 		a.diffMedia = nil
@@ -664,6 +666,8 @@ func (a *app) requestFileDiffMode(quiet bool) {
 			}
 			a.cancelDiff = nil
 			a.diffLoading = false
+			resumeHunk := a.diffResumeHunk
+			a.diffResumeHunk = nil
 			if err != nil {
 				message := safeError(err)
 				if quiet && a.diffError == message && a.diffKind == "" && a.diffPatch == "" && a.diffState == nil && sameMediaReview(a.diffMedia, media) {
@@ -686,6 +690,9 @@ func (a *app) requestFileDiffMode(quiet bool) {
 			a.diffError = ""
 			a.diffKind = diff.Kind
 			a.diffPatch = diff.Patch
+			if resumeHunk != nil && state != nil && len(state.Hunks()) > 0 {
+				state.GoToHunk(min(*resumeHunk, len(state.Hunks())-1))
+			}
 			a.diffState = state
 			a.diffMedia = media
 			return true

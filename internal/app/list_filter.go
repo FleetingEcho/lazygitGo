@@ -273,7 +273,7 @@ func (a *app) listFilterModal(c *ui.Context, state *listFilterState, spec listFi
 					ui.Divider(c)
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 						ui.Spacer(c).Grow(1)
-						if ui.Button(c, tr("Clear")).Clicked() {
+						if dialogSecondaryButton(c, tr("Clear")).Clicked() {
 							a.clearListFilter(state, spec)
 						}
 						if ui.PrimaryButton(c, tr("Apply filter")).Clicked() {

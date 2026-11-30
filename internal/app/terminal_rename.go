@@ -121,7 +121,7 @@ func (a *app) terminalRenameModal(c *ui.Context) {
 				ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
 					ui.Text(c, trf("Up to %d characters. Leave it empty to show the default name again.", terminalNameLimit)).
 						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-					if ui.Button(c, tr("Cancel")).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.closeTerminalRename()
 					}
 					if ui.PrimaryButton(c, tr("Save name")).Clicked() {

@@ -305,8 +305,7 @@ func (a *app) cockpitInput() cockpitInput {
 		Crash: a.crash, ActionError: a.actionError, CommandFailure: a.actionError,
 		Reviewed: reviewed, ReviewTotal: reviewTotal, ReviewLoading: a.review.loading,
 		Agents: agentTaskClones(a.agents.tasks), AgentsLoading: a.agents.loading,
-		AgentsError: a.agents.err, ChecksText: a.prChecksText, ChecksError: a.prChecksError,
-		ChecksLoading: a.prChecksLoading, Remote: a.location.IsRemote(),
+		AgentsError: a.agents.err, Remote: a.location.IsRemote(),
 		Indexing: a.code.filesLoading || a.code.searchRunning,
 	}
 	input.AgentsLoaded = a.agents.loadedRepo != "" && a.agents.loadedRepo == a.agentRepositoryID()
@@ -376,7 +375,7 @@ func cockpitCommandIcon(id commandID) *ui.SVG {
 		return commitIcon
 	case commandContinue:
 		return continueIcon
-	case commandOpenRecovery, commandOpenPRChecks:
+	case commandOpenRecovery:
 		return historyIcon
 	case commandOpenAgents:
 		return appIcon
@@ -724,7 +723,6 @@ func (a *app) cockpitWorkingTreeCard(c *ui.Context, summary cockpitSummary) {
 
 func (a *app) cockpitCollaborationCard(c *ui.Context, summary cockpitSummary) {
 	actions := func() {
-		a.cockpitCommandButton(c, commandOpenPRChecks, "Open PR checks", false)
 		a.cockpitCommandButton(c, commandOpenPull, "Pull", false)
 		a.cockpitCommandButton(c, commandOpenPush, "Push", false)
 	}
@@ -739,14 +737,6 @@ func (a *app) cockpitCollaborationCard(c *ui.Context, summary cockpitSummary) {
 		if collaboration.Upstream != "" {
 			ui.Text(c, collaboration.Upstream).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine().MinWidth(0)
 		}
-		checksLabel := tr("Cached checks")
-		if !collaboration.ChecksCached {
-			checksLabel = tr("Checks not requested")
-		}
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, checksLabel).Bold().FontSize(theme.FontSize - 1)
-			ui.Text(c, tr(collaboration.ChecksSummary)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-		})
 	})
 }
 

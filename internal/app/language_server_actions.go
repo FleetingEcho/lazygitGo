@@ -467,7 +467,7 @@ func (a *app) codeLanguageDialogView(c *ui.Context) {
 						a.submitLanguageRename()
 					}
 					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-						if ui.Button(c, tr("Cancel")).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							a.closeCodeLanguageDialog()
 						}
 						if ui.PrimaryButton(c, tr("Rename")).Clicked() {

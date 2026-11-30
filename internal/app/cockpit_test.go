@@ -49,8 +49,8 @@ func TestCockpitSummaryCleanRepository(t *testing.T) {
 	if !summary.Repository.Clean || len(summary.Attention) != 1 || summary.Attention[0].ID != "clean" {
 		t.Fatalf("clean summary is wrong: %+v", summary)
 	}
-	if summary.Operation != nil || summary.Agents.Loaded || summary.Collaboration.ChecksCached {
-		t.Fatalf("zero state was misreported as loaded or cached: %+v", summary)
+	if summary.Operation != nil || summary.Agents.Loaded {
+		t.Fatalf("zero state was misreported as loaded: %+v", summary)
 	}
 }
 
@@ -137,9 +137,9 @@ func TestCockpitSummaryAgentStatesAndLatestFiveActivity(t *testing.T) {
 func TestCockpitSummaryLoadingIsNotEmpty(t *testing.T) {
 	summary := buildCockpitSummary(cockpitInput{
 		DetailsLoading: true, AgentsLoading: true,
-		ChecksLoading: true, Snapshot: repository.Snapshot{Root: "/work/loading"},
+		Snapshot: repository.Snapshot{Root: "/work/loading"},
 	})
-	if !summary.Repository.DetailsLoading || !summary.Agents.Loading || !summary.Collaboration.ChecksLoading {
+	if !summary.Repository.DetailsLoading || !summary.Agents.Loading {
 		t.Fatalf("loading flags were lost: %+v", summary)
 	}
 	if len(summary.Attention) != 2 || summary.Attention[1].ID != "details-loading" {

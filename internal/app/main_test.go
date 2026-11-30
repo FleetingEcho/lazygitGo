@@ -392,7 +392,11 @@ func (f fakeSession) CreateBranch(_ context.Context, name, base string) error {
 	return nil
 }
 
-func (f fakeSession) DeleteBranch(context.Context, string, bool) error {
+func (f fakeSession) DeleteBranch(_ context.Context, name string, force bool) error {
+	f.calls.record("delete-branch:" + name + ":" + strconv.FormatBool(force))
+	if strings.HasPrefix(name, "refuse-") {
+		return errors.New("delete branch: branch " + name + " is checked out in a worktree")
+	}
 	return nil
 }
 
@@ -523,7 +527,7 @@ func (f fakeSession) StashSelectedFiles(_ context.Context, message string, files
 	return nil
 }
 
-func (f fakeSession) StashPatch(_ context.Context, message, patchText, _ string) error {
+func (f fakeSession) StashPatch(_ context.Context, message, _, patchText, _ string) error {
 	f.calls.record("stash-patch:" + message + ":" + patchText)
 	return nil
 }
@@ -1501,19 +1505,9 @@ func (f fakeSession) PullRequestTool(context.Context) (string, error) {
 	return "gh", nil
 }
 
-func (f fakeSession) CreatePullRequest(_ context.Context, title, body, head, base string, draft bool) (string, error) {
-	f.calls.record("create-pr:" + strings.Join([]string{title, body, head, base, strconv.FormatBool(draft)}, "|"))
-	return "https://example.com/pull/42", nil
-}
-
 func (f fakeSession) OpenPullRequest(_ context.Context, branch string) (string, error) {
 	f.calls.record("open-pr:" + branch)
 	return "https://example.com/pull/42", nil
-}
-
-func (f fakeSession) PullRequestChecks(_ context.Context, branch string) (string, error) {
-	f.calls.record("pr-checks:" + branch)
-	return "build  passed  42s", nil
 }
 
 func (f fakeSession) CheckPullRequestReady(context.Context) error {

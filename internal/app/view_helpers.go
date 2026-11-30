@@ -821,9 +821,6 @@ func (a *app) closeAllForms() {
 	a.bisectFormError = ""
 	a.showExportPatchForm = false
 	a.exportPatchCommits = nil
-	a.showPRForm = false
-	a.prChecksOpen = false
-	a.prChecksToken++
 	a.commandPromptOpen = false
 	a.settingsUI.closeCustomCommandForm()
 }
@@ -883,8 +880,6 @@ func (a *app) openFormName(inline bool) string {
 		{a.commandPromptOpen, "commandPromptOpen"},
 		{a.showBisectForm, "showBisectForm"},
 		{a.showExportPatchForm, "showExportPatchForm"},
-		{a.showPRForm, "showPRForm"},
-		{a.prChecksOpen, "prChecksOpen"},
 	} {
 		if form.on {
 			return form.name
@@ -1070,6 +1065,21 @@ func paneTitleAction(c *ui.Context, icon *ui.SVG, title, actionLabel, tooltip st
 	})
 }
 
+// dialogSecondaryButton keeps dismissal and alternative actions quiet while
+// keeping their button border, hit target, and keyboard focus ring.
+func dialogSecondaryButton(c *ui.Context, label string) ui.Element {
+	button := ui.Button(c, label)
+	theme := c.Theme()
+	background := ui.Transparent
+	switch {
+	case button.Pressed():
+		background = theme.SurfacePressed
+	case button.Hovered():
+		background = theme.SurfaceHover
+	}
+	return button.Background(background)
+}
+
 // repositoryFormModal gives repository-creation forms one shared dialog
 // frame: a recognizable action header, background input blocking, and
 // Escape/outside-click dismissal. The caller builds only its specific body.
@@ -1107,8 +1117,10 @@ func (a *app) repositoryFormModalWith(c *ui.Context, open *bool, width float32, 
 						})
 						ui.Column(c).Gap(2).Grow(1).Children(func() {
 							ui.Text(c, tr(title)).FontSize(17).Bold()
-							ui.Text(c, tr(subtitle)).TextColor(theme.TextMuted).
-								FontSize(theme.FontSize - 1)
+							if subtitle != "" {
+								ui.Text(c, tr(subtitle)).TextColor(theme.TextMuted).
+									FontSize(theme.FontSize - 1)
+							}
 						})
 						iconButton(c, "Close "+title, "Escape", closeIcon, false,
 							func() { *open = false })

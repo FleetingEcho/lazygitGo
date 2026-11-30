@@ -761,9 +761,31 @@ func (a *app) keyboardPanelTabs(id string, e ui.Element) ui.Element {
 			return e
 		}
 	}
-	e.OnShortcut(0, ui.KeyTab, func() { a.cycleKeyboardPaneFrom(id, 1) })
+	if id == "diff" && a.workspaceTab == sectionChanges && a.diffState != nil && a.otherChangesDiffRow() >= 0 {
+		a.onElementShortcut(e, 0, ui.KeyTab, shortcut("diff/toggle-staged-side", "Tab", tr("Switch between staged and unstaged diff")), func() {
+			if row := a.otherChangesDiffRow(); row >= 0 && !a.actionBusy {
+				a.selectedFile = row
+				a.keyboardFocus = id
+				a.beginDiff()
+			}
+		})
+	} else {
+		e.OnShortcut(0, ui.KeyTab, func() { a.cycleKeyboardPaneFrom(id, 1) })
+	}
 	e.OnShortcut(ui.Shift, ui.KeyTab, func() { a.cycleKeyboardPaneFrom(id, -1) })
 	return e
+}
+
+func (a *app) otherChangesDiffRow() int {
+	change, ok := a.selectedChange()
+	if !ok || change.merge {
+		return -1
+	}
+	row := changeRowIndex(a.changeRows, change.file.Path, !change.staged)
+	if row < 0 || a.changeRows[row].staged == change.staged {
+		return -1
+	}
+	return row
 }
 
 // changesEmptyPane makes the Changes page's empty state a pane of its own, so

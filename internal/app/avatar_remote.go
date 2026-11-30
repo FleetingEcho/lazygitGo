@@ -340,6 +340,7 @@ func readAvatarHostingAPI(ctx context.Context, tool, host, endpoint string) ([]b
 		return nil, err
 	}
 	command := exec.CommandContext(ctx, program, "api", "--hostname", host, endpoint)
+	repository.ConfigureBackgroundCommand(command)
 	command.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "GLAB_CHECK_UPDATE=false", "NO_COLOR=1")
 	command.Stderr = io.Discard
 	command.WaitDelay = 500 * time.Millisecond

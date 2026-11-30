@@ -339,7 +339,7 @@ func TestPartialPatchStashesDisjointLinesAcrossHunks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := requireStashSession(session).StashPatch(ctx, "two independent changes", patchText, removalPatch); err != nil {
+	if err := requireStashSession(session).StashPatch(ctx, "two independent changes", file.Path, patchText, removalPatch); err != nil {
 		t.Fatalf("stash disjoint patch: %v\npatch:\n%s", err, patchText)
 	}
 	remaining := strings.Replace(working, "TWO", "two", 1)
@@ -361,6 +361,85 @@ func TestPartialPatchStashesDisjointLinesAcrossHunks(t *testing.T) {
 	restored = strings.Replace(restored, "sixteen\n", "sixteen\nsixteen and a half\n", 1)
 	if content, err := os.ReadFile(path); err != nil || string(content) != restored {
 		t.Fatalf("restored selected lines:\n%s\nwant:\n%s (%v)", content, restored, err)
+	}
+}
+
+func TestPartialPatchStashesLineNextToStagedChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name, unselected string
+	}{
+		{name: "only unstaged line"},
+		{name: "one of two unstaged lines", unselected: "keep\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			const name = "lines.txt"
+			const staged = "first\nSTAGED\nthird\n"
+			const picked = "picked" // Exercise an addition without a final newline.
+			path := filepath.Join(dir, name)
+			write := func(content string) {
+				t.Helper()
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			runGitIn(t, dir, "init", "--initial-branch=main")
+			runGitIn(t, dir, "config", "user.name", "Desktop Test")
+			runGitIn(t, dir, "config", "user.email", "desktop@example.com")
+			write("first\nsecond\nthird\n")
+			runGitIn(t, dir, "add", name)
+			runGitIn(t, dir, "commit", "-m", "initial")
+			write(staged)
+			runGitIn(t, dir, "add", name)
+			write(staged + tc.unselected + picked)
+			session, err := (repository.Opener{}).Open(ctx, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file := repository.File{Path: name, Tracked: true, Unstaged: true}
+			diff, err := requireWorkingTreeDiffSession(session).Diff(ctx, file, repository.DiffOptions{ContextLines: 3})
+			if err != nil {
+				t.Fatal(err)
+			}
+			line := 3 + strings.Count(tc.unselected, "\n")
+			selection := editor.DiffLineRange{Side: editor.DiffNew, Start: line, End: line}
+			patchText, whole, err := partialPatch(diff.Patch, file, selection, false)
+			if err != nil || whole != (tc.unselected == "") {
+				t.Fatalf("selection = %q, whole = %v, err = %v", patchText, whole, err)
+			}
+			removalPatch, _, err := partialPatch(diff.Patch, file, selection, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if whole {
+				patchText, removalPatch = diff.Patch, diff.Patch
+			}
+			if err := requireStashSession(session).StashPatch(ctx, "pick one line", name, patchText, removalPatch); err != nil {
+				t.Fatal(err)
+			}
+			if content, err := os.ReadFile(path); err != nil || string(content) != staged+tc.unselected {
+				t.Fatalf("remaining content = %q (%v)", content, err)
+			}
+			if got := runGitIn(t, dir, "show", ":"+name); got != staged {
+				t.Fatalf("index content = %q", got)
+			}
+			saved := runGitIn(t, dir, "stash", "show", "-p")
+			if !strings.Contains(saved, "+"+picked+"\n\\ No newline at end of file") || strings.Contains(saved, "+STAGED") || strings.Contains(saved, "+keep") {
+				t.Fatalf("stash patch included the wrong changes:\n%s", saved)
+			}
+			// Git may refuse to apply a native stash on top of dirty work on the same path.
+			runGitIn(t, dir, "restore", "--worktree", name)
+			if err := requireStashSession(session).ApplyStash(ctx, 0, false); err != nil {
+				t.Fatal(err)
+			}
+			if content, err := os.ReadFile(path); err != nil || string(content) != staged+picked {
+				t.Fatalf("restored content = %q (%v)", content, err)
+			}
+			if got := runGitIn(t, dir, "show", ":"+name); got != staged {
+				t.Fatalf("index content after restore = %q", got)
+			}
+		})
 	}
 }
 

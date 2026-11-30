@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // listCodeFiles returns tracked files and untracked files that Git does not
@@ -13,6 +15,7 @@ import (
 // left out because the Code page edits the working tree.
 var listCodeFiles = func(root string) ([]string, error) {
 	command := exec.Command("git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	repository.ConfigureBackgroundCommand(command)
 	output, err := command.Output()
 	if err != nil {
 		return nil, err
@@ -40,6 +43,7 @@ var listCodeFiles = func(root string) ([]string, error) {
 // listCodeFiles remains authoritative for the index itself.
 func listCodeEmptyDirectories(root string) []string {
 	command := exec.Command("git", "-C", root, "ls-files", "-z", "--others", "--exclude-standard", "--directory")
+	repository.ConfigureBackgroundCommand(command)
 	output, err := command.Output()
 	if err != nil {
 		return nil

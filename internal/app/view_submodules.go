@@ -119,7 +119,7 @@ func (a *app) submoduleFormModal(c *ui.Context) {
 			ui.TextInput(c, &a.submoduleURL).Label(tr("Repository URL")).
 				Placeholder(tr("git@example.com:team/library.git"))
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 					a.showSubmoduleForm = false
 				}
 				invalid := strings.TrimSpace(a.submoduleName) == "" ||
@@ -181,7 +181,11 @@ func (a *app) submodulesView(c *ui.Context) {
 										SingleLine().MinWidth(0).Tooltip(subtitle)
 								}
 							})
-						}).PopoverMenu(func(m *ui.Menu) { a.submoduleRowMenu(m, row) })
+						}).ObserveInput(a.rightClickChooses(func() {
+							if a.selectedSubmoduleRow != row.Index {
+								a.selectSubmoduleRow(row.Index)
+							}
+						})).PopoverMenu(func(m *ui.Menu) { a.submoduleRowMenu(m, row) })
 					})
 					if a.keyboardListChanged(&a.submoduleList, list) {
 						a.selectSubmoduleRow(a.selectedSubmoduleRow)

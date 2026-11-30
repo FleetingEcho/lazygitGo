@@ -232,7 +232,7 @@ type StashSession interface {
 	StashSelectedFiles(context.Context, string, []File, bool) error
 	// StashPatch saves an unstaged/untracked patch and reverses its
 	// working-tree-specific counterpart, leaving the real index untouched.
-	StashPatch(context.Context, string, string, string) error
+	StashPatch(ctx context.Context, message, path, patchText, removalPatch string) error
 	// StashStagedChanges saves only the index, leaving the unstaged work
 	// in the tree, as git stash push --staged does.
 	StashStagedChanges(context.Context, string) error
@@ -272,16 +272,11 @@ type WorktreeSession interface {
 type HostingSession interface {
 	// PullRequestTool returns the configured hosting CLI, gh or glab.
 	PullRequestTool(context.Context) (string, error)
-	// CreatePullRequest creates a PR/MR with optional draft status.
-	CreatePullRequest(context.Context, string, string, string, string, bool) (string, error)
 	// OpenPullRequest views the branch's existing request in the browser.
 	OpenPullRequest(context.Context, string) (string, error)
 	// CheckPullRequestReady verifies the host CLI is installed and
 	// authenticated before a pull-request workflow begins.
 	CheckPullRequestReady(context.Context) error
-	// PullRequestChecks returns the PR checks or pipeline report. Output
-	// remains useful even when checks fail and the CLI returns an error.
-	PullRequestChecks(context.Context, string) (string, error)
 }
 
 // ReflogSession pages through the reference log without exposing its other

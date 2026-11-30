@@ -13,8 +13,9 @@ const (
 )
 
 func ConfigureDetachedLaunch(command *exec.Cmd) {
+	// DETACHED_PROCESS keeps the child off the console. HideWindow would set
+	// STARTUPINFO to SW_HIDE, overriding MyGo's first ShowWindow call.
 	command.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow:    true,
 		CreationFlags: detachedProcess | createNewProcessGroup,
 	}
 }

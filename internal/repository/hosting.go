@@ -17,6 +17,9 @@ type PullRequestProvider string
 const (
 	PullRequestGitHub PullRequestProvider = "github"
 	PullRequestGitLab PullRequestProvider = "gitlab"
+	// PullRequestBitbucket covers Bitbucket Cloud and Data Center/Server. It
+	// has no external CLI: the app's built-in client talks to its REST API.
+	PullRequestBitbucket PullRequestProvider = "bitbucket"
 )
 
 // ErrPullRequestSetup requires installing or authenticating a hosting CLI.
@@ -29,11 +32,18 @@ var ErrPullRequestMissing = errors.New("no pull request exists for this branch")
 // runLocalHostingCommand is a seam for tests: host CLIs must never be invoked
 // by the unit suite. Remote sessions go through their own connected client.
 var runLocalHostingCommand = func(ctx context.Context, directory, program string, arguments []string) (string, error) {
-	cmd := exec.CommandContext(ctx, program, arguments...)
-	cmd.Dir = directory
-	if extra, ok := ctx.Value(hostingEnvironmentKey{}).([]string); ok && len(extra) > 0 {
-		cmd.Env = hostingCommandEnvironment(os.Environ(), extra)
+	resolved, err := ResolveHostingProgram(program)
+	if err != nil {
+		return "", err
 	}
+	cmd := exec.CommandContext(ctx, resolved, arguments...)
+	configureBackgroundCommand(cmd)
+	cmd.Dir = directory
+	environment := os.Environ()
+	if extra, ok := ctx.Value(hostingEnvironmentKey{}).([]string); ok && len(extra) > 0 {
+		environment = hostingCommandEnvironment(environment, extra)
+	}
+	cmd.Env = withProgramDirectoryOnPath(environment, resolved)
 	output, err := cmd.CombinedOutput()
 	return string(output), err
 }
@@ -95,6 +105,9 @@ func (s *gitSession) SetHostingEnvironment(provider PullRequestProvider, env []s
 // CheckHostingAccess verifies credentials before they are saved by asking the
 // provider who the token belongs to. It runs the CLI locally.
 func CheckHostingAccess(ctx context.Context, provider PullRequestProvider, env []string) (string, error) {
+	if provider == PullRequestBitbucket {
+		return checkBitbucketAccess(ctx, env)
+	}
 	tool := pullRequestTool(provider)
 	if tool == "" {
 		return "", errors.New("unsupported hosting provider")
@@ -215,6 +228,8 @@ func pullRequestProviderForHost(host string) PullRequestProvider {
 		return PullRequestGitHub
 	case strings.Contains(host, "gitlab"):
 		return PullRequestGitLab
+	case strings.Contains(host, "bitbucket"):
+		return PullRequestBitbucket
 	default:
 		return ""
 	}
@@ -245,6 +260,8 @@ func pullRequestTool(provider PullRequestProvider) string {
 		return "gh"
 	case PullRequestGitLab:
 		return "glab"
+	case PullRequestBitbucket:
+		return BitbucketCloudTool
 	}
 	return ""
 }
@@ -256,13 +273,16 @@ func (s *gitSession) PullRequestTool(ctx context.Context) (string, error) {
 		return "", err
 	}
 	provider := s.pullRequestProvider()
+	if provider == PullRequestBitbucket {
+		return bitbucketToolForTarget(s.bitbucketTarget()), nil
+	}
 	if tool := pullRequestTool(provider); tool != "" {
 		return tool, nil
 	}
-	return "", errors.New("pull request actions support GitHub (gh) and GitLab (glab) repositories; configure one of those remotes")
+	return "", errors.New("pull request actions support GitHub (gh), GitLab (glab) and Bitbucket repositories; configure one of those remotes")
 }
 
-// runHosting executes gh or glab in the repository without prefixing it with
+// runHosting executes gh, glab or the built-in Bitbucket client in the repository without prefixing it with
 // Git. Output and failure are recorded in the command log just like a Git
 // action, so users can diagnose authentication, missing CLIs and API errors.
 func (s *gitSession) runHosting(ctx context.Context, program string, arguments []string) (string, error) {
@@ -285,7 +305,18 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 			secrets = hostingSecretValues(env)
 		}
 	}
-	if s.sshClient != nil {
+	if isBitbucketTool(program) {
+		// The built-in client runs here even for an SSH workspace: there is
+		// no remote CLI to defer to, and the request goes to the server.
+		target := s.bitbucketTarget()
+		if target.token != "" {
+			secrets = append(secrets, target.token)
+			if _, secret, ok := strings.Cut(target.token, ":"); ok {
+				secrets = append(secrets, secret)
+			}
+		}
+		output, err = runBitbucket(ctx, target, arguments)
+	} else if s.sshClient != nil {
 		result, runErr := s.sshClient.Run(ctx, s.git.RepoPaths.WorktreePath(), program, arguments...)
 		output = string(result.Output)
 		err = runErr
@@ -299,6 +330,11 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 		}
 	}
 	complete(output, err != nil)
+	if err != nil && isBitbucketTool(program) {
+		// The built-in client already classified the failure and named the
+		// server's message; wrapping it again would repeat both.
+		return output, err
+	}
 	if err != nil {
 		// A missing CLI and a missing PR are not the same problem. Preserve
 		// actionable classifications instead of turning both into a generic
@@ -340,6 +376,11 @@ func (s *gitSession) CheckPullRequestReady(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if isBitbucketTool(tool) {
+		// Reading the repository proves both the address and the access.
+		_, err = s.runHosting(ctx, tool, []string{"api", "{repository}"})
+		return err
+	}
 	_, err = s.runHosting(ctx, tool, []string{"auth", "status"})
 	if err == nil || errors.Is(err, ErrPullRequestSetup) {
 		return err
@@ -355,50 +396,6 @@ func safeHostingErrorText(err error) string {
 	return RedactSecrets(err.Error())
 }
 
-// CreatePullRequest creates a GitHub pull request or GitLab merge request.
-// It does not open a browser unless the caller explicitly asks to view the PR
-// afterwards; the returned output normally includes its URL.
-func (s *gitSession) CreatePullRequest(ctx context.Context, title, body, head, base string, draft bool) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	title = strings.TrimSpace(title)
-	head = strings.TrimSpace(head)
-	base = strings.TrimSpace(base)
-	if title == "" || head == "" {
-		return "", errors.New("a pull request title and head branch are required")
-	}
-	tool, err := s.PullRequestTool(ctx)
-	if err != nil {
-		return "", err
-	}
-	var arguments []string
-	switch tool {
-	case "gh":
-		arguments = []string{"pr", "create", "--title", title, "--body", body, "--head", head}
-		if base != "" {
-			arguments = append(arguments, "--base", base)
-		}
-		if draft {
-			arguments = append(arguments, "--draft")
-		}
-	case "glab":
-		// --yes prevents an interactive TTY confirmation in the native app.
-		arguments = []string{"mr", "create", "--title", title, "--description", body, "--source-branch", head, "--yes"}
-		if base != "" {
-			arguments = append(arguments, "--target-branch", base)
-		}
-		if draft {
-			arguments = append(arguments, "--draft")
-		}
-	}
-	output, err := s.runHosting(ctx, tool, arguments)
-	if err != nil {
-		return output, err
-	}
-	return strings.TrimSpace(output), nil
-}
-
 // OpenPullRequest resolves the existing request's URL without launching a
 // browser. The caller opens it on the desktop, which is essential for SSH
 // workspaces where this CLI executes on the remote host.
@@ -410,6 +407,9 @@ func (s *gitSession) OpenPullRequest(ctx context.Context, branch string) (string
 	tool, err := s.PullRequestTool(ctx)
 	if err != nil {
 		return "", err
+	}
+	if isBitbucketTool(tool) {
+		return s.openBitbucketPullRequest(ctx, tool, branch)
 	}
 	var arguments []string
 	switch tool {
@@ -442,31 +442,4 @@ func pullRequestLink(output string) string {
 		return field
 	}
 	return ""
-}
-
-// PullRequestChecks returns the CLI's check/pipeline report for the branch.
-// gh exits non-zero when checks fail even though its report is useful; the
-// report is returned alongside any error for this reason.
-func (s *gitSession) PullRequestChecks(ctx context.Context, branch string) (string, error) {
-	branch = strings.TrimSpace(branch)
-	if branch == "" {
-		return "", errors.New("a branch is required to read its checks")
-	}
-	tool, err := s.PullRequestTool(ctx)
-	if err != nil {
-		return "", err
-	}
-	var arguments []string
-	switch tool {
-	case "gh":
-		arguments = []string{"pr", "checks", branch}
-	case "glab":
-		arguments = []string{"ci", "status", "--branch", branch}
-	}
-	output, err := s.runHosting(ctx, tool, arguments)
-	output = strings.TrimSpace(output)
-	if output == "" && err == nil {
-		output = "No checks or pipeline activity was reported for " + branch + "."
-	}
-	return output, err
 }

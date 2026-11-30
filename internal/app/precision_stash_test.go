@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui/editor"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func TestStashSelectedLinesUsesOnlyTheirIndependentChanges(t *testing.T) {
@@ -66,4 +68,34 @@ func TestStashSelectedFileKeepsScopeThroughConfirmation(t *testing.T) {
 	if len(calls.all()) == 0 || calls.has("stash") {
 		t.Fatalf("selected-file stash used the whole-tree action: %#v", calls.all())
 	}
+}
+
+func TestStashOnlyUnstagedLineUsesPatchOnPartiallyStagedFile(t *testing.T) {
+	const diff = "diff --git a/changed.txt b/changed.txt\n--- a/changed.txt\n+++ b/changed.txt\n@@ -1 +1,2 @@\n staged\n+picked\n\\ No newline at end of file\n"
+	h, calls := changesHunkApp(t, []repository.File{{Path: "changed.txt", Status: "MM", Staged: true, Unstaged: true, Tracked: true}}, diff)
+	h.app.selectedFile = changeRowIndex(h.app.changeRows, "changed.txt", false)
+	h.app.resetFileDiff()
+	h.waitFor(t, "unstaged diff", func() bool { return h.app.diffKind == "Unstaged" && h.app.diffState != nil })
+	h.app.startLineSelection()
+	h.tester.Frame()
+	clickDiffLine(t, h, editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1})
+	if err := h.tester.Click("Stash selected lines"); err != nil {
+		t.Fatal(err)
+	}
+	if !h.tester.HasText("Save only the selected lines to restore them later.") {
+		t.Fatalf("form lost the selected-line scope: %q", h.texts())
+	}
+	if err := h.tester.Click("Stash message"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Type("one line")
+	if err := h.tester.Click("Stash changes"); err != nil {
+		t.Fatal(err)
+	}
+	h.confirmAttentionForTest(t)
+	h.waitFor(t, "stash action", func() bool { return findCall(calls, "stash-") != "" })
+	if got := findCall(calls, "stash-"); got != "stash-patch:one line:"+diff {
+		t.Fatalf("stash action = %q", got)
+	}
+	h.settle(t)
 }

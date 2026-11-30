@@ -330,6 +330,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		HomeBackgroundPath:        "/Pictures/home.png",
 		HomeBackgroundDisabled:    true,
 		HomeBackgroundOpacity:     0.42,
+		HomePanelOpacity:          1,
 		VisibleSections:           []string{"changes", "graph"},
 		SectionOrder:              normalizeSectionOrder([]string{"graph", "changes"}),
 		OverviewStartConfigured:   true,

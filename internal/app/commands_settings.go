@@ -259,7 +259,7 @@ func (a *app) customCommandForm(c *ui.Context) {
 			ui.Text(c, a.settingsUI.customCommandFormError).TextColor(theme.Danger)
 		}
 		ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-			if ui.Button(c, tr("Cancel")).Clicked() {
+			if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 				a.closeCustomCommandForm()
 			}
 			label := "Add command"

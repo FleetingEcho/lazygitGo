@@ -1445,7 +1445,7 @@ func (s *gitSession) applyWorkingTreePatch(ctx context.Context, patchText string
 		return fmt.Errorf("write the patch: %w", err)
 	}
 	defer cleanup()
-	args := []string{"git", "apply", "--recount"}
+	args := []string{"git", "apply", "--recount", "--whitespace=nowarn"}
 	if reverse {
 		args = append(args, "--reverse")
 	}
@@ -2350,12 +2350,10 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 	}, s.changesCapture("Stash "+message, true))
 }
 
-// StashPatch constructs a native stash over HEAD and a temporary index holding
-// only patchText. removalPatch is built from the same selections against the
-// current working tree: its unselected lines differ when other edits surround
-// the saved ones. The real index is never used, and the stash is safely stored
-// before the working tree changes.
-func (s *gitSession) StashPatch(ctx context.Context, message, patchText, removalPatch string) error {
+// StashPatch saves only the selected unstaged changes. The patches are relative
+// to the index version of path and to the current working tree respectively.
+// All index writes use a temporary index.
+func (s *gitSession) StashPatch(ctx context.Context, message, path, patchText, removalPatch string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -2367,11 +2365,11 @@ func (s *gitSession) StashPatch(ctx context.Context, message, patchText, removal
 		message = "Desktop selected-line stash"
 	}
 	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
-		return s.performStashPatch(ctx, message, patchText, removalPatch)
+		return s.performStashPatch(ctx, message, path, patchText, removalPatch)
 	}, s.changesCapture("Stash "+message, true))
 }
 
-func (s *gitSession) performStashPatch(ctx context.Context, message, patchText, removalPatch string) error {
+func (s *gitSession) performStashPatch(ctx context.Context, message, path, patchText, removalPatch string) error {
 	base, err := s.gitText("rev-parse", "--verify", "HEAD")
 	if err != nil {
 		return fmt.Errorf("stash selected lines: HEAD is required")
@@ -2394,26 +2392,45 @@ func (s *gitSession) performStashPatch(ctx context.Context, message, patchText, 
 	if output, err := s.cmd.New([]string{"git", "read-tree", base}).AddEnvVars(env...).RunWithOutput(); err != nil {
 		return fmt.Errorf("stash selected lines: prepare temporary index: %w: %s", err, strings.TrimSpace(output))
 	}
-	if output, err := s.cmd.New([]string{"git", "apply", "--cached", "--recount", patchName}).AddEnvVars(env...).RunWithOutput(); err != nil {
+	identity := []string{
+		"GIT_AUTHOR_NAME=lazygitGo", "GIT_AUTHOR_EMAIL=recovery@localhost",
+		"GIT_COMMITTER_NAME=lazygitGo", "GIT_COMMITTER_EMAIL=recovery@localhost",
+	}
+	base, baseTree, err := s.selectedLineStashBase(base, path, env, identity)
+	if err != nil {
+		return err
+	}
+	// A full untracked-file diff retains Git's new-file header. Store it in the
+	// third parent so applying the stash restores it as untracked.
+	untracked := strings.Contains(patchText, "\nnew file mode ")
+	if untracked {
+		if output, err := s.cmd.New([]string{"git", "read-tree", "--empty"}).AddEnvVars(env...).RunWithOutput(); err != nil {
+			return fmt.Errorf("stash selected lines: prepare untracked tree: %w: %s", err, strings.TrimSpace(output))
+		}
+	}
+	if output, err := s.cmd.New([]string{"git", "apply", "--cached", "--recount", "--whitespace=nowarn", patchName}).AddEnvVars(env...).RunWithOutput(); err != nil {
 		return fmt.Errorf("stash selected lines: apply to temporary index: %w: %s", err, strings.TrimSpace(output))
 	}
 	tree, err := s.cmd.New([]string{"git", "write-tree"}).AddEnvVars(env...).RunWithOutput()
 	if err != nil {
 		return fmt.Errorf("stash selected lines: write tree: %w: %s", err, strings.TrimSpace(tree))
 	}
-	baseTree, err := s.gitText("rev-parse", base+"^{tree}")
-	if err != nil {
-		return err
-	}
-	identity := []string{
-		"GIT_AUTHOR_NAME=lazygitGo", "GIT_AUTHOR_EMAIL=recovery@localhost",
-		"GIT_COMMITTER_NAME=lazygitGo", "GIT_COMMITTER_EMAIL=recovery@localhost",
-	}
 	indexCommit, err := s.cmd.New([]string{"git", "commit-tree", baseTree, "-p", base, "-m", "lazygitGo selected-line stash index"}).AddEnvVars(identity...).RunWithOutput()
 	if err != nil {
 		return fmt.Errorf("stash selected lines: write index: %w: %s", err, strings.TrimSpace(indexCommit))
 	}
-	commit, err := s.cmd.New([]string{"git", "commit-tree", strings.TrimSpace(tree), "-p", base, "-p", strings.TrimSpace(indexCommit), "-m", message}).AddEnvVars(identity...).RunWithOutput()
+	worktreeTree := strings.TrimSpace(tree)
+	parents := []string{"-p", base, "-p", strings.TrimSpace(indexCommit)}
+	if untracked {
+		untrackedCommit, err := s.cmd.New([]string{"git", "commit-tree", worktreeTree, "-m", "lazygitGo selected-line stash untracked file"}).AddEnvVars(identity...).RunWithOutput()
+		if err != nil {
+			return fmt.Errorf("stash selected lines: write untracked commit: %w: %s", err, strings.TrimSpace(untrackedCommit))
+		}
+		worktreeTree = baseTree
+		parents = append(parents, "-p", strings.TrimSpace(untrackedCommit))
+	}
+	args := append([]string{"git", "commit-tree", worktreeTree}, parents...)
+	commit, err := s.cmd.New(append(args, "-m", message)).AddEnvVars(identity...).RunWithOutput()
 	if err != nil {
 		return fmt.Errorf("stash selected lines: write commit: %w: %s", err, strings.TrimSpace(commit))
 	}
@@ -2424,6 +2441,41 @@ func (s *gitSession) performStashPatch(ctx context.Context, message, patchText, 
 		return fmt.Errorf("selected lines were saved, but could not be removed from the working tree: %w", err)
 	}
 	return nil
+}
+
+// selectedLineStashBase puts the path's staged version in both stash parents
+// when it differs from HEAD. Git then shows and reapplies only the selected
+// delta, including when its context depends on staged lines.
+func (s *gitSession) selectedLineStashBase(head, path string, indexEnv, identity []string) (string, string, error) {
+	staged, stderr, err := s.readGit([]string{
+		"git", "diff", "--cached", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
+		"--src-prefix=a/", "--dst-prefix=b/", head, "--", ":(literal)" + path,
+	})
+	if err != nil {
+		return "", "", fmt.Errorf("stash selected lines: read staged version: %w: %s", err, strings.TrimSpace(stderr))
+	}
+	if staged == "" {
+		tree, err := s.gitText("rev-parse", head+"^{tree}")
+		return head, tree, err
+	}
+	name, cleanup, err := s.temporaryFile("lazygitgo-stash-base-*.patch", []byte(staged), 0o600)
+	if err != nil {
+		return "", "", err
+	}
+	defer cleanup()
+	if output, err := s.cmd.New([]string{"git", "apply", "--cached", "--whitespace=nowarn", name}).AddEnvVars(indexEnv...).RunWithOutput(); err != nil {
+		return "", "", fmt.Errorf("stash selected lines: prepare staged version: %w: %s", err, strings.TrimSpace(output))
+	}
+	tree, err := s.cmd.New([]string{"git", "write-tree"}).AddEnvVars(indexEnv...).RunWithOutput()
+	if err != nil {
+		return "", "", fmt.Errorf("stash selected lines: write base tree: %w: %s", err, strings.TrimSpace(tree))
+	}
+	tree = strings.TrimSpace(tree)
+	base, err := s.cmd.New([]string{"git", "commit-tree", tree, "-p", head, "-m", "lazygitGo selected-line stash base"}).AddEnvVars(identity...).RunWithOutput()
+	if err != nil {
+		return "", "", fmt.Errorf("stash selected lines: write base commit: %w: %s", err, strings.TrimSpace(base))
+	}
+	return strings.TrimSpace(base), tree, nil
 }
 
 func (s *gitSession) StashStagedChanges(ctx context.Context, message string) error {

@@ -37,7 +37,7 @@ func (a *app) beginStashChanges() {
 			func(ctx context.Context, session repository.Session) error {
 				switch {
 				case patchText != "":
-					return requireStashSession(session).StashPatch(ctx, message, patchText, removalPatch)
+					return requireStashSession(session).StashPatch(ctx, message, selection[0].Path, patchText, removalPatch)
 				case len(selection) > 0:
 					return requireStashSession(session).StashSelectedFiles(ctx, message, selection, includeUntracked)
 				default:
@@ -121,8 +121,8 @@ func (a *app) openSelectedLinesStash(file repository.File, patchText, removalPat
 		return
 	}
 	a.stashMessage = ""
-	a.stashIncludeUntracked = !file.Tracked
-	a.stashSelection = nil
+	a.stashIncludeUntracked = false
+	a.stashSelection = []repository.File{file}
 	a.stashPatch = patchText
 	a.stashRemovalPatch = removalPatch
 	a.showStashForm = true
@@ -184,7 +184,7 @@ func (a *app) stashFormModal(c *ui.Context) {
 					ui.Text(c, tr("Leave the message empty for a timestamped name.")).
 						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-						if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 							a.showStashForm = false
 						}
 						if ui.PrimaryButton(c, tr("Stash changes")).Disabled(a.actionBusy).Clicked() {
@@ -235,7 +235,7 @@ func (a *app) stashRenameModal(c *ui.Context) {
 						a.beginRenameStash()
 					}
 					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-						if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 							cancel()
 						}
 						if ui.PrimaryButton(c, tr("Rename")).Disabled(!ready).Clicked() {
@@ -658,7 +658,11 @@ func (a *app) stashView(c *ui.Context) {
 									a.confirmStashMutationFor(stash, false)
 								})
 							}
-						}).PopoverMenu(func(m *ui.Menu) { a.stashRowMenu(m, row) })
+						}).ObserveInput(a.rightClickChooses(func() {
+							if a.selectedStashRow != row.Index {
+								a.selectStashRow(row.Index)
+							}
+						})).PopoverMenu(func(m *ui.Menu) { a.stashRowMenu(m, row) })
 					})
 					if a.keyboardListChanged(&a.stashList, list) {
 						a.selectStashRow(a.selectedStashRow)

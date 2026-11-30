@@ -327,7 +327,9 @@ func (s screenshotSession) StashChanges(context.Context, string, bool) error { r
 func (s screenshotSession) StashSelectedFiles(context.Context, string, []repository.File, bool) error {
 	return nil
 }
-func (s screenshotSession) StashPatch(context.Context, string, string, string) error { return nil }
+func (s screenshotSession) StashPatch(context.Context, string, string, string, string) error {
+	return nil
+}
 func (s screenshotSession) StashStagedChanges(context.Context, string) error {
 	return nil
 }

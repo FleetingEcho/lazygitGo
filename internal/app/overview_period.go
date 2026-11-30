@@ -129,7 +129,7 @@ func (a *app) overviewPeriodModal(c *ui.Context, o *overviewState) {
 					ui.Text(c, tr("From must be on or before To.")).TextColor(theme.Danger)
 				}
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					ui.Button(c, tr("Cancel")).OnClick(closeModal)
+					dialogSecondaryButton(c, tr("Cancel")).OnClick(closeModal)
 					ui.PrimaryButton(c, tr("Apply")).Disabled(!draft.valid()).OnClick(apply)
 				})
 			})

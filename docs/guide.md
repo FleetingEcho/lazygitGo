@@ -116,7 +116,7 @@ their package installer.
 | Pause and edit an older commit | Select the commit in History or Graph, press `e`, and confirm **Edit commit**. The later commits are replayed up to that point, and the rebase pauses with the chosen commit checked out. Edit or amend it, then press **Continue**; **Abort** restores the original history. |
 | Bisect a regression | In History or Graph, right-click a known-bad commit and start bisect, naming a known-good revision. Use **Good** / **Bad** / **Skip** for each tested revision from the banner or commit menu. Git reports the first bad commit. **Reset bisect** returns to your original checkout. |
 | Move work to a new branch | In Branches, right-click the checked-out branch and choose **Move unpushed commits to new branch…**. lazygitGo creates the new branch with those commits, rewinds the original branch to the fork point from its upstream or the default branch, and checks out the new branch. Commit or stash tracked changes first. This requires an upstream or a recognizable default branch. |
-| Create a pull request and read checks | Authenticate `gh` for GitHub or `glab` for GitLab, then open the hosting menu in the toolbar or the current branch's menu. Choose **Create pull request**, **Open pull request in browser**, or **View pull request checks**. The CLIs run in the repository, including over SSH; authentication and other CLI output appear in the command log. |
+| Review or open a pull request | Open **Pull Request** and select a request to read its details and checks. The current branch’s menu also has **Open pull request in browser** for its existing request. |
 | Add custom commands | Use **Settings → Commands**. Each command runs in the repository root and can have an optional shortcut and workspace scopes. Placeholders such as `{{branch}}`, `{{commit}}`, `{{file}}`, `{{tag}}`, `{{stash}}`, `{{remote}}`, and `{{root}}` expand to shell-quoted values. Press `:` for a one-off command (locally, not for an SSH workspace); output is recorded in the command log. |
 | Edit files in lazygitGo | Open **Editor**, select or quick-open a file, and edit its persistent tab. Use Ctrl/Cmd+S to save; a dot marks unsaved tabs. Closing asks whether to save or discard changes. Right-click the code editor and choose **Format Document**, or select one non-empty range and choose **Format Selection**. Configure an optional **Formatter command** for the file's language in **Settings → Editor**—for example, `gofmt` or `prettier --stdin-filepath {{file}}`. Install the formatter yourself; lazygitGo never downloads it implicitly. The command is parsed without a shell, receives the document or selection on stdin, and replaces that range with stdout. `{{file}}` expands to the current absolute path for parser and configuration discovery. Formatter settings remain available when the language server is disabled. An external command takes precedence; otherwise lazygitGo uses an enabled language server advertising document or range formatting. Formatting runs asynchronously with a 10-second timeout. Errors, unexpected empty output, and further edits leave the buffer unchanged; successful formatting is one undoable edit. External commands run only in local workspaces. |
 | Search the workspace | Press `Ctrl+Shift+F` in **Editor**. Results appear after the first scan page, then continue loading in the background until all matching files and occurrences are included. Partial counts carry `+`; completed counts are exact. Use case, whole-word, regular-expression, folder, and include/exclude filters to narrow the search. Right-click a folder and choose **Search in folder** to scope the search to it. See [Code search backends, index and exclusions](#code-search-backends-index-and-exclusions). |
@@ -262,7 +262,7 @@ starts straight with the content. **Continue where you left
 off** lists what needs doing next, each row striped in its severity color with
 one action. Four tiles summarize the working tree (changed files, staged,
 modified, untracked and conflicts, with review progress), collaboration
-(ahead/behind, upstream and cached pull-request checks), the current
+(ahead/behind and upstream), the current
 operation and Agent state. A **Contributors** card sits directly under the
 header and answers who has been working lately for a period you pick: **Last
 week** (the default), **Last month**, **Last 3 months**, **Last 6 months**,
@@ -313,8 +313,7 @@ and first, and made its landing page. Overview remains hidden in
 Editor-only folders and can be hidden or reordered like every other Git
 section; your choice is kept afterwards. Its two-column layout
 follows available content width, so sidebars and terminal docks produce a single
-column when necessary. Entering Overview conditionally reuses Agent loading;
-it never refreshes Git details redundantly or requests PR checks automatically.
+column when necessary. Entering Overview reuses the loaded Git details and requests Agent data as needed.
 Its **Recent activity** links open the original command, Safety Journal, Agent,
 transfer or workspace viewer by stable identity; an evicted record falls back
 to that viewer with an explanation instead of selecting a similar text match.
@@ -782,9 +781,10 @@ Commands follow the focused panel. Uppercase letters mean **Shift + letter**.
 | History / Graph | `e` pauses a rebase to edit a commit; `r` reword, `s` squash, `f` fixup, `d` drop, `t` revert; `Ctrl+J` / `Ctrl+K` reorder; `Ctrl+B` adds the selected commit/file to Custom Patch; `B` reviews it |
 | Bisect | `b` start / mark bad; `g` good; `k` skip; `R` reset |
 | Cherry-pick | `C` copies selected commits; `V` confirms applying them |
-| Branches | `Space` checkout, `n` create, `M` merge, `r` rebase, `u` unset upstream, `d` delete; `Shift+O` / `Shift+G` / `Shift+K` create / open / check a pull request |
+| Branches | `Space` checkout, `n` create, `M` merge, `r` rebase, `u` unset upstream, `d` delete; `Shift+G` open the current branch’s pull request in the browser |
 | Stash / tags | Stash: `Space` apply, `g` pop, `d` drop. Tags: `n` create, `P` push, `Shift+A` push all, `d` delete |
 | Diff review | `m` turns on Select changes in a Changes diff; `[` / `]` changes hunk; `v` starts line selection; `Shift+Up/Down` extends it; `Space` stages/unstages in Changes or adds selected lines to a historical Custom Patch; `A` adds the current historical hunk |
+| Changes diff | `Enter` from the file list focuses the diff. `s` stages or unstages the current hunk and moves to the next remaining one if present. `Tab` switches between the file's staged and unstaged diffs when both rows are visible. `c` opens the commit form from either diff. |
 | Diff display | `W` compares refs; `Alt+W` toggles whitespace; `Alt+U` cycles context |
 | Conflicts | `F7` / `Shift+F7` moves; `Alt+1`–`Alt+4` selects current/ancestor/incoming/both; `Alt+Z` undoes a choice |
 | Terminal | ``Ctrl+` `` or `Ctrl+~` shows or hides the dock from any workspace or form without changing sections; its position, tabs, splits, search and scrollback stay alive while hidden |

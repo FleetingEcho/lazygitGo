@@ -64,7 +64,7 @@ func (a *app) codeFileFormModal(c *ui.Context) {
 						ui.Text(c, tr("Working…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 					}
 					ui.Spacer(c)
-					if ui.Button(c, tr("Cancel")).Disabled(a.code.fileOperationBusy).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.code.fileOperationBusy).Clicked() {
 						a.cancelCodeFileForm()
 					}
 					if ui.PrimaryButton(c, tr(submit)).Disabled(a.code.fileOperationBusy).Clicked() {

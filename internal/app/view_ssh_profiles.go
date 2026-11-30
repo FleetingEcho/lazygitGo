@@ -132,7 +132,7 @@ func (a *app) sshProfileForm(c *ui.Context) {
 			if ui.Button(c, tr("Test connection")).Disabled(a.ssh.profileTestBusy).Clicked() {
 				a.testSSHProfile()
 			}
-			if ui.Button(c, tr("Cancel")).Label(tr("Cancel SSH profile form")).Clicked() {
+			if dialogSecondaryButton(c, tr("Cancel")).Label(tr("Cancel SSH profile form")).Clicked() {
 				a.closeSSHProfileForm()
 			}
 			if ui.PrimaryButton(c, tr("Save SSH profile")).Clicked() {
@@ -290,7 +290,7 @@ func (a *app) sshWorkspaceProfiles(c *ui.Context) {
 			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 	}
 	ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-		if ui.Button(c, tr("Cancel")).Label(tr("Cancel SSH workspace")).Clicked() {
+		if dialogSecondaryButton(c, tr("Cancel")).Label(tr("Cancel SSH workspace")).Clicked() {
 			a.closeSSHWorkspacePicker()
 		}
 		if ui.PrimaryButton(c, tr("Open")).Disabled(a.ssh.workspaceResolving || a.ssh.workspaceProfileID == "").
@@ -419,7 +419,7 @@ func (a *app) sshBrowserCreateForm(c *ui.Context) {
 			a.submitSSHBrowserCreate()
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			ui.Button(c, tr("Cancel")).Label(tr("Cancel creating remote entry")).OnClick(func() { a.ssh.browser.CreateOpen = false })
+			dialogSecondaryButton(c, tr("Cancel")).Label(tr("Cancel creating remote entry")).OnClick(func() { a.ssh.browser.CreateOpen = false })
 			ui.PrimaryButton(c, tr("Create")).Label(tr("Create remote entry")).OnClick(a.submitSSHBrowserCreate)
 		})
 	})
