@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -118,7 +120,7 @@ func (a *app) branchFormModal(c *ui.Context) {
 					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
 						ui.Text(c, tr("The new branch starts at this branch and is checked out.")).
 							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-						if ui.Button(c, tr("Cancel")).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							a.showBranchForm = false
 						}
 						if ui.PrimaryButton(c, tr("Create branch")).
@@ -199,6 +201,110 @@ func (a *app) confirmDeleteBranch(branch repository.Branch) {
 			a.beginRepositoryActionMessage(trf("Deleted branch %s", branchDisplay(branch)), "",
 				func(ctx context.Context, session repository.Session) error {
 					return requireBranchRemoteSession(session).DeleteBranch(ctx, branch.Name, false)
+				}, nil)
+		},
+	})
+}
+
+// confirmForceDeleteBranch asks before deleting a branch whose commits are not
+// merged anywhere, which leaves them reachable only through the reflog.
+func (a *app) confirmForceDeleteBranch(branch repository.Branch) {
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Force Delete Branch",
+		message:      trf("Force delete branch %s?", branchDisplay(branch)),
+		detail:       "Commits that are not merged into HEAD or its upstream are discarded with the branch.",
+		confirmLabel: "Force delete",
+		destructive:  true,
+		run: func() {
+			a.beginRepositoryActionMessage(trf("Force deleted branch %s", branchDisplay(branch)), "",
+				func(ctx context.Context, session repository.Session) error {
+					return requireBranchRemoteSession(session).DeleteBranch(ctx, branch.Name, true)
+				}, nil)
+		},
+	})
+}
+
+// confirmUpdateFromBase brings the checked-out branch up to date with the
+// remote's default branch in one step: fetch, keep a backup, rebase. A conflict
+// stops the rebase for the conflict resolver, and the backup keeps the old tip.
+func (a *app) confirmUpdateFromBase(branch repository.Branch) {
+	if a.actionBusy || a.session == nil || !branch.Head || branch.DetachedHead {
+		return
+	}
+	if _, ok := a.session.(repository.BaseUpdateSession); !ok {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Update Branch",
+		message:      trf("Update %s from the default branch?", branchDisplay(branch)),
+		detail:       "Fetches the remote, saves the current tip as a backup/ branch, then rebases onto the remote's default branch. Conflicts open in the resolver. Push afterwards with Force push with lease.",
+		confirmLabel: "Update",
+		run: func() {
+			a.beginRepositoryActionMessage(trf("Updated %s from the default branch", branchDisplay(branch)), "",
+				func(ctx context.Context, session repository.Session) error {
+					updater, ok := session.(repository.BaseUpdateSession)
+					if !ok {
+						return errors.New("this repository cannot update from the default branch")
+					}
+					_, err := updater.UpdateBranchFromBase(ctx, "")
+					return err
+				}, nil)
+		},
+	})
+}
+
+// confirmUpdateRequestBranch updates a pull or merge request's source branch
+// from its target: it fetches the remote, checks the branch out (creating it
+// from the remote when it is not local), then runs the same backup-and-rebase
+// as the Branches menu. Uncommitted changes can block the checkout.
+func (a *app) confirmUpdateRequestBranch(item forge.ChangeRequest, remote string) {
+	if a.actionBusy || a.session == nil || remote == "" || item.SourceBranch == "" || item.TargetBranch == "" {
+		return
+	}
+	if _, ok := a.session.(repository.BaseUpdateSession); !ok {
+		return
+	}
+	source, base := item.SourceBranch, remote+"/"+item.TargetBranch
+	checkedOut := a.snapshot.Branch == source
+	local := checkedOut
+	for _, branch := range a.snapshot.Branches {
+		if branch.Name == source {
+			local = true
+			break
+		}
+	}
+	detail := "Fetches the remote, saves the current tip as a backup/ branch, then rebases onto the request's target branch. Conflicts open in the resolver. Push afterwards with Force push with lease."
+	if !checkedOut {
+		detail = "Checks the branch out first, then fetches the remote, saves its tip as a backup/ branch and rebases it onto the request's target branch. Uncommitted changes can block the checkout. Push afterwards with Force push with lease."
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Update Branch",
+		message:      trf("Update %s from %s?", source, item.TargetBranch),
+		detail:       detail,
+		confirmLabel: "Update",
+		run: func() {
+			a.beginRepositoryActionMessage(trf("Updated %s from %s", source, item.TargetBranch), "",
+				func(ctx context.Context, session repository.Session) error {
+					branches := requireBranchRemoteSession(session)
+					if !checkedOut {
+						if !local {
+							if err := branches.FetchRemote(ctx, remote); err != nil {
+								return err
+							}
+						}
+						if err := branches.CheckoutBranch(ctx, source); err != nil {
+							return err
+						}
+					}
+					updater, ok := session.(repository.BaseUpdateSession)
+					if !ok {
+						return errors.New("this repository cannot update a branch")
+					}
+					_, err := updater.UpdateBranchFromBase(ctx, base)
+					return err
 				}, nil)
 		},
 	})
@@ -342,14 +448,8 @@ func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 			a.confirmPushFollowTags()
 		}
 		m.Separator()
-		if m.Item(tr("Create pull request")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).Chosen() {
-			a.openCreatePullRequestForm()
-		}
 		if m.Item(tr("Open pull request in browser")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).Chosen() {
 			a.confirmOpenPullRequest()
-		}
-		if m.Item(tr("View pull request checks")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).Chosen() {
-			a.openPullRequestChecks()
 		}
 
 		if m.Item(tr("Force push with lease")).Disabled(a.actionBusy).Chosen() {
@@ -357,6 +457,9 @@ func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 		}
 		if m.Item(tr("Move unpushed commits to new branch")).Disabled(a.actionBusy).Chosen() {
 			a.openMoveCommitsForm()
+		}
+		if m.Item(tr("Rebase onto latest (with backup)")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0 || branch.DetachedHead).Chosen() {
+			a.confirmUpdateFromBase(branch)
 		}
 	}
 	if !branch.Head {
@@ -406,11 +509,30 @@ func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	if m.Item(tr("Copy branch name")).Chosen() {
 		a.notifyCopied(services, "branch name", branch.Name)
 	}
+	if m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).Chosen() {
+		a.toggleBranchForBatch(branch.Name)
+	}
 	if !branch.Head {
 		m.Separator()
 		if m.Item(tr("Delete branch")).Shortcut(a.menuKey("Branches", 0, ui.KeyD)).Disabled(a.actionBusy).Chosen() {
 			a.selectBranchRow(row.Index)
 			a.confirmDeleteBranch(branch)
+		}
+		if m.Item(tr("Force delete branch")).Disabled(a.actionBusy).Chosen() {
+			a.selectBranchRow(row.Index)
+			a.confirmForceDeleteBranch(branch)
+		}
+		if remote, found := a.remoteCounterpart(branch); found {
+			m.Separator()
+			if m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).Chosen() {
+				a.confirmDeleteRemoteBranch(remote.remote, remote.branch)
+			}
+			if m.Item(tr("Delete local and remote branch")).Disabled(a.actionBusy).Chosen() {
+				a.confirmDeleteLocalAndRemote(branch, remote, false)
+			}
+			if m.Item(tr("Force delete local and remote branch")).Disabled(a.actionBusy).Chosen() {
+				a.confirmDeleteLocalAndRemote(branch, remote, true)
+			}
 		}
 	}
 }
@@ -525,6 +647,7 @@ func (a *app) branchListView(c *ui.Context) {
 				stageIcon, func() { a.openBranchForm("") })
 			flatIconButton(c, tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
 				a.actionBusy || len(a.snapshot.Branches) == 0, a.openStackSync)
+			a.branchSelectionModeButton(c)
 			commitFilterButton(c, "Filter branches by name, remote, author, last commit and state",
 				a.branchListFilterApplied.active(), a.openBranchListFilter)
 			paneCollapseButton(c, &a.workspacePaneCollapsed[sectionBranches], "Collapse list pane")
@@ -547,6 +670,7 @@ func (a *app) branchListView(c *ui.Context) {
 				clearFilterButton(c, "Clear every filter and show all branches", a.clearBranchListFilter)
 			})
 		}
+		a.branchSelectionBar(c)
 		a.branchSearchField(c, func() {
 			a.syncBranchRow()
 			a.resetBranchCommits()
@@ -1205,7 +1329,7 @@ func (a *app) moveCommitsModal(c *ui.Context) {
 					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
 						ui.Text(c, tr("Tracked edits must be committed or stashed first. Untracked files stay untouched.")).
 							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-						if ui.Button(c, tr("Cancel")).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							a.showMoveCommitsForm = false
 						}
 						if ui.PrimaryButton(c, tr("Move commits")).

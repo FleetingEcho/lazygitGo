@@ -106,7 +106,7 @@ func (a *app) exportPatchFormModal(c *ui.Context) {
 				ui.Text(c, tr("Creates a format-patch .patch file per commit and leaves existing files untouched.")).
 					TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.Button(c, tr("Cancel")).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.showExportPatchForm = false
 						a.exportPatchCommits = nil
 					}

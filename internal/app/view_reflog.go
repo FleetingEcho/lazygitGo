@@ -200,7 +200,11 @@ func (a *app) reflogView(c *ui.Context) {
 								ui.Text(row.Context, rel).TextColor(secondaryRowColor(theme, row))
 							}
 						})
-					}).PopoverMenu(func(m *ui.Menu) { a.reflogRowMenu(m, entry, services) })
+					}).ObserveInput(a.rightClickChooses(func() {
+						if a.selectedReflogRow != row.Index {
+							a.selectReflogRow(row.Index)
+						}
+					})).PopoverMenu(func(m *ui.Menu) { a.reflogRowMenu(m, entry, services) })
 				})
 				if a.keyboardListChanged(&a.reflogList, list) {
 					a.selectReflogRow(a.selectedReflogRow)

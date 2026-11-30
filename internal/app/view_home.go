@@ -38,7 +38,8 @@ func (a *app) welcomeView(c *ui.Context, topInset float32) {
 	width, height := c.Size()
 	editorMode := a.pickerOpenMode == int(openAllowPlainEditor)
 	all := filterRecentMode(a.recentRepositories, "", &editorMode)
-	hasHistory := len(all) > 0
+	anyHistory := len(all) > 0
+	hasHistory := anyHistory && !a.settings.HomeRecentHidden
 	split := hasHistory && !a.pickerStacked && width >= pickerSplitMinWidth
 	a.visibleRecent = filterRecentMode(a.recentRepositories, a.recentFilter, &editorMode)
 	a.sortVisibleRecent()
@@ -49,7 +50,7 @@ func (a *app) welcomeView(c *ui.Context, topInset float32) {
 		}
 	}
 
-	if len(a.visibleRecent) > 0 && (a.shellOverlayOpen == nil || !a.shellOverlayOpen()) {
+	if hasHistory && len(a.visibleRecent) > 0 && (a.shellOverlayOpen == nil || !a.shellOverlayOpen()) {
 		c.OnWindowShortcut(0, ui.KeyUp, func() { a.moveRecentSelection(-1) })
 		c.OnWindowShortcut(0, ui.KeyDown, func() { a.moveRecentSelection(1) })
 	}
@@ -59,7 +60,7 @@ func (a *app) welcomeView(c *ui.Context, topInset float32) {
 	ui.Box(c).Fill().Background(theme.Background).Children(func() {
 		a.homeBackgroundView(c)
 		ui.Column(c).Fill().Children(func() {
-			a.pickerHeaderView(c, hasHistory, width >= pickerSplitMinWidth, split)
+			a.pickerHeaderView(c, anyHistory, hasHistory, width >= pickerSplitMinWidth, split)
 			ui.Divider(c)
 			ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
 				switch {
@@ -95,7 +96,7 @@ func (a *app) moveRecentSelection(delta int) {
 	a.revealRecent = true
 }
 
-func (a *app) pickerHeaderView(c *ui.Context, hasHistory, wide, split bool) {
+func (a *app) pickerHeaderView(c *ui.Context, anyHistory, hasHistory, wide, split bool) {
 	theme := c.Theme()
 	ui.Row(c).FillWidth().Height(pickerHeaderHeight).Shrink(0).Padding(0, 20).
 		AlignItems(ui.Center).Gap(10).Children(func() {
@@ -107,10 +108,13 @@ func (a *app) pickerHeaderView(c *ui.Context, hasHistory, wide, split bool) {
 				FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine()
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2).
-			Background(theme.Background).Border(1, theme.Border).Radius(7).Children(func() {
+			Background(a.homePanel(theme.Background)).Border(1, theme.Border).Radius(7).Children(func() {
 			a.pickerLayoutButton(c, "Side-by-side layout", splitIcon, false, hasHistory && wide, split)
 			a.pickerLayoutButton(c, "Stacked layout", splitBelowIcon, true, hasHistory, !split && hasHistory)
 		})
+		if anyHistory {
+			a.recentToggleButton(c)
+		}
 		themeButton := ui.ButtonBase(c).Size(32, 32).Radius(6).Center().TextColor(theme.TextMuted)
 		if themeButton.Hovered() {
 			themeButton.Background(theme.SurfaceHover)
@@ -118,6 +122,19 @@ func (a *app) pickerHeaderView(c *ui.Context, hasHistory, wide, split bool) {
 		a.themeMenuButton(c, themeButton)
 		flatIconButton(c, "Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon, 16, 8, false, a.openKeybindings)
 		flatIconButton(c, "Settings", "Settings (Ctrl+,)", settingsIcon, 16, 8, false, a.openSettings)
+	})
+}
+
+// recentToggleButton shows or hides the recent list, so a Home image can be
+// seen whole. The choice is a saved setting, also offered in Appearance.
+func (a *app) recentToggleButton(c *ui.Context) {
+	label, icon := "Hide recent repositories", eyeOffIcon
+	if a.settings.HomeRecentHidden {
+		label, icon = "Show recent repositories", eyeIcon
+	}
+	flatIconButton(c, label, label, icon, 16, 8, false, func() {
+		a.settings.HomeRecentHidden = !a.settings.HomeRecentHidden
+		a.saveSettings()
 	})
 }
 
@@ -140,13 +157,9 @@ func (a *app) pickerFooterView(c *ui.Context) {
 	ui.Row(c).FillWidth().Height(pickerFooterHeight).Shrink(0).Padding(0, 20).
 		AlignItems(ui.Center).Gap(10).Children(func() {
 		ui.Row(c).Grow(1).MinWidth(0).Justify(ui.Start).Children(func() {
-			icon := gitlabIcon
-			if len(a.settings.HostingAccounts) > 0 {
-				icon = hostingProviderIcon(hostingProviderName(a.settings.HostingAccounts[0].Provider))
-			}
 			ui.ButtonBase(c).Label(tr("Git hosting settings")).Tooltip(tr("Create, edit and load named Git hosting settings")).
 				Height(26).Padding(0, 7).AlignItems(ui.Center).TextColor(theme.TextMuted).
-				Children(func() { ui.Icon(c, icon).FontSize(14) }).OnClick(a.openHostingAccess)
+				Children(func() { ui.Icon(c, gitIcon).FontSize(15) }).OnClick(a.openHostingAccess)
 		})
 		ui.ButtonBase(c).Label(tr("Keyboard shortcuts")).Height(26).Padding(0, 6).
 			AlignItems(ui.Center).Gap(7).TextColor(theme.TextMuted).Children(func() {
@@ -220,7 +233,7 @@ func (a *app) pickerLauncher(c *ui.Context, split, empty bool) {
 			ui.Text(c, tr("Pick up where you left off, or start something new.")).
 				FontSize(14).TextAlign(align).TextColor(theme.TextMuted)
 		})
-		pickerOpenModeControl(c, &a.pickerOpenMode, split).OnChange(func() {
+		a.pickerOpenModeControl(c, &a.pickerOpenMode, split).OnChange(func() {
 			a.recentFilter = ""
 			a.selectedRecent = -1
 		})
@@ -240,14 +253,14 @@ func (a *app) pickerLauncher(c *ui.Context, split, empty bool) {
 	})
 }
 
-func pickerOpenModeControl(c *ui.Context, selected *int, split bool) ui.Element {
+func (a *app) pickerOpenModeControl(c *ui.Context, selected *int, split bool) ui.Element {
 	theme := c.Theme()
 	labels := []string{"Git repository", "Editor"}
 	icons := []*ui.SVG{branchIcon, fileCodeIcon}
 	c.Key("workspace-mode")
 	parts := ui.SegmentedBase(c, selected, len(labels))
 	track := parts.Track.Width(290).MaxWidthPercent(100).AlignSelf(ui.Center).
-		Height(48).AlignItems(ui.Stretch).Padding(4).Gap(4).Radius(9).Background(theme.Background).
+		Height(48).AlignItems(ui.Stretch).Padding(4).Gap(4).Radius(9).Background(a.homePanel(theme.Background)).
 		Border(1, theme.Border).Label(tr("Open mode"))
 	if split {
 		track.FillWidth()
@@ -293,7 +306,7 @@ func (a *app) pickerPathView(c *ui.Context, editorMode, split bool) {
 		}
 		fields(c).FillWidth().Gap(10).Children(func() {
 			bar := ui.Row(c.Key("workspace-path-field")).Height(44).Padding(0, 13).
-				AlignItems(ui.Center).Gap(10).Background(theme.Surface).
+				AlignItems(ui.Center).Gap(10).Background(a.homePanel(theme.Surface)).
 				Border(1, theme.Border).Radius(8)
 			if stack {
 				bar.FillWidth()
@@ -416,6 +429,7 @@ func (a *app) recentSectionView(c *ui.Context, total int, split bool) {
 			ui.SearchField(c.Key("recent-filter"), &a.recentFilter).
 				Label(tr(searchLabel)).Placeholder(tr("Filter by name or path")).
 				Width(234).MaxWidthPercent(100).Height(recentSearchHeight).FontSize(theme.FontSize).Radius(8).
+				Background(a.homePanel(theme.Surface)).
 				OnSubmit(func() {
 					if a.selectedRecent >= 0 {
 						a.openRecent(a.recentRepositories[a.selectedRecent].Path)
@@ -423,9 +437,9 @@ func (a *app) recentSectionView(c *ui.Context, total int, split bool) {
 				})
 		})
 
-		ui.Column(c).FillWidth().Grow(1).Background(theme.Surface).Border(1, theme.Border).Radius(12).Clip().Children(func() {
+		ui.Column(c).FillWidth().Grow(1).Background(a.homePanel(theme.Surface)).Border(1, theme.Border).Radius(12).Clip().Children(func() {
 			ui.Row(c).FillWidth().Height(recentHeaderHeight).Padding(0, 16+recentListPadding+recentScrollbarGap, 0, 16+recentListPadding).AlignItems(ui.Center).
-				Background(theme.SurfaceHover).Gap(8).Children(func() {
+				Background(a.homePanel(theme.SurfaceHover)).Gap(8).Children(func() {
 				a.recentSortHeader(c, columnLabel, true, 0)
 				if showTime {
 					a.recentSortHeader(c, "Last opened", false, recentTimeWidth)
@@ -437,14 +451,14 @@ func (a *app) recentSectionView(c *ui.Context, total int, split bool) {
 			switch {
 			case len(a.visibleRecent) == 0:
 				ui.Column(c).FillWidth().Grow(1).MinHeight(minRowsHeight).
-					Background(theme.Background).Center().Gap(7).Padding(26).Children(func() {
+					Background(a.homePanel(theme.Background)).Center().Gap(7).Padding(26).Children(func() {
 					ui.Icon(c, searchIcon).FontSize(20).TextColor(theme.TextMuted)
 					ui.Text(c, tr(noMatches)).Bold()
 					ui.Text(c, tr("Try a different name or path.")).TextColor(theme.TextMuted)
 				})
 			default:
 				ui.Scroll(c).FillWidth().Grow(1).Basis(0).MinHeight(minRowsHeight).
-					Background(theme.Background).KeepScrollbars(true).Label(tr(title)).Children(func() {
+					Background(a.homePanel(theme.Background)).KeepScrollbars(true).Label(tr(title)).Children(func() {
 					ui.Column(c).FillWidth().Padding(recentListPadding, recentListPadding+recentScrollbarGap, recentListPadding, recentListPadding).Gap(recentRowGap).Children(func() {
 						for _, i := range a.visibleRecent {
 							a.recentRowView(c, i, rowHeight, showTime, services)
@@ -472,11 +486,11 @@ func (a *app) recentRowView(c *ui.Context, i int, height float32, showTime bool,
 	selected := a.selectedRecent == i
 	c.Key(fmt.Sprintf("recent:%t:%s", repo.EditorOnly, repo.Path))
 	row := ui.Row(c).FillWidth().Height(height).AlignItems(ui.Stretch).
-		Background(theme.Surface).Border(1, theme.Border).Radius(8).Clip().
+		Background(a.homePanel(theme.Surface)).Border(1, theme.Border).Radius(8).Clip().
 		Focusable().Role(ui.RoleButton).Label(trf("Open %s", repo.Path)).FocusRing(true).AccessSelected(selected)
 	switch {
 	case selected:
-		row.Background(theme.Accent.Alpha(0.12).Over(theme.Surface))
+		row.Background(a.homePanel(theme.Accent.Alpha(0.12).Over(theme.Surface)))
 		if a.revealRecent {
 			row.ScrollIntoView()
 			if !c.FocusTakesText() {
@@ -485,7 +499,7 @@ func (a *app) recentRowView(c *ui.Context, i int, height float32, showTime bool,
 			a.revealRecent = false
 		}
 	case row.Hovered():
-		row.Background(theme.SurfaceHover)
+		row.Background(a.homePanel(theme.SurfaceHover))
 	}
 	row.OnShortcut(0, ui.KeyEnter, func() { a.openRecent(repo.Path) }).
 		OnShortcut(0, ui.KeySpace, func() { a.openRecent(repo.Path) })

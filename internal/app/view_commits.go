@@ -228,7 +228,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	if m.Item(tr("Checkout to this commit (detached)")).Disabled(a.actionBusy).Chosen() {
 		a.confirmCheckoutCommit(commit)
 	}
-	if m.Item(tr("Checkout as a new branch…")).Disabled(a.actionBusy).Chosen() {
+	if m.Item(tr("Checkout as a new branch")).Disabled(a.actionBusy).Chosen() {
 		a.checkoutCommitAsBranch(commit)
 	}
 	if historyEditable {
@@ -574,7 +574,7 @@ func (a *app) commitActionModals(c *ui.Context) {
 						ui.TextInput(c, &a.commitTagMessage).Label(tr("Tag message"))
 					}
 					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-						if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 							a.showCommitTagForm = false
 						}
 						invalid := strings.TrimSpace(a.commitTagName) == "" ||
@@ -601,7 +601,7 @@ func (a *app) commitActionModals(c *ui.Context) {
 					ui.Text(c, tr("The branch is created at this commit and checked out.")).
 						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-						if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 							a.showCommitBranchForm = false
 						}
 						if ui.PrimaryButton(c, tr("Create and checkout")).

@@ -362,6 +362,17 @@ func (a *app) visibleKeyBindingGroups() []keyBindingGroup {
 					ref := keyCommandRefs()[keyRefsGit+i]
 					group.bindings = append(group.bindings, keyBinding{keys: keys.keys(ref), label: label, id: ref.id})
 				}
+				if a.workspaceTab == sectionChanges && a.keyboardDiffCanMutateHunks && !a.diffFullscreen {
+					if a.otherChangesDiffRow() >= 0 {
+						group.bindings = append(group.bindings, keyBinding{keys: "Tab", label: "Switch between staged and unstaged diff"})
+					}
+					for i, command := range keyboardCommands() {
+						if command.opensChangesCommitForm() {
+							ref := keyCommandRefs()[i]
+							group.bindings = append(group.bindings, keyBinding{keys: keys.keys(ref), label: command.label, id: ref.id})
+						}
+					}
+				}
 				if custom {
 					group.bindings = append(group.bindings, keyBinding{keys: "A", label: "Add hunk"}, keyBinding{keys: "B", label: "Review Custom Patch"})
 				}

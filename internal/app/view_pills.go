@@ -88,12 +88,32 @@ func decisionLabel(status string) string {
 // requestWebBase is the repository page a request URL sits under:
 // https://host/group/project/-/merge_requests/7 or https://host/owner/repo/pull/7.
 func requestWebBase(requestURL string) (base string, gitlab bool) {
+	if _, ok := bitbucketRequestBase(requestURL); ok {
+		return "", false
+	}
 	for _, marker := range []string{"/-/merge_requests/", "/pull/"} {
 		if i := strings.Index(requestURL, marker); i > 0 {
 			return requestURL[:i], marker != "/pull/"
 		}
 	}
 	return "", false
+}
+
+// bitbucketRequestBase is the repository page of a Bitbucket pull request:
+// https://bitbucket.org/workspace/repo/pull-requests/7 or, on Data Center,
+// https://host/projects/KEY/repos/repo/pull-requests/7.
+func bitbucketRequestBase(requestURL string) (string, bool) {
+	i := strings.Index(requestURL, "/pull-requests/")
+	if i <= 0 {
+		return "", false
+	}
+	return requestURL[:i], true
+}
+
+// bitbucketServerWebBase tells a Data Center repository page from a Cloud one.
+func bitbucketServerWebBase(base string) bool {
+	return strings.Contains(base, "/projects/") && strings.Contains(base, "/repos/") ||
+		strings.Contains(base, "/users/") && strings.Contains(base, "/repos/")
 }
 
 func escapePathKeepingSlashes(value string) string {
@@ -109,6 +129,18 @@ func escapePathKeepingSlashes(value string) string {
 // request is in: its address comes from the provider, and is left empty when
 // the provider did not say, rather than pointing at the wrong repository.
 func requestBranchURL(item forge.ChangeRequest, branch string, source bool) string {
+	if base, ok := bitbucketRequestBase(item.URL); ok {
+		if source && item.CrossRepo {
+			base = item.SourceRepoURL
+		}
+		if base == "" || branch == "" {
+			return ""
+		}
+		if bitbucketServerWebBase(base) {
+			return base + "/browse?at=" + url.QueryEscape("refs/heads/"+branch)
+		}
+		return base + "/branch/" + escapePathKeepingSlashes(branch)
+	}
 	base, gitlab := requestWebBase(item.URL)
 	if source && item.CrossRepo {
 		base = item.SourceRepoURL
@@ -123,6 +155,12 @@ func requestBranchURL(item forge.ChangeRequest, branch string, source bool) stri
 }
 
 func requestCommitURL(item forge.ChangeRequest, sha string) string {
+	if base, ok := bitbucketRequestBase(item.URL); ok {
+		if sha == "" {
+			return ""
+		}
+		return base + "/commits/" + url.PathEscape(sha)
+	}
 	base, gitlab := requestWebBase(item.URL)
 	if base == "" || sha == "" {
 		return ""
@@ -137,6 +175,12 @@ func requestCommitURL(item forge.ChangeRequest, sha string) string {
 func requestSectionURL(item forge.ChangeRequest, section string) string {
 	if item.URL == "" {
 		return ""
+	}
+	if _, ok := bitbucketRequestBase(item.URL); ok {
+		if section == "commits" {
+			return item.URL + "/commits"
+		}
+		return item.URL + "/diff"
 	}
 	_, gitlab := requestWebBase(item.URL)
 	switch {
@@ -216,9 +260,9 @@ func relativeTime(t time.Time) string {
 }
 
 // monoChip is a branch name in a small tinted, monospace chip.
-func (a *app) monoChip(c *ui.Context, name string, color ui.Color) {
+func (a *app) monoChip(c *ui.Context, name string, color ui.Color) ui.Element {
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Padding(0, 6).Shrink(1).MinWidth(0).Radius(theme.Radius).
+	return ui.Row(c).AlignItems(ui.Center).Padding(0, 6).Shrink(1).MinWidth(0).Radius(theme.Radius).
 		Background(color.Alpha(0.14)).Border(1, color.Alpha(0.35)).Children(func() {
 		ui.Text(c, name).SingleLine().Shrink(1).MinWidth(0).Font(a.settings.BufferFont).FontSize(theme.FontSize - 3).TextColor(color)
 	})

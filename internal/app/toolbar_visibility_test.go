@@ -92,7 +92,7 @@ func TestToolbarVisibilitySettingsToggleIndependently(t *testing.T) {
 	if _, found := h.tester.AccessByRole(ui.RoleButton, "Activity & recovery"); found {
 		t.Fatal("hidden Activity remains in the status bar")
 	}
-	for _, label := range []string{"Push", "Refresh", "Pull requests", "Toggle terminal"} {
+	for _, label := range []string{"Push", "Refresh", "Git hosting settings", "Toggle terminal"} {
 		if _, found := h.tester.Find(label); !found {
 			t.Errorf("an independent choice hid %s", label)
 		}

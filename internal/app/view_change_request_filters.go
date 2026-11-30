@@ -47,7 +47,7 @@ func (a *app) openChangeRequestFilters() {
 // the background, so the dialog opens at once and its fields fill in as they come.
 func (a *app) loadChangeRequestFacets() {
 	state := &a.changeRequests
-	if state.facetsLoaded || state.facetsLoading || a.session == nil {
+	if state.facetsLoaded || state.facetsLoading || a.session == nil || a.hostingNotApplied() {
 		return
 	}
 	runner, ok := a.session.(forgeCommandSession)
@@ -59,7 +59,7 @@ func (a *app) loadChangeRequestFacets() {
 	state.facetsToken++
 	token, generation := state.facetsToken, a.generation
 	client := forge.NewCLIClient(runner)
-	ctx := a.repositoryWork.Context()
+	ctx := a.changeRequestWorkContext()
 	go func() {
 		defer a.recoverBackground()
 		facets, err := client.Facets(ctx)
@@ -222,11 +222,17 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 							}
 						})
 						field("Author", "Username of who opened it", &draft.Author, tr("Type or pick a username"), people)
-						field("Assignee", "Username it is assigned to", &draft.Assignee, tr("Type or pick a username"), people)
+						// Bitbucket pull requests have neither assignees nor labels.
+						bitbucket := a.changeRequests.provider == forge.Bitbucket
+						if !bitbucket {
+							field("Assignee", "Username it is assigned to", &draft.Assignee, tr("Type or pick a username"), people)
+						}
 						field("Reviewer", "Username asked to review", &draft.Reviewer, tr("Type or pick a username"), people)
 						field("Source branch", "The branch with the changes", &draft.Source, tr("Type or pick a branch"), branches)
 						field("Target branch", "The branch it merges into", &draft.Target, tr("Type or pick a branch"), branches)
-						field("Label", "One label name", &draft.Label, tr("Type or pick a label"), labels)
+						if !bitbucket {
+							field("Label", "One label name", &draft.Label, tr("Type or pick a label"), labels)
+						}
 						hostingSettingRow(c, "Updated after", "Only requests updated on or after this date. Leave unset for no limit.", func() {
 							filterDateField(c, tr("Updated after"), &a.changeRequests.afterAt, func() {
 								for _, days := range []int{7, 30, 90} {
@@ -292,10 +298,10 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 					ui.Text(c, a.changeRequests.filterErr).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
 				}
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.Button(c, tr("Clear all")).Clicked() {
+					if dialogSecondaryButton(c, tr("Clear all")).Clicked() {
 						a.clearChangeRequestFilters()
 					}
-					if ui.Button(c, tr("Cancel")).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.closeChangeRequestFilters()
 					}
 					if ui.PrimaryButton(c, tr("Apply")).Clicked() {

@@ -179,7 +179,7 @@ func (a *app) bisectFormModal(c *ui.Context) {
 					ui.Text(c, tr(a.bisectFormError)).TextColor(theme.Danger)
 				}
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.Button(c, tr("Cancel")).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.showBisectForm = false
 					}
 					if ui.PrimaryButton(c, tr("Start bisect")).Disabled(a.actionBusy || strings.TrimSpace(a.bisectGoodRef) == "").Clicked() {

@@ -1598,7 +1598,7 @@ func (a *app) overviewRenameModal(c *ui.Context, o *overviewState) {
 					ui.Text(c, o.renameErr).TextColor(theme.Danger)
 				}
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					ui.Button(c, tr("Cancel")).OnClick(closeModal)
+					dialogSecondaryButton(c, tr("Cancel")).OnClick(closeModal)
 					ui.PrimaryButton(c, tr("Save")).OnClick(save)
 				})
 			})
@@ -1695,7 +1695,7 @@ func (a *app) overviewSetupModal(c *ui.Context, o *overviewState) {
 						}
 						ui.Text(c, trf("%d selected", o.selectedCount())).TextColor(theme.TextMuted).Grow(1).
 							Padding(0, 0, 0, 6)
-						if ui.Button(c, tr("Cancel")).Label(tr("Cancel")).Clicked() {
+						if dialogSecondaryButton(c, tr("Cancel")).Label(tr("Cancel")).Clicked() {
 							a.closeOverviewSetup()
 						}
 						confirmLabel := tr("Save")

@@ -439,7 +439,7 @@ func (a *app) commandPromptModal(c *ui.Context) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, tr("Runs in the repository root; output opens in the command log.")).
 						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-					if ui.Button(c, tr("Cancel")).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.closeCommandPrompt()
 					}
 					if ui.PrimaryButton(c, tr("Run")).Clicked() {

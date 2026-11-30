@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -9,6 +11,91 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
+
+func TestKeyboardStagesConsecutiveHunksReviewsAndCommits(t *testing.T) {
+	dir := t.TempDir()
+	runGitIn(t, dir, "init", "--initial-branch=main")
+	runGitIn(t, dir, "config", "user.name", "Desktop Test")
+	runGitIn(t, dir, "config", "user.email", "desktop@example.com")
+	const name = "changes.txt"
+	path := filepath.Join(dir, name)
+	var lines strings.Builder
+	for i := 1; i <= 40; i++ {
+		fmt.Fprintf(&lines, "line %02d\n", i)
+	}
+	base := lines.String()
+	if err := os.WriteFile(path, []byte(base), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGitIn(t, dir, "add", name)
+	runGitIn(t, dir, "commit", "-m", "initial")
+	working := strings.NewReplacer("line 05", "leave unstaged", "line 18", "first staged", "line 32", "second staged").Replace(base)
+	if err := os.WriteFile(path, []byte(working), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(repository.Opener{})
+	a.pathUserData = t.TempDir()
+	a.workspaceTab = sectionChanges
+	a.path = dir
+	h := &harness{app: a, updates: newUpdates(), tester: ui.NewTester(a.view, 1280, 800)}
+	a.update = h.updates.update
+	t.Cleanup(a.shutdown)
+	openFixture(t, h.tester)
+	h.waitFor(t, "three unstaged hunks", func() bool { return a.diffState != nil && len(a.diffState.Hunks()) == 3 })
+	press := func(key ui.Key) {
+		h.tester.Key(0, key)
+		h.tester.Frame()
+	}
+	press(ui.KeyEnter)
+	if !h.tester.Focused("Diff") {
+		t.Fatal("Enter did not focus the diff")
+	}
+	press(ui.KeyBracketRight)
+	press(ui.KeyS)
+	h.waitFor(t, "first staged hunk and reloaded diff", func() bool {
+		return !a.actionBusy && a.diffState != nil && len(a.diffState.Hunks()) == 2
+	})
+	h.tester.Frame()
+	if hunk, _ := a.diffState.CurrentHunk(); !h.tester.Focused("Diff") || hunk != 1 {
+		t.Fatalf("after staging the middle hunk, diff focus = %v, current hunk = %d", h.tester.Focused("Diff"), hunk)
+	}
+	press(ui.KeyS)
+	h.waitFor(t, "second staged hunk and reloaded diff", func() bool {
+		return !a.actionBusy && a.diffState != nil && len(a.diffState.Hunks()) == 1
+	})
+	press(ui.KeyTab)
+	h.waitFor(t, "staged diff", func() bool { return a.diffKind == "Staged" && a.diffState != nil })
+	h.tester.Frame()
+	if !h.tester.Focused("Diff") || len(a.diffState.Hunks()) != 2 {
+		t.Fatal("Tab did not keep focus on the two staged hunks")
+	}
+	press(ui.KeyTab)
+	h.waitFor(t, "unstaged diff", func() bool { return a.diffKind == "Unstaged" && a.diffState != nil })
+	h.tester.Frame()
+	press(ui.KeyTab)
+	h.waitFor(t, "return to staged diff", func() bool { return a.diffKind == "Staged" && a.diffState != nil })
+	h.tester.Frame()
+	press(ui.KeyC)
+	if !h.tester.Focused("Summary") {
+		t.Fatal("c did not open and focus the commit summary from the diff")
+	}
+	h.tester.Type("Commit two hunks")
+	press(ui.KeyEnter)
+	h.waitFor(t, "commit", func() bool { return !a.actionBusy && !a.showCommitForm })
+	if got := runGitIn(t, dir, "log", "-1", "--format=%s"); got != "Commit two hunks\n" {
+		t.Fatalf("commit summary = %q", got)
+	}
+	want := strings.NewReplacer("line 18", "first staged", "line 32", "second staged").Replace(base)
+	if got := runGitIn(t, dir, "show", "HEAD:"+name); got != want {
+		t.Fatalf("commit included the wrong hunks:\n%s", got)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != working {
+		t.Fatalf("working tree after commit = %q (%v)", got, err)
+	}
+	if got := runGitIn(t, dir, "diff", "--cached"); got != "" {
+		t.Fatalf("index after commit = %q", got)
+	}
+}
 
 func TestKeyboardLaunchOpensRecentRepositoryWithoutMouse(t *testing.T) {
 	a := newApp(fakeOpener{result: openResult{snapshot: repository.Snapshot{Root: "/w/project", Branch: "main"}}})

@@ -595,7 +595,6 @@ const (
 	commandCommitStaged      commandID = "changes/commit-staged"
 	commandContinue          commandID = "operation/continue"
 	commandOpenRecovery      commandID = "recovery/open"
-	commandOpenPRChecks      commandID = "branches/pr-checks"
 	commandOpenPerformance   commandID = "repository/performance"
 	commandOpenHostingAccess commandID = "application/hosting-access"
 	commandOpenCockpit       commandID = "workspace/overview"
@@ -674,8 +673,6 @@ func buildStaticCommandSpecs() []commandSpec {
 				ctx.Shell.palette.selected = 0
 				ctx.Shell.palette.actionIndex = 0
 			}},
-		{ID: commandOpenPRChecks, Label: "Open Pull Request Checks", Keywords: []string{"checks", "ci", "pull request", "github", "view", "merge request", "gitlab"}, Group: commandGroupBranches, Icon: commandIconActivity, Resolve: repositoryStateAllowBusy, Run: func(ctx commandContext) { ctx.App.openPullRequestChecks() }},
-		{ID: "branches/pr-create", Label: "Create pull request", Detail: "Open a pull or merge request for the current branch (gh for GitHub, glab for GitLab)", Keywords: []string{"pull request", "merge request", "pr", "mr", "github", "gitlab", "new"}, Group: commandGroupBranches, Icon: commandIconDefault, Glyph: externalLinkIcon, Resolve: pullRequestCommandState, Run: func(ctx commandContext) { ctx.App.openCreatePullRequestForm() }},
 		{ID: "branches/pr-open", Label: "Open pull request in browser", Detail: "Show the current branch's pull or merge request on the web", Keywords: []string{"pull request", "merge request", "pr", "mr", "github", "gitlab", "browser", "web"}, Group: commandGroupBranches, Icon: commandIconDefault, Glyph: externalLinkIcon, Resolve: pullRequestCommandState, Run: func(ctx commandContext) { ctx.App.confirmOpenPullRequest() }},
 		{ID: "remotes/web-address", Label: "Set remote web address", Detail: "Tell pull requests and the browser where this repository lives on the web", Keywords: []string{"remote", "web", "url", "address", "origin", "browser", "pull request"}, Group: commandGroupRemotes, Icon: commandIconDefault, Glyph: externalLinkIcon, Resolve: remoteWebAddressCommandState, Run: func(ctx commandContext) {
 			if remote, ok := ctx.App.webRemote(); ok {
@@ -852,9 +849,8 @@ func repositoryStateAllowBusy(ctx commandContext) commandState {
 	return state
 }
 
-// pullRequestCommandState serves the header's pull-request menu from any
-// section. In Branches the same two actions already appear with their keys, so
-// the plain copies stay out of the way there.
+// pullRequestCommandState hides the browser command in Branches, where its
+// keyboard shortcut already supplies the same action.
 func pullRequestCommandState(ctx commandContext) commandState {
 	state := repositoryState(ctx)
 	if ctx.App == nil || ctx.App.state != stateReady {
@@ -1219,7 +1215,7 @@ func (spec commandSpec) formattedLabel() string {
 }
 
 // sectionKeywords are the words that find a section's "Open …" command; the
-// PR/MR page also answers to the full names and to the hosting vocabulary.
+// Pull Request page also answers to the full names and to the hosting vocabulary.
 func sectionKeywords(section int) []string {
 	words := []string{workspaceSectionIDs[section], workspaceSections[section], "section", "page", "tab", "navigate"}
 	if section == sectionPullRequests {

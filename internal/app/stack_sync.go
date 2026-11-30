@@ -490,7 +490,7 @@ func (a *app) stackSyncModal(c *ui.Context) {
 					})
 				})
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.Button(c, tr("Close")).Disabled(a.stackSync.applying).Clicked() {
+					if dialogSecondaryButton(c, tr("Close")).Disabled(a.stackSync.applying).Clicked() {
 						a.closeStackSync()
 					}
 					refreshLabel := tr("Refresh plan")

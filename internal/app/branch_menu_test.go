@@ -58,22 +58,6 @@ func TestCurrentBranchMenuConfirmedGitActions(t *testing.T) {
 }
 
 func TestCurrentBranchMenuPullRequests(t *testing.T) {
-	t.Run("Create pull request", func(t *testing.T) {
-		h, calls := openCurrentBranchMenu(t)
-		h.chooseMenuItem(t, "Create pull request")
-		h.waitFor(t, "the pull request form", func() bool { return h.app.showPRForm })
-		if h.app.prTitle != "main" || h.app.prBase != "main" {
-			t.Fatalf("pull request defaults = %q / %q, want main / main", h.app.prTitle, h.app.prBase)
-		}
-		h.clickAndSettle(t, "Base branch")
-		h.tester.Key(ui.Ctrl, ui.KeyA)
-		h.tester.Type("release")
-		h.tester.Frame()
-		h.clickAndSettle(t, "Create as draft")
-		h.clickButton(t, "Create pull request")
-		h.waitForCall(t, calls, "create-pr:main||main|release|true")
-	})
-
 	t.Run("Open pull request in browser", func(t *testing.T) {
 		h, calls := openCurrentBranchMenu(t)
 		var opened string
@@ -90,16 +74,6 @@ func TestCurrentBranchMenuPullRequests(t *testing.T) {
 		}
 	})
 
-	t.Run("View pull request checks", func(t *testing.T) {
-		h, calls := openCurrentBranchMenu(t)
-		h.chooseMenuItem(t, "View pull request checks")
-		h.waitFor(t, "the checks report", func() bool {
-			return h.app.prChecksOpen && !h.app.prChecksLoading
-		})
-		if !calls.has("pr-checks:main") || !h.tester.HasText("build  passed  42s") {
-			t.Fatalf("checks for main were not displayed: calls=%q report=%q", calls.all(), h.app.prChecksText)
-		}
-	})
 }
 
 func TestCurrentBranchMenuBranchFormsAndCopy(t *testing.T) {

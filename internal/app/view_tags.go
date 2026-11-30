@@ -143,7 +143,7 @@ func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	item := rows[row.Index]
 	tag := item.tag
 	detailsDisabled := a.actionBusy || a.session == nil
-	if m.Item(tr("Compare with current branch…")).Disabled(detailsDisabled).Chosen() {
+	if m.Item(tr("Compare with current branch")).Disabled(detailsDisabled).Chosen() {
 		a.openTagAction(tag, tagActionCompare)
 	}
 	mergeReason := ""
@@ -154,17 +154,17 @@ func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	} else if a.snapshot.Operation != "" {
 		mergeReason = trf("Finish or abort the %s operation first.", a.snapshot.Operation)
 	}
-	mergeItem := m.Item(tr("Merge into current branch…")).Disabled(detailsDisabled || mergeReason != "")
+	mergeItem := m.Item(tr("Merge into current branch")).Disabled(detailsDisabled || mergeReason != "")
 	if mergeReason != "" {
 		mergeItem.Tooltip(mergeReason)
 	}
 	if mergeItem.Chosen() {
 		a.openTagAction(tag, tagActionMerge)
 	}
-	if m.Item(tr("Create branch from tag…")).Disabled(detailsDisabled).Chosen() {
+	if m.Item(tr("Create branch from tag")).Disabled(detailsDisabled).Chosen() {
 		a.openTagAction(tag, tagActionCreateBranch)
 	}
-	if m.Item(tr("Checkout tag…")).Disabled(detailsDisabled).Chosen() {
+	if m.Item(tr("Checkout tag")).Disabled(detailsDisabled).Chosen() {
 		a.openTagAction(tag, tagActionCheckout)
 	}
 	if m.Item(tr("Show target in Graph")).Disabled(detailsDisabled || !a.sectionVisible(sectionGraph)).Chosen() {
@@ -207,7 +207,7 @@ func (a *app) tagFormModal(c *ui.Context) {
 					Placeholder(tr("Describe this release"))
 			}
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 					a.showTagForm = false
 				}
 				invalid := strings.TrimSpace(a.tagName) == "" ||
@@ -262,7 +262,11 @@ func (a *app) tagsView(c *ui.Context) {
 							if tag.Message != "" {
 								ui.Text(row.Context, tag.Message).TextColor(secondaryRowColor(theme, row))
 							}
-						}).PopoverMenu(func(m *ui.Menu) { a.tagRowMenu(m, row, services) })
+						}).ObserveInput(a.rightClickChooses(func() {
+							if a.selectedTagRow != row.Index {
+								a.selectTagRow(row.Index)
+							}
+						})).PopoverMenu(func(m *ui.Menu) { a.tagRowMenu(m, row, services) })
 					})
 					if a.keyboardListChanged(&a.tagList, list) {
 						a.selectTagRow(a.selectedTagRow)
@@ -299,9 +303,9 @@ func (a *app) tagsView(c *ui.Context) {
 						if mergeReason != "" {
 							mergeTooltip = mergeReason
 						}
-						iconTextButtonState(c, "Merge tag…", mergeTooltip, mergeIcon,
+						iconTextButtonState(c, "Merge tag", mergeTooltip, mergeIcon,
 							true, !detailReady || mergeReason != "", func() { a.runTagAction(tag, detail, tagActionMerge) })
-						iconTextButtonState(c, "Create branch…", "Create and check out a branch at this tag", branchIcon,
+						iconTextButtonState(c, "Create branch", "Create and check out a branch at this tag", branchIcon,
 							false, a.actionBusy || !detailReady, func() { a.runTagAction(tag, detail, tagActionCreateBranch) })
 						iconButton(c, "Show target in Graph", "Show this tag's target commit in Graph", graphIcon,
 							a.actionBusy || !detailReady || !a.sectionVisible(sectionGraph), func() {

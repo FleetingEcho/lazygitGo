@@ -251,14 +251,14 @@ func (a *app) repositoryPerformanceModal(c *ui.Context) {
 				})
 				a.repositoryPerformanceBody(c)
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.Button(c, tr("Cancel")).Disabled(a.performance.applying).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.performance.applying).Clicked() {
 						a.closeRepositoryPerformance()
 					}
 					report := a.performance.report
 					unchanged := report == nil || a.performance.desired == report.Settings
 					label := tr("Apply")
 					if a.performance.applying {
-						label = tr("Applying…")
+						label = tr("Applying")
 					}
 					if ui.PrimaryButton(c, label).
 						Disabled(unchanged || a.performance.loading || a.performance.applying).Clicked() {

@@ -389,13 +389,13 @@ func (a *app) remoteWebURLFormModal(c *ui.Context) {
 				}
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				if ui.Button(c, tr("Restore automatic")).
+				if dialogSecondaryButton(c, tr("Restore automatic")).
 					Tooltip(tr("Remove the saved override and derive the web URL from the Git remote.")).
 					Disabled(!canRestore).Clicked() {
 					a.restoreRemoteWebURLOverride()
 				}
 				ui.Spacer(c)
-				if ui.Button(c, tr("Cancel")).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.showRemoteWebURLForm = false
 				}
 				if ui.PrimaryButton(c, tr("Save web URL")).

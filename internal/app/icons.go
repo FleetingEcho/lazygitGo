@@ -251,9 +251,19 @@ var githubIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg"
 
 var gitlabIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 14.3 1.6 9.6 3 3l2.3 4.2h5.4L13 3l1.4 6.6L8 14.3z"/></svg>`))
 
+// gitIcon is Git's own mark: a diamond holding a branch, for actions that are
+// about the Git host in general rather than one provider.
+var gitIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.3 14.7 8 8 14.7 1.3 8z"/><path d="M6.4 5.3v5.4M6.4 5.6l3.4 2.6"/><circle cx="6.4" cy="5.3" r="1" fill="currentColor"/><circle cx="6.4" cy="10.7" r="1" fill="currentColor"/><circle cx="9.9" cy="8.3" r="1" fill="currentColor"/></svg>`))
+
+// bitbucketIcon is a bucket seen from the side, the outline the service uses.
+var bitbucketIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.8 2.3h12.4l-1.9 11.4H3.7z"/><path d="M6.1 6.4h3.8l-.6 3.4H6.7z"/></svg>`))
+
 func hostingProviderIcon(name string) *ui.SVG {
-	if name == "GitHub" {
+	switch name {
+	case "GitHub":
 		return githubIcon
+	case "Bitbucket":
+		return bitbucketIcon
 	}
 	return gitlabIcon
 }

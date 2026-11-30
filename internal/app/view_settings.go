@@ -579,6 +579,13 @@ func (a *app) appearanceSettings(c *ui.Context) {
 				})
 			})
 		})
+		settingRow(c, "Recent repositories", "Show the recently opened list on Home", func() {
+			shown := !a.settings.HomeRecentHidden
+			if settingsSwitch(c, "Show recent repositories", "Hide the list to see the whole Home image", &shown) {
+				a.settings.HomeRecentHidden = !shown
+				a.settingsChanged(c)
+			}
+		})
 		if a.settings.HomeBackgroundPath != "" {
 			settingRow(c, "Background opacity", "How strongly the Home image shows", func() {
 				ui.Text(c, fmt.Sprintf("%.0f%%", a.settings.HomeBackgroundOpacity*100)).
@@ -586,6 +593,16 @@ func (a *app) appearanceSettings(c *ui.Context) {
 				slider := ui.Slider(c, &a.settings.HomeBackgroundOpacity, 0.05, 1).
 					Step(0.01).Width(180).Label(tr("Home image opacity")).
 					Tooltip(tr("Adjust the Home image's opacity"))
+				if slider.Changed() {
+					a.settingsChanged(c)
+				}
+			})
+			settingRow(c, "Panel opacity", "How solid the Home panels are over the image", func() {
+				ui.Text(c, fmt.Sprintf("%.0f%%", normalizeHomePanelOpacity(a.settings.HomePanelOpacity)*100)).
+					TextColor(c.Theme().TextMuted).Width(42)
+				slider := ui.Slider(c, &a.settings.HomePanelOpacity, 0.1, 1).
+					Step(0.01).Width(180).Label(tr("Home panel opacity")).
+					Tooltip(tr("Adjust the Home panels' opacity"))
 				if slider.Changed() {
 					a.settingsChanged(c)
 				}
@@ -879,7 +896,7 @@ func (a *app) customEditorForm(c *ui.Context) {
 				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		}
 		ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-			if ui.Button(c, tr("Cancel")).Clicked() {
+			if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 				a.closeCustomEditorForm()
 			}
 			if ui.PrimaryButton(c, tr("Add editor")).Clicked() {

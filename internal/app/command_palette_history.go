@@ -434,8 +434,8 @@ func (s *shell) paletteHistoryView(c *ui.Context) {
 		ui.Divider(c)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 			ui.Text(c, tr("Clear all command palette history?")).Grow(1)
-			ui.Button(c, tr("Cancel")).OnClick(func() { h.clear = false })
-			iconTextButton(c, "Confirm clear history", "Confirm clear history", trashIcon, false, func() { s.deletePaletteHistory(true) })
+			dialogSecondaryButton(c, tr("Cancel")).OnClick(func() { h.clear = false })
+			iconTextButton(c, "Confirm clear history", "Confirm clear history", trashIcon, true, func() { s.deletePaletteHistory(true) })
 		})
 	}
 }

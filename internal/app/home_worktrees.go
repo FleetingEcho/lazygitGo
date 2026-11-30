@@ -218,7 +218,7 @@ func (a *app) homeWorktreesModal(c *ui.Context) {
 				})
 			}
 			ui.Row(c).Justify(ui.End).Children(func() {
-				if ui.Button(c, tr("Cancel")).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.closeHomeWorktrees()
 				}
 			})

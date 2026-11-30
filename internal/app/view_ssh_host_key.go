@@ -37,7 +37,7 @@ func (a *app) sshHostKeyModal(c *ui.Context) {
 				ui.Text(c, tr("Verify this fingerprint through a trusted channel before connecting. A different key for a known host is always rejected.")).
 					TextColor(theme.TextMuted)
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.Button(c, tr("Cancel connection")).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel connection")).Clicked() {
 						a.respondSSHHostKey(false)
 					}
 					if ui.PrimaryButton(c, tr("Trust new host")).Clicked() {

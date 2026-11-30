@@ -262,6 +262,7 @@ func (s *shell) loadPreferences() {
 	if s.pathUserData != "" {
 		s.settings = normalizeSettings(loadAppSettings(s.pathUserData))
 		setCodeSearchIndexLimitGiB(s.settings.CodeSearchIndexLimitGiB)
+		applyHostingToolPaths(s.settings)
 	}
 	s.settingsLoaded = true
 	currentLanguage = normalizeLanguage(s.settings.Language)
@@ -568,15 +569,18 @@ func (s *shell) spreadHostingAccess(source *app) {
 	}
 	accounts, bindings := cloneHostingConfiguration(source.settings.HostingAccounts, source.settings.HostingBindings)
 	s.settings.HostingAccounts, s.settings.HostingBindings = accounts, bindings
+	s.settings.HostingToolPaths = source.settings.HostingToolPaths
 	for _, tab := range s.tabs {
 		if tab == nil || tab.app == nil || tab.app == source {
 			continue
 		}
 		tab.app.settings.HostingAccounts, tab.app.settings.HostingBindings = cloneHostingConfiguration(accounts, bindings)
+		tab.app.settings.HostingToolPaths = source.settings.HostingToolPaths
 		if tab.app.session != nil {
-			tab.app.applyHostingAccess(tab.app.session)
-			if tab.app.changeRequests.loaded || tab.app.workspaceTab == sectionPullRequests {
+			if tab.app.changeRequests.loaded || tab.app.changeRequests.loading || tab.app.workspaceTab == sectionPullRequests {
 				tab.app.reloadChangeRequestsAfterAccessChange()
+			} else {
+				tab.app.applyHostingAccess(tab.app.session)
 			}
 		}
 	}
