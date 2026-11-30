@@ -357,7 +357,7 @@ func (a *app) historyChangesFilterModal(c *ui.Context) {
 				})
 				ui.Divider(c)
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					ui.Button(c, tr("Cancel")).OnClick(closeFilters)
+					dialogSecondaryButton(c, tr("Cancel")).OnClick(closeFilters)
 					ui.PrimaryButton(c, tr("Apply filters")).OnClick(applyFilters)
 				})
 			})
@@ -458,7 +458,7 @@ func (a *app) historyChangesFooter(c *ui.Context) {
 	}
 	ui.Row(c).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
 		if count := len(search.previous); count > 0 {
-			ui.Button(c, tr("Previous batch")).OnClick(func() {
+			dialogSecondaryButton(c, tr("Previous batch")).OnClick(func() {
 				cursor := search.previous[count-1]
 				search.previous = search.previous[:count-1]
 				a.readHistoryChanges(cursor)
@@ -469,7 +469,7 @@ func (a *app) historyChangesFooter(c *ui.Context) {
 			if search.stopped != "" {
 				label = "Resume search"
 			}
-			ui.Button(c, tr(label)).OnClick(func() {
+			ui.PrimaryButton(c, tr(label)).OnClick(func() {
 				if search.page.Scanned > 0 {
 					search.previous = append(search.previous, search.page.Start)
 				}

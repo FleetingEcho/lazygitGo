@@ -586,13 +586,13 @@ func (a *app) rebasePlanModal(c *ui.Context) {
 				})
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 					if !editing {
-						if ui.Button(c, tr("Close")).Disabled(a.actionBusy).Clicked() {
+						if dialogSecondaryButton(c, tr("Close")).Disabled(a.actionBusy).Clicked() {
 							a.closeRebaseModal()
 						}
 						return
 					}
 					cancel := tr("Back")
-					if ui.Button(c, cancel).Label(tr("Back to the rebase overview")).Disabled(a.actionBusy).Clicked() {
+					if dialogSecondaryButton(c, cancel).Label(tr("Back to the rebase overview")).Disabled(a.actionBusy).Clicked() {
 						a.closeRebasePlanEditor()
 					}
 					label := tr("Start rebase")

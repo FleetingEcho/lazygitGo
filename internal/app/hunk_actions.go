@@ -255,11 +255,19 @@ func (a *app) beginCurrentHunkAction() {
 		a.beginStageFile(file, !reverse)
 		return
 	}
+	key := a.diffKey
+	hunk, _ := a.diffState.CurrentHunk()
 	a.beginRepositoryAction(file.Path, func(ctx context.Context, session repository.Session) error {
 		return previewAndApplyPatch(ctx, session, repository.PatchRequest{
 			Text: patchText, Target: repository.PatchIndex, Reverse: reverse,
 		})
-	}, nil)
+	}, func() {
+		// The removed hunk's slot now holds the next remaining change. If
+		// the action moved to another side, start that diff at its first hunk.
+		if a.diffLoading && a.diffKey == key {
+			a.diffResumeHunk = &hunk
+		}
+	})
 }
 
 // confirmDiscardCurrentHunk freezes the exact hunk patch before asking. The

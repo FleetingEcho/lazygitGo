@@ -429,6 +429,7 @@ type app struct {
 	// smaller while the conflict toolbar is being built.
 	smallToolbarActions bool
 	hostingAccess       hostingAccessUIState
+	hostingToolPaths    hostingToolPathsUIState
 	// code owns the repository explorer, persistent editor documents and
 	// workspace search independently of the diff-specific file editor.
 	code codeState
@@ -457,6 +458,11 @@ type app struct {
 	rebasePlanToken      uint64
 	commitSelectionMode  bool
 	commitSelection      map[string]bool
+	// Batch selection on the Branches page: the local branch names and the
+	// remote branches (as origin/main) that are checked.
+	branchSelectionMode   bool
+	branchSelection       map[string]bool
+	remoteBranchSelection map[string]bool
 	// commitsMore says the commit list has another page below it; loading
 	// and error are that read's own state, and token drops one a newer
 	// snapshot or page replaced.
@@ -649,9 +655,10 @@ type app struct {
 	diffKind  string
 	// diffPatch is the diff the pane shows, kept so a selection of its lines
 	// can be turned into the partial patch that stages or unstages them.
-	diffPatch   string
-	diffLoading bool
-	diffError   string
+	diffPatch      string
+	diffLoading    bool
+	diffError      string
+	diffResumeHunk *int
 	// compare is the independent, read-only ref-comparison dialog. Its
 	// requests keep their own refs and options so changing the form cannot
 	// change a read already in flight.
@@ -817,17 +824,6 @@ type app struct {
 	showRemoteCheckoutForm  bool
 	remoteLocalBranch       string
 	showStashForm           bool
-	showPRForm              bool
-	prTitle                 string
-	prBody                  string
-	prBase                  string
-	prDraft                 bool
-	prError                 string
-	prChecksOpen            bool
-	prChecksText            string
-	prChecksError           string
-	prChecksLoading         bool
-	prChecksToken           uint64
 	prSetupBusy             bool
 	stashSelection          []repository.File
 	stashPatch              string

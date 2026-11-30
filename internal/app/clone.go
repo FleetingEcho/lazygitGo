@@ -532,7 +532,7 @@ func (a *app) cloneSpeedOptions(c *ui.Context) {
 // cloneCancel is the clone form's Cancel button with a tooltip that names its
 // shortcut and, while cloning, what Cancel leaves behind.
 func cloneCancel(c *ui.Context, a *app, title, body, shortcut string) bool {
-	button := ui.Button(c, tr("Cancel"))
+	button := dialogSecondaryButton(c, tr("Cancel"))
 	richTooltip(c, button, richTip{Title: title, Body: body, Shortcut: shortcut})
 	return button.Clicked()
 }

@@ -376,6 +376,40 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	}
 }
 
+func TestHostingSettingsSavesDetectedDefaultForEachRepository(t *testing.T) {
+	a, _ := hostingProfileTestApp()
+	a.pathUserData = t.TempDir()
+	a.session = &fakeSession{}
+	openFor := func(root, project string) {
+		a.snapshot = repository.Snapshot{
+			Root: root, Remotes: []repository.Remote{{Name: "origin", URLs: []string{"git@github.com:" + project + ".git"}}},
+		}
+		a.openHostingAccess()
+	}
+	openFor("/work/one", "octo/one")
+	settings := loadAppSettings(a.pathUserData)
+	if len(settings.HostingAccounts) != 1 {
+		t.Fatalf("saved %d hosting profiles, want 1", len(settings.HostingAccounts))
+	}
+	account := settings.HostingAccounts[0]
+	if account.Name != "GitHub · github.com" || account.Provider != hostingProviderGitHub || account.URL != "https://github.com" || account.Project != "" {
+		t.Fatalf("saved profile = %+v", account)
+	}
+	want := hostingBinding{ProfileID: account.ID, Project: "octo/one", IssuesURL: "https://github.com/octo/one/issues", IssueLink: "https://github.com/octo/one/issues/{id}"}
+	if got := settings.HostingBindings["/work/one"]; got != want || a.hostingAccess.profileID != account.ID {
+		t.Fatalf("saved binding = %+v, want %+v", got, want)
+	}
+	openFor("/work/two", "octo/two")
+	if got := a.settings.HostingBindings["/work/two"]; len(a.settings.HostingAccounts) != 1 || got.ProfileID != account.ID || got.Project != "octo/two" || got.IssuesURL != "https://github.com/octo/two/issues" {
+		t.Fatalf("second repository binding = %+v, profiles = %+v", got, a.settings.HostingAccounts)
+	}
+	a.settings.HostingBindings["/work/one"] = hostingBinding{Disabled: true}
+	openFor("/work/one", "octo/one")
+	if !a.settings.HostingBindings["/work/one"].Disabled {
+		t.Fatal("opening settings re-enabled a deselected configuration")
+	}
+}
+
 func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	a, tester, _ := recentTester(t,
 		recentRepository{Path: "/work/alpha", Name: "Alpha repository", LastOpened: timeNow()},
@@ -501,13 +535,13 @@ func TestHostingProfileListDeleteRequiresConfirmation(t *testing.T) {
 	}
 }
 
-func TestHomepageProviderButtonUsesSavedBrand(t *testing.T) {
+func TestHomepageHostingButtonAvailableWithSavedProfile(t *testing.T) {
 	a, tester, _ := recentTester(t)
 	a.settings.HostingAccounts = []hostingAccount{{Provider: hostingProviderGitHub, Name: "GitHub", URL: "https://github.example.com"}}
 	tester.Frame()
 	button, ok := tester.Find("Git hosting settings")
 	if !ok || button.W <= 0 || button.H <= 0 {
-		t.Fatal("saved-profile Homepage brand entry is missing")
+		t.Fatal("Homepage Git hosting button is missing")
 	}
 	if icon := hostingProviderIcon(hostingProviderName(hostingProviderGitHub)); icon != githubIcon {
 		t.Fatal("GitHub profile uses the wrong provider icon")

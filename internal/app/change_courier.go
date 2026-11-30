@@ -522,7 +522,7 @@ func (a *app) changeCourierBody(c *ui.Context) {
 
 func (a *app) changeCourierFooter(c *ui.Context) {
 	ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-		if ui.Button(c, tr("Close")).Disabled(a.actionBusy).Clicked() {
+		if dialogSecondaryButton(c, tr("Close")).Disabled(a.actionBusy).Clicked() {
 			a.closeChangeCourier()
 		}
 		if a.courier.preview != nil && a.courier.preview.Clean {

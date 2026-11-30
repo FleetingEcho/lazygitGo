@@ -646,7 +646,7 @@ func (a *app) worktreeFormModal(c *ui.Context) {
 			ui.TextArea(c, &a.worktreeSparsePaths).Label(tr("Sparse checkout paths (optional)")).Lines(2, 4).
 				Placeholder(tr("Enter one repository-relative path per line"))
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				if ui.Button(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 					a.showWorktreeForm = false
 				}
 				invalid := strings.TrimSpace(a.worktreePath) == "" ||
@@ -665,7 +665,7 @@ func (a *app) worktreeMoveFormModal(c *ui.Context) {
 			ui.TextInput(c, &a.worktreeMovePath).Label(tr("New worktree path")).Placeholder(tr("/new/path/to/worktree")).AutoFocus()
 			ui.Checkbox(c, &a.worktreeMoveForce, tr("Override locked or stale destination safeguards"))
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				if ui.Button(c, tr("Cancel")).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.showWorktreeMoveForm = false
 				}
 				if ui.PrimaryButton(c, tr("Move worktree")).Disabled(a.actionBusy || strings.TrimSpace(a.worktreeMovePath) == "").Clicked() {
@@ -680,7 +680,7 @@ func (a *app) worktreeLockFormModal(c *ui.Context) {
 		"Protect this worktree from pruning, moving, or removal.", worktreesIcon, func() {
 			ui.TextInput(c, &a.worktreeLockReason).Label(tr("Lock reason")).Placeholder(tr("Portable drive or long-running task")).AutoFocus()
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				if ui.Button(c, tr("Cancel")).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.showWorktreeLockForm = false
 				}
 				if ui.PrimaryButton(c, tr("Lock worktree")).Disabled(a.actionBusy).Clicked() {
@@ -696,7 +696,7 @@ func (a *app) worktreeRepairFormModal(c *ui.Context) {
 			ui.TextArea(c, &a.worktreeRepairPaths).Label(tr("Moved worktree paths (optional)"))
 			ui.Text(c, tr("Enter one new path per line. Leave empty for automatic repair.")).TextColor(c.Theme().TextMuted)
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				if ui.Button(c, tr("Cancel")).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.showWorktreeRepairForm = false
 				}
 				if ui.PrimaryButton(c, tr("Repair worktrees")).Disabled(a.actionBusy).Clicked() {
@@ -732,7 +732,7 @@ func (a *app) worktreePruneFormModal(c *ui.Context) {
 				})
 			}
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				if ui.Button(c, tr("Cancel")).Clicked() {
+				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.showWorktreePruneForm = false
 					a.worktreePruneToken++
 				}
@@ -778,7 +778,11 @@ func (a *app) worktreesView(c *ui.Context) {
 					list := a.keyboardList(c, &a.worktreeList, len(visible)).Grow(1).Gap(4).Rows(func(row ui.ListRow) {
 						worktree, _ := sourceRow(visible, a.snapshot.Worktrees, row.Index)
 						services := row.Context.Services()
-						a.worktreeRow(row, worktree).PopoverMenu(func(m *ui.Menu) { a.worktreeRowMenu(m, row, services) })
+						a.worktreeRow(row, worktree).ObserveInput(a.rightClickChooses(func() {
+							if a.selectedWorktreeRow != row.Index {
+								a.selectWorktreeRow(row.Index)
+							}
+						})).PopoverMenu(func(m *ui.Menu) { a.worktreeRowMenu(m, row, services) })
 					})
 					if a.keyboardListChanged(&a.worktreeList, list) {
 						a.selectWorktreeRow(a.selectedWorktreeRow)

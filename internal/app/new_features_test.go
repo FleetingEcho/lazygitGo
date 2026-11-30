@@ -162,27 +162,6 @@ func TestPushOffersStackedBranches(t *testing.T) {
 	h.waitFor(t, "stacked push", func() bool { return calls.has("push-stack:one,two") })
 }
 
-func TestPullRequestActions(t *testing.T) {
-	h, calls := menuTestAppWithCalls(t)
-	h.app.openCreatePullRequestForm()
-	h.app.prTitle = "Fix history"
-	h.app.prBody = "Details"
-	h.app.prBase = "main"
-	h.app.prDraft = true
-	h.app.beginCreatePullRequest()
-	h.waitFor(t, "pull request creation", func() bool {
-		return calls.has("create-pr:Fix history|Details|main|main|true") && !h.app.actionBusy
-	})
-	h.app.openPullRequestChecks()
-	h.waitFor(t, "checks", func() bool {
-		return calls.has("pr-checks:main") && h.app.prChecksText == "build  passed  42s"
-	})
-	if h.app.prChecksText != "build  passed  42s" {
-		t.Fatalf("checks text = %q", h.app.prChecksText)
-	}
-	h.app.prChecksOpen = false
-}
-
 func TestBisectStartAndMarksReachSession(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.openBisectStartForm(h.app.snapshot.Commits[0])
@@ -260,7 +239,7 @@ func TestMailboxImportConfirmation(t *testing.T) {
 	h.waitFor(t, "mailbox apply", func() bool { return calls.has("am-patch:0001-test.patch") })
 }
 
-// New hosting and command surfaces must not fall back to English when the
+// Command settings must not fall back to English when the
 // app language changes. Exercise the rendered controls, not just the maps:
 // broken catalog registration is invisible to a plain key-count assertion.
 func TestNewFeatureSurfacesRenderInEveryLanguage(t *testing.T) {
@@ -270,22 +249,8 @@ func TestNewFeatureSurfacesRenderInEveryLanguage(t *testing.T) {
 
 	for _, language := range []string{"zh-Hans", "zh-Hant", "ja", "es", "fr"} {
 		h.app.settings.Language = language
-		h.app.showPRForm = false
 		h.app.settingsUI.open = false
 		h.tester.Frame()
-
-		h.app.openCreatePullRequestForm()
-		h.waitFor(t, "hosting preflight", func() bool { return h.app.showPRForm })
-		h.tester.Frame()
-		title := tr("Create pull request")
-		body := tr("Uses gh for GitHub or glab for GitLab with their existing authentication.")
-		if !strings.Contains(strings.Join(h.texts(), " "), title) {
-			t.Errorf("%s PR form did not use the localized title %q", language, title)
-		}
-		if !strings.Contains(strings.Join(h.texts(), " "), body) {
-			t.Errorf("%s PR explanation was not rendered in the selected language", language)
-		}
-		h.app.showPRForm = false
 
 		h.app.openSettingsSection(settingsPageCommands)
 		h.tester.Frame()
@@ -297,42 +262,61 @@ func TestNewFeatureSurfacesRenderInEveryLanguage(t *testing.T) {
 	}
 }
 
-// The pull-request menu belongs to the bottom status island, at the status
+// The Git hosting button belongs to the bottom status island, at the status
 // bar's compact button height. Shell commands live in the command palette.
 func TestCommandMenusShareTheBottomIsland(t *testing.T) {
-	h, _ := menuTestAppWithCalls(t)
+	for _, spec := range staticCommandSpecs() {
+		if spec.ID == "branches/pr-create" || spec.ID == "branches/pr-checks" {
+			t.Errorf("command palette still includes %q", spec.ID)
+		}
+	}
+	h := menuTestApp(t)
+	h.app.pathUserData = t.TempDir()
 	h.tester.Frame()
 	if _, ok := h.tester.Find("Commands"); ok {
 		t.Fatal("the bottom island still has a separate Commands menu")
 	}
-	pullRequests, ok := h.tester.Find("Pull requests")
+	hosting, ok := h.tester.Find("Git hosting settings")
 	if !ok {
-		t.Fatal("pull request menu is missing")
+		t.Fatal("Git hosting menu is missing")
 	}
 	commandLog, ok := h.tester.Find("Command log")
 	if !ok {
 		t.Fatal("bottom command log is missing")
 	}
-	if absFloat32(pullRequests.Y+pullRequests.H/2-commandLog.Y-commandLog.H/2) > 1 {
-		t.Fatalf("pull requests are not on the bottom island: PR=%+v log=%+v", pullRequests, commandLog)
+	if absFloat32(hosting.Y+hosting.H/2-commandLog.Y-commandLog.H/2) > 1 {
+		t.Fatalf("Git hosting is not on the bottom island: hosting=%+v log=%+v", hosting, commandLog)
 	}
-	if pullRequests.H > 27 {
-		t.Fatalf("bottom menus do not use compact buttons: PR=%+v", pullRequests)
+	if hosting.H > 27 {
+		t.Fatalf("bottom menus do not use compact buttons: hosting=%+v", hosting)
 	}
 
-	if err := h.tester.Click("Pull requests"); err != nil {
-		t.Fatalf("open Pull requests: %v", err)
+	if err := h.tester.Click("Git hosting settings"); err != nil {
+		t.Fatalf("open Git hosting menu: %v", err)
 	}
 	h.tester.Frame()
-	if err := h.tester.Click("Create pull request"); err != nil {
-		t.Fatalf("choose Create pull request: %v", err)
+	if !h.app.hostingAccess.open || !h.tester.HasText("Saved configurations") {
+		t.Fatal("the status bar did not open the Git hosting settings dialog")
 	}
-	h.waitFor(t, "hosting preflight", func() bool { return h.app.showPRForm })
+	for _, label := range []string{"Create pull request", "Open pull request in browser", "View pull request checks"} {
+		if _, found := h.tester.Find(label); found {
+			t.Errorf("Git hosting settings still has %q", label)
+		}
+	}
+	if err := h.tester.Click("Set gh/glab path"); err != nil {
+		t.Fatalf("choose Set gh/glab path: %v", err)
+	}
 	h.tester.Frame()
-	if !h.app.showPRForm {
-		t.Fatal("the pull request menu is disabled even with a branch and a remote")
+	if !h.app.hostingToolPaths.open {
+		t.Fatal("Git hosting settings did not open the gh/glab path dialog")
 	}
-	h.app.showPRForm = false
+	if err := h.tester.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if h.app.hostingToolPaths.open || !h.app.hostingAccess.open || !h.tester.HasText("Saved configurations") {
+		t.Fatal("closing the gh/glab path dialog did not return to Git hosting settings")
+	}
 }
 
 func absFloat32(value float32) float32 {
@@ -357,12 +341,12 @@ func TestHelpingWithHostingSetupDoesNotRequireAuthFirst(t *testing.T) {
 		fakeSession: fakeSession{snapshot: h.app.snapshot, calls: calls},
 		setupErr:    repository.ErrPullRequestSetup,
 	}
-	h.app.openCreatePullRequestForm()
+	h.app.confirmOpenPullRequest()
 	h.waitFor(t, "setup guidance", func() bool {
 		return h.tester.HasText("Set up gh for pull requests")
 	})
-	if h.app.showPRForm {
-		t.Fatal("PR form opened without authenticated CLI")
+	if h.app.confirm != nil {
+		t.Fatal("browser confirmation opened without authenticated CLI")
 	}
 	if !h.tester.HasText("Install gh or sign in with 'gh auth login', then retry. The CLI output is in the command log.") {
 		t.Fatalf("missing actionable auth setup text: %q", h.texts())
@@ -376,27 +360,24 @@ type missingPullRequestSession struct {
 	fakeSession
 }
 
-func (s *missingPullRequestSession) PullRequestChecks(context.Context, string) (string, error) {
+func (s *missingPullRequestSession) OpenPullRequest(context.Context, string) (string, error) {
 	return "", repository.ErrPullRequestMissing
 }
 
-func TestMissingPullRequestOffersCreationInsteadOfSetup(t *testing.T) {
+func TestMissingPullRequestShowsInfoInsteadOfSetup(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.session = &missingPullRequestSession{fakeSession{snapshot: h.app.snapshot, calls: calls}}
-	h.app.openPullRequestChecks()
+	h.app.confirmOpenPullRequestReady()
+	h.app.acceptConfirm()
 	h.waitFor(t, "missing-PR feedback", func() bool {
 		return h.tester.HasText("No pull request for this branch")
 	})
-	if h.app.prChecksOpen {
-		t.Fatal("a missing PR left an empty error dialog open")
-	}
 	if h.tester.HasText("Set up gh for pull requests") {
 		t.Fatal("missing PR was incorrectly described as a CLI setup failure")
 	}
-	if err := h.tester.Click("Create pull request"); err != nil {
-		t.Fatalf("missing PR did not offer creation: %v", err)
+	if h.tester.HasText("Create pull request") || !h.tester.HasText("View log") {
+		t.Fatal("missing PR notification should offer the log")
 	}
-	h.waitFor(t, "offered PR creation", func() bool { return h.app.showPRForm })
 }
 
 func TestPlaceholderExpansionDoesNotReexpandValues(t *testing.T) {

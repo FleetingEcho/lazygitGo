@@ -2,7 +2,7 @@
   "name": "lazygitGo",
   "slug": "lazygitgo",
   "identifier": "dev.tangit.desktop",
-  "version": "1.30.0",
+  "version": "1.31.0",
   "main": "./cmd/lazygitGo",
   "out": "build",
   "updates": {

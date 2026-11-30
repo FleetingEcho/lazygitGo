@@ -144,10 +144,14 @@ func (c *cliClient) Get(ctx context.Context, request ChangeRequest) (Detail, err
 	if err != nil {
 		return Detail{}, err
 	}
-	if (tool == "gh" && request.Provider != GitHub) || (tool == "glab" && request.Provider != GitLab) {
+	if !providerMatchesTool(request.Provider, tool) {
 		return Detail{}, errors.New("change request provider does not match repository")
 	}
 	switch tool {
+	case bitbucketCloudTool:
+		return c.getBitbucketCloud(ctx, request.Number)
+	case bitbucketServerTool:
+		return c.getBitbucketServer(ctx, request.Number)
 	case "gh":
 		return c.getGitHub(ctx, request.Number)
 	case "glab":

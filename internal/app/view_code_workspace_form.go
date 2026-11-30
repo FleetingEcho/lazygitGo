@@ -51,7 +51,7 @@ func (a *app) codeWorkspaceFolderModal(c *ui.Context) {
 						a.browseCodeSearchFolder()
 					}
 					ui.Spacer(c)
-					if ui.Button(c, tr("Cancel")).Clicked() {
+					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.cancelCodeWorkspaceFolderForm()
 					}
 					if ui.PrimaryButton(c, tr("Open folder")).Clicked() {

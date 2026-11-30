@@ -26,6 +26,51 @@ func (h *harness) confirmAttentionForTest(t *testing.T) {
 	}
 }
 
+func TestModalActionColorsFollowTheTheme(t *testing.T) {
+	for _, appearance := range []struct {
+		name string
+		dark bool
+	}{{name: "light"}, {name: "dark", dark: true}} {
+		t.Run(appearance.name, func(t *testing.T) {
+			a := newApp(fakeOpener{})
+			theme := themeForSettings(appSettings{Theme: "System", Accent: "#5381d0"}, appearance.dark)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme)
+				a.confirmModal(c)
+				a.hostingToolPathsModal(c)
+			}, 800, 500)
+			assertFill := func(label string, want ui.Color) {
+				t.Helper()
+				got := buttonInk(t, tt, label, 0.08, 0.5)
+				want = want.SRGB()
+				if colorChannelDelta(got.R, want.R) > 2 || colorChannelDelta(got.G, want.G) > 2 || colorChannelDelta(got.B, want.B) > 2 {
+					t.Errorf("%s fill = %v, want %v", label, got, want)
+				}
+			}
+			accepted := false
+			a.askConfirm(confirmRequest{title: "Pull", message: "main", confirmLabel: "Continue", run: func() { accepted = true }})
+			assertFill("Continue", theme.Accent)
+			assertFill("Cancel", theme.Background)
+			cancel, _ := tt.Find("Cancel")
+			tt.Move(cancel.X+cancel.W/2, cancel.Y+cancel.H/2)
+			assertFill("Cancel", theme.SurfaceHover)
+			if err := tt.Click("Cancel"); err != nil {
+				t.Fatal(err)
+			}
+			if a.confirm != nil || accepted {
+				t.Fatal("Cancel did not dismiss the confirmation")
+			}
+			tt.Move(0, 0)
+			a.askConfirm(confirmRequest{title: "Discard Changes", message: "file.txt", confirmLabel: "Discard", destructive: true})
+			assertFill("Discard", theme.Danger)
+			a.cancelConfirm()
+			a.hostingToolPaths.open = true
+			assertFill("Save and reload", theme.Accent)
+			assertFill("Cancel", theme.Background)
+		})
+	}
+}
+
 func TestPushShowsConfirmationBeforeDiscoveryWithoutStartingWork(t *testing.T) {
 	h, calls := historyHarness(t)
 	release := make(chan struct{})

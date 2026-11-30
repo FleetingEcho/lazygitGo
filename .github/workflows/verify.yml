@@ -1,9 +1,8 @@
 name: Verify
 
+# Verify runs only as part of a release: Release calls it once the tag is pushed.
+# Day-to-day pushes and pull requests are tested locally instead.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_call:
 
 permissions:

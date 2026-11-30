@@ -1169,7 +1169,7 @@ var paletteModes = []paletteMode{
 	{"^", "File history", "Find a file and open its history.", "^main.go"},
 	{"~", "Recent repositories", "Switch to a repository you opened before.", "~lazygit"},
 	{"!", "Shell command", "Run a shell command here. {{branch}}, {{commit}} and {{file}} stand for your selection.", "!git status"},
-	{"%", "Pull requests", "Lists the requests already loaded on the PR/MR page.", "%@alice"},
+	{"%", "Pull requests", "Lists the requests already loaded on the Pull Request page.", "%@alice"},
 }
 
 // paletteModeToggle folds the mode characters (paletteModeGrid) that sit under

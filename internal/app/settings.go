@@ -149,6 +149,13 @@ type appSettings struct {
 	// HomeBackgroundOpacity is the image's strength, from 5% to 100%. Zero
 	// in an older file takes the original subtle default.
 	HomeBackgroundOpacity float64 `json:"homeBackgroundOpacity"`
+	// HomePanelOpacity is how solid the launcher's cards are while a Home
+	// image shows, from 10% to 100%. Zero in an older file means fully solid,
+	// the look before the preference existed.
+	HomePanelOpacity float64 `json:"homePanelOpacity"`
+	// HomeRecentHidden hides the recent-repositories list on Home so a chosen
+	// image shows unobstructed. False, the zero value, keeps the list.
+	HomeRecentHidden bool `json:"homeRecentHidden"`
 	// VisibleSections names the workspace sections the sidebar lists, by the
 	// ids of workspaceSectionIDs. A file without the choice, or one naming no
 	// known section, starts from defaultVisibleSections.
@@ -195,6 +202,9 @@ type appSettings struct {
 	// HostingAccounts are named global profiles. Only non-secret connection
 	// fields live here; tokens remain in the system keychain under profile IDs.
 	HostingAccounts []hostingAccount `json:"hostingAccounts,omitempty"`
+	// HostingToolPaths are comma-separated gh/glab locations (programs or
+	// folders) for when the app cannot find them on PATH.
+	HostingToolPaths string `json:"hostingToolPaths,omitempty"`
 	// HostingBindings maps a repository root to the profile it selected and its
 	// project-specific fields. Repositories choosing one profile share its host
 	// settings and credentials without sharing its Project or issue URLs.
@@ -236,6 +246,8 @@ const defaultTheme = "Tokyo Night"
 
 const defaultHomeBackgroundOpacity = 0.24
 
+const defaultHomePanelOpacity = 1.0
+
 const (
 	defaultBufferFontSize   = 13.0
 	defaultBufferLineHeight = 1.5
@@ -272,6 +284,7 @@ func defaultSettings() appSettings {
 		AutoFetchConfigured:         true,
 		SearchExcludedDirectories:   defaultWorkspaceSearchExcludedDirectories(),
 		HomeBackgroundOpacity:       defaultHomeBackgroundOpacity,
+		HomePanelOpacity:            defaultHomePanelOpacity,
 		VisibleSections:             slices.Clone(defaultVisibleSections),
 		SectionOrder:                defaultSectionOrder(),
 		OpenRepositoriesOnOverview:  true,
@@ -363,6 +376,7 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	s.CustomCommands = normalizeCustomCommands(s.CustomCommands)
 	s.HomeBackgroundOpacity = normalizeHomeBackgroundOpacity(s.HomeBackgroundOpacity)
+	s.HomePanelOpacity = normalizeHomePanelOpacity(s.HomePanelOpacity)
 	s.VisibleSections = normalizeVisibleSections(s.VisibleSections)
 	s.SectionOrder = normalizeSectionOrder(s.SectionOrder)
 	if !s.OverviewStartConfigured {
@@ -523,6 +537,15 @@ func normalizeHomeBackgroundOpacity(value float64) float64 {
 	return value
 }
 
+// normalizeHomePanelOpacity keeps the slider's range; anything else, including
+// the zero of an older file, is the original fully solid panel.
+func normalizeHomePanelOpacity(value float64) float64 {
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0.1 || value > 1 {
+		return defaultHomePanelOpacity
+	}
+	return value
+}
+
 // normalizeVisibleSections keeps the known section ids once each, in tab
 // order. A file without the choice, or one that would hide every section,
 // starts from the default set: the workspace must always have a pane.
@@ -624,6 +647,7 @@ func (a *app) loadSettings() {
 	}
 	a.settings = normalizeSettings(loadAppSettings(dir))
 	a.settingsLoaded = true
+	applyHostingToolPaths(a.settings)
 	setCodeSearchIndexLimitGiB(a.settings.CodeSearchIndexLimitGiB)
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose
@@ -645,6 +669,7 @@ func (a *app) saveSettings() {
 // running app and stores the new file.
 func (a *app) applySettingsChange() {
 	repository.SetSafetyJournalEnabled(a.settings.EnableSafetyJournal)
+	applyHostingToolPaths(a.settings)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap
 	a.commitDetailsLayout = a.settings.CommitDetailsLayout
