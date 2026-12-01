@@ -47,7 +47,7 @@ func (a *app) agentBatchModal(c *ui.Context) {
 						}
 						c.Key("agent-batch-selection:" + task.ID)
 						ui.Column(c).Gap(2).Children(func() {
-							ui.Checkbox(c, choice, task.Title+" · "+agentShortHash(task.ID)).Disabled(pending)
+							recordedInput(ui.Checkbox(c, choice, task.Title+" · "+agentShortHash(task.ID))).Disabled(pending)
 							if task.Profile.TestCommand == "" {
 								ui.Text(c, tr("No test command configured")).FontSize(theme.FontSize - 1).TextColor(theme.Warning)
 							} else {
@@ -102,17 +102,17 @@ func (a *app) agentBatchModal(c *ui.Context) {
 			})
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 				if pending {
-					if ui.Button(c, tr("Stop queued tests")).Clicked() {
+					if navButton(c, tr("Stop queued tests")).Clicked() {
 						a.stopQueuedAgentTests()
 					}
-					if ui.Button(c, tr("Try waiting tests")).Clicked() {
+					if navButton(c, tr("Try waiting tests")).Clicked() {
 						a.pumpAgentTestBatch()
 					}
 				}
-				if ui.Button(c, tr("Start review queue")).Disabled(pending || len(state.ordered) == 0).Clicked() {
+				if navButton(c, tr("Start review queue")).Disabled(pending || len(state.ordered) == 0).Clicked() {
 					a.startSelectedAgentReviews()
 				}
-				if ui.PrimaryButton(c, tr("Queue selected tests")).Disabled(pending || len(state.ordered) == 0).Clicked() {
+				if navPrimaryButton(c, tr("Queue selected tests")).Disabled(pending || len(state.ordered) == 0).Clicked() {
 					a.queueSelectedAgentTests()
 				}
 			})

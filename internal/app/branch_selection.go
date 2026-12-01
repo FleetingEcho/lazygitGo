@@ -78,7 +78,7 @@ func (a *app) toggleRemoteBranchForBatch(ref string) {
 // clears the selection, so a branch that cannot be seen is never acted on.
 func (a *app) branchSelectionModeButton(c *ui.Context) {
 	theme := c.Theme()
-	button := ui.Button(c, "").Padding(3, 5)
+	button := navButton(c, "").Padding(3, 5)
 	clicked := button.Label(tr("Select multiple branches")).
 		Tooltip(tr("Show or hide branch selection checkboxes")).Disabled(a.actionBusy).Clicked()
 	button.Children(func() {
@@ -106,7 +106,7 @@ func (a *app) branchSelectionCheckbox(c *ui.Context, key string, selected bool, 
 		return
 	}
 	c.Key("batch:" + key)
-	ui.Checkbox(c, &selected, "").Label(tr("Select branch for batch actions")).Disabled(a.actionBusy).OnClick(toggle)
+	recordedInput(ui.Checkbox(c, &selected, "")).Label(tr("Select branch for batch actions")).Disabled(a.actionBusy).OnClick(toggle)
 }
 
 // branchSelectionBar counts the chosen branches and offers the batch actions.
@@ -117,7 +117,7 @@ func (a *app) branchSelectionBar(c *ui.Context) {
 	count := a.branchSelectionCount()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, trf("%d selected", count)).SingleLine().Grow(1)
-		batch := compactTextButton(ui.Button(c, tr("Batch actions")))
+		batch := compactTextButton(navButton(c, tr("Batch actions")))
 		batch.PopoverMenuButton(func(m *ui.Menu) { a.branchBatchMenu(m) })
 		batch.Disabled(a.actionBusy || count == 0)
 		iconButton(c, "Clear selection", "Exit batch selection and clear every selected branch", closeIcon, a.actionBusy, a.cancelBranchSelection)

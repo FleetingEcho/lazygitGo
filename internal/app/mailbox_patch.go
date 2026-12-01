@@ -98,9 +98,9 @@ func (a *app) exportPatchFormModal(c *ui.Context) {
 						func() { a.showExportPatchForm = false })
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-					ui.TextInput(c, &a.exportPatchDir).Label(tr("Target folder")).
+					recordedField(ui.TextInput(c, &a.exportPatchDir)).Label(tr("Target folder")).
 						Placeholder(tr("Local output folder")).Grow(1)
-					if ui.Button(c, tr("Browse")).Clicked() {
+					if navButton(c, tr("Browse")).Clicked() {
 						a.chooseExportPatchFolder()
 					}
 				})
@@ -111,7 +111,7 @@ func (a *app) exportPatchFormModal(c *ui.Context) {
 						a.showExportPatchForm = false
 						a.exportPatchCommits = nil
 					}
-					if ui.PrimaryButton(c, tr("Export patches")).Disabled(a.actionBusy || strings.TrimSpace(a.exportPatchDir) == "").Clicked() {
+					if navPrimaryButton(c, tr("Export patches")).Disabled(a.actionBusy || strings.TrimSpace(a.exportPatchDir) == "").Clicked() {
 						a.beginExportPatches()
 					}
 				})

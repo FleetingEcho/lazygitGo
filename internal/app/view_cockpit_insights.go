@@ -232,7 +232,7 @@ func (a *app) cockpitBranchHealthCard(c *ui.Context) {
 					active := selected == index
 					// Every tab has the same layout: dot, name, then the count at the
 					// right edge, so the three line up whatever their state.
-					tab := ui.ButtonBase(c).FillWidth().MinWidth(0).Height(32).Gap(8).Padding(0, 10).AlignItems(ui.Center).
+					tab := navButtonBase(c).FillWidth().MinWidth(0).Height(32).Gap(8).Padding(0, 10).AlignItems(ui.Center).
 						Radius(theme.Radius).Label(fmt.Sprintf("%d %s", count, category.name)).
 						Tooltip(category.meaning).Selected(active).Disabled(count == 0)
 					switch {
@@ -265,7 +265,7 @@ func (a *app) cockpitBranchHealthCard(c *ui.Context) {
 					for _, branch := range health.Groups[selected] {
 						branch := branch
 						c.Key("health-branch:" + branch.Name)
-						row := ui.ButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(4, 6).AlignItems(ui.Center).
+						row := navButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(4, 6).AlignItems(ui.Center).
 							Radius(theme.Radius).Role(ui.RoleOption).Label(branch.Name)
 						if row.Hovered() {
 							row.Background(theme.SurfaceHover)

@@ -101,9 +101,9 @@ func (a *app) themeEditorJSONView(c *ui.Context) {
 			ui.Text(c, draft.problem).TextColor(c.Theme().Danger)
 		}
 		ui.Row(c).Gap(8).Wrap().Children(func() {
-			ui.Button(c, tr("Apply")).OnClick(func() { a.applyThemeJSON(c, false) })
-			ui.PrimaryButton(c, tr("Save theme")).OnClick(func() { a.applyThemeJSON(c, true) })
-			ui.Button(c, tr("Discard")).Disabled(draft.text == draft.source && draft.preview == nil).OnClick(func() {
+			navButton(c, tr("Apply")).OnClick(func() { a.applyThemeJSON(c, false) })
+			navPrimaryButton(c, tr("Save theme")).OnClick(func() { a.applyThemeJSON(c, true) })
+			navButton(c, tr("Discard")).Disabled(draft.text == draft.source && draft.preview == nil).OnClick(func() {
 				*draft = themeJSONDraft{}
 				a.seedThemeJSON()
 			})

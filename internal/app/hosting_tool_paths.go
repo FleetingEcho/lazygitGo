@@ -102,7 +102,7 @@ func (a *app) hostingToolPathsModal(c *ui.Context) {
 	theme := c.Theme()
 	a.repositoryFormModal(c, &state.open, 600, "gh and glab paths", "", folderIcon, func() {
 		ui.Column(c).Gap(8).Children(func() {
-			ui.TextInput(c, &state.value).Label(tr("gh and glab paths")).
+			recordedField(ui.TextInput(c, &state.value)).Label(tr("gh and glab paths")).
 				Placeholder(tr(`"/opt/Git Tools/gh", /usr/local/bin/glab`)).AutoFocus()
 			if state.parseErr != nil {
 				ui.Text(c, tr("Wrap each quoted path in a pair of double quotes.")).FontSize(theme.FontSize - 1).TextColor(theme.Danger)
@@ -137,7 +137,7 @@ func (a *app) hostingToolPathsModal(c *ui.Context) {
 			if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 				state.open = false
 			}
-			if ui.PrimaryButton(c, tr("Save and reload")).Clicked() {
+			if navPrimaryButton(c, tr("Save and reload")).Clicked() {
 				a.saveHostingToolPaths()
 			}
 		})

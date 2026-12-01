@@ -82,7 +82,7 @@ func (a *app) terminalSearchView(c *ui.Context, id uint64) {
 	theme := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(2, 4).Label(tr("Terminal search")).Children(func() {
 		ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-		input := ui.TextInput(c, &session.searchText).Bind(&session.searchHandle).
+		input := recordedField(ui.TextInput(c, &session.searchText)).Bind(&session.searchHandle).
 			Label(tr("Search terminal scrollback")).Placeholder(tr("Search scrollback")).Grow(1).AutoFocus()
 		if input.Changed() {
 			session.pane.Search(session.searchText)

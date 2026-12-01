@@ -15,7 +15,7 @@ func (a *app) agentReviewView(c *ui.Context) {
 	review := &a.agents.review
 	ui.Column(c).Grow(1).Gap(10).Padding(12).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			if ui.Button(c, tr("Back to tasks")).Clicked() {
+			if navButton(c, tr("Back to tasks")).Clicked() {
 				a.closeAgentReview()
 				return
 			}
@@ -25,13 +25,13 @@ func (a *app) agentReviewView(c *ui.Context) {
 				flatIconButton(c, "Next review", "Finish inspecting this task and open the next selected review; no readiness is inferred", continueIcon, 14, 4, false, a.advanceAgentBatchReview)
 			}
 			_, canAccept := a.agentAcceptEligibility()
-			if ui.Button(c, tr("Accept commits")).Disabled(!canAccept).Clicked() {
+			if navButton(c, tr("Accept commits")).Disabled(!canAccept).Clicked() {
 				a.confirmAcceptAgentCommits()
 			}
-			if ui.Button(c, tr("Merge branch")).Disabled(!canAccept).Clicked() {
+			if navButton(c, tr("Merge branch")).Disabled(!canAccept).Clicked() {
 				a.confirmMergeAgentTask()
 			}
-			if ui.Button(c, tr("Refresh review")).Disabled(review.loading).Clicked() {
+			if navButton(c, tr("Refresh review")).Disabled(review.loading).Clicked() {
 				a.reloadAgentReview()
 			}
 		})
@@ -51,9 +51,9 @@ func (a *app) agentReviewView(c *ui.Context) {
 				{agentReviewCommits, "Commit range"},
 				{agentReviewDirty, "Dirty only"},
 			} {
-				button := ui.Button(c, tr(choice.label))
+				button := navButton(c, tr(choice.label))
 				if review.mode == choice.mode {
-					button = ui.PrimaryButton(c, tr(choice.label))
+					button = navPrimaryButton(c, tr(choice.label))
 				}
 				if button.Disabled(review.loading).Clicked() {
 					a.setAgentReviewMode(choice.mode)
@@ -73,7 +73,7 @@ func (a *app) agentReviewView(c *ui.Context) {
 		case review.err != "":
 			ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
 				ui.Text(c, review.err).TextColor(theme.Danger).Selectable()
-				if ui.Button(c, tr("Try again")).Clicked() {
+				if navButton(c, tr("Try again")).Clicked() {
 					a.reloadAgentReview()
 				}
 			})
@@ -105,11 +105,11 @@ func (a *app) agentReviewExecution(c *ui.Context) {
 		ui.TextArea(c, &review.feedback).Label(tr("Reviewer feedback")).Lines(2, 3).
 			Placeholder(tr("Describe what the agent should change")).Grow(1)
 		ui.Column(c).Gap(8).Children(func() {
-			if ui.Button(c, tr("Run tests")).Disabled(busy || testRunning || task.Profile.TestCommand == "").Clicked() {
+			if navButton(c, tr("Run tests")).Disabled(busy || testRunning || task.Profile.TestCommand == "").Clicked() {
 				a.runAgentTests(task.ID)
 			}
 			canRevise := task.Status == agentwork.StatusReadyForReview && strings.TrimSpace(review.feedback) != "" && task.Profile.ResumeCommand != ""
-			if ui.Button(c, tr("Request changes")).Disabled(busy || !canRevise).Clicked() {
+			if navButton(c, tr("Request changes")).Disabled(busy || !canRevise).Clicked() {
 				a.requestAgentChanges(review.feedback)
 			}
 		})
@@ -156,11 +156,11 @@ func (a *app) agentCheckpointControls(c *ui.Context) {
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
 		if len(ids) > 0 {
-			ui.Select(c, &review.checkpointID, ids).Label(tr("Task checkpoint")).Grow(1)
+			recordedInput(ui.Select(c, &review.checkpointID, ids)).Label(tr("Task checkpoint")).Grow(1)
 		} else {
 			ui.Text(c, tr("No task checkpoints yet.")).TextColor(theme.TextMuted).Grow(1)
 		}
-		if ui.Button(c, tr("Create checkpoint")).Disabled(busy).Clicked() {
+		if navButton(c, tr("Create checkpoint")).Disabled(busy).Clicked() {
 			a.createAgentCheckpoint(task.ID, "Manual review checkpoint", func(err error) {
 				if err != nil || !review.open || review.taskID != task.ID {
 					return
@@ -171,7 +171,7 @@ func (a *app) agentCheckpointControls(c *ui.Context) {
 			})
 		}
 		_, canRestore := a.selectedAgentCheckpoint(task)
-		if ui.Button(c, tr("Restore checkpoint")).Disabled(busy || !canRestore).Clicked() {
+		if navButton(c, tr("Restore checkpoint")).Disabled(busy || !canRestore).Clicked() {
 			a.confirmRestoreAgentCheckpoint(task, review.checkpointID)
 		}
 	})
@@ -295,7 +295,7 @@ func (a *app) agentReviewDiff(c *ui.Context) {
 			paths[index] = file.Path
 		}
 		before := review.selectedCommitFile
-		ui.Select(c, &review.selectedCommitFile, paths).Label(tr("Commit file"))
+		recordedInput(ui.Select(c, &review.selectedCommitFile, paths)).Label(tr("Commit file"))
 		if before != review.selectedCommitFile {
 			a.clearAgentReviewDiff()
 		}
@@ -307,7 +307,7 @@ func (a *app) agentReviewDiff(c *ui.Context) {
 		} else {
 			ui.Text(c, path).Bold().Grow(1).SingleLine().Tooltip(path)
 		}
-		if ui.Button(c, tr("Send file to worktree")).Disabled(review.diffPatch == "" || review.diffLoading || a.actionBusy).Clicked() {
+		if navButton(c, tr("Send file to worktree")).Disabled(review.diffPatch == "" || review.diffLoading || a.actionBusy).Clicked() {
 			a.sendAgentReviewFile()
 		}
 		a.diffViewOptions(c)

@@ -200,7 +200,7 @@ func (a *app) branchChip(c *ui.Context, item forge.ChangeRequest, name string, s
 	theme := c.Theme()
 	blue := theme.Accent
 	target := requestBranchURL(item, name, source)
-	chip := ui.ButtonBase(c).AlignItems(ui.Center).Padding(0, 7).Shrink(0).Radius(theme.Radius).
+	chip := navButtonBase(c).AlignItems(ui.Center).Padding(0, 7).Shrink(0).Radius(theme.Radius).
 		Background(blue.Alpha(0.14)).Border(1, blue.Alpha(0.35)).Label(trf("Open branch %s", name)).
 		Tooltip(tr("Open branch in browser")).Disabled(target == "" || a.openExternalURL == nil)
 	if chip.Hovered() {

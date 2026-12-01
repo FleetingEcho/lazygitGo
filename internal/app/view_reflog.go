@@ -71,7 +71,7 @@ func (a *app) reflogActionIcons(c *ui.Context, entry repository.Commit) {
 		if needsSession {
 			disabled = disabled || a.session == nil
 		}
-		control := ui.ButtonBase(c).Padding(3).Label(tr(label)).Tooltip(tr(tooltip)).
+		control := navButtonBase(c).Padding(3).Label(tr(label)).Tooltip(tr(tooltip)).
 			Disabled(disabled)
 		control.Children(func() { ui.Icon(c, icon).FontSize(14) })
 		if control.Clicked() {
@@ -138,7 +138,7 @@ func (a *app) reflogListFooter(c *ui.Context) {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, tr("Could not load older reflog entries.")).TextColor(theme.Danger).
 					FontSize(theme.FontSize - 1).Grow(1)
-				if ui.Button(c, tr("Retry")).Clicked() {
+				if navButton(c, tr("Retry")).Clicked() {
 					a.requestMoreReflog()
 				}
 			})

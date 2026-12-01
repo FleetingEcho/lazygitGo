@@ -47,7 +47,7 @@ func (a *app) codeFileFormModal(c *ui.Context) {
 				})
 				ui.Column(c).Gap(4).Children(func() {
 					ui.Text(c, tr(field)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-					input := ui.TextInput(c, &a.code.fileFormName).
+					input := recordedField(ui.TextInput(c, &a.code.fileFormName)).
 						Label(tr(field)).Placeholder(tr(field)).AutoFocus()
 					if input.Submitted() {
 						a.submitCodeFileForm()
@@ -68,7 +68,7 @@ func (a *app) codeFileFormModal(c *ui.Context) {
 					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.code.fileOperationBusy).Clicked() {
 						a.cancelCodeFileForm()
 					}
-					if ui.PrimaryButton(c, tr(submit)).Disabled(a.code.fileOperationBusy).Clicked() {
+					if navPrimaryButton(c, tr(submit)).Disabled(a.code.fileOperationBusy).Clicked() {
 						a.submitCodeFileForm()
 					}
 				})

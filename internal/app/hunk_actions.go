@@ -100,7 +100,7 @@ func (a *app) hunkModeButton(c *ui.Context) {
 	}
 	windowWidth, _ := c.Size()
 	narrow := windowWidth < 1000
-	button := ui.ButtonBase(c).Height(26).Padding(0, 8).AlignItems(ui.Center).Gap(6).Radius(theme.Radius).
+	button := navButtonBase(c).Height(26).Padding(0, 8).AlignItems(ui.Center).Gap(6).Radius(theme.Radius).
 		Border(1, theme.Border).Label(tr(label)).Tooltip(tr(tooltip)).Selected(active)
 	switch {
 	case active:

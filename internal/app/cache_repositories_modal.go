@@ -150,7 +150,7 @@ func (a *app) cacheRepositoryRow(c *ui.Context, row cacheRepositoryRow) {
 				} else if row.kind == cacheIndexBuildTemporary {
 					label, action = tr("Clear unfinished indexes"), tr("Stop index builds and delete only unfinished temporary indexes")
 				}
-				clear := ui.Button(c, label).
+				clear := navButton(c, label).
 					Disabled(a.cacheCleanupBusy || a.confirm != nil || row.bytes == 0 || row.protected).
 					Tooltip(action).
 					Label(trf("Clear cache for %s", cacheRepositoryRowName(row)))
@@ -160,7 +160,7 @@ func (a *app) cacheRepositoryRow(c *ui.Context, row cacheRepositoryRow) {
 				if row.kind != cachePublishedRecent {
 					return
 				}
-				remove := ui.Button(c, tr("Remove from recent")).
+				remove := navButton(c, tr("Remove from recent")).
 					Disabled(a.cacheCleanupBusy || a.confirm != nil).
 					Tooltip(tr("Clear this project's available search cache and remove its recent entry")).
 					Label(trf("Clear cache and remove %s from recent", project.displayName()))

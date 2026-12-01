@@ -151,4 +151,10 @@ var featureTranslationsZhHans = map[string]string{
 	"Switch layout (Top/Bottom)": "切换布局（Top/Bottom）",
 	"Refresh commits":            "刷新提交",
 	"Reload the commit list":     "重新加载提交列表",
+	"Create workspace folder?":   "创建工作区文件夹？",
+	"This folder does not exist. Create it and open it as a workspace?": "此文件夹不存在。是否创建并将其作为工作区打开？",
+	"Create folder":  "创建文件夹",
+	"Folder created": "文件夹已创建",
+	"Initialize Git": "初始化 Git",
+	"Initialize Git to enable changes, history, branches, worktrees, and the other repository features.": "初始化 Git 以启用更改、历史记录、分支、工作树及其他仓库功能。",
 }

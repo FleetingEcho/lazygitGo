@@ -58,7 +58,7 @@ func (a *app) agentOverlapModal(c *ui.Context) {
 				})
 			}
 			ui.Row(c).Justify(ui.End).Children(func() {
-				ui.PrimaryButton(c, tr("Analyze again")).OnClick(a.beginAgentOverlapAnalysis)
+				navPrimaryButton(c, tr("Analyze again")).OnClick(a.beginAgentOverlapAnalysis)
 			})
 		})
 }

@@ -116,7 +116,7 @@ func (a *app) commandLogBody(c *ui.Context, entries []repository.CommandEntry) {
 			ui.Icon(c, logIcon).FontSize(26).TextColor(theme.TextMuted)
 			ui.Text(c, message).Bold()
 			ui.Text(c, hint).TextColor(theme.TextMuted).TextAlign(ui.Center).MaxWidth(360)
-			if filteredEmpty && ui.Button(c, tr("Clear filters")).Clicked() {
+			if filteredEmpty && navButton(c, tr("Clear filters")).Clicked() {
 				a.clearCommandLogFilters()
 			}
 		})
@@ -284,7 +284,7 @@ func (a *app) commandLogOutputExpanded(entry repository.CommandEntry) bool {
 
 func (a *app) commandLogEntryMenu(c *ui.Context, entry repository.CommandEntry) {
 	hasOutput := strings.TrimSpace(entry.Output) != ""
-	button := ui.ButtonBase(c).Padding(4).Radius(c.Theme().Radius).
+	button := navButtonBase(c).Padding(4).Radius(c.Theme().Radius).
 		Label(tr("Command actions")).Tooltip(tr("Copy or inspect this command"))
 	if button.Hovered() {
 		button.Background(c.Theme().SurfaceHover)
@@ -340,7 +340,7 @@ func (a *app) commandLogFooter(c *ui.Context, entries []repository.CommandEntry)
 		if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 			a.closeCommandLog()
 		}
-		if ui.PrimaryButton(c, tr("Done")).Clicked() {
+		if navPrimaryButton(c, tr("Done")).Clicked() {
 			a.closeCommandLog()
 		}
 	})

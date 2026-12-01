@@ -135,7 +135,7 @@ func formatFilterDate(at time.Time) string {
 func filterDateField(c *ui.Context, label string, value *time.Time, extra func()) {
 	theme := c.Theme()
 	if value.IsZero() {
-		field := ui.ButtonBase(c).Grow(1).Padding(7, 10).Gap(8).
+		field := navButtonBase(c).Grow(1).Padding(7, 10).Gap(8).
 			Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
 		clicked := field.Label(trf("Set %s", label)).Tooltip(tr("Choose a date")).Clicked()
 		field.Children(func() {
@@ -146,7 +146,7 @@ func filterDateField(c *ui.Context, label string, value *time.Time, extra func()
 			*value = parseFilterDate(time.Now().Format("2006-01-02"))
 		}
 	} else {
-		ui.DateInput(c, value).Grow(1).Label(label)
+		recordedInput(ui.DateInput(c, value)).Grow(1).Label(label)
 		iconButton(c, trf("Clear %s", label), "Leave this date unset", closeIcon, false, func() {
 			*value = time.Time{}
 		})
@@ -239,7 +239,7 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 								for _, days := range []int{7, 30, 90} {
 									days := days
 									c.Key("recent:" + strconv.Itoa(days))
-									if ui.Button(c, strconv.Itoa(days)+"d").Tooltip(trf("Last %d days", days)).Clicked() {
+									if navButton(c, strconv.Itoa(days)+"d").Tooltip(trf("Last %d days", days)).Clicked() {
 										a.changeRequests.afterAt = parseFilterDate(recentDate(days))
 									}
 								}
@@ -251,7 +251,7 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 						hostingSettingRow(c, "Drafts", "Include or leave out drafts", func() {
 							names := []string{tr("Any"), tr("Only drafts"), tr("Exclude drafts")}
 							chosen := names[draft.Draft]
-							ui.Select(c, &chosen, names).Label(tr("Draft filter")).Grow(1)
+							recordedInput(ui.Select(c, &chosen, names)).Label(tr("Draft filter")).Grow(1)
 							for index, name := range names {
 								if name == chosen {
 									draft.Draft = index
@@ -275,7 +275,7 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 							if chosenField == "" {
 								chosenField = tr("Updated date")
 							}
-							ui.Select(c, &chosenField, fieldNames).Label(tr("Sort field")).Grow(1)
+							recordedInput(ui.Select(c, &chosenField, fieldNames)).Label(tr("Sort field")).Grow(1)
 							for _, choice := range choices {
 								if tr(choice.label) == chosenField {
 									draft.OrderBy = choice.field
@@ -286,7 +286,7 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 							if draft.Sort == forge.SortAscending {
 								chosenDirection = directions[1]
 							}
-							ui.Select(c, &chosenDirection, directions).Label(tr("Sort direction")).Width(150)
+							recordedInput(ui.Select(c, &chosenDirection, directions)).Label(tr("Sort direction")).Width(150)
 							if chosenDirection == directions[1] {
 								draft.Sort = forge.SortAscending
 							} else {
@@ -305,7 +305,7 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.closeChangeRequestFilters()
 					}
-					if ui.PrimaryButton(c, tr("Apply")).Clicked() {
+					if navPrimaryButton(c, tr("Apply")).Clicked() {
 						a.applyChangeRequestFilters()
 					}
 				})

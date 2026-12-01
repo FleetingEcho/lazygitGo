@@ -57,7 +57,7 @@ func (a *app) commitFileFinderButton(c *ui.Context) {
 	if a.commitFileSearchOpen {
 		label, tooltip = "Close file finder", "Close the file search and show every file"
 	}
-	button := compactIconButton(ui.Button(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.commitFileSearchOpen)
+	button := compactIconButton(navButton(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.commitFileSearchOpen)
 	color := theme.Text
 	if a.commitFileSearchOpen {
 		button.Background(theme.Accent.Alpha(0.14))
@@ -88,7 +88,7 @@ func (a *app) commitFileFinderRow(c *ui.Context, files []repository.CommitFile) 
 	var field ui.Element
 	input.Children(func() {
 		ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-		field = ui.TextInputBase(c, &a.commitFileSearch).Grow(1).MinWidth(0).Bind(&a.commitFileSearchFocus).
+		field = recordedField(ui.TextInputBase(c, &a.commitFileSearch)).Grow(1).MinWidth(0).Bind(&a.commitFileSearchFocus).
 			AutoFocus().Label(tr("Find a file")).Placeholder(tr("Find a file"))
 		if strings.TrimSpace(a.commitFileSearch) != "" {
 			ui.Text(c, trf("%d / %d", a.commitFileMatchCount(files), len(files))).
@@ -136,7 +136,7 @@ func (a *app) fullscreenFileFinderButton(c *ui.Context) {
 	if a.fullscreenFileSearchOpen {
 		label, tooltip = "Close file finder", "Close the file search and show every file"
 	}
-	button := compactIconButton(ui.Button(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fullscreenFileSearchOpen)
+	button := compactIconButton(navButton(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fullscreenFileSearchOpen)
 	color := theme.Text
 	if a.fullscreenFileSearchOpen {
 		button.Background(theme.Accent.Alpha(0.14))
@@ -164,7 +164,7 @@ func (a *app) fullscreenFileFinderRow(c *ui.Context, matches, total int) {
 	ui.Row(c).AlignItems(ui.Center).Gap(7).Padding(4, 8).
 		Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
 		ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-		field = ui.TextInputBase(c, &a.fullscreenFileSearch).Grow(1).MinWidth(0).Bind(&a.fullscreenFileSearchFocus).
+		field = recordedField(ui.TextInputBase(c, &a.fullscreenFileSearch)).Grow(1).MinWidth(0).Bind(&a.fullscreenFileSearchFocus).
 			AutoFocus().Label(tr("Find a file")).Placeholder(tr("Find a file"))
 		if strings.TrimSpace(a.fullscreenFileSearch) != "" {
 			ui.Text(c, trf("%d / %d", matches, total)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
@@ -214,7 +214,7 @@ func (a *app) fileHistoryFinderButton(c *ui.Context) {
 	if a.fileHistorySearchOpen {
 		label, tooltip = "Close commit finder", "Close the commit search and show every commit"
 	}
-	button := compactIconButton(ui.Button(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fileHistorySearchOpen)
+	button := compactIconButton(navButton(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fileHistorySearchOpen)
 	color := theme.Text
 	if a.fileHistorySearchOpen {
 		button.Background(theme.Accent.Alpha(0.14))
@@ -242,7 +242,7 @@ func (a *app) fileHistoryFinderRow(c *ui.Context, matches, total int) {
 	ui.Row(c).AlignItems(ui.Center).Gap(7).Padding(4, 8).
 		Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
 		ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-		field = ui.TextInputBase(c, &a.fileHistorySearch).Grow(1).MinWidth(0).Bind(&a.fileHistorySearchFocus).
+		field = recordedField(ui.TextInputBase(c, &a.fileHistorySearch)).Grow(1).MinWidth(0).Bind(&a.fileHistorySearchFocus).
 			AutoFocus().Label(tr("Find a commit")).Placeholder(tr("Find a commit"))
 		if strings.TrimSpace(a.fileHistorySearch) != "" {
 			ui.Text(c, trf("%d / %d", matches, total)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
@@ -288,7 +288,7 @@ func (a *app) fileHistoryFilesFinderButton(c *ui.Context) {
 	if a.fileHistoryFilesSearchOpen {
 		label, tooltip = "Close file finder", "Close the file search and show every file"
 	}
-	button := compactIconButton(ui.Button(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fileHistoryFilesSearchOpen)
+	button := compactIconButton(navButton(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fileHistoryFilesSearchOpen)
 	color := theme.Text
 	if a.fileHistoryFilesSearchOpen {
 		button.Background(theme.Accent.Alpha(0.14))
@@ -316,7 +316,7 @@ func (a *app) fileHistoryFilesFinderRow(c *ui.Context, matches, total int) {
 	ui.Row(c).AlignItems(ui.Center).Gap(7).Padding(4, 8).
 		Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
 		ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-		field = ui.TextInputBase(c, &a.fileHistoryFilesSearch).Grow(1).MinWidth(0).Bind(&a.fileHistoryFilesSearchFocus).
+		field = recordedField(ui.TextInputBase(c, &a.fileHistoryFilesSearch)).Grow(1).MinWidth(0).Bind(&a.fileHistoryFilesSearchFocus).
 			AutoFocus().Label(tr("Find a file")).Placeholder(tr("Find a file"))
 		if strings.TrimSpace(a.fileHistoryFilesSearch) != "" {
 			ui.Text(c, trf("%d / %d", matches, total)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)

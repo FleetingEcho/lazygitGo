@@ -49,10 +49,10 @@ func (a *app) sshProfileSettings(c *ui.Context) {
 					ui.Text(c, sshProfileSummary(profile)).TextColor(c.Theme().TextMuted).
 						FontSize(c.Theme().FontSize - 2).SingleLine().Tooltip(sshProfileSummary(profile))
 				})
-				if ui.Button(c, tr("Edit")).Label(trf("Edit SSH profile %s", profile.Name)).Clicked() {
+				if navButton(c, tr("Edit")).Label(trf("Edit SSH profile %s", profile.Name)).Clicked() {
 					editID = profile.ID
 				}
-				if ui.Button(c, tr("Delete")).Label(trf("Delete SSH profile %s", profile.Name)).Clicked() {
+				if navButton(c, tr("Delete")).Label(trf("Delete SSH profile %s", profile.Name)).Clicked() {
 					deleteID = profile.ID
 				}
 			})
@@ -80,19 +80,19 @@ func (a *app) sshProfileForm(c *ui.Context) {
 		}
 		ui.Text(c, title).Bold().FontSize(16)
 		settingRow(c, "Profile name", "A label for this connection", func() {
-			ui.TextInput(c, &a.ssh.profileDraft.Name).Label(tr("SSH profile name")).
+			recordedField(ui.TextInput(c, &a.ssh.profileDraft.Name)).Label(tr("SSH profile name")).
 				Placeholder("Production").Grow(1).AutoFocus()
 		})
 		settingRow(c, "Host", "DNS name or IP address, without a port", func() {
-			ui.TextInput(c, &a.ssh.profileDraft.Host).Label(tr("SSH host")).
+			recordedField(ui.TextInput(c, &a.ssh.profileDraft.Host)).Label(tr("SSH host")).
 				Placeholder("server.example.com").Grow(1)
 		})
 		settingRow(c, "Username", "Remote login name", func() {
-			ui.TextInput(c, &a.ssh.profileDraft.Username).Label(tr("SSH username")).
+			recordedField(ui.TextInput(c, &a.ssh.profileDraft.Username)).Label(tr("SSH username")).
 				Placeholder("git").Grow(1)
 		})
 		settingRow(c, "Port", "SSH defaults to 22", func() {
-			ui.TextInput(c, &a.ssh.profileDraft.Port).Label(tr("SSH port")).
+			recordedField(ui.TextInput(c, &a.ssh.profileDraft.Port)).Label(tr("SSH port")).
 				Placeholder("22").Width(110)
 		})
 		settingRow(c, "Authentication", "Agent, private key, or password", func() {
@@ -101,21 +101,21 @@ func (a *app) sshProfileForm(c *ui.Context) {
 		switch a.ssh.profileDraft.AuthMode {
 		case sshAuthKey:
 			settingRow(c, "Private key", "A path on this machine", func() {
-				ui.TextInput(c, &a.ssh.profileDraft.PrivateKeyPath).Label(tr("SSH private-key path")).
+				recordedField(ui.TextInput(c, &a.ssh.profileDraft.PrivateKeyPath)).Label(tr("SSH private-key path")).
 					Placeholder("~/.ssh/id_ed25519").Grow(1)
 			})
 			settingRow(c, "Key passphrase", "Leave blank to keep the saved passphrase", func() {
-				ui.TextInput(c, &a.ssh.profileDraft.Passphrase).Label(tr("SSH private-key passphrase")).
+				recordedField(ui.TextInput(c, &a.ssh.profileDraft.Passphrase)).Label(tr("SSH private-key passphrase")).
 					Placeholder(tr("Not stored in settings")).Password().Grow(1)
 			})
 		case sshAuthPassword:
 			settingRow(c, "Password", "Leave blank to keep the saved password", func() {
-				ui.TextInput(c, &a.ssh.profileDraft.Password).Label(tr("SSH password")).
+				recordedField(ui.TextInput(c, &a.ssh.profileDraft.Password)).Label(tr("SSH password")).
 					Placeholder(tr("Not stored in settings")).Password().Grow(1)
 			})
 		}
 		settingRow(c, "Default remote folder", "Absolute, ~, or ~/folder", func() {
-			ui.TextInput(c, &a.ssh.profileDraft.DefaultRoot).Label(tr("SSH default remote folder")).
+			recordedField(ui.TextInput(c, &a.ssh.profileDraft.DefaultRoot)).Label(tr("SSH default remote folder")).
 				Placeholder("~/src/project").Grow(1)
 		})
 		if !validSSHRoot(a.ssh.profileDraft.DefaultRoot) {
@@ -129,13 +129,13 @@ func (a *app) sshProfileForm(c *ui.Context) {
 			ui.Text(c, a.ssh.profileFormNotice).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		}
 		ui.Row(c).Justify(ui.End).Gap(8).Wrap().Children(func() {
-			if ui.Button(c, tr("Test connection")).Disabled(a.ssh.profileTestBusy).Clicked() {
+			if navButton(c, tr("Test connection")).Disabled(a.ssh.profileTestBusy).Clicked() {
 				a.testSSHProfile()
 			}
 			if dialogSecondaryButton(c, tr("Cancel")).Label(tr("Cancel SSH profile form")).Clicked() {
 				a.closeSSHProfileForm()
 			}
-			if ui.PrimaryButton(c, tr("Save SSH profile")).Clicked() {
+			if navPrimaryButton(c, tr("Save SSH profile")).Clicked() {
 				a.submitSSHProfileForm(c)
 			}
 		})
@@ -152,7 +152,7 @@ func (a *app) sshAuthModeSelect(c *ui.Context) {
 	}
 	current := sshAuthModeName(a.ssh.profileDraft.AuthMode)
 	chosen := current
-	ui.Select(c, &chosen, names).Label(tr("SSH authentication")).Grow(1)
+	recordedInput(ui.Select(c, &chosen, names)).Label(tr("SSH authentication")).Grow(1)
 	if chosen == current {
 		return
 	}
@@ -242,7 +242,7 @@ func (a *app) sshWorkspaceProfiles(c *ui.Context) {
 		profile := profile
 		selected := profile.ID == a.ssh.workspaceProfileID
 		c.Key("ssh-workspace-profile:" + profile.ID)
-		button := ui.ButtonBase(c).FillWidth().Padding(11, 12).Gap(10).AlignItems(ui.Center).
+		button := navButtonBase(c).FillWidth().Padding(11, 12).Gap(10).AlignItems(ui.Center).
 			Role(ui.RoleRadio).Checked(selected).Label(trf("Use SSH profile %s", profile.Name)).
 			Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius + 3)
 		if selected {
@@ -269,7 +269,7 @@ func (a *app) sshWorkspaceProfiles(c *ui.Context) {
 	ui.Column(c).Gap(5).Children(func() {
 		ui.Text(c, tr("Remote folder")).Bold()
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			input := ui.TextInput(c, &a.ssh.workspaceRoot).Label(tr("SSH workspace remote folder")).
+			input := recordedField(ui.TextInput(c, &a.ssh.workspaceRoot)).Label(tr("SSH workspace remote folder")).
 				Placeholder("/home/user/project").Grow(1)
 			if input.Changed() {
 				a.editSSHFolderPath()
@@ -294,7 +294,7 @@ func (a *app) sshWorkspaceProfiles(c *ui.Context) {
 		if dialogSecondaryButton(c, tr("Cancel")).Label(tr("Cancel SSH workspace")).Clicked() {
 			a.closeSSHWorkspacePicker()
 		}
-		if ui.PrimaryButton(c, tr("Open")).Disabled(a.ssh.workspaceResolving || a.ssh.workspaceProfileID == "").
+		if navPrimaryButton(c, tr("Open")).Disabled(a.ssh.workspaceResolving || a.ssh.workspaceProfileID == "").
 			Label(tr("Open selected SSH workspace")).Clicked() {
 			a.openSelectedSSHWorkspace()
 		}
@@ -304,7 +304,7 @@ func (a *app) sshWorkspaceProfiles(c *ui.Context) {
 func (a *app) sshFolderBrowser(c *ui.Context) {
 	busy := a.ssh.workspaceResolving
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Switch(c, &a.ssh.browser.AllowInit).Label(tr("Allow creating a Git repository")).Disabled(busy)
+		recordedInput(ui.Switch(c, &a.ssh.browser.AllowInit)).Label(tr("Allow creating a Git repository")).Disabled(busy)
 		ui.Text(c, tr("Allow creating a Git repository"))
 	})
 	if a.ssh.browser.AllowInit {
@@ -383,7 +383,7 @@ func (a *app) sshFolderBrowser(c *ui.Context) {
 }
 
 func (a *app) sshBrowserFolderRow(c *ui.Context, name, label, target string, busy bool) {
-	button := ui.ButtonBase(c).Label(label).Tooltip(target).FillWidth().Padding(6, 8).Gap(8).AlignItems(ui.Center).Radius(c.Theme().Radius).Disabled(busy).
+	button := navButtonBase(c).Label(label).Tooltip(target).FillWidth().Padding(6, 8).Gap(8).AlignItems(ui.Center).Radius(c.Theme().Radius).Disabled(busy).
 		OnClick(func() { a.loadSSHFolder(target, false, false) })
 	if button.Hovered() {
 		button.Background(c.Theme().SurfaceHover)
@@ -415,13 +415,13 @@ func (a *app) sshBrowserCreateForm(c *ui.Context) {
 		}
 		ui.Text(c, tr(title)).Bold()
 		ui.Text(c, a.ssh.browser.CreateRoot).SingleLine().Tooltip(a.ssh.browser.CreateRoot)
-		input := ui.TextInput(c, &a.ssh.browser.CreateName).Label(tr("Name")).AutoFocus()
+		input := recordedField(ui.TextInput(c, &a.ssh.browser.CreateName)).Label(tr("Name")).AutoFocus()
 		if input.Submitted() {
 			a.submitSSHBrowserCreate()
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			dialogSecondaryButton(c, tr("Cancel")).Label(tr("Cancel creating remote entry")).OnClick(func() { a.ssh.browser.CreateOpen = false })
-			ui.PrimaryButton(c, tr("Create")).Label(tr("Create remote entry")).OnClick(a.submitSSHBrowserCreate)
+			navPrimaryButton(c, tr("Create")).Label(tr("Create remote entry")).OnClick(a.submitSSHBrowserCreate)
 		})
 	})
 }

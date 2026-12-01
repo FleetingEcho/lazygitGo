@@ -445,9 +445,9 @@ func (a *app) stackSyncModal(c *ui.Context) {
 				})
 				ui.Row(c).AlignItems(ui.End).Gap(12).Wrap().Children(func() {
 					publishBefore, modeBefore := a.stackSync.publish, a.stackSync.mode
-					ui.Checkbox(c, &a.stackSync.publish, tr("Publish changed branches")).
+					recordedInput(ui.Checkbox(c, &a.stackSync.publish, tr("Publish changed branches"))).
 						Disabled(a.stackSync.loading || a.stackSync.applying || a.stackSync.result != nil)
-					ui.Select(c, &a.stackSync.mode, []string{string(repository.StackSyncRebase), string(repository.StackSyncMerge)}).
+					recordedInput(ui.Select(c, &a.stackSync.mode, []string{string(repository.StackSyncRebase), string(repository.StackSyncMerge)})).
 						Label(tr("Divergence strategy")).Disabled(a.stackSync.loading || a.stackSync.applying || a.stackSync.result != nil)
 					if publishBefore != a.stackSync.publish || modeBefore != a.stackSync.mode {
 						a.stackSync.applyError = ""
@@ -498,12 +498,12 @@ func (a *app) stackSyncModal(c *ui.Context) {
 					if a.stackSync.result != nil {
 						refreshLabel = tr("New plan")
 					}
-					if ui.Button(c, refreshLabel).Disabled(a.stackSync.loading || a.stackSync.applying).Clicked() {
+					if navButton(c, refreshLabel).Disabled(a.stackSync.loading || a.stackSync.applying).Clicked() {
 						a.stackSync.applyError = ""
 						a.actionError = ""
 						a.requestStackSyncPlan()
 					}
-					if ui.PrimaryButton(c, tr("Apply plan")).
+					if navPrimaryButton(c, tr("Apply plan")).
 						Disabled(a.stackSync.loading || a.stackSync.applying || a.stackSync.plan == nil || !a.stackSync.plan.CanApply()).
 						Clicked() {
 						a.beginApplyStackSync()

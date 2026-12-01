@@ -156,7 +156,7 @@ func (a *app) overviewPickerModal(c *ui.Context) {
 					ui.Divider(c)
 					ui.Row(c).Height(overviewPickerFooterHeight).Shrink(0).Padding(0, 18).
 						AlignItems(ui.Center).Justify(ui.End).Children(func() {
-						ui.PrimaryButton(c, "").Label(tr("New overview")).Height(36).Padding(0, 14).Gap(8).Radius(theme.Radius + 2).
+						navPrimaryButton(c, "").Label(tr("New overview")).Height(36).Padding(0, 14).Gap(8).Radius(theme.Radius + 2).
 							OnClick(a.newOverviewFromPicker).Children(func() {
 							ui.Icon(c, plusIcon).FontSize(15)
 							ui.Text(c, tr("New overview")).FontSize(12).SingleLine()
@@ -184,7 +184,7 @@ func (a *app) overviewPickerRow(c *ui.Context, def overviewDef) {
 		item.Background(theme.SurfaceHover)
 	}
 	item.Children(func() {
-		open := ui.ButtonBase(c).Grow(1).MinWidth(0).FillHeight().AlignItems(ui.Center).Justify(ui.Start).
+		open := navButtonBase(c).Grow(1).MinWidth(0).FillHeight().AlignItems(ui.Center).Justify(ui.Start).
 			Gap(10).Padding(0, 8).Radius(theme.Radius).
 			Label(trf("Open %s", def.Name)).Tooltip(def.Name + " · " + summary).
 			OnClick(func() { a.chooseOverview(def.ID, overviewShow) })

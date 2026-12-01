@@ -107,8 +107,10 @@ func TestKeyboardLaunchOpensRecentRepositoryWithoutMouse(t *testing.T) {
 	if !h.tester.Focused("Repository path") {
 		t.Fatal("launch does not focus repository path")
 	}
-	for i := 0; i < 20 && !h.tester.Focused("Open /w/project"); i++ {
+	for i := 0; i < 40 && !h.tester.Focused("Open /w/project"); i++ {
 		h.tester.Key(0, ui.KeyTab)
+		h.tester.Frame()
+		h.tester.Frame()
 		h.tester.Frame()
 	}
 	if !h.tester.Focused("Open /w/project") {
@@ -409,27 +411,36 @@ func TestKeyboardTabLeavesLargeGraphForRightPanels(t *testing.T) {
 	if !h.tester.Focused("Commits") {
 		t.Fatal("graph list is not focused")
 	}
+	// Tab leaves the list for the first button of the details panel, then walks
+	// its rows of buttons and panes in reading order until the files list.
+	tabTo := func(label string, mods ui.Modifiers) bool {
+		for i := 0; i < 10; i++ {
+			h.tester.Key(mods, ui.KeyTab)
+			h.tester.Frame()
+			if h.tester.Focused(label) {
+				return true
+			}
+		}
+		return false
+	}
 	h.tester.Key(0, ui.KeyTab)
 	h.tester.Frame()
-	if !h.tester.Focused("Commit files") {
-		t.Fatal("Tab stayed in graph rows instead of moving to the right-hand files panel")
+	if h.tester.Focused("Commits") {
+		t.Fatal("Tab stayed in graph rows instead of moving to the right-hand panel")
+	}
+	if !tabTo("Commit files", 0) {
+		t.Fatal("Tab never reached the files list")
 	}
 	if h.app.selectedCommit != 1 {
 		t.Fatal("panel traversal changed the selected commit")
 	}
-	h.tester.Key(0, ui.KeyTab)
-	h.tester.Frame()
-	if !h.tester.Focused("Diff") {
+	if !tabTo("Diff", 0) {
 		t.Fatal("Tab did not move from files to the diff")
 	}
-	h.tester.Key(ui.Shift, ui.KeyTab)
-	h.tester.Frame()
-	if !h.tester.Focused("Commit files") {
+	if !tabTo("Commit files", ui.Shift) {
 		t.Fatal("Shift+Tab did not return to files")
 	}
-	h.tester.Key(ui.Shift, ui.KeyTab)
-	h.tester.Frame()
-	if !h.tester.Focused("Commits") {
+	if !tabTo("Commits", ui.Shift) {
 		t.Fatal("Shift+Tab did not return to graph")
 	}
 }
@@ -447,9 +458,13 @@ func TestKeyboardTabLeavesListRowCheckbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	h.tester.Key(0, ui.KeyTab)
-	h.tester.Frame()
-	if !h.tester.Focused("Commit files") {
+	reached := false
+	for i := 0; i < 10 && !reached; i++ {
+		h.tester.Key(0, ui.KeyTab)
+		h.tester.Frame()
+		reached = h.tester.Focused("Commit files")
+	}
+	if !reached {
 		t.Fatalf("Tab was trapped among commit-row controls: commit=%v files=%v toolbar=%v pending=%q group=%q", h.tester.Focused("Commits"), h.tester.Focused("Commit files"), h.tester.Focused("Fetch"), h.app.keyboardFocus, h.app.keyboardCurrentGroup)
 	}
 }
@@ -508,10 +523,11 @@ func TestKeyboardTabStillTraversesToolbarAndConfirmationControls(t *testing.T) {
 	if !h.tester.Focused("Fetch") {
 		t.Fatal("Tab no longer enters toolbar controls")
 	}
-	h.tester.Key(0, ui.KeyTab)
+	// The toolbar is one stop of Tab; the arrows walk along its buttons.
+	h.tester.Key(0, ui.KeyRight)
 	h.tester.Frame()
 	if !h.tester.Focused("Pull") {
-		t.Fatal("Tab skipped toolbar controls")
+		t.Fatal("Right did not move along the toolbar controls")
 	}
 	h.app.askConfirm(confirmRequest{title: "Review", confirmLabel: "Proceed"})
 	h.tester.Frame()

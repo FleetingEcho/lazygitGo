@@ -159,14 +159,14 @@ func (a *app) editorShortcutSettings(c *ui.Context) {
 				ui.Text(c, tr("Editor key bindings")).Bold()
 				ui.Text(c, tr("Up to two shortcuts per action")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 			})
-			reset := compactTextButton(ui.Button(c, tr("Restore defaults"))).
+			reset := compactTextButton(navButton(c, tr("Restore defaults"))).
 				Label(tr("Restore default editor shortcuts")).Tooltip(tr("Remove all customized editor shortcuts")).
 				Disabled(len(a.settings.EditorKeyBindings) == 0)
 			if reset.Clicked() {
 				a.restoreEditorShortcutDefaults(c)
 			}
 		})
-		filter := ui.SearchField(c, &a.code.shortcutQuery).Label(tr("Filter editor shortcuts")).
+		filter := recordedField(ui.SearchField(c, &a.code.shortcutQuery)).Label(tr("Filter editor shortcuts")).
 			Placeholder(tr("Filter editor shortcuts")).Grow(1)
 		if filter.Changed() {
 			a.code.shortcutRecording = ""
@@ -226,7 +226,7 @@ func (a *app) editorShortcutSettingRow(c *ui.Context, action editorShortcutActio
 			if a.code.shortcutRecording == action.id && a.code.shortcutSlot == slot {
 				a.editorShortcutRecorder(c, action, slot)
 			} else {
-				button := ui.ButtonBase(c).Width(editorShortcutColumnWidth).MinWidth(editorShortcutColumnWidth).Height(30).Gap(5).Padding(3, 7).Radius(theme.Radius).
+				button := navButtonBase(c).Width(editorShortcutColumnWidth).MinWidth(editorShortcutColumnWidth).Height(30).Gap(5).Padding(3, 7).Radius(theme.Radius).
 					Background(theme.Background).Border(1, theme.Border).
 					Label(editorShortcutRecordLabel(action, slot)).Tooltip(tr("Click, then press a shortcut"))
 				if button.Hovered() {
@@ -254,7 +254,7 @@ func (a *app) editorShortcutSettingRow(c *ui.Context, action editorShortcutActio
 
 func (a *app) editorShortcutRecorder(c *ui.Context, action editorShortcutAction, slot int) {
 	theme := c.Theme()
-	input := ui.ButtonBase(c).Width(editorShortcutColumnWidth).MinWidth(editorShortcutColumnWidth).Height(30).Gap(5).Padding(2, 7).
+	input := navButtonBase(c).Width(editorShortcutColumnWidth).MinWidth(editorShortcutColumnWidth).Height(30).Gap(5).Padding(2, 7).
 		AutoFocus().Border(1, theme.Accent).Radius(theme.Radius).
 		Background(theme.Accent.Alpha(0.09)).
 		Label(editorShortcutRecordLabel(action, slot)).Tooltip(tr("Escape cancels; Backspace clears this shortcut"))

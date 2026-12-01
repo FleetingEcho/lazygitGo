@@ -244,7 +244,7 @@ func (a *app) customPatchHistoryModal(c *ui.Context) {
 						ui.Text(c, tr("Expected HEAD")+": "+a.snapshot.HeadHash+" (refs/heads/"+a.snapshot.Branch+")").Selectable()
 						ui.Text(c, tr("Patch SHA-256")+": "+fmt.Sprintf("%x", sha256Summary(text))).TextColor(theme.TextMuted)
 						if history.kind == repository.HistoryPatchNewBefore || history.kind == repository.HistoryPatchNewAfter {
-							ui.TextInput(c, &a.customPatch.history.summary).Label(tr("New commit summary")).Disabled(a.actionBusy)
+							recordedField(ui.TextInput(c, &a.customPatch.history.summary)).Label(tr("New commit summary")).Disabled(a.actionBusy)
 							ui.TextArea(c, &a.customPatch.history.description).Label(tr("Description")).Height(90).Disabled(a.actionBusy)
 						}
 						if reason != "" {
@@ -259,7 +259,7 @@ func (a *app) customPatchHistoryModal(c *ui.Context) {
 					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 						a.closeCustomPatchHistoryReview()
 					}
-					if ui.PrimaryButton(c, tr("Rewrite history")).Disabled(a.actionBusy || reason != "" || (history.kind == repository.HistoryPatchNewBefore || history.kind == repository.HistoryPatchNewAfter) && strings.TrimSpace(a.customPatch.history.summary) == "").Clicked() {
+					if navPrimaryButton(c, tr("Rewrite history")).Disabled(a.actionBusy || reason != "" || (history.kind == repository.HistoryPatchNewBefore || history.kind == repository.HistoryPatchNewAfter) && strings.TrimSpace(a.customPatch.history.summary) == "").Clicked() {
 						a.beginCustomPatchHistoryApply()
 					}
 				})

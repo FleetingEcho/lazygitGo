@@ -1288,6 +1288,30 @@ func TestCodeMarkdownPreviewSplitsAndTracksUnsavedEdits(t *testing.T) {
 	}
 }
 
+func TestCodeMarkdownPreviewStaysOnForEveryMarkdownFile(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{
+		"one.md":  "# First\n",
+		"two.md":  "# Second\n",
+		"main.go": "package main\n",
+	})
+	openRealCodeDocument(t, h, "one.md")
+	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	openRealCodeDocument(t, h, "main.go")
+	h.tester.Frame()
+	if _, found := h.tester.Find("Markdown preview"); found {
+		t.Fatal("a non-Markdown file shows the Markdown preview")
+	}
+	openRealCodeDocument(t, h, "two.md")
+	h.tester.Frame()
+	if _, found := h.tester.Find("Markdown preview"); !found {
+		t.Fatal("the preview did not stay on for the next Markdown file")
+	}
+}
+
 func TestCodeLanguageServersUseAnIconWithAHoverStatusList(t *testing.T) {
 	h := menuTestApp(t)
 	useRealCodeWorkspace(t, h, map[string]string{

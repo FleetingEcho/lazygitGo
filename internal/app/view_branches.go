@@ -100,7 +100,7 @@ func (a *app) branchFormModal(c *ui.Context) {
 					ui.Column(c).Gap(4).Children(func() {
 						ui.Text(c, tr("Branch name")).TextColor(theme.TextMuted).
 							FontSize(theme.FontSize - 1)
-						input := ui.TextInput(c, &a.newBranchName).
+						input := recordedField(ui.TextInput(c, &a.newBranchName)).
 							Label(tr("Branch name")).
 							Placeholder(tr("feature/my-branch")).
 							AutoFocus()
@@ -115,7 +115,7 @@ func (a *app) branchFormModal(c *ui.Context) {
 						if a.newBranchBase != "" && !slices.Contains(names, a.newBranchBase) {
 							names = append([]string{a.newBranchBase}, names...)
 						}
-						ui.Select(c, &a.newBranchBase, names).Grow(1).
+						recordedInput(ui.Select(c, &a.newBranchBase, names)).Grow(1).
 							Label(tr("Base branch"))
 					})
 					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
@@ -124,7 +124,7 @@ func (a *app) branchFormModal(c *ui.Context) {
 						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							a.showBranchForm = false
 						}
-						if ui.PrimaryButton(c, tr("Create branch")).
+						if navPrimaryButton(c, tr("Create branch")).
 							Disabled(a.actionBusy || strings.TrimSpace(a.newBranchName) == "").
 							Clicked() {
 							a.beginCreateBranch()
@@ -774,11 +774,11 @@ func (a *app) branchHeaderView(c *ui.Context, branch repository.Branch) {
 
 	if a.showRenameForm {
 		ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-			ui.TextInput(c, &a.renameBranch).Label(tr("New branch name")).Grow(1)
-			if ui.Button(c, tr("Cancel rename")).Disabled(a.actionBusy).Clicked() {
+			recordedField(ui.TextInput(c, &a.renameBranch)).Label(tr("New branch name")).Grow(1)
+			if navButton(c, tr("Cancel rename")).Disabled(a.actionBusy).Clicked() {
 				a.showRenameForm = false
 			}
-			if ui.PrimaryButton(c, tr("Rename")).Disabled(a.actionBusy || strings.TrimSpace(a.renameBranch) == "").Clicked() {
+			if navPrimaryButton(c, tr("Rename")).Disabled(a.actionBusy || strings.TrimSpace(a.renameBranch) == "").Clicked() {
 				a.beginRenameBranch()
 			}
 		})
@@ -1154,7 +1154,7 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 			paneCollapseButton(c, &a.branchCommitsCollapsed, "Collapse commit list")
 		})
 		if a.branchCommitsError != "" {
-			if ui.Button(c, tr("Load again")).Clicked() {
+			if navButton(c, tr("Load again")).Clicked() {
 				// The next pass reads the branch afresh.
 				a.branchCommitsBranch = ""
 			}
@@ -1173,7 +1173,7 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 				ui.Column(c).Grow(1).Center().Gap(8).Padding(20).Children(func() {
 					ui.Icon(c, filterIcon).FontSize(22).TextColor(theme.TextMuted)
 					ui.Text(c, tr("No commits match the filter.")).Bold().TextAlign(ui.Center)
-					if ui.Button(c, tr("Clear filters")).Clicked() {
+					if navButton(c, tr("Clear filters")).Clicked() {
 						a.clearCommitFilter(sectionBranches)
 					}
 				})
@@ -1234,7 +1234,7 @@ func (a *app) branchCommitListFooter(c *ui.Context) {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, tr("Could not load older commits.")).TextColor(theme.Danger).
 					FontSize(theme.FontSize - 1).Grow(1)
-				if ui.Button(c, tr("Retry")).Clicked() {
+				if navButton(c, tr("Retry")).Clicked() {
 					a.requestMoreBranchCommits(a.shownBranchName())
 				}
 			})
@@ -1363,7 +1363,7 @@ func (a *app) moveCommitsModal(c *ui.Context) {
 					ui.Column(c).Gap(4).Children(func() {
 						ui.Text(c, tr("New branch name")).TextColor(theme.TextMuted).
 							FontSize(theme.FontSize - 1)
-						input := ui.TextInput(c, &a.moveCommitsName).
+						input := recordedField(ui.TextInput(c, &a.moveCommitsName)).
 							Label(tr("New branch name")).
 							Placeholder(tr("feature/my-branch")).
 							AutoFocus()
@@ -1377,7 +1377,7 @@ func (a *app) moveCommitsModal(c *ui.Context) {
 						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							a.showMoveCommitsForm = false
 						}
-						if ui.PrimaryButton(c, tr("Move commits")).
+						if navPrimaryButton(c, tr("Move commits")).
 							Disabled(a.actionBusy || strings.TrimSpace(a.moveCommitsName) == "").
 							Clicked() {
 							a.beginMoveCommitsToNewBranch()

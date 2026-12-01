@@ -64,9 +64,12 @@ const agentTerminalLimit = 6
 // name is the user's label; shell and directory provide its default identity,
 // while title remains the shell's latest OSC-reported title.
 type terminalSessionState struct {
-	id        uint64
-	groupID   uint64
-	pane      *terminal.Terminal
+	id      uint64
+	groupID uint64
+	pane    *terminal.Terminal
+	// fixedDark records that the pane was given the fixed dark scheme, so the
+	// setting is applied once per change rather than every frame.
+	fixedDark bool
 	loading   bool
 	err       string
 	name      string
@@ -809,9 +812,9 @@ func (a *app) clearTerminalGroups() {
 func (a *app) terminalButton(c *ui.Context) {
 	var button ui.Element
 	if a.term.panelOpen {
-		button = compactIconButton(ui.PrimaryButton(c, ""))
+		button = compactIconButton(navPrimaryButton(c, ""))
 	} else {
-		button = compactIconButton(ui.Button(c, ""))
+		button = compactIconButton(navButton(c, ""))
 	}
 	clicked := button.
 		Label(tr("Toggle terminal")).
@@ -842,7 +845,7 @@ func terminalDockName(dock string) string {
 // terminal. Its icon always depicts the current workspace edge.
 func (a *app) terminalDockButton(c *ui.Context) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Padding(5).Radius(theme.Radius).
+	button := navButtonBase(c).Padding(5).Radius(theme.Radius).
 		Label(tr("Terminal position")).Tooltip(tr("Choose terminal dock position"))
 	button.PopoverMenuButton(func(m *ui.Menu) {
 		for _, dock := range terminalDockChoices {
@@ -925,7 +928,7 @@ func (a *app) terminalTabsView(c *ui.Context) {
 				tab.Background(theme.SurfaceHover)
 			}
 			tab.Children(func() {
-				button := ui.ButtonBase(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Padding(3, 5).Radius(theme.Radius).
+				button := navButtonBase(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Padding(3, 5).Radius(theme.Radius).
 					Label(fmt.Sprintf("%s %d", tr("Terminal tab"), group)).Tooltip(tr("Switch terminal tabs"))
 				button.PopoverMenu(func(m *ui.Menu) { a.terminalGroupMenu(m, group) })
 				button.Children(func() {
@@ -1003,7 +1006,7 @@ func (a *app) terminalSessionView(c *ui.Context, index int) {
 					tab.Background(theme.SurfaceHover)
 				}
 				tab.Children(func() {
-					button := ui.ButtonBase(c).Grow(1).MinWidth(0).Gap(6).Padding(2).Radius(theme.Radius)
+					button := navButtonBase(c).Grow(1).MinWidth(0).Gap(6).Padding(2).Radius(theme.Radius)
 					button.Label(tr("Focus terminal") + fmt.Sprintf(" %d", number))
 					button.PopoverMenu(func(m *ui.Menu) { a.terminalSessionMenu(m, session.id) })
 					button.Children(func() {
@@ -1069,7 +1072,7 @@ func (a *app) terminalSessionContent(c *ui.Context, index int, session *terminal
 	if session.err != "" {
 		ui.Row(c).Grow(1).Center().Gap(8).Children(func() {
 			ui.Text(c, session.err).TextColor(theme.Danger)
-			if ui.Button(c, tr("Try again")).Clicked() {
+			if navButton(c, tr("Try again")).Clicked() {
 				a.term.active = index
 				a.startTerminalAt(index)
 			}
@@ -1086,6 +1089,7 @@ func (a *app) terminalSessionContent(c *ui.Context, index int, session *terminal
 				a.term.active = index
 			}
 		}).Children(func() {
+			a.applyTerminalScheme(session)
 			view := terminal.View(c, session.pane).Grow(1)
 			// A find bar opening above the shell owns the initial focus; giving
 			// the terminal AutoFocus in that same frame would steal it back.
@@ -1117,4 +1121,27 @@ func (a *app) runLineInTerminal(line string) {
 		return
 	}
 	session.pendingInput = input
+}
+
+// terminalFixedDarkTheme is the scheme the terminal keeps when it is set to
+// stay dark: a soft charcoal page and light gray text over the usual palette.
+var terminalFixedDarkTheme = func() *terminal.Theme {
+	th := terminal.DarkTheme()
+	th.Background = ui.Hex("#1e1e1e")
+	th.Foreground = ui.Hex("#cccccc")
+	return th
+}()
+
+// applyTerminalScheme gives the session's terminal the fixed dark scheme, or
+// hands it back to the window's theme, when the setting changed.
+func (a *app) applyTerminalScheme(session *terminalSessionState) {
+	if session == nil || session.pane == nil || session.fixedDark == a.settings.TerminalAlwaysDark {
+		return
+	}
+	if a.settings.TerminalAlwaysDark {
+		session.pane.SetTheme(terminalFixedDarkTheme, terminalFixedDarkTheme)
+	} else {
+		session.pane.SetTheme(nil, nil)
+	}
+	session.fixedDark = a.settings.TerminalAlwaysDark
 }

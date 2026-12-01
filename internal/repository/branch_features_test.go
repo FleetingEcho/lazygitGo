@@ -422,3 +422,20 @@ func TestCommitFileStatsMatchTheListAndStopWhenCancelled(t *testing.T) {
 		t.Fatal("a cancelled count still ran")
 	}
 }
+
+// A backslash is an ordinary file-name character on Unix. Discarding such an
+// untracked file from Changes must work and be undoable.
+func TestDiscardUntrackedFileWithBackslashInName(t *testing.T) {
+	dir, session := recoveryRepository(t)
+	ctx := context.Background()
+	name := `dir\msg.d`
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+		t.Skip("filesystem cannot hold a backslash in a name")
+	}
+	if err := session.DiscardFiles(ctx, []File{{Path: name, Status: "??", Unstaged: true}}); err != nil {
+		t.Fatalf("discard: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+		t.Fatalf("file still exists: %v", err)
+	}
+}

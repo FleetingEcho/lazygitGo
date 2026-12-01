@@ -207,7 +207,7 @@ func (a *app) homeWorktreesModal(c *ui.Context) {
 									ui.Text(c, worktree.Path).FontSize(c.Theme().FontSize - 2).
 										TextColor(c.Theme().TextMuted).SingleLine().Tooltip(worktree.Path)
 								})
-								button := ui.PrimaryButton(c, tr("Open")).Label(tr("Open worktree") + " " + worktree.Path).
+								button := navPrimaryButton(c, tr("Open")).Label(tr("Open worktree") + " " + worktree.Path).
 									Disabled(worktree.Missing || strings.TrimSpace(worktree.Path) == "")
 								if button.Clicked() {
 									a.openHomeWorktree(worktree)

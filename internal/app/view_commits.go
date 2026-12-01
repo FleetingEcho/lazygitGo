@@ -19,11 +19,12 @@ func (a *app) commitHashRow(c *ui.Context, commit repository.Commit, copyLabel s
 // commitHashRowWith is commitHashRow with a control at the row's right end.
 func (a *app) commitHashRowWith(c *ui.Context, commit repository.Commit, copyLabel string, trailing func()) {
 	muted := c.Theme().TextMuted
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
+	a.keyboardBar(c, "hash", ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4), func() {
 		ui.Text(c, commit.Hash).TextColor(muted).SingleLine().
 			Tooltip(commit.Hash).Selectable().Shrink(1).MinWidth(0)
-		control := ui.ButtonBase(c).Padding(3).Shrink(0).Label(tr(copyLabel)).
+		control := navButtonBase(c).Padding(3).Shrink(0).Label(tr(copyLabel)).
 			Tooltip(tr("Copy the full commit hash")).Disabled(a.actionBusy)
+		barMember(control)
 		control.Children(func() { ui.Icon(c, copyIcon).FontSize(14).TextColor(muted) })
 		if control.Clicked() {
 			a.notifyCopied(c.Services(), "commit hash", commit.Hash)
@@ -46,7 +47,8 @@ func (a *app) commitActionIcons(c *ui.Context, commit repository.Commit) {
 // checked-out branch while the detail pane browses a different branch.
 func (a *app) commitActionIconsWithHistory(c *ui.Context, commit repository.Commit, historyEditable bool) {
 	button := func(label, tooltip string, icon *ui.SVG, disabled bool, run func()) {
-		b := ui.ButtonBase(c).Padding(3)
+		b := navButtonBase(c).Padding(3)
+		barMember(b)
 		clicked := b.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(disabled || a.actionBusy).Clicked()
 		b.Children(func() {
 			ui.Icon(c, icon).FontSize(14)
@@ -170,7 +172,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			a.copyCommitPatch(services, commit)
 		}
 	})
-	if webURL := a.commitWebURL(commit); m.Item(tr("Open on remote")).Disabled(webURL == "").Chosen() {
+	if webURL := a.commitWebURL(commit); m.Item(tr("Open on remote")).Tooltip(webURL).Disabled(webURL == "").Chosen() {
 		a.openWebPage(services, webURL)
 	}
 	if a.workspaceTab == sectionHistory || a.workspaceTab == sectionGraph {
@@ -578,10 +580,10 @@ func (a *app) commitActionModals(c *ui.Context) {
 							a.showCommitTagForm = false
 						})
 					})
-					ui.TextInput(c, &a.commitTagName).Label(tr("Tag name")).Placeholder(tr("v1.2.0"))
-					ui.Checkbox(c, &a.commitTagAnnotated, tr("Annotated tag"))
+					recordedField(ui.TextInput(c, &a.commitTagName)).Label(tr("Tag name")).Placeholder(tr("v1.2.0"))
+					recordedInput(ui.Checkbox(c, &a.commitTagAnnotated, tr("Annotated tag")))
 					if a.commitTagAnnotated {
-						ui.TextInput(c, &a.commitTagMessage).Label(tr("Tag message"))
+						recordedField(ui.TextInput(c, &a.commitTagMessage)).Label(tr("Tag message"))
 					}
 					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
@@ -589,7 +591,7 @@ func (a *app) commitActionModals(c *ui.Context) {
 						}
 						invalid := strings.TrimSpace(a.commitTagName) == "" ||
 							(a.commitTagAnnotated && strings.TrimSpace(a.commitTagMessage) == "")
-						if ui.PrimaryButton(c, tr("Create tag")).Disabled(a.actionBusy || invalid).Clicked() {
+						if navPrimaryButton(c, tr("Create tag")).Disabled(a.actionBusy || invalid).Clicked() {
 							a.beginCommitTag()
 						}
 					})
@@ -607,14 +609,14 @@ func (a *app) commitActionModals(c *ui.Context) {
 							a.showCommitBranchForm = false
 						})
 					})
-					ui.TextInput(c, &a.commitBranchName).Label(tr("Branch name")).Placeholder(tr("feature/my-work"))
+					recordedField(ui.TextInput(c, &a.commitBranchName)).Label(tr("Branch name")).Placeholder(tr("feature/my-work"))
 					ui.Text(c, tr("The branch is created at this commit and checked out.")).
 						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 							a.showCommitBranchForm = false
 						}
-						if ui.PrimaryButton(c, tr("Create and checkout")).
+						if navPrimaryButton(c, tr("Create and checkout")).
 							Disabled(a.actionBusy || strings.TrimSpace(a.commitBranchName) == "").Clicked() {
 							a.beginCommitBranch()
 						}

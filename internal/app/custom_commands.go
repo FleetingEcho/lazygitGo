@@ -432,7 +432,7 @@ func (a *app) commandPromptModal(c *ui.Context) {
 				Border(1, theme.Border).Radius(theme.Radius + 4).
 				Role(ui.RoleDialog).Label(tr("Run a command")).Children(func() {
 				ui.Text(c, tr("Run a command")).Bold()
-				input := ui.TextInput(c, &a.commandPromptText).Label(tr("Command")).
+				input := recordedField(ui.TextInput(c, &a.commandPromptText)).Label(tr("Command")).
 					Placeholder(tr("git log --oneline -10")).AutoFocus()
 				if input.Submitted() {
 					a.submitCommandPrompt()
@@ -443,7 +443,7 @@ func (a *app) commandPromptModal(c *ui.Context) {
 					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.closeCommandPrompt()
 					}
-					if ui.PrimaryButton(c, tr("Run")).Clicked() {
+					if navPrimaryButton(c, tr("Run")).Clicked() {
 						a.submitCommandPrompt()
 					}
 				})

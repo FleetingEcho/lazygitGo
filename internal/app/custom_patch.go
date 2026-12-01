@@ -604,10 +604,10 @@ func (a *app) customPatchBar(c *ui.Context) {
 		if a.customPatch.pending > 0 {
 			ui.Spinner(c).Label(tr("Adding to Custom Patch"))
 		}
-		if ui.Button(c, tr("Review")).Tooltip(tr("Review Custom Patch (B)")).Disabled(a.customPatch.pending > 0).Clicked() {
+		if navButton(c, tr("Review")).Tooltip(tr("Review Custom Patch (B)")).Disabled(a.customPatch.pending > 0).Clicked() {
 			a.openCustomPatchBuilder()
 		}
-		if ui.Button(c, tr("Clear")).Tooltip(tr("Clear every Custom Patch selection without changing the repository")).Clicked() {
+		if navButton(c, tr("Clear")).Tooltip(tr("Clear every Custom Patch selection without changing the repository")).Clicked() {
 			a.clearCustomPatch()
 		}
 	})
@@ -628,17 +628,17 @@ func (a *app) customPatchSelectionControls(c *ui.Context) {
 				selectLinesIcon, false, a.startLineSelection)
 		}
 		if len(selections) > 0 {
-			if ui.PrimaryButton(c, tr("Add selected lines")).Tooltip(tr("Add the selected changed lines to Custom Patch (Space)")).Clicked() {
+			if navPrimaryButton(c, tr("Add selected lines")).Tooltip(tr("Add the selected changed lines to Custom Patch (Space)")).Clicked() {
 				a.addCustomPatchSelectedLines()
 			}
 		} else {
 			ui.Text(c, tr("Click changed line numbers to select them")).TextColor(theme.TextMuted).
 				FontSize(theme.FontSize - 2).Grow(1)
 		}
-		if ui.Button(c, tr("Add hunk")).Tooltip(tr("Add the current diff hunk to Custom Patch (A)")).Clicked() {
+		if navButton(c, tr("Add hunk")).Tooltip(tr("Add the current diff hunk to Custom Patch (A)")).Clicked() {
 			a.addCustomPatchCurrentHunk()
 		}
-		if a.lineSelectMode && ui.Button(c, tr("Cancel")).Clicked() {
+		if a.lineSelectMode && navButton(c, tr("Cancel")).Clicked() {
 			a.stopLineSelection()
 		}
 	})
@@ -742,7 +742,7 @@ func (a *app) customPatchEntriesFooter(c *ui.Context) {
 		ui.Row(c).AlignItems(ui.Center).Gap(7).Wrap().Children(func() {
 			ui.Text(c, tr("Direct Apply")).Bold()
 			target := a.customPatch.target
-			if ui.Button(c, tr("Target")+": "+patchTargetLabel(target)).Tooltip(tr("Choose the working tree, index, or both for the next checked Apply")).Disabled(a.actionBusy).Clicked() {
+			if navButton(c, tr("Target")+": "+patchTargetLabel(target)).Tooltip(tr("Choose the working tree, index, or both for the next checked Apply")).Disabled(a.actionBusy).Clicked() {
 				a.customPatch.target = (target + 1) % 3
 				if a.customPatch.target != repository.PatchBoth {
 					a.customPatch.threeWay = false
@@ -752,28 +752,28 @@ func (a *app) customPatchEntriesFooter(c *ui.Context) {
 			if a.customPatch.reverse {
 				direction = tr("Reverse")
 			}
-			if ui.Button(c, tr("Direction")+": "+direction).Tooltip(tr("Apply the approved patch forward or in reverse")).Disabled(a.actionBusy).Clicked() {
+			if navButton(c, tr("Direction")+": "+direction).Tooltip(tr("Apply the approved patch forward or in reverse")).Disabled(a.actionBusy).Clicked() {
 				a.customPatch.reverse = !a.customPatch.reverse
 			}
-			ui.Checkbox(c, &a.customPatch.threeWay, tr("Three-way")).
+			recordedInput(ui.Checkbox(c, &a.customPatch.threeWay, tr("Three-way"))).
 				Tooltip(tr("Use Git's three-way merge; requires index and working tree")).Disabled(a.actionBusy || a.customPatch.target != repository.PatchBoth)
 			ui.Text(c, tr("The next Preview binds these exact options; changing them requires a new Preview.")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2)
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
 			ui.Text(c, tr("History commits")).Bold().Grow(1)
 			ui.Text(c, tr("Single-source changes only; preview the patch and destination before rewriting.")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2)
-			button := ui.Button(c, tr("History actions"))
+			button := navButton(c, tr("History actions"))
 			button.PopoverMenuButton(func(m *ui.Menu) { a.customPatchHistoryMenu(m) })
 			button.Disabled(a.actionBusy || len(a.customPatch.entries) == 0)
 		})
 		ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-			if ui.Button(c, tr("Clear Builder")).Disabled(a.actionBusy).Clicked() {
+			if navButton(c, tr("Clear Builder")).Disabled(a.actionBusy).Clicked() {
 				a.clearCustomPatch()
 			}
-			if ui.Button(c, tr("Send to worktree")).Disabled(a.actionBusy || len(a.customPatch.entries) == 0 || len(courierDestinations(a.snapshot)) == 0).Clicked() {
+			if navButton(c, tr("Send to worktree")).Disabled(a.actionBusy || len(a.customPatch.entries) == 0 || len(courierDestinations(a.snapshot)) == 0).Clicked() {
 				a.beginCustomPatchCourier()
 			}
-			if ui.PrimaryButton(c, tr("Preview Custom Patch")).Disabled(a.actionBusy || len(a.customPatch.entries) == 0).Clicked() {
+			if navPrimaryButton(c, tr("Preview Custom Patch")).Disabled(a.actionBusy || len(a.customPatch.entries) == 0).Clicked() {
 				a.beginCustomPatchPreview()
 			}
 		})
@@ -839,14 +839,14 @@ func (a *app) customPatchPreviewFooter(c *ui.Context) {
 		if dialogSecondaryButton(c, tr("Back to Builder")).Disabled(a.actionBusy).Clicked() {
 			a.backToCustomPatchBuilder()
 		}
-		if ui.Button(c, tr("Send to worktree")).Disabled(a.actionBusy || a.customPatch.previewLoad || a.customPatch.preview == nil || len(courierDestinations(a.snapshot)) == 0).Clicked() {
+		if navButton(c, tr("Send to worktree")).Disabled(a.actionBusy || a.customPatch.previewLoad || a.customPatch.preview == nil || len(courierDestinations(a.snapshot)) == 0).Clicked() {
 			a.beginCustomPatchPreviewCourier()
 		}
-		if ui.Button(c, tr("Export .patch")).Disabled(a.actionBusy || a.customPatch.previewLoad || a.customPatch.preview == nil).Clicked() {
+		if navButton(c, tr("Export .patch")).Disabled(a.actionBusy || a.customPatch.previewLoad || a.customPatch.preview == nil).Clicked() {
 			a.exportCustomPatch()
 		}
 		if a.customPatch.preview != nil && a.customPatch.preview.Clean {
-			if ui.PrimaryButton(c, tr("Apply Custom Patch")).Disabled(a.actionBusy || a.customPatch.previewLoad).Clicked() {
+			if navPrimaryButton(c, tr("Apply Custom Patch")).Disabled(a.actionBusy || a.customPatch.previewLoad).Clicked() {
 				a.beginCustomPatchApply()
 			}
 		}

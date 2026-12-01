@@ -48,7 +48,7 @@ func TestSettingsSearchFindsAcrossPagesAndOpensOption(t *testing.T) {
 	if !h.tester.HasText("No settings match your search") {
 		t.Fatal("settings search did not show its empty state")
 	}
-	if err := h.tester.Click("Clear settings search"); err != nil {
+	if err := h.tester.Click("Clear"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
@@ -100,4 +100,13 @@ func TestSettingsSearchMatchesTermsAndCatalogPages(t *testing.T) {
 				strings.TrimSpace(test.label), matches)
 		}
 	}
+}
+
+func TestSettingsSearchFindsTheAlwaysDarkTerminalSwitch(t *testing.T) {
+	for _, option := range settingsSearchMatches("dark terminal") {
+		if option.label == "Always use a dark terminal" && option.page == settingsPageWorkspace {
+			return
+		}
+	}
+	t.Fatal("searching settings for \"dark terminal\" does not find the Always use a dark terminal switch")
 }

@@ -50,7 +50,7 @@ func (a *app) codeSidebar(c *ui.Context) {
 			paneCollapseButton(c, &a.workspacePaneCollapsed[sectionCode], "Collapse file explorer")
 			a.codeEditorActionsButton(c)
 		})
-		ui.Segmented(c, &a.code.sidebar, tr("Files"), tr("Search")).Label(tr("Code sidebar"))
+		recordedInput(ui.Segmented(c, &a.code.sidebar, tr("Files"), tr("Search"))).Label(tr("Code sidebar"))
 		if a.code.sidebar == codeSidebarSearch {
 			a.codeSearchSidebar(c)
 			return
@@ -63,7 +63,7 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 	theme := c.Theme()
 	explorer := ui.Column(c).Grow(1).Gap(8)
 	explorer.Children(func() {
-		field := ui.SearchField(c, &a.code.filter).Bind(&a.sectionSearch[sectionCode]).
+		field := recordedField(ui.SearchField(c, &a.code.filter)).Bind(&a.sectionSearch[sectionCode]).
 			Label(tr("Quick open")).Placeholder(tr("Filter files (Ctrl+P)"))
 		if field.Changed() && (a.code.treeDirty || a.code.appliedFilter != a.code.filter) {
 			// codeView may already have consumed this bound edit earlier in the
@@ -88,7 +88,7 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 			ui.Column(c).Grow(1).Center().Gap(8).Padding(8).Children(func() {
 				ui.Text(c, tr("The file list could not be read.")).Bold().TextAlign(ui.Center)
 				ui.Text(c, a.code.filesError).TextColor(theme.Danger).TextAlign(ui.Center)
-				if ui.Button(c, tr("Try again")).Clicked() {
+				if navButton(c, tr("Try again")).Clicked() {
 					a.requestCodeFiles()
 				}
 			})
@@ -187,7 +187,7 @@ func (a *app) codeRepositoryRootRow(c *ui.Context, theme *ui.Theme) {
 		label = tr("Workspace root") + " " + folder
 		tooltip = a.repositoryPath(folder)
 	}
-	root := ui.ButtonBase(c).FillWidth().Gap(7).Padding(6, 8).Label(label).Tooltip(tooltip)
+	root := navButtonBase(c).FillWidth().Gap(7).Padding(6, 8).Label(label).Tooltip(tooltip)
 	root.Children(func() {
 		ui.Icon(c, folderOpenIcon).FontSize(13).TextColor(theme.Accent)
 		ui.Text(c, label).Grow(1).SingleLine()
@@ -219,7 +219,7 @@ func (a *app) codeWorkspaceFolderButton(c *ui.Context) {
 	if folder, ok := normalizedCodeSearchFolder(a.code.searchFolder); ok && folder != "" {
 		workspacePath = filepath.Join(workspacePath, filepath.FromSlash(folder))
 	}
-	button := ui.ButtonBase(c).Grow(1).MinWidth(0).Gap(7).Padding(4).Radius(theme.Radius).
+	button := navButtonBase(c).Grow(1).MinWidth(0).Gap(7).Padding(4).Radius(theme.Radius).
 		Label(tr("Change workspace folder")).Tooltip(workspacePath)
 	button.Children(func() {
 		ui.Icon(c, folderOpenIcon).FontSize(15).TextColor(theme.TextMuted)
@@ -235,7 +235,7 @@ func (a *app) codeWorkspaceFolderButton(c *ui.Context) {
 
 func (a *app) codeEditorActionsButton(c *ui.Context) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Padding(4).Radius(theme.Radius).
+	button := navButtonBase(c).Padding(4).Radius(theme.Radius).
 		Label(tr("More actions")).Tooltip(tr("More actions"))
 	button.Children(func() {
 		ui.Icon(c, moreIcon).FontSize(15).TextColor(theme.TextMuted)
@@ -256,7 +256,7 @@ func (a *app) codeEditorActionsButton(c *ui.Context) {
 func (a *app) codeSearchSidebar(c *ui.Context) {
 	theme := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		input := ui.SearchField(c, &a.code.searchQuery).Bind(&a.code.searchFocus).
+		input := recordedField(ui.SearchField(c, &a.code.searchQuery)).Bind(&a.code.searchFocus).
 			Label(tr("Search in files")).Placeholder(tr("Search in files")).Grow(1)
 		if input.Changed() {
 			a.codeSearchQueryChanged()
@@ -285,11 +285,11 @@ func (a *app) codeSearchSidebar(c *ui.Context) {
 			})
 	})
 	if a.code.searchFiltersOpen {
-		include := ui.TextInput(c, &a.code.searchInclude).Label(tr("Files to include")).Placeholder(tr("files to include"))
+		include := recordedField(ui.TextInput(c, &a.code.searchInclude)).Label(tr("Files to include")).Placeholder(tr("files to include"))
 		if include.Submitted() {
 			a.beginCodeSearch()
 		}
-		exclude := ui.TextInput(c, &a.code.searchExclude).Label(tr("Files to exclude")).Placeholder(tr("files to exclude"))
+		exclude := recordedField(ui.TextInput(c, &a.code.searchExclude)).Label(tr("Files to exclude")).Placeholder(tr("files to exclude"))
 		if exclude.Submitted() {
 			a.beginCodeSearch()
 		}
@@ -299,7 +299,7 @@ func (a *app) codeSearchSidebar(c *ui.Context) {
 		ui.Box(c).Height(1).Background(theme.Border).Margin(2, 0)
 		ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
 			ui.Icon(c, replaceAllIcon).FontSize(14).TextColor(theme.TextMuted)
-			input := ui.TextInput(c, &a.code.searchReplaceQuery).Bind(&a.code.searchReplaceFocus).
+			input := recordedField(ui.TextInput(c, &a.code.searchReplaceQuery)).Bind(&a.code.searchReplaceFocus).
 				Label(tr("Replace in files")).Placeholder(tr("Replace with")).Grow(1)
 			if input.Submitted() {
 				a.requestCodeSearchReplaceAll()
@@ -329,7 +329,7 @@ func (a *app) codeSearchSidebar(c *ui.Context) {
 			ui.Text(c, a.code.searchReplaceStatus).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).
 				SingleLine().Ellipsis("…").Tooltip(a.code.searchReplaceStatus).Grow(1).MinWidth(0)
 			if len(a.code.searchReplaceUndo.files) > 0 && !a.code.searchReplaceRunning {
-				ui.Button(c, tr("Undo")).Label(tr("Undo Replace All")).
+				navButton(c, tr("Undo")).Label(tr("Undo Replace All")).
 					Tooltip(tr("Put back the original text in the files this replacement changed on disk")).
 					OnClick(a.undoCodeSearchReplace)
 			}
@@ -399,7 +399,7 @@ func (a *app) codeSearchOptionButton(c *ui.Context, text, label string, active *
 
 func (a *app) codeSearchToggleButton(c *ui.Context, text, label string, active *bool, rerun bool) {
 	theme := c.Theme()
-	button := compactIconButton(ui.ButtonBase(c)).Size(24, 24).Label(tr(label)).Tooltip(tr(label)).Checked(*active)
+	button := compactIconButton(navButtonBase(c)).Size(24, 24).Label(tr(label)).Tooltip(tr(label)).Checked(*active)
 	if *active {
 		button.Background(theme.Accent.Alpha(0.16))
 	} else if button.Hovered() {
@@ -529,6 +529,7 @@ type codeLanguageServerStatus struct {
 	missing    bool
 	installing bool
 	failed     bool
+	stopped    bool
 	detail     string
 }
 
@@ -559,7 +560,8 @@ func (a *app) codeLanguageServerStatuses() []codeLanguageServerStatus {
 		} else {
 			continue
 		}
-		if status.running || status.starting || status.installing || status.missing || status.failed {
+		status.stopped = a.lsp.stopped[profile.ID] && !status.running
+		if status.running || status.starting || status.installing || status.missing || status.failed || status.stopped {
 			statuses = append(statuses, status)
 		}
 	}
@@ -597,6 +599,14 @@ func (a *app) codeLanguageServersButton(c *ui.Context) {
 			color = theme.Danger
 		}
 	}
+	allStopped := true
+	for _, status := range statuses {
+		allStopped = allStopped && status.stopped
+	}
+	if allStopped {
+		// Nothing is running: the icon says so instead of showing the online green.
+		color = theme.TextMuted
+	}
 	if color != theme.Danger && !running && starting {
 		color = theme.Warning
 	}
@@ -608,9 +618,9 @@ func (a *app) codeLanguageServersButton(c *ui.Context) {
 	}
 	var button ui.Element
 	if analyzing {
-		button = compactTextButton(ui.ButtonBase(c))
+		button = compactTextButton(navButtonBase(c))
 	} else {
-		button = compactIconButton(ui.ButtonBase(c))
+		button = compactIconButton(navButtonBase(c))
 	}
 	button.Label(tr("Language servers")).Tooltip(tr("Show language servers"))
 	button.Children(func() {
@@ -637,6 +647,8 @@ func (a *app) codeLanguageServersButton(c *ui.Context) {
 			for _, status := range statuses {
 				label, stateColor := tr("Running"), theme.Success
 				switch {
+				case status.stopped:
+					label, stateColor = tr("Stopped"), theme.TextMuted
 				case status.failed:
 					label, stateColor = tr("Error"), theme.Danger
 				case status.installing:
@@ -654,12 +666,23 @@ func (a *app) codeLanguageServersButton(c *ui.Context) {
 					ui.Text(c, "●").TextColor(stateColor).FontSize(theme.FontSize - 2)
 					ui.Text(c, status.name).Grow(1).SingleLine()
 					ui.Text(c, label).TextColor(stateColor).FontSize(theme.FontSize - 1)
-					if !status.custom && !status.installing && (status.missing || status.failed) {
+					if status.stopped {
+						start := compactTextButton(navButton(c, tr("Start"))).Label(tr("Start") + " " + status.name)
+						if start.Clicked() {
+							a.startLanguageServerByUser(status.id)
+						}
+					} else if status.running || status.starting || status.analyzing {
+						stop := compactTextButton(navButton(c, tr("Stop"))).Label(tr("Stop") + " " + status.name)
+						if stop.Clicked() {
+							a.stopLanguageServerByUser(status.id)
+						}
+					}
+					if !status.stopped && !status.custom && !status.installing && (status.missing || status.failed) {
 						action := tr("Install managed")
 						if status.missing {
 							action = tr("Download")
 						}
-						install := compactTextButton(ui.Button(c, action)).Label(action + " " + status.name)
+						install := compactTextButton(navButton(c, action)).Label(action + " " + status.name)
 						if install.Clicked() {
 							a.installLanguageServer(status.id)
 						}
@@ -719,14 +742,14 @@ func (a *app) codeEditorPane(c *ui.Context) {
 			}
 			ui.Text(c, location).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1).SingleLine().Tooltip(location)
 			if len(a.code.back) > 0 || len(a.code.forward) > 0 {
-				back := compactIconButton(ui.Button(c, "")).Label(tr("Navigate back")).
+				back := compactIconButton(navButton(c, "")).Label(tr("Navigate back")).
 					Disabled(len(a.code.back) == 0)
 				back.Children(func() { ui.Text(c, "←").FontSize(theme.FontSize + 1) })
 				richTooltip(c, back, richTip{Title: tr("Navigate back"), Shortcut: "Alt+Left"})
 				if back.Clicked() {
 					a.navigateCodeHistory(true)
 				}
-				forward := compactIconButton(ui.Button(c, "")).Label(tr("Navigate forward")).
+				forward := compactIconButton(navButton(c, "")).Label(tr("Navigate forward")).
 					Disabled(len(a.code.forward) == 0)
 				forward.Children(func() { ui.Text(c, "→").FontSize(theme.FontSize + 1) })
 				richTooltip(c, forward, richTip{Title: tr("Navigate forward"), Shortcut: "Alt+Right"})
@@ -742,12 +765,14 @@ func (a *app) codeEditorPane(c *ui.Context) {
 			a.codeLanguageServersButton(c)
 			if isMarkdownDocument(document.path) {
 				tooltip := "Show Markdown preview"
-				if document.markdownPreviewOpen {
+				if a.settings.MarkdownPreview {
 					tooltip = "Hide Markdown preview"
 				}
+				// One switch for every Markdown file, so it stays on as files change.
 				flatToggleIconButton(c, "Toggle Markdown preview", tooltip, splitIcon, 15, 4,
-					document.markdownPreviewOpen, func() {
-						document.markdownPreviewOpen = !document.markdownPreviewOpen
+					a.settings.MarkdownPreview, func() {
+						a.settings.MarkdownPreview = !a.settings.MarkdownPreview
+						a.saveSettings()
 					})
 			}
 			if document.saveError != "" {
@@ -794,6 +819,7 @@ func (a *app) codeTabs(c *ui.Context) {
 	theme := c.Theme()
 	ui.ScrollHorizontal(c).FillWidth().Children(func() {
 		tabs := ui.TabsBase(c, &a.code.activeTab, len(a.code.tabs))
+		barTab(tabs.List)
 		tabs.List.Gap(2).Padding(4).Background(theme.Background).Children(func() {
 			closePath := ""
 			for index, path := range a.code.tabs {
@@ -821,7 +847,7 @@ func (a *app) codeTabs(c *ui.Context) {
 					if document != nil && document.saveError != "" {
 						ui.Icon(c, conflictIcon).FontSize(12).TextColor(theme.Danger)
 					}
-					close := compactIconButton(ui.ButtonBase(c)).Label(tr("Close") + " " + path).
+					close := compactIconButton(navButtonBase(c)).Label(tr("Close") + " " + path).
 						Tooltip(tr("Close tab")).Disabled(a.code.fileOperationBusy)
 					close.Children(func() {
 						if codeDocumentModified(document) && !close.Hovered() {
@@ -862,7 +888,7 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 		ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
 			ui.Text(c, tr("The file could not be read.")).Bold()
 			ui.Text(c, document.loadError).TextColor(theme.Danger)
-			if ui.Button(c, tr("Try again")).Clicked() {
+			if navButton(c, tr("Try again")).Clicked() {
 				a.requestCodeDocument(document)
 			}
 		})
@@ -902,7 +928,7 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 			})
 		}
 	}
-	if !document.markdownPreviewOpen {
+	if !a.settings.MarkdownPreview || !isMarkdownDocument(document.path) {
 		content()
 		return
 	}

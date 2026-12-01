@@ -150,7 +150,7 @@ func (a *app) largeCommitBadge(c *ui.Context, commit repository.Commit, files []
 	}
 	theme := c.Theme()
 	a.countLargeCommit(commit, state)
-	badge := ui.ButtonBase(c).Padding(2).Radius(theme.Radius).Label(tr("Lines not counted")).HasPopup(ui.PopupDialog).Expanded(state.open)
+	badge := navButtonBase(c).Padding(2).Radius(theme.Radius).Label(tr("Lines not counted")).HasPopup(ui.PopupDialog).Expanded(state.open)
 	if badge.Hovered() {
 		badge.Background(theme.SurfaceHover)
 	}
@@ -203,7 +203,7 @@ func (a *app) largeCommitBadge(c *ui.Context, commit repository.Commit, files []
 						ui.Spinner(c).Label(tr("Loading changed files"))
 						ui.Text(c, tr("Loading changed files…")).TextColor(theme.TextMuted)
 					})
-				} else if ui.PrimaryButton(c, label).Clicked() {
+				} else if navPrimaryButton(c, label).Clicked() {
 					a.loadAllCommitFiles(commit, state, view)
 				}
 			case state.counted && state.total > repository.LoadAllCommitFilesLimit:

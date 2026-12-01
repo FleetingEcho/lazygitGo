@@ -145,7 +145,7 @@ func (a *app) confirmModal(c *ui.Context) {
 							a.confirm = nil
 							request.alternative()
 						}
-						button := ui.PrimaryButton(c, request.confirmLabel).Disabled(request.disabled)
+						button := navPrimaryButton(c, request.confirmLabel).Disabled(request.disabled)
 						if request.destructive {
 							button.Background(theme.Danger).TextColor(accentText(theme.Danger))
 						}

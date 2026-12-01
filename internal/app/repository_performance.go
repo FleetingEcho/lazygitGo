@@ -261,7 +261,7 @@ func (a *app) repositoryPerformanceModal(c *ui.Context) {
 					if a.performance.applying {
 						label = tr("Applying")
 					}
-					if ui.PrimaryButton(c, label).
+					if navPrimaryButton(c, label).
 						Disabled(unchanged || a.performance.loading || a.performance.applying).Clicked() {
 						a.applyRepositoryPerformance()
 					}
@@ -333,7 +333,7 @@ func performanceOptionView(c *ui.Context, option performanceOption, busy bool) {
 	c.Key("performance-option:" + option.label)
 	ui.Column(c).FillWidth().Gap(4).Padding(10, 12).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Checkbox(c, option.value, tr(option.label)).Disabled(busy || !option.available)
+			recordedInput(ui.Checkbox(c, option.value, tr(option.label))).Disabled(busy || !option.available)
 			ui.Box(c).Grow(1)
 			status := tr("Off")
 			if option.current {

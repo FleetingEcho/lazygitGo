@@ -908,7 +908,7 @@ func (a *app) changesHeader(c *ui.Context) {
 				a.actionBusy || len(a.snapshot.Files) == 0, a.openStashForm)
 			// The more button wears the dots itself: the toolbar widget's
 			// own overflow wears chevrons, which read as a different action.
-			more := ui.ButtonBase(c).Padding(5).Radius(theme.Radius)
+			more := navButtonBase(c).Padding(5).Radius(theme.Radius)
 			more.Label(tr("More actions")).Tooltip(tr("More actions"))
 			more.Children(func() {
 				ui.Text(c, "⋯").FontSize(16).TextColor(theme.TextMuted)
@@ -962,13 +962,13 @@ func (a *app) commitBox(c *ui.Context) {
 		card.Border(1, theme.Accent)
 	}
 	card.Children(func() {
-		summaryInput := ui.TextInput(c, &a.commitSummary).Grow(1).MinWidth(0).
+		summaryInput := recordedField(ui.TextInput(c, &a.commitSummary)).Grow(1).MinWidth(0).
 			Label(tr("Commit message")).
 			Placeholder(tr("Commit message"))
 		richTooltip(c, summaryInput, richTip{Title: tr("Commit message"), Body: trf("Commits on '%s'", on), Shortcut: "Ctrl+Enter"})
 		flatIconButton(c, "Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 5,
 			a.actionBusy, func() { a.showCommitForm = true })
-		commit := ui.PrimaryButton(c, "").Label(tr("Commit")).Shrink(0).
+		commit := navPrimaryButton(c, "").Label(tr("Commit")).Shrink(0).
 			Gap(6).Disabled(!a.canCommit())
 		commit.Children(func() {
 			ui.Icon(c, commitIcon).FontSize(13).TextColor(theme.AccentText)
@@ -995,7 +995,7 @@ func (a *app) canCommit() bool {
 // changesFilter is the quick file search and the untracked files toggle.
 func (a *app) changesFilter(c *ui.Context) {
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.SearchField(c, &a.fileSearch).Bind(&a.sectionSearch[sectionChanges]).
+		recordedField(ui.SearchField(c, &a.fileSearch)).Bind(&a.sectionSearch[sectionChanges]).
 			Label(tr("Search files")).
 			Placeholder(tr("Search files")).
 			Grow(1)
@@ -1028,7 +1028,7 @@ func (a *app) changeHeaderRow(c *ui.Context, title string, icon *ui.SVG, count i
 	}
 	ui.Row(c).Height(32).Shrink(0).AlignItems(ui.Center).
 		Background(theme.Surface).Radius(theme.Radius).Children(func() {
-		toggle := ui.ButtonBase(c).Grow(1).Gap(8).AlignItems(ui.Center).Padding(5, 8).
+		toggle := navButtonBase(c).Grow(1).Gap(8).AlignItems(ui.Center).Padding(5, 8).
 			Label(toggleLabel).Tooltip(toggleLabel)
 		toggle.Children(func() {
 			ui.Text(c, arrow).TextColor(theme.TextMuted)
@@ -1267,12 +1267,9 @@ func (a *app) beginStageFile(file repository.File, stage bool) {
 	if a.actionBusy || a.session == nil {
 		return
 	}
-	if !stage {
-		if recovery, ok := a.latestFileRecovery(file.Path, true); ok {
-			a.confirmRestoreFileRecovery(recovery)
-			return
-		}
-	}
+	// Unstaging a resolved conflict is an ordinary unstage: the file goes back to
+	// the Changes list with its resolved content. Getting the original conflict
+	// back is the separate Restore unresolved action.
 	var mutationSerial uint64
 	if stage && file.HasMergeConflicts {
 		mutationSerial = a.beginFileMutation()
@@ -1311,7 +1308,7 @@ func iconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, disabled boo
 // glyph are sized to fit the row's line, so revealing it on hover does not
 // change the row's height.
 func rowIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, run func()) {
-	button := ui.ButtonBase(c).Padding(2)
+	button := navButtonBase(c).Padding(2)
 	clicked := button.Label(tr(label)).Tooltip(tr(tooltip)).Clicked()
 	button.Children(func() {
 		ui.Icon(c, icon).FontSize(rowActionIconSize(c.Theme()))
