@@ -350,6 +350,7 @@ func (a *app) compareModeTabs(c *ui.Context) {
 		compareModeExact:  {"Exact difference", "Compare the current contents of the From and To refs, including changes made on either side."},
 	}
 	tabs := ui.TabsBase(c, &a.compare.mode, len(modes))
+	recordedInput(tabs.List)
 	tabs.List.Gap(theme.Space(1)).Label(tr("Compare as")).Children(func() {
 		for index, mode := range modes {
 			tab := tabs.Tab(index).Padding(theme.Space(2), theme.Space(3)).
@@ -417,10 +418,10 @@ func (a *app) compareResultTabs(c *ui.Context) {
 		}
 		return fmt.Sprintf("%d", n)
 	}
-	tabs := ui.Tabs(c, &a.compare.tab,
+	tabs := recordedInput(ui.Tabs(c, &a.compare.tab,
 		trf("Only in %s", to)+" · "+count(len(state.comparison.Ahead), state.comparison.AheadMore),
 		trf("Only in %s", from)+" · "+count(len(state.comparison.Behind), state.comparison.BehindMore),
-		tr("Files")+" · "+count(len(a.compare.files), false)).
+		tr("Files")+" · "+count(len(a.compare.files), false))).
 		Label(tr("Comparison results"))
 	if tabs.Changed() {
 		a.chooseCompareTab()
@@ -605,7 +606,7 @@ func (a *app) compareDetailMaxButton(c *ui.Context) {
 		return
 	}
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Size(26, 26).Center().Radius(theme.Radius).Shrink(0).
+	button := navButtonBase(c).Size(26, 26).Center().Radius(theme.Radius).Shrink(0).
 		Label(tr("Maximize")).Tooltip(tr("Show this commit in a full-size view"))
 	clicked := button.Clicked()
 	button.Children(func() {

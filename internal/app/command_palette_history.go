@@ -314,7 +314,7 @@ func (s *shell) paletteHistoryView(c *ui.Context) {
 	h := &s.palette.history
 	theme := c.Theme()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-		ui.TextInput(c, &h.filter).Grow(1).MinWidth(100).Placeholder(tr("Find in history")).Label(tr("Find in history")).
+		recordedField(ui.TextInput(c, &h.filter)).Grow(1).MinWidth(100).Placeholder(tr("Find in history")).Label(tr("Find in history")).
 			OnShortcut(0, ui.KeyDown, func() {
 				h.focusList = true
 				h.cursor = 0
@@ -345,7 +345,7 @@ func (s *shell) paletteHistoryView(c *ui.Context) {
 			if all {
 				label, tooltip = "Deselect all", "Clear the selection of the entries shown"
 			}
-			ui.Checkbox(c, &checked, "").Label(tr(label)).Tooltip(tr(tooltip)).
+			recordedInput(ui.Checkbox(c, &checked, "")).Label(tr(label)).Tooltip(tr(tooltip)).
 				Disabled(len(shown) == 0 || h.loadFailed).OnClick(func() {
 				if all {
 					for _, entry := range shown {
@@ -362,7 +362,7 @@ func (s *shell) paletteHistoryView(c *ui.Context) {
 			})
 			ui.Text(c, trf("%d selected", len(h.selected))).TextColor(theme.TextMuted)
 		} else {
-			selectButton := compactIconButton(ui.ButtonBase(c)).Label(tr("Select history entries")).Tooltip(tr("Select history entries")).
+			selectButton := compactIconButton(navButtonBase(c)).Label(tr("Select history entries")).Tooltip(tr("Select history entries")).
 				Disabled(len(h.Entries) == 0 || h.clear).Radius(theme.Radius).Background(theme.Surface)
 			selectButton.OnClick(func() {
 				h.multi = true
@@ -453,7 +453,7 @@ func (s *shell) paletteHistoryLimitSelect(c *ui.Context) {
 		}
 	}
 	chosen := current
-	ui.Select(c, &chosen, labels).Label(tr("Entries to keep")).Tooltip(trf("Keep latest %d", h.limit())).
+	recordedInput(ui.Select(c, &chosen, labels)).Label(tr("Entries to keep")).Tooltip(trf("Keep latest %d", h.limit())).
 		Width(76).Height(26).Disabled(h.loadFailed)
 	if chosen == current {
 		return
@@ -507,7 +507,7 @@ func (s *shell) paletteHistoryRow(row ui.ListRow, entry paletteHistoryEntry) {
 	h, c := &s.palette.history, row.Context
 	theme := c.Theme()
 	text := paletteHistoryText(entry)
-	button := ui.ButtonBase(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(7, 9).Height(54).Margin(0, 0, 4, 0).
+	button := navButtonBase(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(7, 9).Height(54).Margin(0, 0, 4, 0).
 		Radius(theme.Radius).Label(text).Disabled(h.clear)
 	if row.Index == h.cursor && row.ListFocused() {
 		button.Background(theme.Accent.Alpha(0.16)).Border(1, theme.Accent.Alpha(0.45))
@@ -520,7 +520,7 @@ func (s *shell) paletteHistoryRow(row ui.ListRow, entry paletteHistoryEntry) {
 	}).Children(func() {
 		if h.multi {
 			checked := h.selected[entry.ID]
-			ui.Checkbox(c, &checked, "").Label(tr("Select history entries") + " " + text).OnClick(func() {
+			recordedInput(ui.Checkbox(c, &checked, "")).Label(tr("Select history entries") + " " + text).OnClick(func() {
 				h.list.Choose(row.Index)
 				s.activatePaletteHistoryRow(entry)
 			})

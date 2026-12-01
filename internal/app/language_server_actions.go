@@ -463,7 +463,7 @@ func (a *app) codeLanguageDialogView(c *ui.Context) {
 				})
 				switch a.code.languageDialog {
 				case codeLanguageDialogRename:
-					input := ui.TextInput(c, &a.code.languageRename).Label(tr("New symbol name")).AutoFocus()
+					input := recordedField(ui.TextInput(c, &a.code.languageRename)).Label(tr("New symbol name")).AutoFocus()
 					if input.Submitted() {
 						a.submitLanguageRename()
 					}
@@ -471,7 +471,7 @@ func (a *app) codeLanguageDialogView(c *ui.Context) {
 						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							a.closeCodeLanguageDialog()
 						}
-						if ui.PrimaryButton(c, tr("Rename")).Clicked() {
+						if navPrimaryButton(c, tr("Rename")).Clicked() {
 							a.submitLanguageRename()
 						}
 					})
@@ -484,7 +484,7 @@ func (a *app) codeLanguageDialogView(c *ui.Context) {
 							for _, action := range a.code.languageActions {
 								action := action
 								disabled := action.Disabled != nil
-								button := ui.Button(c, action.Title).FillWidth().Disabled(disabled)
+								button := navButton(c, action.Title).FillWidth().Disabled(disabled)
 								if disabled {
 									button.Tooltip(action.Disabled.Reason)
 								}
@@ -502,7 +502,7 @@ func (a *app) codeLanguageDialogView(c *ui.Context) {
 						ui.Column(c).FillWidth().Gap(6).Children(func() {
 							for _, location := range a.code.languageReferences {
 								location := location
-								if ui.Button(c, languageServerLocationLabel(a.snapshot.Root, location)).FillWidth().Clicked() {
+								if navButton(c, languageServerLocationLabel(a.snapshot.Root, location)).FillWidth().Clicked() {
 									a.openLanguageReference(location)
 								}
 							}

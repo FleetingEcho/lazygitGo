@@ -150,6 +150,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 		_ = stdin.Close()
 		return nil, err
 	}
+	excludeProcess(command.Process.Pid)
 	server := &stdioLanguageServer{
 		command:  command,
 		stdin:    stdin,
@@ -494,6 +495,7 @@ func (s *stdioLanguageServer) finish(readErr error) {
 		}
 		s.mu.Unlock()
 		waitErr := s.command.Wait()
+		includeProcess(s.command.Process.Pid)
 		if readErr != nil && !errors.Is(readErr, io.EOF) {
 			waitErr = readErr
 		}

@@ -14,29 +14,29 @@ func (a *app) agentTaskFormModal(c *ui.Context) {
 		"Create a durable task and an isolated worktree for a coding agent.", fileBracesIcon, func() {
 			ui.Scroll(c).MaxHeight(620).FillWidth().Children(func() {
 				ui.Column(c).Gap(10).Children(func() {
-					ui.TextInput(c, &a.agents.title).Label(tr("Task title")).Placeholder(tr("Add repository search")).AutoFocus()
+					recordedField(ui.TextInput(c, &a.agents.title)).Label(tr("Task title")).Placeholder(tr("Add repository search")).AutoFocus()
 					ui.TextArea(c, &a.agents.request).Label(tr("Agent request")).Lines(4, 7).
 						Placeholder(tr("Describe the desired result and its acceptance criteria"))
-					ui.Select(c, &a.agents.base, a.worktreeRefOptions()).Label(tr("Base ref"))
-					ui.TextInput(c, &a.agents.branch).Label(tr("New branch")).Placeholder(tr("agent/repository-search"))
+					recordedInput(ui.Select(c, &a.agents.base, a.worktreeRefOptions())).Label(tr("Base ref"))
+					recordedField(ui.TextInput(c, &a.agents.branch)).Label(tr("New branch")).Placeholder(tr("agent/repository-search"))
 					ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-						ui.TextInput(c, &a.agents.path).Label(tr("Worktree path")).Placeholder(tr("/path/to/agent-worktree")).Grow(1)
-						if ui.Button(c, tr("Use suggested path")).Clicked() {
+						recordedField(ui.TextInput(c, &a.agents.path)).Label(tr("Worktree path")).Placeholder(tr("/path/to/agent-worktree")).Grow(1)
+						if navButton(c, tr("Use suggested path")).Clicked() {
 							a.agents.path = a.suggestedAgentTaskPath()
 						}
 					})
 					ui.Text(c, tr("Workspace template")).Bold()
 					ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-						ui.Select(c, &a.agents.templateChoice, agentTemplateOptions(a.agents.templates)).Label(tr("Reusable profile")).Grow(1)
-						if ui.Button(c, tr("Apply")).Disabled(a.agents.templateChoice == agentManualProfile).Clicked() {
+						recordedInput(ui.Select(c, &a.agents.templateChoice, agentTemplateOptions(a.agents.templates))).Label(tr("Reusable profile")).Grow(1)
+						if navButton(c, tr("Apply")).Disabled(a.agents.templateChoice == agentManualProfile).Clicked() {
 							a.applySelectedAgentTemplate()
 						}
 						flatIconButton(c, "Delete selected workspace template", "Delete the reusable profile without changing existing tasks", trashIcon, 14, 4,
 							a.agents.templateChoice == agentManualProfile || a.agents.templatesBusy, a.confirmDeleteAgentTemplate)
 					})
 					ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-						ui.TextInput(c, &a.agents.templateName).Label(tr("Template name")).Placeholder(tr("Go service with isolated database")).Grow(1)
-						if ui.PrimaryButton(c, tr("Save profile as template")).Disabled(a.agents.templatesBusy || strings.TrimSpace(a.agents.templateName) == "").Clicked() {
+						recordedField(ui.TextInput(c, &a.agents.templateName)).Label(tr("Template name")).Placeholder(tr("Go service with isolated database")).Grow(1)
+						if navPrimaryButton(c, tr("Save profile as template")).Disabled(a.agents.templatesBusy || strings.TrimSpace(a.agents.templateName) == "").Clicked() {
 							a.saveAgentTemplate()
 						}
 					})
@@ -46,20 +46,20 @@ func (a *app) agentTaskFormModal(c *ui.Context) {
 							ui.Column(c).Gap(4).Children(func() {
 								for _, task := range a.agents.tasks {
 									if selected := a.agents.dependencies[task.ID]; selected != nil {
-										ui.Checkbox(c, selected, task.Title+" · "+agentShortHash(task.ID))
+										recordedInput(ui.Checkbox(c, selected, task.Title+" · "+agentShortHash(task.ID)))
 									}
 								}
 							})
 						})
 					}
 					ui.Text(c, tr("Agent command templates may use {worktree}, {task}, {request}, {promptFile}, {base}, {branch}, {sessionId}, {port}, {database}, and {cacheDir}. Values are shell-quoted.")).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &a.agents.launchCommand).Label(tr("Launch command")).Placeholder(tr("agent --prompt-file {promptFile}"))
-					ui.TextInput(c, &a.agents.resumeCommand).Label(tr("Resume command (optional)")).Placeholder(tr("agent resume {sessionId}"))
+					recordedField(ui.TextInput(c, &a.agents.launchCommand)).Label(tr("Launch command")).Placeholder(tr("agent --prompt-file {promptFile}"))
+					recordedField(ui.TextInput(c, &a.agents.resumeCommand)).Label(tr("Resume command (optional)")).Placeholder(tr("agent resume {sessionId}"))
 					ui.Row(c).Gap(10).Children(func() {
-						ui.TextInput(c, &a.agents.setupCommand).Label(tr("Setup command (optional)")).Grow(1)
-						ui.TextInput(c, &a.agents.testCommand).Label(tr("Test command (optional)")).Grow(1)
+						recordedField(ui.TextInput(c, &a.agents.setupCommand)).Label(tr("Setup command (optional)")).Grow(1)
+						recordedField(ui.TextInput(c, &a.agents.testCommand)).Label(tr("Test command (optional)")).Grow(1)
 					})
-					ui.TextInput(c, &a.agents.runCommand).Label(tr("Development/run command (optional)")).Placeholder(tr("go run ./cmd/server --port {port}"))
+					recordedField(ui.TextInput(c, &a.agents.runCommand)).Label(tr("Development/run command (optional)")).Placeholder(tr("go run ./cmd/server --port {port}"))
 					ui.Row(c).Gap(10).Children(func() {
 						ui.TextArea(c, &a.agents.environment).Label(tr("Nonsecret environment (KEY=value per line)")).Lines(2, 4).Grow(1)
 						ui.TextArea(c, &a.agents.sparsePaths).Label(tr("Sparse checkout paths (optional)")).Lines(2, 4).Grow(1)
@@ -67,11 +67,11 @@ func (a *app) agentTaskFormModal(c *ui.Context) {
 					ui.TextArea(c, &a.agents.ignoredFiles).Label(tr("Ignored files to copy explicitly (optional)")).Lines(2, 3).
 						Placeholder(tr("One repository-relative file per line; never discovers or implicitly copies .env files"))
 					ui.Row(c).Gap(10).Children(func() {
-						ui.TextInput(c, &a.agents.developmentPort).Label(tr("Development port")).Placeholder(tr("0 or 1–65535"))
-						ui.TextInput(c, &a.agents.databaseName).Label(tr("Database name")).Placeholder(tr("task_search")).Grow(1)
-						ui.TextInput(c, &a.agents.cacheDirectory).Label(tr("Cache directory")).Placeholder(tr(".cache/agent")).Grow(1)
+						recordedField(ui.TextInput(c, &a.agents.developmentPort)).Label(tr("Development port")).Placeholder(tr("0 or 1–65535"))
+						recordedField(ui.TextInput(c, &a.agents.databaseName)).Label(tr("Database name")).Placeholder(tr("task_search")).Grow(1)
+						recordedField(ui.TextInput(c, &a.agents.cacheDirectory)).Label(tr("Cache directory")).Placeholder(tr(".cache/agent")).Grow(1)
 					})
-					ui.Checkbox(c, &a.agents.launchAfterAdd, tr("Launch after creating the worktree"))
+					recordedInput(ui.Checkbox(c, &a.agents.launchAfterAdd, tr("Launch after creating the worktree")))
 					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 							a.agents.formOpen = false
@@ -82,7 +82,7 @@ func (a *app) agentTaskFormModal(c *ui.Context) {
 							strings.TrimSpace(a.agents.branch) == "" || strings.TrimSpace(a.agents.branch) == "agent/" ||
 							strings.TrimSpace(a.agents.path) == "" ||
 							(a.agents.launchAfterAdd && strings.TrimSpace(a.agents.launchCommand) == "")
-						if ui.PrimaryButton(c, tr("Create agent task")).Disabled(a.actionBusy || invalid).Clicked() {
+						if navPrimaryButton(c, tr("Create agent task")).Disabled(a.actionBusy || invalid).Clicked() {
 							a.beginCreateAgentTask()
 						}
 					})

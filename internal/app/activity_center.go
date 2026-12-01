@@ -229,7 +229,7 @@ func (s *shell) activityCenterView(c *ui.Context) {
 		return ""
 	}
 	chip := func(label string, active bool, toggle func()) {
-		button := ui.ButtonBase(c).Padding(3, 10).Radius(999).Border(1, theme.Border).
+		button := navButtonBase(c).Padding(3, 10).Radius(999).Border(1, theme.Border).
 			Label(label).Selected(active)
 		switch {
 		case active:
@@ -302,7 +302,7 @@ func (s *shell) activityCenterView(c *ui.Context) {
 				if contributorsView {
 					placeholder = tr("Search contributors by name or email")
 				}
-				search := ui.TextInput(c, &s.activity.query).Bind(&s.activity.search).
+				search := recordedField(ui.TextInput(c, &s.activity.query)).Bind(&s.activity.search).
 					Label(tr("Search activity")).Placeholder(placeholder).Search().AutoFocus()
 				s.activity.search.OnShortcut(c, 0, ui.KeyEscape, func() { s.closeActivityCenter(true) })
 				s.activity.search.OnShortcut(c, 0, ui.KeyUp, func() { move(-1) })
@@ -425,7 +425,7 @@ func activityCountLabel(count int) string {
 func (s *shell) activityCenterRow(c *ui.Context, item activityItem, repositoryTitle string, now time.Time, selected, reveal, showRepository bool, open func()) {
 	theme := c.Theme()
 	label := item.Title + " — " + activityStateLabel(item.State)
-	row := ui.ButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
+	row := navButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
 		Padding(8, 10).Radius(theme.Radius).Role(ui.RoleOption).Label(label).Selected(selected)
 	if selected {
 		row.Background(theme.Accent.Alpha(0.12)).Border(1, theme.Accent.Alpha(0.55))

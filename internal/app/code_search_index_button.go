@@ -64,7 +64,7 @@ func (a *app) codeSearchIndexButton(c *ui.Context) {
 	if len(a.code.smartSkips) > 0 && !a.settings.SmartSearchSkipDisabled {
 		tooltip += "\n" + trf("Skipping %d folders: %s", len(a.code.smartSkips), shorten(strings.Join(a.code.smartSkips, ", "), 160))
 	}
-	button := ui.ButtonBase(c).Padding(4).Radius(theme.Radius).Label(label).Tooltip(tooltip)
+	button := navButtonBase(c).Padding(4).Radius(theme.Radius).Label(label).Tooltip(tooltip)
 	if button.Hovered() {
 		button.Background(theme.SurfaceHover)
 	}

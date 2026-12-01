@@ -1536,7 +1536,7 @@ func TestScreenshot(t *testing.T) {
 		saveScreenshot(t, dir, "18-settings-dark", tt)
 	})
 
-	for _, themeName := range []string{"Ayu Light", "High Contrast Light", "High Contrast"} {
+	for _, themeName := range []string{"Paper", "High Contrast Light", "High Contrast"} {
 		t.Run("changes-"+strings.ToLower(strings.ReplaceAll(themeName, " ", "-")), func(t *testing.T) {
 			a, tt := newScreenshotApp(t, false)
 			a.settings.Theme = themeName
@@ -1549,7 +1549,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("theme-menu-light-to-dark", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		tt.SetSize(1280, 900)
-		a.settings.Theme = "GitHub Light"
+		a.settings.Theme = "Snow"
 		tt.Frame()
 		if err := tt.Click("Theme"); err != nil {
 			t.Fatal(err)
@@ -2182,7 +2182,7 @@ func TestScreenshot(t *testing.T) {
 	})
 
 	t.Run("shell-rose-pine-dawn", func(t *testing.T) {
-		_, tt, _, _ := newShellShot(t, false, "Rosé Pine Dawn")
+		_, tt, _, _ := newShellShot(t, false, "Lavender")
 		saveScreenshot(t, dir, "44aa-shell-rose-pine-dawn", tt)
 	})
 

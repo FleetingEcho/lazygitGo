@@ -196,14 +196,14 @@ func (a *app) tagFormModal(c *ui.Context) {
 	a.repositoryFormModal(c, &a.showTagForm, 560, "Create Tag",
 		"Name a fixed point in repository history.", tagsIcon, func() {
 			ui.Row(c).Gap(10).AlignItems(ui.End).Children(func() {
-				ui.TextInput(c, &a.tagName).Label(tr("Tag name")).
+				recordedField(ui.TextInput(c, &a.tagName)).Label(tr("Tag name")).
 					Placeholder(tr("v1.0.0")).Grow(1).AutoFocus()
-				ui.TextInput(c, &a.tagRef).Label(tr("Target ref")).
+				recordedField(ui.TextInput(c, &a.tagRef)).Label(tr("Target ref")).
 					Placeholder(tr("HEAD")).Width(180)
 			})
-			ui.Checkbox(c, &a.tagAnnotated, tr("Annotated tag"))
+			recordedInput(ui.Checkbox(c, &a.tagAnnotated, tr("Annotated tag")))
 			if a.tagAnnotated {
-				ui.TextInput(c, &a.tagMessage).Label(tr("Tag message")).
+				recordedField(ui.TextInput(c, &a.tagMessage)).Label(tr("Tag message")).
 					Placeholder(tr("Describe this release"))
 			}
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
@@ -212,7 +212,7 @@ func (a *app) tagFormModal(c *ui.Context) {
 				}
 				invalid := strings.TrimSpace(a.tagName) == "" ||
 					(a.tagAnnotated && strings.TrimSpace(a.tagMessage) == "")
-				if ui.PrimaryButton(c, tr("Create tag")).Disabled(a.actionBusy || invalid).Clicked() {
+				if navPrimaryButton(c, tr("Create tag")).Disabled(a.actionBusy || invalid).Clicked() {
 					a.beginCreateTag()
 				}
 			})
@@ -331,22 +331,22 @@ func (a *app) tagsView(c *ui.Context) {
 					})
 					if a.showTagPushForm {
 						ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-							ui.TextInput(c, &a.tagRemote).Label(tr("Remote name")).Grow(1)
-							if ui.Button(c, tr("Cancel push")).Disabled(a.actionBusy).Clicked() {
+							recordedField(ui.TextInput(c, &a.tagRemote)).Label(tr("Remote name")).Grow(1)
+							if navButton(c, tr("Cancel push")).Disabled(a.actionBusy).Clicked() {
 								a.showTagPushForm = false
 							}
-							if ui.PrimaryButton(c, tr("Push selected tag")).Disabled(a.actionBusy || strings.TrimSpace(a.tagRemote) == "").Clicked() {
+							if navPrimaryButton(c, tr("Push selected tag")).Disabled(a.actionBusy || strings.TrimSpace(a.tagRemote) == "").Clicked() {
 								a.beginPushTag()
 							}
 						})
 					}
 					if a.showTagRemoteDeleteForm {
 						ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-							ui.TextInput(c, &a.tagRemote).Label(tr("Remote name")).Grow(1)
-							if ui.Button(c, tr("Cancel delete")).Disabled(a.actionBusy).Clicked() {
+							recordedField(ui.TextInput(c, &a.tagRemote)).Label(tr("Remote name")).Grow(1)
+							if navButton(c, tr("Cancel delete")).Disabled(a.actionBusy).Clicked() {
 								a.showTagRemoteDeleteForm = false
 							}
-							if ui.PrimaryButton(c, tr("Delete remote tag")).Disabled(a.actionBusy || strings.TrimSpace(a.tagRemote) == "").Clicked() {
+							if navPrimaryButton(c, tr("Delete remote tag")).Disabled(a.actionBusy || strings.TrimSpace(a.tagRemote) == "").Clicked() {
 								a.confirmDeleteRemoteTag()
 							}
 						})
@@ -358,7 +358,7 @@ func (a *app) tagsView(c *ui.Context) {
 						ui.Column(c).Grow(1).Center().Gap(8).Padding(20).Children(func() {
 							ui.Text(c, tr("Could not load tag details")).Bold().TextColor(theme.Danger)
 							ui.Text(c, a.tagDetails.err).TextColor(theme.TextMuted).TextAlign(ui.Center)
-							if ui.Button(c, tr("Retry")).Clicked() {
+							if navButton(c, tr("Retry")).Clicked() {
 								a.tagDetails.key = ""
 							}
 						})

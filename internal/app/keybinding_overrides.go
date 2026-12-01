@@ -264,12 +264,17 @@ func reservedKeyOwner(b boundKey) (string, bool) {
 type keyResolution struct {
 	byID  map[string][]boundKey
 	issue error
+	// disabled holds the actions whose shortcut the user switched off; they
+	// have no keys until it is switched on again.
+	disabled map[string]bool
 }
 
 // keys is the text for an action's keys in the shortcut list.
 func (r keyResolution) keys(ref keyCommandRef) string {
 	bound := r.byID[ref.id]
 	switch {
+	case r.disabled[ref.id]:
+		return tr("Disabled")
 	case len(bound) == 0:
 		return tr("Not set")
 	case len(bound) == 1 && bound[0] == ref.def:
@@ -416,10 +421,42 @@ type keyEditState struct {
 	cache     keyResolution
 	signature string
 	cached    bool
+	// offCache is the resolution with the switched-off shortcuts removed.
+	offCache     keyResolution
+	offSignature string
+	offCached    bool
+	// selected are the actions ticked for a bulk switch on or off.
+	selected map[string]bool
 }
 
-// keyResolution is the keys in effect for the current settings.
+// keyResolution is the keys in effect for the current settings: the user's
+// keys, less the actions whose shortcut is switched off.
 func (a *app) keyResolution() keyResolution {
+	base := a.customKeyResolution()
+	if len(a.settings.DisabledKeys) == 0 {
+		return base
+	}
+	signature := keyOverridesSignature(a.settings.KeyBindings) + "|" + strings.Join(a.settings.DisabledKeys, ",")
+	if !a.keyEdit.offCached || a.keyEdit.offSignature != signature {
+		byID := make(map[string][]boundKey, len(base.byID))
+		for id, keys := range base.byID {
+			byID[id] = keys
+		}
+		disabled := make(map[string]bool, len(a.settings.DisabledKeys))
+		for _, id := range a.settings.DisabledKeys {
+			disabled[id] = true
+			if _, known := byID[id]; known {
+				byID[id] = nil
+			}
+		}
+		a.keyEdit.offCache = keyResolution{byID: byID, issue: base.issue, disabled: disabled}
+		a.keyEdit.offSignature, a.keyEdit.offCached = signature, true
+	}
+	return a.keyEdit.offCache
+}
+
+// customKeyResolution is the keys for the user's own choices alone.
+func (a *app) customKeyResolution() keyResolution {
 	overrides := a.settings.KeyBindings
 	if len(overrides) == 0 {
 		return defaultKeyResolution()
@@ -429,6 +466,40 @@ func (a *app) keyResolution() keyResolution {
 		a.keyEdit.cache, a.keyEdit.signature, a.keyEdit.cached = resolveKeyOverrides(overrides), signature, true
 	}
 	return a.keyEdit.cache
+}
+
+// shortcutDisabled reports whether an action's shortcut is switched off.
+func (a *app) shortcutDisabled(id string) bool {
+	return slices.Contains(a.settings.DisabledKeys, id)
+}
+
+// setShortcutsDisabled switches the shortcuts of several actions off or on at
+// once. Ids that name no action are ignored.
+func (a *app) setShortcutsDisabled(c *ui.Context, ids []string, disabled bool) {
+	set := map[string]bool{}
+	for _, id := range a.settings.DisabledKeys {
+		set[id] = true
+	}
+	for _, id := range ids {
+		if _, ok := keyCommandRefByID(id); !ok {
+			continue
+		}
+		if disabled {
+			set[id] = true
+		} else {
+			delete(set, id)
+		}
+	}
+	list := make([]string, 0, len(set))
+	for id := range set {
+		list = append(list, id)
+	}
+	sort.Strings(list)
+	if len(list) == 0 {
+		list = nil
+	}
+	a.settings.DisabledKeys = list
+	a.settingsChanged(c)
 }
 
 // keysOf are the keys an action answers to now.
@@ -596,7 +667,7 @@ func (a *app) keyText(id, fallback string) string {
 		return fallback
 	}
 	text := a.keyResolution().keys(ref)
-	if text == tr("Not set") {
+	if text == tr("Not set") || text == tr("Disabled") {
 		return ""
 	}
 	return text

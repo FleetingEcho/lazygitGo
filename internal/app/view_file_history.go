@@ -570,7 +570,7 @@ func (a *app) fileHistoryCommitsView(c *ui.Context) {
 		case a.fileHistoryError != "":
 			ui.Column(c).Grow(1).Gap(8).Children(func() {
 				ui.Text(c, a.fileHistoryError).TextColor(theme.Danger)
-				if ui.Button(c, tr("Try again")).Clicked() {
+				if navButton(c, tr("Try again")).Clicked() {
 					a.openFileHistoryFrom(a.fileHistoryPath, a.fileHistoryOrigin)
 				}
 			})
@@ -645,7 +645,7 @@ func (a *app) fileHistoryCommitsView(c *ui.Context) {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, tr("Could not load older commits.")).TextColor(theme.Danger).
 							FontSize(theme.FontSize - 1).Grow(1)
-						if ui.Button(c, tr("Retry")).Clicked() {
+						if navButton(c, tr("Retry")).Clicked() {
 							a.fileHistoryMoreError = ""
 							a.loadMoreFileHistory()
 						}
@@ -682,7 +682,7 @@ func (a *app) fileHistoryFilesView(c *ui.Context) {
 		case a.fileHistoryFilesError != "":
 			ui.Column(c).Grow(1).Gap(8).Children(func() {
 				ui.Text(c, a.fileHistoryFilesError).TextColor(theme.Danger)
-				if ui.Button(c, tr("Try again")).Clicked() && a.fileHistorySelected >= 0 && a.fileHistorySelected < len(a.fileHistoryCommits) {
+				if navButton(c, tr("Try again")).Clicked() && a.fileHistorySelected >= 0 && a.fileHistorySelected < len(a.fileHistoryCommits) {
 					a.loadFileHistoryCommit(a.fileHistoryCommits[a.fileHistorySelected], true)
 				}
 			})
@@ -762,7 +762,7 @@ func (a *app) fileHistoryDiffView(c *ui.Context) {
 		case a.fileHistoryDiffError != "":
 			ui.Column(c).Grow(1).Gap(8).Children(func() {
 				ui.Text(c, a.fileHistoryDiffError).TextColor(theme.Danger)
-				if ui.Button(c, tr("Try again")).Clicked() &&
+				if navButton(c, tr("Try again")).Clicked() &&
 					a.fileHistorySelected >= 0 && a.fileHistorySelected < len(a.fileHistoryCommits) &&
 					a.fileHistorySelectedFile >= 0 && a.fileHistorySelectedFile < len(a.fileHistoryFiles) {
 					a.loadFileHistoryDiff(

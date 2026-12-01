@@ -12,9 +12,16 @@ import (
 type keyboardPane struct {
 	id     string
 	handle *ui.Handle
+	seq    int
 }
 
 func (a *app) keyboardPane(c *ui.Context, id string, e ui.Element) ui.Element {
+	return a.keyboardPaneRing(c, id, e, true)
+}
+
+// keyboardPaneRing is keyboardPane; ring says whether the pane draws its own
+// focus outline, which a bar leaves to its buttons.
+func (a *app) keyboardPaneRing(c *ui.Context, id string, e ui.Element, ring bool) ui.Element {
 	if a.keyboardHandles == nil {
 		a.keyboardHandles = map[string]*ui.Handle{}
 	}
@@ -23,12 +30,13 @@ func (a *app) keyboardPane(c *ui.Context, id string, e ui.Element) ui.Element {
 		handle = &ui.Handle{}
 		a.keyboardHandles[id] = handle
 	}
-	a.keyboardPanes = append(a.keyboardPanes, keyboardPane{id, handle})
+	a.keyboardSeq++
+	a.keyboardPanes = append(a.keyboardPanes, keyboardPane{id, handle, a.keyboardSeq})
 	// FocusWithin also reports pointer focus. Track the modality separately:
 	// Handle.Focus does not set MyGo's focus-visible state for F6-style moves.
 	focused := handle.FocusWithin(c)
 	accent := c.Theme().Accent
-	return e.Bind(handle).FocusRing(true).ObserveInput(func(ev ui.InputEvent) {
+	out := e.Bind(handle).FocusRing(false).ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputKeyDown:
 			a.keyboardFocusVisible = true
@@ -41,11 +49,21 @@ func (a *app) keyboardPane(c *ui.Context, id string, e ui.Element) ui.Element {
 		case ui.InputKeyDown:
 			a.lastInputPointer = false
 		}
-	}).DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if focused && a.keyboardFocusVisible {
-			p.Stroke(r, accent.Alpha(0.8), 4, 1)
-		}
 	})
+	if ring {
+		out = out.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if focused && a.keyboardFocusVisible {
+				p.Stroke(r, accent.Alpha(0.8), 4, 1)
+			}
+		})
+	}
+	if a.keyboardRects == nil {
+		a.keyboardRects = map[string]ui.Rect{}
+	}
+	if r := out.LayoutBounds(); r.W > 0 {
+		a.keyboardRects[id] = r
+	}
+	return out
 }
 
 func (a *app) keyboardListID(s *ui.ListState) string {
@@ -112,6 +130,10 @@ func (a *app) keyboardList(c *ui.Context, s *ui.ListState, n int) ui.Element {
 	// each item. Explicit navigation and dataset changes still call ScrollTo.
 	s.KeepOffset = s.Key != nil
 	id := a.keyboardListID(s)
+	if a.listPaneIDs == nil {
+		a.listPaneIDs = map[string]bool{}
+	}
+	a.listPaneIDs[id] = true
 	c.Key("keyboard-list:" + id)
 	e := a.keyboardPanelTabs(id, a.keyboardPane(c, id, ui.List(c, s, n)).Label(tr(keyboardPaneLabel(id))))
 	if (s == &a.fileList || s == &a.stagedList || s == &a.mergeList) && e.FocusWithin() && a.keyboardLastList != s {
@@ -137,39 +159,158 @@ func (a *app) keyboardList(c *ui.Context, s *ui.ListState, n int) ui.Element {
 			}
 			a.keyboardEnter(id)
 		})
-		a.registerPaneSideKeys(e, id)
+	}
+	// The arrows between panes work whether or not the shortcuts are on.
+	a.registerPaneSideKeys(e, id, s, n)
+	if s.Selected != nil && *s.Selected <= 0 {
+		if bar := a.keyboardBarAbove(id); bar != "" {
+			// A list asks for Up itself, so the key is asked for first, here,
+			// where the list has not yet taken it at its top row.
+			def := shortcut("page/up-to-bar", "Up", tr("Move up to the buttons above"))
+			e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, 0, ui.KeyUp)
+			if e.Shortcut(0, ui.KeyUp) {
+				a.invokeShortcut(def, shortcutCallback(func() { a.enterRowFromPane(id, bar) }))
+			}
+		}
 	}
 	return e
 }
 
-// paneReturnsToSidebar are the panes where Left goes back to the workspace
-// sidebar. Panes whose rows expand and collapse with the arrows keep them.
+// paneReturnsToSidebar are the panes at the top of a page: Left from them goes
+// back to the workspace sidebar.
 var paneReturnsToSidebar = map[string]bool{
-	"commits": true, "branches": true, "remotes": true, "remote-branches": true, "stashes": true,
+	"commits": true, "branches": true, "remotes": true, "stashes": true,
 	"tags": true, "worktrees": true, "submodules": true, "reflog": true,
-	"overview": true, "changes-empty": true,
+	"overview": true, "changes-empty": true, "changes": true, "staged": true,
+	"conflicts": true, "comparison-files": true,
 }
 
-// registerPaneSideKeys lets Right take the focus from the workspace sidebar
-// into the page it chose, and Left bring it back.
-func (a *app) registerPaneSideKeys(e ui.Element, id string) {
-	switch {
-	case id == "sidebar":
+// paneChild is the pane Right (and Enter) leads into from a pane: a list into
+// its details, the details into the diff.
+var paneChild = map[string]string{
+	"changes": "diff", "staged": "diff", "conflicts": "diff",
+	"commits": "commit-files", "commit-files": "history-diff",
+	"branches": "branch-commits", "branch-commits": "branch-files", "branch-files": "branch-diff",
+	"remotes": "remote-branches", "remote-branches": "branch-commits",
+	"stashes": "stash-files", "stash-files": "stash-diff",
+	"file-history": "file-history-files", "file-history-files": "file-history-diff",
+	"comparison-files": "comparison-diff",
+}
+
+// paneParent is the pane Left (and Escape) goes back to. Where two panes lead
+// into one (branch-commits), keyboardOrigin remembers which one did.
+var paneParent = map[string]string{
+	"diff": "changes", "history-diff": "commit-files", "commit-files": "commits",
+	"branch-diff": "branch-files", "branch-files": "branch-commits", "branch-commits": "branches",
+	"remote-branches": "remotes", "stash-diff": "stash-files", "stash-files": "stashes",
+	"file-history-diff": "file-history-files", "file-history-files": "file-history",
+	"comparison-diff": "comparison-files",
+}
+
+// keyboardTreePane reports whether the pane's rows can be folders that Left and
+// Right close and open.
+func keyboardTreePane(id string) bool {
+	switch id {
+	case "changes", "staged", "conflicts", "commit-files", "branch-files", "stash-files",
+		"code-files", "comparison-files", "comparison-commit-files":
+		return true
+	}
+	return false
+}
+
+// keyboardPanesLoading reports whether a pane the focus is heading for may
+// simply not have been drawn yet because its data is still loading.
+func (a *app) keyboardPanesLoading() bool {
+	return a.commitFilesLoading || a.branchCommitsLoading || a.branchCommitFilesLoading || a.stashFilesLoading || a.fileHistoryLoading || a.commitDiffLoading || a.branchCommitDiffLoading || a.stashDiffLoading || a.diffLoading || a.compare.filesLoading || a.compare.diffLoading
+}
+
+func (a *app) keyboardPaneVisible(id string) bool {
+	return slices.ContainsFunc(a.visibleKeyboardPanes(), func(p keyboardPane) bool { return p.id == id })
+}
+
+// keyboardParent is the pane to go back to from id, or "" for a page's first
+// pane. The pane that led into id wins when it is still on screen.
+func (a *app) keyboardParent(id string) string {
+	if from := a.keyboardOrigin[id]; from != "" && from != id && a.keyboardPaneVisible(from) {
+		return from
+	}
+	return paneParent[id]
+}
+
+// keyboardGo moves the focus from one pane to another and remembers where it
+// came from, so going back returns there.
+func (a *app) keyboardGo(from, to string) {
+	if a.keyboardOrigin == nil {
+		a.keyboardOrigin = map[string]string{}
+	}
+	a.keyboardOrigin[to] = from
+	a.keyboardFocusVisible = true
+	a.keyboardFocus = to
+}
+
+// keyboardRight opens a closed folder; otherwise it goes on into the pane the
+// chosen row leads to. An open folder steps onto its first row.
+func (a *app) keyboardRight(id string, s *ui.ListState, n int) {
+	if scope, dir := a.keyboardDirectory(id); dir != "" {
+		if a.fileTreeCollapsed[fileTreeCollapseKey(scope, dir)] {
+			a.toggleFileTreeDirectory(scope, dir)
+		} else if s != nil {
+			a.moveKeyboardList(s, n, 1)
+		}
+		return
+	}
+	child := paneChild[id]
+	if child == "" || !a.keyboardPaneVisible(child) && !a.keyboardPanesLoading() {
+		return
+	}
+	if s != nil && s.Selected != nil && *s.Selected < 0 && n > 0 {
+		*s.Selected = 0
+		if a.keyboardMoved == nil {
+			a.keyboardMoved = map[*ui.ListState]bool{}
+		}
+		a.keyboardMoved[s] = true
+	}
+	a.keyboardGo(id, child)
+}
+
+// keyboardLeft closes an open folder; otherwise it goes back to the pane that
+// led here, or to the workspace sidebar from a page's first pane.
+func (a *app) keyboardLeft(id string) {
+	if scope, dir := a.keyboardDirectory(id); dir != "" && !a.fileTreeCollapsed[fileTreeCollapseKey(scope, dir)] {
+		a.toggleFileTreeDirectory(scope, dir)
+		return
+	}
+	if parent := a.keyboardParent(id); parent != "" && a.keyboardPaneVisible(parent) {
+		a.keyboardGo("", parent)
+		return
+	}
+	if paneReturnsToSidebar[id] && !a.navPaneCollapsed {
+		a.keyboardGo("", "sidebar")
+	}
+}
+
+// registerPaneSideKeys makes the arrows move between panes: Right goes into
+// the page from the sidebar and on into the details, Left goes back.
+func (a *app) registerPaneSideKeys(e ui.Element, id string, s *ui.ListState, n int) {
+	if id == "sidebar" {
 		a.onElementShortcut(e, 0, ui.KeyRight, shortcut("sidebar/enter-page", "Right", tr("Move into the page")), func() {
 			// Only into the page itself: past it lie the window's toolbar and
 			// status bar, which are not where Right should lead.
 			panes := a.visibleKeyboardPanes()
 			if at := slices.IndexFunc(panes, func(p keyboardPane) bool { return p.id == "sidebar" }); at >= 0 && at+1 < len(panes) {
 				if next := panes[at+1].id; next != "status" && next != "toolbar" {
-					a.cycleKeyboardPaneFrom("sidebar", 1)
+					a.cycleKeyboardStops("sidebar", 1, true)
 				}
 			}
 		})
-	case (paneReturnsToSidebar[id] || (!a.fileTreeMode && (id == "changes" || id == "staged" || id == "conflicts"))) && !a.navPaneCollapsed:
-		a.onElementShortcut(e, 0, ui.KeyLeft, shortcut("page/back-to-sidebar", "Left", tr("Move to the workspace sidebar")), func() {
-			a.keyboardFocusVisible = true
-			a.keyboardFocus = "sidebar"
-		})
+		return
+	}
+	tree := keyboardTreePane(id)
+	if paneChild[id] != "" || tree {
+		a.onElementShortcut(e, 0, ui.KeyRight, shortcut("page/into-details", "Right", tr("Open the folder or move into the details")), func() { a.keyboardRight(id, s, n) })
+	}
+	if paneParent[id] != "" || paneReturnsToSidebar[id] || tree {
+		a.onElementShortcut(e, 0, ui.KeyLeft, shortcut("page/back", "Left", tr("Close the folder or move back to the list")), func() { a.keyboardLeft(id) })
 	}
 }
 
@@ -281,25 +422,25 @@ func (a *app) focusedKeyboardPane(c *ui.Context) string {
 	return ""
 }
 
+// cycleKeyboardPane is F6: it moves between the panels, not along their rows
+// of buttons, which Tab visits as well.
 func (a *app) cycleKeyboardPane(c *ui.Context, delta int) {
-	a.cycleKeyboardPaneFrom(a.focusedKeyboardPane(c), delta)
+	current := a.focusedKeyboardPane(c)
+	if current == "" {
+		for i := range a.buttons {
+			if a.buttons[i].handle.FocusWithin(c) {
+				if row := a.rowIndexOf(i); row >= 0 {
+					current = rowKey(row)
+				}
+				break
+			}
+		}
+	}
+	a.cycleKeyboardStops(current, delta, true)
 }
 
 func (a *app) cycleKeyboardPaneFrom(current string, delta int) {
-	panes := a.visibleKeyboardPanes()
-	if len(panes) == 0 {
-		return
-	}
-	index := slices.IndexFunc(panes, func(p keyboardPane) bool { return p.id == current })
-	if index < 0 {
-		index = 0
-		if delta > 0 {
-			index = -1
-		}
-	}
-	next := (index + delta + len(panes)) % len(panes)
-	a.keyboardFocusVisible = true
-	a.keyboardFocus = panes[next].id
+	a.cycleKeyboardStops(current, delta, false)
 }
 
 func (a *app) primaryKeyboardPane() string {
@@ -346,11 +487,18 @@ func (a *app) primaryKeyboardPane() string {
 		return "code-files"
 	case sectionCompare:
 		return "comparison-files"
+	case sectionOverview:
+		for _, p := range a.visibleKeyboardPanes() {
+			if strings.HasPrefix(p.id, "overview-") {
+				return p.id
+			}
+		}
 	}
 	return "sidebar"
 }
 
 func (a *app) finishKeyboardFrame(c *ui.Context) {
+	a.computeButtonRows()
 	paneModal := a.diffFullscreen || a.branchFullscreen
 	if a.modalOpen() {
 		if !a.keyboardModalWasOpen {
@@ -379,6 +527,23 @@ func (a *app) finishKeyboardFrame(c *ui.Context) {
 			a.keyboardFocus = a.primaryKeyboardPane()
 		}
 	}
+	if a.settleButtonFocus(c) {
+		return
+	}
+	if a.clickPending {
+		a.clickPending = false
+		a.focusNearestToClick(c)
+		if a.keyboardFocus != "" {
+			// Tab goes on from where the user clicked, but the click is not a
+			// keyboard move: no focus ring is drawn for it.
+			a.keyboardFocusVisible = false
+		}
+	}
+	if strings.HasPrefix(a.keyboardFocus, "btn:") {
+		// Stepping over a button that could not take the focus asked for the next
+		// one; it is focused at the next frame, not treated as a pane here.
+		return
+	}
 	if a.keyboardFocus != "" {
 		target := a.keyboardFocus
 		a.keyboardFocus = ""
@@ -388,7 +553,7 @@ func (a *app) finishKeyboardFrame(c *ui.Context) {
 				return
 			}
 		}
-		if a.commitFilesLoading || a.branchCommitsLoading || a.branchCommitFilesLoading || a.stashFilesLoading || a.fileHistoryLoading || a.commitDiffLoading || a.branchCommitDiffLoading || a.stashDiffLoading || a.diffLoading || a.compare.filesLoading || a.compare.diffLoading {
+		if a.keyboardPanesLoading() {
 			a.keyboardFocus = target
 		} else if !paneModal {
 			primary := a.primaryKeyboardPane()
@@ -414,7 +579,7 @@ func (a *app) keyboardEnter(id string) {
 			a.keyboardFocus = a.primaryKeyboardPane()
 		}
 	case "changes", "staged", "conflicts":
-		a.keyboardFocus = "diff"
+		a.keyboardGo(id, "diff")
 	case "commit-files":
 		a.keyboardFocus = "history-diff"
 	case "branch-files":
@@ -430,13 +595,13 @@ func (a *app) keyboardEnter(id string) {
 	case "commits":
 		a.keyboardFocus = "commit-files"
 	case "branches":
-		a.keyboardFocus = "branch-commits"
+		a.keyboardGo(id, "branch-commits")
 	case "branch-commits":
 		a.keyboardFocus = "branch-files"
 	case "remotes":
 		a.keyboardFocus = "remote-branches"
 	case "remote-branches":
-		a.keyboardFocus = "branch-commits"
+		a.keyboardGo(id, "branch-commits")
 	case "stashes":
 		a.keyboardFocus = "stash-files"
 	case "file-history":
@@ -526,6 +691,16 @@ func (a *app) keyboardDiffViewerBody(c *ui.Context, state *editor.DiffState, ove
 	if e.FocusWithin() {
 		a.keyboardDiffCanSelect = selectable
 		a.keyboardDiffCanMutateHunks = changesHunks
+	}
+	// Left goes back to the list only from the first column, where it has
+	// no caret move to make; elsewhere it keeps moving the caret.
+	if parent := a.keyboardParent(id); parent != "" && state.CursorPos().Col == 0 {
+		a.onElementShortcut(e, 0, ui.KeyLeft, shortcut("diff/back-to-list", "Left", tr("Move back to the list")), func() { a.keyboardGo("", parent) })
+	}
+	if state.CursorPos().Line <= 1 {
+		if bar := a.keyboardBarAbove(id); bar != "" {
+			a.onElementShortcut(e, 0, ui.KeyUp, shortcut("diff/up-to-bar", "Up", tr("Move up to the buttons above")), func() { a.enterRowFromPane(id, bar) })
+		}
 	}
 	if !a.settings.DisableShortcuts {
 		if state == a.commitDiffState && a.customPatchActive() {
@@ -662,32 +837,11 @@ func (a *app) keyboardListMenu(c *ui.Context, s *ui.ListState, m *ui.Menu) {
 
 func (a *app) keyboardBack(c *ui.Context) {
 	a.keyboardFocusVisible = true
-	switch a.focusedKeyboardPane(c) {
-	case "diff":
-		a.keyboardFocus = "changes"
-	case "history-diff":
-		a.keyboardFocus = "commit-files"
-	case "branch-diff":
-		a.keyboardFocus = "branch-files"
-	case "stash-diff":
-		a.keyboardFocus = "stash-files"
-	case "file-history-diff":
-		a.keyboardFocus = "file-history-files"
-	case "comparison-diff":
-		a.keyboardFocus = "comparison-files"
-	case "commit-files":
-		a.keyboardFocus = "commits"
-	case "branch-files":
-		a.keyboardFocus = "branch-commits"
-	case "branch-commits":
-		a.keyboardFocus = "branches"
-	case "remote-branches":
-		a.keyboardFocus = "branches"
-	case "stash-files":
-		a.keyboardFocus = "stashes"
-	default:
-		a.keyboardFocus = a.primaryKeyboardPane()
+	if parent := a.keyboardParent(a.focusedKeyboardPane(c)); parent != "" {
+		a.keyboardFocus = parent
+		return
 	}
+	a.keyboardFocus = a.primaryKeyboardPane()
 }
 
 func (a *app) selectKeyboardDiffLines(state *editor.DiffState, delta int, extend bool) {
@@ -716,49 +870,38 @@ func (a *app) selectKeyboardDiffLines(state *editor.DiffState, delta int, extend
 	a.lineSelectRange, a.lineSelectHas = selected, true
 }
 
-func (a *app) keyboardToggleDirectory(id string) bool {
+// keyboardDirectory is the folder the chosen row of a tree pane stands for, and
+// the scope that remembers whether it is closed; "" when the row is a file.
+func (a *app) keyboardDirectory(id string) (scope, dir string) {
 	switch id {
 	case "changes", "staged", "conflicts":
-		if a.selectedFile >= 0 && a.selectedFile < len(a.changeRows) {
-			row := a.changeRows[a.selectedFile]
-			if row.isDirectory() {
-				a.toggleFileTreeDirectory(fileTreeChangesScope, row.directory)
-				return true
-			}
+		if a.selectedFile >= 0 && a.selectedFile < len(a.changeRows) && a.changeRows[a.selectedFile].isDirectory() {
+			return fileTreeChangesScope, a.changeRows[a.selectedFile].directory
 		}
 	case "commit-files":
-		if dir := selectedFileTreeDirectory(a.commitFileRows, a.selectedCommitFileRow); dir != "" {
-			a.toggleFileTreeDirectory(fileTreeCommitScope, dir)
-			return true
-		}
+		return fileTreeCommitScope, selectedFileTreeDirectory(a.commitFileRows, a.selectedCommitFileRow)
 	case "branch-files":
-		if dir := selectedFileTreeDirectory(a.branchCommitFileRows, a.selectedBranchCommitFileRow); dir != "" {
-			a.toggleFileTreeDirectory(fileTreeBranchScope, dir)
-			return true
-		}
+		return fileTreeBranchScope, selectedFileTreeDirectory(a.branchCommitFileRows, a.selectedBranchCommitFileRow)
 	case "stash-files":
-		if dir := selectedFileTreeDirectory(a.stashFileRows, a.selectedStashFileRow); dir != "" {
-			a.toggleFileTreeDirectory(fileTreeStashScope, dir)
-			return true
-		}
+		return fileTreeStashScope, selectedFileTreeDirectory(a.stashFileRows, a.selectedStashFileRow)
 	case "code-files":
-		if dir := selectedFileTreeDirectory(a.code.rows, a.code.selectedRow); dir != "" {
-			a.toggleFileTreeDirectory(codeFileTreeScope, dir)
-			return true
-		}
+		return codeFileTreeScope, selectedFileTreeDirectory(a.code.rows, a.code.selectedRow)
 	case "comparison-files":
-		if dir := selectedFileTreeDirectory(a.compare.fileRows, a.compare.selectedRow); dir != "" {
-			a.toggleFileTreeDirectory(fileTreeCompareScope, dir)
-			return true
-		}
+		return fileTreeCompareScope, selectedFileTreeDirectory(a.compare.fileRows, a.compare.selectedRow)
 	case "comparison-commit-files":
 		state := &a.compare.commits
-		if dir := selectedFileTreeDirectory(state.fileRows, state.selectedFileRow); dir != "" {
-			a.toggleFileTreeDirectory(fileTreeCompareCommitScope, dir)
-			return true
-		}
+		return fileTreeCompareCommitScope, selectedFileTreeDirectory(state.fileRows, state.selectedFileRow)
 	}
-	return false
+	return "", ""
+}
+
+func (a *app) keyboardToggleDirectory(id string) bool {
+	scope, dir := a.keyboardDirectory(id)
+	if dir == "" {
+		return false
+	}
+	a.toggleFileTreeDirectory(scope, dir)
+	return true
 }
 
 // Tab leaves data panels as one unit instead of walking every virtual row's
@@ -811,8 +954,6 @@ func (a *app) otherChangesDiffRow() int {
 // the focus can enter the page by keyboard whether or not there are files.
 func (a *app) changesEmptyPane(c *ui.Context, column ui.Element) ui.Element {
 	e := a.keyboardPanelTabs("changes-empty", a.keyboardPane(c, "changes-empty", column.Focusable().Label(tr("Changes"))))
-	if !a.settings.DisableShortcuts {
-		a.registerPaneSideKeys(e, "changes-empty")
-	}
+	a.registerPaneSideKeys(e, "changes-empty", nil, 0)
 	return e
 }

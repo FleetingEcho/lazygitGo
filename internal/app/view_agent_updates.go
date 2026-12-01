@@ -71,7 +71,7 @@ func (a *app) agentUpdateModal(c *ui.Context) {
 						}
 						c.Key("agent-update-selection:" + task.ID)
 						ui.Column(c).Gap(2).Children(func() {
-							ui.Checkbox(c, choice, task.Title+" · "+agentShortHash(task.ID)).Disabled(busy)
+							recordedInput(ui.Checkbox(c, choice, task.Title+" · "+agentShortHash(task.ID))).Disabled(busy)
 							ui.Text(c, tr("BaseRef: ")+task.BaseRef).FontSize(theme.FontSize - 1).TextColor(theme.Accent).Selectable()
 							ui.Text(c, tr("Fixed BaseCommit: ")+task.BaseCommit).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).Selectable()
 							ui.Text(c, tr("Worktree: ")+task.WorktreePath).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).Selectable()
@@ -111,7 +111,7 @@ func (a *app) agentUpdateModal(c *ui.Context) {
 								}
 								if result.Status == agentUpdateConflicted {
 									ui.Row(c).Gap(8).Children(func() {
-										if ui.PrimaryButton(c, tr("Continue rebase")).Disabled(busy).Clicked() {
+										if navPrimaryButton(c, tr("Continue rebase")).Disabled(busy).Clicked() {
 											a.confirmAgentUpdateRecovery(result.TaskID, false)
 										}
 										if dialogSecondaryButton(c, tr("Abort rebase")).Disabled(busy).Clicked() {
@@ -137,10 +137,10 @@ func (a *app) agentUpdateModal(c *ui.Context) {
 						a.stopAgentUpdateScheduling()
 					}
 				}
-				if ui.Button(c, tr("Fetch and check")).Disabled(busy || a.session == nil || a.agentUpdateSelectionCount() == 0).Clicked() {
+				if navButton(c, tr("Fetch and check")).Disabled(busy || a.session == nil || a.agentUpdateSelectionCount() == 0).Clicked() {
 					a.beginAgentUpdateFetchAndCheck()
 				}
-				if ui.PrimaryButton(c, tr("Rebase selected")).Disabled(busy || a.agentUpdateRebaseReadyCount() == 0).Clicked() {
+				if navPrimaryButton(c, tr("Rebase selected")).Disabled(busy || a.agentUpdateRebaseReadyCount() == 0).Clicked() {
 					a.beginAgentUpdateRebase()
 				}
 			})

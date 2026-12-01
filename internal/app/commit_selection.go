@@ -49,7 +49,7 @@ func (a *app) cancelCommitSelection() {
 // commits can never be acted on accidentally.
 func (a *app) commitSelectionModeButton(c *ui.Context) {
 	theme := c.Theme()
-	button := ui.Button(c, "").Padding(3, 5)
+	button := navButton(c, "").Padding(3, 5)
 	clicked := button.Label(tr("Select multiple commits")).Tooltip(tr("Show or hide commit selection checkboxes")).Disabled(a.actionBusy).Clicked()
 	button.Children(func() {
 		icon := ui.Icon(c, selectCommitsIcon).FontSize(13)
@@ -77,7 +77,7 @@ func (a *app) commitSelectionCheckbox(c *ui.Context, commit repository.Commit) {
 	}
 	selected := a.commitSelection[commit.Hash]
 	c.Key("batch:" + commit.Hash)
-	ui.Checkbox(c, &selected, "").Label(tr("Select commit for batch actions")).Disabled(a.actionBusy).OnClick(func() {
+	recordedInput(ui.Checkbox(c, &selected, "")).Label(tr("Select commit for batch actions")).Disabled(a.actionBusy).OnClick(func() {
 		a.toggleCommitForBatch(commit)
 	})
 }
@@ -99,7 +99,7 @@ func (a *app) commitSelectionBar(c *ui.Context) {
 	selected := a.selectedCommitsForBatch()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, trf("%d selected", len(selected))).SingleLine().Grow(1)
-		batch := compactTextButton(ui.Button(c, tr("Batch actions")))
+		batch := compactTextButton(navButton(c, tr("Batch actions")))
 		batch.PopoverMenuButton(func(m *ui.Menu) { a.commitBatchMenu(m) })
 		batch.Disabled(a.actionBusy || len(selected) == 0)
 		iconButton(c, "Clear selection", "Exit batch selection and clear every selected commit", closeIcon, a.actionBusy, a.cancelCommitSelection)

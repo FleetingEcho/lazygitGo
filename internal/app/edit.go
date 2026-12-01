@@ -301,7 +301,7 @@ func (a *app) fileEditPane(c *ui.Context, theme *ui.Theme) {
 	}
 	if a.fileEditBinary {
 		binaryFileView(c, a.fileEditKey, a.fileEditPreview, func() {
-			if ui.Button(c, tr("Close")).Clicked() {
+			if navButton(c, tr("Close")).Clicked() {
 				a.closeFileEdit()
 			}
 		})
@@ -311,7 +311,7 @@ func (a *app) fileEditPane(c *ui.Context, theme *ui.Theme) {
 		ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
 			ui.Text(c, tr("The file could not be read.")).Bold()
 			ui.Text(c, a.fileEditError).TextColor(theme.TextMuted).TextAlign(ui.Center)
-			if ui.Button(c, tr("Try again")).Clicked() {
+			if navButton(c, tr("Try again")).Clicked() {
 				a.requestFileEdit()
 			}
 		})

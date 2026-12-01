@@ -34,3 +34,5 @@ func readProcessTree() (cpuSeconds float64, rss uint64, ok bool) {
 }
 
 func privateMemoryOfSelf() uint64 { return 0 }
+
+func languageServerMemory() uint64 { return 0 }

@@ -204,14 +204,16 @@ func runRandomChangesSequences(t *testing.T, seeds, seedBase int, journalOn bool
 				case 3:
 					name, err = "unstage all", session.UnstageAll(ctx)
 				case 4:
-					if f, ok := pick(func(f File) bool { return f.Unstaged && !f.HasMergeConflicts }); ok {
+					// With the journal off a discard is not recorded, so it has
+					// no Undo to check.
+					if f, ok := pick(func(f File) bool { return journalOn && f.Unstaged && !f.HasMergeConflicts }); ok {
 						name = "discard " + f.Path
 						err = session.Discard(ctx, f)
 					}
 				case 5:
 					var set []File
 					for _, f := range files() {
-						if !f.HasMergeConflicts && rng.Intn(3) == 0 {
+						if journalOn && !f.HasMergeConflicts && rng.Intn(3) == 0 {
 							set = append(set, f)
 						}
 					}
@@ -300,8 +302,9 @@ func runRandomChangesSequences(t *testing.T, seeds, seedBase int, journalOn bool
 	t.Logf("ran %d actions across %d seeds; every Undo restored the exact earlier state (%d undone)", totalOps, seeds, totalUndone)
 }
 
-// The Changes page must be fully undoable whatever the Safety Journal switch
-// says: the same random sequences run with the journal off.
+// Everything on the Changes page except a whole-file discard stays undoable
+// whatever the Safety Journal switch says: the same random sequences run with
+// the journal off, without the discards.
 func TestRandomChangesSequencesAreUndoableWithTheJournalOff(t *testing.T) {
 	SetSafetyJournalEnabled(false)
 	t.Cleanup(func() { SetSafetyJournalEnabled(true) })

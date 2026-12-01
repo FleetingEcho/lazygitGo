@@ -597,7 +597,7 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 							status, tip = tr("Not recording"), tr("New searches and commands are not saved to Recent")
 						}
 						ui.Badge(c, status).Tooltip(tip)
-						ui.Switch(c, &recording).Label(tr("Record history")).Tooltip(tip).Disabled(h.loadFailed).
+						recordedInput(ui.Switch(c, &recording)).Label(tr("Record history")).Tooltip(tip).Disabled(h.loadFailed).
 							OnChange(func() {
 								h.Paused = !recording
 								h.err = safeError(h.save())
@@ -605,7 +605,7 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 						iconButton(c, "Back to Command Palette", "Escape", closeIcon, false, func() { s.togglePaletteHistory(false) })
 						return
 					}
-					compactTextButton(ui.ButtonBase(c)).Gap(5).Label(tr("Recent")).Radius(theme.Radius).
+					compactTextButton(navButtonBase(c)).Gap(5).Label(tr("Recent")).Radius(theme.Radius).
 						Background(theme.Surface).OnClick(func() { s.togglePaletteHistory(true) }).
 						Children(func() {
 							ui.Icon(c, historyIcon).FontSize(13).TextColor(theme.TextMuted)
@@ -617,7 +617,7 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 					s.paletteHistoryView(c)
 					return
 				}
-				search := ui.TextInput(c, &s.palette.query).Bind(&s.palette.search).
+				search := recordedField(ui.TextInput(c, &s.palette.query)).Bind(&s.palette.search).
 					Label(tr("Search commands")).Placeholder(searchPlaceholder(s.palette.target != nil)).Search().AutoFocus()
 				// Text fields consume Enter for submission and may use Escape for
 				// editing. Scoped command handling makes the palette contract
@@ -784,7 +784,7 @@ func (s *shell) commandPaletteRow(c *ui.Context, candidate commandCandidate, sel
 	if !candidate.Enabled && candidate.DisabledReason != "" {
 		label += " — " + candidate.DisabledReason
 	}
-	row := ui.ButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
+	row := navButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
 		Padding(8, 10).Height(56).Radius(theme.Radius).Role(ui.RoleOption).
 		Label(label).Selected(selected)
 	filePath := strings.HasPrefix(string(candidate.ID), "files/open/") ||
@@ -1183,7 +1183,7 @@ func paletteModeToggle(c *ui.Context, open *bool, title string) {
 	if *open {
 		icon = chevronDownIcon
 	}
-	toggle := ui.ButtonBase(c.Key("mode-hints")).Grow(1).Gap(4).Padding(2, 4).Radius(theme.Radius).
+	toggle := navButtonBase(c.Key("mode-hints")).Grow(1).Gap(4).Padding(2, 4).Radius(theme.Radius).
 		Label(tr("Search prefixes")).Tooltip(tr("Show or hide the characters that narrow the search")).Expanded(*open)
 	clicked := toggle.Clicked()
 	toggle.Children(func() {

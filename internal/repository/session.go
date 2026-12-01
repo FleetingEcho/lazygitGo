@@ -473,6 +473,16 @@ type Session interface {
 
 type Opener struct{}
 
+// CreateWorkspaceFolder backs the desktop picker's confirmed local-folder
+// creation. It is separate from Init so creating a directory never implies
+// creating a Git repository.
+func (Opener) CreateWorkspaceFolder(ctx context.Context, path string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return os.MkdirAll(path, 0o755)
+}
+
 // ErrNotRepository marks a folder that is not inside a Git repository, so the
 // picker can offer to initialize one instead of showing Git's own message.
 var ErrNotRepository = errors.New("not a Git repository")
@@ -1620,8 +1630,11 @@ func (s *gitSession) Discard(ctx context.Context, file File) error {
 	if file.HasMergeConflicts {
 		return fmt.Errorf("resolve merge conflicts before discarding %s", file.Path)
 	}
-	// Discarding is never optional to back up: work that was never committed
-	// exists nowhere else, whatever the Safety Journal switch says.
+	if !SafetyJournalEnabled() {
+		// The user turned the safety journal off: saving the whole workspace
+		// first can take many seconds in a large checkout, so just discard.
+		return s.discardFile(ctx, file)
+	}
 	_, record, err := s.captureAndBeginOperation(ctx, func(ctx context.Context) (WorkSnapshot, error) {
 		return s.captureChangesSnapshot(ctx, "Discard "+file.Path, fileNames(file))
 	}, OperationDiscard, "Discard "+file.Path, UndoRestoreWork)
@@ -1650,6 +1663,14 @@ func (s *gitSession) DiscardFiles(ctx context.Context, files []File) error {
 		if file.HasMergeConflicts {
 			return fmt.Errorf("resolve merge conflicts before discarding %s", file.Path)
 		}
+	}
+	if !SafetyJournalEnabled() {
+		for _, file := range files {
+			if err := s.discardFile(ctx, file); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	summary := fmt.Sprintf("Discard %d changes", len(files))
 	var targets []string

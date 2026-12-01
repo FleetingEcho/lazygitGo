@@ -1,11 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -56,37 +58,89 @@ func TestDiffContextButtonKeepsOnlyItsCountVisible(t *testing.T) {
 func TestDiffWrapTogglesEveryDiff(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
-	if h.app.diffState.Wrap {
-		t.Fatal("long lines should scroll sideways until the icon is clicked")
+	if !h.app.diffWrap || !h.app.settings.DiffWrap || !h.app.diffState.Wrap {
+		t.Fatal("long diff lines should wrap by default")
 	}
 
 	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if !h.app.diffWrap || !h.app.settings.DiffWrap {
-		t.Fatalf("the icon did not turn wrapping on: app=%v stored=%v",
+	if h.app.diffWrap || h.app.settings.DiffWrap {
+		t.Fatalf("the icon did not turn wrapping off: app=%v stored=%v",
 			h.app.diffWrap, h.app.settings.DiffWrap)
 	}
-	if !h.app.diffState.Wrap {
-		t.Fatal("the diff on screen still scrolls sideways")
+	if h.app.diffState.Wrap {
+		t.Fatal("the diff on screen still wraps")
 	}
 	state, err := buildDiffState(h.app.diffLayout(), h.app.diffWrap,
 		repository.File{Path: "later.go"}, repository.Diff{NewText: "package later\n"}, h.app.diffOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !state.Wrap {
-		t.Fatal("a diff read after the toggle does not wrap")
+	if state.Wrap {
+		t.Fatal("a diff read after the toggle still wraps")
 	}
 
 	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if h.app.diffWrap || h.app.settings.DiffWrap || h.app.diffState.Wrap {
-		t.Fatalf("the second click did not turn wrapping off: app=%v stored=%v state=%v",
+	if !h.app.diffWrap || !h.app.settings.DiffWrap || !h.app.diffState.Wrap {
+		t.Fatalf("the second click did not turn wrapping on: app=%v stored=%v state=%v",
 			h.app.diffWrap, h.app.settings.DiffWrap, h.app.diffState.Wrap)
+	}
+}
+
+// A wrap click can be built after the viewer it changes, as controls in an
+// overlay are. The click must ask for another frame: changing DiffState alone
+// is too late for the editor options already captured by the current frame.
+func TestDiffWrapClickImmediatelyRebuildsAnAlreadyDrawnDiff(t *testing.T) {
+	a := newApp(fakeOpener{})
+	state, err := buildDiffState(editor.DiffUnified, true,
+		repository.File{Path: "long.go"},
+		repository.Diff{NewText: strings.Repeat("a very long line ", 30) + "\n"},
+		repository.DiffOptions{ContextLines: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.diffState = state
+	tester := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			editor.DiffView(c, state).FillWidth().Height(110)
+			a.diffWrapButton(c)
+		})
+	}, 280, 160)
+	tester.Frame()
+	before := append([]byte(nil), tester.Image().Pix[:tester.Image().Stride*110]...)
+
+	if err := tester.Click("Toggle diff line wrapping"); err != nil {
+		t.Fatal(err)
+	}
+	after := tester.Image().Pix[:tester.Image().Stride*110]
+	if bytes.Equal(before, after) {
+		t.Fatal("the click changed Wrap but left the drawn diff unchanged until another frame")
+	}
+}
+
+func TestDiffWrapReachesEverySpecializedDiffPage(t *testing.T) {
+	a := newApp(fakeOpener{})
+	a.diffWrap = false
+	a.settings.DiffWrap = false
+	states := map[string]*editor.DiffState{
+		"worktree changes":   {},
+		"compared commit":    {},
+		"compared refs file": {},
+	}
+	a.worktreeChanges.diffState = states["worktree changes"]
+	a.compare.commits.diffState = states["compared commit"]
+	a.compare.diffState = states["compared refs file"]
+
+	a.toggleDiffWrap()
+	for page, state := range states {
+		if !state.Wrap {
+			t.Errorf("%s kept scrolling long lines sideways after wrapping was enabled", page)
+		}
 	}
 }
 

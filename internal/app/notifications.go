@@ -276,7 +276,7 @@ func (a *app) toastViewport(c *ui.Context, topInset float32) {
 					if toast.Action != "" || len(extraActions) > 0 {
 						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 							if toast.Action != "" {
-								action := ui.ButtonBase(c).Label(toast.Action).Padding(2, 0).Gap(4).
+								action := navButtonBase(c).Label(toast.Action).Padding(2, 0).Gap(4).
 									AlignSelf(ui.Start)
 								action.TextColor(color)
 								action.Children(func() {
@@ -291,7 +291,7 @@ func (a *app) toastViewport(c *ui.Context, topInset float32) {
 							}
 							if actions, ok := toast.Data.([]appToastAction); ok {
 								for _, extra := range actions {
-									action := ui.ButtonBase(c).Label(extra.label).Padding(2, 0).AlignSelf(ui.Start)
+									action := navButtonBase(c).Label(extra.label).Padding(2, 0).AlignSelf(ui.Start)
 									action.TextColor(color)
 									action.Children(func() {
 										ui.Text(c, extra.label).FontSize(theme.FontSize - 1).Bold()
@@ -307,7 +307,7 @@ func (a *app) toastViewport(c *ui.Context, topInset float32) {
 						})
 					}
 				})
-				dismiss := ui.ButtonBase(c).Label(tr("Dismiss notification")).Padding(2)
+				dismiss := navButtonBase(c).Label(tr("Dismiss notification")).Padding(2)
 				dismiss.Children(func() {
 					ui.Icon(c, closeIcon).FontSize(12).TextColor(theme.TextMuted)
 				})

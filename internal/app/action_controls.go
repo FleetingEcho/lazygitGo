@@ -103,9 +103,9 @@ func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
 	render := func() {
 		var button ui.Element
 		if action.primary {
-			button = ui.PrimaryButton(c, "")
+			button = navPrimaryButton(c, "")
 		} else {
-			button = ui.Button(c, "")
+			button = navButton(c, "")
 		}
 		switch {
 		case showLabel && action.small:

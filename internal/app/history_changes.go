@@ -251,7 +251,7 @@ func (a *app) historyChangesInput(c *ui.Context) {
 		if strings.Contains(draft.Text, "\n") {
 			ui.TextArea(c, &draft.Text).Bind(&search.focus).Grow(1).MinWidth(0).Height(62).Label(tr(textLabel))
 		} else {
-			field := ui.TextInput(c, &draft.Text).Bind(&search.focus).Grow(1).MinWidth(0).Height(36).
+			field := recordedField(ui.TextInput(c, &draft.Text)).Bind(&search.focus).Grow(1).MinWidth(0).Height(36).
 				Label(tr(textLabel)).Placeholder(tr(textLabel))
 			if field.Submitted() {
 				a.startHistoryChanges()
@@ -261,7 +261,7 @@ func (a *app) historyChangesInput(c *ui.Context) {
 		if search.loading {
 			label, icon, action = "Stop search", closeIcon, search.cancel
 		}
-		ui.PrimaryButton(c, "").Size(40, 36).Padding(0).Center().
+		navPrimaryButton(c, "").Size(40, 36).Padding(0).Center().
 			Label(tr(label)).Tooltip(tr(label)).Disabled(!search.loading && draft.Text == "").
 			OnClick(action).Children(func() { ui.Icon(c, icon).FontSize(17) })
 	})
@@ -276,7 +276,7 @@ func (a *app) historyChangesScope(c *ui.Context) {
 		if draft.Occurrences {
 			mode = 1
 		}
-		if ui.Tabs(c, &mode, tr("Changed lines"), tr("Occurrence count")).Label(tr("Search mode")).
+		if recordedInput(ui.Tabs(c, &mode, tr("Changed lines"), tr("Occurrence count"))).Label(tr("Search mode")).
 			Tooltip(tr("Find commits where the text became more or less frequent in a file.")).Changed() {
 			draft.Occurrences = mode == 1
 			// The tab picks what the results mean, so a search that already ran
@@ -294,7 +294,7 @@ func (a *app) historyChangesScope(c *ui.Context) {
 		}
 		active := draft.AllBranches || draft.Path != "" || draft.Regex ||
 			(draft.Ref != "" && draft.Ref != "HEAD") || !draft.Since.IsZero() || !draft.Until.IsZero()
-		button := compactIconButton(ui.ButtonBase(c)).Label(tr("Search filters")).Tooltip(tr("Search filters")).
+		button := compactIconButton(navButtonBase(c)).Label(tr("Search filters")).Tooltip(tr("Search filters")).
 			Radius(theme.Radius).Checked(search.showFilters).Disabled(search.loading)
 		if active {
 			button.Background(theme.Accent.Alpha(0.18))
@@ -339,12 +339,12 @@ func (a *app) historyChangesFilterModal(c *ui.Context) {
 					ui.Column(c).FillWidth().Gap(12).Children(func() {
 						ui.Column(c).FillWidth().Gap(5).Children(func() {
 							ui.Text(c, tr("File or folder")).Bold()
-							ui.TextInput(c, &draft.Path).FillWidth().AutoFocus().
+							recordedField(ui.TextInput(c, &draft.Path)).FillWidth().AutoFocus().
 								Label(tr("File or folder")).Placeholder(tr("Whole repository"))
 						})
 						ui.Column(c).FillWidth().Gap(5).Children(func() {
 							ui.Text(c, tr("Branch, tag or range")).Bold()
-							ui.TextInput(c, &draft.Ref).FillWidth().Disabled(draft.AllBranches).
+							recordedField(ui.TextInput(c, &draft.Ref)).FillWidth().Disabled(draft.AllBranches).
 								Label(tr("Branch, tag or range")).Placeholder(tr("HEAD or v1.0..v2.0"))
 						})
 						ui.Row(c).Gap(14).AlignItems(ui.Center).Wrap().Children(func() {
@@ -360,7 +360,7 @@ func (a *app) historyChangesFilterModal(c *ui.Context) {
 				ui.Divider(c)
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 					dialogSecondaryButton(c, tr("Cancel")).OnClick(closeFilters)
-					ui.PrimaryButton(c, tr("Apply filters")).OnClick(applyFilters)
+					navPrimaryButton(c, tr("Apply filters")).OnClick(applyFilters)
 				})
 			})
 			if back.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {
@@ -400,7 +400,7 @@ func (a *app) historyChangesResults(c *ui.Context) {
 	}
 	for _, hit := range search.page.Hits {
 		c.Key(hit.Commit.Hash)
-		row := ui.ButtonBase(c).FillWidth().Padding(8, 10).Gap(10).Radius(theme.Radius).AlignItems(ui.Center).
+		row := navButtonBase(c).FillWidth().Padding(8, 10).Gap(10).Radius(theme.Radius).AlignItems(ui.Center).
 			Label(hit.Commit.ShortHash + " " + hit.Commit.Subject + " " + hit.Path).
 			OnClick(func() { a.openHistoryChangeHit(hit) })
 		if row.Hovered() {
@@ -471,7 +471,7 @@ func (a *app) historyChangesFooter(c *ui.Context) {
 			if search.stopped != "" {
 				label = "Resume search"
 			}
-			ui.PrimaryButton(c, tr(label)).OnClick(func() {
+			navPrimaryButton(c, tr(label)).OnClick(func() {
 				if search.page.Scanned > 0 {
 					search.previous = append(search.previous, search.page.Start)
 				}

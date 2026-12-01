@@ -41,7 +41,7 @@ func (a *app) sshHostKeyModal(c *ui.Context) {
 					if dialogSecondaryButton(c, tr("Cancel connection")).Clicked() {
 						a.respondSSHHostKey(false)
 					}
-					if ui.PrimaryButton(c, tr("Trust new host")).Clicked() {
+					if navPrimaryButton(c, tr("Trust new host")).Clicked() {
 						a.respondSSHHostKey(true)
 					}
 				})

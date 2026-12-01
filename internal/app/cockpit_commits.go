@@ -93,7 +93,7 @@ func (a *app) cockpitCommitBranchButton(c *ui.Context) {
 	if current == "" {
 		current = a.snapshot.Branch
 	}
-	button := ui.ButtonBase(c).Padding(4, 8).Gap(6).AlignItems(ui.Center).Radius(theme.Radius).Shrink(1).MinWidth(0).
+	button := navButtonBase(c).Padding(4, 8).Gap(6).AlignItems(ui.Center).Radius(theme.Radius).Shrink(1).MinWidth(0).
 		Label(tr("Branch")).Tooltip(tr("Choose the branch whose commits are shown") + " · " + current)
 	if button.Hovered() {
 		button.Background(theme.SurfaceHover)
@@ -239,7 +239,7 @@ func (a *app) cockpitCommitHistoryCard(c *ui.Context, summary cockpitSummary) {
 					if subject == "" {
 						subject = commit.ShortHash
 					}
-					row := ui.ButtonBase(c).FillWidth().MinWidth(0).Gap(9).Padding(3, 4).
+					row := navButtonBase(c).FillWidth().MinWidth(0).Gap(9).Padding(3, 4).
 						AlignItems(ui.Center).Clip().Radius(theme.Radius).Role(ui.RoleOption).Label(subject)
 					if row.Hovered() {
 						row.Background(theme.SurfaceHover)

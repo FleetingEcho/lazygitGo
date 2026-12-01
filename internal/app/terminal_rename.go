@@ -111,7 +111,7 @@ func (a *app) terminalRenameModal(c *ui.Context) {
 				})
 				ui.Column(c).Gap(4).Children(func() {
 					ui.Text(c, tr("Terminal name")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-					input := ui.TextInput(c, &a.term.renameName).
+					input := recordedField(ui.TextInput(c, &a.term.renameName)).
 						Label(tr("Terminal name")).Placeholder(placeholder).AutoFocus()
 					if input.Submitted() {
 						a.beginTerminalRename()
@@ -125,7 +125,7 @@ func (a *app) terminalRenameModal(c *ui.Context) {
 					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.closeTerminalRename()
 					}
-					if ui.PrimaryButton(c, tr("Save name")).Clicked() {
+					if navPrimaryButton(c, tr("Save name")).Clicked() {
 						a.beginTerminalRename()
 					}
 				})

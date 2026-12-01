@@ -188,7 +188,7 @@ func (a *app) backupBranchModal(c *ui.Context) {
 								FontSize(theme.FontSize - 1)
 							a.backupInfoBadge(c)
 						})
-						input := ui.TextInput(c, &a.backupName).
+						input := recordedField(ui.TextInput(c, &a.backupName)).
 							Label(field).
 							Placeholder(placeholder).
 							AutoFocus()
@@ -204,7 +204,7 @@ func (a *app) backupBranchModal(c *ui.Context) {
 						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							a.showBackupForm = false
 						}
-						if ui.PrimaryButton(c, action).
+						if navPrimaryButton(c, action).
 							Disabled(a.actionBusy || strings.TrimSpace(a.backupName) == "" || problem != "").
 							Clicked() {
 							a.beginBackupBranch()
@@ -259,7 +259,7 @@ func (a *app) backupStashedModal(c *ui.Context) {
 					if dialogSecondaryButton(c, tr("Close")).Clicked() {
 						close()
 					}
-					if ui.PrimaryButton(c, tr("Open Stash")).Clicked() {
+					if navPrimaryButton(c, tr("Open Stash")).Clicked() {
 						close()
 						a.setWorkspaceTab(sectionStash)
 					}

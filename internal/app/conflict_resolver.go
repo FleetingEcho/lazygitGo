@@ -206,7 +206,8 @@ func (a *app) conflictResolverActions(c *ui.Context, theme *ui.Theme, bar ui.Ele
 			badge.Background(theme.Danger).TextColor(ui.Hex("#ffffff"))
 		}
 		for _, p := range picks {
-			button := ui.ButtonBase(c).Key(fmt.Sprint("resolve ", index, " ", p.side)).
+			c.Key(fmt.Sprint("resolve ", index, " ", p.side))
+			button := navButtonBase(c).
 				Padding(0, theme.Space(1.5)).Radius(999).Background(theme.Surface).Border(1, theme.Accent).
 				Label(tr(p.label)).Tooltip(tr(p.label)).Disabled(disabled).Cursor(ui.CursorPointer)
 			clicked := button.Clicked()

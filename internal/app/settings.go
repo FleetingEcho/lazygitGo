@@ -51,8 +51,11 @@ type appSettings struct {
 	// ShowMovedLines marks lines that moved within a file with a "Moved to
 	// line N" note under each end. It is off unless set: the notes add rows
 	// to the diff and rarely help.
-	ShowMovedLines      bool `json:"showMovedLines"`
-	DiffWrap            bool `json:"diffWrap"`
+	ShowMovedLines bool `json:"showMovedLines"`
+	DiffWrap       bool `json:"diffWrap"`
+	// DiffWrapConfigured distinguishes an explicit off choice from profiles
+	// written before wrapped diffs became the default.
+	DiffWrapConfigured  bool `json:"diffWrapConfigured,omitempty"`
 	CommitDetailsLayout int  `json:"commitDetailsLayout"`
 	IgnoreUntracked     bool `json:"ignoreUntracked"`
 	// ConflictActionStyle controls conflict and Changes hunk buttons and their
@@ -124,6 +127,12 @@ type appSettings struct {
 	EditorSemanticHighlighting  bool   `json:"editorSemanticHighlighting"`
 	EditorMinimap               bool   `json:"editorMinimap"`
 	EditorStickyScroll          bool   `json:"editorStickyScroll"`
+	// MarkdownPreview shows the live preview beside every Markdown file in the
+	// code editor.
+	MarkdownPreview bool `json:"markdownPreview,omitempty"`
+	// TerminalAlwaysDark keeps the integrated terminal on a fixed dark scheme
+	// when a light theme is chosen, instead of following the theme.
+	TerminalAlwaysDark bool `json:"terminalAlwaysDark,omitempty"`
 	// EditorKeyBindings replaces a command's default keyboard shortcuts
 	// when its ID is present. An empty slice explicitly unassigns it.
 	EditorKeyBindings map[string][]string `json:"editorKeyBindings,omitempty"`
@@ -131,6 +140,9 @@ type appSettings struct {
 	// keyboard command table gives it. An action that is absent keeps its
 	// default key; an empty list leaves it without one.
 	KeyBindings map[string][]string `json:"keyBindings,omitempty"`
+	// DisabledKeys lists the ids of the Git, diff and window actions whose
+	// shortcut is switched off, one by one. The action stays in the menus.
+	DisabledKeys []string `json:"disabledKeys,omitempty"`
 	// SearchExcludedDirectories contains folder names skipped by workspace
 	// content search. Nil in an older settings file selects the
 	// defaults; a saved empty slice deliberately disables every exclusion.
@@ -276,6 +288,8 @@ func defaultSettings() appSettings {
 		BufferLineHeight:            defaultBufferLineHeight,
 		Spacing:                     float64(base.Spacing),
 		Radius:                      float64(base.Radius),
+		DiffWrap:                    true,
+		DiffWrapConfigured:          true,
 		Language:                    defaultLanguage,
 		EditorCommand:               defaultEditorCommand,
 		EditorPreferencesConfigured: true,
@@ -309,6 +323,12 @@ func defaultSettings() appSettings {
 // normalizeSettings fills what a damaged or older file leaves empty and
 // rejects values no theme can use, so the app starts with something sane.
 func normalizeSettings(s appSettings) appSettings {
+	if !s.DiffWrapConfigured {
+		// Profiles from before wrapping was the default have no explicit choice.
+		// Migrate them once; later saves preserve an intentional off setting.
+		s.DiffWrap = true
+		s.DiffWrapConfigured = true
+	}
 	if !s.ShortcutToastsConfigured {
 		// An older settings file predates the default-off behavior, so the
 		// fresh or legacy file starts with acknowledgements off; the first
@@ -317,6 +337,9 @@ func normalizeSettings(s appSettings) appSettings {
 		s.ShortcutToastsConfigured = true
 	}
 	s.CustomThemes = normalizeCustomThemes(s.CustomThemes)
+	if renamed, ok := retiredLightThemes[s.Theme]; ok {
+		s.Theme = renamed
+	}
 	if _, ok := themeChoices[s.Theme]; !ok && customThemeIndex(s.CustomThemes, s.Theme) < 0 {
 		s.Theme = defaultTheme
 	}
@@ -711,21 +734,23 @@ var themeNames = []string{
 	"System",
 	"High Contrast Light",
 	"Light Modern",
-	"Ayu Light",
-	"One Light",
-	"GitHub Light",
-	"Solarized Light",
-	"Rosé Pine Dawn",
-	"Catppuccin Latte",
-	"Gruvbox Light",
+	"Sage",
+	"Snow",
+	"Cream",
+	"Lavender",
+	"Mint",
+	"Sky",
+	"Paper",
+	"Typewriter",
 	"Catppuccin Frappé",
 	"Nord",
 	"One Dark",
 	"Dracula",
 	"Everforest Dark",
+	"Tokyo Night Storm",
 	"Catppuccin Macchiato",
 	"Gruvbox Dark",
-	"Solarized Dark",
+	"Typewriter Dark",
 	"Ayu Mirage",
 	"Kanagawa Wave",
 	"Catppuccin Mocha",
@@ -736,16 +761,40 @@ var themeNames = []string{
 	"High Contrast",
 }
 
+// retiredLightThemes maps themes that were replaced to their closest
+// successor, so a saved choice keeps a similar look.
+var retiredLightThemes = map[string]string{
+	"Solarized Dark":   "Nord",
+	"GitHub Light":     "Snow",
+	"One Light":        "Snow",
+	"Ayu Light":        "Snow",
+	"Catppuccin Latte": "Sky",
+	"Solarized Light":  "Cream",
+	"Gruvbox Light":    "Cream",
+	"Rosé Pine Dawn":   "Lavender",
+}
+
 var themeChoices = map[string]themeChoice{
 	"System": {build: systemLightTheme},
 	"Tokyo Night": {build: func() *ui.Theme {
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#1a1b26", surface: "#24283b", surfaceHover: "#2f3549",
 			surfacePressed: "#3b4261", border: "#414868", text: "#c0caf5",
-			textMuted: "#787c99", accent: "#7aa2f7", accentHover: "#8fb3ff",
-			accentPressed: "#5f7bd0", accentText: "#1a1b26", danger: "#f7768e",
+			textMuted: "#787c99", accent: "#8aa4dc", accentHover: "#9db3e6",
+			accentPressed: "#7089c0", accentText: "#1a1b26", danger: "#f7768e",
 			warning: "#e0af68", success: "#9ece6a",
-			selection: ui.RGBA(122, 162, 247, 0.3), focus: ui.RGBA(122, 162, 247, 0.6),
+			selection: ui.RGBA(138, 164, 220, 0.3), focus: ui.RGBA(138, 164, 220, 0.6),
+		})
+	}},
+	// Tokyo Night Storm: the Tokyo Night palette on its lighter, bluer slate page.
+	"Tokyo Night Storm": {build: func() *ui.Theme {
+		return palette(ui.DarkTheme(), paletteColors{
+			background: "#24283b", surface: "#2f334d", surfaceHover: "#3a3f5c",
+			surfacePressed: "#454b6b", border: "#414868", text: "#c0caf5",
+			textMuted: "#8a93bd", accent: "#8aa4dc", accentHover: "#9db3e6",
+			accentPressed: "#7089c0", accentText: "#24283b", danger: "#f7768e",
+			warning: "#e0af68", success: "#9ece6a",
+			selection: ui.RGBA(138, 164, 220, 0.3), focus: ui.RGBA(138, 164, 220, 0.6),
 		})
 	}},
 	// VS Code's Dark Modern, the default dark theme since 2023: a near-black
@@ -755,52 +804,40 @@ var themeChoices = map[string]themeChoice{
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#1f1f1f", surface: "#262626", surfaceHover: "#313131",
 			surfacePressed: "#3c3c3c", border: "#3c3c3c", text: "#cccccc",
-			textMuted: "#9d9d9d", accent: "#0078d4", accentHover: "#026ec1",
-			accentPressed: "#0b5cad", accentText: "#ffffff", danger: "#f85149",
+			textMuted: "#9d9d9d", accent: "#7ba3d6", accentHover: "#8fb3e0",
+			accentPressed: "#628cc0", accentText: "#1f1f1f", danger: "#f85149",
 			warning: "#cca700", success: "#2ea043",
-			selection: ui.RGBA(0, 120, 212, 0.32), focus: ui.RGBA(0, 120, 212, 0.75),
-		})
-	}},
-	// VS Code's Light Modern, its default light theme: a white editor, #3b3b3b
-	// text and the #005fb8 blue of its buttons and focus rings.
-	"Light Modern": {build: func() *ui.Theme {
-		return palette(ui.LightTheme(), paletteColors{
-			background: "#ffffff", surface: "#f3f3f3", surfaceHover: "#e8e8e8",
-			surfacePressed: "#dcdcdc", border: "#d4d4d4", text: "#3b3b3b",
-			textMuted: "#616161", accent: "#005fb8", accentHover: "#0258a8",
-			accentPressed: "#004a94", accentText: "#ffffff", danger: "#cd3131",
-			warning: "#bf8803", success: "#107c10",
-			selection: ui.RGBA(0, 95, 184, 0.2), focus: ui.RGBA(0, 95, 184, 0.55),
+			selection: ui.RGBA(123, 163, 214, 0.32), focus: ui.RGBA(123, 163, 214, 0.75),
 		})
 	}},
 	"Dracula": {build: func() *ui.Theme {
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#282a36", surface: "#343746", surfaceHover: "#424450",
 			surfacePressed: "#4d5065", border: "#44475a", text: "#f8f8f2",
-			textMuted: "#8b8fa8", accent: "#bd93f9", accentHover: "#caa9fa",
-			accentPressed: "#a67cf0", accentText: "#282a36", danger: "#ff5555",
+			textMuted: "#8b8fa8", accent: "#b79ce6", accentHover: "#c5b0ec",
+			accentPressed: "#9f82d0", accentText: "#282a36", danger: "#ff5555",
 			warning: "#ffb86c", success: "#50fa7b",
-			selection: ui.RGBA(189, 147, 249, 0.35), focus: ui.RGBA(189, 147, 249, 0.6),
+			selection: ui.RGBA(183, 156, 230, 0.35), focus: ui.RGBA(183, 156, 230, 0.6),
 		})
 	}},
 	"Gruvbox Dark": {build: func() *ui.Theme {
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#282828", surface: "#3c3836", surfaceHover: "#504945",
 			surfacePressed: "#665c54", border: "#504945", text: "#ebdbb2",
-			textMuted: "#a89984", accent: "#fabd2f", accentHover: "#ffd75f",
-			accentPressed: "#d79921", accentText: "#282828", danger: "#fb4934",
+			textMuted: "#a89984", accent: "#d8a657", accentHover: "#e3b872",
+			accentPressed: "#b98a3e", accentText: "#282828", danger: "#fb4934",
 			warning: "#fe8019", success: "#b8bb26",
-			selection: ui.RGBA(250, 189, 47, 0.3), focus: ui.RGBA(250, 189, 47, 0.55),
+			selection: ui.RGBA(216, 166, 87, 0.3), focus: ui.RGBA(216, 166, 87, 0.55),
 		})
 	}},
 	"GitHub Dark": {build: func() *ui.Theme {
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#0d1117", surface: "#161b22", surfaceHover: "#21262d",
 			surfacePressed: "#30363d", border: "#30363d", text: "#e6edf3",
-			textMuted: "#8b949e", accent: "#2f81f7", accentHover: "#58a6ff",
-			accentPressed: "#1f6feb", accentText: "#ffffff", danger: "#f85149",
+			textMuted: "#8b949e", accent: "#7aa2dc", accentHover: "#8fb3e6",
+			accentPressed: "#6288c0", accentText: "#0d1117", danger: "#f85149",
 			warning: "#d29922", success: "#3fb950",
-			selection: ui.RGBA(47, 129, 247, 0.35), focus: ui.RGBA(47, 129, 247, 0.6),
+			selection: ui.RGBA(122, 162, 220, 0.35), focus: ui.RGBA(122, 162, 220, 0.6),
 		})
 	}},
 	"Nord": {build: func() *ui.Theme {
@@ -817,20 +854,10 @@ var themeChoices = map[string]themeChoice{
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#282c34", surface: "#31353f", surfaceHover: "#3a3f4b",
 			surfacePressed: "#444a57", border: "#3e4451", text: "#abb2bf",
-			textMuted: "#7f848e", accent: "#61afef", accentHover: "#7bc0f5",
-			accentPressed: "#4a93cf", accentText: "#282c34", danger: "#e06c75",
+			textMuted: "#7f848e", accent: "#7aa7d6", accentHover: "#8fb8e0",
+			accentPressed: "#628dbc", accentText: "#282c34", danger: "#e06c75",
 			warning: "#e5c07b", success: "#98c379",
-			selection: ui.RGBA(97, 175, 239, 0.3), focus: ui.RGBA(97, 175, 239, 0.55),
-		})
-	}},
-	"Solarized Dark": {build: func() *ui.Theme {
-		return palette(ui.DarkTheme(), paletteColors{
-			background: "#002b36", surface: "#073642", surfaceHover: "#0b4652",
-			surfacePressed: "#12525e", border: "#586e75", text: "#839496",
-			textMuted: "#657b83", accent: "#268bd2", accentHover: "#3ca0e6",
-			accentPressed: "#1b6f9f", accentText: "#fdf6e3", danger: "#dc322f",
-			warning: "#b58900", success: "#859900",
-			selection: ui.RGBA(38, 139, 210, 0.28), focus: ui.RGBA(38, 139, 210, 0.55),
+			selection: ui.RGBA(122, 167, 214, 0.3), focus: ui.RGBA(122, 167, 214, 0.55),
 		})
 	}},
 	"Catppuccin Frappé": {build: func() *ui.Theme {
@@ -893,84 +920,127 @@ var themeChoices = map[string]themeChoice{
 			selection: ui.RGBA(131, 192, 146, 0.24), focus: ui.RGBA(131, 192, 146, 0.55),
 		})
 	}},
+	// Typewriter Dark: the Typewriter paper turned to a warm, dark brown page with
+	// soft cream ink and a muted sand accent.
+	"Typewriter Dark": {build: func() *ui.Theme {
+		return palette(ui.DarkTheme(), paletteColors{
+			background: "#2b2620", surface: "#35302a", surfaceHover: "#403a33",
+			surfacePressed: "#4b443b", border: "#4f473d", text: "#d9cfbd",
+			textMuted: "#a0957f", accent: "#a98f68", accentHover: "#b79c75",
+			accentPressed: "#8f7854", accentText: "#2b2620", danger: "#d9826e",
+			warning: "#d4a95a", success: "#9bb27a",
+			selection: ui.RGBA(169, 143, 104, 0.26), focus: ui.RGBA(169, 143, 104, 0.55),
+		})
+	}},
 	"Ayu Mirage": {build: func() *ui.Theme {
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#1f2430", surface: "#242936", surfaceHover: "#343d4b",
 			surfacePressed: "#3d4757", border: "#46505c", text: "#cccac2",
-			textMuted: "#707a8c", accent: "#ffcc66", accentHover: "#ffd786",
-			accentPressed: "#d7a94c", accentText: "#1f2430", danger: "#f28779",
+			textMuted: "#707a8c", accent: "#dcb978", accentHover: "#e6c78e",
+			accentPressed: "#bf9d5e", accentText: "#1f2430", danger: "#f28779",
 			warning: "#ffad66", success: "#bae67e",
-			selection: ui.RGBA(255, 204, 102, 0.24), focus: ui.RGBA(255, 204, 102, 0.50),
+			selection: ui.RGBA(220, 185, 120, 0.24), focus: ui.RGBA(220, 185, 120, 0.50),
 		})
 	}},
-	"Gruvbox Light": {build: func() *ui.Theme {
+	// Snow: clean white page, neutral gray text and a plain blue accent.
+	"Snow": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
-			background: "#fbf1c7", surface: "#f2e5bc", surfaceHover: "#ebdbb2",
-			surfacePressed: "#d5c4a1", border: "#d5c4a1", text: "#3c3836",
-			textMuted: "#7c6f64", accent: "#b57614", accentHover: "#d79921",
-			accentPressed: "#8f5a0a", accentText: "#fbf1c7", danger: "#9d0006",
-			warning: "#af3a03", success: "#79740e",
-			selection: ui.RGBA(181, 118, 20, 0.25), focus: ui.RGBA(181, 118, 20, 0.5),
+			background: "#ffffff", surface: "#f5f5f5", surfaceHover: "#ebebeb",
+			surfacePressed: "#e0e0e0", border: "#d4d4d4", text: "#333333",
+			textMuted: "#666666", accent: "#4a6fa5", accentHover: "#3f6094",
+			accentPressed: "#34507c", accentText: "#ffffff", danger: "#d32f2f",
+			warning: "#b26a00", success: "#2e7d32",
+			selection: ui.RGBA(74, 111, 165, 0.2), focus: ui.RGBA(74, 111, 165, 0.55),
 		})
 	}},
-	"GitHub Light": {build: func() *ui.Theme {
+	// Paper: warm newsprint paper, near-black ink and a red accent.
+	"Paper": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
-			background: "#f6f8fa", surface: "#eaeef2", surfaceHover: "#dfe4ea",
-			surfacePressed: "#d0d7de", border: "#c0c8d2", text: "#1f2328",
-			textMuted: "#59636e", accent: "#0969da", accentHover: "#1f6feb",
-			accentPressed: "#0550ae", accentText: "#ffffff", danger: "#cf222e",
-			warning: "#9a6700", success: "#1a7f37",
-			selection: ui.RGBA(9, 105, 218, 0.2), focus: ui.RGBA(9, 105, 218, 0.5),
+			background: "#f4f1ea", surface: "#ebe6da", surfaceHover: "#e1dbcc",
+			surfacePressed: "#d5ceba", border: "#c9c1ab", text: "#222222",
+			textMuted: "#5f594c", accent: "#a4493d", accentHover: "#913f35",
+			accentPressed: "#74322a", accentText: "#ffffff", danger: "#c62828",
+			warning: "#8a5a00", success: "#2e7d32",
+			selection: ui.RGBA(164, 73, 61, 0.2), focus: ui.RGBA(164, 73, 61, 0.55),
 		})
 	}},
-	"Solarized Light": {build: func() *ui.Theme {
+	// VS Code's Light Modern, its default light theme: a white editor, #3b3b3b
+	// text and VS Code's panel grays, with its #005fb8 button blue softened.
+	"Light Modern": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
-			background: "#fdf6e3", surface: "#eee8d5", surfaceHover: "#e4ddc8",
-			surfacePressed: "#d9d2bd", border: "#d3cbb7", text: "#073642",
-			textMuted: "#657b83", accent: "#268bd2", accentHover: "#1f6fa8",
-			accentPressed: "#1a5f8f", accentText: "#fdf6e3", danger: "#dc322f",
-			warning: "#b58900", success: "#859900",
-			selection: ui.RGBA(38, 139, 210, 0.25), focus: ui.RGBA(38, 139, 210, 0.5),
+			background: "#ffffff", surface: "#f3f3f3", surfaceHover: "#e8e8e8",
+			surfacePressed: "#dcdcdc", border: "#d4d4d4", text: "#3b3b3b",
+			textMuted: "#616161", accent: "#4a78b0", accentHover: "#3f6a9e",
+			accentPressed: "#335884", accentText: "#ffffff", danger: "#cd3131",
+			warning: "#bf8803", success: "#107c10",
+			selection: ui.RGBA(74, 120, 176, 0.2), focus: ui.RGBA(74, 120, 176, 0.55),
 		})
 	}},
-	"Catppuccin Latte": {build: func() *ui.Theme {
+	// Sage: white page, slate text and a muted sage green.
+	"Sage": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
-			background: "#eff1f5", surface: "#e6e9ef", surfaceHover: "#dce0e8",
-			surfacePressed: "#ccd0da", border: "#ccd0da", text: "#4c4f69",
-			textMuted: "#8c8fa1", accent: "#1e66f5", accentHover: "#4a7ff7",
-			accentPressed: "#1652c9", accentText: "#ffffff", danger: "#d20f39",
-			warning: "#df8e1d", success: "#40a02b",
-			selection: ui.RGBA(30, 102, 245, 0.22), focus: ui.RGBA(30, 102, 245, 0.5),
+			background: "#ffffff", surface: "#f1f6f4", surfaceHover: "#e4eeea",
+			surfacePressed: "#d6e4de", border: "#c9d9d2", text: "#2c3e50",
+			textMuted: "#5a6b7b", accent: "#437a5c", accentHover: "#3a6b50",
+			accentPressed: "#2f5640", accentText: "#ffffff", danger: "#c62828",
+			warning: "#9a6700", success: "#1f7a52",
+			selection: ui.RGBA(67, 122, 92, 0.2), focus: ui.RGBA(67, 122, 92, 0.55),
 		})
 	}},
-	"One Light": {build: func() *ui.Theme {
+	// Sky: cool blue-gray page with navy text and a lapis blue accent.
+	"Sky": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
-			background: "#fafafa", surface: "#f0f0f0", surfaceHover: "#e8e8e8",
-			surfacePressed: "#dfdfdf", border: "#e0e0e0", text: "#383a42",
-			textMuted: "#a0a1a7", accent: "#4078f2", accentHover: "#5a8cf3",
-			accentPressed: "#2f60c9", accentText: "#ffffff", danger: "#e45649",
-			warning: "#c18401", success: "#50a14f",
-			selection: ui.RGBA(64, 120, 242, 0.2), focus: ui.RGBA(64, 120, 242, 0.5),
+			background: "#f3f6fb", surface: "#e6ecf6", surfaceHover: "#d9e2f0",
+			surfacePressed: "#cad6e8", border: "#bccadf", text: "#1f2a44",
+			textMuted: "#55627e", accent: "#5471a8", accentHover: "#48639a",
+			accentPressed: "#3a5180", accentText: "#ffffff", danger: "#c62828",
+			warning: "#9a6700", success: "#2e7d32",
+			selection: ui.RGBA(84, 113, 168, 0.2), focus: ui.RGBA(84, 113, 168, 0.55),
 		})
 	}},
-	"Rosé Pine Dawn": {build: func() *ui.Theme {
+	// Cream: cream page, brown-black text and an amber accent.
+	"Cream": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
-			background: "#faf4ed", surface: "#fffaf3", surfaceHover: "#f2e9e1",
-			surfacePressed: "#dfdad9", border: "#cecacd", text: "#464261",
-			textMuted: "#797593", accent: "#907aa9", accentHover: "#7b668f",
-			accentPressed: "#665475", accentText: "#ffffff", danger: "#b4637a",
-			warning: "#ea9d34", success: "#6d8f89",
-			selection: ui.RGBA(144, 122, 169, 0.22), focus: ui.RGBA(144, 122, 169, 0.50),
+			background: "#fffbea", surface: "#f6efcf", surfaceHover: "#eee5bd",
+			surfacePressed: "#e3d7a4", border: "#d8cc9a", text: "#3a3320",
+			textMuted: "#6e6544", accent: "#8f6a2e", accentHover: "#7d5c27",
+			accentPressed: "#664b1f", accentText: "#ffffff", danger: "#b3261e",
+			warning: "#8a6100", success: "#3f7a1f",
+			selection: ui.RGBA(143, 106, 46, 0.2), focus: ui.RGBA(143, 106, 46, 0.55),
 		})
 	}},
-	"Ayu Light": {build: func() *ui.Theme {
+	// Mint: soft green-white page with deep green-black text and a teal accent.
+	"Mint": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
-			background: "#fafafa", surface: "#f3f4f5", surfaceHover: "#e7e8e9",
-			surfacePressed: "#dcdddd", border: "#dcdfe1", text: "#5c6773",
-			textMuted: "#828c99", accent: "#ffaa33", accentHover: "#ffb454",
-			accentPressed: "#e69500", accentText: "#1f2430", danger: "#f07178",
-			warning: "#fa8d3e", success: "#86b300",
-			selection: ui.RGBA(255, 170, 51, 0.24), focus: ui.RGBA(255, 170, 51, 0.55),
+			background: "#f2f8f5", surface: "#e2efe9", surfaceHover: "#d3e6dd",
+			surfacePressed: "#c3dccf", border: "#b4d0c2", text: "#1d2b26",
+			textMuted: "#4f6660", accent: "#437a73", accentHover: "#3a6b65",
+			accentPressed: "#2f5651", accentText: "#ffffff", danger: "#c62828",
+			warning: "#9a6700", success: "#2e7d32",
+			selection: ui.RGBA(67, 122, 115, 0.2), focus: ui.RGBA(67, 122, 115, 0.55),
+		})
+	}},
+	// Lavender: pale lavender page with dark violet text and a purple accent.
+	"Lavender": {build: func() *ui.Theme {
+		return palette(ui.LightTheme(), paletteColors{
+			background: "#faf7ff", surface: "#efe8fb", surfaceHover: "#e5dcf7",
+			surfacePressed: "#d8ccf0", border: "#cbbde6", text: "#2b2340",
+			textMuted: "#625a7a", accent: "#7a62ab", accentHover: "#6b559a",
+			accentPressed: "#574679", accentText: "#ffffff", danger: "#c62828",
+			warning: "#9a6700", success: "#2e7d32",
+			selection: ui.RGBA(122, 98, 171, 0.2), focus: ui.RGBA(122, 98, 171, 0.55),
+		})
+	}},
+	// Typewriter: aged cream paper, soft typewriter-ink brown text and a muted
+	// sepia accent.
+	"Typewriter": {build: func() *ui.Theme {
+		return palette(ui.LightTheme(), paletteColors{
+			background: "#f1ebdd", surface: "#e6dfcc", surfaceHover: "#dcd4bf",
+			surfacePressed: "#cfc6ae", border: "#c4bba2", text: "#3a322a",
+			textMuted: "#6f6454", accent: "#83735a", accentHover: "#766750",
+			accentPressed: "#62553f", accentText: "#ffffff", danger: "#a8432f",
+			warning: "#8a6100", success: "#4f7a3a",
+			selection: ui.RGBA(131, 115, 90, 0.2), focus: ui.RGBA(131, 115, 90, 0.55),
 		})
 	}},
 	// VS Code's Light High Contrast roles: white editor and input surfaces,
@@ -979,8 +1049,8 @@ var themeChoices = map[string]themeChoice{
 		return palette(ui.LightTheme(), paletteColors{
 			background: "#ffffff", surface: "#ffffff", surfaceHover: "#f2f2f2",
 			surfacePressed: "#e5e5e5", border: "#0f4a85", text: "#292929",
-			textMuted: "#515151", accent: "#0f4a85", accentHover: "#006bbd",
-			accentPressed: "#09345f", accentText: "#ffffff", danger: "#b5200d",
+			textMuted: "#515151", accent: "#3f6f9f", accentHover: "#345f8b",
+			accentPressed: "#284c70", accentText: "#ffffff", danger: "#b5200d",
 			warning: "#795e26", success: "#096d48",
 			selection: ui.RGBA(15, 74, 133, 0.22), focus: ui.RGBA(0, 107, 189, 1),
 		})
@@ -991,8 +1061,8 @@ var themeChoices = map[string]themeChoice{
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#000000", surface: "#000000", surfaceHover: "#0a0a0a",
 			surfacePressed: "#141414", border: "#6fc3df", text: "#ffffff",
-			textMuted: "#b3b3b3", accent: "#21a6ff", accentHover: "#55bbff",
-			accentPressed: "#008ce6", accentText: "#000000", danger: "#f48771",
+			textMuted: "#b3b3b3", accent: "#7fb4d6", accentHover: "#96c3e0",
+			accentPressed: "#639cc0", accentText: "#000000", danger: "#f48771",
 			warning: "#ffff00", success: "#7ca668",
 			selection: ui.RGBA(111, 195, 223, 0.38), focus: ui.RGBA(111, 195, 223, 1),
 		})
@@ -1018,10 +1088,10 @@ func systemLightTheme() *ui.Theme {
 	return palette(ui.LightTheme(), paletteColors{
 		background: "#f5f6f8", surface: "#e9ebf0", surfaceHover: "#dfe2e9",
 		surfacePressed: "#d3d7e0", border: "#c4cad6", text: "#16181d",
-		textMuted: "#566070", accent: "#2563eb", accentHover: "#1d4ed8",
-		accentPressed: "#1e40af", accentText: "#ffffff", danger: "#c62828",
+		textMuted: "#566070", accent: "#4a6fb0", accentHover: "#3f60a0",
+		accentPressed: "#34508a", accentText: "#ffffff", danger: "#c62828",
 		warning: "#b45309", success: "#15803d",
-		selection: ui.RGBA(37, 99, 235, 0.22), focus: ui.RGBA(37, 99, 235, 0.55),
+		selection: ui.RGBA(74, 111, 176, 0.22), focus: ui.RGBA(74, 111, 176, 0.55),
 	})
 }
 
@@ -1050,7 +1120,7 @@ func palette(base *ui.Theme, c paletteColors) *ui.Theme {
 // accent is the setting's empty value and is not among them.
 var accentNames = []string{
 	"Blue", "Sky", "Cyan", "Teal", "Emerald", "Green", "Lime", "Yellow",
-	"Amber", "Orange", "Red", "Rose", "Pink", "Violet", "Purple", "Indigo",
+	"Amber", "Orange", "Red", "Rose", "Pink", "Violet", "Lavender", "Indigo",
 	"Slate",
 }
 
@@ -1058,23 +1128,23 @@ var accentNames = []string{
 // that read as a soft wash rather than a neon one, while still holding their
 // own as text and icons on a dark or a light page.
 var accentChoices = map[string]ui.Color{
-	"Blue":    ui.Hex("#6b8fd6"),
-	"Sky":     ui.Hex("#6690b5"),
-	"Cyan":    ui.Hex("#5d95a3"),
-	"Teal":    ui.Hex("#5a9792"),
-	"Emerald": ui.Hex("#5d9a86"),
-	"Green":   ui.Hex("#6b9a78"),
-	"Lime":    ui.Hex("#83954b"),
-	"Yellow":  ui.Hex("#9c8f3f"),
-	"Amber":   ui.Hex("#a68b45"),
-	"Orange":  ui.Hex("#bf7c50"),
-	"Red":     ui.Hex("#c56f6f"),
-	"Rose":    ui.Hex("#c26f7f"),
-	"Pink":    ui.Hex("#bf74a4"),
-	"Violet":  ui.Hex("#987bc4"),
-	"Purple":  ui.Hex("#8f78bd"),
-	"Indigo":  ui.Hex("#7d82cf"),
-	"Slate":   ui.Hex("#7d8aa0"),
+	"Blue":     ui.Hex("#6b8fd6"),
+	"Sky":      ui.Hex("#6690b5"),
+	"Cyan":     ui.Hex("#5d95a3"),
+	"Teal":     ui.Hex("#5a9792"),
+	"Emerald":  ui.Hex("#5d9a86"),
+	"Green":    ui.Hex("#6b9a78"),
+	"Lime":     ui.Hex("#83954b"),
+	"Yellow":   ui.Hex("#9c8f3f"),
+	"Amber":    ui.Hex("#a68b45"),
+	"Orange":   ui.Hex("#bf7c50"),
+	"Red":      ui.Hex("#c56f6f"),
+	"Rose":     ui.Hex("#c26f7f"),
+	"Pink":     ui.Hex("#bf74a4"),
+	"Violet":   ui.Hex("#987bc4"),
+	"Lavender": ui.Hex("#8f78bd"),
+	"Indigo":   ui.Hex("#7d82cf"),
+	"Slate":    ui.Hex("#7d8aa0"),
 }
 
 // parseCustomAccent accepts only the opaque six-digit hex form saved by the

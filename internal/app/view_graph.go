@@ -147,7 +147,7 @@ func (a *app) graphRowStyleButton(c *ui.Context) {
 	if compact {
 		tooltip = "Show compact one-line rows"
 	}
-	button := ui.Button(c, "").Padding(3, 5)
+	button := navButton(c, "").Padding(3, 5)
 	clicked := button.Label(tr("Compact rows")).Tooltip(tr(tooltip)).Checked(compact).Clicked()
 	button.Children(func() {
 		if compact {

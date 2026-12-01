@@ -52,7 +52,7 @@ func (a *app) preferredCommitDescriptionHeight(c *ui.Context, commit repository.
 	case message.error != "":
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, message.error).TextColor(c.Theme().Danger).SingleLine().Tooltip(message.error).Grow(1).MinWidth(0)
-			if ui.Button(c, tr("Retry")).Clicked() {
+			if navButton(c, tr("Retry")).Clicked() {
 				message.hash = ""
 				state.requestMessage(commit)
 			}

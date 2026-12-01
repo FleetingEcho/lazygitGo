@@ -129,14 +129,13 @@ type codeDocument struct {
 	// breadcrumbMemo and stickyMemo cache this frame's symbol-breadcrumb
 	// results: both are recomputed only when the buffer version, the anchor
 	// offset or the symbols slice changes, never per idle frame.
-	breadcrumbMemo      breadcrumbMemo
-	stickyMemo          breadcrumbMemo
-	markdownPreviewOpen bool
-	localStamp          localFileStamp
-	localStampKnown     bool
-	remoteStamp         remoteFileStamp
-	remoteStampKnown    bool
-	remoteSave          remoteSaveState
+	breadcrumbMemo   breadcrumbMemo
+	stickyMemo       breadcrumbMemo
+	localStamp       localFileStamp
+	localStampKnown  bool
+	remoteStamp      remoteFileStamp
+	remoteStampKnown bool
+	remoteSave       remoteSaveState
 }
 
 type codeNavigationLocation struct {

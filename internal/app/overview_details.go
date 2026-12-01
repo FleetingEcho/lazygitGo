@@ -119,7 +119,7 @@ func (a *app) overviewCommitPreview(c *ui.Context, o *overviewState, detail *ove
 		}
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Padding(2, 0, 0).Children(func() {
 			quickAction := func(label, tooltip string, run func()) {
-				ui.ButtonBase(c).Padding(4, 8).Radius(theme.Radius).Label(label).Tooltip(tooltip).
+				navButtonBase(c).Padding(4, 8).Radius(theme.Radius).Label(label).Tooltip(tooltip).
 					Background(theme.Background).Border(1, theme.Border).OnClick(run).
 					Children(func() { ui.Text(c, label).FontSize(theme.FontSize - 1) })
 			}

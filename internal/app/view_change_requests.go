@@ -225,7 +225,7 @@ func (a *app) requestNumberPill(c *ui.Context, item forge.ChangeRequest, color u
 		pill(c, fmt.Sprintf("#%d", item.Number), color, nil)
 		return
 	}
-	button := ui.ButtonBase(c).Padding(0).Shrink(0).Radius(9).
+	button := navButtonBase(c).Padding(0).Shrink(0).Radius(9).
 		Label(fmt.Sprintf("#%d", item.Number)).Tooltip(tr("Open this request in your browser"))
 	button.Children(func() { pill(c, fmt.Sprintf("#%d", item.Number), color, nil) })
 	if button.Clicked() {
@@ -921,12 +921,12 @@ func (a *app) changeRequestsView(c *ui.Context) {
 				for i, entry := range changeRequestFilters {
 					labels[i] = tr(entry.label)
 				}
-				filterTabs := ui.Tabs(c, &a.changeRequests.filter, labels...).Label(tr("Request state"))
+				filterTabs := recordedInput(ui.Tabs(c, &a.changeRequests.filter, labels...)).Label(tr("Request state"))
 				if filterTabs.Changed() {
 					a.chooseChangeRequestFilter()
 				}
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.SearchField(c.Key("request-search"), &a.changeRequests.search).
+					recordedField(ui.SearchField(c.Key("request-search"), &a.changeRequests.search)).
 						Label(tr("Search pull requests")).
 						Placeholder(tr("Search title or description, or @user for an author, then press Enter")).Grow(1).
 						OnSubmit(a.chooseChangeRequestFilter)
@@ -952,7 +952,7 @@ func (a *app) changeRequestsView(c *ui.Context) {
 						}
 						ui.Text(c, tr(title)).Bold().TextAlign(ui.Center)
 						ui.Text(c, tr(guidance)).TextColor(theme.TextMuted).TextAlign(ui.Center)
-						if ui.Button(c, tr(buttonLabel)).Clicked() {
+						if navButton(c, tr(buttonLabel)).Clicked() {
 							a.openHostingAccess()
 						}
 					})
@@ -1055,7 +1055,7 @@ func (a *app) changeRequestsView(c *ui.Context) {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, a.changeRequests.moreErr).TextColor(theme.Danger).SingleLine().Grow(1).
 							Tooltip(a.changeRequests.moreErr)
-						if ui.Button(c, tr("Retry")).Clicked() {
+						if navButton(c, tr("Retry")).Clicked() {
 							a.changeRequests.moreErr = ""
 							a.loadMoreChangeRequests()
 						}
@@ -1079,7 +1079,7 @@ func (a *app) changeRequestsView(c *ui.Context) {
 				if a.changeRequests.detailErr != "" {
 					ui.Column(c).Grow(1).Center().Gap(10).Children(func() {
 						ui.Text(c, a.changeRequests.detailErr).TextColor(theme.Danger).TextAlign(ui.Center)
-						if ui.Button(c, tr("Retry")).Clicked() {
+						if navButton(c, tr("Retry")).Clicked() {
 							a.loadSelectedChangeRequestDetail(true)
 						}
 					})
@@ -1125,7 +1125,7 @@ func (a *app) changeRequestHeader(c *ui.Context, item forge.ChangeRequest) {
 		flatIconButton(c, "Display options", "Choose which parts to show", settingsIcon, 15, 4,
 			false, func() { a.changeRequests.showDisplay = !a.changeRequests.showDisplay })
 		if !a.requestReadOnly() {
-			if ui.PrimaryButton(c, tr("Approve")).Disabled(a.changeRequests.mutationBusy || item.State != forge.StateOpen || approveHead == "").Clicked() {
+			if navPrimaryButton(c, tr("Approve")).Disabled(a.changeRequests.mutationBusy || item.State != forge.StateOpen || approveHead == "").Clicked() {
 				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationApprove, HeadSHA: approveHead})
 			}
 		}
@@ -1191,7 +1191,7 @@ func (a *app) changeRequestUpdateNotice(c *ui.Context, item forge.ChangeRequest)
 	remote := a.requestRemoteName()
 	ui.Row(c).Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
 		ui.Text(c, message).TextColor(color).Bold()
-		if ui.Button(c, tr("Update branch")).
+		if navButton(c, tr("Update branch")).
 			Disabled(a.actionBusy || a.session == nil || remote == "").
 			Tooltip(tr("Check the branch out and rebase it onto the target branch")).Clicked() {
 			a.confirmUpdateRequestBranch(item, remote)
@@ -1245,7 +1245,7 @@ func (a *app) changeRequestDisplayOptions(c *ui.Context) {
 						part := part
 						visible := a.requestPartVisible(part.id)
 						c.Key("display:" + part.id)
-						if ui.Checkbox(c, &visible, tr(part.label)).Changed() {
+						if recordedInput(ui.Checkbox(c, &visible, tr(part.label))).Changed() {
 							a.setRequestPartVisible(part.id, visible)
 						}
 					}
@@ -1285,6 +1285,7 @@ func (a *app) changeRequestTabs(c *ui.Context, detail forge.Detail) {
 		a.changeRequests.tab = 0
 	}
 	strip := ui.TabsBase(c, &a.changeRequests.tab, len(tabs))
+	recordedInput(strip.List)
 	strip.List.Gap(2).FillWidth().AlignItems(ui.Center).Children(func() {
 		for i, tab := range tabs {
 			selected := i == a.changeRequests.tab
@@ -1323,7 +1324,7 @@ func (a *app) changeRequestTabs(c *ui.Context, detail forge.Detail) {
 			// One diff state is drawn at a time: the full-window view has it now.
 			ui.Column(c).Grow(1).Center().Gap(10).Children(func() {
 				ui.Text(c, tr("The changes are open in the drawer.")).TextColor(theme.TextMuted)
-				if ui.Button(c, tr("Close the changes")).Clicked() {
+				if navButton(c, tr("Close the changes")).Clicked() {
 					a.changeRequests.diffMax = false
 				}
 			})
@@ -1380,7 +1381,7 @@ func (a *app) changeRequestOverview(c *ui.Context, detail forge.Detail) {
 			ui.TextArea(c, &a.changeRequests.commentDraft).Label(tr("Add comment")).
 				Placeholder(tr("Write a comment using Markdown")).Height(72)
 			ui.Row(c).Justify(ui.End).Children(func() {
-				if ui.PrimaryButton(c, tr("Post comment")).
+				if navPrimaryButton(c, tr("Post comment")).
 					Disabled(a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.commentDraft) == "").Clicked() {
 					a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationComment, Body: a.changeRequests.commentDraft})
 				}
@@ -1405,7 +1406,7 @@ func (a *app) underlinedLink(c *ui.Context, label, tooltip, address string) {
 		ui.Text(c, label).TextColor(c.Theme().TextMuted)
 		return
 	}
-	ui.Link(c, label, address).Tooltip(tooltip)
+	recordedInput(ui.Link(c, label, address)).Tooltip(tooltip)
 }
 
 func sha1Hex(text string) string {
@@ -1479,7 +1480,7 @@ func (a *app) changeRequestChecks(c *ui.Context, detail forge.Detail) {
 			color = theme.Success
 		}
 		label = strings.ReplaceAll(label, "_", " ")
-		card := ui.ButtonBase(c).FillWidth().Gap(10).AlignItems(ui.Center).Padding(7, 10).
+		card := navButtonBase(c).FillWidth().Gap(10).AlignItems(ui.Center).Padding(7, 10).
 			Border(1, theme.Border).Radius(theme.Radius).Tooltip(tr("Open check in browser")).
 			Disabled(check.URL == "" || a.openExternalURL == nil)
 		if card.Hovered() {
@@ -1520,7 +1521,7 @@ func (a *app) changeRequestCommits(c *ui.Context, detail forge.Detail) {
 			commit := commit
 			c.Key("review-commit:" + commit.SHA)
 			target := requestCommitURL(item, commit.SHA)
-			card := ui.ButtonBase(c).FillWidth().Gap(10).AlignItems(ui.Center).Padding(5, 10).
+			card := navButtonBase(c).FillWidth().Gap(10).AlignItems(ui.Center).Padding(5, 10).
 				Border(1, theme.Border).Radius(theme.Radius).Tooltip(tr("Open commit in browser")).
 				Disabled(target == "" || a.openExternalURL == nil)
 			if card.Hovered() {
@@ -1696,7 +1697,7 @@ func (a *app) changeRequestFiles(c *ui.Context, detail forge.Detail, maximized b
 				if finderOpen {
 					label, tip = "Close file finder", "Close the file search and show every file"
 				}
-				finder := compactIconButton(ui.Button(c, "")).Label(tr(label)).Tooltip(tr(tip)).Checked(finderOpen)
+				finder := compactIconButton(navButton(c, "")).Label(tr(label)).Tooltip(tr(tip)).Checked(finderOpen)
 				color := theme.Text
 				if finderOpen {
 					finder.Background(theme.Accent.Alpha(0.14))
@@ -1731,7 +1732,7 @@ func (a *app) changeRequestFiles(c *ui.Context, detail forge.Detail, maximized b
 				var edit ui.Element
 				input.Children(func() {
 					ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-					edit = ui.TextInputBase(c, &a.changeRequests.fileQuery).Grow(1).MinWidth(0).Bind(searchHandle).
+					edit = recordedField(ui.TextInputBase(c, &a.changeRequests.fileQuery)).Grow(1).MinWidth(0).Bind(searchHandle).
 						AutoFocus().Label(tr("Find a file")).Placeholder(tr("Find a file"))
 					if strings.TrimSpace(a.changeRequests.fileQuery) != "" {
 						ui.Text(c, fmt.Sprintf("%d / %d", len(shown), len(detail.Files))).
@@ -1758,7 +1759,7 @@ func (a *app) changeRequestFiles(c *ui.Context, detail forge.Detail, maximized b
 					for _, i := range shown {
 						entry, i := detail.Files[i], i
 						c.Key("review-file:" + entry.Path)
-						button := ui.ButtonBase(c).FillWidth().Gap(7).Padding(5, 8).AlignItems(ui.Center).Radius(theme.Radius)
+						button := navButtonBase(c).FillWidth().Gap(7).Padding(5, 8).AlignItems(ui.Center).Radius(theme.Radius)
 						if i == chosen {
 							button.Background(theme.Accent.Alpha(0.16))
 						} else if button.Hovered() {
@@ -2116,7 +2117,7 @@ func (a *app) activityThread(c *ui.Context, detail forge.Detail, d forge.Discuss
 			if open {
 				c.Key("thread-toggle:" + d.ID)
 				shown := a.threadOpen(d)
-				toggle := ui.ButtonBase(c).FillWidth().Justify(ui.Start).Gap(8).Padding(8, 12).AlignItems(ui.Center).Background(theme.Surface)
+				toggle := navButtonBase(c).FillWidth().Justify(ui.Start).Gap(8).Padding(8, 12).AlignItems(ui.Center).Background(theme.Surface)
 				toggle.Children(func() {
 					icon := chevronRightIcon
 					if shown {
@@ -2187,11 +2188,11 @@ func (a *app) discussionActions(c *ui.Context, d forge.Discussion) {
 			if d.Resolved {
 				label = tr("Reopen")
 			}
-			if ui.Button(c, label).Disabled(a.changeRequests.mutationBusy).Clicked() {
+			if navButton(c, label).Disabled(a.changeRequests.mutationBusy).Clicked() {
 				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationResolve, Discussion: d, Resolved: !d.Resolved})
 			}
 		}
-		if ui.Button(c, tr("Reply")).Disabled(a.changeRequests.mutationBusy).Clicked() {
+		if navButton(c, tr("Reply")).Disabled(a.changeRequests.mutationBusy).Clicked() {
 			a.changeRequests.replyFor = d.ID
 			a.changeRequests.replyDraft = ""
 		}
@@ -2202,11 +2203,11 @@ func (a *app) discussionActions(c *ui.Context, d forge.Discussion) {
 			ui.TextArea(c, &a.changeRequests.replyDraft).Label(tr("Reply to discussion")).
 				Placeholder(tr("Write a reply using Markdown")).Height(64).AutoFocus()
 			ui.Row(c).Justify(ui.End).Gap(7).Children(func() {
-				if ui.Button(c, tr("Cancel")).Disabled(a.changeRequests.mutationBusy).Clicked() {
+				if navButton(c, tr("Cancel")).Disabled(a.changeRequests.mutationBusy).Clicked() {
 					a.changeRequests.replyFor = ""
 					a.changeRequests.replyDraft = ""
 				}
-				if ui.PrimaryButton(c, tr("Reply")).
+				if navPrimaryButton(c, tr("Reply")).
 					Disabled(a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.replyDraft) == "").Clicked() {
 					a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationReply, Body: a.changeRequests.replyDraft, Discussion: d})
 				}
@@ -2324,7 +2325,7 @@ func (a *app) changeRequestPatchView(c *ui.Context, detail forge.Detail, file fo
 			case '-':
 				background = theme.Danger.Alpha(0.10)
 			}
-			button := ui.ButtonBase(c).FillWidth().Padding(2, 5).Background(background).Children(func() {
+			button := navButtonBase(c).FillWidth().Padding(2, 5).Background(background).Children(func() {
 				ui.Text(c, fmt.Sprintf("%4s %4s", patchLineNumber(line.oldLine), patchLineNumber(line.newLine))).
 					Width(74).Shrink(0).TextColor(theme.TextMuted).Font(a.settings.BufferFont).FontSize(float32(a.settings.BufferFontSize))
 				ui.Text(c, line.text).Grow(1).Selectable().Font(a.settings.BufferFont).FontSize(float32(a.settings.BufferFontSize))
@@ -2343,11 +2344,11 @@ func (a *app) changeRequestPatchView(c *ui.Context, detail forge.Detail, file fo
 					ui.TextArea(c, &a.changeRequests.lineDraft).Label(tr("Comment on line")).
 						Placeholder(tr("Write a line comment using Markdown")).Height(64).AutoFocus()
 					ui.Row(c).Justify(ui.End).Gap(7).Children(func() {
-						if ui.Button(c, tr("Cancel")).Disabled(a.changeRequests.mutationBusy).Clicked() {
+						if navButton(c, tr("Cancel")).Disabled(a.changeRequests.mutationBusy).Clicked() {
 							a.changeRequests.lineTarget = nil
 							a.changeRequests.lineDraft = ""
 						}
-						if ui.PrimaryButton(c, tr("Post line comment")).
+						if navPrimaryButton(c, tr("Post line comment")).
 							Disabled(a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.lineDraft) == "").Clicked() {
 							a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationLineComment, Body: a.changeRequests.lineDraft, Line: *target})
 						}

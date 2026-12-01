@@ -257,7 +257,7 @@ func (a *app) worktreeChangesPane(c *ui.Context, worktree repository.Worktree) {
 		case state.err != "":
 			ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
 				ui.Text(c, state.err).TextColor(theme.Danger).TextAlign(ui.Center)
-				if ui.Button(c, tr("Try again")).Clicked() {
+				if navButton(c, tr("Try again")).Clicked() {
 					state.key = ""
 				}
 			})

@@ -16,7 +16,7 @@ func (a *app) languageServerCatalog(c *ui.Context) {
 	})
 	ui.Text(c, tr("Search, download, update, and configure language servers managed by lazygitGo.")).
 		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MaxWidth(560)
-	ui.SearchField(c, &a.lsp.catalogQuery).Label(tr("Search language servers")).
+	recordedField(ui.SearchField(c, &a.lsp.catalogQuery)).Label(tr("Search language servers")).
 		Placeholder(tr("Search by language, server, or command")).MaxWidth(560)
 	if a.lsp.customForm.Open {
 		a.customLanguageServerEditor(c)
@@ -82,23 +82,23 @@ func (a *app) customLanguageServerEditor(c *ui.Context) {
 	ui.Column(c.Key("custom-language-server-form")).Border(1, theme.Border).Radius(theme.Radius).
 		Padding(10).Gap(8).MaxWidth(600).Children(func() {
 		ui.Text(c, tr(title)).Bold()
-		ui.TextInput(c, &form.Name).Label(tr("Custom server name")).Placeholder("ty")
-		ui.TextInput(c, &form.Description).Label(tr("Custom server description")).
+		recordedField(ui.TextInput(c, &form.Name)).Label(tr("Custom server name")).Placeholder("ty")
+		recordedField(ui.TextInput(c, &form.Description)).Label(tr("Custom server description")).
 			Placeholder(tr("Python type checking, navigation, and completion"))
-		ui.TextInput(c, &form.Path).Label(tr("Custom server executables")).Placeholder("ty, /path/to/ty").
+		recordedField(ui.TextInput(c, &form.Path)).Label(tr("Custom server executables")).Placeholder("ty, /path/to/ty").
 			Tooltip(tr("Comma-separated executables, tried in order"))
 		ui.TextArea(c, &form.Arguments).Label(tr("Custom server arguments")).Placeholder("server").Lines(2, 4)
 		ui.TextArea(c, &form.Probe).Label(tr("Custom server version probe")).Placeholder("--version").Lines(2, 4)
 		ui.TextArea(c, &form.Extensions).Label(tr("Custom server file extensions")).
 			Placeholder(".py=python, .pyi=python").Lines(2, 4)
-		ui.TextInput(c, &form.DownloadURL).Label(tr("Custom server download URL")).
+		recordedField(ui.TextInput(c, &form.DownloadURL)).Label(tr("Custom server download URL")).
 			Placeholder("https://pypi.org/project/ty/")
-		ui.Checkbox(c, &form.Enabled, tr("Enable custom language server")).Label(tr("Enable custom language server"))
+		recordedInput(ui.Checkbox(c, &form.Enabled, tr("Enable custom language server"))).Label(tr("Enable custom language server"))
 		if form.Error != "" {
 			ui.Text(c, form.Error).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
 		}
 		ui.Row(c).Gap(8).Children(func() {
-			save := ui.PrimaryButton(c, tr("Save custom language server")).Label(tr("Save custom language server"))
+			save := navPrimaryButton(c, tr("Save custom language server")).Label(tr("Save custom language server"))
 			if save.Clicked() {
 				a.saveCustomLanguageServer(c)
 			}
@@ -184,7 +184,7 @@ func (a *app) languageServerCatalogRow(c *ui.Context, profile languageServerProf
 					label := strings.TrimPrefix(strings.TrimPrefix(source, "https://"), "www.")
 					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 						ui.Text(c, tr("Download source:")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2)
-						ui.Link(c, label, source).FontSize(theme.FontSize - 2).
+						recordedInput(ui.Link(c, label, source)).FontSize(theme.FontSize - 2).
 							Label(tr("Open download source") + ": " + profile.Name).Tooltip(source)
 					})
 				}
@@ -244,11 +244,11 @@ func (a *app) languageServerCatalogConfiguration(c *ui.Context, profile language
 		})
 	}
 	if profile.ID == goLanguageServerID {
-		toggle := ui.Checkbox(c, &a.lsp.goEnabled, tr("Enable gopls")).Label(tr("Enable Go (gopls)"))
+		toggle := recordedInput(ui.Checkbox(c, &a.lsp.goEnabled, tr("Enable gopls"))).Label(tr("Enable Go (gopls)"))
 		if toggle.Changed() {
 			a.toggleLanguageServerProfile(c, profile, a.lsp.goEnabled)
 		}
-		path := ui.TextInput(c, &a.lsp.goPath).Label(trf("%s executable path", profile.Name)).
+		path := recordedField(ui.TextInput(c, &a.lsp.goPath)).Label(trf("%s executable path", profile.Name)).
 			Placeholder("gopls, /path/to/gopls").
 			Tooltip(tr("Comma-separated executables, tried in order")).Grow(1)
 		if path.Changed() {
@@ -259,7 +259,7 @@ func (a *app) languageServerCatalogConfiguration(c *ui.Context, profile language
 		if arguments.Changed() {
 			a.storeGoLanguageServerDraft(c)
 		}
-		formatter := ui.TextInput(c, &a.lsp.goFormatterCommand).Label(trf("%s formatter command", profile.Name)).
+		formatter := recordedField(ui.TextInput(c, &a.lsp.goFormatterCommand)).Label(trf("%s formatter command", profile.Name)).
 			Placeholder(tr("gofmt")).Tooltip(tr("Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path."))
 		if formatter.Changed() {
 			a.storeGoLanguageServerDraft(c)
@@ -283,11 +283,11 @@ func (a *app) languageServerCatalogConfiguration(c *ui.Context, profile language
 	if draft == nil {
 		return
 	}
-	toggle := ui.Checkbox(c, &draft.Enabled, trf("Enable %s", profile.Name)).Label(trf("Enable %s", profile.Name))
+	toggle := recordedInput(ui.Checkbox(c, &draft.Enabled, trf("Enable %s", profile.Name))).Label(trf("Enable %s", profile.Name))
 	if toggle.Changed() {
 		a.toggleLanguageServerProfile(c, profile, draft.Enabled)
 	}
-	path := ui.TextInput(c, &draft.Path).Label(trf("%s executable path", profile.Name)).
+	path := recordedField(ui.TextInput(c, &draft.Path)).Label(trf("%s executable path", profile.Name)).
 		Placeholder(profile.Program + ", /path/to/" + profile.Program).
 		Tooltip(tr("Comma-separated executables, tried in order")).Grow(1)
 	if path.Changed() {
@@ -298,7 +298,7 @@ func (a *app) languageServerCatalogConfiguration(c *ui.Context, profile language
 	if arguments.Changed() {
 		a.storeAdditionalLanguageServerDraft(c, profile.ID)
 	}
-	formatter := ui.TextInput(c, &draft.Formatter).Label(trf("%s formatter command", profile.Name)).
+	formatter := recordedField(ui.TextInput(c, &draft.Formatter)).Label(trf("%s formatter command", profile.Name)).
 		Placeholder(tr("prettier --stdin-filepath {{file}}")).Tooltip(tr("Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path."))
 	if formatter.Changed() {
 		a.storeAdditionalLanguageServerDraft(c, profile.ID)

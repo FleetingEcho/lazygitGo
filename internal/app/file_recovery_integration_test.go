@@ -303,14 +303,12 @@ func TestRealAppConflictHunksThenStagedRestoreOriginalUnresolved(t *testing.T) {
 	}
 }
 
-func TestRealAppUnstageResolvedConflictRestoresOriginalUnresolvedState(t *testing.T) {
+func TestRealAppUnstageResolvedConflictReturnsItToChangesWithoutRestoringTheConflict(t *testing.T) {
 	dir, session := newFileRecoveryConflict(t, conflictVersions{
 		name: "conflict.txt",
 		base: []byte("base\n"), current: []byte("current\n"), incoming: []byte("incoming\n"),
 	})
 	path := "conflict.txt"
-	originalFile := readRecoveryFile(t, dir, path)
-	originalIndex := runGitIn(t, dir, "ls-files", "--stage", "-z", "--", path)
 	h := newFileRecoveryApp(t, dir, session)
 	h.app.confirm = nil
 	if err := h.tester.Click("Use incoming " + path); err != nil {
@@ -325,20 +323,25 @@ func TestRealAppUnstageResolvedConflictRestoresOriginalUnresolvedState(t *testin
 		t.Fatalf("unstage resolved conflict: %v; texts=%q", err, h.texts())
 	}
 	h.tester.Frame()
-	if h.app.confirm == nil {
-		t.Fatal("unstaging a resolved conflict did not offer to restore its unresolved state")
+	if h.app.confirm != nil {
+		t.Fatalf("unstaging a resolved conflict opened a confirmation: %#v", h.app.confirm)
 	}
-	if err := h.tester.Click("Restore unresolved"); err != nil {
-		t.Fatalf("confirm Restore unresolved: %v; texts=%q", err, h.texts())
-	}
-	h.waitFor(t, "unstage restores original conflict", func() bool {
-		return !h.app.actionBusy && h.app.actionError == "" && hasConflictedFiles(h.app.snapshot.Files)
+	h.waitFor(t, "unstaged file back in Changes", func() bool {
+		if h.app.actionBusy || h.app.actionError != "" {
+			return false
+		}
+		for _, file := range h.app.snapshot.Files {
+			if file.Path == path {
+				return file.Unstaged && !file.Staged && !file.HasMergeConflicts
+			}
+		}
+		return false
 	})
-	if got := readRecoveryFile(t, dir, path); !bytes.Equal(got, originalFile) {
-		t.Fatalf("restored markers = %q, want %q", got, originalFile)
+	if got := readRecoveryFile(t, dir, path); string(got) != "incoming\n" {
+		t.Fatalf("unstaging changed the resolved file: %q", got)
 	}
-	if got := runGitIn(t, dir, "ls-files", "--stage", "-z", "--", path); got != originalIndex {
-		t.Fatalf("restored unmerged index = %q, want %q", got, originalIndex)
+	if out := runGitIn(t, dir, "ls-files", "-u", "--", path); out != "" {
+		t.Fatalf("unstaging put the conflict back: %q", out)
 	}
 }
 

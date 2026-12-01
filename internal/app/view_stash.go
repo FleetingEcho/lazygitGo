@@ -172,7 +172,7 @@ func (a *app) stashFormModal(c *ui.Context) {
 						iconButton(c, "Close stash form", "Escape", closeIcon, false,
 							func() { a.showStashForm = false })
 					})
-					input := ui.TextInput(c, &a.stashMessage).
+					input := recordedField(ui.TextInput(c, &a.stashMessage)).
 						Label(tr("Stash message")).
 						Placeholder(tr("Optional — a timestamped message is used")).
 						AutoFocus()
@@ -180,7 +180,7 @@ func (a *app) stashFormModal(c *ui.Context) {
 						a.beginStashChanges()
 					}
 					if a.stashPatch == "" {
-						ui.Checkbox(c, &a.stashIncludeUntracked, tr("Include untracked"))
+						recordedInput(ui.Checkbox(c, &a.stashIncludeUntracked, tr("Include untracked")))
 					}
 					ui.Text(c, tr("Leave the message empty for a timestamped name.")).
 						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
@@ -188,7 +188,7 @@ func (a *app) stashFormModal(c *ui.Context) {
 						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 							a.showStashForm = false
 						}
-						if ui.PrimaryButton(c, tr("Stash changes")).Disabled(a.actionBusy).Clicked() {
+						if navPrimaryButton(c, tr("Stash changes")).Disabled(a.actionBusy).Clicked() {
 							a.beginStashChanges()
 						}
 					})
@@ -230,7 +230,7 @@ func (a *app) stashRenameModal(c *ui.Context) {
 						})
 						iconButton(c, "Close rename form", "Escape", closeIcon, false, cancel)
 					})
-					input := ui.TextInput(c, &a.stashRename).
+					input := recordedField(ui.TextInput(c, &a.stashRename)).
 						Label(tr("New stash name")).AutoFocus()
 					ready := !a.actionBusy && strings.TrimSpace(a.stashRename) != ""
 					if input.Submitted() && ready {
@@ -240,7 +240,7 @@ func (a *app) stashRenameModal(c *ui.Context) {
 						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 							cancel()
 						}
-						if ui.PrimaryButton(c, tr("Rename")).Disabled(!ready).Clicked() {
+						if navPrimaryButton(c, tr("Rename")).Disabled(!ready).Clicked() {
 							a.beginRenameStash()
 						}
 					})

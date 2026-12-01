@@ -131,7 +131,7 @@ func (a *app) themeEditorNamePicker(c *ui.Context) {
 				names[index] = saved.Name
 			}
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Select(c.Key("saved-theme-picker"), &chosen, names).Grow(1).
+				recordedInput(ui.Select(c.Key("saved-theme-picker"), &chosen, names)).Grow(1).
 					Label(tr("Custom theme")).Tooltip(tr("Switch to another saved theme"))
 				if chosen != current {
 					state.themeEditorName = chosen
@@ -154,7 +154,7 @@ func (a *app) themeEditorNamePicker(c *ui.Context) {
 		}
 
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-			input := ui.TextInput(c.Key("theme-name-input"), &state.themeEditorName).
+			input := recordedField(ui.TextInput(c.Key("theme-name-input"), &state.themeEditorName)).
 				Bind(&state.themeEditorNameInput).Label(tr("Theme name")).
 				Placeholder(tr("Theme name")).FillWidth().MinWidth(0)
 			if input.Changed() {
