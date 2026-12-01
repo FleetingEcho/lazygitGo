@@ -137,7 +137,8 @@ func (a *app) submodulesView(c *ui.Context) {
 		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionSubmodules],
 			"Expand list pane", func() {
 				islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-					paneTitleAction(c, submodulesIcon, "Configured submodules", "Add submodule",
+					paneTitleAction(c, submodulesIcon, "Configured submodules",
+						a.repositoryRefresh("Refresh submodules", "Read the submodules again (F5)"), "Add submodule",
 						"Vendor another repository", a.actionBusy, func() { a.showSubmoduleForm = true }, func() {
 							a.listFilterButton(c, &a.submoduleFilterState, a.submoduleFilterSpec())
 						}, func() {

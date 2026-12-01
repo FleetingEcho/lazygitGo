@@ -117,9 +117,7 @@ func TestWholeWindowDiffSwitchesFiles(t *testing.T) {
 	h.waitFor(t, "the first file's diff", func() bool {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatalf("review the diff in the whole window: %v", err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	if !h.app.diffFullscreen {
 		t.Fatal("the restored maximize icon did not open the whole-window diff")
@@ -171,9 +169,7 @@ func TestWholeWindowDiffDetailsExpandBelowHeader(t *testing.T) {
 	h.waitFor(t, "the commit diff", func() bool {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	if h.app.diffFullscreenDetailsHeight != diffFullscreenDetailsMinHeight {
 		t.Fatalf("fullscreen details opened at %v, want the compact %v DIP",
@@ -198,9 +194,7 @@ func TestWholeWindowDiffDetailsExpandBelowHeader(t *testing.T) {
 	}
 
 	h.press(t, ui.KeyEscape)
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	if h.app.diffFullscreenDetailsHeight != diffFullscreenDetailsMinHeight {
 		t.Fatalf("reopening retained %v DIP instead of the compact details height", h.app.diffFullscreenDetailsHeight)
@@ -215,9 +209,7 @@ func TestWholeWindowDiffDividerUsesUserChosenHeight(t *testing.T) {
 	h.waitFor(t, "the commit diff", func() bool {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{W: 1280}, 0, 160)
@@ -249,9 +241,7 @@ func TestWholeWindowDiffKeepsTwoHundredDIPForDiff(t *testing.T) {
 	h.waitFor(t, "the commit diff", func() bool {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{W: 1280}, 0, 10000)
 	diff, found := h.tester.Find("Diff")
@@ -266,9 +256,7 @@ func TestWholeWindowDiffLongDetailsShowTheWholeMessage(t *testing.T) {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
 	h.app.commitDetailMessage.message.Description = strings.Repeat("A long release note paragraph.\n\n", 80)
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{W: 1280}, 0, 10000)
 	h.tester.Frame()
@@ -294,9 +282,7 @@ func TestWholeWindowDiffDetailsUseBranchCommit(t *testing.T) {
 	h.waitFor(t, "the branch commit diff", func() bool {
 		return h.app.branchCommitDiffState != nil && !h.app.branchCommitDiffLoading
 	})
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{W: 1280}, 0, 160)
 	if details, found := h.tester.Find("Commit details"); !found || details.H <= 0 {
@@ -382,5 +368,73 @@ func TestWholeWindowDiffResizesItsFileList(t *testing.T) {
 	if h.app.diffFullscreenFilesWidth > grown-60 {
 		t.Fatalf("dragging the line left left the list %v wide, was %v",
 			h.app.diffFullscreenFilesWidth, grown)
+	}
+}
+
+// The maximize button folds the side panes away and the restore button brings
+// them back, leaving the panes as they were.
+func TestMaximizePanelFoldsAndRestoresTheSidePanes(t *testing.T) {
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	before := h.app.navPaneCollapsed
+	if err := h.tester.Click("Maximize panel"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if !h.app.paneMax.on || !h.app.navPaneCollapsed {
+		t.Fatalf("maximize did not fold the sidebar: %+v nav=%v", h.app.paneMax, h.app.navPaneCollapsed)
+	}
+	if err := h.tester.Click("Restore panel"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if h.app.paneMax.on || h.app.navPaneCollapsed != before {
+		t.Fatalf("restore did not bring the panes back: %+v nav=%v", h.app.paneMax, h.app.navPaneCollapsed)
+	}
+}
+
+// A commit with too many files to count shows a dash that explains itself on
+// its changed files, never "+0 −0".
+func TestChangedFilesOfAHugeCommitShowNoZeroCounts(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
+	h.tester.Frame()
+	if !h.tester.HasText("+0") && !h.tester.HasText("+1") && !h.tester.HasText("+2") {
+		t.Log("the fixture has no counted lines to compare with")
+	}
+	for i := range h.app.commitFiles {
+		h.app.commitFiles[i].LinesAdded, h.app.commitFiles[i].LinesDeleted = 0, 0
+		h.app.commitFiles[i].LinesSkipped = true
+	}
+	h.tester.Frame()
+	if h.tester.HasText("+0") || h.tester.HasText("−0") {
+		t.Fatalf("lines that were not counted are shown as zeros: %q", h.texts())
+	}
+	if !h.tester.HasText("—") {
+		t.Fatalf("the rows have no dash for the uncounted lines: %q", h.texts())
+	}
+}
+
+// A commit row with uncounted lines shows neutral squares and says why, where a
+// counted one claims its additions and deletions.
+func TestACommitRowWithUncountedLinesExplainsItself(t *testing.T) {
+	a := newApp(fakeOpener{})
+	skipped := repository.Commit{Hash: strings.Repeat("a", 40), ShortHash: "aaaaaaa", Subject: "Huge import", StatsSkipped: true}
+	counted := repository.Commit{Hash: strings.Repeat("b", 40), ShortHash: "bbbbbbb", Subject: "Small fix", LinesAdded: 3, LinesDeleted: 1}
+	tester := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Gap(8).Children(func() {
+			a.commitDiffStatBlocks(c, skipped)
+			a.commitDiffStatBlocks(c, counted)
+		})
+	}, 400, 200)
+	tester.Frame()
+	if _, found := tester.Access("The lines of aaaaaaa are not counted"); !found {
+		t.Fatal("an uncounted commit row does not say so")
+	}
+	if _, found := tester.Access("Diff statistics for aaaaaaa: 0 additions, 0 deletions"); found {
+		t.Fatal("an uncounted commit row still claims zero additions and deletions")
+	}
+	if _, found := tester.Access("Diff statistics for bbbbbbb: 3 additions, 1 deletions"); !found {
+		t.Fatal("a counted commit row lost its statistics")
 	}
 }

@@ -464,7 +464,26 @@ func (a *app) keyboardDiffViewer(c *ui.Context, state *editor.DiffState) ui.Elem
 	return a.keyboardDiffViewerWithID(c, state, "")
 }
 
+// keyboardDiffViewerWithID draws a diff. A diff the pane shows (not the one in
+// the full-window or zen view) carries the zen button floating at its top right.
 func (a *app) keyboardDiffViewerWithID(c *ui.Context, state *editor.DiffState, override string) ui.Element {
+	target, ok := a.activeDiff()
+	if override != "" || a.diffFullscreen || !ok || target.state != state {
+		return a.keyboardDiffViewerBody(c, state, override)
+	}
+	var e ui.Element
+	ui.Column(c).Grow(1).MinHeight(0).MinWidth(0).Children(func() {
+		e = a.keyboardDiffViewerBody(c, state, override)
+		if a.zenInStrip {
+			a.zenInStrip = false
+		} else {
+			a.diffZenButton(c)
+		}
+	})
+	return e
+}
+
+func (a *app) keyboardDiffViewerBody(c *ui.Context, state *editor.DiffState, override string) ui.Element {
 	id := "diff"
 	switch state {
 	case a.commitDiffState:
@@ -602,7 +621,7 @@ func (a *app) keyboardListMenu(c *ui.Context, s *ui.ListState, m *ui.Menu) {
 		a.branchRowMenu(m, row, services)
 	case &a.branchRemoteList:
 		if entry, ok := a.branchRemoteAt(row.Index); ok {
-			a.remoteBranchMenu(m, entry)
+			a.remoteBranchMenu(m, entry, services)
 		}
 	case &a.remoteList:
 		a.remoteRowMenu(m, row, services)

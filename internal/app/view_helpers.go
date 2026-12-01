@@ -782,6 +782,9 @@ func (a *app) closeAllForms() {
 	a.showCommitForm = false
 	a.showBranchForm = false
 	a.showRenameForm = false
+	a.showBackupForm = false
+	a.backupStashed = backupStashNotice{}
+	a.showSafetyJournalWarning = false
 	a.showRemoteForm = false
 	a.showRemoteWebURLForm = false
 	a.showRemoteCheckoutForm = false
@@ -846,6 +849,9 @@ func (a *app) openFormName(inline bool) string {
 		{!inline && a.showCommitForm, "showCommitForm"},
 		{a.showBranchForm, "showBranchForm"},
 		{a.showRenameForm, "showRenameForm"},
+		{a.showBackupForm, "showBackupForm"},
+		{a.backupStashed.open, "backupStashed"},
+		{a.showSafetyJournalWarning, "safetyJournalWarning"},
 		{a.showRemoteForm, "showRemoteForm"},
 		{a.showRemoteWebURLForm, "showRemoteWebURLForm"},
 		{a.showRemoteCheckoutForm, "showRemoteCheckoutForm"},
@@ -1021,11 +1027,36 @@ func clearFilterButton(c *ui.Context, tooltip string, run func()) {
 	commitHeaderButton(c, "Clear all filters", tooltip, closeIcon, run)
 }
 
+// listRefresh describes the refresh button of a list header. The zero value
+// draws none.
+type listRefresh struct {
+	label   string
+	tooltip string
+	busy    bool
+	run     func()
+}
+
+// listRefreshButton is the one refresh control every list page carries. It is an
+// icon only, the same size everywhere, and the first button of the header's
+// action cluster, so it is where the eye expects it on every page.
+func listRefreshButton(c *ui.Context, r listRefresh) {
+	if r.run == nil {
+		return
+	}
+	flatIconButton(c, r.label, r.tooltip, refreshIcon, 14, 4, r.busy, r.run)
+}
+
+// repositoryRefresh is the refresh of a list read from the repository
+// snapshot: it re-reads the repository and rests while that read runs.
+func (a *app) repositoryRefresh(label, tooltip string) listRefresh {
+	return listRefresh{label: label, tooltip: tooltip, busy: a.actionBusy, run: a.beginRefresh}
+}
+
 // commitRefreshButton puts the repository refresh the header offers where the
 // commits are, so a list that looks stale can be re-read in place. It rests
 // while that refresh runs, like the header button.
 func (a *app) commitRefreshButton(c *ui.Context) {
-	flatIconButton(c, "Refresh commits", "Reload the commit list", refreshIcon, 14, 4, a.actionBusy, a.beginRefresh)
+	listRefreshButton(c, a.repositoryRefresh("Refresh commits", "Reload the commit list"))
 }
 
 // loadingPane centers one spinner and its message in the pane's remaining
@@ -1052,12 +1083,13 @@ func paneTitle(c *ui.Context, icon *ui.SVG, title string) {
 // Its wordy label stays in accessibility and the tooltip; the pane only shows
 // the plus glyph so the action does not consume a separate toolbar row. Extra
 // actions, such as the pane's collapse control, follow it in the same row.
-func paneTitleAction(c *ui.Context, icon *ui.SVG, title, actionLabel, tooltip string,
+func paneTitleAction(c *ui.Context, icon *ui.SVG, title string, refresh listRefresh, actionLabel, tooltip string,
 	disabled bool, run func(), extra ...func()) {
 	theme := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 		ui.Icon(c, icon).FontSize(14).TextColor(theme.Accent)
 		ui.Text(c, tr(title)).Bold().Grow(1)
+		listRefreshButton(c, refresh)
 		flatIconButton(c, actionLabel, tooltip, plusIcon, 14, 3, disabled, run)
 		for _, action := range extra {
 			action()
@@ -1100,6 +1132,7 @@ func (a *app) repositoryFormModalWith(c *ui.Context, open *bool, width float32, 
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		if onBackdrop != nil {
 			onBackdrop(back)

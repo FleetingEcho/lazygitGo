@@ -9,10 +9,8 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// Three views of the repository's history for the Overview: a heat map of
-// commit days, the lines added and deleted over the chosen period, and the
-// health of the branches. The first is counted from the contributor read; the
-// other two have their own reads, run in the background and cached.
+// Repository history views for the Overview: a heat map of commit days and
+// the health of the branches. Their reads run in the background and are cached.
 
 // --- commit heat map -------------------------------------------------------
 
@@ -102,70 +100,6 @@ func heatLevel(count, most int) int {
 	return max(1, (count*4+most-1)/most)
 }
 
-// --- code volume -----------------------------------------------------------
-
-// codeVolumeStats is the period's lines changed, counted into chart buckets.
-type codeVolumeStats struct {
-	Added, Deleted, Commits int
-	BucketAdded             []int
-	BucketDeleted           []int
-	BucketStart             int64
-	BucketSeconds           int64
-	Limited                 bool
-}
-
-// codeVolumeSince is the Unix time a period's read starts at, 0 for the whole
-// history.
-func codeVolumeSince(period int, now time.Time) int64 {
-	spec := contributorRanges[period]
-	if spec.days == 0 {
-		return 0
-	}
-	return now.Unix() + 1 - int64(spec.buckets)*spec.bucketSeconds
-}
-
-// codeVolumeLimit is how many commits a read keeps: the whole history is read
-// only for its newest commits.
-func codeVolumeLimit(period int) int {
-	if contributorRanges[period].days == 0 {
-		return 5000
-	}
-	return 20000
-}
-
-func bucketCodeVolume(volume repository.CodeVolume, period int, now time.Time) codeVolumeStats {
-	spec := contributorRanges[period]
-	end := now.Unix() + 1
-	buckets, bucketSeconds := spec.buckets, spec.bucketSeconds
-	start := end - int64(buckets)*bucketSeconds
-	if spec.days == 0 {
-		start = end
-		for _, commit := range volume.Commits {
-			if commit.At > 0 && commit.At < start {
-				start = commit.At
-			}
-		}
-		buckets = 24
-		bucketSeconds = max((end-start)/int64(buckets)+1, secondsPerDay)
-	}
-	stats := codeVolumeStats{
-		BucketAdded: make([]int, buckets), BucketDeleted: make([]int, buckets),
-		BucketStart: start, BucketSeconds: bucketSeconds, Limited: volume.Limited,
-	}
-	for _, commit := range volume.Commits {
-		if commit.At < start || commit.At >= end {
-			continue
-		}
-		index := min(max(int((commit.At-start)/bucketSeconds), 0), buckets-1)
-		stats.BucketAdded[index] += commit.Added
-		stats.BucketDeleted[index] += commit.Deleted
-		stats.Added += commit.Added
-		stats.Deleted += commit.Deleted
-		stats.Commits++
-	}
-	return stats
-}
-
 // --- branch health ---------------------------------------------------------
 
 const (
@@ -221,10 +155,6 @@ func classifyBranchHealth(health repository.BranchHealth, now time.Time) branchH
 
 // --- state and reads -------------------------------------------------------
 
-type codeVolumeSession interface {
-	CodeVolume(ctx context.Context, branch string, since int64, maxCommits int) (repository.CodeVolume, error)
-}
-
 type languageSession interface {
 	LanguageStats(ctx context.Context) (repository.LanguageStats, error)
 }
@@ -258,18 +188,6 @@ type cockpitInsights struct {
 	langLoadedAt    time.Time
 	langToken       uint64
 
-	volumeUnavailable bool
-	volumeLoading     bool
-	volumeLoaded      bool
-	volumeErr         string
-	volume            codeVolumeStats
-	volumeKey         string
-	// volumePeriod is the Code changes card's own time range.
-	volumePeriod int
-	volumeToken  uint64
-	volumeCancel context.CancelFunc
-	volumeCache  map[string]insightsCacheEntry[repository.CodeVolume]
-
 	healthUnavailable bool
 	healthLoading     bool
 	healthLoaded      bool
@@ -285,79 +203,6 @@ type insightsCacheEntry[T any] struct {
 	value      T
 	generation uint64
 	loadedAt   time.Time
-}
-
-func codeVolumeKey(branch string, period int) string {
-	return branch + "\x00" + contributorRanges[period].label
-}
-
-// loadCockpitCodeVolume counts the lines changed in the chosen period and
-// branch: from the cache when a recent read is held, else from Git in the
-// background.
-func (a *app) loadCockpitCodeVolume() {
-	insights := &a.cockpit.insights
-	state := &a.cockpit.contributors
-	if a.session == nil {
-		return
-	}
-	session, ok := a.session.(codeVolumeSession)
-	if !ok {
-		insights.volumeUnavailable = true
-		return
-	}
-	insights.volumeUnavailable = false
-	// The branch is read, never synced here: syncing resets the Contributors
-	// card, which this card's own period must not touch. The Contributors read
-	// that starts every load of the page syncs it first.
-	branch, period := state.branch, insights.volumePeriod
-	key := codeVolumeKey(branch, period)
-	if insights.volumeLoading && insights.volumeKey == key {
-		return
-	}
-	if insights.volumeCancel != nil {
-		insights.volumeCancel()
-		insights.volumeCancel = nil
-	}
-	// Invalidate an older read before either starting its replacement or
-	// displaying a cached value. Publishing only the current key avoids flicker.
-	insights.volumeToken++
-	token := insights.volumeToken
-	insights.volumeKey = key
-	now := time.Now()
-	if entry, ok := insights.volumeCache[key]; ok && entry.generation == a.generation && now.Sub(entry.loadedAt) < cockpitContributorsMaxAge {
-		insights.volume = bucketCodeVolume(entry.value, period, now)
-		insights.volumeLoaded, insights.volumeLoading, insights.volumeErr = true, false, ""
-		return
-	}
-	insights.volumeLoading, insights.volumeLoaded, insights.volumeErr = true, false, ""
-	generation := a.generation
-	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
-	insights.volumeCancel = cancel
-	since, limit := codeVolumeSince(period, now), codeVolumeLimit(period)
-	go func() {
-		defer a.recoverBackground()
-		defer cancel()
-		volume, err := session.CodeVolume(ctx, branch, since, limit)
-		a.update(func() {
-			current := &a.cockpit.insights
-			if generation != a.generation || current.volumeToken != token {
-				return
-			}
-			current.volumeLoading = false
-			current.volumeCancel = nil
-			if err != nil {
-				current.volumeErr = safeError(err)
-				return
-			}
-			if current.volumeCache == nil {
-				current.volumeCache = map[string]insightsCacheEntry[repository.CodeVolume]{}
-			}
-			at := time.Now()
-			current.volumeCache[key] = insightsCacheEntry[repository.CodeVolume]{value: volume, generation: generation, loadedAt: at}
-			current.volumeErr, current.volumeLoaded = "", true
-			current.volume = bucketCodeVolume(volume, period, at)
-		})
-	}()
 }
 
 // loadCockpitBranchHealth reads the branches against the default branch, unless
@@ -442,11 +287,10 @@ func (a *app) loadCockpitLanguages() {
 	}()
 }
 
-// loadCockpitInsights starts the reads of the three views for the Overview.
+// loadCockpitInsights starts the independent reads for the Overview.
 func (a *app) loadCockpitInsights() {
 	a.loadCockpitHeatmap()
 	a.loadCockpitLanguages()
-	a.loadCockpitCodeVolume()
 	a.loadCockpitBranchHealth()
 }
 
@@ -473,13 +317,6 @@ func (a *app) invalidateCockpit() {
 	contributors.loading, contributors.loaded = false, false
 	contributors.token++
 	insights := &a.cockpit.insights
-	insights.volumeCache = nil
-	insights.volumeLoading, insights.volumeLoaded = false, false
-	insights.volumeToken++
-	if insights.volumeCancel != nil {
-		insights.volumeCancel()
-		insights.volumeCancel = nil
-	}
 	insights.healthLoading, insights.healthLoaded = false, false
 	insights.healthToken++
 	insights.langLoading, insights.langLoaded = false, false

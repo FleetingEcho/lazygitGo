@@ -561,6 +561,7 @@ func (s *shell) commandPaletteView(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(720).MaxWidthPercent(94).Height(570).MaxHeightPercent(88).
 				Padding(18).Gap(12).Background(theme.Background).

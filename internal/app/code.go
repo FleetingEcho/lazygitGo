@@ -264,6 +264,11 @@ type codeState struct {
 	searchNativeOnly       bool
 	searchIndex            codeSearchIndexState
 	searchIndexPaused      bool
+	// searchIndexWanted is set once the user has entered the Code page or
+	// searched code in this repository. Until then nothing builds the search
+	// index: opening a repository must not cost the memory and time of indexing
+	// a codebase the user may never search.
+	searchIndexWanted bool
 	// searchIndexActive is installed by the shell. Nil means a standalone
 	// window is active; otherwise it checks visibility, focus and tab identity.
 	searchIndexActive      func() bool
@@ -322,6 +327,7 @@ func (a *app) resetCode() {
 	}
 	a.resetCodeSearchIndex()
 	a.code.searchIndexPaused = false
+	a.code.searchIndexWanted = false
 	a.code.filesToken++
 	a.code.searchToken++
 	a.code.searchDebounceSeq++
@@ -564,10 +570,12 @@ func (a *app) requestCodeFiles() {
 			a.syncCodeTree()
 			a.applyPendingCodeReveal()
 			// With the file list known, the folders not worth searching are
-			// found, and a repository without a search index starts one in the
-			// background, whatever page is showing.
+			// found. The search index starts only once the user has asked for
+			// code: the Code page or a code search.
 			a.refreshSmartSkips()
-			a.ensureCodeSearchIndex()
+			if a.code.searchIndexWanted {
+				a.ensureCodeSearchIndex()
+			}
 			if a.code.searchAfterFiles {
 				a.code.searchAfterFiles = false
 				a.beginCodeSearch()
@@ -613,7 +621,13 @@ func (a *app) syncCodeTree() {
 			scopedFiles = append(scopedFiles, filename)
 		}
 	}
-	a.code.visiblePaths = filterCodePaths(scopedFiles, a.code.filter)
+	if strings.TrimSpace(a.code.filter) == "" {
+		// scopedFiles is this call's own slice, so the unfiltered list is kept as
+		// it is rather than copied again.
+		a.code.visiblePaths = scopedFiles
+	} else {
+		a.code.visiblePaths = filterCodePaths(scopedFiles, a.code.filter)
+	}
 	a.code.appliedFilter = a.code.filter
 	extraDirectories := make([]string, 0, len(a.code.extraDirectories))
 	for directory := range a.code.extraDirectories {

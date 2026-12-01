@@ -273,7 +273,7 @@ func TestCommitMessageMiddleDividerResizesAndScrollsBody(t *testing.T) {
 			if !ok || before.H <= 0 {
 				t.Fatalf("missing visible commit body: %+v", before)
 			}
-			if _, exists := h.tester.Find("Expand diff"); !exists {
+			if _, exists := h.tester.Find("Maximize panel"); !exists {
 				t.Error("the commit-title maximize control is missing")
 			}
 			for _, label := range []string{"Expand commit message", "Collapse commit message"} {
@@ -380,4 +380,28 @@ func TestCommitDetailOmitsAnEmptyMessageBody(t *testing.T) {
 	if h.tester.HasText("Commit message") || h.tester.HasText("Loading the full commit message") {
 		t.Fatalf("an empty commit body left a message section behind: %q", h.texts())
 	}
+}
+
+func TestCommitInformationCanBeFoldedAway(t *testing.T) {
+	body := "Long description line that the fold hides."
+	session := &commitMessageDetailSession{read: func(_ context.Context, commit repository.Commit) (repository.CommitMessage, error) {
+		return repository.CommitMessage{Summary: commit.Subject, Description: body}, nil
+	}}
+	h, _ := commitMessageDetailHarness(t, sectionHistory, session)
+	a := h.app
+	h.tester.Frame()
+	h.waitFor(t, "the description", func() bool { return h.tester.HasText("Long description line") })
+	if err := h.tester.Click("Hide commit information"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	h.tester.Frame()
+	if !a.settings.CommitInfoCollapsed || h.tester.HasText("Long description line") {
+		t.Fatalf("folding must hide the description: collapsed=%v texts=%q", a.settings.CommitInfoCollapsed, h.texts())
+	}
+	if err := h.tester.Click("Show commit information"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	h.waitFor(t, "the description back", func() bool { return h.tester.HasText("Long description line") })
 }

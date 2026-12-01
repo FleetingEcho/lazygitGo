@@ -23,8 +23,10 @@ type cockpitUIState struct {
 	// contributors is the history statistics the Overview's Contributors card
 	// shows, read in the background when the Overview is entered.
 	contributors cockpitContributors
-	// insights are the heat map, code volume and branch health views.
+	// insights are the heat map, language and branch health views.
 	insights cockpitInsights
+	// commitBranch is the branch the Commit history card shows.
+	commitBranch cockpitCommitBranch
 }
 
 // contributorSummarySession is the optional capability behind the card;
@@ -196,7 +198,6 @@ func (a *app) selectContributorBranch(branch, label string) {
 	state.loaded = false
 	a.cockpit.insights.heatLoaded = false
 	a.loadCockpitContributors()
-	a.loadCockpitCodeVolume()
 	a.loadCockpitHeatmap()
 }
 
@@ -519,20 +520,13 @@ func (a *app) cockpitView(c *ui.Context) {
 				}
 				a.cockpit.tileInRow = width >= 760
 				if a.cockpit.tileInRow {
-					showInsights := !a.cockpit.insights.healthUnavailable || !a.cockpit.insights.volumeUnavailable
-					rows := 1
-					if showInsights {
-						rows++
-					}
 					c.Key("cockpit-status-grid")
-					ui.Grid(c).FillWidth().MinWidth(0).Grow(float32(rows)).Shrink(0).Columns(1).GridRows(rows).Children(func() {
-						if showInsights {
-							c.Key("cockpit-insight-row")
-							ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch).Children(func() {
-								a.cockpitBranchHealthCard(c)
-								a.cockpitCodeChangesCard(c)
-							})
-						}
+					ui.Grid(c).FillWidth().MinWidth(0).Grow(2).Shrink(0).Columns(1).GridRows(2).Children(func() {
+						c.Key("cockpit-insight-row")
+						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+							a.cockpitBranchHealthCard(c)
+							a.cockpitCommitHistoryCard(c, summary)
+						})
 						c.Key("cockpit-status-row")
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch).Children(func() {
 							a.cockpitWorkingTreeCard(c, summary)
@@ -541,7 +535,7 @@ func (a *app) cockpitView(c *ui.Context) {
 					})
 				} else {
 					a.cockpitBranchHealthCard(c)
-					a.cockpitCodeChangesCard(c)
+					a.cockpitCommitHistoryCard(c, summary)
 					a.cockpitWorkingTreeCard(c, summary)
 					a.cockpitCollaborationCard(c, summary)
 				}
@@ -563,7 +557,7 @@ func (a *app) cockpitCard(c *ui.Context, id, title string, icon *ui.SVG, body fu
 func (a *app) cockpitCardWithActions(c *ui.Context, id, title string, icon *ui.SVG, actions func(), body func()) {
 	theme := c.Theme()
 	c.Key("cockpit-card:" + id)
-	card := ui.Column(c).MinWidth(0).Gap(4).Padding(7, 10)
+	card := ui.Column(c).MinWidth(0).Gap(4).Padding(7, 10).Clip()
 	if a.cockpit.tileInRow {
 		card = card.Width(0).Grow(max(a.cockpit.tileGrow, 1))
 	} else {
@@ -730,7 +724,7 @@ func (a *app) cockpitCollaborationCard(c *ui.Context, summary cockpitSummary) {
 		theme := c.Theme()
 		collaboration := summary.Collaboration
 		if collaboration.DivergenceKnown {
-			cockpitMetric(c, fmt.Sprintf("↑%d  ↓%d", collaboration.Ahead, collaboration.Behind), tr("ahead · behind"), theme.Text)
+			cockpitDivergenceBadges(c, collaboration.Ahead, collaboration.Behind)
 		} else {
 			cockpitMetric(c, "—", tr("Upstream divergence unavailable"), theme.TextMuted)
 		}
@@ -823,7 +817,10 @@ func (a *app) cockpitContributorsCard(c *ui.Context, wide bool) {
 			cockpitLoading(c, tr("Reading the history…"), 150)
 			return
 		case state.summary.TotalCommits == 0:
-			ui.Text(c, tr("No commits yet")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			// In the middle of the card, not stuck to its top left corner.
+			ui.Row(c).FillWidth().Grow(1).Center().Children(func() {
+				ui.Text(c, tr("No commits yet")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			})
 			return
 		}
 		stats := state.stats
@@ -941,5 +938,29 @@ func cockpitCommitChart(c *ui.Context, stats contributorRangeStats) {
 			}
 		})
 		ui.Text(c, tr("Commits over the period")).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted)
+	})
+}
+
+// cockpitDivergenceBadges shows how far the branch leads and trails its
+// upstream as two coloured badges: green for commits to push, amber for commits
+// to pull, and a quiet grey while a side has none.
+func cockpitDivergenceBadges(c *ui.Context, ahead, behind int) {
+	badge := func(icon *ui.SVG, count int, caption string, color ui.Color) {
+		theme := c.Theme()
+		fill, edge, ink := color.Alpha(0.16), color.Alpha(0.5), color
+		if count == 0 {
+			fill, edge, ink = theme.Surface.Alpha(0.5), theme.Border, theme.TextMuted
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(5).Padding(4, 10).Radius(theme.Radius+4).
+			Background(fill).Border(1, edge).Label(fmt.Sprintf("%d %s", count, caption)).Children(func() {
+			ui.Icon(c, icon).FontSize(14).TextColor(ink)
+			ui.Text(c, fmt.Sprintf("%d", count)).FontSize(theme.FontSize + 2).Bold().TextColor(ink).SingleLine()
+			ui.Text(c, caption).FontSize(theme.FontSize - 1).TextColor(ink).SingleLine()
+		})
+	}
+	theme := c.Theme()
+	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+		badge(arrowUpIcon, ahead, tr("ahead"), theme.Success)
+		badge(arrowDownIcon, behind, tr("behind"), theme.Warning)
 	})
 }

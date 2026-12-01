@@ -12,6 +12,7 @@ import (
 )
 
 func (a *app) codeView(c *ui.Context) {
+	a.code.searchIndexWanted = true
 	a.syncCodeRecovery()
 	a.applyPendingCodeActions()
 	a.ensureCodeFiles()
@@ -882,11 +883,13 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 		if !settings.EditorMinimap {
 			editorView := editor.View(c, document.state).Grow(1).FillWidth().ReadOnly(document.readOnly || document.loading || document.blameRevision != "")
 			a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
+			a.closeCodeBlameCardIfDismissed(document)
 			return
 		}
 		ui.Row(c).Grow(1).FillWidth().MinWidth(0).Children(func() {
 			editorView := editor.View(c, document.state).Grow(1).FillWidth().FillHeight().ReadOnly(document.readOnly || document.loading || document.blameRevision != "")
 			a.keyboardPane(c, "code-editor", editorView).Label(tr("Code editor")).MinWidth(0)
+			a.closeCodeBlameCardIfDismissed(document)
 			a.codeMinimap(c, document)
 		})
 	}

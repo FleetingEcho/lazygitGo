@@ -51,6 +51,11 @@ type repositoryOpener interface {
 }
 
 type app struct {
+	// largeCommits is what each capped file list knows about its commit.
+	largeCommits           map[string]*largeCommitState
+	largeCommitsGeneration uint64
+	// memoryDetails is the panel the status bar's memory readout opens.
+	memoryDetails memoryDetailsState
 	// undoHintTimerFor is the journal record whose hint expiry is already scheduled.
 	undoHintTimerFor string
 	// Keyboard state belongs to the UI thread; only stable handles survive builds.
@@ -721,6 +726,17 @@ type app struct {
 	fileEditToken        uint64
 	// diffFullscreen shows the active diff over the whole window.
 	diffFullscreen bool
+	// diffZen makes the full-window diff a focused modal: only the diff, its
+	// open files, and a way out. It rides on diffFullscreen.
+	diffZen bool
+	// diffZenFiles shows the page's file list beside zen mode's diff.
+	diffZenFiles bool
+	// zenInStrip says the pane's tab strip already carries the zen icon this frame.
+	zenInStrip bool
+	// paneMax is the details pane given the whole content area.
+	paneMax paneMaximize
+	// diffTabs are the files open above the diff of the page in front.
+	diffTabs diffTabsState
 	// diffFullscreenDetailsHeight starts at the title card's compact
 	// height and grows when its middle divider is dragged down. The details
 	// scroll keeps metadata reachable when that chosen height is short.
@@ -791,17 +807,33 @@ type app struct {
 	autoFetchWarned bool
 	// commitKeys are the list keys of the commits on screen (commitRowKey),
 	// made again when the list is another slice.
-	commitKeys            []string
-	commitKeysFor         unsafe.Pointer
-	commitSummary         string
-	commitBody            string
-	commitAmend           bool
-	showBranchForm        bool
-	newBranchName         string
-	newBranchBase         string
-	showMoveCommitsForm   bool
-	moveCommitsName       string
-	showRenameForm        bool
+	commitKeys          []string
+	commitKeysFor       unsafe.Pointer
+	commitSummary       string
+	commitBody          string
+	commitAmend         bool
+	showBranchForm      bool
+	newBranchName       string
+	newBranchBase       string
+	showMoveCommitsForm bool
+	moveCommitsName     string
+	showRenameForm      bool
+	showBackupForm      bool
+	backupSource        string
+	backupName          string
+	backupPlain         bool
+	// backupStashed is the notice after backing up the current branch took its
+	// uncommitted changes into a stash: the branch, the backup and the stash.
+	backupStashed backupStashNotice
+	// pendingStashSelect is a stash message the Stash page is to choose once
+	// the stash is in the list.
+	pendingStashSelect string
+	// showSafetyJournalWarning is the question asked before the journal is turned on.
+	showSafetyJournalWarning bool
+	// actionStarted and actionTitle describe the repository action running now,
+	// for the status bar's tooltip.
+	actionStarted         time.Time
+	actionTitle           string
 	renameBranch          string
 	showRemoteForm        bool
 	remoteOriginalName    string
@@ -1547,6 +1579,9 @@ func Main() {
 	if launched {
 		return
 	}
+	// Only the window itself is limited: the agent and git-editor paths above
+	// are short commands that must run at normal speed.
+	applyResourceLimits()
 	// MyGo includes the app name in its single-instance key. Use the same
 	// key as TanGit while an older installation may still be running.
 	mygo.App.SetName(agentcli.LegacyDataDirectoryName)
@@ -1675,6 +1710,7 @@ func openAppWindow(opener repositoryOpener, path string) {
 	installNativeHelpShortcut(s)
 	s.start(path)
 	s.startAutoRefresh()
+	s.startResourceMonitor()
 }
 
 // appWindowOptions is the shape of lazygitGo's only window: a hidden title bar

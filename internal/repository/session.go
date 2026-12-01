@@ -3,6 +3,7 @@ package repository
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	pathpkg "path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -114,6 +116,10 @@ type Snapshot struct {
 	// running. It is read on every snapshot so the banner and menus can
 	// react without a separate probe.
 	Bisect *BisectState
+	// HeadBranch is the checked-out branch with its upstream and ahead/behind
+	// counts, read for that one branch only so the header can show them as soon
+	// as the core lands. Branches carries the same later, with every branch.
+	HeadBranch *Branch
 }
 
 type Commit struct {
@@ -134,6 +140,9 @@ type Commit struct {
 	// read, so the list can show that the counts are on their way instead of
 	// a commit that changed nothing.
 	StatsPending bool
+	// StatsSkipped is true on a commit with too many changed files to count its
+	// lines: LinesAdded and LinesDeleted are then unknown, not zero.
+	StatsSkipped bool
 	// RecoveryPoint is true when refs/tangit/recovery or checkpoints points
 	// directly at this commit. Such commits are stash-shaped containers whose
 	// additional parents retain the saved index, untracked files and metadata.
@@ -218,6 +227,9 @@ type CommitFile struct {
 	Status       string
 	LinesAdded   int
 	LinesDeleted int
+	// LinesSkipped is true when the commit changes too many files for its lines
+	// to be counted: LinesAdded and LinesDeleted are then unknown, not zero.
+	LinesSkipped bool
 }
 
 type Branch struct {
@@ -353,6 +365,43 @@ func (s Snapshot) WithDetails(details Snapshot) Snapshot {
 	s.Submodules = details.Submodules
 	s.Reflog = details.Reflog
 	return s
+}
+
+var (
+	trackAheadPattern  = regexp.MustCompile(`ahead (\d+)`)
+	trackBehindPattern = regexp.MustCompile(`behind (\d+)`)
+)
+
+// headBranchSync reads the upstream and the ahead/behind counts of one local
+// branch. Naming the ref keeps Git from counting every branch, which is what
+// makes the full branch list slow in a large repository. Failures return nil:
+// the full list fills the same data in later.
+func (s *gitSession) headBranchSync(name string) *Branch {
+	output, err := s.gitText("for-each-ref", "--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)", "refs/heads/"+name)
+	if err != nil {
+		return nil
+	}
+	fields := strings.Split(strings.TrimRight(output, "\n"), "\x00")
+	if len(fields) != 3 {
+		return nil
+	}
+	remote, remoteRef, track := fields[0], strings.TrimPrefix(fields[1], "refs/heads/"), strings.TrimSpace(fields[2])
+	branch := &Branch{Name: name, DisplayName: name, Head: true, UpstreamRemote: remote, UpstreamBranch: remoteRef, Ahead: "?", Behind: "?"}
+	switch {
+	case remote == "" && remoteRef == "":
+		// No upstream: Git has no counts to give.
+	case track == "[gone]":
+		branch.UpstreamGone = true
+	default:
+		branch.Ahead, branch.Behind = "0", "0"
+		if m := trackAheadPattern.FindStringSubmatch(track); m != nil {
+			branch.Ahead = m[1]
+		}
+		if m := trackBehindPattern.FindStringSubmatch(track); m != nil {
+			branch.Behind = m[1]
+		}
+	}
+	return branch
 }
 
 // ProgressiveSession can put the current branch and changes on screen before
@@ -629,6 +678,12 @@ func (s *gitSession) SnapshotQuiet(ctx context.Context) (Snapshot, error) {
 	}
 	fingerprint, fpErr := s.detailsFingerprint(ctx)
 	if fpErr == nil {
+		// Only equality is ever asked of it, so a repository with very many refs
+		// keeps a 32-byte digest rather than the whole text.
+		digest := sha256.Sum256([]byte(fingerprint))
+		fingerprint = string(digest[:])
+	}
+	if fpErr == nil {
 		s.detailsMu.Lock()
 		cached, last := s.lastDetailsFingerprint == fingerprint, s.lastDetails
 		s.detailsMu.Unlock()
@@ -884,7 +939,12 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	// show or hide its banner without a separate probe. A read failure must
 	// not fail the snapshot: treat it as "no bisect".
 	bisectState, _ := s.BisectState(ctx)
+	var headBranch *Branch
+	if !branchInfo.DetachedHead && branchInfo.RefName != "" {
+		headBranch = s.headBranchSync(branchInfo.RefName)
+	}
 	return Snapshot{
+		HeadBranch:     headBranch,
 		Root:           s.git.RepoPaths.WorktreePath(),
 		Branch:         branchInfo.DisplayName,
 		Head:           head,
@@ -1657,11 +1717,9 @@ func (s *gitSession) DeleteBranch(ctx context.Context, name string, force bool) 
 		}
 		return nil
 	}
-	snapshot, err := s.captureWorkSnapshot(ctx, RecoverySnapshotKind, "Before deleting branch "+name)
-	if err != nil {
-		return err
-	}
-	record, err := s.beginOperation(OperationBranchDelete, "Delete branch "+name, UndoRecreateBranch, &snapshot)
+	// Deleting a branch removes a ref and leaves every file alone: no workspace
+	// snapshot (it reads the whole tree), only the pinned tip to recreate it.
+	record, err := s.beginOperation(OperationBranchDelete, "Delete branch "+name, UndoRecreateBranch, nil)
 	if err != nil {
 		return err
 	}
@@ -2544,7 +2602,10 @@ func (s *gitSession) DropStash(ctx context.Context, index int) error {
 	if !SafetyJournalEnabled() {
 		return s.deleteStashEntry(ref, strings.TrimSpace(hash))
 	}
-	snapshot, err := s.captureWorkSnapshot(ctx, RecoverySnapshotKind, fmt.Sprintf("Before dropping stash@{%d}", index))
+	// Dropping a stash never touches the working tree, so ignored files are
+	// not at risk and are not scanned: one whose name recovery cannot record
+	// would otherwise make the drop fail.
+	snapshot, err := s.captureWorkSnapshotWithIgnored(ctx, RecoverySnapshotKind, fmt.Sprintf("Before dropping stash@{%d}", index), nil, workspaceArchiveScope{AllIgnored: false})
 	if err != nil {
 		return err
 	}
@@ -3664,20 +3725,33 @@ func (s *gitSession) currentBranch() (*models.Branch, error) {
 }
 
 func (s *gitSession) CommitFiles(ctx context.Context, commit Commit) ([]CommitFile, error) {
-	return s.commitFiles(ctx, commit, true)
+	return s.commitFiles(ctx, commit, true, false)
 }
 
 func (s *gitSession) CommitFilesWithoutStats(ctx context.Context, commit Commit) ([]CommitFile, error) {
-	return s.commitFiles(ctx, commit, false)
+	return s.commitFiles(ctx, commit, false, false)
 }
 
-func (s *gitSession) commitFiles(ctx context.Context, commit Commit, includeStats bool) ([]CommitFile, error) {
+// commitFiles lists every file of the commit, however many. A commit over
+// LargeCommitFileLimit files is listed by name and status alone, with its lines
+// marked as not counted, unless allowLarge says the caller asked for them.
+func (s *gitSession) commitFiles(ctx context.Context, commit Commit, includeStats, allowLarge bool) ([]CommitFile, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	from := models.EmptyTreeCommitHash
-	if len(commit.Parents) > 0 {
-		from = commit.Parents[0]
+	from := commitDiffBase(commit)
+	// A commit that changes a huge number of files is never diffed: rename
+	// detection and line counting on it can freeze the machine. Its list is
+	// still complete, read the cheap way.
+	if !allowLarge {
+		if listed, total, err := s.nameStatus(ctx, commit, -1); err == nil && total > LargeCommitFileLimit {
+			for i := range listed {
+				listed[i].LinesSkipped = true
+			}
+			return listed, nil
+		} else if err != nil && ctx.Err() != nil {
+			return nil, err
+		}
 	}
 	files, err := s.git.Loaders.CommitFileLoader.GetFilesInDiff(from, commit.Hash, false)
 	if err != nil {
@@ -3685,15 +3759,10 @@ func (s *gitSession) commitFiles(ctx context.Context, commit Commit, includeStat
 	}
 	var stats map[string]commitLineStats
 	if includeStats {
-		output, err := s.cmd.New([]string{
-			"git", "diff", "--no-ext-diff", "--numstat", "-z",
-			fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
-			from, commit.Hash,
-		}).RunWithOutput()
-		if err != nil {
-			return nil, fmt.Errorf("load commit line statistics: %w", err)
+		var err error
+		if stats, err = s.commitLineStats(ctx, from, commit.Hash); err != nil {
+			return nil, err
 		}
-		stats = parseCommitLineStats(output)
 	}
 	result := make([]CommitFile, 0, len(files))
 	for _, file := range files {
@@ -3706,9 +3775,64 @@ func (s *gitSession) commitFiles(ctx context.Context, commit Commit, includeStat
 	return result, nil
 }
 
+// commitLineStats reads git's numstat between two commits. Counting lines is
+// the slow part of a commit's file list, so it can be cancelled: the process
+// is killed with its context.
+func (s *gitSession) commitLineStats(ctx context.Context, from, to string) (map[string]commitLineStats, error) {
+	command, err := s.commandContext(ctx, []string{
+		"git", "diff", "--no-ext-diff", "--numstat", "-z",
+		fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
+		from, to,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("load commit line statistics: %w", err)
+	}
+	output, err := s.runWithOutputContext(ctx, command)
+	if err != nil {
+		return nil, fmt.Errorf("load commit line statistics: %w", err)
+	}
+	return parseCommitLineStats(output), nil
+}
+
+// CommitLineCount is the lines one file of a commit added and deleted.
+type CommitLineCount struct{ Added, Deleted int }
+
+// CommitStatsSession reads the line counts of a commit apart from its file
+// list, so a view can list the files first and fill the counts in after.
+type CommitStatsSession interface {
+	CommitFileStats(ctx context.Context, commit Commit) (map[string]CommitLineCount, error)
+}
+
+// CommitFileStats counts the lines each file of the commit changed, by path.
+// Cancelling ctx stops the work.
+func (s *gitSession) CommitFileStats(ctx context.Context, commit Commit) (map[string]CommitLineCount, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	from := commitDiffBase(commit)
+	if s.commitIsLarge(ctx, commit) {
+		// Never count the lines of a huge commit.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return map[string]CommitLineCount{}, nil
+	}
+	stats, err := s.commitLineStats(ctx, from, commit.Hash)
+	if err != nil {
+		return nil, err
+	}
+	counts := make(map[string]CommitLineCount, len(stats))
+	for path, stat := range stats {
+		counts[path] = CommitLineCount{Added: stat.added, Deleted: stat.deleted}
+	}
+	return counts, nil
+}
+
 type commitLineStats struct {
 	added   int
 	deleted int
+	// skipped marks a commit with too many files to count.
+	skipped bool
 }
 
 // parseCommitLineStats reads git diff --numstat -z. Ordinary records hold
@@ -3987,6 +4111,13 @@ const CommitAuthorMe = "@me"
 // pages can read metadata without traversing history again. Bounds are inclusive
 // at second precision.
 func (s *gitSession) CommitHistoryOrder(ctx context.Context, revision string, from, to time.Time, search CommitHistorySearch) ([]string, error) {
+	return s.commitHistoryOrder(ctx, revision, from, to, search, 0, 0)
+}
+
+// commitHistoryOrder also serves Overview's bounded reader. A zero limit keeps
+// the original complete index for callers that explicitly need every hash.
+func (s *gitSession) commitHistoryOrder(ctx context.Context, revision string, from, to time.Time,
+	search CommitHistorySearch, offset, limit int) ([]string, error) {
 	if revision == "" {
 		return nil, nil
 	}
@@ -4054,6 +4185,9 @@ func (s *gitSession) CommitHistoryOrder(ctx context.Context, revision string, fr
 	command, err := s.commandContext(ctx, args)
 	if err != nil {
 		return nil, err
+	}
+	if limit > 0 {
+		return s.scanCommitHistoryOrder(ctx, command, pinned, offset, limit)
 	}
 	output, err := s.runWithOutputContext(ctx, command)
 	if err != nil {

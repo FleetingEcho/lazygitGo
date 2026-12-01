@@ -259,7 +259,7 @@ func (a *app) agentReviewList(c *ui.Context) {
 		ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(7, 8).Children(func() {
 			fileTypeMark(row.Context, path, 13, row.Selected())
 			ui.Text(row.Context, path).Grow(1).SingleLine().Tooltip(path)
-			fileDiffStatCounts(row.Context, path, added, deleted)
+			fileDiffStatCounts(row.Context, path, added, deleted, row.Selected())
 			statusSlot(row.Context, statusLetter(status), rowStatusColor(theme, row, theme.Warning))
 		}).OnClick(func() { a.selectAgentReviewRow(row.Index) })
 	})

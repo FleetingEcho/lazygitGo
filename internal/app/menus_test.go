@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -119,12 +120,17 @@ func (h *harness) rightClick(t *testing.T, label string) {
 func (h *harness) texts() []string { return h.tester.Texts() }
 
 // waitFor runs updates and builds frames until cond holds, so a read the app
-// started on a goroutine has landed.
+// started on a goroutine has landed. Unrelated redraws do not consume a fixed
+// attempt budget: real Git work can publish after any number of them.
 func (h *harness) waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	for range 8 {
+	deadline := time.Now().Add(10 * time.Second)
+	for {
 		if cond() {
 			return
+		}
+		if !time.Now().Before(deadline) {
+			break
 		}
 		h.updates.waitForUpdate(t)
 		h.tester.Frame()
@@ -147,6 +153,26 @@ func (h *harness) waitFor(t *testing.T, what string, cond func() bool) {
 		}
 		t.Fatalf("timed out waiting for %s (%s)", what, state)
 	}
+}
+
+func TestHarnessWaitForAllowsWorkAfterUnrelatedUpdates(t *testing.T) {
+	h := &harness{
+		tester:  ui.NewTester(func(*ui.Context) {}, 100, 100),
+		updates: newUpdates(),
+	}
+	ready := false
+	checks := 0
+	h.waitFor(t, "work published after unrelated updates", func() bool {
+		checks++
+		if checks <= 8 {
+			// Unrelated redraws are not progress toward the condition.
+			h.updates.update(func() {})
+		} else if checks == 9 {
+			// The real result can arrive immediately after all eight redraws.
+			h.updates.update(func() { ready = true })
+		}
+		return ready
+	})
 }
 
 // requireMenuLabels checks that the drawn context menu shows every label of
@@ -291,7 +317,7 @@ func TestBranchRowContextMenu(t *testing.T) {
 	h.press(t, sectionKeys[sectionBranches])
 
 	h.rightClick(t, "feature")
-	h.requireMenuLabels(t, "Checkout", "Force checkout", "Merge into current", "Rebase current onto this", "Rename", "New branch here", "Copy branch name", "Delete branch")
+	h.requireMenuLabels(t, "Checkout", "Force checkout", "Merge into current", "Rebase current onto this", "Rename", "Check out new branch from here", "Copy branch name", "Delete branch")
 	h.press(t, ui.KeyEscape)
 
 	// The checked-out branch has no Checkout, Merge or Delete.
@@ -308,7 +334,7 @@ func TestBranchRowContextMenu(t *testing.T) {
 	// the branch selected.
 	h.app.selectedBranch = 0
 	h.rightClick(t, "feature")
-	h.chooseMenuItem(t, "New branch here")
+	h.chooseMenuItem(t, "Check out new branch from here")
 	if !h.app.showBranchForm || h.app.newBranchBase != "feature" {
 		t.Fatalf("New branch here… opened %v from %q", h.app.showBranchForm, h.app.newBranchBase)
 	}

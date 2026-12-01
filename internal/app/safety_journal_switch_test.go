@@ -37,9 +37,18 @@ func TestRecoveryDialogSwitchTurnsTheSafetyJournalOnAndOff(t *testing.T) {
 		t.Fatalf("turn the journal on from the notice: %v; texts %q", err, h.texts())
 	}
 	h.tester.Frame()
-	if !h.app.settings.EnableSafetyJournal || !repository.SafetyJournalEnabled() {
-		t.Fatalf("the notice's button did not turn the journal on: setting on=%v enabled=%v",
-			h.app.settings.EnableSafetyJournal, repository.SafetyJournalEnabled())
+	// It asks first, saying what it costs, and stays off until the answer.
+	if !h.app.showSafetyJournalWarning || !h.tester.HasText("In a large repository this can make some operations very slow, such as checkout, merge, deleting a branch or dropping a stash. You can turn it off again at any time.") {
+		t.Fatalf("turning the journal on did not ask first and warn that it can be slow: %q", h.texts())
+	}
+	if h.app.settings.EnableSafetyJournal || repository.SafetyJournalEnabled() {
+		t.Fatal("the journal was turned on before the question was answered")
+	}
+	h.clickButton(t, "Turn it on")
+	h.tester.Frame()
+	if h.app.showSafetyJournalWarning || !h.app.settings.EnableSafetyJournal || !repository.SafetyJournalEnabled() {
+		t.Fatalf("Turn it on should close the question and turn the journal on: question=%v setting=%v enabled=%v",
+			h.app.showSafetyJournalWarning, h.app.settings.EnableSafetyJournal, repository.SafetyJournalEnabled())
 	}
 	if saved := loadAppSettings(h.app.pathUserData); !saved.EnableSafetyJournal {
 		t.Fatal("turning the journal on was not saved")
@@ -87,6 +96,12 @@ func TestBehaviorSettingsCanTurnTheSafetyJournalOn(t *testing.T) {
 	if err := h.tester.Click("Safety journal"); err != nil {
 		t.Fatalf("switch the journal on in Settings: %v", err)
 	}
+	h.tester.Frame()
+	// The switch asks first: nothing is on until the question is answered.
+	if h.app.settings.EnableSafetyJournal || !h.app.showSafetyJournalWarning {
+		t.Fatalf("the Settings switch did not ask first: on=%v question=%v", h.app.settings.EnableSafetyJournal, h.app.showSafetyJournalWarning)
+	}
+	h.clickButton(t, "Turn it on")
 	h.tester.Frame()
 	if !h.app.settings.EnableSafetyJournal || !repository.SafetyJournalEnabled() {
 		t.Fatalf("the Settings switch did not turn the journal on: setting on=%v enabled=%v",
@@ -140,4 +155,39 @@ func hasTextContaining(texts []string, part string) bool {
 		}
 	}
 	return false
+}
+
+// Leaving the question unanswered, by Not now, Escape or a click outside, leaves
+// the journal off: the choice is the user's.
+func TestTheSafetyJournalStaysOffUnlessTheQuestionIsAnswered(t *testing.T) {
+	for _, dismiss := range []string{"Not now", "Escape", "outside"} {
+		t.Run(dismiss, func(t *testing.T) {
+			restoreSafetyJournal(t)
+			h := menuTestApp(t)
+			h.app.pathUserData = t.TempDir()
+			h.app.setSafetyJournal(true)
+			h.tester.Frame()
+			if !h.app.showSafetyJournalWarning || h.app.settings.EnableSafetyJournal {
+				t.Fatalf("the journal was not asked about: question=%v on=%v", h.app.showSafetyJournalWarning, h.app.settings.EnableSafetyJournal)
+			}
+			switch dismiss {
+			case "Not now":
+				h.clickButton(t, "Not now")
+			case "Escape":
+				h.press(t, ui.KeyEscape)
+			default:
+				h.tester.ClickAt(5, 5)
+			}
+			h.tester.Frame()
+			if h.app.showSafetyJournalWarning {
+				t.Fatalf("%s did not close the question", dismiss)
+			}
+			if h.app.settings.EnableSafetyJournal || repository.SafetyJournalEnabled() {
+				t.Fatalf("%s left the journal on", dismiss)
+			}
+			if saved := loadAppSettings(h.app.pathUserData); saved.EnableSafetyJournal {
+				t.Fatalf("%s saved the journal as on", dismiss)
+			}
+		})
+	}
 }

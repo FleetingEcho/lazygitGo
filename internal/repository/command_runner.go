@@ -144,5 +144,19 @@ func (r *backgroundCmdRunner) RunWithOutputs(command *oscommands.CmdObj) (string
 
 func (r *backgroundCmdRunner) RunAndProcessLines(command *oscommands.CmdObj, onLine func(string) (bool, error)) error {
 	r.prepare(command)
-	return r.inner.RunAndProcessLines(command, onLine)
+	stopped := false
+	err := r.inner.RunAndProcessLines(command, func(line string) (bool, error) {
+		stop, err := onLine(line)
+		stopped = stopped || stop
+		return stop, err
+	})
+	if err != nil {
+		return err
+	}
+	// The upstream line runner discards cmd.Wait's error. Preserve deliberate
+	// early stops, but do not turn an ordinary Git failure into an empty read.
+	if state := command.GetCmd().ProcessState; !stopped && state != nil && !state.Success() {
+		return &exec.ExitError{ProcessState: state}
+	}
+	return nil
 }

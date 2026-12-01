@@ -46,6 +46,11 @@ type comparisonState struct {
 	diffError        string
 	wholeDiffLoading bool
 	token            uint64
+	// detailMax shows the chosen commit's detail in a full-size modal.
+	detailMax bool
+	// inDetailModal is set while the modal draws, so its body leaves out the
+	// button that opens it.
+	inDetailModal bool
 }
 
 // openCompare switches to the comparison page without disturbing another
@@ -104,6 +109,7 @@ func (a *app) resetComparison() {
 	a.compare.diffState = nil
 	a.compare.diffError = ""
 	a.compare.wholeDiffLoading = false
+	a.compare.detailMax = false
 }
 
 // resetComparePage restores the initial controls without reloading results.
@@ -374,8 +380,11 @@ func (a *app) compareDiffViewOptions(c *ui.Context, fullscreen bool) {
 		if fullscreen {
 			compareDiffActionButton(c, "Restore diff view", "Restore diff view", shrinkIcon, false, false, a.closeDiffFullscreen)
 		} else {
-			compareDiffActionButton(c, "Expand diff", "Review this diff in the whole window", expandIcon,
-				false, !ok, a.openDiffFullscreen)
+			label, tip, icon := "Maximize panel", "Give this panel the whole window", widenIcon
+			if a.paneMax.on {
+				label, tip, icon = "Restore panel", "Show the side panes again", narrowIcon
+			}
+			compareDiffActionButton(c, label, tip, icon, false, false, a.toggleMaximizePane)
 		}
 	})
 }
@@ -400,11 +409,15 @@ func (a *app) comparePage(c *ui.Context) {
 	theme := c.Theme()
 	islandCard(c, ui.Column(c).Grow(1)).Children(func() {
 		ui.Column(c).Gap(8).Padding(10, 12).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Icon(c, compareIcon).FontSize(16).TextColor(theme.Accent)
-				ui.Text(c, tr("Compare refs")).FontSize(16).Bold()
+			// The title and the two modes share a row: the page keeps its height
+			// for the results below.
+			ui.Row(c).AlignItems(ui.Center).Gap(16).Wrap().Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Icon(c, compareIcon).FontSize(16).TextColor(theme.Accent)
+					ui.Text(c, tr("Compare refs")).FontSize(16).Bold()
+				})
+				a.compareModeTabs(c)
 			})
-			a.compareModeTabs(c)
 			ui.Row(c).AlignItems(ui.End).Gap(8).Children(func() {
 				from := a.compareRefInput(c, "From ref", "main or HEAD~1", &a.compare.from).Grow(1)
 				to := a.compareRefInput(c, "To ref", "feature or HEAD", &a.compare.to).Grow(1)
@@ -542,8 +555,16 @@ func (a *app) compareResults(c *ui.Context, theme *ui.Theme) {
 	}
 
 	ui.Column(c).Grow(1).FillHeight().Gap(8).Children(func() {
-		a.compareSummary(c)
-		a.compareResultTabs(c)
+		if a.compareCommitsAvailable() {
+			// The result tabs and the account of the comparison share a row.
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+				a.compareResultTabs(c)
+				ui.Box(c).Grow(1)
+				a.compareSummary(c)
+			})
+		} else {
+			a.compareSummary(c)
+		}
 		switch {
 		case a.compareEffectiveTab() != compareTabFiles:
 			a.compareCommitsView(c, theme)
@@ -595,10 +616,11 @@ func (a *app) compareFilesView(c *ui.Context, theme *ui.Theme) {
 					file := a.compare.files[item.source]
 					fileRow := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).
 						Padding(6, 8, 6, float32(8+16*item.depth))
+					a.pinDiffTabOnDoubleClick(fileRow, file.Path)
 					guides.decorate(fileRow, item, row).Children(func() {
 						fileTypeMark(row.Context, file.Path, 13, row.Selected())
 						ui.Text(row.Context, item.name).Grow(1).SingleLine().Tooltip(file.Path)
-						fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted)
+						commitFileDiffStat(row.Context, file, row.Selected())
 						statusSlot(row.Context, statusLetter(file.Status), rowStatusColor(theme, row, theme.Warning))
 					})
 				})
@@ -616,9 +638,14 @@ func (a *app) compareFilesView(c *ui.Context, theme *ui.Theme) {
 					return
 				}
 				file := a.compare.files[a.compare.selected]
+				a.zenTabStrip(c)
 				ui.Row(c).AlignItems(ui.Center).Gap(8).
 					Role(ui.RoleRegion).Label(tr("File diff")).Children(func() {
-					ui.Text(c, file.Path).Bold().SingleLine().Tooltip(file.Path).Grow(1)
+					if a.diffTabsVisible() {
+						ui.Box(c).Grow(1)
+					} else {
+						ui.Text(c, file.Path).Bold().SingleLine().Tooltip(file.Path).Grow(1)
+					}
 					a.compareDiffViewOptions(c, false)
 				})
 				a.requestCompareFileDiff()

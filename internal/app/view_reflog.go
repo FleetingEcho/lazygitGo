@@ -156,6 +156,7 @@ func (a *app) reflogView(c *ui.Context) {
 				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 					paneTitle(c, reflogIcon, "Recent reference movements")
 					ui.Spacer(c).Grow(1)
+					listRefreshButton(c, a.repositoryRefresh("Refresh reflog", "Read the reflog again (F5)"))
 					filtered := a.reflogFilterApplied.active()
 					commitFilterButton(c, "Filter reflog by operation, text, author, hash and time", filtered, a.openReflogFilter)
 					paneCollapseButton(c, &a.workspacePaneCollapsed[sectionReflog], "Collapse list pane")

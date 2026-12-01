@@ -3,6 +3,7 @@ package app
 import (
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -200,6 +201,8 @@ type shell struct {
 	windowFocused bool
 	// refreshStop ends the auto-refresh timer when the window closes.
 	refreshStop chan struct{}
+	// resourceStop ends the resource monitor with the window.
+	resourceStop chan struct{}
 	// traySignature is what the tray menu last showed.
 	traySignature string
 	// availableUpdate is the version the updater's last automatic check
@@ -223,6 +226,10 @@ type shell struct {
 	tabColorTab    *tab
 	tabColorOpen   bool
 	tabColorCustom ui.Color
+
+	// tabsSaved is what the open-tabs file last held, so a frame writes only
+	// when the tabs changed.
+	tabsSaved string
 }
 
 // newShell builds the window's frame without a window yet: a test builds one
@@ -265,6 +272,7 @@ func (s *shell) loadPreferences() {
 		applyHostingToolPaths(s.settings)
 	}
 	s.settingsLoaded = true
+	setResourceReadoutVisible(toolbarActionVisible(s.settings.HiddenStatusActions, "resource-usage"))
 	currentLanguage = normalizeLanguage(s.settings.Language)
 	quitOnClose = s.settings.QuitOnClose
 }
@@ -273,6 +281,10 @@ func (s *shell) loadPreferences() {
 // the app was launched with.
 func (s *shell) start(path string) {
 	path = strings.TrimSpace(path)
+	if path == "" && s.restoreTabs() {
+		s.startCacheGC()
+		return
+	}
 	t := s.newTab(path)
 	s.tabs = []*tab{t}
 	s.active = 0
@@ -464,6 +476,7 @@ func (s *shell) view(c *ui.Context) {
 	// appearance, which a palette set below would hide; keep it from before.
 	systemDark := c.Theme().Dark
 	s.pullSettings()
+	s.persistTabs()
 	currentLanguage = normalizeLanguage(s.settings.Language)
 	quitOnClose = s.settings.QuitOnClose
 	c.SetTheme(themeForSettingsCached(s.settings, systemDark))
@@ -595,6 +608,7 @@ func (s *shell) pullSettings() {
 	}
 	s.settings = a.settings
 	s.settingsLoaded = a.settingsLoaded
+	setResourceReadoutVisible(toolbarActionVisible(s.settings.HiddenStatusActions, "resource-usage"))
 	// The safety journal switch is the window's, read by every tab's session.
 	repository.SetSafetyJournalEnabled(a.settings.EnableSafetyJournal)
 }
@@ -613,6 +627,7 @@ func (s *shell) pushSettings(a *app) {
 	a.diffWrap = s.settings.DiffWrap
 	diffConnectors.Store(!s.settings.DiffConnectorsOff)
 	diffMovedLines.Store(s.settings.ShowMovedLines)
+	singleFolderFoldingOff.Store(s.settings.NoFoldSingleFolders)
 	a.commitDetailsLayout = s.settings.CommitDetailsLayout
 	a.ignoreUntracked = s.settings.IgnoreUntracked
 	a.ensureVisibleSection()
@@ -1874,6 +1889,10 @@ func (s *shell) shutdown() {
 		close(s.refreshStop)
 		s.refreshStop = nil
 	}
+	if s.resourceStop != nil {
+		close(s.resourceStop)
+		s.resourceStop = nil
+	}
 	for _, t := range s.tabs {
 		if t.app != nil {
 			s.shutdownApp(t.app)
@@ -1961,4 +1980,109 @@ func (s *shell) moveTab(src, dst *tab) {
 		s.active = s.indexOf(shown)
 	}
 	s.invalidate()
+}
+
+// startResourceMonitor measures what the app and the git processes below it use,
+// publishes the average of each resourcePublishEvery for the status bar, and
+// watches for a stuck window or an overloaded machine.
+func (s *shell) startResourceMonitor() {
+	if s.window == nil || s.resourceStop != nil {
+		return
+	}
+	stop := make(chan struct{})
+	s.resourceStop = stop
+	guard := &resourceGuard{
+		ping:    func(pong func()) { mygo.RunOnMain(pong) },
+		prompt:  nativePrompt,
+		restart: restartProcess,
+	}
+	go func() {
+		ticker := time.NewTicker(resourceSampleEvery)
+		defer ticker.Stop()
+		var averager resourceAverager
+		total := systemMemoryBytes()
+		published := time.Now()
+		var shownCPU, shownMB int
+		lastFree := time.Now()
+		for {
+			if resourceReadoutHidden.Load() {
+				// The readout is hidden: stop measuring altogether. Nothing
+				// below runs and the ticker is off, so the goroutine sleeps
+				// until the readout returns or the window closes. Only the
+				// cheap check for idle heap to hand back keeps its own slow
+				// timer, as it does not depend on the readout.
+				ticker.Stop()
+				averager = resourceAverager{}
+				resourceUsage.Store(nil)
+				idle := time.NewTimer(freeIdleHeapEvery)
+				resumed := false
+				for !resumed {
+					select {
+					case <-stop:
+						idle.Stop()
+						return
+					case <-resourceReadoutWake:
+						resumed = true
+					case <-idle.C:
+						freeIdleHeap()
+						idle.Reset(freeIdleHeapEvery)
+					}
+				}
+				idle.Stop()
+				if resourceReadoutHidden.Load() {
+					continue
+				}
+				guard.reset()
+				published = time.Now()
+				ticker.Reset(resourceSampleEvery)
+			}
+			select {
+			case <-stop:
+				return
+			case now := <-ticker.C:
+				if resourceReadoutHidden.Load() {
+					continue
+				}
+				var fresh *resourceSnapshot
+				if cpu, rss, ok := readProcessTree(); ok {
+					averager.add(resourceReading{at: now, cpuSeconds: cpu, rss: rss})
+					if now.Sub(published) >= resourcePublishEvery {
+						published = now
+						snapshot := averager.average(runtime.NumCPU(), total)
+						resourceUsage.Store(&snapshot)
+						fresh = &snapshot
+						// Draw the bar again only when the digits on it changed.
+						if cpu, mb := int(snapshot.CPUPercent+0.5), int(snapshot.RSSBytes>>20); cpu != shownCPU || mb != shownMB {
+							shownCPU, shownMB = cpu, mb
+							mygo.RunOnMain(func() { s.window.Invalidate() })
+						}
+						// Go keeps memory it no longer needs for a long time; give
+						// it back when a lot is idle, so a spike does not linger.
+						if now.Sub(lastFree) >= freeIdleHeapEvery {
+							lastFree = now
+							freeIdleHeap()
+						}
+					}
+				}
+				guard.step(now, fresh)
+			}
+		}
+	}()
+}
+
+// freeIdleHeapEvery is how often the app checks for heap it can hand back.
+const freeIdleHeapEvery = 10 * time.Second
+
+// idleHeapToFree is how much idle heap is worth handing back to the system.
+const idleHeapToFree = 48 << 20
+
+// freeIdleHeap returns the heap the collector has freed but still holds to the
+// operating system, when there is a lot of it.
+func freeIdleHeap() {
+	var memory runtime.MemStats
+	runtime.ReadMemStats(&memory)
+	fitMemoryLimit(int64(memory.HeapAlloc))
+	if memory.HeapIdle-memory.HeapReleased >= idleHeapToFree {
+		debug.FreeOSMemory()
+	}
 }

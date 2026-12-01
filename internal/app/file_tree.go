@@ -4,6 +4,7 @@ import (
 	"hash/fnv"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 
@@ -51,12 +52,26 @@ func fileTreeCollapseKey(scope, path string) string { return scope + "\x00" + pa
 // path, inserts each visible directory once, and retains every file's source
 // index so collapsing or reordering rows cannot change an action's target.
 func buildFileTreeRows(paths []string, tree bool, collapsed map[string]bool, scope string) []fileTreeRow {
-	return buildFileTreeRowsWithDirectories(paths, nil, tree, collapsed, scope)
+	return buildFileTreeRowsCompact(paths, nil, tree, collapsed, scope, !singleFolderFoldingOff.Load())
 }
+
+// singleFolderFoldingOff turns off showing a chain of folders that each hold
+// only one folder as a single row. The chains fold unless the user says not to.
+var singleFolderFoldingOff atomic.Bool
 
 // buildFileTreeRowsWithDirectories also admits explicitly known empty
 // directories. Git does not index those, but they still belong in the Editor.
 func buildFileTreeRowsWithDirectories(paths, directories []string, tree bool, collapsed map[string]bool, scope string) []fileTreeRow {
+	return buildFileTreeRowsCompact(paths, directories, tree, collapsed, scope, false)
+}
+
+// buildFileTreeRowsCompact is the tree builder. With compact set, a folder whose
+// only content is one folder is drawn on the same row as that folder
+// ("js/react_apps/hooks"), as editors do, so a deep chain costs one row and one
+// level of indent. The row stands for the deepest folder of the chain: its path
+// is that folder's, so folding it, selecting it and acting on it all name the
+// folder that holds the files.
+func buildFileTreeRowsCompact(paths, directories []string, tree bool, collapsed map[string]bool, scope string, compact bool) []fileTreeRow {
 	rows := make([]fileTreeRow, 0, len(paths)+len(directories))
 	if !tree {
 		for _, directory := range directories {
@@ -104,33 +119,85 @@ func buildFileTreeRowsWithDirectories(paths, directories []string, tree bool, co
 		}
 		return len(left.parts) < len(right.parts)
 	})
+	// children[dir] is what dir holds directly: name -> whether it is a folder.
+	// A folder folds into its child when that is its only content and a folder.
+	var children map[string]map[string]bool
+	if compact {
+		children = make(map[string]map[string]bool)
+		for _, entry := range ordered {
+			directoryDepth := len(entry.parts) - 1
+			if entry.directory {
+				directoryDepth = len(entry.parts)
+			}
+			for depth := 0; depth < len(entry.parts); depth++ {
+				parent := strings.Join(entry.parts[:depth], "/")
+				if children[parent] == nil {
+					children[parent] = make(map[string]bool)
+				}
+				children[parent][entry.parts[depth]] = children[parent][entry.parts[depth]] || depth < directoryDepth
+			}
+		}
+	}
+	// foldsInto returns the only folder directory holds, or "" when it holds
+	// anything else.
+	foldsInto := func(directory string) string {
+		if len(children[directory]) != 1 {
+			return ""
+		}
+		for name, isDirectory := range children[directory] {
+			if isDirectory {
+				return name
+			}
+		}
+		return ""
+	}
 	seenDirectories := make(map[string]bool)
 	for _, entry := range ordered {
 		path := entry.path
 		source := entry.source
 		parts := entry.parts
 		hidden := false
+		visibleDepth := 0
 		directoryDepth := len(parts) - 1
 		if entry.directory {
 			directoryDepth = len(parts)
 		}
 		for depth := 0; depth < directoryDepth; depth++ {
 			directory := strings.Join(parts[:depth+1], "/")
-			if !seenDirectories[directory] {
-				seenDirectories[directory] = true
+			if compact && depth > 0 && foldsInto(strings.Join(parts[:depth], "/")) != "" {
+				// Part of the row of the folder above it.
+				continue
+			}
+			rowPath, name := directory, parts[depth]
+			if compact {
+				for {
+					next := foldsInto(rowPath)
+					if next == "" {
+						break
+					}
+					rowPath, name = rowPath+"/"+next, name+"/"+next
+				}
+			}
+			if !seenDirectories[rowPath] {
+				seenDirectories[rowPath] = true
 				if !hidden {
 					rows = append(rows, fileTreeRow{
-						source: -1, path: directory, name: parts[depth], depth: depth,
+						source: -1, path: rowPath, name: name, depth: visibleDepth,
 					})
 				}
 			}
-			if collapsed[fileTreeCollapseKey(scope, directory)] {
+			visibleDepth++
+			if collapsed[fileTreeCollapseKey(scope, rowPath)] {
 				hidden = true
 			}
 		}
 		if !entry.directory && !hidden {
+			depth := len(parts) - 1
+			if compact {
+				depth = visibleDepth
+			}
 			rows = append(rows, fileTreeRow{
-				source: source, path: path, name: parts[len(parts)-1], depth: len(parts) - 1,
+				source: source, path: path, name: parts[len(parts)-1], depth: depth,
 			})
 		}
 	}
@@ -420,7 +487,7 @@ func (a *app) fileTreeDirectoryRow(c *ui.Context, scope string, item fileTreeRow
 		}
 		ui.Text(c, arrow).TextColor(arrowColor).Width(12)
 		ui.Icon(c, folderIcon).FontSize(13).TextColor(folderColor)
-		ui.Text(c, item.name).Grow(1).SingleLine().Tooltip(item.path)
+		ui.Text(c, item.name).Grow(1).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(item.path)
 	})
 	if row.Clicked() {
 		// The fold button consumes the pointer event before the surrounding
@@ -499,11 +566,14 @@ func (groups treeGuideLayout) segments(item fileTreeRow, row int) []treeGuideSeg
 	depth := min(item.depth, 128)
 	var segments []treeGuideSegment
 	parts := strings.Split(item.path, "/")
-	for level := 0; level < min(depth, len(parts)-1); level++ {
-		group, ok := groups[strings.Join(parts[:level+1], "/")]
-		if !ok || group.depth != level || row <= group.parent || row > group.end {
+	// A parent is any shorter path that heads a branch. Its level is its depth,
+	// not its number of path parts: a folded row stands for several parts.
+	for end := 1; end < len(parts); end++ {
+		group, ok := groups[strings.Join(parts[:end], "/")]
+		if !ok || group.depth >= depth || row <= group.parent || row > group.end {
 			continue
 		}
+		level := group.depth
 		x := float32(11 + treeIndentStep*level)
 		y2 := float32(1)
 		if group.end == row {

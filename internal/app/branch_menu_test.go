@@ -110,9 +110,9 @@ func TestCurrentBranchMenuBranchFormsAndCopy(t *testing.T) {
 		h.waitForCall(t, calls, "rename-branch:main:renamed-main")
 	})
 
-	t.Run("New branch here", func(t *testing.T) {
+	t.Run("Check out new branch from here", func(t *testing.T) {
 		h, calls := openCurrentBranchMenu(t)
-		h.chooseMenuItem(t, "New branch here")
+		h.chooseMenuItem(t, "Check out new branch from here")
 		if !h.app.showBranchForm || h.app.newBranchBase != "main" {
 			t.Fatalf("new branch base = %q, want main", h.app.newBranchBase)
 		}

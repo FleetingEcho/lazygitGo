@@ -188,8 +188,15 @@ func TestRepositoryBindingsShareProfileButKeepProjectFields(t *testing.T) {
 	}
 	a.hostingAccess = hostingAccessUIState{open: true, profileID: "shared", name: "Renamed shared", provider: hostingProviderGitLab, url: "https://gitlab.example.com"}
 	a.deleteHostingProfile()
-	if len(a.settings.HostingAccounts) != 1 || !strings.Contains(a.hostingAccess.err, "2 repositories") {
-		t.Fatalf("bound profile was deleted or not blocked: accounts=%+v error=%q", a.settings.HostingAccounts, a.hostingAccess.err)
+	// A configuration can always be deleted. The repositories that used it are
+	// left with none applied (not matched by host), ready to be configured again.
+	if len(a.settings.HostingAccounts) != 0 || a.hostingAccess.err != "" {
+		t.Fatalf("bound profile was not deleted: accounts=%+v error=%q", a.settings.HostingAccounts, a.hostingAccess.err)
+	}
+	for _, path := range []string{"/work/one", "/work/two"} {
+		if binding, ok := a.settings.HostingBindings[path]; !ok || !binding.Disabled || binding.ProfileID != "" {
+			t.Fatalf("binding for %s after delete = %+v, %v", path, binding, ok)
+		}
 	}
 }
 

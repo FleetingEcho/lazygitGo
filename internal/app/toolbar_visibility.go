@@ -30,6 +30,7 @@ var statusToolbarActions = []toolbarAction{
 	{id: "terminal", label: "Toggle terminal"},
 	{id: "keyboard-shortcuts", label: "Keyboard shortcuts"},
 	{id: "command-log", label: "Command log"},
+	{id: "resource-usage", label: "CPU and memory usage"},
 }
 
 // normalizeHiddenToolbarActions drops unknown IDs and duplicates. Nil means

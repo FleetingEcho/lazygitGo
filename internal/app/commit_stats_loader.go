@@ -10,7 +10,11 @@ import (
 // screen is far fewer, and one read for the lot is cheaper than one each.
 const commitLineStatBatch = 50
 
-type commitLineCount struct{ added, deleted int }
+type commitLineCount struct {
+	added, deleted int
+	// skipped is a commit with too many files to count.
+	skipped bool
+}
 
 // commitLineCounts is the added and deleted lines of a commit as its row shows
 // them. Commits read with their counts answer at once. A commit read without
@@ -39,6 +43,15 @@ func (a *app) commitLineCounts(commit repository.Commit) (added, deleted int, re
 	a.commitCountQueue = append(a.commitCountQueue, commit)
 	a.startCommitLineCounts()
 	return 0, 0, false
+}
+
+// commitStatsSkipped says the commit has too many files for its lines to be
+// counted, so a row shows no figure for it rather than zeros.
+func (a *app) commitStatsSkipped(commit repository.Commit) bool {
+	if !commit.StatsPending {
+		return commit.StatsSkipped
+	}
+	return a.commitCounts[commit.Hash].skipped
 }
 
 // startCommitLineCounts reads the next batch off the UI goroutine, one batch
@@ -75,7 +88,7 @@ func (a *app) startCommitLineCounts() {
 				// A failed read still ends the animation: the counts are only
 				// decoration, and a row that waits forever says less than none.
 				if err == nil && i < len(filled) {
-					count = commitLineCount{filled[i].LinesAdded, filled[i].LinesDeleted}
+					count = commitLineCount{added: filled[i].LinesAdded, deleted: filled[i].LinesDeleted, skipped: filled[i].StatsSkipped}
 				}
 				a.commitCounts[commit.Hash] = count
 			}

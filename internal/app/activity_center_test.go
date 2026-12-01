@@ -262,6 +262,13 @@ func TestOverviewScreenshots(t *testing.T) {
 		tt.SetSize(size.w, size.h)
 		// A working tree with changes in each state, so the card has something
 		// to show. The session refreshes the snapshot, so set it on every poll.
+		now := time.Now()
+		commits := []repository.Commit{
+			{Hash: "merge-full", ShortHash: "m3rge00", Subject: "Merged feature/network-update", UnixTimestamp: now.Add(-12 * time.Minute).Unix(), Parents: []string{"parent-1", "parent-2"}},
+			{Hash: "fix-full", ShortHash: "a83f21c", Subject: "Fix session timeout handling", UnixTimestamp: now.Add(-8 * time.Minute).Unix(), Parents: []string{"parent"}},
+			{Hash: "branch-full", ShortHash: "br4nch0", Subject: "Created feature/api-v2", UnixTimestamp: now.Add(-35 * time.Minute).Unix(), Refs: []repository.CommitRef{{Kind: repository.CommitRefBranch, Name: "feature/api-v2"}}},
+			{Hash: "release-full", ShortHash: "r3l34s3", Subject: "Released v8.0.24", UnixTimestamp: now.Add(-2 * time.Hour).Unix(), Tags: []string{"v8.0.24"}},
+		}
 		changes := []repository.File{
 			{Path: "internal/app/view_cockpit.go", Staged: true, Tracked: true},
 			{Path: "internal/app/cockpit_test.go", Staged: true, Tracked: true},
@@ -271,11 +278,14 @@ func TestOverviewScreenshots(t *testing.T) {
 			{Path: "scratch.txt"},
 		}
 		settleShot(t, tt, updated, func() bool {
+			a.snapshot.Branch = "main"
 			a.snapshot.Files = changes
+			a.snapshot.Commits = commits
 			in := a.cockpit.insights
-			return a.cockpit.contributors.loaded && in.volumeLoaded && in.healthLoaded
+			return a.cockpit.contributors.loaded && in.healthLoaded
 		})
 		a.snapshot.Files = changes
+		a.snapshot.Commits = commits
 		tt.Frame()
 		saveScreenshot(t, dir, "overview-"+size.name+"-dark", tt)
 	}
@@ -331,7 +341,7 @@ func TestContributorsScaleToHundredsOfPeople(t *testing.T) {
 }
 
 // overviewShowcaseSession is a session with a year of history for screenshots
-// of the Overview: contributors, code changes and branches.
+// of the Overview: contributors and branches.
 func overviewShowcaseSession() insightsSession {
 	now := time.Now().Unix()
 	day := int64(24 * 3600)
@@ -350,15 +360,10 @@ func overviewShowcaseSession() insightsSession {
 		people[index].Commits = len(people[index].CommitTimes)
 		total += people[index].Commits
 	}
-	var volume repository.CodeVolume
-	for i := 0; i < 90; i++ {
-		volume.Commits = append(volume.Commits, repository.CommitVolume{At: now - int64(i*4)*3600*5, Added: 40 + (i*37)%300, Deleted: 10 + (i*53)%120, Files: 1 + i%6})
-	}
 	return insightsSession{
 		summarySession: summarySession{fakeSession: fakeSession{}, summary: repository.ContributorSummary{
 			Contributors: people, TotalCommits: total, FirstCommit: now - 360*day, LastCommit: now,
 		}},
-		volume: volume,
 		health: repository.BranchHealth{Default: "main", Branches: []repository.BranchHealthEntry{
 			{Name: "main", Current: true, LastCommit: now},
 			{Name: "feature/login", Merged: true, LastCommit: now - 6*day, Behind: 12},
