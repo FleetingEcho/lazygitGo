@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -220,9 +221,10 @@ func validateFileRecoveryPath(name string) error {
 	if name == "" || !utf8.ValidString(name) || strings.ContainsRune(name, '\x00') {
 		return fmt.Errorf("invalid file recovery path")
 	}
-	// Git paths are slash-separated. Reject backslash rather than assigning it
-	// different identities on Unix and Windows.
-	if strings.Contains(name, `\`) || path.IsAbs(name) || filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
+	// Git paths are slash-separated. On Windows a backslash is a separator, so it
+	// is rejected there; on Unix it is an ordinary file-name character (for
+	// example "cache\item.d") and must be recoverable.
+	if (runtime.GOOS == "windows" && strings.Contains(name, `\`)) || path.IsAbs(name) || filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
 		return fmt.Errorf("file recovery path must be a portable repository-relative path")
 	}
 	if path.Clean(name) != name || name == "." || name == ".." || strings.HasPrefix(name, "../") {

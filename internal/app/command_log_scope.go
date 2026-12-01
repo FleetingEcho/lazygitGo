@@ -239,10 +239,10 @@ func (a *app) commandLogTools(c *ui.Context) {
 	if a.commandLogKeys {
 		section = 2
 	}
-	tabs := ui.Tabs(c, &section,
+	tabs := recordedInput(ui.Tabs(c, &section,
 		fmt.Sprintf("%s (%d)", tr("Background Git commands"), git),
 		fmt.Sprintf("%s (%d)", tr("Your commands"), user),
-		fmt.Sprintf("%s (%d)", tr("Shortcuts"), keys))
+		fmt.Sprintf("%s (%d)", tr("Shortcuts"), keys)))
 	if tabs.Changed() {
 		a.commandLogUser = section >= 1
 		a.commandLogKeys = section == 2
@@ -251,7 +251,7 @@ func (a *app) commandLogTools(c *ui.Context) {
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, searchIcon).FontSize(14).TextColor(c.Theme().TextMuted)
-		search := ui.TextInput(c, &a.commandLogQuery).Label(tr("Search commands")).
+		search := recordedField(ui.TextInput(c, &a.commandLogQuery)).Label(tr("Search commands")).
 			Placeholder(tr("Command or output")).Grow(1).AutoFocus()
 		if search.Changed() {
 			a.resetCommandLogPaging()
@@ -293,7 +293,7 @@ func (a *app) commandLogTools(c *ui.Context) {
 			a.commandLogRange = value
 		})
 		if a.commandLogFiltersActive() {
-			if ui.Button(c, tr("Clear filters")).Clicked() {
+			if navButton(c, tr("Clear filters")).Clicked() {
 				a.clearCommandLogFilters()
 			}
 		}
@@ -318,7 +318,7 @@ func (a *app) commandLogFilterSelect(c *ui.Context, name, value, fallback string
 		}
 	}
 	chosen := current
-	ui.Select(c, &chosen, labels).Label(tr(name)).Tooltip(tr("Choose a filter"))
+	recordedInput(ui.Select(c, &chosen, labels)).Label(tr(name)).Tooltip(tr("Choose a filter"))
 	if chosen == current {
 		return
 	}

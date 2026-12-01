@@ -19,6 +19,9 @@ type memoryDetails struct {
 	// IndexBuild is what an index build in this tab holds beyond what the tab
 	// held before it began. It is zero when no build is running.
 	IndexBuild uint64
+	// LanguageServers is what the language servers hold. It is listed in the
+	// panel but is not part of Held or the status bar's figure.
+	LanguageServers uint64
 }
 
 // Other is what is held beyond the Go heap and the thread stacks: the graphics
@@ -42,6 +45,7 @@ func collectMemoryDetails(build *codeSearchBuildProgress) memoryDetails {
 		At: time.Now(), Held: ownPrivateMemory(),
 		HeapLive: stats.HeapAlloc, HeapIdle: stats.HeapIdle - stats.HeapReleased,
 		Stacks: stats.StackInuse, Goroutines: runtime.NumGoroutine(),
+		LanguageServers: languageServerMemory(),
 	}
 	if build.building() {
 		details.IndexBuild = build.held(stats.HeapAlloc)

@@ -98,18 +98,18 @@ func (s *shell) packageUpdateView(c *ui.Context) {
 					}
 					switch {
 					case p.installed:
-						ui.PrimaryButton(c, tr("Restart now")).OnClick(p.restart)
+						navPrimaryButton(c, tr("Restart now")).OnClick(p.restart)
 					case p.checking || p.installing:
 					case p.canInstall():
-						ui.PrimaryButton(c, tr("Download and install")).OnClick(s.startPackageInstall)
+						navPrimaryButton(c, tr("Download and install")).OnClick(s.startPackageInstall)
 					case p.release != nil:
 						page := p.release.Page
 						if page == "" {
 							page = projectRepositoryURL + "/releases"
 						}
-						ui.PrimaryButton(c, tr("Release notes and downloads")).OnClick(func() { services.OpenURL(page) })
+						navPrimaryButton(c, tr("Release notes and downloads")).OnClick(func() { services.OpenURL(page) })
 					case p.err != "":
-						ui.PrimaryButton(c, tr("Try again")).OnClick(s.checkForUpdates)
+						navPrimaryButton(c, tr("Try again")).OnClick(s.checkForUpdates)
 					}
 				})
 			})

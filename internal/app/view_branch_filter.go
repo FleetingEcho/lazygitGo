@@ -326,7 +326,7 @@ func filterChoice(c *ui.Context, theme *ui.Theme, value *string, label string, c
 func (a *app) branchListFilterBody(c *ui.Context, theme *ui.Theme, draft *branchListFilter) {
 	ui.Column(c).FillWidth().Gap(16).Padding(0, 6, 0, 0).Children(func() {
 		filterField(c, theme, searchIcon, "Name", func() {
-			if ui.SearchField(c, &draft.Name).Placeholder(tr("Search branch names")).Label(tr("Search branch names")).Submitted() {
+			if recordedField(ui.SearchField(c, &draft.Name)).Placeholder(tr("Search branch names")).Label(tr("Search branch names")).Submitted() {
 				a.applyBranchListFilter()
 			}
 		})
@@ -373,12 +373,12 @@ func (a *app) branchListFilterBody(c *ui.Context, theme *ui.Theme, draft *branch
 			}
 		})
 		filterField(c, theme, commitIcon, "Last commit message", func() {
-			ui.SearchField(c, &draft.Message).Placeholder(tr("Search the last commit's message")).
+			recordedField(ui.SearchField(c, &draft.Message)).Placeholder(tr("Search the last commit's message")).
 				Label(tr("Search the last commit's message"))
 		})
 		if draft.Scope != "remote" && draft.Remote == "" {
 			filterField(c, theme, pullIcon, "Upstream", func() {
-				ui.SearchField(c, &draft.Upstream).Placeholder(tr("Search upstream names")).
+				recordedField(ui.SearchField(c, &draft.Upstream)).Placeholder(tr("Search upstream names")).
 					Label(tr("Search upstream names"))
 			})
 			filterField(c, theme, branchIcon, "State", func() {

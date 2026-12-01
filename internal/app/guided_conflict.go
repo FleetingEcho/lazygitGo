@@ -134,7 +134,7 @@ func guidedOperationStepStatus(step, current guidedOperationStep, continueAvaila
 func (a *app) guidedOperationGuide(c *ui.Context) {
 	theme := c.Theme()
 	if a.guidedOperationGuideHidden {
-		if compactTextButton(ui.Button(c, tr("Show guide"))).Label(tr("Show guided conflict instructions")).Clicked() {
+		if compactTextButton(navButton(c, tr("Show guide"))).Label(tr("Show guided conflict instructions")).Clicked() {
 			a.guidedOperationGuideHidden = false
 			c.Invalidate()
 		}
@@ -148,7 +148,7 @@ func (a *app) guidedOperationGuide(c *ui.Context) {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
 			ui.Icon(c, conflictIcon).FontSize(15).TextColor(theme.Accent)
 			ui.Text(c, tr("Guided conflict resolution")).Bold().Grow(1).MinWidth(0)
-			if compactTextButton(ui.Button(c, tr("Hide guide"))).Label(tr("Hide guided conflict instructions")).Clicked() {
+			if compactTextButton(navButton(c, tr("Hide guide"))).Label(tr("Hide guided conflict instructions")).Clicked() {
 				a.guidedOperationGuideHidden = true
 				c.Invalidate()
 			}
@@ -208,7 +208,7 @@ func (a *app) guidedOperationGuide(c *ui.Context) {
 			ui.Text(c, tr("No recovery is available for the selected file.")).
 				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MinWidth(0).MaxWidthPercent(100)
 			if a.hasRestorableFileRecovery() {
-				if compactTextButton(ui.Button(c, tr("Show recovery and checkpoints"))).Label(tr("Show recovery and checkpoints")).Clicked() {
+				if compactTextButton(navButton(c, tr("Show recovery and checkpoints"))).Label(tr("Show recovery and checkpoints")).Clicked() {
 					a.savedWorkPanel = 0
 					a.showRecoveryModal = true
 				}
@@ -227,7 +227,7 @@ func (a *app) guidedOperationGuide(c *ui.Context) {
 			if record.Status == repository.FileRecoveryInterrupted {
 				actionLabel = tr("Retry")
 			}
-			button := compactTextButton(ui.Button(c, actionLabel)).Label(actionLabel).
+			button := compactTextButton(navButton(c, actionLabel)).Label(actionLabel).
 				Tooltip(tr("Restore this saved state; newer changes to the same file stop the compare-and-swap")).
 				Disabled(a.actionBusy)
 			if button.Clicked() {

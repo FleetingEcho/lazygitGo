@@ -431,7 +431,7 @@ func (a *app) fileTreeModeButton(c *ui.Context) ui.Element {
 	if a.fileTreeMode {
 		label, tooltip = "Show files as a flat list", "Show every full file path"
 	}
-	button := compactIconButton(ui.Button(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fileTreeMode)
+	button := compactIconButton(navButton(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fileTreeMode)
 	color := c.Theme().Text
 	if a.fileTreeMode {
 		button.Background(c.Theme().Accent.Alpha(0.14))
@@ -473,7 +473,7 @@ func (a *app) fileTreeDirectoryRow(c *ui.Context, scope string, item fileTreeRow
 		arrow = "▸"
 		action = "Expand directory"
 	}
-	row := ui.ButtonBase(c).Grow(1).Gap(7).AlignItems(ui.Center).
+	row := navButtonBase(c).Grow(1).Gap(7).AlignItems(ui.Center).
 		Padding(6, 8, 6, float32(8+treeIndentStep*item.depth)).
 		Label(tr(action) + " " + item.path).Tooltip(item.path)
 	row.Children(func() {

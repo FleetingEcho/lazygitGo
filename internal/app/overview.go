@@ -1113,7 +1113,7 @@ func (a *app) overviewSidebarRow(c *ui.Context, key, name, branch string, color 
 		if branch != "" {
 			tip += "\n" + branch
 		}
-		row := ui.ButtonBase(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Justify(ui.Start).
+		row := navButtonBase(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Justify(ui.Start).
 			Gap(8).Padding(7, 8).Radius(theme.Radius).Label(name).Tooltip(tip).
 			Disabled(a.overview.searching()).OnClick(run)
 		row.Children(func() {
@@ -1182,7 +1182,7 @@ func (a *app) overviewColorPanel(c *ui.Context, o *overviewState, path string) {
 			ui.Text(c, tr("Repository color")).Bold()
 			ui.Spacer(c).Grow(1)
 			if current != "" {
-				if ui.Button(c, tr("Use automatic color")).Clicked() {
+				if navButton(c, tr("Use automatic color")).Clicked() {
 					a.setOverviewRepoColor(o, path, "")
 					o.colorOpen = false
 					o.colorFor = ""
@@ -1193,7 +1193,7 @@ func (a *app) overviewColorPanel(c *ui.Context, o *overviewState, path string) {
 			for _, name := range accentNames {
 				color := accentChoices[name]
 				chosen := current != "" && current == formatCustomAccent(color)
-				swatch := ui.ButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
+				swatch := navButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
 				swatch.Label(tr(name)).Tooltip(tr(name)).Background(color)
 				switch {
 				case chosen:
@@ -1220,7 +1220,7 @@ func (a *app) overviewColorPanel(c *ui.Context, o *overviewState, path string) {
 					o.colorCustom = o.repoColor(path)
 				}
 			}
-			well := ui.ColorWell(c, &o.colorCustom).Label(tr("Custom color")).
+			well := recordedInput(ui.ColorWell(c, &o.colorCustom)).Label(tr("Custom color")).
 				Tooltip(tr("Choose a custom color"))
 			if well.Changed() {
 				a.setOverviewRepoColor(o, path, formatCustomAccent(
@@ -1357,7 +1357,7 @@ func (a *app) overviewToolbar(c *ui.Context, o *overviewState) {
 		}
 		bar.Children(func() {
 			ui.Icon(c, searchIcon).FontSize(15).TextColor(theme.TextMuted)
-			ui.TextInputBase(c, &o.query).Label(tr("Search commits")).
+			recordedField(ui.TextInputBase(c, &o.query)).Label(tr("Search commits")).
 				Placeholder(tr("Search message, hash or repository — by:name filters the author")).
 				Height(32).Grow(1).OnChange(func() { a.overviewSearchChanged(o) })
 			if fresh := o.newCommitCount(); fresh > 0 {
@@ -1495,7 +1495,7 @@ func (a *app) overviewCommitHeading(c *ui.Context, o *overviewState, row overvie
 	theme := c.Theme()
 	commit := row.Commit
 	color := o.repoColor(row.Repo)
-	line := ui.ButtonBase(c).FillWidth().AlignItems(ui.Center).Justify(ui.Start).
+	line := navButtonBase(c).FillWidth().AlignItems(ui.Center).Justify(ui.Start).
 		Gap(12).Padding(8, 10).Radius(theme.Radius)
 	line.Label(name + " " + commit.ShortHash + " " + commit.Subject).
 		Expanded(expanded).Tooltip(commit.Subject).OnClick(func() { a.toggleOverviewCommit(row) })
@@ -1614,14 +1614,14 @@ func (a *app) overviewRenameModal(c *ui.Context, o *overviewState) {
 				Role(ui.RoleDialog).Label(tr("Rename repository"))
 			panel.Children(func() {
 				ui.Text(c, tr("Rename repository")).FontSize(16).Bold()
-				ui.TextInput(c, &o.rename.Name).Label(tr("Repository name")).AutoFocus().
+				recordedField(ui.TextInput(c, &o.rename.Name)).Label(tr("Repository name")).AutoFocus().
 					Placeholder(repoName(o.rename.Path)).OnSubmit(save)
 				if o.renameErr != "" {
 					ui.Text(c, o.renameErr).TextColor(theme.Danger)
 				}
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 					dialogSecondaryButton(c, tr("Cancel")).OnClick(closeModal)
-					ui.PrimaryButton(c, tr("Save")).OnClick(save)
+					navPrimaryButton(c, tr("Save")).OnClick(save)
 				})
 			})
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
@@ -1677,7 +1677,7 @@ func (a *app) overviewSetupModal(c *ui.Context, o *overviewState) {
 							field.Border(1, theme.Accent.Alpha(0.5))
 						}
 						field.Children(func() {
-							name := ui.TextInputBase(c, &setup.name).Label(tr("Overview name")).
+							name := recordedField(ui.TextInputBase(c, &setup.name)).Label(tr("Overview name")).
 								Placeholder(tr("For example: Backend services")).Height(30).Grow(1)
 							if setup.isNew {
 								name.AutoFocus()
@@ -1725,7 +1725,7 @@ func (a *app) overviewSetupModal(c *ui.Context, o *overviewState) {
 						if setup.isNew {
 							confirmLabel = tr("Create")
 						}
-						confirm := ui.PrimaryButton(c, confirmLabel).Label(confirmLabel).
+						confirm := navPrimaryButton(c, confirmLabel).Label(confirmLabel).
 							Tooltip(tr("Read the selected repositories")).Disabled(setup.resolving || o.selectedCount() == 0)
 						if confirm.Clicked() {
 							a.applyOverviewSetup()
@@ -1754,7 +1754,7 @@ func (a *app) overviewSetupRecents(c *ui.Context, o *overviewState, local, remot
 	all := len(local) > 0 && selected == len(local)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(0, 10).Children(func() {
 		value := all
-		ui.Checkbox(c, &value, "").Label(tr("Select all recent repositories")).Disabled(len(local) == 0)
+		recordedInput(ui.Checkbox(c, &value, "")).Label(tr("Select all recent repositories")).Disabled(len(local) == 0)
 		ui.Text(c, tr("Recent repositories")).Bold().TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
 		if value != all {
 			if value {
@@ -1777,7 +1777,7 @@ func (a *app) overviewSetupRecents(c *ui.Context, o *overviewState, local, remot
 		if name == "" {
 			name = repo.displayName()
 		}
-		row := ui.ButtonBase(c).FillWidth().AlignItems(ui.Center).Justify(ui.Start).Gap(10).
+		row := navButtonBase(c).FillWidth().AlignItems(ui.Center).Justify(ui.Start).Gap(10).
 			Padding(8, 10).Radius(theme.Radius)
 		row.Label(name).Tooltip(repo.Path)
 		switch {
@@ -1789,7 +1789,7 @@ func (a *app) overviewSetupRecents(c *ui.Context, o *overviewState, local, remot
 		clicked := row.Clicked()
 		row.Children(func() {
 			value := checked
-			ui.Checkbox(c, &value, "").Label(tr("Follow") + " " + name)
+			recordedInput(ui.Checkbox(c, &value, "")).Label(tr("Follow") + " " + name)
 			ui.Box(c).Size(8, 8).Radius(4).Background(overviewRepoColor(repo.Path))
 			ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
 				ui.Text(c, name).Bold().SingleLine()

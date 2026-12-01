@@ -111,12 +111,12 @@ func (a *app) submoduleFormModal(c *ui.Context) {
 	a.repositoryFormModal(c, &a.showSubmoduleForm, 600, "Add Submodule",
 		"Vendor another repository inside this one.", submodulesIcon, func() {
 			ui.Row(c).Gap(10).Children(func() {
-				ui.TextInput(c, &a.submoduleName).Label(tr("Submodule name")).
+				recordedField(ui.TextInput(c, &a.submoduleName)).Label(tr("Submodule name")).
 					Placeholder(tr("library")).Grow(1).AutoFocus()
-				ui.TextInput(c, &a.submodulePath).Label(tr("Checkout path")).
+				recordedField(ui.TextInput(c, &a.submodulePath)).Label(tr("Checkout path")).
 					Placeholder(tr("vendor/library")).Grow(1)
 			})
-			ui.TextInput(c, &a.submoduleURL).Label(tr("Repository URL")).
+			recordedField(ui.TextInput(c, &a.submoduleURL)).Label(tr("Repository URL")).
 				Placeholder(tr("git@example.com:team/library.git"))
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 				if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
@@ -124,7 +124,7 @@ func (a *app) submoduleFormModal(c *ui.Context) {
 				}
 				invalid := strings.TrimSpace(a.submoduleName) == "" ||
 					strings.TrimSpace(a.submodulePath) == "" || strings.TrimSpace(a.submoduleURL) == ""
-				if ui.PrimaryButton(c, tr("Add submodule")).Disabled(a.actionBusy || invalid).Clicked() {
+				if navPrimaryButton(c, tr("Add submodule")).Disabled(a.actionBusy || invalid).Clicked() {
 					a.beginAddSubmodule()
 				}
 			})
@@ -288,7 +288,7 @@ func (a *app) submoduleField(c *ui.Context, label, value, copyName string) {
 		ui.Text(c, tr(label)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
 			ui.Text(c, value).SingleLine().Selectable().Grow(1).MinWidth(0).Tooltip(value)
-			control := ui.ButtonBase(c).Padding(3).Shrink(0).Label(tr("Copy " + copyName)).
+			control := navButtonBase(c).Padding(3).Shrink(0).Label(tr("Copy " + copyName)).
 				Tooltip(tr("Copy " + copyName)).Disabled(value == "")
 			control.Children(func() { ui.Icon(c, copyIcon).FontSize(14).TextColor(theme.TextMuted) })
 			if control.Clicked() {

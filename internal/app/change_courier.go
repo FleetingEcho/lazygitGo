@@ -434,7 +434,7 @@ func (a *app) changeCourierBody(c *ui.Context) {
 			ui.Text(c, tr("Destination worktree or checked-out branch")).Bold()
 			if len(a.courier.destinations) == 0 {
 				ui.Text(c, tr("No other available worktrees. Create a worktree for the destination branch first.")).TextColor(theme.TextMuted)
-				if ui.Button(c, tr("Create worktree")).Disabled(a.actionBusy).Clicked() {
+				if navButton(c, tr("Create worktree")).Disabled(a.actionBusy).Clicked() {
 					a.resetChangeCourier()
 					a.showWorktreeForm = true
 					a.worktreeBase = "HEAD"
@@ -447,10 +447,10 @@ func (a *app) changeCourierBody(c *ui.Context) {
 					label := courierDestinationLabel(target)
 					clicked := false
 					if a.courier.destination == target.Path {
-						clicked = compactTextButton(ui.PrimaryButton(c, label)).Label(trf("Send to %s", label)).Tooltip(target.Path).
+						clicked = compactTextButton(navPrimaryButton(c, label)).Label(trf("Send to %s", label)).Tooltip(target.Path).
 							Disabled(a.actionBusy || a.courier.previewLoading).Clicked()
 					} else {
-						clicked = compactTextButton(ui.Button(c, label)).Label(trf("Send to %s", label)).Tooltip(target.Path).
+						clicked = compactTextButton(navButton(c, label)).Label(trf("Send to %s", label)).Tooltip(target.Path).
 							Disabled(a.actionBusy || a.courier.previewLoading).Clicked()
 					}
 					if clicked {
@@ -527,7 +527,7 @@ func (a *app) changeCourierFooter(c *ui.Context) {
 			a.closeChangeCourier()
 		}
 		if a.courier.preview != nil && a.courier.preview.Clean {
-			if ui.PrimaryButton(c, tr("Send as unstaged changes")).Disabled(a.actionBusy || a.courier.previewLoading).Clicked() {
+			if navPrimaryButton(c, tr("Send as unstaged changes")).Disabled(a.actionBusy || a.courier.previewLoading).Clicked() {
 				a.beginCourierApply()
 			}
 		}

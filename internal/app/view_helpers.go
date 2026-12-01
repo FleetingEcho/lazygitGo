@@ -201,7 +201,7 @@ func toolbarSeparator(c *ui.Context) {
 // primaryIconButton is iconButton with the theme's primary look, for the
 // action a pane leads with.
 func primaryIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, disabled bool, run func()) {
-	button := compactIconButton(ui.PrimaryButton(c, ""))
+	button := compactIconButton(navPrimaryButton(c, ""))
 	clicked := button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(disabled).Clicked()
 	button.Children(func() {
 		ui.Icon(c, icon).FontSize(14)
@@ -214,6 +214,7 @@ func primaryIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, disab
 // compactIconButton gives toolbar glyphs a smaller, consistent frame without
 // changing their labels, tooltips, keyboard behavior or button semantics.
 func compactIconButton(button ui.Element) ui.Element {
+	barMember(button)
 	return button.Size(34, 26).Padding(0).Center()
 }
 
@@ -237,7 +238,8 @@ func smallTextButton(button ui.Element) ui.Element {
 // it as a pressed toggle to assistive technology.
 func flatToggleIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, size, pad float32, active bool, run func()) ui.Element {
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Padding(pad).Radius(theme.Radius)
+	button := navButtonBase(c).Padding(pad).Radius(theme.Radius)
+	barMember(button)
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Checked(active)
 	color := theme.TextMuted
 	if active {
@@ -262,7 +264,8 @@ func flatToggleIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, si
 // while its action cannot run.
 func flatIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, size, pad float32, disabled bool, run func()) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Padding(pad).Radius(theme.Radius)
+	button := navButtonBase(c).Padding(pad).Radius(theme.Radius)
+	barMember(button)
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(disabled)
 	button.Children(func() {
 		ui.Icon(c, icon).FontSize(size).TextColor(theme.TextMuted)
@@ -666,7 +669,7 @@ func collapsiblePaneSplitWithAxis(c *ui.Context, collapsed *bool,
 					Height(restoreHeight-inset.top).Background(collapsedRailBackground(theme)).
 					Border(1, theme.Border).Radius(theme.Radius + 4).PassThrough()
 				ui.Column(c).Fill().Padding(restoreHeight, 0, 0, 0).Children(second)
-				button := paneToggle(c, ui.ButtonBase(c).Absolute()).
+				button := paneToggle(c, navButtonBase(c).Absolute()).
 					Left(islandGap / 2).Top(islandGap / 2).
 					Label(tr(expandLabel)).Tooltip(tr(expandLabel))
 				button.Children(func() {
@@ -693,7 +696,7 @@ func collapsiblePaneSplitWithAxis(c *ui.Context, collapsed *bool,
 			ui.Column(c).Fill().Padding(0, 0, 0, width).Children(second)
 			// A collapsed pane has no width. Anchor its restore button to this
 			// host's zero edge instead of the remembered expanded width.
-			button := paneToggle(c, ui.ButtonBase(c).Absolute()).
+			button := paneToggle(c, navButtonBase(c).Absolute()).
 				Left(islandGap / 2).Top(paneToggleTopInset).
 				Label(tr(expandLabel)).Tooltip(tr(expandLabel))
 			button.Children(func() {
@@ -729,7 +732,7 @@ func collapsiblePaneSplitWithAxis(c *ui.Context, collapsed *bool,
 // overlay: it cannot cover the filter, create, or overflow actions beside it.
 func paneCollapseButton(c *ui.Context, collapsed *bool, label string) ui.Element {
 	theme := c.Theme()
-	button := paneToggle(c, ui.ButtonBase(c)).Label(tr(label)).Tooltip(tr(label))
+	button := paneToggle(c, navButtonBase(c)).Label(tr(label)).Tooltip(tr(label))
 	button.Children(func() {
 		ui.Icon(c, paneExpandedIcon).FontSize(15).TextColor(theme.TextMuted)
 	})
@@ -743,6 +746,7 @@ func paneCollapseButton(c *ui.Context, collapsed *bool, label string) ui.Element
 // rectangular hit target appears only on hover, like the neighbouring icons.
 func paneToggle(c *ui.Context, button ui.Element) ui.Element {
 	theme := c.Theme()
+	barMember(button)
 	button.Size(paneToggleSize, paneToggleHeight).Center().Radius(min(theme.Radius, 4))
 	if button.Hovered() {
 		button.Background(theme.SurfaceHover)
@@ -759,9 +763,9 @@ func iconTextButton(c *ui.Context, label, tooltip string, icon *ui.SVG, primary 
 func iconTextButtonState(c *ui.Context, label, tooltip string, icon *ui.SVG, primary, disabled bool, run func()) {
 	var button ui.Element
 	if primary {
-		button = ui.PrimaryButton(c, "")
+		button = navPrimaryButton(c, "")
 	} else {
-		button = ui.Button(c, "")
+		button = navButton(c, "")
 	}
 	button = compactTextButton(button)
 	clicked := button.Label(tr(label)).Tooltip(tr(tooltip)).Gap(6).Disabled(disabled).Clicked()
@@ -970,7 +974,7 @@ func (a *app) dialogOpen(includeDiffFullscreen, inline bool) bool {
 // Its small padding and glyph keep it within the title's line, and only the
 // icon shows, so the label and tooltip carry its meaning.
 func commitHeaderButton(c *ui.Context, label, tooltip string, icon *ui.SVG, run func()) {
-	button := ui.Button(c, "").Padding(2, 3)
+	button := navButton(c, "").Padding(2, 3)
 	clicked := button.Label(tr(label)).Tooltip(tr(tooltip)).Clicked()
 	button.Children(func() {
 		ui.Icon(c, icon).FontSize(13)
@@ -985,7 +989,7 @@ func commitHeaderButton(c *ui.Context, label, tooltip string, icon *ui.SVG, run 
 // glance, without the filter having to be opened first.
 func commitFilterButton(c *ui.Context, tooltip string, active bool, run func()) {
 	theme := c.Theme()
-	button := ui.Button(c, "").Padding(3, 5)
+	button := navButton(c, "").Padding(3, 5)
 	// The applied state is exposed as a pressed toggle, so assistive
 	// technology reports it too, while the name stays "Filter commits".
 	clicked := button.Label(tr("Filter commits")).Tooltip(tr(tooltip)).Checked(active).Clicked()
@@ -1100,7 +1104,7 @@ func paneTitleAction(c *ui.Context, icon *ui.SVG, title string, refresh listRefr
 // dialogSecondaryButton keeps dismissal and alternative actions quiet while
 // keeping their button border, hit target, and keyboard focus ring.
 func dialogSecondaryButton(c *ui.Context, label string) ui.Element {
-	button := ui.Button(c, label)
+	button := navButton(c, label)
 	theme := c.Theme()
 	background := ui.Transparent
 	switch {

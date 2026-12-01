@@ -311,6 +311,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		Radius:                      3,
 		DiffSplit:                   true,
 		DiffWrap:                    true,
+		DiffWrapConfigured:          true,
 		IgnoreUntracked:             true,
 		ConflictActionStyle:         conflictActionStyleIconsLabels,
 		DisableShortcuts:            true,
@@ -352,6 +353,27 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 	}
 	if !filepath.IsAbs(settingsStorePath(dir)) {
 		t.Fatalf("settings path is not absolute: %q", settingsStorePath(dir))
+	}
+}
+
+func TestDiffWrapDefaultsOnAndPreservesAnExplicitOffChoice(t *testing.T) {
+	fresh := defaultSettings()
+	if !fresh.DiffWrap || !fresh.DiffWrapConfigured {
+		t.Fatalf("fresh diff wrapping = %v, configured=%v; want enabled", fresh.DiffWrap, fresh.DiffWrapConfigured)
+	}
+	legacy := normalizeSettings(appSettings{})
+	if !legacy.DiffWrap || !legacy.DiffWrapConfigured {
+		t.Fatalf("legacy diff wrapping = %v, configured=%v; want migrated on", legacy.DiffWrap, legacy.DiffWrapConfigured)
+	}
+
+	dir := t.TempDir()
+	fresh.DiffWrap = false
+	if err := saveAppSettings(dir, fresh); err != nil {
+		t.Fatal(err)
+	}
+	loaded := loadAppSettings(dir)
+	if loaded.DiffWrap || !loaded.DiffWrapConfigured {
+		t.Fatalf("explicit off choice loaded as wrap=%v configured=%v", loaded.DiffWrap, loaded.DiffWrapConfigured)
 	}
 }
 
@@ -521,15 +543,15 @@ func TestThemeCatalogAppliesMetricsAndFollowsSystem(t *testing.T) {
 	if !themeForSettings(appSettings{Theme: "Dracula"}, false).Dark {
 		t.Fatal("a dark palette is not dark")
 	}
-	if themeForSettings(appSettings{Theme: "GitHub Light"}, true).Dark {
+	if themeForSettings(appSettings{Theme: "Snow"}, true).Dark {
 		t.Fatal("a light palette is dark")
 	}
 }
 
 func TestPopularThemeAdditionsAreCatalogued(t *testing.T) {
 	dark := []string{
-		"Solarized Dark", "Catppuccin Frappé", "Catppuccin Macchiato",
-		"Rosé Pine", "Kanagawa Wave", "Everforest Dark", "Ayu Mirage", "Dark Modern",
+		"Catppuccin Frappé", "Catppuccin Macchiato",
+		"Rosé Pine", "Kanagawa Wave", "Everforest Dark", "Ayu Mirage", "Dark Modern", "Tokyo Night Storm",
 	}
 	for _, name := range dark {
 		if !slices.Contains(themeNames, name) {
@@ -540,14 +562,14 @@ func TestPopularThemeAdditionsAreCatalogued(t *testing.T) {
 			t.Errorf("%s was not built as a dark palette", name)
 		}
 	}
-	if !slices.Contains(themeNames, "Light Modern") || themeForSettings(appSettings{Theme: "Light Modern"}, true).Dark {
-		t.Fatal("Light Modern is missing or was not built as a light palette")
+	if !slices.Contains(themeNames, "Sky") || themeForSettings(appSettings{Theme: "Sky"}, true).Dark {
+		t.Fatal("Sky is missing or was not built as a light palette")
 	}
-	if !slices.Contains(themeNames, "Rosé Pine Dawn") {
-		t.Fatal("the theme menu is missing Rosé Pine Dawn")
+	if !slices.Contains(themeNames, "Lavender") {
+		t.Fatal("the theme menu is missing Lavender")
 	}
-	if theme := themeForSettings(appSettings{Theme: "Rosé Pine Dawn"}, true); theme.Dark {
-		t.Fatal("Rosé Pine Dawn was not built as a light palette")
+	if theme := themeForSettings(appSettings{Theme: "Lavender"}, true); theme.Dark {
+		t.Fatal("Lavender was not built as a light palette")
 	}
 }
 
@@ -593,7 +615,7 @@ func TestHighContrastMatchesVSCodeColorRoles(t *testing.T) {
 		"surface":    {theme.Surface, ui.Hex("#000000")},
 		"text":       {theme.Text, ui.Hex("#ffffff")},
 		"border":     {theme.Border, ui.Hex("#6fc3df")},
-		"accent":     {theme.Accent, ui.Hex("#21a6ff")},
+		"accent":     {theme.Accent, ui.Hex("#7fb4d6")},
 		"focus":      {theme.Focus, ui.RGBA(111, 195, 223, 1)},
 	} {
 		if check.got != check.want {
@@ -621,7 +643,7 @@ func TestHighContrastLightMatchesVSCodeColorRoles(t *testing.T) {
 		"surface":    {theme.Surface, ui.Hex("#ffffff")},
 		"text":       {theme.Text, ui.Hex("#292929")},
 		"border":     {theme.Border, ui.Hex("#0f4a85")},
-		"accent":     {theme.Accent, ui.Hex("#0f4a85")},
+		"accent":     {theme.Accent, ui.Hex("#3f6f9f")},
 		"focus":      {theme.Focus, ui.RGBA(0, 107, 189, 1)},
 	} {
 		if check.got != check.want {
@@ -640,19 +662,43 @@ func TestHighContrastLightMatchesVSCodeColorRoles(t *testing.T) {
 	}
 }
 
-func TestAyuLightIsALightReadablePalette(t *testing.T) {
-	if !slices.Contains(themeNames, "Ayu Light") {
-		t.Fatal("the theme menu is missing Ayu Light")
+func TestLightThemesAreReadable(t *testing.T) {
+	for _, name := range []string{"Snow", "Paper", "Sage", "Sky", "Cream", "Mint", "Lavender", "Typewriter"} {
+		if !slices.Contains(themeNames, name) {
+			t.Errorf("the theme menu is missing %s", name)
+			continue
+		}
+		theme := themeForSettings(appSettings{Theme: name}, true)
+		if theme.Dark {
+			t.Errorf("%s was not built as a light palette", name)
+		}
+		for what, pair := range map[string][2]ui.Color{
+			"text":        {theme.Text, theme.Background},
+			"muted text":  {theme.TextMuted, theme.Background},
+			"surface":     {theme.Text, theme.Surface},
+			"accent text": {theme.AccentText, theme.Accent},
+			"accent":      {theme.Accent, theme.Background},
+		} {
+			// Accents are icons and borders, which need 3:1; text needs 4.5:1.
+			minimum := 4.5
+			if what == "accent" {
+				minimum = 3
+			}
+			if ratio := colorContrastRatio(pair[0], pair[1]); ratio < minimum {
+				t.Errorf("%s %s has only %.2f:1 contrast", name, what, ratio)
+			}
+		}
 	}
-	theme := themeForSettings(appSettings{Theme: "Ayu Light"}, true)
-	if theme.Dark {
-		t.Fatal("Ayu Light was not built as a light palette")
-	}
-	if theme.Background != ui.Hex("#fafafa") || theme.Accent != ui.Hex("#ffaa33") {
-		t.Fatalf("Ayu Light does not use the Ayu palette: background=%v accent=%v", theme.Background, theme.Accent)
-	}
-	if ratio := colorContrastRatio(theme.Text, theme.Background); ratio < 4.5 {
-		t.Fatalf("Ayu Light text has only %.2f:1 contrast", ratio)
+}
+
+func TestRetiredLightThemesMigrateToASuccessor(t *testing.T) {
+	for old, want := range retiredLightThemes {
+		if got := normalizeSettings(appSettings{Theme: old}).Theme; got != want {
+			t.Errorf("%s migrated to %q, want %q", old, got, want)
+		}
+		if _, ok := themeChoices[want]; !ok {
+			t.Errorf("%s names a missing successor %q", old, want)
+		}
 	}
 }
 
@@ -681,7 +727,7 @@ func colorContrastRatio(first, second ui.Color) float64 {
 func TestThemeButtonOpensTheThemeList(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.settings = defaultSettings()
-	a.settings.Theme = "GitHub Light"
+	a.settings.Theme = "Snow"
 	tt := ui.NewTester(a.view, 960, 640)
 	tt.SetDark(false)
 	tt.Frame()
@@ -701,8 +747,8 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 		t.Fatalf("open the light themes: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("Rosé Pine Dawn") {
-		t.Fatalf("the light themes are missing Rosé Pine Dawn: %v", tt.Texts())
+	if !tt.HasText("Lavender") {
+		t.Fatalf("the light themes are missing Lavender: %v", tt.Texts())
 	}
 	if err := tt.Click("Dark themes"); err != nil {
 		t.Fatalf("open the dark themes: %v", err)
@@ -726,7 +772,7 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 // tool in daily use, unlike settings and the shortcut list.
 func TestHeaderBarChoosesATheme(t *testing.T) {
 	h := menuTestApp(t)
-	h.app.settings.Theme = "GitHub Light"
+	h.app.settings.Theme = "Snow"
 	h.tester.Frame()
 
 	if err := h.tester.Click("Theme"); err != nil {
@@ -749,14 +795,15 @@ func TestHeaderBarChoosesATheme(t *testing.T) {
 func TestSettingsLoadAppliesTheToggles(t *testing.T) {
 	dir := t.TempDir()
 	if err := saveAppSettings(dir, appSettings{
-		Theme:           "Gruvbox Dark",
-		FontSize:        15,
-		Font:            "System",
-		Spacing:         4,
-		Radius:          6,
-		DiffSplit:       true,
-		DiffWrap:        true,
-		IgnoreUntracked: true,
+		Theme:              "Gruvbox Dark",
+		FontSize:           15,
+		Font:               "System",
+		Spacing:            4,
+		Radius:             6,
+		DiffSplit:          true,
+		DiffWrap:           true,
+		DiffWrapConfigured: true,
+		IgnoreUntracked:    true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -861,7 +908,7 @@ func TestSettingsTogglesReachTheRunningApp(t *testing.T) {
 // The accent replaces the palette's own in every place the app draws it:
 // the fill of primary buttons, the text on it, and the washes that follow.
 func TestAccentColorRepaintsThePalette(t *testing.T) {
-	for _, theme := range []string{"Tokyo Night", "GitHub Light"} {
+	for _, theme := range []string{"Tokyo Night", "Snow"} {
 		plain := themeForSettings(appSettings{Theme: theme}, true)
 		teal := themeForSettings(appSettings{Theme: theme, Accent: "Teal"}, true)
 		want := accentChoices["Teal"]
@@ -1032,5 +1079,41 @@ func TestOverviewIsShownFirstForExistingProfilesOnce(t *testing.T) {
 	fresh := defaultSettings()
 	if !slices.Contains(fresh.VisibleSections, "overview") || fresh.SectionOrder[0] != "overview" {
 		t.Fatalf("a fresh profile does not start with Overview first: %v", fresh.SectionOrder)
+	}
+}
+
+func TestLightModernMatchesVSCode(t *testing.T) {
+	theme := themeForSettings(appSettings{Theme: "Light Modern"}, true)
+	if theme.Dark || theme.Background != ui.Hex("#ffffff") || theme.Accent != ui.Hex("#4a78b0") || theme.Text != ui.Hex("#3b3b3b") {
+		t.Fatalf("Light Modern does not use the VS Code palette: %v %v %v", theme.Background, theme.Accent, theme.Text)
+	}
+}
+
+func TestTypewriterDarkIsAReadableDarkPalette(t *testing.T) {
+	theme := themeForSettings(appSettings{Theme: "Typewriter Dark"}, false)
+	if !theme.Dark {
+		t.Fatal("Typewriter Dark was not built as a dark palette")
+	}
+	for what, pair := range map[string][2]ui.Color{
+		"text":        {theme.Text, theme.Background},
+		"muted text":  {theme.TextMuted, theme.Background},
+		"surface":     {theme.Text, theme.Surface},
+		"accent text": {theme.AccentText, theme.Accent},
+	} {
+		if ratio := colorContrastRatio(pair[0], pair[1]); ratio < 4.5 {
+			t.Errorf("Typewriter Dark %s has only %.2f:1 contrast", what, ratio)
+		}
+	}
+}
+
+func TestTerminalAlwaysDarkAppliesAndReleasesTheFixedScheme(t *testing.T) {
+	a := &app{}
+	session := &terminalSessionState{}
+	a.applyTerminalScheme(session) // no pane yet: nothing to do
+	if session.fixedDark {
+		t.Fatal("a session without a pane was marked as fixed dark")
+	}
+	if terminalFixedDarkTheme.Background == (ui.Color{}) || colorRelativeLuminance(terminalFixedDarkTheme.Background) > 0.05 {
+		t.Fatalf("the fixed terminal scheme is not dark: %v", terminalFixedDarkTheme.Background)
 	}
 }

@@ -151,4 +151,10 @@ var featureTranslationsJa = map[string]string{
 	"Switch layout (Top/Bottom)": "上下レイアウトに切り替え",
 	"Refresh commits":            "コミットを更新",
 	"Reload the commit list":     "コミット一覧を再読み込み",
+	"Create workspace folder?":   "ワークスペースフォルダーを作成しますか？",
+	"This folder does not exist. Create it and open it as a workspace?": "このフォルダーは存在しません。作成してワークスペースとして開きますか？",
+	"Create folder":  "フォルダーを作成",
+	"Folder created": "フォルダーを作成しました",
+	"Initialize Git": "Git を初期化",
+	"Initialize Git to enable changes, history, branches, worktrees, and the other repository features.": "Git を初期化すると、変更、履歴、ブランチ、ワークツリーなどのリポジトリ機能を利用できます。",
 }

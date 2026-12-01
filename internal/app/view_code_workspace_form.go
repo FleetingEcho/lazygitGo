@@ -35,7 +35,7 @@ func (a *app) codeWorkspaceFolderModal(c *ui.Context) {
 				})
 				ui.Column(c).Gap(4).Children(func() {
 					ui.Text(c, tr("Workspace folder")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-					input := ui.TextInput(c, &a.code.searchFolderDraft).
+					input := recordedField(ui.TextInput(c, &a.code.searchFolderDraft)).
 						Label(tr("Workspace folder")).Placeholder(tr("Repository root")).AutoFocus()
 					if input.Submitted() {
 						a.submitCodeWorkspaceFolderForm()
@@ -48,14 +48,14 @@ func (a *app) codeWorkspaceFolderModal(c *ui.Context) {
 						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 				}
 				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					if ui.Button(c, tr("Browse")).Clicked() {
+					if navButton(c, tr("Browse")).Clicked() {
 						a.browseCodeSearchFolder()
 					}
 					ui.Spacer(c)
 					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.cancelCodeWorkspaceFolderForm()
 					}
-					if ui.PrimaryButton(c, tr("Open folder")).Clicked() {
+					if navPrimaryButton(c, tr("Open folder")).Clicked() {
 						a.submitCodeWorkspaceFolderForm()
 					}
 				})

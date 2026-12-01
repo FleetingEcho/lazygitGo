@@ -105,7 +105,7 @@ func (a *app) commitRewordModal(c *ui.Context) {
 					})
 					iconButton(c, "Close the reword form", "Escape", closeIcon, a.actionBusy, a.closeCommitRewordForm)
 				})
-				ui.TextInput(c, &a.commitRewordSummary).Label(tr("Summary")).Placeholder(tr("Describe the change")).
+				recordedField(ui.TextInput(c, &a.commitRewordSummary)).Label(tr("Summary")).Placeholder(tr("Describe the change")).
 					Disabled(a.commitRewordLoading || a.actionBusy)
 				ui.TextArea(c, &a.commitRewordBody).Label(tr("Description")).Placeholder(tr("Optional details")).Height(150).
 					Disabled(a.commitRewordLoading || a.actionBusy)
@@ -122,7 +122,7 @@ func (a *app) commitRewordModal(c *ui.Context) {
 						a.closeCommitRewordForm()
 					}
 					invalid := strings.TrimSpace(a.commitRewordSummary) == "" || a.commitRewordLoading || a.commitRewordError != ""
-					if ui.PrimaryButton(c, tr("Reword commit")).Disabled(a.actionBusy || invalid).Clicked() {
+					if navPrimaryButton(c, tr("Reword commit")).Disabled(a.actionBusy || invalid).Clicked() {
 						a.beginCommitReword()
 					}
 				})

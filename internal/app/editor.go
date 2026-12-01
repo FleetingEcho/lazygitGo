@@ -420,7 +420,7 @@ func codeEditorRemoteRelativePath(root, name string) (string, bool) {
 // editorLaunchButton opens the path immediately with the configured command.
 // Editor selection belongs in Settings, not in the launch action.
 func (a *app) editorLaunchButton(c *ui.Context, label, tooltip, path string, line int) {
-	button := compactIconButton(ui.Button(c, ""))
+	button := compactIconButton(navButton(c, ""))
 	button.Label(tr(label))
 	button.Children(func() {
 		ui.Icon(c, fileCodeIcon).FontSize(14)
@@ -445,7 +445,7 @@ func (a *app) repositoryExternalEditorButton(c *ui.Context) {
 		return
 	}
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Padding(4).Radius(theme.Radius).
+	button := navButtonBase(c).Padding(4).Radius(theme.Radius).
 		Label(tr("Open repository in external editor")).
 		Tooltip(tr("Open this repository in VS Code, Zed, or another editor"))
 	button.Children(func() {

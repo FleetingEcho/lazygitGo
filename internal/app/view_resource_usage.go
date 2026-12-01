@@ -31,7 +31,7 @@ func (a *app) resourceUsageView(c *ui.Context) {
 		color = theme.Warning
 	}
 	text := resourceUsageText(*snapshot)
-	item := ui.ButtonBase(c).AlignItems(ui.Center).Padding(2, 6).Radius(theme.Radius).Label(text)
+	item := navButtonBase(c).AlignItems(ui.Center).Padding(2, 6).Radius(theme.Radius).Label(text)
 	if item.Hovered() {
 		item.Background(theme.SurfaceHover)
 	}
@@ -97,6 +97,22 @@ func (a *app) memoryDetailsPanel(c *ui.Context) {
 		row("  "+tr("Go heap, freed but not yet returned"), data.HeapIdle, tr("Memory the app is done with but has not given back to the system. \"Return idle memory\" gives it back."))
 		row("  "+tr("Thread stacks"), data.Stacks, "")
 		row("  "+tr("Everything else (graphics, runtime)"), data.Other(), tr("Drawing buffers, the runtime's tables and libraries the app uses."))
+		if data.LanguageServers > 0 {
+			line := navButtonBase(c).FillWidth().AlignItems(ui.Center).Gap(16).Padding(2, 0).
+				Label(tr("Language servers (not counted above)")).
+				Tooltip(tr("Memory held by the language servers the app started. It belongs to them, not to the app, and is left out of the status bar. Click to stop them."))
+			line.Children(func() {
+				ui.Row(c).Grow(1).Shrink(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
+					ui.Icon(c, languageServerOnlineIcon).FontSize(14).TextColor(theme.TextMuted)
+					ui.Text(c, tr("Language servers (not counted above)")).Shrink(1).MinWidth(0).TextColor(theme.TextMuted).Underline()
+				})
+				ui.Text(c, formatBytes(int64(data.LanguageServers))).Bold()
+			})
+			if line.Clicked() {
+				a.memoryDetails.open = false
+				a.confirmStopLanguageServers()
+			}
+		}
 		if progress := a.code.searchIndex.progress; progress.building() {
 			ui.Divider(c)
 			ui.Text(c, tr("Search index build (temporary)")).Bold()

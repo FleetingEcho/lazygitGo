@@ -1,20 +1,26 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
-
-	"context"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
-	"time"
 )
+
+// gitExecutableAvailable reports whether the picker can offer initialization.
+func gitExecutableAvailable() bool {
+	_, err := exec.LookPath("git")
+	return err == nil
+}
 
 // openPolicy controls whether a plain folder opens in the Editor and whether
 // Home needs to explain an automatic switch from Git mode.
@@ -101,7 +107,11 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 				if location, parseErr := workspace.Parse(path); parseErr == nil && !location.IsRemote() {
 					a.cancelOpen = nil
 					a.installOpenedRepository(nil, repository.Snapshot{Root: cleanRepoPath(path)})
-					if policy == openHomeWithEditorFallback {
+					created := cleanRepoPath(a.createdFolderGitOfferPath) == cleanRepoPath(path)
+					a.createdFolderGitOfferPath = ""
+					if created {
+						a.notifyCreatedFolderGitOffer(path)
+					} else if policy == openHomeWithEditorFallback {
 						a.notifyTranslated("info", "Opened in Editor mode",
 							"This folder is outside a Git repository. Git features are unavailable.")
 					}
@@ -244,6 +254,72 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 	})
 }
 
+// createWorkspaceFolder creates only after the picker confirmation. It then
+// follows the normal plain-folder open path so the new folder is immediately
+// usable in Editor mode while Git remains an explicit choice.
+func (a *app) createWorkspaceFolder(path string, policy openPolicy) {
+	path = cleanRepoPath(path)
+	if path == "" {
+		return
+	}
+	a.state = stateLoading
+	a.errMessage = ""
+	a.createdFolderGitOfferPath = ""
+	a.generation++
+	generation := a.generation
+	go func() {
+		defer a.recoverBackground()
+		creator, ok := a.opener.(workspaceFolderCreator)
+		var err error
+		if !ok {
+			err = errors.New("this workspace source cannot create local folders")
+		} else {
+			err = creator.CreateWorkspaceFolder(context.Background(), path)
+		}
+		empty := false
+		if err == nil {
+			entries, readErr := os.ReadDir(path)
+			empty = readErr == nil && len(entries) == 0
+		}
+		gitAvailable := empty && a.gitAvailable != nil && a.gitAvailable()
+		a.update(func() {
+			if generation != a.generation {
+				return
+			}
+			if err != nil {
+				a.state = stateError
+				a.errMessage = safeError(fmt.Errorf("create workspace folder: %w", err))
+				return
+			}
+			a.path = path
+			if gitAvailable {
+				a.createdFolderGitOfferPath = path
+			}
+			a.beginOpenWithPolicy(policy)
+		})
+	}()
+}
+
+// notifyCreatedFolderGitOffer gives an empty folder a one-click path from the
+// Editor workspace to a full repository with every Git feature enabled.
+func (a *app) notifyCreatedFolderGitOffer(path string) {
+	path = cleanRepoPath(path)
+	a.notifyToast(appToast{
+		kind:        "info",
+		title:       "Folder created",
+		description: tr("Initialize Git to enable changes, history, branches, worktrees, and the other repository features."),
+		action:      "Initialize Git",
+		onAction: func() {
+			if !a.editorOnlyWorkspace() || cleanRepoPath(a.path) != path {
+				return
+			}
+			a.offerInitPath = path
+			a.initializeRepository()
+		},
+		timeout: 8 * time.Second,
+	})
+}
+
 // showMissingRecentWorktree keeps the picker useful when its checkout was
 // removed outside lazygitGo. The recent card remains available for cleanup.
 func (a *app) showMissingRecentWorktree(path string) {
@@ -263,6 +339,7 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 	a.startSectionOnce = 0
 	a.overviewCommitTarget = repository.Commit{}
 	a.cancelOpen = nil
+	a.createdFolderGitOfferPath = ""
 	if errors.Is(err, os.ErrNotExist) && a.recentWorktree(path) {
 		a.showMissingRecentWorktree(path)
 		return

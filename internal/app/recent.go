@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -686,7 +687,39 @@ func (a *app) openFromPicker() {
 			return
 		}
 	}
-	a.beginOpenWithPolicy(a.pickerOpenPolicy())
+	policy := a.pickerOpenPolicy()
+	if a.confirmMissingPickerFolder(policy) {
+		return
+	}
+	a.beginOpenWithPolicy(policy)
+}
+
+// confirmMissingPickerFolder turns a typed, nonexistent local path into an
+// explicit creation choice. Recent entries keep their existing missing-folder
+// recovery, and remote paths remain the SSH browser's responsibility.
+func (a *app) confirmMissingPickerFolder(policy openPolicy) bool {
+	if _, ok := a.opener.(workspaceFolderCreator); !ok {
+		return false
+	}
+	path := cleanRepoPath(a.path)
+	if path == "" {
+		return false
+	}
+	if _, remote := canonicalRemoteReference(path); remote {
+		return false
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	a.path = path
+	a.askConfirm(confirmRequest{
+		title:        "Create workspace folder?",
+		message:      "This folder does not exist. Create it and open it as a workspace?",
+		detail:       path,
+		confirmLabel: "Create folder",
+		run:          func() { a.createWorkspaceFolder(path, policy) },
+	})
+	return true
 }
 
 // applyPendingRecent applies a context menu's deferred removal at the top of

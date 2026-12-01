@@ -539,7 +539,7 @@ func (s *shell) crashView(c *ui.Context) {
 		ui.Text(c, s.crash).TextColor(theme.Danger).TextAlign(ui.Center).
 			MaxWidth(560).Selectable()
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.PrimaryButton(c, tr("Try again")).Clicked() {
+			if navPrimaryButton(c, tr("Try again")).Clicked() {
 				s.crash = ""
 			}
 		})
@@ -1388,7 +1388,7 @@ func (s *shell) updaterView(c *ui.Context) {
 		label = tr("Update available")
 		tooltip = trf("Update %s is available — click to install", version)
 	}
-	button := ui.ButtonBase(c).Height(tabPillHeight).Padding(5).
+	button := navButtonBase(c).Height(tabPillHeight).Padding(5).
 		Radius(pillRadius(theme)).Label(label).Tooltip(tooltip)
 	button.Children(func() {
 		color := theme.TextMuted
@@ -1415,7 +1415,7 @@ func (s *shell) updaterView(c *ui.Context) {
 // appMarkView is the brand on the left: a quiet way back to the picker.
 func (s *shell) appMarkView(c *ui.Context) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Size(28, tabPillHeight).Radius(pillRadius(theme)).Center()
+	button := navButtonBase(c).Size(28, tabPillHeight).Radius(pillRadius(theme)).Center()
 	button.Label(tr("lazygitGo home")).Tooltip(tr("lazygitGo — open the repository picker"))
 	hovered := button.Hovered()
 	button.Children(func() {
@@ -1632,7 +1632,7 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 
 // tabCloseButton closes one page from its pill, without also switching to it.
 func (s *shell) tabCloseButton(c *ui.Context, t *tab, foreground ui.Color) bool {
-	button := ui.ButtonBase(c).Size(16, 16).Radius(4).Center()
+	button := navButtonBase(c).Size(16, 16).Radius(4).Center()
 	button.Label(tr("Close tab") + " " + t.title()).Tooltip(tr("Close tab"))
 	hovered := button.Hovered()
 	button.Children(func() {
@@ -1740,7 +1740,7 @@ func (s *shell) tabColorPanel(c *ui.Context, t *tab) {
 			ui.Text(c, tr("Tab color")).Bold()
 			ui.Spacer(c).Grow(1)
 			if has {
-				if ui.Button(c, tr("Reset tab color")).Clicked() {
+				if navButton(c, tr("Reset tab color")).Clicked() {
 					t.clearTabColor()
 					s.tabColorOpen = false
 					s.tabColorTab = nil
@@ -1751,7 +1751,7 @@ func (s *shell) tabColorPanel(c *ui.Context, t *tab) {
 			for _, name := range accentNames {
 				color := accentChoices[name]
 				chosen := has && hex == formatCustomAccent(color)
-				swatch := ui.ButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
+				swatch := navButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
 				swatch.Label(tr(name)).Tooltip(tr(name)).Background(color)
 				switch {
 				case chosen:
@@ -1778,7 +1778,7 @@ func (s *shell) tabColorPanel(c *ui.Context, t *tab) {
 					s.tabColorCustom = ui.RGB(64, 105, 225)
 				}
 			}
-			well := ui.ColorWell(c, &s.tabColorCustom).Label(tr("Custom tab color")).
+			well := recordedInput(ui.ColorWell(c, &s.tabColorCustom)).Label(tr("Custom tab color")).
 				Tooltip(tr("Choose a custom tab color"))
 			if well.Changed() {
 				t.setTabColor(formatCustomAccent(
@@ -1824,7 +1824,7 @@ func (s *shell) windowControlsView(c *ui.Context) {
 // Windows where its snap layouts belong.
 func (s *shell) windowControlView(c *ui.Context, label, tip string, icon *ui.SVG, maximize bool, run func()) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Size(windowControlSize, tabPillHeight).
+	button := navButtonBase(c).Size(windowControlSize, tabPillHeight).
 		Radius(pillRadius(theme)).Center()
 	button.Label(tr(label)).Tooltip(tr(tip))
 	if maximize && s.window != nil {
@@ -1845,7 +1845,7 @@ func (s *shell) windowControlView(c *ui.Context, label, tip string, icon *ui.SVG
 // windowCloseView is the close control, red on hover as every window's is.
 func (s *shell) windowCloseView(c *ui.Context) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Size(windowControlSize, tabPillHeight).
+	button := navButtonBase(c).Size(windowControlSize, tabPillHeight).
 		Radius(pillRadius(theme)).Center()
 	tip := "Close"
 	if trayReady {

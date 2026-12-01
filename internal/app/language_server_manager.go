@@ -63,6 +63,7 @@ func (a *app) syncAdditionalLanguageServers() {
 		if len(wanted[id]) == 0 {
 			a.stopManagedLanguageServer(server)
 			delete(a.lsp.additional, id)
+			delete(a.lsp.stopped, id)
 		}
 	}
 	for id, documents := range wanted {
@@ -90,6 +91,9 @@ func (a *app) syncAdditionalLanguageServers() {
 				}
 				server.workspaceKey = key
 			}
+		}
+		if a.lsp.stopped[id] {
+			continue
 		}
 		if server.connection == nil {
 			// A managed install or PATH change can make an executable available

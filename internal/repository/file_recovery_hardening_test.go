@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -196,7 +197,11 @@ func TestValidateFileRecoveryStatusProgressMatrix(t *testing.T) {
 }
 
 func TestValidateFileRecoveryRecordRejectsBadFields(t *testing.T) {
-	pathCases := []string{"", ".", "..", "../outside", "a/../../outside", "/absolute", `..\outside`, `a\b`, "a//b", "a/./b", "a/../b", "a/", "\x00", "bad\x00name"}
+	pathCases := []string{"", ".", "..", "../outside", "a/../../outside", "/absolute", "a//b", "a/./b", "a/../b", "a/", "\x00", "bad\x00name"}
+	if runtime.GOOS == "windows" {
+		// A backslash separates folders there; on Unix it is an ordinary name character.
+		pathCases = append(pathCases, `..\outside`, `a\b`)
+	}
 	for _, name := range pathCases {
 		t.Run("path "+name, func(t *testing.T) {
 			record := fileRecoveryGoldenRecord(t)

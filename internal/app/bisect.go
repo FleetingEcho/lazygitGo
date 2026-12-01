@@ -130,16 +130,16 @@ func (a *app) bisectBanner(c *ui.Context) {
 				ui.Text(c, trf("Testing %s", current)).TextColor(theme.TextMuted)
 			}
 			ui.Box(c).Grow(1)
-			if ui.Button(c, tr("Bad")).Disabled(a.actionBusy).Clicked() {
+			if navButton(c, tr("Bad")).Disabled(a.actionBusy).Clicked() {
 				a.confirmBisectMark("bad", "")
 			}
-			if ui.Button(c, tr("Good")).Disabled(a.actionBusy).Clicked() {
+			if navButton(c, tr("Good")).Disabled(a.actionBusy).Clicked() {
 				a.confirmBisectMark("good", "")
 			}
-			if ui.Button(c, tr("Skip")).Disabled(a.actionBusy).Clicked() {
+			if navButton(c, tr("Skip")).Disabled(a.actionBusy).Clicked() {
 				a.confirmBisectMark("skip", "")
 			}
-			if ui.Button(c, tr("Reset")).Disabled(a.actionBusy).Clicked() {
+			if navButton(c, tr("Reset")).Disabled(a.actionBusy).Clicked() {
 				a.confirmBisectReset()
 			}
 		})
@@ -174,7 +174,7 @@ func (a *app) bisectFormModal(c *ui.Context) {
 					iconButton(c, "Close bisect form", "Escape", closeIcon, false,
 						func() { a.showBisectForm = false })
 				})
-				ui.TextInput(c, &a.bisectGoodRef).Label(tr("Known good revision")).
+				recordedField(ui.TextInput(c, &a.bisectGoodRef)).Label(tr("Known good revision")).
 					Placeholder(tr("commit, branch or tag")).AutoFocus()
 				if a.bisectFormError != "" {
 					ui.Text(c, tr(a.bisectFormError)).TextColor(theme.Danger)
@@ -183,7 +183,7 @@ func (a *app) bisectFormModal(c *ui.Context) {
 					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 						a.showBisectForm = false
 					}
-					if ui.PrimaryButton(c, tr("Start bisect")).Disabled(a.actionBusy || strings.TrimSpace(a.bisectGoodRef) == "").Clicked() {
+					if navPrimaryButton(c, tr("Start bisect")).Disabled(a.actionBusy || strings.TrimSpace(a.bisectGoodRef) == "").Clicked() {
 						a.confirmBisectStart()
 					}
 				})

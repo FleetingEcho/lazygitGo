@@ -181,3 +181,66 @@ func TestDisablingAllShortcutsStopsTheKeyboard(t *testing.T) {
 		t.Fatalf("the status bar must keep the list reachable: %v", err)
 	}
 }
+
+// One shortcut, or several ticked together, can be switched off without the
+// action leaving its menus; an action whose shortcut is off stops answering to
+// its key until it is switched on again.
+func TestShortcutsCanBeSwitchedOffOneByOneAndInBulk(t *testing.T) {
+	h := menuTestApp(t)
+	keys := h.app.keysOf("global/command-log")
+	if len(keys) != 1 {
+		t.Fatalf("the command log has keys %v", keys)
+	}
+	h.app.setShortcutsDisabled(nil, []string{"global/command-log", "global/settings", "no/such/action"}, true)
+	if got := h.app.settings.DisabledKeys; len(got) != 2 {
+		t.Fatalf("disabled = %v, want the two real actions", got)
+	}
+	if len(h.app.keysOf("global/command-log")) != 0 || !h.app.keyResolution().disabled["global/settings"] {
+		t.Fatal("the switched-off shortcuts still have keys")
+	}
+	ref, _ := keyCommandRefByID("global/command-log")
+	if got := h.app.keyResolution().keys(ref); got != tr("Disabled") {
+		t.Fatalf("the list shows %q for a switched-off shortcut", got)
+	}
+	h.tester.Frame()
+	h.tester.Key(keys[0].mods, keys[0].key)
+	h.tester.Frame()
+	if h.app.commandLogOpen {
+		t.Fatal("a switched-off shortcut still fired")
+	}
+	h.app.setShortcutsDisabled(nil, []string{"global/command-log"}, false)
+	h.tester.Frame()
+	h.tester.Key(keys[0].mods, keys[0].key)
+	h.tester.Frame()
+	if !h.app.commandLogOpen {
+		t.Fatal("the shortcut did not come back after it was switched on")
+	}
+}
+
+// The shortcut list ticks rows for a bulk change: Select all shown, then
+// Disable selected, then Enable selected.
+func TestShortcutListBulkSwitch(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.openKeybindings()
+	h.tester.Frame()
+	h.app.keyEdit.editing = true
+	h.tester.Frame()
+	for _, step := range []struct {
+		button string
+		off    bool
+	}{{"Select all shown", false}, {"Disable selected", true}, {"Enable selected", false}, {"Unselect all", false}} {
+		if err := h.tester.Click(step.button); err != nil {
+			t.Fatalf("click %q: %v", step.button, err)
+		}
+		h.tester.Frame()
+		if got := len(h.app.settings.DisabledKeys) > 0; got != step.off {
+			t.Fatalf("after %q the disabled list is %v", step.button, h.app.settings.DisabledKeys)
+		}
+	}
+	if len(h.app.keyEdit.selected) != 0 {
+		t.Fatalf("Unselect all left %d ticked", len(h.app.keyEdit.selected))
+	}
+	if !h.tester.HasText("Select all shown") {
+		t.Fatal("the button did not go back to Select all shown")
+	}
+}

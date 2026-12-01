@@ -325,7 +325,7 @@ func (a *app) remoteTransferExplorerHover(c *ui.Context, parent ui.Element, item
 		return
 	}
 	label := tr("Download") + " " + item.path
-	button := compactIconButton(ui.ButtonBase(c)).Label(label).Tooltip(label)
+	button := compactIconButton(navButtonBase(c)).Label(label).Tooltip(label)
 	button.Children(func() {
 		ui.Icon(c, downloadIcon).FontSize(13).TextColor(c.Theme().TextMuted)
 	})

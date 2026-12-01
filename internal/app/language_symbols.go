@@ -339,7 +339,7 @@ func (a *app) languageSymbolDialogView(c *ui.Context) {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(7).Padding(4, 8).
 					Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
 					ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-					search = ui.TextInputBase(c, &state.query).Grow(1).MinWidth(0).Bind(&state.searchFocus).
+					search = recordedField(ui.TextInputBase(c, &state.query)).Grow(1).MinWidth(0).Bind(&state.searchFocus).
 						AutoFocus().Label(tr("Search document symbols")).Placeholder(tr("Search document symbols"))
 					if state.query != "" {
 						flatIconButton(c, "Clear symbol search", "Clear symbol search", closeIcon, 11, 3, false, func() {
@@ -459,7 +459,7 @@ func (a *app) languageSymbolsFilterButtons(c *ui.Context) {
 			}
 			filter, label := filter, label
 			active := state.filter == filter
-			button := ui.ButtonBase(c).Height(30).Gap(5).Padding(3, 9).Radius(5).
+			button := navButtonBase(c).Height(30).Gap(5).Padding(3, 9).Radius(5).
 				Background(theme.Surface).Border(1, theme.Border).
 				Label(trf("%s symbols (%d)", tr(label), counts[filter])).Checked(active)
 			if active {
@@ -494,7 +494,7 @@ func (a *app) languageSymbolsToolbar(c *ui.Context) {
 		orders := []string{tr("By kind"), tr("By name"), tr("By position")}
 		order := min(max(state.sort, 0), len(orders)-1)
 		chosen := orders[order]
-		ui.Select(c, &chosen, orders).Label(tr("Sort document symbols")).Tooltip(tr("Sort document symbols"))
+		recordedInput(ui.Select(c, &chosen, orders)).Label(tr("Sort document symbols")).Tooltip(tr("Sort document symbols"))
 		if chosen != orders[order] {
 			for index, name := range orders {
 				if name == chosen {
@@ -539,7 +539,7 @@ func (a *app) languageSymbolRow(row ui.ListRow, document *codeDocument, symbols 
 			if a.code.languageSymbols.collapsed[visible.source] && strings.TrimSpace(a.code.languageSymbols.query) == "" && a.code.languageSymbols.filter == languageSymbolFilterAll {
 				icon, action = chevronRightIcon, "Expand %s"
 			}
-			button := ui.ButtonBase(c).Size(18, languageSymbolRowHeight-2).
+			button := navButtonBase(c).Size(18, languageSymbolRowHeight-2).
 				Label(trf(action, symbol.Name)).Tooltip(trf(action, symbol.Name))
 			button.Children(func() {
 				ui.Icon(c, icon).FontSize(12).TextColor(color)
@@ -553,7 +553,7 @@ func (a *app) languageSymbolRow(row ui.ListRow, document *codeDocument, symbols 
 		} else {
 			ui.Box(c).Width(18).Height(languageSymbolRowHeight - 2)
 		}
-		button := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(languageSymbolRowHeight-2).Gap(7).Padding(0, 5).
+		button := navButtonBase(c).Grow(1).MinWidth(0).Height(languageSymbolRowHeight-2).Gap(7).Padding(0, 5).
 			Label(languageSymbolAccessibleLabel(document, symbol)).Tooltip(fmt.Sprintf("%s:%d", document.path, symbol.SelectionRange.Start.Line+1))
 		button.Children(func() {
 			ui.Text(c, languageSymbolGlyph(symbol)).Width(16).TextAlign(ui.Center).

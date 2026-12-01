@@ -471,7 +471,7 @@ func (a *app) commitListFooter(c *ui.Context) {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, tr("Could not load older commits.")).TextColor(theme.Danger).
 					FontSize(theme.FontSize - 1).Grow(1)
-				if ui.Button(c, tr("Retry")).Clicked() {
+				if navButton(c, tr("Retry")).Clicked() {
 					a.commitsError = ""
 					a.requestMoreCommits()
 				}
@@ -501,7 +501,7 @@ func (a *app) filteredCommitFooter(c *ui.Context, theme *ui.Theme, target int, q
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, tr("Could not load older matches.")).TextColor(theme.Danger).
 					FontSize(theme.FontSize - 1).Grow(1)
-				if ui.Button(c, tr("Retry")).Clicked() {
+				if navButton(c, tr("Retry")).Clicked() {
 					query.err = ""
 					a.requestMoreFilteredCommits(target)
 				}
@@ -637,7 +637,7 @@ func (a *app) commitEmptyView(c *ui.Context, theme *ui.Theme, target int) {
 			ui.Icon(c, filterIcon).FontSize(24).TextColor(theme.Danger)
 			ui.Text(c, tr("The filter could not read the commits.")).Bold().TextAlign(ui.Center)
 			ui.Text(c, query.err).TextColor(theme.TextMuted).TextAlign(ui.Center)
-			if ui.PrimaryButton(c, tr("Try again")).Clicked() {
+			if navPrimaryButton(c, tr("Try again")).Clicked() {
 				query.err = ""
 				a.runCommitFilter(target, "")
 			}
@@ -648,7 +648,7 @@ func (a *app) commitEmptyView(c *ui.Context, theme *ui.Theme, target int) {
 			ui.Text(c, tr("No commits match the filter.")).Bold().TextAlign(ui.Center)
 			ui.Text(c, tr("Clear the filter to see every commit again.")).
 				TextColor(theme.TextMuted).TextAlign(ui.Center)
-			if ui.Button(c, tr("Clear filters")).Clicked() {
+			if navButton(c, tr("Clear filters")).Clicked() {
 				a.clearCommitFilter(target)
 			}
 		})
@@ -716,6 +716,7 @@ const (
 func (a *app) commitDetailsLayoutControl(c *ui.Context) {
 	theme := c.Theme()
 	parts := ui.SegmentedBase(c, &a.commitDetailsLayout, 2)
+	recordedInput(parts.Track)
 	track := parts.Track.AlignItems(ui.Center).Padding(2).Gap(2).
 		Radius(theme.Radius).Background(theme.Surface).Border(1, theme.Border).
 		Label(tr("Commit details layout"))
@@ -928,7 +929,7 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 		}
 	})
 	if actionIcons != nil {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Wrap().Children(func() { actionIcons(c, *commit) })
+		a.keyboardBar(c, "actions", ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Wrap(), func() { actionIcons(c, *commit) })
 	}
 	if !metadataOnly {
 		a.diffViewOptionsWith(c, a.commitDetailsLayoutControl, false)
@@ -1005,7 +1006,7 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 	}
 	if *state.files == nil {
 		ui.Column(c).Grow(1).Center().Children(func() {
-			if ui.Button(c, tr("Load changed files")).Clicked() {
+			if navButton(c, tr("Load changed files")).Clicked() {
 				// Drop the failed read's key so this click reads it again.
 				*state.filesHash = ""
 				state.requestDetails(*commit)
@@ -1028,7 +1029,7 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 	// between them is dragged to give one more room than the other.
 	a.commitDetailsSplitWith(c, state.filesWidth, state.filesHeight, state.filesCollapsed, func() {
 		ui.Column(c).Fill().Gap(6).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+			a.keyboardBar(c, "files", ui.Row(c).AlignItems(ui.Center).Gap(7), func() {
 				ui.Icon(c, folderIcon).FontSize(13).TextColor(theme.Accent)
 				ui.Text(c, tr(cmp.Or(state.filesTitle, "Commit files"))).Bold().Grow(1)
 				ui.Badge(c, fmt.Sprintf("%d", len(files)))
@@ -1161,7 +1162,8 @@ func (a *app) commitInfoToggle(c *ui.Context) {
 	if a.settings.CommitInfoCollapsed {
 		label, tooltip, icon = "Show commit information", "Show the author, time and description", chevronDownIcon
 	}
-	button := ui.ButtonBase(c).Padding(3).Shrink(0).Radius(theme.Radius).Label(tr(label)).Tooltip(tr(tooltip))
+	button := navButtonBase(c).Padding(3).Shrink(0).Radius(theme.Radius).Label(tr(label)).Tooltip(tr(tooltip))
+	barMember(button)
 	ink := theme.TextMuted
 	if a.settings.CommitInfoCollapsed {
 		// Folded: the button shows it, as the diff options show what is on, so

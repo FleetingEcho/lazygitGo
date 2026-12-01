@@ -269,7 +269,7 @@ func (a *app) reflogFilterModal(c *ui.Context) {
 						if dialogSecondaryButton(c, tr("Clear")).Clicked() {
 							a.clearReflogFilter()
 						}
-						if ui.PrimaryButton(c, tr("Apply filter")).Clicked() {
+						if navPrimaryButton(c, tr("Apply filter")).Clicked() {
 							a.applyReflogFilter()
 						}
 					})
@@ -299,7 +299,7 @@ func (a *app) reflogFilterBody(c *ui.Context, draft *reflogFilter, counts map[st
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 				label(nil, "Operation")
 				ui.Spacer(c).Grow(1)
-				ui.ButtonBase(c).Padding(2, 6).Label(tr("Any operation")).OnClick(func() {
+				navButtonBase(c).Padding(2, 6).Label(tr("Any operation")).OnClick(func() {
 					draft.Kinds = map[string]bool{}
 				}).Children(func() {
 					ui.Text(c, tr("Any operation")).TextColor(theme.Accent).FontSize(theme.FontSize - 1)
@@ -310,7 +310,7 @@ func (a *app) reflogFilterBody(c *ui.Context, draft *reflogFilter, counts map[st
 					for _, kind := range reflogOperations[start:min(start+columns, len(reflogOperations))] {
 						on := draft.Kinds[kind]
 						ui.Row(c).Grow(1).MinWidth(0).Children(func() {
-							ui.Checkbox(c, &on, fmt.Sprintf("%s (%d)", tr(kind), counts[kind])).
+							recordedInput(ui.Checkbox(c, &on, fmt.Sprintf("%s (%d)", tr(kind), counts[kind]))).
 								Disabled(counts[kind] == 0 && !on)
 						})
 						if on != draft.Kinds[kind] {
@@ -322,7 +322,7 @@ func (a *app) reflogFilterBody(c *ui.Context, draft *reflogFilter, counts map[st
 		})
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
 			label(nil, "Message or branch")
-			field := ui.SearchField(c, &draft.Text).
+			field := recordedField(ui.SearchField(c, &draft.Text)).
 				Placeholder(tr("Words in the entry, such as a branch name")).
 				Label(tr("Words in the entry, such as a branch name"))
 			if field.Submitted() {
@@ -361,7 +361,7 @@ func (a *app) reflogFilterBody(c *ui.Context, draft *reflogFilter, counts map[st
 			})
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(8).Children(func() {
 				label(nil, "Commit hash")
-				ui.TextInput(c, &draft.Hash).Label(tr("Commit hash")).Placeholder(tr("Any part of a hash")).FillWidth()
+				recordedField(ui.TextInput(c, &draft.Hash)).Label(tr("Commit hash")).Placeholder(tr("Any part of a hash")).FillWidth()
 			})
 		})
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
@@ -372,7 +372,7 @@ func (a *app) reflogFilterBody(c *ui.Context, draft *reflogFilter, counts map[st
 					label string
 					days  int
 				}{{"Today", 0}, {"7 days", 7}, {"30 days", 30}} {
-					if ui.Button(c, tr(preset.label)).Padding(3, 9).Clicked() {
+					if navButton(c, tr(preset.label)).Padding(3, 9).Clicked() {
 						now := time.Now()
 						start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 						draft.Since = start.AddDate(0, 0, -preset.days)

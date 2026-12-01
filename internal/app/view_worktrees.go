@@ -609,9 +609,9 @@ func (a *app) worktreeFormModal(c *ui.Context) {
 	a.repositoryFormModal(c, &a.showWorktreeForm, 680, "Create Worktree",
 		"Check out another branch beside this repository.", worktreesIcon, func() {
 			ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-				ui.TextInput(c, &a.worktreePath).Label(tr("Worktree path")).
+				recordedField(ui.TextInput(c, &a.worktreePath)).Label(tr("Worktree path")).
 					Placeholder(tr("/path/to/worktree")).AutoFocus().Grow(1)
-				if ui.Button(c, tr("Use suggested path")).Clicked() {
+				if navButton(c, tr("Use suggested path")).Clicked() {
 					a.worktreePath = a.suggestedWorktreePath()
 				}
 			})
@@ -620,28 +620,28 @@ func (a *app) worktreeFormModal(c *ui.Context) {
 				if strings.TrimSpace(a.worktreeBase) == "" {
 					a.worktreeBase = "HEAD"
 				}
-				ui.Select(c, &a.worktreeBase, refs).Label(tr("Base ref")).Grow(1)
+				recordedInput(ui.Select(c, &a.worktreeBase, refs)).Label(tr("Base ref")).Grow(1)
 			}
 			if !a.worktreeDetach && !a.worktreeTemporary {
-				ui.TextInput(c, &a.worktreeBranch).Label(tr("New branch (optional)")).
+				recordedField(ui.TextInput(c, &a.worktreeBranch)).Label(tr("New branch (optional)")).
 					Placeholder(tr("feature/my-work"))
 			}
 			ui.Row(c).Gap(14).Children(func() {
-				ui.Checkbox(c, &a.worktreeTemporary, tr("Temporary detached worktree"))
-				ui.Checkbox(c, &a.worktreeDetach, tr("Detached HEAD")).Disabled(a.worktreeTemporary || a.worktreeOrphan)
-				ui.Checkbox(c, &a.worktreeOrphan, tr("Orphan branch")).Disabled(a.worktreeTemporary || a.worktreeDetach)
+				recordedInput(ui.Checkbox(c, &a.worktreeTemporary, tr("Temporary detached worktree")))
+				recordedInput(ui.Checkbox(c, &a.worktreeDetach, tr("Detached HEAD"))).Disabled(a.worktreeTemporary || a.worktreeOrphan)
+				recordedInput(ui.Checkbox(c, &a.worktreeOrphan, tr("Orphan branch"))).Disabled(a.worktreeTemporary || a.worktreeDetach)
 			})
 			ui.Row(c).Gap(14).Children(func() {
-				ui.Checkbox(c, &a.worktreeGuessRemote, tr("Guess remote branch")).Disabled(a.worktreeOrphan)
-				ui.Checkbox(c, &a.worktreeTrack, tr("Track base branch")).Disabled(a.worktreeDetach || a.worktreeTemporary || a.worktreeOrphan)
-				ui.Checkbox(c, &a.worktreeNoCheckout, tr("Do not checkout files"))
+				recordedInput(ui.Checkbox(c, &a.worktreeGuessRemote, tr("Guess remote branch"))).Disabled(a.worktreeOrphan)
+				recordedInput(ui.Checkbox(c, &a.worktreeTrack, tr("Track base branch"))).Disabled(a.worktreeDetach || a.worktreeTemporary || a.worktreeOrphan)
+				recordedInput(ui.Checkbox(c, &a.worktreeNoCheckout, tr("Do not checkout files")))
 			})
 			ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-				ui.Checkbox(c, &a.worktreeLock, tr("Lock after creation"))
+				recordedInput(ui.Checkbox(c, &a.worktreeLock, tr("Lock after creation")))
 				if a.worktreeLock {
-					ui.TextInput(c, &a.worktreeLockReason).Label(tr("Lock reason")).Placeholder(tr("Portable drive or long-running task")).Grow(1)
+					recordedField(ui.TextInput(c, &a.worktreeLockReason)).Label(tr("Lock reason")).Placeholder(tr("Portable drive or long-running task")).Grow(1)
 				}
-				ui.Checkbox(c, &a.worktreeForce, tr("Override Git safeguards"))
+				recordedInput(ui.Checkbox(c, &a.worktreeForce, tr("Override Git safeguards")))
 			})
 			ui.TextArea(c, &a.worktreeSparsePaths).Label(tr("Sparse checkout paths (optional)")).Lines(2, 4).
 				Placeholder(tr("Enter one repository-relative path per line"))
@@ -652,7 +652,7 @@ func (a *app) worktreeFormModal(c *ui.Context) {
 				invalid := strings.TrimSpace(a.worktreePath) == "" ||
 					(!a.worktreeOrphan && !a.worktreeGuessRemote && strings.TrimSpace(a.worktreeBase) == "") ||
 					(a.worktreeOrphan && strings.TrimSpace(a.worktreeBranch) == "")
-				if ui.PrimaryButton(c, tr("Create worktree")).Disabled(a.actionBusy || invalid).Clicked() {
+				if navPrimaryButton(c, tr("Create worktree")).Disabled(a.actionBusy || invalid).Clicked() {
 					a.beginCreateWorktree()
 				}
 			})
@@ -662,13 +662,13 @@ func (a *app) worktreeFormModal(c *ui.Context) {
 func (a *app) worktreeMoveFormModal(c *ui.Context) {
 	a.repositoryFormModal(c, &a.showWorktreeMoveForm, 600, "Move Worktree",
 		"Move the linked checkout and update Git's administrative metadata.", worktreesIcon, func() {
-			ui.TextInput(c, &a.worktreeMovePath).Label(tr("New worktree path")).Placeholder(tr("/new/path/to/worktree")).AutoFocus()
-			ui.Checkbox(c, &a.worktreeMoveForce, tr("Override locked or stale destination safeguards"))
+			recordedField(ui.TextInput(c, &a.worktreeMovePath)).Label(tr("New worktree path")).Placeholder(tr("/new/path/to/worktree")).AutoFocus()
+			recordedInput(ui.Checkbox(c, &a.worktreeMoveForce, tr("Override locked or stale destination safeguards")))
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.showWorktreeMoveForm = false
 				}
-				if ui.PrimaryButton(c, tr("Move worktree")).Disabled(a.actionBusy || strings.TrimSpace(a.worktreeMovePath) == "").Clicked() {
+				if navPrimaryButton(c, tr("Move worktree")).Disabled(a.actionBusy || strings.TrimSpace(a.worktreeMovePath) == "").Clicked() {
 					a.beginMoveWorktree()
 				}
 			})
@@ -678,12 +678,12 @@ func (a *app) worktreeMoveFormModal(c *ui.Context) {
 func (a *app) worktreeLockFormModal(c *ui.Context) {
 	a.repositoryFormModal(c, &a.showWorktreeLockForm, 560, "Lock Worktree",
 		"Protect this worktree from pruning, moving, or removal.", worktreesIcon, func() {
-			ui.TextInput(c, &a.worktreeLockReason).Label(tr("Lock reason")).Placeholder(tr("Portable drive or long-running task")).AutoFocus()
+			recordedField(ui.TextInput(c, &a.worktreeLockReason)).Label(tr("Lock reason")).Placeholder(tr("Portable drive or long-running task")).AutoFocus()
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.showWorktreeLockForm = false
 				}
-				if ui.PrimaryButton(c, tr("Lock worktree")).Disabled(a.actionBusy).Clicked() {
+				if navPrimaryButton(c, tr("Lock worktree")).Disabled(a.actionBusy).Clicked() {
 					a.beginLockWorktree()
 				}
 			})
@@ -699,7 +699,7 @@ func (a *app) worktreeRepairFormModal(c *ui.Context) {
 				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.showWorktreeRepairForm = false
 				}
-				if ui.PrimaryButton(c, tr("Repair worktrees")).Disabled(a.actionBusy).Clicked() {
+				if navPrimaryButton(c, tr("Repair worktrees")).Disabled(a.actionBusy).Clicked() {
 					a.beginRepairWorktrees()
 				}
 			})
@@ -710,8 +710,8 @@ func (a *app) worktreePruneFormModal(c *ui.Context) {
 	a.repositoryFormModal(c, &a.showWorktreePruneForm, 680, "Prune Worktrees",
 		"Preview stale administrative records before removing them.", worktreesIcon, func() {
 			ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-				ui.TextInput(c, &a.worktreePruneExpire).Label(tr("Only records older than")).Placeholder(tr("now, 30.days.ago, or never")).Grow(1)
-				if ui.Button(c, tr("Refresh preview")).Disabled(a.worktreePruneLoading).Clicked() {
+				recordedField(ui.TextInput(c, &a.worktreePruneExpire)).Label(tr("Only records older than")).Placeholder(tr("now, 30.days.ago, or never")).Grow(1)
+				if navButton(c, tr("Refresh preview")).Disabled(a.worktreePruneLoading).Clicked() {
 					a.beginWorktreePrunePreview()
 				}
 			})
@@ -736,7 +736,7 @@ func (a *app) worktreePruneFormModal(c *ui.Context) {
 					a.showWorktreePruneForm = false
 					a.worktreePruneToken++
 				}
-				if ui.PrimaryButton(c, tr("Prune shown records")).Disabled(a.actionBusy || a.worktreePruneLoading || len(a.worktreePrunePreview) == 0).Clicked() {
+				if navPrimaryButton(c, tr("Prune shown records")).Disabled(a.actionBusy || a.worktreePruneLoading || len(a.worktreePrunePreview) == 0).Clicked() {
 					a.beginPruneWorktrees()
 				}
 			})
@@ -987,7 +987,7 @@ func (a *app) worktreeDetail(c *ui.Context, worktree repository.Worktree) {
 		} else {
 			ui.Spacer(c).Grow(1)
 		}
-		control := ui.ButtonBase(c).Padding(3).Shrink(0).Label(tr("Copy worktree path")).
+		control := navButtonBase(c).Padding(3).Shrink(0).Label(tr("Copy worktree path")).
 			Tooltip(worktree.Path + "\n" + tr("Copy worktree path"))
 		control.Children(func() { ui.Icon(c, copyIcon).FontSize(13).TextColor(theme.TextMuted) })
 		if control.Clicked() {

@@ -1013,6 +1013,11 @@ func (a *app) hostingDraft() (hostingAccount, error) {
 	if !ok {
 		return hostingAccount{}, errors.New(tr("The project path cannot contain spaces."))
 	}
+	if strings.Contains(a.hostingAccess.alias, "/") {
+		// The field keeps only host names, so a pasted URL would silently turn into
+		// a bare host. Point at the Web address field, which does take a URL.
+		return hostingAccount{}, errors.New(tr("Remote host takes a host name only, such as git.example.com. To open commits on the web, put the full address in Web address."))
+	}
 	account := hostingAccount{
 		ID: a.hostingAccess.profileID, Name: normalizeHostingProfileName(a.hostingAccess.name),
 		Provider: a.hostingAccess.provider, URL: serverURL, Project: project,

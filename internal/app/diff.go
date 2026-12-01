@@ -113,9 +113,9 @@ func (a *app) diffMovedLinesButton(c *ui.Context) {
 	var button ui.Element
 	if diffMovedLines.Load() {
 		tooltip = "Hide the moved-line notes"
-		button = compactIconButton(ui.PrimaryButton(c, ""))
+		button = compactIconButton(navPrimaryButton(c, ""))
 	} else {
-		button = compactIconButton(ui.Button(c, ""))
+		button = compactIconButton(navButton(c, ""))
 	}
 	clicked := button.Label(tr("Toggle moved-line notes")).Tooltip(tr(tooltip)).Clicked()
 	button.Children(func() {
@@ -133,9 +133,9 @@ func (a *app) diffConnectorsButton(c *ui.Context) {
 	var button ui.Element
 	if diffConnectors.Load() {
 		tooltip = "Hide connecting bands between the sides"
-		button = compactIconButton(ui.PrimaryButton(c, ""))
+		button = compactIconButton(navPrimaryButton(c, ""))
 	} else {
-		button = compactIconButton(ui.Button(c, ""))
+		button = compactIconButton(navButton(c, ""))
 	}
 	clicked := button.Label(tr("Toggle diff connectors")).Tooltip(tr(tooltip)).Clicked()
 	button.Children(func() {
@@ -151,6 +151,7 @@ func (a *app) diffConnectorsButton(c *ui.Context) {
 func (a *app) toggleDiffWrap() {
 	a.diffWrap = !a.diffWrap
 	a.settings.DiffWrap = a.diffWrap
+	a.settings.DiffWrapConfigured = true
 	a.applyDiffOptions()
 	a.saveSettings()
 }
@@ -227,9 +228,11 @@ func (a *app) liveDiffs() []*editor.DiffState {
 		a.commitDiffState,
 		a.branchCommitDiffState,
 		a.fileHistoryDiffState,
+		a.worktreeChanges.diffState,
 		a.conflictDiffState,
 		a.conflictResolver,
 		a.compare.diffState,
+		a.compare.commits.diffState,
 		a.agents.review.diffState,
 		a.changeRequests.diffState,
 	}
@@ -252,9 +255,9 @@ func (a *app) diffLayoutButton(c *ui.Context) {
 	if a.diffSplit {
 		tooltip = "Switch to unified diff"
 		icon = diffSplitIcon
-		button = compactIconButton(ui.PrimaryButton(c, ""))
+		button = compactIconButton(navPrimaryButton(c, ""))
 	} else {
-		button = compactIconButton(ui.Button(c, ""))
+		button = compactIconButton(navButton(c, ""))
 	}
 	clicked := button.Label(tr("Toggle diff layout")).Tooltip(tr(tooltip)).Clicked()
 	button.Children(func() {
@@ -279,9 +282,9 @@ func (a *app) diffWrapButton(c *ui.Context) {
 	var button ui.Element
 	if a.diffWrap {
 		tooltip = "Long lines are wrapped — click to scroll them sideways"
-		button = compactIconButton(ui.PrimaryButton(c, ""))
+		button = compactIconButton(navPrimaryButton(c, ""))
 	} else {
-		button = compactIconButton(ui.Button(c, ""))
+		button = compactIconButton(navButton(c, ""))
 	}
 	clicked := button.Label(tr("Toggle diff line wrapping")).Tooltip(tr(tooltip)).Clicked()
 	button.Children(func() {
@@ -637,7 +640,7 @@ func (a *app) diffViewOptionsWith(c *ui.Context, leading func(*ui.Context), incl
 	// Own the gap here rather than inheriting each pane's header spacing. Text
 	// buttons keep their natural width, so translations never collide with the
 	// fixed-width icon controls beside them.
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+	a.keyboardBar(c, "options", ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap(), func() {
 		if leading != nil {
 			leading(c)
 		}
@@ -745,9 +748,9 @@ func (a *app) diffWhitespaceButton(c *ui.Context) {
 	}
 	var button ui.Element
 	if options.IgnoreWhitespace {
-		button = compactIconButton(ui.PrimaryButton(c, ""))
+		button = compactIconButton(navPrimaryButton(c, ""))
 	} else {
-		button = compactIconButton(ui.Button(c, ""))
+		button = compactIconButton(navButton(c, ""))
 	}
 	clicked := button.Label(tr("Toggle whitespace-only diff changes")).
 		Tooltip(tr("Alt+W · Hide or show whitespace-only changes")).Clicked()
@@ -764,7 +767,7 @@ func (a *app) diffContextButton(c *ui.Context) {
 	if a.compareDiffControlsActive() {
 		options = a.compare.options
 	}
-	button := compactIconButton(ui.Button(c, ""))
+	button := compactIconButton(navButton(c, ""))
 	clicked := button.Label(tr("Change diff context lines")).
 		Tooltip(tr("Alt+U · Cycle through 0, 1, 3, 5, and 10 context lines")).Clicked()
 	button.Children(func() {
@@ -1202,7 +1205,7 @@ func (a *app) openDiffZen() {
 // and clear of its scrollbar, so one click enters zen mode.
 func (a *app) diffZenButton(c *ui.Context) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Absolute().Top(6).Right(18).Size(26, 26).Center().Radius(theme.Radius).
+	button := navButtonBase(c).Absolute().Top(6).Right(18).Size(26, 26).Center().Radius(theme.Radius).
 		Background(theme.Surface.Alpha(0.88)).Border(1, theme.Border).
 		Label(tr("Zen mode")).Tooltip(tr("Read this diff on its own in a large window"))
 	clicked := button.Clicked()
@@ -1275,17 +1278,23 @@ func (a *app) diffZenView(c *ui.Context, theme *ui.Theme, target shownDiff, ok b
 // the ground. Other themes keep the defaults.
 func (a *app) diffEditorTheme(c *ui.Context) *editor.Theme {
 	dark := a.settings.Theme == "High Contrast"
-	if !dark && a.settings.Theme != "High Contrast Light" {
+	theme := c.Theme()
+	highContrast := dark || a.settings.Theme == "High Contrast Light"
+	if !highContrast && theme.Dark {
 		return nil
 	}
-	theme := c.Theme()
 	key := a.settings.Theme + fmt.Sprint(theme.Background)
 	if a.diffTheme != nil && a.diffThemeFor == key {
 		return a.diffTheme
 	}
 	var added, deleted, modified ui.Color
-	if dark {
-		added, deleted, modified = ui.Hex("#2eff7b"), ui.Hex("#ff5a5a"), ui.Hex("#4db8ff")
+	if !highContrast {
+		// The editor tints a changed line with a small share of these colors, so
+		// the toolkit's bright light-theme greens and reds all but vanish on a
+		// pale page. Deeper hues keep the same share clearly visible.
+		added, deleted, modified = ui.Hex("#118c3f"), ui.Hex("#d01d33"), ui.Hex("#0a6fd6")
+	} else if dark {
+		added, deleted, modified = ui.Hex("#6dffa8"), ui.Hex("#ff8a8a"), ui.Hex("#9fe0ff")
 	} else {
 		base := editor.DefaultTheme(theme)
 		toward := func(color ui.Color) ui.Color {
@@ -1296,6 +1305,12 @@ func (a *app) diffEditorTheme(c *ui.Context) *editor.Theme {
 	}
 	a.diffThemeFor = key
 	a.diffTheme = &editor.Theme{Added: added, Deleted: deleted, Modified: modified}
+	if dark {
+		// Changed lines are the page mixed with a fixed share of the change color,
+		// so on pure black they stay almost black. A page one step above black
+		// lifts every tint, connector and gutter while text keeps full contrast.
+		a.diffTheme.Background = ui.Hex("#161616")
+	}
 	return a.diffTheme
 }
 
@@ -1307,7 +1322,7 @@ func (a *app) diffZenFilesToggle(c *ui.Context) {
 	if a.diffZenFiles {
 		label, tip, icon = "Hide files", "Hide the list of files", paneExpandedIcon
 	}
-	button := paneToggle(c, ui.ButtonBase(c)).Label(tr(label)).Tooltip(tr(tip)).Shrink(0).Margin(5, 0, 0, 0)
+	button := paneToggle(c, navButtonBase(c)).Label(tr(label)).Tooltip(tr(tip)).Shrink(0).Margin(5, 0, 0, 0)
 	button.Children(func() {
 		ui.Icon(c, icon).FontSize(15).TextColor(theme.TextMuted)
 	})
@@ -1364,7 +1379,7 @@ func (a *app) diffZenFileList(c *ui.Context, theme *ui.Theme, src diffFileSource
 					}
 					source := origin[item.source]
 					selected := source == src.current
-					row := ui.ButtonBase(c).FillWidth().Gap(8).AlignItems(ui.Center).
+					row := navButtonBase(c).FillWidth().Gap(8).AlignItems(ui.Center).
 						Padding(6, 8, 6, float32(8+treeIndentStep*item.depth)).Radius(theme.Radius).
 						Label(item.path)
 					switch {
@@ -1410,7 +1425,7 @@ func (a *app) zenTabStrip(c *ui.Context) {
 	a.diffTabStripWith(c, func() {
 		a.zenInStrip = true
 		theme := c.Theme()
-		button := paneToggle(c, ui.ButtonBase(c)).Shrink(0).
+		button := paneToggle(c, navButtonBase(c)).Shrink(0).
 			Label(tr("Zen mode")).Tooltip(tr("Read this diff on its own in a large window"))
 		clicked := button.Clicked()
 		button.Children(func() {

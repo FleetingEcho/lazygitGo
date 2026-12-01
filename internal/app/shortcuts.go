@@ -160,6 +160,10 @@ func (a *app) registerShortcuts(c *ui.Context) {
 	}
 	// Custom commands are registered before the Code save shortcuts too.
 	// The switch disables both the defaults and user-defined bindings.
+	// The arrow keys between panes do not depend on the shortcuts switch.
+	if a.state == stateReady && !a.anyFormOpen() {
+		a.registerPaneRecoveryKeys(c)
+	}
 	if a.settings.DisableShortcuts {
 		return
 	}
@@ -195,7 +199,6 @@ func (a *app) registerShortcuts(c *ui.Context) {
 	if a.anyFormOpen() {
 		return
 	}
-
 	// The pane's editor owns the keyboard while it shows: the letters it
 	// takes are text, not section switches or actions on the chosen file.
 	if a.fileEditing || (a.workspaceTab == sectionChanges && a.conflictState != nil && (a.conflictStageTab == 3 || a.conflictResolverActive())) {

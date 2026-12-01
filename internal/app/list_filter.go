@@ -277,7 +277,7 @@ func (a *app) listFilterModal(c *ui.Context, state *listFilterState, spec listFi
 						if dialogSecondaryButton(c, tr("Clear")).Clicked() {
 							a.clearListFilter(state, spec)
 						}
-						if ui.PrimaryButton(c, tr("Apply filter")).Clicked() {
+						if navPrimaryButton(c, tr("Apply filter")).Clicked() {
 							a.applyListFilter(state, spec)
 						}
 					})
@@ -310,7 +310,7 @@ func (a *app) listFilterBody(c *ui.Context, state *listFilterState, spec listFil
 		}
 		col.Children(func() {
 			label(field.icon, field.label)
-			input := ui.TextInput(c, &value).Label(tr(field.label)).Placeholder(tr(field.placeholder)).FillWidth()
+			input := recordedField(ui.TextInput(c, &value)).Label(tr(field.label)).Placeholder(tr(field.placeholder)).FillWidth()
 			if input.Submitted() {
 				draft.Texts[field.key] = value
 				a.applyListFilter(state, spec)
@@ -344,7 +344,7 @@ func (a *app) listFilterBody(c *ui.Context, state *listFilterState, spec listFil
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 						label(field.icon, field.label)
 						ui.Spacer(c).Grow(1)
-						ui.ButtonBase(c).Padding(2, 6).Label(tr("Any")).OnClick(func() {
+						navButtonBase(c).Padding(2, 6).Label(tr("Any")).OnClick(func() {
 							draft.Choices[field.key] = map[string]bool{}
 						}).Children(func() {
 							ui.Text(c, tr("Any")).TextColor(theme.Accent).FontSize(theme.FontSize - 1)
@@ -366,7 +366,7 @@ func (a *app) listFilterBody(c *ui.Context, state *listFilterState, spec listFil
 									count = field.count(option)
 								}
 								ui.Row(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-									ui.Checkbox(c, &on, fmt.Sprintf("%s (%d)", name, count)).
+									recordedInput(ui.Checkbox(c, &on, fmt.Sprintf("%s (%d)", name, count))).
 										Disabled(count == 0 && !on)
 								})
 								draft.Choices[field.key][option] = on
@@ -383,7 +383,7 @@ func (a *app) listFilterBody(c *ui.Context, state *listFilterState, spec listFil
 							label string
 							days  int
 						}{{"Today", 0}, {"7 days", 7}, {"30 days", 30}} {
-							if ui.Button(c, tr(preset.label)).Padding(3, 9).Clicked() {
+							if navButton(c, tr(preset.label)).Padding(3, 9).Clicked() {
 								now := time.Now()
 								start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 								draft.Since = start.AddDate(0, 0, -preset.days)

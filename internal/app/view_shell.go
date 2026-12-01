@@ -100,6 +100,23 @@ func (a *app) frame(c *ui.Context, systemDark bool, topInset float32) {
 func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.keyboardPrevious = append(a.keyboardPrevious[:0], a.keyboardPanes...)
 	a.keyboardPanes = a.keyboardPanes[:0]
+	a.keyboardRectsPrev, a.keyboardRects = a.keyboardRects, a.keyboardRectsPrev
+	if a.keyboardRects == nil {
+		a.keyboardRects = map[string]ui.Rect{}
+	}
+	clear(a.keyboardRects)
+	a.buttons, a.keyboardSeq = a.buttons[:0], 0
+	clear(a.buttonSeen)
+	a.buttonEnterPrev, a.buttonEnter = a.buttonEnter, a.buttonEnterPrev
+	a.buttonReturnPrev, a.buttonReturn = a.buttonReturn, a.buttonReturnPrev
+	if a.buttonEnter == nil {
+		a.buttonEnter, a.buttonReturn = map[int]int{}, map[int]int{}
+	}
+	clear(a.buttonEnter)
+	clear(a.buttonReturn)
+	a.homeRowStop = -1
+	buttonSink = a
+	defer func() { buttonSink = nil }()
 	a.applyPendingRecent()
 	a.services = c.Services()
 	a.installShortcutObserver(c)
@@ -231,11 +248,11 @@ func (a *app) crashView(c *ui.Context) {
 		ui.Text(c, a.crash).TextColor(theme.Danger).TextAlign(ui.Center).
 			MaxWidth(560).Selectable()
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.PrimaryButton(c, tr("Back to repositories")).Clicked() {
+			if navPrimaryButton(c, tr("Back to repositories")).Clicked() {
 				a.crash = ""
 				a.closeRepository()
 			}
-			if ui.Button(c, tr("Try again")).Clicked() {
+			if navButton(c, tr("Try again")).Clicked() {
 				a.crash = ""
 			}
 		})
@@ -290,7 +307,7 @@ func (a *app) loadingView(c *ui.Context) {
 				ui.Spinner(c).Label(tr("Opening repository"))
 				ui.Text(c, tr("Reading branches, changes and history…")).TextColor(theme.TextMuted)
 			})
-			if ui.Button(c, tr("Cancel")).Tooltip(tr("Cancel (Escape) — stop opening and go back to the picker")).Clicked() {
+			if navButton(c, tr("Cancel")).Tooltip(tr("Cancel (Escape) — stop opening and go back to the picker")).Clicked() {
 				a.cancelLoading()
 			}
 		})
@@ -330,7 +347,7 @@ func (a *app) appView(c *ui.Context, overlayTopInset float32) {
 		a.restoreMaximizedPane()
 	}
 	a.zenInStrip = false
-	ui.Box(c).Fill().Background(islandBackdrop(c.Theme())).Children(func() {
+	a.observeClicks(ui.Box(c).Fill().Background(islandBackdrop(c.Theme()))).Children(func() {
 		ui.Column(c).Fill().Padding(islandGap / 2).Children(func() {
 			if !a.diffFullscreen || a.diffZen {
 				a.headerView(c)
@@ -839,7 +856,7 @@ func (a *app) repositoryPathView(c *ui.Context) {
 		if label.Clicked() || label.DoubleClicked() {
 			copyPath()
 		}
-		button := ui.ButtonBase(c).Padding(1)
+		button := navButtonBase(c).Padding(1)
 		button.Label(tr("Copy repository path")).Tooltip(tr("Copy the repository path to the clipboard"))
 		button.Children(func() {
 			ui.Icon(c, copyIcon).FontSize(12).TextColor(theme.TextMuted)
@@ -863,7 +880,7 @@ func (a *app) statusBar(c *ui.Context) {
 			// workspace off the top of the window. The whole message is
 			// in the command log, which the button beside it opens.
 			line := statusErrorLine(a.actionError)
-			errorButton := ui.ButtonBase(c).Padding(1, 3).Radius(theme.Radius).
+			errorButton := navButtonBase(c).Padding(1, 3).Radius(theme.Radius).
 				Label(tr("Command log") + ": " + line)
 			richTooltip(c, errorButton, richTip{Title: tr("Command log"), Body: shorten(a.actionError, 400)})
 			errorButton.Children(func() {
@@ -917,7 +934,7 @@ func (a *app) statusBar(c *ui.Context) {
 					historyIcon, false, a.openActivityRecovery)
 			}
 			if !a.editorOnlyWorkspace() && a.statusActionVisible("command-log") {
-				button := ui.ButtonBase(c).AlignItems(ui.Center).Gap(5).Padding(2, 7).
+				button := navButtonBase(c).AlignItems(ui.Center).Gap(5).Padding(2, 7).
 					Radius(theme.Radius).Label(tr("Command log")).
 					Tooltip(tr("Every Git command and its output (Ctrl+L)"))
 				button.Children(func() {
@@ -1007,7 +1024,7 @@ func (a *app) recentRenameModal(c *ui.Context) {
 					ui.Column(c).Gap(4).Children(func() {
 						ui.Text(c, tr(fieldKey)).TextColor(theme.TextMuted).
 							FontSize(theme.FontSize - 1)
-						input := ui.TextInput(c, &a.renameRecentName).
+						input := recordedField(ui.TextInput(c, &a.renameRecentName)).
 							Label(tr(fieldKey)).
 							Placeholder(repoName(a.renameRecentPath)).
 							AutoFocus()
@@ -1023,7 +1040,7 @@ func (a *app) recentRenameModal(c *ui.Context) {
 						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 							closeModal()
 						}
-						if ui.PrimaryButton(c, tr("Save name")).Clicked() {
+						if navPrimaryButton(c, tr("Save name")).Clicked() {
 							a.beginRenameRecent()
 						}
 					})

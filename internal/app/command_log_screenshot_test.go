@@ -37,7 +37,7 @@ func newCommandLogVisualHarness(t *testing.T, dark bool, width, height int) (*ap
 	t.Helper()
 	theme := defaultTheme
 	if !dark {
-		theme = "GitHub Light"
+		theme = "Snow"
 	}
 	s, tester, _, _ := newShellShot(t, dark, theme)
 	a := s.activeApp()

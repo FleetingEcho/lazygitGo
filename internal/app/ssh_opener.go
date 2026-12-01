@@ -71,6 +71,13 @@ func (o *sshWorkspaceOpener) Init(ctx context.Context, reference string) error {
 	return o.local.Init(ctx, reference)
 }
 
+func (o *sshWorkspaceOpener) CreateWorkspaceFolder(ctx context.Context, reference string) error {
+	if creator, ok := o.local.(workspaceFolderCreator); ok {
+		return creator.CreateWorkspaceFolder(ctx, reference)
+	}
+	return errors.New("creating local workspace folders is unavailable")
+}
+
 func (o *sshWorkspaceOpener) Close() error {
 	return o.pool.Close()
 }
@@ -221,6 +228,20 @@ func (o appSSHRepositoryOpener) Init(ctx context.Context, reference string) erro
 		return fmt.Errorf("initialize remote repository: %w", err)
 	}
 	return nil
+}
+
+func (o appSSHRepositoryOpener) CreateWorkspaceFolder(ctx context.Context, reference string) error {
+	location, err := workspace.Parse(reference)
+	if err != nil {
+		return err
+	}
+	if location.IsRemote() {
+		return errors.New("create remote folders in the SSH workspace browser")
+	}
+	if creator, ok := o.base.local.(workspaceFolderCreator); ok {
+		return creator.CreateWorkspaceFolder(ctx, reference)
+	}
+	return errors.New("creating local workspace folders is unavailable")
 }
 
 func (a *app) resolveSSHRoot(ctx context.Context, profile sshworkspace.Profile, root string) (string, error) {

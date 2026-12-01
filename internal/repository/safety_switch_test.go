@@ -85,11 +85,14 @@ func TestOnlyActionsBeyondTheChangesPageRunUnrecordedWhenTheSafetyJournalIsOff(t
 			t.Fatalf("journal off but %s was recorded (%v)", kind, kinds)
 		}
 	}
-	if kinds[OperationStashSave] != 1 || kinds[OperationDiscard] != 2 {
-		t.Fatalf("Changes-page actions must be recorded with the journal off: %v", kinds)
+	if kinds[OperationStashSave] != 1 {
+		t.Fatalf("a stash must be recorded with the journal off: %v", kinds)
+	}
+	if kinds[OperationDiscard] != 0 {
+		t.Fatalf("a discard must not take a recovery point with the journal off: %v", kinds)
 	}
 	for _, record := range records {
-		if (record.Kind == OperationDiscard || record.Kind == OperationStashSave) && !record.CanUndo() {
+		if record.Kind == OperationStashSave && !record.CanUndo() {
 			t.Fatalf("%s cannot be undone with the journal off: %#v", record.Kind, record)
 		}
 	}

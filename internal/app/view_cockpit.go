@@ -400,9 +400,9 @@ func (a *app) cockpitCommandButton(c *ui.Context, id commandID, label string, pr
 	tooltip := tr(label)
 	var button ui.Element
 	if primary {
-		button = ui.PrimaryButton(c, "")
+		button = navPrimaryButton(c, "")
 	} else {
-		button = ui.Button(c, "")
+		button = navButton(c, "")
 	}
 	// A compact icon: the name is in the tooltip and the accessible label.
 	button = compactIconButton(button).Label(tr(label)).Disabled(!state.Enabled)
@@ -484,11 +484,7 @@ func (a *app) cockpitView(c *ui.Context) {
 	width := a.measuredActionGroupWidth(c, root)
 	a.cockpit.width = width
 	root.Children(func() {
-		scroll := a.keyboardPanelTabs("overview", a.keyboardPane(c, "overview", ui.Scroll(c).Grow(1).TrackScroll(&a.cockpit.scroll)).
-			Focusable().Label(tr("Overview")))
-		if !a.settings.DisableShortcuts {
-			a.registerPaneSideKeys(scroll, "overview")
-		}
+		scroll := ui.Scroll(c).Grow(1).TrackScroll(&a.cockpit.scroll).Focusable().Label(tr("Overview"))
 		viewportHeight := scroll.LayoutBounds().H
 		_, windowHeight := c.Size()
 		// Scroll measures its content without a height constraint. Use the
@@ -563,7 +559,7 @@ func (a *app) cockpitCardWithActions(c *ui.Context, id, title string, icon *ui.S
 	} else {
 		card = card.FillWidth().Grow(1).Shrink(0)
 	}
-	islandCard(c, card).Label(tr(title)).Children(func() {
+	a.cockpitCardKeys(c, id, islandCard(c, card).Label(tr(title))).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(7).Wrap().Children(func() {
 			ui.Box(c).Size(20, 20).Radius(6).Center().Shrink(0).Background(theme.Accent.Alpha(0.14)).Children(func() {
 				ui.Icon(c, icon).FontSize(12).TextColor(theme.Accent)
@@ -586,7 +582,7 @@ func cockpitPeriodButton(c *ui.Context, period int, label string) (int, bool) {
 	if period < 0 || period >= len(contributorRanges) {
 		period = 0
 	}
-	button := ui.ButtonBase(c).Padding(4, 8).Gap(6).AlignItems(ui.Center).Radius(theme.Radius).Shrink(0).
+	button := navButtonBase(c).Padding(4, 8).Gap(6).AlignItems(ui.Center).Radius(theme.Radius).Shrink(0).
 		Label(label).Tooltip(label + " · " + tr(contributorRanges[period].label))
 	if button.Hovered() {
 		button.Background(theme.SurfaceHover)
@@ -610,7 +606,7 @@ func cockpitPeriodButton(c *ui.Context, period int, label string) (int, bool) {
 // cockpitTextLink is a small underlined word acting as a button.
 func cockpitTextLink(c *ui.Context, text, label, tooltip string) bool {
 	theme := c.Theme()
-	button := ui.ButtonBase(c).Padding(2, 4).Radius(theme.Radius).Shrink(0).Label(label).Tooltip(tooltip)
+	button := navButtonBase(c).Padding(2, 4).Radius(theme.Radius).Shrink(0).Label(label).Tooltip(tooltip)
 	if button.Hovered() {
 		button.Background(theme.SurfaceHover)
 	}
@@ -751,7 +747,7 @@ func (a *app) cockpitRecentCard(c *ui.Context, summary cockpitSummary) {
 		for _, item := range summary.Recent {
 			item := item
 			c.Key("cockpit-activity:" + item.ID.String())
-			row := ui.ButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(2, 8).
+			row := navButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(2, 8).
 				AlignItems(ui.Center).Radius(theme.Radius).Role(ui.RoleOption).
 				Label(item.Title + " — " + activityStateLabel(item.State))
 			if row.Hovered() {
@@ -873,7 +869,7 @@ func (a *app) cockpitContributorsCard(c *ui.Context, wide bool) {
 				share := share
 				c.Key("cockpit-contributor:" + contributorKey(share.Contributor))
 				name := authorLabel(share.Contributor.Name, share.Contributor.Email)
-				row := ui.ButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(2, 4).AlignItems(ui.Center).
+				row := navButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(2, 4).AlignItems(ui.Center).
 					Radius(theme.Radius).Role(ui.RoleOption).Label(name + " — " + contributorCountLabel(share.Commits))
 				if row.Hovered() {
 					row.Background(theme.SurfaceHover)

@@ -151,4 +151,10 @@ var featureTranslationsEs = map[string]string{
 	"Switch layout (Top/Bottom)": "Cambiar el diseño (arriba/abajo)",
 	"Refresh commits":            "Actualizar commits",
 	"Reload the commit list":     "Recargar la lista de commits",
+	"Create workspace folder?":   "¿Crear la carpeta del espacio de trabajo?",
+	"This folder does not exist. Create it and open it as a workspace?": "Esta carpeta no existe. ¿Quieres crearla y abrirla como espacio de trabajo?",
+	"Create folder":  "Crear carpeta",
+	"Folder created": "Carpeta creada",
+	"Initialize Git": "Inicializar Git",
+	"Initialize Git to enable changes, history, branches, worktrees, and the other repository features.": "Inicializa Git para habilitar cambios, historial, ramas, árboles de trabajo y las demás funciones del repositorio.",
 }

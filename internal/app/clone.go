@@ -371,7 +371,7 @@ func (a *app) cloneModal(c *ui.Context) {
 							ui.Text(c, tr("Use HTTPS, SSH, or scp-like syntax. URLs containing credentials or tokens are rejected; Git uses your credential helper or SSH agent.")).
 								FontSize(theme.FontSize - 1).TextColor(theme.TextMuted)
 							ui.Field(c, tr("Remote repository URL")+" *", func() {
-								remote := ui.TextInput(c, &a.cloneURL).
+								remote := recordedField(ui.TextInput(c, &a.cloneURL)).
 									Label(tr("Remote repository URL")).
 									Placeholder(tr("https://example.com/owner/repository.git or git@example.com:owner/repository.git")).
 									AutoFocus().FillWidth()
@@ -384,7 +384,7 @@ func (a *app) cloneModal(c *ui.Context) {
 								}
 							}).Error(a.cloneURLError)
 							ui.Field(c, tr("Branch (optional)"), func() {
-								branch := ui.TextInput(c, &a.cloneBranch).
+								branch := recordedField(ui.TextInput(c, &a.cloneBranch)).
 									Label(tr("Branch (optional)")).
 									Placeholder(tr("Default branch")).FillWidth()
 								if branch.Changed() {
@@ -396,7 +396,7 @@ func (a *app) cloneModal(c *ui.Context) {
 							}).Error(a.cloneBranchError)
 							a.cloneSpeedOptions(c)
 							ui.Field(c, tr("Destination folder")+" *", func() {
-								destination := ui.TextInput(c, &a.cloneDestination).
+								destination := recordedField(ui.TextInput(c, &a.cloneDestination)).
 									Label(tr("Destination folder")).
 									Placeholder(tr("Parent folder / repository name")).FillWidth()
 								if destination.Changed() {
@@ -408,7 +408,7 @@ func (a *app) cloneModal(c *ui.Context) {
 								}
 							}).Error(a.cloneDestinationError)
 							ui.Row(c).Justify(ui.End).Children(func() {
-								if ui.Button(c, tr("Choose parent folder")).
+								if navButton(c, tr("Choose parent folder")).
 									Tooltip(tr("Choose a parent folder; the repository name comes from the remote URL")).Clicked() {
 									a.browseCloneParent()
 								}
@@ -428,7 +428,7 @@ func (a *app) cloneModal(c *ui.Context) {
 						if cloneCancel(c, a, tr("Cancel"), "", "Esc") {
 							a.closeCloneForm()
 						}
-						if ui.PrimaryButton(c, tr("Clone and open")).Tooltip(tr("Clone and open (C opens this form)")).Clicked() {
+						if navPrimaryButton(c, tr("Clone and open")).Tooltip(tr("Clone and open (C opens this form)")).Clicked() {
 							a.beginClone()
 						}
 					})
@@ -493,7 +493,7 @@ func (a *app) cloneSpeedOptions(c *ui.Context) {
 	ui.Row(c).AlignItems(ui.End).Gap(12).Wrap().Children(func() {
 		before := a.cloneModeChoice
 		ui.Field(c, tr("Clone mode"), func() {
-			ui.Select(c, &a.cloneModeChoice, cloneModeOptions()).Label(tr("Clone mode")).Width(330)
+			recordedInput(ui.Select(c, &a.cloneModeChoice, cloneModeOptions())).Label(tr("Clone mode")).Width(330)
 		})
 		if before != a.cloneModeChoice {
 			a.cloneFieldChanged()
@@ -501,7 +501,7 @@ func (a *app) cloneSpeedOptions(c *ui.Context) {
 		}
 		if mode == repository.CloneShallow {
 			ui.Field(c, tr("Commits to fetch"), func() {
-				depth := ui.TextInput(c, &a.cloneDepth).Label(tr("Commits to fetch")).Placeholder("1").Width(130)
+				depth := recordedField(ui.TextInput(c, &a.cloneDepth)).Label(tr("Commits to fetch")).Placeholder("1").Width(130)
 				if depth.Changed() {
 					a.cloneFieldChanged()
 				}
@@ -513,13 +513,13 @@ func (a *app) cloneSpeedOptions(c *ui.Context) {
 	})
 	ui.Text(c, tr(cloneModeHints[mode])).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted)
 	before := a.cloneSingleBranch
-	ui.Checkbox(c, &a.cloneSingleBranch, tr("Fetch only the cloned branch")).
+	recordedInput(ui.Checkbox(c, &a.cloneSingleBranch, tr("Fetch only the cloned branch"))).
 		Tooltip(tr("Skips other branches and their history (--single-branch)"))
 	if before != a.cloneSingleBranch {
 		a.cloneFieldChanged()
 	}
 	ui.Field(c, tr("Sparse checkout folders (optional)"), func() {
-		sparse := ui.TextInput(c, &a.cloneSparse).Label(tr("Sparse checkout folders (optional)")).
+		sparse := recordedField(ui.TextInput(c, &a.cloneSparse)).Label(tr("Sparse checkout folders (optional)")).
 			Placeholder(tr("app, docs/api — empty checks out everything")).FillWidth()
 		if sparse.Changed() {
 			a.cloneFieldChanged()

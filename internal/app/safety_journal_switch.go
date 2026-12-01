@@ -66,7 +66,7 @@ func (a *app) safetyJournalWarningModal(c *ui.Context) {
 					if dialogSecondaryButton(c, tr("Not now")).Clicked() {
 						close()
 					}
-					if ui.PrimaryButton(c, tr("Turn it on")).Clicked() {
+					if navPrimaryButton(c, tr("Turn it on")).Clicked() {
 						close()
 						a.applySafetyJournal(true)
 					}
@@ -120,7 +120,8 @@ func (a *app) safetyJournalToggle(c *ui.Context) {
 func (a *app) safetyJournalHeaderButton(c *ui.Context) {
 	theme := c.Theme()
 	enabled := a.safetyJournalEnabled()
-	button := ui.ButtonBase(c).Padding(5).Radius(theme.Radius)
+	button := navButtonBase(c).Padding(5).Radius(theme.Radius)
+	barMember(button)
 	button.Label(tr("Safety journal")).Checked(enabled)
 	color := theme.TextMuted
 	if enabled {
@@ -154,7 +155,7 @@ func (a *app) safetyJournalOffNotice(c *ui.Context) {
 		ui.Icon(c, softResetIcon).FontSize(15).TextColor(theme.Warning)
 		ui.Text(c, tr("The safety journal is off. Checkout, merge and similar actions are not backed up and cannot be undone. Changes-page actions still can.")).
 			FontSize(theme.FontSize - 1).Grow(1).MinWidth(0)
-		if compactTextButton(ui.Button(c, tr("Turn on"))).Label(tr("Turn the safety journal on")).Clicked() {
+		if compactTextButton(navButton(c, tr("Turn on"))).Label(tr("Turn the safety journal on")).Clicked() {
 			a.setSafetyJournal(true)
 		}
 	})

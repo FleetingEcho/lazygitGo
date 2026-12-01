@@ -129,6 +129,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageWorkspace, "Header toolbar", "Repository, editor, and application actions"},
 	{settingsPageWorkspace, "Status bar", "Command, pull request, terminal, and help actions"},
 	{settingsPageWorkspace, "Default terminal position", "Where new terminal docks open"},
+	{settingsPageWorkspace, "Always use a dark terminal", "Keep the terminal dark when you switch to a light theme"},
 	{settingsPageWorkspace, "Repository start", "Choose the first page for newly opened repositories"},
 	{settingsPageWorkspace, "Start page", "The first page of a repository you open"},
 
@@ -199,16 +200,10 @@ func (a *app) chooseSettingsSearchResult(option settingsSearchOption) {
 // settingsSearchInput lives in the dialog header so it never takes vertical
 // room from the category rail or pushes its title into the next row.
 func (a *app) settingsSearchInput(c *ui.Context) {
-	theme := c.Theme()
-	ui.Row(c).Width(285).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-		ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-		ui.TextInput(c, &a.settingsUI.searchQuery).Bind(&a.settingsUI.searchInput).
+	// The common search field: its magnifier and clear action sit inside it.
+	ui.Row(c).Width(285).MinWidth(0).AlignItems(ui.Center).Children(func() {
+		recordedField(ui.SearchField(c, &a.settingsUI.searchQuery)).Bind(&a.settingsUI.searchInput).
 			Label(tr("Search settings")).Placeholder(tr("Find an option by name or description")).Grow(1).MinWidth(0)
-		if strings.TrimSpace(a.settingsUI.searchQuery) != "" {
-			flatIconButton(c, "Clear settings search", "Show every item", closeIcon, 13, 3, false, func() {
-				a.settingsUI.searchQuery = ""
-			})
-		}
 	})
 }
 
@@ -226,7 +221,7 @@ func (a *app) settingsSearchResults(c *ui.Context) {
 				option := option
 				c.Key("settings-search:" + settingsPageTitle(option.page) + ":" + option.label)
 				page := settingsPageTitle(option.page)
-				button := ui.ButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).
+				button := navButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).
 					Gap(12).Padding(10, 12).Radius(theme.Radius).
 					Label(tr(option.label) + " — " + tr(page))
 				if option.hint != "" {

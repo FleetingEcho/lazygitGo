@@ -124,7 +124,7 @@ func (a *app) changesFilterPopover(c *ui.Context) {
 				filter := filter
 				label := tr(filter.label())
 				active := a.fileStatusFilter == filter
-				button := ui.ButtonBase(c).FillWidth().Gap(8).Padding(5, 7).Radius(c.Theme().Radius).
+				button := navButtonBase(c).FillWidth().Gap(8).Padding(5, 7).Radius(c.Theme().Radius).
 					Label(label).Role(ui.RoleRadio).Checked(active)
 				if active {
 					button.Background(c.Theme().Accent.Alpha(0.11))
@@ -144,18 +144,18 @@ func (a *app) changesFilterPopover(c *ui.Context) {
 				}
 			}
 			ui.Divider(c)
-			ignored := ui.Checkbox(c, &a.ignoreUntracked, tr("Ignore untracked files")).
+			ignored := recordedInput(ui.Checkbox(c, &a.ignoreUntracked, tr("Ignore untracked files"))).
 				Tooltip(tr("Leave untracked files out of the changes"))
 			if ignored.Changed() {
 				a.changesFilterStateChanged()
 			}
-			reviewed := ui.Checkbox(c, &a.review.filter, tr("Unreviewed")).
+			reviewed := recordedInput(ui.Checkbox(c, &a.review.filter, tr("Unreviewed"))).
 				Tooltip(tr("Show only files whose current content still needs review"))
 			if reviewed.Changed() {
 				a.changesFilterStateChanged()
 			}
 			ui.Row(c).Justify(ui.End).Children(func() {
-				clear := compactTextButton(ui.Button(c, tr("Clear filters"))).
+				clear := compactTextButton(navButton(c, tr("Clear filters"))).
 					Disabled(!a.changesFileFiltersActive())
 				if clear.Clicked() {
 					a.clearChangesFileFilters()
@@ -173,7 +173,7 @@ func (a *app) emptyChangesFilterResult(c *ui.Context) {
 	a.changesEmptyPane(c, ui.Column(c).Grow(1).Center().Gap(10).Padding(18)).Children(func() {
 		ui.Icon(c, filterIcon).FontSize(24).TextColor(c.Theme().TextMuted)
 		ui.Text(c, message).TextAlign(ui.Center).Bold()
-		if ui.Button(c, tr("Clear filters")).Clicked() {
+		if navButton(c, tr("Clear filters")).Clicked() {
 			a.clearChangesFileFilters()
 		}
 	})

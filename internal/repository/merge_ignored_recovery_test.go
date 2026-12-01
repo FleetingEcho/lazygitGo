@@ -9,12 +9,14 @@ import (
 	"testing"
 )
 
-const mergeUnsupportedIgnoredName = "data/logs/session/cache\events.d"
+// A name that is not valid UTF-8 is one recovery cannot store. (A backslash
+// is an ordinary file-name character on Unix and is supported there.)
+const mergeUnsupportedIgnoredName = "data/logs/session/cache\xffevents.d"
 
 func mergeIgnoredRecoveryFixture(t *testing.T, collide bool) (dir string, session FullSession, ignoredFile string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("this repository name is a legal POSIX filename, not a Windows path")
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		t.Skip("this repository name is not valid UTF-8, which Windows and macOS file systems do not allow")
 	}
 	dir, session = recoveryRepository(t)
 	runGit(t, dir, "checkout", "-b", "AAA")

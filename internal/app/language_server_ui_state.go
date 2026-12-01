@@ -32,6 +32,9 @@ type languageServerUIState struct {
 	goRestartUsed    bool
 	goDocs           map[string]uint64
 	additional       map[string]*managedLanguageServer
+	// stopped holds the servers the user stopped by hand. The sync that runs on
+	// every document change leaves them stopped until the user starts them.
+	stopped map[string]bool
 }
 
 func (s *languageServerUIState) invalidateTest() {

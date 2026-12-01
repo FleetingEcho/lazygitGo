@@ -316,9 +316,9 @@ const compareDiffActionSize float32 = 22
 func compareDiffActionButton(c *ui.Context, label, tooltip string, icon *ui.SVG, active, disabled bool, run func()) {
 	var button ui.Element
 	if active {
-		button = ui.PrimaryButton(c, "")
+		button = navPrimaryButton(c, "")
 	} else {
-		button = ui.Button(c, "")
+		button = navButton(c, "")
 	}
 	clicked := button.Size(compareDiffActionSize, compareDiffActionSize).Padding(0).Center().
 		Label(tr(label)).Tooltip(tr(tooltip)).Disabled(disabled).Clicked()
@@ -336,7 +336,7 @@ func (a *app) compareDiffViewOptions(c *ui.Context, fullscreen bool) {
 	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 		compareDiffActionButton(c, "Toggle whitespace-only diff changes", "Alt+W · Hide or show whitespace-only changes",
 			diffWhitespaceIcon, a.compare.options.IgnoreWhitespace, false, a.toggleDiffWhitespace)
-		contextButton := ui.Button(c, "").Size(compareDiffActionSize, compareDiffActionSize).Padding(0).Center()
+		contextButton := navButton(c, "").Size(compareDiffActionSize, compareDiffActionSize).Padding(0).Center()
 		contextClicked := contextButton.Label(tr("Change diff context lines")).
 			Tooltip(tr("Alt+U · Cycle through 0, 1, 3, 5, and 10 context lines")).Clicked()
 		contextButton.Children(func() {
@@ -395,7 +395,7 @@ const (
 )
 
 func compareHeaderIconButton(c *ui.Context, label string, icon *ui.SVG, disabled bool, run func()) {
-	button := ui.Button(c, "").Size(compareControlHeight, compareControlHeight).Padding(0).Center()
+	button := navButton(c, "").Size(compareControlHeight, compareControlHeight).Padding(0).Center()
 	clicked := button.Label(tr(label)).Tooltip(tr(label)).Disabled(disabled).Clicked()
 	button.Children(func() {
 		ui.Icon(c, icon).FontSize(14)
@@ -421,7 +421,7 @@ func (a *app) comparePage(c *ui.Context) {
 			ui.Row(c).AlignItems(ui.End).Gap(8).Children(func() {
 				from := a.compareRefInput(c, "From ref", "main or HEAD~1", &a.compare.from).Grow(1)
 				to := a.compareRefInput(c, "To ref", "feature or HEAD", &a.compare.to).Grow(1)
-				compare := compactTextButton(ui.PrimaryButton(c, tr("Compare"))).Height(compareControlHeight).
+				compare := compactTextButton(navPrimaryButton(c, tr("Compare"))).Height(compareControlHeight).
 					Tooltip(tr("Read the changed files and their diffs")).
 					Disabled(strings.TrimSpace(a.compare.from) == "" || strings.TrimSpace(a.compare.to) == "" || a.compare.filesLoading)
 				if compare.Clicked() || from.Submitted() || to.Submitted() {
@@ -535,7 +535,7 @@ func (a *app) compareResults(c *ui.Context, theme *ui.Theme) {
 		ui.Column(c).Grow(1).Center().Gap(10).Children(func() {
 			ui.Text(c, tr("The comparison could not be read.")).Bold()
 			ui.Text(c, a.compare.filesError).TextColor(theme.Danger).TextAlign(ui.Center)
-			if ui.Button(c, tr("Try again")).Clicked() {
+			if navButton(c, tr("Try again")).Clicked() {
 				a.beginCompare()
 			}
 		})
@@ -592,7 +592,7 @@ func (a *app) compareFilesView(c *ui.Context, theme *ui.Theme) {
 					paneCollapseButton(c, &a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
 				})
 				ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-					ui.SearchField(c, &a.compare.fileSearch).Bind(&a.sectionSearch[sectionCompare]).
+					recordedField(ui.SearchField(c, &a.compare.fileSearch)).Bind(&a.sectionSearch[sectionCompare]).
 						Label(tr("Search files")).Placeholder(tr("Search files")).Grow(1)
 					a.searchNavigationButtons(c, strings.TrimSpace(a.compare.fileSearch) != "")
 					a.exportCompareDiffButton(c)

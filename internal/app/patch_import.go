@@ -264,7 +264,7 @@ func (a *app) patchPreviewFooter(c *ui.Context) {
 			a.discardPatchPreview()
 		}
 		if a.patchPreview != nil && a.patchPreview.Clean {
-			if ui.PrimaryButton(c, tr("Apply Patch")).Tooltip(tr("Apply all changes atomically to the working tree, leaving them unstaged")).
+			if navPrimaryButton(c, tr("Apply Patch")).Tooltip(tr("Apply all changes atomically to the working tree, leaving them unstaged")).
 				Disabled(a.actionBusy || a.patchPreviewLoading).Clicked() {
 				a.beginPatchApply()
 			}

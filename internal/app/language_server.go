@@ -142,6 +142,10 @@ func (a *app) syncGoLanguageServer() {
 			}
 		}
 		a.stopGoLanguageServer()
+		delete(a.lsp.stopped, goLanguageServerID)
+		return
+	}
+	if a.lsp.stopped[goLanguageServerID] {
 		return
 	}
 	if a.lsp.goServer == nil {

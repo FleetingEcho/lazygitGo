@@ -294,7 +294,7 @@ func (a *app) lineSelectionControls(c *ui.Context, withHint bool) {
 				}
 			})
 			if a.lineSelectMode {
-				button := ui.ButtonBase(c).Size(22, 22).Padding(3).Radius(4).
+				button := navButtonBase(c).Size(22, 22).Padding(3).Radius(4).
 					Label(tr("Cancel")).Tooltip(tr("Leave the selection alone and stop choosing lines"))
 				button.Children(func() {
 					ui.Icon(c, closeIcon).FontSize(12).TextColor(theme.TextMuted)
@@ -320,21 +320,21 @@ func (a *app) diffLineButton(c *ui.Context) {
 	compact := func(button ui.Element) ui.Element {
 		return button.Height(22).Padding(2, 7).FontSize(c.Theme().FontSize - 2).Shrink(0).Center()
 	}
-	if compact(ui.PrimaryButton(c, caption)).Label(label).
+	if compact(navPrimaryButton(c, caption)).Label(label).
 		Tooltip(tooltip).Disabled(a.actionBusy).Clicked() {
 		a.beginLineAction()
 	}
 	if a.diffKind != "Staged" {
-		if compact(ui.Button(c, tr("Stash"))).Label(tr("Stash selected lines")).
+		if compact(navButton(c, tr("Stash"))).Label(tr("Stash selected lines")).
 			Tooltip(tr("Save only the selected lines in a stash")).Disabled(a.actionBusy).Clicked() {
 			a.openLineStash()
 		}
-		if compact(ui.Button(c, tr("Discard"))).Label(tr("Discard selected lines")).
+		if compact(navButton(c, tr("Discard"))).Label(tr("Discard selected lines")).
 			Tooltip(tr("Remove only the selected lines from the working tree after confirmation")).Disabled(a.actionBusy).Clicked() {
 			a.confirmDiscardSelectedLines()
 		}
 	}
-	if compact(ui.Button(c, tr("Copy"))).Label(tr("Copy selected lines")).
+	if compact(navButton(c, tr("Copy"))).Label(tr("Copy selected lines")).
 		Tooltip(tr("Copy the selected lines as a patch")).Clicked() {
 		a.copySelectedLines()
 	}
@@ -472,6 +472,15 @@ func (a *app) beginLineAction() {
 	}, nil)
 }
 
+// discardDetail is the confirmation's explanation: a whole-file discard only
+// keeps a recovery copy while the Safety Journal is on.
+func discardDetail(withJournal, withoutJournal string) string {
+	if repository.SafetyJournalEnabled() {
+		return withJournal
+	}
+	return withoutJournal
+}
+
 func (a *app) confirmDiscardFile(file repository.File) {
 	if a.actionBusy || a.session == nil {
 		return
@@ -479,7 +488,7 @@ func (a *app) confirmDiscardFile(file repository.File) {
 	a.askConfirm(confirmRequest{
 		title:        "Discard Changes",
 		message:      trf("Discard all changes to %s?", file.Path),
-		detail:       "A recovery copy is kept for 7 days in Saved work. The current changes will be removed.",
+		detail:       discardDetail("A recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored."),
 		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {
@@ -513,7 +522,7 @@ func (a *app) confirmDiscardAllChanges() {
 	a.askConfirm(confirmRequest{
 		title:        "Discard All Changes",
 		message:      trf("Discard all %d changes?", len(files)),
-		detail:       "Staged and unstaged changes are removed. One recovery copy is kept for 7 days in Saved work.",
+		detail:       discardDetail("Staged and unstaged changes are removed. One recovery copy is kept for 7 days in Saved work.", "Staged and unstaged changes are removed. No recovery copy is kept because the Safety Journal is off."),
 		confirmLabel: "Discard all",
 		destructive:  true,
 		run: func() {
@@ -642,7 +651,7 @@ func (a *app) commitFormModal(c *ui.Context) {
 	theme := c.Theme()
 	a.repositoryFormModalWith(c, &a.showCommitForm, 680, "Create commit",
 		"A summary line and an optional description.", commitIcon, func() {
-			summary := ui.TextInput(c, &a.commitSummary).Label(tr("Summary")).Placeholder(tr("Describe the change")).AutoFocus()
+			summary := recordedField(ui.TextInput(c, &a.commitSummary)).Label(tr("Summary")).Placeholder(tr("Describe the change")).AutoFocus()
 			summary.DescribeShortcut(ui.ShortcutDescriptor{ID: "changes/commit-staged", Label: tr("Commit the staged changes")}, 0, ui.KeyEnter)
 			summary.OnSubmit(a.beginCommit)
 			ui.TextArea(c, &a.commitBody).Label(tr("Description")).Placeholder(tr("Optional details")).Height(240)
@@ -652,7 +661,7 @@ func (a *app) commitFormModal(c *ui.Context) {
 				if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 					a.showCommitForm = false
 				}
-				if ui.PrimaryButton(c, tr("Commit")).Disabled(!a.canCommit()).Clicked() {
+				if navPrimaryButton(c, tr("Commit")).Disabled(!a.canCommit()).Clicked() {
 					a.beginCommit()
 				}
 			})
@@ -852,7 +861,7 @@ func (a *app) fileDetailsView(c *ui.Context) {
 // button, at the end of the row: staging, blaming and discarding change the
 // file whole, while the icons beside it change only what the pane shows.
 func (a *app) fileActionsMenu(c *ui.Context, theme *ui.Theme, file repository.File) {
-	more := ui.ButtonBase(c).Padding(5).Radius(theme.Radius)
+	more := navButtonBase(c).Padding(5).Radius(theme.Radius)
 	more.Label(tr("File actions")).Tooltip(tr("File actions"))
 	more.Children(func() {
 		ui.Text(c, "⋯").FontSize(16).TextColor(theme.TextMuted)
@@ -927,7 +936,7 @@ func (a *app) conflictPane(c *ui.Context, theme *ui.Theme) {
 			ui.Icon(c, conflictIcon).FontSize(24).TextColor(theme.Danger)
 			ui.Text(c, tr("The conflicted file could not be read.")).Bold()
 			ui.Text(c, a.diffError).TextColor(theme.TextMuted).TextAlign(ui.Center)
-			if ui.Button(c, tr("Try again")).Clicked() {
+			if navButton(c, tr("Try again")).Clicked() {
 				a.beginDiff()
 			}
 		})

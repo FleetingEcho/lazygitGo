@@ -378,7 +378,7 @@ func (a *app) remoteWebURLFormModal(c *ui.Context) {
 	a.repositoryFormModal(c, &a.showRemoteWebURLForm, 600, "Edit web URL",
 		"Use the repository page for any hosting provider.", externalLinkIcon, func() {
 			ui.Column(c).Gap(10).Children(func() {
-				ui.TextInput(c, &a.remoteWebURL).Label(tr("Remote web URL")).
+				recordedField(ui.TextInput(c, &a.remoteWebURL)).Label(tr("Remote web URL")).
 					Placeholder(tr("https://example.com/team/project")).AutoFocus()
 				ui.Text(c, tr("Only HTTP(S) addresses without credentials are allowed.")).
 					TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
@@ -398,7 +398,7 @@ func (a *app) remoteWebURLFormModal(c *ui.Context) {
 				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 					a.showRemoteWebURLForm = false
 				}
-				if ui.PrimaryButton(c, tr("Save web URL")).
+				if navPrimaryButton(c, tr("Save web URL")).
 					Disabled(strings.TrimSpace(a.remoteWebURL) == "").Clicked() {
 					a.saveRemoteWebURLEdit()
 				}

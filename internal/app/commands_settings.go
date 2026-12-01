@@ -226,18 +226,18 @@ func (a *app) customCommandForm(c *ui.Context) {
 		Border(1, theme.Border).Radius(theme.Radius + 5).Children(func() {
 		ui.Text(c, tr(title)).Bold()
 		settingRow(c, "Name", "Shown in the commands menu and the shortcut list", func() {
-			ui.TextInput(c, &a.settingsUI.customCommandFormName).Label(tr("Name")).
+			recordedField(ui.TextInput(c, &a.settingsUI.customCommandFormName)).Label(tr("Name")).
 				Placeholder(tr("Deploy preview")).Grow(1)
 		})
 		for _, warning := range a.customCommandFormConflicts() {
 			ui.Text(c, warning).TextColor(theme.Warning).FontSize(theme.FontSize - 1).MaxWidth(560)
 		}
 		settingRow(c, "Command", "Run with your shell in the repository root", func() {
-			ui.TextInput(c, &a.settingsUI.customCommandFormCommand).Label(tr("Command")).
+			recordedField(ui.TextInput(c, &a.settingsUI.customCommandFormCommand)).Label(tr("Command")).
 				Placeholder(tr("git push origin HEAD:refs/for/main")).Grow(1).AutoFocus()
 		})
 		settingRow(c, "Shortcut", "Optional. A key like ctrl+g, shift+f2 or f9", func() {
-			ui.TextInput(c, &a.settingsUI.customCommandFormKey).Label(tr("Shortcut")).
+			recordedField(ui.TextInput(c, &a.settingsUI.customCommandFormKey)).Label(tr("Shortcut")).
 				Placeholder(tr("ctrl+g")).Grow(1)
 		})
 		ui.Text(c, tr("Active in")).Bold()
@@ -266,7 +266,7 @@ func (a *app) customCommandForm(c *ui.Context) {
 			if a.settingsUI.customCommandFormEdit >= 0 {
 				label = "Save command"
 			}
-			if ui.PrimaryButton(c, tr(label)).Clicked() {
+			if navPrimaryButton(c, tr(label)).Clicked() {
 				a.submitCustomCommandForm(c)
 			}
 		})

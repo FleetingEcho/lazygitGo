@@ -193,7 +193,7 @@ func (a *app) themeEditorModal(c *ui.Context) {
 				Role(ui.RoleDialog).Label(tr("Customize theme")).
 				Children(func() {
 					a.themeEditorHeader(c)
-					mode := ui.Segmented(c, &a.settingsUI.themeEditorMode, tr("Visual"), tr("JSON")).
+					mode := recordedInput(ui.Segmented(c, &a.settingsUI.themeEditorMode, tr("Visual"), tr("JSON"))).
 						AlignSelf(ui.Start).Label(tr("Theme editing mode"))
 					if mode.Changed() && a.settingsUI.themeEditorMode == themeEditorJSONMode {
 						a.seedThemeJSON()
@@ -261,7 +261,7 @@ func (a *app) themeEditorBase(c *ui.Context) {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tr("Colors")).TextColor(theme.TextMuted).
 				FontSize(theme.FontSize - 1).Grow(1)
-			copyFrom := ui.Button(c, "").Label(tr("Copy colors from a built-in theme")).
+			copyFrom := navButton(c, "").Label(tr("Copy colors from a built-in theme")).
 				Tooltip(tr("Replace your colors with a built-in palette")).Gap(6)
 			copyFrom.Children(func() {
 				ui.Icon(c, themeIcon).FontSize(14)
@@ -342,7 +342,7 @@ func (a *app) themeEditorRow(c *ui.Context, index int, resolved *ui.Theme) {
 		hex := formatCustomAccent(current)
 		flatIconButton(c, "Copy color", "Copy the hex value", copyIcon, 14, 5, false,
 			func() { a.notifyCopied(services, "color", hex) })
-		well := ui.ColorWell(c, &a.settingsUI.themeEditorColors[index]).
+		well := recordedInput(ui.ColorWell(c, &a.settingsUI.themeEditorColors[index])).
 			Label(trf("%s color", tr(field.label))).Tooltip(tr("Choose a color"))
 		if well.Changed() {
 			picked := a.settingsUI.themeEditorColors[index]
@@ -430,7 +430,7 @@ func (a *app) themeEditorFooter(c *ui.Context) {
 		}
 		ui.Text(c, tr("Your custom themes are remembered the next time you open the app")).
 			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-		if ui.PrimaryButton(c, tr("Done")).Clicked() {
+		if navPrimaryButton(c, tr("Done")).Clicked() {
 			a.closeThemeEditor()
 		}
 	})

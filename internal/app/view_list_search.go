@@ -108,7 +108,7 @@ func listSearchFieldTip(c *ui.Context, handle *ui.Handle, query *string,
 		}
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		input := ui.SearchField(c, query).Bind(handle).
+		input := recordedField(ui.SearchField(c, query)).Bind(handle).
 			Label(tr(label)).Placeholder(tr(placeholder)).Grow(1)
 		if input.Changed() {
 			onChange()

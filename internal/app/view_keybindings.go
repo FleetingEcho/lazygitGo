@@ -260,12 +260,12 @@ func (a *app) keybindingsFilterField(c *ui.Context) {
 		if a.keyEdit.searchByKey {
 			a.keySearchRecorder(c)
 		} else {
-			ui.TextInput(c, &a.keybindingFilter).
+			recordedField(ui.TextInput(c, &a.keybindingFilter)).
 				Label(tr("Filter shortcuts")).
 				Placeholder(tr("Type to filter shortcuts")).
 				Grow(1)
 		}
-		toggle := ui.ButtonBase(c).Padding(6).Radius(theme.Radius).
+		toggle := navButtonBase(c).Padding(6).Radius(theme.Radius).
 			Label(tr("Find a shortcut by pressing it")).Tooltip(tr("Find a shortcut by pressing it"))
 		if a.keyEdit.searchByKey {
 			toggle.Background(theme.Accent.Alpha(0.18))
@@ -284,6 +284,9 @@ func (a *app) keybindingsFilterField(c *ui.Context) {
 			ui.Text(c, tr("Click a key to change it; the new key works at once. Backspace clears it, Escape cancels, and a key already in use is refused.")).
 				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		})
+	}
+	if a.keyEdit.editing {
+		a.keybindingsBulkBar(c)
 	}
 	issue := a.keyResolution().issue
 	if issue != nil {
@@ -492,6 +495,9 @@ func (a *app) keyBindingRow(c *ui.Context, binding keyBinding) {
 		return
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(12).Padding(4, 6).Children(func() {
+		if a.keyEdit.editing {
+			ui.Box(c).Width(keySwitchColumns).MinWidth(keySwitchColumns).Height(28)
+		}
 		if binding.keys == "" {
 			ui.Icon(c, questionIcon).FontSize(14).TextColor(theme.Accent)
 			ui.Text(c, tr(binding.label)).TextColor(theme.TextMuted).Grow(1)
@@ -524,7 +530,7 @@ func (a *app) keybindingsFooter(c *ui.Context) {
 		a.hotkeysSwitch(c)
 		ui.Box(c).Grow(1)
 		if a.keyEdit.editing {
-			restore := ui.Button(c, "").Gap(6).Label(tr("Restore all defaults")).
+			restore := navButton(c, "").Gap(6).Label(tr("Restore all defaults")).
 				Tooltip(tr("Remove every customized key and use the defaults again")).
 				Disabled(len(a.settings.KeyBindings) == 0)
 			restore.Children(func() {
@@ -535,7 +541,7 @@ func (a *app) keybindingsFooter(c *ui.Context) {
 				a.restoreCommandKeys(c)
 			}
 		}
-		if ui.PrimaryButton(c, tr("Done")).Clicked() {
+		if navPrimaryButton(c, tr("Done")).Clicked() {
 			a.closeKeybindings()
 		}
 	})
@@ -551,6 +557,23 @@ func (a *app) keyBindingEditRow(c *ui.Context, ref keyCommandRef, binding keyBin
 	refused := a.keyEdit.errID == ref.id && a.keyEdit.err != ""
 	ui.Column(c).FillWidth().Gap(2).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(2, 6).Children(func() {
+			// Tick several actions to switch their shortcuts on or off together,
+			// or use the switch to change just this one.
+			selected := a.keyEdit.selected[ref.id]
+			if recordedInput(ui.Checkbox(c, &selected, "")).Label(trf("Select %s", tr(ref.label))).Tooltip(tr("Select for a bulk change")).Changed() {
+				if a.keyEdit.selected == nil {
+					a.keyEdit.selected = map[string]bool{}
+				}
+				if selected {
+					a.keyEdit.selected[ref.id] = true
+				} else {
+					delete(a.keyEdit.selected, ref.id)
+				}
+			}
+			enabled := !a.shortcutDisabled(ref.id)
+			if recordedInput(ui.Switch(c, &enabled)).Label(trf("Enable %s", tr(ref.label))).Tooltip(tr("Turn this shortcut on or off")).Changed() {
+				a.setShortcutsDisabled(c, []string{ref.id}, !enabled)
+			}
 			if a.keyEdit.recording == ref.id {
 				a.keySlotRecorder(c, ref, 0, refused)
 			} else {
@@ -562,7 +585,7 @@ func (a *app) keyBindingEditRow(c *ui.Context, ref keyCommandRef, binding keyBin
 				if refused {
 					borderColor = theme.Danger
 				}
-				button := ui.ButtonBase(c).Width(keySlotWidth).MinWidth(keySlotWidth).Height(30).Gap(6).Padding(3, 8).
+				button := navButtonBase(c).Width(keySlotWidth).MinWidth(keySlotWidth).Height(30).Gap(6).Padding(3, 8).
 					Radius(theme.Radius-1).Background(theme.Surface).Border(1, borderColor).
 					Label(trf("Record shortcut for %s", tr(ref.label))).Tooltip(tr("Click, then press a shortcut"))
 				if button.Hovered() {
@@ -595,6 +618,10 @@ func (a *app) keyBindingEditRow(c *ui.Context, ref keyCommandRef, binding keyBin
 	})
 }
 
+// keySwitchColumns is the room the select box and the on/off switch take at
+// the start of a customizable row, kept empty on the rows that cannot change.
+const keySwitchColumns = 70
+
 // keySlotWidth fits the longest chord and the recording prompt.
 const keySlotWidth = 150
 
@@ -604,7 +631,7 @@ func (a *app) keySlotRecorder(c *ui.Context, ref keyCommandRef, slot int, refuse
 	if refused {
 		border = theme.Danger
 	}
-	input := ui.ButtonBase(c).Width(keySlotWidth).MinWidth(keySlotWidth).Height(30).Gap(5).Padding(2, 7).
+	input := navButtonBase(c).Width(keySlotWidth).MinWidth(keySlotWidth).Height(30).Gap(5).Padding(2, 7).
 		AutoFocus().Border(1, border).Radius(theme.Radius).Background(border.Alpha(0.09)).
 		Label(trf("Record shortcut for %s", tr(ref.label))).
 		Tooltip(tr("Escape cancels; Backspace clears this shortcut"))
@@ -653,7 +680,7 @@ func (a *app) keyEditToggle(c *ui.Context) {
 	if a.keyEdit.editing {
 		label = tr("Finish customizing")
 	}
-	button := ui.ButtonBase(c).Padding(6).Radius(theme.Radius).Label(label).Tooltip(label)
+	button := navButtonBase(c).Padding(6).Radius(theme.Radius).Label(label).Tooltip(label)
 	if a.keyEdit.editing {
 		button.Background(theme.Accent.Alpha(0.18))
 	} else if button.Hovered() {
@@ -678,7 +705,7 @@ func (a *app) keySearchRecorder(c *ui.Context) {
 	if a.keyEdit.searchLabel != "" {
 		text, color = a.keyEdit.searchLabel, theme.Accent
 	}
-	input := ui.ButtonBase(c).Height(32).Gap(6).Padding(3, 10).Grow(1).AutoFocus().
+	input := navButtonBase(c).Height(32).Gap(6).Padding(3, 10).Grow(1).AutoFocus().
 		Border(1, theme.Accent).Radius(theme.Radius).Background(theme.Accent.Alpha(0.09)).
 		Label(tr("Find a shortcut by pressing it")).Tooltip(tr("Escape stops searching by key; Backspace clears the keys"))
 	input.Children(func() {
@@ -746,4 +773,70 @@ func bindingHasChord(keys, chord string) bool {
 		}
 	}
 	return false
+}
+
+// visibleShortcutIDs are the actions the dialog lists now, after the filter.
+func (a *app) visibleShortcutIDs() []string {
+	filter := strings.ToLower(strings.TrimSpace(a.keybindingFilter))
+	seen := map[string]bool{}
+	var ids []string
+	for _, group := range a.visibleKeyBindingGroups() {
+		for _, binding := range matchingKeyBindings(group, filter) {
+			if _, ok := keyCommandRefByID(binding.id); ok && !seen[binding.id] {
+				seen[binding.id] = true
+				ids = append(ids, binding.id)
+			}
+		}
+	}
+	return ids
+}
+
+// keybindingsBulkBar switches several shortcuts on or off at once: tick rows
+// (or take every row the filter leaves), then enable or disable the ticked.
+func (a *app) keybindingsBulkBar(c *ui.Context) {
+	theme := c.Theme()
+	chosen := make([]string, 0, len(a.keyEdit.selected))
+	for id := range a.keyEdit.selected {
+		chosen = append(chosen, id)
+	}
+	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+		ui.Text(c, trf("%d selected", len(chosen))).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		// With every shown shortcut ticked, the same button unticks them.
+		shown := a.visibleShortcutIDs()
+		allShown := len(shown) > 0
+		for _, id := range shown {
+			if !a.keyEdit.selected[id] {
+				allShown = false
+				break
+			}
+		}
+		toggleLabel, toggleTip := tr("Select all shown"), tr("Tick every shortcut the filter shows")
+		if allShown {
+			toggleLabel, toggleTip = tr("Unselect all"), tr("Untick every shortcut the filter shows")
+		}
+		if navButton(c, toggleLabel).Tooltip(toggleTip).Disabled(len(shown) == 0).Clicked() {
+			if a.keyEdit.selected == nil {
+				a.keyEdit.selected = map[string]bool{}
+			}
+			for _, id := range shown {
+				if allShown {
+					delete(a.keyEdit.selected, id)
+				} else {
+					a.keyEdit.selected[id] = true
+				}
+			}
+		}
+		if navButton(c, tr("Clear selection")).Disabled(len(chosen) == 0).Clicked() {
+			a.keyEdit.selected = nil
+		}
+		if navButton(c, tr("Enable selected")).Disabled(len(chosen) == 0).Clicked() {
+			a.setShortcutsDisabled(c, chosen, false)
+		}
+		if navButton(c, tr("Disable selected")).Disabled(len(chosen) == 0).Clicked() {
+			a.setShortcutsDisabled(c, chosen, true)
+		}
+		if n := len(a.settings.DisabledKeys); n > 0 {
+			ui.Text(c, trf("%d shortcuts are off", n)).TextColor(theme.Warning).FontSize(theme.FontSize - 1)
+		}
+	})
 }

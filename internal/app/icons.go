@@ -189,9 +189,9 @@ var (
 	// keyboardIcon opens the shortcut reference: every gesture the app
 	// answers to, with the choice to switch them off.
 	keyboardIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.4" y="3.6" width="13.2" height="8.8" rx="1.5"/><path d="M4.2 6.1h.01"/><path d="M6.5 6.1h.01"/><path d="M8.8 6.1h.01"/><path d="M11.1 6.1h.01"/><path d="M4.2 8.2h.01"/><path d="M6.5 8.2h.01"/><path d="M8.8 8.2h.01"/><path d="M11.1 8.2h.01"/><path d="M5 10.3h6"/></svg>`))
-	// languageServerOnlineIcon is a compact connected/globe mark. Its color
+	// languageServerOnlineIcon is a compact server mark. Its color
 	// carries running, starting and error states without a persistent text label.
-	languageServerOnlineIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.7"/><path d="M2.3 7h9.4M7 2.3c1.3 1.3 1.9 2.9 1.9 4.7S8.3 10.4 7 11.7C5.7 10.4 5.1 8.8 5.1 7S5.7 3.6 7 2.3Z"/><circle cx="12.2" cy="12.2" r="2.2" fill="currentColor" stroke="none"/></svg>`))
+	languageServerOnlineIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2" width="11" height="4" rx="1.2"/><rect x="1.5" y="8" width="11" height="4" rx="1.2"/><path d="M4 4h.01M4 10h.01"/><circle cx="12.2" cy="12.2" r="2.2" fill="currentColor" stroke="none"/></svg>`))
 	// logIcon leads the command log: a terminal with the commands it ran.
 	logIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.6" y="2.8" width="12.8" height="10.4" rx="1.6"/><path d="m4.2 6.4 1.9 1.8-1.9 1.8"/><path d="M8.2 10.2h3.4"/></svg>`))
 	// infoIcon marks a compact hover target for optional explanatory text.

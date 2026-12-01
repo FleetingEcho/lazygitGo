@@ -38,7 +38,7 @@ func (a *app) recoveryModal(c *ui.Context) {
 				Role(ui.RoleDialog).Label(tr("Recovery & checkpoints"))
 			panel.Children(func() {
 				a.recoveryHeader(c)
-				ui.Tabs(c, &a.savedWorkPanel, tr("Recovery"), tr("Safety Journal")).Label(tr("Recovery sections"))
+				recordedInput(ui.Tabs(c, &a.savedWorkPanel, tr("Recovery"), tr("Safety Journal"))).Label(tr("Recovery sections"))
 				if !a.safetyJournalEnabled() {
 					a.safetyJournalOffNotice(c)
 				}
@@ -57,7 +57,7 @@ func (a *app) recoveryModal(c *ui.Context) {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
 					a.safetyJournalToggle(c)
 					ui.Spacer(c).Grow(1)
-					if ui.PrimaryButton(c, tr("Done")).Clicked() {
+					if navPrimaryButton(c, tr("Done")).Clicked() {
 						a.showRecoveryModal = false
 					}
 				})
@@ -96,7 +96,7 @@ func (a *app) recoveryBody(c *ui.Context) {
 	ui.Column(c).FillWidth().Gap(8).Padding(12).Background(theme.Surface).Radius(theme.Radius).Children(func() {
 		ui.Text(c, tr("Save all current work without changing it")).Bold().FontSize(theme.FontSize - 1)
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-			input := ui.TextInput(c, &a.checkpointName).Label(tr("Checkpoint name")).
+			input := recordedField(ui.TextInput(c, &a.checkpointName)).Label(tr("Checkpoint name")).
 				Placeholder(tr("Name a checkpoint")).Grow(1)
 			create := func() {
 				name := strings.TrimSpace(a.checkpointName)
@@ -112,7 +112,7 @@ func (a *app) recoveryBody(c *ui.Context) {
 			if input.Submitted() {
 				create()
 			}
-			if compactTextButton(ui.PrimaryButton(c, tr("Create checkpoint"))).Label(tr("Create checkpoint")).
+			if compactTextButton(navPrimaryButton(c, tr("Create checkpoint"))).Label(tr("Create checkpoint")).
 				Tooltip(tr("Save all current work without changing it")).
 				Disabled(a.actionBusy || strings.TrimSpace(a.checkpointName) == "").Clicked() {
 				create()

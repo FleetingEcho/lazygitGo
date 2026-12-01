@@ -50,6 +50,12 @@ type repositoryOpener interface {
 	Init(context.Context, string) error
 }
 
+// workspaceFolderCreator is an optional local-picker capability. Test and
+// specialized openers that model virtual paths can omit it.
+type workspaceFolderCreator interface {
+	CreateWorkspaceFolder(context.Context, string) error
+}
+
 type app struct {
 	// largeCommits is what each capped file list knows about its commit.
 	largeCommits           map[string]*largeCommitState
@@ -75,12 +81,43 @@ type app struct {
 	keyboardPanes              []keyboardPane
 	keyboardHandles            map[string]*ui.Handle
 	keyboardFocus              string
-	keyboardSection            int
-	keyboardSectionKnown       bool
-	keyboardMoved              map[*ui.ListState]bool
+	keyboardOrigin             map[string]string
+	// buttons are the icon buttons the frame drew through the shared helpers,
+	// and buttonRows the runs of them that sit side by side; each run is one
+	// keyboard stop. keyboardRects are where the panes sat this frame,
+	// keyboardRectsPrev last frame; keyboardSeq numbers the build order.
+	buttons                           []buttonRec
+	buttonHandles                     []*ui.Handle
+	buttonSeen                        map[ui.Rect]bool
+	buttonSuppress                    int
+	clickPending                      bool
+	rootX, rootY                      float32
+	clickX, clickY                    float32
+	recentRowHandles                  map[string]*ui.Handle
+	lastRecorded                      int
+	homeRowStop                       int
+	buttonEnter, buttonReturn         map[int]int
+	buttonEnterPrev, buttonReturnPrev map[int]int
+	listPaneIDs                       map[string]bool
+	buttonRows                        []buttonRow
+	buttonVerify                      int
+	buttonDir                         int
+	buttonWait                        int
+	buttonSkips                       int
+	buttonStop                        bool
+	buttonVert                        int
+	buttonX                           float32
+	keyboardSeq                       int
+	keyboardRects, keyboardRectsPrev  map[string]ui.Rect
+	keyboardSection                   int
+	keyboardSectionKnown              bool
+	keyboardMoved                     map[*ui.ListState]bool
 
 	opener repositoryOpener
-	update func(func())
+	// gitAvailable is captured by background folder creation and replaceable by
+	// deterministic picker tests.
+	gitAvailable func() bool
+	update       func(func())
 	// updateChanged applies a background read on the UI thread without
 	// repainting when its callback reports that nothing visible changed.
 	updateChanged func(func() bool)
@@ -132,6 +169,9 @@ type app struct {
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string
+	// createdFolderGitOfferPath is a just-created empty local folder. Once its
+	// Editor workspace opens, a notification offers to initialize Git there.
+	createdFolderGitOfferPath string
 	// The tab hooks connect the app to the window around it, and are nil
 	// when it runs on its own (tests), which hides the tab controls.
 	//
@@ -1069,8 +1109,10 @@ type app struct {
 }
 
 func newApp(opener repositoryOpener) *app {
+	settings := defaultSettings()
 	a := &app{
 		opener:                      opener,
+		gitAvailable:                gitExecutableAvailable,
 		update:                      func(fn func()) { fn() },
 		repositoryWork:              newRepositoryScope(),
 		checkForUpdates:             func() {},
@@ -1141,7 +1183,8 @@ func newApp(opener repositoryOpener) *app {
 		mergeAuto: true,
 		// The settings modal starts at the stored values, defaults until the
 		// settings file is read.
-		settings:          defaultSettings(),
+		settings:          settings,
+		diffWrap:          settings.DiffWrap,
 		sshSecretBackend:  mygo.Secrets,
 		sshSessionSecrets: map[string]string{},
 		// The file history drawer is wide enough for its three columns.

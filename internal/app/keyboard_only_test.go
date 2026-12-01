@@ -99,14 +99,35 @@ func TestKeyboardOnlyHomePageTabReachesEveryAction(t *testing.T) {
 	tt.Frame()
 	want := []string{"Browse folder", "Clone repository", "Open SSH", "Keyboard shortcuts"}
 	reached := map[string]bool{}
-	for i := 0; i < 80; i++ {
+	note := func() {
 		for _, label := range want {
 			if tt.Focused(label) {
 				reached[label] = true
 			}
 		}
-		tt.Key(0, ui.KeyTab)
+	}
+	frames := func() {
 		tt.Frame()
+		tt.Frame()
+		tt.Frame()
+	}
+	// Tab goes from stop to stop, and Right walks along the row it landed on.
+	for i := 0; i < 40; i++ {
+		note()
+		tt.Key(0, ui.KeyTab)
+		frames()
+	}
+	for i := 0; i < 40; i++ {
+		note()
+		tt.Key(0, ui.KeyTab)
+		frames()
+		for j := 0; j < 3; j++ {
+			note()
+			tt.Key(0, ui.KeyRight)
+			frames()
+		}
+		tt.Key(0, ui.KeyTab)
+		frames()
 	}
 	for _, label := range want {
 		if !reached[label] {
@@ -273,5 +294,265 @@ func TestKeyboardOnlyFindShortcutByPressingIt(t *testing.T) {
 	tt.Frame()
 	if !a.keybindingsOpen || a.keyEdit.searchByKey {
 		t.Fatal("Escape should stop the key search and leave the list open")
+	}
+}
+
+// Right and Left walk a page's panes: sidebar -> list -> diff and back.
+func TestKeyboardOnlyArrowsWalkListToDiffAndBack(t *testing.T) {
+	h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
+	h.app.fileTreeMode = false
+	h.tester.Frame()
+	frames := func() { h.tester.Frame(); h.tester.Frame(); h.tester.Frame() }
+	h.app.keyboardFocus = "sidebar"
+	frames()
+	for _, step := range []struct {
+		key  ui.Key
+		want string
+	}{{ui.KeyRight, "Changes"}, {ui.KeyRight, "Diff"}, {ui.KeyLeft, "Changes"}, {ui.KeyLeft, "Workspace"}} {
+		h.tester.Key(0, step.key)
+		frames()
+		h.settle(t)
+		frames()
+		if !h.tester.Focused(step.want) {
+			t.Fatalf("after %v the focus is not in %q (pending %q)", step.key, step.want, h.app.keyboardFocus)
+		}
+	}
+}
+
+func TestKeyboardParentFollowsWhereTheFocusCameFrom(t *testing.T) {
+	a := &app{}
+	if got := a.keyboardParent("branch-commits"); got != "branches" {
+		t.Fatalf("default parent = %q", got)
+	}
+	for id, child := range paneChild {
+		if id == "remote-branches" || id == "staged" || id == "conflicts" {
+			continue
+		}
+		if parent := paneParent[child]; parent != id && child != "branch-commits" {
+			t.Errorf("%s leads to %s, which goes back to %q", id, child, parent)
+		}
+	}
+}
+
+// Right from the sidebar lands on an Overview card; the arrows move between
+// cards by position and Left from the leftmost one returns to the sidebar.
+func TestKeyboardOnlyOverviewCardsTakeTheArrows(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.setWorkspaceTab(sectionOverview)
+	h.tester.Frame()
+	frames := func() { h.tester.Frame(); h.tester.Frame(); h.tester.Frame() }
+	card := func() string {
+		for _, title := range []string{"Contributors", "Commit activity", "Languages", "Branch health", "Commit history", "Working tree", "Collaboration", "Recent activity"} {
+			if h.tester.Focused(title) {
+				return title
+			}
+		}
+		return ""
+	}
+	h.app.keyboardFocus = "sidebar"
+	frames()
+	h.tester.Key(0, ui.KeyRight)
+	frames()
+	first := card()
+	if first == "" {
+		t.Fatalf("Right did not land on an Overview card (pending %q)", h.app.keyboardFocus)
+	}
+	h.tester.Key(0, ui.KeyDown)
+	frames()
+	if second := card(); second == "" || second == first {
+		t.Fatalf("Down did not move to another card: %q -> %q", first, second)
+	}
+	for i := 0; i < 8 && !h.tester.Focused("Workspace"); i++ {
+		h.tester.Key(0, ui.KeyLeft)
+		frames()
+	}
+	if !h.tester.Focused("Workspace") {
+		t.Fatal("Left never returned to the sidebar")
+	}
+}
+
+// A click on nothing the keyboard knows leaves no pane focused; Right still
+// enters the page and Left comes back.
+func TestKeyboardOnlyRightWorksAfterClickingBlankSpace(t *testing.T) {
+	h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
+	h.tester.Frame()
+	if err := h.tester.Click("Repository header"); err != nil {
+		t.Skip("no blank target:", err)
+	}
+	for i := 0; i < 3; i++ {
+		h.tester.Frame()
+	}
+	h.tester.Key(0, ui.KeyRight)
+	for i := 0; i < 3; i++ {
+		h.tester.Frame()
+	}
+	if !h.tester.Focused("Changes") {
+		t.Fatalf("Right did not enter the page (pending %q)", h.app.keyboardFocus)
+	}
+}
+
+// Up from the top of the diff climbs the rows of buttons above it, Right walks
+// along one, and Down comes back to the diff. The arrows work with the
+// shortcuts switch off too.
+func TestKeyboardOnlyUpClimbsButtonRowsAndDownReturns(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
+		h.app.settings.DisableShortcuts = off
+		h.app.fileTreeMode = false
+		h.tester.Frame()
+		frames := func() { h.tester.Frame(); h.tester.Frame(); h.tester.Frame() }
+		h.app.keyboardFocus = "sidebar"
+		frames()
+		for _, key := range []ui.Key{ui.KeyRight, ui.KeyRight} {
+			h.tester.Key(0, key)
+			frames()
+			h.settle(t)
+		}
+		if !h.tester.Focused("Diff") {
+			t.Fatalf("off=%v: Right Right did not reach the diff", off)
+		}
+		h.tester.Key(0, ui.KeyUp)
+		frames()
+		if h.tester.Focused("Diff") {
+			t.Fatalf("off=%v: Up did not leave the diff for the buttons above", off)
+		}
+		for i := 0; i < 6 && !h.tester.Focused("Toggle diff layout"); i++ {
+			h.tester.Key(0, ui.KeyRight)
+			frames()
+		}
+		for i := 0; i < 6 && !h.tester.Focused("Diff"); i++ {
+			h.tester.Key(0, ui.KeyDown)
+			frames()
+		}
+		if !h.tester.Focused("Diff") {
+			t.Fatalf("off=%v: Down did not return to the diff", off)
+		}
+	}
+}
+
+// The commit page is a stack of rows: Tab leaves the commit list for the first
+// icon button, Shift+Tab goes from the file list to the buttons above it, Right
+// walks them and on to the diff tabs, and Up climbs the rows one by one.
+func TestKeyboardCommitPageRowsOfButtons(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.app.selectedCommit = 0
+	h.tester.Frame()
+	h.waitFor(t, "history details", func() bool { return len(h.app.commitFiles) > 0 })
+	frames := func() { h.tester.Frame(); h.tester.Frame(); h.tester.Frame() }
+	press := func(mods ui.Modifiers, key ui.Key) { h.tester.Key(mods, key); frames() }
+	h.app.keyboardFocus = "commits"
+	frames()
+	// Every row of buttons is a stop: the panel's maximize button first, then
+	// the row of commit actions.
+	for i := 0; i < 3 && !h.tester.Focused("Reword this commit"); i++ {
+		press(0, ui.KeyTab)
+	}
+	if !h.tester.Focused("Reword this commit") {
+		t.Fatal("Tab did not go from the commit list on to the rows of buttons of the panel")
+	}
+	h.app.keyboardFocus = "commit-files"
+	frames()
+	press(ui.Shift, ui.KeyTab)
+	inFilesHeader := false
+	for _, label := range []string{"Find a file", "Show files as a flat list", "Show files as tree", "Collapse changed files"} {
+		inFilesHeader = inFilesHeader || h.tester.Focused(label)
+	}
+	if !inFilesHeader || h.tester.Focused("Commit files") {
+		t.Fatal("Shift+Tab did not go from the file list to the buttons above it")
+	}
+	for i := 0; i < 4 && !h.tester.Focused("Find a file"); i++ {
+		press(0, ui.KeyLeft)
+	}
+	if !h.tester.Focused("Find a file") {
+		t.Fatal("Left did not walk back along the files header")
+	}
+	reached := false
+	for i := 0; i < 4 && !reached; i++ {
+		press(0, ui.KeyRight)
+		reached = h.tester.Focused("Diff tab one.txt")
+	}
+	if !reached {
+		t.Fatal("Right did not carry the focus from the files header on to the diff tabs")
+	}
+	h.app.keyboardFocus = "commit-files"
+	frames()
+	press(0, ui.KeyUp)
+	if !h.tester.Focused("Find a file") {
+		t.Fatal("Up from the first file did not go to the buttons above the list")
+	}
+	press(0, ui.KeyUp)
+	if !h.tester.Focused("Copy commit hash") {
+		t.Fatal("Up did not climb to the hash row")
+	}
+}
+
+// On every page the buttons of the header are reachable: Shift+Tab from the
+// file list lands on the Changes header's icons, Left and Right walk them, and
+// Tab goes on to the next panel.
+func TestKeyboardChangesHeaderButtonsAreReachable(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
+		h.app.settings.DisableShortcuts = off
+		h.app.fileTreeMode = false
+		h.tester.Frame()
+		// A row of disabled buttons is passed over a frame at a time.
+		frames := func() {
+			for i := 0; i < 6; i++ {
+				h.tester.Frame()
+			}
+		}
+		h.app.keyboardFocus = "changes"
+		frames()
+		if !h.tester.Focused("Changes") {
+			t.Fatalf("off=%v: the file list did not take the focus", off)
+		}
+		header := func() bool {
+			for _, label := range []string{"Refresh changes", "Show files as a flat list", "Show files as tree", "Safety journal", "Review mode", "Apply patch", "Stash changes", "More actions ⋯", "More actions", "Collapse file list"} {
+				if h.tester.Focused(label) {
+					return true
+				}
+			}
+			return false
+		}
+		if !off {
+			// Each Shift+Tab goes up one row of buttons (the section headers
+			// first) until the page header's icons.
+			for i := 0; i < 8 && !header(); i++ {
+				h.tester.Key(ui.Shift, ui.KeyTab)
+				frames()
+			}
+			if !header() {
+				t.Fatalf("Shift+Tab never reached the page header's buttons")
+			}
+		} else {
+			// With the shortcuts off Up still climbs to them.
+			for i := 0; i < 8 && !header(); i++ {
+				h.tester.Key(0, ui.KeyUp)
+				frames()
+			}
+			if !header() {
+				t.Fatal("Up did not climb to the header buttons with shortcuts off")
+			}
+		}
+		// The focus lands on the last button of the header; Left walks back
+		// along it and Right past its end goes on to the panel beside it.
+		// Up lands on the button nearest the column it left, which may be the
+		// row's first, so with the shortcuts off walk right first.
+		if off {
+			h.tester.Key(0, ui.KeyRight)
+			frames()
+		}
+		h.tester.Key(0, ui.KeyLeft)
+		frames()
+		if !header() {
+			t.Fatalf("off=%v: Left did not walk back along the header buttons", off)
+		}
+		for i := 0; i < 8; i++ {
+			h.tester.Key(0, ui.KeyRight)
+			frames()
+		}
+		if header() {
+			t.Fatalf("off=%v: Right never left the header for the panel beside it", off)
+		}
 	}
 }

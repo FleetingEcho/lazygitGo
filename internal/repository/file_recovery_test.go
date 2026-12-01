@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -520,7 +521,11 @@ func TestFileRecoveryRejectsGitlinkAndTraversal(t *testing.T) {
 		t.Fatalf("gitlink archive error = %v", err)
 	}
 	outside := filepath.Join(filepath.Dir(dir), "outside")
-	for _, name := range []string{"../outside", "/absolute", "a/../../outside", `..\outside`} {
+	unsafe := []string{"../outside", "/absolute", "a/../../outside"}
+	if runtime.GOOS == "windows" {
+		unsafe = append(unsafe, `..\outside`)
+	}
+	for _, name := range unsafe {
 		if _, err := recovery.ArchiveFileRecovery(context.Background(), FileRecoveryArchive{Path: name}); err == nil {
 			t.Fatalf("unsafe path %q was archived", name)
 		}

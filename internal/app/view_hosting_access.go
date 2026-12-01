@@ -162,7 +162,7 @@ func (a *app) hostingAccessList(c *ui.Context) {
 				c.Key("hosting-profile:" + account.ID)
 				var item ui.Element
 				if a.hostingAccess.repoKey != "" {
-					item = ui.ButtonBase(c).Role(ui.RoleCheckBox).Checked(selected).
+					item = navButtonBase(c).Role(ui.RoleCheckBox).Checked(selected).
 						Label(trf("Use configuration %s", account.Name)).
 						Tooltip(selectionTooltip)
 				} else {
@@ -221,7 +221,7 @@ func (a *app) hostingAccessList(c *ui.Context) {
 								ui.Text(c, warning).TextColor(color).FontSize(theme.FontSize - 2).SingleLine().MinWidth(0)
 							}
 						})
-						usageButton := ui.ButtonBase(c).Size(30, 30).Center().Radius(theme.Radius).
+						usageButton := navButtonBase(c).Size(30, 30).Center().Radius(theme.Radius).
 							Label(trf("Repositories using %s", account.Name)).
 							Tooltip(trf("Repositories using %s", account.Name))
 						if usageButton.Hovered() {
@@ -352,7 +352,7 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 	})
 	hostingSettingRow(c, "Configuration name", "A unique, memorable name for this saved account and token", func() {
 		placeholder := defaultHostingProfileName(hostingAccount{Provider: state.provider, URL: state.url})
-		ui.TextInput(c, &state.name).Label(tr("Configuration name")).Placeholder(placeholder).Grow(1).AutoFocus()
+		recordedField(ui.TextInput(c, &state.name)).Label(tr("Configuration name")).Placeholder(placeholder).Grow(1).AutoFocus()
 	})
 	serverHint, serverPlaceholder := "For example https://gitlab.example.com", "https://gitlab.example.com"
 	projectHint, projectPlaceholder := "Optional: enter group/project, or leave empty to use each repository's remote", "group/project"
@@ -361,15 +361,15 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 		projectHint, projectPlaceholder = "Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote", "workspace/repository"
 	}
 	hostingSettingRow(c, "Server address", serverHint, func() {
-		ui.TextInput(c, &state.url).Label(tr("Server address")).
+		recordedField(ui.TextInput(c, &state.url)).Label(tr("Server address")).
 			Placeholder(tr(serverPlaceholder)).Grow(1)
 	})
 	hostingSettingRow(c, "Project", projectHint, func() {
-		ui.TextInput(c, &state.project).Label(tr("Project path")).
+		recordedField(ui.TextInput(c, &state.project)).Label(tr("Project path")).
 			Placeholder(tr(projectPlaceholder)).Grow(1)
 	})
 	hostingSettingRow(c, "Remote host", "Optional: use this when the Git remote has another host name, such as git.example.com", func() {
-		ui.TextInput(c, &state.alias).Label(tr("Git remote host")).
+		recordedField(ui.TextInput(c, &state.alias)).Label(tr("Git remote host")).
 			Placeholder(tr("git.example.com")).Grow(1)
 	})
 	for i := range state.webRemotes {
@@ -379,16 +379,16 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 		}
 		c.Key("hosting-web:" + state.webRemotes[i].name)
 		hostingSettingRow(c, label, "Optional: the repository page used by Open on remote and Copy web URL. Leave it empty to derive it from the Git remote", func() {
-			ui.TextInput(c, &state.webRemotes[i].url).Label(trf("Web address of remote %s", state.webRemotes[i].name)).
+			recordedField(ui.TextInput(c, &state.webRemotes[i].url)).Label(trf("Web address of remote %s", state.webRemotes[i].name)).
 				Placeholder(tr("https://git.example.com/group/project")).Grow(1)
 		})
 	}
 	hostingSettingRow(c, "Issue link", "The project issue-list page opened by the Issues toolbar button", func() {
-		ui.TextInput(c, &state.issuesURL).Label(tr("Issue link")).
+		recordedField(ui.TextInput(c, &state.issuesURL)).Label(tr("Issue link")).
 			Placeholder(tr("https://github.example.com/group/project/issues")).Grow(1)
 	})
 	hostingSettingRow(c, "Description issue link", "Turns #1234 in descriptions into a link; use {id} for the issue number", func() {
-		ui.TextInput(c, &state.issueLink).Label(tr("Issue link in descriptions")).
+		recordedField(ui.TextInput(c, &state.issueLink)).Label(tr("Issue link in descriptions")).
 			Placeholder(tr("https://tracker.example.com/view?id={id}")).Grow(1)
 	})
 	hint := "Optional: paste a personal access token (read_api is enough to browse). Leave it empty to use the login of gh or glab"
@@ -400,7 +400,7 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 	}
 	hostingSettingRow(c, "Access token", hint, func() {
 		ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(6).Children(func() {
-			input := ui.TextInput(c, &state.token).Label(tr("Access token")).
+			input := recordedField(ui.TextInput(c, &state.token)).Label(tr("Access token")).
 				Placeholder(tr("Optional · not stored in settings")).Grow(1)
 			if !state.showToken {
 				input.Password()
@@ -465,6 +465,7 @@ func (a *app) hostingModeTabs(c *ui.Context) {
 	shown := active
 	ui.Column(c).FillWidth().Gap(0).Role(ui.RoleGroup).Label(tr("Add a configuration")).Children(func() {
 		tabs := ui.TabsBase(c, &active, 2)
+		recordedInput(tabs.List)
 		tabs.List.Gap(2).Padding(1, 0, 5, 0).Children(func() {
 			for index, name := range []string{"Form", "JSON"} {
 				c.Key("hosting-mode:" + name)

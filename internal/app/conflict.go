@@ -670,9 +670,9 @@ func (a *app) conflictStageSelector(c *ui.Context) {
 			// draw both variants of the selected tab.
 			var button ui.Element
 			if selectedTab == tab {
-				button = ui.PrimaryButton(c, label)
+				button = navPrimaryButton(c, label)
 			} else {
-				button = ui.Button(c, label)
+				button = navButton(c, label)
 			}
 			sized := compactTextButton(button)
 			if a.smallToolbarActions {

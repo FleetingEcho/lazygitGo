@@ -382,7 +382,7 @@ func (a *app) drawDiffTabStripWith(c *ui.Context, trailing func()) {
 	// The tabs and the line under them are one unit: a pane that spaces its
 	// children apart must not put its own gap between them.
 	ui.Column(c).FillWidth().Gap(0).Role(ui.RoleGroup).Label(tr("Open diffs")).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+		a.keyboardBar(c, "tabs", ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6), func() {
 			ui.ScrollHorizontal(c).Grow(1).Children(func() {
 				tabs := ui.TabsBase(c, &active, len(st.tabs))
 				// Room under the tabs: the line below the strip is not to touch them.
@@ -392,6 +392,7 @@ func (a *app) drawDiffTabStripWith(c *ui.Context, trailing func()) {
 						c.Key("diff-tab:" + label)
 						tab := tabs.Tab(index).Gap(6).Padding(2, 8).Radius(theme.Radius).
 							Label(tr("Diff tab") + " " + label)
+						barTab(tab)
 						if index == shown {
 							tab.Background(theme.Surface)
 						} else if tab.Hovered() {
@@ -418,7 +419,7 @@ func (a *app) drawDiffTabStripWith(c *ui.Context, trailing func()) {
 							if pinned {
 								ui.Icon(c, pinIcon).FontSize(10).TextColor(theme.TextMuted)
 							}
-							closeButton := compactIconButton(ui.ButtonBase(c)).Label(tr("Close") + " " + label).Tooltip(tr("Close tab"))
+							closeButton := compactIconButton(navButtonBase(c)).Label(tr("Close") + " " + label).Tooltip(tr("Close tab"))
 							closeButton.Children(func() {
 								ui.Icon(c, closeIcon).FontSize(11).TextColor(theme.TextMuted)
 							})

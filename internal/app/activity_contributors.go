@@ -332,7 +332,7 @@ func (s *shell) contributorsList(c *ui.Context, theme *ui.Theme) {
 			}
 		}
 		if len(all) > len(list) {
-			if ui.Button(c, trf("Show %d more", min(contributorPageSize, len(all)-len(list)))).
+			if navButton(c, trf("Show %d more", min(contributorPageSize, len(all)-len(list)))).
 				Tooltip(trf("%d of %d contributors are shown", len(list), len(all))).Clicked() {
 				state.limit = len(list) + contributorPageSize
 			}
@@ -343,7 +343,7 @@ func (s *shell) contributorsList(c *ui.Context, theme *ui.Theme) {
 
 func (s *shell) contributorRow(c *ui.Context, theme *ui.Theme, contributor repository.Contributor, top int, selected, expanded bool, toggle func()) {
 	label := authorLabel(contributor.Name, contributor.Email) + " — " + contributorCountLabel(contributor.Commits)
-	row := ui.ButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
+	row := navButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
 		Padding(8, 10).Radius(theme.Radius).Role(ui.RoleOption).Label(label).Selected(selected)
 	if selected {
 		row.Background(theme.Accent.Alpha(0.12)).Border(1, theme.Accent.Alpha(0.55))
@@ -390,7 +390,7 @@ func (s *shell) contributorCommits(c *ui.Context, theme *ui.Theme, contributor r
 			ui.Text(c, trf("Recent commits by %s", authorLabel(contributor.Name, contributor.Email))).
 				FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).Grow(1).SingleLine().MinWidth(0)
 			author := contributorAuthorFilter(contributor)
-			if ui.Button(c, tr("Show in History")).Label(tr("Show this author's commits in History")).
+			if navButton(c, tr("Show in History")).Label(tr("Show this author's commits in History")).
 				Tooltip(tr("Narrow History to this author")).Clicked() {
 				a := state.app
 				s.closeActivityCenter(false)
@@ -398,7 +398,7 @@ func (s *shell) contributorCommits(c *ui.Context, theme *ui.Theme, contributor r
 					a.filterHistoryByAuthor(author)
 				}
 			}
-			if ui.Button(c, tr("Search in palette")).Label(tr("Search this author's commits in the palette")).
+			if navButton(c, tr("Search in palette")).Label(tr("Search this author's commits in the palette")).
 				Tooltip(tr("Search every commit by this author in the command palette")).Clicked() {
 				name := authorLabel(contributor.Name, contributor.Email)
 				s.closeActivityCenter(false)
@@ -419,7 +419,7 @@ func (s *shell) contributorCommits(c *ui.Context, theme *ui.Theme, contributor r
 		for _, commit := range state.commits {
 			commit := commit
 			c.Key("contributor-commit:" + commit.Hash)
-			item := ui.ButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
+			item := navButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
 				Padding(5, 8).Radius(theme.Radius).Role(ui.RoleOption).
 				Label(commit.ShortHash + " " + commit.Subject)
 			if item.Hovered() {

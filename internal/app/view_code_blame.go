@@ -228,7 +228,7 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 						ui.Spinner(c).Label(tr("Counting changed lines")).Tooltip(tr("Counting changed lines…"))
 					}
 					if !hover.filesLoaded {
-						button := ui.Button(c, tr("Show changed files")).Disabled(hover.filesLoading || hover.loadFiles == nil)
+						button := navButton(c, tr("Show changed files")).Disabled(hover.filesLoading || hover.loadFiles == nil)
 						if button.Clicked() && hover.loadFiles != nil {
 							hover.loadFiles()
 						}
@@ -361,7 +361,7 @@ func codeBlameDivider(c *ui.Context) {
 
 func codeBlameDisclosure(c *ui.Context, label string, expanded bool, toggle func()) {
 	c.Key(label)
-	button := ui.ButtonBase(c).FillWidth().Justify(ui.Start).Gap(7).Padding(0, 0, 2, 0).Label(label)
+	button := navButtonBase(c).FillWidth().Justify(ui.Start).Gap(7).Padding(0, 0, 2, 0).Label(label)
 	button.Children(func() {
 		icon := chevronDownIcon
 		if !expanded {

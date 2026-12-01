@@ -632,7 +632,7 @@ func (a *app) commitFilterBody(c *ui.Context, draft *repository.CommitFilter) {
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			ui.Text(c, tr("Message or hash")).Bold().FontSize(theme.FontSize - 1)
-			field := ui.SearchField(c, &draft.Query).
+			field := recordedField(ui.SearchField(c, &draft.Query)).
 				Placeholder(tr("Search messages or commit hashes")).
 				Label(tr("Search messages or commit hashes"))
 			if field.Submitted() {
@@ -743,9 +743,9 @@ func (a *app) commitFilterBody(c *ui.Context, draft *repository.CommitFilter) {
 					}
 					if allBranches {
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-							ui.Checkbox(c, &draft.IncludeInternalRefs, tr("Include internal recovery refs")).Grow(1)
+							recordedInput(ui.Checkbox(c, &draft.IncludeInternalRefs, tr("Include internal recovery refs"))).Grow(1)
 							tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/tangit recovery and safety commits; the graph becomes denser and may load more slowly.")
-							info := ui.ButtonBase(c).Size(22, 22).Radius(11).Center().
+							info := navButtonBase(c).Size(22, 22).Radius(11).Center().
 								Label(tr("About internal recovery refs")).Tooltip(tooltip)
 							if info.Hovered() {
 								info.Background(theme.SurfaceHover)
@@ -789,7 +789,7 @@ func commitFilterTimeBound(c *ui.Context, caption string, value *time.Time) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, caption).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Width(44)
 		if value.IsZero() {
-			field := ui.ButtonBase(c).Grow(1).Padding(7, 10).Gap(8).
+			field := navButtonBase(c).Grow(1).Padding(7, 10).Gap(8).
 				Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
 			clicked := field.Label(trf("Set %s time", caption)).Tooltip(tr("Choose a date and time")).Clicked()
 			field.Children(func() {
@@ -801,8 +801,8 @@ func commitFilterTimeBound(c *ui.Context, caption string, value *time.Time) {
 			}
 			return
 		}
-		ui.DateInput(c, value).Grow(3).Label(trf("%s date", caption))
-		ui.TimeInput(c, value).Grow(2).Label(trf("%s time", caption))
+		recordedInput(ui.DateInput(c, value)).Grow(3).Label(trf("%s date", caption))
+		recordedInput(ui.TimeInput(c, value)).Grow(2).Label(trf("%s time", caption))
 		iconButton(c, trf("Clear %s time", caption), "Leave this end open", closeIcon, false, func() {
 			*value = time.Time{}
 		})
@@ -889,7 +889,7 @@ func (a *app) commitFilterFooter(c *ui.Context) {
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		if a.filterTarget == sectionHistory && a.historyChangesAvailable() {
-			ui.Button(c, tr(historyChangesLabel)).OnClick(func() { a.openHistoryChanges(nil) })
+			navButton(c, tr(historyChangesLabel)).OnClick(func() { a.openHistoryChanges(nil) })
 			ui.Spacer(c).Grow(1)
 		} else {
 			ui.Spacer(c).Grow(1)

@@ -62,14 +62,14 @@ func (a *app) overviewRangeControl(c *ui.Context, o *overviewState) {
 	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 		if period := o.period; period != nil {
 			label := period.From.Local().Format(overviewPeriodLayout) + " – " + period.To.Local().Format(overviewPeriodLayout)
-			button := compactTextButton(ui.Button(c, "")).Label(label).Tooltip(tr("Custom period")).
+			button := compactTextButton(navButton(c, "")).Label(label).Tooltip(tr("Custom period")).
 				OnClick(func() { a.openOverviewPeriod(o) })
 			button.Children(func() { ui.Text(c, label).SingleLine().FontSize(theme.FontSize - 1) })
 			// Back to the preset range the custom period replaced.
 			iconButton(c, "Reset period", "Clear the custom period and use the time range again", closeIcon, false,
 				func() { a.selectOverviewPreset(o, o.rangeIdx) })
 		}
-		dropdown := compactTextButton(ui.Button(c, "")).Label(tr("Time range")).Gap(6)
+		dropdown := compactTextButton(navButton(c, "")).Label(tr("Time range")).Gap(6)
 		if o.period != nil {
 			dropdown = compactIconButton(dropdown)
 		}
@@ -131,7 +131,7 @@ func (a *app) overviewPeriodModal(c *ui.Context, o *overviewState) {
 				}
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 					dialogSecondaryButton(c, tr("Cancel")).OnClick(closeModal)
-					ui.PrimaryButton(c, tr("Apply")).Disabled(!draft.valid()).OnClick(apply)
+					navPrimaryButton(c, tr("Apply")).Disabled(!draft.valid()).OnClick(apply)
 				})
 			})
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
@@ -146,8 +146,8 @@ func overviewPeriodField(c *ui.Context, caption string, value *time.Time) {
 	ui.Column(c).FillWidth().Gap(5).Children(func() {
 		ui.Text(c, label).Bold()
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.DateInput(c, value).Grow(3).Label(trf("%s date", label))
-			ui.TimeInput(c, value).Grow(2).Label(trf("%s time", label))
+			recordedInput(ui.DateInput(c, value)).Grow(3).Label(trf("%s date", label))
+			recordedInput(ui.TimeInput(c, value)).Grow(2).Label(trf("%s time", label))
 		})
 	})
 }

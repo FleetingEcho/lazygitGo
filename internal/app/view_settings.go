@@ -69,7 +69,7 @@ func (a *app) openSettingsSection(page int) {
 // use — a sun on a light theme, a moon on a dark one — and a click opens the
 // list of themes to choose from, with the current one marked.
 func (a *app) themeButton(c *ui.Context) {
-	a.themeMenuButton(c, compactIconButton(ui.Button(c, "")))
+	a.themeMenuButton(c, compactIconButton(navButton(c, "")))
 }
 
 func (a *app) themeMenuButton(c *ui.Context, button ui.Element) {
@@ -296,7 +296,7 @@ func settingsGroup(c *ui.Context, icon *ui.SVG, title, hint string, actions ...f
 // settingsSwitchControl renders a switch and its label without a wrapping
 // row, so related preferences can also share a row without changing layout.
 func settingsSwitchControl(c *ui.Context, label, tooltip string, value *bool) bool {
-	toggle := ui.Switch(c, value).Label(tr(label))
+	toggle := recordedInput(ui.Switch(c, value)).Label(tr(label))
 	if tooltip == "" {
 		tooltip = label
 	}
@@ -393,7 +393,7 @@ func (a *app) settingsBody(c *ui.Context) {
 func (a *app) settingsPageButton(c *ui.Context, page int, icon *ui.SVG, label string) {
 	theme := c.Theme()
 	selected := a.settingsUI.page == page || page == settingsPageEditor && a.settingsUI.page == settingsPageCodeEditor
-	button := ui.ButtonBase(c).FillWidth().Height(40).Padding(9, 10).Gap(10).
+	button := navButtonBase(c).FillWidth().Height(40).Padding(9, 10).Gap(10).
 		Radius(theme.Radius + 2).Label(trf("%s settings", tr(label)))
 	button.Children(func() {
 		ui.Icon(c, icon).FontSize(16)
@@ -493,7 +493,7 @@ func (a *app) indexLimitSelect(c *ui.Context) {
 		ui.Text(c, tr(label)).Bold()
 		cacheInfoBadge(c, label, description)
 		ui.Box(c).Grow(1)
-		ui.Select(c, &a.settingsUI.indexLimitChoice, options).Label(tr("Index size limit per repository")).Width(130)
+		recordedInput(ui.Select(c, &a.settingsUI.indexLimitChoice, options)).Label(tr("Index size limit per repository")).Width(130)
 	})
 	if a.settingsUI.indexLimitChoice == before {
 		return
@@ -541,7 +541,7 @@ func (a *app) appearanceSettings(c *ui.Context) {
 			a.languageSelect(c)
 		})
 		settingRow(c, "Theme", "Palettes for the whole window", func() {
-			selects := ui.Select(c, &a.settings.Theme, a.themeSelectOptions()).Grow(1)
+			selects := recordedInput(ui.Select(c, &a.settings.Theme, a.themeSelectOptions())).Grow(1)
 			if selects.Changed() {
 				a.settingsChanged(c)
 			}
@@ -592,7 +592,7 @@ func (a *app) appearanceSettings(c *ui.Context) {
 			settingRow(c, "Background opacity", "How strongly the Home image shows", func() {
 				ui.Text(c, fmt.Sprintf("%.0f%%", a.settings.HomeBackgroundOpacity*100)).
 					TextColor(c.Theme().TextMuted).Width(42)
-				slider := ui.Slider(c, &a.settings.HomeBackgroundOpacity, 0.05, 1).
+				slider := recordedInput(ui.Slider(c, &a.settings.HomeBackgroundOpacity, 0.05, 1)).
 					Step(0.01).Width(180).Label(tr("Home image opacity")).
 					Tooltip(tr("Adjust the Home image's opacity"))
 				if slider.Changed() {
@@ -602,7 +602,7 @@ func (a *app) appearanceSettings(c *ui.Context) {
 			settingRow(c, "Panel opacity", "How solid the Home panels are over the image", func() {
 				ui.Text(c, fmt.Sprintf("%.0f%%", normalizeHomePanelOpacity(a.settings.HomePanelOpacity)*100)).
 					TextColor(c.Theme().TextMuted).Width(42)
-				slider := ui.Slider(c, &a.settings.HomePanelOpacity, 0.1, 1).
+				slider := recordedInput(ui.Slider(c, &a.settings.HomePanelOpacity, 0.1, 1)).
 					Step(0.01).Width(180).Label(tr("Home panel opacity")).
 					Tooltip(tr("Adjust the Home panels' opacity"))
 				if slider.Changed() {
@@ -653,20 +653,20 @@ func (a *app) typographySettings(c *ui.Context) {
 		settingsGroup(c, fontIcon, "Typography and layout", "Comfortable text and spacing, everywhere")
 		typographyGroup(c, "Interface", "Menus, labels, and controls", func() {
 			settingRow(c, "Interface font size", "Text size in controls and panes", func() {
-				input := ui.NumberInput(c, &a.settings.FontSize, 9, 26, 1).Label(trf("%s settings", tr("Interface font size")))
+				input := recordedInput(ui.NumberInput(c, &a.settings.FontSize, 9, 26, 1)).Label(trf("%s settings", tr("Interface font size")))
 				if input.Changed() {
 					a.settingsChanged(c)
 				}
 			})
 			settingRow(c, "Interface font", "System is the desktop's font", func() {
-				selects := ui.Combobox(c, &a.settings.Font, fontChoices(a.settings.Font)).Grow(1).
+				selects := recordedInput(ui.Combobox(c, &a.settings.Font, fontChoices(a.settings.Font))).Grow(1).
 					Label(tr("Search interface fonts"))
 				if selects.Changed() {
 					a.settingsChanged(c)
 				}
 			})
 			settingRow(c, "Interface spacing", "Padding inside and between controls", func() {
-				input := ui.NumberInput(c, &a.settings.Spacing, 2, 10, 1).Label(trf("%s settings", tr("Interface spacing")))
+				input := recordedInput(ui.NumberInput(c, &a.settings.Spacing, 2, 10, 1)).Label(trf("%s settings", tr("Interface spacing")))
 				if input.Changed() {
 					a.settingsChanged(c)
 				}
@@ -674,20 +674,20 @@ func (a *app) typographySettings(c *ui.Context) {
 		})
 		typographyGroup(c, "Code buffers", "Diffs, source files, conflicts, and blame", func() {
 			settingRow(c, "Buffer font size", "Text size in diffs and code buffers", func() {
-				input := ui.NumberInput(c, &a.settings.BufferFontSize, 9, 26, 1).Label(trf("%s settings", tr("Buffer font size")))
+				input := recordedInput(ui.NumberInput(c, &a.settings.BufferFontSize, 9, 26, 1)).Label(trf("%s settings", tr("Buffer font size")))
 				if input.Changed() {
 					a.settingsChanged(c)
 				}
 			})
 			settingRow(c, "Buffer font", "Diffs and code buffers; System is monospaced", func() {
-				selects := ui.Combobox(c, &a.settings.BufferFont, fontChoices(a.settings.BufferFont)).Grow(1).
+				selects := recordedInput(ui.Combobox(c, &a.settings.BufferFont, fontChoices(a.settings.BufferFont))).Grow(1).
 					Label(tr("Search buffer fonts"))
 				if selects.Changed() {
 					a.settingsChanged(c)
 				}
 			})
 			settingRow(c, "Buffer line spacing", "Line height as a multiple of font size", func() {
-				input := ui.NumberInput(c, &a.settings.BufferLineHeight, 1, 2.5, 0.1).Label(trf("%s settings", tr("Buffer line spacing")))
+				input := recordedInput(ui.NumberInput(c, &a.settings.BufferLineHeight, 1, 2.5, 0.1)).Label(trf("%s settings", tr("Buffer line spacing")))
 				if input.Changed() {
 					a.settingsChanged(c)
 				}
@@ -695,7 +695,7 @@ func (a *app) typographySettings(c *ui.Context) {
 		})
 		typographyGroup(c, "Layout", "Button and panel rounding", func() {
 			settingRow(c, "Corner radius", "Button and panel rounding", func() {
-				input := ui.NumberInput(c, &a.settings.Radius, 0, 20, 1).Label(trf("%s settings", tr("Corner radius")))
+				input := recordedInput(ui.NumberInput(c, &a.settings.Radius, 0, 20, 1)).Label(trf("%s settings", tr("Corner radius")))
 				if input.Changed() {
 					a.settingsChanged(c)
 				}
@@ -726,7 +726,7 @@ func (a *app) behaviorSettings(c *ui.Context) {
 		ui.Column(c).Gap(12).Padding(15).Background(c.Theme().Surface.Alpha(0.55)).
 			Border(1, c.Theme().Border).Radius(c.Theme().Radius + 5).Children(func() {
 			settingRow(c, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution", func() {
-				choice := ui.Segmented(c, &a.settingsUI.conflictActionStyleChoice, tr("Icons"), tr("Icons + labels"), tr("Guided")).
+				choice := recordedInput(ui.Segmented(c, &a.settingsUI.conflictActionStyleChoice, tr("Icons"), tr("Icons + labels"), tr("Guided"))).
 					Label(tr("Conflict and hunk button style")).
 					Tooltip(tr("Show conflict and Changes hunk actions as icons, icons with labels, or labeled actions with step-by-step guidance"))
 				if choice.Changed() {
@@ -742,6 +742,7 @@ func (a *app) behaviorSettings(c *ui.Context) {
 			}
 			wrap := settingsSwitch(c, "Wrap long diff lines", "", &a.settings.DiffWrap)
 			if wrap {
+				a.settings.DiffWrapConfigured = true
 				a.applySettingsChange()
 				c.Invalidate()
 			}
@@ -812,7 +813,7 @@ func (a *app) backgroundFetchIntervalChoice(c *ui.Context) {
 		current = trf("%d min", a.settings.AutoFetchInterval)
 	}
 	chosen := current
-	ui.Select(c, &chosen, labels).Width(170).
+	recordedInput(ui.Select(c, &chosen, labels)).Width(170).
 		Label(tr("Background fetch interval")).
 		Tooltip(tr("Choose a preset or enter a custom interval in minutes"))
 	if chosen != current {
@@ -835,7 +836,7 @@ func (a *app) backgroundFetchIntervalChoice(c *ui.Context) {
 		// before deciding whether the custom field belongs in this frame.
 		if a.settingsUI.autoFetchChoice == backgroundFetchCustomChoice {
 			minutes := float64(a.settings.AutoFetchInterval)
-			input := ui.NumberInput(c, &minutes, 1, 24*60, 1).Width(140).
+			input := recordedInput(ui.NumberInput(c, &minutes, 1, 24*60, 1)).Width(140).
 				Label(tr("Custom fetch interval in minutes"))
 			if input.Changed() {
 				a.settings.AutoFetchInterval = int(minutes)
@@ -891,11 +892,11 @@ func (a *app) customEditorForm(c *ui.Context) {
 		Border(1, theme.Border).Radius(theme.Radius + 5).Children(func() {
 		ui.Text(c, tr("New external editor")).Bold()
 		settingRow(c, "Editor name", "Shown in the external-editor menu", func() {
-			ui.TextInput(c, &a.settingsUI.customEditorFormName).Label(tr("Custom editor name")).
+			recordedField(ui.TextInput(c, &a.settingsUI.customEditorFormName)).Label(tr("Custom editor name")).
 				Placeholder(tr("Editor name")).Grow(1).AutoFocus()
 		})
 		settingRow(c, "Command line", "Command and arguments", func() {
-			input := ui.TextInput(c, &a.settingsUI.customEditorFormCommand).Label(tr("Custom editor command line")).
+			input := recordedField(ui.TextInput(c, &a.settingsUI.customEditorFormCommand)).Label(tr("Custom editor command line")).
 				Placeholder("my-editor --wait {{filename}}").Grow(1)
 			if input.Submitted() {
 				a.submitCustomEditorForm(c)
@@ -911,7 +912,7 @@ func (a *app) customEditorForm(c *ui.Context) {
 			if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
 				a.closeCustomEditorForm()
 			}
-			if ui.PrimaryButton(c, tr("Add editor")).Clicked() {
+			if navPrimaryButton(c, tr("Add editor")).Clicked() {
 				a.submitCustomEditorForm(c)
 			}
 		})
@@ -924,7 +925,7 @@ func (a *app) editorSettings(c *ui.Context) {
 		builtIn := effectiveEditorCommand(a.settings.EditorCommand) == builtInEditorCommand
 		if !builtIn {
 			settingRow(c, "Editor command", "Fills in {{filename}} and {{line}}", func() {
-				input := ui.TextInput(c, &a.settings.EditorCommand).
+				input := recordedField(ui.TextInput(c, &a.settings.EditorCommand)).
 					Label(tr("Editor command")).
 					Placeholder(vsCodeEditorCommand).Grow(1)
 				if input.Changed() {
@@ -937,9 +938,9 @@ func (a *app) editorSettings(c *ui.Context) {
 				chosen := effectiveEditorCommand(a.settings.EditorCommand) == preset.Command
 				var button ui.Element
 				if chosen {
-					button = ui.PrimaryButton(c, tr(preset.Name))
+					button = navPrimaryButton(c, tr(preset.Name))
 				} else {
-					button = ui.Button(c, tr(preset.Name))
+					button = navButton(c, tr(preset.Name))
 				}
 				if button.Tooltip(preset.Command).Clicked() {
 					a.settings.EditorCommand = preset.Command
@@ -974,13 +975,13 @@ func (a *app) codeEditorSettings(c *ui.Context) {
 func (a *app) builtInEditorPreferenceSettings(c *ui.Context) {
 	ui.Text(c, tr("Built-in editor preferences")).Bold().FontSize(c.Theme().FontSize + 1)
 	settingRow(c, "Line numbers", "Absolute, relative, or hidden", func() {
-		choice := ui.Combobox(c, &a.settings.EditorLineNumbers, []string{"on", "relative", "off"}).Label(tr("Line numbers"))
+		choice := recordedInput(ui.Combobox(c, &a.settings.EditorLineNumbers, []string{"on", "relative", "off"})).Label(tr("Line numbers"))
 		if choice.Changed() {
 			a.settingsChanged(c)
 		}
 	})
 	settingRow(c, "Whitespace", "Choose which spaces and tabs are visible", func() {
-		choice := ui.Combobox(c, &a.settings.EditorWhitespace, []string{"selection", "none", "all", "trailing", "boundary"}).Label(tr("Whitespace"))
+		choice := recordedInput(ui.Combobox(c, &a.settings.EditorWhitespace, []string{"selection", "none", "all", "trailing", "boundary"})).Label(tr("Whitespace"))
 		if choice.Changed() {
 			a.settingsChanged(c)
 		}
@@ -1043,7 +1044,7 @@ func (a *app) searchExclusionSettings(c *ui.Context) {
 			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MaxWidth(560).Selectable()
 	}
 	settingRow(c, "Excluded folder", "A folder name matches at any depth; a path such as docs/archive matches one folder", func() {
-		input := ui.TextInput(c, &a.settingsUI.searchExcludedDirectoryDraft).
+		input := recordedField(ui.TextInput(c, &a.settingsUI.searchExcludedDirectoryDraft)).
 			Label(tr("New excluded folder")).Placeholder("node_modules").Grow(1)
 		submitted := input.Submitted()
 		added := false
@@ -1070,7 +1071,7 @@ func (a *app) searchExclusionSettings(c *ui.Context) {
 			}
 			for _, directory := range a.settings.SearchExcludedDirectories {
 				c.Key("search-exclusion:" + directory)
-				button := ui.ButtonBase(c).Height(28).Padding(3, 8).Gap(6).Radius(theme.Radius).
+				button := navButtonBase(c).Height(28).Padding(3, 8).Gap(6).Radius(theme.Radius).
 					Background(theme.Surface).Border(1, theme.Border).
 					Label(trf("Remove excluded folder %s", directory)).
 					Tooltip(trf("Stop excluding %s from content search", directory))
@@ -1113,7 +1114,7 @@ func (a *app) searchExclusionSettings(c *ui.Context) {
 // second, visually unrelated checkbox control beside the label.
 func settingsChoiceChip(c *ui.Context, label, tooltip string, shown bool) ui.Element {
 	theme := c.Theme()
-	chip := ui.ButtonBase(c).Height(28).Padding(3, 8).Gap(6).Radius(theme.Radius).
+	chip := navButtonBase(c).Height(28).Padding(3, 8).Gap(6).Radius(theme.Radius).
 		Role(ui.RoleCheckBox).Checked(shown).
 		Background(theme.Surface).Border(1, theme.Border).TextColor(theme.TextMuted).
 		Label(label).Tooltip(tooltip)
@@ -1230,9 +1231,9 @@ func (a *app) workspaceSettings(c *ui.Context) {
 				dock := dock
 				var button ui.Element
 				if normalizeTerminalDock(a.settings.TerminalDock) == dock {
-					button = ui.PrimaryButton(c, terminalDockName(dock))
+					button = navPrimaryButton(c, terminalDockName(dock))
 				} else {
-					button = ui.Button(c, terminalDockName(dock))
+					button = navButton(c, terminalDockName(dock))
 				}
 				if button.Label(tr("Default terminal position") + ": " + terminalDockName(dock)).Clicked() {
 					// A Settings default must not unexpectedly relocate an existing
@@ -1245,6 +1246,11 @@ func (a *app) workspaceSettings(c *ui.Context) {
 				}
 			}
 		})
+		alwaysDark := a.settings.TerminalAlwaysDark
+		if settingsSwitch(c, "Always use a dark terminal", "Keep the terminal dark when you switch to a light theme", &alwaysDark) {
+			a.settings.TerminalAlwaysDark = alwaysDark
+			a.settingsChanged(c)
+		}
 		ui.Divider(c)
 		settingsGroup(c, appIcon, "Repository start", "Choose the first page for newly opened repositories")
 		a.startSectionSelect(c)
@@ -1267,7 +1273,7 @@ func (a *app) startSectionSelect(c *ui.Context) {
 	}
 	before := a.startSectionChoice
 	settingRow(c, "Start page", "The first page of a repository you open", func() {
-		ui.Select(c, &a.startSectionChoice, labels).Label(tr("Start page")).Grow(1)
+		recordedInput(ui.Select(c, &a.startSectionChoice, labels)).Label(tr("Start page")).Grow(1)
 	})
 	if a.startSectionChoice == before {
 		return
@@ -1370,7 +1376,7 @@ func (a *app) languageSelect(c *ui.Context) {
 	}
 	current := languageName(a.settings.Language)
 	chosen := current
-	ui.Select(c, &chosen, names).Grow(1)
+	recordedInput(ui.Select(c, &chosen, names)).Grow(1)
 	if chosen == current {
 		return
 	}
@@ -1402,7 +1408,7 @@ func (a *app) accentPicker(c *ui.Context) {
 		if a.settingsUI.customAccent != color {
 			a.settingsUI.customAccent = color
 		}
-		well := ui.ColorWell(c, &a.settingsUI.customAccent).
+		well := recordedInput(ui.ColorWell(c, &a.settingsUI.customAccent)).
 			Label(tr("Custom accent color")).Tooltip(tr("Choose a custom accent color"))
 		if well.Changed() {
 			a.settingsUI.customAccent = ui.RGB(a.settingsUI.customAccent.R, a.settingsUI.customAccent.G, a.settingsUI.customAccent.B)
@@ -1417,7 +1423,7 @@ func (a *app) accentPicker(c *ui.Context) {
 func (a *app) accentThemeSwatch(c *ui.Context, color ui.Color) {
 	theme := c.Theme()
 	chosen := a.settings.Accent == ""
-	button := ui.ButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
+	button := navButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
 	button.Label(tr("Theme color")).Tooltip(tr("Keep the palette's own accent"))
 	button.Background(theme.Surface).Border(1, theme.Border)
 	if button.Hovered() {
@@ -1441,7 +1447,7 @@ func (a *app) accentSwatch(c *ui.Context, name string) {
 	theme := c.Theme()
 	color := accentChoices[name]
 	chosen := a.settings.Accent == name
-	button := ui.ButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
+	button := navButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
 	button.Label(tr(name)).Tooltip(tr(name)).Background(color)
 	if button.Hovered() && !chosen {
 		button.Border(2, theme.Text.Alpha(0.5))
@@ -1516,7 +1522,7 @@ func (a *app) settingsFooter(c *ui.Context) {
 			a.languageServerLifecycleBusy(), a.confirmResetSettingsToDefaults)
 		ui.Text(c, tr("Changes apply immediately and are saved automatically")).
 			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-		if ui.PrimaryButton(c, tr("Done")).Clicked() {
+		if navPrimaryButton(c, tr("Done")).Clicked() {
 			a.closeSettings()
 		}
 	})

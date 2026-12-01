@@ -1113,7 +1113,7 @@ func TestViewShowsOpenError(t *testing.T) {
 		result:  openResult{err: errors.New("not a Git repository")},
 	})
 	a.update = updated.update
-	a.path = "/work/not-a-repository"
+	a.path = t.TempDir()
 	tt := ui.NewTester(a.view, 960, 640)
 
 	openFixture(t, tt)

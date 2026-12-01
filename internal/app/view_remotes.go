@@ -403,7 +403,7 @@ func (a *app) remoteRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	}
 	m.Separator()
 	webURL := a.remoteWebAddress(remote)
-	if m.Item(tr("Open in browser")).Shortcut(a.menuKey("Remotes", 0, ui.KeyO)).Disabled(webURL == "").Chosen() {
+	if m.Item(tr("Open in browser")).Tooltip(webURL).Shortcut(a.menuKey("Remotes", 0, ui.KeyO)).Disabled(webURL == "").Chosen() {
 		a.selectRemoteRow(row.Index)
 		a.openRemoteWebURL(services, remote)
 	}
@@ -436,9 +436,9 @@ func (a *app) remoteFormModal(c *ui.Context) {
 	}
 	a.repositoryFormModal(c, &a.showRemoteForm, 560, title, subtitle, remotesIcon, func() {
 		ui.Column(c).Gap(10).Children(func() {
-			ui.TextInput(c, &a.remoteName).Label(tr("Remote name")).
+			recordedField(ui.TextInput(c, &a.remoteName)).Label(tr("Remote name")).
 				Placeholder(tr("origin")).AutoFocus()
-			ui.TextInput(c, &a.remoteURL).Label(tr("Remote URL")).
+			recordedField(ui.TextInput(c, &a.remoteURL)).Label(tr("Remote URL")).
 				Placeholder(tr("git@example.com:team/project.git"))
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -453,7 +453,7 @@ func (a *app) remoteFormModal(c *ui.Context) {
 			if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 				a.showRemoteForm = false
 			}
-			if ui.PrimaryButton(c, tr(submit)).
+			if navPrimaryButton(c, tr(submit)).
 				Disabled(a.actionBusy || strings.TrimSpace(a.remoteName) == "" || strings.TrimSpace(a.remoteURL) == "").
 				Clicked() {
 				if editing {

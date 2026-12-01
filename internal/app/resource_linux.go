@@ -60,16 +60,14 @@ func parseProcStat(data []byte) (procStat, bool) {
 	}, true
 }
 
-// readProcessTree is the CPU time and resident memory of this process and every
-// process below it: the git commands the app starts are the heavy part.
-func readProcessTree() (cpuSeconds float64, rss uint64, ok bool) {
+// scanProcesses reads every process's stat once.
+func scanProcesses() (procs map[int]procStat, children map[int][]int) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
-		return 0, 0, false
+		return nil, nil
 	}
-	self := os.Getpid()
-	procs := make(map[int]procStat, 256)
-	children := make(map[int][]int)
+	procs = make(map[int]procStat, 256)
+	children = make(map[int][]int)
 	for _, entry := range entries {
 		pid, err := strconv.Atoi(entry.Name())
 		if err != nil {
@@ -84,20 +82,50 @@ func readProcessTree() (cpuSeconds float64, rss uint64, ok bool) {
 			children[stat.ppid] = append(children[stat.ppid], pid)
 		}
 	}
-	root, found := procs[self]
+	return procs, children
+}
+
+// walkTree calls visit for root and every process below it, skipping the
+// processes in skip together with their descendants.
+func walkTree(root int, children map[int][]int, skip map[int]bool, visit func(pid int)) {
+	queue := []int{root}
+	for len(queue) > 0 {
+		pid := queue[0]
+		queue = queue[1:]
+		if skip[pid] {
+			continue
+		}
+		visit(pid)
+		queue = append(queue, children[pid]...)
+	}
+}
+
+// readProcessTree is the CPU time and resident memory of this process and every
+// process below it: the git commands the app starts are the heavy part. Language
+// servers are left out; they are the user's tools, not the app's.
+func readProcessTree() (cpuSeconds float64, rss uint64, ok bool) {
+	procs, children := scanProcesses()
+	root, found := procs[os.Getpid()]
 	if !found {
 		return 0, 0, false
 	}
 	ticks := root.childTicks // children already gone still count
-	queue := []int{self}
-	for len(queue) > 0 {
-		pid := queue[0]
-		queue = queue[1:]
+	walkTree(os.Getpid(), children, excludedProcessSet(), func(pid int) {
 		ticks += procs[pid].cpuTicks
 		rss += privateMemory(pid)
-		queue = append(queue, children[pid]...)
-	}
+	})
 	return float64(ticks) / clockTicks, rss, true
+}
+
+// languageServerMemory is the memory held by the language servers and what they
+// started, which the readout does not count.
+func languageServerMemory() uint64 {
+	_, children := scanProcesses()
+	var total uint64
+	for pid := range excludedProcessSet() {
+		walkTree(pid, children, nil, func(p int) { total += privateMemory(p) })
+	}
+	return total
 }
 
 // privateMemory is the memory a process holds for itself: its anonymous pages

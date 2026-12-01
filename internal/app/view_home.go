@@ -57,7 +57,7 @@ func (a *app) welcomeView(c *ui.Context, topInset float32) {
 
 	viewport := max(height-topInset-pickerHeaderHeight-pickerFooterHeight-2, 0)
 	theme := c.Theme()
-	ui.Box(c).Fill().Background(theme.Background).Children(func() {
+	a.observeClicks(ui.Box(c).Fill().Background(theme.Background)).Children(func() {
 		a.homeBackgroundView(c)
 		ui.Column(c).Fill().Children(func() {
 			a.pickerHeaderView(c, anyHistory, hasHistory, width >= pickerSplitMinWidth, split)
@@ -89,8 +89,18 @@ func (a *app) welcomeView(c *ui.Context, topInset float32) {
 	})
 }
 
-func (a *app) moveRecentSelection(delta int) {
+func (a *app) moveRecentSelection(delta int) { a.moveRecentSelectionFrom(delta, false) }
+
+// moveRecentSelectionFrom chooses another repository. With fromRow, Up from the
+// first one leaves the list for the filter and the sort buttons above it; from a
+// field the keys only walk the list.
+func (a *app) moveRecentSelectionFrom(delta int, fromRow bool) {
 	current := slices.Index(a.visibleRecent, a.selectedRecent)
+	if fromRow && current <= 0 && delta < 0 && a.homeRowStop >= 0 && a.homeRowStop < len(a.buttons) {
+		// Up from the first repository goes on to the filter and the sort buttons.
+		a.buttonVertical(a.homeRowStop, -1)
+		return
+	}
 	next := min(max(current+delta, 0), len(a.visibleRecent)-1)
 	a.selectedRecent = a.visibleRecent[next]
 	a.revealRecent = true
@@ -115,7 +125,7 @@ func (a *app) pickerHeaderView(c *ui.Context, anyHistory, hasHistory, wide, spli
 		if anyHistory {
 			a.recentToggleButton(c)
 		}
-		themeButton := ui.ButtonBase(c).Size(32, 32).Radius(6).Center().TextColor(theme.TextMuted)
+		themeButton := navButtonBase(c).Size(32, 32).Radius(6).Center().TextColor(theme.TextMuted)
 		if themeButton.Hovered() {
 			themeButton.Background(theme.SurfaceHover)
 		}
@@ -140,7 +150,7 @@ func (a *app) recentToggleButton(c *ui.Context) {
 
 func (a *app) pickerLayoutButton(c *ui.Context, label string, icon *ui.SVG, stacked, enabled, selected bool) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c.Key(label)).Label(tr(label)).Tooltip(tr(label)).
+	button := navButtonBase(c.Key(label)).Label(tr(label)).Tooltip(tr(label)).
 		Disabled(!enabled).Selected(selected).Size(24, 22).Radius(5).Center()
 	switch {
 	case selected:
@@ -157,11 +167,11 @@ func (a *app) pickerFooterView(c *ui.Context) {
 	ui.Row(c).FillWidth().Height(pickerFooterHeight).Shrink(0).Padding(0, 20).
 		AlignItems(ui.Center).Gap(10).Children(func() {
 		ui.Row(c).Grow(1).MinWidth(0).Justify(ui.Start).Children(func() {
-			ui.ButtonBase(c).Label(tr("Git hosting settings")).Tooltip(tr("Create, edit and load named Git hosting settings")).
+			navButtonBase(c).Label(tr("Git hosting settings")).Tooltip(tr("Create, edit and load named Git hosting settings")).
 				Height(26).Padding(0, 7).AlignItems(ui.Center).TextColor(theme.TextMuted).
 				Children(func() { ui.Icon(c, gitIcon).FontSize(15) }).OnClick(a.openHostingAccess)
 		})
-		ui.ButtonBase(c).Label(tr("Keyboard shortcuts")).Height(26).Padding(0, 6).
+		navButtonBase(c).Label(tr("Keyboard shortcuts")).Height(26).Padding(0, 6).
 			AlignItems(ui.Center).Gap(7).TextColor(theme.TextMuted).Children(func() {
 			ui.Icon(c, keyboardIcon).FontSize(12)
 			pickerKeyHint(c, "F1")
@@ -259,6 +269,7 @@ func (a *app) pickerOpenModeControl(c *ui.Context, selected *int, split bool) ui
 	icons := []*ui.SVG{branchIcon, fileCodeIcon}
 	c.Key("workspace-mode")
 	parts := ui.SegmentedBase(c, selected, len(labels))
+	recordedInput(parts.Track)
 	track := parts.Track.Width(290).MaxWidthPercent(100).AlignSelf(ui.Center).
 		Height(48).AlignItems(ui.Stretch).Padding(4).Gap(4).Radius(9).Background(a.homePanel(theme.Background)).
 		Border(1, theme.Border).Label(tr("Open mode"))
@@ -315,7 +326,7 @@ func (a *app) pickerPathView(c *ui.Context, editorMode, split bool) {
 			}
 			bar.Children(func() {
 				ui.Icon(c, folderIcon).FontSize(16).TextColor(theme.TextMuted)
-				ui.TextInputBase(c.Key("workspace-path"), &a.path).
+				recordedInput(ui.TextInputBase(c.Key("workspace-path"), &a.path)).
 					Label(tr(label)).Placeholder(tr(placeholder)).Bind(&a.pickerPathFocus).AutoFocus().
 					Grow(1).MinWidth(0).Height(38).OnSubmit(a.openFromPicker)
 			})
@@ -327,7 +338,7 @@ func (a *app) pickerPathView(c *ui.Context, editorMode, split bool) {
 			if theme.Dark {
 				fill, line, hover = 0.30, 0.75, 0.42
 			}
-			browse := ui.Button(c.Key("workspace-browse"), "").
+			browse := navButton(c.Key("workspace-browse"), "").
 				Background(theme.Accent.Alpha(fill)).Border(1, theme.Accent.Alpha(line))
 			browse.Label(tr("Browse folder")).Tooltip(tr("Choose a folder — it opens once you pick it")).
 				Height(44).Padding(0, 18).Radius(8).Center().Gap(9)
@@ -373,7 +384,7 @@ func (a *app) pickerActionsView(c *ui.Context, split bool) {
 
 func pickerAction(c *ui.Context, label, description string, icon *ui.SVG, split bool, run func()) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c.Key(label)).Label(tr(label)).Tooltip(tr(description)).
+	button := navButtonBase(c.Key(label)).Label(tr(label)).Tooltip(tr(description)).
 		AlignItems(ui.Center).Padding(0, 12).Gap(12).Radius(8)
 	if split {
 		button.FillWidth().Height(50)
@@ -426,7 +437,7 @@ func (a *app) recentSectionView(c *ui.Context, total int, split bool) {
 				ui.Text(c, tr(title)).FontSize(20).Bold()
 				ui.Text(c, strconv.Itoa(total)).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted)
 			})
-			ui.SearchField(c.Key("recent-filter"), &a.recentFilter).
+			recordedInput(ui.SearchField(c.Key("recent-filter"), &a.recentFilter)).
 				Label(tr(searchLabel)).Placeholder(tr("Filter by name or path")).
 				Width(234).MaxWidthPercent(100).Height(recentSearchHeight).FontSize(theme.FontSize).Radius(8).
 				Background(a.homePanel(theme.Surface)).
@@ -488,6 +499,24 @@ func (a *app) recentRowView(c *ui.Context, i int, height float32, showTime bool,
 	row := ui.Row(c).FillWidth().Height(height).AlignItems(ui.Stretch).
 		Background(a.homePanel(theme.Surface)).Border(1, theme.Border).Radius(8).Clip().
 		Focusable().Role(ui.RoleButton).Label(trf("Open %s", repo.Path)).FocusRing(true).AccessSelected(selected)
+	stop := -1
+	if selected {
+		// The list is one stop: the chosen repository. Up and Down choose
+		// another; Right goes on to its actions, Left back to the page's left side.
+		recordedInput(row)
+		stop = a.lastRecorded
+		a.homeRowStop = stop
+		if stop >= 0 {
+			a.onElementShortcut(row, 0, ui.KeyUp, shortcut("home/recent-up", "Up", tr("Choose the repository above")), func() { a.moveRecentSelectionFrom(-1, true) })
+			a.onElementShortcut(row, 0, ui.KeyDown, shortcut("home/recent-down", "Down", tr("Choose the repository below")), func() { a.moveRecentSelection(1) })
+			a.onElementShortcut(row, 0, ui.KeyRight, shortcut("home/recent-actions", "Right", tr("Move to the repository's actions")), func() {
+				if to, ok := a.buttonEnter[stop]; ok {
+					a.focusButton(to, 1)
+				}
+			})
+			a.onElementShortcut(row, 0, ui.KeyLeft, shortcut("home/recent-left", "Left", tr("Move to the left side of the page")), func() { a.buttonMove(stop, -1) })
+		}
+	}
 	switch {
 	case selected:
 		row.Background(a.homePanel(theme.Accent.Alpha(0.12).Over(theme.Surface)))
@@ -501,8 +530,23 @@ func (a *app) recentRowView(c *ui.Context, i int, height float32, showTime bool,
 	case row.Hovered():
 		row.Background(a.homePanel(theme.SurfaceHover))
 	}
-	row.OnShortcut(0, ui.KeyEnter, func() { a.openRecent(repo.Path) }).
-		OnShortcut(0, ui.KeySpace, func() { a.openRecent(repo.Path) })
+	// Enter and Space open the repository only while the row itself has the
+	// focus. On one of its action buttons they belong to that button: More
+	// actions opens its menu, it does not open the repository. The row asks for
+	// the keys only when no button inside it holds the focus.
+	if a.recentRowHandles == nil {
+		a.recentRowHandles = map[string]*ui.Handle{}
+	}
+	selfHandle := a.recentRowHandles[repo.Path]
+	if selfHandle == nil {
+		selfHandle = &ui.Handle{}
+		a.recentRowHandles[repo.Path] = selfHandle
+	}
+	row.Bind(selfHandle)
+	if !selfHandle.FocusWithin(c) || selfHandle.Focused(c) {
+		row.OnShortcut(0, ui.KeyEnter, func() { a.openRecent(repo.Path) }).
+			OnShortcut(0, ui.KeySpace, func() { a.openRecent(repo.Path) })
+	}
 	row.Children(func() {
 		marker := ui.Box(c).Width(3)
 		if selected {
@@ -554,7 +598,16 @@ func (a *app) recentRowView(c *ui.Context, i int, height float32, showTime bool,
 				ui.Text(c, relTime(repo.LastOpened)).Width(recentTimeWidth).Shrink(0).
 					SingleLine().FontSize(theme.FontSize - 1).TextColor(theme.TextMuted)
 			}
+			if !selected {
+				a.buttonSuppress++
+			}
+			before := len(a.buttons)
 			a.recentRowActions(c, repo, services)
+			if !selected {
+				a.buttonSuppress--
+			} else if stop >= 0 && len(a.buttons) > before {
+				a.buttonEnter[stop], a.buttonReturn[before] = before, stop
+			}
 		})
 	}).OnClick(func() {
 		a.selectedRecent = i
@@ -570,7 +623,7 @@ func (a *app) recentRowActions(c *ui.Context, repo recentRepository, services ui
 		if !repo.EditorOnly {
 			// Existing checkouts are one click away from the row, without
 			// opening the source repository first or replacing the whole row.
-			worktrees := ui.ButtonBase(c).Size(28, 30).Radius(theme.Radius).Center().
+			worktrees := navButtonBase(c).Size(28, 30).Radius(theme.Radius).Center().
 				Label(tr("Open worktree") + " " + repo.Path).
 				Tooltip(tr("Choose a main or linked worktree to open"))
 			if worktrees.Hovered() {
@@ -594,7 +647,7 @@ func (a *app) recentRowActions(c *ui.Context, repo recentRepository, services ui
 		if repo.EditorOnly {
 			editorTooltip = "Open this folder in the editor"
 		}
-		editor := ui.ButtonBase(c).Size(28, 30).Radius(theme.Radius).Center().
+		editor := navButtonBase(c).Size(28, 30).Radius(theme.Radius).Center().
 			Label(trf("Open %s in editor", repo.Path)).
 			Tooltip(tr(editorTooltip))
 		if editor.Hovered() {
@@ -606,7 +659,7 @@ func (a *app) recentRowActions(c *ui.Context, repo recentRepository, services ui
 		if editor.Clicked() {
 			a.openRecentInEditor(repo.Path)
 		}
-		more := ui.ButtonBase(c).Size(28, 30).Radius(theme.Radius).Center().
+		more := navButtonBase(c).Size(28, 30).Radius(theme.Radius).Center().
 			Label(tr("More actions") + " " + repo.Path).Tooltip(tr("More actions"))
 		if more.Hovered() {
 			more.Background(theme.SurfacePressed)
@@ -700,7 +753,7 @@ func (a *app) recentSortHeader(c *ui.Context, label string, byName bool, width f
 	theme := c.Theme()
 	active := a.recentSortByName == byName
 	name := strings.ToLower(tr(label))
-	button := ui.ButtonBase(c).Padding(2, 0).AlignItems(ui.Center).Justify(ui.Start).Gap(5)
+	button := navButtonBase(c).Padding(2, 0).AlignItems(ui.Center).Justify(ui.Start).Gap(5)
 	button.Label(trf("Sort by %s", name)).Checked(active)
 	tooltip := trf("Sort by %s", name)
 	switch {

@@ -847,6 +847,10 @@ func (o *recordedOpener) Init(_ context.Context, path string) error {
 	return nil
 }
 
+func (o *recordedOpener) CreateWorkspaceFolder(_ context.Context, path string) error {
+	return os.MkdirAll(path, 0o755)
+}
+
 // repoPath names a distinct repository path for index i.
 func repoPath(i int) string {
 	return "/work/repo-" + string(rune('a'+i))

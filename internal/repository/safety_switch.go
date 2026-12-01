@@ -11,9 +11,10 @@ var safetyJournalOn atomic.Bool
 // precede the actions reaching beyond the Changes page on or off. It is off by
 // default.
 //
-// Everything done from the Changes page (stage, unstage, partial staging,
-// discard, ignore, stash, commit) is always recorded and can be undone, with the
-// switch on or off: that work is not in any commit. With it off, checkout,
+// Stage, unstage, partial staging, ignore, stash and commit from the Changes
+// page are always recorded and can be undone, with the switch on or off. Discard
+// is recorded only while the switch is on: its recovery point scans the whole
+// workspace, which is slow in a large checkout, and the user chose to go without. With it off, checkout,
 // merge, revert, branch changes, stash apply and drop, and similar actions just
 // run: nothing is saved for Undo and they are not listed in the Safety Journal.
 // History rewrites and operation transitions that Git's reflog cannot

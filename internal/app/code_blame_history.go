@@ -190,7 +190,7 @@ func (a *app) codeBlameNavigation(c *ui.Context, document *codeDocument) {
 		return
 	}
 	theme := c.Theme()
-	button := compactIconButton(ui.ButtonBase(c.Key("newer-code-blame")).Radius(theme.Radius))
+	button := compactIconButton(navButtonBase(c.Key("newer-code-blame")).Radius(theme.Radius))
 	button.Label(tr("Newer blame")).Tooltip(tr("Return to the newer version")).
 		Background(theme.Accent.Alpha(0.20)).Border(1, theme.Accent.Alpha(0.55))
 	if button.Hovered() {

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -45,6 +47,93 @@ func TestPickerRemoteActionsFollowThePathForm(t *testing.T) {
 				t.Errorf("stacked=%t: invalid %s target after Browse: %+v", stacked, label, button)
 			}
 		}
+	}
+}
+
+func TestPickerCreatesMissingFolderThenOffersGitInitialization(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "new", "workspace")
+	opener := &recordedOpener{
+		notRepository: true,
+		snapshot:      repository.Snapshot{Root: root, Branch: "main"},
+	}
+	a := newApp(opener)
+	a.state = stateEmpty
+	updated := newUpdates()
+	a.update = updated.update
+	tt := ui.NewTester(a.view, 1280, 800)
+	tt.Frame()
+
+	a.gitAvailable = func() bool { return true }
+
+	a.path = root
+	a.openFromPicker()
+	tt.Frame()
+	if a.confirm == nil || !tt.HasText("Create workspace folder?") || !tt.HasText(root) {
+		t.Fatalf("missing path did not open the creation modal: confirm=%+v texts=%q", a.confirm, tt.Texts())
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("folder was created before confirmation: %v", err)
+	}
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cancel created the folder: %v", err)
+	}
+
+	a.openFromPicker()
+	tt.Frame()
+	if err := tt.Click("Create folder"); err != nil {
+		t.Fatal(err)
+	}
+	waitForEditorOnlyOpen(t, a, tt, updated)
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		t.Fatalf("created workspace folder: info=%v err=%v", info, err)
+	}
+	if !tt.HasText("Folder created") || !tt.HasText("Initialize Git") {
+		t.Fatalf("new empty folder has no Git initialization notification: %q", tt.Texts())
+	}
+
+	if err := tt.Click("Initialize Git"); err != nil {
+		t.Fatal(err)
+	}
+	for range 12 {
+		if a.state == stateReady && !a.editorOnlyWorkspace() && len(updated.done) == 0 {
+			break
+		}
+		updated.waitForUpdate(t)
+		tt.Frame()
+	}
+	if a.state != stateReady || a.editorOnlyWorkspace() {
+		t.Fatalf("Git initialization did not upgrade the workspace: state=%v session=%T err=%q", a.state, a.session, a.errMessage)
+	}
+	if len(opener.inited) != 1 || opener.inited[0] != root {
+		t.Fatalf("initialized %v, want %q", opener.inited, root)
+	}
+}
+
+func TestCreatedFolderDoesNotOfferGitWhenGitIsUnavailable(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "workspace")
+	opener := &recordedOpener{notRepository: true}
+	a := newApp(opener)
+	a.state = stateEmpty
+	updated := newUpdates()
+	a.update = updated.update
+	tt := ui.NewTester(a.view, 1280, 800)
+	tt.Frame()
+
+	a.gitAvailable = func() bool { return false }
+
+	a.path = root
+	a.openFromPicker()
+	tt.Frame()
+	if err := tt.Click("Create folder"); err != nil {
+		t.Fatal(err)
+	}
+	waitForEditorOnlyOpen(t, a, tt, updated)
+	if tt.HasText("Initialize Git") {
+		t.Fatalf("Git initialization was offered without Git on PATH: %q", tt.Texts())
 	}
 }
 

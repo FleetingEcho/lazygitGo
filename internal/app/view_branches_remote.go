@@ -255,7 +255,7 @@ func (a *app) branchGroupHeader(c *ui.Context, theme *ui.Theme, group int, name 
 // one, and fetch, edit, open or remove each.
 func (a *app) remoteManageButtons(c *ui.Context, theme *ui.Theme) {
 	rowIconButton(c, "Add remote", "Add a remote repository", stageIcon, a.openAddRemote)
-	more := ui.ButtonBase(c).Padding(2).Radius(theme.Radius)
+	more := navButtonBase(c).Padding(2).Radius(theme.Radius)
 	more.Label(tr("Manage remotes")).Tooltip(tr("Fetch, edit or remove a remote"))
 	more.Children(func() {
 		ui.Text(c, "⋯").FontSize(14).TextColor(theme.TextMuted)
@@ -565,7 +565,7 @@ func (a *app) branchSearchField(c *ui.Context, onChange func()) {
 	query := &a.branchSearch
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		// The magnifier sits inside the field, as the filter dialog's do.
-		input := ui.SearchField(c, query).Bind(&a.sectionSearch[sectionBranches]).
+		input := recordedField(ui.SearchField(c, query)).Bind(&a.sectionSearch[sectionBranches]).
 			Label(tr("Search branches")).Placeholder(tr("Filter by name, upstream, or commit")).Grow(1)
 		if input.Changed() {
 			onChange()
