@@ -8,7 +8,9 @@ import (
 	"image/color"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -148,6 +150,19 @@ func openCodeBlameTextDocument(t *testing.T, session *codeBlameTestSession, cont
 	return h, document
 }
 
+// showBlameFiles asks the card for its changed files, which it never loads by
+// itself, and waits for them.
+func showBlameFiles(t *testing.T, h *harness) {
+	t.Helper()
+	if err := h.tester.Click("Show changed files"); err != nil {
+		t.Fatalf("the card offers no way to load its files: %v", err)
+	}
+	h.waitFor(t, "the changed files", func() bool {
+		return h.app.codeBlameHover.filesLoaded || (!h.app.codeBlameHover.filesLoading && h.app.codeBlameHover.loadError != "")
+	})
+	h.tester.Frame()
+}
+
 func TestCodeBlameAnnotationsOpenCommitAndJumpToHistory(t *testing.T) {
 	hash := strings.Repeat("a", 40)
 	uncommitted := strings.Repeat("0", 40)
@@ -203,10 +218,6 @@ func TestCodeBlameAnnotationsOpenCommitAndJumpToHistory(t *testing.T) {
 		h.app.codeBlameHover.commit.Hash != hash {
 		t.Fatalf("blame commit dialog = %#v", h.app.codeBlameHover)
 	}
-	if err := h.tester.Click("More info"); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
 	if !h.tester.HasText("Explain the blame model") || !h.tester.HasText("ada@example.com") {
 		t.Fatalf("commit details are incomplete: %q", h.texts())
 	}
@@ -380,8 +391,8 @@ func TestCodeBlameUncommittedDialogHasNoHistoryAction(t *testing.T) {
 	if !h.app.codeBlameHover.open || h.app.codeBlameHover.loading {
 		t.Fatalf("uncommitted dialog = %#v", h.app.codeBlameHover)
 	}
-	if !h.tester.HasText("Open in History") {
-		t.Fatalf("uncommitted hover does not show its disabled History action: %q", h.texts())
+	if h.tester.HasText("Open in History") {
+		t.Fatalf("an uncommitted line has no History to open, yet the card offers it: %q", h.texts())
 	}
 	if session.calls.has("code-blame-commit:" + uncommitted) {
 		t.Fatal("uncommitted blame attempted to load a zero commit hash")
@@ -900,16 +911,13 @@ func TestCodeBlameCardLoadsMessageFilesAndExactTotals(t *testing.T) {
 	h.app.openCodeBlameDetails(document, 0)
 	h.waitFor(t, "rich commit details", func() bool { return !h.app.codeBlameHover.loading })
 	h.tester.Frame()
-	if h.app.codeBlameHover.filesCollapsed || h.app.codeBlameHover.infoExpanded {
-		t.Fatal("the changed files default to open and More info to folded")
+	showBlameFiles(t, h)
+	if h.app.codeBlameHover.filesCollapsed || !h.app.codeBlameHover.infoExpanded {
+		t.Fatal("the changed files and More info both default to open")
 	}
 	if bounds, ok := h.tester.Find("Changed files"); !ok || bounds.H != codeBlameFilesHeight {
 		t.Fatalf("file list does not retain its fixed height: %+v", bounds)
 	}
-	if err := h.tester.Click("More info"); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
 	for _, text := range []string{"Improve server errors", "Include the original error for better debugging.", "You", "v2.0", "Changes in this commit (3)", "server/server.go", "old/config.go → server/config.go", "+18", "−4"} {
 		if !h.tester.HasText(text) {
 			t.Errorf("card missing %q: %v", text, h.texts())
@@ -950,6 +958,7 @@ func TestCodeBlameCardKeepsPartialDetailsOnReadFailure(t *testing.T) {
 			h.app.openCodeBlameDetails(document, 0)
 			h.waitFor(t, "partial details", func() bool { return !h.app.codeBlameHover.loading })
 			h.tester.Frame()
+			showBlameFiles(t, h)
 			if h.app.codeBlameHover.commit.Hash != hash || !h.tester.HasText(part+" unavailable") {
 				t.Fatal("partial failure discarded the commit or error")
 			}
@@ -972,6 +981,9 @@ func TestCodeBlameRejectsLateFileDetailsAfterClose(t *testing.T) {
 	}
 	h, document := openCodeBlameDocument(t, session)
 	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
+	h.app.openCodeBlameDetails(document, 0)
+	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
+	h.tester.Frame()
 	completed := make(chan bool, 1)
 	updateChanged := h.app.updateChanged
 	h.app.updateChanged = func(fn func() bool) {
@@ -981,7 +993,9 @@ func TestCodeBlameRejectsLateFileDetailsAfterClose(t *testing.T) {
 			return changed
 		})
 	}
-	h.app.openCodeBlameDetails(document, 0)
+	if err := h.tester.Click("Show changed files"); err != nil {
+		t.Fatal(err)
+	}
 	<-session.filesStarted
 	h.app.closeCodeBlameDetails()
 	close(session.filesRelease)
@@ -996,7 +1010,7 @@ func TestCodeBlameRejectsLateFileDetailsAfterClose(t *testing.T) {
 			return false
 		}
 	})
-	if h.app.codeBlameHover.open || h.app.codeBlameHover.filesLoaded || h.app.codeBlameHover.commit.Hash != "" {
+	if h.app.codeBlameHover.open || h.app.codeBlameHover.filesLoaded {
 		t.Fatal("closed card accepted late file details")
 	}
 }
@@ -1178,10 +1192,7 @@ func TestCodeBlameNativeGoHoverFitsAndPrioritizesCurrentFile(t *testing.T) {
 			document.state.OnHover(editor.HoverRequest{Offset: snapshot.LineEnd(tc.line), Version: snapshot.Version()})
 			h.waitFor(t, "native Go blame card", func() bool { return h.app.codeBlameHover.open && !h.app.codeBlameHover.loading })
 			h.tester.Frame()
-			if err := h.tester.Click("More info"); err != nil {
-				t.Fatal(err)
-			}
-			h.tester.Frame()
+			showBlameFiles(t, h)
 			panel, ok := h.tester.AccessByRole(ui.RoleTooltip, "")
 			if !ok {
 				t.Fatal("native editor hover not shown")
@@ -1248,4 +1259,315 @@ func TestCodeBlameCurrentFileMatchesHistoricalAndRenamedPaths(t *testing.T) {
 			}
 		})
 	}
+}
+
+// codeBlameCountSession reports how many files the commit changed, and counts
+// how many times the files and their line counts were read.
+type codeBlameCountSession struct {
+	*codeBlameTestSession
+	count int
+	reads atomic.Int32
+	// countRelease, when set, holds the count back, and countErr makes it fail,
+	// as a commit with too many files to count in time does.
+	countRelease chan struct{}
+	countErr     error
+	counted      atomic.Int32
+}
+
+func (s *codeBlameCountSession) CommitFileCount(ctx context.Context, _ repository.Commit) (int, error) {
+	if s.countRelease != nil {
+		select {
+		case <-s.countRelease:
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+	}
+	if s.countErr != nil {
+		return 0, s.countErr
+	}
+	return s.count, nil
+}
+
+// CommitFilesCapped lists a big commit's first paths only, as the real session does.
+func (s *codeBlameCountSession) CommitFilesCapped(ctx context.Context, commit repository.Commit) ([]repository.CommitFile, bool, error) {
+	if s.count > repository.LargeCommitFileLimit {
+		files := make([]repository.CommitFile, repository.LargeCommitFileLimit)
+		for i := range files {
+			files[i] = repository.CommitFile{Path: fmt.Sprintf("bulk/file-%04d.txt", i), Status: "A"}
+		}
+		return files, true, nil
+	}
+	files, err := s.CommitFiles(ctx, commit)
+	return files, false, err
+}
+
+// CommitFileStats counts how often the lines were counted.
+func (s *codeBlameCountSession) CommitFileStats(context.Context, repository.Commit) (map[string]repository.CommitLineCount, error) {
+	s.counted.Add(1)
+	return map[string]repository.CommitLineCount{"one.txt": {Added: 1}, "two.txt": {Added: 2}}, nil
+}
+
+func (s *codeBlameCountSession) CommitFiles(ctx context.Context, commit repository.Commit) ([]repository.CommitFile, error) {
+	s.reads.Add(1)
+	return s.codeBlameTestSession.CommitFiles(ctx, commit)
+}
+
+func blameCountFixture(t *testing.T, count int) (*harness, *codeBlameCountSession) {
+	t.Helper()
+	hash := strings.Repeat("c", 40)
+	base := &codeBlameTestSession{
+		lines:   []repository.BlameLine{{Hash: hash, Author: "Ada", Subject: "Big import", Text: "first"}},
+		commits: []repository.Commit{{Hash: hash, Subject: "Big import", AuthorName: "Ada", AuthorEmail: "ada@example.com", UnixTimestamp: timeNow() - 86400}},
+		message: &repository.CommitMessage{Summary: "Big import"},
+		files:   []repository.CommitFile{{Path: "one.txt", LinesAdded: 1}, {Path: "two.txt", LinesAdded: 2}},
+	}
+	session := &codeBlameCountSession{codeBlameTestSession: base, count: count}
+	h, document := openCodeBlameDocument(t, base)
+	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
+	h.app.session = session
+	h.app.openCodeBlameDetails(document, 0)
+	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
+	h.waitFor(t, "the file count", func() bool { return !h.app.codeBlameHover.filesCounting })
+	h.tester.Frame()
+	return h, session
+}
+
+// A commit of up to 100 files lists them, and counts their lines, by itself.
+func TestCodeBlameCardLoadsASmallCommitsFilesByItself(t *testing.T) {
+	h, session := blameCountFixture(t, codeBlameAutoLoadFiles)
+	h.waitFor(t, "the files", func() bool { return h.app.codeBlameHover.filesLoaded })
+	h.waitFor(t, "the line counts", func() bool { return h.app.codeBlameHover.linesCounted })
+	h.tester.Frame()
+	if h.tester.HasText("Show changed files") || !h.tester.HasText("one.txt") || !h.tester.HasText("+1") {
+		t.Fatalf("the files were not listed by themselves: %q", h.texts())
+	}
+	if session.reads.Load() != 1 {
+		t.Fatalf("the files were read %d times, want once", session.reads.Load())
+	}
+}
+
+// A bigger commit says how many files it changed and waits: nothing is read
+// until the user asks.
+func TestCodeBlameCardWaitsForAClickOnAMoreThanAHundredFiles(t *testing.T) {
+	h, session := blameCountFixture(t, codeBlameAutoLoadFiles+1)
+	if !h.tester.HasText("Changed files") || !h.tester.HasText("101") || !h.tester.HasText("Show changed files") {
+		t.Fatalf("the card shows no count badge and button: %q", h.texts())
+	}
+	time.Sleep(50 * time.Millisecond)
+	if h.app.codeBlameHover.filesLoaded || session.reads.Load() != 0 {
+		t.Fatalf("the files were read without being asked: loaded=%v reads=%d", h.app.codeBlameHover.filesLoaded, session.reads.Load())
+	}
+	showBlameFiles(t, h)
+	if h.tester.HasText("Show changed files") || !h.tester.HasText("one.txt") {
+		t.Fatalf("the click did not list the files: %q", h.texts())
+	}
+	if session.reads.Load() != 1 {
+		t.Fatalf("the files were read %d times, want once", session.reads.Load())
+	}
+}
+
+// A commit of more than 500 files lists the first 500, with no line counts, and
+// says there are more.
+func TestCodeBlameCardListsOnlyTheFirstFiveHundredOfABigCommit(t *testing.T) {
+	h, session := blameCountFixture(t, 1200)
+	if !h.tester.HasText("1200") || !h.tester.HasText("Only the first 500 of 1200 files are listed, and their lines are not counted.") {
+		t.Fatalf("the card does not warn about a big commit: %q", h.texts())
+	}
+	showBlameFiles(t, h)
+	hover := h.app.codeBlameHover
+	if !hover.filesLarge || len(hover.files) != 500 || hover.statsLoading {
+		t.Fatalf("large=%v files=%d counting=%v, want 500 files and no line counts", hover.filesLarge, len(hover.files), hover.statsLoading)
+	}
+	if session.counted.Load() != 0 {
+		t.Fatal("the lines of a huge commit were counted")
+	}
+	if h.tester.HasText("+0") || h.tester.HasText("−0") {
+		t.Fatalf("lines that were never counted are shown as zeros: %q", h.texts())
+	}
+	if !h.tester.HasText("Only the first 500 of 1200 files are listed, and their lines are not counted.") {
+		t.Fatalf("the list does not say there are more: %q", h.texts())
+	}
+}
+
+// Once the pointer leaves the card the editor drops it, and what it was reading
+// stops at once.
+func TestCodeBlameCardStopsItsWorkWhenTheEditorDropsIt(t *testing.T) {
+	h, _ := blameCountFixture(t, 3)
+	if !h.app.codeBlameHover.open {
+		t.Fatal("the card is not open")
+	}
+	if h.app.codeBlameHover.cancel == nil {
+		t.Fatal("the card has nothing to cancel")
+	}
+	// The editor drops its hover when the pointer has left it, without a word.
+	h.app.codeBlameHover.source.state.ShowHover(-1, -1, "", nil)
+	h.tester.Frame()
+	h.tester.Frame()
+	if h.app.codeBlameHover.open || h.app.codeBlameHover.cancel != nil {
+		t.Fatalf("the card is still open after the editor dropped it: open=%v", h.app.codeBlameHover.open)
+	}
+}
+
+// The description is Markdown, drawn by the toolkit's renderer, and an icon
+// beside it swaps to the source and back. Both forms are selectable text.
+func TestCodeBlameCardRendersTheDescriptionAsMarkdownWithARawToggle(t *testing.T) {
+	hash := strings.Repeat("c", 40)
+	base := &codeBlameTestSession{
+		lines:   []repository.BlameLine{{Hash: hash, Author: "Ada", Subject: "Docs", Text: "first"}},
+		commits: []repository.Commit{{Hash: hash, Subject: "Docs", AuthorName: "Ada", AuthorEmail: "ada@example.com", UnixTimestamp: timeNow() - 86400}},
+		message: &repository.CommitMessage{Summary: "Docs", Description: "Use **bold words** here."},
+	}
+	h, document := openCodeBlameDocument(t, base)
+	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
+	h.app.openCodeBlameDetails(document, 0)
+	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
+	h.tester.Frame()
+	if h.tester.HasText("**bold words**") || !h.tester.HasText("bold words") {
+		t.Fatalf("the description was not rendered as Markdown: %q", h.texts())
+	}
+	if err := h.tester.Click("Show raw commit message"); err != nil {
+		t.Fatalf("the card has no raw Markdown button: %v", err)
+	}
+	h.tester.Frame()
+	if !h.app.codeBlameHover.descriptionRaw || !h.tester.HasText("Use **bold words** here.") {
+		t.Fatalf("the raw source is not shown: %q", h.texts())
+	}
+	if err := h.tester.Click("Show rendered commit message"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if h.app.codeBlameHover.descriptionRaw {
+		t.Fatal("the button did not go back to the rendered text")
+	}
+}
+
+// The loading line sits in the middle of the card.
+func TestCodeBlameCardCentersItsLoadingLine(t *testing.T) {
+	hash := strings.Repeat("c", 40)
+	base := &codeBlameTestSession{
+		lines:         []repository.BlameLine{{Hash: hash, Author: "Ada", Subject: "Docs", Text: "first"}},
+		commits:       []repository.Commit{{Hash: hash, Subject: "Docs", AuthorName: "Ada", UnixTimestamp: timeNow() - 86400}},
+		searchRelease: make(chan struct{}),
+	}
+	h, document := openCodeBlameDocument(t, base)
+	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
+	h.app.openCodeBlameDetails(document, 0)
+	h.tester.Frame()
+	loading, found := h.tester.Find("Loading commit details…")
+	panel, panelFound := h.tester.AccessByRole(ui.RoleTooltip, "")
+	if !found || !panelFound {
+		t.Fatalf("no loading line or card: found=%v card=%v %q", found, panelFound, h.texts())
+	}
+	// The spinner and its text are one centered pair: the text's middle sits
+	// to the right of the card's middle by about half the spinner, never at
+	// the card's left edge where an unaligned row would put it.
+	middle := panel.Bounds.X + panel.Bounds.W/2
+	if textMiddle := loading.X + loading.W/2; textMiddle < middle-10 || textMiddle > middle+40 {
+		t.Fatalf("the loading line is not centered: text middle %.0f, card middle %.0f (card %+v, text %+v)",
+			textMiddle, middle, panel.Bounds, loading)
+	}
+	close(base.searchRelease)
+}
+
+// Until the files are asked for the section is only its header: no empty area
+// is kept below it for the list.
+func TestCodeBlameFilesSectionIsCollapsedToItsHeaderUntilAsked(t *testing.T) {
+	h, _ := blameCountFixture(t, codeBlameAutoLoadFiles+1)
+	button, found := h.tester.Find("Show changed files")
+	if !found {
+		t.Fatalf("no button: %q", h.texts())
+	}
+	more, found := h.tester.Find("More info")
+	if !found {
+		t.Fatal("no More info row")
+	}
+	// The next section starts right below the header's button, not a list's
+	// height further down.
+	if gap := more.Y - (button.Y + button.H); gap > 40 {
+		t.Fatalf("%.0f of empty space under the collapsed files section", gap)
+	}
+	if h.tester.HasText("Files are listed only when you ask.") {
+		t.Fatal("the empty placeholder is still shown")
+	}
+}
+
+// The card shows its details at once; counting the files, which reads every
+// changed path, follows on its own and never holds the card back.
+func TestCodeBlameCardShowsItsDetailsBeforeTheFilesAreCounted(t *testing.T) {
+	hash := strings.Repeat("c", 40)
+	base := &codeBlameTestSession{
+		lines:   []repository.BlameLine{{Hash: hash, Author: "Ada", Subject: "Huge import", Text: "first"}},
+		commits: []repository.Commit{{Hash: hash, Subject: "Huge import", AuthorName: "Ada", AuthorEmail: "ada@example.com", UnixTimestamp: timeNow() - 86400}},
+		message: &repository.CommitMessage{Summary: "Huge import"},
+	}
+	session := &codeBlameCountSession{codeBlameTestSession: base, count: 120000, countRelease: make(chan struct{})}
+	h, document := openCodeBlameDocument(t, base)
+	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
+	h.app.session = session
+	h.app.openCodeBlameDetails(document, 0)
+	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
+	h.tester.Frame()
+	if h.tester.HasText("Loading commit details…") {
+		t.Fatal("the card still says it is loading its details while the files are being counted")
+	}
+	if !h.tester.HasText("Counting files…") || !h.tester.HasText("Show changed files") {
+		t.Fatalf("no separate counting line and button: %q", h.texts())
+	}
+	if session.reads.Load() != 0 {
+		t.Fatal("the files were read while counting")
+	}
+	close(session.countRelease)
+	h.waitFor(t, "the count", func() bool { return h.app.codeBlameHover.fileCount == 120000 })
+	h.tester.Frame()
+	if !h.tester.HasText("120000") || h.tester.HasText("Counting files…") {
+		t.Fatalf("the count did not replace the counting line: %q", h.texts())
+	}
+}
+
+// A count that takes too long gives up and says so; the files still list on request.
+func TestCodeBlameCardSaysWhenThereAreTooManyFilesToCount(t *testing.T) {
+	base := &codeBlameTestSession{
+		lines:   []repository.BlameLine{{Hash: strings.Repeat("c", 40), Author: "Ada", Text: "first"}},
+		commits: []repository.Commit{{Hash: strings.Repeat("c", 40), Subject: "Huge import", AuthorName: "Ada", UnixTimestamp: timeNow() - 86400}},
+		message: &repository.CommitMessage{Summary: "Huge import"},
+	}
+	session := &codeBlameCountSession{codeBlameTestSession: base, count: 5, countErr: context.DeadlineExceeded}
+	h, document := openCodeBlameDocument(t, base)
+	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
+	h.app.session = session
+	h.app.openCodeBlameDetails(document, 0)
+	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
+	h.waitFor(t, "giving up the count", func() bool { return h.app.codeBlameHover.fileCountUnknown })
+	h.tester.Frame()
+	if !h.tester.HasText("Too many to count") || !h.tester.HasText("Show changed files") {
+		t.Fatalf("the card does not say the files are too many to count: %q", h.texts())
+	}
+}
+
+// While the details load the card is as tall as its content: no empty space is
+// kept below it for what has not arrived.
+func TestCodeBlameCardKeepsNoEmptySpaceWhileLoading(t *testing.T) {
+	hash := strings.Repeat("c", 40)
+	base := &codeBlameTestSession{
+		lines:         []repository.BlameLine{{Hash: hash, Author: "Ada", Subject: "Docs", Text: "first"}},
+		commits:       []repository.Commit{{Hash: hash, Subject: "Docs", AuthorName: "Ada", UnixTimestamp: timeNow() - 86400}},
+		searchRelease: make(chan struct{}),
+	}
+	h, document := openCodeBlameDocument(t, base)
+	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
+	h.app.openCodeBlameDetails(document, 0)
+	h.tester.Frame()
+	card, found := h.tester.AccessByRole(ui.RoleTooltip, "")
+	if !found {
+		t.Fatal("the card is not shown")
+	}
+	last, found := h.tester.Find("notes.txt:1")
+	if !found {
+		t.Fatalf("the card's last line is missing: %q", h.texts())
+	}
+	// Only the card's padding lies below its last line.
+	if gap := card.Bounds.Y + card.Bounds.H - (last.Y + last.H); gap > 24 {
+		t.Fatalf("%.0f of empty space under the loading card's last line (card %+v, line %+v)", gap, card.Bounds, last)
+	}
+	close(base.searchRelease)
 }

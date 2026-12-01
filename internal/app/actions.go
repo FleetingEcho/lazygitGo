@@ -352,9 +352,6 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 		a.startSectionOnce = 0
 		a.startRepositoryWatch(session)
 		a.suggestRepositoryPerformance()
-		// Reading the file list in the background lets the search index start
-		// right away, unless Zoekt is off for this repository.
-		a.startCodeSearchIndexOnOpen()
 	}
 	if len(snapshot.Warnings) > 0 {
 		// The repository opened with some optional data unavailable (see the
@@ -789,6 +786,7 @@ func (a *app) beginRepositoryActionMessage(
 		previousOperations[record.ID] = true
 	}
 	a.actionBusy = true
+	a.actionStarted, a.actionTitle = time.Now(), message
 	a.actionError = ""
 	a.actionFailure = nil
 	ctx := a.repositoryWork.Context()
@@ -1404,6 +1402,8 @@ func (a *app) shutdown() {
 	a.refreshPending = false
 	a.resetTerminal()
 	a.diffFullscreen = false
+	a.diffZen = false
+	a.paneMax = paneMaximize{}
 	a.branchFullscreen = false
 	a.closeAllForms()
 	a.resetRepositoryState(repository.Snapshot{})

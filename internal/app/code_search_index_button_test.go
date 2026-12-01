@@ -117,33 +117,41 @@ func TestCodeSearchIndexDoubleClickStopsAndRestarts(t *testing.T) {
 	h.waitFor(t, "the restarted index", func() bool { return a.codeSearchIndexDirectory() != "" })
 }
 
-// Opening a local repository reads its file list in the background, a moment
-// later, so that the search index starts; with Zoekt off for it, nothing starts.
-func TestOpeningARepositoryStartsTheSearchIndex(t *testing.T) {
-	var scheduled []func()
-	previous := scheduleCodeSearchIndexOnOpen
-	scheduleCodeSearchIndexOnOpen = func(_ time.Duration, run func()) { scheduled = append(scheduled, run) }
-	t.Cleanup(func() { scheduleCodeSearchIndexOnOpen = previous })
-
+// Opening a repository does not read its files or start the search index: that
+// waits until the user enters the Code page, so a codebase nobody searches is
+// never indexed.
+func TestOpeningARepositoryDoesNotStartTheSearchIndex(t *testing.T) {
 	h := menuTestApp(t)
-	root := t.TempDir()
-	h.app.snapshot.Root = root
-	h.app.code.filesLoaded, h.app.code.filesLoading = false, false
-	scheduled = nil
-	h.app.startCodeSearchIndexOnOpen()
-	if len(scheduled) != 1 || h.app.code.filesLoading {
-		t.Fatalf("the file read must wait for the delay: %d scheduled, loading %v", len(scheduled), h.app.code.filesLoading)
-	}
-	scheduled[0]()
+	a := h.app
+	a.snapshot.Root = t.TempDir()
+	a.code.filesLoaded, a.code.filesLoading = false, false
+	a.code.searchIndexWanted = false
 	h.tester.Frame()
-	h.waitFor(t, "the file list read for the index", func() bool { return h.app.code.filesLoaded || h.app.code.filesLoading })
+	h.tester.Advance(3 * time.Second)
+	if a.code.filesLoading || a.code.filesLoaded || a.code.searchIndex.busy || a.code.searchIndex.requested {
+		t.Fatalf("a repository nobody searched was prepared for indexing: loading %v, loaded %v, index %+v",
+			a.code.filesLoading, a.code.filesLoaded, a.code.searchIndex)
+	}
+}
 
-	off := menuTestApp(t)
-	off.app.snapshot.Root = root
-	off.app.settings.ZoektDisabledRepositories = []string{root}
-	scheduled = nil
-	off.app.startCodeSearchIndexOnOpen()
-	if len(scheduled) != 0 {
-		t.Fatal("a repository with Zoekt turned off was prepared for indexing")
+// The Code page, a code search and the index button each mark the index wanted.
+func TestEnteringCodeOrSearchingWantsTheSearchIndex(t *testing.T) {
+	h := menuTestApp(t)
+	a := h.app
+	a.code.searchIndexWanted = false
+	a.beginCodeSearch()
+	if !a.code.searchIndexWanted {
+		t.Fatal("searching code did not ask for the index")
+	}
+	a.code.searchIndexWanted = false
+	a.startCodeSearchIndex()
+	if !a.code.searchIndexWanted {
+		t.Fatal("the index button did not ask for the index")
+	}
+	a.code.searchIndexWanted = false
+	a.setWorkspaceTab(sectionCode)
+	h.tester.Frame()
+	if !a.code.searchIndexWanted {
+		t.Fatal("entering the Code page did not ask for the index")
 	}
 }

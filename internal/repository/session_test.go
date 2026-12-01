@@ -847,6 +847,47 @@ func TestCommitHistoryPagesFollowCapturedCheckout(t *testing.T) {
 	}
 }
 
+func TestCommitHistoryOrderPagesMatchTheCompleteOrder(t *testing.T) {
+	dir, session := newHistoryEditingSession(t)
+	for i := 0; i < 7; i++ {
+		writeHistoryCommit(t, dir, fmt.Sprintf("file-%d.txt", i), fmt.Sprintf("contents %d\n", i), fmt.Sprintf("commit %d", i))
+	}
+	ctx := context.Background()
+	reader := session.(*gitSession)
+	_, revision, err := reader.CommitHistoryHead(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	complete, err := reader.CommitHistoryOrder(ctx, revision, time.Time{}, time.Time{}, CommitHistorySearch{})
+	if err != nil || len(complete) != 7 {
+		t.Fatalf("complete order = %v, %v", complete, err)
+	}
+	for _, offset := range []int{0, 1, 3, 6, 7, 9} {
+		for _, limit := range []int{1, 3, 51} {
+			got, err := reader.CommitHistoryOrderPage(ctx, revision, time.Time{}, time.Time{}, CommitHistorySearch{}, offset, limit)
+			if err != nil {
+				t.Fatalf("offset %d limit %d: %v", offset, limit, err)
+			}
+			want := []string(nil)
+			if offset < len(complete) {
+				want = complete[offset:min(offset+limit, len(complete))]
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("offset %d limit %d = %v, want %v", offset, limit, got, want)
+			}
+		}
+	}
+}
+
+func TestCommitHistoryOrderPageReportsRevisionErrors(t *testing.T) {
+	_, session := newHistoryEditingSession(t)
+	_, err := session.(*gitSession).CommitHistoryOrderPage(context.Background(), "0000000000000000000000000000000000000000",
+		time.Time{}, time.Time{}, CommitHistorySearch{}, 0, 51)
+	if err == nil {
+		t.Fatal("a missing revision was returned as an empty history")
+	}
+}
+
 func TestCommitHistoryOrderUsesInclusiveCommitterTimes(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -885,6 +926,10 @@ func TestCommitHistoryOrderUsesInclusiveCommitterTimes(t *testing.T) {
 		commits[1].Subject != "start" || commits[1].UnixTimestamp != from.Unix() {
 		t.Fatalf("committer-time order = %+v, %v", commits, err)
 	}
+	paged, err := session.CommitHistoryOrderPage(ctx, revision, from, to, CommitHistorySearch{}, 1, 1)
+	if err != nil || !slices.Equal(paged, order[1:]) {
+		t.Fatalf("bounded committer-time page = %v, %v, want %v", paged, err, order[1:])
+	}
 }
 
 func TestCommitHistorySearchMatchesOldMessagesAuthorsAndHashes(t *testing.T) {
@@ -916,6 +961,10 @@ func TestCommitHistorySearchMatchesOldMessagesAuthorsAndHashes(t *testing.T) {
 		order, err := session.CommitHistoryOrder(ctx, revision, time.Time{}, time.Time{}, search)
 		if err != nil || !slices.Equal(order, []string{old}) {
 			t.Fatalf("matches for %+v = %v, %v", search, order, err)
+		}
+		paged, err := session.CommitHistoryOrderPage(ctx, revision, time.Time{}, time.Time{}, search, 0, 1)
+		if err != nil || !slices.Equal(paged, order) {
+			t.Fatalf("bounded matches for %+v = %v, %v, want %v", search, paged, err, old)
 		}
 	}
 }

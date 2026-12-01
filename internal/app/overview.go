@@ -66,6 +66,12 @@ type overviewHistorySession interface {
 	CommitHistoryPage(context.Context, []string) ([]repository.Commit, error)
 }
 
+// overviewHistoryOrderPager is implemented by the real Git session. Tests and
+// other light sessions can still provide a complete small order instead.
+type overviewHistoryOrderPager interface {
+	CommitHistoryOrderPage(context.Context, string, time.Time, time.Time, repository.CommitHistorySearch, int, int) ([]string, error)
+}
+
 type overviewRepoPage struct {
 	branch, revision string
 	order            []string
@@ -369,6 +375,21 @@ func readOverviewCommits(ctx context.Context, opener repositoryOpener, path stri
 	searcher, ok := session.(overviewHistorySession)
 	if !ok {
 		return page, errors.New("this repository cannot list commits")
+	}
+	if pager, ok := searcher.(overviewHistoryOrderPager); ok {
+		if initial {
+			page.branch, page.revision, err = searcher.CommitHistoryHead(ctx)
+			if err != nil {
+				return page, err
+			}
+		}
+		hashes, readErr := pager.CommitHistoryOrderPage(ctx, page.revision, period.From, period.To,
+			search, offset, overviewPerRepoLimit+1)
+		if readErr != nil {
+			return page, readErr
+		}
+		page.commits, err = searcher.CommitHistoryPage(ctx, hashes)
+		return page, err
 	}
 	if initial {
 		page.branch, page.revision, err = searcher.CommitHistoryHead(ctx)
@@ -1585,6 +1606,7 @@ func (a *app) overviewRenameModal(c *ui.Context, o *overviewState) {
 	ui.Overlay(c, func() {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().
 			Background(ui.RGBA(0, 0, 0, 0.45)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(420).MaxWidthPercent(94).Padding(18).Gap(12).
@@ -1622,6 +1644,7 @@ func (a *app) overviewSetupModal(c *ui.Context, o *overviewState) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(640).Height(580).MaxWidthPercent(94).MaxHeightPercent(92).

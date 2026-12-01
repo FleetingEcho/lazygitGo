@@ -432,7 +432,7 @@ func (a *app) remoteBranchGroup(c *ui.Context, theme *ui.Theme, lists *branchGro
 			}
 			rowElement.ObserveInput(a.rightClickChooses(func() { a.chooseRemoteBranchRow(row.Index) })).
 				PopoverMenu(func(m *ui.Menu) {
-					a.remoteBranchMenu(m, entry)
+					a.remoteBranchMenu(m, entry, row.Context.Services())
 				})
 		})
 		if a.keyboardListChanged(&a.branchRemoteList, list) {
@@ -444,7 +444,7 @@ func (a *app) remoteBranchGroup(c *ui.Context, theme *ui.Theme, lists *branchGro
 }
 
 // remoteBranchMenu is what a remote branch's row and page offer.
-func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry) {
+func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services ui.Services) {
 	branch := remoteLocalBranch(entry.remote, entry.branch)
 	if m.Item(tr("Open in graph")).Chosen() {
 		a.openBranchInGraph(entry.ref())
@@ -452,6 +452,12 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry) {
 	m.Separator()
 	if m.Item(tr("Checkout")).Disabled(a.actionBusy).Chosen() {
 		a.confirmCheckoutRemoteBranch(entry.remote, entry.branch)
+	}
+	if m.Item(tr("Fetch and checkout")).Disabled(a.actionBusy).Chosen() {
+		a.confirmFetchAndCheckoutRemoteBranch(entry.remote, entry.branch)
+	}
+	if m.Item(tr("Fetch to local")).Disabled(a.actionBusy).Chosen() {
+		a.beginFetchRemoteBranchToLocal(entry.remote, entry.branch)
 	}
 	if m.Item(tr("Merge into current")).Disabled(a.actionBusy).Chosen() {
 		a.confirmMergeBranch(branch)
@@ -467,6 +473,9 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry) {
 		a.beginFetchRemote(entry.remote)
 	}
 	m.Separator()
+	if m.Item(tr("Copy branch name")).Chosen() {
+		a.notifyCopied(services, "branch name", entry.ref())
+	}
 	if m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).Chosen() {
 		a.toggleRemoteBranchForBatch(entry.ref())
 	}

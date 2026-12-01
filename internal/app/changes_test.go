@@ -1471,6 +1471,7 @@ func TestOnlyExpandedMergeSectionFillsRemainingHeight(t *testing.T) {
 // With several conflicts and one staged file, a folded Changes section is
 // only a footer header. Merge, not an empty bottom pane, receives its height.
 func TestMergeReclaimsHeightWhenChangesIsFolded(t *testing.T) {
+	withoutFolderFolding(t)
 	files := []repository.File{{Path: "auto-merge.txt", Status: "M ", Staged: true, Tracked: true}}
 	for _, path := range []string{"a.txt", "b.txt", "c.txt", "d.txt", "e.txt"} {
 		files = append(files, repository.File{

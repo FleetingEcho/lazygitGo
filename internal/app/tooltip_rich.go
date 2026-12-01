@@ -14,6 +14,9 @@ type richTip struct {
 	Mono []string
 	// Font is the family of the Mono badges; empty keeps the default.
 	Font string
+	// Notice is a warning set apart from the body, in the warning color with
+	// an icon, for the one thing the reader must not miss.
+	Notice string
 }
 
 // richTooltip shows tip beside anchor when the pointer rests on it. It must run
@@ -40,6 +43,13 @@ func richTooltip(c *ui.Context, anchor ui.Element, tip richTip) {
 					}
 					if tip.Body != "" {
 						ui.Text(c, tip.Body).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+					}
+					if tip.Notice != "" {
+						ui.Row(c).AlignItems(ui.Start).Gap(8).Padding(7, 9).
+							Background(theme.Warning.Alpha(0.14)).Border(1, theme.Warning.Alpha(0.5)).Radius(theme.Radius).Children(func() {
+							ui.Icon(c, softResetIcon).FontSize(14).TextColor(theme.Warning).Shrink(0)
+							ui.Text(c, tip.Notice).TextColor(theme.Text).FontSize(theme.FontSize - 1).Grow(1).MinWidth(0)
+						})
 					}
 					if len(tip.Mono) > 0 {
 						ui.Column(c).Gap(4).Children(func() {

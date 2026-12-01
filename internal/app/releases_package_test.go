@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -133,5 +134,17 @@ func TestFetchLatestReleaseRejectsAFailingFeed(t *testing.T) {
 	defer func() { latestReleaseAPI = previous }()
 	if _, err := fetchLatestRelease(context.Background(), server.Client(), "amd64"); err == nil {
 		t.Fatal("a failing feed should be an error")
+	}
+}
+
+func TestAutomaticUpdateChecksRunEveryFourHoursWithSmallJitter(t *testing.T) {
+	if updateCheckInterval != 4*time.Hour {
+		t.Fatalf("interval = %v, want 4h", updateCheckInterval)
+	}
+	for range 200 {
+		wait := nextUpdateCheck(updateCheckInterval)
+		if wait < updateCheckInterval || wait > updateCheckInterval+updateCheckInterval/10 {
+			t.Fatalf("wait %v is outside the interval plus a tenth", wait)
+		}
 	}
 }

@@ -48,6 +48,7 @@ func (a *app) graphView(c *ui.Context) {
 							// Following the checkout: say which ref the graph is reading.
 							ui.Badge(c, ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
 						}
+						a.commitRefreshButton(c)
 						a.commitSelectionModeButton(c)
 						a.graphRowStyleButton(c)
 						commitFilterButton(c, "Search and filter the commit graph", filterActive, func() {
@@ -58,7 +59,6 @@ func (a *app) graphView(c *ui.Context) {
 								a.clearCommitFilter(sectionGraph)
 							})
 						}
-						a.commitRefreshButton(c)
 						paneCollapseButton(c, &a.workspacePaneCollapsed[sectionGraph], "Collapse list pane")
 					})
 					if userFiltered {

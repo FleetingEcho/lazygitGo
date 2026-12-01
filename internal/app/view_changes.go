@@ -20,8 +20,10 @@ type changeRow struct {
 	count int
 	// directory is a tree row's full path; depth indents files and folders.
 	directory string
-	depth     int
-	file      repository.File
+	// dirName is what a folded row shows: the folders it stands for, joined.
+	dirName string
+	depth   int
+	file    repository.File
 	// staged says the row is in the staged section.
 	staged bool
 	// merge says the row is in the merge-changes section; a conflicted file
@@ -170,7 +172,7 @@ func buildChangeTreeRows(files []repository.File, search string, ignoreUntracked
 			for _, item := range buildFileTreeRows(paths, true, collapsed, fileTreeChangesScope) {
 				if item.isDirectory() {
 					rows = append(rows, changeRow{
-						directory: item.path, depth: item.depth,
+						directory: item.path, dirName: item.name, depth: item.depth,
 						staged: header.staged, merge: header.merge,
 					})
 					continue
@@ -333,6 +335,9 @@ func changeLabel(rows []changeRow, row int) string {
 		return change.header
 	}
 	if change.isDirectory() {
+		if change.dirName != "" {
+			return change.dirName
+		}
 		parts := strings.Split(change.directory, "/")
 		return parts[len(parts)-1]
 	}
@@ -881,6 +886,7 @@ func (a *app) changesHeader(c *ui.Context) {
 		a.fileMutationIndicator(c)
 		c.Key("changes-header-actions")
 		ui.Row(c).AlignItems(ui.Center).Gap(3).Children(func() {
+			listRefreshButton(c, a.repositoryRefresh("Refresh changes", "Read the changes again (F5)"))
 			treeLabel, treeTooltip := "Show files as tree", "Group files by directory"
 			if a.fileTreeMode {
 				treeLabel, treeTooltip = "Show files as a flat list", "Show every full file path"
@@ -896,7 +902,6 @@ func (a *app) changesHeader(c *ui.Context) {
 				// settle now rather than at the next unrelated repaint.
 				c.Services().Invalidate()
 			})
-			flatIconButton(c, "Refresh", "F5", refreshIcon, 15, 5, a.actionBusy, a.beginRefresh)
 			flatIconButton(c, "Apply patch", "Preview and apply a patch or diff file (Ctrl+I)", patchImportIcon, 15, 5,
 				a.actionBusy || a.session == nil, a.beginPatchImport)
 			flatIconButton(c, "Stash changes", "Stash the working tree", stashIcon, 15, 5,
@@ -1106,6 +1111,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 	// The row's actions show on the pointer's row, or the chosen one, so the
 	// path keeps its room at rest, as in VS Code's Source Control view.
 	reveal := element.Hovered() || row.Selected()
+	a.pinDiffTabOnDoubleClick(element, file.Path)
 	element.Children(func() {
 		fileTypeMark(row.Context, file.Path, 13, row.Selected())
 		displayPath := file.Path
@@ -1157,7 +1163,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 				ui.Badge(row.Context, tr("Conflict")).Background(theme.Danger).TextColor(ui.Hex("#ffffff"))
 			}
 		} else {
-			fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted)
+			fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted, row.Selected())
 			if reveal {
 				if change.staged {
 					// Whole-file resolution keeps its original unresolved record in

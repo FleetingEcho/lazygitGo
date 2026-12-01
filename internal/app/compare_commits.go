@@ -430,6 +430,9 @@ func (a *app) compareResultTabs(c *ui.Context) {
 // compareCommitsView is the commit tabs: the commits on one side of the
 // comparison, and the shared detail of the chosen one.
 func (a *app) compareCommitsView(c *ui.Context, theme *ui.Theme) {
+	// One frame draws the detail once: a click that opens the modal takes effect
+	// on the next frame, or both copies would bind the same handles.
+	maximized := a.compare.detailMax
 	collapsiblePaneSplitNested(c, &a.compare.listWidth, &a.workspacePaneCollapsed[sectionCompare],
 		"Expand list pane", func() {
 			ui.Column(c).Grow(1).FillHeight().Padding(0, comparePaneDividerInset/4, 0, 0).Children(func() {
@@ -444,6 +447,14 @@ func (a *app) compareCommitsView(c *ui.Context, theme *ui.Theme) {
 			}
 			ui.Column(c).Grow(1).FillHeight().Padding(0, 0, 0, comparePaneDividerInset/4).Children(func() {
 				islandCard(c, ui.Column(c).Grow(1).Gap(10).Padding(16)).Children(func() {
+					if maximized {
+						// The detail is open in the modal; one copy keeps its
+						// lists and scroll positions unambiguous.
+						ui.Column(c).Grow(1).Center().Children(func() {
+							ui.Text(c, tr("Shown in the full-size view.")).TextColor(theme.TextMuted)
+						})
+						return
+					}
 					a.commitDetailBody(c, commit, "Select a commit to see its files and diff.",
 						func(c *ui.Context, commit repository.Commit) {
 							a.commitActionIconsWithHistory(c, commit, false)
@@ -451,6 +462,42 @@ func (a *app) compareCommitsView(c *ui.Context, theme *ui.Theme) {
 				})
 			})
 		})
+	if maximized {
+		a.compareDetailModal(c, theme)
+	}
+}
+
+// compareDetailModal is the chosen commit's detail at the size of the window,
+// with a button to close it. It closes by itself when the commit goes away.
+func (a *app) compareDetailModal(c *ui.Context, theme *ui.Theme) {
+	selected, ok := a.compareCommitsSelected()
+	if !ok {
+		a.compare.detailMax = false
+		return
+	}
+	ui.Overlay(c, func() {
+		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
+			Justify(ui.Center).AlignItems(ui.Center).
+			Background(ui.RGBA(0, 0, 0, 0.5)).Modal()
+		modalEnter(c, back)
+		a.registerTerminalModalShortcuts(back)
+		back.Children(func() {
+			panel := ui.Column(c).WidthPercent(100).HeightPercent(100).
+				Padding(16).Gap(10).Background(theme.Background).
+				Role(ui.RoleDialog).Label(tr("Commit"))
+			a.compare.inDetailModal = true
+			defer func() { a.compare.inDetailModal = false }()
+			panel.Children(func() {
+				a.commitDetailBody(c, &selected, "Select a commit to see its files and diff.",
+					func(c *ui.Context, commit repository.Commit) {
+						a.commitActionIconsWithHistory(c, commit, false)
+					}, a.compareCommitDetailViewState())
+			})
+			if back.OverlayShortcut(0, ui.KeyEscape) {
+				a.compare.detailMax = false
+			}
+		})
+	})
 }
 
 func (a *app) compareCommitList(c *ui.Context, theme *ui.Theme) {
@@ -547,4 +594,24 @@ func (a *app) compareShownDiff() (shownDiff, bool) {
 		patch:    a.compare.diffPatch,
 		state:    a.compare.diffState,
 	}, true
+}
+
+// compareDetailMaxButton opens the commit detail in the full-size modal, or
+// closes it from inside. It stands in for the pane maximize button, which the Compare page has no use for.
+func (a *app) compareDetailMaxButton(c *ui.Context) {
+	if a.compare.inDetailModal {
+		// In the modal the same spot, on the title's line, closes it.
+		iconButton(c, "Close", "Escape", closeIcon, false, func() { a.compare.detailMax = false })
+		return
+	}
+	theme := c.Theme()
+	button := ui.ButtonBase(c).Size(26, 26).Center().Radius(theme.Radius).Shrink(0).
+		Label(tr("Maximize")).Tooltip(tr("Show this commit in a full-size view"))
+	clicked := button.Clicked()
+	button.Children(func() {
+		ui.Icon(c, expandIcon).FontSize(14).TextColor(theme.TextMuted)
+	})
+	if clicked {
+		a.compare.detailMax = true
+	}
 }

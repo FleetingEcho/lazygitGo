@@ -1,0 +1,134 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Every pane that shows a diff carries a zen button; it opens the diff alone in
+// a large modal whose X (and Escape) bring the pane back.
+func TestZenButtonOpensTheDiffAloneAndEscapeCloses(t *testing.T) {
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	if err := h.tester.Click("Zen mode"); err != nil {
+		t.Fatalf("the diff has no zen button: %v", err)
+	}
+	h.tester.Frame()
+	if !h.app.diffZen || !h.app.diffFullscreen {
+		t.Fatalf("zen = %v fullscreen = %v", h.app.diffZen, h.app.diffFullscreen)
+	}
+	if !containsText(h.texts(), "Close zen mode") {
+		t.Fatalf("zen mode has no X: %q", h.texts())
+	}
+	// Nothing of the old full-window chrome: no file list heading, no toolbar.
+	if containsText(h.texts(), "Restore diff view") {
+		t.Fatalf("zen mode shows the full-window toolbar: %q", h.texts())
+	}
+	h.press(t, ui.KeyEscape)
+	if h.app.diffZen || h.app.diffFullscreen {
+		t.Fatal("Escape left zen mode open")
+	}
+}
+
+func TestZenXClosesAndTheExpandButtonStillOpensTheWholeWindowDiff(t *testing.T) {
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	h.app.openDiffZen()
+	h.tester.Frame()
+	if err := h.tester.Click("Close zen mode"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if h.app.diffZen || h.app.diffFullscreen {
+		t.Fatal("the X left zen mode open")
+	}
+	h.app.openDiffFullscreen()
+	h.tester.Frame()
+	if !h.app.diffFullscreen || h.app.diffZen {
+		t.Fatalf("expand opened fullscreen=%v zen=%v, want a plain full-window diff", h.app.diffFullscreen, h.app.diffZen)
+	}
+	// The zen button is not drawn over the full-window diff.
+	if _, shown := h.tester.Find("Zen mode"); shown {
+		t.Fatal("the full-window diff carries the zen button")
+	}
+}
+
+// Zen mode takes the whole window: no margin is left around the diff.
+func TestZenModeFillsTheWholeWindow(t *testing.T) {
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	h.app.openDiffZen()
+	h.tester.Frame()
+	zen, found := h.tester.AccessByRole(ui.RoleDialog, "Zen mode")
+	if !found {
+		t.Fatal("zen mode is not open")
+	}
+	if zen.Bounds.X > 1 || zen.Bounds.Y > 1 || zen.Bounds.W < 1278 || zen.Bounds.H < 798 {
+		t.Fatalf("zen mode leaves a margin around the diff: %+v", zen.Bounds)
+	}
+}
+
+// The tabs above a diff keep a small gap from the line under them, the same on
+// every page: a pane that spaces its children apart adds nothing to it.
+func TestDiffTabsKeepASmallGapFromTheLineBelowThem(t *testing.T) {
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	h.tester.Frame()
+	var tab, strip *ui.AccessInfo
+	for _, info := range h.tester.AccessAll() {
+		info := info
+		if info.Role == ui.RoleTab && strings.HasPrefix(info.Name, "Diff tab ") {
+			tab = &info
+		}
+		if info.Role == ui.RoleGroup && info.Name == "Open diffs" {
+			strip = &info
+		}
+	}
+	if tab == nil || strip == nil {
+		t.Fatalf("no diff tab strip: tab=%v strip=%v", tab != nil, strip != nil)
+	}
+	// The strip ends with its line: 5 DIP of room and the 1 DIP line itself.
+	gap := strip.Bounds.Y + strip.Bounds.H - (tab.Bounds.Y + tab.Bounds.H)
+	if gap < 5 || gap > 8 {
+		t.Fatalf("%.1f DIP from the tab to the end of the strip, want about 6 (tab %+v, strip %+v)", gap, tab.Bounds, strip.Bounds)
+	}
+}
+
+func TestZenFilesToggleOpensTheFileListOnTheLeft(t *testing.T) {
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	h.app.openDiffZen()
+	h.tester.Frame()
+	h.tester.Frame()
+	if err := h.tester.Click("Show files"); err != nil {
+		t.Fatalf("zen mode has no files toggle: %v", err)
+	}
+	h.tester.Frame()
+	if !h.app.diffZenFiles {
+		t.Fatal("the toggle did not open the list")
+	}
+	if err := h.tester.Click("Hide files"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if h.app.diffZenFiles {
+		t.Fatal("the toggle did not close the list")
+	}
+}
+
+// The diff keeps drawing in zen mode, with the file list shut or open.
+func TestZenStillDrawsTheDiffBesideTheFileList(t *testing.T) {
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	h.app.openDiffZen()
+	for _, open := range []bool{false, true} {
+		h.app.diffZenFiles = open
+		h.tester.Frame()
+		h.tester.Frame()
+		if !containsText(h.texts(), "Close zen mode") || len(h.texts()) < 8 {
+			t.Fatalf("zen mode drew too little with the list open=%v: %q", open, h.texts())
+		}
+	}
+}

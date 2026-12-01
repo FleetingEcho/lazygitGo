@@ -741,6 +741,7 @@ func (a *app) codeSearchQueryChanged() {
 }
 
 func (a *app) beginCodeSearch() {
+	a.code.searchIndexWanted = true
 	// Query changes do not make repository contents dirty. Search itself
 	// verifies the index before and after consulting it; saves and filesystem
 	// changes invalidate it explicitly without another background stat pass.

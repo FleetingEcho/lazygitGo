@@ -73,9 +73,9 @@ func (a *app) preferredCommitDescriptionHeight(c *ui.Context, commit repository.
 	bodyColumn.Children(func() {
 		header := ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, tr("Description")).Bold().TextColor(c.Theme().TextMuted).Grow(1)
-			label, icon := "Show raw commit message", fileCodeIcon
+			label, icon := tr("Show raw commit message"), fileCodeIcon
 			if message.raw {
-				label, icon = "Show rendered commit message", fileDocIcon
+				label, icon = tr("Show rendered commit message"), fileDocIcon
 			}
 			flatIconButton(c, label, label, icon, 14, 3, false, func() {
 				message.raw = !message.raw

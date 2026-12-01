@@ -366,9 +366,30 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	h.tester.Frame()
 	h.settle(t)
 
-	// Clear drops the commands, and the pane says so.
-	if err := h.tester.Click("Clear"); err != nil {
+	// Clear asks first: cancelling keeps every command.
+	before := len(log.Entries())
+	if err := h.tester.Click("Clear log"); err != nil {
 		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if a.confirm == nil || !h.tester.HasText("Clear the command log?") {
+		t.Fatalf("Clear did not ask for confirmation: %q", h.texts())
+	}
+	if len(log.Entries()) != before {
+		t.Fatal("Clear emptied the log before it was confirmed")
+	}
+	a.cancelConfirm()
+	h.tester.Frame()
+	if len(log.Entries()) != before {
+		t.Fatal("cancelling Clear still emptied the log")
+	}
+	// Confirming drops the commands, and the pane says so.
+	if err := h.tester.Click("Clear log"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if err := h.tester.Click("Clear"); err != nil {
+		t.Fatalf("confirm Clear: %v", err)
 	}
 	h.tester.Frame()
 	h.settle(t)

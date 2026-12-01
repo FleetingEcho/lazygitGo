@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestProgressiveCommitReadsPublishBeforeStatistics(t *testing.T) {
@@ -160,21 +161,11 @@ func TestCommitLineStatsReusesImmutableCommitTotals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	countReads := func() int {
-		count := 0
-		for _, entry := range session.CommandLog().Entries() {
-			if strings.Contains(entry.Command, "diff-tree") {
-				count++
-			}
-		}
-		return count
-	}
-
 	first, err := session.RecentCommits(context.Background(), 20, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	firstReads := countReads()
+	firstReads := commitStatsDiffTreeReads(session)
 	if firstReads != 1 {
 		t.Fatalf("initial stats reads = %d, want 1", firstReads)
 	}
@@ -182,7 +173,7 @@ func TestCommitLineStatsReusesImmutableCommitTotals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := countReads(); got != firstReads {
+	if got := commitStatsDiffTreeReads(session); got != firstReads {
 		t.Fatalf("identical commits caused another stats read: before=%d after=%d", firstReads, got)
 	}
 	if len(first) != len(second) || len(first) == 0 {
@@ -259,10 +250,12 @@ func (c *firstStatsCheckContext) Err() error {
 	return c.Context.Err()
 }
 
+// commitStatsDiffTreeReads counts line-statistics batches. The large-commit
+// preflight also uses diff-tree, but its name-only read is not a stats batch.
 func commitStatsDiffTreeReads(session Session) int {
 	count := 0
 	for _, entry := range session.CommandLog().Entries() {
-		if strings.Contains(entry.Command, "diff-tree") {
+		if strings.Contains(entry.Command, "diff-tree") && strings.Contains(entry.Command, "--numstat") {
 			count++
 		}
 	}
@@ -363,6 +356,27 @@ func TestParseCommitTotalsKeepsCommitBoundariesAndRenames(t *testing.T) {
 	}
 	if got := parseCommitTotals(output); !reflect.DeepEqual(got, want) {
 		t.Fatalf("parseCommitTotals() = %#v, want %#v", got, want)
+	}
+}
+
+func requireDetachedGitString(t *testing.T, value, output string) {
+	t.Helper()
+	valueStart := uintptr(unsafe.Pointer(unsafe.StringData(value)))
+	outputStart := uintptr(unsafe.Pointer(unsafe.StringData(output)))
+	if valueStart >= outputStart && valueStart < outputStart+uintptr(len(output)) {
+		t.Fatalf("%q is a substring that keeps the complete %d-byte Git output alive", value, len(output))
+	}
+}
+
+func TestCommitTotalKeysReleaseTheNumstatOutput(t *testing.T) {
+	hash := strings.Repeat("a", 40)
+	output := hash + "\x001\t2\t" + strings.Repeat("path/", 128*1024) + "file.txt\x00"
+	stats := parseCommitTotals(output)
+	if got := stats[hash]; got.added != 1 || got.deleted != 2 {
+		t.Fatalf("statistics changed: %+v", got)
+	}
+	for hash := range stats {
+		requireDetachedGitString(t, hash, output)
 	}
 }
 

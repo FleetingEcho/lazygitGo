@@ -297,9 +297,7 @@ func maximizedFixture(t *testing.T) (*harness, *callRecorder) {
 	openFixture(t, h.tester)
 	h.settle(t)
 	h.waitFor(t, "the working-tree diff", func() bool { return h.app.diffState != nil })
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatalf("expand the diff: %v", err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	if !h.app.diffFullscreen {
 		t.Fatal("the diff did not open over the whole window")
@@ -459,9 +457,7 @@ func TestExternalCommitAppearsWhileDiffMaximized(t *testing.T) {
 	if a.diffState == nil {
 		t.Fatal("the diff never loaded")
 	}
-	if err := tt.Click("Expand diff"); err != nil {
-		t.Fatalf("expand the diff: %v", err)
-	}
+	a.openDiffFullscreen()
 	tt.Frame()
 	if !a.diffFullscreen {
 		t.Fatal("the diff did not open over the whole window")

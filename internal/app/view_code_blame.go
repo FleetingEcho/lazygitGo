@@ -9,6 +9,7 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
 )
 
 // codeBlameFilesHeight shows about three changed files at once; the rest scroll.
@@ -31,7 +32,16 @@ func (a *app) renderCodeBlameHover(c *ui.Context, panel ui.Element, hover *edito
 		Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).
 		Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, 0.2)).Padding(12).
 		Width(codeBlameCardWidth(c)+26).Margin(0, 0, 4, 0).Selectable()
+	// A card that changes height moves, because the editor keeps it inside the
+	// window: so it never gets shorter than it has been, and starts at about the
+	// height of the loaded card.
+	_, windowHeight := c.Size()
+	state := &a.codeBlameHover
+	panel.MinHeight(min(state.minHeight, max(float32(100), windowHeight-64)))
 	panel.Children(hover.Content)
+	if height := panel.Bounds().H; height > state.minHeight {
+		state.minHeight = height
+	}
 }
 
 // Prefer the path recorded by blame at this commit, including renames. If
@@ -75,7 +85,7 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 				ui.Text(c, tr("Uncommitted changes")).Bold()
 				ui.Text(c, tr("This line has not been committed yet.")).TextColor(theme.TextMuted)
 				ui.Textf(c, "%s:%d", hover.path, hover.line).TextColor(theme.TextMuted).SingleLine().Ellipsis("…")
-				flatIconButton(c, "Open in History", "This line has not been committed yet.", historyIcon, 16, 5, true, a.openCodeBlameCommitInHistory)
+
 				return
 			}
 			author, email := hover.commit.AuthorName, hover.commit.AuthorEmail
@@ -133,12 +143,36 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 			}
 			ui.Text(c, subject).FillWidth().MinWidth(0).Bold().FontSize(theme.FontSize + 2)
 			if hover.description != "" {
+				// The description is Markdown, drawn by the toolkit's renderer
+				// with its text selectable, so it can be copied. The icon beside
+				// it swaps to the raw source and back.
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+					ui.Text(c, tr("Description")).Bold().TextColor(theme.TextMuted).Grow(1)
+					label, icon := tr("Show raw commit message"), fileCodeIcon
+					if hover.descriptionRaw {
+						label, icon = tr("Show rendered commit message"), fileDocIcon
+					}
+					flatIconButton(c, label, label, icon, 14, 3, false, func() {
+						hover.descriptionRaw = !hover.descriptionRaw
+					})
+				})
 				// A long body scrolls inside its own bounded region instead of
 				// pushing the changed files out of the card.
-				descriptionHeight := min(float32(110), max(float32(64), height*0.2))
-				ui.Scroll(c.Key(fmt.Sprintf("blame-card-description-%d", hover.token))).Label(tr("Commit description")).
+				descriptionHeight := min(float32(140), max(float32(64), height*0.25))
+				mode := "markdown"
+				if hover.descriptionRaw {
+					mode = "raw"
+				}
+				ui.Scroll(c.Key(fmt.Sprintf("blame-card-description-%d-%s", hover.token, mode))).Label(tr("Commit description")).
 					FillWidth().MaxHeight(descriptionHeight).Children(func() {
-					ui.Text(c, hover.description).FillWidth().MinWidth(0).TextColor(theme.TextMuted)
+					if hover.descriptionRaw {
+						ui.Text(c, hover.description).Selectable().FillWidth().MinWidth(0)
+						return
+					}
+					if hover.markdown == nil {
+						hover.markdown = &markdown.Options{WrapCode: true}
+					}
+					markdown.View(c, hover.description, hover.markdown)
 				})
 			}
 			if a.snapshot.HeadHash == hover.blame.Hash || len(hover.commit.Tags) > 0 {
@@ -158,7 +192,7 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 				})
 			}
 			if hover.loading {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).FillWidth().Justify(ui.Center).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Spinner(c).Label(tr("Loading commit details"))
 					ui.Text(c, tr("Loading commit details…")).TextColor(theme.TextMuted)
 				})
@@ -166,11 +200,61 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 			if hover.loadError != "" {
 				ui.Text(c, hover.loadError).TextColor(theme.Warning)
 			}
-			if hover.filesLoaded {
+			if hover.filesLoaded || hover.filesLoading || !hover.loading && hover.loadFiles != nil {
+				// The files section is collapsed to its header until the files are
+				// asked for (a small commit's are asked for on its behalf).
 				codeBlameDivider(c)
-				label := trf("Changes in this commit (%d)", len(hover.files))
-				codeBlameDisclosure(c, label, !hover.filesCollapsed, func() { hover.filesCollapsed = !hover.filesCollapsed })
-				if !hover.filesCollapsed {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).MinHeight(32).Children(func() {
+					if hover.filesLoaded {
+						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+							label := trf("Changes in this commit (%d)", len(hover.files))
+							codeBlameDisclosure(c, label, !hover.filesCollapsed, func() { hover.filesCollapsed = !hover.filesCollapsed })
+						})
+					} else {
+						ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Text(c, tr("Changed files")).Bold()
+							switch {
+							case hover.fileCount >= 0:
+								ui.Badge(c, fmt.Sprintf("%d", hover.fileCount)).Tooltip(trf("This commit changes %d files.", hover.fileCount))
+							case hover.filesCounting:
+								ui.Spinner(c).Label(tr("Counting files"))
+								ui.Text(c, tr("Counting files…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+							case hover.fileCountUnknown:
+								ui.Badge(c, tr("Too many to count"))
+							}
+						})
+					}
+					if hover.statsLoading {
+						ui.Spinner(c).Label(tr("Counting changed lines")).Tooltip(tr("Counting changed lines…"))
+					}
+					if !hover.filesLoaded {
+						button := ui.Button(c, tr("Show changed files")).Disabled(hover.filesLoading || hover.loadFiles == nil)
+						if button.Clicked() && hover.loadFiles != nil {
+							hover.loadFiles()
+						}
+					}
+				})
+				if hover.fileCount > repository.LargeCommitFileLimit || hover.fileCountUnknown {
+					// The same sentence before and after the click: the card does
+					// not change height when the files arrive.
+					note := trf("Only the first %d of %d files are listed, and their lines are not counted.",
+						repository.LargeCommitFileLimit, hover.fileCount)
+					if hover.fileCountUnknown {
+						note = trf("Only the first %d files are listed, and their lines are not counted.", repository.LargeCommitFileLimit)
+					}
+					ui.Text(c, note).
+						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).FillWidth().MinWidth(0)
+				}
+				if !hover.filesLoaded {
+					// Until asked for, the section is only its header: nothing
+					// is reserved below it, and a read in progress shows one line.
+					if hover.filesLoading {
+						ui.Row(c).FillWidth().Justify(ui.Center).Gap(8).AlignItems(ui.Center).Padding(6, 0).Children(func() {
+							ui.Spinner(c).Label(tr("Loading changed files"))
+							ui.Text(c, tr("Loading changed files…")).TextColor(theme.TextMuted)
+						})
+					}
+				} else if !hover.filesCollapsed {
 					ui.Scroll(c.Key("blame-files")).Label(tr("Changed files")).FillWidth().Height(codeBlameFilesHeight).Shrink(0).Children(func() {
 						ui.Column(c).Width(cardWidth-8).Padding(0, scrollbarGutter(theme), 0, 0).Gap(4).Children(func() {
 							currentIndex := codeBlameCurrentFileIndex(hover)
@@ -189,7 +273,13 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 										path = file.PreviousPath + " → " + path
 									}
 									ui.Text(c, path).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(path)
-									fileDiffStatCounts(c, file.Path, file.LinesAdded, file.LinesDeleted)
+									if hover.statsLoading {
+										// The list is here before its counts are.
+										ui.Spinner(c).Label(tr("Counting changed lines"))
+									} else if hover.linesCounted || file.LinesSkipped {
+										// Lines that were not counted are never shown as +0 −0.
+										commitFileDiffStat(c, file, current)
+									}
 								})
 							}
 							if currentIndex >= 0 {
@@ -219,19 +309,36 @@ func (a *app) codeBlameDetailsCard(c *ui.Context) {
 					}
 				}
 				statistics := func() {
-					if !hover.filesLoaded {
+					if !hover.filesLoaded && !hover.filesLoading && hover.loadFiles == nil {
 						return
+					}
+					count := hover.fileCount
+					if hover.filesLoaded && !hover.filesLarge {
+						count = len(hover.files)
+					}
+					value := func(known bool, text string, color ui.Color) (string, ui.Color) {
+						switch {
+						case known:
+							return text, color
+						case hover.statsLoading:
+							return "…", theme.TextMuted
+						}
+						return "—", theme.TextMuted
 					}
 					added, deleted := 0, 0
 					for _, file := range hover.files {
 						added += file.LinesAdded
 						deleted += file.LinesDeleted
 					}
-					codeBlameStatRow(c, tr("Files changed"), fmt.Sprint(len(hover.files)), theme.Text)
-					codeBlameStatRow(c, tr("Insertions"), fmt.Sprintf("+%d", added), theme.Success)
-					codeBlameStatRow(c, tr("Deletions"), fmt.Sprintf("−%d", deleted), theme.Danger)
+					counted := hover.filesLoaded && !hover.filesLarge && !hover.statsLoading
+					files, filesColor := value(count >= 0, fmt.Sprint(count), theme.Text)
+					codeBlameStatRow(c, tr("Files changed"), files, filesColor)
+					insertions, insertionsColor := value(counted, fmt.Sprintf("+%d", added), theme.Success)
+					codeBlameStatRow(c, tr("Insertions"), insertions, insertionsColor)
+					deletions, deletionsColor := value(counted, fmt.Sprintf("−%d", deleted), theme.Danger)
+					codeBlameStatRow(c, tr("Deletions"), deletions, deletionsColor)
 				}
-				if width >= 600 && hover.filesLoaded {
+				if width >= 600 && (hover.filesLoaded || hover.filesLoading || hover.loadFiles != nil) {
 					ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Start).Children(func() {
 						ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(metadata)
 						ui.Box(c).Width(1).AlignSelf(ui.Stretch).Background(theme.Border)

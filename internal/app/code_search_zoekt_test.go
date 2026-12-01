@@ -726,3 +726,36 @@ func TestCodeSearchIndexPeriodicRefreshQueuesBehindABuild(t *testing.T) {
 	h.app.code.searchIndex.busy = false
 	h.app.code.searchIndex.refreshQueued = false
 }
+
+func TestZoektIndexSplitsIntoSmallShardsWithoutChangingResults(t *testing.T) {
+	previous := codeSearchIndexShardMax
+	codeSearchIndexShardMax = 600
+	defer func() { codeSearchIndexShardMax = previous }()
+
+	root := t.TempDir()
+	var paths []string
+	for i := range 12 {
+		name := fmt.Sprintf("pkg/file%02d.go", i)
+		body := strings.Repeat(fmt.Sprintf("filler line %d\n", i), 30) + fmt.Sprintf("needle in file %d\n", i)
+		writeWorkspaceSearchTestFile(t, root, name, body)
+		paths = append(paths, name)
+	}
+	directory := buildZoektSearchTestIndex(t, root, paths, nil)
+	shards, err := filepath.Glob(filepath.Join(directory, "*.zoekt"))
+	if err != nil || len(shards) < 2 {
+		t.Fatalf("shards = %v, %v; want several small shards", shards, err)
+	}
+	options := workspaceSearchOptions{Query: "needle", CaseSensitive: true}
+	want, err := searchWorkspaceFilesGoWithOptions(context.Background(), root, paths, options, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options.IndexDirectory = directory
+	got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if backend != workspaceSearchBackendZoekt || len(got) != len(want) || len(got) != 12 {
+		t.Fatalf("backend = %v, %d matches, native %d; want Zoekt and 12", backend, len(got), len(want))
+	}
+}

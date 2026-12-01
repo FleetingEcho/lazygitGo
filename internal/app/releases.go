@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -11,6 +12,11 @@ import (
 )
 
 const projectRepositoryURL = "https://github.com/FleetingEcho/lazygitGo"
+
+// updateCheckInterval is how often a running app looks for a new release on
+// its own. Releases are rare, so a few hours is prompt enough, and it keeps the
+// requests per person far below the rate limit a shared office address has.
+const updateCheckInterval = 4 * time.Hour
 
 // appVersionFallback is the version to show when the build carries none, as
 // `go run` and the tests do. `mygo build` links the version mygo.json names,
@@ -38,7 +44,7 @@ func currentAppVersion() string {
 // starts. lazygitGo has no webview, so the native plugin keeps updates available
 // on every platform without adding a browser runtime.
 func setupUpdater() {
-	mygo.Use(updaternative.Plugin)
+	mygo.Use(updaternative.New(updater.Options{Interval: updateCheckInterval}))
 }
 
 // watchUpdater connects the process-wide updater to this window's chrome.
@@ -70,13 +76,23 @@ func watchUpdater(s *shell) {
 	})
 }
 
-// watchPackageUpdates checks the latest release once at launch, and again
-// whenever the update button is pressed.
+// nextUpdateCheck is the wait before the next automatic check: the interval
+// plus up to a tenth more, so that apps started together do not all ask at once.
+func nextUpdateCheck(interval time.Duration) time.Duration {
+	return interval + time.Duration(rand.Int64N(int64(interval/10)+1))
+}
+
+// watchPackageUpdates checks the latest release at launch, then every
+// updateCheckInterval for as long as the app runs, and again whenever the
+// update button is pressed. Automatic checks never open the dialog or disturb
+// one that is open; a found release only lights the badge.
 func watchPackageUpdates(s *shell, check func(context.Context) (*packageRelease, error)) {
 	run := func(manual bool) {
 		p := &s.packageUpdate
 		if manual {
 			p.open = true
+		} else if p.open {
+			return
 		}
 		if p.checking || p.installing || p.installed {
 			return
@@ -92,6 +108,20 @@ func watchPackageUpdates(s *shell, check func(context.Context) (*packageRelease,
 	s.setUpdateInfo(appUpdateInfo{Enabled: true})
 	s.checkForUpdates = func() { run(true) }
 	run(false)
+	stop := make(chan struct{})
+	s.stopUpdateWatch = func() { close(stop) }
+	go func() {
+		for {
+			timer := time.NewTimer(nextUpdateCheck(updateCheckInterval))
+			select {
+			case <-stop:
+				timer.Stop()
+				return
+			case <-timer.C:
+				s.update(func() { run(false) })
+			}
+		}
+	}()
 }
 
 // finishPackageCheck publishes the result to the badge and the update dialog.

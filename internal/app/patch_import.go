@@ -140,6 +140,7 @@ func (a *app) patchPreviewModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(880).Height(680).MaxWidthPercent(94).MaxHeightPercent(92).
@@ -234,7 +235,7 @@ func (a *app) patchPreviewBody(c *ui.Context) {
 						case file.Binary:
 							ui.Badge(c, tr("Binary"))
 						case file.Additions != 0 || file.Deletions != 0:
-							fileDiffStatCounts(c, file.Path, file.Additions, file.Deletions)
+							fileDiffStatCounts(c, file.Path, file.Additions, file.Deletions, false)
 						}
 					})
 				}

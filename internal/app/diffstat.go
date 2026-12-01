@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"time"
 
@@ -27,7 +28,51 @@ func (a *app) commitDiffStatBlocks(c *ui.Context, commit repository.Commit) {
 		pendingDiffStatBlocks(c, commit.ShortHash, size)
 		return
 	}
+	if a.commitStatsSkipped(commit) {
+		skippedDiffStatBlocks(c, commit.ShortHash, size)
+		return
+	}
 	commitDiffStatBlocksSized(c, commit.ShortHash, added, deleted, size)
+}
+
+// skippedDiffStatBlocks is the six squares of a commit whose lines were not
+// counted: all neutral, with a tooltip that says why, never a count of zero.
+func skippedDiffStatBlocks(c *ui.Context, hash string, size float32) {
+	theme := c.Theme()
+	label := trf("The lines of %s are not counted", hash)
+	row := ui.Row(c).Gap(2).Shrink(0).AlignItems(ui.Center).Label(label).Description(label)
+	row.Children(func() {
+		for i := 0; i < 6; i++ {
+			ui.Box(c).Size(size, size).Shrink(0).Radius(1).Background(theme.TextMuted.Alpha(0.35))
+		}
+	})
+	skippedLinesTooltip(c, row)
+}
+
+// skippedLinesTooltip says why a commit shows no line counts.
+func skippedLinesTooltip(c *ui.Context, anchor ui.Element) {
+	richTooltip(c, anchor, richTip{
+		Title: tr("Lines not counted"),
+		Body:  trf("This commit changes more than %d files, so its added and deleted lines are not counted.", repository.LargeCommitFileLimit),
+	})
+}
+
+// commitFileDiffStat is the figure at the end of a commit's changed-file row:
+// the lines it added and deleted, or, when the commit has too many files to
+// count them, a dash that explains itself. A selected row is highlighted, so
+// its count text is drawn strong.
+func commitFileDiffStat(c *ui.Context, file repository.CommitFile, strong bool) {
+	if !file.LinesSkipped {
+		fileDiffStatCounts(c, file.Path, file.LinesAdded, file.LinesDeleted, strong)
+		return
+	}
+	theme := c.Theme()
+	label := trf("The lines of %s are not counted", file.Path)
+	dash := ui.Row(c).Shrink(0).AlignItems(ui.Center).Label(label)
+	dash.Children(func() {
+		ui.Text(c, "—").TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+	})
+	skippedLinesTooltip(c, dash)
 }
 
 // commitDiffStatBlocksSized is commitDiffStatBlocks with squares of the given
@@ -73,15 +118,20 @@ func commitDiffStatTooltip(c *ui.Context, anchor ui.Element, added, deleted int)
 }
 
 // fileDiffStatCounts shows the exact number of added and deleted lines on a
-// changed-file row. Zero counts stay visible so every row reports both sides
-// of its change, including untracked and binary files whose loader has no
-// textual line count.
-func fileDiffStatCounts(c *ui.Context, path string, added, deleted int) {
+// changed-file row as pure colored text. Zero counts stay visible so every row
+// reports both sides of its change, including untracked and binary files whose
+// loader has no textual line count. A selected row carries a highlight
+// background, so its text is drawn strong (bold) and stays clear over it.
+func fileDiffStatCounts(c *ui.Context, path string, added, deleted int, strong bool) {
 	theme := c.Theme()
 	label := trf("Diff statistics for %s: %d additions, %d deletions", path, added, deleted)
 	ui.Row(c).Gap(6).Shrink(0).AlignItems(ui.Center).Label(label).Tooltip(label).Children(func() {
-		ui.Textf(c, "+%d", added).TextColor(theme.Success).FontSize(theme.FontSize - 1)
-		ui.Textf(c, "−%d", deleted).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+		additions := ui.Text(c, fmt.Sprintf("+%d", added)).TextColor(theme.Success).FontSize(theme.FontSize - 1)
+		deletions := ui.Text(c, fmt.Sprintf("−%d", deleted)).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+		if strong {
+			additions = additions.Bold()
+			deletions = deletions.Bold()
+		}
 	})
 }
 

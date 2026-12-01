@@ -62,6 +62,9 @@ type appSettings struct {
 	// editor; the side-by-side resolver with per-conflict buttons shows
 	// unless it is set.
 	ConflictResolverOff bool `json:"conflictResolverOff"`
+	// NoFoldSingleFolders shows every folder on a row of its own. A chain of
+	// folders that each hold only one folder is drawn as one row unless it is set.
+	NoFoldSingleFolders bool `json:"noFoldSingleFolders,omitempty"`
 	// GraphRowsCompact squeezes the Graph into one line a row, with the author
 	// at its right; the roomy two-line rows with avatars and details show
 	// unless it is set. (The older graphRowsRoomy key is ignored: it made the
@@ -70,6 +73,12 @@ type appSettings struct {
 	// QuitOnClose makes the window's close button quit the app. The zero value
 	// keeps the app running in the tray when there is one.
 	QuitOnClose bool `json:"quitOnClose,omitempty"`
+	// CommitInfoCollapsed folds the author, time and description of the commit
+	// detail pane away, leaving more room for its files and diff.
+	CommitInfoCollapsed bool `json:"commitInfoCollapsed,omitempty"`
+	// RestoreTabs reopens the repositories that were open when the app last
+	// closed. It is off until the user turns it on.
+	RestoreTabs bool `json:"restoreTabs,omitempty"`
 	// DisableShortcuts switches the window's keyboard shortcuts off. The
 	// header icons keep working, so every action stays reachable.
 	DisableShortcuts bool `json:"disableShortcuts"`
@@ -675,6 +684,11 @@ func (a *app) applySettingsChange() {
 	a.commitDetailsLayout = a.settings.CommitDetailsLayout
 	a.ignoreUntracked = a.settings.IgnoreUntracked
 	diffMovedLines.Store(a.settings.ShowMovedLines)
+	if singleFolderFoldingOff.Swap(a.settings.NoFoldSingleFolders) != a.settings.NoFoldSingleFolders {
+		// The rows built under the old choice are not the ones to show.
+		a.fileTreeRowsMemo = nil
+		a.changeRowsMemo = changeRowsMemo{}
+	}
 	a.ensureVisibleSection()
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose

@@ -2,10 +2,13 @@ package app
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"image"
 	"io"
 	"os"
+	"runtime/debug"
+	"sync"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -27,7 +30,22 @@ var chooseHomeBackgroundPath = func(opts mygo.OpenDialogOptions) ([]string, erro
 	return mygo.Dialog.Open(opts)
 }
 
-var decodeHomeBackground = ui.DecodeBitmap
+// maxHomeBackgroundSide is the longest side the picture is kept at. It sits
+// behind a window, so a photograph is shrunk to about a large screen's width: a
+// 40-megapixel picture would otherwise hold 160 MB of pixels for the whole run.
+const maxHomeBackgroundSide = 2560
+
+var decodeHomeBackground = func(data []byte) (*ui.Bitmap, error) {
+	return ui.DecodeBitmapScaled(data, maxHomeBackgroundSide)
+}
+
+// sharedHomeBackground is the one decoded picture every tab draws. Each tab
+// used to decode its own copy, so the memory grew with the number of tabs.
+var sharedHomeBackground struct {
+	sync.Mutex
+	digest [sha256.Size]byte
+	bitmap *ui.Bitmap
+}
 
 // readHomeBackground validates the file's bytes, not just its extension. The
 // extra byte beyond the limit distinguishes an exactly-10-MiB image from an
@@ -55,10 +73,23 @@ func readHomeBackground(path string) (*ui.Bitmap, error) {
 	if int64(config.Width) > maxHomeBackgroundPixels/int64(config.Height) {
 		return nil, errors.New("Choose an image with at most 40 million pixels")
 	}
+	// The picture is decoded once for every tab: a second reader of the same
+	// bytes waits here, then takes the first one's bitmap.
+	digest := sha256.Sum256(data)
+	sharedHomeBackground.Lock()
+	defer sharedHomeBackground.Unlock()
+	if sharedHomeBackground.bitmap != nil && sharedHomeBackground.digest == digest {
+		return sharedHomeBackground.bitmap, nil
+	}
 	bitmap, err := decodeHomeBackground(data)
+	// Decoding a large photograph needs several times the picture's own size
+	// for a moment; give that memory back now rather than keeping it as idle heap.
+	data = nil
+	debug.FreeOSMemory()
 	if err != nil {
 		return nil, errors.New("Choose a valid PNG, JPEG, GIF, WebP, or BMP image")
 	}
+	sharedHomeBackground.digest, sharedHomeBackground.bitmap = digest, bitmap
 	return bitmap, nil
 }
 

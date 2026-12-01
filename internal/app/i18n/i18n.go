@@ -1909,7 +1909,7 @@ var ZhHans = map[string]string{
 	"Optional: enter group/project, or leave empty to use each repository's remote":         "可选：填写 group/project，留空则使用各仓库自己的远程地址",
 	"Optional: use this when the Git remote has another host name, such as git.example.com": "可选：当 Git 远程使用其他主机名（如 git.example.com）时填写",
 	"Participants":              "参与者",
-	"Pull Request":              "Pull Request",
+	"Pull Request":              "拉取请求",
 	"Project":                   "项目",
 	"Remote host":               "远程主机",
 	"replies":                   "条回复",

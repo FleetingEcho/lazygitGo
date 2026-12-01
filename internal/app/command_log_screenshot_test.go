@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"math"
 	"os"
 	"testing"
 
@@ -79,7 +78,10 @@ func TestCommandLogNarrowGeometry(t *testing.T) {
 	}
 	var badge *ui.Rect
 	for _, node := range tester.AccessAll() {
-		if node.Role == ui.RoleText && node.Name == "Succeeded" && math.Abs(float64(node.Bounds.Y-command.Bounds.Y)) < 8 {
+		// A long command wraps onto several lines, and the badge is centered on
+		// the row, so "beside" means within the command's vertical extent.
+		centre := node.Bounds.Y + node.Bounds.H/2
+		if node.Role == ui.RoleText && node.Name == "Succeeded" && centre >= command.Bounds.Y-8 && centre <= command.Bounds.Y+command.Bounds.H+8 {
 			rect := node.Bounds
 			badge = &rect
 			break

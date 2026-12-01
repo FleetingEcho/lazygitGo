@@ -26,6 +26,7 @@ func (a *app) commandLogModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(940).MaxWidthPercent(94).HeightPercent(92).MaxHeightPercent(92).
@@ -33,14 +34,16 @@ func (a *app) commandLogModal(c *ui.Context) {
 				Border(1, theme.Border).Radius(theme.Radius + 4).
 				Role(ui.RoleDialog).Label(tr("Command log")).
 				Children(func() {
-					a.commandLogHeader(c, len(entries))
+					a.commandLogHeader(c, len(entries), entries)
 					ui.Divider(c)
 					a.commandLogTools(c)
 					a.commandLogBody(c, entries)
 					ui.Divider(c)
 					a.commandLogFooter(c, entries)
 				})
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
+			// A question asked from here (Clear) sits above the log: its clicks
+			// and its Escape are the question's, not a way out of the log.
+			if a.confirm == nil && (panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape)) {
 				a.closeCommandLog()
 			}
 		})
@@ -56,7 +59,7 @@ func (a *app) commandLogEntries() []repository.CommandEntry {
 	return a.commandLog.Entries()
 }
 
-func (a *app) commandLogHeader(c *ui.Context, count int) {
+func (a *app) commandLogHeader(c *ui.Context, count int, entries []repository.CommandEntry) {
 	theme := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 		ui.Icon(c, logIcon).FontSize(20).TextColor(theme.Accent)
@@ -66,6 +69,13 @@ func (a *app) commandLogHeader(c *ui.Context, count int) {
 				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 		})
 		ui.Badge(c, fmt.Sprintf("%d", count)).Label(tr("Matching commands"))
+		iconButton(c, "Copy log", "Copy every command and its output", copyIcon, len(entries) == 0, func() {
+			c.Services().WriteClipboard(formatCommandLog(entries))
+			a.notify("success", "Copied command log", trf("%d commands", len(entries)))
+		})
+		iconButton(c, "Clear log", "Clear the command log", trashIcon, len(entries) == 0, func() {
+			a.confirmClearCommandLog(len(entries))
+		})
 		iconButton(c, "Close command log", "Escape", closeIcon, false, a.closeCommandLog)
 	})
 }
@@ -218,8 +228,10 @@ func (a *app) commandLogEntry(c *ui.Context, entry repository.CommandEntry, reve
 			// the same status again for this decorative icon would be redundant.
 			ui.Icon(c, statusIcon).FontSize(16).TextColor(statusColor).Tooltip(status)
 			ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
+				// A long command wraps onto more lines rather than being cut off,
+				// so all of it can be read and selected.
 				commandLogHighlighted(c, commandLogEntryText(entry), a.commandLogQuery, theme.Text).
-					SingleLine().Ellipsis("…").Tooltip(commandLogEntryText(entry))
+					MinWidth(0)
 			})
 			ui.Badge(c, status).Background(statusColor.Alpha(0.14)).TextColor(statusColor).
 				FontSize(theme.FontSize - 2).Tooltip(tr("Command status"))
@@ -244,11 +256,15 @@ func (a *app) commandLogEntry(c *ui.Context, entry repository.CommandEntry, reve
 		expanded := a.commandLogOutputExpanded(entry)
 		output := strings.TrimRight(entry.Output, "\n")
 		if output != "" && expanded {
-			ui.Box(c).FillWidth().Padding(7, 9).Margin(4, 0, 0, 26).Radius(theme.Radius-1).
-				Background(theme.Surface).Border(1, theme.Border).Children(func() {
-				for line := range strings.SplitSeq(output, "\n") {
-					commandLogHighlighted(c, line, a.commandLogQuery, theme.TextMuted)
-				}
+			// The indent is padding of a row, not a margin of the box: a full-width
+			// box with a left margin ran past the dialog's right edge.
+			ui.Row(c).FillWidth().MinWidth(0).Padding(4, 0, 0, 26).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Padding(7, 9).Radius(theme.Radius-1).
+					Background(theme.Surface).Border(1, theme.Border).Children(func() {
+					for line := range strings.SplitSeq(output, "\n") {
+						commandLogHighlighted(c, line, a.commandLogQuery, theme.TextMuted).MinWidth(0)
+					}
+				})
 			})
 		}
 	})
@@ -321,14 +337,8 @@ func (a *app) commandLogFooter(c *ui.Context, entries []repository.CommandEntry)
 		} else {
 			ui.Box(c).Grow(1)
 		}
-		if ui.Button(c, tr("Copy log")).Disabled(len(entries) == 0).
-			Tooltip(tr("Copy every command and its output")).Clicked() {
-			c.Services().WriteClipboard(formatCommandLog(entries))
-			a.notify("success", "Copied command log", trf("%d commands", len(entries)))
-		}
-		if ui.Button(c, tr("Clear")).Disabled(len(entries) == 0).Clicked() {
-			a.clearCommandLog()
-			c.Invalidate()
+		if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+			a.closeCommandLog()
 		}
 		if ui.PrimaryButton(c, tr("Done")).Clicked() {
 			a.closeCommandLog()

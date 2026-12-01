@@ -292,9 +292,14 @@ func (s *gitSession) beginOperation(kind, summary string, undoKind string, snaps
 	if err != nil {
 		return OperationRecord{}, err
 	}
-	state, err := s.patchRepositoryStateWithIgnored(scopeFingerprintsIgnored(scope, enabled))
-	if err != nil {
-		return OperationRecord{}, fmt.Errorf("record operation start: %w", err)
+	// A ref-only operation never reads the worktree, so it does not hash it: that
+	// reads every changed and untracked file and takes many seconds in a big one.
+	var state string
+	if !refOnlyJournalOperation(kind, snapshot) {
+		state, err = s.patchRepositoryStateWithIgnored(scopeFingerprintsIgnored(scope, enabled))
+		if err != nil {
+			return OperationRecord{}, fmt.Errorf("record operation start: %w", err)
+		}
 	}
 	record := OperationRecord{
 		Version: journalVersion, ID: hex.EncodeToString(random[:]), Kind: kind,
@@ -379,7 +384,7 @@ func (s *gitSession) completeJournalOperation(record OperationRecord, actionErr 
 	var stateErr error
 	if record.UndoKind == UndoResetHead {
 		state, stateErr = s.resetRepositoryState(record.HeadBefore, head)
-	} else {
+	} else if !refOnlyJournalOperation(record.Kind, record.Snapshot) {
 		var includeIgnored bool
 		if includeIgnored, stateErr = s.recordFingerprintsIgnored(record.Snapshot); stateErr == nil {
 			state, stateErr = s.patchRepositoryStateWithIgnored(includeIgnored)
@@ -564,6 +569,11 @@ func (s *gitSession) requireUnchangedOperation(record OperationRecord) error {
 	}
 	if state := s.workingTreeState(); state.Any() && (record.WorkspaceGuardAfter == "" || record.GitStateAfter == "" || record.AfterSnapshot == nil) {
 		return fmt.Errorf("cannot undo while %s is in progress", state.Effective().CommandName())
+	}
+	if refOnlyJournalOperation(record.Kind, record.Snapshot) && record.UndoKind == UndoRecreateBranch {
+		// Bringing a deleted branch back touches no file, so what the worktree
+		// holds now does not matter; only the pinned commit has to be there.
+		return s.validateJournalPin(record.RefName, record.ObjectID)
 	}
 	branch, head, err := s.currentOperationIdentity()
 	if err != nil {
@@ -1006,4 +1016,10 @@ func (s *gitSession) finalizeActiveOperationJournal(ctx context.Context, finishe
 		return nil
 	}
 	return nil
+}
+
+// refOnlyJournalOperation is an operation that only removes or adds a ref and
+// kept no workspace snapshot, so neither it nor its undo depends on the files.
+func refOnlyJournalOperation(kind string, snapshot *WorkSnapshot) bool {
+	return kind == OperationBranchDelete && snapshot == nil
 }

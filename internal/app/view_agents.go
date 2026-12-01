@@ -105,7 +105,7 @@ func (a *app) agentsView(c *ui.Context) {
 		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionAgents],
 			"Expand task list", func() {
 				islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-					paneTitleAction(c, fileBracesIcon, "Agent tasks", "New Agent Task",
+					paneTitleAction(c, fileBracesIcon, "Agent tasks", listRefresh{}, "New Agent Task",
 						"Isolated coding-agent work with a durable task identity", a.actionBusy, a.beginNewAgentTask, func() {
 							paneCollapseButton(c, &a.workspacePaneCollapsed[sectionAgents], "Collapse list pane")
 						})

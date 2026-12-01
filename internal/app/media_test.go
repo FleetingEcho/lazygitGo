@@ -60,9 +60,7 @@ func TestBinaryImageChangeShowsBeforeAfterAndFullscreen(t *testing.T) {
 			t.Errorf("media review has no %q: %q", want, h.texts())
 		}
 	}
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	if !a.diffFullscreen || !h.tester.HasText("Before") || !h.tester.HasText("After") {
 		t.Fatal("fullscreen did not retain the media comparison")
@@ -103,6 +101,19 @@ func TestSameMediaReviewComparesContentNotDecodedBitmapIdentity(t *testing.T) {
 	}
 	if !sameMediaReview(nil, nil) || sameMediaReview(first, nil) {
 		t.Fatal("nil media reviews did not compare correctly")
+	}
+}
+
+func TestLargeMediaPreviewKeepsOnlyDisplaySizedPixels(t *testing.T) {
+	preview := decodeMediaData(testPNG(t, 3000, 1200, color.RGBA{R: 255, A: 255}))
+	if preview.problem != "" || preview.bitmap == nil {
+		t.Fatalf("valid large image was not decoded: %q", preview.problem)
+	}
+	if width, height := preview.bitmap.Size(); width != 2560 || height != 1024 {
+		t.Fatalf("decoded pixels = %d × %d, want the bounded 2560 × 1024 preview", width, height)
+	}
+	if preview.width != 3000 || preview.height != 1200 {
+		t.Fatalf("original dimensions changed: %d × %d", preview.width, preview.height)
 	}
 }
 

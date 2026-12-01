@@ -55,6 +55,7 @@ func (s *shell) packageUpdateView(c *ui.Context) {
 	ui.Overlay(c, func() {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		if !p.installing {
 			back.OnShortcut(0, ui.KeyEscape, closeDialog)
 		}

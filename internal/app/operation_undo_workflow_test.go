@@ -59,7 +59,7 @@ func TestRealAppUndoCommitThroughSafetyJournal(t *testing.T) {
 	h.app.pathUserData = t.TempDir()
 	previousJournal := repository.SafetyJournalEnabled()
 	t.Cleanup(func() { repository.SetSafetyJournalEnabled(previousJournal) })
-	h.app.setSafetyJournal(true)
+	h.app.applySafetyJournal(true) // the question is not what this test is about
 	ctx := context.Background()
 	waitFor := func(description string, ready func() bool) {
 		t.Helper()

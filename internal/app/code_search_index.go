@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -114,6 +115,8 @@ type codeSearchIndexState struct {
 	err              string
 	token            uint64
 	cancel           context.CancelFunc
+	// progress is the build in flight, for the memory panel; nil otherwise.
+	progress *codeSearchBuildProgress
 }
 
 type codeSearchIndexInfo struct {
@@ -321,6 +324,9 @@ func (a *app) ensureCodeSearchIndex() {
 	excluded := a.searchExclusions()
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	state.cancel = cancel
+	progress := &codeSearchBuildProgress{}
+	state.progress = progress
+	ctx = withCodeSearchBuildProgress(ctx, progress)
 	go func() {
 		defer a.recoverBackground()
 		unlock := lockCodeSearchIndex(directory)
@@ -337,6 +343,9 @@ func (a *app) ensureCodeSearchIndex() {
 		if ctx.Err() == nil && (info.status == codeSearchIndexMissing || info.status == codeSearchIndexStale) {
 			info, err = buildCodeSearchIndex(ctx, root, paths, excluded, directory)
 			rebuilt = err == nil && info.status == codeSearchIndexReady
+			// The build's documents and postings are garbage now; hand the
+			// pages back instead of leaving them in the window's memory.
+			debug.FreeOSMemory()
 		}
 		a.updateChanged(func() bool {
 			current := &a.code.searchIndex
@@ -345,6 +354,7 @@ func (a *app) ensureCodeSearchIndex() {
 			}
 			current.busy = false
 			current.cancel = nil
+			current.progress = nil
 			if ctx.Err() != nil {
 				current.requested = false
 				current.refreshQueued = false
@@ -489,10 +499,14 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 		Files:               make(map[string]codeSearchIndexFile), Updated: time.Now().UTC(),
 	}
 	filter := workspaceSearchOptions{ExcludedDirectories: excluded}
+	progress := codeSearchBuildProgressFrom(ctx)
+	progress.begin(len(paths))
+	defer progress.end()
 	for _, candidate := range paths {
 		if err = ctx.Err(); err != nil {
 			return missing, err
 		}
+		progress.advance()
 		if !filter.pathIncluded(candidate) {
 			continue
 		}

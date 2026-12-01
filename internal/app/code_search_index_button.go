@@ -41,7 +41,7 @@ func (a *app) codeSearchIndexButton(c *ui.Context) {
 	case building:
 		color = theme.Warning
 		label = tr("Building the code search index")
-		tooltip = tr("Building the code search index… Search uses ripgrep until it is ready.") + "\n" + tr("Double-click to stop indexing.")
+		tooltip = tr("Building the code search index. This can take a while, and it is what makes searching the whole codebase fast. Until it is ready, search uses ripgrep.") + "\n" + tr("Double-click to pause indexing.")
 		togglePause = func() {
 			a.code.searchIndexPaused = true
 			a.resetCodeSearchIndex()
@@ -92,43 +92,13 @@ func (a *app) codeSearchIndexButton(c *ui.Context) {
 	}
 }
 
-// codeSearchIndexOpenDelay is how long a newly opened repository settles before
-// its file list is read for the search index, so opening stays quick and
-// whatever the user does first comes first.
-const codeSearchIndexOpenDelay = 1500 * time.Millisecond
-
-// scheduleCodeSearchIndexOnOpen runs the opening step after a delay. Tests
-// replace it to run the step directly.
-var scheduleCodeSearchIndexOnOpen = func(delay time.Duration, run func()) {
-	time.AfterFunc(delay, run)
-}
-
-// startCodeSearchIndexOnOpen gets a newly opened local repository indexed in the
-// background: shortly after it opens, its file list is read off the UI thread,
-// and the end of that read starts the build. Nothing happens when Zoekt is off
-// for the repository or when it was closed in the meantime.
-func (a *app) startCodeSearchIndexOnOpen() {
-	if !codeSearchIndexingSupported() || a.currentZoektRepositoryRoot() == "" || !a.zoektCodeSearchEnabled() {
-		return
-	}
-	root, generation := a.snapshot.Root, a.generation
-	scheduleCodeSearchIndexOnOpen(codeSearchIndexOpenDelay, func() {
-		a.updateChanged(func() bool {
-			if a.snapshot.Root != root || a.generation != generation || !a.zoektCodeSearchEnabled() {
-				return false
-			}
-			a.ensureCodeFiles()
-			return false
-		})
-	})
-}
-
 // startCodeSearchIndex builds the index now, or checks that the one on disk is
 // current: it reads the file list first when that is not done yet.
 func (a *app) startCodeSearchIndex() {
 	if a.code.filesTruncated || a.code.searchIndexPaused {
 		return
 	}
+	a.code.searchIndexWanted = true
 	state := &a.code.searchIndex
 	if !a.code.filesLoaded {
 		a.requestCodeFiles()

@@ -272,7 +272,7 @@ func TestOverviewFillsTallViewportAndScrollsInShortWindows(t *testing.T) {
 		t.Fatalf("recent activity did not grow to the viewport bottom: bounds=%+v max scroll=%g", recent, a.cockpit.scroll.MaxY)
 	}
 	height := cardBounds("Branch health").H
-	for _, label := range []string{"Code changes", "Working tree", "Collaboration"} {
+	for _, label := range []string{"Commit history", "Working tree", "Collaboration"} {
 		if got := cardBounds(label).H; got < height-0.001 || got > height+0.001 {
 			t.Errorf("%s height = %g, want %g (within 0.001 DIP)", label, got, height)
 		}
@@ -380,7 +380,7 @@ func TestOverviewShowsContributorStatistics(t *testing.T) {
 	if _, ok := h.tester.Find("Alice Example — 2 commits"); !ok {
 		t.Fatalf("top contributor for the week is missing: %q", texts)
 	}
-	// The Contributors card has its own period dropdown, apart from Code changes.
+	// A longer period reads the history again instead of reusing the week's data.
 	if err := h.tester.Click("Contributor period"); err != nil {
 		t.Fatal(err)
 	}
@@ -389,9 +389,6 @@ func TestOverviewShowsContributorStatistics(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if h.app.cockpit.insights.volumePeriod != contributorRangeWeek {
-		t.Fatal("the Contributors period must not change the Code changes period")
-	}
 	// A longer period reads the history again (it covers twice the period), so
 	// wait for that read before counting.
 	h.waitFor(t, "the year's contributors", func() bool { return h.app.cockpit.contributors.loaded })
@@ -561,33 +558,6 @@ func TestCommitHeatmapCountsDaysStreaksAndLevels(t *testing.T) {
 	}
 }
 
-func TestCodeVolumeBucketsByPeriod(t *testing.T) {
-	now := time.Unix(100_000_000, 0)
-	day := int64(24 * 3600)
-	volume := repository.CodeVolume{Commits: []repository.CommitVolume{
-		{At: now.Unix() - day, Added: 10, Deleted: 2},
-		{At: now.Unix() - 2*day, Added: 5},
-		{At: now.Unix() - 40*day, Added: 99}, // outside the week
-	}}
-	stats := bucketCodeVolume(volume, contributorRangeWeek, now)
-	if stats.Added != 15 || stats.Deleted != 2 || stats.Commits != 2 || len(stats.BucketAdded) != 7 {
-		t.Fatalf("week = %+v", stats)
-	}
-	if stats.BucketAdded[5] != 10 || stats.BucketDeleted[5] != 2 || stats.BucketAdded[4] != 5 {
-		t.Fatalf("week buckets = %v / %v", stats.BucketAdded, stats.BucketDeleted)
-	}
-	all := bucketCodeVolume(volume, contributorRangeAll, now)
-	if all.Added != 114 || len(all.BucketAdded) != 24 {
-		t.Fatalf("all = %+v", all)
-	}
-	if since := codeVolumeSince(contributorRangeWeek, now); since != now.Unix()+1-7*day {
-		t.Fatalf("since = %d", since)
-	}
-	if codeVolumeSince(contributorRangeAll, now) != 0 {
-		t.Fatal("the whole history has no start")
-	}
-}
-
 func TestBranchHealthGroupsMergedStaleAndFarBehind(t *testing.T) {
 	now := time.Unix(200_000_000, 0)
 	day := int64(24 * 3600)
@@ -614,23 +584,18 @@ func TestBranchHealthGroupsMergedStaleAndFarBehind(t *testing.T) {
 	}
 }
 
-// insightsSession answers the code-volume and branch-health reads, with the
-// contributor summary the heat map is counted from.
+// insightsSession answers the branch-health read, with the contributor
+// summary the heat map is counted from.
 type insightsSession struct {
 	summarySession
-	volume repository.CodeVolume
 	health repository.BranchHealth
-}
-
-func (s insightsSession) CodeVolume(context.Context, string, int64, int) (repository.CodeVolume, error) {
-	return s.volume, nil
 }
 
 func (s insightsSession) BranchHealth(context.Context) (repository.BranchHealth, error) {
 	return s.health, nil
 }
 
-func TestOverviewShowsHeatmapCodeChangesAndBranchHealth(t *testing.T) {
+func TestOverviewShowsHeatmapCommitHistoryAndBranchHealth(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	now := time.Now().Unix()
 	day := int64(24 * 3600)
@@ -640,7 +605,6 @@ func TestOverviewShowsHeatmapCodeChangesAndBranchHealth(t *testing.T) {
 			Contributors: []repository.Contributor{{Name: "Alice", Email: "a@x", Commits: 3, CommitTimes: []int64{now - 5*day, now - 4*day, now - day}}},
 			TotalCommits: 3, FirstCommit: now - 5*day, LastCommit: now - day,
 		}},
-		volume: repository.CodeVolume{Commits: []repository.CommitVolume{{At: now - day, Added: 1200, Deleted: 300, Files: 4}}},
 		health: repository.BranchHealth{Default: "main", Branches: []repository.BranchHealthEntry{
 			{Name: "main", Current: true, LastCommit: now},
 			{Name: "done", Merged: true, LastCommit: now - 3*day, Behind: 2},
@@ -651,15 +615,17 @@ func TestOverviewShowsHeatmapCodeChangesAndBranchHealth(t *testing.T) {
 	h.tester.SetSize(1280, 2400)
 	h.tester.Frame()
 	h.waitFor(t, "the history reads", func() bool {
-		in := h.app.cockpit.insights
-		return h.app.cockpit.contributors.loaded && in.volumeLoaded && in.healthLoaded
+		return h.app.cockpit.contributors.loaded && h.app.cockpit.insights.healthLoaded
 	})
 	h.tester.Frame()
 	texts := h.texts()
-	for _, want := range []string{"Commit activity", "Code changes", "Branch health", "3 commits in the last year"} {
+	for _, want := range []string{"Commit activity", "Commit history", "Recent activity", "Branch health", "3 commits in the last year"} {
 		if !slices.Contains(texts, want) {
 			t.Errorf("Overview is missing %q: %q", want, texts)
 		}
+	}
+	if slices.Contains(texts, "Code changes") {
+		t.Fatal("the replaced Code changes card is still present")
 	}
 	// The merged group is first. Branches are only listed here: deleting them
 	// is left to the Branches page.
@@ -682,9 +648,8 @@ func TestOverviewShowsHeatmapCodeChangesAndBranchHealth(t *testing.T) {
 	}
 }
 
-// The charts take the height their card has, instead of a fixed few pixels, and
-// a card that is still loading is not much shorter than the finished one.
-func TestOverviewChartsFillTheirCards(t *testing.T) {
+// The heat map takes the height its card has instead of a fixed few pixels.
+func TestOverviewHeatmapFillsItsCard(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	now := time.Now().Unix()
 	day := int64(24 * 3600)
@@ -694,7 +659,6 @@ func TestOverviewChartsFillTheirCards(t *testing.T) {
 			Contributors: []repository.Contributor{{Name: "Alice", Email: "a@x", Commits: 3, CommitTimes: []int64{now - 5*day, now - 4*day, now - day}}},
 			TotalCommits: 3, FirstCommit: now - 5*day, LastCommit: now - day,
 		}},
-		volume: repository.CodeVolume{Commits: []repository.CommitVolume{{At: now - day, Added: 1200, Deleted: 300, Files: 4}}},
 		health: repository.BranchHealth{Default: "main", Branches: []repository.BranchHealthEntry{
 			{Name: "done", Merged: true, LastCommit: now - 3*day, Behind: 2},
 			{Name: "d2", Merged: true, LastCommit: now - 3*day}, {Name: "d3", Merged: true, LastCommit: now - 3*day},
@@ -706,29 +670,15 @@ func TestOverviewChartsFillTheirCards(t *testing.T) {
 	h.tester.SetSize(1280, 2400)
 	h.tester.Frame()
 	h.waitFor(t, "the history reads", func() bool {
-		in := h.app.cockpit.insights
-		return h.app.cockpit.contributors.loaded && in.volumeLoaded && in.healthLoaded
+		return h.app.cockpit.contributors.loaded && h.app.cockpit.insights.healthLoaded
 	})
 	h.tester.Frame()
-	for _, label := range []string{"Commits over the period", "Lines added and deleted over the period"} {
-		info, ok := h.tester.Access(label)
-		if !ok {
-			t.Fatalf("chart %q is missing", label)
-		}
-		if info.Bounds.H < 44 {
-			t.Errorf("chart %q is only %.0f DIP high", label, info.Bounds.H)
-		}
-		t.Logf("%s: %+v", label, info.Bounds)
+	info, ok := h.tester.Access("Commits over the period")
+	if !ok {
+		t.Fatal("the contributor chart is missing")
 	}
-	for _, card := range []string{"Code changes", "Branch health"} {
-		if info, ok := h.tester.Access(card); ok {
-			t.Logf("card %s: %+v", card, info.Bounds)
-		}
-	}
-	chart, _ := h.tester.Access("Lines added and deleted over the period")
-	card, _ := h.tester.Access("Code changes")
-	if bottom := card.Bounds.Y + card.Bounds.H; chart.Bounds.Y+chart.Bounds.H < bottom-40 {
-		t.Errorf("the chart ends at %.0f, far above its card's bottom %.0f", chart.Bounds.Y+chart.Bounds.H, bottom)
+	if info.Bounds.H < 44 {
+		t.Errorf("the contributor chart is only %.0f DIP high", info.Bounds.H)
 	}
 }
 
@@ -747,7 +697,7 @@ func TestOverviewLoadsOnlyWhenOpenedAndRefreshes(t *testing.T) {
 	h.tester.SetSize(1280, 1800)
 	h.tester.Frame()
 	h.tester.Frame()
-	if in := h.app.cockpit.insights; h.app.cockpit.contributors.loading || h.app.cockpit.contributors.loaded || in.healthLoading || in.volumeLoading {
+	if h.app.cockpit.contributors.loading || h.app.cockpit.contributors.loaded || h.app.cockpit.insights.healthLoading {
 		t.Fatal("the Overview read its data before it was opened")
 	}
 	h.app.setWorkspaceTab(sectionOverview)

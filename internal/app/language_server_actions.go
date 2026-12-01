@@ -446,6 +446,7 @@ func (a *app) codeLanguageDialogView(c *ui.Context) {
 		c.Key("code-language-dialog")
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(560).MaxWidthPercent(92).MaxHeightPercent(82).Padding(22).Gap(14).

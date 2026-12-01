@@ -13,7 +13,7 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-func TestCompareModeTabsAboveRefsWithIndividualTooltips(t *testing.T) {
+func TestCompareModeTabsShareTheTitleRowAboveRefsWithIndividualTooltips(t *testing.T) {
 	h := menuTestApp(t)
 	h.press(t, ui.KeyW)
 
@@ -31,8 +31,12 @@ func TestCompareModeTabsAboveRefsWithIndividualTooltips(t *testing.T) {
 			t.Fatalf("missing %q tab", mode.label)
 		}
 		bounds := tab.Bounds
-		if index == 0 && bounds.X != from.Bounds.X {
-			t.Fatalf("the first tab starts at x=%v, want alignment with the From ref at x=%v", bounds.X, from.Bounds.X)
+		if index == 0 {
+			// The tabs sit on the title's own row, after it, to leave the page's
+			// height for the results.
+			if bounds.X <= from.Bounds.X {
+				t.Fatalf("the first tab at x=%v should follow the title, to the right of x=%v", bounds.X, from.Bounds.X)
+			}
 		}
 		if bounds.Y+bounds.H > from.Bounds.Y {
 			t.Fatalf("%q tab overlaps or follows the From ref input", mode.label)
@@ -472,6 +476,7 @@ func compareTestApp(t *testing.T) (*harness, *callRecorder) {
 }
 
 func TestCompareFileTreeSearchKeepsSourceIndicesAndFoldsDirectories(t *testing.T) {
+	withoutFolderFolding(t)
 	h, calls := compareTestApp(t)
 	h.app.compare.files = nestedTreeCommitFiles()
 	h.app.compare.selected = 0
@@ -625,7 +630,7 @@ func TestCompareDiffActionsAreSmallAndRightAligned(t *testing.T) {
 	h, _ := compareTestApp(t)
 	labels := []string{
 		"Toggle whitespace-only diff changes", "Change diff context lines", "Toggle diff layout",
-		"Toggle diff line wrapping", "Toggle moved-line notes", "Save diff", "Expand diff",
+		"Toggle diff line wrapping", "Toggle moved-line notes", "Save diff", "Maximize panel",
 	}
 	var previous ui.Rect
 	for index, label := range labels {
@@ -656,9 +661,7 @@ func TestCompareDiffActionsAreSmallAndRightAligned(t *testing.T) {
 func TestCompareWholeWindowDiffSwitchesFilesAndKeepsAllControls(t *testing.T) {
 	h, calls := compareTestApp(t)
 	ordinaryOptions := h.app.diffOptions
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	if !h.app.diffFullscreen || len(h.app.diffFullscreenRows) != len(h.app.compare.files) {
 		t.Fatal("the comparison did not open with its files in the whole-window diff")

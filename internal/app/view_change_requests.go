@@ -898,6 +898,8 @@ func (a *app) changeRequestsView(c *ui.Context) {
 						changeRequestCountBadge(c, len(a.changeRequests.items), a.changeRequests.more)
 					}
 					ui.Spacer(c).Grow(1)
+					listRefreshButton(c, listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
+						busy: a.changeRequests.loading, run: a.refreshChangeRequests})
 					flatIconButton(c, "New pull request", "Open the page that creates a pull or merge request",
 						plusIcon, 14, 3, newURL == "" || a.openExternalURL == nil, func() {
 							a.openExternalURL(newURL)
@@ -908,8 +910,6 @@ func (a *app) changeRequestsView(c *ui.Context) {
 						})
 					flatIconButton(c, "Connect host", "Set the server address and access token", settingsIcon, 14, 3,
 						false, a.openHostingAccess)
-					flatIconButton(c, "Refresh pull requests", "Reload pull and merge requests", refreshIcon, 14, 3,
-						a.changeRequests.loading, a.refreshChangeRequests)
 					commitFilterButton(c, "Filter by author, branch, label or date",
 						a.changeRequests.filters.active() > 0, a.openChangeRequestFilters)
 					paneCollapseButton(c, &a.workspacePaneCollapsed[sectionPullRequests], "Collapse list pane")
@@ -1224,6 +1224,7 @@ func (a *app) changeRequestDisplayOptions(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(380).MaxWidthPercent(94).MaxHeightPercent(92).
@@ -1873,6 +1874,7 @@ func (a *app) requestDiffFullscreen(c *ui.Context, overlayTopInset float32) {
 	ui.Overlay(c, func() {
 		back := ui.Row(c).Absolute().Left(0).Top(overlayTopInset).Right(0).Bottom(0).
 			Background(ui.RGBA(0, 0, 0, 0.3)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			width := &a.changeRequests.drawerWidth

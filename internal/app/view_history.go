@@ -400,6 +400,7 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 				return a.commitDetailsVisible()
 			}
 			a.commitDiffPatch = diff.Patch
+			a.noteFileLines(commit.Hash, &a.commitFiles, file.Path, diff.Patch)
 			a.commitDiffState = state
 			a.commitDiffMedia = media
 			if target := a.historyDiffTarget; target != nil && target.hash == commit.Hash && target.path == file.Path && state == nil {
@@ -589,6 +590,7 @@ func (a *app) historyListHeader(c *ui.Context) {
 				}
 			}
 			ui.Spacer(c).Grow(1)
+			a.commitRefreshButton(c)
 			commitHeaderButton(c, "Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
 			a.commitSelectionModeButton(c)
 			if a.historyChangesAvailable() {
@@ -604,7 +606,6 @@ func (a *app) historyListHeader(c *ui.Context) {
 					a.clearCommitFilter(sectionHistory)
 				})
 			}
-			a.commitRefreshButton(c)
 			paneCollapseButton(c, &a.workspacePaneCollapsed[sectionHistory], "Collapse list pane")
 		})
 		if filtered {
@@ -919,7 +920,11 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 			a.notifyCopied(c.Services(), "title", commit.Subject)
 		}
 		if !metadataOnly {
-			a.expandDiffButton(c)
+			if a.workspaceTab == sectionCompare {
+				a.compareDetailMaxButton(c)
+			} else {
+				a.expandDiffButton(c)
+			}
 		}
 	})
 	if actionIcons != nil {
@@ -933,7 +938,19 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 	if a.workspaceTab == sectionReflog {
 		copyLabel = "Copy reflog commit hash"
 	}
-	a.commitHashRow(c, *commit, copyLabel)
+	// The author, the time and the description can be folded away, so the files
+	// and the diff below get the room; the choice is kept between runs.
+	folded := !metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata()
+	if metadataOnly {
+		a.commitHashRow(c, *commit, copyLabel)
+	} else {
+		a.commitHashRowWith(c, *commit, copyLabel, func() { a.commitInfoToggle(c) })
+	}
+	if folded {
+		state.requestDetails(*commit)
+		a.commitFilesAndDiff(c, commit, state)
+		return
+	}
 	if commit.AuthorName != "" || commit.AuthorEmail != "" {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			a.authorAvatar(c, *commit, 24)
@@ -1015,6 +1032,7 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 				ui.Icon(c, folderIcon).FontSize(13).TextColor(theme.Accent)
 				ui.Text(c, tr(cmp.Or(state.filesTitle, "Commit files"))).Bold().Grow(1)
 				ui.Badge(c, fmt.Sprintf("%d", len(files)))
+				a.largeCommitBadge(c, *commit, files, state)
 				a.commitFileFinderButton(c)
 				a.fileTreeModeButton(c)
 				if *state.filesLoading {
@@ -1041,13 +1059,14 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 				services := row.Context.Services()
 				fileRow := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(6, 8, 6, float32(8+16*item.depth))
 				reveal := state.fileActions != nil && (fileRow.Hovered() || row.Selected())
+				a.pinDiffTabOnDoubleClick(fileRow, file.Path)
 				guides.decorate(fileRow, item, row).Children(func() {
 					fileTypeMark(row.Context, file.Path, 13, row.Selected())
 					ui.Text(row.Context, item.name).Grow(1).SingleLine().Tooltip(file.Path)
 					if reveal {
 						state.fileActions(row.Context, *commit, file)
 					}
-					fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted)
+					commitFileDiffStat(row.Context, file, row.Selected())
 					statusSlot(row.Context, statusLetter(file.Status),
 						rowStatusColor(theme, row, theme.Warning))
 				}).PopoverMenu(func(m *ui.Menu) {
@@ -1070,6 +1089,7 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 		})
 	}, func() {
 		ui.Column(c).Fill().Children(func() {
+			a.zenTabStrip(c)
 			if *state.selectedFile >= 0 && *state.selectedFile < len(files) && !*state.filesLoading && *state.filesError == "" {
 				state.requestDiff(*commit, files[*state.selectedFile])
 			}
@@ -1131,4 +1151,32 @@ func internalRecoveryMetadataNotice(c *ui.Context) {
 
 func shortParentHash(hash string) string {
 	return hash[:min(len(hash), 7)]
+}
+
+// commitInfoToggle folds or unfolds the author, time and description of the
+// commit shown in the detail pane.
+func (a *app) commitInfoToggle(c *ui.Context) {
+	theme := c.Theme()
+	label, tooltip, icon := "Hide commit information", "Hide the author, time and description to give the files and diff more room", chevronUpIcon
+	if a.settings.CommitInfoCollapsed {
+		label, tooltip, icon = "Show commit information", "Show the author, time and description", chevronDownIcon
+	}
+	button := ui.ButtonBase(c).Padding(3).Shrink(0).Radius(theme.Radius).Label(tr(label)).Tooltip(tr(tooltip))
+	ink := theme.TextMuted
+	if a.settings.CommitInfoCollapsed {
+		// Folded: the button shows it, as the diff options show what is on, so
+		// the hidden information is not mistaken for missing.
+		button.Background(theme.Accent.Alpha(0.22)).Border(1, theme.Accent.Alpha(0.55))
+		ink = theme.Accent
+		if button.Hovered() {
+			button.Background(theme.Accent.Alpha(0.32))
+		}
+	} else if button.Hovered() {
+		button.Background(theme.SurfaceHover)
+	}
+	button.Children(func() { ui.Icon(c, icon).FontSize(14).TextColor(ink) })
+	if button.Clicked() {
+		a.settings.CommitInfoCollapsed = !a.settings.CommitInfoCollapsed
+		a.applySettingsChange()
+	}
 }

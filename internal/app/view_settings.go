@@ -16,6 +16,7 @@ func (a *app) settingsChanged(c *ui.Context) {
 	a.saveSettings()
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose
+	setResourceReadoutVisible(a.statusActionVisible("resource-usage"))
 	refreshTrayMenu()
 	if c != nil {
 		c.Invalidate()
@@ -208,6 +209,7 @@ func (a *app) settingsModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(960).Height(660).MaxWidthPercent(94).MaxHeightPercent(92).
@@ -747,12 +749,22 @@ func (a *app) behaviorSettings(c *ui.Context) {
 				a.applySettingsChange()
 				c.Invalidate()
 			}
+			foldFolders := !a.settings.NoFoldSingleFolders
+			if settingsSwitch(c, "Fold folders that hold only one folder", "", &foldFolders) {
+				a.settings.NoFoldSingleFolders = !foldFolders
+				a.applySettingsChange()
+				c.Invalidate()
+			}
 			untracked := settingsSwitch(c, "Ignore untracked files", "", &a.settings.IgnoreUntracked)
 			if untracked {
 				a.applySettingsChange()
 				c.Invalidate()
 			}
 			a.hotkeysSwitch(c)
+			if settingsSwitch(c, "Reopen my repositories when the app starts", "Remember the open repository tabs, and open them all again the next time the app starts", &a.settings.RestoreTabs) {
+				a.applySettingsChange()
+				c.Invalidate()
+			}
 			ui.Divider(c)
 			a.closeBehaviorSetting(c)
 			ui.Divider(c)

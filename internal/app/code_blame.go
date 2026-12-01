@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"hash/fnv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -34,8 +36,39 @@ type codeBlameHoverState struct {
 	filesCollapsed bool
 	infoExpanded   bool
 	loading        bool
+	// statsLoading is true while the file list is shown and its line counts
+	// are still being counted.
+	statsLoading bool
+	// fileCount is how many files the commit changed, -1 when unknown. The files
+	// are never read by themselves: loadFiles starts that read when the user
+	// asks. filesLoading is true while it runs, and
+	// filesLarge when the commit is too big to list whole or count lines of.
+	fileCount int
+	// filesCounting is true while the count of changed files is being read, and
+	// fileCountUnknown when it took too long to give one.
+	filesCounting    bool
+	fileCountUnknown bool
+	// linesCounted is true once the files carry their added and deleted lines;
+	// a commit too big to count shows none rather than zeros.
+	linesCounted bool
+	// drawn is set each frame the editor draws the card. The editor drops its
+	// hover on its own once the pointer has left it, and tells nobody, so a
+	// frame that builds the editor without drawing the card means it is gone.
+	drawn bool
+	// minHeight is the tallest the card has been: it never shrinks, so it does
+	// not move as its content changes.
+	minHeight float32
+	// descriptionRaw shows the description as its Markdown source, and markdown
+	// is the toolkit renderer's state for it.
+	descriptionRaw bool
+	markdown       *markdown.Options
+	loadFiles      func()
+	filesLoading   bool
+	filesLarge     bool
 	loadError      string
 	token          uint64
+	// cancel stops what the card is loading when it closes.
+	cancel context.CancelFunc
 }
 
 // historyDiffTarget survives the asynchronous History, file-list and
@@ -79,6 +112,9 @@ func invalidateCodeBlame(document *codeDocument) {
 
 func (a *app) syncCodeBlame(document *codeDocument) {
 	defer a.guardCodeBlame(document)
+	if a.codeBlameHover.source == document {
+		a.codeBlameHover.drawn = false
+	}
 	if !codeBlameAvailable(document) || !document.blameEnabled {
 		return
 	}
@@ -480,6 +516,9 @@ func (a *app) guardCodeBlame(document *codeDocument) {
 
 func (a *app) disableCodeBlameAfterFault(document *codeDocument, reason string) {
 	defer func() { _ = recover() }()
+	if a.codeBlameHover.cancel != nil {
+		a.codeBlameHover.cancel()
+	}
 	a.codeBlameHover = codeBlameHoverState{token: a.codeBlameHover.token + 1}
 	if document != nil {
 		document.blameEnabled = false
@@ -520,6 +559,7 @@ func (a *app) configureCodeBlame(document *codeDocument) {
 	previousRender := document.state.RenderHover
 	document.state.RenderHover = func(c *ui.Context, panel ui.Element, hover *editor.HoverCard) {
 		if a.codeBlameHover.open && a.codeBlameHover.source == document {
+			a.codeBlameHover.drawn = true
 			a.renderCodeBlameHover(c, panel, hover)
 			return
 		}
@@ -578,10 +618,20 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 	hover.description = ""
 	hover.files = nil
 	hover.filesLoaded = false
+	hover.minHeight = codeBlameStartHeight
+	hover.filesLoading = false
+	hover.filesLarge = false
+	hover.fileCount = -1
+	hover.filesCounting = false
+	hover.fileCountUnknown = false
+	hover.linesCounted = false
+	hover.loadFiles = nil
 	hover.filesCollapsed = false
-	// More info starts folded: the card stays short, and it opens on click.
-	hover.infoExpanded = false
+	// More info starts open: the author, date and totals are what the card is for.
+	hover.infoExpanded = true
+	hover.descriptionRaw = false
 	hover.loading = false
+	hover.statsLoading = false
 	hover.loadError = ""
 	offset := document.state.Buffer.Snapshot().LineEnd(line)
 	document.state.ShowHover(offset, offset, "", func(c *ui.Context) {
@@ -600,7 +650,93 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 	sourcePath := document.path
 	bufferVersion := document.state.Buffer.Version()
 	hover.loading = true
-	ctx := a.repositoryWork.Context()
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	// Closing the card cancels ctx, and with it everything still being read.
+	hover.cancel = cancel
+	stale := func() bool {
+		return repositoryGeneration != a.generation || token != hover.token || !hover.open || hover.blame.Hash != blame.Hash ||
+			document.generation != documentGeneration || document.blameToken != blameToken ||
+			document.path != sourcePath || a.code.documents[sourcePath] != document ||
+			!document.blameEnabled || document.state == nil || document.state.Buffer.Version() != bufferVersion
+	}
+	visible := func() bool { return a.workspaceTab == sectionCode && a.activeCodeDocument() == document }
+
+	// readFiles lists the commit's files off the UI goroutine. A commit over
+	// repository.LargeCommitFileLimit files is never diffed: only its first paths
+	// are listed, and large is set.
+	readFiles := func(commit repository.Commit) (files []repository.CommitFile, large bool, err error) {
+		if capped, ok := session.(repository.CappedCommitFilesSession); ok {
+			return capped.CommitFilesCapped(ctx, commit)
+		}
+		if _, ok := session.(repository.CommitStatsSession); ok {
+			// The files come first, without their line counts: counting lines
+			// is what takes long in a big commit, and the list is useful
+			// without it.
+			files, err = requireHistorySession(session).CommitFilesWithoutStats(ctx, commit)
+			return files, false, err
+		}
+		files, err = requireHistorySession(session).CommitFiles(ctx, commit)
+		return files, false, err
+	}
+	stats, statsAvailable := session.(repository.CommitStatsSession)
+	wantStats := func(files []repository.CommitFile, large bool, err error) bool {
+		return statsAvailable && !large && err == nil && len(files) > 0 && ctx.Err() == nil
+	}
+	// showFiles runs on the UI goroutine and puts the list on the card.
+	showFiles := func(files []repository.CommitFile, large bool, filesErr error, counting bool) {
+		hover.filesLoading = false
+		// Without a separate count the files come with their lines; a large
+		// commit has none, and neither has one still being counted.
+		hover.linesCounted = !large && !counting && !statsAvailable
+		hover.statsLoading = counting
+		hover.files = files
+		hover.filesLarge = large
+		hover.filesLoaded = filesErr == nil
+		if filesErr != nil {
+			hover.loadError = strings.TrimSpace(hover.loadError + "\n" + safeError(filesErr))
+		}
+	}
+	// countLines fills the line counts in after the list is shown. They are
+	// dropped if the card was closed meanwhile: closing it kills the git process
+	// counting them.
+	countLines := func(commit repository.Commit) {
+		counts, statsErr := stats.CommitFileStats(ctx, commit)
+		a.updateChanged(func() bool {
+			defer a.guardCodeBlame(document)
+			if stale() {
+				return false
+			}
+			hover.statsLoading = false
+			if statsErr == nil {
+				hover.linesCounted = true
+				for i := range hover.files {
+					count := counts[hover.files[i].Path]
+					hover.files[i].LinesAdded, hover.files[i].LinesDeleted = count.Added, count.Deleted
+				}
+			} else if ctx.Err() == nil {
+				hover.loadError = strings.TrimSpace(hover.loadError + "\n" + safeError(statsErr))
+			}
+			return visible()
+		})
+	}
+	// loadFiles is what the "Show changed files" button starts for a big commit.
+	loadFiles := func(commit repository.Commit) {
+		defer a.recoverBackground()
+		files, large, filesErr := readFiles(commit)
+		counting := wantStats(files, large, filesErr)
+		a.updateChanged(func() bool {
+			defer a.guardCodeBlame(document)
+			if stale() {
+				return false
+			}
+			showFiles(files, large, filesErr, counting)
+			return visible()
+		})
+		if counting {
+			countLines(commit)
+		}
+	}
+
 	go func() {
 		defer a.recoverBackground()
 		commits, err := requireCommitSearchSession(session).SearchCommits(ctx, repository.CommitFilter{Query: blame.Hash, Limit: 1})
@@ -608,40 +744,83 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 			err = fmt.Errorf("commit %s was not found", strings.TrimSpace(shortBlameHash(blame.Hash)))
 		}
 		var message repository.CommitMessage
-		var files []repository.CommitFile
-		var messageErr, filesErr error
+		var messageErr error
+		// The files never load by themselves: the card says how many there are
+		// and waits for the user to ask. Counting reads every changed path, which
+		// takes a while for a commit of a hundred thousand files, so the card is
+		// shown first and the count follows on its own.
+		counter, canCount := session.(repository.CommitFileCountSession)
 		if err == nil {
 			message, messageErr = requireHistorySession(session).CommitMessage(ctx, commits[0])
-			files, filesErr = requireHistorySession(session).CommitFiles(ctx, commits[0])
 		}
 		a.updateChanged(func() bool {
 			defer a.guardCodeBlame(document)
-			if repositoryGeneration != a.generation || token != hover.token || !hover.open || hover.blame.Hash != blame.Hash ||
-				document.generation != documentGeneration || document.blameToken != blameToken ||
-				document.path != sourcePath || a.code.documents[sourcePath] != document ||
-				!document.blameEnabled || document.state == nil || document.state.Buffer.Version() != bufferVersion {
+			if stale() {
 				return false
 			}
 			hover.loading = false
 			if err != nil {
 				hover.loadError = safeError(err)
-			} else {
-				hover.commit = commits[0]
-				hover.description = message.Description
-				hover.files = files
-				hover.filesLoaded = filesErr == nil
-				var failures []string
-				for _, detailErr := range []error{messageErr, filesErr} {
-					if detailErr != nil {
-						failures = append(failures, safeError(detailErr))
-					}
-				}
-				hover.loadError = strings.Join(failures, "\n")
+				return visible()
 			}
-			return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+			hover.commit = commits[0]
+			hover.description = message.Description
+			hover.filesCounting = canCount
+			if messageErr != nil {
+				hover.loadError = safeError(messageErr)
+			}
+			commit := commits[0]
+			hover.loadFiles = func() {
+				if hover.filesLoading || hover.filesLoaded {
+					return
+				}
+				hover.filesLoading = true
+				go loadFiles(commit)
+			}
+			return visible()
+		})
+		if err != nil || !canCount || ctx.Err() != nil {
+			return
+		}
+		countCtx, stopCounting := context.WithTimeout(ctx, codeBlameCountTimeout)
+		count, countErr := counter.CommitFileCount(countCtx, commits[0])
+		stopCounting()
+		if ctx.Err() != nil {
+			return
+		}
+		a.updateChanged(func() bool {
+			defer a.guardCodeBlame(document)
+			if stale() {
+				return false
+			}
+			hover.filesCounting = false
+			if countErr == nil {
+				hover.fileCount = count
+				// A small commit shows its files, and counts their lines, by
+				// itself; a bigger one waits for the button.
+				if count <= codeBlameAutoLoadFiles && hover.loadFiles != nil {
+					hover.loadFiles()
+				}
+			} else {
+				// Too many to count in the time allowed: say so, and the
+				// files still list from the first 500 on request.
+				hover.fileCountUnknown = true
+			}
+			return visible()
 		})
 	}()
 }
+
+// codeBlameAutoLoadFiles is how many changed files a commit may have for the card
+// to list them, and count their lines, without being asked.
+const codeBlameAutoLoadFiles = 100
+
+// codeBlameCountTimeout is how long the card spends counting a commit's files.
+const codeBlameCountTimeout = 8 * time.Second
+
+// codeBlameStartHeight is how tall the card is before anything has been drawn:
+// none. It only holds the height it has reached, so no empty space is reserved.
+const codeBlameStartHeight = float32(0)
 
 func (a *app) closeCodeBlameDetails() {
 	hover := &a.codeBlameHover
@@ -654,6 +833,15 @@ func (a *app) closeCodeBlameDetails() {
 	hover.open = false
 	hover.source = nil
 	hover.loading = false
+	hover.statsLoading = false
+	hover.filesLoading = false
+	hover.filesCounting = false
+	hover.loadFiles = nil
+	if hover.cancel != nil {
+		// Whatever the card was still reading stops with it.
+		hover.cancel()
+		hover.cancel = nil
+	}
 }
 
 func (a *app) closeCodeBlameDetailsFor(document *codeDocument) {
@@ -708,4 +896,15 @@ func (a *app) openCodeBlameCommitInHistory() {
 	a.resetCommitDetails()
 	a.historyDiffTarget = &historyDiffTarget{hash: hash, path: path, line: line}
 	a.runCommitFilter(sectionHistory, hash)
+}
+
+// closeCodeBlameCardIfDismissed runs right after the frame built the editor. The
+// editor draws the card inside that build, so a card that is open but was not
+// drawn has been dismissed because the pointer left it: whatever it was still
+// reading stops at once.
+func (a *app) closeCodeBlameCardIfDismissed(document *codeDocument) {
+	hover := &a.codeBlameHover
+	if hover.open && hover.source == document && !hover.drawn {
+		a.closeCodeBlameDetails()
+	}
 }

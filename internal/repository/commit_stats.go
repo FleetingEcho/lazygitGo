@@ -52,6 +52,7 @@ func (s *gitSession) withCommitLineStats(ctx context.Context, commits []Commit) 
 	for i := range commits {
 		if stat, ok := s.commitTotals[commits[i].Hash]; ok {
 			commits[i].LinesAdded, commits[i].LinesDeleted = stat.added, stat.deleted
+			commits[i].StatsSkipped = stat.skipped
 			commits[i].StatsPending = false
 		} else {
 			commits[i].StatsPending = true
@@ -82,13 +83,25 @@ func (s *gitSession) readCommitLineStats(ctx context.Context, commits []Commit) 
 	}
 	var input strings.Builder
 	uncached := make(map[string]bool, len(commits))
+	var pending []string
 	for _, commit := range commits {
 		if uncached[commit.Hash] {
 			continue
 		}
 		if _, ok := s.commitTotals[commit.Hash]; !ok {
 			uncached[commit.Hash] = true
-			fmt.Fprintln(&input, commit.Hash)
+			pending = append(pending, commit.Hash)
+		}
+	}
+	// A commit that changes a huge number of files is never counted: its
+	// totals stay zero, and counting them could freeze the machine.
+	for hash := range s.largeCommitsAmong(pending) {
+		s.commitTotals[hash] = commitLineStats{skipped: true}
+		delete(uncached, hash)
+	}
+	for _, hash := range pending {
+		if uncached[hash] {
+			fmt.Fprintln(&input, hash)
 		}
 	}
 	if input.Len() > 0 {
@@ -117,15 +130,16 @@ func (s *gitSession) readCommitLineStats(ctx context.Context, commits []Commit) 
 	for i := range commits {
 		stat := s.commitTotals[commits[i].Hash]
 		commits[i].LinesAdded, commits[i].LinesDeleted = stat.added, stat.deleted
+		commits[i].StatsSkipped = stat.skipped
 		commits[i].StatsPending = false
 	}
 	return commits, ctx.Err()
 }
 
 // nextNULField returns the next -z record without allocating a slice of
-// every record and path. The input string remains alive through its map keys,
-// exactly as it did with strings.Split, while a 12k-file read avoids thousands
-// of temporary field headers.
+// every record and path. Returned strings share the input's storage: callers
+// that retain only a small part must clone those strings at their ownership
+// boundary, while a 12k-file read still avoids thousands of temporary headers.
 func nextNULField(input string, at *int) (string, bool) {
 	if *at >= len(input) {
 		return "", false
@@ -164,7 +178,10 @@ func parseCommitTotals(output string) map[string]commitLineStats {
 		field, _ := nextNULField(output, &at)
 		item, path, ok := splitNumstatField(field)
 		if !ok {
-			hash = field
+			// The session retains these keys long after this output would
+			// otherwise be collectible. Do not pin the whole numstat through
+			// a forty-byte hash.
+			hash = strings.Clone(field)
 			continue
 		}
 		stat := stats[hash]

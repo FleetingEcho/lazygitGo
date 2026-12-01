@@ -6,12 +6,77 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// setSafetyJournal turns the recovery point that precedes most actions on or
-// off, and saves the choice. With it off, actions run without being backed up
-// or listed for Undo.
+// setSafetyJournal asks to turn the recovery point that precedes most actions on
+// or off. Turning it off is immediate. Turning it on first says what it costs and
+// waits for the answer: it stays off unless the user confirms. With it off,
+// actions run without being backed up or listed for Undo.
 func (a *app) setSafetyJournal(enabled bool) {
+	if enabled && !a.settings.EnableSafetyJournal {
+		// Whoever flips the switch, wherever it is, is told what it costs first.
+		a.showSafetyJournalWarning = true
+		return
+	}
+	a.applySafetyJournal(enabled)
+}
+
+// applySafetyJournal puts the choice in force and saves it.
+func (a *app) applySafetyJournal(enabled bool) {
 	a.settings.EnableSafetyJournal = enabled
 	a.applySettingsChange()
+}
+
+// safetyJournalWarningModal asks before the journal is turned on, and says it can
+// make some actions very slow. Dismissing it leaves the journal off.
+func (a *app) safetyJournalWarningModal(c *ui.Context) {
+	if !a.showSafetyJournalWarning {
+		return
+	}
+	theme := c.Theme()
+	close := func() { a.showSafetyJournalWarning = false }
+	ui.Overlay(c, func() {
+		// Its own identity, so that it stays above the Settings dialog it can be
+		// raised from and receives the pointer there, as the confirmation does.
+		c.Key("safety-journal-question")
+		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
+			Justify(ui.Center).AlignItems(ui.Center).
+			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
+		a.registerTerminalModalShortcuts(back)
+		back.Children(func() {
+			panel := ui.Column(c).Width(500).MaxWidthPercent(92).
+				Padding(22).Gap(16).Background(theme.Background).
+				Border(1, theme.Border).Radius(theme.Radius + 4).
+				Role(ui.RoleDialog).Label(tr("Turn on the safety journal?"))
+			panel.Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+					ui.Box(c).Size(34, 34).Radius(9).Center().
+						Background(theme.Warning.Alpha(0.16)).Children(func() {
+						ui.Icon(c, softResetIcon).FontSize(18).TextColor(theme.Warning)
+					})
+					ui.Text(c, tr("Turn on the safety journal?")).FontSize(17).Bold().Grow(1)
+				})
+				ui.Text(c, tr("Before most actions the app would save a recovery point of your working tree, so they can be undone.")).
+					TextColor(theme.TextMuted)
+				ui.Row(c).AlignItems(ui.Start).Gap(8).Padding(9, 11).
+					Background(theme.Warning.Alpha(0.14)).Border(1, theme.Warning.Alpha(0.5)).Radius(theme.Radius).Children(func() {
+					ui.Text(c, tr("In a large repository this can make some operations very slow, such as checkout, merge, deleting a branch or dropping a stash. You can turn it off again at any time.")).
+						Grow(1).MinWidth(0)
+				})
+				ui.Row(c).AlignItems(ui.Center).Gap(12).Justify(ui.End).Children(func() {
+					if dialogSecondaryButton(c, tr("Not now")).Clicked() {
+						close()
+					}
+					if ui.PrimaryButton(c, tr("Turn it on")).Clicked() {
+						close()
+						a.applySafetyJournal(true)
+					}
+				})
+			})
+			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
+				close()
+			}
+		})
+	})
 }
 
 // safetyJournalEnabled is the window's current choice.

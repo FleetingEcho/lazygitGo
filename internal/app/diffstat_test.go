@@ -28,15 +28,17 @@ func TestChangesFileCountsAreAlwaysVisibleInGreenAndRed(t *testing.T) {
 		}
 	}
 	theme := themeForSettings(h.app.settings, true)
-	if !rectHasColor(h.tester, "+100", theme.Success) {
-		t.Error("the additions are not drawn in the theme's success color")
-	}
-	if !rectHasColor(h.tester, "−10", theme.Danger) {
-		t.Error("the deletions are not drawn in the theme's danger color")
-	}
+	// Each side is plain text in the count's own color, laid out side by
+	// side in the file's statistics row.
 	stats, ok := h.tester.Find("Diff statistics for work.txt: 100 additions, 10 deletions")
 	if !ok || stats.X <= row.X || stats.W <= 0 {
 		t.Fatalf("the file has no right-side numeric statistics: %+v, found=%v", stats, ok)
+	}
+	if !rectHasColor(h.tester, "Diff statistics for work.txt: 100 additions, 10 deletions", theme.Success) {
+		t.Error("the additions are not drawn in the theme's success color")
+	}
+	if !rectHasColor(h.tester, "Diff statistics for work.txt: 100 additions, 10 deletions", theme.Danger) {
+		t.Error("the deletions are not drawn in the theme's danger color")
 	}
 
 	// Hovering reveals actions, but must not be what reveals or hides counts.
@@ -158,10 +160,10 @@ func TestFileInfoCountsAreGreenAndRed(t *testing.T) {
 		t.Fatalf("the selected file's details did not render: %q", h.texts())
 	}
 	theme := themeForSettings(h.app.settings, true)
-	if !rectHasColor(h.tester, "+154", theme.Success) {
+	if !rectHasColor(h.tester, "Diff statistics for new.c: 154 additions, 0 deletions", theme.Success) {
 		t.Error("the file-info additions are not drawn in the theme's success color")
 	}
-	if !rectHasColor(h.tester, "−0", theme.Danger) {
+	if !rectHasColor(h.tester, "Diff statistics for new.c: 154 additions, 0 deletions", theme.Danger) {
 		t.Error("the file-info deletions are not drawn in the theme's danger color")
 	}
 }

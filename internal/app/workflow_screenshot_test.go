@@ -121,7 +121,7 @@ func TestCommitDetailAndToolbarScreenshots(t *testing.T) {
 			a, tt, updated := newScreenshotHarness(t, dark)
 			a.workspaceTab = sectionHistory
 			settleShot(t, tt, updated, func() bool { return a.commitDiffState != nil && !a.commitDiffLoading })
-			if err := tt.Click("Expand diff"); err != nil {
+			if err := tt.Click("Maximize panel"); err != nil {
 				t.Fatalf("expand the diff: %v", err)
 			}
 			if !a.diffFullscreen {

@@ -76,6 +76,7 @@ func (a *app) branchFormModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(500).MaxWidthPercent(92).
@@ -194,16 +195,49 @@ func (a *app) confirmDeleteBranch(branch repository.Branch) {
 	a.askConfirm(confirmRequest{
 		title:        "Delete Branch",
 		message:      trf("Delete branch %s?", branchDisplay(branch)),
-		detail:       "The branch must already be merged. This operation cannot be undone.",
+		detail:       "A branch that is not merged will ask for one more confirmation before its commits are discarded.",
 		confirmLabel: "Delete",
 		destructive:  true,
-		run: func() {
-			a.beginRepositoryActionMessage(trf("Deleted branch %s", branchDisplay(branch)), "",
-				func(ctx context.Context, session repository.Session) error {
-					return requireBranchRemoteSession(session).DeleteBranch(ctx, branch.Name, false)
-				}, nil)
-		},
+		run:          func() { a.deleteBranchOrAskForce(branch) },
 	})
+}
+
+// deleteBranchOrAskForce deletes a branch that is merged. One that is not holds
+// commits no other branch has, so instead of failing it asks again, naming the
+// consequence, and deletes only if the user confirms that too.
+func (a *app) deleteBranchOrAskForce(branch repository.Branch) {
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	del := func() {
+		a.beginRepositoryActionMessage(trf("Deleted branch %s", branchDisplay(branch)), "",
+			func(ctx context.Context, session repository.Session) error {
+				return requireBranchRemoteSession(session).DeleteBranch(ctx, branch.Name, false)
+			}, nil)
+	}
+	checker, ok := a.session.(repository.BranchMergeSession)
+	if !ok {
+		del()
+		return
+	}
+	generation := a.generation
+	ctx := a.repositoryWork.Context()
+	go func() {
+		defer a.recoverBackground()
+		unmerged, err := checker.BranchUnmerged(ctx, branch.Name)
+		a.update(func() {
+			if generation != a.generation {
+				return
+			}
+			// A failed check falls back to the plain delete, which makes the same
+			// check itself and reports what it finds.
+			if err == nil && unmerged {
+				a.confirmForceDeleteBranch(branch)
+				return
+			}
+			del()
+		})
+	}()
 }
 
 // confirmForceDeleteBranch asks before deleting a branch whose commits are not
@@ -501,9 +535,17 @@ func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 		a.renameBranch = branch.Name
 		a.showRenameForm = true
 	}
-	if m.Item(tr("New branch here")).Disabled(a.actionBusy).Chosen() {
+	if m.Item(tr("Check out new branch from here")).Disabled(a.actionBusy).Chosen() {
 		a.selectBranchRow(row.Index)
 		a.openBranchForm(branch.Name)
+	}
+	if m.Item(tr("Create new branch from here")).Disabled(a.actionBusy || branch.DetachedHead).Chosen() {
+		a.selectBranchRow(row.Index)
+		a.openCreateBranchHereForm(branch.Name)
+	}
+	if m.Item(tr("Backup")).Disabled(a.actionBusy || branch.DetachedHead).Chosen() {
+		a.selectBranchRow(row.Index)
+		a.openBackupBranchForm(branch.Name)
 	}
 	m.Separator()
 	if m.Item(tr("Copy branch name")).Chosen() {
@@ -600,6 +642,7 @@ func (a *app) branchFullscreenView(c *ui.Context, topInset float32) {
 	ui.Overlay(c, func() {
 		panel := ui.Column(c).Absolute().Left(0).Top(topInset).Right(0).Bottom(0).
 			Padding(islandGap / 2).Background(islandBackdrop(c.Theme())).Modal()
+		modalEnterGrow(c, panel)
 		a.registerTerminalModalShortcuts(panel)
 		if !a.settings.DisableShortcuts {
 			panel.OnShortcut(0, ui.KeyF6, func() { a.cycleKeyboardPane(c, 1) })
@@ -633,16 +676,16 @@ func (a *app) branchListView(c *ui.Context) {
 		ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 			ui.Icon(c, branchesIcon).FontSize(14).TextColor(theme.Accent)
 			ui.Text(c, tr("Branches")).Bold().Grow(1)
+			listRefreshButton(c, listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
+				busy: a.actionBusy, run: func() {
+					a.beginRefresh()
+					a.requestBranchTips(true)
+				}})
 			if stale := a.staleGoneBranches(); len(stale) > 0 {
 				flatIconButton(c, trf("Delete %d stale branch%s", len(stale), pluralS(len(stale))),
 					tr("Delete branches whose upstream is gone"), trashIcon, 14, 6,
 					a.actionBusy, a.confirmDeleteStaleBranches)
 			}
-			flatIconButton(c, "Refresh branches", "Read the branches again; the remote ones only change with a fetch",
-				refreshIcon, 14, 6, a.actionBusy, func() {
-					a.beginRefresh()
-					a.requestBranchTips(true)
-				})
 			rowIconButton(c, "New branch", "Create a branch from a local branch",
 				stageIcon, func() { a.openBranchForm("") })
 			flatIconButton(c, tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
@@ -1073,6 +1116,7 @@ func (a *app) requestBranchCommitFileDiff(commit repository.Commit, file reposit
 				return a.workspaceTab == sectionBranches
 			}
 			a.branchCommitDiffPatch = diff.Patch
+			a.noteFileLines(commit.Hash, &a.branchCommitFiles, file.Path, diff.Patch)
 			a.branchCommitDiffState = state
 			a.branchCommitDiffMedia = media
 			return a.workspaceTab == sectionBranches
@@ -1090,6 +1134,7 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(0, 6, 0, 0).Children(func() {
 			ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.Accent)
 			ui.Text(c, tr("Commits")).Bold().Grow(1)
+			a.commitRefreshButton(c)
 			if a.branchCommitsLoading && len(a.branchCommits) > 0 {
 				ui.Spinner(c).Label(tr("Loading commits"))
 			} else if len(a.branchCommits) > 0 {
@@ -1106,7 +1151,6 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 					a.clearCommitFilter(sectionBranches)
 				})
 			}
-			a.commitRefreshButton(c)
 			paneCollapseButton(c, &a.branchCommitsCollapsed, "Collapse commit list")
 		})
 		if a.branchCommitsError != "" {
@@ -1290,6 +1334,7 @@ func (a *app) moveCommitsModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(500).MaxWidthPercent(92).

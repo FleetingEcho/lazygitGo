@@ -473,6 +473,7 @@ func (a *app) fileHistoryDrawer(c *ui.Context, overlayTopInset float32) {
 	ui.Overlay(c, func() {
 		back := ui.Row(c).Absolute().Left(0).Top(overlayTopInset).Right(0).Bottom(0).
 			Background(ui.RGBA(0, 0, 0, 0.3)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			// The drawer's share of the width, and the dimmed page it
@@ -710,7 +711,9 @@ func (a *app) fileHistoryFilesView(c *ui.Context) {
 				source := visibleFiles[row.Index]
 				file := a.fileHistoryFiles[source]
 				style := diffFileStyle(theme, file.Status)
-				ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(6, 8).Children(func() {
+				fileRow := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(6, 8)
+				a.pinDiffTabOnDoubleClick(fileRow, file.Path)
+				fileRow.Children(func() {
 					fileTypeMark(row.Context, file.Path, 13, row.Selected())
 					ui.Text(row.Context, file.Path).Grow(1).SingleLine().Tooltip(file.Path)
 					if file.PreviousPath != "" {
@@ -744,11 +747,12 @@ func (a *app) fileHistoryDiffView(c *ui.Context) {
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Icon(c, diffUnifiedIcon).FontSize(13).TextColor(theme.TextMuted)
 			ui.Text(c, tr("File diff")).Bold()
-			if a.fileHistoryDiffPath != "" {
+			if a.fileHistoryDiffPath != "" && !a.diffTabsVisible() {
 				ui.Text(c, a.fileHistoryDiffPath).TextColor(theme.TextMuted).
 					FontSize(theme.FontSize - 1).SingleLine().Grow(1).Tooltip(a.fileHistoryDiffPath)
 			}
 		})
+		a.diffTabStrip(c)
 		ui.Row(c).Justify(ui.End).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
 			a.diffViewOptions(c)
 		})

@@ -151,6 +151,7 @@ func (a *app) stashFormModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(480).MaxWidthPercent(92).
@@ -211,6 +212,7 @@ func (a *app) stashRenameModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(480).MaxWidthPercent(92).
@@ -589,6 +591,9 @@ func (a *app) stashRowMenu(m *ui.Menu, row ui.ListRow) {
 
 func (a *app) stashView(c *ui.Context) {
 	theme := c.Theme()
+	if a.pendingStashSelect != "" && a.selectStashNamed(a.pendingStashSelect) {
+		a.pendingStashSelect = ""
+	}
 	ui.Column(c).Grow(1).Gap(0).Children(func() {
 		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionStash],
 			"Expand list pane", func() {
@@ -597,6 +602,7 @@ func (a *app) stashView(c *ui.Context) {
 					ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 						ui.Icon(c, stashIcon).FontSize(14).TextColor(theme.Accent)
 						ui.Text(c, tr("Saved work")).Bold().Grow(1)
+						listRefreshButton(c, a.repositoryRefresh("Refresh stashes", "Read the stashes again (F5)"))
 						rowIconButton(c, "Recovery & checkpoints", "Recovery & checkpoints", softResetIcon, func() {
 							a.showRecoveryModal = true
 						})

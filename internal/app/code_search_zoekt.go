@@ -26,11 +26,20 @@ func (b zoektCodeSearchIndexBuilder) Finish() error {
 
 func codeSearchIndexingSupported() bool { return true }
 
+// codeSearchIndexShardMax is how much source one index shard may hold. Zoekt
+// keeps a shard's documents and its trigram postings in memory until the shard
+// is written, about three times the source, so its 100 MiB default made a first
+// index of a large repository hold some 300 MiB. Eight keeps that under 100 MiB;
+// the searcher reads every shard in the directory, so results are unchanged.
+// It is a variable so a test can force several shards from a few small files.
+var codeSearchIndexShardMax = 8 << 20
+
 func newCodeSearchIndexBuilder(directory string) (codeSearchIndexBuilder, error) {
 	options := index.Options{
 		IndexDir:            directory,
 		ShardPrefixOverride: "working",
 		SizeMax:             workspaceSearchMaxFileSize,
+		ShardMax:            codeSearchIndexShardMax,
 		// One worker avoids multiplying memory and disk pressure for large
 		// repositories. Queries themselves remain parallel inside Zoekt.
 		Parallelism:  1,
@@ -48,6 +57,7 @@ func newCodeSearchIndexBuilder(directory string) (codeSearchIndexBuilder, error)
 	options.IndexDir = directory
 	options.ShardPrefixOverride = "working"
 	options.SizeMax = workspaceSearchMaxFileSize
+	options.ShardMax = codeSearchIndexShardMax
 	options.Parallelism = 1
 	options.DisableCTags = true
 	options.LargeFiles = []string{"**"}
