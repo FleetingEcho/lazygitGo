@@ -201,6 +201,7 @@ func (a *app) historyChangesModal(c *ui.Context) {
 	ui.Overlay(c, func() {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		if !search.showFilters {
 			back.OnShortcut(ui.Ctrl, ui.KeyEnter, a.startHistoryChanges)
@@ -324,6 +325,7 @@ func (a *app) historyChangesFilterModal(c *ui.Context) {
 	ui.Overlay(c, func() {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().
 			Background(ui.RGBA(0, 0, 0, 0.48)).Modal()
+		modalEnter(c, back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(470).MaxWidthPercent(94).MaxHeightPercent(94).
 				Padding(18).Gap(12).Background(theme.Background).Border(1, theme.Border).

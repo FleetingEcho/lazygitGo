@@ -100,6 +100,7 @@ func (a *app) confirmModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		if request.input == nil {
 			a.onElementShortcut(back, 0, ui.KeyEnter, shortcut("confirmation/accept", "Enter", request.confirmLabel), a.acceptConfirm)
 		} else {

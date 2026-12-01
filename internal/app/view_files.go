@@ -678,16 +678,29 @@ func (a *app) fileDetailsView(c *ui.Context) {
 			return
 		}
 
+		// The expand button rides on the tab strip's right end when there is one.
+		a.diffTabStripWith(c, func() {
+			if !a.fileEditing {
+				a.expandDiffButton(c)
+			}
+		})
 		file := change.file
 		// The pane's editor works on the working tree, so only the row of a
 		// file in the Changes section has text here to edit: the staged row
 		// shows what the index holds, not what is on disk.
 		side := change.diffFile()
 		a.syncFileEdit(side)
+		// The tab above names the file (its path shows on hover), so the title
+		// repeats it only when there are no tabs.
+		tabbed := a.diffTabsVisible()
 		title := func() {
-			fileTypeMark(c, file.Path, 18, false)
+			if !tabbed {
+				fileTypeMark(c, file.Path, 18, false)
+			}
 			ui.Column(c).Gap(2).Grow(1).Children(func() {
-				ui.Text(c, file.Path).FontSize(16).Bold().SingleLine().Tooltip(file.Path)
+				if !tabbed {
+					ui.Text(c, file.Path).FontSize(16).Bold().SingleLine().Tooltip(file.Path)
+				}
 				if file.PreviousPath != "" {
 					ui.Textf(c, tr("Renamed from %s"), file.PreviousPath).TextColor(theme.TextMuted).SingleLine()
 				}
@@ -732,12 +745,18 @@ func (a *app) fileDetailsView(c *ui.Context) {
 		// the conflict's bar taller than a changed file's. Expansion stays in
 		// the title's top-right corner; the other controls wrap on their own row
 		// rather than let one fall past the edge in a narrow window.
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			title()
-			if !a.fileEditing {
-				a.expandDiffButton(c)
+		if tabbed {
+			if file.PreviousPath != "" {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(title)
 			}
-		})
+		} else {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				title()
+				if !a.fileEditing {
+					a.expandDiffButton(c)
+				}
+			})
+		}
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
 			controls()
 		})
@@ -755,7 +774,7 @@ func (a *app) fileDetailsView(c *ui.Context) {
 				ui.Badge(c, tr("Conflict")).Background(theme.Danger).TextColor(ui.Hex("#ffffff"))
 			}
 			if file.LinesAdded > 0 || file.LinesDeleted > 0 {
-				fileDiffStatCounts(c, file.Path, file.LinesAdded, file.LinesDeleted)
+				fileDiffStatCounts(c, file.Path, file.LinesAdded, file.LinesDeleted, false)
 			}
 		})
 		if file.HasMergeConflicts {

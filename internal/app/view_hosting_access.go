@@ -33,6 +33,7 @@ func (a *app) hostingAccessModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(620).MaxWidthPercent(94).MaxHeightPercent(92).
@@ -94,8 +95,9 @@ const hostingNoneAppliedWarning = "No configuration is applied to this repositor
 
 func (a *app) hostingAccessList(c *ui.Context) {
 	theme := c.Theme()
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, tr("Saved configurations")).Bold().Grow(1)
+		a.hostingImportButton(c)
 		iconTextButton(c, "Add configuration", "Add a Git host", plusIcon, true, a.beginHostingProfile)
 	})
 	if a.hostingAccess.err != "" {
@@ -138,11 +140,19 @@ func (a *app) hostingAccessList(c *ui.Context) {
 	}
 	bound, hasBinding := a.hostingBindingForRepository(a.hostingAccess.repoKey)
 	var editID, deleteID string
+	// The card's own configuration is kept, not looked up again by ID, so a
+	// button always shares the configuration of the card it sits on.
+	var exportAccount, copyAccount *hostingAccount
+	var copyServices ui.Services
 	ui.Scroll(c.Key("hosting-configurations-list")).Height(hostingAccessListHeight).Shrink(0).FillWidth().
 		Label(tr("Git hosting list")).Children(func() {
 		ui.Column(c).FillWidth().Gap(8).Padding(2).Children(func() {
 			for _, account := range a.settings.HostingAccounts {
 				account := account
+				// A button on the card is not a click on the card: the card's own
+				// click switches the repository to it, which must not also happen
+				// when Copy, Export, Edit or Delete is pressed.
+				actionClicked := false
 				selected := hasBinding && bound.ProfileID == account.ID
 				hostMatch := a.hostingAccountFitsRepository(account)
 				selectionTooltip := tr("Click to select this configuration")
@@ -205,13 +215,12 @@ func (a *app) hostingAccessList(c *ui.Context) {
 								// Every card keeps this third line so a warning never makes one
 								// taller than the others.
 								warning, color := "\u00a0", theme.TextMuted
-								if !hostMatch {
+								if !hostMatch && !selected {
 									warning, color = tr("Different host from this repository"), theme.Danger
 								}
 								ui.Text(c, warning).TextColor(color).FontSize(theme.FontSize - 2).SingleLine().MinWidth(0)
 							}
 						})
-						count := a.hostingBindingCount(account.ID)
 						usageButton := ui.ButtonBase(c).Size(30, 30).Center().Radius(theme.Radius).
 							Label(trf("Repositories using %s", account.Name)).
 							Tooltip(trf("Repositories using %s", account.Name))
@@ -222,6 +231,7 @@ func (a *app) hostingAccessList(c *ui.Context) {
 							ui.Icon(c, selectCommitsIcon).FontSize(14).TextColor(theme.TextMuted)
 						})
 						if usageButton.Clicked() {
+							actionClicked = true
 							if a.hostingAccess.usageID == account.ID {
 								a.hostingAccess.usageOpen = !a.hostingAccess.usageOpen
 							} else {
@@ -237,23 +247,33 @@ func (a *app) hostingAccessList(c *ui.Context) {
 								a.hostingAccess.usageID = ""
 							}
 						}
+						copyLabel := trf("Copy configuration %s", account.Name)
+						services := c.Services()
+						flatIconButton(c, copyLabel, copyLabel,
+							copyIcon, 14, 6, false, func() { actionClicked = true; chosen := account; copyAccount, copyServices = &chosen, services })
+						exportLabel := trf("Export configuration %s", account.Name)
+						flatIconButton(c, exportLabel, exportLabel,
+							downloadIcon, 14, 6, false, func() { actionClicked = true; chosen := account; exportAccount = &chosen })
 						editLabel := trf("Edit configuration %s", account.Name)
 						flatIconButton(c, editLabel, editLabel,
-							editIcon, 14, 6, false, func() { editID = account.ID })
+							editIcon, 14, 6, false, func() { actionClicked = true; editID = account.ID })
 						deleteTooltip := trf("Delete configuration %s", account.Name)
-						if count > 0 {
-							deleteTooltip = trf("Used by %d repositories; change those bindings before deleting it", count)
-						}
-						flatIconButton(c, trf("Delete configuration %s", account.Name), deleteTooltip,
-							trashIcon, 14, 6, count > 0, func() { deleteID = account.ID })
+						flatIconButton(c, deleteTooltip, deleteTooltip,
+							trashIcon, 14, 6, false, func() { actionClicked = true; deleteID = account.ID })
 					})
 				})
-				if a.hostingAccess.repoKey != "" && item.Clicked() {
+				if a.hostingAccess.repoKey != "" && item.Clicked() && !actionClicked {
 					a.toggleHostingBinding(account.ID)
 				}
 			}
 		})
 	})
+	if exportAccount != nil {
+		a.exportHostingProfile(*exportAccount)
+	}
+	if copyAccount != nil {
+		a.copyHostingProfile(*copyAccount, copyServices)
+	}
 	if editID != "" {
 		a.selectHostingProfile(editID)
 	}
@@ -294,6 +314,14 @@ func (a *app) hostingRepositoryUsagePopover(c *ui.Context, account hostingAccoun
 func (a *app) hostingAccessEditor(c *ui.Context) {
 	theme := c.Theme()
 	state := &a.hostingAccess
+	if state.profileID == "" {
+		// A new configuration can be typed in the form, or pasted as JSON.
+		a.hostingModeTabs(c)
+		if state.jsonMode {
+			a.hostingJSONEditor(c)
+			return
+		}
+	}
 	hostingSettingRow(c, "Provider", "Choose the GitHub, GitLab or Bitbucket server type", func() {
 		names := []string{"GitLab", "GitHub", "Bitbucket"}
 		chosen := hostingProviderName(state.provider)
@@ -423,4 +451,92 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 			iconTextButtonState(c, saveLabel, "Save the configuration and token, using it for this repository when one is selected", commandSuccessIcon, true, state.busy, a.saveHostingAccess)
 		})
 	})
+}
+
+// hostingModeTabs switches the add dialog between the form and a box for a
+// configuration pasted as JSON.
+func (a *app) hostingModeTabs(c *ui.Context) {
+	theme := c.Theme()
+	state := &a.hostingAccess
+	active := 0
+	if state.jsonMode {
+		active = 1
+	}
+	shown := active
+	ui.Column(c).FillWidth().Gap(0).Role(ui.RoleGroup).Label(tr("Add a configuration")).Children(func() {
+		tabs := ui.TabsBase(c, &active, 2)
+		tabs.List.Gap(2).Padding(1, 0, 5, 0).Children(func() {
+			for index, name := range []string{"Form", "JSON"} {
+				c.Key("hosting-mode:" + name)
+				tab := tabs.Tab(index).Gap(6).Padding(5, 14).Radius(theme.Radius).Label(tr(name))
+				if index == shown {
+					tab.Background(theme.Surface)
+				} else if tab.Hovered() {
+					tab.Background(theme.SurfaceHover)
+				}
+				tab.Children(func() {
+					icon := editIcon
+					if index == 1 {
+						icon = fileBracesIcon
+					}
+					ui.Icon(c, icon).FontSize(13).TextColor(theme.TextMuted)
+					ui.Text(c, tr(name)).SingleLine()
+				})
+			}
+		})
+		ui.Box(c).Height(1).Background(theme.Border)
+	})
+	if active != shown {
+		state.jsonMode = active == 1
+		state.err, state.notice = "", ""
+	}
+}
+
+// hostingJSONEditor takes a configuration pasted as JSON, in the file format
+// Export and Copy make, and adds and applies it as a new configuration.
+func (a *app) hostingJSONEditor(c *ui.Context) {
+	theme := c.Theme()
+	state := &a.hostingAccess
+	ui.Text(c, tr("Paste a configuration as JSON. It is checked, added as a new configuration and applied at once.")).
+		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+	ui.TextArea(c, &state.jsonText).Label(tr("Configuration JSON")).
+		Placeholder(hostingJSONExample()).
+		FillWidth().Height(230).Font("monospace")
+	if state.err != "" {
+		ui.Text(c, state.err).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+	}
+	ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
+		compactTextButton(dialogSecondaryButton(c, "")).Label(tr("Cancel")).Gap(6).
+			Tooltip(tr("Return to configurations without saving")).Children(func() {
+			ui.Icon(c, closeIcon).FontSize(14)
+			ui.Text(c, tr("Cancel"))
+		}).OnClick(a.closeHostingAccessEditor)
+		iconTextButtonState(c, "Apply", "Check the JSON, add it as a new configuration and apply it", commandSuccessIcon, true,
+			strings.TrimSpace(state.jsonText) == "" || state.busy, a.applyHostingJSON)
+	})
+}
+
+// applyHostingJSON checks the pasted text with the same rules as an imported
+// file, then adds and applies what it holds.
+func (a *app) applyHostingJSON() {
+	state := &a.hostingAccess
+	imports, err := parseHostingTransfer([]byte(state.jsonText))
+	if err != nil {
+		state.err = safeError(err)
+		return
+	}
+	state.jsonText = ""
+	a.addImportedHostingProfiles(imports)
+}
+
+// hostingJSONExample is the shape the JSON box asks for. It is built, not
+// written as one literal, because it is sample data and not text to translate.
+func hostingJSONExample() string {
+	return strings.Join([]string{
+		"{",
+		`  "provider": "gitlab",`,
+		`  "url": "https://gitlab.example.com",`,
+		`  "token": "…"`,
+		"}",
+	}, "\n")
 }

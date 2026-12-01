@@ -749,7 +749,8 @@ func (a *app) worktreesView(c *ui.Context) {
 		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionWorktrees],
 			"Expand list pane", func() {
 				islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-					paneTitleAction(c, worktreesIcon, "Linked worktrees", "New worktree",
+					paneTitleAction(c, worktreesIcon, "Linked worktrees",
+						a.repositoryRefresh("Refresh worktrees", "Read the worktrees again (F5)"), "New worktree",
 						"Check out another branch beside this one", a.actionBusy, func() {
 							a.showWorktreeForm = true
 							a.worktreeBase = "HEAD"

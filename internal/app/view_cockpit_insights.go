@@ -132,6 +132,10 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 		} else {
 			grid()
 		}
+		// The row is a little taller than its content asks for; the room goes
+		// above the chips, which stay at the card's bottom edge, and the
+		// Languages tile beside it stretches to the same height.
+		ui.Box(c).Height(cockpitActivityRowExtra).Shrink(0)
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
 			cockpitChip(c, trf("%s commits in the last year", groupedNumber(heat.Total)), theme.Success, nil)
 			cockpitChip(c, trf("%d active days", heat.ActiveDays), theme.TextMuted, nil)
@@ -155,92 +159,9 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 	})
 }
 
-// cockpitCodeChangesCard shows the lines added and deleted over its own period,
-// chosen with the card's time-range button, as a mirrored bar chart. The
-// Contributors card's period does not change it.
-func (a *app) cockpitCodeChangesCard(c *ui.Context) {
-	insights := a.cockpit.insights
-	if insights.volumeUnavailable {
-		return
-	}
-	actions := func() {
-		if index, changed := cockpitPeriodButton(c, insights.volumePeriod, tr("Code changes period")); changed {
-			a.cockpit.insights.volumePeriod = index
-			a.loadCockpitCodeVolume()
-		}
-	}
-	a.cockpitCardWithActions(c, "code-changes", "Code changes", diffUnifiedIcon, actions, func() {
-		theme := c.Theme()
-		switch {
-		case insights.volumeErr != "":
-			ui.Text(c, tr("Could not read the code changes")).Bold().FontSize(theme.FontSize - 1)
-			ui.Text(c, insights.volumeErr).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
-			return
-		case !insights.volumeLoaded:
-			cockpitLoading(c, tr("Reading the history…"), 130)
-			return
-		}
-		volume := insights.volume
-		// Six colored squares show the balance; hovering them gives the numbers.
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(4, 0).Children(func() {
-			commitDiffStatBlocksSized(c, tr("Code changes"), volume.Added, volume.Deleted, 14)
-		})
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-			net := volume.Added - volume.Deleted
-			sign := "+"
-			if net < 0 {
-				sign = "−"
-			}
-			cockpitChipTip(c, trf("net change %s lines", sign+groupedNumber(max(net, -net))),
-				trf("%s added − %s deleted", groupedNumber(volume.Added), groupedNumber(volume.Deleted)),
-				theme.TextMuted, nil)
-			cockpitChip(c, contributorCountLabel(volume.Commits), theme.TextMuted, nil)
-		})
-		most := 1
-		for index := range volume.BucketAdded {
-			most = max(most, volume.BucketAdded[index], volume.BucketDeleted[index])
-		}
-		ui.Row(c).FillWidth().MinWidth(0).Grow(1).AlignItems(ui.Stretch).Gap(3).MinHeight(60).Label(tr("Lines added and deleted over the period")).Children(func() {
-			for index := range volume.BucketAdded {
-				added, deleted := volume.BucketAdded[index], volume.BucketDeleted[index]
-				from := time.Unix(volume.BucketStart+int64(index)*volume.BucketSeconds, 0).Local()
-				date := from.Format("2006-01-02")
-				c.Key(fmt.Sprintf("volume-bar:%d", index))
-				ui.Column(c).Gap(1).Width(0).Grow(1).MinWidth(0).Children(func() {
-					// An empty period still leaves a faint stub, so the chart is never blank.
-					ui.Column(c).FillWidth().Grow(1).Children(func() {
-						if added > 0 {
-							share := float32(max(4, 100*added/most))
-							ui.Box(c).FillWidth().Height(0).Grow(100 - share)
-							cockpitVolumeTooltip(c, ui.Box(c).FillWidth().Height(0).Grow(share).Radius(2).
-								Background(theme.Success.Alpha(0.75)), date, added, deleted)
-						} else {
-							ui.Box(c).FillWidth().Height(0).Grow(1)
-							cockpitVolumeTooltip(c, ui.Box(c).FillWidth().Height(2).Radius(1).
-								Background(theme.Border.Alpha(0.6)), date, added, deleted)
-						}
-					})
-					ui.Column(c).FillWidth().Grow(1).Children(func() {
-						if deleted > 0 {
-							share := float32(max(4, 100*deleted/most))
-							cockpitVolumeTooltip(c, ui.Box(c).FillWidth().Height(0).Grow(share).Radius(2).
-								Background(theme.Danger.Alpha(0.75)), date, added, deleted)
-							ui.Box(c).FillWidth().Height(0).Grow(100 - share)
-						} else {
-							cockpitVolumeTooltip(c, ui.Box(c).FillWidth().Height(2).Radius(1).
-								Background(theme.Border.Alpha(0.6)), date, added, deleted)
-						}
-					})
-				})
-			}
-		})
-		caption := tr("Lines added and deleted over the period")
-		if volume.Limited {
-			caption += " · " + tr("only the newest commits are counted")
-		}
-		ui.Text(c, caption).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted)
-	})
-}
+// cockpitActivityRowExtra is the height added to the Commit activity and
+// Languages row.
+const cockpitActivityRowExtra = 20
 
 // cockpitBranchHealthCard lists the branches that may need care: merged ones
 // that can go, stale ones and ones far behind the default branch.
@@ -484,22 +405,5 @@ func cockpitHeatLine(c *ui.Context, weeks [][7]heatDay, step float32) {
 				}
 			})
 		})
-	})
-}
-
-// cockpitVolumeTooltip shows a bar's date and its added and deleted lines in
-// green and red, as the squares of a commit do.
-func cockpitVolumeTooltip(c *ui.Context, anchor ui.Element, date string, added, deleted int) {
-	theme := c.Theme()
-	ui.TooltipBase(c, anchor, func(tip ui.Element) {
-		tip.Padding(6, 9).Radius(5).Background(theme.Surface).Border(1, theme.Border).
-			Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.2)).Margin(0, 0, 6, 0).
-			Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, date).TextColor(theme.TextMuted).SingleLine()
-					ui.Text(c, "+"+groupedNumber(added)).TextColor(theme.Success).SingleLine()
-					ui.Text(c, "−"+groupedNumber(deleted)).TextColor(theme.Danger).SingleLine()
-				})
-			})
 	})
 }

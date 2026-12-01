@@ -225,7 +225,8 @@ func (a *app) tagsView(c *ui.Context) {
 		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionTags],
 			"Expand list pane", func() {
 				islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-					paneTitleAction(c, tagsIcon, "Repository tags", "Create tag", "Tag a commit",
+					paneTitleAction(c, tagsIcon, "Repository tags",
+						a.repositoryRefresh("Refresh tags", "Read the tags again (F5)"), "Create tag", "Tag a commit",
 						a.actionBusy, func() {
 							a.showTagForm = true
 							a.tagRef = "HEAD"

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -462,5 +463,47 @@ func (a *app) remoteFormModal(c *ui.Context) {
 				}
 			}
 		})
+	})
+}
+
+// beginFetchRemoteBranchToLocal fetches one remote branch into the local branch
+// of the same name, creating it when there is none, and stays where it is.
+func (a *app) beginFetchRemoteBranchToLocal(remote repository.Remote, branch repository.RemoteBranch) {
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	remoteName, branchName := remote.Name, branch.Name
+	a.beginRepositoryActionMessage(trf("Fetched %s/%s into local branch %s", remoteName, branchName, branchName), "",
+		func(ctx context.Context, session repository.Session) error {
+			fetcher, ok := session.(repository.RemoteBranchFetchSession)
+			if !ok {
+				return errors.New("this repository cannot fetch a single branch here")
+			}
+			return fetcher.FetchRemoteBranchToLocal(ctx, remoteName, branchName)
+		}, nil)
+}
+
+// confirmFetchAndCheckoutRemoteBranch fetches a remote branch and switches to
+// its local branch in one step.
+func (a *app) confirmFetchAndCheckoutRemoteBranch(remote repository.Remote, branch repository.RemoteBranch) {
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	remoteName, branchName := remote.Name, branch.Name
+	a.askConfirm(confirmRequest{
+		title:        "Fetch and Checkout",
+		message:      trf("Fetch %s/%s and check it out?", remoteName, branchName),
+		detail:       "This changes the checked-out branch and working-tree files. Uncommitted changes may be carried across or prevent checkout.",
+		confirmLabel: "Fetch and checkout",
+		run: func() {
+			a.beginRepositoryActionMessage(trf("Fetched and checked out %s/%s", remoteName, branchName), "",
+				func(ctx context.Context, session repository.Session) error {
+					fetcher, ok := session.(repository.RemoteBranchFetchSession)
+					if !ok {
+						return errors.New("this repository cannot fetch a single branch here")
+					}
+					return fetcher.FetchAndCheckoutRemoteBranch(ctx, remoteName, branchName)
+				}, nil)
+		},
 	})
 }

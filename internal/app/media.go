@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"image"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,12 @@ import (
 
 const maxMediaReviewPixels int64 = 40_000_000
 
+// A before/after view does not need forty million retained pixels per side.
+// This bounds an RGBA preview to 25 MiB before renderer mipmaps while keeping
+// enough detail for a large screen. Decoding the source is still bounded above
+// by maxMediaReviewPixels.
+const maxMediaPreviewSide = 2560
+
 type mediaPreview struct {
 	present     bool
 	unavailable string
@@ -21,9 +28,9 @@ type mediaPreview struct {
 	bitmap      *ui.Bitmap
 	width       int
 	height      int
-	// data lets quiet reloads compare pictures after decoding. DecodeBitmap
-	// already retains these same bytes for restoring released GPU pixels.
-	data []byte
+	// digest lets quiet reloads compare pictures without retaining their
+	// encoded bytes for the life of the preview.
+	digest [sha256.Size]byte
 }
 
 type mediaReview struct {
@@ -40,7 +47,7 @@ func sameMediaReview(a, b *mediaReview) bool {
 
 func sameMediaPreview(a, b mediaPreview) bool {
 	return a.present == b.present && a.unavailable == b.unavailable && a.problem == b.problem &&
-		a.width == b.width && a.height == b.height && bytes.Equal(a.data, b.data)
+		a.width == b.width && a.height == b.height && a.digest == b.digest
 }
 
 func isMediaPath(path string) bool {
@@ -72,7 +79,7 @@ func decodeMediaPreview(blob repository.MediaBlob) mediaPreview {
 
 // decodeMediaData validates and decodes image bytes already read by an editor.
 func decodeMediaData(data []byte) mediaPreview {
-	preview := mediaPreview{present: true, data: data}
+	preview := mediaPreview{present: true, digest: sha256.Sum256(data)}
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || config.Width <= 0 || config.Height <= 0 {
 		preview.problem = "This side is not a supported image"
@@ -82,7 +89,7 @@ func decodeMediaData(data []byte) mediaPreview {
 		preview.problem = "Image has more than 40 million pixels"
 		return preview
 	}
-	preview.bitmap, err = ui.DecodeBitmap(data)
+	preview.bitmap, err = ui.DecodeBitmapScaled(data, maxMediaPreviewSide)
 	if err != nil {
 		preview.problem = "This side is not a supported image"
 		return preview

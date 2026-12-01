@@ -13,6 +13,11 @@ import (
 // yields the remaining width in a narrow pane rather than pushing the icon
 // out of reach.
 func (a *app) commitHashRow(c *ui.Context, commit repository.Commit, copyLabel string) {
+	a.commitHashRowWith(c, commit, copyLabel, nil)
+}
+
+// commitHashRowWith is commitHashRow with a control at the row's right end.
+func (a *app) commitHashRowWith(c *ui.Context, commit repository.Commit, copyLabel string, trailing func()) {
 	muted := c.Theme().TextMuted
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
 		ui.Text(c, commit.Hash).TextColor(muted).SingleLine().
@@ -22,6 +27,10 @@ func (a *app) commitHashRow(c *ui.Context, commit repository.Commit, copyLabel s
 		control.Children(func() { ui.Icon(c, copyIcon).FontSize(14).TextColor(muted) })
 		if control.Clicked() {
 			a.notifyCopied(c.Services(), "commit hash", commit.Hash)
+		}
+		if trailing != nil {
+			ui.Box(c).Grow(1)
+			trailing()
 		}
 	})
 }
@@ -548,6 +557,7 @@ func (a *app) commitActionModals(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(480).MaxWidthPercent(92).

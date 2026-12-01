@@ -23,7 +23,7 @@ func TestDiffViewOptionsKeepSpaceBetweenControls(t *testing.T) {
 		"Toggle diff layout",
 		"Toggle diff line wrapping",
 		"Save diff",
-		"Expand diff",
+		"Maximize panel",
 	}
 	previousRight := float32(0)
 	for i, label := range labels {

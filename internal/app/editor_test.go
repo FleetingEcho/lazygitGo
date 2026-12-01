@@ -431,7 +431,7 @@ func TestFileActionsMenuComesLast(t *testing.T) {
 	if !ok {
 		t.Fatalf("the file pane has no overflow menu: %q", h.texts())
 	}
-	expand, ok := h.tester.Find("Expand diff")
+	expand, ok := h.tester.Find("Maximize panel")
 	if !ok {
 		t.Fatalf("the file pane has no expand control: %q", h.texts())
 	}

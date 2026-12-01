@@ -1812,7 +1812,7 @@ var japanese = map[string]string{
 	"Optional: enter group/project, or leave empty to use each repository's remote":         "任意: group/project を入力。空欄なら各リポジトリのリモートを使用",
 	"Optional: use this when the Git remote has another host name, such as git.example.com": "任意: Git リモートが別のホスト名（git.example.com など）の場合に使用",
 	"Participants":              "参加者",
-	"Pull Request":              "Pull Request",
+	"Pull Request":              "プルリクエスト",
 	"Project":                   "プロジェクト",
 	"Remote host":               "リモートホスト",
 	"replies":                   "件の返信",

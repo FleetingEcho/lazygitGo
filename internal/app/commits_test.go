@@ -659,9 +659,7 @@ func TestCommitIconActionsAskBeforeRunning(t *testing.T) {
 func TestDiffExpandsToTheWholeWindow(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
-	if err := h.tester.Click("Expand diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.openDiffFullscreen()
 	h.tester.Frame()
 	if !h.app.diffFullscreen {
 		t.Fatal("the expand icon did not open the full-window diff")

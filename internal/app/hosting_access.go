@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net"
 	"net/url"
 	"slices"
 	"sort"
@@ -96,10 +97,14 @@ type hostingAccessUIState struct {
 	token      string
 	hasToken   bool
 	showToken  bool
-	busy       bool
-	seq        uint64
-	notice     string
-	err        string
+	// jsonMode shows the add form as a box for a pasted configuration; jsonText
+	// is what it holds.
+	jsonMode bool
+	jsonText string
+	busy     bool
+	seq      uint64
+	notice   string
+	err      string
 	// noticeOK colors the notice as a success, as after a connection test passes.
 	noticeOK bool
 }
@@ -478,11 +483,40 @@ func (a *app) hostingAccountFitsRepository(account hostingAccount) bool {
 		return true
 	}
 	for _, host := range hosts {
-		if hostingHostname(account.URL) == host || slices.Contains(account.Aliases, host) {
+		if hostingHostname(account.URL) == host || slices.Contains(account.Aliases, host) ||
+			hostingHostsRelated(hostingHostname(account.URL), host) {
 			return true
 		}
 	}
 	return false
+}
+
+// hostingHostsRelated says two hosts belong to the same organisation: one is a
+// subdomain of the other, or they share their last two labels, as
+// gitlab.corp.example.com and git.example.com do. A company's remote is often
+// reached by one name (an SSH or mirror host) and its web and API by another.
+func hostingHostsRelated(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if strings.HasSuffix(a, "."+b) || strings.HasSuffix(b, "."+a) {
+		return true
+	}
+	return hostingRegistrableDomain(a) != "" && hostingRegistrableDomain(a) == hostingRegistrableDomain(b)
+}
+
+// hostingRegistrableDomain is the last two labels of a host name, or "" for an
+// address or a name with fewer labels. Public hosts such as github.com and
+// gitlab.com differ here, so they are never taken for one another.
+func hostingRegistrableDomain(host string) string {
+	if net.ParseIP(host) != nil {
+		return ""
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) < 3 {
+		return ""
+	}
+	return strings.Join(labels[len(labels)-2:], ".")
 }
 
 func (a *app) toggleHostingBinding(profileID string) {
@@ -892,6 +926,7 @@ func (a *app) beginHostingProfile() {
 	state.token = ""
 	state.hasToken = false
 	state.showToken = false
+	state.jsonMode, state.jsonText = false, ""
 	state.err = ""
 	state.notice = ""
 	a.hostingAccess = state
@@ -1092,9 +1127,12 @@ func (a *app) deleteHostingProfileByID(id string) {
 		return
 	}
 	account := a.settings.HostingAccounts[index]
-	if count := a.hostingBindingCount(account.ID); count > 0 {
-		state.err = trf("This configuration is used by %d repositories; change those bindings before deleting it.", count)
-		return
+	// Deleting is always allowed. Repositories that used it are left with no
+	// configuration (not one matched by host) so the user picks a new one.
+	for path, binding := range a.settings.HostingBindings {
+		if binding.ProfileID == account.ID {
+			a.settings.HostingBindings[path] = hostingBinding{Disabled: true}
+		}
 	}
 	list := a.settings.HostingAccounts
 	a.settings.HostingAccounts = append(append([]hostingAccount(nil), list[:index]...), list[index+1:]...)
@@ -1123,14 +1161,14 @@ func (a *app) confirmDeleteHostingProfile(id string) {
 		return
 	}
 	account := a.settings.HostingAccounts[index]
+	detail := tr("Its saved access token will also be removed from the system keychain.")
 	if count := a.hostingBindingCount(id); count > 0 {
-		a.hostingAccess.err = trf("This configuration is used by %d repositories; change those bindings before deleting it.", count)
-		return
+		detail = trf("Used by %d repositories; they will be left without a configuration.", count) + " " + detail
 	}
 	a.askConfirm(confirmRequest{
 		title:        "Delete Git host",
 		message:      trf("Delete the configuration “%s”?", account.Name),
-		detail:       tr("Its saved access token will also be removed from the system keychain."),
+		detail:       detail,
 		confirmLabel: "Delete configuration",
 		destructive:  true,
 		run:          func() { a.deleteHostingProfileByID(id) },

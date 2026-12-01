@@ -18,8 +18,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// forgetSharedHomeBackground empties the decoded-picture cache the tabs share, so
+// a test that counts or blocks decodes sees its own.
+func forgetSharedHomeBackground() {
+	sharedHomeBackground.Lock()
+	sharedHomeBackground.bitmap = nil
+	sharedHomeBackground.Unlock()
+}
+
 func writeHomeBackgroundPNG(t *testing.T, path string) []byte {
 	t.Helper()
+	forgetSharedHomeBackground()
+	t.Cleanup(forgetSharedHomeBackground)
 	img := image.NewNRGBA(image.Rect(0, 0, 640, 360))
 	for y := 0; y < 360; y++ {
 		for x := 0; x < 640; x++ {
@@ -652,5 +662,44 @@ func TestHomeBackgroundValidationDescriptionIsTranslated(t *testing.T) {
 		if !slices.Contains(tt.Texts(), want) {
 			t.Fatalf("the translated validation message does not show %q: %q", want, tt.Texts())
 		}
+	}
+}
+
+// Every tab draws one decoded picture: a second tab loading the same file does
+// not decode it again, and a photograph is kept at screen size, not full size.
+func TestTheHomeBackgroundIsDecodedOnceForAllTabsAndShrunk(t *testing.T) {
+	sharedHomeBackground.Lock()
+	sharedHomeBackground.bitmap = nil
+	sharedHomeBackground.Unlock()
+	path := filepath.Join(t.TempDir(), "photo.png")
+	big := image.NewRGBA(image.Rect(0, 0, 5000, 3000))
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, big); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, encoded.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	decodes := 0
+	original := decodeHomeBackground
+	decodeHomeBackground = func(data []byte) (*ui.Bitmap, error) {
+		decodes++
+		return original(data)
+	}
+	t.Cleanup(func() { decodeHomeBackground = original })
+
+	first, err := readHomeBackground(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := readHomeBackground(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second || decodes != 1 {
+		t.Fatalf("a second tab decoded its own copy: same=%v decodes=%d", first == second, decodes)
+	}
+	if w, h := first.Size(); max(w, h) > maxHomeBackgroundSide {
+		t.Fatalf("the picture was kept at %dx%d, longer than %d", w, h, maxHomeBackgroundSide)
 	}
 }

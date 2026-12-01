@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -466,6 +467,47 @@ func (overviewPagingSession) CommitHistoryPage(_ context.Context, hashes []strin
 		commits = append(commits, repository.Commit{Hash: hash, ShortHash: hash, Subject: hash, UnixTimestamp: int64(1000 - i)})
 	}
 	return commits, nil
+}
+
+type overviewBoundedPagingOpener struct{ pathOpener }
+
+func (overviewBoundedPagingOpener) Open(context.Context, string) (repository.Session, error) {
+	return overviewBoundedPagingSession{}, nil
+}
+
+type overviewBoundedPagingSession struct{ overviewPagingSession }
+
+func (overviewBoundedPagingSession) CommitHistoryOrder(context.Context, string, time.Time, time.Time, repository.CommitHistorySearch) ([]string, error) {
+	return nil, errors.New("Overview unexpectedly buffered the complete history")
+}
+
+func (overviewBoundedPagingSession) CommitHistoryOrderPage(_ context.Context, _ string, _, _ time.Time,
+	_ repository.CommitHistorySearch, offset, limit int) ([]string, error) {
+	all, _ := overviewPagingSession{}.CommitHistoryOrder(nil, "", time.Time{}, time.Time{}, repository.CommitHistorySearch{})
+	if offset >= len(all) || limit <= 0 {
+		return nil, nil
+	}
+	return all[offset:min(offset+limit, len(all))], nil
+}
+
+func TestOverviewUsesBoundedHistoryPages(t *testing.T) {
+	a := newApp(overviewBoundedPagingOpener{})
+	updated := newUpdates()
+	a.update = updated.update
+	a.overview = newOverviewState()
+	t.Cleanup(a.stopOverview)
+	o := a.overview
+	o.config = overviewConfig{Overviews: []overviewDef{{Repos: []overviewRepo{{Path: "/work/project"}}}}}
+	a.reloadOverview()
+	updated.waitForUpdate(t)
+	if len(o.commits) != overviewPerRepoLimit || !o.canLoadMore() || len(o.repos["/work/project"].order) != 0 {
+		t.Fatalf("first page retained an unbounded order: rows=%d state=%+v", len(o.commits), o.repos["/work/project"])
+	}
+	a.readOverviewPages(o, false)
+	updated.waitForUpdate(t)
+	if len(o.commits) != 72 || o.canLoadMore() || o.commits[71].Commit.Hash != "0000071" {
+		t.Fatalf("bounded second page = %d rows, last %+v", len(o.commits), o.commits[len(o.commits)-1])
+	}
 }
 
 func TestOverviewTimelineAutomaticallyLoadsNextPage(t *testing.T) {

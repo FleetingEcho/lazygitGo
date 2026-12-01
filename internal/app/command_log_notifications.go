@@ -85,6 +85,19 @@ func (a *app) openGitCommandLog() {
 	a.openCommandLog()
 }
 
+// confirmClearCommandLog asks before the log is emptied: the records and their
+// output are the only trace of what the app ran, and clearing cannot be undone.
+func (a *app) confirmClearCommandLog(shown int) {
+	a.askConfirm(confirmRequest{
+		title:        "Clear Command Log",
+		message:      "Clear the command log?",
+		detail:       "Every recorded command and its output is removed, including the ones not shown by the current filter. This cannot be undone.",
+		confirmLabel: "Clear",
+		destructive:  true,
+		run:          a.clearCommandLog,
+	})
+}
+
 // clearCommandLog removes the records and every view that still presents
 // them. The status island's error and navigation target are command-log state,
 // so neither may outlive the record the user explicitly cleared.

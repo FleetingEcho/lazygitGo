@@ -366,7 +366,7 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 					copyHash.Y >= hash.Y+hash.H || copyHash.Y+copyHash.H <= hash.Y {
 					t.Fatalf("copy control is not immediately after the hash on its row: hash=%+v copy=%+v", hash, copyHash)
 				}
-				button, ok := tt.Find("Expand diff")
+				button, ok := tt.Find("Maximize panel")
 				if !ok || button.X < 0 || button.X+button.W > float32(width)+1 {
 					t.Fatalf("the restored commit-title maximize control is missing or overflows: %+v", button)
 				}

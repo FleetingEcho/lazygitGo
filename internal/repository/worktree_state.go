@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -24,8 +25,18 @@ func (s *gitSession) WorktreeStateCommit(ctx context.Context, worktreePath strin
 	if s.sshClient != nil {
 		return "", fmt.Errorf("the state of a worktree on an SSH host cannot be captured here")
 	}
+	// A repository set up for Git LFS names git-lfs as a clean filter. Without
+	// the program, "git add" dies on the first LFS file ("git-lfs: not found")
+	// and the whole snapshot with it. The filter only turns a file into its
+	// pointer, which the snapshot does not need to be readable, so it is
+	// switched off when the program is missing.
+	var filterOverrides []string
+	if _, err := exec.LookPath("git-lfs"); err != nil {
+		filterOverrides = []string{"-c", "filter.lfs.process=", "-c", "filter.lfs.clean=", "-c", "filter.lfs.smudge=", "-c", "filter.lfs.required=false"}
+	}
 	git := func(env []string, args ...string) (string, error) {
-		argv := append([]string{"git", "-C", worktreePath}, args...)
+		argv := append([]string{"git", "-C", worktreePath}, filterOverrides...)
+		argv = append(argv, args...)
 		command := s.cmd.New(argv)
 		if len(env) > 0 {
 			command = command.AddEnvVars(env...)
@@ -43,8 +54,20 @@ func (s *gitSession) WorktreeStateCommit(ctx context.Context, worktreePath strin
 	}
 	defer os.RemoveAll(dir)
 	env := []string{"GIT_INDEX_FILE=" + filepath.Join(dir, "index")}
-	if _, err := git(env, "read-tree", "HEAD"); err != nil {
-		return "", fmt.Errorf("read the worktree's tree: %w", err)
+	// Start from a copy of the worktree's own index: it remembers each file's
+	// size and modification time, so "add -A" hashes only what changed. An
+	// index built from "read-tree HEAD" knows nothing about the files and makes
+	// git read every tracked file, which takes tens of seconds in a big tree.
+	seeded := false
+	if indexPath, err := git(nil, "rev-parse", "--path-format=absolute", "--git-path", "index"); err == nil && indexPath != "" {
+		if data, err := os.ReadFile(indexPath); err == nil && os.WriteFile(filepath.Join(dir, "index"), data, 0o600) == nil {
+			seeded = true
+		}
+	}
+	if !seeded {
+		if _, err := git(env, "read-tree", "HEAD"); err != nil {
+			return "", fmt.Errorf("read the worktree's tree: %w", err)
+		}
 	}
 	if _, err := git(env, "add", "-A"); err != nil {
 		return "", fmt.Errorf("read the worktree's files: %w", err)

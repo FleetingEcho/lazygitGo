@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -124,6 +125,8 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.commitActionModals(c)
 	a.rebasePlanModal(c)
 	a.branchFormModal(c)
+	a.backupBranchModal(c)
+	a.backupStashedModal(c)
 	a.stackSyncModal(c)
 	a.repositoryPerformanceModal(c)
 	a.moveCommitsModal(c)
@@ -173,6 +176,9 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.historyChangesModal(c)
 	a.confirmModal(c)
 	a.sshHostKeyModal(c)
+	// Last of the dialogs: the switch that raises it sits in Settings and in
+	// the recovery dialog, and the notice must show above both.
+	a.safetyJournalWarningModal(c)
 	a.keyboardTextFocus = c.FocusTakesText()
 	a.finishKeyboardFrame(c)
 	// Notifications are queued by the actions this pass ran, so they are
@@ -319,9 +325,14 @@ func (a *app) initPromptView(c *ui.Context) {
 // header, the section sidebar beside the active section, and a status bar,
 // each an island floating on the window's backdrop with the rest of the panes.
 func (a *app) appView(c *ui.Context, overlayTopInset float32) {
+	if a.paneMax.on && a.paneMax.section != a.workspaceTab {
+		// Another section was opened: its panes were never folded.
+		a.restoreMaximizedPane()
+	}
+	a.zenInStrip = false
 	ui.Box(c).Fill().Background(islandBackdrop(c.Theme())).Children(func() {
 		ui.Column(c).Fill().Padding(islandGap / 2).Children(func() {
-			if !a.diffFullscreen {
+			if !a.diffFullscreen || a.diffZen {
 				a.headerView(c)
 			}
 			a.mainArea(c)
@@ -443,7 +454,13 @@ func (a *app) headerViewWithID(c *ui.Context, keyboardID string) {
 			if a.snapshot.Operation != "" {
 				ui.Badge(c, strings.ToUpper(a.snapshot.Operation))
 			}
-			for _, b := range a.snapshot.Branches {
+			headBranches := a.snapshot.Branches
+			if a.snapshot.HeadBranch != nil {
+				// The core snapshot is read with every refresh and knows the current
+				// branch's counts long before (and no staler than) the branch list.
+				headBranches = []repository.Branch{*a.snapshot.HeadBranch}
+			}
+			for _, b := range headBranches {
 				if !b.Head {
 					continue
 				}
@@ -861,15 +878,29 @@ func (a *app) statusBar(c *ui.Context) {
 			}
 		}
 		a.keyboardPane(c, "status", ui.Row(c).Grow(1).Justify(ui.End).Gap(8).Focusable()).Children(func() {
-			if a.customCommandRunning || a.actionBusy && a.fileMutation.phase != fileMutationChecking {
+			working := a.customCommandRunning || a.actionBusy && a.fileMutation.phase != fileMutationChecking
+			// The clock of the tooltip follows what the bar shows, whichever
+			// code started the work.
+			if !working {
+				a.actionStarted = time.Time{}
+			} else if a.actionStarted.IsZero() {
+				a.actionStarted = time.Now()
+			}
+			a.resourceUsageView(c)
+			if working {
 				// The island's ordinary text is muted by design. Ongoing work must
 				// not disappear into it: use a quiet but clearly tinted patch for
 				// both the shape and the high-contrast text/spinner.
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(2, 6).Radius(theme.Radius).
+				badge := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(2, 6).Radius(theme.Radius).
 					Background(theme.Warning.Alpha(0.14)).Children(func() {
 					ui.Spinner(c).TextColor(theme.Warning).Label(tr("Working"))
 					ui.Text(c, tr("Working…")).Bold().TextColor(theme.Warning)
 				})
+				// What is running is read only while the pointer rests here: the
+				// command log is copied for it, which a frame need not pay.
+				if badge.Hovered() {
+					richTooltip(c, badge, a.workingTip())
+				}
 			}
 			if !a.editorOnlyWorkspace() && a.statusActionVisible("pull-requests") {
 				a.hostingSettingsButton(c)
@@ -953,6 +984,7 @@ func (a *app) recentRenameModal(c *ui.Context) {
 		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Justify(ui.Center).AlignItems(ui.Center).
 			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
 			panel := ui.Column(c).Width(500).MaxWidthPercent(92).

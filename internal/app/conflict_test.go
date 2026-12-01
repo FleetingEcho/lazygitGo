@@ -1063,7 +1063,7 @@ func TestConflictReviewShowsBothSidesAsADiff(t *testing.T) {
 		"Toggle diff layout",
 		"Toggle diff line wrapping",
 		"Save diff",
-		"Expand diff",
+		"Maximize panel",
 	} {
 		if !slices.Contains(h.texts(), label) {
 			t.Fatalf("the review is missing %q: %q", label, h.texts())
@@ -1124,7 +1124,7 @@ func TestAConflictedFileHeaderCarriesTheDiffControls(t *testing.T) {
 		"Review both sides",
 		"Toggle diff line wrapping",
 		"Save diff",
-		"Expand diff",
+		"Maximize panel",
 		"File actions",
 	} {
 		if !slices.Contains(h.texts(), label) {
@@ -1139,7 +1139,7 @@ func TestAConflictedFileHeaderCarriesTheDiffControls(t *testing.T) {
 	// The menu comes last on the controls row; expansion sits above it in the
 	// title's top-right corner.
 	more, _ := h.tester.Find("File actions")
-	expand, _ := h.tester.Find("Expand diff")
+	expand, _ := h.tester.Find("Maximize panel")
 	save, _ := h.tester.Find("Save diff")
 	if more.X <= save.X || expand.X <= more.X || more.Y < expand.Y+expand.H {
 		t.Fatalf("the conflict header is not split into title and controls rows: expand=%+v save=%+v more=%+v",
@@ -1324,7 +1324,7 @@ func TestAConflictedFileFitsItsControlsInTheDefaultWindow(t *testing.T) {
 		"Review both sides",
 		"Toggle diff line wrapping",
 		"Save diff",
-		"Expand diff",
+		"Maximize panel",
 		"File actions",
 		"Mark resolved",
 		"Use current",
