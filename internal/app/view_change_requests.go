@@ -1066,7 +1066,7 @@ func (a *app) changeRequestsView(c *ui.Context) {
 			islandCard(c, ui.Column(c).Grow(1).Gap(10).Padding(16)).Children(func() {
 				item, ok := a.selectedChangeRequest()
 				if !ok {
-					ui.Column(c).Grow(1).Center().Children(func() {
+					a.emptyRegion(c, "empty-change-request", tr("Select a pull or merge request"), ui.Column(c).Grow(1).Center()).Children(func() {
 						ui.Text(c, tr("Select a pull or merge request")).TextColor(theme.TextMuted)
 					})
 					return

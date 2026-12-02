@@ -196,7 +196,7 @@ func (a *app) submodulesView(c *ui.Context) {
 			}, func() {
 				islandCard(c, ui.Column(c).Grow(1).Gap(14).Padding(16)).Children(func() {
 					if a.selectedSubmodule < 0 || a.selectedSubmodule >= len(a.snapshot.Submodules) {
-						ui.Column(c).Grow(1).Center().Children(func() {
+						a.emptyRegion(c, "empty-submodule", tr("Select a submodule"), ui.Column(c).Grow(1).Center()).Children(func() {
 							ui.Text(c, tr("Select a submodule")).TextColor(theme.TextMuted)
 						})
 						return

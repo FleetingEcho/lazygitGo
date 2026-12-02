@@ -83,7 +83,7 @@ func TestBackgroundFetchSelectorAcceptsAndPersistsCustomMinutes(t *testing.T) {
 	if err := h.tester.Click("Custom fetch interval in minutes"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Key(ui.Ctrl, ui.KeyA)
+	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("12")
 	h.tester.Frame()
 	if h.app.settings.AutoFetchInterval != 12 || !h.app.settings.AutoFetchConfigured {
@@ -94,7 +94,7 @@ func TestBackgroundFetchSelectorAcceptsAndPersistsCustomMinutes(t *testing.T) {
 	}
 
 	for _, invalid := range []string{"0", "1441", "not-a-number"} {
-		h.tester.Key(ui.Ctrl, ui.KeyA)
+		h.tester.Key(ui.Cmd, ui.KeyA)
 		h.tester.Type(invalid)
 		h.tester.Frame()
 		if h.app.settings.AutoFetchInterval != 12 {

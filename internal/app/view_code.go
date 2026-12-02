@@ -50,7 +50,7 @@ func (a *app) codeSidebar(c *ui.Context) {
 			paneCollapseButton(c, &a.workspacePaneCollapsed[sectionCode], "Collapse file explorer")
 			a.codeEditorActionsButton(c)
 		})
-		recordedInput(ui.Segmented(c, &a.code.sidebar, tr("Files"), tr("Search"))).Label(tr("Code sidebar"))
+		recordedChoice(ui.Segmented(c, &a.code.sidebar, tr("Files"), tr("Search")), &a.code.sidebar, 2).Label(tr("Code sidebar"))
 		if a.code.sidebar == codeSidebarSearch {
 			a.codeSearchSidebar(c)
 			return
@@ -102,7 +102,10 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 			if strings.TrimSpace(a.code.filter) != "" {
 				message = "No files match this filter"
 			}
-			listSearchEmpty(c, message)
+			// An empty folder is all blank area: it offers the same menu.
+			empty := ui.Column(c).Grow(1).FillWidth().Label(tr("Workspace folder"))
+			empty.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, c.Services()) })
+			empty.Children(func() { listSearchEmpty(c, message) })
 			return
 		}
 		guides := treeGuideGroups(a.code.rows)
@@ -192,15 +195,7 @@ func (a *app) codeRepositoryRootRow(c *ui.Context, theme *ui.Theme) {
 		ui.Icon(c, folderOpenIcon).FontSize(13).TextColor(theme.Accent)
 		ui.Text(c, label).Grow(1).SingleLine()
 	})
-	root.PopoverMenu(func(m *ui.Menu) {
-		if m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).Chosen() {
-			a.openCodeFileForm(codeFileFormNewFile, folder, "")
-		}
-		if m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).Chosen() {
-			a.openCodeFileForm(codeFileFormNewFolder, folder, "")
-		}
-		a.remoteTransferRootMenu(m)
-	})
+	root.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, c.Services()) })
 	if _, over := ui.DragOver[codeExplorerDrag](root); over {
 		root.Background(theme.Accent.Alpha(0.16))
 	}

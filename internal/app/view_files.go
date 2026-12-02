@@ -681,7 +681,7 @@ func (a *app) fileDetailsView(c *ui.Context) {
 		change, ok := a.selectedChange()
 		if !ok {
 			a.resetFileDiff()
-			ui.Column(c).Grow(1).Center().Children(func() {
+			a.emptyRegion(c, "empty-file-details", tr("Select a changed file"), ui.Column(c).Grow(1).Center()).Children(func() {
 				ui.Text(c, tr("Select a changed file")).TextColor(theme.TextMuted)
 			})
 			return

@@ -303,8 +303,7 @@ func (f *sshSessionFiles) MkdirAll(name string, mode os.FileMode) error {
 	if mode == 0 {
 		return nil
 	}
-	_, err := f.client.Run(context.Background(), "", "chmod", fmt.Sprintf("%04o", mode.Perm()), "--", name)
-	return err
+	return f.client.Chmod(name, mode)
 }
 func (f *sshSessionFiles) Remove(name string) error    { return f.client.Remove(name) }
 func (f *sshSessionFiles) RemoveAll(name string) error { return f.client.RemoveAll(name) }
@@ -312,8 +311,7 @@ func (f *sshSessionFiles) Rename(oldName, newName string) error {
 	return f.client.Rename(oldName, newName)
 }
 func (f *sshSessionFiles) Chmod(name string, mode os.FileMode) error {
-	_, err := f.client.Run(context.Background(), "", "chmod", fmt.Sprintf("%04o", mode.Perm()), "--", name)
-	return err
+	return f.client.Chmod(name, mode)
 }
 func (f *sshSessionFiles) WriteTemp(pattern string, data []byte, mode os.FileMode) (string, error) {
 	if f.scratchRoot == "" {

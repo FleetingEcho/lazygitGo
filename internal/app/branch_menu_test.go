@@ -103,7 +103,7 @@ func TestCurrentBranchMenuBranchFormsAndCopy(t *testing.T) {
 			t.Fatalf("rename field = %q, want main", h.app.renameBranch)
 		}
 		h.clickAndSettle(t, "New branch name")
-		h.tester.Key(ui.Ctrl, ui.KeyA)
+		h.tester.Key(ui.Cmd, ui.KeyA)
 		h.tester.Type("renamed-main")
 		h.tester.Frame()
 		h.clickButton(t, "Rename")

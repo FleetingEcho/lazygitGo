@@ -1709,7 +1709,10 @@ func TestEachChangeSectionScrollsOnItsOwn(t *testing.T) {
 			Path: fmt.Sprintf("conflict-%d.txt", i), Status: "UU", Unstaged: true, HasMergeConflicts: true,
 		})
 	}
-	for i := 0; i < 8; i++ {
+	// Enough staged files that their list overflows by several rows with
+	// any platform's fonts: by one row, a scroll would not change the first
+	// row it shows.
+	for i := 0; i < 12; i++ {
 		files = append(files, repository.File{
 			Path: fmt.Sprintf("staged-%d.txt", i), Status: "M ", Staged: true, Tracked: true,
 		})

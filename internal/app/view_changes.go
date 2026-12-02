@@ -1107,6 +1107,10 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 	// The room at the end keeps the list's scroll bar, which shows while the
 	// pointer is on the row, off the path and the status letter.
 	element := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(5, 8+scrollbarGutter(theme), 5, float32(8+16*change.depth))
+	// The row keeps room for its actions at rest: where the font's line is
+	// shorter than an action button, as 14pt text on macOS, showing them on
+	// hover would otherwise grow the row and jump the list.
+	element.MinHeight(rowIconButtonHeight(theme) + 2*5)
 	guides.decorate(element, item, row)
 	// The row's actions show on the pointer's row, or the chosen one, so the
 	// path keeps its room at rest, as in VS Code's Source Control view.
@@ -1307,8 +1311,15 @@ func iconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, disabled boo
 // rowIconButton is the small flat icon button of a file row. Its padding and
 // glyph are sized to fit the row's line, so revealing it on hover does not
 // change the row's height.
+// rowIconButtonHeight is how tall rowIconButton draws: its icon and padding.
+func rowIconButtonHeight(theme *ui.Theme) float32 {
+	return rowActionIconSize(theme) + 2*rowIconButtonPadding
+}
+
+const rowIconButtonPadding = 2
+
 func rowIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, run func()) {
-	button := navButtonBase(c).Padding(2)
+	button := navButtonBase(c).Padding(rowIconButtonPadding)
 	clicked := button.Label(tr(label)).Tooltip(tr(tooltip)).Clicked()
 	button.Children(func() {
 		ui.Icon(c, icon).FontSize(rowActionIconSize(c.Theme()))

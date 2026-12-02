@@ -479,9 +479,9 @@ func TestCommandLogTextCanBeCopied(t *testing.T) {
 	// takes the whole log, and copies what it reads.
 	h.tester.ClickAt(line.X+4, line.Y+line.H/2)
 	h.tester.Frame()
-	h.tester.Key(ui.Ctrl, ui.KeyA)
+	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Frame()
-	h.tester.Key(ui.Ctrl, ui.KeyC)
+	h.tester.Key(ui.Cmd, ui.KeyC)
 	h.tester.Frame()
 	if got := h.tester.Clipboard(); !strings.Contains(got, "fatal: not a git repository") {
 		t.Fatalf("copying the log put %q on the clipboard", got)

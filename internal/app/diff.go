@@ -617,11 +617,31 @@ func (a *app) restoreMaximizedPane() {
 }
 
 func (a *app) maximizePaneButton(c *ui.Context) {
-	if a.paneMax.on {
-		iconButton(c, "Restore panel", "Show the side panes again", narrowIcon, false, a.toggleMaximizePane)
-		return
+	// The layout changes around the button, so the toolkit draws it anew and
+	// the focus would be lost with the old one: after a press, by keyboard or
+	// pointer, the focus goes on to the button in its other state, where it
+	// now sits, so it stays in the panel. A click leaves it without a ring.
+	toggle := func() {
+		a.paneMaxRefocus, a.paneMaxRing = true, a.keyboardFocusVisible
+		// The click is answered here: the focus is not left to the stop
+		// nearest the spot the button moved away from.
+		a.clickPending = false
+		a.toggleMaximizePane()
 	}
-	iconButton(c, "Maximize panel", "Give this panel the whole window", widenIcon, false, a.toggleMaximizePane)
+	// Read before the button runs its click: the press asks for the frame
+	// after this one, which draws the new layout.
+	refocus := a.paneMaxRefocus
+	recorded := len(a.buttons)
+	if a.paneMax.on {
+		iconButton(c, "Restore panel", "Show the side panes again", narrowIcon, false, toggle)
+	} else {
+		iconButton(c, "Maximize panel", "Give this panel the whole window", widenIcon, false, toggle)
+	}
+	if refocus && len(a.buttons) > recorded {
+		a.paneMaxRefocus = false
+		a.focusButton(recorded, 0)
+		a.keyboardFocusVisible = a.paneMaxRing
+	}
 }
 
 // diffViewOptions draws the diff-wide controls on the row a pane shows above
@@ -1239,8 +1259,17 @@ func (a *app) diffZenView(c *ui.Context, theme *ui.Theme, target shownDiff, ok b
 				}
 				src, found := a.diffFileSource()
 				hasFiles := found && src.count > 0
+				// Zen mode covers the title bar, but on macOS AppKit still
+				// draws its traffic lights above it: the top row starts clear
+				// of them, as the title bar's own row does.
+				lights := func() {
+					if systemWindowControls {
+						ui.Box(c).Width(max(c.TitleBar().Left-8, 0)).Shrink(0)
+					}
+				}
 				if hasFiles {
 					ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(6).Shrink(0).Children(func() {
+						lights()
 						a.diffZenFilesToggle(c)
 						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 							a.drawDiffTabStripWith(c, closeButton)

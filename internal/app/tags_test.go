@@ -60,7 +60,7 @@ func TestTagCreateFormSubmitsLightweightAndAnnotatedTags(t *testing.T) {
 			h.tester.Frame()
 			if variant.annotated {
 				h.clickAndSettle(t, "Target ref")
-				h.tester.Key(ui.Ctrl, ui.KeyA)
+				h.tester.Key(ui.Cmd, ui.KeyA)
 				h.tester.Type(variant.ref)
 				h.tester.Frame()
 				h.clickAndSettle(t, "Annotated tag")

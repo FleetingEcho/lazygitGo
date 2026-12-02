@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -134,11 +135,26 @@ func TestCodeFileOperationsRenamesFileCaseOnly(t *testing.T) {
 	if err := performCodeFileOperation(root, codeFileRename, "notes.txt", "NOTES.txt"); err != nil {
 		t.Fatalf("case-only rename: %v", err)
 	}
-	assertCodeFileMissing(t, root, "notes.txt")
+	// The folder's own names: on a file system that ignores case, as
+	// macOS's does by default, notes.txt still opens NOTES.txt.
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	if !slices.Equal(names, []string{"NOTES.txt"}) {
+		t.Fatalf("after the case-only rename the folder holds %v, want NOTES.txt alone", names)
+	}
 	assertCodeFileContent(t, root, "NOTES.txt", "keep")
 
 	writeCodeTestFile(t, root, "other.txt", "source")
 	writeCodeTestFile(t, root, "OTHER.txt", "destination")
+	if content, _ := os.ReadFile(filepath.Join(root, "other.txt")); string(content) != "source" {
+		t.Skip("the file system ignores case, so it cannot hold other.txt and OTHER.txt both")
+	}
 	if err := performCodeFileOperation(root, codeFileRename, "other.txt", "OTHER.txt"); err == nil {
 		t.Fatal("rename onto a different case-distinct file succeeded")
 	}

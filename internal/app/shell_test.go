@@ -5,7 +5,9 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"math"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -100,7 +102,18 @@ func openShellRepo(t *testing.T, s *shell, tt *ui.Tester, updated *updates, path
 
 // A fresh window opens on the picker: one page, the tab chrome, and the
 // window's own controls, since the system's are hidden.
+// drawnWindowControls makes the window draw its own controls for the test, as
+// it does everywhere but macOS, where the system's traffic lights stand in
+// for them (TestShellMakesRoomForMacOSWindowControls).
+func drawnWindowControls(t *testing.T) {
+	t.Helper()
+	was := systemWindowControls
+	systemWindowControls = false
+	t.Cleanup(func() { systemWindowControls = was })
+}
+
 func TestShellStartsOnThePicker(t *testing.T) {
+	drawnWindowControls(t)
 	s, tt, _ := newShellTester(t, repository.Snapshot{Root: "/work/project"})
 
 	if len(s.tabs) != 1 || s.tabs[0].repository() {
@@ -695,6 +708,7 @@ func TestShellSharesSettingsAcrossPages(t *testing.T) {
 // The window's own controls are labels first, and clicking them without a
 // window (as a test builds one) must be harmless.
 func TestShellWindowControlsAreDrawn(t *testing.T) {
+	drawnWindowControls(t)
 	_, tt, _ := newShellTester(t, repository.Snapshot{Root: "/work/project"})
 	for _, label := range []string{"Minimize window", "Maximize window", "Full screen", "Close window"} {
 		if _, found := tt.Find(label); !found {
@@ -818,6 +832,7 @@ func TestWindowOptionsFollowThePlatformControls(t *testing.T) {
 }
 
 func TestShellSurfaceClipsAllWindowCorners(t *testing.T) {
+	drawnWindowControls(t)
 	_, tt, _ := newShellTester(t, repository.Snapshot{Root: "/work/rounded"})
 	tt.Frame()
 	image := tt.Image()
@@ -830,8 +845,14 @@ func TestShellSurfaceClipsAllWindowCorners(t *testing.T) {
 			t.Errorf("%s corner alpha = %d, want a transparent rounded cutout", name, alpha)
 		}
 	}
-	if alpha := image.RGBAAt(int(windowCornerRadius), 0).A; alpha != 0xff {
-		t.Errorf("surface after the corner radius has alpha %d, want opaque", alpha)
+	// A circular corner ends at its radius; macOS's continuous corner, as
+	// MyGo draws it there, eases out over about 1.53 times the radius.
+	reach := float64(windowCornerRadius)
+	if runtime.GOOS == "darwin" {
+		reach *= 1.528665
+	}
+	if alpha := image.RGBAAt(int(math.Ceil(reach)), 0).A; alpha != 0xff {
+		t.Errorf("surface after the corner's curve has alpha %d, want opaque", alpha)
 	}
 }
 

@@ -274,7 +274,7 @@ func (a *app) agentReviewDiff(c *ui.Context) {
 	if review.mode == agentReviewCommits {
 		commit, ok := a.selectedAgentReviewCommit()
 		if !ok {
-			ui.Column(c).Grow(1).Center().Children(func() {
+			a.emptyRegion(c, "empty-agent-commit", tr("Select a commit to inspect its files"), ui.Column(c).Grow(1).Center()).Children(func() {
 				ui.Text(c, tr("Select a commit to inspect its files")).TextColor(theme.TextMuted)
 			})
 			return

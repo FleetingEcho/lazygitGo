@@ -606,7 +606,7 @@ func (a *app) branchPageView(c *ui.Context) {
 	// collapsed rail can run to the card's edge (collapsiblePaneSplitInCard).
 	islandCard(c, ui.Column(c).Grow(1).Padding(16, 16, 0, 16)).Children(func() {
 		if a.selectedBranch < 0 || a.selectedBranch >= len(a.snapshot.Branches) {
-			ui.Column(c).Grow(1).Center().Children(func() {
+			a.emptyRegion(c, "empty-branch", tr("Select a branch"), ui.Column(c).Grow(1).Center()).Children(func() {
 				ui.Text(c, tr("Select a branch")).TextColor(c.Theme().TextMuted)
 			})
 			return
@@ -1179,7 +1179,9 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 				})
 				return
 			}
-			ui.Text(c, tr("No commits on this branch yet.")).TextColor(theme.TextMuted)
+			a.emptyRegion(c, "empty-branch-commits", tr("No commits on this branch yet."), ui.Column(c).FillWidth()).Children(func() {
+				ui.Text(c, tr("No commits on this branch yet.")).TextColor(theme.TextMuted)
+			})
 			return
 		}
 		// A branch opens on its newest commit. The list drops its choice when its

@@ -40,12 +40,15 @@ func recordEditorShortcutInSettings(t *testing.T, h *harness, id string, slot in
 
 func TestEditorShortcutSettingsRecordsAlternativesAndClears(t *testing.T) {
 	h := editorShortcutSettingsHarness(t, "Move line up")
-	recordEditorShortcutInSettings(t, h, editor.MoveLinesUp.String(), 0, ui.Ctrl|ui.Shift, ui.KeyUp)
+	// The alternative, in a chord no platform's editor keymap uses: on macOS
+	// Ctrl+Shift+Up selects by paragraph, so Move line up has Alt+Up alone
+	// there, and the preferred Ctrl+Shift+Up besides it elsewhere.
+	recordEditorShortcutInSettings(t, h, editor.MoveLinesUp.String(), 1, ui.Ctrl|ui.Alt|ui.Shift, ui.KeyUp)
 	up := h.app.settings.EditorKeyBindings[editor.MoveLinesUp.String()]
-	if len(up) != 2 || up[0] != "ctrl+shift+up" || up[1] != "alt+up" {
-		t.Fatalf("recorded primary and alternative = %v, want Ctrl+Shift+Up and Alt+Up", up)
+	if len(up) != 2 || up[0] != "alt+up" || up[1] != "ctrl+alt+shift+up" {
+		t.Fatalf("recorded primary and alternative = %v, want Alt+Up and Ctrl+Alt+Shift+Up", up)
 	}
-	if h.app.code.shortcutRecording != "" || !h.tester.HasText("Ctrl+Shift+↑") {
+	if h.app.code.shortcutRecording != "" || !h.tester.HasText("Ctrl+Alt+Shift+↑") {
 		t.Fatal("accepted primary binding did not return to its compact display")
 	}
 

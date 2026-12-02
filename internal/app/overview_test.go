@@ -280,7 +280,7 @@ func TestOverviewRenameAndOpenCommitHistory(t *testing.T) {
 	tt.RightClickAt(repo.X+repo.W/2, repo.Y+repo.H/2)
 	tt.Frame()
 	click("Rename")
-	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Backend")
 	click("Save")
 	saved := loadOverviewConfig(a.dataDir())
