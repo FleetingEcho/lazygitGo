@@ -21,19 +21,18 @@ var cockpitCardSection = map[string]int{
 func (a *app) cockpitCardKeys(c *ui.Context, id string, card ui.Element) ui.Element {
 	pane := "overview-" + id
 	e := a.keyboardPanelTabs(pane, a.keyboardPane(c, pane, card.Focusable()))
+	// A card is a region: the arrows go to the region that way, a card, a row
+	// of buttons or, Left from the leftmost card, the sidebar.
 	for _, move := range []struct {
-		key  ui.Key
-		name string
-		dx   float32
-		dy   float32
+		key    ui.Key
+		name   string
+		dx, dy float32
 	}{{ui.KeyRight, "Right", 1, 0}, {ui.KeyLeft, "Left", -1, 0}, {ui.KeyDown, "Down", 0, 1}, {ui.KeyUp, "Up", 0, -1}} {
-		move := move
+		if !a.canRegionMove(pane, move.dx, move.dy) {
+			continue
+		}
 		a.onElementShortcut(e, 0, move.key, shortcut("overview/card-"+strings.ToLower(move.name), move.name, tr("Move between Overview cards")), func() {
-			if next := a.keyboardNeighbour(pane, move.dx, move.dy, false, a.keyboardRects); next != "" && strings.HasPrefix(next, "overview-") {
-				a.keyboardGo("", next)
-			} else if move.dx < 0 && !a.navPaneCollapsed {
-				a.keyboardGo("", "sidebar")
-			}
+			a.regionMove(pane, move.dx, move.dy, -1)
 		})
 	}
 	if section, ok := cockpitCardSection[id]; ok && !a.settings.DisableShortcuts {

@@ -106,6 +106,10 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	}
 	clear(a.keyboardRects)
 	a.buttons, a.keyboardSeq = a.buttons[:0], 0
+	if a.buttonArea == nil {
+		a.buttonArea = map[int]ui.Rect{}
+	}
+	clear(a.buttonArea)
 	clear(a.buttonSeen)
 	a.buttonEnterPrev, a.buttonEnter = a.buttonEnter, a.buttonEnterPrev
 	a.buttonReturnPrev, a.buttonReturn = a.buttonReturn, a.buttonReturnPrev

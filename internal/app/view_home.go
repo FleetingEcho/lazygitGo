@@ -3,9 +3,11 @@ package app
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -108,8 +110,17 @@ func (a *app) moveRecentSelectionFrom(delta int, fromRow bool) {
 
 func (a *app) pickerHeaderView(c *ui.Context, anyHistory, hasHistory, wide, split bool) {
 	theme := c.Theme()
-	ui.Row(c).FillWidth().Height(pickerHeaderHeight).Shrink(0).Padding(0, 20).
-		AlignItems(ui.Center).Gap(10).Children(func() {
+	header := ui.Row(c).FillWidth().Height(pickerHeaderHeight).Shrink(0).Padding(0, 20).
+		AlignItems(ui.Center).Gap(10)
+	// The header is the page's toolbar: Up with nothing above straight on
+	// goes to its buttons, as on a repository's pages (toolbarAbove).
+	if r := header.LayoutBounds(); r.W > 0 {
+		if a.keyboardRects == nil {
+			a.keyboardRects = map[string]ui.Rect{}
+		}
+		a.keyboardRects["toolbar"] = r
+	}
+	header.Children(func() {
 		// The icon already sits at the left of the tab bar above, which is also
 		// the Home button, so the header carries the name alone.
 		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
@@ -184,19 +195,49 @@ func (a *app) pickerFooterView(c *ui.Context) {
 	})
 }
 
+// terminalCardGrace is how long the terminal card stays after the pointer
+// leaves its hint and the card, for the way across between them.
+const terminalCardGrace = 300 * time.Millisecond
+
 // terminalLaunchTooltip explains opening a path from the terminal. The commands
 // sit in monospace badges so they read as something to type, apart from the
-// sentences around them.
+// sentences around them. On macOS, where the app installs the command itself,
+// its title row carries a button that installs it in one click, so the card
+// is a hover popover the pointer can enter rather than a tooltip.
 func (a *app) terminalLaunchTooltip(c *ui.Context, anchor ui.Element) {
 	theme := c.Theme()
-	ui.TooltipBase(c, anchor, func(tip ui.Element) {
+	switch {
+	case anchor.Hovered() || a.terminalCardHover:
+		a.terminalCardLeft = time.Time{}
+		if !a.terminalCard {
+			a.terminalCard, a.terminalCardChecked = true, false
+		}
+	case a.terminalCard && a.terminalCardLeft.IsZero():
+		a.terminalCardLeft = time.Now()
+		if update := a.update; update != nil {
+			time.AfterFunc(terminalCardGrace, func() { update(func() {}) })
+		}
+	case a.terminalCard && time.Since(a.terminalCardLeft) >= terminalCardGrace:
+		a.terminalCard, a.terminalCardHover = false, false
+	}
+	if !a.terminalCard {
+		return
+	}
+	installable := cliCommandSupported() && a.installTerminalCommand != nil
+	if installable && !a.terminalCardChecked {
+		a.terminalCardHere, a.terminalCardChecked = cliCommandPointsHere(), true
+	}
+	panel := ui.PopoverBase(c, anchor, &a.terminalCard, func(tip ui.Element) {
 		tip.Padding(10, 12).Radius(theme.Radius+2).Background(theme.Surface).Border(1, theme.Border).
-			Shadow(0, 2, 10, 0, ui.RGBA(0, 0, 0, 0.25)).Margin(0, 0, 6, 0).
+			Shadow(0, 2, 10, 0, ui.RGBA(0, 0, 0, 0.25)).Margin(2, 0, 2, 0).
 			Children(func() {
 				ui.Column(c).Gap(8).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 						ui.Icon(c, terminalIcon).FontSize(14).TextColor(theme.Accent)
-						ui.Text(c, tr("Open a repository or folder from the terminal")).Bold().TextColor(theme.Text)
+						ui.Text(c, tr("Open a repository or folder from the terminal")).Bold().TextColor(theme.Text).Grow(1)
+						if installable {
+							a.terminalInstallButton(c)
+						}
 					})
 					ui.Column(c).Gap(5).Children(func() {
 						for _, command := range []string{"lazygitGo .", "lazygitGo ~/work/project", "lazygitGo ssh://user@host/path"} {
@@ -211,6 +252,77 @@ func (a *app) terminalLaunchTooltip(c *ui.Context, anchor ui.Element) {
 						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
 				})
 			})
+	})
+	a.terminalCardHover = panel.Valid() && panel.Hovered()
+}
+
+// terminalInstallButton installs the terminal command in one click. Once it
+// is installed for this app, it shows so with a check, and a click installs
+// it again, as after the link was changed by hand.
+func (a *app) terminalInstallButton(c *ui.Context) {
+	theme := c.Theme()
+	switch {
+	case a.terminalInstalling:
+		flatIconButton(c, "Installing the terminal command", "Installing the terminal command", downloadIcon, 14, 4, true, func() {})
+	case a.terminalCardHere:
+		button := navButtonBase(c).Padding(4).Radius(theme.Radius)
+		button.Label(tr("Reinstall the lazygitGo terminal command")).
+			Tooltip(tr("The terminal command is installed. Click to reinstall it."))
+		if button.Hovered() {
+			button.Background(theme.SurfaceHover)
+		}
+		button.Children(func() {
+			ui.Icon(c, checkCircleIcon).FontSize(14).TextColor(theme.Success)
+		})
+		if button.Clicked() {
+			a.installTerminalCommand()
+		}
+	default:
+		// The arrow bobs into its tray to draw the eye to the one thing
+		// left to do here.
+		button := navButtonBase(c).Padding(4).Radius(theme.Radius)
+		button.Label(tr("Install the lazygitGo terminal command")).
+			Tooltip(tr("Link lazygitGo into /usr/local/bin so lazygitGo . opens a folder from a terminal"))
+		if button.Hovered() {
+			button.Background(theme.SurfaceHover)
+		}
+		button.Children(func() { bobbingDownloadIcon(c, 14, theme.Accent) })
+		if button.Clicked() {
+			a.installTerminalCommand()
+		}
+	}
+}
+
+// bobbingDownloadIcon draws downloadIcon's arrow moving gently up and down
+// over its still tray, once every 1.2 seconds. Where the system asks for less
+// motion, the arrow keeps still.
+func bobbingDownloadIcon(c *ui.Context, size float32, color ui.Color) ui.Element {
+	return ui.Box(c).Size(size, size).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+		// downloadIcon's 16-unit box, scaled to the icon's size.
+		unit := r.W / 16
+		at := func(x, y float32) (float32, float32) { return r.X + x*unit, r.Y + y*unit }
+		var dy float32
+		if !p.Preferences().ReduceMotion {
+			const period = 1200
+			phase := float64(p.Now().UnixMilli()%period) / period
+			dy = float32(math.Sin(2*math.Pi*phase)) * 1.3
+			// A slow wave: 30 frames a second is smooth enough and spares
+			// the display's full rate.
+			p.AnimationFrameRate(30)
+		}
+		width := 1.5 * unit
+		var arrow ui.Path
+		arrow.MoveTo(at(8, 2.6+dy)).LineTo(at(8, 9.8+dy))
+		arrow.MoveTo(at(4.8, 6.7+dy)).LineTo(at(8, 9.8+dy)).LineTo(at(11.2, 6.7+dy))
+		p.StrokePath(&arrow, width, color)
+		// x and y scale downloadIcon's units for the four numbers QuadTo
+		// takes.
+		x := func(v float32) float32 { return r.X + v*unit }
+		y := func(v float32) float32 { return r.Y + v*unit }
+		var tray ui.Path
+		tray.MoveTo(at(2.9, 11.4)).LineTo(at(2.9, 12.7)).QuadTo(x(2.9), y(13.8), x(4), y(13.8)).
+			LineTo(at(12, 13.8)).QuadTo(x(13.1), y(13.8), x(13.1), y(12.7)).LineTo(at(13.1, 11.4))
+		p.StrokePath(&tray, width, color)
 	})
 }
 
@@ -269,7 +381,8 @@ func (a *app) pickerOpenModeControl(c *ui.Context, selected *int, split bool) ui
 	icons := []*ui.SVG{branchIcon, fileCodeIcon}
 	c.Key("workspace-mode")
 	parts := ui.SegmentedBase(c, selected, len(labels))
-	recordedInput(parts.Track)
+	// Left and Right choose the mode; Up and Down leave it.
+	recordedChoice(parts.Track, selected, len(labels))
 	track := parts.Track.Width(290).MaxWidthPercent(100).AlignSelf(ui.Center).
 		Height(48).AlignItems(ui.Stretch).Padding(4).Gap(4).Radius(9).Background(a.homePanel(theme.Background)).
 		Border(1, theme.Border).Label(tr("Open mode"))
@@ -437,7 +550,15 @@ func (a *app) recentSectionView(c *ui.Context, total int, split bool) {
 				ui.Text(c, tr(title)).FontSize(20).Bold()
 				ui.Text(c, strconv.Itoa(total)).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted)
 			})
-			recordedInput(ui.SearchField(c.Key("recent-filter"), &a.recentFilter)).
+			filter := recordedInput(ui.SearchField(c.Key("recent-filter"), &a.recentFilter))
+			// Down chooses among the matching repositories, as it always
+			// has; Up leaves the filter for the header's buttons.
+			if stop := a.lastRecorded; stop >= 0 {
+				a.onElementShortcut(filter, 0, ui.KeyUp, shortcut("home/filter-up", "Up", tr("Move up out of the filter")), func() {
+					a.buttonVertical(stop, -1)
+				})
+			}
+			filter.
 				Label(tr(searchLabel)).Placeholder(tr("Filter by name or path")).
 				Width(234).MaxWidthPercent(100).Height(recentSearchHeight).FontSize(theme.FontSize).Radius(8).
 				Background(a.homePanel(theme.Surface)).
@@ -468,8 +589,12 @@ func (a *app) recentSectionView(c *ui.Context, total int, split bool) {
 					ui.Text(c, tr("Try a different name or path.")).TextColor(theme.TextMuted)
 				})
 			default:
-				ui.Scroll(c).FillWidth().Grow(1).Basis(0).MinHeight(minRowsHeight).
-					Background(a.homePanel(theme.Background)).KeepScrollbars(true).Label(tr(title)).Children(func() {
+				list := ui.Scroll(c).FillWidth().Grow(1).Basis(0).MinHeight(minRowsHeight).
+					Background(a.homePanel(theme.Background)).KeepScrollbars(true).Label(tr(title))
+				// The chosen row is the list's one stop; for the arrows it
+				// stands for the whole list (recentRowView).
+				a.homeListRect = list.LayoutBounds()
+				list.Children(func() {
 					ui.Column(c).FillWidth().Padding(recentListPadding, recentListPadding+recentScrollbarGap, recentListPadding, recentListPadding).Gap(recentRowGap).Children(func() {
 						for _, i := range a.visibleRecent {
 							a.recentRowView(c, i, rowHeight, showTime, services)
@@ -506,11 +631,18 @@ func (a *app) recentRowView(c *ui.Context, i int, height float32, showTime bool,
 		recordedInput(row)
 		stop = a.lastRecorded
 		a.homeRowStop = stop
+		if stop >= 0 && a.homeListRect.W > 0 {
+			a.buttonArea[stop] = a.homeListRect
+		}
 		if stop >= 0 {
 			a.onElementShortcut(row, 0, ui.KeyUp, shortcut("home/recent-up", "Up", tr("Choose the repository above")), func() { a.moveRecentSelectionFrom(-1, true) })
 			a.onElementShortcut(row, 0, ui.KeyDown, shortcut("home/recent-down", "Down", tr("Choose the repository below")), func() { a.moveRecentSelection(1) })
 			a.onElementShortcut(row, 0, ui.KeyRight, shortcut("home/recent-actions", "Right", tr("Move to the repository's actions")), func() {
-				if to, ok := a.buttonEnter[stop]; ok {
+				// The last frame's record, whole: this frame draws the
+				// row's actions after the row asks for its keys.
+				if to, ok := a.buttonEnterPrev[stop]; ok {
+					a.focusButton(to, 1)
+				} else if to, ok := a.buttonEnter[stop]; ok {
 					a.focusButton(to, 1)
 				}
 			})
@@ -602,7 +734,16 @@ func (a *app) recentRowView(c *ui.Context, i int, height float32, showTime bool,
 				a.buttonSuppress++
 			}
 			before := len(a.buttons)
+			if selected {
+				// Up and Down on the chosen repository's actions choose the
+				// repository above or below, as on the row.
+				a.buttonVerticalHook = func(dir float32) {
+					a.revealRecent = true
+					a.moveRecentSelectionFrom(int(dir), true)
+				}
+			}
 			a.recentRowActions(c, repo, services)
+			a.buttonVerticalHook = nil
 			if !selected {
 				a.buttonSuppress--
 			} else if stop >= 0 && len(a.buttons) > before {

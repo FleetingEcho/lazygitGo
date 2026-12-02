@@ -280,7 +280,7 @@ func (a *app) tagsView(c *ui.Context) {
 			}, func() {
 				islandCard(c, ui.Column(c).Grow(1).Gap(10).Padding(16)).Children(func() {
 					if a.selectedTag < 0 || a.selectedTag >= len(a.snapshot.Tags) {
-						ui.Column(c).Grow(1).Center().Children(func() {
+						a.emptyRegion(c, "empty-tag", tr("Select a tag"), ui.Column(c).Grow(1).Center()).Children(func() {
 							ui.Text(c, tr("Select a tag")).TextColor(theme.TextMuted)
 						})
 						return
@@ -365,7 +365,7 @@ func (a *app) tagsView(c *ui.Context) {
 					default:
 						detail, ready := a.selectedTagDetail(tag)
 						if !ready {
-							ui.Column(c).Grow(1).Center().Children(func() {
+							a.emptyRegion(c, "empty-tag", tr("Select a tag"), ui.Column(c).Grow(1).Center()).Children(func() {
 								ui.Text(c, tr("Select a tag")).TextColor(theme.TextMuted)
 							})
 							return

@@ -941,3 +941,122 @@ func TestCodeEmptyDirectoriesFilterAndPrune(t *testing.T) {
 		t.Fatalf("an empty directory ignored the explorer filter: %+v", a.code.rows)
 	}
 }
+
+// The blank area below the explorer's files answers a right-click with the
+// workspace's own menu, as a file explorer's does, and its New File creates the
+// file at the workspace root rather than beside whichever row is selected.
+func TestCodeExplorerBlankAreaMenuCreatesAtTheWorkspaceRoot(t *testing.T) {
+	h := menuTestApp(t)
+	root := useRealCodeWorkspace(t, h, map[string]string{"source/old.txt": "old\n"})
+	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
+	h.app.syncCodeTree()
+	h.app.selectCodeTreePath("source/old.txt", false)
+	h.tester.Frame()
+
+	last, found := h.tester.Find("Open source/old.txt")
+	if !found {
+		t.Fatal("the explorer does not show source/old.txt")
+	}
+	// Well below the last row, in the explorer's column.
+	x, below := last.X+last.W/2, last.Y+last.H+60
+	if height := float32(h.tester.Image().Bounds().Dy()); below >= height-40 {
+		t.Fatalf("the window leaves no blank area below the rows: %v of %v", below, height)
+	}
+	h.tester.RightClickAt(x, below)
+	h.tester.Frame()
+	h.settle(t)
+	h.requireMenuLabels(t, "New File", "New Folder", "Collapse all directories", "Reload", "Copy path")
+	h.chooseMenuItem(t, "New File")
+	if form, directory := h.app.code.fileForm, h.app.code.fileFormDirectory; form != codeFileFormNewFile || directory != "" {
+		t.Fatalf("blank-area New File opened form=%v in %q, want the workspace root", form, directory)
+	}
+	h.tester.Type("root.txt")
+	h.tester.Key(0, ui.KeyEnter)
+	waitForCodeFileOperation(t, h)
+	if _, err := os.Stat(filepath.Join(root, "root.txt")); err != nil {
+		t.Fatalf("New File did not create root.txt at the workspace root: %v", err)
+	}
+
+	h.tester.RightClickAt(x, below)
+	h.tester.Frame()
+	h.settle(t)
+	h.chooseMenuItem(t, "Collapse all directories")
+	h.tester.Frame()
+	if _, shown := h.tester.Find("Open source/old.txt"); shown {
+		t.Fatal("Collapse all directories left source/ open")
+	}
+}
+
+// Up climbs from the explorer's files, past the Files/Search choice, to the
+// sidebar's top row of buttons, which Left and Right then walk; on the choice
+// itself Left and Right still pick Files or Search.
+func TestKeyboardUpReachesTheEditorSidebarButtons(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{"source/old.txt": "old\n", "a.txt": "a\n"})
+	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
+	h.app.syncCodeTree()
+	frames := func() {
+		for i := 0; i < 6; i++ {
+			h.tester.Frame()
+		}
+	}
+	frames()
+	r, found := h.tester.Find("Open a.txt")
+	if !found {
+		t.Fatal("the explorer does not show a.txt")
+	}
+	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	frames()
+	header := []string{"Change workspace folder", "Open repository in external editor", "Refresh files", "Collapse file explorer", "More actions"}
+	onHeader := func() bool {
+		for _, label := range header {
+			if h.tester.Focused(label) {
+				return true
+			}
+		}
+		return false
+	}
+	reachedChoice := false
+	for i := 0; i < 10 && !onHeader(); i++ {
+		h.tester.Key(0, ui.KeyUp)
+		frames()
+		if info, ok := focusedButton(h); ok && info.Name == "Code sidebar" {
+			reachedChoice = true
+			// Right on the choice picks Search, and Left picks Files again,
+			// without leaving it.
+			h.tester.Key(0, ui.KeyRight)
+			frames()
+			if h.app.code.sidebar != codeSidebarSearch {
+				t.Fatal("Right on the Files/Search choice did not pick Search")
+			}
+			h.tester.Key(0, ui.KeyLeft)
+			frames()
+			if h.app.code.sidebar == codeSidebarSearch {
+				t.Fatal("Left on the Files/Search choice did not pick Files")
+			}
+		}
+	}
+	if !reachedChoice {
+		t.Error("Up skipped the Files/Search choice")
+	}
+	if !onHeader() {
+		info, _ := focusedButton(h)
+		t.Fatalf("Up did not reach the sidebar's top buttons; focus is on %q", info.Name)
+	}
+	for i := 0; i < 6 && !h.tester.Focused("Refresh files"); i++ {
+		h.tester.Key(0, ui.KeyRight)
+		frames()
+	}
+	if !h.tester.Focused("Refresh files") {
+		t.Fatal("Right did not walk the sidebar's top row to Refresh files")
+	}
+	// Up again goes on to the repository toolbar at the window's end.
+	h.tester.Key(0, ui.KeyUp)
+	frames()
+	info, _ := focusedButton(h)
+	switch info.Name {
+	case "Command Palette", "Fetch", "Pull", "Push", "Refresh", "Open in editor", "Theme", "Settings":
+	default:
+		t.Fatalf("Up from the sidebar's top row went to %q, not the repository toolbar", info.Name)
+	}
+}

@@ -541,14 +541,14 @@ func (a *app) compareResults(c *ui.Context, theme *ui.Theme) {
 		})
 		return
 	case a.compare.files == nil:
-		ui.Column(c).Grow(1).Center().Gap(6).Children(func() {
+		a.emptyRegion(c, "empty-compare", tr("Choose two refs, then Compare."), ui.Column(c).Grow(1).Center().Gap(6)).Children(func() {
 			ui.Text(c, tr("Choose two refs, then Compare.")).Bold()
 			ui.Text(c, tr("Use branch names, tags, commit hashes, or revisions such as HEAD~3.")).
 				TextColor(theme.TextMuted)
 		})
 		return
 	case len(a.compare.files) == 0 && !a.compareCommitsAvailable():
-		ui.Column(c).Grow(1).Center().Children(func() {
+		a.emptyRegion(c, "empty-compare", tr("No changes between these refs."), ui.Column(c).Grow(1).Center()).Children(func() {
 			ui.Text(c, tr("No changes between these refs.")).TextColor(theme.TextMuted)
 		})
 		return
@@ -632,7 +632,7 @@ func (a *app) compareFilesView(c *ui.Context, theme *ui.Theme) {
 		}, func() {
 			ui.Column(c).Grow(1).FillHeight().Gap(7).Padding(0, 0, 0, comparePaneDividerInset).Children(func() {
 				if a.compare.selected < 0 || a.compare.selected >= len(a.compare.files) {
-					ui.Column(c).Grow(1).Center().Children(func() {
+					a.emptyRegion(c, "empty-compare-diff", tr("Select a file to see its diff."), ui.Column(c).Grow(1).Center()).Children(func() {
 						ui.Text(c, tr("Select a file to see its diff.")).TextColor(theme.TextMuted)
 					})
 					return

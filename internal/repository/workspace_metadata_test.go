@@ -19,8 +19,10 @@ func TestWorkspaceSnapshotPreservesRawFilteredPayloads(t *testing.T) {
 	}
 	runGit(t, dir, "add", ".gitattributes")
 	runGit(t, dir, "commit", "-m", "configure binary filter")
-	runGit(t, dir, "config", "filter.testfilter.clean", "tr A-Z a-z")
-	runGit(t, dir, "config", "filter.testfilter.smudge", "tr a-z A-Z")
+	// Byte by byte in the C locale: macOS's tr stops at a byte that is not
+	// UTF-8, as the payload's 0xff, under the usual UTF-8 locale.
+	runGit(t, dir, "config", "filter.testfilter.clean", "LC_ALL=C tr A-Z a-z")
+	runGit(t, dir, "config", "filter.testfilter.smudge", "LC_ALL=C tr a-z A-Z")
 	original := []byte("ORIGINAL\x00\xffPAYLOAD\n")
 	modified := []byte("MODIFIED\x00\xffBYTES\n")
 	payload := filepath.Join(dir, "payload.bin")

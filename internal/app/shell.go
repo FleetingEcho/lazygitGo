@@ -185,6 +185,15 @@ type shell struct {
 	tabs   []*tab
 	active int
 
+	// tabFocus holds each tab pill's focus handle, so Up from a page's top
+	// row and Left and Right along the strip can move the focus to a pill.
+	// tabRing draws the focus ring those moves leave, which MyGo draws only
+	// for its own Tab; tabReturn is the page button Down goes back to.
+	tabFocus     map[*tab]*ui.Handle
+	tabRing      bool
+	tabReturn    int
+	tabReturnApp *app
+
 	// The shell-level palette overlays the active page without taking ownership
 	// of repository records or ordinary application safety forms.
 	palette commandPaletteState
@@ -339,6 +348,8 @@ func (s *shell) newTab(path string) *tab {
 	a.pathCache = s.pathCache
 	a.path = path
 	a.checkForUpdates = func() { s.checkForUpdates() }
+	a.focusChromeAbove = func(button int) { s.focusTabPill(a, button) }
+	a.installTerminalCommand = func() { s.installCLICommandFromPalette(a) }
 	a.updateInfo = s.updateInfo
 	a.openTab = func(path string, policy openPolicy) {
 		s.request(func() { s.openTabWithPolicy(path, policy) })
@@ -1553,6 +1564,7 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 		}
 	}
 	pill.Tooltip(t.tooltip())
+	s.tabKeyboard(pill, t)
 	s.onElementShortcut(pill, 0, ui.KeyEnter, shortcut("tabs/activate-enter", "Enter", tr("Open the chosen item")), func() { s.request(func() { s.activateTab(t) }) })
 	s.onElementShortcut(pill, 0, ui.KeySpace, shortcut("tabs/activate-space", "Space", tr("Open the chosen item")), func() { s.request(func() { s.activateTab(t) }) })
 	services := c.Services()

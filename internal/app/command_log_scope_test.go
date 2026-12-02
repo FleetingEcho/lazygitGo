@@ -184,9 +184,9 @@ func TestHighlightedCommandCopiesWithoutInsertedWhitespace(t *testing.T) {
 	}
 	tester.ClickAt(link.X+link.W/2, link.Y+link.H/2)
 	tester.Frame()
-	tester.Key(ui.Ctrl, ui.KeyA)
+	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Frame()
-	tester.Key(ui.Ctrl, ui.KeyC)
+	tester.Key(ui.Cmd, ui.KeyC)
 	tester.Frame()
 	if copied := tester.Clipboard(); !strings.Contains(copied, "$ git remote -v") {
 		t.Fatalf("command was not copied intact: %q", copied)
