@@ -186,8 +186,9 @@ lazygitGo "./repository with spaces"
 ```
 
 The command returns immediately and reuses a running window, selecting an
-existing tab or opening a new one. macOS and Windows need
-[one-time setup](docs/guide.md#open-a-repository-from-the-terminal).
+existing tab or opening a new one. The Windows installer and Linux package add
+the command; on macOS the app adds it, or asks once for a password
+([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
 > **Compatibility note.** Verification is tied to the Git and SSH versions
 > recorded in its logs. **Git 2.32 has not been verified.** See

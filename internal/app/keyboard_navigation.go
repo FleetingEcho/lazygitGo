@@ -162,15 +162,20 @@ func (a *app) keyboardList(c *ui.Context, s *ui.ListState, n int) ui.Element {
 	}
 	// The arrows between panes work whether or not the shortcuts are on.
 	a.registerPaneSideKeys(e, id, s, n)
-	if s.Selected != nil && *s.Selected <= 0 {
-		if bar := a.keyboardBarAbove(id); bar != "" {
-			// A list asks for Up itself, so the key is asked for first, here,
-			// where the list has not yet taken it at its top row.
-			def := shortcut("page/up-to-bar", "Up", tr("Move up to the buttons above"))
-			e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, 0, ui.KeyUp)
-			if e.Shortcut(0, ui.KeyUp) {
-				a.invokeShortcut(def, shortcutCallback(func() { a.enterRowFromPane(id, bar) }))
-			}
+	// A list asks for Up and Down itself, so past its first and last rows the
+	// key is asked for first, here, where the list has not yet taken it.
+	if s.Selected != nil && *s.Selected <= 0 && a.canRegionMove(id, 0, -1) {
+		def := shortcut("page/up-to-bar", "Up", tr("Move up to the buttons above"))
+		e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, 0, ui.KeyUp)
+		if e.Shortcut(0, ui.KeyUp) {
+			a.invokeShortcut(def, shortcutCallback(func() { a.regionMove(id, 0, -1, -1) }))
+		}
+	}
+	if s.Selected != nil && n > 0 && *s.Selected == n-1 && id != "sidebar" && a.canRegionMove(id, 0, 1) {
+		def := shortcut("page/down-out", "Down", tr("Move down out of the list"))
+		e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, 0, ui.KeyDown)
+		if e.Shortcut(0, ui.KeyDown) {
+			a.invokeShortcut(def, shortcutCallback(func() { a.regionMove(id, 0, 1, -1) }))
 		}
 	}
 	return e
@@ -261,6 +266,8 @@ func (a *app) keyboardRight(id string, s *ui.ListState, n int) {
 	}
 	child := paneChild[id]
 	if child == "" || !a.keyboardPaneVisible(child) && !a.keyboardPanesLoading() {
+		// No pane the row leads into: the region to the right.
+		a.regionMove(id, 1, 0, -1)
 		return
 	}
 	if s != nil && s.Selected != nil && *s.Selected < 0 && n > 0 {
@@ -286,31 +293,81 @@ func (a *app) keyboardLeft(id string) {
 	}
 	if paneReturnsToSidebar[id] && !a.navPaneCollapsed {
 		a.keyboardGo("", "sidebar")
+		return
 	}
+	// No pane that led here: the region to the left.
+	a.regionMove(id, -1, 0, -1)
 }
 
 // registerPaneSideKeys makes the arrows move between panes: Right goes into
 // the page from the sidebar and on into the details, Left goes back.
 func (a *app) registerPaneSideKeys(e ui.Element, id string, s *ui.ListState, n int) {
 	if id == "sidebar" {
-		a.onElementShortcut(e, 0, ui.KeyRight, shortcut("sidebar/enter-page", "Right", tr("Move into the page")), func() {
-			// Only into the page itself: past it lie the window's toolbar and
-			// status bar, which are not where Right should lead.
-			panes := a.visibleKeyboardPanes()
-			if at := slices.IndexFunc(panes, func(p keyboardPane) bool { return p.id == "sidebar" }); at >= 0 && at+1 < len(panes) {
-				if next := panes[at+1].id; next != "status" && next != "toolbar" {
-					a.cycleKeyboardStops("sidebar", 1, true)
-				}
-			}
-		})
+		a.onElementShortcut(e, 0, ui.KeyRight, shortcut("sidebar/enter-page", "Right", tr("Move into the page")), a.sidebarIntoPage)
 		return
 	}
 	tree := keyboardTreePane(id)
-	if paneChild[id] != "" || tree {
+	if paneChild[id] != "" || tree || a.canRegionMove(id, 1, 0) {
 		a.onElementShortcut(e, 0, ui.KeyRight, shortcut("page/into-details", "Right", tr("Open the folder or move into the details")), func() { a.keyboardRight(id, s, n) })
 	}
-	if paneParent[id] != "" || paneReturnsToSidebar[id] || tree {
+	if paneParent[id] != "" || paneReturnsToSidebar[id] || tree || a.canRegionMove(id, -1, 0) {
 		a.onElementShortcut(e, 0, ui.KeyLeft, shortcut("page/back", "Left", tr("Close the folder or move back to the list")), func() { a.keyboardLeft(id) })
+	}
+}
+
+// sidebarIntoPage is Right from the workspace sidebar: into the page's main
+// pane; on a page without one, as Compare refs before a comparison, into the
+// page's first region in reading order, its first field or row of buttons;
+// and else to the region to the right. Never past the page, to the window's
+// toolbar or status bar.
+func (a *app) sidebarIntoPage() {
+	// The last frame's panes, whole: this runs as the frame is built, when
+	// the page's panes, built after the sidebar, are not there yet. Their
+	// build order matches the rows', from the same frame.
+	panes := a.keyboardPrevious
+	if len(panes) == 0 {
+		panes = a.keyboardPanes
+	}
+	if primary := a.primaryKeyboardPane(); primary != "" && primary != "sidebar" &&
+		slices.ContainsFunc(panes, func(p keyboardPane) bool { return p.id == primary }) {
+		a.keyboardGo("sidebar", primary)
+		return
+	}
+	at := slices.IndexFunc(panes, func(p keyboardPane) bool { return p.id == "sidebar" })
+	if at < 0 {
+		a.regionMove("sidebar", 1, 0, -1)
+		return
+	}
+	after := panes[at].seq
+	frames := []ui.Rect{a.keyboardRectsPrev["toolbar"], a.keyboardRectsPrev["status"]}
+	inFrame := func(r ui.Rect) bool {
+		for _, f := range frames {
+			if f.W > 0 && contains(f, r) {
+				return true
+			}
+		}
+		return false
+	}
+	// The first stop built after the sidebar: the page draws its content
+	// after the sidebar and before the status bar.
+	first, firstSeq := "", 0
+	for _, p := range panes[at+1:] {
+		if !frameRegions[p.id] && (first == "" || p.seq < firstSeq) {
+			first, firstSeq = p.id, p.seq
+		}
+	}
+	for n, r := range a.buttonRows {
+		if r.seq > after && !inFrame(r.rect) && (first == "" || r.seq < firstSeq) {
+			first, firstSeq = rowKey(n), r.seq
+		}
+	}
+	switch n, isRow := parseRowKey(first); {
+	case isRow:
+		a.focusButton(a.rowEntryButton(n, 1), 1)
+	case first != "":
+		a.keyboardGo("sidebar", first)
+	default:
+		a.regionMove("sidebar", 1, 0, -1)
 	}
 }
 
@@ -499,6 +556,8 @@ func (a *app) primaryKeyboardPane() string {
 
 func (a *app) finishKeyboardFrame(c *ui.Context) {
 	a.computeButtonRows()
+	vanished, lost := a.trackFocusedButton(c)
+	a.regionFocused = a.focusedRegion(c)
 	paneModal := a.diffFullscreen || a.branchFullscreen
 	if a.modalOpen() {
 		if !a.keyboardModalWasOpen {
@@ -529,6 +588,20 @@ func (a *app) finishKeyboardFrame(c *ui.Context) {
 	}
 	if a.settleButtonFocus(c) {
 		return
+	}
+	if vanished && a.keyboardFocusVisible && a.keyboardFocus == "" && !a.clickPending {
+		// Only after a keyboard press: a click leaves the focus to what it
+		// opened, as a dialog's field that takes it a frame later.
+		// The button that had the focus went away with what it did, as
+		// Restore diff view does with the whole-window diff: the stop nearest
+		// to where it was takes the focus, so Tab goes on from there rather
+		// than from the window's first control.
+		a.clickX, a.clickY = lost.X+lost.W/2, lost.Y+lost.H/2
+		a.focusNearestToClick(c)
+		if a.keyboardFocus != "" {
+			a.keyboardFocusVisible = true
+			c.Invalidate()
+		}
 	}
 	if a.clickPending {
 		a.clickPending = false
@@ -697,10 +770,8 @@ func (a *app) keyboardDiffViewerBody(c *ui.Context, state *editor.DiffState, ove
 	if parent := a.keyboardParent(id); parent != "" && state.CursorPos().Col == 0 {
 		a.onElementShortcut(e, 0, ui.KeyLeft, shortcut("diff/back-to-list", "Left", tr("Move back to the list")), func() { a.keyboardGo("", parent) })
 	}
-	if state.CursorPos().Line <= 1 {
-		if bar := a.keyboardBarAbove(id); bar != "" {
-			a.onElementShortcut(e, 0, ui.KeyUp, shortcut("diff/up-to-bar", "Up", tr("Move up to the buttons above")), func() { a.enterRowFromPane(id, bar) })
-		}
+	if state.CursorPos().Line <= 1 && a.canRegionMove(id, 0, -1) {
+		a.onElementShortcut(e, 0, ui.KeyUp, shortcut("diff/up-to-bar", "Up", tr("Move up to the buttons above")), func() { a.regionMove(id, 0, -1, -1) })
 	}
 	if !a.settings.DisableShortcuts {
 		if state == a.commitDiffState && a.customPatchActive() {
@@ -769,6 +840,12 @@ func keyboardPaneLabel(id string) string {
 // The list itself owns this menu as well as each row, so Shift+F10 works
 // without tabbing into a row's child buttons or needing a mouse first.
 func (a *app) keyboardListMenu(c *ui.Context, s *ui.ListState, m *ui.Menu) {
+	if s == &a.code.list {
+		// Rows carry their own menus, so this one opens on the blank area
+		// below them, as a file explorer's does: it acts on the workspace.
+		a.codeWorkspaceMenu(m, c.Services())
+		return
+	}
 	if s.Selected == nil || *s.Selected < 0 {
 		return
 	}
@@ -833,6 +910,38 @@ func (a *app) keyboardListMenu(c *ui.Context, s *ui.ListState, m *ui.Menu) {
 			a.stashFileMenu(m, a.snapshot.Stashes[a.selectedStash], a.stashFiles[a.selectedStashFile], services)
 		}
 	}
+}
+
+// trackFocusedButton notes the button that has the focus at the end of each
+// frame. It reports whether the one that had it at the last frame has gone,
+// leaving nothing on the page focused: no button is drawn where it was, so the
+// focus did not move away from it but lost its element. lost is where it was.
+func (a *app) trackFocusedButton(c *ui.Context) (vanished bool, lost ui.Rect) {
+	had, was := a.focusButtonHad, a.focusButtonRect
+	a.focusButtonHad = false
+	// The innermost: a button inside another, as a repository's actions in
+	// its row, is recorded after it.
+	for i := len(a.buttons) - 1; i >= 0; i-- {
+		if b := a.buttons[i]; b.handle.FocusWithin(c) {
+			a.focusButtonHad, a.focusButtonRect = true, b.rect
+			a.rememberRegionButton(i)
+			return false, ui.Rect{}
+		}
+	}
+	if !had || c.FocusTakesText() {
+		return false, ui.Rect{}
+	}
+	for _, p := range a.visibleKeyboardPanes() {
+		if p.handle.FocusWithin(c) {
+			return false, ui.Rect{}
+		}
+	}
+	for _, b := range a.buttons {
+		if b.rect == was {
+			return false, ui.Rect{}
+		}
+	}
+	return true, was
 }
 
 func (a *app) keyboardBack(c *ui.Context) {

@@ -69,19 +69,67 @@ type app struct {
 	keyboardDiffCanMutateHunks bool
 	keyboardTextFocus          bool
 	keyboardFocusVisible       bool
-	keyboardModalWasOpen       bool
-	keyboardModalReturn        string
-	keyboardLastPane           string
-	keyboardCurrentGroup       string
-	keybindingsScope           string
-	keyboardPrevious           []keyboardPane
-	keyboardLastList           *ui.ListState
-	keyboardLineAnchor         int
-	keyboardCopied             []repository.Commit
-	keyboardPanes              []keyboardPane
-	keyboardHandles            map[string]*ui.Handle
-	keyboardFocus              string
-	keyboardOrigin             map[string]string
+	// focusChromeAbove, set by the window, moves the focus from the page's
+	// top row of buttons up to the window's tab strip; button is the one it
+	// left, which Down on the strip comes back to.
+	focusChromeAbove func(button int)
+	// regionMemory is where the focus last was in each row of buttons, by
+	// the row's place (rowMemoryKey): the arrows and Tab coming back to the
+	// row land there. regionFocused is the region that has the focus at the
+	// end of the frame, and regionOverlay draws the regions over the page.
+	regionMemory  map[string]float32
+	regionFocused string
+	regionOverlay bool
+	// rowButtonRects are the places of the buttons buttonRows index, kept
+	// with the rows while the next frame rebuilds the buttons.
+	rowButtonRects []ui.Rect
+	// buttonVerticalHook, while set, is what Up and Down do on the buttons
+	// being drawn, in place of moving to the region above or below: on the
+	// actions of a list's chosen item they choose another item.
+	buttonVerticalHook func(dir float32)
+	// buttonArea is the area a button stands for as a region, where that is
+	// more than the button: a list's chosen item stands for the list. Its
+	// rows use it (computeButtonRows). homeListRect is where the Home
+	// page's list of recent repositories sat.
+	buttonArea   map[int]ui.Rect
+	homeListRect ui.Rect
+	// The Home page's card on opening a path from the terminal: open while
+	// the pointer is on its hint or the card, closing a moment after it
+	// leaves both, so the pointer can cross to the card's install button.
+	terminalCard        bool
+	terminalCardHover   bool
+	terminalCardLeft    time.Time
+	terminalCardChecked bool
+	terminalCardHere    bool
+	terminalInstalling  bool
+	// installTerminalCommand installs the macOS terminal command, asking for
+	// a password where needed (installCLICommandFromPalette).
+	installTerminalCommand func()
+	// chromeReturnPane is the pane Up left for the tab strip, when it was
+	// not a button: Down from the strip goes back to it.
+	chromeReturnPane string
+	// focusButtonHad and focusButtonRect are the button that had the focus at
+	// the end of the last frame, so the focus is not lost with it when what it
+	// did takes it away (trackFocusedButton).
+	focusButtonHad  bool
+	focusButtonRect ui.Rect
+	// paneMaxRefocus asks the maximize button to take the focus again once
+	// the layout it changed is drawn (maximizePaneButton).
+	paneMaxRefocus       bool
+	paneMaxRing          bool // the press came from the keyboard, so the button is ringed
+	keyboardModalWasOpen bool
+	keyboardModalReturn  string
+	keyboardLastPane     string
+	keyboardCurrentGroup string
+	keybindingsScope     string
+	keyboardPrevious     []keyboardPane
+	keyboardLastList     *ui.ListState
+	keyboardLineAnchor   int
+	keyboardCopied       []repository.Commit
+	keyboardPanes        []keyboardPane
+	keyboardHandles      map[string]*ui.Handle
+	keyboardFocus        string
+	keyboardOrigin       map[string]string
 	// buttons are the icon buttons the frame drew through the shared helpers,
 	// and buttonRows the runs of them that sit side by side; each run is one
 	// keyboard stop. keyboardRects are where the panes sat this frame,
@@ -1644,6 +1692,9 @@ func Main() {
 	mygo.App.WhenReady(func() {
 		openAppWindow(opener, path)
 		setupTray()
+		// The DMG has no install step: put the terminal command on PATH
+		// when that needs no password, off the window's startup path.
+		go ensureCLICommand()
 	})
 	deliverAgentDesktopNotification = showAgentDesktopNotification
 	runErr := mygo.App.Run()

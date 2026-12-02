@@ -34,6 +34,13 @@ func TestShortcutAuditDoesNotFireWhileBuildingViews(t *testing.T) {
 
 func TestNativeListShortcutIsRecordedOnce(t *testing.T) {
 	h := menuTestApp(t)
+	// Two staged rows, from the first: Down from a list's last row leaves
+	// the list, which is not the list's own key.
+	h.app.snapshot.Files = append([]repository.File{{Path: "a-first.txt", Status: "M ", Staged: true, Tracked: true}}, h.app.snapshot.Files...)
+	h.app.selectedFile = -1
+	h.tester.Frame()
+	h.app.selectedFile = 0
+	h.tester.Frame()
 	h.app.attachRepositoryCommandLog(repository.NewCommandLog())
 	h.tester.Key(0, ui.KeyDown)
 	h.tester.Frame()

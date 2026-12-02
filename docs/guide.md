@@ -40,13 +40,22 @@ running `git init`.
 
 ### macOS
 
-Move `lazygitGo.app` to Applications, then install the bundled launcher once:
+Move `lazygitGo.app` to Applications and open it once. When `/usr/local/bin`
+exists and you can write to it (for example after installing Homebrew on an
+Intel Mac), the app links the `lazygitGo` command there on its own. Otherwise
+open the command palette and run **Install the lazygitGo terminal command**;
+macOS asks for an administrator password once. Then open a new terminal:
+
+```sh
+command -v lazygitGo
+lazygitGo .
+```
+
+To install it by hand instead:
 
 ```sh
 sudo mkdir -p /usr/local/bin
-sudo install -m 755 /Applications/lazygitGo.app/Contents/Resources/lazygitGo /usr/local/bin/lazygitGo
-command -v lazygitGo
-lazygitGo .
+sudo ln -sf /Applications/lazygitGo.app/Contents/Resources/lazygitGo /usr/local/bin/lazygitGo
 ```
 
 The v1.0.2 DMG has no bundled launcher. From a source checkout, use

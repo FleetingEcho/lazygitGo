@@ -158,6 +158,19 @@ func (c *Client) MkdirAll(remotePath string) error {
 	return c.sftp.MkdirAll(cleaned)
 }
 
+// Chmod sets a remote file's or directory's permission bits over SFTP, so it
+// does not depend on the host's chmod: macOS's takes no "--" before the path.
+func (c *Client) Chmod(remotePath string, mode os.FileMode) error {
+	if err := c.ready(); err != nil {
+		return err
+	}
+	cleaned, err := cleanRemotePath(remotePath)
+	if err != nil {
+		return err
+	}
+	return c.sftp.Chmod(cleaned, mode.Perm())
+}
+
 // Remove removes a remote file or empty directory.
 func (c *Client) Remove(remotePath string) error {
 	if err := c.ready(); err != nil {

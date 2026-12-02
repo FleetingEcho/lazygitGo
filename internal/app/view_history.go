@@ -908,7 +908,7 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 	actionIcons func(*ui.Context, repository.Commit), state commitDetailViewState, metadataOnly bool, scrollState *ui.ScrollState) {
 	theme := c.Theme()
 	if commit == nil {
-		ui.Column(c).Grow(1).Center().Children(func() {
+		a.emptyRegion(c, "empty-commit-details", tr(emptyLabel), ui.Column(c).Grow(1).Center()).Children(func() {
 			ui.Text(c, tr(emptyLabel)).TextColor(theme.TextMuted)
 		})
 		return

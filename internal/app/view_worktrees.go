@@ -793,7 +793,7 @@ func (a *app) worktreesView(c *ui.Context) {
 			}, func() {
 				islandCard(c, ui.Column(c).Grow(1).Gap(14).Padding(16)).Children(func() {
 					if a.selectedWorktree < 0 || a.selectedWorktree >= len(a.snapshot.Worktrees) {
-						ui.Column(c).Grow(1).Center().Children(func() {
+						a.emptyRegion(c, "empty-worktree", tr("Select a worktree"), ui.Column(c).Grow(1).Center()).Children(func() {
 							ui.Text(c, tr("Select a worktree")).TextColor(theme.TextMuted)
 						})
 						return

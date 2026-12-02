@@ -147,7 +147,10 @@ func TestHistoryEndReachedLoadsTheNextPage(t *testing.T) {
 			updated := newUpdates()
 			a.update = updated.update
 			a.workspaceTab = section.tab
-			tester := ui.NewTester(func(c *ui.Context) { section.view(a, c) }, 3840, 2160)
+			// Short enough that a page of commits overflows the list on every
+			// platform's fonts, Graph's roomy rows included: the end is reached
+			// only by scrolling.
+			tester := ui.NewTester(func(c *ui.Context) { section.view(a, c) }, 3840, 1200)
 			tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tester.Frame()
 

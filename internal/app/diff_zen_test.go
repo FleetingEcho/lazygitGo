@@ -132,3 +132,26 @@ func TestZenStillDrawsTheDiffBesideTheFileList(t *testing.T) {
 		}
 	}
 }
+
+// On macOS zen mode still lies under the traffic lights AppKit draws, so its
+// first control starts clear of the room they take.
+func TestZenModeLeavesTheMacOSTrafficLightsTheirRoom(t *testing.T) {
+	was := systemWindowControls
+	systemWindowControls = true
+	defer func() { systemWindowControls = was }()
+
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	h.tester.SetTitleBar(ui.TitleBar{Height: 40, Left: 72})
+	h.app.openDiffZen()
+	h.tester.Frame()
+	for _, label := range []string{"Show files", "Close zen mode"} {
+		control, found := h.tester.Find(label)
+		if !found {
+			t.Fatalf("zen mode has no %q control", label)
+		}
+		if control.X < 72 {
+			t.Errorf("%q starts at x=%v, under the traffic lights ending at 72", label, control.X)
+		}
+	}
+}

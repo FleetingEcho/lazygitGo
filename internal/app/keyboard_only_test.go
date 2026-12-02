@@ -357,9 +357,15 @@ func TestKeyboardOnlyOverviewCardsTakeTheArrows(t *testing.T) {
 	if first == "" {
 		t.Fatalf("Right did not land on an Overview card (pending %q)", h.app.keyboardFocus)
 	}
-	h.tester.Key(0, ui.KeyDown)
-	frames()
-	if second := card(); second == "" || second == first {
+	// Down goes into a card that has buttons of its own first, then on to
+	// the card below.
+	second := ""
+	for i := 0; i < 4 && (second == "" || second == first); i++ {
+		h.tester.Key(0, ui.KeyDown)
+		frames()
+		second = card()
+	}
+	if second == "" || second == first {
 		t.Fatalf("Down did not move to another card: %q -> %q", first, second)
 	}
 	for i := 0; i < 8 && !h.tester.Focused("Workspace"); i++ {
@@ -466,8 +472,11 @@ func TestKeyboardCommitPageRowsOfButtons(t *testing.T) {
 	if !h.tester.Focused("Find a file") {
 		t.Fatal("Left did not walk back along the files header")
 	}
-	reached := false
+	reached, left := false, ""
 	for i := 0; i < 4 && !reached; i++ {
+		if info, ok := focusedButton(h); ok {
+			left = info.Name
+		}
 		press(0, ui.KeyRight)
 		reached = h.tester.Focused("Diff tab one.txt")
 	}
@@ -476,9 +485,10 @@ func TestKeyboardCommitPageRowsOfButtons(t *testing.T) {
 	}
 	h.app.keyboardFocus = "commit-files"
 	frames()
+	// The header's row remembers the button Right left it from.
 	press(0, ui.KeyUp)
-	if !h.tester.Focused("Find a file") {
-		t.Fatal("Up from the first file did not go to the buttons above the list")
+	if !h.tester.Focused(left) {
+		t.Fatalf("Up from the first file did not go back to %q, the button last left in the header above", left)
 	}
 	press(0, ui.KeyUp)
 	if !h.tester.Focused("Copy commit hash") {
@@ -554,5 +564,102 @@ func TestKeyboardChangesHeaderButtonsAreReachable(t *testing.T) {
 		if header() {
 			t.Fatalf("off=%v: Right never left the header for the panel beside it", off)
 		}
+	}
+}
+
+// Up climbs from a file row of the tree, through the section headers and the
+// commit box, to the page's top row of icons, and past it never drops the
+// focus: the toolbar's frame around rows of buttons has nothing to focus
+// itself, so Up goes to a row of buttons or stays.
+func TestKeyboardUpFromTheChangesTreeNeverDropsTheFocus(t *testing.T) {
+	h, _ := changesTestApp(t, []repository.File{
+		{Path: "docs/guide.md", Status: " M", Tracked: true, Unstaged: true},
+		{Path: "internal/app/a.go", Status: " M", Tracked: true, Unstaged: true},
+		{Path: "README.md", Status: " M", Tracked: true, Unstaged: true},
+	})
+	h.app.fileTreeMode = true
+	frames := func() {
+		for i := 0; i < 6; i++ {
+			h.tester.Frame()
+		}
+	}
+	frames()
+	r, found := h.tester.Find("docs")
+	if !found {
+		t.Fatal("the tree has no docs folder")
+	}
+	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	frames()
+	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
+		h.tester.Key(0, ui.KeyUp)
+		frames()
+	}
+	if !h.tester.Focused("Refresh changes") {
+		t.Fatal("Up did not climb to the page's top row of icons")
+	}
+	for i := 0; i < 3; i++ {
+		h.tester.Key(0, ui.KeyUp)
+		frames()
+		if _, ok := focusedButton(h); !ok {
+			t.Fatalf("Up %d past the top row dropped the focus", i+1)
+		}
+	}
+}
+
+// A button the arrows move the focus to shows the focus ring, even after a
+// click turned MyGo's own focus-visible state off; one a click focuses does not.
+func TestKeyboardMovedFocusRingsTheButtonAfterAClick(t *testing.T) {
+	h, _ := changesTestApp(t, []repository.File{{Path: "docs/guide.md", Status: " M", Tracked: true, Unstaged: true}})
+	h.app.fileTreeMode = true
+	frames := func() {
+		for i := 0; i < 6; i++ {
+			h.tester.Frame()
+		}
+	}
+	frames()
+	r, found := h.tester.Find("docs")
+	if !found {
+		t.Fatal("the tree has no docs folder")
+	}
+	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	frames()
+	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
+		h.tester.Key(0, ui.KeyUp)
+		frames()
+	}
+	button, found := h.tester.Find("Refresh changes")
+	if !found || !h.tester.Focused("Refresh changes") {
+		t.Fatal("Up did not reach Refresh changes")
+	}
+	// The ring lies just inside the button's edge, where a tab strip or a
+	// scroll area around the button cannot cut it off.
+	band := func() []uint32 {
+		img := h.tester.Image()
+		var out []uint32
+		for x := int(button.X) + 4; x <= int(button.X+button.W)-4; x++ {
+			for _, y := range []int{int(button.Y) + 1, int(button.Y + button.H - 2)} {
+				r, g, b, _ := img.At(x, y).RGBA()
+				out = append(out, r>>8<<16|g>>8<<8|b>>8)
+			}
+		}
+		return out
+	}
+	ringed := band()
+	// The same button with the same focus, the pointer elsewhere, as a click
+	// would leave it: only the ring differs.
+	h.app.keyboardFocusVisible = false
+	frames()
+	if !h.tester.Focused("Refresh changes") {
+		t.Fatal("Refresh changes lost the focus")
+	}
+	plain := band()
+	differ := 0
+	for i := range ringed {
+		if ringed[i] != plain[i] {
+			differ++
+		}
+	}
+	if differ < len(ringed)/4 {
+		t.Fatalf("the keyboard-focused button looks the same as the clicked one around its edge (%d of %d pixels differ)", differ, len(ringed))
 	}
 }

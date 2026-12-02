@@ -686,6 +686,22 @@ func buildStaticCommandSpecs() []commandSpec {
 		state.ContextScore = 0
 		return state
 	}, Run: func(ctx commandContext) { ctx.Shell.openActivityCenterView(activityViewContributors) }})
+	specs = append(specs, commandSpec{ID: "app/install-terminal-command", Label: "Install the lazygitGo terminal command", Detail: "Link lazygitGo into /usr/local/bin so lazygitGo . opens a folder from a terminal", Keywords: []string{"cli", "command line", "terminal", "path", "shell command", "launcher"}, Group: commandGroupApplication, Glyph: terminalIcon, Resolve: func(ctx commandContext) commandState {
+		if !cliCommandSupported() {
+			return commandState{}
+		}
+		state := combineCommandState(shellState(ctx), appState(ctx))
+		state.ContextScore = 0
+		return state
+	}, Run: func(ctx commandContext) { ctx.Shell.installCLICommandFromPalette(ctx.App) }})
+	specs = append(specs, commandSpec{ID: "app/keyboard-regions", Label: "Show keyboard regions", Detail: "Outline the regions the arrow keys move between, and where each arrow leads from the focused one", Keywords: []string{"keyboard", "focus", "navigation", "arrows", "regions", "debug"}, Group: commandGroupApplication, Glyph: keyboardIcon, Resolve: func(ctx commandContext) commandState {
+		state := appState(ctx)
+		state.ContextScore = 0
+		return state
+	}, Run: func(ctx commandContext) {
+		ctx.App.regionOverlay = !ctx.App.regionOverlay
+		ctx.Shell.invalidate()
+	}})
 	specs = append(specs, commandSpec{ID: "commands/run", Label: "Run a shell command", Detail: "Run a one-off command in the repository root; type ! in the palette to run one directly", Keywords: []string{"execute", "shell", "terminal", "command line", "run"}, Group: commandGroupApplication, Chord: ":", Glyph: terminalIcon, Resolve: func(ctx commandContext) commandState {
 		state := localCommandState(ctx)
 		state.ContextScore = 0

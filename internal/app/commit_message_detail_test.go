@@ -185,7 +185,7 @@ func copyCommitMessageLine(t *testing.T, h *harness, label, want string) {
 	h.tester.Frame()
 	h.tester.Release(paragraph.X+paragraph.W-2, y)
 	h.tester.Frame()
-	h.tester.Key(ui.Ctrl, ui.KeyC)
+	h.tester.Key(ui.Cmd, ui.KeyC)
 	h.tester.Frame()
 	if copied := h.tester.Clipboard(); !strings.Contains(copied, want) {
 		t.Fatalf("selecting and copying %q produced %q, want it to contain %q", label, copied, want)

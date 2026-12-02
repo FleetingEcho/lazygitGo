@@ -152,6 +152,41 @@ func (a *app) codeExplorerMenu(m *ui.Menu, item fileTreeRow, services ui.Service
 	a.codeCopyPathItems(m, item.path, services)
 }
 
+// codeWorkspaceMenu is the explorer's menu for the workspace folder itself:
+// the root row's, and the blank area's below the files, where nothing else
+// would answer a right-click.
+func (a *app) codeWorkspaceMenu(m *ui.Menu, services ui.Services) {
+	folder := a.code.searchFolder
+	if m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).Chosen() {
+		a.openCodeFileForm(codeFileFormNewFile, folder, "")
+	}
+	if m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).Chosen() {
+		a.openCodeFileForm(codeFileFormNewFolder, folder, "")
+	}
+	m.Separator()
+	if m.Item(tr("Collapse all directories")).Disabled(len(a.code.rows) == 0).Chosen() {
+		// The folders of the files, and the empty folders the tree lists too.
+		a.setAllFileTreeDirectories(codeFileTreeScope, a.code.files, true)
+		for _, row := range a.code.rows {
+			if row.isDirectory() {
+				a.fileTreeCollapsed[fileTreeCollapseKey(codeFileTreeScope, row.path)] = true
+			}
+		}
+		a.code.treeDirty = true
+	}
+	if m.Item(tr("Reload")).Disabled(a.code.filesLoading).Chosen() {
+		a.requestCodeFiles()
+	}
+	if !a.location.IsRemote() && m.Item(tr("Open in explorer")).Chosen() {
+		revealCodeItemInFolder(a.repositoryPath(folder))
+	}
+	m.Separator()
+	if m.Item(tr("Copy path")).Chosen() {
+		a.notifyCopied(services, "path", a.repositoryPath(folder))
+	}
+	a.remoteTransferRootMenu(m)
+}
+
 // searchCodeItem keeps literal folder/file scopes separate from the opened
 // workspace. The visible include draft remains editable; submitting a changed
 // value switches back to ordinary glob filtering.
