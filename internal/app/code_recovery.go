@@ -148,7 +148,7 @@ func writeCodeRecovery(filename string, recovery codeRecoveryFile) error {
 func (a *app) codeRecoveryInputChanged() bool {
 	inputs := make([]codeRecoveryDocumentInput, 0, len(a.code.documents))
 	for _, document := range a.code.documents {
-		if !codeDocumentModified(document) || !document.localStampKnown {
+		if !codeDocumentModified(document) || !document.localStampKnown || codeRecoveryDiscarded(document) {
 			continue
 		}
 		inputs = append(inputs, codeRecoveryDocumentInput{
@@ -216,7 +216,7 @@ func (a *app) syncCodeRecovery() {
 	entries := make([]codeRecoveryEntry, 0, len(a.code.documents))
 	seen := make(map[string]bool, len(a.code.documents))
 	for _, document := range a.code.documents {
-		if !codeDocumentModified(document) || !document.localStampKnown {
+		if !codeDocumentModified(document) || !document.localStampKnown || codeRecoveryDiscarded(document) {
 			continue
 		}
 		entries = append(entries, codeRecoveryEntry{Path: document.path, Stamp: document.localStamp, Content: []byte(document.state.Buffer.String())})
@@ -270,6 +270,59 @@ func (a *app) syncCodeRecovery() {
 			return false
 		})
 	})
+}
+
+// codeRecoveryDiscarded reports a buffer left as it was when the user chose
+// Don't Save for it. An edit after that is new work and is recovered again.
+func codeRecoveryDiscarded(document *codeDocument) bool {
+	return document.discarded && document.state.Buffer.Version() == document.discardedVersion
+}
+
+// discardCodeRecovery takes the documents the user chose not to save out of
+// the recovery file at once. Don't Save is a decision, not a crash: the window
+// may close before the next quiet-period write, and a later launch must not
+// bring the changes back.
+func (a *app) discardCodeRecovery(documents []*codeDocument) {
+	discarded := make(map[string]bool, len(documents))
+	for _, document := range documents {
+		if document == nil || document.state == nil || document.state.Buffer == nil {
+			continue
+		}
+		document.discarded, document.discardedVersion = true, document.state.Buffer.Version()
+		discarded[document.path] = true
+		delete(a.code.recoveryEntries, document.path)
+	}
+	root := a.snapshot.Root
+	filename := codeRecoveryPath(a.dataDir(), root)
+	if len(discarded) == 0 || a.location.IsRemote() || filename == "" {
+		return
+	}
+	// A write already waiting holds the discarded text; it is dropped, and the
+	// next frame writes what is left from the documents themselves.
+	a.code.recoverySeq++
+	a.code.recoverySignature = localFileStamp{}
+	a.code.recoveryInputValid = false
+	recovery, err := readCodeRecovery(filename, root)
+	if err != nil {
+		return
+	}
+	kept := recovery.Entries[:0]
+	for _, entry := range recovery.Entries {
+		if !discarded[entry.Path] {
+			kept = append(kept, entry)
+		}
+	}
+	if len(kept) == len(recovery.Entries) {
+		return
+	}
+	recovery.Entries = kept
+	if a.code.recoveryWrites == nil {
+		a.code.recoveryWrites = &codeRecoveryWriteCoordinator{}
+	}
+	writes := a.code.recoveryWrites
+	if err := writes.write(writes.next(filename), recovery); err != nil {
+		a.notify("warning", tr("Could not save editor recovery"), safeError(err))
+	}
 }
 
 func (a *app) restoreCodeRecoveryEntry(document *codeDocument) {

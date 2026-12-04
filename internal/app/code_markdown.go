@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -91,7 +92,14 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 			// This toolbar is the app's own, which sets the height.
 			LineHeight: a.markdownLineHeight(),
 			FontSize:   a.markdownFontSize(c),
-			ReadOnly:   readOnly,
+			// The slider in the status bar; the choice is the app's, as the
+			// size of text is, for every Markdown file.
+			ContentWidth: a.settings.MarkdownContentWidth,
+			OnContentWidth: func(percent float32) {
+				a.settings.MarkdownContentWidth = percent
+				a.saveSettings()
+			},
+			ReadOnly: readOnly,
 
 			StatusBar:     true,
 			Messages:      markdownEditorMessages(),
@@ -123,21 +131,34 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 	}
 	before, after := buffer.String(), raw.String()
 	if after != "" && strings.HasSuffix(before, "\n") && !strings.HasSuffix(after, "\n") {
-		// Keep the file's final newline when a visual edit reaches EOF.
-		at := raw.Len()
-		raw.Replace(at, at, "\n")
-		if _, err := state.source.Sync(); err != nil {
-			document.markdown = nil
-			ui.Text(c, safeError(err)).TextColor(c.Theme().Danger)
-			return
-		}
+		// Keep the file's final newline when a visual edit reaches EOF, as
+		// one after a footnote's definition does at every edit. The file
+		// gets it, not the editor's source: read again, that would start
+		// a new undo history, and Undo would stay disabled.
 		after += "\n"
 	}
 	after = markdownWithoutNewEmpties(before, after)
+	after = markdownWithoutNewEdgeSpaces(before, after)
 	if before != after {
 		buffer.Edit(markdownBufferEdit(before, after))
 		state.version = buffer.Version()
 	}
+}
+
+// markdownEdgeSpaces are a line's last spaces and tabs as the editor writes
+// them: as entities, so that they survive a round trip through the preview.
+var markdownEdgeSpaces = regexp.MustCompile(`(?m)(?:&#32;|&#9;)+$`)
+
+// markdownWithoutNewEdgeSpaces is what the file gets of the preview's Markdown
+// when the user ends a line with a space: the entity is for the editor, which
+// keeps the space for the next letter, and the file does not need it, since
+// Markdown ignores the spaces at the end of a line. A file that has such
+// entities of its own keeps what the editor writes.
+func markdownWithoutNewEdgeSpaces(before, after string) string {
+	if !strings.Contains(after, "&#") || markdownEdgeSpaces.MatchString(before) {
+		return after
+	}
+	return markdownEdgeSpaces.ReplaceAllString(after, "")
 }
 
 // markdownEmptyParagraph is how the editor's Markdown spells an empty paragraph.
