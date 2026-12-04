@@ -62,7 +62,7 @@ func TestMacOSCommandLineLauncher(t *testing.T) {
 	_, source, _, _ := runtime.Caller(0)
 	launcher := filepath.Join(filepath.Dir(source), "..", "..", "resources", "darwin", "lazygitGo")
 	root := t.TempDir()
-	app := filepath.Join(root, "TanGit.app")
+	app := filepath.Join(root, "lazygitGo.app")
 	if err := os.Mkdir(app, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -125,56 +125,16 @@ func TestMacOSCommandLineLauncher(t *testing.T) {
 		// A macOS developer may have one of the real apps installed there.
 		t.Setenv("HOME", root)
 		t.Setenv("LAZYGITGO_APP", "")
-		t.Setenv("TANGIT_APP", "")
-		for _, name := range []string{"TanGit.app", "lazygitGo.app"} {
-			bundle := filepath.Join(root, "Applications", name)
-			if err := os.MkdirAll(bundle, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if data, err := exec.Command("/bin/sh", launcher).CombinedOutput(); err != nil {
-				t.Fatalf("launch %s: %v: %s", name, err, data)
-			}
-			data, err := os.ReadFile(output)
-			if err != nil || string(data) != "-a\n"+bundle+"\n" {
-				t.Fatalf("launch %s: arguments = %q, error = %v", name, data, err)
-			}
-		}
-	}
-}
-
-func TestLinuxUpgradeRegistersNewCommand(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("exercises the Linux compatibility launcher")
-	}
-	root := t.TempDir()
-	t.Setenv("HOME", root)
-	_, source, _, _ := runtime.Caller(0)
-	launcher := filepath.Join(filepath.Dir(source), "..", "..", "resources", "linux", "tangit")
-	script, err := os.ReadFile(launcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	installed := filepath.Join(root, ".local", "tangit.app")
-	bin := filepath.Join(root, ".local", "bin")
-	for _, dir := range []string{installed, bin} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		bundle := filepath.Join(root, "Applications", "lazygitGo.app")
+		if err := os.MkdirAll(bundle, 0o755); err != nil {
 			t.Fatal(err)
 		}
-	}
-	legacy := filepath.Join(installed, "tangit")
-	if err := os.WriteFile(legacy, script, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(installed, "lazygitgo"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	oldCommand, newCommand := filepath.Join(bin, "tangit"), filepath.Join(bin, "lazygitGo")
-	if err := os.Symlink(legacy, oldCommand); err != nil {
-		t.Fatal(err)
-	}
-	for _, command := range []string{oldCommand, newCommand} {
-		if data, err := exec.Command(command, "agent", "example with spaces").CombinedOutput(); err != nil || string(data) != "agent\nexample with spaces\n" {
-			t.Fatalf("%s: %v, output %q", command, err, data)
+		if data, err := exec.Command("/bin/sh", launcher).CombinedOutput(); err != nil {
+			t.Fatalf("launch: %v: %s", err, data)
+		}
+		data, err := os.ReadFile(output)
+		if err != nil || string(data) != "-a\n"+bundle+"\n" {
+			t.Fatalf("launch: arguments = %q, error = %v", data, err)
 		}
 	}
 }

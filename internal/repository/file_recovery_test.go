@@ -131,11 +131,11 @@ func TestFileRecoveryRestoresStagedAndUnstagedExecutableFile(t *testing.T) {
 				record.Initial.Worktree.Mode != "100755" || record.Initial.Index.Stage0.Mode != "100755" {
 				t.Fatalf("initial bytes/mode were not captured: %#v", record.Initial)
 			}
-			payload := filepath.Join(dir, ".git", "tangit", "file-recovery", "v2", "payload", record.Initial.Worktree.Digest+".bin")
+			payload := filepath.Join(dir, ".git", "lazygitgo", "file-recovery", "v2", "payload", record.Initial.Worktree.Digest+".bin")
 			if content, err := os.ReadFile(payload); err != nil || !bytes.Equal(content, working) {
 				t.Fatalf("raw payload = %q, %v; want %q", content, err, working)
 			}
-			manifest := filepath.Join(dir, ".git", "tangit", "file-recovery", "v2", "manifest", record.OperationID+".json")
+			manifest := filepath.Join(dir, ".git", "lazygitgo", "file-recovery", "v2", "manifest", record.OperationID+".json")
 			if _, err := os.Stat(manifest); err != nil {
 				t.Fatal(err)
 			}
@@ -475,7 +475,7 @@ func TestFileRecoveryRetriesPartialFileAndIndexInterruptions(t *testing.T) {
 			if err := session.(*gitSession).writeFileRecoveryRecord(stored); err != nil {
 				t.Fatal(err)
 			}
-			manifest := filepath.Join(dir, ".git", "tangit", "file-recovery", "v2", "manifest", record.OperationID+".json")
+			manifest := filepath.Join(dir, ".git", "lazygitgo", "file-recovery", "v2", "manifest", record.OperationID+".json")
 			beforeRead, err := os.ReadFile(manifest)
 			if err != nil {
 				t.Fatal(err)

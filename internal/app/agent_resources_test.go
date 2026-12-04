@@ -14,7 +14,7 @@ func TestAgentTaskEnvironmentIsolatesResourcesAndProtectsIdentity(t *testing.T) 
 		ID: "0123456789abcdef0123456789abcdef", WorktreePath: filepath.Join(string(filepath.Separator), "work", "agent"),
 		Profile: agentwork.Profile{
 			Environment: map[string]string{
-				"LOG_LEVEL": "debug", "TANGIT_AGENT_TASK_ID": "wrong-target", "IGNORED=NAME": "ignored",
+				"LOG_LEVEL": "debug", "LAZYGITGO_AGENT_TASK_ID": "wrong-target", "IGNORED=NAME": "ignored",
 			},
 			Resources: agentwork.Resources{DevelopmentPort: 4310, DatabaseName: "task_search", CacheDirectory: ".cache/agent"},
 		},
@@ -23,22 +23,17 @@ func TestAgentTaskEnvironmentIsolatesResourcesAndProtectsIdentity(t *testing.T) 
 	operationID := agentTestOperationID(task.ID)
 	environment := agentTaskEnvironment(task, requestPath, operationID)
 	for _, expected := range []string{
-		"LOG_LEVEL=debug", "TANGIT_AGENT_TASK_ID=" + task.ID, "TANGIT_AGENT_OPERATION_ID=" + operationID,
-		"TANGIT_AGENT_WORKTREE=" + task.WorktreePath, "TANGIT_AGENT_REQUEST_FILE=" + requestPath,
-		"TANGIT_AGENT_PORT=4310", "TANGIT_AGENT_DATABASE=task_search",
-		"TANGIT_AGENT_CACHE_DIR=" + filepath.Join(task.WorktreePath, ".cache/agent"),
+		"LOG_LEVEL=debug", "LAZYGITGO_AGENT_TASK_ID=" + task.ID, "LAZYGITGO_AGENT_OPERATION_ID=" + operationID,
+		"LAZYGITGO_AGENT_WORKTREE=" + task.WorktreePath, "LAZYGITGO_AGENT_REQUEST_FILE=" + requestPath,
+		"LAZYGITGO_AGENT_PORT=4310", "LAZYGITGO_AGENT_DATABASE=task_search",
+		"LAZYGITGO_AGENT_CACHE_DIR=" + filepath.Join(task.WorktreePath, ".cache/agent"),
 	} {
 		if !slices.Contains(environment, expected) {
 			t.Errorf("environment %#v does not contain %q", environment, expected)
 		}
-		if suffix, legacy := strings.CutPrefix(expected, legacyAgentEnvironmentPrefix); legacy {
-			if branded := agentEnvironmentPrefix + suffix; !slices.Contains(environment, branded) {
-				t.Errorf("environment %#v does not contain %q", environment, branded)
-			}
-		}
 	}
 	for _, entry := range environment {
-		if strings.HasPrefix(entry, "IGNORED=") || entry == "TANGIT_AGENT_TASK_ID=wrong-target" {
+		if strings.HasPrefix(entry, "IGNORED=") || entry == "LAZYGITGO_AGENT_TASK_ID=wrong-target" {
 			t.Errorf("unsafe identity/environment entry survived: %q", entry)
 		}
 	}

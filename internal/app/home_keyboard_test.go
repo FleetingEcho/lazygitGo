@@ -47,33 +47,15 @@ func TestHomePageArrowKeys(t *testing.T) {
 		t.Errorf("from %s the arrows never reach: %s", a.regionFocused, strings.Join(missed, "; "))
 	}
 	// The path field has the focus first.
-	if got := focused(); got != "Repository path" {
+	if got := focused(); got != "Folder path" {
 		t.Fatalf("the Home page opened with the focus on %q, want the path field", got)
 	}
-	// Up and Down in the path field choose a recent repository, as they
-	// always have; Shift+Tab goes back to the open mode.
-	tt.Key(ui.Shift, ui.KeyTab)
-	frames()
-	if got := focused(); got != "Open mode" {
-		t.Fatalf("Shift+Tab from the path field went to %q, want the open mode", got)
-	}
-	// Left and Right on the mode choose it.
-	press(ui.KeyRight, "Open mode")
-	if a.pickerOpenMode != 1 {
-		t.Fatalf("Right on the open mode left it at %d, want Editor", a.pickerOpenMode)
-	}
-	press(ui.KeyLeft, "Open mode")
-	if a.pickerOpenMode != 0 {
-		t.Fatalf("Left on the open mode left it at %d, want Git repository", a.pickerOpenMode)
-	}
-	// Down leaves the mode for the path field, then on down the column.
-	press(ui.KeyDown, "Repository path")
 	tt.Key(0, ui.KeyTab)
 	frames()
 	if got := focused(); got != "Browse folder" {
 		t.Fatalf("Tab from the path field went to %q, want Browse folder", got)
 	}
-	press(ui.KeyUp, "Repository path")
+	press(ui.KeyUp, "Folder path")
 	tt.Key(0, ui.KeyTab)
 	frames()
 	press(ui.KeyRight, "Open /work/lazygitGo")

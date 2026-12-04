@@ -56,7 +56,7 @@ func conflictDigestString(digest hash.Hash, value string) {
 // ls-files fingerprint, so an index edit cannot be reduced to display text.
 func ConflictStagesDigest(stages ConflictStages) string {
 	digest := sha256.New()
-	conflictDigestString(digest, "tangit-conflict-index-v1")
+	conflictDigestString(digest, "lazygitgo-conflict-index-v1")
 	for _, item := range []struct {
 		name  string
 		stage ConflictStage

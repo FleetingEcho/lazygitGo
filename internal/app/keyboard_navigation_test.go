@@ -104,7 +104,7 @@ func TestKeyboardLaunchOpensRecentRepositoryWithoutMouse(t *testing.T) {
 	a.update = h.updates.update
 	h.tester = ui.NewTester(a.view, 1280, 800)
 	h.tester.Frame()
-	if !h.tester.Focused("Repository path") {
+	if !h.tester.Focused("Folder path") {
 		t.Fatal("launch does not focus repository path")
 	}
 	for i := 0; i < 40 && !h.tester.Focused("Open /w/project"); i++ {

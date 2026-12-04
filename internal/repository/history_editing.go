@@ -342,6 +342,11 @@ func (s *gitSession) ApplyFixupCommits(ctx context.Context, commit Commit) error
 // rebase reflog. Callers hold the worktree lock across preflight and this edit.
 // Its before/after HEAD pair lets Undo identify this exact edit.
 func (s *gitSession) runHistoryRebase(summary string, run func() error) error {
+	// The commits being rewritten stay in the reflog, and Git's autostash
+	// carries uncommitted work across the rebase.
+	if !SafetyJournalEnabled() {
+		return run()
+	}
 	snapshot, err := s.captureWorkSnapshot(context.Background(), RecoverySnapshotKind, summary)
 	if err != nil {
 		return err

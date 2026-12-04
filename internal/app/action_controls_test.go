@@ -291,7 +291,7 @@ func TestContextHelpExplainsOrdinaryHunkTargets(t *testing.T) {
 	tester.Frame()
 	for _, text := range []string{
 		"Stage hunk applies only the current hunk to the index. Unstage hunk reverses only that index hunk and leaves its content in the working tree.",
-		"Discard hunk asks for confirmation, removes only the current working-tree hunk, leaves the index untouched, and keeps a recovery copy for 7 days in Saved work.",
+		"Discard hunk asks for confirmation, removes only the current working-tree hunk, leaves the index untouched, and can be undone with Ctrl+Z.",
 	} {
 		if !tester.HasText(text) {
 			t.Errorf("ordinary Changes Context help is missing %q", text)

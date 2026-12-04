@@ -667,14 +667,11 @@ func codeSearchIndexDiskBytes(directory string) int64 {
 const codeSearchIndexStagingPrefix = ".lazygitgo-index-"
 
 func isCodeSearchIndexStagingName(name string) bool {
-	return strings.HasPrefix(name, codeSearchIndexStagingPrefix) || strings.HasPrefix(name, ".tangit-index-")
+	return strings.HasPrefix(name, codeSearchIndexStagingPrefix)
 }
 
 func loadCodeSearchIndexManifest(directory string) (codeSearchIndexManifest, error) {
 	data, err := os.ReadFile(filepath.Join(directory, codeSearchIndexManifestFile))
-	if errors.Is(err, os.ErrNotExist) {
-		data, err = os.ReadFile(filepath.Join(directory, "tangit-index.json"))
-	}
 	if err != nil {
 		return codeSearchIndexManifest{}, err
 	}

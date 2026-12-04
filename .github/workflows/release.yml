@@ -126,18 +126,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
-          if [ "${{ matrix.name }}" = Windows ]; then
-            bash scripts/build-windows.sh "${{ matrix.platform }}" -upload
-          else
-            go tool mygo build -platform "${{ matrix.platform }}" -upload
-          fi
-      - name: Add Debian package upgrade metadata
-        if: matrix.name == 'Linux'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.draft-release.outputs.tag }}
-        run: |
-          gh release download "$RELEASE_TAG" --pattern SHA256SUMS --dir build --clobber
-          debs=(build/linux-*/lazygitgo_*.deb)
-          bash scripts/prepare-debian-upgrade.sh build "${debs[@]}"
-          gh release upload "$RELEASE_TAG" --clobber "${debs[@]}" build/SHA256SUMS
+          go tool mygo build -platform "${{ matrix.platform }}" -upload

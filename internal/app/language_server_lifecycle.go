@@ -178,9 +178,6 @@ func rebaseLanguageServerInstallation(installation *languageServerInstallation, 
 func readManagedLanguageServerManifest(root, id string) (managedLanguageServerManifest, error) {
 	var manifest managedLanguageServerManifest
 	file, err := os.Open(filepath.Join(root, managedLanguageServerManifestFile))
-	if errors.Is(err, os.ErrNotExist) {
-		file, err = os.Open(filepath.Join(root, ".tangit-language-server.json"))
-	}
 	if err != nil {
 		return manifest, err
 	}

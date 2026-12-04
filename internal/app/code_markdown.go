@@ -1,0 +1,423 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/mdeditor"
+	"github.com/egoist/mygo/ui/richtext"
+)
+
+// codeMarkdownEditor keeps the editable preview with its file. The code
+// buffer remains the model used by saving, recovery, and language services.
+type codeMarkdownEditor struct {
+	buffer  *editor.Buffer
+	version uint64
+	doc     *mdeditor.Document
+	source  *richtext.MarkdownSource
+	// base is the document's folder on disk, empty for a revision.
+	base string
+}
+
+func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
+	buffer := document.state.Buffer
+	if buffer == nil {
+		return
+	}
+	state := document.markdown
+	newBuffer := state == nil || state.buffer != buffer
+	if newBuffer {
+		doc := mdeditor.NewDocument("")
+		source, err := richtext.NewMarkdownSourceWithOptions(doc.Rich(), nil, richtext.MarkdownSourceOptions{PreserveSoftBreaks: true, Extensions: true})
+		if err != nil {
+			ui.Text(c, safeError(err)).TextColor(c.Theme().Danger)
+			return
+		}
+		state = &codeMarkdownEditor{buffer: buffer, doc: doc, source: source}
+		state.base = a.markdownBase(document)
+		state.doc.SetImageSettings(markdownImageSettingsIn(a.markdownImageSettings(), state.base))
+		document.markdown = state
+	}
+	raw := state.source.Raw()
+	if newBuffer || buffer.Version() != state.version {
+		snapshot := buffer.Snapshot()
+		anchor, caret := state.doc.Selection()
+		viewport, shown := state.doc.ScrollViewport()
+		// A source edit starts a new visual undo history. Undo in the
+		// preview must never restore a snapshot from before that edit.
+		raw.Set(snapshot.String())
+		if _, err := state.source.Sync(); err != nil {
+			document.markdown = nil
+			ui.Text(c, safeError(err)).TextColor(c.Theme().Danger)
+			return
+		}
+		state.doc.SetSelection(anchor, caret)
+		if shown {
+			state.doc.SetScrollAnchor(viewport.Anchor)
+		}
+		state.version = snapshot.Version()
+	}
+	// The side-by-side preview only shows the file until the user asks to
+	// edit in it, which turns it into the Notion-style editor.
+	canEdit := !document.readOnly && !document.loading && document.blameRevision == ""
+	readOnly := !canEdit || !a.settings.MarkdownEditing
+	preset := mdeditor.Simple
+	if canEdit && a.settings.MarkdownEditing {
+		preset = mdeditor.Notion
+	}
+	if a.markdownImages == nil {
+		a.markdownImages = newMarkdownImages()
+	}
+	a.markdownImages.pump(c.Services(), state.doc, state.base)
+	var view mdeditor.View
+	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
+		a.codeMarkdownToolbar(c, document, state, canEdit, a.settings.MarkdownEditing && canEdit)
+		view = mdeditor.Editor(c.Key("markdown:"+document.path), state.doc, mdeditor.Options{
+			Preset:   preset,
+			Toolbar:  &mdeditor.ToolbarOptions{},
+			Label:    tr("Markdown preview"),
+			ReadOnly: readOnly,
+
+			StatusBar:     true,
+			Messages:      markdownEditorMessages(),
+			ImageBase:     state.base,
+			ImageStore:    a.markdownImageStore(state.base, readOnly),
+			FileStore:     a.markdownFileStore(state.base, readOnly),
+			OpenLocalLink: a.openMarkdownLocalLink(state.base),
+			DownloadImage: a.downloadMarkdownImage(state.base),
+			OnImageSettings: func(chosen mdeditor.ImageSettings) {
+				a.keepMarkdownImageSettings(chosen, state.base)
+			},
+			OnError: func(err error) {
+				a.notify("error", "Markdown editor", safeError(err))
+			},
+		})
+		view.Root.Grow(1).MinWidth(0).MinHeight(0)
+	})
+	if !view.Changed() || buffer.Version() != state.version {
+		return
+	}
+	changes, err := state.source.Sync()
+	if err != nil {
+		document.markdown = nil
+		ui.Text(c, safeError(err)).TextColor(c.Theme().Danger)
+		return
+	}
+	if !changes.RawChanged {
+		return
+	}
+	before, after := buffer.String(), raw.String()
+	if after != "" && strings.HasSuffix(before, "\n") && !strings.HasSuffix(after, "\n") {
+		// Keep the file's final newline when a visual edit reaches EOF.
+		at := raw.Len()
+		raw.Replace(at, at, "\n")
+		if _, err := state.source.Sync(); err != nil {
+			document.markdown = nil
+			ui.Text(c, safeError(err)).TextColor(c.Theme().Danger)
+			return
+		}
+		after += "\n"
+	}
+	after = markdownWithoutNewEmpties(before, after)
+	if before != after {
+		buffer.Edit(markdownBufferEdit(before, after))
+		state.version = buffer.Version()
+	}
+}
+
+// markdownEmptyParagraph is how the editor's Markdown spells an empty paragraph.
+const markdownEmptyParagraph = "<p></p>"
+
+// markdownWithoutNewEmpties is what the file gets of the preview's Markdown:
+// without the empty paragraphs the file did not have. The editor leaves one
+// where the caret waits, below a picture, after the Enter that began a line,
+// and <p></p> is the only way to write it: noise in a file that Markdown's
+// blank lines already space out. The file's own stay, as long as the blocks
+// around them are the same. The preview keeps its empty paragraphs; only the
+// file is without them.
+func markdownWithoutNewEmpties(before, after string) string {
+	if !strings.Contains(after, markdownEmptyParagraph) {
+		return after
+	}
+	trailing := strings.HasSuffix(after, "\n") || strings.HasSuffix(before, "\n")
+	// split gives the blocks, apart by blank lines, that are not an empty
+	// paragraph, and gaps[k], the empty paragraphs before block k (and after
+	// the last one, for k = len(blocks)).
+	split := func(text string) (blocks []string, gaps []int) {
+		gaps = []int{0}
+		text = strings.TrimSuffix(text, "\n")
+		if text == "" {
+			return nil, gaps
+		}
+		for _, block := range strings.Split(text, "\n\n") {
+			if block == markdownEmptyParagraph {
+				gaps[len(gaps)-1]++
+				continue
+			}
+			blocks = append(blocks, block)
+			gaps = append(gaps, 0)
+		}
+		return blocks, gaps
+	}
+	was, wasGaps := split(before)
+	now, nowGaps := split(after)
+	prefix := 0
+	for prefix < len(was) && prefix < len(now) && was[prefix] == now[prefix] {
+		prefix++
+	}
+	suffix := 0
+	for suffix < len(was)-prefix && suffix < len(now)-prefix && was[len(was)-1-suffix] == now[len(now)-1-suffix] {
+		suffix++
+	}
+	// kept is how many of the empty paragraphs before block k were there
+	// before: those at the ends of the text, and those next to a block that is
+	// the same as before, if that block had one on the same side.
+	kept := func(k int) int {
+		switch {
+		case k == 0:
+			return min(nowGaps[0], wasGaps[0])
+		case k == len(now):
+			return min(nowGaps[k], wasGaps[len(was)])
+		case k <= prefix:
+			return min(nowGaps[k], wasGaps[k])
+		case k >= len(now)-suffix:
+			return min(nowGaps[k], wasGaps[k-len(now)+len(was)])
+		}
+		return 0
+	}
+	var out []string
+	for k := range nowGaps {
+		for range kept(k) {
+			out = append(out, markdownEmptyParagraph)
+		}
+		if k < len(now) {
+			out = append(out, now[k])
+		}
+	}
+	text := strings.Join(out, "\n\n")
+	if text != "" && trailing {
+		text += "\n"
+	}
+	return text
+}
+
+// markdownToolbarIcon is a stroked 24px icon, the style the Markdown editor's
+// own toolbar draws with.
+func markdownToolbarIcon(shapes string) *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
+}
+
+var (
+	markdownUndoIcon     = markdownToolbarIcon(`<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>`)
+	markdownRedoIcon     = markdownToolbarIcon(`<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>`)
+	markdownCopyIcon     = markdownToolbarIcon(`<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>`)
+	markdownSettingsIcon = markdownToolbarIcon(`<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>`)
+	markdownDownloadIcon = markdownToolbarIcon(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>`)
+)
+
+func markdownIconButton(c *ui.Context, icon *ui.SVG, label string, disabled bool) ui.Element {
+	ink := c.Theme().Text
+	if disabled {
+		ink = c.Theme().TextMuted.Alpha(0.45)
+	}
+	return ui.Button(c, "").KeepFocus().Label(label).Tooltip(label).Padding(3, 7).MinWidth(28).Disabled(disabled).
+		Children(func() { ui.Icon(c, icon).Size(16, 16).TextColor(ink) })
+}
+
+// codeMarkdownToolbar draws the editor's toolbar icons but exports the code
+// buffer, not the editor's normalized Markdown, so Copy and Download keep the
+// file's own text, unsaved edits included.
+func (a *app) codeMarkdownToolbar(c *ui.Context, document *codeDocument, state *codeMarkdownEditor, canEdit, editing bool) {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(0, 4, 0, 0).Children(func() {
+		ui.Toolbar(c, func() {
+			switch {
+			case !canEdit:
+			case editing:
+				// Back replaces the edit button: the way out of the full-width editor.
+				back := markdownIconButton(c, markdownFoldIcon, tr("Back to the side-by-side preview"), false)
+				if back.Clicked() {
+					a.settings.MarkdownEditing = false
+					a.saveSettings()
+				}
+				if markdownIconButton(c, markdownUndoIcon, tr("Undo"), !state.doc.CanUndo()).Clicked() {
+					state.doc.Undo()
+				}
+				if markdownIconButton(c, markdownRedoIcon, tr("Redo"), !state.doc.CanRedo()).Clicked() {
+					state.doc.Redo()
+				}
+			default:
+				// Read-only shows the file: no undo or redo, just the way to edit.
+				if markdownIconButton(c, markdownEditIcon, tr("Edit Markdown preview"), false).
+					Tooltip(tr("Edit in the Markdown preview")).Clicked() {
+					a.settings.MarkdownEditing = true
+					a.saveSettings()
+				}
+			}
+		}).Label(tr("Formatting")).Grow(1)
+		ui.Toolbar(c, func() {
+			if markdownIconButton(c, markdownCopyIcon, tr("Copy Markdown"), document.loading).Clicked() {
+				c.WriteClipboardThen(state.buffer.String(), func(err error) {
+					if err != nil {
+						a.notify("error", "Could not copy Markdown", safeError(err))
+						return
+					}
+					a.notify("success", "Copied Markdown", "")
+				})
+			}
+			if markdownIconButton(c, markdownDownloadIcon, tr("Download Markdown"), document.loading).Clicked() {
+				a.downloadCodeMarkdown(document.path, state.buffer.String())
+			}
+			// The editor builds the dialog; this toolbar is the app's own, so it
+			// asks the editor to open it.
+			if markdownIconButton(c, markdownSettingsIcon, tr("Markdown preview settings"), document.loading).Clicked() {
+				state.doc.OpenSettings()
+			}
+		}).Label(tr("More document actions"))
+	})
+	ui.Box(c).Height(1).FillWidth().Background(c.Theme().Border)
+}
+
+func (a *app) downloadCodeMarkdown(path, markdown string) {
+	opts := mygo.SaveDialogOptions{
+		Parent:      a.window,
+		Title:       tr("Save Markdown"),
+		DefaultPath: filepath.Base(path),
+		ButtonLabel: tr("Save"),
+	}
+	go func() {
+		defer a.recoverBackground()
+		target, err := chooseSavePath(opts)
+		if err == nil && target == "" {
+			return
+		}
+		if err == nil {
+			err = os.WriteFile(target, []byte(markdown), 0o644)
+		}
+		a.update(func() {
+			if err != nil {
+				a.notify("error", "Could not save", safeError(err))
+				return
+			}
+			a.notifySaved("Saved Markdown", target)
+		})
+	}()
+}
+
+// markdownBufferEdit retains the common prefix and suffix, keeping the code
+// editor's caret, undo stack, and line endings outside the edited range.
+func markdownBufferEdit(before, after string) editor.Edit {
+	start := 0
+	for start < min(len(before), len(after)) && before[start] == after[start] {
+		start++
+	}
+	for start > 0 && ((start < len(before) && !utf8.RuneStart(before[start])) ||
+		(start < len(after) && !utf8.RuneStart(after[start]))) {
+		start--
+	}
+	oldEnd, newEnd := len(before), len(after)
+	for oldEnd > start && newEnd > start && before[oldEnd-1] == after[newEnd-1] {
+		oldEnd--
+		newEnd--
+	}
+	for oldEnd < len(before) && newEnd < len(after) &&
+		(!utf8.RuneStart(before[oldEnd]) || !utf8.RuneStart(after[newEnd])) {
+		oldEnd++
+		newEnd++
+	}
+	return editor.Edit{Start: start, End: oldEnd, Text: after[start:newEnd]}
+}
+
+// markdownImageStore lets images be dropped on the preview of a file that has
+// a folder to copy them into.
+func (a *app) markdownImageStore(base string, readOnly bool) mdeditor.ImageStore {
+	if readOnly || base == "" {
+		return nil
+	}
+	return markdownStoreImages(base, a.notifyMarkdownStored(base))
+}
+
+func (a *app) markdownFileStore(base string, readOnly bool) mdeditor.FileStore {
+	if readOnly || base == "" {
+		return nil
+	}
+	return markdownStoreFiles(base, a.notifyMarkdownStored(base))
+}
+
+// notifyMarkdownStored says where the files added to a document in base went:
+// the folder may have been there already, and nothing else shows the copy.
+func (a *app) notifyMarkdownStored(base string) markdownStored {
+	return func(copied, reused int, dir string) {
+		if rel, err := filepath.Rel(base, dir); err == nil && filepath.IsLocal(rel) {
+			dir = filepath.ToSlash(rel)
+		}
+		a.update(func() {
+			switch {
+			case reused == 0:
+				a.notify("success", "Files added", trf("%d copied to %s", copied, dir))
+			case copied == 0:
+				a.notify("success", "Files added", trf("%d already in %s", reused, dir))
+			default:
+				a.notify("success", "Files added", trf("%d copied to %s, %d already there", copied, dir, reused))
+			}
+		})
+	}
+}
+
+// markdownBase is the folder of the document on this machine, which relative
+// links and images are found from. A file of the repository has no diskPath:
+// its folder is its place under the root. A remote repository, and a revision
+// of a file, have none.
+func (a *app) markdownBase(document *codeDocument) string {
+	if document.diskPath != "" {
+		return filepath.Dir(document.diskPath)
+	}
+	if a.location.IsRemote() || a.snapshot.Root == "" || document.blameRevision != "" {
+		return ""
+	}
+	return filepath.Dir(filepath.Join(a.snapshot.Root, filepath.FromSlash(document.path)))
+}
+
+// markdownImageSettings is how files brought into a Markdown file are treated:
+// copied beside the document, in "assets", unless the user chose otherwise. A
+// file left where it came from would be named by a path that means nothing in
+// a repository, to anyone else, or on another machine.
+func (a *app) markdownImageSettings() mdeditor.ImageSettings {
+	if a.settings.MarkdownImages != nil {
+		return *a.settings.MarkdownImages
+	}
+	return mdeditor.ImageSettings{CopyDropped: true, Folder: "assets", NameByContent: true}
+}
+
+// markdownImageSettingsIn is the settings as the editor of a document in the
+// folder base has them: the folder in full, so that the settings show where
+// the files go.
+func markdownImageSettingsIn(settings mdeditor.ImageSettings, base string) mdeditor.ImageSettings {
+	if base != "" && settings.Folder != "" && !filepath.IsAbs(settings.Folder) {
+		settings.Folder = filepath.Join(base, filepath.FromSlash(settings.Folder))
+	}
+	return settings
+}
+
+// keepMarkdownImageSettings saves what the user chose in the document in base,
+// and gives it to the other open documents. A folder under the document's own
+// is kept relative to it: the settings are the app's, and mean the same beside
+// every other document, in this repository or another.
+func (a *app) keepMarkdownImageSettings(chosen mdeditor.ImageSettings, base string) {
+	if base != "" && filepath.IsAbs(chosen.Folder) {
+		if rel, err := filepath.Rel(base, chosen.Folder); err == nil && filepath.IsLocal(rel) {
+			chosen.Folder = filepath.ToSlash(rel)
+		}
+	}
+	a.settings.MarkdownImages = &chosen
+	a.saveSettings()
+	for _, document := range a.code.documents {
+		if document != nil && document.markdown != nil {
+			document.markdown.doc.SetImageSettings(markdownImageSettingsIn(chosen, document.markdown.base))
+		}
+	}
+}

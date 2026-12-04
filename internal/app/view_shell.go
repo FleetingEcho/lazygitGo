@@ -402,6 +402,14 @@ func (a *app) mainArea(c *ui.Context) {
 // workspaceView is the section sidebar beside the active section, its width
 // set by the divider between them.
 func (a *app) workspaceView(c *ui.Context) {
+	// A plain folder has one section, so a sidebar listing it only costs width.
+	// It appears as soon as the folder becomes a repository.
+	if a.editorOnlyWorkspace() {
+		ui.Column(c).Grow(1).FillHeight().Children(func() {
+			a.contentView(c)
+		})
+		return
+	}
 	collapsiblePaneSplitLane(c, &a.navPaneWidth, &a.navPaneCollapsed,
 		"Expand workspace sidebar", func() {
 			a.navView(c)
@@ -520,6 +528,13 @@ func (a *app) headerViewWithID(c *ui.Context, keyboardID string) {
 					toolbarSeparator(c)
 				}
 				groupsDrawn++
+			}
+			// A plain folder leads with the one-click way to turn Git on.
+			gitInitVisible := editorOnly && !a.location.IsRemote()
+			startGroup(gitInitVisible)
+			if gitInitVisible {
+				iconButton(c, "Initialize Git", "Not a Git repository yet. Click to initialize Git here and unlock the Git features.",
+					gitInitIcon, false, a.confirmInitGit)
 			}
 			startGroup(paletteVisible)
 			if paletteVisible {

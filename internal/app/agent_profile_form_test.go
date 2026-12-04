@@ -219,7 +219,7 @@ func TestAgentTaskActionsUseCompactIconButtons(t *testing.T) {
 }
 
 func TestAgentEnvironmentRejectsImplicitIdentityOverrides(t *testing.T) {
-	for _, value := range []string{"MISSING_EQUALS", "1PORT=4310", "TANGIT_AGENT_TASK_ID=other"} {
+	for _, value := range []string{"MISSING_EQUALS", "1PORT=4310", "LAZYGITGO_AGENT_TASK_ID=other"} {
 		if _, err := parseAgentEnvironment(value); err == nil {
 			t.Fatalf("environment %q was accepted", value)
 		}

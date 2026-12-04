@@ -347,7 +347,7 @@ func TestClearApplicationCacheReclaimsOnlyRegenerableData(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(avatarDir, "author.png"), []byte("avatar"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	journal := filepath.Join(root, ".git", "tangit", "journal", "operation.json")
+	journal := filepath.Join(root, ".git", "lazygitgo", "journal", "operation.json")
 	if err := os.MkdirAll(filepath.Dir(journal), 0o755); err != nil {
 		t.Fatal(err)
 	}

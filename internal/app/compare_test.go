@@ -227,12 +227,24 @@ func TestCompareCancelRestoresDefaultsAndClearsResults(t *testing.T) {
 	if !fromFound || !compareFound || !refreshFound || !swapFound || !resetFound {
 		t.Fatal("the compact comparison controls are incomplete")
 	}
-	controls := []ui.Rect{compare.Bounds, refresh.Bounds, swap.Bounds, reset.Bounds}
+	to, toFound := h.tester.Access("To ref")
+	if !toFound {
+		t.Fatal("missing To ref input")
+	}
+	if diff := from.Bounds.W - to.Bounds.W; diff > 1 || diff < -1 {
+		t.Fatalf("the ref inputs differ in width: %+v and %+v", from.Bounds, to.Bounds)
+	}
+	for _, text := range []string{"Base (merge target)", "Compare (changes to merge)", "Shows what merging HEAD into HEAD~1 would bring in."} {
+		if !h.tester.HasText(text) {
+			t.Fatalf("missing %q: %q", text, h.texts())
+		}
+	}
+	controls := []ui.Rect{from.Bounds, swap.Bounds, to.Bounds, compare.Bounds, refresh.Bounds, reset.Bounds}
 	for index, bounds := range controls {
 		if index > 0 && controls[index-1].X+controls[index-1].W > bounds.X {
 			t.Fatalf("comparison actions are out of order: %+v", controls)
 		}
-		if bounds.Y != compare.Bounds.Y || bounds.H != from.Bounds.H {
+		if bounds.Y != from.Bounds.Y || bounds.H != from.Bounds.H {
 			t.Fatalf("comparison control is not aligned with the input: input=%+v controls=%+v", from.Bounds, controls)
 		}
 	}
@@ -719,5 +731,21 @@ func TestCompareSlashSearchAndF3NavigateVisibleFiles(t *testing.T) {
 	h.tester.Frame()
 	if h.app.compare.selected != 1 {
 		t.Fatalf("Shift+F3 selected comparison source %d, want the second file", h.app.compare.selected)
+	}
+}
+
+func TestCompareFileRowContextMenu(t *testing.T) {
+	h := menuTestApp(t)
+	h.press(t, ui.KeyW)
+	h.app.beginCompare()
+	h.waitFor(t, "the compared files", func() bool { return len(h.app.compare.files) > 0 })
+	h.app.compare.tab = compareTabFiles
+	h.tester.Frame()
+
+	h.rightClick(t, "compare-two.txt")
+	h.requireMenuLabels(t, "Open in built-in editor", "Blame", "View file changes", "Copy relative path", "Copy absolute path")
+	h.chooseMenuItem(t, "Copy relative path")
+	if got := h.tester.Clipboard(); got != "compare-two.txt" {
+		t.Fatalf("the compared file menu copied %q", got)
 	}
 }

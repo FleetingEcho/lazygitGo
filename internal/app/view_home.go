@@ -38,12 +38,11 @@ func (a *app) welcomeView(c *ui.Context, topInset float32) {
 	}
 
 	width, height := c.Size()
-	editorMode := a.pickerOpenMode == int(openAllowPlainEditor)
-	all := filterRecentMode(a.recentRepositories, "", &editorMode)
+	all := filterRecentMode(a.recentRepositories, "", nil)
 	anyHistory := len(all) > 0
 	hasHistory := anyHistory && !a.settings.HomeRecentHidden
 	split := hasHistory && !a.pickerStacked && width >= pickerSplitMinWidth
-	a.visibleRecent = filterRecentMode(a.recentRepositories, a.recentFilter, &editorMode)
+	a.visibleRecent = filterRecentMode(a.recentRepositories, a.recentFilter, nil)
 	a.sortVisibleRecent()
 	if !slices.Contains(a.visibleRecent, a.selectedRecent) {
 		a.selectedRecent = -1
@@ -335,7 +334,6 @@ func pickerKeyHint(c *ui.Context, key string) {
 
 func (a *app) pickerLauncher(c *ui.Context, split, empty bool) {
 	theme := c.Theme()
-	editorMode := a.pickerOpenMode == int(openAllowPlainEditor)
 	launcher := ui.Column(c.Key("workspace-launcher")).Gap(22).FillWidth()
 	align := ui.Center
 	titleSize := float32(30)
@@ -355,11 +353,7 @@ func (a *app) pickerLauncher(c *ui.Context, split, empty bool) {
 			ui.Text(c, tr("Pick up where you left off, or start something new.")).
 				FontSize(14).TextAlign(align).TextColor(theme.TextMuted)
 		})
-		a.pickerOpenModeControl(c, &a.pickerOpenMode, split).OnChange(func() {
-			a.recentFilter = ""
-			a.selectedRecent = -1
-		})
-		a.pickerPathView(c, editorMode, split)
+		a.pickerPathView(c, split)
 		switch {
 		case a.state == stateError:
 			a.pickerErrorView(c)
@@ -369,56 +363,13 @@ func (a *app) pickerLauncher(c *ui.Context, split, empty bool) {
 		if split {
 			ui.Divider(c)
 		}
-		if !editorMode {
-			a.pickerActionsView(c, split)
-		}
+		a.pickerActionsView(c, split)
 	})
 }
 
-func (a *app) pickerOpenModeControl(c *ui.Context, selected *int, split bool) ui.Element {
+func (a *app) pickerPathView(c *ui.Context, split bool) {
 	theme := c.Theme()
-	labels := []string{"Git repository", "Editor"}
-	icons := []*ui.SVG{branchIcon, fileCodeIcon}
-	c.Key("workspace-mode")
-	parts := ui.SegmentedBase(c, selected, len(labels))
-	// Left and Right choose the mode; Up and Down leave it.
-	recordedChoice(parts.Track, selected, len(labels))
-	track := parts.Track.Width(290).MaxWidthPercent(100).AlignSelf(ui.Center).
-		Height(48).AlignItems(ui.Stretch).Padding(4).Gap(4).Radius(9).Background(a.homePanel(theme.Background)).
-		Border(1, theme.Border).Label(tr("Open mode"))
-	if split {
-		track.FillWidth()
-	}
-	track.Children(func() {
-		for i, label := range labels {
-			chosen := i == *selected
-			segment := parts.Segment(i).Grow(1).Basis(0).MinWidth(0).Radius(6).Center().Gap(7)
-			switch {
-			case chosen:
-				segment.Background(theme.Accent.Alpha(0.16)).TextColor(theme.Accent)
-			case segment.Hovered():
-				segment.Background(theme.SurfaceHover)
-			default:
-				segment.TextColor(theme.TextMuted)
-			}
-			segment.Children(func() {
-				ui.Icon(c, icons[i]).FontSize(14)
-				text := ui.Text(c, tr(label)).FontSize(12).SingleLine()
-				if chosen {
-					text.Bold()
-				}
-			})
-		}
-	})
-	return track
-}
-
-func (a *app) pickerPathView(c *ui.Context, editorMode, split bool) {
-	theme := c.Theme()
-	label, placeholder := "Repository path", "/path/to/repository"
-	if editorMode {
-		label, placeholder = "Folder path", "/path/to/folder"
-	}
+	label, placeholder := "Folder path", "/path/to/folder"
 	width, _ := c.Size()
 	stack := split || width < 480
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
@@ -524,15 +475,9 @@ func pickerAction(c *ui.Context, label, description string, icon *ui.SVG, split 
 func (a *app) recentSectionView(c *ui.Context, total int, split bool) {
 	theme := c.Theme()
 	services := c.Services()
-	editorMode := a.pickerOpenMode == int(openAllowPlainEditor)
-	title, searchLabel, noMatches := "Recent repositories", "Search recent repositories", "No repositories match your search"
-	columnLabel, singular, plural := "Repository / branch", "%d repository", "%d repositories"
+	title, searchLabel, noMatches := "Recent folders", "Search recent folders", "No folders match your search"
+	columnLabel, singular, plural := "Folder", "%d folder", "%d folders"
 	actionWidth := float32(84)
-	if editorMode {
-		title, searchLabel, noMatches = "Recent folders", "Search recent folders", "No folders match your search"
-		columnLabel, singular, plural = "Folder", "%d folder", "%d folders"
-		actionWidth = 56
-	}
 	width, _ := c.Size()
 	showTime := width >= 490
 	rowHeight := recentRowHeight
@@ -714,6 +659,9 @@ func (a *app) recentRowView(c *ui.Context, i int, height float32, showTime bool,
 					} else {
 						identity = tr("Worktree") + " · " + identity
 					}
+				}
+				if repo.EditorOnly {
+					a.noGitBadge(c)
 				}
 				if !repo.EditorOnly && identity != "" {
 					ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {

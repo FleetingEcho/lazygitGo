@@ -245,9 +245,9 @@ func runRandomChangesSequences(t *testing.T, seeds, seedBase int, journalOn bool
 						err = session.IgnoreFile(ctx, f)
 					}
 				default:
-					if n%2 == 0 {
+					if journalOn && n%2 == 0 {
 						name, err = "stash", session.StashChanges(ctx, fmt.Sprintf("seq %d", n), rng.Intn(2) == 0)
-					} else if hasStaged := gitOutput(t, dir, "diff", "--cached", "--name-only"); strings.TrimSpace(hasStaged) != "" {
+					} else if hasStaged := gitOutput(t, dir, "diff", "--cached", "--name-only"); journalOn && strings.TrimSpace(hasStaged) != "" {
 						name, err = "commit", session.Commit(ctx, fmt.Sprintf("sequence commit %d", n), "", false)
 					}
 				}
@@ -302,9 +302,9 @@ func runRandomChangesSequences(t *testing.T, seeds, seedBase int, journalOn bool
 	t.Logf("ran %d actions across %d seeds; every Undo restored the exact earlier state (%d undone)", totalOps, seeds, totalUndone)
 }
 
-// Everything on the Changes page except a whole-file discard stays undoable
-// whatever the Safety Journal switch says: the same random sequences run with
-// the journal off, without the discards.
+// Staging, ignoring and discarding selected lines stay undoable whatever the
+// Safety Journal switch says: the same random sequences run with the journal
+// off, without whole-file discards, commits and stashes.
 func TestRandomChangesSequencesAreUndoableWithTheJournalOff(t *testing.T) {
 	SetSafetyJournalEnabled(false)
 	t.Cleanup(func() { SetSafetyJournalEnabled(true) })

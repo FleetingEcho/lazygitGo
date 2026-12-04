@@ -9,9 +9,12 @@ import (
 // confirmRequest is a question an operation asks before it runs:
 // what it is about to do, why, and the label of the button that does it.
 type confirmRequest struct {
-	title        string
-	message      string
-	detail       string
+	title   string
+	message string
+	detail  string
+	// badges are short facts shown as badges under the message, such as a
+	// tool's version and location. They are already presentation-ready.
+	badges       []confirmBadge
 	confirmLabel string
 	// disabled holds acceptance while the modal's read-only preflight runs.
 	// It does not hide the question or present the preflight as repository work.
@@ -28,6 +31,12 @@ type confirmRequest struct {
 	// warning shows the dialog as a warning, in the warning color, for one that
 	// stops the action rather than asking to confirm it.
 	warning bool
+}
+
+// confirmBadge is one fact in a confirmation: a label, its value and the full
+// text a tooltip shows when the value is long.
+type confirmBadge struct {
+	label, value string
 }
 
 // askConfirm opens the app's own confirmation dialog. It replaces the
@@ -127,6 +136,15 @@ func (a *app) confirmModal(c *ui.Context) {
 					ui.Text(c, request.message).FontSize(15)
 					if request.input != nil {
 						ui.TextArea(c, request.input).Label(tr(request.inputLabel)).Lines(3, 9).FillWidth()
+					}
+					if len(request.badges) > 0 {
+						ui.Row(c).Gap(6).Wrap().Children(func() {
+							for _, badge := range request.badges {
+								full := badge.label + ": " + badge.value
+								ui.Badge(c, full).SingleLine().MaxWidth(420).MinWidth(0).
+									Label(full).Tooltip(full)
+							}
+						})
 					}
 					if request.detail != "" {
 						ui.Text(c, request.detail).TextColor(theme.TextMuted)

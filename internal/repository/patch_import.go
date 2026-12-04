@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -855,7 +856,9 @@ func (s *gitSession) ApplyPatch(ctx context.Context, preview PatchPreview) error
 	}
 	var snapshot WorkSnapshot
 	captured := false
-	if hasWork {
+	// The patch saved above is enough to take the import back; the workspace
+	// snapshot is an extra the Safety Journal switch asks for.
+	if hasWork && SafetyJournalEnabled() {
 		snapshot, err = s.captureWorkSnapshot(ctx, RecoverySnapshotKind, "Before importing patch")
 		if err != nil {
 			return fmt.Errorf("apply patch: %w", err)
@@ -895,10 +898,71 @@ func (s *gitSession) applyCheckedPatch(source patchSource, request PatchRequest)
 	return nil
 }
 
+// discardedLinesFile is the single file a discard of selected lines rewrites,
+// when saving a copy of that file is enough to undo it.
+func (s *gitSession) discardedLinesFile(preview PatchPreview, request PatchRequest) (string, os.FileInfo, bool) {
+	if request.Target != PatchWorktree || len(preview.Files) != 1 {
+		return "", nil, false
+	}
+	file := preview.Files[0]
+	if file.OldPath != "" && file.OldPath != file.Path || validateFileRecoveryPath(file.Path) != nil {
+		return "", nil, false
+	}
+	name, err := s.worktreeFilePath(s.git.RepoPaths.WorktreePath(), file.Path)
+	if err != nil {
+		return "", nil, false
+	}
+	info, err := s.fileService().Lstat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", nil, false
+	}
+	return name, info, true
+}
+
+// discardLines applies a reverse worktree patch to one file after saving a copy
+// of that file alone, so the cost does not grow with the repository. Nothing is
+// discarded unless the copy was saved.
+func (s *gitSession) discardLines(ctx context.Context, preview PatchPreview, source patchSource, request PatchRequest, path string, info os.FileInfo) error {
+	before, err := s.fileService().ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("discard selected lines: read the file: %w", err)
+	}
+	record, name, err := s.beginSmallRecord(OperationDiscardLines, "Discard selected lines in "+preview.Files[0].Path, UndoRestoreFile)
+	if err != nil {
+		return fmt.Errorf("discard selected lines: %w", err)
+	}
+	record.FilePath, record.FileExisted, record.FileMode = path, true, uint32(info.Mode().Perm())
+	if err := s.fileService().WriteFileAtomic(s.beforeFilePath(record.ID), before, 0o600); err != nil {
+		s.discardSmallRecord(record)
+		return fmt.Errorf("discard selected lines: save the file: %w", err)
+	}
+	if err := s.validateImportedPatch(preview, source, request); err != nil {
+		s.discardSmallRecord(record)
+		return fmt.Errorf("apply patch: %w", err)
+	}
+	actionErr := s.applyCheckedPatch(source, request)
+	after, afterErr := s.fileService().ReadFile(path)
+	if afterErr != nil && !os.IsNotExist(afterErr) {
+		record.Status, record.UndoKind = OperationInterrupted, ""
+		_ = s.writeOperationRecord(name, record)
+		return errors.Join(actionErr, fmt.Errorf("discard selected lines: read the result: %w", afterErr))
+	}
+	changed := afterErr != nil || digestHex(after) != digestHex(before)
+	if afterErr == nil {
+		record.FileAfter = digestHex(after)
+	}
+	return s.finishSmallRecord(ctx, record, name, changed, actionErr)
+}
+
 // applyDiscardedPatchPreview keeps the previous hunk-discard behavior: one
 // recovery snapshot before deleting work, again CAS/check after the slower
 // capture, then a restore-work journal entry rather than an index reset.
 func (s *gitSession) applyDiscardedPatchPreview(ctx context.Context, preview PatchPreview, source patchSource, request PatchRequest) error {
+	if !SafetyJournalEnabled() {
+		if path, info, ok := s.discardedLinesFile(preview, request); ok {
+			return s.discardLines(ctx, preview, source, request, path, info)
+		}
+	}
 	snapshot, err := s.captureWorkSnapshot(ctx, RecoverySnapshotKind, "Discard patch changes")
 	if err != nil {
 		return err

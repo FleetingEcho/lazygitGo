@@ -94,7 +94,7 @@ func TestReviewedFilesFollowContentAndPersist(t *testing.T) {
 	if reviewed["a.txt"] || reviewed["new.txt"] {
 		t.Fatalf("edited files stayed reviewed after reopening: %#v", reviewed)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "tangit")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "lazygitgo")); !os.IsNotExist(err) {
 		t.Fatalf("review state leaked into the working tree: %v", err)
 	}
 }

@@ -88,6 +88,8 @@ func TestEveryRegionOfEveryPageIsReachableWithTheArrows(t *testing.T) {
 			tab := readyShellTab(s, "/work/project")
 			s.activate(s.indexOf(tab))
 			a := tab.app
+			// A repository, not a plain folder, which has no sidebar.
+			a.session = fakeSession{snapshot: a.snapshot}
 			// Something on every page, so its panes are drawn as they are
 			// in use.
 			a.snapshot.Files = []repository.File{{Path: "docs/guide.md", Status: " M", Tracked: true, Unstaged: true}}
@@ -185,6 +187,8 @@ func TestSidebarRightEntersEveryPage(t *testing.T) {
 			tab := readyShellTab(s, "/work/project")
 			s.activate(s.indexOf(tab))
 			a := tab.app
+			// A repository, not a plain folder, which has no sidebar.
+			a.session = fakeSession{snapshot: a.snapshot}
 			a.snapshot.Files = []repository.File{{Path: "docs/guide.md", Status: " M", Tracked: true, Unstaged: true}}
 			a.snapshot.Branch = "main"
 			a.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}}

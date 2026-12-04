@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mdeditor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
@@ -110,6 +111,10 @@ type appSettings struct {
 	// Language is the code of the language the interface is drawn in, from
 	// languageChoices; English is the default.
 	Language string `json:"language"`
+	// GitInitOfferHidden records that the user chose "Never show again" on the
+	// notification offering to initialize Git in a plain folder. Closing the
+	// notification normally never sets it.
+	GitInitOfferHidden bool `json:"gitInitOfferHidden,omitempty"`
 	// EditorCommand is the command the editor buttons run, with
 	// {{filename}} where the file goes and {{line}} where the line does.
 	// An empty value keeps the default editor.
@@ -130,6 +135,13 @@ type appSettings struct {
 	// MarkdownPreview shows the live preview beside every Markdown file in the
 	// code editor.
 	MarkdownPreview bool `json:"markdownPreview,omitempty"`
+	// MarkdownEditing opens the preview of every Markdown file as the
+	// full-width Notion-style editor, once the user has entered it.
+	MarkdownEditing bool `json:"markdownEditing,omitempty"`
+	// MarkdownImages is what the user chose about the files dropped or pasted
+	// into the Markdown editor: whether to copy them beside the document, and
+	// where. Unset, they are copied into "assets".
+	MarkdownImages *mdeditor.ImageSettings `json:"markdownImages,omitempty"`
 	// TerminalAlwaysDark keeps the integrated terminal on a fixed dark scheme
 	// when a light theme is chosen, instead of following the theme.
 	TerminalAlwaysDark bool `json:"terminalAlwaysDark,omitempty"`

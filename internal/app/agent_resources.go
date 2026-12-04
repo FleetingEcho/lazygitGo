@@ -20,10 +20,9 @@ func agentTaskCacheDirectory(task agentwork.Task) string {
 }
 
 const agentEnvironmentPrefix = "LAZYGITGO_AGENT_"
-const legacyAgentEnvironmentPrefix = "TANGIT_AGENT_"
 
 func isReservedAgentEnvironment(key string) bool {
-	return strings.HasPrefix(key, agentEnvironmentPrefix) || strings.HasPrefix(key, legacyAgentEnvironmentPrefix)
+	return strings.HasPrefix(key, agentEnvironmentPrefix)
 }
 
 // agentTaskEnvironment passes only configured nonsecret values plus lazygitGo's
@@ -39,7 +38,6 @@ func agentTaskEnvironment(task agentwork.Task, requestPath, operationID string) 
 	}
 	setIdentity := func(name, value string) {
 		values[agentEnvironmentPrefix+name] = value
-		values[legacyAgentEnvironmentPrefix+name] = value
 	}
 	setIdentity("TASK_ID", task.ID)
 	setIdentity("OPERATION_ID", operationID)

@@ -153,7 +153,6 @@ func TestMacOSLauncherFindsItsBundleThroughTheLink(t *testing.T) {
 	}
 	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("LAZYGITGO_APP", "")
-	t.Setenv("TANGIT_APP", "")
 	t.Setenv("LAZYGITGO_LAUNCHER_TEST_ARGS", output)
 	if data, err := exec.Command("/bin/sh", command).CombinedOutput(); err != nil {
 		t.Fatalf("lazygitGo: %v: %s", err, data)

@@ -283,6 +283,16 @@ func (a *app) clearCompareDiff() {
 	a.compare.diffError = ""
 }
 
+// compareFileMenu is the context menu of a compared file's row. A comparison
+// spans two revisions rather than one commit, so it offers the actions that
+// need no commit: the checked-out file, its blame and history, and its paths.
+func (a *app) compareFileMenu(m *ui.Menu, row int, services ui.Services) {
+	if row < 0 || row >= len(a.compare.fileRows) || a.compare.fileRows[row].isDirectory() {
+		return
+	}
+	a.commitFileMenu(m, nil, a.compare.files[a.compare.fileRows[row].source], services)
+}
+
 // selectCompareSource also serves the full-window file list, where changing a
 // file must start its read even though the ordinary page is behind the overlay.
 func (a *app) selectCompareSource(source int) {
@@ -394,9 +404,13 @@ const (
 	comparePaneDividerInset float32 = 8
 )
 
-func compareHeaderIconButton(c *ui.Context, label string, icon *ui.SVG, disabled bool, run func()) {
+// swapRefsTooltip says what swapping does in each mode: the two read the
+// direction very differently, which the icon alone cannot show.
+const swapRefsTooltip = "Swap the From and To refs.\nBranch changes: shows what To added since the refs diverged, so swapping shows the other side's changes.\nExact difference: compares the same two ends, so swapping only reverses additions and deletions."
+
+func compareHeaderIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, disabled bool, run func()) {
 	button := navButton(c, "").Size(compareControlHeight, compareControlHeight).Padding(0).Center()
-	clicked := button.Label(tr(label)).Tooltip(tr(label)).Disabled(disabled).Clicked()
+	clicked := button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(disabled).Clicked()
 	button.Children(func() {
 		ui.Icon(c, icon).FontSize(14)
 	})
@@ -419,20 +433,25 @@ func (a *app) comparePage(c *ui.Context) {
 				a.compareModeTabs(c)
 			})
 			ui.Row(c).AlignItems(ui.End).Gap(8).Children(func() {
-				from := a.compareRefInput(c, "From ref", "main or HEAD~1", &a.compare.from).Grow(1)
-				to := a.compareRefInput(c, "To ref", "feature or HEAD", &a.compare.to).Grow(1)
+				fromCaption, toCaption := a.compareRefCaptions()
+				from := a.compareRefField(c, fromCaption, "From ref", "main or HEAD~1", &a.compare.from)
+				compareHeaderIconButton(c, "Swap refs", swapRefsTooltip, swapIcon,
+					strings.TrimSpace(a.compare.from) == "" || strings.TrimSpace(a.compare.to) == "", a.swapCompare)
+				to := a.compareRefField(c, toCaption, "To ref", "feature or HEAD", &a.compare.to)
 				compare := compactTextButton(navPrimaryButton(c, tr("Compare"))).Height(compareControlHeight).
 					Tooltip(tr("Read the changed files and their diffs")).
 					Disabled(strings.TrimSpace(a.compare.from) == "" || strings.TrimSpace(a.compare.to) == "" || a.compare.filesLoading)
 				if compare.Clicked() || from.Submitted() || to.Submitted() {
 					a.beginCompare()
 				}
-				compareHeaderIconButton(c, "Refresh comparison", refreshIcon,
+				compareHeaderIconButton(c, "Refresh comparison", "Refresh comparison", refreshIcon,
 					a.compare.appliedFrom == "" || a.compare.filesLoading, a.refreshAppliedCompare)
-				compareHeaderIconButton(c, "Swap refs", swapIcon,
-					strings.TrimSpace(a.compare.from) == "" || strings.TrimSpace(a.compare.to) == "", a.swapCompare)
-				compareHeaderIconButton(c, "Cancel comparison", closeIcon, false, a.resetComparePage)
+				compareHeaderIconButton(c, "Cancel comparison", "Cancel comparison", closeIcon, false, a.resetComparePage)
 			})
+			if direction := a.compareDirection(); direction != "" {
+				ui.Text(c, direction).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).
+					SingleLine().Tooltip(direction)
+			}
 		})
 		ui.Divider(c).FillWidth()
 		ui.Column(c).Grow(1).Padding(10, 12).
@@ -440,6 +459,43 @@ func (a *app) comparePage(c *ui.Context) {
 			a.compareResults(c, theme)
 		})
 	})
+}
+
+// compareRefCaptions names the role of each ref. A hosting merge request is
+// written source → target, the reverse of a diff's from → to, so the two
+// inputs say which one is the branch being merged into.
+func (a *app) compareRefCaptions() (from, to string) {
+	if a.compare.mode == compareModeBranch {
+		return "Base (merge target)", "Compare (changes to merge)"
+	}
+	return "From ref", "To ref"
+}
+
+// compareDirection says in one sentence what the two refs will show, or "" until
+// both are chosen.
+func (a *app) compareDirection() string {
+	from, to := strings.TrimSpace(a.compare.from), strings.TrimSpace(a.compare.to)
+	if from == "" || to == "" {
+		return ""
+	}
+	from, to = shortCompareRevision(from), shortCompareRevision(to)
+	if a.compare.mode == compareModeBranch {
+		return trf("Shows what merging %[1]s into %[2]s would bring in.", to, from)
+	}
+	return trf("Shows every difference from %[1]s to %[2]s, including changes made on either side.", from, to)
+}
+
+// compareRefField is a ref input under the caption naming its role.
+func (a *app) compareRefField(c *ui.Context, caption, label, placeholder string, value *string) ui.Element {
+	theme := c.Theme()
+	var input ui.Element
+	ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+		ui.Text(c, tr(caption)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine()
+		ui.Row(c).Children(func() {
+			input = a.compareRefInput(c, label, placeholder, value).Grow(1)
+		})
+	})
+	return input
 }
 
 // compareRefInput keeps revisions editable while offering known branches and
@@ -614,6 +670,7 @@ func (a *app) compareFilesView(c *ui.Context, theme *ui.Theme) {
 						return
 					}
 					file := a.compare.files[item.source]
+					services := row.Context.Services()
 					fileRow := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).
 						Padding(6, 8, 6, float32(8+16*item.depth))
 					a.pinDiffTabOnDoubleClick(fileRow, file.Path)
@@ -622,7 +679,7 @@ func (a *app) compareFilesView(c *ui.Context, theme *ui.Theme) {
 						ui.Text(row.Context, item.name).Grow(1).SingleLine().Tooltip(file.Path)
 						commitFileDiffStat(row.Context, file, row.Selected())
 						statusSlot(row.Context, statusLetter(file.Status), rowStatusColor(theme, row, theme.Warning))
-					})
+					}).PopoverMenu(func(m *ui.Menu) { a.compareFileMenu(m, row.Index, services) })
 				})
 				if a.keyboardListChanged(&a.compare.list, list) {
 					a.selectCompareFileRow(a.compare.selectedRow)
