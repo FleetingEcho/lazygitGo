@@ -20,11 +20,9 @@ Every CLI command accepts `--data-dir DIR`. Resolution is, in order:
 
 1. the explicit `--data-dir` value;
 2. `LAZYGITGO_AGENT_DATA_DIR`;
-3. the legacy `TANGIT_AGENT_DATA_DIR`, if set;
-4. the desktop app's default data directory.
+3. the desktop app's default data directory.
 
-On Linux, fresh installations default to `${XDG_CONFIG_HOME:-~/.config}/lazygitGo`.
-Upgraded installations keep their existing data directory.
+On Linux, the default is `${XDG_CONFIG_HOME:-~/.config}/lazygitGo`.
 Tasks are stored in `agent-tasks.json` and `agent-tasks/TASK_ID/request.md` under
 that directory.
 

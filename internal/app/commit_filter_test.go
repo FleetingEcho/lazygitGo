@@ -116,7 +116,7 @@ func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
 	if !found {
 		t.Fatal("the internal-ref option has no information button")
 	}
-	tooltip := "Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/tangit recovery and safety commits; the graph becomes denser and may load more slowly."
+	tooltip := "Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/lazygitgo recovery and safety commits; the graph becomes denser and may load more slowly."
 	tt.Move(info.X+info.W/2, info.Y+info.H/2)
 	tt.Advance(650 * time.Millisecond)
 	tt.Frame()

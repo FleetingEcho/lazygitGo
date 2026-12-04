@@ -14,7 +14,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -61,6 +60,7 @@ type codeDocument struct {
 	diskPath string
 	readOnly bool
 	state    *editor.State
+	markdown *codeMarkdownEditor
 	// loaded says the file's contents, rather than just its persistent
 	// editor State, are ready for language services and pending navigation.
 	loaded               bool
@@ -281,9 +281,11 @@ type codeState struct {
 	searchScopeFile   string
 	// searchFolder is the opened workspace folder. searchFolderDraft is only
 	// the editable field until the user submits or picks a different folder.
-	searchFolder                string
-	searchFolderDraft           string
-	workspaceFormOpen           bool
+	searchFolder      string
+	searchFolderDraft string
+	workspaceFormOpen bool
+	// rootCollapsed folds the whole file tree into its root row.
+	rootCollapsed               bool
 	workspaceFormError          string
 	searchFiltersOpen           bool
 	searchFolderSelectionSeq    uint64
@@ -300,9 +302,10 @@ type codeState struct {
 	languageServersOpen         bool
 	languageServersHoverBlocked bool
 	markdownPreviewPercent      float32
-	// markdownOptions preserves the renderer's caches across editor frames.
-	// It is a pointer because renderer options contain their image-cache lock.
-	markdownOptions *markdown.Options
+	// markdownEditPath and markdownEditEpoch restart the editor's slide, so a
+	// change of file never animates.
+	markdownEditPath  string
+	markdownEditEpoch int
 	// remoteFileEdit carries only SSH asynchronous-save state for the Changes
 	// editor. Local editing keeps its original synchronous fields and control flow.
 	remoteFileEdit struct {
@@ -1065,6 +1068,55 @@ func (a *app) confirmCodeDocumentConflict(document *codeDocument) {
 			}
 		},
 	})
+}
+
+// refreshCleanCodeDocuments reads the open files again after the repository
+// changed under them: discarding changes, a stash, a pull or another program
+// rewrites a file the editor still shows. A document with unsaved edits is the
+// user's work and is never replaced; its save notices the change instead. A
+// clean one takes the new text in place, keeping the caret and the scroll, and
+// the Markdown preview follows its buffer.
+func (a *app) refreshCleanCodeDocuments() {
+	if a.location.IsRemote() {
+		return
+	}
+	for path, document := range a.code.documents {
+		if document == nil || document.readOnly || document.loading || !document.loaded ||
+			document.binary || document.state == nil || document.state.Buffer == nil ||
+			!document.localStampKnown || codeDocumentModified(document) {
+			continue
+		}
+		onDisk := document.diskPath
+		if onDisk == "" {
+			onDisk = filepath.Join(a.snapshot.Root, filepath.FromSlash(path))
+		}
+		stamp, version := document.localStamp, document.state.Buffer.Version()
+		go func() {
+			defer a.recoverBackground()
+			content, err := readWorkingFile(onDisk)
+			if err != nil || bytes.IndexByte(content, 0) >= 0 || stampLocalFile(content) == stamp {
+				return
+			}
+			a.updateChanged(func() bool {
+				// Anything typed, saved or reloaded since the read wins.
+				if a.code.documents[path] != document || document.loading || document.state == nil ||
+					document.state.Buffer == nil || document.state.Buffer.Version() != version ||
+					document.localStamp != stamp || codeDocumentModified(document) {
+					return false
+				}
+				position, scrollY := document.state.CursorPos(), document.state.ScrollY()
+				document.localStamp = stampLocalFile(content)
+				document.localStampKnown = true
+				document.state.Buffer.Reset(string(content))
+				document.state.GoTo(position)
+				document.state.SetScrollY(scrollY)
+				document.saveError = ""
+				invalidateCodeBlame(document)
+				a.requestCodeBlame(document)
+				return a.workspaceTab == sectionCode
+			})
+		}()
+	}
 }
 
 func (a *app) reloadCodeDocument(document *codeDocument) {

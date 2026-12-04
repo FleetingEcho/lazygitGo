@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const workspaceMetadataMarker = "Tangit-Workspace-Metadata: 1\n"
+const workspaceMetadataMarker = "Lazygitgo-Workspace-Metadata: 1\n"
 
 type workspaceTreeEntry struct {
 	mode string
@@ -602,7 +602,7 @@ func (s *gitSession) captureWorkspaceArchive(listing string, scope workspaceArch
 		return nil, err
 	}
 	root.insert("permissions.json", workspaceTreeEntry{mode: "100644", oid: permissionOID})
-	if err := s.archiveRepositoryOperationState(root); err != nil {
+	if err := s.archiveRepositoryOperationState(root, !scope.ExcludeGitConfig); err != nil {
 		return nil, err
 	}
 	finalScope, err := s.writeWorkspaceScope(root, scope)
@@ -715,7 +715,7 @@ func workspaceMetadataLocation(s *gitSession, hash string) (string, bool, error)
 	_, message, _ := strings.Cut(object, "\n\n")
 	marker := "\n" + strings.TrimSuffix(workspaceMetadataMarker, "\n")
 	if !strings.Contains(message, marker) {
-		if strings.Contains(message, "\nTangit-Workspace-Metadata:") {
+		if strings.Contains(message, "\nLazygitgo-Workspace-Metadata:") {
 			return "", false, fmt.Errorf("saved workspace metadata uses an unsupported version")
 		}
 		return "", false, nil
@@ -796,7 +796,7 @@ func repositoryStatePath(name string) bool {
 	return false
 }
 
-func (s *gitSession) collectRepositoryOperationState() (workspaceStateManifest, map[string][]byte, error) {
+func (s *gitSession) collectRepositoryOperationState(includeConfig bool) (workspaceStateManifest, map[string][]byte, error) {
 	manifest := workspaceStateManifest{Version: 1}
 	payloads := make(map[string][]byte)
 	root := s.git.RepoPaths.WorktreeGitDirPath()
@@ -810,7 +810,10 @@ func (s *gitSession) collectRepositoryOperationState() (workspaceStateManifest, 
 			names = append(names, entry.Name())
 		}
 	}
-	names = append(names, "refs/bisect", "refs/rewritten", "logs/refs/stash", "config/common", "config/worktree/config", "config/worktree/config.worktree")
+	names = append(names, "refs/bisect", "refs/rewritten", "logs/refs/stash")
+	if includeConfig {
+		names = append(names, "config/common", "config/worktree/config", "config/worktree/config.worktree")
+	}
 	sort.Strings(names)
 	var walk func(string) error
 	walk = func(name string) error {
@@ -865,8 +868,8 @@ func (s *gitSession) collectRepositoryOperationState() (workspaceStateManifest, 
 	return manifest, payloads, nil
 }
 
-func (s *gitSession) archiveRepositoryOperationState(root *workspaceTreeNode) error {
-	manifest, payloads, err := s.collectRepositoryOperationState()
+func (s *gitSession) archiveRepositoryOperationState(root *workspaceTreeNode, includeConfig bool) error {
+	manifest, payloads, err := s.collectRepositoryOperationState(includeConfig)
 	if err != nil {
 		return err
 	}

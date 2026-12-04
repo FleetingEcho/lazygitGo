@@ -37,7 +37,7 @@ const (
 	UndoReversePatch   = "reverse-patch"
 
 	journalVersion   = 1
-	journalRefPrefix = "refs/tangit/journal/"
+	journalRefPrefix = "refs/lazygitgo/journal/"
 )
 
 // OperationRecord is one repository-changing action and the immutable facts a
@@ -126,7 +126,7 @@ func (r OperationRecord) CanDelete() bool {
 }
 
 func (s *gitSession) journalDir() string {
-	return s.joinPath(s.git.RepoPaths.WorktreeGitDirPath(), "tangit", "journal")
+	return s.joinPath(s.git.RepoPaths.WorktreeGitDirPath(), "lazygitgo", "journal")
 }
 
 func validOperationID(id string) bool {

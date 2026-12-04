@@ -158,7 +158,7 @@ func (a *app) offerUndo() {
 	}
 	detail := tr("No recent change can be undone safely. Stage, discard, commit and conflict actions are remembered here.")
 	if !repository.SafetyJournalEnabled() {
-		detail = tr("No recent change can be undone safely. The safety journal is off, so checkout, merge and similar actions are not recorded; Changes-page actions always are.")
+		detail = tr("No recent change can be undone safely. The safety journal is off, so commit, stash, checkout, merge and similar actions are not recorded; staging and discarding selected lines always are.")
 	}
 	a.notify("", tr("Nothing to undo"), detail)
 }

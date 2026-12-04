@@ -469,7 +469,7 @@ func (a *app) changesActionHelp() []keyBinding {
 	}
 	return []keyBinding{
 		{label: "Stage hunk applies only the current hunk to the index. Unstage hunk reverses only that index hunk and leaves its content in the working tree."},
-		{label: "Discard hunk asks for confirmation, removes only the current working-tree hunk, leaves the index untouched, and keeps a recovery copy for 7 days in Saved work."},
+		{label: "Discard hunk asks for confirmation, removes only the current working-tree hunk, leaves the index untouched, and can be undone with Ctrl+Z."},
 	}
 }
 

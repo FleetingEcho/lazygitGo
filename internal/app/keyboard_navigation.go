@@ -291,7 +291,7 @@ func (a *app) keyboardLeft(id string) {
 		a.keyboardGo("", parent)
 		return
 	}
-	if paneReturnsToSidebar[id] && !a.navPaneCollapsed {
+	if paneReturnsToSidebar[id] && !a.navPaneCollapsed && !a.editorOnlyWorkspace() {
 		a.keyboardGo("", "sidebar")
 		return
 	}
@@ -904,6 +904,13 @@ func (a *app) keyboardListMenu(c *ui.Context, s *ui.ListState, m *ui.Menu) {
 	case &a.fileHistoryList:
 		if index >= 0 && index < len(a.fileHistoryRows) && a.fileHistoryRows[index] < len(a.fileHistoryCommits) {
 			a.commitRowMenu(m, a.fileHistoryCommits[a.fileHistoryRows[index]], services)
+		}
+	case &a.compare.list:
+		a.compareFileMenu(m, index, services)
+	case &a.compare.commits.fileList:
+		state := &a.compare.commits
+		if commit, ok := a.compareCommitsSelected(); ok && state.selectedFile >= 0 && state.selectedFile < len(state.files) {
+			a.commitFileMenu(m, &commit, state.files[state.selectedFile], services)
 		}
 	case &a.stashFileList:
 		if a.selectedStash >= 0 && a.selectedStash < len(a.snapshot.Stashes) && a.selectedStashFile >= 0 && a.selectedStashFile < len(a.stashFiles) {

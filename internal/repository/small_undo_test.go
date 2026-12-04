@@ -247,7 +247,7 @@ func TestDeletingAJournalEntryRemovesItsSavedFileCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	record := latestOfKind(t, session, OperationIgnore)
-	saved := filepath.Join(dir, ".git", "tangit", "journal", record.ID+".before")
+	saved := filepath.Join(dir, ".git", "lazygitgo", "journal", record.ID+".before")
 	if _, err := os.Stat(saved); err != nil {
 		t.Fatalf("saved copy missing: %v", err)
 	}

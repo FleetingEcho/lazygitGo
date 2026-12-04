@@ -792,17 +792,58 @@ func (a *app) changeRequestProjectLabel() string {
 
 var issueNumberPattern = regexp.MustCompile(`(^|[^\w&/#\[(])#(\d{3,})\b`)
 
+// issueAddress is the address of issue id under template, and whether it is one
+// to open.
+func issueAddress(template, id string) (string, bool) {
+	address := template + id
+	if strings.Contains(template, "{id}") {
+		address = strings.ReplaceAll(template, "{id}", id)
+	}
+	address = strings.NewReplacer("(", "%28", ")", "%29", " ", "%20").Replace(address)
+	return address, ui.SafeToOpen(address)
+}
+
+// titleIssuePattern is issueNumberPattern for a title, which is plain text:
+// "(#1234)" and "[#1234]" name an issue there, with no Markdown link to spare.
+var titleIssuePattern = regexp.MustCompile(`(^|[^\w&/#])(#(\d{3,}))\b`)
+
+// requestTitle shows a request's title with each #1234 in it a link, as in its
+// description. Without the account's template, or a number, it is plain text.
+func (a *app) requestTitle(c *ui.Context, title string) ui.Element {
+	template := a.requestIssueLink()
+	var matches [][]int
+	if template != "" {
+		matches = titleIssuePattern.FindAllStringSubmatchIndex(title, -1)
+	}
+	if len(matches) == 0 {
+		return ui.Text(c, title)
+	}
+	text := ui.RichText(c)
+	text.Children(func() {
+		done := 0
+		for i, m := range matches {
+			from, to := m[4], m[5]
+			address, ok := issueAddress(template, title[m[6]:m[7]])
+			if !ok {
+				continue
+			}
+			c.Key(fmt.Sprintf("title-before:%d", i))
+			ui.Text(c, title[done:from])
+			c.Key(fmt.Sprintf("title-issue:%d", i))
+			ui.Link(c, title[from:to], "").Tooltip(address).OnClick(func() { a.openRequestLink(address) })
+			done = to
+		}
+		c.Key("title-rest")
+		ui.Text(c, title[done:])
+	})
+	return text
+}
+
 // linkIssueNumbers turns each bare #1234 outside code into a Markdown link
 // built from template. Without a template the text is left alone.
 func linkIssueNumbers(text, template string) string {
 	if template == "" || !strings.Contains(text, "#") {
 		return text
-	}
-	build := func(id string) string {
-		if strings.Contains(template, "{id}") {
-			return strings.ReplaceAll(template, "{id}", id)
-		}
-		return template + id
 	}
 	lines := strings.Split(text, "\n")
 	fenced := false
@@ -818,8 +859,8 @@ func linkIssueNumbers(text, template string) string {
 		for j := 0; j < len(parts); j += 2 { // odd parts are inline code
 			parts[j] = issueNumberPattern.ReplaceAllStringFunc(parts[j], func(match string) string {
 				sub := issueNumberPattern.FindStringSubmatch(match)
-				address := strings.NewReplacer("(", "%28", ")", "%29", " ", "%20").Replace(build(sub[2]))
-				if !ui.SafeToOpen(address) {
+				address, ok := issueAddress(template, sub[2])
+				if !ok {
 					return match
 				}
 				return sub[1] + "[#" + sub[2] + "](" + address + ")"
@@ -1116,7 +1157,7 @@ func (a *app) changeRequestHeader(c *ui.Context, item forge.ChangeRequest) {
 		ui.Column(c).Grow(1).Gap(4).Children(func() {
 			a.underlinedLink(c, fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number),
 				tr("Open this request in your browser"), item.URL)
-			ui.Text(c, item.Title).FontSize(19).Bold().Selectable()
+			a.requestTitle(c, item.Title).FontSize(19).Bold().Selectable()
 		})
 		flatIconButton(c, "Open in browser", "Open this request on "+changeRequestProviderName(item.Provider), externalLinkIcon, 15, 4,
 			item.URL == "" || a.openExternalURL == nil, func() { a.openExternalURL(item.URL) })
@@ -1892,8 +1933,8 @@ func (a *app) requestDiffFullscreen(c *ui.Context, overlayTopInset float32) {
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 						iconButton(c, "Close the changes", "Escape", chevronLeftIcon, false, closeDrawer)
 						ui.Icon(c, diffSplitIcon).FontSize(15).TextColor(theme.Accent)
-						ui.Text(c, fmt.Sprintf("%s #%d  %s", changeRequestKind(item.Provider), item.Number, item.Title)).
-							FontSize(16).Bold().Grow(1).SingleLine().Tooltip(item.Title)
+						ui.Text(c, fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number)).FontSize(16).Bold()
+						a.requestTitle(c, item.Title).FontSize(16).Bold().Grow(1).MinWidth(0).SingleLine().Tooltip(item.Title)
 						ui.Badge(c, fmt.Sprintf("%d %s", len(detail.Files), tr("Changed files")))
 						iconButton(c, "Close the changes", "Escape", closeIcon, false, closeDrawer)
 					})

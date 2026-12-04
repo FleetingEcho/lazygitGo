@@ -1,11 +1,15 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/egoist/mygo/ui/mdeditor"
+	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1257,22 +1261,79 @@ func TestCodeMarkdownPreviewSplitsAndTracksUnsavedEdits(t *testing.T) {
 		t.Fatalf("Markdown has no preview toggle: %v; texts=%q", err, h.texts())
 	}
 	h.tester.Frame()
-
+	if field, ok := h.tester.AccessByRole(ui.RoleTextField, "Markdown preview"); !ok || !field.ReadOnly {
+		t.Fatal("the side-by-side preview must be read-only until editing is chosen")
+	}
 	source, sourceOK := h.tester.Find("Code editor")
 	preview, previewOK := h.tester.Find("Markdown preview")
 	if !sourceOK || !previewOK || source.W <= 0 || preview.W <= 0 || source.X+source.W > preview.X {
 		t.Fatalf("source and preview are not side by side: source=%+v/%v preview=%+v/%v",
 			source, sourceOK, preview, previewOK)
 	}
-	if !h.tester.HasText("A live preview.") {
+	if _, found := h.tester.Find("Undo"); found {
+		t.Fatal("the read-only preview offers undo")
+	}
+	sidePreview := preview
+	if err := h.tester.Click("Edit Markdown preview"); err != nil {
+		t.Fatalf("the preview has no edit toggle: %v", err)
+	}
+	h.tester.Frame()
+	if _, found := h.tester.Find("Code editor"); found {
+		t.Fatal("the source stayed visible while editing in the preview")
+	}
+	if full, ok := h.tester.Find("Markdown preview"); !ok || full.W <= sidePreview.W {
+		t.Fatalf("the preview did not take the full width: %+v (side by side %+v)", full, sidePreview)
+	}
+	if _, found := h.tester.Find("Edit Markdown preview"); found {
+		t.Fatal("the edit button stayed beside the back button")
+	}
+	if _, found := h.tester.Find("Back to the side-by-side preview"); !found {
+		t.Fatal("editing has no back button")
+	}
+	if !h.app.settings.MarkdownEditing {
+		t.Fatal("entering the editor was not remembered")
+	}
+	if field, ok := h.tester.AccessByRole(ui.RoleTextField, "Markdown preview"); !ok || !strings.Contains(field.Value, "A live preview.") {
 		t.Fatalf("the Markdown preview is not rendered: %q", h.texts())
 	}
 
 	document.state.Buffer.Set("# Updated\n\nUnsaved **rendered edit**.\n")
 	h.tester.Frame()
-	if !h.tester.HasText("Unsaved rendered edit.") || !document.state.Buffer.Modified() {
+	if field, ok := h.tester.AccessByRole(ui.RoleTextField, "Markdown preview"); !ok ||
+		!strings.Contains(field.Value, "Unsaved rendered edit.") || !document.state.Buffer.Modified() {
 		t.Fatalf("the preview did not track the unsaved buffer: modified=%v texts=%q",
 			document.state.Buffer.Modified(), h.texts())
+	}
+	if err := h.tester.Click("Markdown preview"); err != nil {
+		t.Fatal(err)
+	}
+	before := document.state.Buffer.String()
+	h.tester.Type("Visual edit")
+	after := document.state.Buffer.String()
+	if !strings.Contains(after, "Visual edit") || !strings.HasSuffix(after, "\n") {
+		t.Fatalf("visual edits did not reach the existing Markdown buffer: %q", after)
+	}
+	if err := h.tester.Click("Undo"); err != nil {
+		t.Fatal(err)
+	}
+	if got := document.state.Buffer.String(); got != before {
+		t.Fatalf("preview undo = %q, want %q", got, before)
+	}
+	if err := h.tester.Click("Redo"); err != nil {
+		t.Fatal(err)
+	}
+	if got := document.state.Buffer.String(); got != after {
+		t.Fatalf("preview redo = %q, want %q", got, after)
+	}
+	h.tester.Key(ui.Cmd, ui.KeyS)
+	data, err := os.ReadFile(filepath.Join(h.app.snapshot.Root, "guide.md"))
+	if err != nil || string(data) != document.state.Buffer.String() || document.state.Buffer.Modified() {
+		t.Fatalf("the normal save missed the visual edit: saved=%q err=%v modified=%v", data, err, document.state.Buffer.Modified())
+	}
+	document.readOnly = true
+	h.tester.Frame()
+	if field, ok := h.tester.AccessByRole(ui.RoleTextField, "Markdown preview"); !ok || !field.ReadOnly {
+		t.Fatal("the visual editor must respect read-only files")
 	}
 	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
 		t.Fatal(err)
@@ -1285,6 +1346,51 @@ func TestCodeMarkdownPreviewSplitsAndTracksUnsavedEdits(t *testing.T) {
 	openRealCodeDocument(t, h, "main.go")
 	if _, found := h.tester.Find("Toggle Markdown preview"); found {
 		t.Fatal("a non-Markdown document has a Markdown preview toggle")
+	}
+}
+
+func TestCodeMarkdownPreviewExportsUnsavedSource(t *testing.T) {
+	h := menuTestApp(t)
+	const original = "# Guide\n\nOriginal text.\n"
+	useRealCodeWorkspace(t, h, map[string]string{"guide.md": original})
+	document := openRealCodeDocument(t, h, "guide.md")
+	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
+		t.Fatal(err)
+	}
+	document.state.Buffer.Set("# Guide\n\nUnsaved __text__.\n\n\n")
+	h.tester.Frame()
+	choose := func(label string) {
+		t.Helper()
+		if err := h.tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want := document.state.Buffer.String()
+	choose("Copy Markdown")
+	if got := h.tester.Clipboard(); got != want {
+		t.Errorf("copied Markdown = %q, want %q", got, want)
+	}
+	if !containsText(h.texts(), "Copied Markdown") {
+		t.Error("copy did not report success")
+	}
+
+	document.readOnly = true
+	h.tester.Frame()
+	dialog := &saveDialog{path: filepath.Join(t.TempDir(), "export.md"), done: make(chan struct{})}
+	stubSaveDialog(t, dialog)
+	choose("Download Markdown")
+	h.waitFor(t, "the Markdown save notification", func() bool {
+		return containsText(h.texts(), "Saved Markdown")
+	})
+	if got := dialog.opts.DefaultPath; got != "guide.md" {
+		t.Errorf("suggested export path = %q, want guide.md", got)
+	}
+	if data, err := os.ReadFile(dialog.path); err != nil || string(data) != want {
+		t.Errorf("downloaded Markdown = %q, err = %v, want %q", data, err, want)
+	}
+	if data, err := os.ReadFile(filepath.Join(h.app.snapshot.Root, "guide.md")); err != nil || string(data) != original || !document.state.Buffer.Modified() {
+		t.Fatalf("export changed the original file or cleared unsaved edits: %q, err = %v", data, err)
 	}
 }
 
@@ -1772,4 +1878,189 @@ func TestCodePageReportsBinaryAndUnreadableFiles(t *testing.T) {
 		t.Fatalf("the read error is not shown: %q", h.texts())
 	}
 	readWorkingFile = originalRead
+}
+
+func TestCodeMarkdownEditingCarriesToNextMarkdownFiles(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{
+		"one.md": "# First\n",
+		"two.md": "# Second\n",
+	})
+	openRealCodeDocument(t, h, "one.md")
+	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if err := h.tester.Click("Edit Markdown preview"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+
+	openRealCodeDocument(t, h, "two.md")
+	h.tester.Frame()
+	if _, found := h.tester.Find("Code editor"); found {
+		t.Fatal("the next Markdown file did not open straight into the full-width editor")
+	}
+	if field, ok := h.tester.AccessByRole(ui.RoleTextField, "Markdown preview"); !ok || field.ReadOnly {
+		t.Fatal("the next Markdown file's preview is not editable")
+	}
+	if err := h.tester.Click("Back to the side-by-side preview"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if _, found := h.tester.Find("Code editor"); !found {
+		t.Fatal("back did not restore the source")
+	}
+	openRealCodeDocument(t, h, "one.md")
+	h.tester.Frame()
+	if _, found := h.tester.Find("Code editor"); !found {
+		t.Fatal("leaving the editor did not carry to the other Markdown files")
+	}
+}
+
+func TestCodeMarkdownEditorDoesNotSlideWhenTheFileChanges(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{
+		"one.md": "# First\n",
+		"two.md": "# Second\n",
+	})
+	openRealCodeDocument(t, h, "one.md")
+	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if err := h.tester.Click("Edit Markdown preview"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+
+	paneCollapseDuration = 200 * time.Millisecond
+	t.Cleanup(func() { paneCollapseDuration = 0 })
+	openRealCodeDocument(t, h, "two.md")
+	h.tester.Frame()
+	if _, found := h.tester.Find("Code editor"); found {
+		t.Fatal("the source slid back in when the file changed")
+	}
+}
+
+func TestMarkdownLocalLinksOpenAsCodeTabs(t *testing.T) {
+	h := menuTestApp(t)
+	root := useRealCodeWorkspace(t, h, map[string]string{
+		"docs/guide.md":     "# Guide\n",
+		"docs/sibling.md":   "# Sibling\n",
+		"src/basics/one.rs": "fn main() {}\n",
+	})
+	openRealCodeDocument(t, h, "docs/guide.md")
+	base := filepath.Join(root, "docs")
+	open := h.app.openMarkdownLocalLink(base)
+
+	open("sibling.md") // beside the document
+	waitForCodeDocument(t, h, "docs/sibling.md")
+	open("src/basics/one.rs") // from the repository root, as READMEs name files
+	document := waitForCodeDocument(t, h, "src/basics/one.rs")
+	if h.app.activeCodeDocument() != document {
+		t.Fatal("the linked file is not the active tab")
+	}
+	if len(h.app.code.documents) < 3 {
+		t.Fatalf("links did not open their own tabs: %d open", len(h.app.code.documents))
+	}
+}
+
+// Files dropped on the Markdown preview are copied beside the document and
+// named in its source by relative links: they reach the file, and so the diff.
+func TestCodeMarkdownDroppedFilesReachTheSource(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  *mdeditor.ImageSettings
+	}{
+		{"after the dialog", nil},
+		{"copied without asking", &mdeditor.ImageSettings{CopyDropped: true, Folder: "assets", NameByContent: true, AddWithoutAsking: true}},
+		{"left where they are", &mdeditor.ImageSettings{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			testCodeMarkdownDroppedFiles(t, c.set)
+		})
+	}
+}
+
+func testCodeMarkdownDroppedFiles(t *testing.T, settings *mdeditor.ImageSettings) {
+	h := menuTestApp(t)
+	h.app.settings.MarkdownImages = settings
+	copied := settings == nil || settings.CopyDropped
+	root := useRealCodeWorkspace(t, h, map[string]string{"docs/guide.md": "# Guide\n\nText.\n"})
+	document := openRealCodeDocument(t, h, "docs/guide.md")
+	h.tester.Click("Toggle Markdown preview")
+	h.tester.Frame()
+	h.tester.Click("Edit Markdown preview")
+	h.tester.Frame()
+	// The caret is where the user last clicked: below the text, which is where
+	// a drop ends up with the caret in an empty paragraph under what it adds.
+	h.tester.Click("Markdown preview")
+	h.tester.Frame()
+
+	outside := t.TempDir()
+	var png8 bytes.Buffer
+	if err := png.Encode(&png8, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	picture := filepath.Join(outside, "shot.png")
+	note := filepath.Join(outside, "notes.txt")
+	if err := os.WriteFile(picture, png8.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(note, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	preview, ok := h.tester.Find("Markdown preview")
+	if !ok {
+		t.Fatal("the Markdown preview is not shown")
+	}
+	if !h.tester.DropFiles(preview.X+preview.W/2, preview.Y+preview.H/2, picture, note) {
+		t.Fatal("the preview did not take the dropped files")
+	}
+	settle := func() {
+		for range 30 {
+			time.Sleep(20 * time.Millisecond)
+			h.tester.Frame()
+		}
+	}
+	settle()
+	if settings == nil {
+		h.tester.Click("Add")
+		settle()
+	}
+
+	// Copies are announced; files left where they are are not. The notice comes
+	// from the goroutine that copied, as a queued update.
+	for len(h.updates.done) > 0 {
+		h.updates.waitForUpdate(t)
+	}
+	h.tester.Frame()
+	h.tester.Frame()
+	if said := h.tester.HasText("Files added"); said != copied {
+		t.Errorf("announced the copy = %v, want %v: %q", said, copied, h.tester.Texts())
+	}
+
+	got := document.state.Buffer.String()
+	if strings.Contains(got, "<p></p>") {
+		t.Errorf("the editor's empty paragraph below the files reached the source:\n%s", got)
+	}
+	links := []string{"![shot](", "[notes.txt]("}
+	if copied {
+		links = []string{"![shot](assets/shot.png)", "[notes.txt](assets/notes.txt)"}
+	}
+	for _, link := range links {
+		if !strings.Contains(got, link) {
+			t.Errorf("the source has no %s:\n%s", link, got)
+		}
+	}
+	for _, name := range []string{"shot.png", "notes.txt"} {
+		_, err := os.Stat(filepath.Join(root, "docs", "assets", name))
+		if copied && err != nil {
+			t.Errorf("%s was not copied beside the document: %v", name, err)
+		}
+		if !copied && err == nil {
+			t.Errorf("%s was copied although the files were to stay where they are", name)
+		}
+	}
 }

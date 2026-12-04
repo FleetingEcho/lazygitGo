@@ -54,7 +54,7 @@ func TestTreeGuideGroupsFollowActualVisibleBranches(t *testing.T) {
 	// outgoing rail when it has visible descendants.
 	src := rows[indexes["src"]]
 	segments := groups.segments(src, indexes["src"])
-	wantOutgoing := treeGuideSegment{X1: 11, Y1: 0.5, X2: 11, Y2: 1}
+	wantOutgoing := treeGuideSegment{X1: 14, Y1: 0.5, X2: 14, Y2: 1}
 	if !slices.Contains(segments, wantOutgoing) {
 		t.Fatalf("root's outgoing branch = %+v, want %+v", segments, wantOutgoing)
 	}
@@ -73,9 +73,9 @@ func TestTreeGuideGroupsFollowActualVisibleBranches(t *testing.T) {
 	uiIndex := indexes["src/ui"]
 	uiSegments := groups.segments(rows[uiIndex], uiIndex)
 	for _, want := range []treeGuideSegment{
-		{X1: 11, X2: 11, Y2: 1},
-		{X1: 12, Y1: 0.5, X2: 17, Y2: 0.5},
-		{X1: 23, Y1: 0.5, X2: 23, Y2: 1},
+		{X1: 14, X2: 14, Y2: 1},
+		{X1: 15, Y1: 0.5, X2: 20, Y2: 0.5},
+		{X1: 26, Y1: 0.5, X2: 26, Y2: 1},
 	} {
 		if !slices.Contains(uiSegments, want) {
 			t.Errorf("adjacent nested directory missed %+v in %+v", want, uiSegments)
@@ -83,10 +83,10 @@ func TestTreeGuideGroupsFollowActualVisibleBranches(t *testing.T) {
 	}
 	lastUI := indexes["src/ui/app.go"]
 	lastUISegments := groups.segments(rows[lastUI], lastUI)
-	if !slices.Contains(lastUISegments, treeGuideSegment{X1: 11, X2: 11, Y2: 1}) {
+	if !slices.Contains(lastUISegments, treeGuideSegment{X1: 14, X2: 14, Y2: 1}) {
 		t.Errorf("src stopped with its nested sibling: %+v", lastUISegments)
 	}
-	if !slices.Contains(lastUISegments, treeGuideSegment{X1: 23, X2: 23, Y2: 0.5}) {
+	if !slices.Contains(lastUISegments, treeGuideSegment{X1: 26, X2: 26, Y2: 0.5}) {
 		t.Errorf("ui did not end at its own last descendant: %+v", lastUISegments)
 	}
 	for _, segment := range lastUISegments {
@@ -310,8 +310,8 @@ func TestTreeGuideRenderingHasAbsoluteYContinuityAndIndependentEnds(t *testing.T
 	img := f.tester.Image()
 	saveTreeGuidePNG(t, "expanded-selected", img)
 
-	srcRail := treeGuideTestListX + 11
-	uiRail := treeGuideTestListX + 23
+	srcRail := treeGuideTestListX + 14
+	uiRail := treeGuideTestListX + 26
 	backgroundX := 280 - treeGuideTestListX - 10
 	srcRect := f.rowRect(t, "src")
 	start := rowCenter(srcRect)
@@ -420,7 +420,7 @@ func TestTreeGuideRenderingSurvivesVirtualizationAndClipsToList(t *testing.T) {
 	}
 	img := f.tester.Image()
 	saveTreeGuidePNG(t, "scrolled-clipped", img)
-	rail := treeGuideTestListX + 11
+	rail := treeGuideTestListX + 14
 	background := img.RGBAAt(0, 0)
 	bottom := treeGuideTestListY + 120
 	inside := 0
@@ -447,5 +447,37 @@ func TestTreeGuideRenderingSurvivesVirtualizationAndClipsToList(t *testing.T) {
 		if got := img.RGBAAt(rail, y); treeGuidePixelDistance(got, img.RGBAAt(0, 0)) != 0 {
 			t.Fatalf("resized window exposed guide below list at (%d,%d): %v", rail, y, got)
 		}
+	}
+}
+
+// The guide line of a directory runs through the middle of its fold triangle:
+// measured on the rendered pixels, not on the layout numbers.
+func TestTreeGuideRunsThroughTheMiddleOfTheFoldTriangle(t *testing.T) {
+	f := newTreeGuideFixture([]string{"src/ui/app.go", "src/main.go"}, -1, 280, 200)
+	f.tester.Frame()
+	img := f.tester.Image()
+	row := f.rowRect(t, "src")
+	background := img.RGBAAt(int(row.X)+3, int(row.Y)+int(row.H)/2)
+	left, right := -1, -1
+	from, to := int(row.X)+8, int(row.X)+8+12
+	for x := from; x < to; x++ {
+		for y := int(row.Y); y < int(row.Y+row.H); y++ {
+			if treeGuidePixelDistance(img.RGBAAt(x, y), background) > 60 {
+				if left < 0 {
+					left = x
+				}
+				right = x
+				break
+			}
+		}
+	}
+	if left < 0 {
+		t.Fatal("the fold triangle is not drawn")
+	}
+	// Pixel x covers [x, x+1): the triangle's middle is between its edges.
+	middle := float64(left+right+1) / 2
+	guide := float64(int(row.X)+int(treeGuideOffset)) + 0.5
+	if d := middle - guide; d < -0.75 || d > 0.75 {
+		t.Fatalf("triangle spans %d..%d (middle %.1f), the guide is at %.1f", left, right, middle, guide)
 	}
 }

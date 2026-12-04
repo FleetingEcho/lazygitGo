@@ -2,7 +2,6 @@ package app
 
 import (
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -82,9 +81,6 @@ func TestAgentTerminalLaunchUsesExactTargetAndReopensExistingSession(t *testing.
 		"LAZYGITGO_AGENT_REQUEST_FILE=" + requestPath,
 		"LAZYGITGO_AGENT_TASK_ID=" + task.ID,
 		"LAZYGITGO_AGENT_WORKTREE=" + task.WorktreePath,
-	}
-	for _, variable := range wantEnvironment {
-		wantEnvironment = append(wantEnvironment, legacyAgentEnvironmentPrefix+strings.TrimPrefix(variable, agentEnvironmentPrefix))
 	}
 	if options.Dir != task.WorktreePath {
 		t.Fatalf("terminal directory = %q, want task worktree %q", options.Dir, task.WorktreePath)

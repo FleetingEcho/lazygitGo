@@ -22,14 +22,12 @@ func gitExecutableAvailable() bool {
 	return err == nil
 }
 
-// openPolicy controls whether a plain folder opens in the Editor and whether
-// Home needs to explain an automatic switch from Git mode.
+// openPolicy controls whether a plain folder opens in the Editor.
 type openPolicy uint8
 
 const (
 	openGitOnly openPolicy = iota
 	openAllowPlainEditor
-	openHomeWithEditorFallback
 )
 
 func (a *app) beginOpen() {
@@ -56,6 +54,21 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	if _, remote := canonicalRemoteReference(path); !remote && a.recentWorktree(path) {
 		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 			a.showMissingRecentWorktree(path)
+			return
+		}
+	}
+
+	// A file is not a workspace. Say so in a dialog and leave the page as it
+	// was, rather than loading and then failing.
+	if _, remote := canonicalRemoteReference(path); !remote {
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			a.askConfirm(confirmRequest{
+				title:        "This is a file, not a folder",
+				message:      "A workspace has to be a folder. Choose the folder that holds this file instead.",
+				detail:       path,
+				confirmLabel: "OK",
+				warning:      true,
+			})
 			return
 		}
 	}
@@ -103,18 +116,23 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 	session, err := a.opener.Open(ctx, path)
 	if err != nil {
 		a.update(func() {
-			if policy != openGitOnly && errors.Is(err, repository.ErrNotRepository) && generation == a.generation {
-				if location, parseErr := workspace.Parse(path); parseErr == nil && !location.IsRemote() {
+			plain := policy != openGitOnly && errors.Is(err, repository.ErrNotRepository)
+			missingGit := gitMissingOnOpen(err)
+			if missingGit {
+				// Without Git nothing can be a repository, but the folder is
+				// still fine to browse and edit.
+				plain = true
+			}
+			if plain && generation == a.generation {
+				if location, parseErr := workspace.Parse(path); parseErr == nil && !location.IsRemote() && (!missingGit || plainFolderExists(path)) {
 					a.cancelOpen = nil
 					a.installOpenedRepository(nil, repository.Snapshot{Root: cleanRepoPath(path)})
 					created := cleanRepoPath(a.createdFolderGitOfferPath) == cleanRepoPath(path)
 					a.createdFolderGitOfferPath = ""
-					if created {
+					if created && !missingGit {
 						a.notifyCreatedFolderGitOffer(path)
-					} else if policy == openHomeWithEditorFallback {
-						a.notifyTranslated("info", "Opened in Editor mode",
-							"This folder is outside a Git repository. Git features are unavailable.")
 					}
+					a.checkGitAfterOpen(!created || missingGit)
 					return
 				}
 			}
@@ -142,6 +160,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			a.cancelOpen = nil
 			a.performance.statusRead = readTime
 			a.installOpenedRepository(session, snapshot)
+			a.checkGitAfterOpen(false)
 		})
 		return
 	}
@@ -167,6 +186,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		}
 		a.performance.statusRead = coreTime
 		a.installOpenedRepository(session, core)
+		a.checkGitAfterOpen(false)
 		a.repositoryDetailsLoading = true
 		if branchFromCore && !a.graphFilter.defaulted {
 			a.openDefaultCommitFilters(core.Branch)
@@ -252,6 +272,13 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		a.resetReflogPaging(a.snapshot)
 		a.restoreSelection(selected)
 	})
+}
+
+// plainFolderExists guards the editor-only fallback taken when Git is missing,
+// where nothing else has confirmed the path is a folder.
+func plainFolderExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // createWorkspaceFolder creates only after the picker confirmation. It then
@@ -925,6 +952,7 @@ func (a *app) beginRepositoryActionMessage(
 				a.snapshotSeq++
 				a.cockpitRepositoryMoved(oldSnapshot)
 				checkout := a.refreshCodeAfterCheckout(oldSnapshot, snapshot)
+				a.refreshCleanCodeDocuments()
 				a.refreshCodeBlameAfterRepositoryMutation()
 				a.resetCommitPaging(snapshot)
 				a.resetReflogPaging(snapshot)

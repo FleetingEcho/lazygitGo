@@ -143,7 +143,7 @@ type Commit struct {
 	// StatsSkipped is true on a commit with too many changed files to count its
 	// lines: LinesAdded and LinesDeleted are then unknown, not zero.
 	StatsSkipped bool
-	// RecoveryPoint is true when refs/tangit/recovery or checkpoints points
+	// RecoveryPoint is true when refs/lazygitgo/recovery or checkpoints points
 	// directly at this commit. Such commits are stash-shaped containers whose
 	// additional parents retain the saved index, untracked files and metadata.
 	RecoveryPoint bool
@@ -209,7 +209,7 @@ type CommitRef struct {
 // bounds the result, which pages in as the list scrolls. Topological keeps a
 // graph's branch lines together rather than interleaving them by commit time.
 // IncludeInternalRefs broadens an all-branch read to this app's private
-// refs/tangit recovery history; an explicit Branch still names only that ref.
+// refs/lazygitgo recovery history; an explicit Branch still names only that ref.
 type CommitFilter struct {
 	Query               string
 	Author              string
@@ -490,12 +490,23 @@ var ErrNotRepository = errors.New("not a Git repository")
 // InitRepository makes path a Git repository, as git init does, so a folder
 // the user pointed at can be adopted instead of rejected.
 func InitRepository(ctx context.Context, path string) error {
+	if _, err := exec.LookPath("git"); err != nil {
+		return ErrGitNotInstalled
+	}
 	cmd := exec.CommandContext(ctx, "git", "-C", path, "init")
 	configureBackgroundCommand(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("initialize repository: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// RepositoryGone reports whether a folder that was a repository no longer is,
+// for example because its .git directory was deleted. It says false whenever
+// it cannot tell, so a missing folder or an absent git never counts as gone.
+func RepositoryGone(ctx context.Context, path string) bool {
+	ok, err := isRepository(ctx, path)
+	return err == nil && !ok
 }
 
 // isRepository reports whether path belongs to a Git repository, bare or with
@@ -527,6 +538,9 @@ func (Opener) Init(ctx context.Context, path string) error {
 func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		return nil, ErrGitNotInstalled
 	}
 
 	ok, err := isRepository(ctx, path)
@@ -839,7 +853,7 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	warnings := []string{}
 	state, stateErr := s.OperationState(ctx)
 	if stateErr != nil {
-		// The safety journal may be unreadable (for example when .git/tangit
+		// The safety journal may be unreadable (for example when .git/lazygitgo
 		// is not). The repository is still openable; only the inline
 		// operation indicator and journal-driven recovery are unavailable,
 		// and the caller is told to warn the user.
@@ -3215,6 +3229,14 @@ func (s *gitSession) resetToCommit(ctx context.Context, commit Commit, mode Rese
 		parent = strings.TrimSpace(parent)
 		commit = Commit{Hash: parent, ShortHash: parent[:min(7, len(parent))]}
 	}
+	// Soft and mixed reset leave every file as it is, and the reflog keeps the
+	// commits they step back from. A hard reset overwrites uncommitted work.
+	if mode != ResetHard && !SafetyJournalEnabled() {
+		if err := s.git.Commit.ResetToCommit(commit.Hash, string(mode), nil); err != nil {
+			return fmt.Errorf("%s reset to %s: %w", mode, commit.ShortHash, err)
+		}
+		return nil
+	}
 	var ignored []string
 	if mode == ResetHard {
 		_, before, err := s.currentOperationIdentity()
@@ -4483,7 +4505,7 @@ func (s *gitSession) commitInHistory(ctx context.Context, hash, branch string, i
 		return false, err
 	}
 	for _, ref := range strings.Fields(output) {
-		if includeInternalRefs || !strings.HasPrefix(ref, "refs/tangit/") {
+		if includeInternalRefs || !strings.HasPrefix(ref, "refs/lazygitgo/") {
 			return true, nil
 		}
 	}
@@ -4540,16 +4562,16 @@ func appendInternalCommitDecorations(args []string) []string {
 		"--decorate-refs=refs/heads/*",
 		"--decorate-refs=refs/remotes/*",
 		"--decorate-refs=refs/tags/*",
-		"--decorate-refs=refs/tangit/recovery/*",
-		"--decorate-refs=refs/tangit/checkpoints/*",
+		"--decorate-refs=refs/lazygitgo/recovery/*",
+		"--decorate-refs=refs/lazygitgo/checkpoints/*",
 	)
 }
 
 func commitLogRecoveryPoint(decorations string) bool {
 	for _, decoration := range strings.Split(decorations, ",") {
 		decoration = strings.TrimSpace(decoration)
-		if strings.HasPrefix(decoration, "refs/tangit/recovery/") ||
-			strings.HasPrefix(decoration, "refs/tangit/checkpoints/") {
+		if strings.HasPrefix(decoration, "refs/lazygitgo/recovery/") ||
+			strings.HasPrefix(decoration, "refs/lazygitgo/checkpoints/") {
 			return true
 		}
 	}

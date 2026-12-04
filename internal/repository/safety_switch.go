@@ -8,18 +8,19 @@ import "sync/atomic"
 var safetyJournalOn atomic.Bool
 
 // SetSafetyJournalEnabled turns the recovery point and journal entry that
-// precede the actions reaching beyond the Changes page on or off. It is off by
-// default.
+// precede most actions on or off. It is off by default.
 //
-// Stage, unstage, partial staging, ignore, stash and commit from the Changes
-// page are always recorded and can be undone, with the switch on or off. Discard
-// is recorded only while the switch is on: its recovery point scans the whole
-// workspace, which is slow in a large checkout, and the user chose to go without. With it off, checkout,
-// merge, revert, branch changes, stash apply and drop, and similar actions just
-// run: nothing is saved for Undo and they are not listed in the Safety Journal.
-// History rewrites and operation transitions that Git's reflog cannot
-// faithfully reconstruct (rebase, reset, patch import/editing, Continue, Skip
-// and Abort) keep their recovery point regardless.
+// A recovery point reads the whole workspace several times, which takes minutes
+// in a large checkout, so with the switch off it is only taken where Git itself
+// keeps no copy of what would be lost. Commit, amend, stash, history rewrites,
+// rebase onto a branch, soft and mixed reset, checkout, merge, revert, branch
+// changes, discarding whole files, stash apply and drop, and similar actions
+// just run: nothing is saved for the Safety Journal.
+//
+// Whatever the switch says, stage, unstage, partial staging, ignore rules and
+// discarding selected lines record just what they change; hard reset, Custom
+// Patch history edits, discarding an imported patch from the index, and the
+// Continue, Skip and Abort transitions keep a recovery point.
 func SetSafetyJournalEnabled(enabled bool) {
 	safetyJournalOn.Store(enabled)
 }

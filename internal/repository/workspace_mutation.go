@@ -23,18 +23,12 @@ const (
 )
 
 // alwaysRecorded names the actions that keep an exact recovery point whatever
-// the Safety Journal switch says, because they can destroy work that no commit
-// holds: everything done to the working tree and index from the Changes page
-// (commit, stash) and the operation transitions Git's reflog cannot rebuild
-// (unmerged index stages and operation metadata after Abort, Continue, Skip).
-// Staging, unstaging, partial staging, discard and ignore rules take their own
-// always-on path. The switch governs the remaining actions.
+// the Safety Journal switch says: the operation transitions, because Git keeps
+// no copy of the unmerged index stages, resolutions and operation metadata an
+// Abort, Continue or Skip throws away. Commits and stashes are not here: what
+// they take is kept by the commit, the reflog or the stash itself.
 func alwaysRecorded(kind string) bool {
-	switch kind {
-	case OperationTransition, OperationCommit, OperationStashSave:
-		return true
-	}
-	return false
+	return kind == OperationTransition
 }
 
 func stashStateTrackedOperation(kind string) bool {

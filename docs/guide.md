@@ -2,29 +2,6 @@
 
 [English overview](../README.md) · [简体中文概览](../README-CN.md)
 
-## Upgrade from TanGit
-
-lazygitGo is the new name starting with version 1.24.0. In TanGit, use
-**Settings → Updates → Check for updates** to receive the signed build.
-Restart when prompted. On macOS the updater replaces the bundle at its
-installed path, which may still be called `TanGit.app`. The new DMG
-contains `lazygitGo.app`. Use the in-app updater for an in-place upgrade
-of an existing Mac installation, including one made with the old install script.
-Install the bundled launcher below to use the new terminal command.
-
-The Windows setup can also upgrade the existing installation and refresh
-its Start menu shortcut. Older shortcuts forward to `lazygitGo.exe` after
-an in-app update.
-
-On Debian-based systems, download the new `lazygitgo_*.deb` for your
-architecture from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases)
-and install it with `sudo apt install ./<downloaded-file>.deb`. The new
-package replaces `tangit`. For a Linux archive installed in your home
-directory, launch the app once after updating to register `lazygitGo`.
-
-Settings, recent repositories, workspaces, and updater preferences continue
-to use the existing `TanGit` user-data directory.
-
 [Terminal setup](#open-a-repository-from-the-terminal) · [Workflows](#common-workflows) ·
 [Recovery and assisted review](#operation-recovery-history-and-assisted-review) ·
 [Shortcuts](#keyboard) · [Development](#development)
@@ -63,7 +40,7 @@ The v1.0.2 DMG has no bundled launcher. From a source checkout, use
 For installation without administrator access, use `~/.local/bin` if it is on your `PATH`.
 
 The launcher returns immediately and opens the repository in the running app, or starts lazygitGo when it is not running.
-It finds `lazygitGo.app` and upgraded `TanGit.app` bundles in
+It finds `lazygitGo.app` in
 `/Applications` or `~/Applications`. For another location:
 
 ```sh

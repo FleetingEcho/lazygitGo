@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // recentRepository is one repository or plain Editor folder the app opened,
@@ -63,8 +65,22 @@ func filterRecent(repositories []recentRepository, query string) []int {
 func filterRecentMode(repositories []recentRepository, query string, editorOnly *bool) []int {
 	query = strings.ToLower(strings.TrimSpace(query))
 	visible := make([]int, 0, len(repositories))
+	// Older history can hold one path both as a repository and as a plain
+	// folder. Listing both would draw two cards for one workspace, so the
+	// repository's card stands for it.
+	repositoryPaths := map[string]bool{}
+	if editorOnly == nil {
+		for _, repo := range repositories {
+			if !repo.EditorOnly {
+				repositoryPaths[cleanRecentPath(repo.Path)] = true
+			}
+		}
+	}
 	for i, repo := range repositories {
 		if editorOnly != nil && repo.EditorOnly != *editorOnly {
+			continue
+		}
+		if editorOnly == nil && repo.EditorOnly && repositoryPaths[cleanRecentPath(repo.Path)] {
 			continue
 		}
 		if query == "" || strings.Contains(strings.ToLower(repo.displayName()), query) ||
@@ -485,10 +501,13 @@ var recentIdentityForPath = localRecentIdentity
 
 // readRecentHistory loads stored cards and recovers their Git identity off the
 // UI thread. Canonical path and HEAD/commondir reads may wait on a network or
-// removable filesystem; they must never participate in Home rendering.
-func readRecentHistory(dir string) ([]recentRepository, bool) {
+// removable filesystem; they must never participate in Home rendering. It
+// returns the paths whose Git card was turned into a plain-folder card
+// because .git definitively no longer exists.
+func readRecentHistory(dir string) ([]recentRepository, []string, bool) {
 	repositories := loadRecentRepositories(dir)
 	changed := false
+	var demoted []string
 	for i := range repositories {
 		repo := &repositories[i]
 		path := cleanRepoPath(repo.Path)
@@ -501,6 +520,15 @@ func readRecentHistory(dir string) ([]recentRepository, bool) {
 		}
 		identity, ok := recentIdentityForPath(path)
 		if !ok {
+			// A Git card whose repository is definitively gone is not a
+			// repository anymore: demote it to the plain-folder card the
+			// folder already opens as, so Home never labels it with a
+			// branch it no longer has. Anything uncertain keeps the card.
+			if recentRepoGone(path) {
+				*repo = demoteRecentCard(*repo)
+				demoted = append(demoted, path)
+				changed = true
+			}
 			continue
 		}
 		if repo.Worktree != identity.worktree || repo.Branch != identity.branch ||
@@ -512,13 +540,108 @@ func readRecentHistory(dir string) ([]recentRepository, bool) {
 			changed = true
 		}
 	}
-	return repositories, changed
+	if len(demoted) > 0 {
+		if collapsed, merged := dedupeRecentCards(repositories); merged {
+			repositories = collapsed
+			changed = true
+		}
+	}
+	return repositories, demoted, changed
+}
+
+// demoteRecentCard turns a Git card whose repository is gone into the plain
+// folder card it already opens as. Pinned, renamed and colored cards keep
+// their own identity; only the Git metadata is dropped.
+func demoteRecentCard(repo recentRepository) recentRepository {
+	repo.EditorOnly = true
+	repo.Worktree = false
+	repo.Branch = ""
+	repo.WorktreeName = ""
+	repo.RepositoryPath = ""
+	return repo
+}
+
+// recentRepoGone reports whether a local folder is a directory whose .git
+// definitively does not exist. Anything uncertain — a missing or unreadable
+// folder, a network drive out of reach, a .git this cannot stat — keeps the
+// card unchanged: a demotion must never guess.
+func recentRepoGone(path string) bool {
+	if _, remote := canonicalRemoteReference(path); remote {
+		return false
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(path, ".git"))
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// dedupeRecentCards collapses duplicate cards for one path within one mode,
+// keeping the most recently opened entry and folding the user's metadata —
+// pin, name, tab color, performance-hint dismissal — from either into it. A
+// demoted Git card and an older Editor card for one folder leave exactly one
+// card behind.
+func dedupeRecentCards(repositories []recentRepository) ([]recentRepository, bool) {
+	out := make([]recentRepository, 0, len(repositories))
+	keepers := make(map[recentHistoryKey]int, len(repositories))
+	merged := false
+	for _, card := range repositories {
+		key := recentKey(card.Path, card.EditorOnly)
+		if keeper, ok := keepers[key]; ok {
+			out[keeper] = mergeRecentCards(out[keeper], card)
+			merged = true
+			continue
+		}
+		keepers[key] = len(out)
+		out = append(out, card)
+	}
+	return out, merged
+}
+
+// mergeRecentCards folds b into a by keeping whichever was opened later and
+// carrying over the metadata either of them holds.
+func mergeRecentCards(a, b recentRepository) recentRepository {
+	keep, drop := a, b
+	if b.LastOpened > a.LastOpened {
+		keep, drop = b, a
+	}
+	if drop.Pinned {
+		keep.Pinned = true
+	}
+	if drop.PerformanceHintOff {
+		keep.PerformanceHintOff = true
+	}
+	if strings.TrimSpace(keep.Name) == "" {
+		keep.Name = drop.Name
+	}
+	if strings.TrimSpace(keep.TabColor) == "" {
+		keep.TabColor = drop.TabColor
+	}
+	return keep
 }
 
 // mergeRecentHistory preserves changes made while history was loading. An
 // existing in-memory card is newer than the delayed file snapshot; unread
-// cards are appended without replacing it.
-func mergeRecentHistory(current, loaded []recentRepository) []recentRepository {
+// cards are appended without replacing it. demoted names the paths the load
+// turned into plain-folder cards because their .git is definitively gone: an
+// in-memory Git card for one of those is stale, however new it is, because
+// the folder cannot be a repository again until Git is used in it.
+func mergeRecentHistory(current, loaded []recentRepository, demoted []string) []recentRepository {
+	if len(demoted) > 0 {
+		gone := make(map[string]bool, len(demoted))
+		for _, path := range demoted {
+			gone[cleanRecentPath(path)] = true
+		}
+		kept := make([]recentRepository, 0, len(current))
+		for _, repo := range current {
+			if !repo.EditorOnly && gone[cleanRecentPath(repo.Path)] {
+				continue
+			}
+			kept = append(kept, repo)
+		}
+		current = kept
+	}
 	out := append([]recentRepository(nil), current...)
 	seen := make(map[recentHistoryKey]struct{}, len(current)+len(loaded))
 	for _, repo := range current {
@@ -560,9 +683,9 @@ func (a *app) loadHistory() {
 	revision := a.historyRevision
 	go func() {
 		defer a.recoverBackground()
-		repositories, changed := readRecentHistory(dir)
+		repositories, demoted, changed := readRecentHistory(dir)
 		a.update(func() {
-			a.recentRepositories = mergeRecentHistory(a.recentRepositories, repositories)
+			a.recentRepositories = mergeRecentHistory(a.recentRepositories, repositories, demoted)
 			a.applyRecentNameOverrides()
 			a.historyLoading = false
 			a.historyLoaded = true
@@ -621,6 +744,46 @@ func (a *app) rememberOpenedFolder(path string) {
 	a.cleanupEvictedRecents(before)
 }
 
+// noteRecentBranch keeps the Home card for the open repository honest when a
+// quiet refresh finds a branch the card does not hold — a branch moved from a
+// terminal, by a fetch, or inside the window. Only the card for the open
+// repository is touched, the slice scan is tiny, and the disk write happens
+// off the UI thread, so a refresh never blocks the paint.
+func (a *app) noteRecentBranch(snapshot repository.Snapshot) {
+	if a.session == nil || a.location.IsRemote() {
+		return
+	}
+	root := strings.TrimSpace(snapshot.Root)
+	if root == "" {
+		return
+	}
+	branch := strings.TrimSpace(snapshot.Branch)
+	if branch == "(no branch)" {
+		branch = ""
+	}
+	// Canonicalize once the same way cards were stored: git may report a
+	// different spelling than the path the user typed.
+	want := cleanRepoPath(root)
+	for i := range a.recentRepositories {
+		card := &a.recentRepositories[i]
+		if card.EditorOnly || cleanRepoPath(card.Path) != want {
+			continue
+		}
+		if strings.TrimSpace(card.Branch) == branch {
+			return
+		}
+		card.Branch = branch
+		a.historyRevision++
+		updated := append([]recentRepository(nil), a.recentRepositories...)
+		dir := a.dataDir()
+		go func() {
+			defer a.recoverBackground()
+			_ = saveRecentRepositories(dir, updated)
+		}()
+		return
+	}
+}
+
 // forgetRecent removes one card from the history, leaving the same path on
 // the other Home tab alone. Its conventional GC also removes now-unowned
 // cache paths and editor recovery, as the Home card action has always done.
@@ -662,11 +825,10 @@ func (a *app) recentWorktree(path string) bool {
 	return false
 }
 
+// pickerOpenPolicy opens any folder: a repository as a Git workspace, and a
+// plain folder in the Editor with the offer to turn Git on.
 func (a *app) pickerOpenPolicy() openPolicy {
-	if a.pickerOpenMode == int(openAllowPlainEditor) {
-		return openAllowPlainEditor
-	}
-	return openHomeWithEditorFallback
+	return openAllowPlainEditor
 }
 
 // openRecent fills the Home path field and opens the selected workspace.
@@ -682,10 +844,8 @@ func (a *app) openFromPicker() {
 	if strings.TrimSpace(a.path) == "" &&
 		a.selectedRecent >= 0 && a.selectedRecent < len(a.recentRepositories) {
 		selected := a.recentRepositories[a.selectedRecent]
-		if selected.EditorOnly == (a.pickerOpenMode == int(openAllowPlainEditor)) {
-			a.openRecent(selected.Path)
-			return
-		}
+		a.openRecent(selected.Path)
+		return
 	}
 	policy := a.pickerOpenPolicy()
 	if a.confirmMissingPickerFolder(policy) {

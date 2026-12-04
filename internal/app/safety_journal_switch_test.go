@@ -53,7 +53,7 @@ func TestRecoveryDialogSwitchTurnsTheSafetyJournalOnAndOff(t *testing.T) {
 	if saved := loadAppSettings(h.app.pathUserData); !saved.EnableSafetyJournal {
 		t.Fatal("turning the journal on was not saved")
 	}
-	if h.tester.HasText("The safety journal is off. Checkout, merge and similar actions are not backed up and cannot be undone. Changes-page actions still can.") {
+	if h.tester.HasText("The safety journal is off. Commit, stash, checkout, merge and similar actions are not backed up. Staging and discarding selected lines can still be undone.") {
 		t.Fatal("the off notice stayed after turning the journal on")
 	}
 
@@ -67,7 +67,7 @@ func TestRecoveryDialogSwitchTurnsTheSafetyJournalOnAndOff(t *testing.T) {
 	if saved := loadAppSettings(h.app.pathUserData); saved.EnableSafetyJournal {
 		t.Fatal("turning the journal off was not saved")
 	}
-	if !h.tester.HasText("The safety journal is off. Checkout, merge and similar actions are not backed up and cannot be undone. Changes-page actions still can.") {
+	if !h.tester.HasText("The safety journal is off. Commit, stash, checkout, merge and similar actions are not backed up. Staging and discarding selected lines can still be undone.") {
 		t.Fatalf("the dialog does not say the journal is off: %q", h.texts())
 	}
 }

@@ -132,8 +132,11 @@ func TestCreatedFolderDoesNotOfferGitWhenGitIsUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForEditorOnlyOpen(t, a, tt, updated)
-	if tt.HasText("Initialize Git") {
+	if tt.HasText("Use Git in this folder?") {
 		t.Fatalf("Git initialization was offered without Git on PATH: %q", tt.Texts())
+	}
+	if !tt.HasText("Git is not installed") || !tt.HasText("Download Git") {
+		t.Fatalf("missing Git was not explained with a download link: %q", tt.Texts())
 	}
 }
 
@@ -157,7 +160,7 @@ func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
 	}
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
-	for _, gone := range []string{"Open a workspace", "Browse folder", "Recent repositories"} {
+	for _, gone := range []string{"Open a workspace", "Browse folder", "Recent folders"} {
 		if strings.Contains(texts, gone) {
 			t.Fatalf("the picker still shows %q while opening: %v", gone, tt.Texts())
 		}
@@ -384,7 +387,7 @@ func TestPickerOffersNewTab(t *testing.T) {
 	a, tt, _ := recentTester(t, recentRepository{Path: "/w/one", LastOpened: timeNow()})
 	var opened []string
 	a.openTab = func(path string, policy openPolicy) {
-		if policy != openHomeWithEditorFallback {
+		if policy != openAllowPlainEditor {
 			t.Errorf("Home opened a new tab using policy %v", policy)
 		}
 		opened = append(opened, path)

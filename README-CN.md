@@ -170,9 +170,6 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 3. 打开本地仓库；点击 **打开 SSH** 操作远程 Linux 仓库；或在首页点击 **克隆**，通过 HTTPS 或 SSH 地址克隆并查看真实进度。克隆使用你现有的 Git 凭据助手或 SSH Agent。大型仓库可以选择无 Blob、无 Tree 或浅克隆，只取一个分支，或只检出部分文件夹。
 
-**从 TanGit 升级？** 在 **设置 → 更新 → 检查更新** 中安装。原有设置、最近的仓库和工作区都会保留。
-Debian 用户请安装新的 `.deb`，它会替换 `tangit`。[升级详情（英文）](docs/guide.md#upgrade-from-tangit)
-
 **可选：** 安装 [ripgrep](https://github.com/BurntSushi/ripgrep)，可加快大型仓库中的内容搜索。
 
 ### 通过终端打开仓库
@@ -238,7 +235,7 @@ git clone https://github.com/FleetingEcho/lazygitGo.git
 cd lazygitGo
 go tool mygo dev      # 开发模式
 go tool mygo build    # 在 macOS 或 Linux 上构建
-bash scripts/build-windows.sh windows/amd64   # 构建 Windows 安装包
+go tool mygo build -platform windows/amd64   # 构建 Windows 安装包
 ```
 
 提交拉取请求之前：

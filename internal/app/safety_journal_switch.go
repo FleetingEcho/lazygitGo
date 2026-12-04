@@ -93,7 +93,7 @@ func (a *app) safetyJournalSetting(c *ui.Context) {
 			a.setSafetyJournal(enabled)
 			c.Invalidate()
 		}
-		ui.Text(c, tr("Checkout, merge, revert, branch changes and similar actions run faster while it is off, but they are not saved and cannot be undone. Everything on the Changes page (stage, discard, stash, commit) and rebase, reset and patch edits always keep a recovery point.")).
+		ui.Text(c, tr("Commit, amend, stash, rebase, soft and mixed reset, checkout, merge, branch changes and similar actions run faster while it is off, but no recovery point is saved for them. Staging, discarding selected lines, hard reset, Continue, Skip and Abort can still be recovered.")).
 			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MaxWidth(480)
 	})
 }
@@ -134,10 +134,10 @@ func (a *app) safetyJournalHeaderButton(c *ui.Context) {
 		ui.Icon(c, softResetIcon).FontSize(15).TextColor(color)
 	})
 	title := tr("Safety journal is off")
-	body := tr("Stage, discard, stash and commit on this page can always be undone with Ctrl+Z. With this off, checkout, merge, revert and branch changes are not backed up, so they cannot be undone. They run a little faster. Click to turn it on.")
+	body := tr("Staging and discarding selected lines can always be undone with Ctrl+Z. With this off, commit, stash, discarding whole files, checkout, merge, revert and branch changes take no recovery point and run faster. Click to turn it on.")
 	if enabled {
 		title = tr("Safety journal is on")
-		body = tr("Stage, discard, stash and commit on this page can always be undone with Ctrl+Z. With this on, checkout, merge, revert and branch changes are also backed up first, which costs a little time on each of them. Click to turn it off.")
+		body = tr("Staging and discarding selected lines can always be undone with Ctrl+Z. With this on, commit, stash, discarding whole files, checkout, merge, revert and branch changes are also backed up first, which costs time on each of them. Click to turn it off.")
 	}
 	richTooltip(c, button, richTip{Title: title, Body: body})
 	if button.Clicked() {
@@ -153,7 +153,7 @@ func (a *app) safetyJournalOffNotice(c *ui.Context) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(9, 12).
 		Background(theme.Warning.Alpha(0.12)).Border(1, theme.Warning.Alpha(0.45)).Radius(theme.Radius).Children(func() {
 		ui.Icon(c, softResetIcon).FontSize(15).TextColor(theme.Warning)
-		ui.Text(c, tr("The safety journal is off. Checkout, merge and similar actions are not backed up and cannot be undone. Changes-page actions still can.")).
+		ui.Text(c, tr("The safety journal is off. Commit, stash, checkout, merge and similar actions are not backed up. Staging and discarding selected lines can still be undone.")).
 			FontSize(theme.FontSize - 1).Grow(1).MinWidth(0)
 		if compactTextButton(navButton(c, tr("Turn on"))).Label(tr("Turn the safety journal on")).Clicked() {
 			a.setSafetyJournal(true)

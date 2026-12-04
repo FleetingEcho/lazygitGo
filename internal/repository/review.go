@@ -20,7 +20,7 @@ type reviewFile struct {
 }
 
 func (s *gitSession) reviewPath() string {
-	return s.joinPath(s.git.RepoPaths.WorktreeGitDirPath(), "tangit", "reviewed.json")
+	return s.joinPath(s.git.RepoPaths.WorktreeGitDirPath(), "lazygitgo", "reviewed.json")
 }
 
 func (s *gitSession) readReviewFile(name string) (reviewFile, error) {

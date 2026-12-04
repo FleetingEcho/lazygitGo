@@ -74,7 +74,7 @@ func readPatchImportFile(t *testing.T, root, name string) []byte {
 
 func importRecoveryRefs(t *testing.T, dir string) string {
 	t.Helper()
-	return gitOutput(t, dir, "for-each-ref", "--format=%(refname)%00%(objectname)", "refs/tangit/")
+	return gitOutput(t, dir, "for-each-ref", "--format=%(refname)%00%(objectname)", "refs/lazygitgo/")
 }
 
 func importRepositoryFingerprint(t *testing.T, dir string) string {

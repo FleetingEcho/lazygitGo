@@ -127,7 +127,7 @@ func TestDiscardHunkConfirmsThenReversesOnlyTheWorktreeHunk(t *testing.T) {
 	if h.app.confirm == nil || h.app.confirm.title != "Discard Hunk" {
 		t.Fatalf("discard did not ask first: %#v", h.app.confirm)
 	}
-	if !strings.Contains(h.app.confirm.detail, "index") || !strings.Contains(h.app.confirm.detail, "Saved work") {
+	if !strings.Contains(h.app.confirm.detail, "index") || !strings.Contains(h.app.confirm.detail, "Ctrl+Z") {
 		t.Fatalf("confirmation does not explain index safety and recovery: %q", h.app.confirm.detail)
 	}
 	if _, found := h.tester.AccessByRole(ui.RoleDialog, "Discard Hunk"); !found {

@@ -365,9 +365,10 @@ func (a *app) confirmDiscardSelectedLines() {
 		patchText = a.diffPatch
 	}
 	a.askConfirm(confirmRequest{
-		title:        "Discard Lines",
-		message:      trf("Discard the %d selected lines in %s?", count, file.Path),
-		detail:       "Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
+		title:   "Discard Lines",
+		message: trf("Discard the %d selected lines in %s?", count, file.Path),
+		detail: discardDetail("Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
+			"Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A copy of the file is saved, so Ctrl+Z can bring the lines back."),
 		confirmLabel: "Discard lines",
 		destructive:  true,
 		run: func() {

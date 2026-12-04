@@ -20,6 +20,9 @@ const (
 	OperationExclude   = "exclude"
 	OperationTagCreate = "tag-create"
 	OperationTagDelete = "tag-delete"
+	// OperationDiscardLines is a discard of selected lines recorded as the one
+	// file it rewrote.
+	OperationDiscardLines = "discard-lines"
 
 	UndoRestoreFile = "restore-file"
 	UndoRestoreRef  = "restore-ref"
@@ -27,7 +30,7 @@ const (
 
 func isSmallOperation(kind string) bool {
 	switch kind {
-	case OperationStage, OperationUnstage, OperationIgnore, OperationExclude, OperationTagCreate, OperationTagDelete:
+	case OperationStage, OperationUnstage, OperationIgnore, OperationExclude, OperationTagCreate, OperationTagDelete, OperationDiscardLines:
 		return true
 	}
 	return false

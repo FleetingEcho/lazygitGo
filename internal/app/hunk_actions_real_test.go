@@ -136,8 +136,8 @@ func TestCurrentHunkPatchRequestsAgainstRealGit(t *testing.T) {
 		if staged := runGitIn(t, dir, "diff", "--cached", "--", "lines.txt"); !strings.Contains(staged, "+TWO") || strings.Contains(staged, "TWENTY") {
 			t.Fatalf("wrong staged content survived mixed discard:\n%s", staged)
 		}
-		recovery := runGitIn(t, dir, "for-each-ref", "--format=%(refname)", "refs/tangit/")
-		if !strings.Contains(recovery, "refs/tangit/") {
+		recovery := runGitIn(t, dir, "for-each-ref", "--format=%(refname)", "refs/lazygitgo/")
+		if !strings.Contains(recovery, "refs/lazygitgo/") {
 			t.Fatal("discard did not retain a recovery ref")
 		}
 	})

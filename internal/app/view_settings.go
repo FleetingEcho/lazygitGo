@@ -1292,15 +1292,6 @@ func (a *app) startSectionSelect(c *ui.Context) {
 func (a *app) updatesSettings(c *ui.Context) {
 	theme := c.Theme()
 	info := a.updateInfo()
-	openURL := a.openExternalURL
-	if openURL == nil {
-		openURL = c.Services().OpenURL
-	}
-	settingsGroup(c, updateIcon, "Updates", "TanGit is now lazygitGo.", func() {
-		flatIconButton(c, "Open GitHub repository",
-			"Open the new lazygitGo repository in your browser",
-			externalLinkIcon, 16, 6, false, func() { openURL(projectRepositoryURL) })
-	})
 	settingRow(c, "Version", "", func() {
 		ui.Text(c, currentAppVersion()).TextColor(theme.TextMuted)
 	})

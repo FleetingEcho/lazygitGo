@@ -195,3 +195,61 @@ func TestRecoveryCaptureFailureDoesNotDiscard(t *testing.T) {
 		t.Fatalf("failed capture discarded content: %q, %v", content, err)
 	}
 }
+
+// A checkpoint is long-lived and a mirror push would publish it, so it must not
+// carry ignored files or the local Git config, and restoring one must leave the
+// config alone.
+func TestCheckpointOmitsIgnoredFilesAndGitConfig(t *testing.T) {
+	dir, session := recoveryRepository(t)
+	ctx := context.Background()
+	const ignoredSecret, configSecret = "IGNORED_SECRET_VALUE", "CONFIG_SECRET_VALUE"
+	for name, content := range map[string]string{
+		".gitignore": ".env\n",
+		".env":       "TOKEN=" + ignoredSecret + "\n",
+		"keep.txt":   "untracked work\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGit(t, dir, "config", "credential.helper", "store --file="+configSecret)
+	checkpoint, err := session.CreateCheckpoint(ctx, "Before experiment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	objects := gitOutput(t, dir, "rev-list", "--objects", "refs/lazygitgo/checkpoints/"+checkpoint.ID)
+	for _, line := range strings.Split(objects, "\n") {
+		oid, _, _ := strings.Cut(line, " ")
+		if oid == "" {
+			continue
+		}
+		if kind := strings.TrimSpace(gitOutput(t, dir, "cat-file", "-t", oid)); kind != "blob" {
+			continue
+		}
+		body := gitOutput(t, dir, "cat-file", "-p", oid)
+		if strings.Contains(body, ignoredSecret) || strings.Contains(body, configSecret) {
+			t.Fatalf("checkpoint contains a secret in object %s", oid)
+		}
+	}
+	runGit(t, dir, "config", "user.name", "Changed After")
+	for _, name := range []string{"keep.txt", ".gitignore"} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := session.RestoreWorkSnapshot(ctx, checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(gitOutput(t, dir, "config", "user.name")); got != "Changed After" {
+		t.Fatalf("restore rewrote Git config: user.name = %q", got)
+	}
+	if got := strings.TrimSpace(gitOutput(t, dir, "config", "credential.helper")); !strings.Contains(got, configSecret) {
+		t.Fatalf("restore removed Git config: %q", got)
+	}
+	if content, _ := os.ReadFile(filepath.Join(dir, ".env")); !strings.Contains(string(content), ignoredSecret) {
+		t.Fatal("restore touched the ignored file")
+	}
+	if content, _ := os.ReadFile(filepath.Join(dir, "keep.txt")); string(content) != "untracked work\n" {
+		t.Fatalf("restore lost ordinary untracked work: %q", content)
+	}
+}

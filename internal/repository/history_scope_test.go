@@ -19,8 +19,8 @@ func TestHistoryReadsExcludeInternalSnapshotRefs(t *testing.T) {
 	runGit(t, dir, "config", "user.email", "snapshot@example.invalid")
 	runGit(t, dir, "commit", "--allow-empty", "-m", "private recovery snapshot")
 	internalHash := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
-	runGit(t, dir, "update-ref", "refs/tangit/test-snapshot", internalHash)
-	runGit(t, dir, "update-ref", "refs/tangit/recovery/"+internalHash, internalHash)
+	runGit(t, dir, "update-ref", "refs/lazygitgo/test-snapshot", internalHash)
+	runGit(t, dir, "update-ref", "refs/lazygitgo/recovery/"+internalHash, internalHash)
 	runGit(t, dir, "checkout", "main")
 
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))

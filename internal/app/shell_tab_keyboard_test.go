@@ -44,7 +44,7 @@ func TestKeyboardUpClimbsToTheToolbarAndTheTabStrip(t *testing.T) {
 	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 	frames()
 	var path []string
-	toolbar := map[string]bool{"Command Palette": true, "Open in editor": true, "Theme": true, "Settings": true}
+	toolbar := map[string]bool{"Command Palette": true, "Open in editor": true, "Initialize Git": true, "Theme": true, "Settings": true}
 	reachedToolbar := false
 	for i := 0; i < 16 && focused().Role != ui.RoleTab; i++ {
 		tt.Key(0, ui.KeyUp)

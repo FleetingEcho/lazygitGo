@@ -136,7 +136,7 @@ func (s *gitSession) restoreWorkspaceRepositoryArchive(snapshotHash string) erro
 	if err != nil || !present {
 		return err
 	}
-	current, _, err := s.collectRepositoryOperationState()
+	current, _, err := s.collectRepositoryOperationState(!saved.Scope.ExcludeGitConfig)
 	if err != nil {
 		return err
 	}

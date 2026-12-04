@@ -8,7 +8,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/egoist/mygo/ui/markdown"
 )
 
 func (a *app) codeView(c *ui.Context) {
@@ -61,10 +60,12 @@ func (a *app) codeSidebar(c *ui.Context) {
 
 func (a *app) codeFileExplorer(c *ui.Context) {
 	theme := c.Theme()
-	explorer := ui.Column(c).Grow(1).Gap(8)
+	// The filter keeps its own breathing room below; the root row and the
+	// tree rows are consecutive list rows, not another 8-pixel column gap.
+	explorer := ui.Column(c).Grow(1).Gap(0)
 	explorer.Children(func() {
 		field := recordedField(ui.SearchField(c, &a.code.filter)).Bind(&a.sectionSearch[sectionCode]).
-			Label(tr("Quick open")).Placeholder(tr("Filter files (Ctrl+P)"))
+			Label(tr("Quick open")).Placeholder(tr("Filter files (Ctrl+P)")).Margin(0, 0, 8, 0)
 		if field.Changed() && (a.code.treeDirty || a.code.appliedFilter != a.code.filter) {
 			// codeView may already have consumed this bound edit earlier in the
 			// same build pass. Do not rank and rebuild the entire tree twice.
@@ -75,6 +76,9 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 		}
 		if strings.TrimSpace(a.code.filter) == "" {
 			a.codeRepositoryRootRow(c, theme)
+			if a.code.rootCollapsed {
+				return
+			}
 		}
 		if a.code.filesLoading {
 			loadingPane(c, "Loading files", "Loading files…")
@@ -109,7 +113,13 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 			return
 		}
 		guides := treeGuideGroups(a.code.rows)
-		list := a.keyboardList(c, &a.code.list, len(a.code.rows)).Grow(1).Rows(func(row ui.ListRow) {
+		// Under the root row the tree sits one step in, so it reads as the
+		// root's children instead of a sibling list.
+		indent := float32(0)
+		if strings.TrimSpace(a.code.filter) == "" {
+			indent = treeIndentStep
+		}
+		list := a.keyboardList(c, &a.code.list, len(a.code.rows)).Grow(1).Padding(0, 0, 0, indent).Rows(func(row ui.ListRow) {
 			if row.Index < 0 || row.Index >= len(a.code.rows) {
 				return
 			}
@@ -182,19 +192,40 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 func (a *app) codeRepositoryRootRow(c *ui.Context, theme *ui.Theme) {
 	folder := a.code.searchFolder
 	label := tr("Repository root")
-	if a.editorOnlyWorkspace() {
-		label = tr("Workspace folder")
-	}
 	tooltip := a.snapshot.Root
+	if a.editorOnlyWorkspace() {
+		// A plain folder is named by its own name; the full path waits in the tooltip.
+		label = filepath.Base(filepath.Clean(a.snapshot.Root))
+		if label == "." || label == string(filepath.Separator) || label == "" {
+			label = a.snapshot.Root
+		}
+	}
 	if folder != "" {
 		label = tr("Workspace root") + " " + folder
 		tooltip = a.repositoryPath(folder)
 	}
-	root := navButtonBase(c).FillWidth().Gap(7).Padding(6, 8).Label(label).Tooltip(tooltip)
+	// The root row is laid out like a directory row (arrow, icon, name at the
+	// same left edge) so the tree reads as one column, and it folds the lot.
+	action := "Collapse directory"
+	if a.code.rootCollapsed {
+		action = "Expand directory"
+	}
+	root := navButtonBase(c).FillWidth().Gap(7).AlignItems(ui.Center).Padding(6, 8).
+		Radius(theme.Radius).
+		Label(tr(action) + " " + label).Tooltip(tooltip)
+	// The foldable row has no list highlighting it, so hover paints its own
+	// face; the sibling tree rows underneath already get this from the list.
+	if root.Hovered() {
+		root.Background(theme.SurfaceHover)
+	}
 	root.Children(func() {
-		ui.Icon(c, folderOpenIcon).FontSize(13).TextColor(theme.Accent)
-		ui.Text(c, label).Grow(1).SingleLine()
+		treeDisclosure(c, a.code.rootCollapsed, theme.TextMuted)
+		ui.Icon(c, folderOpenIcon).FontSize(13).TextColor(theme.Accent).Shrink(0)
+		ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 	})
+	if root.Clicked() {
+		a.code.rootCollapsed = !a.code.rootCollapsed
+	}
 	root.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, c.Services()) })
 	if _, over := ui.DragOver[codeExplorerDrag](root); over {
 		root.Background(theme.Accent.Alpha(0.16))
@@ -927,8 +958,41 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 		content()
 		return
 	}
-	paneSplitPercent(c, &a.code.markdownPreviewPercent, content, func() {
-		a.codeMarkdownPreview(c, document)
+	// Editing in the preview slides the source away and lets the preview take
+	// the whole width. open eases from 0 (side by side) to 1 (preview only).
+	canEdit := !document.readOnly && !document.loading && document.blameRevision == ""
+	host := ui.Box(c).Grow(1).FillWidth().MinWidth(0).MinHeight(0)
+	// Only the button animates. A new key starts at its target, so every
+	// document gets one, and the setting never slides in from the last file's
+	// state. Loading is left out of the target for the same reason.
+	if a.code.markdownEditPath != document.path {
+		a.code.markdownEditPath = document.path
+		a.code.markdownEditEpoch++
+	}
+	open := b2f(a.settings.MarkdownEditing && !document.readOnly && document.blameRevision == "")
+	if paneCollapseDuration > 0 {
+		open = host.Animate(fmt.Sprintf("markdown-edit:%d", a.code.markdownEditEpoch), open, paneCollapseDuration)
+	}
+	if !canEdit {
+		open = 0
+	}
+	host.Children(func() {
+		if open <= 0 {
+			paneSplitPercent(c, &a.code.markdownPreviewPercent, content, func() {
+				a.codeMarkdownPreview(c, document)
+			}).Fill()
+			return
+		}
+		ui.Row(c).Fill().MinWidth(0).Children(func() {
+			if open < 1 {
+				// The source keeps its side-by-side width while it narrows to nothing.
+				width := host.Bounds().W * a.code.markdownPreviewPercent / 100 * (1 - open)
+				ui.Box(c).Width(width).FillHeight().Shrink(0).MinWidth(0).ClipX().Children(content)
+			}
+			ui.Column(c).Grow(1).FillHeight().MinWidth(0).Children(func() {
+				a.codeMarkdownPreview(c, document)
+			})
+		})
 	})
 }
 
@@ -970,17 +1034,6 @@ func isMarkdownDocument(name string) bool {
 	default:
 		return false
 	}
-}
-
-func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
-	if a.code.markdownOptions == nil {
-		a.code.markdownOptions = &markdown.Options{WrapCode: true}
-	}
-	ui.Scroll(c).Fill().MinWidth(0).Label(tr("Markdown preview")).Children(func() {
-		ui.Column(c).Padding(16).Children(func() {
-			markdown.View(c, document.state.Buffer.String(), a.code.markdownOptions)
-		})
-	})
 }
 
 func (a *app) focusCodeQuickOpen() {

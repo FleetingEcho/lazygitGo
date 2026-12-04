@@ -15,15 +15,19 @@ import (
 // current ignore rules at restore time. Ordinary snapshots include ignored
 // files; hard reset restores only its tracked/ignored collision paths.
 type workspaceArchiveScope struct {
-	Version        int      `json:"version"`
-	AllIgnored     bool     `json:"all_ignored"`
-	IgnoredPaths   []string `json:"ignored_paths,omitempty"`
-	GitStateGuard  string   `json:"git_state_guard"`
-	WorkspaceGuard string   `json:"workspace_guard"`
+	Version    int  `json:"version"`
+	AllIgnored bool `json:"all_ignored"`
+	// ExcludeGitConfig keeps .git/config out of the archive and leaves it
+	// untouched on restore. Checkpoints set it: they may be pushed by a mirror
+	// push, and the config can hold credentials.
+	ExcludeGitConfig bool     `json:"exclude_git_config,omitempty"`
+	IgnoredPaths     []string `json:"ignored_paths,omitempty"`
+	GitStateGuard    string   `json:"git_state_guard"`
+	WorkspaceGuard   string   `json:"workspace_guard"`
 }
 
 func (s *gitSession) writeWorkspaceScope(root *workspaceTreeNode, scope workspaceArchiveScope) (workspaceArchiveScope, error) {
-	guard, err := s.workspaceGitStateDigest()
+	guard, err := s.workspaceGitStateDigest(!scope.ExcludeGitConfig)
 	if err != nil {
 		return scope, err
 	}
@@ -131,12 +135,12 @@ func (s *gitSession) checkWorkspaceIndexLock() error {
 // semantic index stages, whitelisted operation files and their modes, and
 // operation-local expected-old-value refs. It deliberately excludes raw
 // worktree bytes, which patchRepositoryState hashes separately.
-func (s *gitSession) workspaceGitStateDigest() (string, error) {
+func (s *gitSession) workspaceGitStateDigest(includeConfig bool) (string, error) {
 	_, index, err := s.captureWorkspaceIndex()
 	if err != nil {
 		return "", err
 	}
-	manifest, files, err := s.collectRepositoryOperationState()
+	manifest, files, err := s.collectRepositoryOperationState(includeConfig)
 	if err != nil {
 		return "", err
 	}
@@ -149,7 +153,7 @@ func (s *gitSession) workspaceGitStateDigest() (string, error) {
 		return "", err
 	}
 	hash := sha256.New()
-	fmt.Fprintf(hash, "tangit-repository-v1\x00index\x00%d\x00%s", len(index), index)
+	fmt.Fprintf(hash, "lazygitgo-repository-v1\x00index\x00%d\x00%s", len(index), index)
 	fmt.Fprintf(hash, "head\x00%s\x00branch\x00%s\x00", head, branch)
 	for _, entry := range manifest.Directories {
 		fmt.Fprintf(hash, "directory\x00%s\x00%d\x00", entry.Path, entry.Mode)

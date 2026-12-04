@@ -706,6 +706,25 @@ func (s *gitSession) rebaseOntoBranch(ctx context.Context, name, markedBase, exp
 		// ref update cannot redirect the command after this comparison.
 		commandTarget = expectedTargetSHA
 	}
+	rebase := func() error {
+		if planText == nil {
+			args := []string{"git", "rebase", "--autostash"}
+			if baseSHA != "" {
+				args = append(args, "--onto", name, baseSHA)
+			} else {
+				args = append(args, name)
+			}
+			return s.cmd.New(args).AddEnvVars("GIT_EDITOR=:", "GIT_SEQUENCE_EDITOR=:").Run()
+		}
+		return s.runRebasePlan(rebaseArgs(commandTarget, baseSHA, true), *planText)
+	}
+	// Git's autostash and reflog already keep what a rebase moves.
+	if !SafetyJournalEnabled() {
+		if err := rebase(); err != nil {
+			return fmt.Errorf("rebase onto %s: %w", name, err)
+		}
+		return nil
+	}
 	var snapshot *WorkSnapshot
 	hasWork, err := s.repositoryHasWork()
 	if err != nil {
@@ -725,18 +744,7 @@ func (s *gitSession) rebaseOntoBranch(ctx context.Context, name, markedBase, exp
 	if record, err = s.pinOperationBefore(record); err != nil {
 		return err
 	}
-	if planText == nil {
-		args := []string{"git", "rebase", "--autostash"}
-		if baseSHA != "" {
-			args = append(args, "--onto", name, baseSHA)
-		} else {
-			args = append(args, name)
-		}
-		err = s.cmd.New(args).AddEnvVars("GIT_EDITOR=:", "GIT_SEQUENCE_EDITOR=:").Run()
-	} else {
-		err = s.runRebasePlan(rebaseArgs(commandTarget, baseSHA, true), *planText)
-	}
-	if err != nil {
+	if err := rebase(); err != nil {
 		return s.finishStartedJournalOperation(record, OperationTypeRebase, fmt.Errorf("rebase onto %s: %w", name, err))
 	}
 	return s.completeJournalOperation(record, nil)

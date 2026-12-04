@@ -14,7 +14,7 @@ func TestHomeLayoutSwitchKeepsRecentRowsAndFilter(t *testing.T) {
 		recentRepository{Path: "/work/first", Branch: "main"},
 		recentRepository{Path: "/work/second", Branch: "topic"},
 	)
-	path, pathOK := tt.Find("Repository path")
+	path, pathOK := tt.Find("Folder path")
 	first, firstOK := tt.Find("Open /work/first")
 	second, secondOK := tt.Find("Open /work/second")
 	if !pathOK || !firstOK || !secondOK || path.X >= first.X ||
@@ -22,7 +22,7 @@ func TestHomeLayoutSwitchKeepsRecentRowsAndFilter(t *testing.T) {
 		t.Fatalf("side-by-side layout must have an adjacent list with aligned rows: path=%+v first=%+v second=%+v", path, first, second)
 	}
 
-	if err := tt.Click("Search recent repositories"); err != nil {
+	if err := tt.Click("Search recent folders"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("second")
@@ -76,32 +76,6 @@ func TestHomeRecentSelectionUsesThemeText(t *testing.T) {
 	}
 }
 
-func TestHomeCentersLauncherWhenCurrentModeHasNoHistory(t *testing.T) {
-	a, tt, _ := recentTester(t, recentRepository{Path: "/work/project", Branch: "main"})
-	if err := tt.Click("Search recent repositories"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Type("no match")
-	tt.Frame()
-	if err := tt.Click("Editor"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	hero, heroOK := tt.Find("Open a workspace")
-	browse, browseOK := tt.Find("Browse folder")
-	if !heroOK || !browseOK || hero.Y < 230 || browse.Y+browse.H/2 < 400 || a.recentFilter != "" ||
-		tt.HasText("Recent repositories") || tt.HasText("Recent folders") {
-		t.Fatalf("empty Editor mode must center the launcher: hero=%+v browse=%+v texts=%q", hero, browse, tt.Texts())
-	}
-	if err := tt.Click("Git repository"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !tt.HasText("/work/project") {
-		t.Fatal("returning to Git mode did not restore its history")
-	}
-}
-
 func TestHomeRecentPanelFillsRemainingSpaceWithAnyResultCount(t *testing.T) {
 	for _, stacked := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stacked=%t", stacked), func(t *testing.T) {
@@ -110,7 +84,6 @@ func TestHomeRecentPanelFillsRemainingSpaceWithAnyResultCount(t *testing.T) {
 				recentRepository{Path: "/work/second", EditorOnly: true},
 			)
 			a.pickerStacked = stacked
-			a.pickerOpenMode = int(openAllowPlainEditor)
 			tt.SetSize(1024, 940)
 			tt.Frame()
 
@@ -146,8 +119,8 @@ func TestHomeRecentScrollLeavesTableHeadersAndFooterInPlace(t *testing.T) {
 			tt.SetSize(1024, 940)
 			tt.Frame()
 			row, rowOK := tt.Find("Open /work/repository-01")
-			header, headerOK := tt.Find("Repository / branch")
-			footer, footerOK := tt.Find("12 repositories")
+			header, headerOK := tt.Find("Folder")
+			footer, footerOK := tt.Find("12 folders")
 			if !rowOK || !headerOK || !footerOK || header.Y >= row.Y || row.Y >= footer.Y {
 				t.Fatalf("missing table header, first row or footer: header=%+v row=%+v footer=%+v", header, row, footer)
 			}
@@ -155,8 +128,8 @@ func TestHomeRecentScrollLeavesTableHeadersAndFooterInPlace(t *testing.T) {
 			tt.Advance(time.Second)
 			tt.Frame()
 			last, lastOK := tt.Find("Open /work/repository-12")
-			headerAfter, _ := tt.Find("Repository / branch")
-			footerAfter, _ := tt.Find("12 repositories")
+			headerAfter, _ := tt.Find("Folder")
+			footerAfter, _ := tt.Find("12 folders")
 			if !lastOK || last.Y < header.Y || last.Y >= footer.Y ||
 				header.Y != headerAfter.Y || footer.Y != footerAfter.Y {
 				t.Fatalf("scroll should reveal the last row inside the table: last=%+v header before/after=%+v/%+v footer before/after=%+v/%+v", last, header, headerAfter, footer, footerAfter)
@@ -175,7 +148,7 @@ func TestHomeRecentArrowKeysRevealSelection(t *testing.T) {
 			a, tt, _ := recentTester(t, repositories...)
 			a.pickerStacked = stacked
 			tt.Frame()
-			if !tt.Focused("Repository path") {
+			if !tt.Focused("Folder path") {
 				t.Fatal("the path field should still receive typing by default")
 			}
 			for range len(repositories) {
@@ -183,7 +156,7 @@ func TestHomeRecentArrowKeysRevealSelection(t *testing.T) {
 				tt.Frame()
 			}
 			last, ok := tt.Find("Open /work/repository-12")
-			footer, _ := tt.Find("12 repositories")
+			footer, _ := tt.Find("12 folders")
 			if a.selectedRecent != 11 || !ok || last.H == 0 || last.Y+last.H > footer.Y {
 				t.Fatalf("Down did not reveal the last repository: selected=%d last=%+v footer=%+v", a.selectedRecent, last, footer)
 			}
@@ -192,7 +165,7 @@ func TestHomeRecentArrowKeysRevealSelection(t *testing.T) {
 				tt.Frame()
 			}
 			first, ok := tt.Find("Open /work/repository-01")
-			header, _ := tt.Find("Repository / branch")
+			header, _ := tt.Find("Folder")
 			if a.selectedRecent != 0 || !ok || first.H == 0 || first.Y < header.Y+header.H {
 				t.Fatalf("Up did not reveal the first repository: selected=%d first=%+v header=%+v", a.selectedRecent, first, header)
 			}
@@ -213,14 +186,14 @@ func TestHomeRecentArrowKeysUseFilteredEditorFolders(t *testing.T) {
 		recentRepository{Path: "/work/other", EditorOnly: true},
 		recentRepository{Path: "/work/notes-2", EditorOnly: true},
 	)
-	if err := tt.Click("Editor"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
 	if err := tt.Click("Search recent folders"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("notes")
+	tt.Frame()
+	// The repository card matches too and is chosen first; two Downs pass
+	// notes-1 and skip "other" on the way to notes-2.
+	tt.Key(0, ui.KeyDown)
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
@@ -262,7 +235,6 @@ func TestHomeLayoutsScreenshot(t *testing.T) {
 			a.openOverviewTab = func(string, overviewIntent) {}
 			a.pickerStacked = tc.stacked
 			if tc.editor {
-				a.pickerOpenMode = int(openAllowPlainEditor)
 			}
 			if tc.empty {
 				a.recentRepositories = nil

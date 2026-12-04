@@ -521,7 +521,9 @@ func (a *app) registerInputKeys(el ui.Element, i, row int) {
 // plain space): the stop nearest to the click takes the focus, so Tab and
 // Shift+Tab go on from there rather than from the start of the page.
 func (a *app) focusNearestToClick(c *ui.Context) {
-	if c.FocusTakesText() || a.keyboardFocus != "" || a.modalOpen() {
+	// A press on text the user can select leaves the focus on it: moved to a
+	// stop nearby, Copy would no longer be the selection's.
+	if c.FocusTakesText() || c.FocusSelectsText() || a.keyboardFocus != "" || a.modalOpen() {
 		return
 	}
 	for _, p := range a.visibleKeyboardPanes() {

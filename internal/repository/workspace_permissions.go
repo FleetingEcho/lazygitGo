@@ -12,7 +12,7 @@ import (
 
 const (
 	workspacePermissionVersion = 1
-	workspacePermissionMarker  = "Tangit-Workspace-Permissions: 1\n"
+	workspacePermissionMarker  = "Lazygitgo-Workspace-Permissions: 1\n"
 )
 
 type workspacePermissionManifest struct {
@@ -149,7 +149,7 @@ func (s *gitSession) readWorkspacePermissions(hash string) ([]workspacePermissio
 	marker := "\n" + workspacePermissionMarker
 	start := strings.Index(message, marker)
 	if start < 0 {
-		if strings.Contains(message, "\nTangit-Workspace-Permissions:") {
+		if strings.Contains(message, "\nLazygitgo-Workspace-Permissions:") {
 			return nil, fmt.Errorf("saved workspace permissions use an unsupported version")
 		}
 		return nil, nil

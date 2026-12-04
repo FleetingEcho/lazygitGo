@@ -27,7 +27,7 @@ func (a *app) registerPaneRecoveryKeys(c *ui.Context) {
 		}
 	})
 	a.onShortcut(c, 0, ui.KeyLeft, shortcut("page/back-from-nowhere", "Left", tr("Move to the workspace sidebar")), func() {
-		if idle() && !a.navPaneCollapsed {
+		if idle() && !a.navPaneCollapsed && !a.editorOnlyWorkspace() {
 			a.keyboardGo("", "sidebar")
 		}
 	})

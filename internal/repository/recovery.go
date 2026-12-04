@@ -14,8 +14,8 @@ import (
 const (
 	RecoverySnapshotKind   = "recovery"
 	CheckpointSnapshotKind = "checkpoint"
-	recoveryRefPrefix      = "refs/tangit/recovery/"
-	checkpointRefPrefix    = "refs/tangit/checkpoints/"
+	recoveryRefPrefix      = "refs/lazygitgo/recovery/"
+	checkpointRefPrefix    = "refs/lazygitgo/checkpoints/"
 	recoveryKeep           = 20
 	recoveryLifetime       = 7 * 24 * time.Hour
 )
@@ -63,6 +63,12 @@ func workSnapshotRef(kind, id string) (string, error) {
 // publishes it under a hidden lazygitGo ref instead of refs/stash and never cleans
 // the working tree. A failed capture therefore cannot destroy user work.
 func (s *gitSession) captureWorkSnapshot(ctx context.Context, kind, name string) (WorkSnapshot, error) {
+	if kind == CheckpointSnapshotKind {
+		// Checkpoints are long-lived and a mirror push would publish them, so
+		// they never contain ignored files (often .env and keys) or .git/config
+		// (which may hold credentials). Untracked, non-ignored files are kept.
+		return s.captureWorkSnapshotWithIgnored(ctx, kind, name, nil, workspaceArchiveScope{ExcludeGitConfig: true})
+	}
 	ignored, err := s.ignoredWorkspacePaths()
 	if err != nil {
 		return WorkSnapshot{}, err

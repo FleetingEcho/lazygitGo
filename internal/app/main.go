@@ -57,6 +57,7 @@ type workspaceFolderCreator interface {
 }
 
 type app struct {
+	markdownImages *markdownImages // pictures of the Markdown preview
 	// largeCommits is what each capped file list knows about its commit.
 	largeCommits           map[string]*largeCommitState
 	largeCommitsGeneration uint64
@@ -165,7 +166,10 @@ type app struct {
 	// gitAvailable is captured by background folder creation and replaceable by
 	// deterministic picker tests.
 	gitAvailable func() bool
-	update       func(func())
+	// detectGit reads the installed Git's presence and version off the UI
+	// thread; tests replace it.
+	detectGit func(context.Context) repository.GitInfo
+	update    func(func())
 	// updateChanged applies a background read on the UI thread without
 	// repainting when its callback reports that nothing visible changed.
 	updateChanged func(func() bool)
@@ -209,11 +213,8 @@ type app struct {
 	cloneProgress     repository.CloneProgress
 	cloneGeneration   uint64
 	cancelClone       context.CancelFunc
-	// pickerOpenMode is Home's transient Git/Editor choice. It is request
-	// policy, not the active workspace's identity and not a persisted setting.
-	pickerOpenMode  int
-	pickerStacked   bool
-	pickerPathFocus ui.Handle
+	pickerStacked     bool
+	pickerPathFocus   ui.Handle
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string
@@ -1161,6 +1162,7 @@ func newApp(opener repositoryOpener) *app {
 	a := &app{
 		opener:                      opener,
 		gitAvailable:                gitExecutableAvailable,
+		detectGit:                   repository.DetectGit,
 		update:                      func(fn func()) { fn() },
 		repositoryWork:              newRepositoryScope(),
 		checkForUpdates:             func() {},
@@ -1673,16 +1675,14 @@ func Main() {
 	// Only the window itself is limited: the agent and git-editor paths above
 	// are short commands that must run at normal speed.
 	applyResourceLimits()
-	// MyGo includes the app name in its single-instance key. Use the same
-	// key as TanGit while an older installation may still be running.
-	mygo.App.SetName(agentcli.LegacyDataDirectoryName)
+	// MyGo includes the app name in its single-instance key.
+	mygo.App.SetName(appName)
 	// A command typed while lazygitGo is running forwards its path to that app's
 	// tabbed window instead of creating a second process and window.
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
 
-	configureAppIdentity()
 	setupUpdater()
 	// The window reads the history and settings once it exists: the data
 	// directory is resolved from the application, so a first frame already
@@ -1707,22 +1707,6 @@ func Main() {
 	if runErr != nil {
 		log.Fatal(runErr)
 	}
-}
-
-func configureAppIdentity() {
-	// MyGo derives these directories from the app name. Pin the existing
-	// locations before renaming it so settings, updater state, and local
-	// recovery data stay accessible across upgrades.
-	if configDir, err := os.UserConfigDir(); err == nil && agentcli.DefaultDataDirectoryName(configDir) == agentcli.LegacyDataDirectoryName {
-		for _, name := range []mygo.PathName{mygo.PathUserData, mygo.PathCache, mygo.PathLogs} {
-			if dir, err := mygo.App.Path(name); err == nil {
-				mygo.App.SetPath(name, dir)
-			} else {
-				log.Printf("Could not open the existing %s directory: %v", name, err)
-			}
-		}
-	}
-	mygo.App.SetName(appName)
 }
 
 // openAppWindow gives the app its window: one title bar drawn by the app, a
