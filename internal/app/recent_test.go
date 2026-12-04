@@ -237,7 +237,7 @@ func TestRecentPickerListsHistory(t *testing.T) {
 		recentRepository{Path: "/w/second-project", LastOpened: timeNow()},
 	)
 	texts := strings.Join(tt.Texts(), " ")
-	for _, want := range []string{"Recent repositories", "/w/first-project", "/w/second-project"} {
+	for _, want := range []string{"Recent folders", "/w/first-project", "/w/second-project"} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("picker does not show %q; texts=%v", want, tt.Texts())
 		}
@@ -250,7 +250,7 @@ func TestRecentPickerListsHistory(t *testing.T) {
 func TestRecentPickerOffersNoListWhenHistoryIsEmpty(t *testing.T) {
 	_, tt, _ := recentTester(t)
 	texts := strings.Join(tt.Texts(), " ")
-	if strings.Contains(texts, "Recent repositories") {
+	if strings.Contains(texts, "Recent folders") {
 		t.Fatalf("the welcome text must stand in without history: %v", tt.Texts())
 	}
 	if !strings.Contains(texts, "Open a workspace") {
@@ -293,7 +293,7 @@ func TestRecentSearchOpensTheMatchingOriginalRepository(t *testing.T) {
 	a.update = updates.update
 	tt := ui.NewTester(a.view, 1280, 800)
 	tt.Frame()
-	if err := tt.Click("Search recent repositories"); err != nil {
+	if err := tt.Click("Search recent folders"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("Beta")
@@ -321,12 +321,12 @@ func TestRecentSearchOpensTheMatchingOriginalRepository(t *testing.T) {
 
 func TestRecentSearchNoMatchHasAHelpfulEmptyState(t *testing.T) {
 	a, tt, _ := recentTester(t, recentRepository{Path: "/work/project", LastOpened: timeNow()})
-	if err := tt.Click("Search recent repositories"); err != nil {
+	if err := tt.Click("Search recent folders"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("nothing-here")
 	tt.Frame()
-	if !tt.HasText("No repositories match your search") || tt.HasText("/work/project") {
+	if !tt.HasText("No folders match your search") || tt.HasText("/work/project") {
 		t.Fatalf("no-match state is missing or still shows the card: %v", tt.Texts())
 	}
 	if len(a.visibleRecent) != 0 {
@@ -338,7 +338,7 @@ func TestFilteredRecentRenameAndRemoveTargetTheOriginalCard(t *testing.T) {
 	a, tt, _ := recentTester(t,
 		recentRepository{Path: "/work/first", Name: "Alpha", LastOpened: timeNow()},
 		recentRepository{Path: "/work/second", Name: "Beta", LastOpened: timeNow()})
-	if err := tt.Click("Search recent repositories"); err != nil {
+	if err := tt.Click("Search recent folders"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("Beta")
@@ -701,7 +701,7 @@ func TestHistoryStaysVisibleAfterAFailedOpen(t *testing.T) {
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
 	for _, want := range []string{"Could not open repository", "not a Git repository",
-		"Recent repositories", "/w/keep"} {
+		"Recent folders", "/w/keep"} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("the failed open hides %q; texts=%v", want, tt.Texts())
 		}
@@ -777,7 +777,7 @@ func TestHistorySurvivesARestart(t *testing.T) {
 	tt := ui.NewTester(second.view, 1280, 800)
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
-	for _, want := range []string{"Recent repositories", "/w/reopened"} {
+	for _, want := range []string{"Recent folders", "/w/reopened"} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("homepage misses %q after a restart; texts=%v", want, tt.Texts())
 		}

@@ -17,15 +17,9 @@ import (
 
 const DataDirEnvironment = "LAZYGITGO_AGENT_DATA_DIR"
 
-const LegacyDataDirectoryName = "TanGit"
-
-// DefaultDataDirectoryName reuses an existing installation's data directory.
-func DefaultDataDirectoryName(configDir string) string {
-	if _, err := os.Stat(filepath.Join(configDir, LegacyDataDirectoryName)); !errors.Is(err, os.ErrNotExist) {
-		return LegacyDataDirectoryName
-	}
-	return "lazygitGo"
-}
+// DataDirectoryName is the per-user directory, under the user config
+// directory, that holds the app's data.
+const DataDirectoryName = "lazygitGo"
 
 // ResolveDataDir applies the CLI, environment, then per-user default precedence.
 // The desktop app must be configured with this same directory to share tasks.
@@ -35,9 +29,6 @@ func ResolveDataDir(explicit string) (string, error) {
 		dir = strings.TrimSpace(os.Getenv(DataDirEnvironment))
 	}
 	if dir == "" {
-		dir = strings.TrimSpace(os.Getenv("TANGIT_AGENT_DATA_DIR"))
-	}
-	if dir == "" {
 		configDir, err := os.UserConfigDir()
 		if err != nil {
 			return "", fmt.Errorf("resolve user config directory: %w", err)
@@ -45,7 +36,7 @@ func ResolveDataDir(explicit string) (string, error) {
 		if strings.TrimSpace(configDir) == "" {
 			return "", errors.New("user config directory is empty; set --data-dir or " + DataDirEnvironment)
 		}
-		dir = filepath.Join(configDir, DefaultDataDirectoryName(configDir))
+		dir = filepath.Join(configDir, DataDirectoryName)
 	}
 	absolute, err := filepath.Abs(dir)
 	if err != nil {

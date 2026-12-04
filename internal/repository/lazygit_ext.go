@@ -40,7 +40,7 @@ func newGitCommand(
 	return commands.NewGitCommandAux(cmn, version, osCommand, gitConfig, repoPaths, diffConfig), nil
 }
 
-const internalHistoryRefExclusion = "--exclude=refs/tangit/*"
+const internalHistoryRefExclusion = "--exclude=refs/lazygitgo/*"
 
 // allUserHistoryArgs includes every ordinary ref except this app's private
 // recovery snapshots. Keep plain History, search, hash reachability and author

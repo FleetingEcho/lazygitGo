@@ -681,7 +681,6 @@ func TestScreenshot(t *testing.T) {
 	t.Run("home-editor-light", func(t *testing.T) {
 		a := newApp(fakeOpener{})
 		a.settings.Theme = "System"
-		a.pickerOpenMode = int(openAllowPlainEditor)
 		a.recentRepositories = []recentRepository{
 			{Path: "/work/client/project", Branch: "main", LastOpened: timeNow()},
 			{Path: "/work/notes", LastOpened: timeNow(), EditorOnly: true},
@@ -696,7 +695,6 @@ func TestScreenshot(t *testing.T) {
 	t.Run("home-editor-dark", func(t *testing.T) {
 		a := newApp(fakeOpener{})
 		a.settings.Theme = "System"
-		a.pickerOpenMode = int(openAllowPlainEditor)
 		tt := ui.NewTester(a.view, 1280, 800)
 		tt.SetDark(true)
 		tt.Frame()

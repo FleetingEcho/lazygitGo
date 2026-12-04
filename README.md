@@ -171,10 +171,6 @@ command layer, wrapped in a native window with visual tools where they help.
 
 3. Open a local repository, choose **Open SSH** for a remote Linux repository, or choose **Clone** on Home to clone an HTTPS or SSH URL with real progress. Cloning uses your existing Git credential helpers or SSH agent. Large repositories can clone blobless, treeless or shallow, for one branch, or with only some folders checked out.
 
-**Upgrading from TanGit?** Open **Settings → Updates → Check for updates**. Your
-settings, recent repositories and workspaces carry over. Debian users install the
-new `.deb`, which replaces `tangit`. [Upgrade details](docs/guide.md#upgrade-from-tangit)
-
 **Optional:** install [ripgrep](https://github.com/BurntSushi/ripgrep) for faster
 content search in large repositories.
 
@@ -245,7 +241,7 @@ git clone https://github.com/FleetingEcho/lazygitGo.git
 cd lazygitGo
 go tool mygo dev      # run in development mode
 go tool mygo build    # build on macOS or Linux
-bash scripts/build-windows.sh windows/amd64   # build the Windows installer
+go tool mygo build -platform windows/amd64   # build the Windows installer
 ```
 
 Before opening a pull request:

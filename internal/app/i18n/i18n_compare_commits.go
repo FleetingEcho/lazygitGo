@@ -28,6 +28,16 @@ var compareCommitsTranslations = []struct {
 	{"Only in %s", "仅在 %s", "僅在 %s", "%s のみ", "Solo en %s", "Uniquement dans %s"},
 	{"No commits only in %s.", "%s 中没有独有的提交。", "%s 中沒有獨有的提交。", "%s だけにあるコミットはありません。", "No hay commits exclusivos de %s.", "Aucun commit n’est propre à %s."},
 	{"Showing the newest %d commits.", "仅显示最新的 %d 个提交。", "僅顯示最新的 %d 個提交。", "最新の %d 件のコミットのみ表示しています。", "Solo los commits más recientes: %d.", "Uniquement les commits les plus récents : %d."},
+	{"Swap the From and To refs.\nBranch changes: shows what To added since the refs diverged, so swapping shows the other side's changes.\nExact difference: compares the same two ends, so swapping only reverses additions and deletions.",
+		"交换起始引用和目标引用。\n分支改动：显示目标引用自分叉以来的改动，交换后看到的是另一边的改动。\n精确差异：比较的仍是同样两端，交换只会让新增和删除反过来。",
+		"交換起始引用和目標引用。\n分支變更：顯示目標引用自分岔以來的變更，交換後看到的是另一邊的變更。\n精確差異：比較的仍是同樣兩端，交換只會讓新增和刪除反過來。",
+		"比較元と比較先の参照を入れ替えます。\nブランチの変更：分岐してから比較先で加わった変更を表示するため、入れ替えると反対側の変更になります。\n2点間の差分：比較する2点は同じで、追加と削除が逆になるだけです。",
+		"Intercambia las referencias de origen y de destino.\nCambios de la rama: muestra lo añadido en el destino desde la divergencia; al intercambiar se ven los cambios del otro lado.\nDiferencia exacta: compara los mismos dos extremos; al intercambiar solo se invierten las adiciones y las eliminaciones.",
+		"Échange les références de départ et de destination.\nModifications de la branche : montre les ajouts de la destination depuis la divergence ; l’échange affiche les changements de l’autre côté.\nDifférence exacte : compare les deux mêmes extrémités ; l’échange inverse seulement les ajouts et les suppressions."},
+	{"Base (merge target)", "基准（合入目标）", "基準（合併目標）", "ベース（マージ先）", "Base (destino de la fusión)", "Base (cible de la fusion)"},
+	{"Compare (changes to merge)", "对比（待合入的改动）", "比較（待合併的變更）", "比較（マージする変更）", "Comparar (cambios a fusionar)", "Comparer (changements à fusionner)"},
+	{"Shows what merging %[1]s into %[2]s would bring in.", "显示将 %[1]s 合入 %[2]s 会带入的改动。", "顯示將 %[1]s 合併到 %[2]s 會帶入的變更。", "%[1]s を %[2]s にマージすると取り込まれる変更を表示します。", "Muestra lo que aportaría fusionar %[1]s en %[2]s.", "Affiche ce qu’apporterait la fusion de %[1]s dans %[2]s."},
+	{"Shows every difference from %[1]s to %[2]s, including changes made on either side.", "显示从 %[1]s 到 %[2]s 的全部差异，包括两边各自的改动。", "顯示從 %[1]s 到 %[2]s 的全部差異，包括兩邊各自的變更。", "%[1]s から %[2]s への差分をすべて表示します。両側の変更が含まれます。", "Muestra todas las diferencias de %[1]s a %[2]s, incluidos los cambios de ambos lados.", "Affiche toutes les différences de %[1]s à %[2]s, y compris les changements des deux côtés."},
 }
 
 func init() {

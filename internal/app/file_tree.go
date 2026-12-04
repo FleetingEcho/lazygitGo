@@ -467,10 +467,9 @@ func (a *app) fileTreeMenuItems(m *ui.Menu, scope string, paths []string) {
 
 func (a *app) fileTreeDirectoryRow(c *ui.Context, scope string, item fileTreeRow, selected bool, selectRow func()) ui.Element {
 	theme := c.Theme()
-	arrow := "▾"
+	collapsed := a.fileTreeCollapsed[fileTreeCollapseKey(scope, item.path)]
 	action := "Collapse directory"
-	if a.fileTreeCollapsed[fileTreeCollapseKey(scope, item.path)] {
-		arrow = "▸"
+	if collapsed {
 		action = "Expand directory"
 	}
 	row := navButtonBase(c).Grow(1).Gap(7).AlignItems(ui.Center).
@@ -485,7 +484,7 @@ func (a *app) fileTreeDirectoryRow(c *ui.Context, scope string, item fileTreeRow
 			arrowColor = theme.AccentText
 			folderColor = theme.AccentText
 		}
-		ui.Text(c, arrow).TextColor(arrowColor).Width(12)
+		treeDisclosure(c, collapsed, arrowColor)
 		ui.Icon(c, folderIcon).FontSize(13).TextColor(folderColor)
 		ui.Text(c, item.name).Grow(1).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(item.path)
 	})
@@ -500,6 +499,26 @@ func (a *app) fileTreeDirectoryRow(c *ui.Context, scope string, item fileTreeRow
 }
 
 const treeIndentStep = 12
+
+var (
+	treeDisclosureOpen   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2.5 4.25h7L6 8.5z"/></svg>`))
+	treeDisclosureClosed = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M4.25 2.5v7L8.5 6z"/></svg>`))
+)
+
+// treeDisclosure is a directory's fold triangle, drawn rather than typed so
+// that it is exactly centered in its 12 DIP cell, where the guide line runs.
+func treeDisclosure(c *ui.Context, collapsed bool, color ui.Color) ui.Element {
+	icon := treeDisclosureOpen
+	if collapsed {
+		icon = treeDisclosureClosed
+	}
+	return ui.Icon(c, icon).FontSize(12).TextColor(color).Shrink(0)
+}
+
+// treeGuideOffset is where a directory's vertical guide runs: the middle of
+// its 12 DIP arrow cell, which starts at the row's 8 DIP padding. The line
+// is 1 DIP wide, so a whole DIP keeps it sharp on a 1x display.
+const treeGuideOffset float32 = 8 + 6
 
 // treeGuideGroup is the branch of one expanded parent in the actual row
 // order. parent and end are inclusive row indexes: end is its last visible
@@ -574,7 +593,7 @@ func (groups treeGuideLayout) segments(item fileTreeRow, row int) []treeGuideSeg
 			continue
 		}
 		level := group.depth
-		x := float32(11 + treeIndentStep*level)
+		x := treeGuideOffset + float32(treeIndentStep*level)
 		y2 := float32(1)
 		if group.end == row {
 			y2 = 0.5
@@ -590,7 +609,7 @@ func (groups treeGuideLayout) segments(item fileTreeRow, row int) []treeGuideSeg
 	}
 	if item.isDirectory() {
 		if group, ok := groups[item.path]; ok && group.parent == row && group.depth == depth {
-			x := float32(11 + treeIndentStep*depth)
+			x := treeGuideOffset + float32(treeIndentStep*depth)
 			segments = append(segments, treeGuideSegment{X1: x, Y1: 0.5, X2: x, Y2: 1})
 		}
 	}

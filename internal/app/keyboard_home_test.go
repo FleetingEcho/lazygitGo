@@ -156,7 +156,7 @@ func TestKeyboardTabStartsWhereTheUserClicked(t *testing.T) {
 	frames()
 	// The heading sits above the launcher's first control, so Tab lands on that
 	// one, not on the first control of the page.
-	if !tt.Focused("Repository path") {
+	if !tt.Focused("Browse folder") {
 		t.Fatal("Tab started from the first control of the page, not from the click")
 	}
 }

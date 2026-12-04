@@ -1246,7 +1246,7 @@ func TestHistoriesMatchGitOnNonLinearClockSkew(t *testing.T) {
 	gotHistory := readPages(func(skip int) ([]Commit, error) {
 		return session.RecentCommits(ctx, 2, skip)
 	})
-	wantHistory := strings.Fields(gitOutput(t, dir, "log", "--topo-order", "--exclude=refs/tangit/*", "--all", "--format=%H"))
+	wantHistory := strings.Fields(gitOutput(t, dir, "log", "--topo-order", "--exclude=refs/lazygitgo/*", "--all", "--format=%H"))
 	if !slices.Equal(gotHistory, wantHistory) || len(gotHistory) != 4 {
 		t.Fatalf("non-linear commit history = %v, want exact Git log %v", gotHistory, wantHistory)
 	}
@@ -2502,7 +2502,7 @@ func TestRecentCommitsPages(t *testing.T) {
 	for _, commit := range all {
 		got = append(got, commit.Hash)
 	}
-	want := strings.Fields(gitOutput(t, dir, "log", "--topo-order", "--exclude=refs/tangit/*", "--all", "--format=%H"))
+	want := strings.Fields(gitOutput(t, dir, "log", "--topo-order", "--exclude=refs/lazygitgo/*", "--all", "--format=%H"))
 	if !slices.Equal(got, want) {
 		t.Fatalf("commit history = %v, want exact Git log %v", got, want)
 	}
@@ -3588,7 +3588,7 @@ func TestCoreSnapshotDegradesUnreadableJournalToAWarning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := filepath.Join(dir, ".git", "tangit", "journal")
+	journal := filepath.Join(dir, ".git", "lazygitgo", "journal")
 	if err := os.MkdirAll(journal, 0o755); err != nil {
 		t.Fatal(err)
 	}

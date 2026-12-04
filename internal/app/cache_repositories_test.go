@@ -31,7 +31,7 @@ func TestRepositoryCacheManagerClearsAndForgetsOnlyItsTarget(t *testing.T) {
 	a, updated := cacheRepositoriesTestApp(t, recentRepository{Path: kept, Name: "Important"}, recentRepository{Path: targetRepo, Name: "Disposable"})
 	keptIndex, keptRecovery := writeCacheForRepository(t, a, kept)
 	targetIndex, targetRecovery := writeCacheForRepository(t, a, targetRepo)
-	journal := filepath.Join(targetRepo, ".git", "tangit", "journal", "operation.json")
+	journal := filepath.Join(targetRepo, ".git", "lazygitgo", "journal", "operation.json")
 	if err := os.MkdirAll(filepath.Dir(journal), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -123,7 +123,7 @@ func loadConformanceRepo(t *testing.T) *conformanceRepo {
 			buildConformanceRepository(t, root, commits)
 		}
 		fix := &conformanceRepo{root: root, byHash: map[string]*oracleCommit{}}
-		raw, err := exec.Command("git", "-C", root, "log", "--exclude=refs/tangit/*", "--all",
+		raw, err := exec.Command("git", "-C", root, "log", "--exclude=refs/lazygitgo/*", "--all",
 			"--format=%x1e%H%x1f%at%x1f%ct%x1f%an%x1f%ae%x1f%P%x1f%s%x1f%B").Output()
 		if err != nil {
 			conformanceErr = err
@@ -148,7 +148,7 @@ func loadConformanceRepo(t *testing.T) *conformanceRepo {
 		for i := range fix.all {
 			fix.byHash[fix.all[i].Hash] = &fix.all[i]
 		}
-		topo, err := exec.Command("git", "-C", root, "rev-list", "--exclude=refs/tangit/*", "--all", "--topo-order").Output()
+		topo, err := exec.Command("git", "-C", root, "rev-list", "--exclude=refs/lazygitgo/*", "--all", "--topo-order").Output()
 		if err != nil {
 			conformanceErr = err
 			return
@@ -264,7 +264,7 @@ func (f *conformanceRepo) limit() int { return len(f.all) + 10 }
 
 func TestConformanceRepositoryShape(t *testing.T) {
 	f := loadConformanceRepo(t)
-	count := strings.TrimSpace(gitIn(t, f.root, "rev-list", "--count", "--exclude=refs/tangit/*", "--all"))
+	count := strings.TrimSpace(gitIn(t, f.root, "rev-list", "--count", "--exclude=refs/lazygitgo/*", "--all"))
 	if strconv.Itoa(len(f.all)) != count {
 		t.Fatalf("oracle has %d commits, git says %s", len(f.all), count)
 	}

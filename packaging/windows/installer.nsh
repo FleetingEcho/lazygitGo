@@ -17,10 +17,6 @@
 ; the current user's PATH without requiring an elevated, machine-wide install.
 !macro customInstall
   !insertmacro runLazygitGoPathScript Add
-  Delete "$SMPROGRAMS\TanGit.lnk"
-  IfFileExists "$DESKTOP\TanGit.lnk" 0 +3
-  Delete "$DESKTOP\TanGit.lnk"
-  Call CreateDesktopShortcut
 !macroend
 
 ; Leave the rest of the user's PATH untouched. This also handles an uninstall

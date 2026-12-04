@@ -418,7 +418,7 @@ func TestRealAppInterruptedIndexRecoveryRetriesFromPanel(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, path), originalFile, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	manifest := filepath.Join(dir, ".git", "tangit", "file-recovery", "v2", "manifest", record.OperationID+".json")
+	manifest := filepath.Join(dir, ".git", "lazygitgo", "file-recovery", "v2", "manifest", record.OperationID+".json")
 	data, err := os.ReadFile(manifest)
 	if err != nil {
 		t.Fatal(err)

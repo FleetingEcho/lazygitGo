@@ -282,3 +282,21 @@ func (a *app) branchBadge(c *ui.Context, name string, worktree bool) {
 		ui.Text(c, name).MinWidth(0).Shrink(1).SingleLine().FontSize(theme.FontSize - 2).TextColor(color.Alpha(0.9))
 	})
 }
+
+// noGitBadge marks a recent folder that is not a Git repository, in the muted
+// look of the branch badge it stands in for.
+func (a *app) noGitBadge(c *ui.Context) {
+	theme := c.Theme()
+	text := tr("Local")
+	tip := tr("Not a Git repository. Open it and use the Git button to initialize one.")
+	// The branch badge sits in a row that keeps it as wide as its content;
+	// this one needs the same wrapper or it stretches across the card.
+	ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+		color := theme.TextMuted
+		ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(0, 8).MinWidth(0).MaxWidth(300).Shrink(1).Radius(9).
+			Background(color.Alpha(0.07)).Border(1, color.Alpha(0.25)).Tooltip(tip).Children(func() {
+			ui.Icon(c, diskIcon).FontSize(11).TextColor(color.Alpha(0.75)).Shrink(0)
+			ui.Text(c, text).MinWidth(0).Shrink(1).SingleLine().FontSize(theme.FontSize - 2).TextColor(color.Alpha(0.9))
+		})
+	})
+}

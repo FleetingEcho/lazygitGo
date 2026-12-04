@@ -44,6 +44,7 @@ func (a *app) requestQuietRefresh() {
 	generation := a.generation
 	sequence := a.snapshotSeq
 	remote := a.location.IsRemote()
+	root := a.snapshot.Root
 	ctx := a.repositoryWork.Context()
 	a.refreshBusy = true
 	go func() {
@@ -56,6 +57,8 @@ func (a *app) requestQuietRefresh() {
 			}
 			return session.Snapshot(ctx)
 		}()
+		// A read that fails because .git was deleted is not a transient error.
+		gone := err != nil && !remote && root != "" && repositoryGone(ctx, root)
 		a.updateChanged(func() bool {
 			if refreshToken != a.refreshToken {
 				return false
@@ -68,6 +71,10 @@ func (a *app) requestQuietRefresh() {
 			}()
 			if generation != a.generation || sequence != a.snapshotSeq {
 				return false
+			}
+			if gone && a.quietRefreshAllowed() {
+				a.repositoryRemoved()
+				return true
 			}
 			if err != nil || !a.quietRefreshAllowed() {
 				// A repository that cannot be read is not the user's problem
@@ -270,12 +277,17 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 		snapshot.Commits = old.Commits
 		snapshot.Reflog = old.Reflog
 	}
-	if a.snapshot.Branch != snapshot.Branch || a.snapshot.Root != snapshot.Root {
+	branchChanged := a.snapshot.Branch != snapshot.Branch
+	if branchChanged || a.snapshot.Root != snapshot.Root {
 		a.commitSelection = nil
 	}
 	a.fileRecoveryRefreshSeq++
 	a.snapshot = snapshot
 	a.snapshotSeq++
+	if branchChanged {
+		// A branch that moved updates the Home card, wherever it moved from.
+		a.noteRecentBranch(snapshot)
+	}
 	a.cockpitRepositoryMoved(old)
 	if refsChanged && !checkout {
 		a.refreshCodeBlameAfterRepositoryMutation()
@@ -322,6 +334,7 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 		}
 	}
 	if filesChanged {
+		a.refreshCleanCodeDocuments()
 		if a.location.IsRemote() {
 			// Git reported a change, but only the remote service can read its new
 			// details; never fall back to fileSignature's host os.Stat here.
@@ -529,4 +542,16 @@ func refsSignature(snapshot repository.Snapshot) string {
 	// this, a bisect started from the terminal never repaints the UI.
 	fmt.Fprintf(&b, "%+v\x00", snapshot.Bisect)
 	return b.String()
+}
+
+// repositoryGone is a seam for the check that a repository's .git is gone.
+var repositoryGone = repository.RepositoryGone
+
+// repositoryRemoved handles .git being deleted under an open repository. The
+// folder is still there, so it stays open as a plain folder: the Git features
+// go away with the repository, and the offer to initialize one again follows.
+func (a *app) repositoryRemoved() {
+	a.notifyTranslated("info", "Git repository removed",
+		"The .git folder is gone, so Git features are turned off for this folder.")
+	a.beginOpenWithPolicy(openAllowPlainEditor)
 }

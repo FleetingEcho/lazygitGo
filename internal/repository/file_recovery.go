@@ -174,7 +174,7 @@ type FileRecoveryRecord struct {
 }
 
 func (s *gitSession) fileRecoveryRoot() string {
-	return s.joinPath(s.git.RepoPaths.WorktreeGitDirPath(), "tangit", "file-recovery", "v2")
+	return s.joinPath(s.git.RepoPaths.WorktreeGitDirPath(), "lazygitgo", "file-recovery", "v2")
 }
 
 func (s *gitSession) fileRecoveryManifestPath(id string) (string, error) {

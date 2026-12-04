@@ -744,7 +744,7 @@ func (a *app) commitFilterBody(c *ui.Context, draft *repository.CommitFilter) {
 					if allBranches {
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
 							recordedInput(ui.Checkbox(c, &draft.IncludeInternalRefs, tr("Include internal recovery refs"))).Grow(1)
-							tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/tangit recovery and safety commits; the graph becomes denser and may load more slowly.")
+							tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/lazygitgo recovery and safety commits; the graph becomes denser and may load more slowly.")
 							info := navButtonBase(c).Size(22, 22).Radius(11).Center().
 								Label(tr("About internal recovery refs")).Tooltip(tooltip)
 							if info.Hovered() {

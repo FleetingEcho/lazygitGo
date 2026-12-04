@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -20,11 +21,10 @@ func journalCounts(t *testing.T, session FullSession) (operations, snapshots int
 	return len(records), len(points)
 }
 
-// With the safety journal off, the actions beyond the Changes page (apply and
-// drop a stash, delete a branch) take no recovery point and add no journal
-// entry. What is done from the Changes page (stash, discard) is still recorded:
-// that work exists nowhere else.
-func TestOnlyActionsBeyondTheChangesPageRunUnrecordedWhenTheSafetyJournalIsOff(t *testing.T) {
+// With the safety journal off, stashing, applying and dropping a stash,
+// discarding whole files and deleting a branch take no recovery point and add
+// no journal entry.
+func TestStashDiscardAndBranchActionsRunUnrecordedWhenTheSafetyJournalIsOff(t *testing.T) {
 	dir, session := recoveryRepository(t)
 	SetSafetyJournalEnabled(false)
 	ctx := context.Background()
@@ -76,25 +76,8 @@ func TestOnlyActionsBeyondTheChangesPageRunUnrecordedWhenTheSafetyJournalIsOff(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	kinds := map[string]int{}
-	for _, record := range records {
-		kinds[record.Kind]++
-	}
-	for _, kind := range []string{OperationStashApply, OperationStashDrop, OperationBranchDelete} {
-		if kinds[kind] != 0 {
-			t.Fatalf("journal off but %s was recorded (%v)", kind, kinds)
-		}
-	}
-	if kinds[OperationStashSave] != 1 {
-		t.Fatalf("a stash must be recorded with the journal off: %v", kinds)
-	}
-	if kinds[OperationDiscard] != 0 {
-		t.Fatalf("a discard must not take a recovery point with the journal off: %v", kinds)
-	}
-	for _, record := range records {
-		if record.Kind == OperationStashSave && !record.CanUndo() {
-			t.Fatalf("%s cannot be undone with the journal off: %#v", record.Kind, record)
-		}
+	if len(records) != 0 {
+		t.Fatalf("journal off but actions were recorded: %#v", records)
 	}
 }
 
@@ -113,5 +96,69 @@ func TestActionsKeepRecoveryPointsWhileTheSafetyJournalIsOn(t *testing.T) {
 	}
 	if operations, snapshots := journalCounts(t, session); operations == 0 || snapshots == 0 {
 		t.Fatalf("a discard with the journal on recorded %d entries and %d recovery points", operations, snapshots)
+	}
+}
+
+// Commit, amend and stash lose nothing Git does not keep, so with the journal
+// off they read no workspace for a recovery point and add no entry. Discarding
+// selected lines saves only the file it rewrites and can still be undone.
+func TestCheapActionsTakeNoWorkspaceRecoveryPointWhileTheSafetyJournalIsOff(t *testing.T) {
+	dir, session := recoveryRepository(t)
+	SetSafetyJournalEnabled(false)
+	ctx := context.Background()
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unrecorded := func(action string) {
+		t.Helper()
+		if refs := gitOutput(t, dir, "for-each-ref", "refs/lazygitgo"); refs != "" {
+			t.Fatalf("%s left recovery refs: %s", action, refs)
+		}
+		if records, err := session.Operations(ctx); err != nil || len(records) != 0 {
+			t.Fatalf("%s was recorded: %#v, %v", action, records, err)
+		}
+	}
+	write("committed\n")
+	runGit(t, dir, "add", "a.txt")
+	if err := session.Commit(ctx, "plain commit", "", false); err != nil {
+		t.Fatal(err)
+	}
+	unrecorded("commit")
+	if err := session.Commit(ctx, "amended", "", true); err != nil {
+		t.Fatal(err)
+	}
+	unrecorded("amend")
+	if err := session.Undo(ctx); err != nil {
+		t.Fatalf("reflog undo of the amend: %v", err)
+	}
+	if subject := strings.TrimSpace(gitOutput(t, dir, "log", "-1", "--format=%s")); subject != "plain commit" {
+		t.Fatalf("undo left %q at HEAD", subject)
+	}
+	write("stashed\n")
+	if err := session.StashChanges(ctx, "off", false); err != nil {
+		t.Fatal(err)
+	}
+	unrecorded("stash")
+
+	write("edited\n")
+	patch := gitOutput(t, dir, "diff", "--", "a.txt")
+	if err := session.ApplyWorkingTreePatch(ctx, patch, true); err != nil {
+		t.Fatal(err)
+	}
+	if refs := gitOutput(t, dir, "for-each-ref", "refs/lazygitgo"); refs != "" {
+		t.Fatalf("discarding lines left recovery refs: %s", refs)
+	}
+	record := onlyOperation(t, session)
+	if record.Kind != OperationDiscardLines || !record.CanUndo() {
+		t.Fatalf("discarding lines cannot be undone: %#v", record)
+	}
+	if err := session.UndoOperation(ctx, record.ID); err != nil {
+		t.Fatal(err)
+	}
+	if content, _ := os.ReadFile(filepath.Join(dir, "a.txt")); string(content) != "edited\n" {
+		t.Fatalf("undo did not bring the lines back: %q", content)
 	}
 }

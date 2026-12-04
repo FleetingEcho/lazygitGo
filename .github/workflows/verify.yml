@@ -91,11 +91,7 @@ jobs:
         # NSIS, signing identities, Apple credentials and updater secrets.
         run: |
           flags=(-skip-dmg -skip-installer -skip-notarize -sign -)
-          if [ "${{ matrix.name }}" = Windows ]; then
-            bash scripts/build-windows.sh "${{ matrix.platform }}" "${flags[@]}"
-          else
-            go tool mygo build -platform "${{ matrix.platform }}" "${flags[@]}"
-          fi
+          go tool mygo build -platform "${{ matrix.platform }}" "${flags[@]}"
       - name: Smoke the native executable through the headless CLI
         shell: bash
         run: |
@@ -109,42 +105,25 @@ jobs:
           fi
           grep --fixed-strings "lazygitGo agent" <<<"$output"
           grep --fixed-strings "lazygitGo local agent automation" <<<"$output"
-      - name: Verify Debian upgrade identity
+      - name: Verify Debian package identity
         if: matrix.name == 'Linux'
         run: |
           deb="build/linux-amd64/lazygitgo_$(jq -r .version mygo.json)_amd64.deb"
-          bash scripts/prepare-debian-upgrade.sh build "$deb"
           test "$(dpkg-deb -f "$deb" Package)" = lazygitgo
           test "$(dpkg-deb -f "$deb" Version)" = "$(jq -r .version mygo.json)"
-          test "$(dpkg-deb -f "$deb" Conflicts)" = tangit
-          test "$(dpkg-deb -f "$deb" Replaces)" = tangit
           dpkg-deb --fsys-tarfile "$deb" | tar -tf - > build/debian-files
           grep -Fx './usr/bin/lazygitGo' build/debian-files
           grep -Fx 'Name=lazygitGo' build/linux-amd64/lazygitgo.desktop
-      - name: Verify macOS upgrade identity
+      - name: Verify macOS bundle identity
         if: matrix.name == 'macOS'
         run: |
           plist=build/darwin-universal/lazygitGo.app/Contents/Info.plist
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = dev.tangit.desktop
-      - name: Verify Windows upgrade identity
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = dev.lazygitgo.desktop
+      - name: Verify Windows product identity
         if: matrix.name == 'Windows'
         shell: pwsh
         run: |
           $exe = Get-Item build/windows-amd64/lazygitGo.exe
           if ($exe.VersionInfo.ProductName -cne 'lazygitGo') {
             throw 'Unexpected Windows product name'
-          }
-          # The launcher is a GUI-subsystem program so that it opens no console
-          # window. PowerShell neither waits for such a program nor captures its
-          # output, so start it with redirected handles and wait for it instead.
-          $launcher = (Resolve-Path build/windows-amd64/TanGit.exe).Path
-          $stdout = Join-Path $env:RUNNER_TEMP 'legacy-launcher.out'
-          $stderr = Join-Path $env:RUNNER_TEMP 'legacy-launcher.err'
-          $process = Start-Process -FilePath $launcher -ArgumentList 'agent', 'help' `
-            -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-          $output = Get-Content -Raw $stdout
-          Write-Host $output
-          if ($process.ExitCode -ne 0 -or -not ($output -match 'lazygitGo agent')) {
-            Write-Host (Get-Content -Raw $stderr)
-            throw "The legacy Windows launcher failed (exit $($process.ExitCode))"
           }

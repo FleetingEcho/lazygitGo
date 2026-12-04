@@ -204,7 +204,7 @@ func (a *app) safetyJournalBody(c *ui.Context) {
 	}
 	if len(a.snapshot.Operations) == 0 {
 		if !a.safetyJournalEnabled() {
-			emptyJournalState(c, theme, "Nothing recorded yet", "Checkout, merge and similar actions are not recorded while the safety journal is off. Changes-page actions still are.")
+			emptyJournalState(c, theme, "Nothing recorded yet", "Commit, stash, checkout, merge and similar actions are not recorded while the safety journal is off. Staging and discarding selected lines still are.")
 			return
 		}
 		emptyJournalState(c, theme, "Nothing recorded yet",

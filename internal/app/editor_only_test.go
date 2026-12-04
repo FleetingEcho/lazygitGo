@@ -55,7 +55,7 @@ func TestHomeAutomaticallyOpensPlainFolderAndExplainsEditorMode(t *testing.T) {
 					t.Fatal(err)
 				}
 			default:
-				if err := tt.Click("Repository path"); err != nil {
+				if err := tt.Click("Folder path"); err != nil {
 					t.Fatal(err)
 				}
 				tt.Type(root)
@@ -67,9 +67,8 @@ func TestHomeAutomaticallyOpensPlainFolderAndExplainsEditorMode(t *testing.T) {
 				t.Fatalf("unexpected Home fallback: root=%q, sections=%v, initialized=%v, offer=%q",
 					a.snapshot.Root, a.visibleSections(), opener.inited, a.offerInitPath)
 			}
-			if !tt.HasText("Opened in Editor mode") ||
-				!tt.HasText("This folder is outside a Git repository. Git features are unavailable.") {
-				t.Fatalf("Home opened a plain folder without explaining the fallback: %q", tt.Texts())
+			if !tt.HasText("Use Git in this folder?") || !tt.HasText("Never show again") {
+				t.Fatalf("Home opened a plain folder without offering Git: %q", tt.Texts())
 			}
 		})
 	}
@@ -85,12 +84,8 @@ func TestHomeEditorModeOpensPlainFolderWithoutInitialization(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 800)
 	tt.Frame()
 
-	if err := tt.Click("Editor"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !tt.HasText("Open a workspace") || tt.HasText("Clone repository") {
-		t.Fatalf("Editor mode did not update Home: %q", tt.Texts())
+	if !tt.HasText("Open a workspace") || tt.HasText("Open mode") {
+		t.Fatalf("Home still offers a Git/Editor mode choice: %q", tt.Texts())
 	}
 	visibleBefore := slices.Clone(a.settings.VisibleSections)
 	orderBefore := slices.Clone(a.settings.SectionOrder)
@@ -122,49 +117,11 @@ func TestHomeEditorModeOpensPlainFolderWithoutInitialization(t *testing.T) {
 	}
 }
 
-func TestPickerOpenModeSelectedSegmentIsHighlightedInLightTheme(t *testing.T) {
-	a := newApp(fakeOpener{})
-	a.settings.Theme = "System"
-	tt := ui.NewTester(a.view, 1280, 800)
-	tt.SetDark(false)
-	tt.Frame()
-	theme := themeForSettings(a.settings, false)
-	wantFace := theme.Accent.Alpha(0.16).Over(theme.Background).SRGB()
-
-	assertSelection := func(selected, unselected string) {
-		t.Helper()
-		tt.Frame()
-		if !rectHasColor(tt, selected, theme.Accent) {
-			t.Errorf("%s does not use the accent text of a selected mode", selected)
-		}
-		got := buttonInk(t, tt, selected, -0.05, 0.5)
-		if colorChannelDelta(got.R, wantFace.R) > 2 ||
-			colorChannelDelta(got.G, wantFace.G) > 2 ||
-			colorChannelDelta(got.B, wantFace.B) > 2 {
-			t.Errorf("%s face = %v, want accent highlight %v", selected, got, wantFace)
-		}
-		if other := buttonInk(t, tt, unselected, -0.05, 0.5); other == got {
-			t.Errorf("selected %s and unselected %s have the same face %v", selected, unselected, got)
-		}
-	}
-
-	assertSelection("Git repository", "Editor")
-	if err := tt.Click("Editor"); err != nil {
-		t.Fatal(err)
-	}
-	assertSelection("Editor", "Git repository")
-	if err := tt.Click("Git repository"); err != nil {
-		t.Fatal(err)
-	}
-	assertSelection("Git repository", "Editor")
-}
-
 func TestEditorRecentFolderReopensWithoutGitInitialization(t *testing.T) {
 	root := t.TempDir()
 	opener := &recordedOpener{notRepository: true}
 	a := newApp(opener)
 	a.state = stateEmpty
-	a.pickerOpenMode = int(openAllowPlainEditor)
 	a.recentRepositories = []recentRepository{{Path: root, LastOpened: timeNow(), EditorOnly: true}}
 	updated := newUpdates()
 	a.update = updated.update
@@ -179,29 +136,20 @@ func TestEditorRecentFolderReopensWithoutGitInitialization(t *testing.T) {
 	}
 }
 
-func TestPickerRecentRepositoriesAndFoldersAreIndependent(t *testing.T) {
+func TestPickerRecentListMixesRepositoriesAndFolders(t *testing.T) {
 	a, tt, _ := recentTester(t,
 		recentRepository{Path: "/work/shared", LastOpened: timeNow()},
 		recentRepository{Path: "/work/shared", LastOpened: timeNow(), EditorOnly: true},
 		recentRepository{Path: "/work/notes", LastOpened: timeNow(), EditorOnly: true},
 	)
-	mode, modeOK := tt.Find("Open mode")
-	hero, heroOK := tt.Find("Open a workspace")
-	if !modeOK || !heroOK || mode.Y <= hero.Y {
-		t.Fatalf("Home mode is not below the workspace heading: mode=%+v hero=%+v", mode, hero)
+	if len(a.visibleRecent) != 2 {
+		t.Fatalf("one path was listed twice: %v", a.visibleRecent)
 	}
-	if !tt.HasText("Recent repositories") || tt.HasText("Recent folders") || tt.HasText("/work/notes") {
-		t.Fatalf("Git tab mixed plain folders into its recents: %q", tt.Texts())
+	if tt.HasText("Open mode") {
+		t.Fatalf("Home still splits repositories from folders: %q", tt.Texts())
 	}
-	if err := tt.Click("Editor"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !tt.HasText("Recent folders") || tt.HasText("Recent repositories") || !tt.HasText("/work/notes") {
-		t.Fatalf("Editor tab did not show its own recents: %q", tt.Texts())
-	}
-	if tt.HasText("Open worktree /work/shared") || tt.HasText("Open worktree /work/notes") {
-		t.Fatalf("plain-folder cards expose Git worktree actions: %q", tt.Texts())
+	if !tt.HasText("Recent folders") || !tt.HasText("/work/notes") || !tt.HasText("/work/shared") {
+		t.Fatalf("Home did not list every recent workspace: %q", tt.Texts())
 	}
 	if err := tt.Click("More actions /work/notes"); err != nil {
 		t.Fatal(err)
@@ -213,26 +161,7 @@ func TestPickerRecentRepositoriesAndFoldersAreIndependent(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	if len(a.recentRepositories) != 2 {
-		t.Fatalf("Editor removal did not preserve the other cards: %+v", a.recentRepositories)
-	}
-	if err := tt.Click("More actions /work/shared"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.ChooseMenuItem("Remove from list"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Frame()
-	if len(a.recentRepositories) != 1 || a.recentRepositories[0].EditorOnly || a.recentRepositories[0].Path != "/work/shared" {
-		t.Fatalf("Editor removal changed the same path's Git card: %+v", a.recentRepositories)
-	}
-	if err := tt.Click("Git repository"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !tt.HasText("/work/shared") || tt.HasText("Recent folders") {
-		t.Fatalf("Git recents did not survive Editor cleanup: %q", tt.Texts())
+		t.Fatalf("removal did not preserve the other cards: %+v", a.recentRepositories)
 	}
 }
 
@@ -249,7 +178,7 @@ func TestRecentHistoryPersistenceKeepsSamePathInBothHomeModes(t *testing.T) {
 	if len(loaded) != 2 || loaded[0].EditorOnly || !loaded[1].EditorOnly {
 		t.Fatalf("history lost its per-mode identity: %+v", loaded)
 	}
-	merged := mergeRecentHistory(stored[:1], loaded)
+	merged := mergeRecentHistory(stored[:1], loaded, nil)
 	if len(merged) != 2 {
 		t.Fatalf("loading discarded one mode for the same path: %+v", merged)
 	}
