@@ -90,6 +90,7 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 			Label:   tr("Markdown preview"),
 			// This toolbar is the app's own, which sets the height.
 			LineHeight: a.markdownLineHeight(),
+			FontSize:   a.markdownFontSize(c),
 			ReadOnly:   readOnly,
 
 			StatusBar:     true,
@@ -267,8 +268,9 @@ func (a *app) codeMarkdownToolbar(c *ui.Context, document *codeDocument, state *
 					a.saveSettings()
 				}
 			}
+			a.markdownFontSizeControl(c)
 			a.markdownLineHeightControl(c)
-		}).Label(tr("Formatting")).Grow(1)
+		}).Label(tr("Formatting")).Grow(1).Width(0).MinWidth(0)
 		ui.Toolbar(c, func() {
 			if markdownIconButton(c, markdownCopyIcon, tr("Copy Markdown"), document.loading).Clicked() {
 				c.WriteClipboardThen(state.buffer.String(), func(err error) {
@@ -319,9 +321,7 @@ func (a *app) setMarkdownLineTenths(tenths int) {
 // number itself returns to the default.
 func (a *app) markdownLineHeightControl(c *ui.Context) {
 	tenths := a.markdownLineTenths()
-	button := func(text, label string, disabled bool) bool {
-		return ui.Button(c, text).KeepFocus().Label(label).Tooltip(label).Padding(3, 7).MinWidth(28).Disabled(disabled).Clicked()
-	}
+	button := markdownStepButton(c)
 	if button("−", tr("Decrease line height"), tenths <= markdownLineHeightMin) {
 		a.setMarkdownLineTenths(tenths - 1)
 	}
@@ -330,6 +330,47 @@ func (a *app) markdownLineHeightControl(c *ui.Context) {
 	}
 	if button("+", tr("Increase line height"), tenths >= markdownLineHeightMax) {
 		a.setMarkdownLineTenths(tenths + 1)
+	}
+}
+
+func markdownStepButton(c *ui.Context) func(text, label string, disabled bool) bool {
+	return func(text, label string, disabled bool) bool {
+		return ui.Button(c, text).KeepFocus().Label(label).Tooltip(label).Padding(3, 7).MinWidth(28).Disabled(disabled).Clicked()
+	}
+}
+
+// The sizes of the preview's text.
+const (
+	markdownFontSizeMin = 10
+	markdownFontSizeMax = 32
+)
+
+// markdownFontSize is the size the user chose, or the theme's plus one.
+func (a *app) markdownFontSize(c *ui.Context) float32 {
+	size := float32(math.Round(float64(a.settings.MarkdownFontSize)))
+	if size <= 0 {
+		return c.Theme().FontSize + 1
+	}
+	return min(max(size, markdownFontSizeMin), markdownFontSizeMax)
+}
+
+// markdownFontSizeControl is the like of the height of lines for the size of
+// the text.
+func (a *app) markdownFontSizeControl(c *ui.Context) {
+	size := a.markdownFontSize(c)
+	button := markdownStepButton(c)
+	set := func(size float32) {
+		a.settings.MarkdownFontSize = size
+		a.saveSettings()
+	}
+	if button("−", tr("Decrease font size"), size <= markdownFontSizeMin) {
+		set(max(size-1, markdownFontSizeMin))
+	}
+	if button(fmt.Sprintf("Aa %.0f", size), tr("Font size"), false) {
+		set(0)
+	}
+	if button("+", tr("Increase font size"), size >= markdownFontSizeMax) {
+		set(min(size+1, markdownFontSizeMax))
 	}
 }
 

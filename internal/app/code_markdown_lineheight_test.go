@@ -27,3 +27,32 @@ func TestMarkdownPreviewLineHeight(t *testing.T) {
 		t.Fatalf("reset to %v", got)
 	}
 }
+
+// So is the size of its text, whose number returns it to the theme's.
+func TestMarkdownPreviewFontSize(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{"a.md": "one\n\ntwo\n"})
+	openRealCodeDocument(t, h, "a.md")
+	h.tester.Click("Toggle Markdown preview")
+	h.tester.Frame()
+	h.tester.Frame()
+	if err := h.tester.Click("Increase font size"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	first := h.app.settings.MarkdownFontSize
+	if err := h.tester.Click("Increase font size"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if got := h.app.settings.MarkdownFontSize; first == 0 || got != first+1 {
+		t.Fatalf("font size %v then %v", first, got)
+	}
+	if err := h.tester.Click("Font size"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if got := h.app.settings.MarkdownFontSize; got != 0 {
+		t.Fatalf("reset to %v", got)
+	}
+}

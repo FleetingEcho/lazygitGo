@@ -1543,6 +1543,8 @@ var japanese = map[string]string{
 	"Back to the side-by-side preview":    "横並びプレビューに戻る",
 	"Edit Markdown preview":               "Markdown プレビューを編集",
 	"Markdown preview settings":           "Markdown プレビューの設定",
+	"Decrease font size":                  "文字を小さくする",
+	"Increase font size":                  "文字を大きくする",
 	"Line height":                         "行の高さ",
 	"Decrease line height":                "行の高さを小さくする",
 	"Increase line height":                "行の高さを大きくする",

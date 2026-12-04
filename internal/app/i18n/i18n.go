@@ -1640,6 +1640,8 @@ var ZhHans = map[string]string{
 	"Back to the side-by-side preview":    "返回并排预览",
 	"Edit Markdown preview":               "编辑 Markdown 预览",
 	"Markdown preview settings":           "Markdown 预览设置",
+	"Decrease font size":                  "减小字号",
+	"Increase font size":                  "增大字号",
 	"Line height":                         "行距",
 	"Decrease line height":                "减小行距",
 	"Increase line height":                "增大行距",

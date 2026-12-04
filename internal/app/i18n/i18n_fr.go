@@ -1543,6 +1543,8 @@ var french = map[string]string{
 	"Back to the side-by-side preview":    "Revenir à l’aperçu côte à côte",
 	"Edit Markdown preview":               "Modifier l’aperçu Markdown",
 	"Markdown preview settings":           "Réglages de l’aperçu Markdown",
+	"Decrease font size":                  "Réduire la taille de police",
+	"Increase font size":                  "Augmenter la taille de police",
 	"Line height":                         "Interligne",
 	"Decrease line height":                "Réduire l’interligne",
 	"Increase line height":                "Augmenter l’interligne",

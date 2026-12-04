@@ -1543,6 +1543,8 @@ var spanish = map[string]string{
 	"Back to the side-by-side preview":    "Volver a la vista previa en paralelo",
 	"Edit Markdown preview":               "Editar vista previa de Markdown",
 	"Markdown preview settings":           "Ajustes de la vista previa de Markdown",
+	"Decrease font size":                  "Reducir el tamaño de fuente",
+	"Increase font size":                  "Aumentar el tamaño de fuente",
 	"Line height":                         "Interlineado",
 	"Decrease line height":                "Reducir el interlineado",
 	"Increase line height":                "Aumentar el interlineado",

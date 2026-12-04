@@ -1543,6 +1543,8 @@ var zhHant = map[string]string{
 	"Back to the side-by-side preview":    "返回並排預覽",
 	"Edit Markdown preview":               "編輯 Markdown 預覽",
 	"Markdown preview settings":           "Markdown 預覽設定",
+	"Decrease font size":                  "縮小字型",
+	"Increase font size":                  "放大字型",
 	"Line height":                         "行距",
 	"Decrease line height":                "減少行距",
 	"Increase line height":                "增加行距",
