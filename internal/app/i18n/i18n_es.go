@@ -1549,6 +1549,7 @@ var spanish = map[string]string{
 	"Decrease line height":                "Reducir el interlineado",
 	"Increase line height":                "Aumentar el interlineado",
 	"Files added":                         "Archivos añadidos",
+	"Image not found or unreadable":       "Imagen no encontrada o ilegible",
 	"%d copied to %s":                     "%d copiados en %s",
 	"%d already in %s":                    "%d ya estaban en %s",
 	"%d copied to %s, %d already there":   "%d copiados en %s, %d ya estaban",
