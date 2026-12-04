@@ -6,8 +6,8 @@ github.com/FleetingEcho/mygo v0.10.1-0.20261204053856-27ba436c9527 h1:TbeE7DCtQu
 github.com/FleetingEcho/mygo v0.10.1-0.20261204053856-27ba436c9527/go.mod h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=
 github.com/FleetingEcho/mygo v0.10.1-0.20261204063312-1b1437cead7f h1:UPIDa/fxWyAQfPV3ivtJLy2dEWeCuf/TYCf/i28Q5jk=
 github.com/FleetingEcho/mygo v0.10.1-0.20261204063312-1b1437cead7f/go.mod h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=
-github.com/FleetingEcho/mygo v0.10.1-0.20261204071833-1196936e94c4 h1:BZeNiZwh7KVmTqWJqQUVMRN4wkgutKqwbRKxwbMztjE=
-github.com/FleetingEcho/mygo v0.10.1-0.20261204071833-1196936e94c4/go.mod h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=
+github.com/FleetingEcho/mygo v0.10.1-0.20261204072739-0ce2c7b35381 h1:UqYK5BdoTJWyeKaL/0XWX/8HuyihxK9GW+98F04cQtw=
+github.com/FleetingEcho/mygo v0.10.1-0.20261204072739-0ce2c7b35381/go.mod h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=
 github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
 github.com/RoaringBitmap/roaring/v2 v2.30.0 h1:1sD4xsCenNd9n/gOWaExCWanP9WTyiNuqLAvaDQ5jkY=
