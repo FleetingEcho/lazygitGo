@@ -76,7 +76,7 @@ func (a *app) sshKeychain() sshKeychain {
 	if a.sshSecretBackend != nil {
 		return a.sshSecretBackend
 	}
-	return mygo.Secrets
+	return appKeychain()
 }
 
 func (s appSSHSecretStore) Get(ref sshworkspace.SecretRef) (string, bool, error) {
