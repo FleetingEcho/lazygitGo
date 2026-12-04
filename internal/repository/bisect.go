@@ -49,6 +49,20 @@ func firstBadCommit(output, term string) string {
 	return match[1]
 }
 
+// firstBadFromLog reads the commit a finished bisect named from its log's
+// "# first 'bad' commit: [hash] subject" line.
+func firstBadFromLog(log, term string) string {
+	term = strings.TrimSpace(term)
+	if term == "" {
+		term = "bad"
+	}
+	pattern := regexp.MustCompile(`(?m)^# first ['"]?` + regexp.QuoteMeta(term) + `['"]? commit: \[([0-9a-f]{4,64})\]`)
+	if match := pattern.FindStringSubmatch(log); match != nil {
+		return match[1]
+	}
+	return ""
+}
+
 // BisectState reads the bisect metadata in the repository. A missing
 // BISECT_START file means no bisect is running; that is not an error.
 func (s *gitSession) BisectState(ctx context.Context) (*BisectState, error) {
@@ -80,6 +94,11 @@ func (s *gitSession) BisectState(ctx context.Context) (*BisectState, error) {
 	}
 	if current, err := files.ReadFile(s.joinPath(gitDir, "BISECT_EXPECTED_REV")); err == nil {
 		state.Current = strings.TrimSpace(string(current))
+	}
+	// Git writes the verdict into the bisect log, so a window opened after the
+	// search ended, or one that missed the mark's output, still knows it is over.
+	if log, err := files.ReadFile(s.joinPath(gitDir, "BISECT_LOG")); err == nil {
+		state.Done = firstBadFromLog(string(log), state.NewTerm)
 	}
 	refsDir := s.joinPath(gitDir, "refs", "bisect")
 	if entries, err := files.ReadDir(refsDir); err == nil {
@@ -118,10 +137,22 @@ func (s *gitSession) BisectStart(ctx context.Context, badRef string, goodCommit 
 	if existing, err := s.BisectState(ctx); err == nil && existing.Active {
 		return fmt.Errorf("bisect: a bisect session is already in progress; reset it first")
 	}
+	// Git reads a word it cannot resolve in `bisect start` as a path, so a
+	// mistyped revision would start a bisect that waits for a good commit
+	// forever. Resolve both before anything starts.
+	for _, ref := range []string{badRef, goodCommit} {
+		if ref == "" {
+			continue
+		}
+		if _, err := s.gitText("rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil {
+			return fmt.Errorf("bisect: %q is not a commit, branch or tag in this repository", ref)
+		}
+	}
 	args := []string{"git", "bisect", "start", badRef}
 	if goodCommit != "" {
 		args = append(args, goodCommit)
 	}
+	args = append(args, "--")
 	if out, err := s.cmd.New(args).RunWithOutput(); err != nil {
 		return fmt.Errorf("bisect start: %w%s", err, commandOutputSummary(out))
 	}

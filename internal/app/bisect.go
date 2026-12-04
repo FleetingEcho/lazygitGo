@@ -126,18 +126,28 @@ func (a *app) bisectBanner(c *ui.Context) {
 			if len(current) > 10 {
 				current = current[:10]
 			}
-			if current != "" {
+			found := state.Done
+			if len(found) > 10 {
+				found = found[:10]
+			}
+			switch {
+			case found != "":
+				// Nothing is left to test: say which commit it found.
+				ui.Text(c, trf("First bad commit: %s", found)).TextColor(theme.Accent).Bold()
+			case current != "":
 				ui.Text(c, trf("Testing %s", current)).TextColor(theme.TextMuted)
 			}
 			ui.Box(c).Grow(1)
-			if navButton(c, tr("Bad")).Disabled(a.actionBusy).Clicked() {
-				a.confirmBisectMark("bad", "")
-			}
-			if navButton(c, tr("Good")).Disabled(a.actionBusy).Clicked() {
-				a.confirmBisectMark("good", "")
-			}
-			if navButton(c, tr("Skip")).Disabled(a.actionBusy).Clicked() {
-				a.confirmBisectMark("skip", "")
+			if found == "" {
+				if navButton(c, tr("Bad")).Disabled(a.actionBusy).Clicked() {
+					a.confirmBisectMark("bad", "")
+				}
+				if navButton(c, tr("Good")).Disabled(a.actionBusy).Clicked() {
+					a.confirmBisectMark("good", "")
+				}
+				if navButton(c, tr("Skip")).Disabled(a.actionBusy).Clicked() {
+					a.confirmBisectMark("skip", "")
+				}
 			}
 			if navButton(c, tr("Reset")).Disabled(a.actionBusy).Clicked() {
 				a.confirmBisectReset()
@@ -174,8 +184,11 @@ func (a *app) bisectFormModal(c *ui.Context) {
 					iconButton(c, "Close bisect form", "Escape", closeIcon, false,
 						func() { a.showBisectForm = false })
 				})
-				recordedField(ui.TextInput(c, &a.bisectGoodRef)).Label(tr("Known good revision")).
+				goodField := recordedField(ui.TextInput(c, &a.bisectGoodRef)).Label(tr("Known good revision")).
 					Placeholder(tr("commit, branch or tag")).AutoFocus()
+				if goodField.Submitted() && !a.actionBusy {
+					a.confirmBisectStart()
+				}
 				if a.bisectFormError != "" {
 					ui.Text(c, tr(a.bisectFormError)).TextColor(theme.Danger)
 				}

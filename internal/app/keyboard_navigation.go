@@ -589,6 +589,7 @@ func (a *app) finishKeyboardFrame(c *ui.Context) {
 	if a.settleButtonFocus(c) {
 		return
 	}
+	a.restoreChangesListFocus(c, current)
 	if vanished && a.keyboardFocusVisible && a.keyboardFocus == "" && !a.clickPending {
 		// Only after a keyboard press: a click leaves the focus to what it
 		// opened, as a dialog's field that takes it a frame later.
@@ -743,7 +744,9 @@ func (a *app) keyboardDiffViewerBody(c *ui.Context, state *editor.DiffState, ove
 	// height the diff reports is short by a few rows.
 	state.ScrollPastEnd = a.diffFullscreen
 	state.Theme = a.diffEditorTheme(c)
+	a.fitDiffLayoutToWidth(state)
 	diff := editor.DiffView(c, state).Grow(1)
+	a.noteDiffWidth(state, diff)
 	if state == a.commitDiffState {
 		if target := a.historyDiffTarget; target != nil && target.hash == a.commitDiffHash && target.path == a.commitDiffPath && state.ViewportHeight() > 0 {
 			if target.change != nil {
@@ -1072,4 +1075,31 @@ func (a *app) changesEmptyPane(c *ui.Context, column ui.Element) ui.Element {
 	e := a.keyboardPanelTabs("changes-empty", a.keyboardPane(c, "changes-empty", column.Focusable().Label(tr("Changes"))))
 	a.registerPaneSideKeys(e, "changes-empty", nil, 0)
 	return e
+}
+
+// changesListPanes are the lists of the Changes page, which rows move between
+// as files are staged, unstaged or resolved.
+func changesListPane(id string) bool {
+	return id == "changes" || id == "staged" || id == "conflicts"
+}
+
+// restoreChangesListFocus gives the keyboard back to a Changes list that lost
+// it to its own rows moving. Stage All empties the changes list, and Unstage All
+// the staged one; the list that held the keyboard is then not drawn, and the
+// focus is left on nothing, where Down and the page's shortcuts reach no one
+// until a click. The list that had it is focused again when it is still there,
+// otherwise the page's first one. current is the pane that holds the focus now.
+func (a *app) restoreChangesListFocus(c *ui.Context, current string) {
+	had := a.keyboardHadChangesList
+	a.keyboardHadChangesList = ""
+	if changesListPane(current) {
+		a.keyboardHadChangesList = current
+	}
+	if had == "" || current != "" || a.workspaceTab != sectionChanges {
+		return
+	}
+	if a.keyboardFocus != "" || a.clickPending || a.focusButtonHad || c.FocusTakesText() || c.FocusSelectsText() {
+		return
+	}
+	a.keyboardFocus = had
 }

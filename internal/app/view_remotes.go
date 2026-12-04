@@ -435,11 +435,12 @@ func (a *app) remoteFormModal(c *ui.Context) {
 		title, subtitle, submit = "Edit Remote", "Change this remote's name or fetch URL.", "Save changes"
 	}
 	a.repositoryFormModal(c, &a.showRemoteForm, 560, title, subtitle, remotesIcon, func() {
+		submitted := false // Enter in either field submits, as the button does.
 		ui.Column(c).Gap(10).Children(func() {
-			recordedField(ui.TextInput(c, &a.remoteName)).Label(tr("Remote name")).
-				Placeholder(tr("origin")).AutoFocus()
-			recordedField(ui.TextInput(c, &a.remoteURL)).Label(tr("Remote URL")).
-				Placeholder(tr("git@example.com:team/project.git"))
+			submitted = recordedField(ui.TextInput(c, &a.remoteName)).Label(tr("Remote name")).
+				Placeholder(tr("origin")).AutoFocus().Submitted() || submitted
+			submitted = recordedField(ui.TextInput(c, &a.remoteURL)).Label(tr("Remote URL")).
+				Placeholder(tr("git@example.com:team/project.git")).Submitted() || submitted
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			if editing {
@@ -453,9 +454,10 @@ func (a *app) remoteFormModal(c *ui.Context) {
 			if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 				a.showRemoteForm = false
 			}
+			remoteInvalid := a.actionBusy || strings.TrimSpace(a.remoteName) == "" || strings.TrimSpace(a.remoteURL) == ""
 			if navPrimaryButton(c, tr(submit)).
-				Disabled(a.actionBusy || strings.TrimSpace(a.remoteName) == "" || strings.TrimSpace(a.remoteURL) == "").
-				Clicked() {
+				Disabled(remoteInvalid).
+				Clicked() || (submitted && !remoteInvalid) {
 				if editing {
 					a.beginUpdateRemote()
 				} else {

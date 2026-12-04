@@ -104,8 +104,12 @@ func (a *app) branchFormModal(c *ui.Context) {
 							Label(tr("Branch name")).
 							Placeholder(tr("feature/my-branch")).
 							AutoFocus()
-						if input.Submitted() && strings.TrimSpace(a.newBranchName) != "" {
+						problem := refNameProblem(a.newBranchName)
+						if input.Submitted() && strings.TrimSpace(a.newBranchName) != "" && problem == "" {
 							a.beginCreateBranch()
+						}
+						if problem != "" {
+							ui.Text(c, problem).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
 						}
 					})
 					ui.Column(c).Gap(4).Children(func() {
@@ -125,7 +129,7 @@ func (a *app) branchFormModal(c *ui.Context) {
 							a.showBranchForm = false
 						}
 						if navPrimaryButton(c, tr("Create branch")).
-							Disabled(a.actionBusy || strings.TrimSpace(a.newBranchName) == "").
+							Disabled(a.actionBusy || strings.TrimSpace(a.newBranchName) == "" || refNameProblem(a.newBranchName) != "").
 							Clicked() {
 							a.beginCreateBranch()
 						}
@@ -597,6 +601,10 @@ func (a *app) branchesView(c *ui.Context) {
 	})
 }
 
+// branchPageMinSideBySide is the narrowest page that still holds the commit
+// list and its details side by side.
+const branchPageMinSideBySide = float32(640)
+
 func (a *app) branchPageView(c *ui.Context) {
 	if entry, ok := a.chosenTrackingBranch(); ok {
 		a.remoteBranchPage(c, entry)
@@ -619,14 +627,29 @@ func (a *app) branchPageView(c *ui.Context) {
 				})
 			})
 		}, func() {
-			ui.Column(c).Fill().Padding(10, 0, 0, 0).Children(func() {
+			lower := ui.Column(c).Fill().Padding(10, 0, 0, 0)
+			lower.Children(func() {
+				commits := func() { a.branchCommitsView(c, branch) }
+				detail := func() { a.branchCommitDetailView(c, branch) }
+				if a.branchCommitsStacked {
+					// Side by side, a narrow window leaves the commits a sliver
+					// and the detail cramped, so the two stack instead.
+					collapsiblePaneSplitVertical(c, &a.branchCommitsHeight, &a.branchCommitsCollapsed,
+						"Expand commit list", commits, detail)
+					return
+				}
 				collapsiblePaneSplitInCard(c, &a.branchCommitsWidth, &a.branchCommitsCollapsed,
-					"Expand commit list", func() {
-						a.branchCommitsView(c, branch)
-					}, func() {
-						a.branchCommitDetailView(c, branch)
-					})
+					"Expand commit list", commits, detail)
 			})
+			// The width is read a frame late, with a band so the layout holds
+			// still when the window sits at the threshold.
+			switch w := lower.Bounds().W; {
+			case w <= 0:
+			case w < branchPageMinSideBySide:
+				a.branchCommitsStacked = true
+			case w > branchPageMinSideBySide+40:
+				a.branchCommitsStacked = false
+			}
 		}).Fill()
 	})
 }
@@ -774,14 +797,21 @@ func (a *app) branchHeaderView(c *ui.Context, branch repository.Branch) {
 
 	if a.showRenameForm {
 		ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-			recordedField(ui.TextInput(c, &a.renameBranch)).Label(tr("New branch name")).Grow(1)
+			renameField := recordedField(ui.TextInput(c, &a.renameBranch)).Label(tr("New branch name")).Grow(1)
+			renameProblem := refNameProblem(a.renameBranch)
+			if renameField.Submitted() && !a.actionBusy && strings.TrimSpace(a.renameBranch) != "" && renameProblem == "" {
+				a.beginRenameBranch()
+			}
 			if navButton(c, tr("Cancel rename")).Disabled(a.actionBusy).Clicked() {
 				a.showRenameForm = false
 			}
-			if navPrimaryButton(c, tr("Rename")).Disabled(a.actionBusy || strings.TrimSpace(a.renameBranch) == "").Clicked() {
+			if navPrimaryButton(c, tr("Rename")).Disabled(a.actionBusy || strings.TrimSpace(a.renameBranch) == "" || renameProblem != "").Clicked() {
 				a.beginRenameBranch()
 			}
 		})
+		if problem := refNameProblem(a.renameBranch); problem != "" {
+			ui.Text(c, problem).TextColor(c.Theme().Danger).FontSize(c.Theme().FontSize - 1)
+		}
 	}
 	if branch.Head {
 		ui.Row(c).Children(func() {

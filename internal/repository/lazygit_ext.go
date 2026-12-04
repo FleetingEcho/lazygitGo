@@ -131,18 +131,23 @@ func (s *gitSession) recentReflogPage(limit, skip int) ([]*models.Commit, error)
 	if limit > 0 {
 		args = append(args, fmt.Sprintf("--max-count=%d", limit))
 	}
-	args = append(args, "--format=%H%x00%ct%x00%gs%x00%P")
+	args = append(args, "--date=unix", "--format=%H%x00%ct%x00%gs%x00%P%x00%gd")
 	output, err := s.cmd.New(args).RunWithOutput()
 	if err != nil {
 		return nil, err
 	}
 	commits := make([]*models.Commit, 0, max(limit, 0))
 	for line := range strings.SplitSeq(strings.TrimSpace(output), "\n") {
-		fields := strings.SplitN(line, "\x00", 4)
-		if len(fields) != 4 {
+		fields := strings.SplitN(line, "\x00", 5)
+		if len(fields) != 5 {
 			continue
 		}
+		// The entry's age is when the reflog recorded it, not when the commit
+		// it points at was made: a checkout of an old commit happened now.
 		timestamp, _ := strconv.ParseInt(fields[1], 10, 64)
+		if recorded, ok := reflogSelectorTime(fields[4]); ok {
+			timestamp = recorded
+		}
 		var parents []string
 		if fields[3] != "" {
 			parents = strings.Split(fields[3], " ")
@@ -155,6 +160,17 @@ func (s *gitSession) recentReflogPage(limit, skip int) ([]*models.Commit, error)
 		}))
 	}
 	return commits, nil
+}
+
+// reflogSelectorTime reads the Unix time out of a "HEAD@{1796406000}" selector,
+// which is how %gd prints when git log runs with --date=unix.
+func reflogSelectorTime(selector string) (int64, bool) {
+	open := strings.LastIndex(selector, "@{")
+	if open < 0 || !strings.HasSuffix(selector, "}") {
+		return 0, false
+	}
+	value, err := strconv.ParseInt(selector[open+2:len(selector)-1], 10, 64)
+	return value, err == nil
 }
 
 // branchCommits reads the commits reachable from branch, newest first, as

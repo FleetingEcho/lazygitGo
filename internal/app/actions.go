@@ -1040,6 +1040,12 @@ func (a *app) refreshActionDetails(session repository.ProgressiveSession) {
 			a.applyQuietSnapshot(next,
 				snapshotSigns{refs: refsSignature(current)},
 				snapshotSigns{refs: refsSignature(next)})
+			if stashHashesChanged(current.Stashes, a.snapshot.Stashes) {
+				// Stashes are numbered from the newest: a read made before this
+				// list arrived named the old numbers, so it may hold another
+				// stash's files. Read the chosen stash again by its new number.
+				a.resetStashDetails()
+			}
 			if a.refreshPending && !a.repositoryDetailsLoading {
 				a.requestQuietRefresh()
 			}
@@ -1551,4 +1557,18 @@ func (a *app) refreshWindowTitle() {
 		title = repoName(a.snapshot.Root) + " — " + appName
 	}
 	a.window.SetTitle(title)
+}
+
+// stashHashesChanged reports whether two stash lists differ in which stash sits
+// at which number.
+func stashHashesChanged(before, after []repository.Stash) bool {
+	if len(before) != len(after) {
+		return true
+	}
+	for i := range before {
+		if before[i].Hash != after[i].Hash {
+			return true
+		}
+	}
+	return false
 }

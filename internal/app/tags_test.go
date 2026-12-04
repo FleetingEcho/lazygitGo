@@ -72,10 +72,9 @@ func TestTagCreateFormSubmitsLightweightAndAnnotatedTags(t *testing.T) {
 			checkSubmit(false)
 			h.clickButton(t, "Create tag")
 			call := fmt.Sprintf("create-tag:%s|%s|%s|%t", variant.name, variant.ref, variant.message, variant.annotated)
-			if h.app.confirm == nil || calls.has(call) {
-				t.Fatal("creating the tag did not wait for confirmation")
+			if h.app.confirm != nil {
+				t.Fatal("creating the tag asked for a second confirmation after its form")
 			}
-			h.clickButton(t, "Add tag")
 			h.waitForCall(t, calls, call)
 		})
 	}

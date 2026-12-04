@@ -294,6 +294,7 @@ func (a *app) confirmDiscardCurrentHunk() {
 				func(ctx context.Context, session repository.Session) error {
 					return previewAndApplyPatch(ctx, session, repository.PatchRequest{
 						Text: patchText, Target: repository.PatchWorktree, Reverse: true,
+						Summary: "Discard hunk in " + file.Path,
 					})
 				}, nil)
 		},
