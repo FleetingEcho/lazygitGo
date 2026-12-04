@@ -145,6 +145,9 @@ type appSettings struct {
 	// MarkdownLineHeight is the height of the preview's lines in ems, 1.5
 	// when unset.
 	MarkdownLineHeight float32 `json:"markdownLineHeight,omitempty"`
+	// MarkdownFontSize is the size of the preview's text, the theme's plus
+	// one when unset.
+	MarkdownFontSize float32 `json:"markdownFontSize,omitempty"`
 	// TerminalAlwaysDark keeps the integrated terminal on a fixed dark scheme
 	// when a light theme is chosen, instead of following the theme.
 	TerminalAlwaysDark bool `json:"terminalAlwaysDark,omitempty"`
