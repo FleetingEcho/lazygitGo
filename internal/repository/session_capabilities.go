@@ -156,6 +156,11 @@ type ChangesSession interface {
 	ApplyPatch(context.Context, PatchPreview) error
 	StageAll(context.Context) error
 	UnstageAll(context.Context) error
+	// StageFiles and UnstageFiles change exactly the given files in one
+	// recorded index change, as Stage All and Unstage All do for every file.
+	// They are how a header action acts on the files a search leaves showing.
+	StageFiles(context.Context, []File) error
+	UnstageFiles(context.Context, []File) error
 	Commit(context.Context, string, string, bool) error
 	Discard(context.Context, File) error
 	// DiscardFiles captures one recovery entry before removing the selection.
