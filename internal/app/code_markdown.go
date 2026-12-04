@@ -32,8 +32,13 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 	state := document.markdown
 	newBuffer := state == nil || state.buffer != buffer
 	if newBuffer {
+		// MDX shows its Markdown; the rest of its source stays as code.
+		mdx := isMDXDocument(document.path)
 		doc := mdeditor.NewDocument("")
-		source, err := richtext.NewMarkdownSourceWithOptions(doc.Rich(), nil, richtext.MarkdownSourceOptions{PreserveSoftBreaks: true, Extensions: true})
+		if mdx {
+			doc = mdeditor.NewMDXDocument("")
+		}
+		source, err := richtext.NewMarkdownSourceWithOptions(doc.Rich(), nil, richtext.MarkdownSourceOptions{PreserveSoftBreaks: true, Extensions: true, MDX: mdx})
 		if err != nil {
 			ui.Text(c, safeError(err)).TextColor(c.Theme().Danger)
 			return

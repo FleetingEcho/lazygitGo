@@ -1027,9 +1027,13 @@ func (a *app) codeMinimap(c *ui.Context, document *codeDocument) {
 	editor.Minimap(c, document.state).Width(86).FillHeight().Background(theme.Surface.Alpha(0.55)).Label(tr("Minimap"))
 }
 
+func isMDXDocument(name string) bool {
+	return strings.EqualFold(filepath.Ext(name), ".mdx")
+}
+
 func isMarkdownDocument(name string) bool {
 	switch strings.ToLower(filepath.Ext(name)) {
-	case ".md", ".markdown":
+	case ".md", ".markdown", ".mdx":
 		return true
 	default:
 		return false
