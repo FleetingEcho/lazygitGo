@@ -142,6 +142,9 @@ type appSettings struct {
 	// into the Markdown editor: whether to copy them beside the document, and
 	// where. Unset, they are copied into "assets".
 	MarkdownImages *mdeditor.ImageSettings `json:"markdownImages,omitempty"`
+	// MarkdownLineHeight is the height of the preview's lines in ems, 1.5
+	// when unset.
+	MarkdownLineHeight float32 `json:"markdownLineHeight,omitempty"`
 	// TerminalAlwaysDark keeps the integrated terminal on a fixed dark scheme
 	// when a light theme is chosen, instead of following the theme.
 	TerminalAlwaysDark bool `json:"terminalAlwaysDark,omitempty"`

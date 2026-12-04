@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,10 +85,12 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
 		a.codeMarkdownToolbar(c, document, state, canEdit, a.settings.MarkdownEditing && canEdit)
 		view = mdeditor.Editor(c.Key("markdown:"+document.path), state.doc, mdeditor.Options{
-			Preset:   preset,
-			Toolbar:  &mdeditor.ToolbarOptions{},
-			Label:    tr("Markdown preview"),
-			ReadOnly: readOnly,
+			Preset:  preset,
+			Toolbar: &mdeditor.ToolbarOptions{},
+			Label:   tr("Markdown preview"),
+			// This toolbar is the app's own, which sets the height.
+			LineHeight: a.markdownLineHeight(),
+			ReadOnly:   readOnly,
 
 			StatusBar:     true,
 			Messages:      markdownEditorMessages(),
@@ -263,6 +267,7 @@ func (a *app) codeMarkdownToolbar(c *ui.Context, document *codeDocument, state *
 					a.saveSettings()
 				}
 			}
+			a.markdownLineHeightControl(c)
 		}).Label(tr("Formatting")).Grow(1)
 		ui.Toolbar(c, func() {
 			if markdownIconButton(c, markdownCopyIcon, tr("Copy Markdown"), document.loading).Clicked() {
@@ -285,6 +290,47 @@ func (a *app) codeMarkdownToolbar(c *ui.Context, document *codeDocument, state *
 		}).Label(tr("More document actions"))
 	})
 	ui.Box(c).Height(1).FillWidth().Background(c.Theme().Border)
+}
+
+// The heights of the preview's lines, in tenths of an em.
+const (
+	markdownLineHeightDefault = 15
+	markdownLineHeightMin     = 10
+	markdownLineHeightMax     = 30
+)
+
+// markdownLineTenths is the height the user chose, in tenths of an em.
+func (a *app) markdownLineTenths() int {
+	tenths := int(math.Round(float64(a.settings.MarkdownLineHeight) * 10))
+	if tenths <= 0 {
+		return markdownLineHeightDefault
+	}
+	return min(max(tenths, markdownLineHeightMin), markdownLineHeightMax)
+}
+
+func (a *app) markdownLineHeight() float32 { return float32(a.markdownLineTenths()) / 10 }
+
+func (a *app) setMarkdownLineTenths(tenths int) {
+	a.settings.MarkdownLineHeight = float32(min(max(tenths, markdownLineHeightMin), markdownLineHeightMax)) / 10
+	a.saveSettings()
+}
+
+// markdownLineHeightControl is a number between the buttons that step it; the
+// number itself returns to the default.
+func (a *app) markdownLineHeightControl(c *ui.Context) {
+	tenths := a.markdownLineTenths()
+	button := func(text, label string, disabled bool) bool {
+		return ui.Button(c, text).KeepFocus().Label(label).Tooltip(label).Padding(3, 7).MinWidth(28).Disabled(disabled).Clicked()
+	}
+	if button("−", tr("Decrease line height"), tenths <= markdownLineHeightMin) {
+		a.setMarkdownLineTenths(tenths - 1)
+	}
+	if button(fmt.Sprintf("↕ %.1f", float32(tenths)/10), tr("Line height"), false) {
+		a.setMarkdownLineTenths(markdownLineHeightDefault)
+	}
+	if button("+", tr("Increase line height"), tenths >= markdownLineHeightMax) {
+		a.setMarkdownLineTenths(tenths + 1)
+	}
 }
 
 func (a *app) downloadCodeMarkdown(path, markdown string) {
