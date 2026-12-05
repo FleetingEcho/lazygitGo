@@ -322,8 +322,8 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 			return
 		}
 	}
-	hostingSettingRow(c, "Provider", "Choose the GitHub, GitLab or Bitbucket server type", func() {
-		names := []string{"GitLab", "GitHub", "Bitbucket"}
+	hostingSettingRow(c, "Provider", "Choose the GitHub, GitLab, Bitbucket or Gitea server type", func() {
+		names := []string{"GitLab", "GitHub", "Bitbucket", "Gitea"}
 		chosen := hostingProviderName(state.provider)
 		selects := ui.SelectBase(c, &chosen)
 		selects.Trigger.Grow(1).Padding(7, 10).Gap(8).
@@ -360,6 +360,10 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 		serverHint, serverPlaceholder = "https://bitbucket.org for Bitbucket Cloud, or your Bitbucket Data Center address", "https://bitbucket.example.com"
 		projectHint, projectPlaceholder = "Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote", "workspace/repository"
 	}
+	if state.provider == hostingProviderGitea {
+		serverHint, serverPlaceholder = "Your Gitea or Forgejo address, such as https://codeberg.org", "https://gitea.example.com"
+		projectHint, projectPlaceholder = "Optional: enter owner/repository, or leave empty to use each repository's remote", "owner/repository"
+	}
 	hostingSettingRow(c, "Server address", serverHint, func() {
 		recordedField(ui.TextInput(c, &state.url)).Label(tr("Server address")).
 			Placeholder(tr(serverPlaceholder)).Grow(1)
@@ -394,6 +398,9 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 	hint := "Optional: paste a personal access token (read_api is enough to browse). Leave it empty to use the login of gh or glab"
 	if state.provider == hostingProviderBitbucket {
 		hint = "Bitbucket access is read-only and has no CLI login, so add a token with read access (anonymous requests are heavily rate limited). Cloud: email:API token with repository and pull request read scopes. Data Center: an HTTP access token with repository read"
+	}
+	if state.provider == hostingProviderGitea {
+		hint = "Gitea and Forgejo have no CLI login, so add an access token with the read:repository and read:user scopes"
 	}
 	if state.hasToken {
 		hint = "A token is saved. It is hidden until you press the eye"
