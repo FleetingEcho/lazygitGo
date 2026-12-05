@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"os"
@@ -34,6 +35,11 @@ func TestHomeAutomaticallyOpensPlainFolderAndExplainsEditorMode(t *testing.T) {
 		t.Run(source, func(t *testing.T) {
 			opener := &recordedOpener{notRepository: true}
 			a := newApp(opener)
+			// Do not read this machine's saved settings or probe its Git: the
+			// offer must not depend on whether the developer hid it earlier.
+			a.pathUserData = t.TempDir()
+			a.gitAvailable = func() bool { return true }
+			a.detectGit = func(context.Context) repository.GitInfo { return healthyGit }
 			root := t.TempDir()
 			if source == "recent card" {
 				a.recentRepositories = []recentRepository{{Path: root, LastOpened: timeNow()}}
