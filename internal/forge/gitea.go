@@ -170,25 +170,41 @@ func giteaKeep(request ChangeRequest, pull giteaPull, query Query, filter StateF
 	return true
 }
 
+// giteaListPages bounds how many server pages one listing page may read
+// while client-side filters drop requests.
+const giteaListPages = 40
+
+// giteaFiltersOnClient reports whether giteaKeep may drop requests the server
+// returned, so a server page no longer maps onto a listing page.
+func giteaFiltersOnClient(query Query, filter StateFilter) bool {
+	return filter == FilterMerged || filter == FilterClosed || query.SourceBranch != "" || query.TargetBranch != "" ||
+		strings.TrimPrefix(query.Reviewer, "@") != "" || query.Draft != DraftAny
+}
+
 // searchGitea lists one page of pull requests. The pulls listing filters by
 // state and author on the server. Text, assignee, label and date filters go
 // through the issue search, whose results are then read as pull requests.
-// Branch, reviewer, draft and merged filters are applied to the page the
-// server returns, so a filtered page may hold fewer than limit items.
+// Branch, reviewer, draft and merged filters are applied on the client, so a
+// filtered listing reads server pages from the start until it has filled the
+// requested page, the way the gh listing reads up to its page.
 func (c *cliClient) searchGitea(ctx context.Context, query Query, filter StateFilter, limit int) ([]ChangeRequest, error) {
 	page := max(query.Page, 1)
-	pageSize, pagesPerPage := limit, 1
-	if limit > giteaPageSize {
-		pageSize = giteaPageSize
-		pagesPerPage = (limit + giteaPageSize - 1) / giteaPageSize
+	pageSize := min(limit, giteaPageSize)
+	skip, want := (page-1)*limit, page*limit
+	first, last := 1, giteaListPages
+	if !giteaFiltersOnClient(query, filter) {
+		first = skip/pageSize + 1
+		skip -= (first - 1) * pageSize
+		want -= (first - 1) * pageSize
+		last = first + (want-skip+pageSize-1)/pageSize - 1
 	}
 	issueSearch := giteaNeedsIssueSearch(query)
 	var items []ChangeRequest
-	for n := 0; n < pagesPerPage; n++ {
+	for serverPage := first; serverPage <= last && len(items) < want; serverPage++ {
 		values := url.Values{}
 		values.Set("state", giteaStateValue(filter))
 		values.Set("limit", strconv.Itoa(pageSize))
-		values.Set("page", strconv.Itoa((page-1)*pagesPerPage+n+1))
+		values.Set("page", strconv.Itoa(serverPage))
 		var pulls []giteaPull
 		var count int
 		var err error
@@ -219,10 +235,10 @@ func (c *cliClient) searchGitea(ctx context.Context, query Query, filter StateFi
 			break
 		}
 	}
-	if len(items) > limit {
-		items = items[:limit]
+	if skip >= len(items) {
+		return nil, nil
 	}
-	return items, nil
+	return items[skip:min(want, len(items))], nil
 }
 
 // giteaUnknownUser reports the error Gitea and Forgejo return when an author
@@ -397,9 +413,15 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 	if err := c.giteaPaged(ctx, base+"/files", decodeGiteaPage(&files)); err != nil {
 		return Detail{}, fmt.Errorf("load Gitea changed files: %w", err)
 	}
+	// The issue comments endpoint ignores page and limit and answers with
+	// every comment, so it is read once.
 	var comments []giteaComment
-	if err := c.giteaPaged(ctx, fmt.Sprintf("{repository}/issues/%d/comments", number), decodeGiteaPage(&comments)); err != nil {
+	data, err := c.api(ctx, giteaTool, fmt.Sprintf("{repository}/issues/%d/comments", number))
+	if err != nil {
 		return Detail{}, fmt.Errorf("load Gitea comments: %w", err)
+	}
+	if err := json.Unmarshal(data, &comments); err != nil {
+		return Detail{}, fmt.Errorf("decode Gitea comments: %w", err)
 	}
 	var reviews []giteaReview
 	if err := c.giteaPaged(ctx, base+"/reviews", decodeGiteaPage(&reviews)); err != nil {

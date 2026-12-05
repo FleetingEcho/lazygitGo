@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -84,28 +86,56 @@ func TestSearchGiteaUnknownUserFindsNothing(t *testing.T) {
 	}
 }
 
+// giteaPagedRunner serves pulls page by page the way the server does.
+type giteaPagedRunner struct {
+	pulls []string
+	pages []string
+}
+
+func (r *giteaPagedRunner) PullRequestTool(context.Context) (string, error) { return giteaTool, nil }
+
+func (r *giteaPagedRunner) RunHostingCommand(_ context.Context, _ string, args []string) (string, error) {
+	_, query, _ := strings.Cut(args[len(args)-1], "?")
+	values, _ := url.ParseQuery(query)
+	page, _ := strconv.Atoi(values.Get("page"))
+	limit, _ := strconv.Atoi(values.Get("limit"))
+	r.pages = append(r.pages, values.Get("page"))
+	from, to := min((page-1)*limit, len(r.pulls)), min(page*limit, len(r.pulls))
+	return "[" + strings.Join(r.pulls[from:to], ",") + "]", nil
+}
+
 func TestSearchGiteaPagesAndFiltersOnTheClient(t *testing.T) {
-	var pulls []string
-	for i := 1; i <= 50; i++ {
-		state, merged := "closed", i%2 == 0
-		pulls = append(pulls, giteaPullJSON(i, "PR", state, merged, "topic"))
+	// 300 closed requests, one in three merged: 100 merged in all.
+	runner := &giteaPagedRunner{}
+	for i := 1; i <= 300; i++ {
+		runner.pulls = append(runner.pulls, giteaPullJSON(i, "PR", "closed", i%3 == 0, "topic"))
 	}
-	runner := giteaRunner(map[string]string{"{repository}/pulls": "[" + strings.Join(pulls, ",") + "]"})
-	items, err := NewCLIClient(runner).Search(context.Background(), Query{State: FilterMerged, Page: 2}, 100)
+	items, err := NewCLIClient(runner).Search(context.Background(), Query{State: FilterMerged, Page: 1}, 60)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Two server pages of 50 make one page of 100; only merged requests stay.
-	if len(items) != 50 || items[0].State != StateMerged {
-		t.Fatalf("items = %d %+v", len(items), items[0])
+	// A merged page is filled from as many server pages as it takes.
+	if len(items) != 60 || items[0].Number != 3 || items[59].Number != 180 {
+		t.Fatalf("page 1 = %d items, %d..%d", len(items), items[0].Number, items[len(items)-1].Number)
 	}
-	if len(runner.calls) != 2 || !strings.Contains(runner.calls[0].endpoint, "page=3") || !strings.Contains(runner.calls[1].endpoint, "page=4") ||
-		!strings.Contains(runner.calls[0].endpoint, "state=closed") {
-		t.Fatalf("calls = %+v", runner.calls)
+	items, _ = NewCLIClient(runner).Search(context.Background(), Query{State: FilterMerged, Page: 2}, 60)
+	if len(items) != 40 || items[0].Number != 183 || items[39].Number != 300 {
+		t.Fatalf("page 2 = %d items", len(items))
+	}
+	items, _ = NewCLIClient(runner).Search(context.Background(), Query{State: FilterMerged, Page: 3}, 60)
+	if len(items) != 0 {
+		t.Fatalf("page 3 = %d items", len(items))
 	}
 
-	runner = giteaRunner(map[string]string{"{repository}/pulls": "[" + giteaPullJSON(1, "A", "open", false, "one") + "," + giteaPullJSON(2, "WIP: B", "open", false, "two") + "]"})
-	items, _ = NewCLIClient(runner).Search(context.Background(), Query{SourceBranch: "two", Draft: DraftOnly, Reviewer: "grace"}, 20)
+	// Without client-side filters a listing page reads only its own server pages.
+	runner.pages = nil
+	items, _ = NewCLIClient(runner).Search(context.Background(), Query{State: FilterAll, Page: 2}, 100)
+	if len(items) != 100 || items[0].Number != 101 || strings.Join(runner.pages, ",") != "3,4" {
+		t.Fatalf("unfiltered page 2 = %d items from pages %v", len(items), runner.pages)
+	}
+
+	filtered := giteaRunner(map[string]string{"{repository}/pulls": "[" + giteaPullJSON(1, "A", "open", false, "one") + "," + giteaPullJSON(2, "WIP: B", "open", false, "two") + "]"})
+	items, _ = NewCLIClient(filtered).Search(context.Background(), Query{SourceBranch: "two", Draft: DraftOnly, Reviewer: "grace"}, 20)
 	if len(items) != 1 || items[0].Number != 2 || !items[0].Draft {
 		t.Fatalf("filtered = %+v", items)
 	}
@@ -241,10 +271,21 @@ func TestGetGiteaDetail(t *testing.T) {
 		detail.Checks[1].Status != "in_progress" || detail.Checks[1].URL != "" {
 		t.Fatalf("checks = %+v", detail.Checks)
 	}
+	comments := 0
 	for _, call := range runner.calls {
 		if call.method != "GET" {
 			t.Fatalf("detail wrote: %+v", call)
 		}
+		if strings.HasPrefix(call.endpoint, "{repository}/issues/1/comments") {
+			comments++
+			// The server ignores paging here and always answers with every comment.
+			if strings.Contains(call.endpoint, "page=") {
+				t.Fatalf("comments read with paging: %s", call.endpoint)
+			}
+		}
+	}
+	if comments != 1 {
+		t.Fatalf("comments read %d times", comments)
 	}
 }
 
