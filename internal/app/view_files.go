@@ -548,7 +548,7 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services ui.Services) {
 	if m.Item(tr("Open in built-in editor")).Chosen() {
 		a.openGitFileInBuiltInEditor(root, file.Path)
 	}
-	if file.Tracked && !file.Deleted && m.Item(tr("Blame")).Chosen() {
+	if file.Tracked && !file.Deleted && m.Item(tr("Blame in built-in editor")).Chosen() {
 		a.openGitFileBlameInBuiltInEditor(root, file.Path)
 	}
 	m.Separator()

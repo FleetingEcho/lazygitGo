@@ -466,3 +466,35 @@ func TestAbortPausedEditOffersNoUndo(t *testing.T) {
 		t.Fatalf("aborted edit incorrectly offers undo: %+v", records[0])
 	}
 }
+
+// A revision Git cannot resolve is read by `git bisect start` as a path, which
+// would start a bisect that waits for a good commit forever. It is refused
+// before anything starts.
+func TestBisectStartRefusesAnUnknownRevision(t *testing.T) {
+	dir, session := newHistoryEditingSession(t)
+	ctx := context.Background()
+	for i := 1; i <= 3; i++ {
+		writeHistoryCommit(t, dir, "file.txt", strings.Repeat("x", i)+"\n", fmt.Sprintf("c%d", i))
+	}
+	err := session.BisectStart(ctx, "HEAD", "no-such-ref")
+	if err == nil || !strings.Contains(err.Error(), "no-such-ref") {
+		t.Fatalf("starting a bisect from an unknown good revision = %v, want an error naming it", err)
+	}
+	state, stateErr := session.(*gitSession).BisectState(ctx)
+	if stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if state.Active {
+		t.Fatal("a bisect was started although its good revision does not exist")
+	}
+}
+
+func TestFirstBadFromLogReadsGitsVerdict(t *testing.T) {
+	log := "git bisect start\n# good: [abc1234] one\ngit bisect good abc1234\n# first 'bad' commit: [9e448b6d3c9b] side commit\n"
+	if got := firstBadFromLog(log, "bad"); got != "9e448b6d3c9b" {
+		t.Fatalf("firstBadFromLog = %q", got)
+	}
+	if got := firstBadFromLog("git bisect start\n", "bad"); got != "" {
+		t.Fatalf("an unfinished bisect reported %q as its verdict", got)
+	}
+}

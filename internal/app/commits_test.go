@@ -323,16 +323,10 @@ func TestCurrentBranchCommitRowMenuRewordsTheSelectedCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if h.app.confirm == nil {
-		t.Fatal("rewording asked for no confirmation")
+	if h.app.confirm != nil {
+		t.Fatal("rewording asked for a second confirmation after the form")
 	}
 	want := "reword:c2c2c2c2:Second commit, clarified:A longer explanation"
-	if calls.has(want) {
-		t.Fatal("rewording ran before confirmation")
-	}
-	if err := h.tester.Click("Reword commit"); err != nil {
-		t.Fatal(err)
-	}
 	h.waitFor(t, "the commit to be reworded", func() bool { return calls.has(want) })
 }
 
@@ -361,11 +355,8 @@ func TestOtherBranchCommitRowMenuCreatesATagAtTheSelectedCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if h.app.confirm == nil || calls.has("tag:v9.0.0:c1c1c1c1") {
-		t.Fatal("tag creation did not wait for confirmation")
-	}
-	if err := h.tester.Click("Add tag"); err != nil {
-		t.Fatal(err)
+	if h.app.confirm != nil {
+		t.Fatal("tag creation asked for a second confirmation after its form")
 	}
 	h.waitFor(t, "the tag to be created", func() bool {
 		return calls.has("tag:v9.0.0:c1c1c1c1")
@@ -441,14 +432,9 @@ func TestCommitRowMenuRewordsTheSelectedCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if h.app.confirm == nil {
-		t.Fatal("rewording history asked for no confirmation")
-	}
-	if calls.has("reword:c2c2c2c2:Second commit, clarified:A longer explanation") {
-		t.Fatal("reword ran before confirmation")
-	}
-	if err := h.tester.Click("Reword commit"); err != nil {
-		t.Fatal(err)
+	// The form is the confirmation: its button runs the reword at once.
+	if h.app.confirm != nil {
+		t.Fatal("rewording asked a second confirmation after the form")
 	}
 	h.waitFor(t, "the commit to be reworded", func() bool {
 		return calls.has("reword:c2c2c2c2:Second commit, clarified:A longer explanation")
@@ -521,11 +507,8 @@ func TestCommitRowMenuCreatesATagAtTheCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if h.app.confirm == nil {
-		t.Fatal("creating a tag asked no confirmation")
-	}
-	if err := h.tester.Click("Add tag"); err != nil {
-		t.Fatal(err)
+	if h.app.confirm != nil {
+		t.Fatal("creating a tag asked for a second confirmation after its form")
 	}
 	h.waitFor(t, "the tag to be created", func() bool {
 		return calls.has("tag:v9.0.0:c2c2c2c2")

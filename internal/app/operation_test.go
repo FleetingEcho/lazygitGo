@@ -143,10 +143,17 @@ func TestGuidedStyleKeepsExistingOperationDrivers(t *testing.T) {
 				t.Fatalf("open the existing %s confirmation: %v", test.action, err)
 			}
 			h.tester.Frame()
-			if h.app.confirm == nil {
-				t.Fatalf("guided style removed %s confirmation", test.action)
+			if test.action == repository.OperationActionContinue {
+				// Continue is the explicit, safe step: it runs on the click.
+				if h.app.confirm != nil {
+					t.Fatal("continuing a rebase asked for a confirmation")
+				}
+			} else {
+				if h.app.confirm == nil {
+					t.Fatalf("guided style removed %s confirmation", test.action)
+				}
+				h.app.confirm.run()
 			}
-			h.app.confirm.run()
 			h.tester.Frame()
 			h.settle(t)
 			want := "drive:" + string(test.action) + ":approved-operation"

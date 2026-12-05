@@ -16,11 +16,22 @@ func (a *app) beginFetch() {
 	}, nil)
 }
 
+// reversibleWithoutConfirmation names the attention actions that run at once:
+// each is undone with Undo or by one opposite action, and loses nothing.
+var reversibleWithoutConfirmation = map[string]bool{"Stash": true, "Checkout": true}
+
 // confirmAttention is shared by every entry point for operations that need
 // review. Capture their targets before opening the modal, rather than reading
 // the current row or form again after the user confirms.
 func (a *app) confirmAttention(title, target, detail string, run func()) {
 	if a.actionBusy || a.session == nil {
+		return
+	}
+	if reversibleWithoutConfirmation[title] {
+		// What these do can be taken back (Undo for a checkout, a stash pop,
+		// deleting a tag), and the form or menu the user just used was the
+		// decision: a second dialog only slows them down.
+		run()
 		return
 	}
 	a.askConfirm(confirmRequest{
@@ -180,6 +191,12 @@ func (a *app) confirmContinueOperation() {
 				}
 			})
 		}
+	}
+	// Only a merge needs words from the user; rebase, cherry-pick and revert
+	// continue on the click itself.
+	if message == nil {
+		request.run()
+		return
 	}
 	a.askConfirm(request)
 }

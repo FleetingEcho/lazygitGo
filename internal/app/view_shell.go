@@ -546,14 +546,14 @@ func (a *app) headerViewWithID(c *ui.Context, keyboardID string) {
 					a.actionBusy || len(a.snapshot.Remotes) == 0, a.beginFetch)
 			}
 			if !editorOnly && a.headerActionVisible("pull") {
-				iconButton(c, "Pull", "Pull from the upstream branch", pullIcon,
-					a.actionBusy, func() {
+				iconButton(c, "Pull", noRemoteTip(a, "Pull from the upstream branch"), pullIcon,
+					a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
 						a.confirmPull()
 					})
 			}
 			if !editorOnly && a.headerActionVisible("push") {
-				iconButton(c, "Push", "Push to the remote", pushIcon,
-					a.actionBusy, func() {
+				iconButton(c, "Push", noRemoteTip(a, "Push to the remote"), pushIcon,
+					a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
 						a.confirmPush()
 					})
 			}
@@ -1069,4 +1069,13 @@ func (a *app) recentRenameModal(c *ui.Context) {
 			}
 		})
 	})
+}
+
+// noRemoteTip explains a disabled Pull or Push: with no remote there is
+// nothing to pull from or push to.
+func noRemoteTip(a *app, tip string) string {
+	if len(a.snapshot.Remotes) == 0 {
+		return tr("This repository has no remote yet. Add one in Remotes first.")
+	}
+	return tip
 }

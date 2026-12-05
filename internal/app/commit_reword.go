@@ -61,19 +61,10 @@ func (a *app) beginCommitReword() {
 	}
 	commit := a.commitRewordCommit
 	description := strings.TrimSpace(a.commitRewordBody)
-	detail := commit.Subject + "\n\n" + tr("Only this commit's message changes; staged and unstaged file changes are not committed. If it is older than HEAD, later commits will be rewritten with new hashes.")
-	a.askConfirm(confirmRequest{
-		title:        "Reword Commit",
-		message:      trf("Change the message of %s?", commit.ShortHash),
-		detail:       detail,
-		confirmLabel: "Reword commit",
-		run: func() {
-			a.beginRepositoryActionMessage(trf("Reworded %s", commit.ShortHash), "",
-				func(ctx context.Context, session repository.Session) error {
-					return requireHistorySession(session).RewordCommit(ctx, commit, summary, description)
-				}, a.closeCommitRewordForm)
-		},
-	})
+	a.beginRepositoryActionMessage(trf("Reworded %s", commit.ShortHash), "",
+		func(ctx context.Context, session repository.Session) error {
+			return requireHistorySession(session).RewordCommit(ctx, commit, summary, description)
+		}, a.closeCommitRewordForm)
 }
 
 func (a *app) rewordSelectedCommit() {
@@ -105,8 +96,11 @@ func (a *app) commitRewordModal(c *ui.Context) {
 					})
 					iconButton(c, "Close the reword form", "Escape", closeIcon, a.actionBusy, a.closeCommitRewordForm)
 				})
-				recordedField(ui.TextInput(c, &a.commitRewordSummary)).Label(tr("Summary")).Placeholder(tr("Describe the change")).
+				summaryField := recordedField(ui.TextInput(c, &a.commitRewordSummary)).Label(tr("Summary")).Placeholder(tr("Describe the change")).
 					Disabled(a.commitRewordLoading || a.actionBusy)
+				if summaryField.Submitted() {
+					a.beginCommitReword()
+				}
 				ui.TextArea(c, &a.commitRewordBody).Label(tr("Description")).Placeholder(tr("Optional details")).Height(150).
 					Disabled(a.commitRewordLoading || a.actionBusy)
 				if a.commitRewordLoading {

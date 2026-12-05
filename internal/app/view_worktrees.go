@@ -608,9 +608,10 @@ func (a *app) worktreeRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) 
 func (a *app) worktreeFormModal(c *ui.Context) {
 	a.repositoryFormModal(c, &a.showWorktreeForm, 680, "Create Worktree",
 		"Check out another branch beside this repository.", worktreesIcon, func() {
+			submitted := false // Enter in a text field creates the worktree.
 			ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-				recordedField(ui.TextInput(c, &a.worktreePath)).Label(tr("Worktree path")).
-					Placeholder(tr("/path/to/worktree")).AutoFocus().Grow(1)
+				submitted = recordedField(ui.TextInput(c, &a.worktreePath)).Label(tr("Worktree path")).
+					Placeholder(tr("/path/to/worktree")).AutoFocus().Grow(1).Submitted() || submitted
 				if navButton(c, tr("Use suggested path")).Clicked() {
 					a.worktreePath = a.suggestedWorktreePath()
 				}
@@ -623,8 +624,8 @@ func (a *app) worktreeFormModal(c *ui.Context) {
 				recordedInput(ui.Select(c, &a.worktreeBase, refs)).Label(tr("Base ref")).Grow(1)
 			}
 			if !a.worktreeDetach && !a.worktreeTemporary {
-				recordedField(ui.TextInput(c, &a.worktreeBranch)).Label(tr("New branch (optional)")).
-					Placeholder(tr("feature/my-work"))
+				submitted = recordedField(ui.TextInput(c, &a.worktreeBranch)).Label(tr("New branch (optional)")).
+					Placeholder(tr("feature/my-work")).Submitted() || submitted
 			}
 			ui.Row(c).Gap(14).Children(func() {
 				recordedInput(ui.Checkbox(c, &a.worktreeTemporary, tr("Temporary detached worktree")))
@@ -652,7 +653,7 @@ func (a *app) worktreeFormModal(c *ui.Context) {
 				invalid := strings.TrimSpace(a.worktreePath) == "" ||
 					(!a.worktreeOrphan && !a.worktreeGuessRemote && strings.TrimSpace(a.worktreeBase) == "") ||
 					(a.worktreeOrphan && strings.TrimSpace(a.worktreeBranch) == "")
-				if navPrimaryButton(c, tr("Create worktree")).Disabled(a.actionBusy || invalid).Clicked() {
+				if navPrimaryButton(c, tr("Create worktree")).Disabled(a.actionBusy || invalid).Clicked() || (submitted && !a.actionBusy && !invalid) {
 					a.beginCreateWorktree()
 				}
 			})

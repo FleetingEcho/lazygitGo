@@ -9,6 +9,16 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
+// expectNoConfirmForTest is for the actions that run at once: it fails if one
+// still asks, and otherwise lets the action's work start.
+func (h *harness) expectNoConfirmForTest(t *testing.T) {
+	t.Helper()
+	h.tester.Frame()
+	if h.app.confirm != nil {
+		t.Fatalf("the action asked for a confirmation: %q", h.app.confirm.title)
+	}
+}
+
 func (h *harness) confirmAttentionForTest(t *testing.T) {
 	t.Helper()
 	h.waitFor(t, "operation confirmation", func() bool {
@@ -157,13 +167,10 @@ func TestAttentionOperationsRequireConfirmationAndCancel(t *testing.T) {
 	}{
 		{"push", func(a *app) { a.confirmPush() }},
 		{"pull", func(a *app) { a.confirmPull() }},
-		{"checkout", func(a *app) { a.checkoutBranch("feature") }},
 		{"branch pull", func(a *app) { a.beginPullBranch(a.snapshot.Branches[0]) }},
 		{"fast forward", func(a *app) { a.beginFastForwardBranch(a.snapshot.Branches[0]) }},
 		{"unset upstream", func(a *app) { a.beginUnsetUpstream(a.snapshot.Branches[0]) }},
 		{"set upstream", func(a *app) { a.beginSetUpstream(a.snapshot.Remotes[0], a.snapshot.Remotes[0].Branches[0]) }},
-		{"stash", func(a *app) { a.beginStashChanges() }},
-		{"stash staged", func(a *app) { a.stashStagedChanges() }},
 		{"apply stash", func(a *app) { a.applyStash(repository.Stash{Index: 0, Name: "saved work"}) }},
 		{"apply stash file", func(a *app) {
 			a.applyStashFile(repository.Stash{Index: 0, Name: "saved work"}, repository.CommitFile{Path: "one.txt"})
@@ -232,6 +239,30 @@ func TestConfirmationRejectsChangedRepositoryOrBranch(t *testing.T) {
 			if ran {
 				t.Fatal("stale confirmation ran against a different target")
 			}
+		})
+	}
+}
+
+// A checkout and a stash are undone with Undo or one opposite action, and the
+// control the user used was already the decision: they run without a dialog.
+func TestReversibleOperationsRunWithoutAConfirmationDialog(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(*app)
+		call string
+	}{
+		{"checkout", func(a *app) { a.checkoutBranch("feature") }, "checkout:feature"},
+		{"stash", func(a *app) { a.beginStashChanges() }, "stash"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h, calls := historyHarness(t)
+			before := len(calls.all())
+			tc.run(h.app)
+			if h.app.confirm != nil {
+				t.Fatalf("%s asked for a confirmation first", tc.name)
+			}
+			h.waitFor(t, tc.name+" call", func() bool { return len(calls.all()) > before })
 		})
 	}
 }
