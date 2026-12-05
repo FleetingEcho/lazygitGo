@@ -152,6 +152,8 @@ func (c *cliClient) Get(ctx context.Context, request ChangeRequest) (Detail, err
 		return c.getBitbucketCloud(ctx, request.Number)
 	case bitbucketServerTool:
 		return c.getBitbucketServer(ctx, request.Number)
+	case giteaTool:
+		return c.getGitea(ctx, request.Number)
 	case "gh":
 		return c.getGitHub(ctx, request.Number)
 	case "glab":
