@@ -546,3 +546,51 @@ func TestKeyboardTabStillTraversesToolbarAndConfirmationControls(t *testing.T) {
 		t.Fatal("Shift+Tab escaped the confirmation")
 	}
 }
+
+// Escape closes an open menu before it goes back a pane. In the tabbed shell
+// the page's own scope is in the focus chain, ahead of the menu's overlay, so
+// Back must be the window's Escape or the menu could not be closed with it.
+func TestEscapeClosesAnOpenMenuBeforeGoingBack(t *testing.T) {
+	s, tt, _ := newShellTester(t, repository.Snapshot{})
+	readyShellTab(s, "/work/one")
+	s.active = len(s.tabs) - 1
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("Theme"); err != nil {
+		t.Fatalf("%v %q", err, tt.Texts())
+	}
+	tt.Frame()
+	if _, ok := tt.Find("Customize theme"); !ok {
+		t.Fatalf("theme menu not open: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, ok := tt.Find("Customize theme"); ok {
+		t.Fatal("Escape left the theme menu open")
+	}
+}
+
+// A click that opens a menu leaves the focus in the menu. The app moves the
+// focus after a click to the stop nearest to it, so that Tab goes on from
+// there; taken out of the menu, the focus left its keys to that stop, and what
+// was typed after Escape closed the menu went to the stop, not the editor.
+func TestClickThatOpensAMenuLeavesTheFocusInIt(t *testing.T) {
+	h := menuTestApp(t)
+	h.tester.Frame()
+	r, ok := h.tester.Find("Theme")
+	if !ok {
+		t.Fatalf("no Theme button: %q", h.tester.Texts())
+	}
+	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	for range 4 {
+		h.tester.Frame()
+	}
+	if _, ok := h.tester.Find("Customize theme"); !ok {
+		t.Fatal("the Theme menu did not open")
+	}
+	for _, info := range h.tester.AccessAll() {
+		if info.Focused && info.Name != "" {
+			t.Fatalf("the focus left the open menu for %q", info.Name)
+		}
+	}
+}

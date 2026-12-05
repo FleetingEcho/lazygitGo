@@ -235,3 +235,52 @@ func TestCodeRecoveryWriteFailureRetriesUnchangedBuffer(t *testing.T) {
 	h.app.code.recoverySeq++
 	h.updates.waitForUpdate(t)
 }
+
+// Don't Save is a decision: the discarded buffer leaves the recovery file at
+// once, so closing the window before the next quiet-period write cannot bring
+// it back on the next launch. Another file's recovery stays.
+func TestDontSaveRemovesTheBufferFromRecovery(t *testing.T) {
+	h := menuTestApp(t)
+	root := t.TempDir()
+	h.app.snapshot.Root = root
+	h.app.pathUserData = t.TempDir()
+	h.app.code.recoveryRoot = root
+	h.app.code.recoveryLoaded = true
+	filename := codeRecoveryPath(h.app.pathUserData, root)
+	base := stampLocalFile([]byte("base"))
+	if err := writeCodeRecovery(filename, codeRecoveryFile{Version: codeRecoveryVersion, Root: root, Entries: []codeRecoveryEntry{
+		{Path: "note.md", Stamp: base, Content: []byte("discarded")},
+		{Path: "other.md", Stamp: base, Content: []byte("kept")},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	state := &editor.State{Buffer: editor.NewBuffer("base")}
+	state.Insert("discarded")
+	h.app.code.documents = map[string]*codeDocument{"note.md": {
+		path: "note.md", state: state, localStamp: base, localStampKnown: true,
+	}}
+	h.app.code.tabs = []string{"note.md"}
+	closed := false
+	h.app.confirmCodeChanges([]string{"note.md"}, func() { closed = true })
+	h.app.confirm.alternative()
+	if !closed {
+		t.Fatal("Don't Save did not go on")
+	}
+	got, err := readCodeRecovery(filename, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Entries) != 1 || got.Entries[0].Path != "other.md" {
+		t.Fatalf("recovery after Don't Save = %+v", got.Entries)
+	}
+	// The buffer is still open while the window closes: a frame must not
+	// write it back.
+	if h.app.codeRecoveryInputChanged() && len(h.app.code.recoveryInput) != 0 {
+		t.Fatalf("the discarded buffer is recovered again: %+v", h.app.code.recoveryInput)
+	}
+	// An edit after Don't Save is new work and is recovered.
+	state.Insert("!")
+	if !h.app.codeRecoveryInputChanged() || len(h.app.code.recoveryInput) != 1 {
+		t.Fatal("an edit after Don't Save is not recovered")
+	}
+}
