@@ -326,9 +326,11 @@ func isBuiltInHostingTool(program string) bool {
 // no source-branch filter, so the open requests are read page by page.
 const giteaOpenPullPages = 10
 
-// openGiteaPullRequest finds the open request whose source is branch.
+// openGiteaPullRequest finds the open request whose source is branch. A
+// request from this repository wins over a fork's branch of the same name.
 func (s *gitSession) openGiteaPullRequest(ctx context.Context, branch string) (string, error) {
 	branch = strings.TrimPrefix(branch, "refs/heads/")
+	forkLink := ""
 	for page := 1; page <= giteaOpenPullPages; page++ {
 		query := url.Values{"state": {"open"}, "sort": {"recentupdate"}, "limit": {"50"}, "page": {fmt.Sprint(page)}}
 		output, err := s.runHosting(ctx, GiteaTool, []string{"api", "{repository}/pulls?" + query.Encode()})
@@ -336,10 +338,9 @@ func (s *gitSession) openGiteaPullRequest(ctx context.Context, branch string) (s
 			return "", err
 		}
 		var pulls []struct {
-			HTMLURL string `json:"html_url"`
-			Head    struct {
-				Ref string `json:"ref"`
-			} `json:"head"`
+			HTMLURL string          `json:"html_url"`
+			Head    giteaPullBranch `json:"head"`
+			Base    giteaPullBranch `json:"base"`
 		}
 		if json.Unmarshal([]byte(output), &pulls) != nil {
 			return "", errors.New("gitea: unexpected pull request listing")
@@ -348,14 +349,32 @@ func (s *gitSession) openGiteaPullRequest(ctx context.Context, branch string) (s
 			if pull.Head.Ref != branch {
 				continue
 			}
-			if link := pullRequestLink(pull.HTMLURL); link != "" {
+			link := pullRequestLink(pull.HTMLURL)
+			if link == "" {
+				return "", fmt.Errorf("could not find a pull request URL for %s", branch)
+			}
+			if pull.Head.Repo == nil || pull.Base.Repo == nil || strings.EqualFold(pull.Head.Repo.FullName, pull.Base.Repo.FullName) {
 				return link, nil
 			}
-			return "", fmt.Errorf("could not find a pull request URL for %s", branch)
+			if forkLink == "" {
+				forkLink = link
+			}
 		}
 		if len(pulls) < 50 {
 			break
 		}
 	}
+	if forkLink != "" {
+		return forkLink, nil
+	}
 	return "", ErrPullRequestMissing
+}
+
+// giteaPullBranch is one side of a pull request. Repo is null when a fork
+// has been deleted.
+type giteaPullBranch struct {
+	Ref  string `json:"ref"`
+	Repo *struct {
+		FullName string `json:"full_name"`
+	} `json:"repo"`
 }
