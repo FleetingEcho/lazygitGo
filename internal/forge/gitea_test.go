@@ -3,6 +3,7 @@ package forge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -58,6 +59,28 @@ func TestSearchGiteaListsPullRequests(t *testing.T) {
 		if !strings.Contains(call.endpoint, want) {
 			t.Fatalf("endpoint %q lacks %q", call.endpoint, want)
 		}
+	}
+}
+
+type giteaFailingRunner struct{ err error }
+
+func (r giteaFailingRunner) PullRequestTool(context.Context) (string, error) { return giteaTool, nil }
+
+func (r giteaFailingRunner) RunHostingCommand(context.Context, string, []string) (string, error) {
+	return "", r.err
+}
+
+func TestSearchGiteaUnknownUserFindsNothing(t *testing.T) {
+	unknown := giteaFailingRunner{errors.New("gitea: user does not exist [uid: 0, name: ad] (HTTP 400)")}
+	for _, query := range []Query{{Author: "@ad"}, {Text: "notes", Assignee: "@ad"}} {
+		items, err := NewCLIClient(unknown).Search(context.Background(), query, 20)
+		if err != nil || len(items) != 0 {
+			t.Fatalf("query %+v: items = %+v, %v", query, items, err)
+		}
+	}
+	failing := giteaFailingRunner{errors.New("gitea: Internal Server Error (HTTP 500)")}
+	if _, err := NewCLIClient(failing).Search(context.Background(), Query{Author: "@ada"}, 20); err == nil {
+		t.Fatal("a server error must still fail the search")
 	}
 }
 
