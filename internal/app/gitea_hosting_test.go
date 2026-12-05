@@ -85,3 +85,19 @@ func TestGiteaRequestLinks(t *testing.T) {
 		t.Fatalf("checkout = %q", got)
 	}
 }
+
+func TestGiteaNewPullRequestAndIssuesPages(t *testing.T) {
+	items := []forge.ChangeRequest{{Provider: forge.Gitea, Number: 7, URL: "https://git.example.com/team/app/pulls/7"}}
+	if got := newChangeRequestURL(items); got != "https://git.example.com/team/app/compare" {
+		t.Fatalf("new request page = %q", got)
+	}
+	if got := issuesURL(items); got != "https://git.example.com/team/app/issues" {
+		t.Fatalf("issues page = %q", got)
+	}
+	if got := defaultNewChangeRequestURL(hostingProviderGitea, "https://codeberg.org/team/app"); got != "https://codeberg.org/team/app/compare" {
+		t.Fatalf("default new request page = %q", got)
+	}
+	if got := defaultNewChangeRequestURL(hostingProviderGitea, ""); got != "" {
+		t.Fatalf("default new request page without a project = %q", got)
+	}
+}
