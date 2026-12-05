@@ -97,6 +97,10 @@ type changeRequestsUIState struct {
 	fileQuery      string
 	fileSearch     ui.Handle
 	drawerSearch   ui.Handle
+	// fileList and drawerFileList scroll the changed files of the tab and of
+	// the maximized drawer, which can both be built in one frame.
+	fileList       ui.ListState
+	drawerFileList ui.ListState
 	drawerWidth    float32
 	// threadFlip holds threads whose folded state differs from the default.
 	threadFlip map[string]bool
@@ -1795,29 +1799,32 @@ func (a *app) changeRequestFiles(c *ui.Context, detail forge.Detail, maximized b
 				listSearchEmpty(c, "No files match this filter")
 				return
 			}
-			ui.Scroll(c).Grow(1).Children(func() {
-				ui.Column(c).FillWidth().Gap(3).Children(func() {
-					for _, i := range shown {
-						entry, i := detail.Files[i], i
-						c.Key("review-file:" + entry.Path)
-						button := navButtonBase(c).FillWidth().Gap(7).Padding(5, 8).AlignItems(ui.Center).Radius(theme.Radius)
-						if i == chosen {
-							button.Background(theme.Accent.Alpha(0.16))
-						} else if button.Hovered() {
-							button.Background(theme.SurfaceHover)
-						}
-						button.Children(func() {
-							pill(c, fileStatusInitial(entry.Status), fileStatusColor(theme, entry.Status), nil)
-							ui.Text(c, entry.Path).Grow(1).SingleLine().Tooltip(entry.Path)
-							ui.Text(c, fmt.Sprintf("+%d", entry.Additions)).TextColor(theme.Success).FontSize(theme.FontSize - 2)
-							ui.Text(c, fmt.Sprintf("−%d", entry.Deletions)).TextColor(theme.Danger).FontSize(theme.FontSize - 2)
-						})
-						button.PopoverMenu(func(m *ui.Menu) { a.requestFileMenu(m, c.Services(), item, entry) })
-						if button.Clicked() {
-							a.changeRequests.expandedFile = entry.Path
-						}
-					}
+			// Only the rows in view are built: a change of hundreds of files
+			// would otherwise lay out all of them on every frame.
+			fileList := &a.changeRequests.fileList
+			if maximized {
+				fileList = &a.changeRequests.drawerFileList
+			}
+			ui.List(c, fileList, len(shown)).Grow(1).Label(tr("Changed files")).Rows(func(r ui.ListRow) {
+				c := r.Context
+				i := shown[r.Index]
+				entry := detail.Files[i]
+				button := navButtonBase(c).FillWidth().Gap(7).Padding(5, 8).AlignItems(ui.Center).Radius(theme.Radius)
+				if i == chosen {
+					button.Background(theme.Accent.Alpha(0.16))
+				} else if button.Hovered() {
+					button.Background(theme.SurfaceHover)
+				}
+				button.Children(func() {
+					pill(c, fileStatusInitial(entry.Status), fileStatusColor(theme, entry.Status), nil)
+					ui.Text(c, entry.Path).Grow(1).SingleLine().Tooltip(entry.Path)
+					ui.Text(c, fmt.Sprintf("+%d", entry.Additions)).TextColor(theme.Success).FontSize(theme.FontSize - 2)
+					ui.Text(c, fmt.Sprintf("−%d", entry.Deletions)).TextColor(theme.Danger).FontSize(theme.FontSize - 2)
 				})
+				button.PopoverMenu(func(m *ui.Menu) { a.requestFileMenu(m, c.Services(), item, entry) })
+				if button.Clicked() {
+					a.changeRequests.expandedFile = entry.Path
+				}
 			})
 		})
 	}
