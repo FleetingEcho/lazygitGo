@@ -61,6 +61,10 @@ type codeDocument struct {
 	readOnly bool
 	state    *editor.State
 	markdown *codeMarkdownEditor
+	// discardedVersion is the buffer version the user chose Don't Save for:
+	// at that version the buffer is kept out of the recovery file.
+	discardedVersion uint64
+	discarded        bool
 	// loaded says the file's contents, rather than just its persistent
 	// editor State, are ready for language services and pending navigation.
 	loaded               bool
@@ -1179,7 +1183,10 @@ func (a *app) confirmCodeChanges(paths []string, run func()) {
 	a.askConfirm(confirmRequest{
 		title: "Unsaved changes", message: "Save your changes before closing?",
 		detail: strings.Join(names, "\n"), confirmLabel: "Save", alternativeLabel: "Don't Save",
-		alternative: run,
+		alternative: func() {
+			a.discardCodeRecovery(dirty)
+			run()
+		},
 		run: func() {
 			if a.location.IsRemote() {
 				a.saveRemoteCodeDocuments(dirty, func(ok bool) {

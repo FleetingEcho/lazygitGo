@@ -189,7 +189,11 @@ func (a *app) registerShortcuts(c *ui.Context) {
 	}
 	a.onGlobalKey(c, "global/pane-next", func() { a.cycleKeyboardPane(c, 1) })
 	a.onGlobalKey(c, "global/pane-previous", func() { a.cycleKeyboardPane(c, -1) })
-	a.onShortcut(c, 0, ui.KeyEscape, shortcut("navigation/back", "Escape", tr("Close a dialog or cancel the current step")), func() { a.keyboardBack(c) })
+	// Back is the window's Escape, as the terminal toggle is the window's
+	// Ctrl+`: in the page's own scope it would be in the focus chain, and
+	// take the key ahead of an open menu or popover, which then could not
+	// be closed with Escape.
+	a.onWindowShortcut(c, 0, ui.KeyEscape, shortcut("navigation/back", "Escape", tr("Close a dialog or cancel the current step")), func() { a.keyboardBack(c) })
 	if (a.state == stateEmpty || a.state == stateError) && !c.FocusTakesText() {
 		a.onShortcut(c, 0, ui.KeyC, shortcut("picker/clone", "C", tr("Clone a remote repository")), a.openCloneForm)
 	}

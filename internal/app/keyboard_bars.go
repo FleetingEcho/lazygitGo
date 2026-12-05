@@ -522,8 +522,11 @@ func (a *app) registerInputKeys(el ui.Element, i, row int) {
 // Shift+Tab go on from there rather than from the start of the page.
 func (a *app) focusNearestToClick(c *ui.Context) {
 	// A press on text the user can select leaves the focus on it: moved to a
-	// stop nearby, Copy would no longer be the selection's.
-	if c.FocusTakesText() || c.FocusSelectsText() || a.keyboardFocus != "" || a.modalOpen() {
+	// stop nearby, Copy would no longer be the selection's. A press that opened
+	// a menu or a popover leaves the focus in it, as it took it: moved to a
+	// stop nearby, the menu's keys would go to that stop, and so would the
+	// keys typed after Escape closed it.
+	if c.FocusTakesText() || c.FocusSelectsText() || c.FocusInOverlay() || a.keyboardFocus != "" || a.modalOpen() {
 		return
 	}
 	for _, p := range a.visibleKeyboardPanes() {

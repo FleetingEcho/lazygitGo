@@ -84,7 +84,9 @@ var chineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.TableSize, m.Rows, m.Columns = "表格大小", "行数", "列数"
 	m.NumberOfRows, m.NumberOfColumns, m.InsertTable = "行数", "列数", "插入表格"
 	m.TableActions, m.AddRowAbove, m.AddRowBelow = "表格操作", "在上方插入行", "在下方插入行"
-	m.AddColumnRight, m.DeleteRow, m.DeleteColumn, m.DeleteTable = "在右侧插入列", "删除行", "删除列", "删除表格"
+	m.AddColumnLeft, m.AddColumnRight = "在左侧插入列", "在右侧插入列"
+	m.ContentWidth, m.ContentWidthDefault, m.ResetContentWidth = "正文宽度", "自动", "恢复默认正文宽度"
+	m.DeleteRow, m.DeleteColumn, m.DeleteTable = "删除行", "删除列", "删除表格"
 	m.AlignColumnLeft, m.AlignColumnCenter, m.AlignColumnRight = "整列左对齐", "整列居中", "整列右对齐"
 
 	m.AlignImageLeft, m.AlignImageCenter, m.AlignImageRight = "图片靠左", "图片居中", "图片靠右"
