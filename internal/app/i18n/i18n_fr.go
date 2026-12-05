@@ -1549,6 +1549,7 @@ var french = map[string]string{
 	"Decrease line height":                "Réduire l’interligne",
 	"Increase line height":                "Augmenter l’interligne",
 	"Files added":                         "Fichiers ajoutés",
+	"Image not found or unreadable":       "Image introuvable ou illisible",
 	"%d copied to %s":                     "%d copié(s) dans %s",
 	"%d already in %s":                    "%d déjà présent(s) dans %s",
 	"%d copied to %s, %d already there":   "%d copié(s) dans %s, %d déjà présent(s)",

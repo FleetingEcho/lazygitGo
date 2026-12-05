@@ -1646,6 +1646,7 @@ var ZhHans = map[string]string{
 	"Decrease line height":                "减小行距",
 	"Increase line height":                "增大行距",
 	"Files added":                         "已添加文件",
+	"Image not found or unreadable":       "找不到图片，或无法读取",
 	"%d copied to %s":                     "已复制 %d 个到 %s",
 	"%d already in %s":                    "%d 个已在 %s 中",
 	"%d copied to %s, %d already there":   "已复制 %d 个到 %s，%d 个原已存在",
