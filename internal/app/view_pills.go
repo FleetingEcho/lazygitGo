@@ -110,6 +110,16 @@ func bitbucketRequestBase(requestURL string) (string, bool) {
 	return requestURL[:i], true
 }
 
+// giteaRequestBase is the repository page of a Gitea or Forgejo pull request:
+// https://host/owner/repo/pulls/7.
+func giteaRequestBase(requestURL string) (string, bool) {
+	i := strings.LastIndex(requestURL, "/pulls/")
+	if i <= 0 {
+		return "", false
+	}
+	return requestURL[:i], true
+}
+
 // bitbucketServerWebBase tells a Data Center repository page from a Cloud one.
 func bitbucketServerWebBase(base string) bool {
 	return strings.Contains(base, "/projects/") && strings.Contains(base, "/repos/") ||
@@ -129,6 +139,16 @@ func escapePathKeepingSlashes(value string) string {
 // request is in: its address comes from the provider, and is left empty when
 // the provider did not say, rather than pointing at the wrong repository.
 func requestBranchURL(item forge.ChangeRequest, branch string, source bool) string {
+	if item.Provider == forge.Gitea {
+		base, _ := giteaRequestBase(item.URL)
+		if source && item.CrossRepo {
+			base = item.SourceRepoURL
+		}
+		if base == "" || branch == "" {
+			return ""
+		}
+		return base + "/src/branch/" + escapePathKeepingSlashes(branch)
+	}
 	if base, ok := bitbucketRequestBase(item.URL); ok {
 		if source && item.CrossRepo {
 			base = item.SourceRepoURL
@@ -155,6 +175,13 @@ func requestBranchURL(item forge.ChangeRequest, branch string, source bool) stri
 }
 
 func requestCommitURL(item forge.ChangeRequest, sha string) string {
+	if item.Provider == forge.Gitea {
+		base, _ := giteaRequestBase(item.URL)
+		if base == "" || sha == "" {
+			return ""
+		}
+		return base + "/commit/" + url.PathEscape(sha)
+	}
 	if base, ok := bitbucketRequestBase(item.URL); ok {
 		if sha == "" {
 			return ""
