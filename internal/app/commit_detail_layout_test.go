@@ -52,43 +52,84 @@ func TestCommitActionButtonsUseDistinctIcons(t *testing.T) {
 // Choosing another commit keeps the file list and diff on the screen while
 // the next ones load instead of replacing them with blank loading panes.
 func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
-	session := &controlledCommitDetailPublicationSession{
-		started: make(chan string, 1),
-		release: make(chan []repository.CommitFile, 1),
-	}
+	session := newABACommitDetailSession()
+	defer session.finishCleanup()
 	a := newApp(fakeOpener{})
-	updates := newUpdates()
-	a.update = updates.update
-	t.Cleanup(func() {
-		session.release <- []repository.CommitFile{{Path: "next.go"}}
-		updates.waitForUpdate(t)
-	})
 	a.session = session
 	a.workspaceTab = sectionHistory
+	a.settings.CommitInfoCollapsed = true
+	updates, repainted := queuePerformancePublications(a)
 	a.commitFilesHash = "first"
 	a.commitFiles = []repository.CommitFile{{Path: "old.go"}}
 	a.selectedCommitFile, a.selectedCommitFileRow = 0, 0
 	a.commitDiffHash, a.commitDiffPath = "first", "old.go"
+	a.commitDiffOptions = a.diffOptions
 	a.commitDiffState = &editor.DiffState{Old: editor.NewBuffer("before\n"), New: editor.NewBuffer("after\n")}
 	previous := a.commitDiffState
-	next := repository.Commit{Hash: "second", Subject: "Next commit"}
-	a.requestCommitDetails(next)
-	<-session.started
-	if a.commitFiles == nil || a.commitDiffState != previous {
-		t.Fatal("choosing another commit cleared the current file list or diff")
-	}
+	first := repository.Commit{Hash: "first", Subject: "First commit"}
+	second := repository.Commit{Hash: "second", Subject: "Next commit"}
+	commit := first
 	tt := ui.NewTester(func(c *ui.Context) {
-		a.commitDetailBody(c, &next, "Select a commit", nil, a.historyCommitDetailViewState())
+		a.commitDetailBody(c, &commit, "Select a commit", nil, a.historyCommitDetailViewState())
 	}, 800, 600)
 	tt.Frame()
+	bounds, ok := tt.Find(tr("Diff"))
+	if !ok {
+		t.Fatal("the initial diff is missing")
+	}
+	assertStableDiff := func() {
+		t.Helper()
+		if got, ok := tt.Find(tr("Diff")); !ok || got != bounds || a.commitDiffState != previous {
+			t.Fatalf("loading replaced or moved the current diff: bounds=%+v, want %+v", got, bounds)
+		}
+	}
+
+	commit = second
+	tt.Frame()
+	nextABARead(t, session, "files", 1)
 	if !tt.HasText("old.go") || tt.HasText(tr("Loading commit details…")) {
 		t.Fatal("the next commit replaced its existing files with a loading pane")
 	}
-	if a.commitDiffState != previous {
-		t.Fatal("drawing the next commit unloaded the diff already on screen")
-	}
 	if _, ok := tt.Find(tr("Loading commit details")); !ok {
 		t.Fatal("the retained commit files do not show their load in progress")
+	}
+	assertStableDiff()
+
+	session.fileResults(1) <- []repository.CommitFile{{Path: "next.go"}}
+	awaitPerformancePublication(t, updates, repainted)
+	tt.Frame()
+	nextABARead(t, session, "diff", 1)
+	if !tt.HasText(tr("Loading diff…")) {
+		t.Fatal("the retained diff does not show its load in progress")
+	}
+	assertStableDiff()
+
+	// Move away and back before the first read finishes. Its canceled result
+	// cannot stand in for a new read of the same commit and file.
+	commit = first
+	tt.Frame()
+	nextABARead(t, session, "files", 2)
+	commit = second
+	tt.Frame()
+	nextABARead(t, session, "files", 3)
+	session.fileResults(3) <- []repository.CommitFile{{Path: "next.go"}}
+	awaitPerformancePublication(t, updates, repainted)
+	tt.Frame()
+	nextABARead(t, session, "diff", 2)
+	session.diffResults(1) <- repository.Diff{NewText: "canceled changes\n", Kind: "Commit"}
+	if awaitPerformancePublication(t, updates, repainted) {
+		t.Fatal("the canceled diff triggered a repaint")
+	}
+	assertStableDiff()
+
+	session.diffResults(2) <- repository.Diff{NewText: "next changes\n", Kind: "Commit"}
+	awaitPerformancePublication(t, updates, repainted)
+	tt.Frame()
+	if a.commitDiffState == nil || a.commitDiffState.New.String() != "next changes\n" || tt.HasText(tr("Loading diff…")) {
+		t.Fatal("the finished diff did not replace the retained content and dismiss progress")
+	}
+	if got, ok := tt.Find(tr("Diff")); !ok || got != bounds {
+		t.Fatalf("loading completion moved the diff: bounds=%+v, want %+v", got, bounds)
 	}
 }
 
