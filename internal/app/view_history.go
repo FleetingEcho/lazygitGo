@@ -244,6 +244,8 @@ func (a *app) requestCommitDetails(commit repository.Commit) {
 	if a.cancelCommitDiff != nil {
 		a.cancelCommitDiff()
 		a.cancelCommitDiff = nil
+		// A quick return to this file needs to start the canceled read again.
+		a.commitDiffHash = ""
 	}
 	a.commitFilesGeneration++
 	a.commitDiffGeneration++
@@ -1100,14 +1102,10 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 			if *state.selectedFile >= 0 && *state.selectedFile < len(files) && !*state.filesLoading && *state.filesError == "" {
 				state.requestDiff(*commit, files[*state.selectedFile])
 			}
-			if *state.diffLoading && (*state.diffState != nil || *state.diffMedia != nil) {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Spinner(c).Label(tr("Loading diff"))
-					ui.Text(c, tr("Loading diff…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-				})
-			}
+			loading := *state.filesLoading || *state.diffLoading
+			hasDiff := *state.diffState != nil || *state.diffMedia != nil
 			switch {
-			case *state.diffLoading && *state.diffState == nil && *state.diffMedia == nil:
+			case loading && !hasDiff:
 				loadingPane(c, "Loading diff", "Loading diff…")
 			case *state.diffError != "":
 				ui.Text(c, *state.diffError).TextColor(theme.Danger)
@@ -1117,6 +1115,14 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 				emptyCommitNotice(c, *commit)
 			default:
 				noTextualDiffOrMedia(c, *state.diffMedia, *state.diffPath)
+			}
+			if loading && hasDiff {
+				// Keep the diff at the same bounds and sibling position while it loads.
+				ui.Row(c).Absolute().Right(18).Bottom(10).Padding(4, 8).Gap(6).AlignItems(ui.Center).
+					Background(theme.Surface).Radius(theme.Radius).PassThrough().Children(func() {
+					ui.Spinner(c).Label(tr("Loading diff")).PassThrough()
+					ui.Text(c, tr("Loading diff…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).PassThrough()
+				})
 			}
 		})
 	}).Grow(1)
