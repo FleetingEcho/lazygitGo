@@ -1549,6 +1549,7 @@ var zhHant = map[string]string{
 	"Decrease line height":                "減少行距",
 	"Increase line height":                "增加行距",
 	"Files added":                         "已新增檔案",
+	"Image not found or unreadable":       "找不到圖片，或無法讀取",
 	"%d copied to %s":                     "已複製 %d 個到 %s",
 	"%d already in %s":                    "%d 個已在 %s 中",
 	"%d copied to %s, %d already there":   "已複製 %d 個到 %s，%d 個原已存在",

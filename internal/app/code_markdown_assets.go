@@ -50,7 +50,10 @@ type markdownLoadedImage struct {
 
 // markdownPlaceholderSize remembers an attachment's size before its
 // placeholder gave it one, so the picture can take the size the document asked.
-type markdownPlaceholderSize struct{ w, h float32 }
+type markdownPlaceholderSize struct {
+	w, h   float32
+	failed bool // the picture could not be loaded: the box says so
+}
 
 // markdownImages loads the pictures of the previews' documents. Everything but
 // the fetch runs on the UI thread.
@@ -79,6 +82,7 @@ func (s *markdownImages) pump(services ui.Services, doc *mdeditor.Document, base
 		case result := <-s.done:
 			if result.err != nil {
 				s.state[result.key] = markdownImageFailed
+				arrived = true // the placeholders now say it is missing
 				continue
 			}
 			s.images[result.key], s.state[result.key] = result.image, markdownImageLoaded
@@ -137,9 +141,13 @@ func (s *markdownImages) paint(doc *mdeditor.Document, base string) {
 					cloned.Width, cloned.Height, cloned.Data = size.w, size.h, nil
 				}
 			case at.Draw != nil:
-				continue
+				size, _ := at.Data.(markdownPlaceholderSize)
+				if s.state[markdownImageKey{base, at.URL}] != markdownImageFailed || size.failed {
+					continue
+				}
+				markdownPlaceholder(&cloned, true)
 			default:
-				markdownPlaceholder(&cloned)
+				markdownPlaceholder(&cloned, s.state[markdownImageKey{base, at.URL}] == markdownImageFailed)
 			}
 			attrs := run.Attributes
 			attrs.Attachment = &cloned
@@ -153,12 +161,19 @@ func (s *markdownImages) paint(doc *mdeditor.Document, base string) {
 
 // markdownPlaceholder draws an image that is not loaded, or cannot be, as a
 // labeled box of the size the document gives it.
-func markdownPlaceholder(at *richtext.Attachment) {
+func markdownPlaceholder(at *richtext.Attachment, failed bool) {
 	label := at.Name
 	if label == "" {
 		label = path.Base(at.URL)
 	}
-	at.Data = markdownPlaceholderSize{at.Width, at.Height}
+	// A box made before keeps the size the document asked for.
+	size, ok := at.Data.(markdownPlaceholderSize)
+	if !ok {
+		size = markdownPlaceholderSize{w: at.Width, h: at.Height}
+	}
+	at.Width, at.Height = size.w, size.h
+	size.failed = failed
+	at.Data = size
 	badge := strings.Contains(at.URL, "img.shields.io")
 	switch {
 	case at.Width > 0 && at.Height > 0:
@@ -173,14 +188,26 @@ func markdownPlaceholder(at *richtext.Attachment) {
 	at.Draw = func(p *ui.Painter, r ui.Rect) {
 		radius := min(r.H/2, 8)
 		p.Clip(r, radius, func() {
-			p.Fill(r, ui.Hex("#30363d"), radius)
+			fill := ui.Hex("#30363d")
+			if failed && !badge {
+				fill = ui.Hex("#3d2b2e")
+			}
+			p.Fill(r, fill, radius)
 			size := float32(14)
 			if badge {
 				size = 11
 			}
 			text := ui.ShapeText(label, ui.Font{Size: size, Weight: 600}, max(r.W-16, 1))
 			tw, th := text.Size()
-			p.TextLayout(text, r.X+(r.W-tw)/2, r.Y+(r.H-th)/2, ui.RGB(255, 255, 255))
+			top := r.Y + (r.H-th)/2
+			if failed && !badge && r.H >= 56 {
+				// Says why the box is empty, under the name.
+				note := ui.ShapeText(tr("Image not found or unreadable"), ui.Font{Size: 12}, max(r.W-16, 1))
+				nw, nh := note.Size()
+				top = r.Y + (r.H-th-nh-4)/2
+				p.TextLayout(note, r.X+(r.W-nw)/2, top+th+4, ui.Hex("#ffb4a9"))
+			}
+			p.TextLayout(text, r.X+(r.W-tw)/2, top, ui.RGB(255, 255, 255))
 		})
 	}
 }
@@ -321,8 +348,14 @@ func markdownStoreFiles(base string, stored markdownStored) mdeditor.FileStore {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}
 			if dir != "" {
-				if !info.Mode().IsRegular() || info.Size() > maxCopiedFile {
-					return nil, fmt.Errorf("%s: not a file, or larger than 100 MB", name)
+				if info.IsDir() {
+					return nil, fmt.Errorf("%s: a folder can't be added, drop the files in it", name)
+				}
+				if !info.Mode().IsRegular() {
+					return nil, fmt.Errorf("%s: not a regular file", name)
+				}
+				if info.Size() > maxCopiedFile {
+					return nil, fmt.Errorf("%s: larger than 100 MB", name)
 				}
 				data, err := os.ReadFile(p)
 				if err != nil {
@@ -378,8 +411,11 @@ func markdownStoreImage(base, dir string, file mdeditor.ImageFile) (image mdedit
 		if err != nil {
 			return image, "", err
 		}
+		if info.IsDir() {
+			return image, "", errors.New("a folder can't be added, drop the files in it")
+		}
 		if !info.Mode().IsRegular() {
-			return image, "", errors.New("not a file")
+			return image, "", errors.New("not a regular file")
 		}
 		if info.Size() > maxMarkdownImage {
 			return image, "", errors.New("larger than 20 MB")
@@ -390,7 +426,7 @@ func markdownStoreImage(base, dir string, file mdeditor.ImageFile) (image mdedit
 	}
 	decoded, err := ui.DecodeImage(data)
 	if err != nil {
-		return image, "", fmt.Errorf("not an image the editor can read: %w", err)
+		return image, "", errors.New("isn't a picture the editor can open (PNG, JPEG, GIF, WebP, BMP, TIFF)")
 	}
 	name, p := file.Name, file.Path
 	if dir != "" {
