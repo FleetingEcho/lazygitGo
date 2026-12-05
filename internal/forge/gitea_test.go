@@ -173,7 +173,7 @@ func giteaDetailRunner(version string) *bitbucketRunner {
 		base:                             giteaPullJSON(1, "Edit notes", "open", false, "feature/seed"),
 		base + "/files":                  `[{"filename":"docs/new.md","status":"added","additions":1,"deletions":0},{"filename":"notes.txt","status":"changed","additions":2,"deletions":2}]`,
 		base + ".diff":                   giteaDiff,
-		base + "/commits":                `[{"sha":"d21292902a05","commit":{"message":"Edit notes\n\nLonger body.","author":{"name":"Ada L","date":"2026-12-05T09:04:49Z"}},"author":` + giteaUserAda + `}]`,
+		base + "/commits":                `[{"sha":"e3a1","commit":{"message":"Tidy notes","author":{"name":"Ada L","date":"2026-12-05T09:05:49Z"}},"author":null},{"sha":"d21292902a05","commit":{"message":"Edit notes\n\nLonger body.","author":{"name":"Ada L","date":"2026-12-05T09:04:49Z"}},"author":` + giteaUserAda + `}]`,
 		"{repository}/issues/1/comments": `[{"id":1049,"body":"General comment.","user":` + giteaUserAda + `,"created_at":"2026-12-05T09:04:50Z"}]`,
 		base + "/reviews":                `[{"id":22,"state":"COMMENT","body":"","comments_count":3,"user":` + giteaUserGrace + `,"submitted_at":"2026-12-05T09:04:50Z"},{"id":23,"state":"APPROVED","body":"Looks good.","comments_count":0,"user":` + giteaUserGrace + `,"submitted_at":"2026-12-05T09:05:00Z"},{"id":24,"state":"REQUEST_REVIEW","body":"","comments_count":0,"user":` + giteaUserAda + `}]`,
 		base + "/reviews/22/comments":    `[{"id":1051,"body":"Old-side comment.","path":"notes.txt","position":0,"original_position":12,"user":` + giteaUserGrace + `,"created_at":"2026-12-05T09:04:50Z"},{"id":1050,"body":"New-side comment.","path":"notes.txt","position":5,"original_position":0,"resolver":` + giteaUserGrace + `,"user":` + giteaUserGrace + `,"created_at":"2026-12-05T09:04:50Z","updated_at":"2026-12-05T09:06:00Z"},{"id":1053,"body":"A reply.","path":"notes.txt","position":5,"original_position":0,"user":` + giteaUserAda + `,"created_at":"2026-12-05T09:04:51Z"}]`,
@@ -195,7 +195,9 @@ func TestGetGiteaDetail(t *testing.T) {
 		!strings.HasPrefix(detail.Files[1].Patch, "@@ -2,14") || detail.Files[1].Truncated {
 		t.Fatalf("files = %+v", detail.Files)
 	}
-	if len(detail.Commits) != 1 || detail.Commits[0].Title != "Edit notes" || detail.Commits[0].Author != "ada" {
+	// Gitea answers newest first; the detail reads oldest first.
+	if len(detail.Commits) != 2 || detail.Commits[0].Title != "Edit notes" || detail.Commits[0].Author != "ada" ||
+		detail.Commits[1].Title != "Tidy notes" || detail.Commits[1].Author != "Ada L" {
 		t.Fatalf("commits = %+v", detail.Commits)
 	}
 	var general, reviews, code []Discussion
@@ -311,5 +313,17 @@ func TestGiteaMutations(t *testing.T) {
 	}
 	if err := NewCLIClient(giteaRunner(nil)).Mutate(context.Background(), ChangeRequest{Provider: GitHub, Number: 4}, Mutation{Kind: MutationComment, Body: "x"}); err == nil {
 		t.Fatal("a GitHub request was sent to Gitea")
+	}
+}
+
+func TestGiteaSidebarSkipsTheAuthorAsReviewer(t *testing.T) {
+	var pull giteaPull
+	if err := json.Unmarshal([]byte(giteaPullJSON(1, "Edit notes", "open", false, "feature/seed")), &pull); err != nil {
+		t.Fatal(err)
+	}
+	pull.RequestedReviewers = append(pull.RequestedReviewers, pull.User)
+	side := giteaSidebar(pull, []giteaReview{{State: "COMMENT", User: pull.User}}, nil, nil)
+	if len(side.Reviewers) != 1 || side.Reviewers[0].Username != "grace" {
+		t.Fatalf("reviewers = %+v", side.Reviewers)
 	}
 }

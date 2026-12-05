@@ -443,6 +443,9 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 	}
 	var commits []giteaCommit
 	if err := c.giteaPaged(ctx, base+"/commits?stat=false&verification=false&files=false", decodeGiteaPage(&commits)); err == nil {
+		// Gitea lists a pull request's commits newest first; the other
+		// providers, and the commits tab, read oldest first.
+		slices.Reverse(commits)
 		for _, commit := range commits {
 			author := commit.Commit.Author.Name
 			if commit.Author != nil && commit.Author.Login != "" {
@@ -631,8 +634,14 @@ func giteaSidebar(pull giteaPull, reviews []giteaReview, comments []giteaComment
 		reviewers[review.User.Login] = review.User
 		verdict[review.User.Login] = state
 	}
-	seen := map[string]bool{}
+	// Gitea 28 puts anyone who submitted a review into requested_reviewers,
+	// the author too when they answer a thread. An author is never their own
+	// reviewer.
+	seen := map[string]bool{pull.User.Login: true}
 	for _, user := range pull.RequestedReviewers {
+		if seen[user.Login] {
+			continue
+		}
 		seen[user.Login] = true
 		side.Reviewers = append(side.Reviewers, Reviewer{Person: user.person(), Approved: verdict[user.Login] == "APPROVED"})
 	}
