@@ -215,7 +215,10 @@ func TestGiteaSessionActions(t *testing.T) {
 			}
 			_, _ = io.WriteString(w, "["+strings.Join(pulls, ",")+"]")
 		case r.URL.Path == "/api/v1/repos/team/app/pulls" && r.URL.Query().Get("page") == "2":
-			_, _ = io.WriteString(w, `[{"html_url":"https://git.example.com/team/app/pulls/9","head":{"ref":"topic"}}]`)
+			// A fork's branch of the same name comes first; this repository's request wins.
+			_, _ = io.WriteString(w, `[{"html_url":"https://git.example.com/team/app/pulls/8","head":{"ref":"topic","repo":{"full_name":"grace/app"}},"base":{"repo":{"full_name":"team/app"}}},`+
+				`{"html_url":"https://git.example.com/team/app/pulls/9","head":{"ref":"topic","repo":{"full_name":"team/app"}},"base":{"repo":{"full_name":"team/app"}}},`+
+				`{"html_url":"https://git.example.com/team/app/pulls/10","head":{"ref":"forked","repo":{"full_name":"grace/app"}},"base":{"repo":{"full_name":"team/app"}}}]`)
 		case r.URL.Path == "/api/v1/repos/team/app":
 			_, _ = io.WriteString(w, `{"full_name":"team/app"}`)
 		default:
@@ -240,6 +243,9 @@ func TestGiteaSessionActions(t *testing.T) {
 	link, err := session.OpenPullRequest(ctx, "topic")
 	if err != nil || link != "https://git.example.com/team/app/pulls/9" {
 		t.Fatalf("open = %q, %v", link, err)
+	}
+	if link, err := session.OpenPullRequest(ctx, "forked"); err != nil || link != "https://git.example.com/team/app/pulls/10" {
+		t.Fatalf("fork-only request = %q, %v", link, err)
 	}
 	if _, err := session.OpenPullRequest(ctx, "missing"); !errors.Is(err, ErrPullRequestMissing) {
 		t.Fatalf("missing branch: %v", err)
