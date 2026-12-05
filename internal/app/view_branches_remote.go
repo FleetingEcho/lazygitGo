@@ -348,7 +348,13 @@ func (a *app) localBranchGroup(c *ui.Context, theme *ui.Theme, lists *branchGrou
 				return row >= 0 && row < len(lists.locals) && a.branchSelection[a.snapshot.Branches[lists.locals[row]].Name]
 			}
 		}
-		list := a.keyboardList(c, &a.branchList, len(lists.locals)).Gap(gap).Grow(1).AutoFocus().Rows(func(row ui.ListRow) {
+		list := a.keyboardList(c, &a.branchList, len(lists.locals)).Gap(gap).Grow(1)
+		// A search or a refresh that adds or removes a group builds this list
+		// anew, which must not take the keyboard from a field being typed in.
+		if !c.FocusTakesText() {
+			list.AutoFocus()
+		}
+		list.Rows(func(row ui.ListRow) {
 			branch := a.snapshot.Branches[lists.locals[row.Index]]
 			services := row.Context.Services()
 			rowElement := ui.Row(row.Context).Gap(8).Padding(7, 8).Children(func() {
