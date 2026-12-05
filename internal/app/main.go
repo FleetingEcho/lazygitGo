@@ -850,6 +850,8 @@ type app struct {
 	// which the line beside it drags. The list can collapse into a restore
 	// rail while the selected file and its diff stay loaded.
 	diffFullscreenFileList       ui.ListState
+	diffZenFileTree              ui.ListState
+	diffZenTreeMemo              zenTreeMemo
 	diffFullscreenFile           int
 	diffFullscreenRows           []fullscreenFile
 	diffFullscreenFilesWidth     float32
