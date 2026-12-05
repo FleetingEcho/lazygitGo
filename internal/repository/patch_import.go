@@ -39,6 +39,9 @@ type PatchRequest struct {
 	Target   PatchTarget
 	Reverse  bool
 	ThreeWay bool
+	// Summary names the operation in the Undo list when discarding from the
+	// working tree; it falls back to describing the selected lines.
+	Summary string
 }
 
 func (r PatchRequest) validate() error {
@@ -93,6 +96,7 @@ type PatchPreview struct {
 	requestTarget   PatchTarget
 	requestReverse  bool
 	requestThreeWay bool
+	requestSummary  string
 	requestDigest   string
 	digest          string
 	repositoryRoot  string
@@ -313,6 +317,7 @@ func (s *gitSession) PreviewPatchRequest(ctx context.Context, request PatchReque
 		requestTarget:   request.Target,
 		requestReverse:  request.Reverse,
 		requestThreeWay: request.ThreeWay,
+		requestSummary:  request.Summary,
 		digest:          source.digest,
 		repositoryRoot:  s.repositoryIdentity(),
 		patchBytes:      source.patchBytes,
@@ -327,7 +332,7 @@ func approvedPatchRequestDigest(patchDigest string, request PatchRequest) string
 }
 
 func (p PatchPreview) approvedRequest() (PatchRequest, error) {
-	request := PatchRequest{Target: p.requestTarget, Reverse: p.requestReverse, ThreeWay: p.requestThreeWay}
+	request := PatchRequest{Target: p.requestTarget, Reverse: p.requestReverse, ThreeWay: p.requestThreeWay, Summary: p.requestSummary}
 	if err := request.validate(); err != nil {
 		return PatchRequest{}, err
 	}
@@ -927,7 +932,11 @@ func (s *gitSession) discardLines(ctx context.Context, preview PatchPreview, sou
 	if err != nil {
 		return fmt.Errorf("discard selected lines: read the file: %w", err)
 	}
-	record, name, err := s.beginSmallRecord(OperationDiscardLines, "Discard selected lines in "+preview.Files[0].Path, UndoRestoreFile)
+	summary := "Discard selected lines in " + preview.Files[0].Path
+	if request.Summary != "" {
+		summary = request.Summary
+	}
+	record, name, err := s.beginSmallRecord(OperationDiscardLines, summary, UndoRestoreFile)
 	if err != nil {
 		return fmt.Errorf("discard selected lines: %w", err)
 	}

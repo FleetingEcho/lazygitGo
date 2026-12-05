@@ -31,7 +31,7 @@ func TestStashSelectedLinesUsesOnlyTheirIndependentChanges(t *testing.T) {
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatal(err)
 	}
-	h.confirmAttentionForTest(t)
+	h.expectNoConfirmForTest(t)
 	h.waitFor(t, "selected lines stashed", func() bool { return findCall(calls, "stash-patch:two changes:") != "" })
 	call := findCall(calls, "stash-patch:two changes:")
 	if !strings.Contains(call, "+TWO") || !strings.Contains(call, "+ten and a half") || strings.Contains(call, "+FOUR") {
@@ -61,7 +61,7 @@ func TestStashSelectedFileKeepsScopeThroughConfirmation(t *testing.T) {
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatal(err)
 	}
-	h.confirmAttentionForTest(t)
+	h.expectNoConfirmForTest(t)
 	h.waitFor(t, "selected file stashed", func() bool {
 		return calls.has("stash-files:one file:changed.txt:false")
 	})
@@ -92,7 +92,7 @@ func TestStashOnlyUnstagedLineUsesPatchOnPartiallyStagedFile(t *testing.T) {
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatal(err)
 	}
-	h.confirmAttentionForTest(t)
+	h.expectNoConfirmForTest(t)
 	h.waitFor(t, "stash action", func() bool { return findCall(calls, "stash-") != "" })
 	if got := findCall(calls, "stash-"); got != "stash-patch:one line:"+diff {
 		t.Fatalf("stash action = %q", got)

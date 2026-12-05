@@ -475,27 +475,16 @@ func (a *app) beginCommitTag() {
 	commit := a.commitTagCommit
 	annotated := a.commitTagAnnotated
 	message := strings.TrimSpace(a.commitTagMessage)
-	detail := trf("The tag is lightweight and points at %s.", commit.ShortHash)
-	if annotated {
-		detail = trf("The tag is annotated: %s", message)
-	}
-	a.askConfirm(confirmRequest{
-		title:        "Create Tag",
-		message:      trf("Create tag %s at %s?", name, commit.ShortHash),
-		detail:       detail,
-		confirmLabel: "Add tag",
-		run: func() {
-			a.beginRepositoryActionMessage(trf("Tagged %s as %s", commit.ShortHash, name), "",
-				func(ctx context.Context, session repository.Session) error {
-					return session.CreateTag(ctx, name, commit.Hash, message, annotated)
-				}, func() {
-					a.showCommitTagForm = false
-					a.commitTagName = ""
-					a.commitTagMessage = ""
-					a.selectedTag = selectedTagIndex(a.snapshot.Tags, name)
-				})
-		},
-	})
+	// The form is the decision, and a tag is removed with one click.
+	a.beginRepositoryActionMessage(trf("Tagged %s as %s", commit.ShortHash, name), "",
+		func(ctx context.Context, session repository.Session) error {
+			return session.CreateTag(ctx, name, commit.Hash, message, annotated)
+		}, func() {
+			a.showCommitTagForm = false
+			a.commitTagName = ""
+			a.commitTagMessage = ""
+			a.selectedTag = selectedTagIndex(a.snapshot.Tags, name)
+		})
 }
 
 // openCommitBranchForm asks for a branch name to start at commit.

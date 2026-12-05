@@ -261,6 +261,24 @@ func (f fakeSession) UnstageAll(context.Context) error {
 	return nil
 }
 
+func (f fakeSession) StageFiles(_ context.Context, files []repository.File) error {
+	f.calls.record("stage-files:" + filePaths(files))
+	return nil
+}
+
+func (f fakeSession) UnstageFiles(_ context.Context, files []repository.File) error {
+	f.calls.record("unstage-files:" + filePaths(files))
+	return nil
+}
+
+func filePaths(files []repository.File) string {
+	paths := make([]string, len(files))
+	for i, file := range files {
+		paths[i] = file.Path
+	}
+	return strings.Join(paths, ",")
+}
+
 func (f fakeSession) Commit(_ context.Context, summary, _ string, amend bool) error {
 	f.calls.record("commit:" + summary)
 	if amend {
@@ -400,7 +418,8 @@ func (f fakeSession) DeleteBranch(_ context.Context, name string, force bool) er
 	return nil
 }
 
-func (f fakeSession) RenameBranch(context.Context, string, string) error {
+func (f fakeSession) RenameBranch(_ context.Context, name, next string) error {
+	f.calls.record("rename:" + name + ">" + next)
 	return nil
 }
 

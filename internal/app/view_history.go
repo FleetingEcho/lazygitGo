@@ -612,6 +612,12 @@ func (a *app) historyListHeader(c *ui.Context) {
 			ui.Row(c).Children(func() {
 				ui.Badge(c, commitFilterSummary(a.historyFilter.applied))
 			})
+		} else if !a.historyFilter.defaulted && !a.historyFilter.pending && a.snapshot.Branch != "" {
+			// Clearing the filter drops the default of the checked-out branch:
+			// the list is every branch's commits, and the page says so.
+			ui.Row(c).Children(func() {
+				ui.Badge(c, tr("All branches")).Tooltip(tr("Showing the commits of every branch. Filter by branch to narrow the list."))
+			})
 		}
 	})
 }

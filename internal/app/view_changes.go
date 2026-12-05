@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"path"
 	"strings"
 	"time"
 
@@ -720,7 +721,14 @@ func changeSectionHeight(theme *ui.Theme, files, capRows int, open bool) float32
 // heights add up to whole rows, so no section is sized to less than the rows
 // it draws.
 func changeTopHeight(theme *ui.Theme, sections changeSections, mergeOpen, stagedOpen bool) float32 {
-	height := changeSectionHeight(theme, len(sections.staged), 5, stagedOpen)
+	// With no change left to share the panel, the staged files take the room
+	// the (empty) changes section would only fill with a placeholder; the
+	// caller's limit still keeps the changes header in view.
+	stagedCap := 5
+	if len(sections.changes) == 0 {
+		stagedCap = len(sections.staged)
+	}
+	height := changeSectionHeight(theme, len(sections.staged), stagedCap, stagedOpen)
 	if len(sections.merge) > 0 {
 		height += changeDividerHeight + changeSectionHeight(theme, len(sections.merge), 3, mergeOpen)
 	}
@@ -879,8 +887,14 @@ func (a *app) changesHeader(c *ui.Context) {
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, tr("Changes")).FontSize(15).Bold()
 		if files := len(a.snapshot.Files); files > 0 {
-			ui.Badge(c, fmt.Sprintf("%d", files)).
-				Tooltip(trf("%d changed files", files))
+			label, tooltip := fmt.Sprintf("%d", files), trf("%d changed files", files)
+			if shown := a.shownChangeFiles(); a.changesNarrowed() && shown != files {
+				// A search or filter is hiding files: say how many it shows,
+				// so a smaller list is never mistaken for a smaller change.
+				label = fmt.Sprintf("%d / %d", shown, files)
+				tooltip = trf("%d of %d changed files match the search or filters", shown, files)
+			}
+			ui.Badge(c, label).Tooltip(tooltip)
 		}
 		ui.Spacer(c).Grow(1)
 		a.fileMutationIndicator(c)
@@ -914,6 +928,13 @@ func (a *app) changesHeader(c *ui.Context) {
 				ui.Text(c, "⋯").FontSize(16).TextColor(theme.TextMuted)
 			})
 			more.PopoverMenuButton(func(m *ui.Menu) {
+				// Undo is a keyboard-first action; the menu is where a mouse user
+				// looks for it.
+				if m.Item(tr("Undo the latest eligible Git operation")).Shortcut(ui.Ctrl, ui.KeyZ).
+					Disabled(a.actionBusy || a.session == nil).Chosen() {
+					a.confirmUndo()
+				}
+				m.Separator()
 				if m.Item(tr("Apply patch")).Disabled(a.actionBusy || a.session == nil).Chosen() {
 					a.beginPatchImport()
 				}
@@ -988,6 +1009,11 @@ func (a *app) commitBox(c *ui.Context) {
 
 // canCommit reports whether there is a message and staged files to commit.
 func (a *app) canCommit() bool {
+	// A merge with conflicts left cannot be committed, whatever else is staged:
+	// Git refuses, so the button says so up front.
+	if a.mergeInProgress() && hasConflictedFiles(a.snapshot.Files) {
+		return false
+	}
 	return !a.actionBusy && !a.commitBlockedByOperation() && strings.TrimSpace(a.commitSummary) != "" &&
 		(hasStagedFiles(a.snapshot.Files) || a.mergeCommitReady())
 }
@@ -1064,24 +1090,36 @@ func (a *app) changeHeaderRow(c *ui.Context, title string, icon *ui.SVG, count i
 				flatIconButton(c, "Stash staged changes", "Stash the staged files, leaving the rest in the tree", stashIcon, 14, 4,
 					a.actionBusy || !hasStagedFiles(a.snapshot.Files), a.stashStagedChanges)
 				unstageAllTooltip := "Unstage every file"
+				_, narrowed := a.shownSectionFiles(true)
+				if narrowed {
+					unstageAllTooltip = "Unstage the files this filter shows"
+				}
 				if a.hasRestorableFileRecovery() {
 					unstageAllTooltip = "Restore resolved conflicts individually before unstaging all files"
 				}
-				flatIconButton(c, "Unstage all changes", unstageAllTooltip, unstageIcon, 14, 4,
-					a.actionBusy || !hasStagedFiles(a.snapshot.Files) || a.hasRestorableFileRecovery(), func() {
-						a.beginRepositoryAction("", func(ctx context.Context, session repository.Session) error {
-							return requireChangesSession(session).UnstageAll(ctx)
-						}, func() { a.notifyUndoable(tr("Unstaged all changes")) })
-					})
+				unstageAllLabel := "Unstage all changes"
+				if narrowed {
+					unstageAllLabel = "Unstage matching changes"
+				}
+				flatIconButton(c, unstageAllLabel, unstageAllTooltip, unstageIcon, 14, 4,
+					a.actionBusy || !hasStagedFiles(a.snapshot.Files) || a.hasRestorableFileRecovery(), a.unstageAllShown)
 				return
 			}
-			flatIconButton(c, "Stage all changes", "Stage every change", stageIcon, 14, 4,
-				a.actionBusy || !hasUnstagedFiles(a.snapshot.Files), func() {
-					a.beginRepositoryAction("", func(ctx context.Context, session repository.Session) error {
-						return requireChangesSession(session).StageAll(ctx)
-					}, func() { a.notifyUndoable(tr("Staged all changes")) })
-				})
-			flatIconButton(c, "Discard all changes", "Discard every change", undoIcon, 14, 4,
+			stageAllTooltip := "Stage every change"
+			stageAllLabel := "Stage all changes"
+			_, narrowed := a.shownSectionFiles(false)
+			if narrowed {
+				stageAllTooltip = "Stage the files this filter shows"
+				stageAllLabel = "Stage matching changes"
+			}
+			flatIconButton(c, stageAllLabel, stageAllTooltip, stageIcon, 14, 4,
+				a.actionBusy || !hasUnstagedFiles(a.snapshot.Files), a.stageAllShown)
+			discardAllTooltip := "Discard every change"
+			if a.changesNarrowed() {
+				// Unlike Stage, Discard does not follow the filter: say so.
+				discardAllTooltip = "Discard every change, including the files this filter hides"
+			}
+			flatIconButton(c, "Discard all changes", discardAllTooltip, undoIcon, 14, 4,
 				a.actionBusy || count == 0, a.confirmDiscardAllChanges)
 		})
 	})
@@ -1124,7 +1162,17 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 			displayPath = parts[len(parts)-1]
 		}
 		ui.Column(row.Context).Gap(1).Grow(1).Children(func() {
-			ui.Text(row.Context, displayPath).SingleLine().Tooltip(file.Path)
+			if directory := path.Dir(file.Path); !a.fileTreeMode && directory != "." {
+				// A flat list shows the name first and the folder after it, so
+				// a narrow pane cuts the folder, never the name.
+				ui.Row(row.Context).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Text(row.Context, path.Base(file.Path)).SingleLine().Shrink(0).Tooltip(file.Path)
+					ui.Text(row.Context, directory).TextColor(secondaryRowColor(theme, row)).SingleLine().
+						FontSize(theme.FontSize - 1).Tooltip(file.Path)
+				})
+			} else {
+				ui.Text(row.Context, displayPath).SingleLine().Tooltip(file.Path)
+			}
 			if file.PreviousPath != "" {
 				ui.Textf(row.Context, tr("from %s"), file.PreviousPath).
 					TextColor(secondaryRowColor(theme, row)).
@@ -1167,7 +1215,11 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 				ui.Badge(row.Context, tr("Conflict")).Background(theme.Danger).TextColor(ui.Hex("#ffffff"))
 			}
 		} else {
-			fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted, row.Selected())
+			// In a narrow list the +/- counts would push the name out; they come
+			// back with the pane's width, and the diff header still has them.
+			if w := element.Bounds().W; w == 0 || w >= changeRowStatsMinWidth {
+				fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted, row.Selected())
+			}
 			if reveal {
 				if change.staged {
 					// Whole-file resolution keeps its original unresolved record in
@@ -1327,4 +1379,24 @@ func rowIconButton(c *ui.Context, label, tooltip string, icon *ui.SVG, run func(
 	if clicked {
 		run()
 	}
+}
+
+// changeRowStatsMinWidth is how wide a Changes row must be to keep its +/-
+// counts while the pointer is elsewhere.
+const changeRowStatsMinWidth = float32(300)
+
+// changesNarrowed reports whether the file search or a filter is on.
+func (a *app) changesNarrowed() bool {
+	return strings.TrimSpace(a.fileSearch) != "" || a.changesFileFiltersActive()
+}
+
+// shownChangeFiles is how many different files the Changes list shows now.
+func (a *app) shownChangeFiles() int {
+	seen := map[string]bool{}
+	for _, row := range a.changeRows {
+		if row.isFile() {
+			seen[row.file.Path] = true
+		}
+	}
+	return len(seen)
 }

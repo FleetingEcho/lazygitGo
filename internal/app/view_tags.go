@@ -66,30 +66,20 @@ func (a *app) beginCreateTag() {
 	ref := strings.TrimSpace(a.tagRef)
 	message := strings.TrimSpace(a.tagMessage)
 	annotated := a.tagAnnotated
-	detail := "The tag is lightweight."
-	if annotated {
-		detail = trf("The tag is annotated: %s", message)
-	}
-	a.askConfirm(confirmRequest{
-		title:        "Create Tag",
-		message:      trf("Create tag %s at %s?", name, ref),
-		detail:       detail,
-		confirmLabel: "Add tag",
-		run: func() {
-			a.beginRepositoryActionMessage(trf("Tagged %s as %s", ref, name), "",
-				func(ctx context.Context, session repository.Session) error {
-					return session.CreateTag(ctx, name, ref, message, annotated)
-				}, func() {
-					a.selectedTag = selectedTagIndex(a.snapshot.Tags, name)
-					a.syncTagRow()
-					a.tagName = ""
-					a.tagRef = ""
-					a.tagMessage = ""
-					a.tagAnnotated = false
-					a.showTagForm = false
-				})
-		},
-	})
+	// The form is the decision, and a tag is removed with one click, so it is
+	// created without a second dialog.
+	a.beginRepositoryActionMessage(trf("Tagged %s as %s", ref, name), "",
+		func(ctx context.Context, session repository.Session) error {
+			return session.CreateTag(ctx, name, ref, message, annotated)
+		}, func() {
+			a.selectedTag = selectedTagIndex(a.snapshot.Tags, name)
+			a.syncTagRow()
+			a.tagName = ""
+			a.tagRef = ""
+			a.tagMessage = ""
+			a.tagAnnotated = false
+			a.showTagForm = false
+		})
 }
 
 func (a *app) beginPushTag() {
@@ -195,24 +185,30 @@ func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 func (a *app) tagFormModal(c *ui.Context) {
 	a.repositoryFormModal(c, &a.showTagForm, 560, "Create Tag",
 		"Name a fixed point in repository history.", tagsIcon, func() {
+			// Enter in any field creates the tag, as the button does.
+			submitted := false
 			ui.Row(c).Gap(10).AlignItems(ui.End).Children(func() {
-				recordedField(ui.TextInput(c, &a.tagName)).Label(tr("Tag name")).
-					Placeholder(tr("v1.0.0")).Grow(1).AutoFocus()
-				recordedField(ui.TextInput(c, &a.tagRef)).Label(tr("Target ref")).
-					Placeholder(tr("HEAD")).Width(180)
+				submitted = recordedField(ui.TextInput(c, &a.tagName)).Label(tr("Tag name")).
+					Placeholder(tr("v1.0.0")).Grow(1).AutoFocus().Submitted() || submitted
+				submitted = recordedField(ui.TextInput(c, &a.tagRef)).Label(tr("Target ref")).
+					Placeholder(tr("HEAD")).Width(180).Submitted() || submitted
 			})
+			tagProblem := refNameProblem(a.tagName)
+			if tagProblem != "" {
+				ui.Text(c, tagProblem).TextColor(c.Theme().Danger).FontSize(c.Theme().FontSize - 1)
+			}
 			recordedInput(ui.Checkbox(c, &a.tagAnnotated, tr("Annotated tag")))
 			if a.tagAnnotated {
-				recordedField(ui.TextInput(c, &a.tagMessage)).Label(tr("Tag message")).
-					Placeholder(tr("Describe this release"))
+				submitted = recordedField(ui.TextInput(c, &a.tagMessage)).Label(tr("Tag message")).
+					Placeholder(tr("Describe this release")).Submitted() || submitted
 			}
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 				if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
 					a.showTagForm = false
 				}
-				invalid := strings.TrimSpace(a.tagName) == "" ||
+				invalid := strings.TrimSpace(a.tagName) == "" || tagProblem != "" ||
 					(a.tagAnnotated && strings.TrimSpace(a.tagMessage) == "")
-				if navPrimaryButton(c, tr("Create tag")).Disabled(a.actionBusy || invalid).Clicked() {
+				if navPrimaryButton(c, tr("Create tag")).Disabled(a.actionBusy || invalid).Clicked() || (submitted && !a.actionBusy && !invalid) {
 					a.beginCreateTag()
 				}
 			})

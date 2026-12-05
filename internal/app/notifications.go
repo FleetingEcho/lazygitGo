@@ -162,6 +162,36 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 			description: tr("The remote branch has changes you do not have locally. Pull and resolve any conflicts, then push again."),
 			action:      "Pull now",
 			onAction:    a.confirmPull,
+			moreActions: []appToastAction{
+				{label: "Force push with lease", onAction: a.confirmForcePushWithLease},
+				{label: "View log", onAction: a.openGitCommandLog},
+			},
+			timeout: 12 * time.Second,
+		})
+		return
+	}
+	if strings.Contains(err.Error(), ".lock") && strings.Contains(strings.ToLower(err.Error()), "file exists") {
+		a.notifyToast(appToast{
+			kind:        "error",
+			title:       tr("Git is locked"),
+			description: tr("Another Git process is running, or one stopped and left a .lock file in the .git folder. Wait for it to finish; if none is running, delete the lock file named in the log."),
+			action:      tr("View log"),
+			onAction:    a.openGitCommandLog,
+			timeout:     12 * time.Second,
+		})
+		return
+	}
+	if lower := strings.ToLower(err.Error()); strings.Contains(lower, "could not apply") ||
+		strings.Contains(lower, "conflict (") || strings.Contains(lower, "resolve all conflicts") ||
+		strings.Contains(lower, "automatic merge failed") {
+		// A rebase, merge, cherry-pick or revert that stops on a conflict is
+		// a state to work in, not a failure: say so instead of echoing Git.
+		a.notifyToast(appToast{
+			kind:        "warning",
+			title:       tr("Paused on a conflict"),
+			description: tr("Resolve the conflicted files in Changes, then Continue, or Abort to go back."),
+			action:      tr("Open Changes"),
+			onAction:    func() { a.setWorkspaceTab(sectionChanges) },
 			moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
 			timeout:     12 * time.Second,
 		})
@@ -224,7 +254,11 @@ func (a *app) flushToasts(c *ui.Context) {
 		// on it or focus is in it, so a notification being read stays. Only
 		// a progress notification, which asks to stay until it is replaced
 		// (a negative timeout), keeps showing.
-		if pending.timeout >= 0 {
+		// A notification that asks the user to choose something (pull with
+		// merge or rebase, open Changes) keeps the longer time it asked for:
+		// three seconds is too short to read it and decide.
+		offersChoice := (len(pending.moreActions) > 0 && pending.kind != "success") || pending.kind == "error"
+		if pending.timeout >= 0 && !offersChoice {
 			pending.timeout = toastLifetime
 		}
 		a.toastSeq++

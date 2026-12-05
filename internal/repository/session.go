@@ -1570,6 +1570,57 @@ func (s *gitSession) UnstageAll(ctx context.Context) error {
 	})
 }
 
+func (s *gitSession) StageFiles(ctx context.Context, files []File) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	var names []string
+	for _, file := range files {
+		names = append(names, fileNames(file)...)
+	}
+	return s.mutateIndex(ctx, OperationStage, fmt.Sprintf("Stage %d files", len(files)), func() error {
+		if err := s.git.WorkingTree.StageFiles(names, nil); err != nil {
+			return fmt.Errorf("stage files: %w", err)
+		}
+		return nil
+	})
+}
+
+func (s *gitSession) UnstageFiles(ctx context.Context, files []File) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	// Git unstages a tracked path by resetting it and an added one by
+	// removing it from the index, so the two kinds go in separate commands.
+	var tracked, added []string
+	for _, file := range files {
+		if file.Tracked {
+			tracked = append(tracked, fileNames(file)...)
+		} else {
+			added = append(added, fileNames(file)...)
+		}
+	}
+	return s.mutateIndex(ctx, OperationUnstage, fmt.Sprintf("Unstage %d files", len(files)), func() error {
+		if len(tracked) > 0 {
+			if err := s.git.WorkingTree.UnStageFile(tracked, true); err != nil {
+				return fmt.Errorf("unstage files: %w", err)
+			}
+		}
+		if len(added) > 0 {
+			if err := s.git.WorkingTree.UnStageFile(added, false); err != nil {
+				return fmt.Errorf("unstage files: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
 func (s *gitSession) Commit(ctx context.Context, summary string, description string, amend bool) error {
 	if err := ctx.Err(); err != nil {
 		return err

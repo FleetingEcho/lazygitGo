@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -637,8 +638,17 @@ func (a *app) onGlobalKey(c *ui.Context, id string, run func()) {
 		} else {
 			a.onShortcut(c, b.mods, b.key, def, run)
 		}
+		// On a Mac the same key with Command answers too, where Command is
+		// what the platform uses for these (Settings is Cmd+,).
+		if runtime.GOOS == "darwin" && b.mods == ui.Ctrl && macCommandAlias[id] {
+			a.onShortcut(c, ui.Cmd, b.key, def, run)
+		}
 	}
 }
+
+// macCommandAlias lists the global actions that also answer to Command on a
+// Mac. Undo and Redo are left out: Command+Z belongs to the focused field.
+var macCommandAlias = map[string]bool{"global/settings": true, "global/command-log": true}
 
 // menuKey is the key a context-menu item shows and answers to while the menu is
 // open: the one the user gave the action in that scope, found by the key the

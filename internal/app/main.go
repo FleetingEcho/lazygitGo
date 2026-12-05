@@ -121,6 +121,11 @@ type app struct {
 	keyboardModalWasOpen bool
 	keyboardModalReturn  string
 	keyboardLastPane     string
+	// keyboardHadChangesList is the Changes list that held the keyboard at
+	// the last frame, to take it back if its rows moved away with it.
+	keyboardHadChangesList string
+	// narrowDiffs holds the diffs whose pane is too narrow for two columns.
+	narrowDiffs          map[*editor.DiffState]bool
 	keyboardCurrentGroup string
 	keybindingsScope     string
 	keyboardPrevious     []keyboardPane
@@ -685,6 +690,8 @@ type app struct {
 	branchCommitPanePercent    float32
 	branchCommitsWidth         float32
 	branchCommitsCollapsed     bool
+	branchCommitsHeight        float32
+	branchCommitsStacked       bool
 	stackSync                  stackSyncUIState
 	performance                performanceUIState
 	branchFullscreen           bool
@@ -1213,10 +1220,11 @@ func newApp(opener repositoryOpener) *app {
 		// Give commit metadata (subject/hash/author/time) enough horizontal room
 		// to read without cramping CJK labels or burying names in the diff stats.
 		// The splitter remains available for further manual adjustment.
-		branchCommitsWidth: 360,
-		branchHeaderHeight: 160,
-		branchLocalHeight:  260,
-		branchRemoteSel:    -1,
+		branchCommitsWidth:  360,
+		branchCommitsHeight: 220,
+		branchHeaderHeight:  160,
+		branchLocalHeight:   260,
+		branchRemoteSel:     -1,
 		// The Graph list starts at about a third of the workspace, wider than
 		// History's list so subjects and stats read well, and leaves the rest
 		// to the commit details. Its percentage splitter stays draggable and
