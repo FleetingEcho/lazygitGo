@@ -20,6 +20,9 @@ const (
 	// PullRequestBitbucket covers Bitbucket Cloud and Data Center/Server. It
 	// has no external CLI: the app's built-in client talks to its REST API.
 	PullRequestBitbucket PullRequestProvider = "bitbucket"
+	// PullRequestGitea covers Gitea and Forgejo, which share one REST API.
+	// Like Bitbucket, the app's built-in client talks to it.
+	PullRequestGitea PullRequestProvider = "gitea"
 )
 
 // ErrPullRequestSetup requires installing or authenticating a hosting CLI.
@@ -105,8 +108,11 @@ func (s *gitSession) SetHostingEnvironment(provider PullRequestProvider, env []s
 // CheckHostingAccess verifies credentials before they are saved by asking the
 // provider who the token belongs to. It runs the CLI locally.
 func CheckHostingAccess(ctx context.Context, provider PullRequestProvider, env []string) (string, error) {
-	if provider == PullRequestBitbucket {
+	switch provider {
+	case PullRequestBitbucket:
 		return checkBitbucketAccess(ctx, env)
+	case PullRequestGitea:
+		return checkGiteaAccess(ctx, env)
 	}
 	tool := pullRequestTool(provider)
 	if tool == "" {
@@ -230,6 +236,8 @@ func pullRequestProviderForHost(host string) PullRequestProvider {
 		return PullRequestGitLab
 	case strings.Contains(host, "bitbucket"):
 		return PullRequestBitbucket
+	case host == "codeberg.org" || strings.Contains(host, "gitea") || strings.Contains(host, "forgejo"):
+		return PullRequestGitea
 	default:
 		return ""
 	}
@@ -262,6 +270,8 @@ func pullRequestTool(provider PullRequestProvider) string {
 		return "glab"
 	case PullRequestBitbucket:
 		return BitbucketCloudTool
+	case PullRequestGitea:
+		return GiteaTool
 	}
 	return ""
 }
@@ -279,10 +289,10 @@ func (s *gitSession) PullRequestTool(ctx context.Context) (string, error) {
 	if tool := pullRequestTool(provider); tool != "" {
 		return tool, nil
 	}
-	return "", errors.New("pull request actions support GitHub (gh), GitLab (glab) and Bitbucket repositories; configure one of those remotes")
+	return "", errors.New("pull request actions support GitHub (gh), GitLab (glab), Bitbucket and Gitea repositories; configure one of those remotes")
 }
 
-// runHosting executes gh, glab or the built-in Bitbucket client in the repository without prefixing it with
+// runHosting executes gh, glab or a built-in client in the repository without prefixing it with
 // Git. Output and failure are recorded in the command log just like a Git
 // action, so users can diagnose authentication, missing CLIs and API errors.
 func (s *gitSession) runHosting(ctx context.Context, program string, arguments []string) (string, error) {
@@ -316,6 +326,13 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 			}
 		}
 		output, err = runBitbucket(ctx, target, arguments)
+	} else if program == GiteaTool {
+		// Like Bitbucket, the built-in client runs here even for an SSH workspace.
+		target := s.giteaTarget()
+		if target.token != "" {
+			secrets = append(secrets, target.token)
+		}
+		output, err = runGitea(ctx, target, arguments)
 	} else if s.sshClient != nil {
 		result, runErr := s.sshClient.Run(ctx, s.git.RepoPaths.WorktreePath(), program, arguments...)
 		output = string(result.Output)
@@ -330,7 +347,7 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 		}
 	}
 	complete(output, err != nil)
-	if err != nil && isBitbucketTool(program) {
+	if err != nil && isBuiltInHostingTool(program) {
 		// The built-in client already classified the failure and named the
 		// server's message; wrapping it again would repeat both.
 		return output, err
@@ -376,7 +393,7 @@ func (s *gitSession) CheckPullRequestReady(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if isBitbucketTool(tool) {
+	if isBuiltInHostingTool(tool) {
 		// Reading the repository proves both the address and the access.
 		_, err = s.runHosting(ctx, tool, []string{"api", "{repository}"})
 		return err
@@ -410,6 +427,9 @@ func (s *gitSession) OpenPullRequest(ctx context.Context, branch string) (string
 	}
 	if isBitbucketTool(tool) {
 		return s.openBitbucketPullRequest(ctx, tool, branch)
+	}
+	if tool == GiteaTool {
+		return s.openGiteaPullRequest(ctx, branch)
 	}
 	var arguments []string
 	switch tool {
