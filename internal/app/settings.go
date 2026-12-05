@@ -148,6 +148,10 @@ type appSettings struct {
 	// MarkdownFontSize is the size of the preview's text, the theme's plus
 	// one when unset.
 	MarkdownFontSize float32 `json:"markdownFontSize,omitempty"`
+	// MarkdownContentWidth is the width of the Markdown editor's text in
+	// percent of its room, chosen with the slider in its status bar; unset,
+	// the editor's default width.
+	MarkdownContentWidth float32 `json:"markdownContentWidth,omitempty"`
 	// TerminalAlwaysDark keeps the integrated terminal on a fixed dark scheme
 	// when a light theme is chosen, instead of following the theme.
 	TerminalAlwaysDark bool `json:"terminalAlwaysDark,omitempty"`

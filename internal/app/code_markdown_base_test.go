@@ -43,3 +43,18 @@ func TestMarkdownWithoutNewEmpties(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownWithoutNewEdgeSpaces(t *testing.T) {
+	for _, c := range []struct{ name, before, after, want string }{
+		{"a space typed at the end of a paragraph", "A\n", "A&#32;\n", "A\n"},
+		{"after a mark", "A ~~b~~\n", "A ~~b~~&#32;\n", "A ~~b~~\n"},
+		{"a tab and spaces", "A\n", "A&#9;&#32;\n\nB&#32;", "A\n\nB"},
+		{"in the middle of a line stays", "A\n", "A &#32;b\n", "A &#32;b\n"},
+		{"the file's own stay", "A&#32;\n", "A&#32;\n\nB&#32;\n", "A&#32;\n\nB&#32;\n"},
+		{"nothing to take out", "A\n", "A\n\nB\n", "A\n\nB\n"},
+	} {
+		if got := markdownWithoutNewEdgeSpaces(c.before, c.after); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
