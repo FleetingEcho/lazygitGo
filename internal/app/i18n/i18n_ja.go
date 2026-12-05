@@ -1549,6 +1549,7 @@ var japanese = map[string]string{
 	"Decrease line height":                "行の高さを小さくする",
 	"Increase line height":                "行の高さを大きくする",
 	"Files added":                         "ファイルを追加しました",
+	"Image not found or unreadable":       "画像が見つからないか、読み込めません",
 	"%d copied to %s":                     "%d 件を %s にコピーしました",
 	"%d already in %s":                    "%d 件は %s にすでにあります",
 	"%d copied to %s, %d already there":   "%d 件を %s にコピーしました（%d 件はすでにあります）",
