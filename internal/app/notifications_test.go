@@ -119,8 +119,9 @@ func TestErrorsAndToastsRedactCredentials(t *testing.T) {
 func TestFailedActionOffersTheCommandLog(t *testing.T) {
 	session := failingSession{fakeSession{
 		snapshot: repository.Snapshot{
-			Root:   "/work/project",
-			Branch: "main",
+			Root:    "/work/project",
+			Branch:  "main",
+			Remotes: []repository.Remote{{Name: "origin"}},
 			Branches: []repository.Branch{
 				{Name: "main", Head: true},
 			},
@@ -173,8 +174,9 @@ func TestRejectedPushOffersPullBeforeRetry(t *testing.T) {
 	calls := &callRecorder{}
 	session := rejectedPushSession{fakeSession{
 		snapshot: repository.Snapshot{
-			Root:   "/work/project",
-			Branch: "main",
+			Root:    "/work/project",
+			Branch:  "main",
+			Remotes: []repository.Remote{{Name: "origin"}},
 			Branches: []repository.Branch{
 				{Name: "main", Head: true, UpstreamRemote: "origin", UpstreamBranch: "main"},
 			},
@@ -251,8 +253,9 @@ func TestDivergedPullOffersMergeAndRebaseRecovery(t *testing.T) {
 			calls := &callRecorder{}
 			session := divergedPullSession{fakeSession{
 				snapshot: repository.Snapshot{
-					Root:   "/work/project",
-					Branch: "main",
+					Root:    "/work/project",
+					Branch:  "main",
+					Remotes: []repository.Remote{{Name: "origin"}},
 					Branches: []repository.Branch{
 						{Name: "main", Head: true, UpstreamRemote: "origin", UpstreamBranch: "main"},
 					},
@@ -606,6 +609,7 @@ func TestLongActionErrorStaysOnOneStatusLine(t *testing.T) {
 		snapshot: repository.Snapshot{
 			Root:     "/work/project",
 			Branch:   "main",
+			Remotes:  []repository.Remote{{Name: "origin"}},
 			Branches: []repository.Branch{{Name: "main", Head: true}},
 		},
 		commandLog: repository.NewCommandLog(),

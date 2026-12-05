@@ -303,6 +303,7 @@ func TestUndoRedoCheckout(t *testing.T) {
 }
 
 func TestReflogReplayDescriptionUsesSquashJournal(t *testing.T) {
+	enableSafetyJournalForTest(t)
 	_, session := newThreeCommitHistory(t)
 	before := historySnapshot(t, session)
 	if err := session.CombineCommit(context.Background(), before.Commits[1], CombineSquash); err != nil {

@@ -264,6 +264,10 @@ func (a *app) beginRenameStash() {
 		}, func() {
 			a.stashRename = ""
 			a.showStashRenameForm = false
+			// A rename keeps the stash's commit, so the details read that
+			// follows an action can come back with the old name: read the
+			// list again once it has finished.
+			a.requestQuietRefresh()
 		})
 }
 

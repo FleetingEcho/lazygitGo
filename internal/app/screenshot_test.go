@@ -259,15 +259,17 @@ func (s screenshotSession) DeleteWorkSnapshot(context.Context, repository.WorkSn
 func (s screenshotSession) Operations(context.Context) ([]repository.OperationRecord, error) {
 	return nil, nil
 }
-func (s screenshotSession) DeleteOperation(context.Context, string) error      { return nil }
-func (s screenshotSession) UndoOperation(context.Context, string) error        { return nil }
-func (s screenshotSession) StageAll(context.Context) error                     { return nil }
-func (s screenshotSession) UnstageAll(context.Context) error                   { return nil }
-func (s screenshotSession) Commit(context.Context, string, string, bool) error { return nil }
-func (s screenshotSession) Undo(context.Context) error                         { return nil }
-func (s screenshotSession) Redo(context.Context) error                         { return nil }
-func (s screenshotSession) UndoExpected(context.Context, string) error         { return nil }
-func (s screenshotSession) RedoExpected(context.Context, string) error         { return nil }
+func (s screenshotSession) DeleteOperation(context.Context, string) error         { return nil }
+func (s screenshotSession) UndoOperation(context.Context, string) error           { return nil }
+func (s screenshotSession) StageAll(context.Context) error                        { return nil }
+func (s screenshotSession) UnstageAll(context.Context) error                      { return nil }
+func (s screenshotSession) StageFiles(context.Context, []repository.File) error   { return nil }
+func (s screenshotSession) UnstageFiles(context.Context, []repository.File) error { return nil }
+func (s screenshotSession) Commit(context.Context, string, string, bool) error    { return nil }
+func (s screenshotSession) Undo(context.Context) error                            { return nil }
+func (s screenshotSession) Redo(context.Context) error                            { return nil }
+func (s screenshotSession) UndoExpected(context.Context, string) error            { return nil }
+func (s screenshotSession) RedoExpected(context.Context, string) error            { return nil }
 func (s screenshotSession) CommitMessage(_ context.Context, commit repository.Commit) (repository.CommitMessage, error) {
 	return repository.CommitMessage{Summary: commit.Subject}, nil
 }
