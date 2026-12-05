@@ -275,12 +275,17 @@ var gitIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" wi
 // bitbucketIcon is a bucket seen from the side, the outline the service uses.
 var bitbucketIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.8 2.3h12.4l-1.9 11.4H3.7z"/><path d="M6.1 6.4h3.8l-.6 3.4H6.7z"/></svg>`))
 
+// giteaIcon is a tea cup with its handle, the mark Gitea and Forgejo grew from.
+var giteaIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.2h9.2v4.3a3.6 3.6 0 0 1-3.6 3.6H5.6A3.6 3.6 0 0 1 2 9.5z"/><path d="M11.2 6.2h1.2a1.7 1.7 0 0 1 0 3.4h-1.4"/><path d="M5 1.8v1.4M8.2 1.8v1.4"/></svg>`))
+
 func hostingProviderIcon(name string) *ui.SVG {
 	switch name {
 	case "GitHub":
 		return githubIcon
 	case "Bitbucket":
 		return bitbucketIcon
+	case "Gitea":
+		return giteaIcon
 	}
 	return gitlabIcon
 }

@@ -293,7 +293,8 @@ func (a *app) failChangeRequests(err error) {
 	case strings.Contains(detail, "not logged in"), strings.Contains(detail, "not authenticated"),
 		strings.Contains(detail, "authentication failed"), strings.Contains(detail, "http 401"),
 		strings.Contains(detail, "please run: gh auth login"),
-		errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(detail, "add a bitbucket access token"):
+		errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(detail, "add a bitbucket access token"),
+		errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(detail, "add a gitea access token"):
 		a.changeRequests.errorTitle = "Sign in to view pull requests"
 	case errors.Is(err, repository.ErrPullRequestSetup):
 		a.changeRequests.errorTitle = "Git hosting setup required"
@@ -359,6 +360,8 @@ func (a *app) refreshChangeRequests() {
 				provider = forge.GitLab
 			case repository.BitbucketCloudTool, repository.BitbucketServerTool:
 				provider = forge.Bitbucket
+			case repository.GiteaTool:
+				provider = forge.Gitea
 			}
 		}
 		caps, capsErr := client.Capabilities(ctx)
@@ -596,6 +599,8 @@ func changeRequestProviderName(provider forge.Provider) string {
 		return "GitLab"
 	case forge.Bitbucket:
 		return "Bitbucket"
+	case forge.Gitea:
+		return "Gitea"
 	}
 	return "GitHub"
 }
@@ -755,6 +760,8 @@ func (a *app) changeRequestRemoteProject() (provider, project string) {
 				remoteProvider = hostingProviderGitLab
 			case "bitbucket.org":
 				remoteProvider = hostingProviderBitbucket
+			case "codeberg.org":
+				remoteProvider = hostingProviderGitea
 			default:
 				continue
 			}
@@ -773,6 +780,9 @@ func (a *app) changeRequestProjectLabel() string {
 	project := ""
 	for _, item := range a.changeRequests.items {
 		project, _ = bitbucketRequestBase(item.URL)
+		if project == "" && item.Provider == forge.Gitea {
+			project, _ = giteaRequestBase(item.URL)
+		}
 		if project == "" {
 			project, _ = requestWebBase(item.URL)
 		}
@@ -1471,6 +1481,9 @@ func requestFileURL(item forge.ChangeRequest, path string) string {
 			return section + "#" + escapePathKeepingSlashes(path)
 		}
 		return section + "#chg-" + escapePathKeepingSlashes(path)
+	}
+	if item.Provider == forge.Gitea {
+		return section + "#diff-" + sha1Hex(path)
 	}
 	if _, gitlab := requestWebBase(item.URL); gitlab {
 		return section + "#" + sha1Hex(path)
@@ -2696,8 +2709,8 @@ func requestCheckoutCommand(item forge.ChangeRequest) string {
 		return fmt.Sprintf("gh pr checkout %d", item.Number)
 	case forge.GitLab:
 		return fmt.Sprintf("glab mr checkout %d", item.Number)
-	case forge.Bitbucket:
-		// Bitbucket has no CLI; a same-repository request is just its branch.
+	case forge.Bitbucket, forge.Gitea:
+		// Bitbucket and Gitea have no CLI here; a same-repository request is just its branch.
 		if item.SourceBranch != "" && !item.CrossRepo {
 			return "git fetch origin " + checkoutBranchArgument(item.SourceBranch) + " && git switch " + checkoutBranchArgument(item.SourceBranch)
 		}

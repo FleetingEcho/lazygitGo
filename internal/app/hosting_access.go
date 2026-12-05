@@ -23,6 +23,8 @@ const (
 	hostingProviderGitLab    = "gitlab"
 	hostingProviderGitHub    = "github"
 	hostingProviderBitbucket = "bitbucket"
+	// hostingProviderGitea covers Gitea and Forgejo.
+	hostingProviderGitea = "gitea"
 )
 
 // hostingAccount is the non-secret part of a connected hosting server. The
@@ -207,7 +209,7 @@ func normalizeHostingAccounts(accounts []hostingAccount) []hostingAccount {
 	seenIDs := map[string]bool{}
 	for _, account := range accounts {
 		account.Provider = strings.ToLower(strings.TrimSpace(account.Provider))
-		if account.Provider != hostingProviderGitLab && account.Provider != hostingProviderGitHub && account.Provider != hostingProviderBitbucket {
+		if account.Provider != hostingProviderGitLab && account.Provider != hostingProviderGitHub && account.Provider != hostingProviderBitbucket && account.Provider != hostingProviderGitea {
 			continue
 		}
 		serverURL, ok := normalizeHostingURL(account.URL)
@@ -291,6 +293,8 @@ func hostingProviderName(provider string) string {
 		return "GitHub"
 	case hostingProviderBitbucket:
 		return "Bitbucket"
+	case hostingProviderGitea:
+		return "Gitea"
 	}
 	return "GitLab"
 }
@@ -304,6 +308,8 @@ func hostingProviderForName(name string) string {
 		return hostingProviderGitLab
 	case "Bitbucket":
 		return hostingProviderBitbucket
+	case "Gitea":
+		return hostingProviderGitea
 	}
 	return ""
 }
@@ -331,7 +337,7 @@ func defaultHostingIssuesURL(provider, projectURL string) string {
 	parsed.Fragment = ""
 	parsed.Path = "/" + project
 	switch provider {
-	case hostingProviderGitHub:
+	case hostingProviderGitHub, hostingProviderGitea:
 		parsed.Path += "/issues"
 	case hostingProviderBitbucket:
 		// Only Bitbucket Cloud has an issue tracker; Data Center uses Jira.
@@ -609,6 +615,9 @@ func hostingLoginEnvironment(account hostingAccount, project string) []string {
 		// reads public repositories only.
 		return bitbucketEnvironment(account, "", project)
 	}
+	if account.Provider == hostingProviderGitea {
+		return giteaEnvironment(account, "", project)
+	}
 	if account.Provider == hostingProviderGitHub {
 		var env []string
 		if host != "github.com" {
@@ -633,6 +642,8 @@ func hostingEnvironment(account hostingAccount, token, project string) []string 
 	switch account.Provider {
 	case hostingProviderBitbucket:
 		return bitbucketEnvironment(account, token, project)
+	case hostingProviderGitea:
+		return giteaEnvironment(account, token, project)
 	case hostingProviderGitHub:
 		env := []string{}
 		if host == "github.com" {
@@ -664,6 +675,19 @@ func bitbucketEnvironment(account hostingAccount, token, project string) []strin
 	}
 	if token != "" {
 		env = append(env, "BITBUCKET_TOKEN="+token)
+	}
+	return env
+}
+
+// giteaEnvironment is what the built-in Gitea client reads: the server, the
+// owner/repository and the token.
+func giteaEnvironment(account hostingAccount, token, project string) []string {
+	env := []string{"GITEA_URL=" + account.URL}
+	if project != "" {
+		env = append(env, "GITEA_REPO="+project)
+	}
+	if token != "" {
+		env = append(env, "GITEA_TOKEN="+token)
 	}
 	return env
 }
@@ -839,6 +863,8 @@ func (a *app) openHostingAccessForRepository(path string) {
 				state.provider = hostingProviderGitHub
 			case repository.BitbucketCloudTool, repository.BitbucketServerTool:
 				state.provider = hostingProviderBitbucket
+			case repository.GiteaTool:
+				state.provider = hostingProviderGitea
 			}
 		}
 	}
@@ -909,6 +935,9 @@ func (a *app) openHostingAccessForRepository(path string) {
 	}
 	if state.profileID == "" && strings.EqualFold(hostingHostname(state.url), "bitbucket.org") {
 		state.provider = hostingProviderBitbucket
+	}
+	if state.profileID == "" && strings.EqualFold(hostingHostname(state.url), "codeberg.org") {
+		state.provider = hostingProviderGitea
 	}
 	a.hostingAccess = state
 	a.loadHostingAccessDraft()
