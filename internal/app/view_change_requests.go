@@ -193,8 +193,8 @@ func (a *app) resetChangeRequestDetail() {
 }
 
 // newChangeRequestURL is the page that starts a request, worked out from the
-// address of a listed one: GitLab's .../-/merge_requests/N and GitHub's
-// .../pull/N each sit beside theirs.
+// address of a listed one: GitLab's .../-/merge_requests/N, GitHub's
+// .../pull/N and Gitea's .../pulls/N each sit beside theirs.
 func newChangeRequestURL(items []forge.ChangeRequest) string {
 	return projectPageURL(items, "/-/merge_requests/new", "/compare")
 }
@@ -205,13 +205,17 @@ func issuesURL(items []forge.ChangeRequest) string {
 }
 
 // projectPageURL appends a page to the project address found in a listed
-// request's link: gitlab for a GitLab project, github for a GitHub one.
+// request's link: gitlab for a GitLab project, github for a GitHub one. Gitea
+// and Forgejo keep GitHub's page names under .../pulls/N.
 func projectPageURL(items []forge.ChangeRequest, gitlab, github string) string {
 	for _, item := range items {
 		if i := strings.Index(item.URL, "/merge_requests/"); i > 0 {
 			return strings.TrimSuffix(item.URL[:i], "/-") + gitlab
 		}
 		if i := strings.Index(item.URL, "/pull/"); i > 0 {
+			return item.URL[:i] + github
+		}
+		if i := strings.Index(item.URL, "/pulls/"); i > 0 && item.Provider == forge.Gitea {
 			return item.URL[:i] + github
 		}
 	}
@@ -700,17 +704,27 @@ func (a *app) changeRequestToolbarURLs() (create, issues string) {
 	}
 	provider, project := a.changeRequestRemoteProject()
 	if create == "" {
-		switch provider {
-		case hostingProviderGitHub:
-			create = project + "/compare"
-		case hostingProviderGitLab:
-			create = project + "/-/merge_requests/new"
-		}
+		create = defaultNewChangeRequestURL(provider, project)
 	}
 	if issues == "" && project != "" {
 		issues = defaultHostingIssuesURL(provider, project)
 	}
 	return create, issues
+}
+
+// defaultNewChangeRequestURL is the page that starts a request in a project
+// whose list gave no request address to work from.
+func defaultNewChangeRequestURL(provider, project string) string {
+	if project == "" {
+		return ""
+	}
+	switch provider {
+	case hostingProviderGitHub, hostingProviderGitea:
+		return project + "/compare"
+	case hostingProviderGitLab:
+		return project + "/-/merge_requests/new"
+	}
+	return ""
 }
 
 func (a *app) changeRequestRemoteProject() (provider, project string) {
