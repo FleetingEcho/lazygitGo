@@ -205,6 +205,9 @@ func (c *cliClient) searchGitea(ctx context.Context, query Query, filter StateFi
 			count = len(pulls)
 		}
 		if err != nil {
+			if giteaUnknownUser(err) {
+				return nil, nil
+			}
 			return nil, err
 		}
 		for _, pull := range pulls {
@@ -220,6 +223,13 @@ func (c *cliClient) searchGitea(ctx context.Context, query Query, filter StateFi
 		items = items[:limit]
 	}
 	return items, nil
+}
+
+// giteaUnknownUser reports the error Gitea and Forgejo return when an author
+// or assignee filter names no existing user, such as a partly typed @name.
+// They answer 400 or 404 with no error code, only this text.
+func giteaUnknownUser(err error) bool {
+	return strings.Contains(err.Error(), "user does not exist")
 }
 
 func (c *cliClient) giteaPulls(ctx context.Context, endpoint string) ([]giteaPull, error) {
