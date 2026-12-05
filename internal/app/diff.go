@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"hash/fnv"
 	"strings"
 	"sync/atomic"
 
@@ -1360,6 +1361,34 @@ func (a *app) diffZenFilesToggle(c *ui.Context) {
 	}
 }
 
+// zenTreeMemo keeps the tree rows of the file list beside a diff while the
+// paths, the folds and the layout stay as they were, so a frame of scrolling
+// the diff does not build the tree again.
+type zenTreeMemo struct {
+	scope     string
+	sum       uint64
+	count     int
+	mode      bool
+	collapsed uint64
+	rows      []fileTreeRow
+	valid     bool
+}
+
+func (m *zenTreeMemo) get(a *app, scope string, paths []string) []fileTreeRow {
+	h := fnv.New64a()
+	for _, p := range paths {
+		_, _ = h.Write([]byte(p))
+		_, _ = h.Write([]byte{0})
+	}
+	sum, collapsed := h.Sum64(), collapsedSignature(a.fileTreeCollapsed)
+	if m.valid && m.scope == scope && m.sum == sum && m.count == len(paths) && m.mode == a.fileTreeMode && m.collapsed == collapsed {
+		return m.rows
+	}
+	*m = zenTreeMemo{scope: scope, sum: sum, count: len(paths), mode: a.fileTreeMode, collapsed: collapsed,
+		rows: a.fileTreeRows(scope, paths), valid: true}
+	return m.rows
+}
+
 // diffZenFileList lists the files of the page the diff belongs to as the same
 // folder tree the Commit files pane draws; choosing a file shows its diff, as
 // choosing its tab does.
@@ -1381,7 +1410,7 @@ func (a *app) diffZenFileList(c *ui.Context, theme *ui.Theme, src diffFileSource
 			origin = append(origin, i)
 		}
 	}
-	rows := a.fileTreeRows(scope, paths)
+	rows := a.diffZenTreeMemo.get(a, scope, paths)
 	// A commit's files carry their line counts and status, as the Commit files
 	// pane shows them.
 	var files []repository.CommitFile
@@ -1398,51 +1427,50 @@ func (a *app) diffZenFileList(c *ui.Context, theme *ui.Theme, src diffFileSource
 			a.fileTreeModeButton(c)
 		})
 		a.fullscreenFileFinderRow(c, len(paths), total)
-		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).FillWidth().Gap(1).Padding(0, scrollbarGutter(theme), 0, 0).Children(func() {
-				for index, item := range rows {
-					c.Key(fmt.Sprintf("zen-file:%d:%s", index, item.path))
-					if item.isDirectory() {
-						a.fileTreeDirectoryRow(c, scope, item, false, func() {})
-						continue
+		// Only the rows in view are built: a commit of hundreds of files
+		// would otherwise lay out every row on each frame of a scroll.
+		ui.List(c, &a.diffZenFileTree, len(rows)).Grow(1).MinHeight(0).Label(tr(title)).Rows(func(r ui.ListRow) {
+			item := rows[r.Index]
+			c := r.Context
+			if item.isDirectory() {
+				a.fileTreeDirectoryRow(c, scope, item, false, func() {})
+				return
+			}
+			source := origin[item.source]
+			selected := source == src.current
+			row := navButtonBase(c).FillWidth().Gap(8).AlignItems(ui.Center).
+				Padding(6, 8, 6, float32(8+treeIndentStep*item.depth)).Radius(theme.Radius).
+				Label(item.path)
+			switch {
+			case selected:
+				row.Background(theme.Accent)
+			case row.Hovered():
+				row.Background(theme.SurfaceHover)
+			}
+			row.Children(func() {
+				fileTypeMark(c, item.path, 13, selected)
+				text := ui.Text(c, item.name).Grow(1).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(item.path)
+				if selected {
+					text.TextColor(theme.AccentText)
+				}
+				if files != nil {
+					file := files[source]
+					commitFileDiffStat(c, file, selected)
+					color := fileStatusColor(theme, file.Status)
+					if selected {
+						color = theme.AccentText
 					}
-					source := origin[item.source]
-					selected := source == src.current
-					row := navButtonBase(c).FillWidth().Gap(8).AlignItems(ui.Center).
-						Padding(6, 8, 6, float32(8+treeIndentStep*item.depth)).Radius(theme.Radius).
-						Label(item.path)
-					switch {
-					case selected:
-						row.Background(theme.Accent)
-					case row.Hovered():
-						row.Background(theme.SurfaceHover)
-					}
-					row.Children(func() {
-						fileTypeMark(c, item.path, 13, selected)
-						text := ui.Text(c, item.name).Grow(1).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(item.path)
-						if selected {
-							text.TextColor(theme.AccentText)
-						}
-						if files != nil {
-							file := files[source]
-							commitFileDiffStat(c, file, selected)
-							color := fileStatusColor(theme, file.Status)
-							if selected {
-								color = theme.AccentText
-							}
-							statusSlot(c, statusLetter(file.Status), color)
-						}
-					})
-					if row.Clicked() {
-						src.choose(source)
-					}
-					// As in the other file lists, a double click keeps the tab.
-					if row.DoubleClicked() {
-						path := item.path
-						a.queueDiffTab(func() { a.diffTabs.setPinned(path, true) })
-					}
+					statusSlot(c, statusLetter(file.Status), color)
 				}
 			})
+			if row.Clicked() {
+				src.choose(source)
+			}
+			// As in the other file lists, a double click keeps the tab.
+			if row.DoubleClicked() {
+				path := item.path
+				a.queueDiffTab(func() { a.diffTabs.setPinned(path, true) })
+			}
 		})
 	})
 }
