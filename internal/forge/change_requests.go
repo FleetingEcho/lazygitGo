@@ -1,5 +1,5 @@
-// Package forge presents GitHub and Bitbucket pull requests and GitLab merge
-// requests through one model. Provider-specific commands and response shapes stay
+// Package forge presents GitHub, Bitbucket and Gitea pull requests and GitLab
+// merge requests through one model. Provider-specific commands and response shapes stay
 // behind Client so the application does not need to understand either CLI.
 package forge
 
@@ -20,6 +20,8 @@ const (
 	GitHub    Provider = "github"
 	GitLab    Provider = "gitlab"
 	Bitbucket Provider = "bitbucket"
+	// Gitea covers Gitea and Forgejo, which share one API.
+	Gitea Provider = "gitea"
 )
 
 type State string
@@ -115,6 +117,9 @@ func (c *cliClient) Search(ctx context.Context, query Query, limit int) ([]Chang
 	}
 	if isBitbucketTool(tool) {
 		return c.searchBitbucket(ctx, tool, query, filter, limit)
+	}
+	if tool == giteaTool {
+		return c.searchGitea(ctx, query, filter, limit)
 	}
 	page := max(query.Page, 1)
 	var args []string
