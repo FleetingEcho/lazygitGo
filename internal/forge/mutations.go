@@ -69,6 +69,8 @@ func (c *cliClient) Mutate(ctx context.Context, request ChangeRequest, mutation 
 		args, err = githubMutationArgs(request, mutation)
 	case "glab":
 		args, err = gitlabMutationArgs(request, mutation)
+	case giteaTool:
+		args, err = giteaMutationArgs(request, mutation)
 	default:
 		err = fmt.Errorf("unsupported hosting tool %q", tool)
 	}
@@ -186,6 +188,8 @@ func providerMatchesTool(provider Provider, tool string) bool {
 		return provider == GitLab
 	case bitbucketCloudTool, bitbucketServerTool:
 		return provider == Bitbucket
+	case giteaTool:
+		return provider == Gitea
 	}
 	return true
 }
