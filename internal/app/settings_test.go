@@ -342,7 +342,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 
 		PullRequestsPlacementMigrated: true,
 		RemoteWebURLs: map[string]map[string]string{
-			"/work/project": {"origin": "https://example.com/team/project"},
+			filepath.FromSlash("/work/project"): {"origin": "https://example.com/team/project"},
 		},
 	}
 	if err := saveAppSettings(dir, want); err != nil {

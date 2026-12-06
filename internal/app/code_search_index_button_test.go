@@ -11,6 +11,7 @@ import (
 // The Code sidebar shows whether the repository is indexed, and a click on an
 // unindexed one starts the index.
 func TestCodeSearchIndexButtonShowsStateAndBuilds(t *testing.T) {
+	requireCodeSearchIndex(t)
 	h := menuTestApp(t)
 	h.app.snapshot.Root = t.TempDir()
 	h.app.setWorkspaceTab(sectionCode)

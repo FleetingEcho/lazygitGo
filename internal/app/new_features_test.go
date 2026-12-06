@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,16 @@ func TestCustomCommandPlaceholdersAreQuoted(t *testing.T) {
 	}
 }
 
+// A value carrying quotes, operators and %NAME% reaches the program as it is.
+func TestPlaceholderValuesStayLiteralInTheShell(t *testing.T) {
+	value := `100%PATH% say "hi" & echo injected %CMDCMDLINE:~-1% in C:\a dir\`
+	line := customCommandPlaceholders("git -c a.b={{value}} config a.b", map[string]string{"value": value})
+	output, err := runTrustedShellCommandStream(context.Background(), t.TempDir(), line, nil)
+	if err != nil || strings.TrimRight(output, "\r\n") != value {
+		t.Fatalf("%s = %q, %v; want %q", line, output, err, value)
+	}
+}
+
 func containsShellWord(command, value string) bool {
 	return strings.Contains(command, shellQuote(value))
 }
@@ -86,6 +97,10 @@ func TestOneOffCommandRunsAndRecordsOutput(t *testing.T) {
 	h.app.snapshot.Root = dir
 	h.app.commandLog = repository.NewCommandLog()
 	h.app.commandPromptText = "printf completed > result.txt; cat result.txt"
+	if runtime.GOOS == "windows" {
+		h.app.commandPromptText = `echo completed> "result.txt" && type "result.txt"`
+	}
+	line := h.app.commandPromptText
 	h.app.submitCommandPrompt()
 	result := filepath.Join(dir, "result.txt")
 	h.waitFor(t, "custom command execution and output recording", func() bool {
@@ -95,7 +110,7 @@ func TestOneOffCommandRunsAndRecordsOutput(t *testing.T) {
 		// The output file appears before the process-exit callback appends its
 		// command-log entry. Wait for both so this test does not race the callback.
 		for _, entry := range h.app.commandLog.Entries() {
-			if entry.Command == "printf completed > result.txt; cat result.txt" && entry.Output == "completed" {
+			if entry.Command == line && strings.TrimSpace(entry.Output) == "completed" {
 				return true
 			}
 		}
@@ -107,7 +122,7 @@ func TestOneOffCommandRunsAndRecordsOutput(t *testing.T) {
 	entries := h.app.commandLog.Entries()
 	found := false
 	for _, entry := range entries {
-		if entry.Command == "printf completed > result.txt; cat result.txt" && entry.Output == "completed" {
+		if entry.Command == line && strings.TrimSpace(entry.Output) == "completed" {
 			found = true
 		}
 	}
@@ -385,7 +400,7 @@ func TestPlaceholderExpansionDoesNotReexpandValues(t *testing.T) {
 		"branch": "{{file}}",
 		"file":   "$(printf INJECTED)",
 	})
-	want := "echo '{{file}}'"
+	want := "echo " + shellQuote("{{file}}")
 	if got != want {
 		t.Fatalf("branches were expanded again after substitution: got %q, want %q", got, want)
 	}
@@ -395,7 +410,7 @@ func TestCommandPlaceholdersPreserveLiteralSubstitution(t *testing.T) {
 	cmd := customCommandPlaceholders("printf '%s' {{branch}}", map[string]string{
 		"branch": "prefix$(printf INJECTED)",
 	})
-	if cmd != "printf '%s' 'prefix$(printf INJECTED)'" {
+	if cmd != "printf '%s' "+shellQuote("prefix$(printf INJECTED)") {
 		t.Fatalf("did not preserve literal branch text: %q", cmd)
 	}
 }

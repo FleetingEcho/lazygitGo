@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -106,17 +107,27 @@ func TestAgentTaskCommandQuotesSubstitutionsAndExpandsOnlyOnce(t *testing.T) {
 		" --branch " + shellQuote(task.Branch) +
 		" --session " + shellQuote(task.SessionID)
 	wantLaunch := []string{"/bin/agent test shell", "-lc", "(setup --prepare) && (" + expanded + ")"}
+	if runtime.GOOS == "windows" {
+		wantLaunch = []string{"cmd.exe", "/S", "/C", "(setup --prepare) && (" + expanded + ")"}
+	}
 	if got := a.agentTaskCommand(task, false, requestPath); !slices.Equal(got, wantLaunch) {
 		t.Fatalf("launch command = %#v, want %#v", got, wantLaunch)
 	}
 	// Check one substitution literally as well as the complete command: quotes
 	// and shell syntax in task data stay quoted, and {task} inside the worktree
 	// is not expanded a second time.
-	if got := a.agentTaskCommand(task, false, requestPath)[2]; !strings.Contains(got, `'/work/agent tree/it'\''s {task}'`) {
+	quoted := `'/work/agent tree/it'\''s {task}'`
+	if runtime.GOOS == "windows" {
+		quoted = `"/work/agent tree/it's {task}"`
+	}
+	if got := agentActivityCommand(a.agentTaskCommand(task, false, requestPath)); !strings.Contains(got, quoted) {
 		t.Fatalf("worktree was not quoted and expanded exactly once: %q", got)
 	}
 
 	wantResume := []string{"/bin/agent test shell", "-lc", "agent resume " + shellQuote(task.SessionID) + " --request " + shellQuote(task.Request)}
+	if runtime.GOOS == "windows" {
+		wantResume = []string{"cmd.exe", "/S", "/C", wantResume[2]}
+	}
 	if got := a.agentTaskCommand(task, true, requestPath); !slices.Equal(got, wantResume) {
 		t.Fatalf("resume command = %#v, want %#v", got, wantResume)
 	}

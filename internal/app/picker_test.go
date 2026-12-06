@@ -365,7 +365,7 @@ func TestClosingRepositoryReturnsToThePicker(t *testing.T) {
 		t.Fatalf("the closed repository's path survived: %q", h.app.path)
 	}
 	texts := strings.Join(h.texts(), " ")
-	for _, want := range []string{"Open a workspace", "/work/project"} {
+	for _, want := range []string{"Open a workspace", nativePath("/work/project")} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("the picker does not show %q after closing: %v", want, h.texts())
 		}

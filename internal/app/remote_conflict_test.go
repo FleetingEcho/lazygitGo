@@ -103,7 +103,7 @@ func waitRemoteConflictSave(t *testing.T, h *harness) {
 
 func TestRemoteConflictReadsEditsAndWritesOnlyThroughSSH(t *testing.T) {
 	client := newRemoteTestClient()
-	root := t.TempDir()
+	root := posixTempDir(t)
 	filename := seedRemoteConflict(client, root)
 	h, _, localReads, localWrites := remoteConflictHarness(t, client, root)
 	state := h.app.conflictState
@@ -168,7 +168,7 @@ func TestRemoteConflictReadsEditsAndWritesOnlyThroughSSH(t *testing.T) {
 
 func TestRemoteConflictQueuesNewerTypedVersionAfterStampedSave(t *testing.T) {
 	client := newRemoteTestClient()
-	root := t.TempDir()
+	root := posixTempDir(t)
 	filename := seedRemoteConflict(client, root)
 	h, _, localReads, localWrites := remoteConflictHarness(t, client, root)
 	started := make(chan struct{})
@@ -214,7 +214,7 @@ func TestRemoteConflictQueuesNewerTypedVersionAfterStampedSave(t *testing.T) {
 
 func TestRemoteConflictRejectsExternallyChangedFileAndRollsBackPick(t *testing.T) {
 	client := newRemoteTestClient()
-	root := t.TempDir()
+	root := posixTempDir(t)
 	filename := seedRemoteConflict(client, root)
 	h, _, localReads, localWrites := remoteConflictHarness(t, client, root)
 	client.mu.Lock()
@@ -243,7 +243,7 @@ func TestRemoteConflictRejectsExternallyChangedFileAndRollsBackPick(t *testing.T
 
 func TestRemoteConflictSaveCompletionCannotRestoreAClosedPane(t *testing.T) {
 	client := newRemoteTestClient()
-	root := t.TempDir()
+	root := posixTempDir(t)
 	filename := seedRemoteConflict(client, root)
 	h, _, localReads, localWrites := remoteConflictHarness(t, client, root)
 	started := make(chan struct{})
@@ -272,4 +272,11 @@ func TestRemoteConflictSaveCompletionCannotRestoreAClosedPane(t *testing.T) {
 	if atomic.LoadInt32(localReads) != 0 || atomic.LoadInt32(localWrites) != 0 {
 		t.Fatal("retired remote save used a local filesystem seam")
 	}
+}
+
+// posixTempDir is a temporary folder spelled as a server would spell it. Without
+// its drive it still names the same folder on this computer.
+func posixTempDir(t *testing.T) string {
+	dir := t.TempDir()
+	return filepath.ToSlash(strings.TrimPrefix(dir, filepath.VolumeName(dir)))
 }

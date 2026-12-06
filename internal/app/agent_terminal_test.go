@@ -50,6 +50,20 @@ func receiveAgentTerminalOptions(t *testing.T, starts <-chan terminal.Options) t
 	}
 }
 
+func TestTerminalProcessCommandKeepsQuotesForCmd(t *testing.T) {
+	line := `claude --prompt "C:\a b\request.md"`
+	command, environment := terminalProcessCommand([]string{"cmd.exe", "/S", "/C", line}, []string{"A=1"})
+	if !slices.Equal(command, []string{"cmd.exe", "/S", "/C", "%LAZYGITGO_COMMAND%"}) ||
+		!slices.Equal(environment, []string{"A=1", "LAZYGITGO_COMMAND=" + line}) {
+		t.Fatalf("command = %q, environment = %q", command, environment)
+	}
+	for _, unchanged := range [][]string{{"cmd.exe", "/S", "/C", "make test"}, {"/bin/sh", "-lc", `echo "x"`}} {
+		if command, environment := terminalProcessCommand(unchanged, nil); !slices.Equal(command, unchanged) || environment != nil {
+			t.Fatalf("%q changed to %q, %q", unchanged, command, environment)
+		}
+	}
+}
+
 func TestAgentTerminalLaunchUsesExactTargetAndReopensExistingSession(t *testing.T) {
 	t.Setenv("SHELL", "/bin/agent-shell")
 	h, store := newAgentTestHarness(t)

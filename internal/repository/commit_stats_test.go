@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -73,7 +74,11 @@ func TestCommitListTotalsCoverWholeCommit(t *testing.T) {
 	runGit(t, dir, "checkout", "-b", "feature")
 	writeHistoryCommit(t, dir, "feature.txt", "feature\nsecond line\n", "feature change")
 	writeHistoryCommit(t, dir, "binary.dat", "\x00binary", "binary")
-	runGit(t, dir, "mv", "two.txt", "renamed\tfile.txt")
+	renamed := "renamed\tfile.txt"
+	if runtime.GOOS == "windows" {
+		renamed = "renamed file.txt" // NTFS names cannot hold a tab.
+	}
+	runGit(t, dir, "mv", "two.txt", renamed)
 	runGit(t, dir, "commit", "-m", "rename")
 	runGit(t, dir, "checkout", "main")
 	writeHistoryCommit(t, dir, "main.txt", "main\n", "main change")

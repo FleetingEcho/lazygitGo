@@ -128,8 +128,12 @@ func TestFileRecoveryRestoresStagedAndUnstagedExecutableFile(t *testing.T) {
 			if record.Version != FileRecoveryManifestVersion || !validOperationID(record.OperationID) {
 				t.Fatalf("invalid V2 identity: %#v", record)
 			}
+			wantMode := "100755"
+			if !posixModes {
+				wantMode = "100644"
+			}
 			if record.Initial.Worktree.Digest != fileRecoveryDigest(working) ||
-				record.Initial.Worktree.Mode != "100755" || record.Initial.Index.Stage0.Mode != "100755" {
+				record.Initial.Worktree.Mode != wantMode || record.Initial.Index.Stage0.Mode != wantMode {
 				t.Fatalf("initial bytes/mode were not captured: %#v", record.Initial)
 			}
 			payload := filepath.Join(dir, ".git", "lazygitgo", "file-recovery", "v2", "payload", record.Initial.Worktree.Digest+".bin")
@@ -160,7 +164,7 @@ func TestFileRecoveryRestoresStagedAndUnstagedExecutableFile(t *testing.T) {
 			if got := fileRecoveryIndexBytes(t, dir, "f.txt"); !bytes.Equal(got, beforeIndex) {
 				t.Fatalf("restored index = %q, want %q", got, beforeIndex)
 			}
-			if info, err := os.Stat(fileName); err != nil || info.Mode().Perm()&0o111 == 0 {
+			if info, err := os.Stat(fileName); err != nil || posixModes && info.Mode().Perm()&0o111 == 0 {
 				t.Fatalf("executable bit was not restored: %v, %v", info, err)
 			}
 			if got := string(fileRecoveryReadFile(t, dir, "unrelated.txt")); got != "new independent work\n" {

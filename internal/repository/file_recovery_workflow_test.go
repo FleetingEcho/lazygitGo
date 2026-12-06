@@ -81,7 +81,7 @@ func TestFileRecoveryWorkflowDiscoversAndAdvancesOriginalRecord(t *testing.T) {
 		t.Fatalf("restored index = %q, want %q", got, originalIndex)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm()&0o111 == 0 {
+	if err != nil || posixModes && info.Mode().Perm()&0o111 == 0 {
 		t.Fatalf("original executable mode missing after workflow restore: %v, %v", info, err)
 	}
 }

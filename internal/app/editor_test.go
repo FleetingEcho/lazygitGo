@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -478,6 +479,9 @@ func TestEditorFindsVSCodeOutsideTheMacOSGUIPath(t *testing.T) {
 	wasGOOS := editorGOOS
 	editorGOOS = "darwin"
 	t.Cleanup(func() { editorGOOS = wasGOOS })
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for the macOS app's command is a shell script")
+	}
 
 	executable := filepath.Join(home, "Applications", "Visual Studio Code.app",
 		"Contents", "Resources", "app", "bin", "code")

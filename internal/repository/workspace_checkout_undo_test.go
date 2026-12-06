@@ -68,7 +68,7 @@ func assertCheckoutUndo(t *testing.T, fixture checkoutUndoFixture, operationID, 
 		t.Fatalf("checkout Undo changed untracked binary: %v, %v", binary, err)
 	}
 	info, err := os.Stat(filepath.Join(fixture.dir, "local.bin"))
-	if err != nil || info.Mode().Perm() != 0o711 {
+	if err != nil || posixModes && info.Mode().Perm() != 0o711 {
 		t.Fatalf("checkout Undo changed untracked permissions: %v, %v", info, err)
 	}
 }

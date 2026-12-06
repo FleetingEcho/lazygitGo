@@ -23,7 +23,8 @@ func fileRecoveryGolden(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return data
+	// A checkout with core.autocrlf writes the file with CRLF; manifests are LF.
+	return bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
 }
 
 func fileRecoveryGoldenRecord(t *testing.T) FileRecoveryRecord {
