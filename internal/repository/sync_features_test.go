@@ -498,3 +498,62 @@ func TestFirstBadFromLogReadsGitsVerdict(t *testing.T) {
 		t.Fatalf("an unfinished bisect reported %q as its verdict", got)
 	}
 }
+
+func TestSubmoduleSetURLAndDeinit(t *testing.T) {
+	base := t.TempDir()
+	sub := filepath.Join(base, "sub.git")
+	runGit(t, base, "init", "--bare", "sub.git")
+	seed := filepath.Join(base, "seed")
+	runGit(t, base, "clone", sub, "seed")
+	if err := os.WriteFile(filepath.Join(seed, "lib.txt"), []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, seed, "add", ".")
+	runGit(t, seed, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-m", "initial")
+	runGit(t, seed, "push", "origin", "master")
+
+	dir, session := newHistoryEditingSession(t)
+	runGit(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", sub, "libs/one")
+	writeHistoryCommit(t, dir, "top.txt", "top\n", "top")
+
+	moved := filepath.Join(base, "moved.git")
+	if err := session.SetSubmoduleURL(context.Background(), "libs/one", moved); err != nil {
+		t.Fatalf("set URL: %v", err)
+	}
+	if got := strings.TrimSpace(gitOutput(t, dir, "config", "--file", ".gitmodules", "submodule.libs/one.url")); got != moved {
+		t.Fatalf(".gitmodules URL = %q, want %q", got, moved)
+	}
+	if got := strings.TrimSpace(gitOutput(t, dir, "-C", "libs/one", "config", "remote.origin.url")); got != moved {
+		t.Fatalf("the submodule's origin = %q, want %q", got, moved)
+	}
+	for _, bad := range []string{"", "--upload-pack=x", "https://user:secret@example.com/x.git", "a\nb"} {
+		if err := session.SetSubmoduleURL(context.Background(), "libs/one", bad); err == nil {
+			t.Errorf("SetSubmoduleURL accepted %q", bad)
+		}
+	}
+	if err := session.SetSubmoduleURL(context.Background(), "libs/missing", moved); err == nil {
+		t.Error("SetSubmoduleURL accepted a path that is not a submodule")
+	}
+
+	if err := session.DeinitSubmodules(context.Background(), []string{"libs/one"}); err != nil {
+		t.Fatalf("deinit: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "libs", "one", "lib.txt")); err == nil {
+		t.Fatal("the checkout still has its files after deinit")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".gitmodules")); err != nil {
+		t.Fatalf(".gitmodules is gone: %v", err)
+	}
+	// Initialize / update brings it back from the recorded commit.
+	runGit(t, dir, "config", "--file", ".gitmodules", "submodule.libs/one.url", sub)
+	runGit(t, dir, "submodule", "sync")
+	if err := session.UpdateSubmodules(context.Background(), nil, false, false); err != nil {
+		t.Fatalf("update after deinit: %v", err)
+	}
+	if err := session.DeinitSubmodules(context.Background(), nil); err != nil {
+		t.Fatalf("deinit all: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "libs", "one", "lib.txt")); err == nil {
+		t.Fatal("deinit all left a checkout")
+	}
+}

@@ -259,21 +259,29 @@ func (s screenshotSession) DeleteWorkSnapshot(context.Context, repository.WorkSn
 func (s screenshotSession) Operations(context.Context) ([]repository.OperationRecord, error) {
 	return nil, nil
 }
-func (s screenshotSession) DeleteOperation(context.Context, string) error         { return nil }
-func (s screenshotSession) UndoOperation(context.Context, string) error           { return nil }
-func (s screenshotSession) StageAll(context.Context) error                        { return nil }
-func (s screenshotSession) UnstageAll(context.Context) error                      { return nil }
-func (s screenshotSession) StageFiles(context.Context, []repository.File) error   { return nil }
-func (s screenshotSession) UnstageFiles(context.Context, []repository.File) error { return nil }
-func (s screenshotSession) Commit(context.Context, string, string, bool) error    { return nil }
-func (s screenshotSession) Undo(context.Context) error                            { return nil }
-func (s screenshotSession) Redo(context.Context) error                            { return nil }
-func (s screenshotSession) UndoExpected(context.Context, string) error            { return nil }
-func (s screenshotSession) RedoExpected(context.Context, string) error            { return nil }
+func (s screenshotSession) DeleteOperation(context.Context, string) error            { return nil }
+func (s screenshotSession) UndoOperation(context.Context, string) error              { return nil }
+func (s screenshotSession) StageAll(context.Context) error                           { return nil }
+func (s screenshotSession) UnstageAll(context.Context) error                         { return nil }
+func (s screenshotSession) StageFiles(context.Context, []repository.File) error      { return nil }
+func (s screenshotSession) UnstageFiles(context.Context, []repository.File) error    { return nil }
+func (s screenshotSession) Commit(context.Context, string, string, bool) error       { return nil }
+func (s screenshotSession) CommitWithoutHooks(context.Context, string, string) error { return nil }
+func (s screenshotSession) Undo(context.Context) error                               { return nil }
+func (s screenshotSession) Redo(context.Context) error                               { return nil }
+func (s screenshotSession) UndoExpected(context.Context, string) error               { return nil }
+func (s screenshotSession) RedoExpected(context.Context, string) error               { return nil }
 func (s screenshotSession) CommitMessage(_ context.Context, commit repository.Commit) (repository.CommitMessage, error) {
 	return repository.CommitMessage{Summary: commit.Subject}, nil
 }
 func (s screenshotSession) RewordCommit(context.Context, repository.Commit, string, string) error {
+	return nil
+}
+func (s screenshotSession) SetCommitAuthor(context.Context, repository.Commit, string) error {
+	return nil
+}
+func (s screenshotSession) ResetCommitAuthor(context.Context, repository.Commit) error { return nil }
+func (s screenshotSession) AddCommitCoAuthor(context.Context, repository.Commit, string) error {
 	return nil
 }
 func (s screenshotSession) DropCommit(context.Context, repository.Commit) error { return nil }
@@ -332,6 +340,8 @@ func (s screenshotSession) StashSelectedFiles(context.Context, string, []reposit
 func (s screenshotSession) StashPatch(context.Context, string, string, string, string) error {
 	return nil
 }
+func (s screenshotSession) StashKeepingIndex(context.Context, string) error    { return nil }
+func (s screenshotSession) StashUnstagedChanges(context.Context, string) error { return nil }
 func (s screenshotSession) StashStagedChanges(context.Context, string) error {
 	return nil
 }

@@ -100,13 +100,13 @@ func (a *app) commitSelectionBar(c *ui.Context) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, trf("%d selected", len(selected))).SingleLine().Grow(1)
 		batch := compactTextButton(navButton(c, tr("Batch actions")))
-		batch.PopoverMenuButton(func(m *ui.Menu) { a.commitBatchMenu(m) })
+		batch.PopoverMenuButton(func(m *ui.Menu) { a.commitBatchMenu(m, c.Services()) })
 		batch.Disabled(a.actionBusy || len(selected) == 0)
 		iconButton(c, "Clear selection", "Exit batch selection and clear every selected commit", closeIcon, a.actionBusy, a.cancelCommitSelection)
 	})
 }
 
-func (a *app) commitBatchMenu(m *ui.Menu) {
+func (a *app) commitBatchMenu(m *ui.Menu, services ui.Services) {
 	selected := a.selectedCommitsForBatch()
 	if len(selected) == 0 {
 		return
@@ -117,6 +117,38 @@ func (a *app) commitBatchMenu(m *ui.Menu) {
 	if m.Item(tr("Export selected commits as mailbox patches")).Disabled(a.actionBusy).Chosen() {
 		a.openExportPatchForm(selected)
 	}
+	if m.Item(tr("Revert selected commits")).Disabled(a.actionBusy).Chosen() {
+		a.confirmRevertSelectedCommits()
+	}
+	m.Separator()
+	if m.Item(tr("Copy selected commit hashes")).Chosen() {
+		hashes := make([]string, 0, len(selected))
+		for _, commit := range selected {
+			hashes = append(hashes, commit.Hash)
+		}
+		a.notifyCopied(services, "commit hashes", strings.Join(hashes, "\n"))
+	}
+	if m.Item(tr("Copy selected commits as a list")).Chosen() {
+		lines := make([]string, 0, len(selected))
+		for _, commit := range selected {
+			lines = append(lines, commit.ShortHash+" "+commit.Subject)
+		}
+		a.notifyCopied(services, "commit list", strings.Join(lines, "\n"))
+	}
+	if m.Item(tr("Tag selected commits…")).Disabled(a.actionBusy).Chosen() {
+		a.openBatchCommitAttributeForm(commitAttributeTagPrefix)
+	}
+	m.Separator()
+	if m.Item(tr("Add co-author to selected commits…")).Disabled(a.actionBusy).Chosen() {
+		a.openBatchCommitAttributeForm(commitAttributeCoAuthor)
+	}
+	if m.Item(tr("Change author of selected commits…")).Disabled(a.actionBusy).Chosen() {
+		a.openBatchCommitAttributeForm(commitAttributeAuthor)
+	}
+	if m.Item(tr("Reset author of selected commits")).Disabled(a.actionBusy).Chosen() {
+		a.confirmResetBatchCommitAuthor()
+	}
+	m.Separator()
 	for _, entry := range []struct {
 		label  string
 		action repository.CommitRangeAction
@@ -131,6 +163,29 @@ func (a *app) commitBatchMenu(m *ui.Menu) {
 			a.confirmBatchCommits(entry.action, false)
 		}
 	}
+}
+
+// confirmRevertSelectedCommits adds one commit that undoes each selected
+// commit, newest first, so a later change is not reverted onto its base.
+func (a *app) confirmRevertSelectedCommits() {
+	selected := a.selectedCommitsForBatch()
+	if a.actionBusy || a.session == nil || len(selected) == 0 {
+		return
+	}
+	lines := make([]string, 0, len(selected))
+	for _, commit := range selected {
+		lines = append(lines, commit.ShortHash+" "+commit.Subject)
+	}
+	a.askConfirm(confirmRequest{
+		title: "Revert Selected Commits", message: trf("Revert %d selected commits?", len(selected)),
+		detail:       strings.Join(lines, "\n") + "\n\n" + tr("A new commit undoes each one, newest first. If a conflict occurs, resolve it and continue, or abort the operation."),
+		confirmLabel: "Revert",
+		run: func() {
+			a.beginRepositoryActionMessage(trf("Reverted %d commits", len(selected)), "", func(ctx context.Context, s repository.Session) error {
+				return requireHistorySession(s).RevertCommits(ctx, selected)
+			}, func() { a.commitSelection = nil })
+		},
+	})
 }
 
 func (a *app) confirmBatchCommits(action repository.CommitRangeAction, cherry bool) {

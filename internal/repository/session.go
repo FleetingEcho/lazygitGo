@@ -466,6 +466,11 @@ type Session interface {
 	// SyncSubmodules re-syncs the remote URLs recorded in the index into
 	// each submodule's configuration.
 	SyncSubmodules(context.Context, []string) error
+	// SetSubmoduleURL changes the address recorded for a submodule in
+	// .gitmodules and in its configuration. DeinitSubmodules empties the
+	// checkouts of the given submodules, or of all when none are given.
+	SetSubmoduleURL(context.Context, string, string) error
+	DeinitSubmodules(context.Context, []string) error
 	// CommandLog is the record of every Git command this session ran, for
 	// the command log the window shows.
 	CommandLog() *CommandLog
@@ -1622,6 +1627,17 @@ func (s *gitSession) UnstageFiles(ctx context.Context, files []File) error {
 }
 
 func (s *gitSession) Commit(ctx context.Context, summary string, description string, amend bool) error {
+	return s.commit(ctx, summary, description, amend, false)
+}
+
+// CommitWithoutHooks commits the staged changes the way Commit does but passes
+// --no-verify, so the pre-commit and commit-msg hooks do not run. It is only
+// ever reached from an action that says so; Commit never skips hooks.
+func (s *gitSession) CommitWithoutHooks(ctx context.Context, summary string, description string) error {
+	return s.commit(ctx, summary, description, false, true)
+}
+
+func (s *gitSession) commit(ctx context.Context, summary string, description string, amend bool, skipHooks bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -1632,6 +1648,9 @@ func (s *gitSession) Commit(ctx context.Context, summary string, description str
 		return err
 	}
 	summaryLabel := "Commit " + strings.TrimSpace(summary)
+	if skipHooks {
+		summaryLabel = "Commit without hooks " + strings.TrimSpace(summary)
+	}
 	if amend {
 		summaryLabel = "Amend HEAD"
 	}
@@ -1644,7 +1663,11 @@ func (s *gitSession) Commit(ctx context.Context, summary string, description str
 		}
 		// Build the command directly: lazygit's optional SkipHookPrefix must
 		// never turn into --no-verify. Once this command begins it is not cancelled.
-		args := []string{"git", "commit", "-m", summary}
+		args := []string{"git", "commit"}
+		if skipHooks {
+			args = append(args, "--no-verify")
+		}
+		args = append(args, "-m", summary)
 		if description != "" {
 			args = append(args, "-m", description)
 		}
@@ -3225,6 +3248,31 @@ func (s *gitSession) RevertCommit(ctx context.Context, commit Commit) error {
 	return s.withWorkspaceMutation(ctx, OperationRevert, "Revert "+commit.ShortHash, true, func() error {
 		if err := s.git.Commit.Revert([]string{commit.Hash}, len(commit.Parents) > 1); err != nil {
 			return fmt.Errorf("revert commit: %w", err)
+		}
+		return nil
+	})
+}
+
+// RevertCommits reverts several commits in the order given (newest first
+// reads best), leaving Git to stop on a conflict as a single revert does. A
+// merge commit needs a chosen parent, so it is refused here.
+func (s *gitSession) RevertCommits(ctx context.Context, commits []Commit) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(commits) == 0 {
+		return fmt.Errorf("select commits first")
+	}
+	hashes := make([]string, 0, len(commits))
+	for _, commit := range commits {
+		if len(commit.Parents) > 1 {
+			return fmt.Errorf("revert commits: %s is a merge commit; revert it on its own", commit.ShortHash)
+		}
+		hashes = append(hashes, commit.Hash)
+	}
+	return s.withWorkspaceMutation(ctx, OperationRevert, fmt.Sprintf("Revert %d commits", len(commits)), true, func() error {
+		if err := s.git.Commit.Revert(hashes, false); err != nil {
+			return fmt.Errorf("revert commits: %w", err)
 		}
 		return nil
 	})
