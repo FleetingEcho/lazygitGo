@@ -87,7 +87,7 @@ command layer, wrapped in a native window with visual tools where they help.
 ### See the state of the repository at a glance
 
 - **Overview** is the landing page: what needs attention next, working tree and operation state, Agent tasks, and recent activity.
-- **Contributors** (by period and branch), a **commit heat map**, **code changes** (lines added and removed) and **branch health** (merged, stale and far-behind branches).
+- **Contributors** (by period and branch), a clickable, zoomable **commit heat map**, **code changes** (lines added and removed) and **branch health** (merged, stale and far-behind branches).
 - **Command Palette** (`Ctrl/Cmd+Shift+P`) runs any action, and several words match in any order (`open stash page`). Prefix it to switch modes: `@` branches, `#` commits, `/` files, `~` recent repositories, `!` shell.
 - **Activity Center** (`Ctrl/Cmd+Shift+A`) gathers commands, Safety Journal records, Agent tasks, transfers and notices across open repositories.
 - A filterable **Command Log** shows every Git command that ran, with its output.

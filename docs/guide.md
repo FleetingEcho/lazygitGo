@@ -271,7 +271,12 @@ Three history views follow it. **Commit activity** is a heat map of the last
 year, one square per day and one column per week (as many weeks as fit, at least
 a quarter of a year), shaded by that day's commits, with the year's commit
 count, active days, longest streak and busiest day; it is counted from the same
-contributor read and follows the chosen branch. **Code changes** shows the
+contributor read and follows the chosen branch. The card has its own searchable
+branch picker (shared with the Contributors card), and a day on the grid, the
+busiest-day tag or a point of the weekly line opens that day's or week's commits
+in a list, read when you open it; choosing one shows it in History. The weekly
+line zooms (pinch, or Ctrl/Cmd and the wheel) down to single days, slides
+sideways, and follows the pointer with a dashed rule. **Code changes** shows the
 lines added and deleted over the chosen period and branch as a mirrored bar
 chart, with the net change and commit count; it reads Git's `--shortstat` for
 the period in the background, leaves merge commits out (their changes are in the
