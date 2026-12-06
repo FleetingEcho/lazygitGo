@@ -2,7 +2,7 @@
   "name": "lazygitGo",
   "slug": "lazygitgo",
   "identifier": "dev.lazygitgo.desktop",
-  "version": "1.37.0",
+  "version": "1.37.1",
   "main": "./cmd/lazygitGo",
   "out": "build",
   "updates": {
