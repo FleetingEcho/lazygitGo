@@ -231,7 +231,7 @@ func (a *app) requestBranchTips(force bool) {
 // ensureBranchTips reads the tips the applied filter depends on, when they are
 // missing or belong to an older snapshot.
 func (a *app) ensureBranchTips() {
-	if a.branchListFilterApplied.usesTips() {
+	if a.branchListFilterApplied.usesTips() || a.branchSortKey() == branchSortRecent {
 		a.requestBranchTips(false)
 	}
 }

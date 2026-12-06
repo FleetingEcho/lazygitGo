@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -115,5 +116,30 @@ func TestCherryPickCommitsAppliesOldestFirst(t *testing.T) {
 	}
 	if got := strings.TrimSpace(gitOutput(t, dir, "log", "--format=%s", "-2")); got != "second\nfirst" {
 		t.Fatalf("wrong order: %q", got)
+	}
+}
+
+func TestRevertCommitsUndoesEachSelectedCommit(t *testing.T) {
+	dir, s := newHistoryEditingSession(t)
+	for _, name := range []string{"one", "two", "three", "four"} {
+		writeHistoryCommit(t, dir, name, name, name)
+	}
+	snap, err := s.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RevertCommits(context.Background(), snap.Commits[:2]); err != nil { // four and three
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"four", "three"} {
+		if _, err := os.Stat(filepath.Join(dir, gone)); err == nil {
+			t.Fatalf("%s was not reverted", gone)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "two")); err != nil {
+		t.Fatal("an unselected commit was reverted")
+	}
+	if err := s.RevertCommits(context.Background(), nil); err == nil {
+		t.Fatal("an empty selection must be refused")
 	}
 }

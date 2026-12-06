@@ -69,6 +69,8 @@ type fakeSession struct {
 	mediaErr       error
 	reviewed       map[string]bool
 	reviewErr      error
+	// foreignAuthors is what UnpushedForeignAuthors answers.
+	foreignAuthors []string
 	// calls records what the fake was asked to do, for tests that click an
 	// action and assert it reached the session. Nil records nothing.
 	calls *callRecorder
@@ -279,6 +281,11 @@ func filePaths(files []repository.File) string {
 	return strings.Join(paths, ",")
 }
 
+func (f fakeSession) CommitWithoutHooks(_ context.Context, summary, _ string) error {
+	f.calls.record("commit-no-hooks:" + summary)
+	return nil
+}
+
 func (f fakeSession) Commit(_ context.Context, summary, _ string, amend bool) error {
 	f.calls.record("commit:" + summary)
 	if amend {
@@ -311,6 +318,21 @@ func (f fakeSession) CommitMessage(_ context.Context, commit repository.Commit) 
 
 func (f fakeSession) RewordCommit(_ context.Context, commit repository.Commit, summary, description string) error {
 	f.calls.record("reword:" + commit.Hash + ":" + summary + ":" + description)
+	return nil
+}
+
+func (f fakeSession) SetCommitAuthor(_ context.Context, commit repository.Commit, author string) error {
+	f.calls.record("set-author:" + commit.Hash + ":" + author)
+	return nil
+}
+
+func (f fakeSession) ResetCommitAuthor(_ context.Context, commit repository.Commit) error {
+	f.calls.record("reset-author:" + commit.Hash)
+	return nil
+}
+
+func (f fakeSession) AddCommitCoAuthor(_ context.Context, commit repository.Commit, coAuthor string) error {
+	f.calls.record("co-author:" + commit.Hash + ":" + coAuthor)
 	return nil
 }
 
@@ -556,6 +578,16 @@ func (f fakeSession) StashChanges(_ context.Context, message string, includeUntr
 	if includeUntracked {
 		f.calls.record("stash-untracked")
 	}
+	return nil
+}
+
+func (f fakeSession) StashKeepingIndex(_ context.Context, message string) error {
+	f.calls.record("stash-keep-index:" + message)
+	return nil
+}
+
+func (f fakeSession) StashUnstagedChanges(_ context.Context, message string) error {
+	f.calls.record("stash-unstaged:" + message)
 	return nil
 }
 
@@ -1455,6 +1487,10 @@ func (f fakeSession) PushAllTags(context.Context) error {
 	return nil
 }
 
+func (f fakeSession) UnpushedForeignAuthors(context.Context) ([]string, error) {
+	return f.foreignAuthors, nil
+}
+
 func (f fakeSession) StackedBranches(context.Context) ([]string, error) {
 	return nil, nil
 }
@@ -1482,6 +1518,34 @@ func (f fakeSession) UpdateSubmodules(_ context.Context, paths []string, recursi
 
 func (f fakeSession) SyncSubmodules(_ context.Context, paths []string) error {
 	f.calls.record("sync-submodules:" + strings.Join(paths, ","))
+	return nil
+}
+
+func (f fakeSession) AmendCommitRange(_ context.Context, commits []repository.Commit, attribute repository.CommitAttribute, value string) error {
+	hashes := make([]string, 0, len(commits))
+	for _, commit := range commits {
+		hashes = append(hashes, commit.Hash)
+	}
+	f.calls.record("amend-range:" + string(attribute) + ":" + strings.Join(hashes, ",") + ":" + value)
+	return nil
+}
+
+func (f fakeSession) RevertCommits(_ context.Context, commits []repository.Commit) error {
+	hashes := make([]string, 0, len(commits))
+	for _, commit := range commits {
+		hashes = append(hashes, commit.Hash)
+	}
+	f.calls.record("revert-commits:" + strings.Join(hashes, ","))
+	return nil
+}
+
+func (f fakeSession) SetSubmoduleURL(_ context.Context, path, url string) error {
+	f.calls.record("submodule-url:" + path + ":" + url)
+	return nil
+}
+
+func (f fakeSession) DeinitSubmodules(_ context.Context, paths []string) error {
+	f.calls.record("submodule-deinit:" + strings.Join(paths, ","))
 	return nil
 }
 

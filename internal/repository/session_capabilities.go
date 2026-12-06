@@ -31,6 +31,15 @@ type HistorySession interface {
 	// RewordCommit changes only the selected commit's message, rebasing later
 	// commits when the selection is older than HEAD.
 	RewordCommit(context.Context, Commit, string, string) error
+	// SetCommitAuthor and ResetCommitAuthor change who a commit is by
+	// ("Name <email>", or the configured Git user), and AddCommitCoAuthor
+	// appends a Co-authored-by trailer. Older commits are rewritten by a
+	// rebase, so every commit above them gets a new hash.
+	SetCommitAuthor(context.Context, Commit, string) error
+	ResetCommitAuthor(context.Context, Commit) error
+	AddCommitCoAuthor(context.Context, Commit, string) error
+	// AmendCommitRange does the same to a consecutive run of commits at once.
+	AmendCommitRange(context.Context, []Commit, CommitAttribute, string) error
 	// DropCommit removes a commit from the current branch's history.
 	DropCommit(context.Context, Commit) error
 	// MoveCommit reorders a commit one place toward newer or older history.
@@ -47,6 +56,8 @@ type HistorySession interface {
 	ApplyFixupCommits(context.Context, Commit) error
 	CherryPickCommit(context.Context, Commit) error
 	RevertCommit(context.Context, Commit) error
+	// RevertCommits reverts several commits in one go, in the order given.
+	RevertCommits(context.Context, []Commit) error
 	// UndoLatestCommit removes exactly the approved HEAD commit, refusing if
 	// HEAD changed or an operation is in progress before the reset starts.
 	UndoLatestCommit(context.Context, string, Commit, ResetMode) error
@@ -162,6 +173,9 @@ type ChangesSession interface {
 	StageFiles(context.Context, []File) error
 	UnstageFiles(context.Context, []File) error
 	Commit(context.Context, string, string, bool) error
+	// CommitWithoutHooks commits the staged changes with --no-verify, so the
+	// pre-commit and commit-msg hooks do not run.
+	CommitWithoutHooks(context.Context, string, string) error
 	Discard(context.Context, File) error
 	// DiscardFiles captures one recovery entry before removing the selection.
 	DiscardFiles(context.Context, []File) error
@@ -197,6 +211,9 @@ type BranchRemoteSession interface {
 	// stacked workflow: ancestors of HEAD that are ahead of their upstream,
 	// oldest first. Empty when the branch has no stack below it.
 	StackedBranches(context.Context) ([]string, error)
+	// UnpushedForeignAuthors lists the other author emails in the commits a
+	// push would publish.
+	UnpushedForeignAuthors(context.Context) ([]string, error)
 	// PushStack pushes the given branches in order, oldest first, using the
 	// same upstream and force rules as Push (never forced).
 	PushStack(context.Context, []string) error
@@ -241,6 +258,10 @@ type StashSession interface {
 	// StashStagedChanges saves only the index, leaving the unstaged work
 	// in the tree, as git stash push --staged does.
 	StashStagedChanges(context.Context, string) error
+	// StashKeepingIndex saves the tracked changes but leaves the staged ones in
+	// place; StashUnstagedChanges saves only the unstaged ones.
+	StashKeepingIndex(context.Context, string) error
+	StashUnstagedChanges(context.Context, string) error
 	ApplyStash(context.Context, int, bool) error
 	RenameStash(context.Context, int, string) error
 	DropStash(context.Context, int) error

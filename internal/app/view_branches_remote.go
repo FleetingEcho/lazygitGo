@@ -67,6 +67,7 @@ func (a *app) branchLists() *branchGroups {
 			}
 		}
 	}
+	a.sortBranchGroups(cache)
 	return cache
 }
 
