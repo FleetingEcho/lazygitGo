@@ -21,12 +21,11 @@ const (
 	// window stays a place to work rather than a wall of tabs.
 	maxRepositoryTabs = 10
 
-	titleBarHeight     float32 = 40
-	windowCornerRadius float32 = 12
-	tabPillHeight      float32 = 26
-	tabStripGap        float32 = 4
-	tabMinWidth        float32 = 36
-	tabMaxWidth        float32 = 208
+	titleBarHeight float32 = 40
+	tabPillHeight  float32 = 26
+	tabStripGap    float32 = 4
+	tabMinWidth    float32 = 36
+	tabMaxWidth    float32 = 208
 	// tabNarrowWidth is where a pill gives up its title so its close control
 	// still fits: ten repositories and a picker at the window's smallest
 	// width leave about that much room each.
@@ -43,6 +42,18 @@ const (
 	// gaps.
 	titleBarReserved float32 = 286
 )
+
+// windowCornerRadius rounds the app's surface inside its transparent window.
+// Windows rounds the window itself, at its own radius and only when it is not
+// maximized, so a second, rounder corner inside it leaves a dark sliver there.
+var windowCornerRadius = surfaceCornerRadius(runtime.GOOS)
+
+func surfaceCornerRadius(goos string) float32 {
+	if goos == "windows" {
+		return 0
+	}
+	return 12
+}
 
 // systemWindowControls reports whether the platform draws the window controls
 // itself, on the left as macOS's traffic lights: true there, where MyGo keeps
