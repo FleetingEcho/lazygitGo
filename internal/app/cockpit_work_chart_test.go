@@ -1,0 +1,83 @@
+package app
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+)
+
+// The Working tree card's pie and legend stay inside the card at every window
+// size, also with the narrowest two-column cards and a large interface font.
+func TestOverviewWorkingTreePieStaysInsideItsCard(t *testing.T) {
+	for _, test := range []struct {
+		width, height int
+		fontSize      float64
+		conflicts     bool
+	}{
+		{720, 480, 0, false},
+		{940, 600, 0, false}, // the narrowest cards that share a row
+		{940, 600, 18, true},
+		{1040, 700, 18, true},
+		{1280, 720, 0, false},
+		{1440, 900, 0, true},
+		{3840, 2160, 0, false},
+	} {
+		t.Run(fmt.Sprintf("%dx%d font %g conflicts %t", test.width, test.height, test.fontSize, test.conflicts), func(t *testing.T) {
+			h, _ := menuTestAppWithCalls(t)
+			h.app.setWorkspaceTab(sectionOverview)
+			h.app.cockpit.workPie = true
+			if test.fontSize > 0 {
+				h.app.settings.FontSize = test.fontSize
+			}
+			if test.conflicts {
+				h.app.snapshot.Files = append(h.app.snapshot.Files, repository.File{Path: "three.txt", HasMergeConflicts: true})
+			}
+			h.tester.SetSize(test.width, test.height)
+			for range 4 {
+				h.tester.Frame()
+			}
+			// Scroll down the page and keep the frame that shows the most of the card.
+			var card, pie ui.Rect
+			var legend []ui.Rect
+			for range 100 {
+				var shownCard, shownPie ui.Rect
+				var shownLegend []ui.Rect
+				for _, info := range h.tester.AccessAll() {
+					switch {
+					case info.Name == tr("Working tree") && info.Role == ui.RoleGroup:
+						// The card comes first, then the chart inside it.
+						if shownCard.W == 0 {
+							shownCard = info.Bounds
+						} else {
+							shownPie = info.Bounds
+						}
+					case shownCard.W > 0 && (info.Name == tr("Staged") || info.Name == tr("Modified") || info.Name == tr("Untracked")):
+						shownLegend = append(shownLegend, info.Bounds)
+					}
+				}
+				if shownCard.H > card.H {
+					card, pie, legend = shownCard, shownPie, shownLegend
+				}
+				h.tester.Scroll(float32(test.width)/2, float32(test.height)/2, 0, 30)
+				h.tester.Frame()
+			}
+			if pie.W < cockpitWorkPieMinWidth || pie.H < cockpitWorkPieMinSize {
+				t.Fatalf("pie is cut off or missing: card=%+v pie=%+v", card, pie)
+			}
+			if pie.X < card.X || pie.Y < card.Y || pie.X+pie.W > card.X+card.W-8 || pie.Y+pie.H > card.Y+card.H-6 {
+				t.Fatalf("pie leaves its card: card=%+v pie=%+v", card, pie)
+			}
+			if len(legend) < 3 {
+				t.Fatalf("legend is missing rows: %+v", legend)
+			}
+			for _, row := range legend {
+				if row.W <= 0 || row.X+row.W > card.X+card.W-8 {
+					t.Fatalf("legend leaves its card: card=%+v row=%+v", card, row)
+				}
+			}
+		})
+	}
+}

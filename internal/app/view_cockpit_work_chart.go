@@ -13,6 +13,15 @@ type cockpitWorkPart struct {
 	color ui.Color
 }
 
+// The Working tree card is narrow below cockpitWorkNarrowWidth: the total then
+// takes only the room its text needs, so the chart keeps the rest. The pie box
+// never goes under the two minimums.
+const (
+	cockpitWorkNarrowWidth = 460
+	cockpitWorkPieMinWidth = 72
+	cockpitWorkPieMinSize  = 96
+)
+
 // cockpitWorkChart shows how many changed files stand in each state, as bars or
 // as a pie with its legend. A state with nothing in it is drawn quiet.
 func cockpitWorkChart(c *ui.Context, parts []cockpitWorkPart, total int, pie bool) {
@@ -24,10 +33,10 @@ func cockpitWorkChart(c *ui.Context, parts []cockpitWorkPart, total int, pie boo
 		return part.color, theme.Text
 	}
 	if pie {
-		ui.Row(c).Grow(1).Width(0).MinWidth(0).AlignItems(ui.Stretch).Gap(18).Children(func() {
-			ui.Box(c).Width(0).Grow(1).MinWidth(120).MinHeight(120).Label(tr("Working tree")).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Row(c).Grow(1).Width(0).MinWidth(0).AlignItems(ui.Stretch).Gap(12).Children(func() {
+			ui.Box(c).Width(0).Grow(1).MinWidth(cockpitWorkPieMinWidth).MinHeight(cockpitWorkPieMinSize).Label(tr("Working tree")).Draw(func(p *ui.Painter, r ui.Rect) {
 				cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
-				outer := float64(min(r.W, r.H))/2 - 2
+				outer := float64(min(r.W, r.H))/2 - 4
 				angle := 0.0
 				for _, part := range parts {
 					if part.count == 0 {
@@ -39,14 +48,15 @@ func cockpitWorkChart(c *ui.Context, parts []cockpitWorkPart, total int, pie boo
 					angle += sweep
 				}
 			})
-			ui.Column(c).Gap(6).Justify(ui.Center).Shrink(0).Padding(0, 24, 0, 0).Children(func() {
+			// A long legend gives way before the pie does: its names are cut short.
+			ui.Column(c).Gap(6).Justify(ui.Center).MinWidth(0).Padding(0, 8, 0, 0).Children(func() {
 				for index, part := range parts {
 					c.Key(fmt.Sprintf("work-part:%d", index))
 					dot, text := quiet(part)
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
 						ui.Box(c).Width(8).Height(8).Radius(4).Background(dot).Shrink(0)
-						ui.Text(c, part.label).FontSize(theme.FontSize - 1).TextColor(text).SingleLine()
-						ui.Text(c, fmt.Sprintf("%d", part.count)).FontSize(theme.FontSize - 1).Bold().TextColor(text).SingleLine()
+						ui.Text(c, part.label).FontSize(theme.FontSize - 1).TextColor(text).SingleLine().MinWidth(0)
+						ui.Text(c, fmt.Sprintf("%d", part.count)).FontSize(theme.FontSize - 1).Bold().TextColor(text).SingleLine().Shrink(0)
 					})
 				}
 			})
