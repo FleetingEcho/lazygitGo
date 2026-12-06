@@ -841,8 +841,13 @@ func TestShellSurfaceClipsAllWindowCorners(t *testing.T) {
 		"top left": {0, 0}, "top right": {width - 1, 0},
 		"bottom left": {0, height - 1}, "bottom right": {width - 1, height - 1},
 	} {
-		if alpha := image.RGBAAt(point[0], point[1]).A; alpha != 0 {
-			t.Errorf("%s corner alpha = %d, want a transparent rounded cutout", name, alpha)
+		// Windows rounds the window itself, so the surface reaches its corners.
+		want := uint8(0)
+		if windowCornerRadius == 0 {
+			want = 0xff
+		}
+		if alpha := image.RGBAAt(point[0], point[1]).A; alpha != want {
+			t.Errorf("%s corner alpha = %d, want %d", name, alpha, want)
 		}
 	}
 	// A circular corner ends at its radius; macOS's continuous corner, as
