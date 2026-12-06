@@ -12,6 +12,7 @@ import (
 // Picking an untracked file to stash is the request to include it: the stash
 // must not fail with "include untracked", and must leave other untracked files.
 func TestStashSelectedFilesSavesAnUntrackedFileWithoutTheFlag(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	for name, content := range map[string]string{"picked.txt": "picked\n", "left.txt": "left\n"} {
@@ -40,6 +41,7 @@ func TestStashSelectedFilesSavesAnUntrackedFileWithoutTheFlag(t *testing.T) {
 // point. A change that lands between taking the point and checking it must
 // retry the point, not refuse an action that has not run yet.
 func TestRecoveryPointIsTakenAgainWhenTheWorkspaceChangedUnderIt(t *testing.T) {
+	t.Parallel()
 	_, session := recoveryRepository(t)
 	real := session.(*gitSession)
 	ctx := context.Background()
@@ -79,6 +81,7 @@ func TestRecoveryPointIsTakenAgainWhenTheWorkspaceChangedUnderIt(t *testing.T) {
 
 // The remembered hash of a file is reused only while the file is as it was.
 func TestFileHashCacheTracksTheFileItDescribes(t *testing.T) {
+	t.Parallel()
 	_, session := recoveryRepository(t)
 	real := session.(*gitSession)
 	name := filepath.Join(t.TempDir(), "data.bin")

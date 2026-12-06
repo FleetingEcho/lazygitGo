@@ -10,6 +10,7 @@ import (
 )
 
 func TestBisectLifecycle(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	ctx := context.Background()
 	for i := 1; i <= 6; i++ {
@@ -73,6 +74,7 @@ func TestBisectLifecycle(t *testing.T) {
 }
 
 func TestEditCommitPausesAndResumes(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	ctx := context.Background()
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "first")
@@ -112,6 +114,7 @@ func TestEditCommitPausesAndResumes(t *testing.T) {
 }
 
 func TestExportAndApplyPatch(t *testing.T) {
+	t.Parallel()
 	sourceDir, sourceSession := newHistoryEditingSession(t)
 	ctx := context.Background()
 	writeHistoryCommit(t, sourceDir, "one.txt", "one\n", "first subject")
@@ -151,6 +154,7 @@ func TestExportAndApplyPatch(t *testing.T) {
 }
 
 func TestMoveUnpushedCommits(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	// Bare remote so upstream tracking works.
 	runGit(t, base, "init", "--bare", "remote.git")
@@ -184,6 +188,7 @@ func TestMoveUnpushedCommits(t *testing.T) {
 }
 
 func TestStackedBranchesOrder(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	runGit(t, base, "init", "--bare", "remote.git")
 	remote := filepath.Join(base, "remote.git")
@@ -228,6 +233,7 @@ func TestStackedBranchesOrder(t *testing.T) {
 }
 
 func TestFetchPruneDropsStaleRemoteTrackingRef(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	runGit(t, base, "init", "--bare", "remote.git")
 	remote := filepath.Join(base, "remote.git")
@@ -253,6 +259,7 @@ func TestFetchPruneDropsStaleRemoteTrackingRef(t *testing.T) {
 }
 
 func TestSubmoduleBulkUpdateAndSync(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	sub := filepath.Join(base, "sub.git")
 	runGit(t, base, "init", "--bare", "sub.git")
@@ -285,6 +292,7 @@ func TestSubmoduleBulkUpdateAndSync(t *testing.T) {
 }
 
 func TestExportPatchesDoesNotOverwriteExistingFiles(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	ctx := context.Background()
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "first")
@@ -307,6 +315,7 @@ func TestExportPatchesDoesNotOverwriteExistingFiles(t *testing.T) {
 }
 
 func TestMoveUnpushedPreservesUntrackedFileThatExistsAtForkPoint(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	runGit(t, base, "init", "--bare", "remote.git")
 	remote := filepath.Join(base, "remote.git")
@@ -338,6 +347,7 @@ func TestMoveUnpushedPreservesUntrackedFileThatExistsAtForkPoint(t *testing.T) {
 }
 
 func TestPullAndFastForwardProtectCheckedOutLinkedWorktrees(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	runGit(t, base, "init", "--bare", "remote.git")
 	remote := filepath.Join(base, "remote.git")
@@ -378,6 +388,7 @@ func TestPullAndFastForwardProtectCheckedOutLinkedWorktrees(t *testing.T) {
 }
 
 func TestPausedEditSupportsAmendContinueAndJournalUndo(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	ctx := context.Background()
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "first")
@@ -444,6 +455,7 @@ func TestPausedEditSupportsAmendContinueAndJournalUndo(t *testing.T) {
 }
 
 func TestAbortPausedEditOffersNoUndo(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	ctx := context.Background()
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "first")
@@ -471,6 +483,7 @@ func TestAbortPausedEditOffersNoUndo(t *testing.T) {
 // would start a bisect that waits for a good commit forever. It is refused
 // before anything starts.
 func TestBisectStartRefusesAnUnknownRevision(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	ctx := context.Background()
 	for i := 1; i <= 3; i++ {
@@ -490,6 +503,7 @@ func TestBisectStartRefusesAnUnknownRevision(t *testing.T) {
 }
 
 func TestFirstBadFromLogReadsGitsVerdict(t *testing.T) {
+	t.Parallel()
 	log := "git bisect start\n# good: [abc1234] one\ngit bisect good abc1234\n# first 'bad' commit: [9e448b6d3c9b] side commit\n"
 	if got := firstBadFromLog(log, "bad"); got != "9e448b6d3c9b" {
 		t.Fatalf("firstBadFromLog = %q", got)
@@ -500,6 +514,7 @@ func TestFirstBadFromLogReadsGitsVerdict(t *testing.T) {
 }
 
 func TestSubmoduleSetURLAndDeinit(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	sub := filepath.Join(base, "sub.git")
 	runGit(t, base, "init", "--bare", "sub.git")

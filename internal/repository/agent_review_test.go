@@ -54,6 +54,7 @@ func agentReviewFile(t *testing.T, files []CommitFile, path string) CommitFile {
 }
 
 func TestAgentReviewCommitRangeUsesCapturedHeadAndPages(t *testing.T) {
+	t.Parallel()
 	dir := agentReviewRepository(t)
 	runGit(t, dir, "commit", "--allow-empty", "-m", "base")
 	base := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
@@ -95,6 +96,7 @@ func TestAgentReviewCommitRangeUsesCapturedHeadAndPages(t *testing.T) {
 }
 
 func TestAgentReviewFinalFilesIncludeCommitsStagedUnstagedAndUntracked(t *testing.T) {
+	t.Parallel()
 	dir := agentReviewRepository(t)
 	writeAgentReviewFile(t, dir, "tracked.txt", []byte("one\ntwo\nthree\n"))
 	runGit(t, dir, "add", "tracked.txt")
@@ -169,6 +171,7 @@ func TestAgentReviewFinalFilesIncludeCommitsStagedUnstagedAndUntracked(t *testin
 }
 
 func TestAgentReviewFinalFilesOmitWorktreeReversionOfCommittedEdit(t *testing.T) {
+	t.Parallel()
 	dir := agentReviewRepository(t)
 	writeAgentReviewFile(t, dir, "reverted.txt", []byte("base\n"))
 	runGit(t, dir, "add", "reverted.txt")
@@ -197,6 +200,7 @@ func TestAgentReviewFinalFilesOmitWorktreeReversionOfCommittedEdit(t *testing.T)
 }
 
 func TestAgentReviewFinalFilesDoNotAddOverlappingSideStats(t *testing.T) {
+	t.Parallel()
 	dir := agentReviewRepository(t)
 	writeAgentReviewFile(t, dir, "overlap.txt", []byte("one\ntwo\nthree\n"))
 	runGit(t, dir, "add", "overlap.txt")
@@ -228,6 +232,7 @@ func TestAgentReviewFinalFilesDoNotAddOverlappingSideStats(t *testing.T) {
 }
 
 func TestAgentReviewFinalFilesHandleUntrackedEmptyBinaryAndSpecialNames(t *testing.T) {
+	t.Parallel()
 	dir := agentReviewRepository(t)
 	runGit(t, dir, "commit", "--allow-empty", "-m", "base")
 	base := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
@@ -286,6 +291,7 @@ func TestAgentReviewFinalFilesHandleUntrackedEmptyBinaryAndSpecialNames(t *testi
 }
 
 func TestAgentReviewFinalFileDiffUsesLiteralPathsAndRenamePreviousPath(t *testing.T) {
+	t.Parallel()
 	dir := agentReviewRepository(t)
 	literal := "tracked [review].txt"
 	writeAgentReviewFile(t, dir, literal, []byte("old\n"))
@@ -324,6 +330,7 @@ func TestAgentReviewFinalFileDiffUsesLiteralPathsAndRenamePreviousPath(t *testin
 }
 
 func TestAgentReviewFinalDiffHonorsWhitespaceAndContextOptions(t *testing.T) {
+	t.Parallel()
 	dir := agentReviewRepository(t)
 	writeAgentReviewFile(t, dir, "code.txt", []byte("one\ntwo\nthree\n"))
 	writeAgentReviewFile(t, dir, "space.txt", []byte("left value\n"))
@@ -369,6 +376,7 @@ func TestAgentReviewFinalDiffHonorsWhitespaceAndContextOptions(t *testing.T) {
 }
 
 func TestAgentReviewRejectsInvalidRefsWithoutEmptyTreeFallback(t *testing.T) {
+	t.Parallel()
 	dir := agentReviewRepository(t)
 	runGit(t, dir, "commit", "--allow-empty", "-m", "base")
 	base := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))

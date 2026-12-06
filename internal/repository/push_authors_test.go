@@ -8,6 +8,7 @@ import (
 )
 
 func TestUnpushedForeignAuthorsNamesOtherEmails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir, s := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "a", "first", "first")

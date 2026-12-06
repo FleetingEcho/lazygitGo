@@ -91,6 +91,7 @@ func fileRecoveryReadFile(t *testing.T, dir, name string) []byte {
 }
 
 func TestFileRecoveryRestoresStagedAndUnstagedExecutableFile(t *testing.T) {
+	t.Parallel()
 	for _, unstaged := range []bool{false, true} {
 		name := "staged"
 		if unstaged {
@@ -215,6 +216,7 @@ func fileRecoveryUURepository(t *testing.T, binary bool) string {
 }
 
 func TestFileRecoveryRestoresUUTextAndBinaryWithPreciseStages(t *testing.T) {
+	t.Parallel()
 	for _, binary := range []bool{false, true} {
 		kind := "text"
 		if binary {
@@ -281,6 +283,7 @@ func TestFileRecoveryRestoresUUTextAndBinaryWithPreciseStages(t *testing.T) {
 }
 
 func TestFileRecoveryDistinguishesDeletionAndEmptyFile(t *testing.T) {
+	t.Parallel()
 	t.Run("deleted worktree with base index", func(t *testing.T) {
 		dir, _, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
 		if err := os.Remove(filepath.Join(dir, "f.txt")); err != nil {
@@ -336,6 +339,7 @@ func TestFileRecoveryDistinguishesDeletionAndEmptyFile(t *testing.T) {
 }
 
 func TestFileRecoveryExplicitRetryAfterReopen(t *testing.T) {
+	t.Parallel()
 	dir, _, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
 	if err := os.WriteFile(filepath.Join(dir, "f.txt"), []byte("before restart\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -366,6 +370,7 @@ func TestFileRecoveryExplicitRetryAfterReopen(t *testing.T) {
 }
 
 func TestFileRecoveryRejectsChangedAfterStateWithoutMutation(t *testing.T) {
+	t.Parallel()
 	t.Run("worktree", func(t *testing.T) {
 		dir, _, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
 		if err := os.WriteFile(filepath.Join(dir, "f.txt"), []byte("initial\n"), 0o644); err != nil {
@@ -423,6 +428,7 @@ func TestFileRecoveryRejectsChangedAfterStateWithoutMutation(t *testing.T) {
 }
 
 func TestFileRecoveryRetriesPartialFileAndIndexInterruptions(t *testing.T) {
+	t.Parallel()
 	for _, step := range []string{"before-index", "after-index-before-journal"} {
 		t.Run(step, func(t *testing.T) {
 			dir, session, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
@@ -513,6 +519,7 @@ func TestFileRecoveryRetriesPartialFileAndIndexInterruptions(t *testing.T) {
 }
 
 func TestFileRecoveryRejectsGitlinkAndTraversal(t *testing.T) {
+	t.Parallel()
 	dir, _, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
 	head := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
 	runGit(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+head+",sub")

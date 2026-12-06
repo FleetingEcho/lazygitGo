@@ -3,6 +3,7 @@ package repository
 import "testing"
 
 func TestParseContributorsGroupsByEmailAndSortsByCommits(t *testing.T) {
+	t.Parallel()
 	output := "Alice\x1falice@example.com\x1f300\n" +
 		"Bob\x1fbob@example.com\x1f200\n" +
 		"alice smith\x1fALICE@example.com\x1f100\n" +
@@ -25,6 +26,7 @@ func TestParseContributorsGroupsByEmailAndSortsByCommits(t *testing.T) {
 }
 
 func TestSummarizeContributorsKeepsCommitTimesAndTotals(t *testing.T) {
+	t.Parallel()
 	output := "Alice\x1falice@example.com\x1f300\n" +
 		"Alice\x1falice@example.com\x1f100\n" +
 		"Bob\x1fbob@example.com\x1f200\n"

@@ -9,6 +9,7 @@ import (
 )
 
 func TestSplitCommitMessage(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		message string
@@ -36,6 +37,7 @@ func TestSplitCommitMessage(t *testing.T) {
 }
 
 func TestRewordHeadPreservesMessageBodyAndStagedChanges(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "file.txt", "first\n", "original subject\n\noriginal body")
 
@@ -73,6 +75,7 @@ func TestRewordHeadPreservesMessageBodyAndStagedChanges(t *testing.T) {
 }
 
 func TestRewordOlderCommitRewritesHistoryWithoutChangingFiles(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "initial")
 	writeHistoryCommit(t, dir, "two.txt", "two\n", "middle")
@@ -114,6 +117,7 @@ func TestRewordOlderCommitRewritesHistoryWithoutChangingFiles(t *testing.T) {
 }
 
 func TestRewordRejectsDetachedHEADAndCommitsOutsideHEAD(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "file.txt", "first\n", "initial")
 	snapshot, err := session.Snapshot(context.Background())

@@ -10,6 +10,7 @@ import (
 )
 
 func TestSnapshotRedactsRepositoryURLsAndEditPreservesOriginal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
@@ -55,6 +56,7 @@ func TestSnapshotRedactsRepositoryURLsAndEditPreservesOriginal(t *testing.T) {
 }
 
 func TestRepositoryURLsCannotPersistNewCredentials(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")

@@ -75,6 +75,7 @@ func sshCommandForTest(runner *sshCmdObjRunner, args ...string) *oscommands.CmdO
 }
 
 func TestSSHRunnerUsesRemoteArgvFilteredEnvironmentAndStreams(t *testing.T) {
+	t.Parallel()
 	executor := &fakeSSHExecutor{stdout: "standard output", stderr: "diagnostic"}
 	runner := sshRunnerForTest(executor)
 	command := sshCommandForTest(runner, "git", "diff", "--", "file with spaces")
@@ -125,6 +126,7 @@ func TestSSHRunnerUsesRemoteArgvFilteredEnvironmentAndStreams(t *testing.T) {
 }
 
 func TestSSHRunnerFiltersRepositoryLocationEnvironment(t *testing.T) {
+	t.Parallel()
 	executor := &fakeSSHExecutor{}
 	runner := sshRunnerForTest(executor)
 	command := sshCommandForTest(runner, "git", "status")
@@ -156,6 +158,7 @@ func TestSSHRunnerFiltersRepositoryLocationEnvironment(t *testing.T) {
 }
 
 func TestSSHRunnerDisablesCredentialPromptsForEveryOutputMode(t *testing.T) {
+	t.Parallel()
 	for _, run := range []struct {
 		name string
 		run  func(*oscommands.CmdObj) error
@@ -179,6 +182,7 @@ func TestSSHRunnerDisablesCredentialPromptsForEveryOutputMode(t *testing.T) {
 }
 
 func TestSSHRunnerProcessesOnlyStdoutAndReturnsRemoteErrors(t *testing.T) {
+	t.Parallel()
 	executor := &fakeSSHExecutor{stdout: "one\ntwo\n", stderr: "not a record\n"}
 	runner := sshRunnerForTest(executor)
 	var lines []string
@@ -203,6 +207,7 @@ func TestSSHRunnerProcessesOnlyStdoutAndReturnsRemoteErrors(t *testing.T) {
 }
 
 func TestSSHRunnerEarlyLineStopCancelsCommand(t *testing.T) {
+	t.Parallel()
 	cancelled := make(chan struct{})
 	executor := &fakeSSHExecutor{hook: func(ctx context.Context, options sshworkspace.ExecOptions) (sshworkspace.ExecResult, error) {
 		_, _ = io.WriteString(options.Stdout, "first\nsecond\n")
@@ -224,6 +229,7 @@ func TestSSHRunnerEarlyLineStopCancelsCommand(t *testing.T) {
 }
 
 func TestSSHRunnerHoldsCommandMutex(t *testing.T) {
+	t.Parallel()
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	var enteredOnce sync.Once
@@ -257,6 +263,7 @@ func TestSSHRunnerHoldsCommandMutex(t *testing.T) {
 }
 
 func TestSafeRemoteEnvironmentRejectsMalformedNames(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"", "9GITTEST", "GIT-BAD", "GIT\nBAD"} {
 		if safeRemoteEnvironment(name) {
 			t.Errorf("accepted %q", name)
@@ -270,6 +277,7 @@ func TestSafeRemoteEnvironmentRejectsMalformedNames(t *testing.T) {
 }
 
 func TestCombinedOutputPreservesRemoteExitStatus(t *testing.T) {
+	t.Parallel()
 	executor := &fakeSSHExecutor{result: sshworkspace.ExecResult{ExitCode: 1}, err: errors.New("exit status 1")}
 	runner := sshRunnerForTest(executor)
 	var output bytes.Buffer

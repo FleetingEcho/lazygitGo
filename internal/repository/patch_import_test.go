@@ -131,6 +131,7 @@ func importRepositoryFingerprint(t *testing.T, dir string) string {
 }
 
 func TestPatchImportCleanTextApplyIsUnstagedAndNeedsNoRecovery(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	ctx := context.Background()
 	patchPath := makeImportPatch(t, dir, func() {
@@ -187,6 +188,7 @@ func TestPatchImportCleanTextApplyIsUnstagedAndNeedsNoRecovery(t *testing.T) {
 }
 
 func TestPatchImportKeepsApplyWarningsOutOfNumstat(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	runGit(t, dir, "config", "apply.whitespace", "warn")
 	patchPath := makeImportPatch(t, dir, func() {
@@ -202,6 +204,7 @@ func TestPatchImportKeepsApplyWarningsOutOfNumstat(t *testing.T) {
 }
 
 func TestPatchImportPreviewsAndAppliesAddDeleteRenameBinaryAndUnicode(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	writePatchImportFile(t, dir, "delete.txt", []byte("delete me\n"))
 	writePatchImportFile(t, dir, "old name.txt", []byte("same\nrename\ncontents\n"))
@@ -269,6 +272,7 @@ func TestPatchImportPreviewsAndAppliesAddDeleteRenameBinaryAndUnicode(t *testing
 }
 
 func TestPatchImportPreservesPreexistingStagedAndUnstagedWork(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	patchPath := makeImportPatch(t, dir, func() {
 		writePatchImportFile(t, dir, "imported.txt", []byte("imported\n"))
@@ -311,6 +315,7 @@ func TestPatchImportPreservesPreexistingStagedAndUnstagedWork(t *testing.T) {
 }
 
 func TestPatchImportConflictPreviewAndApplyLeaveEverythingUntouched(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	patchPath := makeImportPatch(t, dir, func() {
 		writePatchImportFile(t, dir, "a.txt", []byte("one\nPATCH\nthree\n"))
@@ -337,6 +342,7 @@ func TestPatchImportConflictPreviewAndApplyLeaveEverythingUntouched(t *testing.T
 }
 
 func TestPatchImportRejectsChangedPatchAndRepositoryChange(t *testing.T) {
+	t.Parallel()
 	t.Run("changed patch", func(t *testing.T) {
 		dir, session := patchImportRepository(t)
 		patchPath := makeImportPatch(t, dir, func() {
@@ -401,6 +407,7 @@ func TestPatchImportRejectsChangedPatchAndRepositoryChange(t *testing.T) {
 }
 
 func TestPatchImportInvalidPatchAndTruncatedTextPreview(t *testing.T) {
+	t.Parallel()
 	t.Run("invalid", func(t *testing.T) {
 		dir, session := patchImportRepository(t)
 		before := importRepositoryFingerprint(t, dir)
@@ -449,6 +456,7 @@ func TestPatchImportInvalidPatchAndTruncatedTextPreview(t *testing.T) {
 }
 
 func TestPatchImportFailureCannotPartiallyApply(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	writePatchImportFile(t, dir, "b.txt", []byte("bravo\n"))
 	runGit(t, dir, "add", "b.txt")
@@ -526,6 +534,7 @@ func TestPatchImportRecoveryCaptureFailureDoesNotApply(t *testing.T) {
 }
 
 func TestPatchImportBlocksAnActiveMerge(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {

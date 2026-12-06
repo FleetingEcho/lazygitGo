@@ -25,6 +25,7 @@ func operationWithSummary(t *testing.T, session Session, prefix string) Operatio
 }
 
 func TestUndoOfficialHeadAmendAndReword(t *testing.T) {
+	t.Parallel()
 	t.Run("amend staged work", func(t *testing.T) {
 		dir, session := recoveryRepository(t)
 		before := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
@@ -90,6 +91,7 @@ func TestUndoOfficialHeadAmendAndReword(t *testing.T) {
 }
 
 func TestUndoStashSaveRestoresIndexAndStashReflog(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, ".git", "info", "exclude"), []byte("ignored.bin\n"), 0o600); err != nil {
@@ -152,6 +154,7 @@ func TestUndoStashSaveRestoresIndexAndStashReflog(t *testing.T) {
 }
 
 func TestUndoStashApplyAndPopPreservesOriginalStash(t *testing.T) {
+	t.Parallel()
 	for _, pop := range []bool{false, true} {
 		t.Run(map[bool]string{false: "apply", true: "pop"}[pop], func(t *testing.T) {
 			dir, session := recoveryRepository(t)

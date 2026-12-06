@@ -10,6 +10,7 @@ import (
 )
 
 func TestUndoRestoreHistoricalFileRecoversWorkingBytesIndexAndPermissions(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	binary := filepath.Join(dir, "payload.bin")
 	older := []byte{0, 1, 0xff}

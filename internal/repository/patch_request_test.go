@@ -17,6 +17,7 @@ func readRequestedPatch(t *testing.T, path string) string {
 }
 
 func TestPatchPreviewUsesPrivateRequestInsteadOfPublicMetadata(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	patchPath := makeImportPatch(t, dir, func() {
 		writePatchImportFile(t, dir, "a.txt", []byte("one\nAPPROVED\nthree\n"))
@@ -46,6 +47,7 @@ func TestPatchPreviewUsesPrivateRequestInsteadOfPublicMetadata(t *testing.T) {
 }
 
 func TestPatchPreviewRejectsPrivateOptionTampering(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	patchPath := makeImportPatch(t, dir, func() {
 		writePatchImportFile(t, dir, "a.txt", []byte("one\nAPPROVED\nthree\n"))
@@ -66,6 +68,7 @@ func TestPatchPreviewRejectsPrivateOptionTampering(t *testing.T) {
 }
 
 func TestPatchPreviewRequestRejectsStaleStateDigest(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	patchPath := makeImportPatch(t, dir, func() {
 		writePatchImportFile(t, dir, "a.txt", []byte("one\nSTAGED\nthree\n"))
@@ -89,6 +92,7 @@ func TestPatchPreviewRequestRejectsStaleStateDigest(t *testing.T) {
 }
 
 func TestPatchRequestAllTargetsForwardReversePreserveIntendedIndices(t *testing.T) {
+	t.Parallel()
 	oldText, newText := "one\ntwo\nthree\n", "one\nNEW\nthree\n"
 	oldBinary := []byte{0, 1, 2, 0}
 	newBinary := []byte{0, 9, 8, 0, 7}
@@ -187,6 +191,7 @@ func patchTargetForTest(target PatchTarget) string {
 }
 
 func TestPatchRequestBothAndThreeWayApplyTheCheckedOptions(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	patchPath := makeImportPatch(t, dir, func() {
 		writePatchImportFile(t, dir, "a.txt", []byte("one\nBOTH\nthree\n"))

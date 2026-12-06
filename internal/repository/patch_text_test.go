@@ -10,6 +10,7 @@ import (
 )
 
 func TestPreviewPatchTextCleanApplyUsesImmutableApprovedBytes(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	ctx := context.Background()
 	patchPath := makeImportPatch(t, dir, func() {
@@ -55,6 +56,7 @@ func TestPreviewPatchTextCleanApplyUsesImmutableApprovedBytes(t *testing.T) {
 }
 
 func TestPreviewPatchTextTruncationStillExportsAndAppliesEverything(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	ctx := context.Background()
 	patchPath := makeImportPatch(t, dir, func() {
@@ -84,6 +86,7 @@ func TestPreviewPatchTextTruncationStillExportsAndAppliesEverything(t *testing.T
 }
 
 func TestPreviewPatchTextRejectsPrivateByteTampering(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	patchPath := makeImportPatch(t, dir, func() {
 		writePatchImportFile(t, dir, "a.txt", []byte("one\nPATCH\nthree\n"))
@@ -107,6 +110,7 @@ func TestPreviewPatchTextRejectsPrivateByteTampering(t *testing.T) {
 }
 
 func TestPreviewPatchTextRejectsStalePreviewAndDifferentRepository(t *testing.T) {
+	t.Parallel()
 	t.Run("stale repository", func(t *testing.T) {
 		dir, session := patchImportRepository(t)
 		patchPath := makeImportPatch(t, dir, func() {

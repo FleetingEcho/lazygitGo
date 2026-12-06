@@ -10,6 +10,7 @@ import (
 )
 
 func TestStashPatchSavesAndRemovesOnlyOneHunk(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -72,6 +73,7 @@ func TestStashPatchSavesAndRemovesOnlyOneHunk(t *testing.T) {
 }
 
 func TestStashSelectedFilesLeavesOtherPathsAlone(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("selected\n"), 0o600); err != nil {
@@ -105,6 +107,7 @@ func TestStashSelectedFilesLeavesOtherPathsAlone(t *testing.T) {
 }
 
 func TestStashPatchRestoresFullySelectedUntrackedFileAsUntracked(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	const file = "untracked.txt"

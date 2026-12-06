@@ -50,6 +50,7 @@ func tagDetailsTestRepository(t *testing.T) (string, interface {
 }
 
 func TestTagDetailsReadsOnlyTheSelectedTargetAndHEADRelation(t *testing.T) {
+	t.Parallel()
 	_, session := tagDetailsTestRepository(t)
 	ctx := context.Background()
 
@@ -91,6 +92,7 @@ func TestMergeTagUsesTheReviewedTargetAndHEAD(t *testing.T) {
 }
 
 func TestMergeTagRejectsAStaleConfirmation(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		move func(*testing.T, string)

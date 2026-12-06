@@ -71,6 +71,7 @@ func (f updateBranchFixture) updater(t *testing.T) BaseUpdateSession {
 }
 
 func TestUpdateBranchFromBaseRebasesAndKeepsABackup(t *testing.T) {
+	t.Parallel()
 	f := newUpdateBranchFixture(t)
 	f.colleaguePush(t, "shared.txt", "colleague\n")
 	oldTip := strings.TrimSpace(gitOutput(t, f.work, "rev-parse", "HEAD"))
@@ -98,6 +99,7 @@ func TestUpdateBranchFromBaseRebasesAndKeepsABackup(t *testing.T) {
 }
 
 func TestUpdateBranchFromBaseStopsOnAConflictAndKeepsTheBackup(t *testing.T) {
+	t.Parallel()
 	f := newUpdateBranchFixture(t)
 	f.colleaguePush(t, "feature.txt", "colleague\n")
 	oldTip := strings.TrimSpace(gitOutput(t, f.work, "rev-parse", "HEAD"))
@@ -118,6 +120,7 @@ func TestUpdateBranchFromBaseStopsOnAConflictAndKeepsTheBackup(t *testing.T) {
 }
 
 func TestUpdateBranchFromBaseDoesNothingWhenUpToDate(t *testing.T) {
+	t.Parallel()
 	f := newUpdateBranchFixture(t)
 	update, err := f.updater(t).UpdateBranchFromBase(context.Background(), "")
 	if err != nil {
@@ -132,6 +135,7 @@ func TestUpdateBranchFromBaseDoesNothingWhenUpToDate(t *testing.T) {
 }
 
 func TestUpdateBranchFromBaseUsesAnExplicitTargetAndRejectsUnknownOnes(t *testing.T) {
+	t.Parallel()
 	f := newUpdateBranchFixture(t)
 	runGit(t, f.colleague, "checkout", "-b", "release")
 	writeFixtureFile(t, f.colleague, "shared.txt", "release\n")

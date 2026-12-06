@@ -60,9 +60,11 @@ func conflictedOperation(t *testing.T, kind OperationType) (string, FullSession)
 // am must leave a recovery point, and Undo must put back exactly the stopped
 // operation: the same HEAD, the same unmerged index and the same file.
 func TestUndoRestoresEveryOperationTransition(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []OperationType{OperationTypeMerge, OperationTypeCherryPick, OperationTypeRevert, OperationTypeAM} {
 		for _, action := range []OperationAction{OperationActionAbort, OperationActionContinue, OperationActionSkip} {
 			t.Run(fmt.Sprintf("%s/%s", kind, action), func(t *testing.T) {
+				t.Parallel()
 				dir, session := conflictedOperation(t, kind)
 				ctx := context.Background()
 				state, err := session.(*gitSession).OperationState(ctx)

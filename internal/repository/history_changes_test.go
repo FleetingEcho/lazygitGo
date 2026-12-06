@@ -13,6 +13,7 @@ import (
 )
 
 func TestHistoryChangeSearchFindsChangedLinesAndOccurrences(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "test@example.com")
@@ -75,6 +76,7 @@ func TestHistoryChangeSearchFindsChangedLinesAndOccurrences(t *testing.T) {
 }
 
 func TestHistoryChangeSearchBoundsWorkAndResumes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	var input strings.Builder
@@ -143,6 +145,7 @@ func TestHistoryChangeSearchBoundsWorkAndResumes(t *testing.T) {
 }
 
 func TestHistoryChangeHitListsEveryMatchingFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "test@example.com")

@@ -10,6 +10,7 @@ import (
 )
 
 func TestForcePushLeaseRejectsUnseenRemoteChanges(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir, s := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "a", "first", "first")
@@ -50,6 +51,7 @@ func TestForcePushLeaseRejectsUnseenRemoteChanges(t *testing.T) {
 }
 
 func TestEditCommitRange(t *testing.T) {
+	t.Parallel()
 	for _, action := range []CommitRangeAction{RangeSquash, RangeFixup, RangeDrop, RangeMoveOlder, RangeMoveNewer} {
 		t.Run(string(action), func(t *testing.T) {
 			dir, s := newHistoryEditingSession(t)
@@ -81,6 +83,7 @@ func TestEditCommitRange(t *testing.T) {
 }
 
 func TestEditCommitRangeRejectsGapsAndForeignCommits(t *testing.T) {
+	t.Parallel()
 	dir, s := newHistoryEditingSession(t)
 	for _, name := range []string{"one", "two", "three", "four"} {
 		writeHistoryCommit(t, dir, name, name, name)
@@ -101,6 +104,7 @@ func TestEditCommitRangeRejectsGapsAndForeignCommits(t *testing.T) {
 }
 
 func TestCherryPickCommitsAppliesOldestFirst(t *testing.T) {
+	t.Parallel()
 	dir, s := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "base", "base", "base")
 	runGit(t, dir, "checkout", "-b", "feature")
@@ -120,6 +124,7 @@ func TestCherryPickCommitsAppliesOldestFirst(t *testing.T) {
 }
 
 func TestRevertCommitsUndoesEachSelectedCommit(t *testing.T) {
+	t.Parallel()
 	dir, s := newHistoryEditingSession(t)
 	for _, name := range []string{"one", "two", "three", "four"} {
 		writeHistoryCommit(t, dir, name, name, name)

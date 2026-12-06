@@ -52,6 +52,7 @@ func assertAgentIgnoredAbsent(t *testing.T, root, relative string) {
 }
 
 func TestAgentIgnoredFilesCopiesOnlyExplicitFiles(t *testing.T) {
+	t.Parallel()
 	fixture := newAgentIgnoredFixture(t)
 	writeAgentIgnoredFixtureFile(t, fixture.source, "nested/ignored.txt", "task configuration\n", 0o751)
 	writeAgentIgnoredFixtureFile(t, fixture.source, ".env", "EXPLICIT_ONLY=1\n", 0o600)
@@ -91,6 +92,7 @@ func TestAgentIgnoredFilesCopiesOnlyExplicitFiles(t *testing.T) {
 }
 
 func TestAgentIgnoredFilesPreflightCopiesNothing(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		second string
@@ -115,6 +117,7 @@ func TestAgentIgnoredFilesPreflightCopiesNothing(t *testing.T) {
 }
 
 func TestAgentIgnoredFilesRejectsUnsafeAndAmbiguousPaths(t *testing.T) {
+	t.Parallel()
 	for _, relative := range []string{
 		"../ignored.txt",
 		"/absolute/ignored.txt",
@@ -145,6 +148,7 @@ func TestAgentIgnoredFilesRejectsUnsafeAndAmbiguousPaths(t *testing.T) {
 }
 
 func TestAgentIgnoredFilesNeverOverwritesDestination(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name    string
 		symlink bool
@@ -184,6 +188,7 @@ func TestAgentIgnoredFilesNeverOverwritesDestination(t *testing.T) {
 }
 
 func TestAgentIgnoredFilesRejectsSymlinkSourcesAndParents(t *testing.T) {
+	t.Parallel()
 	t.Run("source file symlink", func(t *testing.T) {
 		fixture := newAgentIgnoredFixture(t)
 		outside := filepath.Join(t.TempDir(), "outside.txt")
@@ -229,6 +234,7 @@ func TestAgentIgnoredFilesRejectsSymlinkSourcesAndParents(t *testing.T) {
 }
 
 func TestAgentIgnoredFilesRejectsDirectoriesAndHonorsContext(t *testing.T) {
+	t.Parallel()
 	fixture := newAgentIgnoredFixture(t)
 	if err := os.Mkdir(filepath.Join(fixture.source, "directory"), 0o700); err != nil {
 		t.Fatal(err)

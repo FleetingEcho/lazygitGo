@@ -10,6 +10,7 @@ import (
 )
 
 func TestRepositoryCommandContextHelper(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("LAZYGITGO_REPOSITORY_CONTEXT_HELPER") != "1" {
 		return
 	}
@@ -18,6 +19,7 @@ func TestRepositoryCommandContextHelper(t *testing.T) {
 }
 
 func TestRunWithOutputContextStopsChildProcess(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")

@@ -16,6 +16,7 @@ func (undoFailChmodFiles) Chmod(string, os.FileMode) error {
 }
 
 func TestInterruptedUndoPreservesPostStateForReviewedRecovery(t *testing.T) {
+	t.Parallel()
 	dir, session := workspaceRecoveryFixture(t)
 	if err := os.WriteFile(filepath.Join(dir, ".env.extra"), []byte("leave-unselected\n"), 0o600); err != nil {
 		t.Fatal(err)

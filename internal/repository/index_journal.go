@@ -17,11 +17,12 @@ const (
 	// touches no working-tree file, so edits made elsewhere after the action
 	// do not block it; only a change to the index itself or to HEAD does.
 	UndoRestoreIndex = "restore-index"
-
-	// indexJournalKeep bounds how many staging records a checkout keeps. They
-	// are cheap, but a click per file would otherwise grow without limit.
-	indexJournalKeep = 200
 )
+
+// indexJournalKeep bounds how many staging records a checkout keeps. They
+// are cheap, but a click per file would otherwise grow without limit. It is a
+// variable only so a test can prune after a handful of records.
+var indexJournalKeep = 200
 
 // indexTree writes the index as a tree object. It fails while the index holds
 // unmerged entries, which is exactly when a plain tree cannot describe it.

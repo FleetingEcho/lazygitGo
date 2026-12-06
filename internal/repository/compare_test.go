@@ -10,6 +10,7 @@ import (
 )
 
 func TestCompareRefsListsFilesAndReadsFileDiff(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -71,6 +72,7 @@ func TestCompareRefsListsFilesAndReadsFileDiff(t *testing.T) {
 }
 
 func TestCompareDiffReadsWholePatchAndHonorsWhitespace(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -121,6 +123,7 @@ func TestCompareDiffReadsWholePatchAndHonorsWhitespace(t *testing.T) {
 }
 
 func TestCompareFilesKeepsRenameWarningsOutOfNameStatus(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -162,6 +165,7 @@ func TestCompareFilesKeepsRenameWarningsOutOfNameStatus(t *testing.T) {
 }
 
 func TestCompareFileDiffHonorsContextLines(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -199,6 +203,7 @@ func TestCompareFileDiffHonorsContextLines(t *testing.T) {
 }
 
 func TestCompareDiffHonorsContextLines(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -235,6 +240,7 @@ func TestCompareDiffHonorsContextLines(t *testing.T) {
 }
 
 func TestCompareRejectsInvalidRefsAndOptions(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")

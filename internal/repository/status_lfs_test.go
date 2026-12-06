@@ -70,6 +70,7 @@ func coreSnapshotForTest(t *testing.T, dir string) Snapshot {
 // from Lazygit's loader as an empty list, so a working tree full of changes
 // was shown as clean. It must list the changes and say LFS was unavailable.
 func TestCoreSnapshotListsChangesWhenGitLFSCannotRun(t *testing.T) {
+	t.Parallel()
 	dir := newLFSRepositoryWithoutLFS(t)
 
 	// The setup really is the failing case the bug needs.
@@ -95,6 +96,7 @@ func TestCoreSnapshotListsChangesWhenGitLFSCannotRun(t *testing.T) {
 // The extra check only runs for an empty list, and a clean tree stays clean,
 // without a warning.
 func TestCoreSnapshotCleanTreeStaysCleanWithoutLFSWarning(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("content\n"), 0o600); err != nil {

@@ -3,6 +3,7 @@ package repository
 import "testing"
 
 func TestParseRemoteStatusFiles(t *testing.T) {
+	t.Parallel()
 	files, err := parseRemoteStatusFiles(" M tracked.txt\x00R  new name.txt\x00old name.txt\x00UU conflict.txt\x00?? untracked.bin\x00")
 	if err != nil {
 		t.Fatal(err)
@@ -25,6 +26,7 @@ func TestParseRemoteStatusFiles(t *testing.T) {
 }
 
 func TestParseRemoteStatusFilesRejectsTruncatedRename(t *testing.T) {
+	t.Parallel()
 	if _, err := parseRemoteStatusFiles("R  new.txt\x00"); err == nil {
 		t.Fatal("truncated rename was accepted")
 	}

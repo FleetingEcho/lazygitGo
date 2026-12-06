@@ -29,6 +29,7 @@ func mediaRepository(t *testing.T) (string, FullSession) {
 }
 
 func TestMediaReadsWorkingTreeIndexAndAddDeleteSides(t *testing.T) {
+	t.Parallel()
 	dir, session := mediaRepository(t)
 	ctx := context.Background()
 	newData := []byte("new\x00image")
@@ -65,6 +66,7 @@ func TestMediaReadsWorkingTreeIndexAndAddDeleteSides(t *testing.T) {
 }
 
 func TestMediaReadsCommitRenameAndRootAddition(t *testing.T) {
+	t.Parallel()
 	dir, session := mediaRepository(t)
 	runGit(t, dir, "mv", "old.png", "renamed.png")
 	runGit(t, dir, "commit", "-m", "rename image")
@@ -87,6 +89,7 @@ func TestMediaReadsCommitRenameAndRootAddition(t *testing.T) {
 }
 
 func TestMediaReadsTrackedAndUntrackedStashVersions(t *testing.T) {
+	t.Parallel()
 	dir, session := mediaRepository(t)
 	if err := os.WriteFile(filepath.Join(dir, "old.png"), []byte("stash tracked"), 0o600); err != nil {
 		t.Fatal(err)
@@ -111,6 +114,7 @@ func TestMediaReadsTrackedAndUntrackedStashVersions(t *testing.T) {
 }
 
 func TestMediaResolvesOnlyVerifiedLocalLFSObjects(t *testing.T) {
+	t.Parallel()
 	dir, session := mediaRepository(t)
 	content := []byte("local LFS image bytes")
 	digest := sha256.Sum256(content)

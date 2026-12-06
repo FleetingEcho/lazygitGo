@@ -58,6 +58,7 @@ func TestRunLocalHostingCommandReportsMissingToolAsSetup(t *testing.T) {
 }
 
 func TestWithProgramDirectoryOnPath(t *testing.T) {
+	t.Parallel()
 	sep := string(os.PathListSeparator)
 	dir := filepath.Join(string(filepath.Separator), "opt", "homebrew", "bin")
 	program := filepath.Join(dir, "gh")
@@ -109,6 +110,7 @@ func TestConfiguredHostingToolPathsWinAndAcceptFolders(t *testing.T) {
 }
 
 func TestCheckHostingToolPath(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
 	}

@@ -33,6 +33,7 @@ func latestOfKind(t *testing.T, session Session, kind string) OperationRecord {
 }
 
 func TestUndoingStageRestoresTheExactIndexAndLeavesFilesAlone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, path := range []string{"a.txt", "b.txt", "del.txt", "sp ace/ünï.txt", "new.txt", "empty.txt", "bin.dat"} {
 		t.Run(path, func(t *testing.T) {
@@ -60,6 +61,7 @@ func TestUndoingStageRestoresTheExactIndexAndLeavesFilesAlone(t *testing.T) {
 }
 
 func TestUndoingUnstageRestoresTheExactIndex(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	before := fullDigest(t, dir)
@@ -82,6 +84,7 @@ func TestUndoingUnstageRestoresTheExactIndex(t *testing.T) {
 }
 
 func TestUndoingStageAllAndUnstageAll(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	before := fullDigest(t, dir)
@@ -113,6 +116,7 @@ func TestUndoingStageAllAndUnstageAll(t *testing.T) {
 }
 
 func TestUndoingStageSurvivesEditsElsewhereAndARestart(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	if err := session.Stage(ctx, fileByPath(t, snapshotFiles(t, session), "new.txt")); err != nil {
@@ -141,6 +145,7 @@ func TestUndoingStageSurvivesEditsElsewhereAndARestart(t *testing.T) {
 }
 
 func TestUndoingStageRefusesWhenTheIndexOrHeadMoved(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("staged something else afterwards", func(t *testing.T) {
 		dir, session := richWorkspace(t)
@@ -189,6 +194,7 @@ func TestUndoingStageRefusesWhenTheIndexOrHeadMoved(t *testing.T) {
 }
 
 func TestStageThatChangesNothingLeavesNoUndoEntry(t *testing.T) {
+	t.Parallel()
 	_, session := richWorkspace(t)
 	ctx := context.Background()
 	if err := session.Stage(ctx, fileByPath(t, snapshotFiles(t, session), "staged-new.txt")); err != nil {
@@ -224,6 +230,7 @@ func TestStagingIsStillRecordedWhileTheSafetyJournalIsOff(t *testing.T) {
 }
 
 func TestStagingAConflictedFileStillWorksUnrecorded(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	enableSafetyJournalForTest(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
@@ -242,6 +249,9 @@ func TestStagingAConflictedFileStillWorksUnrecorded(t *testing.T) {
 }
 
 func TestStagingRecordsAreBounded(t *testing.T) {
+	previous := indexJournalKeep
+	indexJournalKeep = 8
+	t.Cleanup(func() { indexJournalKeep = previous })
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	for i := 0; i < indexJournalKeep+15; i++ {
@@ -264,6 +274,7 @@ func TestStagingRecordsAreBounded(t *testing.T) {
 }
 
 func TestDiscardOfAStagedUntrackedFileStillUndoesExactly(t *testing.T) {
+	t.Parallel()
 	// discardFile unstages through the raw command, not the journaled one: a
 	// second journal write under the discard's lock would deadlock.
 	dir, session := richWorkspace(t)

@@ -3,6 +3,7 @@ package repository
 import "testing"
 
 func TestFirstBadCommitSupportsGitOutputFormats(t *testing.T) {
+	t.Parallel()
 	const hash = "1154a1b3a837397316409bea0314ab8f175cf1a2"
 	for _, tc := range []struct {
 		name string

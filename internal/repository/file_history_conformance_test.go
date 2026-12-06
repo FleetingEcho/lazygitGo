@@ -62,6 +62,9 @@ func TestConformanceFileHistoryMatchesGit(t *testing.T) {
 			// Paging: any page size stitched together equals the one read; no
 			// commit repeated or skipped at a page seam.
 			for _, size := range []int{1, 7, 50} {
+				if size == 1 && len(want) > 60 {
+					continue // one-by-one pages on a long history add nothing over pages of 7 and 50
+				}
 				var stitched []string
 				limitReads := min(len(want), 400)
 				for skip := 0; skip < limitReads; skip += size {
@@ -83,9 +86,6 @@ func TestConformanceFileHistoryMatchesGit(t *testing.T) {
 					t.Errorf("%s: pages of %d ended after %d commits, want at least %d", name, size, len(stitched), min(len(want), limitReads))
 				}
 				sameSequence(t, fmt.Sprintf("%s (pages of %d)", name, size), stitched, wantPrefix)
-				if size == 1 && len(want) > 60 {
-					break // one-by-one pages on a long history add nothing
-				}
 			}
 
 			// Metadata of each listed commit matches the repository.

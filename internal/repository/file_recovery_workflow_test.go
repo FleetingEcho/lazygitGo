@@ -9,6 +9,7 @@ import (
 )
 
 func TestFileRecoveryWorkflowDiscoversAndAdvancesOriginalRecord(t *testing.T) {
+	t.Parallel()
 	dir, _, session := fileRecoveryRepository(t, "conflict.txt", []byte("base\n"))
 	workflow := session.(FileRecoveryWorkflowSession)
 	ctx := context.Background()
