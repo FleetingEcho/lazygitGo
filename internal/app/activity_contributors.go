@@ -203,7 +203,7 @@ func (s *shell) toggleContributor(contributor repository.Contributor) {
 	session := a.session
 	generation := a.generation
 	ctx := a.repositoryWork.Context()
-	filter := repository.CommitFilter{Author: contributorAuthorFilter(contributor), Limit: contributorRecentLimit}
+	filter := repository.CommitFilter{Author: contributorAuthorFilter(contributor), Branch: state.branch, Limit: contributorRecentLimit}
 	go func() {
 		defer a.recoverBackground()
 		commits, err := requireCommitSearchSession(session).SearchCommits(ctx, filter)
@@ -240,12 +240,14 @@ func (s *shell) toggleSelectedContributor() {
 	}
 }
 
-// filterHistoryByAuthor narrows History to one author and shows it.
-func (a *app) filterHistoryByAuthor(author string) {
+// filterHistoryByAuthor narrows History to one author and shows it. branch is
+// the one the contributor was counted on, "" for every branch, so History
+// lists the same commits the count came from.
+func (a *app) filterHistoryByAuthor(author, branch string) {
 	a.setWorkspaceTab(sectionHistory)
 	query := a.commitQueryFor(sectionHistory)
 	selected := commitHashAt(a.visibleCommits(), a.selectedCommit)
-	query.applied = normalizeCommitFilter(repository.CommitFilter{Author: author})
+	query.applied = normalizeCommitFilter(repository.CommitFilter{Author: author, Branch: branch})
 	query.draft = query.applied
 	query.defaulted = false
 	query.limit = repository.SnapshotCommitLimit
@@ -395,7 +397,7 @@ func (s *shell) contributorCommits(c *ui.Context, theme *ui.Theme, contributor r
 				a := state.app
 				s.closeActivityCenter(false)
 				if a != nil {
-					a.filterHistoryByAuthor(author)
+					a.filterHistoryByAuthor(author, state.branch)
 				}
 			}
 			if navButton(c, tr("Search in palette")).Label(tr("Search this author's commits in the palette")).
