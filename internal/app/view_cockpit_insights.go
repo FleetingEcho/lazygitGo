@@ -78,7 +78,7 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 		}
 		grid := func() {
 			dayNames := []string{tr("Mon"), "", tr("Wed"), "", tr("Fri"), "", ""}
-			ui.Row(c).FillWidth().MinWidth(0).Grow(1).Center().Gap(6).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Grow(1).Shrink(0).Center().Gap(6).Children(func() {
 				ui.Column(c).Gap(gap).Padding(15, 0, 0, 0).Shrink(0).Children(func() {
 					for _, name := range dayNames {
 						ui.Box(c).Height(cell).Width(26).Children(func() {
@@ -160,8 +160,10 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 }
 
 // cockpitActivityRowExtra is the height added to the Commit activity and
-// Languages row.
-const cockpitActivityRowExtra = 20
+// Languages row. cockpitActivityRowMinHeight keeps the row tall enough for the
+// grid, its header and the chips whatever share of the window it is dealt.
+const cockpitActivityRowMinHeight = 215
+const cockpitActivityRowExtra = 24
 
 // cockpitBranchHealthCard lists the branches that may need care: merged ones
 // that can go, stale ones and ones far behind the default branch.

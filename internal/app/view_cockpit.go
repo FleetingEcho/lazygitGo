@@ -503,7 +503,7 @@ func (a *app) cockpitView(c *ui.Context) {
 				if width >= 1100 && (a.cockpitHeatmapVisible() || !a.cockpit.insights.langUnavailable) {
 					a.cockpit.tileInRow, a.cockpit.tileGrow = true, 2
 					c.Key("cockpit-activity-row")
-					ui.Row(c).FillWidth().MinWidth(0).Grow(1).Shrink(0).AlignItems(ui.Stretch).Children(func() {
+					ui.Row(c).FillWidth().MinWidth(0).MinHeight(cockpitActivityRowMinHeight).Grow(1).Shrink(0).AlignItems(ui.Stretch).Children(func() {
 						a.cockpitHeatmapCard(c, width*2/3)
 						a.cockpit.tileGrow = 1
 						a.cockpitLanguagesCard(c)
@@ -560,7 +560,7 @@ func (a *app) cockpitCardWithActions(c *ui.Context, id, title string, icon *ui.S
 		card = card.FillWidth().Grow(1).Shrink(0)
 	}
 	a.cockpitCardKeys(c, id, islandCard(c, card).Label(tr(title))).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(7).Wrap().Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(7).Shrink(0).Wrap().Children(func() {
 			ui.Box(c).Size(20, 20).Radius(6).Center().Shrink(0).Background(theme.Accent.Alpha(0.14)).Children(func() {
 				ui.Icon(c, icon).FontSize(12).TextColor(theme.Accent)
 			})
