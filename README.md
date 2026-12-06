@@ -165,7 +165,7 @@ command layer, wrapped in a native window with visual tools where they help.
 
 | System | Package |
 | --- | --- |
-| macOS (Apple silicon, Intel) | `.dmg`, `-arm64` for Apple silicon, `-amd64` for Intel |
+| macOS (Apple silicon, Intel) | `.dmg`, `-arm64` for Apple silicon, `-amd64` for Intel. The `.dmg` with no suffix runs on both and is about twice the size |
 | Windows (AMD64, ARM64) | setup executable |
 | Linux (AMD64, ARM64) | `.deb` or archive. Debian: `sudo apt install ./lazygitgo_*.deb` |
 
