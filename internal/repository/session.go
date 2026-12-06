@@ -1788,6 +1788,58 @@ func (s *gitSession) DiscardFiles(ctx context.Context, files []File) error {
 	return s.pruneRecovery(ctx)
 }
 
+// CleanPreview lists, from `git clean -n`, the paths a clean would delete.
+func (s *gitSession) CleanPreview(ctx context.Context, includeIgnored bool) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	args := []string{"git", "clean", "-nd"}
+	if includeIgnored {
+		args = append(args, "-x")
+	}
+	out, err := s.cmd.New(args).RunWithOutput()
+	if err != nil {
+		return nil, fmt.Errorf("preview clean: %w", err)
+	}
+	var paths []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "Would remove ") {
+			paths = append(paths, strings.TrimPrefix(line, "Would remove "))
+		}
+	}
+	return paths, nil
+}
+
+// CleanWorktree deletes the untracked files and directories, and with
+// includeIgnored the ignored ones, as `git clean -fd` and `-fdx` do. The
+// untracked ones are saved first like any discard; the ignored ones are not.
+func (s *gitSession) CleanWorktree(ctx context.Context, includeIgnored bool) error {
+	summary := "Remove untracked files"
+	args := []string{"git", "clean", "-fd"}
+	if includeIgnored {
+		summary = "Remove untracked and ignored files"
+		args = append(args, "-x")
+	}
+	return s.withWorkspaceMutation(ctx, OperationDiscard, summary, false, func() error {
+		if err := s.cmd.New(args).Run(); err != nil {
+			return permissionFailure(strings.Join(args, " "), fmt.Errorf("clean: %w", err))
+		}
+		return nil
+	})
+}
+
+// RestoreUnstaged throws away the unstaged changes of the tracked files, as
+// `git restore .` does; staged changes and untracked files stay.
+func (s *gitSession) RestoreUnstaged(ctx context.Context) error {
+	return s.withWorkspaceMutation(ctx, OperationDiscard, "Discard unstaged changes", false, func() error {
+		if err := s.cmd.New([]string{"git", "restore", "--", "."}).Run(); err != nil {
+			return permissionFailure("git restore -- .", fmt.Errorf("restore: %w", err))
+		}
+		return nil
+	})
+}
+
 func (s *gitSession) CheckoutBranch(ctx context.Context, name string) error {
 	return s.withWorkspaceMutation(ctx, OperationCheckout, "Checkout "+name, true, func() error {
 		if err := s.git.Branch.Checkout(name, git_commands.CheckoutOptions{}); err != nil {
