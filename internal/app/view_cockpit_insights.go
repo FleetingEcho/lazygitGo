@@ -296,10 +296,15 @@ func (a *app) cockpitBranchHealthCard(c *ui.Context) {
 								ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.TextMuted).Shrink(0)
 								ui.Text(c, branch.Name).SingleLine().Width(0).Grow(1).MinWidth(0).Tooltip(branch.Name)
 								detail := cockpitBranchAge(branch.LastCommit, now)
-								if selected == branchCategoryBehind && branch.Behind > 0 {
-									detail = trf("%d behind", branch.Behind)
+								behind := selected == branchCategoryBehind && branch.Behind > 0
+								if behind {
+									detail = health.Default
 								}
 								ui.Text(c, detail).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine().Shrink(0)
+								if behind {
+									countView(c, arrowDownIcon, strconv.Itoa(branch.Behind),
+										trf("Commits on %s that this branch does not have.", health.Default), theme.Warning, theme.FontSize-1)
+								}
 							})
 							if row.Clicked() {
 								a.revealBranch(branch.Name)
