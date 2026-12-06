@@ -29,7 +29,15 @@ func (a *app) graphView(c *ui.Context) {
 		"Expand list pane", func() {
 			islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
 				ui.Column(c).Gap(6).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					header := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8)
+					// A narrow list drops the buttons that only tune the view, rather than
+					// letting the row run past the pane's edge.
+					need := commitHeaderRoomyWidth
+					if userFiltered {
+						need += 32 // the button that clears the filter is one more
+					}
+					roomy := a.headerHasRoom(c, header, need)
+					header.Children(func() {
 						ui.Icon(c, graphIcon).FontSize(14).TextColor(theme.Accent)
 						ui.Text(c, tr("Commit graph")).Bold()
 						if filtered {
@@ -49,8 +57,12 @@ func (a *app) graphView(c *ui.Context) {
 							ui.Badge(c, ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
 						}
 						a.commitRefreshButton(c)
-						a.commitSelectionModeButton(c)
-						a.graphRowStyleButton(c)
+						if roomy || a.commitSelectionMode {
+							a.commitSelectionModeButton(c)
+						}
+						if roomy {
+							a.graphRowStyleButton(c)
+						}
 						commitFilterButton(c, "Search and filter the commit graph", filterActive, func() {
 							a.openCommitFilter(sectionGraph)
 						})
