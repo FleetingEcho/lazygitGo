@@ -192,12 +192,14 @@ func TestContributorsListLoadsExpandsAndFiltersHistory(t *testing.T) {
 	}
 	s.activity.query = ""
 
-	// Choosing a contributor reads their recent commits by author.
+	// Choosing a contributor reads their recent commits by author, on the
+	// branch the list was counted for.
+	s.activity.contributors.branch = "main"
 	s.toggleContributor(s.visibleContributors()[0])
 	h.waitFor(t, "their commits", func() bool {
 		return !s.activity.contributors.commitsLoading && len(s.activity.contributors.commits) > 0
 	})
-	if last := (*filters)[len(*filters)-1]; last.Author != "alice@example.com" || last.Limit != contributorRecentLimit {
+	if last := (*filters)[len(*filters)-1]; last.Author != "alice@example.com" || last.Branch != "main" || last.Limit != contributorRecentLimit {
 		t.Fatalf("recent commits were read with %+v", last)
 	}
 	if len(s.activity.contributors.commits) != 1 || s.activity.contributors.commits[0].Subject != "Fix the ancient parser" {
@@ -210,8 +212,8 @@ func TestContributorsListLoadsExpandsAndFiltersHistory(t *testing.T) {
 	}
 	// Show in History narrows the list to the author.
 	s.closeCommandPalette(false)
-	h.app.filterHistoryByAuthor("alice@example.com")
-	if h.app.workspaceTab != sectionHistory || h.app.historyFilter.applied.Author != "alice@example.com" {
+	h.app.filterHistoryByAuthor("alice@example.com", s.activity.contributors.branch)
+	if h.app.workspaceTab != sectionHistory || h.app.historyFilter.applied.Author != "alice@example.com" || h.app.historyFilter.applied.Branch != "main" {
 		t.Fatalf("history was not narrowed: tab=%d filter=%+v", h.app.workspaceTab, h.app.historyFilter.applied)
 	}
 }
