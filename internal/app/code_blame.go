@@ -85,6 +85,12 @@ func codeBlameAvailable(document *codeDocument) bool {
 		document.loadError == "" && document.state != nil && document.state.Buffer != nil
 }
 
+// codeBlameShown says whether the document is showing its blame: the whole
+// file's, or an earlier revision reached by following a line back.
+func codeBlameShown(document *codeDocument) bool {
+	return document != nil && (document.blameFull || document.blameRevision != "" || document.blameNavigationLoading)
+}
+
 func clearCodeBlameAnnotations(document *codeDocument) {
 	document.blameLoading = false
 	document.blameLoaded = false

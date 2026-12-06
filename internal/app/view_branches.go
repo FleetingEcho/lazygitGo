@@ -790,37 +790,45 @@ func (a *app) branchListView(c *ui.Context) {
 // actions, the rename form, and the upstream state.
 func (a *app) branchHeaderView(c *ui.Context, branch repository.Branch) {
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		title := ui.Text(c, branchDisplay(branch)).FontSize(18).Bold().Grow(1).SingleLine().Tooltip(branchDisplay(branch))
+	// The name, the Current mark, where the branch stands against its upstream and
+	// the actions share a row (wrapping when the pane is narrow), not a row each.
+	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+		title := ui.Text(c, branchDisplay(branch)).FontSize(18).Bold().SingleLine().Tooltip(branchDisplay(branch))
 		if title.DoubleClicked() {
 			a.notifyCopied(c.Services(), "title", branchDisplay(branch))
 		}
+		// The rename button sits by the name, so a long note after the badges
+		// cannot push it onto a row of its own.
 		iconButton(c, "Rename", "Rename", editIcon, a.actionBusy, func() {
 			a.showRenameForm = true
 			a.renameBranch = branch.Name
 		})
-	})
-	if !branch.Head {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-			if branch.UpstreamRemote != "" {
-				iconButton(c, "Pull latest", "Pull latest", pullIcon, a.actionBusy, func() {
-					a.beginPullBranch(branch)
-				})
-			}
-			iconButton(c, "Rebase onto this", "Rebase onto this", rebaseIcon, a.actionBusy, func() {
-				a.confirmRebaseOntoBranch(branch)
+		if branch.Head {
+			ui.Badge(c, tr("Current"))
+		}
+		a.branchDistanceBadges(c, branch)
+		if branch.Head {
+			return
+		}
+		ui.Spacer(c).Grow(1)
+		if branch.UpstreamRemote != "" {
+			iconButton(c, "Pull latest", "Pull latest", pullIcon, a.actionBusy, func() {
+				a.beginPullBranch(branch)
 			})
-			iconButton(c, "Merge into current", "Merge into current", mergeIcon, a.actionBusy, func() {
-				a.confirmMergeSelectedBranch()
-			})
-			primaryIconButton(c, "Checkout", "Checkout", branchIcon, a.actionBusy, func() {
-				a.checkoutBranch(branch.Name)
-			})
-			iconButton(c, "Delete", "Delete", trashIcon, a.actionBusy, func() {
-				a.confirmDeleteSelectedBranch()
-			})
+		}
+		iconButton(c, "Rebase onto this", "Rebase onto this", rebaseIcon, a.actionBusy, func() {
+			a.confirmRebaseOntoBranch(branch)
 		})
-	}
+		iconButton(c, "Merge into current", "Merge into current", mergeIcon, a.actionBusy, func() {
+			a.confirmMergeSelectedBranch()
+		})
+		primaryIconButton(c, "Checkout", "Checkout", branchIcon, a.actionBusy, func() {
+			a.checkoutBranch(branch.Name)
+		})
+		iconButton(c, "Delete", "Delete", trashIcon, a.actionBusy, func() {
+			a.confirmDeleteSelectedBranch()
+		})
+	})
 
 	if a.showRenameForm {
 		ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
@@ -840,12 +848,6 @@ func (a *app) branchHeaderView(c *ui.Context, branch repository.Branch) {
 			ui.Text(c, problem).TextColor(c.Theme().Danger).FontSize(c.Theme().FontSize - 1)
 		}
 	}
-	if branch.Head {
-		ui.Row(c).Children(func() {
-			ui.Badge(c, tr("Current"))
-		})
-	}
-	a.branchDistances(c, branch)
 	if branch.Subject != "" {
 		ui.Text(c, branch.Subject).TextColor(theme.TextMuted)
 	}
@@ -1255,7 +1257,7 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 					})
 				})
 				a.commitDiffStatBlocks(row.Context, commit)
-			}).PopoverMenu(func(m *ui.Menu) {
+			}).ObserveInput(a.rightClickChooses(func() { a.selectedBranchCommit = row.Index })).PopoverMenu(func(m *ui.Menu) {
 				// History edits move the checked-out branch, so offer those only
 				// while this list shows it. Every other action uses commit directly,
 				// including when browsing another branch without checking it out.
@@ -1518,11 +1520,11 @@ func (a *app) confirmDeleteStaleBranches() {
 // movement. Tracked edits are rejected before Git runs; untracked work must
 // survive even when the fork point bears a file of the same name.
 
-// branchDistances is one line of badges saying how far a branch is from its
+// branchDistanceBadges are the badges, drawn in the caller's row, saying how far a branch is from its
 // upstream and, for a local branch, from the default branch the Overview's
 // Branch health compares with: the first can read zero for a branch that is far
 // behind the second. The sentences are in each badge's tooltip.
-func (a *app) branchDistances(c *ui.Context, branch repository.Branch) {
+func (a *app) branchDistanceBadges(c *ui.Context, branch repository.Branch) {
 	insights := &a.cockpit.insights
 	// A failed read is not repeated on every frame.
 	if insights.healthErr == "" {
@@ -1547,7 +1549,7 @@ func (a *app) branchDistances(c *ui.Context, branch repository.Branch) {
 		return
 	}
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+	{
 		if upstream != "" {
 			tip := trf("Tracks %s", upstream)
 			if ahead, behind, known := aheadBehind(branch); known {
@@ -1576,7 +1578,7 @@ func (a *app) branchDistances(c *ui.Context, branch repository.Branch) {
 			}
 			branchDistanceBadge(c, base, ahead, behind, tip)
 		}
-	})
+	}
 }
 
 // branchDistanceBadge is the counts as coloured arrows and the ref they are

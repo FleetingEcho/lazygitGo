@@ -616,7 +616,13 @@ func (a *app) fileHistoryCommitsView(c *ui.Context) {
 					a.fileHistorySelected = visible[row.Index]
 					a.fileHistoryRow = row.Index
 					a.loadFileHistoryCommit(commit, false)
-				}).PopoverMenu(func(m *ui.Menu) {
+				}).ObserveInput(a.rightClickChooses(func() {
+					if a.fileHistoryRow != row.Index {
+						a.fileHistorySelected = visible[row.Index]
+						a.fileHistoryRow = row.Index
+						a.loadFileHistoryCommit(commit, false)
+					}
+				})).PopoverMenu(func(m *ui.Menu) {
 					a.commitRowMenu(m, commit, services)
 				})
 			})
@@ -725,7 +731,13 @@ func (a *app) fileHistoryFilesView(c *ui.Context) {
 					a.fileHistorySelectedFile = source
 					a.fileHistoryFileRow = row.Index
 					a.loadFileHistoryDiff(commit, file, false)
-				}).PopoverMenu(func(m *ui.Menu) {
+				}).ObserveInput(a.rightClickChooses(func() {
+					if a.fileHistoryFileRow != row.Index {
+						a.fileHistorySelectedFile = source
+						a.fileHistoryFileRow = row.Index
+						a.loadFileHistoryDiff(commit, file, false)
+					}
+				})).PopoverMenu(func(m *ui.Menu) {
 					a.fileHistorySelectedFile = source
 					a.fileHistoryFileRow = row.Index
 					a.commitFileMenu(m, &commit, file, row.Context.Services())

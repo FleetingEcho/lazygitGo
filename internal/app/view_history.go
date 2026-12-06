@@ -559,13 +559,14 @@ func (a *app) historyView(c *ui.Context) {
 						})
 						a.commitDiffStatBlocks(row.Context, commit)
 					})
-					if a.commitSelectionMode && rowElement.RowClicked() {
+					if a.commitSelectionMode && (rowElement.RowClicked() || rowElement.RowDoubleClicked()) {
 						a.toggleCommitForBatch(commit)
 					}
-					rowElement.PopoverMenu(func(m *ui.Menu) {
-						a.selectedCommit = row.Index
-						a.commitRowMenu(m, commit, services)
-					})
+					rowElement.ObserveInput(a.rightClickChooses(func() { a.selectedCommit = row.Index })).
+						PopoverMenu(func(m *ui.Menu) {
+							a.selectedCommit = row.Index
+							a.commitRowMenu(m, commit, services)
+						})
 				})
 				a.commitListFooter(c)
 			})
@@ -1031,7 +1032,7 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state commitDetailViewState) {
 	theme := c.Theme()
 	if *state.filesLoading && *state.files == nil {
-		loadingPane(c, "Loading commit details", "Loading commit details…")
+		a.delayedLoadingPane(c, "commit-files-pane", "Loading commit details", "Loading commit details…")
 		return
 	}
 	if *state.filesError != "" {
@@ -1069,9 +1070,7 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 				a.largeCommitBadge(c, *commit, files, state)
 				a.commitFileFinderButton(c)
 				a.fileTreeModeButton(c)
-				if *state.filesLoading {
-					ui.Spinner(c).Label(tr("Loading commit details"))
-				}
+				a.delayedSpinner(c, "commit-files-header", *state.filesLoading, "Loading commit details")
 				paneCollapseButton(c, state.filesCollapsed, "Collapse changed files").MarginEnd(8)
 			})
 			a.commitFileFinderRow(c, files)
@@ -1103,7 +1102,7 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 					commitFileDiffStat(row.Context, file, row.Selected())
 					statusSlot(row.Context, statusLetter(file.Status),
 						rowStatusColor(theme, row, theme.Warning))
-				}).PopoverMenu(func(m *ui.Menu) {
+				}).ObserveInput(a.rightClickChooses(func() { state.selectFileRow(row.Index) })).PopoverMenu(func(m *ui.Menu) {
 					if state.fileMenu != nil {
 						state.fileMenu(m, *commit, file, services)
 						return
@@ -1131,7 +1130,7 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 			hasDiff := *state.diffState != nil || *state.diffMedia != nil
 			switch {
 			case loading && !hasDiff:
-				loadingPane(c, "Loading diff", "Loading diff…")
+				a.delayedLoadingPane(c, "commit-diff-pane", "Loading diff", "Loading diff…")
 			case *state.diffError != "":
 				ui.Text(c, *state.diffError).TextColor(theme.Danger)
 			case *state.diffState != nil:

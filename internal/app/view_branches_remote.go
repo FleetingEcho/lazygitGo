@@ -390,7 +390,7 @@ func (a *app) localBranchGroup(c *ui.Context, theme *ui.Theme, lists *branchGrou
 				}
 			})
 			// In batch mode a click anywhere on the row checks it.
-			if a.branchSelectionMode && rowElement.RowClicked() {
+			if a.branchSelectionMode && (rowElement.RowClicked() || rowElement.RowDoubleClicked()) {
 				a.toggleBranchForBatch(branch.Name)
 			}
 			rowElement.ObserveInput(a.rightClickChooses(func() { a.chooseLocalBranchRow(row.Index) })).
@@ -434,7 +434,7 @@ func (a *app) remoteBranchGroup(c *ui.Context, theme *ui.Theme, lists *branchGro
 				ui.Icon(row.Context, remotesIcon).FontSize(13).TextColor(secondaryRowColor(theme, row))
 				ui.Text(row.Context, entry.ref()).Grow(1).SingleLine().Tooltip(entry.ref())
 			})
-			if a.branchSelectionMode && rowElement.RowClicked() {
+			if a.branchSelectionMode && (rowElement.RowClicked() || rowElement.RowDoubleClicked()) {
 				a.toggleRemoteBranchForBatch(entry.ref())
 			}
 			rowElement.ObserveInput(a.rightClickChooses(func() { a.chooseRemoteBranchRow(row.Index) })).
@@ -518,17 +518,16 @@ func (a *app) remoteBranchPage(c *ui.Context, entry remoteBranchEntry) {
 		paneSplitVerticalInCard(c, &a.branchHeaderHeight, func() {
 			ui.Scroll(c).Fill().Label(tr("Branch summary")).Children(func() {
 				ui.Column(c).FillWidth().Gap(10).Padding(0, 12, 8, 0).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						title := ui.Text(c, entry.ref()).FontSize(18).Bold().Grow(1).SingleLine().Tooltip(entry.ref())
+					// The name, what it is and the actions share a row, wrapping when
+					// the pane is narrow, rather than taking a row each.
+					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+						title := ui.Text(c, entry.ref()).FontSize(18).Bold().SingleLine().Tooltip(entry.ref())
 						if title.DoubleClicked() {
 							a.notifyCopied(c.Services(), "title", entry.ref())
 						}
-					})
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Badge(c, tr("Remote"))
 						ui.Text(c, trf("On %s", entry.remote.Name)).TextColor(theme.TextMuted)
-					})
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+						ui.Spacer(c).Grow(1)
 						iconButton(c, "Rebase onto this", "Rebase onto this", rebaseIcon, a.actionBusy, func() {
 							a.confirmRebaseOntoBranch(branch)
 						})

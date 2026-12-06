@@ -134,13 +134,14 @@ func (a *app) graphView(c *ui.Context) {
 						})
 						a.commitDiffStatBlocks(row.Context, commit)
 					})
-					if a.commitSelectionMode && line.RowClicked() {
+					if a.commitSelectionMode && (line.RowClicked() || line.RowDoubleClicked()) {
 						a.toggleCommitForBatch(commit)
 					}
-					line.PopoverMenu(func(m *ui.Menu) {
-						a.selectedCommit = row.Index
-						a.commitRowMenu(m, commit, services)
-					})
+					line.ObserveInput(a.rightClickChooses(func() { a.selectedCommit = row.Index })).
+						PopoverMenu(func(m *ui.Menu) {
+							a.selectedCommit = row.Index
+							a.commitRowMenu(m, commit, services)
+						})
 				})
 				a.commitListFooter(c)
 			})
