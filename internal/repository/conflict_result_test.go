@@ -32,6 +32,7 @@ func reviewedConflictResultRequest(t *testing.T, session ChangesSession, dir, pa
 }
 
 func TestWriteConflictResultOnlyChangesResultAndSavesV2Recovery(t *testing.T) {
+	t.Parallel()
 	dir := fileRecoveryUURepository(t, false)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -82,6 +83,7 @@ func TestWriteConflictResultOnlyChangesResultAndSavesV2Recovery(t *testing.T) {
 }
 
 func TestWriteConflictResultRejectsEveryChangedSourceWithoutWriting(t *testing.T) {
+	t.Parallel()
 	t.Run("raw hash mismatch", func(t *testing.T) {
 		dir := fileRecoveryUURepository(t, false)
 		session, _ := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
@@ -136,6 +138,7 @@ func TestWriteConflictResultRejectsEveryChangedSourceWithoutWriting(t *testing.T
 }
 
 func TestWriteConflictResultRejectsBinarySourceAndResult(t *testing.T) {
+	t.Parallel()
 	dir := fileRecoveryUURepository(t, true)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {

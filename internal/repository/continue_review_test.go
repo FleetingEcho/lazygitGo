@@ -17,6 +17,7 @@ func continueReviewSession(t *testing.T, session Session) ContinueReviewSession 
 }
 
 func TestContinueSourceHashesCanonicalIndexAndWorkingTreeBytes(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -81,6 +82,7 @@ func TestContinueSourceHashesCanonicalIndexAndWorkingTreeBytes(t *testing.T) {
 }
 
 func TestContinueSourceIncludesUntrackedContentAndOperationIdentity(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -131,6 +133,7 @@ func TestContinueSourceIncludesUntrackedContentAndOperationIdentity(t *testing.T
 }
 
 func TestContinueSourceCaptureIsReadOnlyAndContextAware(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {

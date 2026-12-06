@@ -19,6 +19,7 @@ func onlyOperation(t *testing.T, session Session) OperationRecord {
 }
 
 func TestDiscardJournalUndoRestoresExactWorkAndPersists(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("staged\n"), 0o600); err != nil {
@@ -64,6 +65,7 @@ func TestDiscardJournalUndoRestoresExactWorkAndPersists(t *testing.T) {
 }
 
 func TestDiscardJournalUndoPreservesUnselectedExistingWork(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("discard only this file\n"), 0o600); err != nil {
@@ -98,6 +100,7 @@ func TestDiscardJournalUndoPreservesUnselectedExistingWork(t *testing.T) {
 }
 
 func TestPartialDiscardJournalUndoRestoresCompletedFiles(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "first.txt"), []byte("discarded before the failure\n"), 0o600); err != nil {
@@ -132,6 +135,7 @@ func TestPartialDiscardJournalUndoRestoresCompletedFiles(t *testing.T) {
 }
 
 func TestJournalUndoRejectsNewerWork(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("discard me\n"), 0o600); err != nil {
@@ -157,6 +161,7 @@ func TestJournalUndoRejectsNewerWork(t *testing.T) {
 }
 
 func TestDiscardJournalUndoRejectsNewerContentsWithSameUntrackedStatus(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("discard this file\n"), 0o600); err != nil {
@@ -191,6 +196,7 @@ func TestDiscardJournalUndoRejectsNewerContentsWithSameUntrackedStatus(t *testin
 }
 
 func TestMixedResetJournalUndoRejectsFurtherTrackedEdits(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("second commit\n"), 0o600); err != nil {
@@ -218,6 +224,7 @@ func TestMixedResetJournalUndoRejectsFurtherTrackedEdits(t *testing.T) {
 }
 
 func TestHardResetJournalUndoRestoresHeadIndexAndWorktree(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("second\n"), 0o600); err != nil {
@@ -265,6 +272,7 @@ func TestHardResetJournalUndoRestoresHeadIndexAndWorktree(t *testing.T) {
 }
 
 func TestDeletedBranchJournalUndoPinsTipAndRecreatesBranch(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	runGit(t, dir, "branch", "feature")
@@ -285,6 +293,7 @@ func TestDeletedBranchJournalUndoPinsTipAndRecreatesBranch(t *testing.T) {
 }
 
 func TestDroppedStashJournalUndoRestoresSavedObject(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("stashed\n"), 0o600); err != nil {
@@ -312,6 +321,7 @@ func TestDroppedStashJournalUndoRestoresSavedObject(t *testing.T) {
 }
 
 func TestIndependentSessionsSerializePatchValidationAndApply(t *testing.T) {
+	t.Parallel()
 	dir, first := patchImportRepository(t)
 	second, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -369,6 +379,7 @@ func TestIndependentSessionsSerializePatchValidationAndApply(t *testing.T) {
 }
 
 func TestIndependentSessionsSerializeConcurrentUndo(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("restore exactly once\n"), 0o600); err != nil {
@@ -423,6 +434,7 @@ func TestIndependentSessionsSerializeConcurrentUndo(t *testing.T) {
 }
 
 func TestAppliedPatchJournalUndoReversesOnlyPatch(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	ctx := context.Background()
 	patchPath := makeImportPatch(t, dir, func() {
@@ -451,6 +463,7 @@ func TestAppliedPatchJournalUndoReversesOnlyPatch(t *testing.T) {
 }
 
 func TestHardResetJournalUndoRestoresUntrackedFileOverwrittenByReset(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	before := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
@@ -487,6 +500,7 @@ func TestHardResetJournalUndoRestoresUntrackedFileOverwrittenByReset(t *testing.
 }
 
 func TestHardResetJournalUndoRestoresIgnoredFileOverwrittenByReset(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	before := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
@@ -538,6 +552,7 @@ func TestHardResetJournalUndoRestoresIgnoredFileOverwrittenByReset(t *testing.T)
 }
 
 func TestResetJournalUndoRejectsNewerIgnoredFile(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "collision.txt"), []byte("tracked before reset\n"), 0o600); err != nil {
@@ -568,6 +583,7 @@ func TestResetJournalUndoRejectsNewerIgnoredFile(t *testing.T) {
 }
 
 func TestSoftAndMixedResetJournalUndoRestoreExactHead(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []ResetMode{ResetSoft, ResetMixed} {
 		t.Run(string(mode), func(t *testing.T) {
 			dir, session := recoveryRepository(t)
@@ -597,6 +613,7 @@ func TestSoftAndMixedResetJournalUndoRestoreExactHead(t *testing.T) {
 }
 
 func TestResetJournalUndoRejectsNewerHead(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	older := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
@@ -620,6 +637,7 @@ func TestResetJournalUndoRejectsNewerHead(t *testing.T) {
 }
 
 func TestRebaseJournalUndoRestoresPreRebaseHead(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	runGit(t, dir, "checkout", "-b", "feature")
@@ -655,6 +673,7 @@ func TestRebaseJournalUndoRestoresPreRebaseHead(t *testing.T) {
 }
 
 func TestDroppedStashJournalUndoRejectsNewerStashState(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("first stash\n"), 0o600); err != nil {
@@ -682,6 +701,9 @@ func TestDroppedStashJournalUndoRejectsNewerStashState(t *testing.T) {
 }
 
 func TestRecoveryPruningKeepsWorkNeededByJournalUndo(t *testing.T) {
+	previous := recoveryKeep
+	recoveryKeep = 4
+	t.Cleanup(func() { recoveryKeep = previous })
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	var first OperationRecord
@@ -713,6 +735,7 @@ func TestRecoveryPruningKeepsWorkNeededByJournalUndo(t *testing.T) {
 }
 
 func TestPendingOperationIsInterruptedAndNotUndoable(t *testing.T) {
+	t.Parallel()
 	_, session := recoveryRepository(t)
 	concrete := session.(*gitSession)
 	record, err := concrete.beginOperation(OperationReset, "unfinished", UndoResetHead, nil)
@@ -729,6 +752,7 @@ func TestPendingOperationIsInterruptedAndNotUndoable(t *testing.T) {
 }
 
 func TestOperationsIgnoreUnpublishedTemporaryRecords(t *testing.T) {
+	t.Parallel()
 	_, session := recoveryRepository(t)
 	concrete := session.(*gitSession)
 	record, err := concrete.beginOperation(OperationReset, "published", UndoResetHead, nil)
@@ -746,6 +770,7 @@ func TestOperationsIgnoreUnpublishedTemporaryRecords(t *testing.T) {
 }
 
 func TestCorruptJournalRecordDoesNotBlockRepositoryDetailsOrOfferUndo(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	concrete := session.(*gitSession)
 	published, err := concrete.beginOperation(OperationReset, "healthy", UndoResetHead, nil)
@@ -814,6 +839,7 @@ func assertDeletedJournalSnapshotStopsUndo(t *testing.T, dir string, session Ses
 }
 
 func TestResetJournalUndoRefusesDeletedRecoverySnapshotBeforeMovingHead(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("second\n"), 0o600); err != nil {
@@ -832,6 +858,7 @@ func TestResetJournalUndoRefusesDeletedRecoverySnapshotBeforeMovingHead(t *testi
 }
 
 func TestRebaseJournalUndoRefusesDeletedRecoverySnapshotBeforeMovingHead(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	runGit(t, dir, "checkout", "-b", "feature")
@@ -855,6 +882,7 @@ func TestRebaseJournalUndoRefusesDeletedRecoverySnapshotBeforeMovingHead(t *test
 	assertDeletedJournalSnapshotStopsUndo(t, dir, session, onlyOperation(t, session))
 }
 func TestDeleteOperationKeepsRecoverySnapshots(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("changed\n"), 0o600); err != nil {

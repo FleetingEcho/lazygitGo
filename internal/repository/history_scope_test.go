@@ -7,6 +7,7 @@ import (
 )
 
 func TestHistoryReadsExcludeInternalSnapshotRefs(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Human Author")

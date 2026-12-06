@@ -16,9 +16,12 @@ const (
 	CheckpointSnapshotKind = "checkpoint"
 	recoveryRefPrefix      = "refs/lazygitgo/recovery/"
 	checkpointRefPrefix    = "refs/lazygitgo/checkpoints/"
-	recoveryKeep           = 20
 	recoveryLifetime       = 7 * 24 * time.Hour
 )
+
+// recoveryKeep is how many recovery points a checkout keeps. It is a variable
+// only so a test can prune after a handful of snapshots.
+var recoveryKeep = 20
 
 // WorkSnapshot is a repository-local recovery point. Its ID is the immutable
 // stash-shaped commit ID, not a mutable stash index or a user-provided ref.

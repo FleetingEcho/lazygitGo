@@ -11,6 +11,7 @@ import (
 // plan integration tests so a nonconsecutive visual selection cannot become a
 // different rebase plan silently.
 func TestVisualRebaseKeepsConsecutiveRangeValidation(t *testing.T) {
+	t.Parallel()
 	dir, commits := newRebasePlanRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {

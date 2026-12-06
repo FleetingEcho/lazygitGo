@@ -12,6 +12,7 @@ import (
 // operation: unicode and spaces, quotes in the name, and a name that
 // looks like a flag.
 func TestAwkwardPathsStageDiffCommitAndDiscard(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -91,6 +92,7 @@ func TestAwkwardPathsStageDiffCommitAndDiscard(t *testing.T) {
 // A text of CRLF breaks, and one with no newline at its end, round trip
 // through diff, stage and commit as their exact bytes.
 func TestCRLFAndNoTrailingNewlineRoundTrip(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -164,6 +166,7 @@ func TestCRLFAndNoTrailingNewlineRoundTrip(t *testing.T) {
 
 // A rename git knows of shows as one file of its old path, and commits.
 func TestRenameShowsItsPreviousPath(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -206,6 +209,7 @@ func TestRenameShowsItsPreviousPath(t *testing.T) {
 
 // The executable bit of a tracked file changes, stages and commits.
 func TestModeChangeStagesAndCommits(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -254,6 +258,7 @@ func TestModeChangeStagesAndCommits(t *testing.T) {
 
 // The root commit, which has no parent, amends like any other.
 func TestAmendRootCommit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -287,6 +292,7 @@ func TestAmendRootCommit(t *testing.T) {
 
 // Deleting a tracked file comes back whole when it is discarded.
 func TestDiscardRestoresADeletedFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")

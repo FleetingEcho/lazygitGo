@@ -61,6 +61,7 @@ func assertWorkingTreeFilePatchReadOnly(t *testing.T, dir, status, index string,
 }
 
 func TestWorkingTreeFilePatchUsesTheRequestedWholeFileSide(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -148,6 +149,7 @@ func TestWorkingTreeFilePatchUsesTheRequestedWholeFileSide(t *testing.T) {
 }
 
 func TestWorkingTreeFilePatchAddsUntrackedTextEmptyBinaryAndSpecialPaths(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	files := map[string][]byte{
@@ -206,6 +208,7 @@ func TestWorkingTreeFilePatchAddsUntrackedTextEmptyBinaryAndSpecialPaths(t *test
 }
 
 func TestWorkingTreeFilePatchHandlesTrackedDeletions(t *testing.T) {
+	t.Parallel()
 	for _, staged := range []bool{false, true} {
 		name := "unstaged"
 		if staged {
@@ -241,6 +244,7 @@ func TestWorkingTreeFilePatchHandlesTrackedDeletions(t *testing.T) {
 }
 
 func TestWorkingTreeFilePatchUsesEmptyTreeForUnbornHead(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	writePatchImportFile(t, dir, "new.txt", []byte("staged\n"))
@@ -281,6 +285,7 @@ func TestWorkingTreeFilePatchUsesEmptyTreeForUnbornHead(t *testing.T) {
 }
 
 func TestWorkingTreeFilePatchUsesLiteralTrackedPathspecs(t *testing.T) {
+	t.Parallel()
 	dir, opened := patchImportRepository(t)
 	writePatchImportFile(t, dir, "*.txt", []byte("base\n"))
 	writePatchImportFile(t, dir, "ordinary.txt", []byte("ordinary base\n"))
@@ -302,6 +307,7 @@ func TestWorkingTreeFilePatchUsesLiteralTrackedPathspecs(t *testing.T) {
 }
 
 func TestWorkingTreeFilePatchRejectsConflictsWithoutMutation(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session := workingTreePatchSession(t, dir)
 	snapshot, err := session.Snapshot(context.Background())

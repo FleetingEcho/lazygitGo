@@ -10,6 +10,7 @@ import (
 )
 
 func TestRemoteEffectsRequireExplicitCompensation(t *testing.T) {
+	t.Parallel()
 	dir, session := workspaceRecoveryFixture(t)
 	record := discardWorkspaceRecoveryFiles(t, dir, session)
 	before, after := strings.Repeat("a", 40), strings.Repeat("b", 40)

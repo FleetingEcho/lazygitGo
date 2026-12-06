@@ -6,6 +6,7 @@ import (
 )
 
 func TestCommandLogRecordsCommandsAndOutput(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 
 	log.logCommand("git status --porcelain", true)
@@ -29,6 +30,7 @@ func TestCommandLogRecordsCommandsAndOutput(t *testing.T) {
 }
 
 func TestCommandLogNoteMarksTheFailure(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	log.logCommand("git push", true)
 
@@ -54,6 +56,7 @@ func TestCommandLogNoteMarksTheFailure(t *testing.T) {
 }
 
 func TestCommandLogKeepsOnlyTheNewestCommands(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	for i := 0; i < commandLogLimit+10; i++ {
 		log.logCommand("git command", true)
@@ -65,6 +68,7 @@ func TestCommandLogKeepsOnlyTheNewestCommands(t *testing.T) {
 }
 
 func TestCommandLogClear(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	log.logCommand("git fetch", true)
 	log.Clear()

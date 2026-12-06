@@ -10,6 +10,7 @@ import (
 )
 
 func TestStartRebasePlanRejectsMovedTargetRef(t *testing.T) {
+	t.Parallel()
 	dir, commits := newRebasePlanRepository(t)
 	runGit(t, dir, "checkout", "-b", "target", commits[0].Hash)
 	runGit(t, dir, "checkout", "main")
@@ -42,6 +43,7 @@ func TestStartRebasePlanRejectsMovedTargetRef(t *testing.T) {
 }
 
 func TestActiveTodoGitCASPreservesExecUpdateRefResetAndLabel(t *testing.T) {
+	t.Parallel()
 	dir, commits := newRebasePlanRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -96,6 +98,7 @@ func TestActiveTodoGitCASPreservesExecUpdateRefResetAndLabel(t *testing.T) {
 }
 
 func TestActiveTodoGitCASHandlesShortHashesAndAliases(t *testing.T) {
+	t.Parallel()
 	dir, commits := newRebasePlanRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -154,6 +157,7 @@ func TestActiveTodoGitCASHandlesShortHashesAndAliases(t *testing.T) {
 }
 
 func TestConflictedRebaseAllowsWholeTodoCAS(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -208,6 +212,7 @@ func TestConflictedRebaseAllowsWholeTodoCAS(t *testing.T) {
 }
 
 func TestMalformedTodoKeepsOperationAndAbortAvailable(t *testing.T) {
+	t.Parallel()
 	dir, commits := newRebasePlanRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {

@@ -68,6 +68,7 @@ func sessionSnapshotForTest(t *testing.T, session Session) Snapshot {
 }
 
 func TestOperationWorkspaceUndoRestoresIgnoredPayloadAndIndex(t *testing.T) {
+	t.Parallel()
 	dir, session := workspaceRecoveryFixture(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("the regression includes symbolic links and POSIX executable permissions")
@@ -125,6 +126,7 @@ func TestOperationWorkspaceUndoRestoresIgnoredPayloadAndIndex(t *testing.T) {
 }
 
 func TestOperationStoresPostOperationWorkspaceSnapshot(t *testing.T) {
+	t.Parallel()
 	_, session := workspaceRecoveryFixture(t)
 	discardWorkspaceRecoveryFiles(t, "", session)
 	snapshots, err := session.WorkSnapshots(context.Background())
@@ -138,6 +140,7 @@ func TestOperationStoresPostOperationWorkspaceSnapshot(t *testing.T) {
 }
 
 func TestOperationUndoRejectsRawContentHiddenByCleanFilters(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	runGit(t, dir, "config", "filter.casefold.clean", "tr A-Z a-z")
 	runGit(t, dir, "config", "filter.casefold.smudge", "tr a-z A-Z")
@@ -180,6 +183,7 @@ func TestOperationUndoRejectsRawContentHiddenByCleanFilters(t *testing.T) {
 }
 
 func TestOperationUndoRejectsNewerOperationRefs(t *testing.T) {
+	t.Parallel()
 	dir, session := workspaceRecoveryFixture(t)
 	record := discardWorkspaceRecoveryFiles(t, dir, session)
 	if err := os.WriteFile(filepath.Join(dir, "newer.txt"), []byte("new stash, not part of the earlier discard\n"), 0o600); err != nil {
@@ -198,6 +202,7 @@ func TestOperationUndoRejectsNewerOperationRefs(t *testing.T) {
 }
 
 func TestOperationUndoRejectsChangedIgnoredPermissions(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("the regression checks POSIX permission-bit compare-and-swap")
 	}
@@ -220,6 +225,7 @@ func TestOperationUndoRejectsChangedIgnoredPermissions(t *testing.T) {
 }
 
 func TestOperationUndoRejectsChangedIgnoredWorkWithoutDiscarding(t *testing.T) {
+	t.Parallel()
 	dir, session := workspaceRecoveryFixture(t)
 	record := discardWorkspaceRecoveryFiles(t, dir, session)
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("newer-ignored-work\n"), 0o600); err != nil {

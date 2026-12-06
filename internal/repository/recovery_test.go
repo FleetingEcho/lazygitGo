@@ -71,6 +71,7 @@ func nativeStashList(t *testing.T, dir string) string {
 // Recovery captures the exact index/worktree split before a batch discard and
 // restores it without consuming its entry or manufacturing a native stash.
 func TestDiscardRecoveryRestoresStagedUnstagedAndUntrackedWork(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("staged\n"), 0o600); err != nil {
@@ -145,6 +146,7 @@ func TestDiscardRecoveryRestoresStagedUnstagedAndUntrackedWork(t *testing.T) {
 }
 
 func TestNamedCheckpointPersistsAndRestoreRejectsOverlap(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("checkpoint\n"), 0o600); err != nil {
@@ -196,6 +198,7 @@ func TestNamedCheckpointPersistsAndRestoreRejectsOverlap(t *testing.T) {
 }
 
 func TestRecoveryCaptureFailureDoesNotDiscard(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("keep\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -221,6 +224,7 @@ func TestRecoveryCaptureFailureDoesNotDiscard(t *testing.T) {
 // carry ignored files or the local Git config, and restoring one must leave the
 // config alone.
 func TestCheckpointOmitsIgnoredFilesAndGitConfig(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	const ignoredSecret, configSecret = "IGNORED_SECRET_VALUE", "CONFIG_SECRET_VALUE"

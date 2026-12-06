@@ -10,6 +10,7 @@ import (
 // Conflict stages are immutable snapshots: reading them must not resolve or
 // otherwise touch the working tree, and an empty stage differs from absence.
 func TestConflictStagesReadBaseCurrentIncomingWithoutMutation(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -51,6 +52,7 @@ func TestConflictStagesReadBaseCurrentIncomingWithoutMutation(t *testing.T) {
 }
 
 func TestConflictStagesDistinguishDeletedSides(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"DU", "UD"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := conflictRepository(t, kind)

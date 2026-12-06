@@ -42,6 +42,7 @@ func newTransitionMergeFixture(t *testing.T) transitionMergeFixture {
 }
 
 func TestUndoMergeContinueRestoresResolvedPreCommitState(t *testing.T) {
+	t.Parallel()
 	fixture := newTransitionMergeFixture(t)
 	resolved := []byte("resolved\ntwo\nthree\nfour\n")
 	if err := os.WriteFile(filepath.Join(fixture.dir, "a.txt"), resolved, 0o600); err != nil {
@@ -83,6 +84,7 @@ func TestUndoMergeContinueRestoresResolvedPreCommitState(t *testing.T) {
 }
 
 func TestUndoMergeAbortRestoresConflictAndIndex(t *testing.T) {
+	t.Parallel()
 	fixture := newTransitionMergeFixture(t)
 	conflicted, err := os.ReadFile(filepath.Join(fixture.dir, "a.txt"))
 	if err != nil {

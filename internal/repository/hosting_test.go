@@ -78,6 +78,7 @@ func TestSelfHostedGitLabRemoteSelectsGlab(t *testing.T) {
 }
 
 func TestHostingProviderUsesRemoteHostNotRepositoryPath(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		remote string
 		want   PullRequestProvider

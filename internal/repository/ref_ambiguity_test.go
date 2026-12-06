@@ -20,6 +20,7 @@ func ambiguousBranchFixture(t *testing.T) (string, FullSession, string, string) 
 }
 
 func TestResolveCommitRejectsAmbiguousBranchTag(t *testing.T) {
+	t.Parallel()
 	_, session, base, tip := ambiguousBranchFixture(t)
 	if hash, err := session.ResolveCommit(context.Background(), "main"); err == nil {
 		t.Fatalf("ambiguous base resolved to %s without requiring an explicit ref", hash)
@@ -35,6 +36,7 @@ func TestResolveCommitRejectsAmbiguousBranchTag(t *testing.T) {
 }
 
 func TestResolveCommitRejectsRemoteCollisionAndRevisionSuffix(t *testing.T) {
+	t.Parallel()
 	dir, session, base, tip := ambiguousBranchFixture(t)
 	runGit(t, dir, "update-ref", "refs/remotes/origin/main", tip)
 	runGit(t, dir, "tag", "origin/main", base)
@@ -56,6 +58,7 @@ func TestResolveCommitRejectsRemoteCollisionAndRevisionSuffix(t *testing.T) {
 }
 
 func TestAgentTargetStatusRejectsAmbiguousBranchTag(t *testing.T) {
+	t.Parallel()
 	dir, session, _, baseTip := ambiguousBranchFixture(t)
 	runGit(t, dir, "checkout", "-b", "agent")
 	writeHistoryCommit(t, dir, "agent.txt", "agent\n", "agent work")
@@ -77,6 +80,7 @@ func TestAgentTargetStatusRejectsAmbiguousBranchTag(t *testing.T) {
 }
 
 func TestPrepareRebasePlanRejectsAmbiguousTarget(t *testing.T) {
+	t.Parallel()
 	dir, session, _, targetTip := ambiguousBranchFixture(t)
 	runGit(t, dir, "checkout", "-b", "topic")
 	writeHistoryCommit(t, dir, "topic.txt", "topic\n", "topic work")
@@ -111,6 +115,7 @@ func TestPrepareRebasePlanRejectsAmbiguousTarget(t *testing.T) {
 }
 
 func TestCompareRejectsAmbiguousRevision(t *testing.T) {
+	t.Parallel()
 	_, session, _, _ := ambiguousBranchFixture(t)
 	if files, err := session.CompareFiles(context.Background(), "main", "main", DiffOptions{ContextLines: 3}); err == nil {
 		t.Fatalf("ambiguous revisions returned a comparison instead of an error: %+v", files)
@@ -127,6 +132,7 @@ func TestCompareRejectsAmbiguousRevision(t *testing.T) {
 }
 
 func TestMoveUnpushedUsesLocalDefaultBranchOverSameNamedTag(t *testing.T) {
+	t.Parallel()
 	dir, session, _, mainTip := ambiguousBranchFixture(t)
 	runGit(t, dir, "checkout", "-b", "topic")
 	writeHistoryCommit(t, dir, "topic.txt", "topic\n", "only unpushed work")

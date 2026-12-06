@@ -57,6 +57,7 @@ func mergeIgnoredRecoveryFixture(t *testing.T, collide bool) (dir string, sessio
 }
 
 func TestMergeDoesNotBackupUnrelatedUnsupportedIgnoredFile(t *testing.T) {
+	t.Parallel()
 	for _, ambiguous := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "ambiguous branch and tag"}[ambiguous], func(t *testing.T) {
 			dir, session, ignoredFile := mergeIgnoredRecoveryFixture(t, false)
@@ -99,6 +100,7 @@ func TestMergeDoesNotBackupUnrelatedUnsupportedIgnoredFile(t *testing.T) {
 }
 
 func TestMergeStillRejectsUnsupportedIgnoredCollisionBeforeMutation(t *testing.T) {
+	t.Parallel()
 	dir, session, ignoredFile := mergeIgnoredRecoveryFixture(t, true)
 	before := gitOutput(t, dir, "rev-parse", "HEAD")
 	err := session.MergeBranch(context.Background(), "incoming")
@@ -114,6 +116,7 @@ func TestMergeStillRejectsUnsupportedIgnoredCollisionBeforeMutation(t *testing.T
 }
 
 func TestCommitDoesNotRequireIrrelevantIgnoredSnapshot(t *testing.T) {
+	t.Parallel()
 	dir, session, ignoredFile := mergeIgnoredRecoveryFixture(t, false)
 	before := gitOutput(t, dir, "rev-parse", "HEAD")
 	if err := os.WriteFile(filepath.Join(dir, "next.txt"), []byte("next\n"), 0o600); err != nil {

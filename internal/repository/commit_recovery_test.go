@@ -3,6 +3,7 @@ package repository
 import "testing"
 
 func TestInternalRecoveryCommitClassification(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		subject       string
 		recoveryPoint bool

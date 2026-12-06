@@ -21,6 +21,7 @@ func operationSession(t *testing.T, session Session) OperationSession {
 }
 
 func TestMergeOperationStateAndContinue(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -118,6 +119,7 @@ func conflictedRebase(t *testing.T) (string, FullSession, string, string) {
 }
 
 func TestRebaseOperationStateContinueSkipAndAbort(t *testing.T) {
+	t.Parallel()
 	t.Run("continue", func(t *testing.T) {
 		dir, session, featureSHA, ontoSHA := conflictedRebase(t)
 		operations := operationSession(t, session)
@@ -219,6 +221,7 @@ func conflictedCherryPick(t *testing.T) (string, FullSession, string, string) {
 }
 
 func TestCherryPickOperationStateContinueSkipAndAbort(t *testing.T) {
+	t.Parallel()
 	t.Run("continue", func(t *testing.T) {
 		dir, session, incomingSHA, headSHA := conflictedCherryPick(t)
 		operations := operationSession(t, session)
@@ -305,6 +308,7 @@ func conflictedAM(t *testing.T) (string, FullSession, string, string) {
 }
 
 func TestAMOperationStateContinueSkipAndAbort(t *testing.T) {
+	t.Parallel()
 	t.Run("continue", func(t *testing.T) {
 		dir, session, incomingSHA, headSHA := conflictedAM(t)
 		operations := operationSession(t, session)
@@ -394,6 +398,7 @@ func conflictedRevert(t *testing.T) (string, FullSession, string, string) {
 }
 
 func TestRevertOperationStateContinueSkipAndAbort(t *testing.T) {
+	t.Parallel()
 	t.Run("continue", func(t *testing.T) {
 		dir, session, incomingSHA, headSHA := conflictedRevert(t)
 		operations := operationSession(t, session)
@@ -439,6 +444,7 @@ func TestRevertOperationStateContinueSkipAndAbort(t *testing.T) {
 }
 
 func TestContinueStoppingAtTheNextRebaseConflictIsNormal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -504,6 +510,7 @@ func TestContinueStoppingAtTheNextRebaseConflictIsNormal(t *testing.T) {
 }
 
 func TestConflictedRebaseJournalStaysActiveUntilAbort(t *testing.T) {
+	t.Parallel()
 	_, session, _, _ := conflictedRebase(t)
 	ctx := context.Background()
 	records, err := session.Operations(ctx)
@@ -533,6 +540,7 @@ func TestConflictedRebaseJournalStaysActiveUntilAbort(t *testing.T) {
 }
 
 func TestConflictedHistoryRebaseJournalFinalizesAfterContinue(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -576,6 +584,7 @@ func TestConflictedHistoryRebaseJournalFinalizesAfterContinue(t *testing.T) {
 }
 
 func TestPullRebaseProvenanceRequiresOwnJournal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -642,6 +651,7 @@ func TestPullRebaseProvenanceRequiresOwnJournal(t *testing.T) {
 }
 
 func TestDriveOperationReturnsLockErrorWithoutDeletingLock(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -673,6 +683,7 @@ func TestDriveOperationReturnsLockErrorWithoutDeletingLock(t *testing.T) {
 }
 
 func TestDriveOperationRefusesUnresolvedContinue(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -693,6 +704,7 @@ func TestDriveOperationRefusesUnresolvedContinue(t *testing.T) {
 }
 
 func TestDriveOperationRejectsExternallyChangedMetadata(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -716,6 +728,7 @@ func TestDriveOperationRejectsExternallyChangedMetadata(t *testing.T) {
 }
 
 func TestDriveOperationRejectsExternallyChangedState(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
