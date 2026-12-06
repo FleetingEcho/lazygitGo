@@ -816,7 +816,7 @@ translations to every catalog in `internal/app/i18n*.go`.
 ## Publishing signed updates
 
 ```sh
-go tool mygo build -platform darwin/arm64,darwin/amd64,linux/amd64,linux/arm64
+go tool mygo build -platform darwin/arm64,darwin/amd64,darwin/universal,linux/amd64,linux/arm64
 bash scripts/build-windows.sh windows/amd64,windows/arm64
 ```
 
