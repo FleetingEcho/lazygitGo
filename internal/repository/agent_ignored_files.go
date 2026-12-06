@@ -209,6 +209,7 @@ func (s *gitSession) checkAgentIgnored(ctx context.Context, sourceWorktree, rela
 		_, err = s.sshClient.Run(ctx, sourceWorktree, "git", "check-ignore", "--quiet", "--", relative)
 	} else {
 		command := exec.CommandContext(ctx, "git", "-C", sourceWorktree, "check-ignore", "--quiet", "--", relative)
+		configureBackgroundCommand(command)
 		err = command.Run()
 	}
 	if err == nil {
