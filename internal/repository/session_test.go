@@ -33,7 +33,7 @@ func TestOpenRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if snapshot.Root != dir {
+	if filepath.Clean(snapshot.Root) != filepath.Clean(dir) {
 		t.Errorf("root %q, want %q", snapshot.Root, dir)
 	}
 	if snapshot.Branch != "main" {
@@ -2664,7 +2664,7 @@ func TestLinkedWorktreeSnapshotUsesItsOwnBranch(t *testing.T) {
 			continue
 		}
 		foundCurrent = true
-		if worktree.Path != linkedDir || worktree.Main || worktree.Branch != "feature" {
+		if filepath.Clean(worktree.Path) != filepath.Clean(linkedDir) || worktree.Main || worktree.Branch != "feature" {
 			t.Fatalf("current linked-worktree identity = %+v", worktree)
 		}
 	}
@@ -3642,6 +3642,9 @@ func TestCoreSnapshotDegradesUnreadableJournalToAWarning(t *testing.T) {
 	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root can read any directory")
+	}
+	if !posixModes {
+		t.Skip("Windows cannot make a directory unreadable with chmod")
 	}
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")

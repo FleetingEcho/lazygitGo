@@ -164,7 +164,7 @@ func TestFormatDocumentUsesExternalFormatterWhenLanguageServerDisabled(t *testin
 	h.app.formatCodeDocument(document)
 	h.waitFor(t, "external document formatting", func() bool { return !document.formatting })
 	call := <-called
-	if call.command != `gofmt --stdin-filepath "{{file}}"` || call.path != "/work/project/main.go" ||
+	if call.command != `gofmt --stdin-filepath "{{file}}"` || call.path != filepath.FromSlash("/work/project/main.go") ||
 		call.root != "/work/project" || call.input != original {
 		t.Fatalf("external formatter invocation = %#v", call)
 	}
@@ -310,7 +310,7 @@ func TestPrepareCodeFormattingCapturesRepositoryPaths(t *testing.T) {
 	}
 	h.app.snapshot.Root = "/replacement/repo"
 	document.path = "replacement.go"
-	if request.root != "/old/repo" || request.filename != "/old/repo/main.go" {
+	if request.root != "/old/repo" || request.filename != filepath.FromSlash("/old/repo/main.go") {
 		t.Fatalf("request retained mutable repository paths: root=%q filename=%q", request.root, request.filename)
 	}
 }

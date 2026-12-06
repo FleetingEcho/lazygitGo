@@ -520,6 +520,9 @@ func (l *CommandLog) FailRange(start, end uint64, text string) uint64 {
 		return 0
 	}
 	l.mu.Lock()
+	// The command whose own output the error repeats is the one that failed: a
+	// background read can log between it and the end of the action. Failing
+	// that, the newest.
 	index := -1
 	for i := len(l.entries) - 1; i >= 0; i-- {
 		entry := &l.entries[i]
@@ -529,8 +532,13 @@ func (l *CommandLog) FailRange(start, end uint64, text string) uint64 {
 		if entry.id > end {
 			continue
 		}
-		index = i
-		break
+		if output := strings.TrimSpace(entry.Output); output != "" && strings.Contains(text, output) {
+			index = i
+			break
+		}
+		if index < 0 {
+			index = i
+		}
 	}
 	if index < 0 {
 		index = len(l.entries)

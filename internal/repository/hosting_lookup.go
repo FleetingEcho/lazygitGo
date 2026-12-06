@@ -67,24 +67,31 @@ func withProgramDirectoryOnPath(environment []string, program string) []string {
 	directory := filepath.Dir(program)
 	index := -1
 	for i, entry := range environment {
-		if strings.HasPrefix(entry, "PATH=") {
+		if isPathEntry(entry) {
 			index = i
 		}
 	}
 	if index < 0 {
 		return append(environment, "PATH="+directory)
 	}
-	current := strings.TrimPrefix(environment[index], "PATH=")
+	name, current, _ := strings.Cut(environment[index], "=")
 	if slices.Contains(filepath.SplitList(current), directory) {
 		return environment
 	}
 	result := slices.Clone(environment)
 	if current == "" {
-		result[index] = "PATH=" + directory
+		result[index] = name + "=" + directory
 	} else {
-		result[index] = "PATH=" + current + string(os.PathListSeparator) + directory
+		result[index] = name + "=" + current + string(os.PathListSeparator) + directory
 	}
 	return result
+}
+
+// isPathEntry reports whether an environment entry is the search path. Windows
+// spells it "Path" and ignores case: a second "PATH=" entry would replace it.
+func isPathEntry(entry string) bool {
+	name, _, found := strings.Cut(entry, "=")
+	return found && (name == "PATH" || runtime.GOOS == "windows" && strings.EqualFold(name, "PATH"))
 }
 
 // hostingToolPaths are the gh/glab locations the user entered in the app. They

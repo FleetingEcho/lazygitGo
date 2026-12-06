@@ -31,6 +31,9 @@ func fakeCLIBundle(t *testing.T) (bundle, launcher, command string) {
 			t.Fatal(err)
 		}
 	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the terminal command is a macOS link to a shell launcher")
+	}
 	_, source, _, _ := runtime.Caller(0)
 	script, err := os.ReadFile(filepath.Join(filepath.Dir(source), "..", "..", "resources", "darwin", "lazygitGo"))
 	if err != nil {

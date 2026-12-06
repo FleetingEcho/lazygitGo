@@ -69,7 +69,7 @@ func TestAgentTestsUseIndependentTerminalAndPersistPassedExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	startedAt := running.LastTest.StartedAt
-	if startedAt.IsZero() || running.LastTest.Command != wantCommand[2] || running.LastTest.ExitCode != nil {
+	if startedAt.IsZero() || running.LastTest.Command != agentActivityCommand(wantCommand) || running.LastTest.ExitCode != nil {
 		t.Fatalf("running test result = %#v", running.LastTest)
 	}
 

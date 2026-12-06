@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -203,7 +204,16 @@ func TestParseSparsePathsValidatesFolders(t *testing.T) {
 	if err != nil || strings.Join(got, "|") != "cmd|internal/app|docs" {
 		t.Fatalf("ParseSparsePaths = %q, %v", got, err)
 	}
-	for _, bad := range []string{"../outside", "a/./b", "-x", "src/*.go", "a\\b", "!keep"} {
+	rejected := []string{"../outside", "a/./b", "-x", "src/*.go", "!keep"}
+	if runtime.GOOS == "windows" {
+		// A backslash separates folders there, as the user would type them.
+		if got, err := ParseSparsePaths("a\\b"); err != nil || strings.Join(got, "|") != "a/b" {
+			t.Errorf("ParseSparsePaths(a\\b) = %q, %v", got, err)
+		}
+	} else {
+		rejected = append(rejected, "a\\b")
+	}
+	for _, bad := range rejected {
 		if _, err := ParseSparsePaths(bad); err == nil {
 			t.Errorf("unsafe sparse folder %q was accepted", bad)
 		}

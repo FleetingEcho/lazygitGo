@@ -191,6 +191,9 @@ func TestListPlainCodeFilesSkipsUnreadableSubtrees(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if !posixModes {
+		t.Skip("Windows cannot make a directory unreadable with chmod")
+	}
 	// A sysfs-like unreadable directory inside the folder.
 	unreadable := filepath.Join(root, "data", "huge")
 	if err := os.Chmod(unreadable, 0o000); err != nil {

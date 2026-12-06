@@ -14,11 +14,11 @@ func TestChangeRequestTitleIssueNumbersAreLinks(t *testing.T) {
 	a, _ := hostingProfileTestApp(hostingAccount{
 		ID: "bound", Name: "Bound", Provider: hostingProviderGitHub, URL: "https://github.com",
 	})
-	a.settings.HostingBindings = map[string]hostingBinding{"/work/project": {
+	a.settings.HostingBindings = map[string]hostingBinding{nativePath("/work/project"): {
 		ProfileID: "bound", Project: "team/project", IssueLink: "https://github.com/team/project/issues/{id}",
 	}}
 	a.session = &hostingBindingSession{}
-	a.snapshot.Root = "/work/project"
+	a.snapshot.Root = nativePath("/work/project")
 	a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"git@github.com:team/project.git"}}}
 	var opened []string
 	a.openExternalURL = func(address string) { opened = append(opened, address) }
