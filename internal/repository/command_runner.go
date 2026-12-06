@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
@@ -134,7 +135,34 @@ func (r *backgroundCmdRunner) Run(command *oscommands.CmdObj) error {
 
 func (r *backgroundCmdRunner) RunWithOutput(command *oscommands.CmdObj) (string, error) {
 	r.prepare(command)
+	if isGitDiff(command.Args()) {
+		stdout, stderr, err := r.inner.RunWithOutputs(command)
+		return diffText(stdout, stderr), err
+	}
 	return r.inner.RunWithOutput(command)
+}
+
+// diffText is what a diff printed. Its stderr only matters when there is nothing
+// else: Git warns there about line endings on Windows while it succeeds, and
+// that text must not become part of a patch or a list of line counts.
+func diffText(stdout, stderr string) string {
+	if stdout != "" {
+		return stdout
+	}
+	return stderr
+}
+
+// isGitDiff reports whether args run `git diff`, past any global options.
+func isGitDiff(args []string) bool {
+	for i := 1; i < len(args); i++ {
+		switch {
+		case args[i] == "-c" || args[i] == "-C":
+			i++
+		case !strings.HasPrefix(args[i], "-"):
+			return args[i] == "diff"
+		}
+	}
+	return false
 }
 
 func (r *backgroundCmdRunner) RunWithOutputs(command *oscommands.CmdObj) (string, string, error) {

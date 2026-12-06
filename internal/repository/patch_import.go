@@ -601,6 +601,21 @@ func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (strin
 		}
 		base = models.EmptyTreeCommitHash
 	}
+	// Git can call a file modified from its size alone, as when core.autocrlf
+	// writes CRLF over what it indexed as LF, until something refreshes the
+	// index. Only what a diff confirms counts, or Undo would be refused for a
+	// change nobody made.
+	diffed, err := s.cmd.New([]string{"git", "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--"}).RunWithOutput()
+	if err != nil {
+		return "", fmt.Errorf("read repository content state: %w: %s", err, strings.TrimSpace(diffed))
+	}
+	changed := map[string]bool{}
+	for _, name := range strings.Split(diffed, "\x00") {
+		if name != "" {
+			changed[name] = true
+		}
+	}
+	status = dropUnconfirmedChanges(status, changed)
 	hash := sha256.New()
 	fmt.Fprintf(hash, "status\x00%d\x00", len(status))
 	hash.Write([]byte(status))
@@ -617,7 +632,7 @@ func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (strin
 	}
 
 	listing, err := s.cmd.New([]string{
-		"git", "ls-files", "--modified", "--others", "--exclude-standard", "-z", "--",
+		"git", "ls-files", "--others", "--exclude-standard", "-z", "--",
 	}).RunWithOutput()
 	if err != nil {
 		return "", fmt.Errorf("list repository content state: %w: %s", err, strings.TrimSpace(listing))
@@ -640,6 +655,9 @@ func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (strin
 	for _, name := range paths {
 		all[name] = struct{}{}
 	}
+	for name := range changed {
+		all[name] = struct{}{}
+	}
 	paths = paths[:0]
 	for name := range all {
 		paths = append(paths, name)
@@ -649,6 +667,44 @@ func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (strin
 		return "", fmt.Errorf("read repository content state: %w", err)
 	}
 	return fmt.Sprintf("%x", hash.Sum(nil)), nil
+}
+
+// dropUnconfirmedChanges rewrites `git status --porcelain=v2 -z` as it reads
+// once the index is refreshed: a worktree modification that no diff confirms is
+// taken out, along with its entry when nothing else is staged for it.
+func dropUnconfirmedChanges(status string, changed map[string]bool) string {
+	records := strings.Split(status, "\x00")
+	kept := make([]string, 0, len(records))
+	for i := 0; i < len(records); i++ {
+		record := records[i]
+		// An ordinary entry has eight fields before its path, a rename nine
+		// and then the old path as a record of its own.
+		count := 0
+		switch {
+		case strings.HasPrefix(record, "1 "):
+			count = 9
+		case strings.HasPrefix(record, "2 "):
+			count = 10
+		}
+		fields := strings.SplitN(record, " ", max(count, 1))
+		if count == 0 || len(fields) != count {
+			kept = append(kept, record)
+			continue
+		}
+		if state := fields[1]; len(state) == 2 && state[1] == 'M' && !changed[fields[count-1]] {
+			if state == ".M" && count == 9 {
+				continue
+			}
+			fields[1] = state[:1] + "."
+			record = strings.Join(fields, " ")
+		}
+		kept = append(kept, record)
+		if count == 10 && i+1 < len(records) {
+			i++
+			kept = append(kept, records[i])
+		}
+	}
+	return strings.Join(kept, "\x00")
 }
 
 func (s *gitSession) hashWorktreeFiles(hash io.Writer, paths []string) error {

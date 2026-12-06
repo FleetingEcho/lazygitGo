@@ -1222,7 +1222,8 @@ func (s *gitSession) Diff(ctx context.Context, file File, options DiffOptions) (
 		args := append([]string{"git", "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv"}, optionArgs...)
 		args = append(args, "--", "/dev/null")
 		args = append(args, paths...)
-		outputBytes, commandErr := s.combinedOutput(s.cmd.New(args))
+		stdout, stderr, commandErr := s.output(s.cmd.New(args))
+		outputBytes := []byte(diffText(string(stdout), string(stderr)))
 		// A missing optional clean filter must not prevent the raw working-tree
 		// file from being previewed. Preserve normal filter behavior when it is
 		// available, and retry only the failed read with configured filters off.
@@ -1230,7 +1231,8 @@ func (s *gitSession) Diff(ctx context.Context, file File, options DiffOptions) (
 			if configured, configErr := s.filterDisablingArgs(); configErr == nil {
 				retry := append([]string{args[0]}, configured...)
 				retry = append(retry, args[1:]...)
-				outputBytes, commandErr = s.combinedOutput(s.cmd.New(withoutLFSFilters(retry)))
+				stdout, stderr, commandErr = s.output(s.cmd.New(withoutLFSFilters(retry)))
+				outputBytes = []byte(diffText(string(stdout), string(stderr)))
 			}
 		}
 		if commandErr != nil {
