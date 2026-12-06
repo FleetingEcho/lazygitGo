@@ -561,6 +561,11 @@ type paneMaximize struct {
 	// commits is the Branches page's second list, the branch's commits, which
 	// was already collapsed.
 	commits bool
+	// drawer is set when the file history drawer was open: then only the
+	// drawer's own commit and file columns folded, and these two remember
+	// whether each was already collapsed.
+	drawer                     bool
+	drawerCommits, drawerFiles bool
 }
 
 // paneMaximizes says which sections fold their list column away when the
@@ -591,6 +596,14 @@ func (a *app) toggleMaximizePane() {
 		a.restoreMaximizedPane()
 		return
 	}
+	if a.fileHistoryOpen {
+		// The drawer sits over the page: maximizing its diff folds the drawer's
+		// own columns, and leaves the sidebar and the page's lists alone.
+		*m = paneMaximize{on: true, section: a.workspaceTab, drawer: true,
+			drawerCommits: a.fileHistoryCommitsCollapsed, drawerFiles: a.fileHistoryFilesCollapsed}
+		a.fileHistoryCommitsCollapsed, a.fileHistoryFilesCollapsed = true, true
+		return
+	}
 	*m = paneMaximize{on: true, section: a.workspaceTab, nav: a.navPaneCollapsed}
 	a.navPaneCollapsed = true
 	if paneMaximizes(a.workspaceTab) {
@@ -605,6 +618,11 @@ func (a *app) toggleMaximizePane() {
 func (a *app) restoreMaximizedPane() {
 	m := &a.paneMax
 	if !m.on {
+		return
+	}
+	if m.drawer {
+		a.fileHistoryCommitsCollapsed, a.fileHistoryFilesCollapsed = m.drawerCommits, m.drawerFiles
+		*m = paneMaximize{}
 		return
 	}
 	a.navPaneCollapsed = m.nav
