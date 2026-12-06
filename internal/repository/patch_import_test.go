@@ -273,6 +273,7 @@ func TestPatchImportPreviewsAndAppliesAddDeleteRenameBinaryAndUnicode(t *testing
 
 func TestPatchImportPreservesPreexistingStagedAndUnstagedWork(t *testing.T) {
 	t.Parallel()
+	enableSafetyJournalForTest(t) // the recovery snapshot asserted below exists only while it is on
 	dir, session := patchImportRepository(t)
 	patchPath := makeImportPatch(t, dir, func() {
 		writePatchImportFile(t, dir, "imported.txt", []byte("imported\n"))
