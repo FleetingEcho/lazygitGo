@@ -494,8 +494,8 @@ func TestCodeExplorerContextSearchUsesLiteralFolderAndFileScopes(t *testing.T) {
 			menuLabel: "Search in file",
 			rowLabel:  "Open notes[old]" + globNameCharacters + ".txt",
 			files: map[string]string{
-				"notes[old]" + globNameCharacters + ".txt":         "needle\n",
-				"notesXabc.txt":                                    "needle\n",
+				"notes[old]" + globNameCharacters + ".txt": "needle\n",
+				"notesXabc.txt": "needle\n",
 				"notes[old]" + globNameCharacters + "/another.txt": "needle\n",
 			},
 		},
