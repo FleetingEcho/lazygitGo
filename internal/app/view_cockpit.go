@@ -1032,6 +1032,10 @@ func (a *app) cockpitContributorsCard(c *ui.Context, wide bool) {
 			}
 		}
 	}
+	// A narrow card is as high as its figures and chart, so nothing is squeezed
+	// into overlapping.
+	a.cockpit.tileFit = !wide
+	defer func() { a.cockpit.tileFit = false }()
 	a.cockpitCardWithActions(c, "contributors", "Contributors", personIcon, actions, func() {
 		theme := c.Theme()
 		switch {
@@ -1124,8 +1128,9 @@ func (a *app) cockpitContributorsCard(c *ui.Context, wide bool) {
 				ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(2).Children(topColumn)
 			})
 		} else {
+			// No room beside the chart: the ranking is left out, and "All" still
+			// opens the whole list.
 			statsColumn()
-			topColumn()
 		}
 	})
 }
