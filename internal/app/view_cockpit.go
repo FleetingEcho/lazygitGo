@@ -106,6 +106,10 @@ type cockpitContributors struct {
 	// branchInput is the text of the branch picker.
 	branch      string
 	branchInput string
+	// cardBranchInput is the text of the Contributors card's own picker, which
+	// follows branchInput the way the Commit activity card's does.
+	cardBranchInput   string
+	cardBranchEditing bool
 	// branchChosen is set once the user picks a branch; until then the Overview
 	// follows the checked-out one. windowed says the read holds only the
 	// recent part of the history.
@@ -224,6 +228,20 @@ func (a *app) contributorBranchChoices() []contributorBranchChoice {
 	return choices
 }
 
+func flatGap(flat bool) float32 {
+	if flat {
+		return 2
+	}
+	return 6
+}
+
+func flatIcon(flat bool) float32 {
+	if flat {
+		return 15
+	}
+	return 13
+}
+
 type contributorBranchChoice struct {
 	branch string
 	label  string
@@ -242,18 +260,51 @@ func contributorBranchPickerWidth(c *ui.Context, text string) float32 {
 // views. A repository with hundreds of branches shows the first matches and
 // says how many more there are.
 func (a *app) contributorBranchPicker(c *ui.Context, width float32) {
+	a.branchPicker(c, width, &a.cockpit.contributors.branchInput, nil, false)
+}
+
+// cockpitBranchPicker is the quiet form of the picker the Overview's cards
+// carry: the branch icon and name, with the same filtered menu opening below.
+func (a *app) cockpitBranchPicker(c *ui.Context, input *string, editing *bool) {
+	text := a.cockpit.contributors.branchInput
+	if text == "" {
+		text = tr("All branches")
+	}
+	// The name's own width and a little for the caret, so the next control sits
+	// close to it; the menu opens at its full width whatever the name.
+	width := min(max(float32(len([]rune(text)))*c.Theme().FontSize*0.5+22, 64), 320)
+	a.branchPicker(c, width, input, editing, true)
+}
+
+// branchPicker draws the branch menu over input. A second picker on the page
+// keeps a text of its own, since two menus cannot share one; it shows the
+// chosen branch except while its owner is typing a filter, whose state editing
+// holds from frame to frame. flat drops the pill for the card-header style.
+func (a *app) branchPicker(c *ui.Context, width float32, input *string, editing *bool, flat bool) {
 	theme := c.Theme()
 	state := &a.cockpit.contributors
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Shrink(0).Children(func() {
-		ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.TextMuted)
-		combo := ui.ComboboxBase(c, &state.branchInput)
-		combo.Input.Width(width).Padding(3, 10).Background(theme.Surface).Border(1, theme.Border).
-			Radius(999).Label(tr("Branch for contributors")).Placeholder(tr("All branches"))
+	if editing != nil && !*editing {
+		*input = state.branchInput
+	}
+	ui.Row(c).AlignItems(ui.Center).Gap(flatGap(flat)).Shrink(0).Children(func() {
+		ui.Icon(c, branchIcon).FontSize(flatIcon(flat)).TextColor(theme.TextMuted)
+		combo := ui.ComboboxBase(c, input)
+		if editing != nil {
+			*editing = combo.Filtering()
+		}
+		if flat {
+			combo.Input.Width(width).Padding(4, 6).Background(ui.RGBA(0, 0, 0, 0)).Border(0, ui.RGBA(0, 0, 0, 0)).
+				Radius(theme.Radius).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).
+				Label(tr("Branch for contributors")).Placeholder(tr("All branches"))
+		} else {
+			combo.Input.Width(width).Padding(3, 10).Background(theme.Surface).Border(1, theme.Border).
+				Radius(999).Label(tr("Branch for contributors")).Placeholder(tr("All branches"))
+		}
 		combo.Popup(func(panel ui.Element) {
 			panel.Padding(4).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
 			needle := ""
 			if combo.Filtering() {
-				needle = strings.ToLower(strings.TrimSpace(state.branchInput))
+				needle = strings.ToLower(strings.TrimSpace(*input))
 			}
 			var matches []contributorBranchChoice
 			for _, choice := range a.contributorBranchChoices() {
@@ -799,7 +850,7 @@ func (a *app) cockpitContributorsCard(c *ui.Context, wide bool) {
 		return
 	}
 	actions := func() {
-		a.contributorBranchPicker(c, contributorBranchPickerWidth(c, state.branchInput))
+		a.cockpitBranchPicker(c, &a.cockpit.contributors.cardBranchInput, &a.cockpit.contributors.cardBranchEditing)
 		if index, changed := cockpitPeriodButton(c, state.period, tr("Contributor period")); changed {
 			a.cockpit.contributors.period = index
 			// The read covers twice the period, so a longer one needs a new read
