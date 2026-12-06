@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"io"
 	"maps"
 	"os"
@@ -52,6 +53,7 @@ func scopedCodeSearchPaths(ctx context.Context, root string, paths []string, opt
 	var err error
 	if client == nil {
 		command := exec.CommandContext(ctx, "git", args...)
+		repository.ConfigureBackgroundCommand(command)
 		command.Dir = root
 		output, err = command.Output()
 	} else {
@@ -321,6 +323,7 @@ func searchWorkspaceFilesRipgrepBatch(ctx context.Context, executable, resolvedR
 	}
 	arguments := workspaceSearchRipgrepArguments(options, limit, filenames)
 	command := exec.CommandContext(ctx, executable, arguments...)
+	repository.ConfigureBackgroundCommand(command)
 	command.Dir = resolvedRoot
 	command.Stderr = io.Discard
 	stdout, err := command.StdoutPipe()

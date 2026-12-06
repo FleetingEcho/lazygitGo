@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"io"
 	"os"
 	"os/exec"
@@ -134,6 +135,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 		return nil, err
 	}
 	command := exec.Command(program, launch.Arguments...)
+	repository.ConfigureBackgroundCommand(command)
 	command.Dir = launch.Root
 	command.Env = languageServerCommandEnvironment(command.Environ(), program, launch.Env)
 	stdin, err := command.StdinPipe()

@@ -587,7 +587,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read Git version: %w", err)
 	}
-	gitConfig := git_config.NewStdCachedGitConfig(cmn.Log)
+	gitConfig := git_config.NewCachedGitConfig(runHiddenGitConfigCmd, cmn.Log)
 	diffConfig := config.NewDiffRendererConfigManager(cmn.UserConfig)
 	git, err := newGitCommand(path, cmn, version, osCommand, gitConfig, diffConfig)
 	if err != nil {
