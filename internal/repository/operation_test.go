@@ -511,6 +511,7 @@ func TestContinueStoppingAtTheNextRebaseConflictIsNormal(t *testing.T) {
 
 func TestConflictedRebaseJournalStaysActiveUntilAbort(t *testing.T) {
 	t.Parallel()
+	enableSafetyJournalForTest(t) // the journal entry read below is written only while it is on
 	_, session, _, _ := conflictedRebase(t)
 	ctx := context.Background()
 	records, err := session.Operations(ctx)
@@ -541,6 +542,7 @@ func TestConflictedRebaseJournalStaysActiveUntilAbort(t *testing.T) {
 
 func TestConflictedHistoryRebaseJournalFinalizesAfterContinue(t *testing.T) {
 	t.Parallel()
+	enableSafetyJournalForTest(t) // the journal entry read below is written only while it is on
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
