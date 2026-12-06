@@ -44,24 +44,31 @@ func (a *app) changeSelectionCheckbox(c *ui.Context, path string) {
 	checked := a.changeSelection[path]
 	c.Key("pick:" + path)
 	recordedInput(ui.Checkbox(c, &checked, "")).Label(tr("Select file for batch actions")).Disabled(a.actionBusy).OnClick(func() {
-		if a.changeSelection == nil {
-			a.changeSelection = map[string]bool{}
-		}
-		a.changeSelection[path] = !a.changeSelection[path]
+		a.toggleChangeForBatch(path)
 	})
+}
+
+// toggleChangeForBatch checks or unchecks one file of the batch.
+func (a *app) toggleChangeForBatch(path string) {
+	if a.changeSelection == nil {
+		a.changeSelection = map[string]bool{}
+	}
+	a.changeSelection[path] = !a.changeSelection[path]
 }
 
 // changeSelectionControls are the header's button that turns the mode on and,
 // while it is on, the count and the menu of actions.
-func (a *app) changeSelectionControls(c *ui.Context) {
+func (a *app) changeSelectionControls(c *ui.Context, roomy bool) {
 	theme := c.Theme()
 	button := navButton(c, "").Padding(3, 5)
 	clicked := button.Label(tr("Select multiple files")).Tooltip(tr("Show or hide file selection checkboxes")).Disabled(a.actionBusy).Clicked()
 	button.Children(func() {
-		icon := ui.Icon(c, selectCommitsIcon).FontSize(13)
+		// While the mode is on, the button leaves it: an X says so.
 		if a.changeSelectionMode {
-			icon.TextColor(theme.Accent)
+			ui.Icon(c, closeIcon).FontSize(13).TextColor(theme.Accent)
+			return
 		}
+		ui.Icon(c, selectCommitsIcon).FontSize(13)
 	})
 	if a.changeSelectionMode {
 		button.Background(theme.Accent.Alpha(0.14))
@@ -79,8 +86,13 @@ func (a *app) changeSelectionControls(c *ui.Context) {
 		return
 	}
 	selected := a.selectedChangeFiles()
-	ui.Text(c, trf("%d selected", len(selected))).SingleLine().TextColor(theme.TextMuted)
+	if roomy {
+		ui.Text(c, trf("%d selected", len(selected))).SingleLine().TextColor(theme.TextMuted)
+	}
 	batch := compactTextButton(navButton(c, tr("Batch actions")))
+	if !roomy {
+		batch.Tooltip(trf("%d selected", len(selected)))
+	}
 	batch.PopoverMenuButton(func(m *ui.Menu) { a.changeBatchMenu(m) })
 	batch.Disabled(a.actionBusy || len(selected) == 0)
 }

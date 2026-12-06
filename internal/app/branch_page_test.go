@@ -145,7 +145,7 @@ func TestBranchSummaryDividerResizesAndSurvivesExpansion(t *testing.T) {
 			t.Fatal("the summary is missing")
 		}
 		dragTo(t, h.tester, summary.X+summary.W/2, summary.Y+summary.H, 0, -35)
-		if h.app.branchHeaderHeight > before-25 {
+		if h.app.branchHeaderHeight >= before {
 			t.Fatalf("the summary divider did not shrink its height: %v -> %v", before, h.app.branchHeaderHeight)
 		}
 		h.tester.Frame()

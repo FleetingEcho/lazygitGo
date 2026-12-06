@@ -58,6 +58,8 @@ type workspaceFolderCreator interface {
 }
 
 type app struct {
+	// spinnerGates time the loading indicators that wait before they appear.
+	spinnerGates   map[string]*spinnerGate
 	markdownImages *markdownImages // pictures of the Markdown preview
 	// largeCommits is what each capped file list knows about its commit.
 	largeCommits           map[string]*largeCommitState
@@ -1245,7 +1247,7 @@ func newApp(opener repositoryOpener) *app {
 		// The splitter remains available for further manual adjustment.
 		branchCommitsWidth:  360,
 		branchCommitsHeight: 220,
-		branchHeaderHeight:  160,
+		branchHeaderHeight:  96,
 		branchLocalHeight:   260,
 		branchRemoteSel:     -1,
 		// The Graph list starts at about a third of the workspace, wider than

@@ -541,10 +541,7 @@ func (a *app) appearanceSettings(c *ui.Context) {
 			a.languageSelect(c)
 		})
 		settingRow(c, "Theme", "Palettes for the whole window", func() {
-			selects := recordedInput(ui.Select(c, &a.settings.Theme, a.themeSelectOptions())).Grow(1)
-			if selects.Changed() {
-				a.settingsChanged(c)
-			}
+			a.themeSelectButton(c)
 			iconTextButton(c, "Customize", "Build your own theme with a color picker", themeIcon, false, a.openThemeEditor)
 		})
 		a.themePreview(c)
@@ -1519,10 +1516,24 @@ func (a *app) settingsFooter(c *ui.Context) {
 	})
 }
 
-// themeSelectOptions lists the built-in themes; custom themes are chosen from
-// the theme menu, where they are grouped by name.
-func (a *app) themeSelectOptions() []string {
-	return append([]string(nil), themeNames...)
+// themeSelectButton is the Settings page's theme control: the same menu as the
+// header's, with System, the light and dark themes in submenus and the custom
+// ones, rather than one flat list of every palette.
+func (a *app) themeSelectButton(c *ui.Context) {
+	theme := c.Theme()
+	current := strings.TrimPrefix(a.settings.Theme, customThemePrefix)
+	if current == "System" {
+		current = tr("System")
+	}
+	button := navButton(c, "").Grow(1).Gap(8).AlignItems(ui.Center).Padding(6, 10)
+	button.Label(tr("Theme")).Tooltip(trf("Choose a theme (currently %s)", a.settings.Theme))
+	button.Children(func() {
+		ui.Text(c, current).Grow(1).SingleLine()
+		ui.Icon(c, chevronDownIcon).FontSize(13).TextColor(theme.TextMuted)
+	})
+	button.PopoverMenuButton(func(m *ui.Menu) {
+		a.themeMenuItems(m, c)
+	})
 }
 
 var (
