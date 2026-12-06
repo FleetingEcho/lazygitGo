@@ -35,7 +35,7 @@ func islandShadow(theme *ui.Theme) ui.Color {
 	if theme.Dark {
 		return ui.RGBA(0, 0, 0, 0.5)
 	}
-	return ui.RGBA(0, 0, 0, 0.16)
+	return ui.RGBA(0, 0, 0, 0.05)
 }
 
 // islandBackdrop is the wash the islands float over, the window's own
@@ -46,7 +46,7 @@ func islandBackdrop(theme *ui.Theme) ui.Color {
 	if theme.Dark {
 		return theme.Background.Mix(black, 0.5)
 	}
-	return theme.Background.Mix(black, 0.11)
+	return theme.Background.Mix(black, 0.06)
 }
 
 var black = ui.RGBA(0, 0, 0, 1)

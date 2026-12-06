@@ -991,6 +991,18 @@ func commitHeaderButton(c *ui.Context, label, tooltip string, icon *ui.SVG, run 
 	}
 }
 
+// commitHeaderRoomyWidth is the width a commit list's title row needs to carry
+// every button; narrower, the buttons that only tune the view are left out and
+// the refresh, filter and collapse buttons stay.
+const commitHeaderRoomyWidth = float32(330)
+
+// headerHasRoom reports whether row, once laid out, is at least need wide. Until
+// it has been measured it says yes, and the next frame corrects it.
+func (a *app) headerHasRoom(c *ui.Context, row ui.Element, need float32) bool {
+	width := a.measuredPaneWidth(c, row)
+	return width <= 0 || width >= need
+}
+
 // commitFilterButton opens a commit list's filter. While a filter narrows the
 // list it is filled with the accent, so a short list says why it is short at a
 // glance, without the filter having to be opened first.

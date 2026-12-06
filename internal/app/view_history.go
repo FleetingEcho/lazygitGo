@@ -582,7 +582,13 @@ func (a *app) historyListHeader(c *ui.Context) {
 	a.keepCommitFilterDefault(sectionHistory)
 	filtered := a.historyFilter.narrows()
 	ui.Column(c).Gap(6).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+		header := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8)
+		need := commitHeaderRoomyWidth
+		if filtered {
+			need += 32 // the button that clears the filter is one more
+		}
+		roomy := a.headerHasRoom(c, header, need)
+		header.Children(func() {
 			paneTitle(c, historyIcon, "Commits")
 			if filtered {
 				if a.historyFilter.loading {
@@ -593,9 +599,13 @@ func (a *app) historyListHeader(c *ui.Context) {
 			}
 			ui.Spacer(c).Grow(1)
 			a.commitRefreshButton(c)
-			commitHeaderButton(c, "Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
-			a.commitSelectionModeButton(c)
-			if a.historyChangesAvailable() {
+			if roomy {
+				commitHeaderButton(c, "Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
+			}
+			if roomy || a.commitSelectionMode {
+				a.commitSelectionModeButton(c)
+			}
+			if roomy && a.historyChangesAvailable() {
 				commitHeaderButton(c, historyChangesLabel, "Find text added or removed in commit history", fileCodeIcon, func() {
 					a.openHistoryChanges(nil)
 				})
