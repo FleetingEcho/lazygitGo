@@ -625,9 +625,12 @@ func (a *app) cockpitView(c *ui.Context) {
 					})
 					a.cockpit.tileGrow = 0
 				} else {
-					a.cockpit.tileInRow = false
+					// Stacked, each is as high as its content: an equal share of the
+					// height would squeeze the grid into the card's title.
+					a.cockpit.tileInRow, a.cockpit.tileFit = false, true
 					a.cockpitHeatmapCard(c, width)
 					a.cockpitLanguagesCard(c)
+					a.cockpit.tileFit = false
 				}
 				a.cockpit.tileInRow = width >= 760
 				if a.cockpit.tileInRow {
