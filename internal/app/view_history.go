@@ -1141,14 +1141,6 @@ func (a *app) commitFilesAndDiff(c *ui.Context, commit *repository.Commit, state
 			default:
 				noTextualDiffOrMedia(c, *state.diffMedia, *state.diffPath)
 			}
-			if loading && hasDiff {
-				// Keep the diff at the same bounds and sibling position while it loads.
-				ui.Row(c).Absolute().Right(18).Bottom(10).Padding(4, 8).Gap(6).AlignItems(ui.Center).
-					Background(theme.Surface).Radius(theme.Radius).PassThrough().Children(func() {
-					ui.Spinner(c).Label(tr("Loading diff")).PassThrough()
-					ui.Text(c, tr("Loading diff…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).PassThrough()
-				})
-			}
 		})
 	}).Grow(1)
 }
