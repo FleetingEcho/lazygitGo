@@ -10,6 +10,7 @@ import (
 )
 
 func TestCoreAndDetailsSnapshotsComposeTheFullSnapshot(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -53,6 +54,7 @@ func TestCoreAndDetailsSnapshotsComposeTheFullSnapshot(t *testing.T) {
 }
 
 func TestDetailsSurviveOptionalMetadataFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -86,6 +88,7 @@ func TestDetailsSurviveOptionalMetadataFailure(t *testing.T) {
 }
 
 func TestRecentReflogBoundsTheGitRead(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")

@@ -6,6 +6,7 @@ import (
 )
 
 func TestRedactSecrets(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		input   string
@@ -58,6 +59,7 @@ func TestRedactSecrets(t *testing.T) {
 }
 
 func TestCommandLogBoundsAndOmitsOverlongUnterminatedLines(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	log.logCommand("git custom-command", true)
 	writer := log.newWriter()
@@ -88,6 +90,7 @@ func TestCommandLogBoundsAndOmitsOverlongUnterminatedLines(t *testing.T) {
 }
 
 func TestCommandLogRedactsSecretsSplitAcrossWrites(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	log.logCommand("git fetch https://alice:command-secret@example.com/repo.git", true)
 	writer := log.newWriter()

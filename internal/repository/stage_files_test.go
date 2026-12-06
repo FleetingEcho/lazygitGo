@@ -9,6 +9,7 @@ import (
 // StageFiles and UnstageFiles change the named files and no others, in one
 // recorded index change that Undo takes back to the exact index.
 func TestStageFilesAndUnstageFilesTouchOnlyTheNamedFiles(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	before := fullDigest(t, dir)

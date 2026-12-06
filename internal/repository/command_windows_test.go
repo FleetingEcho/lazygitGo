@@ -9,6 +9,7 @@ import (
 )
 
 func TestBackgroundCommandDoesNotAllocateAConsole(t *testing.T) {
+	t.Parallel()
 	command := exec.Command("git", "status")
 	command.SysProcAttr = &syscall.SysProcAttr{CmdLine: `git status`, CreationFlags: 0x00000004}
 

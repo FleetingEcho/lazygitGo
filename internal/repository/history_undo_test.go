@@ -10,6 +10,7 @@ import (
 )
 
 func TestFindReflogAction(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		entries []reflogEntry
@@ -141,6 +142,7 @@ func TestFindReflogAction(t *testing.T) {
 }
 
 func TestReflogReplayDescription(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		entries    []Commit
@@ -226,6 +228,7 @@ func TestReflogReplayDescription(t *testing.T) {
 }
 
 func TestUndoRedoCommitsRepeatedlyAndAcrossSessions(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	before := historySnapshot(t, session)
 	initial := before.Commits[2].Hash
@@ -281,6 +284,7 @@ func TestUndoRedoCommitsRepeatedlyAndAcrossSessions(t *testing.T) {
 }
 
 func TestUndoRedoCheckout(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "file.txt", "first\n", "initial")
 	runGit(t, dir, "branch", "feature")
@@ -303,6 +307,7 @@ func TestUndoRedoCheckout(t *testing.T) {
 }
 
 func TestReflogReplayDescriptionUsesSquashJournal(t *testing.T) {
+	t.Parallel()
 	enableSafetyJournalForTest(t)
 	_, session := newThreeCommitHistory(t)
 	before := historySnapshot(t, session)
@@ -325,6 +330,7 @@ func TestReflogReplayDescriptionUsesSquashJournal(t *testing.T) {
 }
 
 func TestReflogReplayRejectsStaleConfirmation(t *testing.T) {
+	t.Parallel()
 	for _, redo := range []bool{false, true} {
 		t.Run(map[bool]string{false: "undo", true: "redo"}[redo], func(t *testing.T) {
 			dir, session := newThreeCommitHistory(t)
@@ -357,6 +363,7 @@ func TestReflogReplayRejectsStaleConfirmation(t *testing.T) {
 }
 
 func TestConcurrentExpectedUndoReplaysOnlyOnce(t *testing.T) {
+	t.Parallel()
 	_, session := newThreeCommitHistory(t)
 	expected, ok := ReflogReplayIdentity(historySnapshot(t, session).Reflog, false)
 	if !ok {
@@ -383,6 +390,7 @@ func TestConcurrentExpectedUndoReplaysOnlyOnce(t *testing.T) {
 }
 
 func TestUndoRedoCompletedInteractiveRebase(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	before := historySnapshot(t, session)
 	oldTip := before.Commits[0].Hash
@@ -414,6 +422,7 @@ func TestUndoRedoCompletedInteractiveRebase(t *testing.T) {
 }
 
 func TestHardResetReplayAutoStashesTrackedChanges(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	commits := historySnapshot(t, session).Commits
 	middle, tip := commits[1].Hash, commits[0].Hash
@@ -444,6 +453,7 @@ func TestHardResetReplayAutoStashesTrackedChanges(t *testing.T) {
 }
 
 func TestFailedHardResetReplayRestoresAutoStash(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	commits := historySnapshot(t, session).Commits
 	middle := commits[1].Hash
@@ -480,6 +490,7 @@ func TestFailedHardResetReplayRestoresAutoStash(t *testing.T) {
 }
 
 func TestUndoRedoRefuseAnOperationInProgress(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	if err := os.Mkdir(filepath.Join(dir, ".git", "rebase-merge"), 0o700); err != nil {
 		t.Fatal(err)
@@ -493,6 +504,7 @@ func TestUndoRedoRefuseAnOperationInProgress(t *testing.T) {
 }
 
 func TestUndoWithoutEligibleAction(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "file.txt", "first\n", "initial")
 	if err := session.Undo(context.Background()); !errors.Is(err, ErrNothingToUndo) {

@@ -9,6 +9,7 @@ import (
 )
 
 func TestAgentTargetStatusLocalDivergence(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "base.txt", "base", "base")
 	runGit(t, dir, "checkout", "-b", "agent")
@@ -36,6 +37,7 @@ func TestAgentTargetStatusLocalDivergence(t *testing.T) {
 }
 
 func TestAgentTargetStatusLinkedWorktreeDoesNotSwitchMain(t *testing.T) {
+	t.Parallel()
 	mainDir, _ := newHistoryEditingSession(t)
 	writeHistoryCommit(t, mainDir, "base.txt", "base", "base")
 	linkedDir := filepath.Join(t.TempDir(), "agent-worktree")
@@ -75,6 +77,7 @@ func TestAgentTargetStatusLinkedWorktreeDoesNotSwitchMain(t *testing.T) {
 }
 
 func TestAgentTargetStatusRejectsInvalidBase(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "base.txt", "base", "base")
 	for _, base := range []string{"", "   ", "refs/heads/missing", "--help"} {
@@ -91,6 +94,7 @@ func TestAgentTargetStatusRejectsInvalidBase(t *testing.T) {
 }
 
 func TestAgentTargetStatusHonorsCancelledContext(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "base.txt", "base", "base")
 	ctx, cancel := context.WithCancel(context.Background())

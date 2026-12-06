@@ -7,6 +7,7 @@ import (
 )
 
 func TestSetCommitAuthorOnHeadAndOlderCommits(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "initial")
 	writeHistoryCommit(t, dir, "two.txt", "two\n", "middle")
@@ -40,6 +41,7 @@ func TestSetCommitAuthorOnHeadAndOlderCommits(t *testing.T) {
 }
 
 func TestResetCommitAuthorUsesTheConfiguredUser(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "initial")
 	writeHistoryCommit(t, dir, "two.txt", "two\n", "tip")
@@ -64,6 +66,7 @@ func TestResetCommitAuthorUsesTheConfiguredUser(t *testing.T) {
 }
 
 func TestAddCommitCoAuthorKeepsTheBodyAndAppendsTrailers(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "initial\n\nbody text")
 	writeHistoryCommit(t, dir, "two.txt", "two\n", "tip")
@@ -89,6 +92,7 @@ func TestAddCommitCoAuthorKeepsTheBodyAndAppendsTrailers(t *testing.T) {
 }
 
 func TestCommitAttributeRejectsMalformedIdentities(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "initial")
 	snapshot, err := session.Snapshot(context.Background())
@@ -106,6 +110,7 @@ func TestCommitAttributeRejectsMalformedIdentities(t *testing.T) {
 }
 
 func TestAmendCommitRangeChangesEveryCommitOfARun(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "one\n", "initial")
 	writeHistoryCommit(t, dir, "two.txt", "two\n", "middle")

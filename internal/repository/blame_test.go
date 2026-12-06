@@ -9,6 +9,7 @@ import (
 )
 
 func TestBlameReadsAllHEADLinesDespiteWorkingTreeChanges(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "First Author")
@@ -99,6 +100,7 @@ func TestBlameReadsAllHEADLinesDespiteWorkingTreeChanges(t *testing.T) {
 }
 
 func TestBlamePreservesCommitCoordinatesAcrossRenameAndLineShift(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Author")
@@ -138,6 +140,7 @@ func TestBlamePreservesCommitCoordinatesAcrossRenameAndLineShift(t *testing.T) {
 }
 
 func TestBlameWorkingTreeFileAttributesUntrackedAndUnbornFiles(t *testing.T) {
+	t.Parallel()
 	for _, committedHead := range []bool{false, true} {
 		t.Run(map[bool]string{false: "unborn", true: "untracked"}[committedHead], func(t *testing.T) {
 			dir := t.TempDir()
@@ -175,6 +178,7 @@ func TestBlameWorkingTreeFileAttributesUntrackedAndUnbornFiles(t *testing.T) {
 }
 
 func TestParseBlamePorcelainPreservesContentAndAuthorDay(t *testing.T) {
+	t.Parallel()
 	hash := strings.Repeat("a", 40)
 	input := hash + " 8 1 2\n" +
 		"author 李 小明\n" +

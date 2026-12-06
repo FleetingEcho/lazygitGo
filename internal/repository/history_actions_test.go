@@ -10,6 +10,7 @@ import (
 )
 
 func TestDropCommitRemovesItFromHistory(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	snapshot := historySnapshot(t, session)
 	middle := snapshot.Commits[1]
@@ -26,6 +27,7 @@ func TestDropCommitRemovesItFromHistory(t *testing.T) {
 }
 
 func TestMoveCommitSwapsWithItsNeighbor(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		direction CommitMove
@@ -54,6 +56,7 @@ func TestMoveCommitSwapsWithItsNeighbor(t *testing.T) {
 }
 
 func TestCombineCommitSquashesOrFixesUpIntoOlderCommit(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		mode         CombineMode
@@ -84,6 +87,7 @@ func TestCombineCommitSquashesOrFixesUpIntoOlderCommit(t *testing.T) {
 }
 
 func TestAmendCommitAddsStagedChangesToHeadOrOlderCommit(t *testing.T) {
+	t.Parallel()
 	for _, target := range []struct {
 		name  string
 		index int
@@ -123,6 +127,7 @@ func TestAmendCommitAddsStagedChangesToHeadOrOlderCommit(t *testing.T) {
 }
 
 func TestCreateAndApplyFixupCommit(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	before := historySnapshot(t, session)
 	middle := before.Commits[1]
@@ -157,6 +162,7 @@ func TestCreateAndApplyFixupCommit(t *testing.T) {
 }
 
 func TestHistoryEditsRejectInvalidBoundariesAndEmptyIndex(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	commits := historySnapshot(t, session).Commits
 	head, root := commits[0], commits[len(commits)-1]

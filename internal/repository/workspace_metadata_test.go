@@ -11,6 +11,7 @@ import (
 )
 
 func TestWorkspaceSnapshotPreservesRawFilteredPayloads(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	concrete := session.(*gitSession)
 	ctx := context.Background()
@@ -70,6 +71,7 @@ func TestWorkspaceSnapshotPreservesRawFilteredPayloads(t *testing.T) {
 }
 
 func TestWorkspaceSnapshotPreservesConflictIndexAndOperationMetadata(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	concrete := session.(*gitSession)

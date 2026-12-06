@@ -14,6 +14,7 @@ import (
 )
 
 func TestProgressiveCommitReadsPublishBeforeStatistics(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "first\nsecond\n", "root")
 	s := session.(*gitSession)
@@ -60,6 +61,7 @@ func TestProgressiveCommitReadsPublishBeforeStatistics(t *testing.T) {
 }
 
 func TestCommitListTotalsCoverWholeCommit(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "old\nkeep\n", "root")
 	if err := os.WriteFile(filepath.Join(dir, "one.txt"), []byte("new\nkeep\nextra\n"), 0o600); err != nil {
@@ -114,6 +116,7 @@ func TestCommitListTotalsCoverWholeCommit(t *testing.T) {
 }
 
 func TestFileHistorySkipsLineStatistics(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "old.txt", "old\nkeep\n", "root")
 	runGit(t, dir, "mv", "old.txt", "new.txt")
@@ -148,6 +151,7 @@ func TestFileHistorySkipsLineStatistics(t *testing.T) {
 }
 
 func TestCommitLineStatsReusesImmutableCommitTotals(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -209,6 +213,7 @@ func TestCommitLineStatsReusesImmutableCommitTotals(t *testing.T) {
 }
 
 func TestCommitStatsFailurePreservesCommitHistory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -263,6 +268,7 @@ func commitStatsDiffTreeReads(session Session) int {
 }
 
 func TestCommitStatsCanceledCacheWaiterDoesNotStartAnotherGitRead(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "old\n", "root")
 	writeHistoryCommit(t, dir, "two.txt", "new\n", "second")
@@ -293,6 +299,7 @@ func TestCommitStatsCanceledCacheWaiterDoesNotStartAnotherGitRead(t *testing.T) 
 }
 
 func TestCommitStatsConcurrentCachePopulationAndCancellation(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "one.txt", "one\ntwo\n", "root")
 	hash := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
@@ -346,6 +353,7 @@ func TestCommitStatsConcurrentCachePopulationAndCancellation(t *testing.T) {
 }
 
 func TestParseCommitTotalsKeepsCommitBoundariesAndRenames(t *testing.T) {
+	t.Parallel()
 	first := strings.Repeat("a", 40)
 	second := strings.Repeat("b", 40)
 	output := first + "\x001\t2\tone.txt\x003\t4\t\x00old.go\x00new.go\x00" +
@@ -369,6 +377,7 @@ func requireDetachedGitString(t *testing.T, value, output string) {
 }
 
 func TestCommitTotalKeysReleaseTheNumstatOutput(t *testing.T) {
+	t.Parallel()
 	hash := strings.Repeat("a", 40)
 	output := hash + "\x001\t2\t" + strings.Repeat("path/", 128*1024) + "file.txt\x00"
 	stats := parseCommitTotals(output)
@@ -381,6 +390,7 @@ func TestCommitTotalKeysReleaseTheNumstatOutput(t *testing.T) {
 }
 
 func TestParseCommitLineStats(t *testing.T) {
+	t.Parallel()
 	output := "100\t10\tmain.go\x00" +
 		"-\t-\tassets/logo.png\x00" +
 		"5\t2\t\x00old/name.go\x00new/name.go\x00" +

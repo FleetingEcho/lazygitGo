@@ -31,6 +31,7 @@ func commitOfFiles(t *testing.T, count int) (*gitSession, Commit) {
 
 // A commit at the limit is read in full, with its renames resolved.
 func TestACommitAtTheLimitKeepsItsWholeFileList(t *testing.T) {
+	t.Parallel()
 	s, commit := commitOfFiles(t, LargeCommitFileLimit)
 	files, large, err := s.CommitFilesCapped(context.Background(), commit)
 	if err != nil || large || len(files) != LargeCommitFileLimit {
@@ -52,6 +53,7 @@ func TestACommitAtTheLimitKeepsItsWholeFileList(t *testing.T) {
 // A commit over the limit lists only its first paths and is never diffed: no
 // line counts, from the file list, the per-file counts or the row totals.
 func TestACommitOverTheLimitIsNeverDiffed(t *testing.T) {
+	t.Parallel()
 	s, commit := commitOfFiles(t, LargeCommitFileLimit+1)
 	ctx := context.Background()
 	count, err := s.CommitFileCount(ctx, commit)
@@ -90,6 +92,7 @@ func TestACommitOverTheLimitIsNeverDiffed(t *testing.T) {
 }
 
 func TestCappedNameStatusReleasesTheUncappedOutput(t *testing.T) {
+	t.Parallel()
 	output := "A\x00first.go\x00" + strings.Repeat("M\x00"+strings.Repeat("directory/", 1024)+"file.go\x00", 16)
 	files, total := parseCommitNameStatus(output, 1)
 	if total != 17 || len(files) != 1 || files[0].Path != "first.go" || files[0].Status != "A" {
@@ -100,6 +103,7 @@ func TestCappedNameStatusReleasesTheUncappedOutput(t *testing.T) {
 }
 
 func TestLargeCommitKeysReleaseTheNameOnlyOutput(t *testing.T) {
+	t.Parallel()
 	hash := strings.Repeat("b", 40)
 	output := "\x01" + hash + "\n" + strings.Repeat("file.go\x00", LargeCommitFileLimit+1)
 	large := parseLargeCommits(output)
@@ -113,6 +117,7 @@ func TestLargeCommitKeysReleaseTheNameOnlyOutput(t *testing.T) {
 
 // A cancelled read of the count stops at once.
 func TestCommitFileCountStopsWhenCancelled(t *testing.T) {
+	t.Parallel()
 	s, commit := commitOfFiles(t, 3)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -124,6 +129,7 @@ func TestCommitFileCountStopsWhenCancelled(t *testing.T) {
 // Asked for, a commit of up to LoadAllCommitFilesLimit files is loaded whole with
 // its lines counted; a bigger one is refused.
 func TestLoadingAllTheFilesOfABigCommitCountsTheirLines(t *testing.T) {
+	t.Parallel()
 	s, commit := commitOfFiles(t, LargeCommitFileLimit+10)
 	files, err := s.CommitFilesAll(context.Background(), commit)
 	if err != nil || len(files) != LargeCommitFileLimit+10 {
@@ -135,6 +141,7 @@ func TestLoadingAllTheFilesOfABigCommitCountsTheirLines(t *testing.T) {
 }
 
 func TestLoadingAllTheFilesOfAHugeCommitIsRefused(t *testing.T) {
+	t.Parallel()
 	s, commit := commitOfFiles(t, LoadAllCommitFilesLimit+1)
 	if _, err := s.CommitFilesAll(context.Background(), commit); err != ErrCommitTooLarge {
 		t.Fatalf("err = %v, want ErrCommitTooLarge", err)

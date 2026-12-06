@@ -51,6 +51,7 @@ func installFileRecoveryManifest(t *testing.T, session Session, id string, data 
 }
 
 func TestFileRecoveryV2GoldenAndUnknownFieldContract(t *testing.T) {
+	t.Parallel()
 	_, session, _ := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
 	name := installFileRecoveryManifest(t, session, fileRecoveryGoldenID, fileRecoveryGolden(t))
 	record, err := session.(*gitSession).readFileRecoveryRecord(fileRecoveryGoldenID, false)
@@ -123,6 +124,7 @@ func TestFileRecoveryV2GoldenAndUnknownFieldContract(t *testing.T) {
 }
 
 func TestReadFileRecoveryRecordRejectsMalformedInput(t *testing.T) {
+	t.Parallel()
 	_, session, _ := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
 	git := session.(*gitSession)
 	golden := fileRecoveryGolden(t)
@@ -168,6 +170,7 @@ func emptyFileRecoveryStateForTest() FileRecoveryState {
 }
 
 func TestValidateFileRecoveryStatusProgressMatrix(t *testing.T) {
+	t.Parallel()
 	statuses := []string{"", FileRecoveryReady, FileRecoveryRestoring, FileRecoveryInterrupted, FileRecoveryRestored, "future"}
 	progresses := []string{"", FileRecoveryPending, FileRecoveryWorktreeRestored, FileRecoveryIndexRestored, "future"}
 	for _, status := range statuses {
@@ -197,6 +200,7 @@ func TestValidateFileRecoveryStatusProgressMatrix(t *testing.T) {
 }
 
 func TestValidateFileRecoveryRecordRejectsBadFields(t *testing.T) {
+	t.Parallel()
 	pathCases := []string{"", ".", "..", "../outside", "a/../../outside", "/absolute", "a//b", "a/./b", "a/../b", "a/", "\x00", "bad\x00name"}
 	if runtime.GOOS == "windows" {
 		// A backslash separates folders there; on Unix it is an ordinary name character.
@@ -284,6 +288,7 @@ func assertFileRecoveryJournalMonotonic(t *testing.T, record FileRecoveryRecord)
 }
 
 func TestFileRecoveryPayloadCorruptionFailsBeforeCASAndRetries(t *testing.T) {
+	t.Parallel()
 	for _, corruption := range []string{"payload digest", "payload truncation", "manifest buffer digest"} {
 		t.Run(corruption, func(t *testing.T) {
 			dir, session, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
@@ -413,6 +418,7 @@ func TestFileRecoveryPayloadCorruptionFailsBeforeCASAndRetries(t *testing.T) {
 }
 
 func TestFileRecoveryCancelAndIndexCrashRequireExplicitRetry(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"cancel", "index process killed"} {
 		t.Run(failure, func(t *testing.T) {
 			dir, session, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
@@ -507,6 +513,7 @@ func TestFileRecoveryCancelAndIndexCrashRequireExplicitRetry(t *testing.T) {
 }
 
 func TestFileRecoveryPathTamperAndSymlinkParentsCannotEscape(t *testing.T) {
+	t.Parallel()
 	for _, unsafePath := range []string{"../outside", "/absolute", `..\outside`} {
 		t.Run("manifest "+unsafePath, func(t *testing.T) {
 			dir, session, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
@@ -601,6 +608,7 @@ func openFileRecoveryWorkflowForTest(t *testing.T, dir string) (FullSession, Fil
 }
 
 func TestFileRecoveryConcurrentSessionsPreserveUpdatesAndRestoreCAS(t *testing.T) {
+	t.Parallel()
 	dir, first, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
 	ctx := context.Background()
 	firstWorkflow := recovery.(FileRecoveryWorkflowSession)
@@ -747,6 +755,7 @@ func TestFileRecoveryConcurrentSessionsPreserveUpdatesAndRestoreCAS(t *testing.T
 }
 
 func TestFileRecoveryConcurrentRecordAfterCannotCrossRestoreCAS(t *testing.T) {
+	t.Parallel()
 	dir, first, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
 	ctx := context.Background()
 	workflow := recovery.(FileRecoveryWorkflowSession)
@@ -848,6 +857,7 @@ func TestFileRecoveryConcurrentRecordAfterCannotCrossRestoreCAS(t *testing.T) {
 }
 
 func TestDetailsSnapshotLogsDegradedFileRecoveryMetadata(t *testing.T) {
+	t.Parallel()
 	dir, session, recovery := fileRecoveryRepository(t, "f.txt", []byte("base\n"))
 	record, err := recovery.ArchiveFileRecovery(context.Background(), FileRecoveryArchive{
 		Path: "f.txt", After: fileRecoveryAfterHEAD(t, dir, "f.txt"),

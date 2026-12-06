@@ -31,6 +31,7 @@ func stashVariantRepository(t *testing.T) (string, FullSession) {
 }
 
 func TestStashUnstagedChangesLeavesTheIndexAndHEADAlone(t *testing.T) {
+	t.Parallel()
 	dir, session := stashVariantRepository(t)
 	head := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
 	if err := session.StashUnstagedChanges(context.Background(), "only unstaged"); err != nil {
@@ -57,6 +58,7 @@ func TestStashUnstagedChangesLeavesTheIndexAndHEADAlone(t *testing.T) {
 }
 
 func TestStashUnstagedChangesRefusesWhenThereIsNothingToSeparate(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "a.txt", "a\n", "initial")
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("changed\n"), 0o600); err != nil {
@@ -76,6 +78,7 @@ func TestStashUnstagedChangesRefusesWhenThereIsNothingToSeparate(t *testing.T) {
 }
 
 func TestStashKeepingIndexLeavesTheStagedWorkInTheTree(t *testing.T) {
+	t.Parallel()
 	dir, session := stashVariantRepository(t)
 	if err := session.StashKeepingIndex(context.Background(), "keep index"); err != nil {
 		t.Fatal(err)
