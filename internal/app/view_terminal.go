@@ -1128,6 +1128,30 @@ func (a *app) runLineInTerminal(line string) {
 	session.pendingInput = input
 }
 
+// typeLineInNewTerminal opens a terminal of its own and types line into it
+// without running it, so the user reads it, presses Enter, and answers whatever
+// it asks, such as a password.
+func (a *app) typeLineInNewTerminal(line string) {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return
+	}
+	hadShell := len(a.term.sessions) > 0
+	a.openTerminal()
+	if hadShell {
+		a.newTerminalTab()
+	}
+	session := a.activeTerminal()
+	if session == nil {
+		return
+	}
+	if session.pane != nil {
+		session.pane.Send([]byte(line))
+		return
+	}
+	session.pendingInput = line
+}
+
 // terminalFixedDarkTheme is the scheme the terminal keeps when it is set to
 // stay dark: a soft charcoal page and light gray text over the usual palette.
 var terminalFixedDarkTheme = func() *terminal.Theme {

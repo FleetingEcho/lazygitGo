@@ -170,6 +170,21 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		})
 		return
 	}
+	if denied, ok := repository.AsPermissionError(err); ok {
+		// The operating system refused to change a file, which another user
+		// owns. The same command with sudo runs in a terminal the user can see
+		// and answer; nothing is run with more rights behind their back.
+		a.notifyToast(appToast{
+			kind:        "error",
+			title:       "Permission denied",
+			description: tr("Some files cannot be changed with your permissions. Run the same command with sudo in a terminal, where you can type your password."),
+			action:      "Run as sudo",
+			onAction:    func() { a.typeLineInNewTerminal("sudo " + denied.Command) },
+			moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
+			timeout:     15 * time.Second,
+		})
+		return
+	}
 	if strings.Contains(err.Error(), ".lock") && strings.Contains(strings.ToLower(err.Error()), "file exists") {
 		a.notifyToast(appToast{
 			kind:        "error",
