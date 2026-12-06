@@ -164,7 +164,7 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 | 系统 | 安装包 |
 | --- | --- |
-| macOS（Apple 芯片、Intel） | `.dmg`，Apple 芯片选 `-arm64`，Intel 选 `-amd64` |
+| macOS（Apple 芯片、Intel） | `.dmg`，Apple 芯片选 `-arm64`，Intel 选 `-amd64`。不带后缀的 `.dmg` 两种芯片都能用，体积约大一倍 |
 | Windows（AMD64、ARM64） | 安装程序 |
 | Linux（AMD64、ARM64） | `.deb` 或压缩包。Debian：`sudo apt install ./lazygitgo_*.deb` |
 
