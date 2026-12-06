@@ -349,7 +349,7 @@ func (a *app) initPromptView(c *ui.Context) {
 // header, the section sidebar beside the active section, and a status bar,
 // each an island floating on the window's backdrop with the rest of the panes.
 func (a *app) appView(c *ui.Context, overlayTopInset float32) {
-	if a.paneMax.on && a.paneMax.section != a.workspaceTab {
+	if a.paneMax.on && (a.paneMax.section != a.workspaceTab || a.paneMax.drawer != a.fileHistoryOpen) {
 		// Another section was opened: its panes were never folded.
 		a.restoreMaximizedPane()
 	}
