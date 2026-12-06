@@ -366,6 +366,10 @@ func (f fakeSession) ApplyFixupCommits(_ context.Context, commit repository.Comm
 	return nil
 }
 
+func (f fakeSession) CleanPreview(context.Context, bool) ([]string, error) { return nil, nil }
+func (f fakeSession) CleanWorktree(context.Context, bool) error            { return nil }
+func (f fakeSession) RestoreUnstaged(context.Context) error                { return nil }
+
 func (f fakeSession) DiscardFiles(ctx context.Context, files []repository.File) error {
 	for _, file := range files {
 		if err := f.Discard(ctx, file); err != nil {
