@@ -23,6 +23,8 @@ func TestMain(m *testing.M) {
 	if real, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
 		_ = os.Setenv("TMPDIR", real)
 	}
+	pinGitLineEndings()
+	detachStandardHandles()
 	code := m.Run()
 	cleanupConformanceRepo()
 	os.Exit(code)

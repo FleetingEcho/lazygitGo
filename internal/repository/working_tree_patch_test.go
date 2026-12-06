@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -152,11 +153,15 @@ func TestWorkingTreeFilePatchAddsUntrackedTextEmptyBinaryAndSpecialPaths(t *test
 	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
+	special := "-leading [x]*:.txt"
+	if runtime.GOOS == "windows" {
+		special = "-leading [x].txt" // NTFS names cannot hold * or :.
+	}
 	files := map[string][]byte{
-		"plain.txt":          []byte("one\ntwo\nthree\n"),
-		"empty.txt":          {},
-		"binary.dat":         {0, 1, 2, 0, 3},
-		"-leading [x]*:.txt": []byte("literal path\n"),
+		"plain.txt":  []byte("one\ntwo\nthree\n"),
+		"empty.txt":  {},
+		"binary.dat": {0, 1, 2, 0, 3},
+		special:      []byte("literal path\n"),
 	}
 	for name, content := range files {
 		writePatchImportFile(t, dir, name, content)
@@ -287,16 +292,21 @@ func TestWorkingTreeFilePatchUsesEmptyTreeForUnbornHead(t *testing.T) {
 func TestWorkingTreeFilePatchUsesLiteralTrackedPathspecs(t *testing.T) {
 	t.Parallel()
 	dir, opened := patchImportRepository(t)
-	writePatchImportFile(t, dir, "*.txt", []byte("base\n"))
+	// A name that is also a pattern matching ordinary.txt.
+	magic := "*.txt"
+	if runtime.GOOS == "windows" {
+		magic = "[o]rdinary.txt" // NTFS names cannot hold *.
+	}
+	writePatchImportFile(t, dir, magic, []byte("base\n"))
 	writePatchImportFile(t, dir, "ordinary.txt", []byte("ordinary base\n"))
-	runGit(t, dir, "add", "--", "*.txt", "ordinary.txt")
+	runGit(t, dir, "--literal-pathspecs", "add", "--", magic, "ordinary.txt")
 	runGit(t, dir, "commit", "-m", "literal path")
-	writePatchImportFile(t, dir, "*.txt", []byte("changed\n"))
+	writePatchImportFile(t, dir, magic, []byte("changed\n"))
 	writePatchImportFile(t, dir, "ordinary.txt", []byte("ordinary changed\n"))
 	session := opened.(*gitSession)
 
 	patch, err := session.WorkingTreeFilePatch(context.Background(), File{
-		Path: "*.txt", Tracked: true, Unstaged: true,
+		Path: magic, Tracked: true, Unstaged: true,
 	})
 	if err != nil {
 		t.Fatal(err)

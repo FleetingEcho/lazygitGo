@@ -171,7 +171,9 @@ func bytesCount(data []byte, value byte) int {
 }
 
 func validCodeRelativePath(path string) bool {
-	if path == "" || filepath.IsAbs(path) || strings.ContainsAny(path, "\x00\\") {
+	// A leading slash is not relative either, though filepath.IsAbs says no to
+	// "/tmp/x" on Windows.
+	if path == "" || filepath.IsAbs(path) || strings.HasPrefix(path, "/") || strings.ContainsAny(path, "\x00\\") {
 		return false
 	}
 	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(path)))

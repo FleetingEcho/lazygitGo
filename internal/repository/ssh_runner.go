@@ -97,7 +97,9 @@ func (r *sshCmdObjRunner) environment(command *oscommands.CmdObj) ([]string, err
 // left to the server. AddEnvVars uses the same names for deliberate per-command
 // overrides (for example GIT_INDEX_FILE and GIT_SEQUENCE_EDITOR).
 func safeRemoteEnvironment(name string) bool {
-	if name == "" {
+	// Git LFS's installer sets GIT_LFS_PATH to where it is on this computer,
+	// which means nothing to the server.
+	if name == "" || name == "GIT_LFS_PATH" {
 		return false
 	}
 	if name == "LANG" || name == "TERM" || name == "COLORTERM" || name == "TZ" ||

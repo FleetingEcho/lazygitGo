@@ -1398,7 +1398,8 @@ func TestLaunchPathOpensRealRepository(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if a.path != want {
+			// Git writes a Windows root with forward slashes.
+			if filepath.Clean(a.path) != want {
 				t.Fatalf("opened root = %q, want %q", a.path, want)
 			}
 		})

@@ -114,7 +114,7 @@ func TestRestoreSkipsMissingFoldersAndNeverRestoresWhenOff(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "open-tabs.json"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if saved := loadSavedTabs(filepath.Join(dir, "open-tabs.json")); len(saved) != 1 || saved[0].Path != keep {
+	if saved := loadSavedTabs(filepath.Join(dir, "open-tabs.json")); len(saved) != 1 || filepath.Clean(saved[0].Path) != keep {
 		t.Fatalf("missing and duplicate entries must be dropped: %+v", saved)
 	}
 	s.settings.RestoreTabs = false

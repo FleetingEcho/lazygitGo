@@ -73,7 +73,7 @@ func TestAgentIgnoredFilesCopiesOnlyExplicitFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o751 {
+	if posixModes && info.Mode().Perm() != 0o751 {
 		t.Fatalf("copied mode = %04o, want 0751", info.Mode().Perm())
 	}
 	assertAgentIgnoredAbsent(t, fixture.dest, ".env")

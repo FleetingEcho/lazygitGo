@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -297,7 +298,7 @@ func TestFileMenusOfferBothPaths(t *testing.T) {
 
 	h.rightClick(t, "one.txt")
 	h.chooseMenuItem(t, "Copy absolute path")
-	if got := h.tester.Clipboard(); got != "/work/project/one.txt" {
+	if got := h.tester.Clipboard(); got != filepath.FromSlash("/work/project/one.txt") {
 		t.Fatalf("Copy absolute path copied %q", got)
 	}
 

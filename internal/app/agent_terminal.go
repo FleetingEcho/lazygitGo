@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
@@ -23,6 +24,19 @@ func shellCommandForTerminal(command string) []string {
 	}
 	return []string{shell, "-lc", command}
 }
+
+// terminalProcessCommand is the command as a local terminal can start it. The
+// terminal escapes each argument's quotes with backslashes, which cmd.exe does
+// not read, so a command that has quotes reaches cmd through the environment.
+func terminalProcessCommand(command, environment []string) ([]string, []string) {
+	if len(command) != 4 || command[0] != "cmd.exe" || command[2] != "/C" || !strings.Contains(command[3], `"`) {
+		return command, environment
+	}
+	return []string{command[0], command[1], command[2], "%" + terminalCommandVariable + "%"},
+		append(slices.Clone(environment), terminalCommandVariable+"="+command[3])
+}
+
+const terminalCommandVariable = "LAZYGITGO_COMMAND"
 
 // Agent and test terminals have different operation identities while sharing
 // the task's stable ID in their environment. This lets both processes run in

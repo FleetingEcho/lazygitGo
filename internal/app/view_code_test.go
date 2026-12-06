@@ -267,6 +267,9 @@ func TestCodeWorkspaceSearchOpensTheMatchedLine(t *testing.T) {
 	readWorkingFile = os.ReadFile
 	h := menuTestApp(t)
 	h.app.snapshot.Root = root
+	// An installed gopls would start in the folder and still hold it when the
+	// test removes it, which Windows refuses.
+	h.app.settings.LanguageServers = map[string]languageServerSettings{"go": {Disabled: true}}
 	openCodePageForTest(t, h, 2)
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	if !h.tester.Focused("Search in files") {

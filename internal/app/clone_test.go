@@ -56,7 +56,7 @@ func cloneTestApp(t *testing.T, opener repositoryOpener) *harness {
 }
 
 func cloneOptionsFixture() (repository.CloneOptions, string) {
-	destination := filepath.Join(string(filepath.Separator), "tmp", "clone-tests", "project")
+	destination := nativePath("/tmp/clone-tests/project")
 	return repository.CloneOptions{
 		URL: "https://example.com/owner/project.git", Destination: destination, Branch: "topic",
 	}, destination

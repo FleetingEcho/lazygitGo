@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -17,7 +18,12 @@ func TestAwkwardPathsStageDiffCommitAndDiscard(t *testing.T) {
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
 	runGit(t, dir, "config", "user.name", "Desktop")
-	names := []string{"你好 世界.txt", `a "b".txt`, "-x.txt", filepath.Join("nested dir", "inner é.txt")}
+	quoted := `a "b".txt`
+	if runtime.GOOS == "windows" {
+		quoted = `a 'b'.txt` // NTFS names cannot hold double quotes.
+	}
+	// Git's paths use forward slashes on every platform.
+	names := []string{"你好 世界.txt", quoted, "-x.txt", "nested dir/inner é.txt"}
 	for _, name := range names {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700); err != nil {
 			t.Fatal(err)
@@ -210,6 +216,9 @@ func TestRenameShowsItsPreviousPath(t *testing.T) {
 // The executable bit of a tracked file changes, stages and commits.
 func TestModeChangeStagesAndCommits(t *testing.T) {
 	t.Parallel()
+	if !posixModes {
+		t.Skip("Windows has no executable bit to change")
+	}
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")

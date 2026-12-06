@@ -58,7 +58,7 @@ func TestUndoRestoreHistoricalFileRecoversWorkingBytesIndexAndPermissions(t *tes
 		t.Fatalf("file-only restore moved HEAD to %s, want %s", got, head)
 	}
 	info, err := os.Stat(binary)
-	if err != nil || info.Mode().Perm() != 0o751 {
+	if err != nil || posixModes && info.Mode().Perm() != 0o751 {
 		t.Fatalf("Undo lost raw permission bits: %v, %v", info, err)
 	}
 }

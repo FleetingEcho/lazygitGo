@@ -376,7 +376,7 @@ func TestRemoteOpenInExplorerReportsFailureWithoutStaleTeardownToast(t *testing.
 
 func TestCodeFolderSearchUsesLiteralScopeAndRetainsRename(t *testing.T) {
 	h := menuTestApp(t)
-	folder := "roles[old]*?"
+	folder := "roles[old]" + globNameCharacters
 	useRealCodeWorkspace(t, h, map[string]string{
 		folder + "/inside.txt":  "needle\n",
 		"rolesXabc/outside.txt": "needle\n",
@@ -477,26 +477,26 @@ func TestCodeExplorerContextSearchUsesLiteralFolderAndFileScopes(t *testing.T) {
 	}{
 		{
 			name:      "folder",
-			target:    "roles[old]*?",
-			result:    "roles[old]*?/inside.txt",
+			target:    "roles[old]" + globNameCharacters,
+			result:    "roles[old]" + globNameCharacters + "/inside.txt",
 			menuLabel: "Search in folder",
-			rowLabel:  "Collapse directory roles[old]*?",
+			rowLabel:  "Collapse directory roles[old]" + globNameCharacters,
 			directory: true,
 			files: map[string]string{
-				"roles[old]*?/inside.txt": "needle\n",
-				"rolesXabc/outside.txt":   "needle\n",
+				"roles[old]" + globNameCharacters + "/inside.txt": "needle\n",
+				"rolesXabc/outside.txt":                           "needle\n",
 			},
 		},
 		{
 			name:      "file",
-			target:    "notes[old]*?.txt",
-			result:    "notes[old]*?.txt",
+			target:    "notes[old]" + globNameCharacters + ".txt",
+			result:    "notes[old]" + globNameCharacters + ".txt",
 			menuLabel: "Search in file",
-			rowLabel:  "Open notes[old]*?.txt",
+			rowLabel:  "Open notes[old]" + globNameCharacters + ".txt",
 			files: map[string]string{
-				"notes[old]*?.txt":         "needle\n",
-				"notesXabc.txt":            "needle\n",
-				"notes[old]*?/another.txt": "needle\n",
+				"notes[old]" + globNameCharacters + ".txt":         "needle\n",
+				"notesXabc.txt":                                    "needle\n",
+				"notes[old]" + globNameCharacters + "/another.txt": "needle\n",
 			},
 		},
 	} {

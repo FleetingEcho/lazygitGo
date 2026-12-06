@@ -119,7 +119,10 @@ func languageServerCommandEnvironment(base []string, program string, overrides [
 	environment := append(slices.Clone(base), overrides...)
 	var path string
 	for _, entry := range environment {
-		if value, ok := strings.CutPrefix(entry, "PATH="); ok {
+		// Windows spells it "Path" and ignores case, so the entry appended
+		// below replaces that one and must carry its folders.
+		name, value, found := strings.Cut(entry, "=")
+		if found && (name == "PATH" || runtime.GOOS == "windows" && strings.EqualFold(name, "PATH")) {
 			path = value
 		}
 	}

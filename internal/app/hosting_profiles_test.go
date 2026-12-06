@@ -152,7 +152,7 @@ func TestRepositoryBindingsShareProfileButKeepProjectFields(t *testing.T) {
 		Project: "legacy/default", IssuesURL: "https://issues.example.com/default", IssueLink: "https://issues.example.com/default/{id}",
 	})
 	_ = a.sshSecrets().Set(hostingSecretRef(a.settings.HostingAccounts[0]), "shared-token")
-	for _, repo := range []struct{ path, project string }{{"/work/one", "group/one"}, {"/work/two", "group/two"}} {
+	for _, repo := range []struct{ path, project string }{{nativePath("/work/one"), "group/one"}, {nativePath("/work/two"), "group/two"}} {
 		a.openHostingAccessForRepository(repo.path)
 		a.selectHostingProfile("shared")
 		a.hostingAccess.project = repo.project
@@ -164,7 +164,7 @@ func TestRepositoryBindingsShareProfileButKeepProjectFields(t *testing.T) {
 	if account.Project != "legacy/default" || account.IssuesURL != "https://issues.example.com/default" {
 		t.Fatalf("repository save overwrote legacy defaults: %+v", account)
 	}
-	for _, repo := range []struct{ path, project string }{{"/work/one", "group/one"}, {"/work/two", "group/two"}} {
+	for _, repo := range []struct{ path, project string }{{nativePath("/work/one"), "group/one"}, {nativePath("/work/two"), "group/two"}} {
 		binding, ok := a.hostingBindingForRepository(repo.path)
 		if !ok || binding.ProfileID != "shared" || binding.Project != repo.project {
 			t.Fatalf("binding for %s = %+v, %v", repo.path, binding, ok)
@@ -183,7 +183,7 @@ func TestRepositoryBindingsShareProfileButKeepProjectFields(t *testing.T) {
 	if a.settings.HostingAccounts[0].Name != "Renamed shared" || a.settings.HostingAccounts[0].ID != "shared" {
 		t.Fatalf("profile rename = %+v", a.settings.HostingAccounts[0])
 	}
-	if a.settings.HostingBindings["/work/one"].Project != "group/one" || a.settings.HostingBindings["/work/two"].Project != "group/two" {
+	if a.settings.HostingBindings[nativePath("/work/one")].Project != "group/one" || a.settings.HostingBindings[nativePath("/work/two")].Project != "group/two" {
 		t.Fatalf("shared edit changed bindings: %+v", a.settings.HostingBindings)
 	}
 	a.hostingAccess = hostingAccessUIState{open: true, profileID: "shared", name: "Renamed shared", provider: hostingProviderGitLab, url: "https://gitlab.example.com"}
@@ -193,7 +193,7 @@ func TestRepositoryBindingsShareProfileButKeepProjectFields(t *testing.T) {
 	if len(a.settings.HostingAccounts) != 0 || a.hostingAccess.err != "" {
 		t.Fatalf("bound profile was not deleted: accounts=%+v error=%q", a.settings.HostingAccounts, a.hostingAccess.err)
 	}
-	for _, path := range []string{"/work/one", "/work/two"} {
+	for _, path := range []string{nativePath("/work/one"), nativePath("/work/two")} {
 		if binding, ok := a.settings.HostingBindings[path]; !ok || !binding.Disabled || binding.ProfileID != "" {
 			t.Fatalf("binding for %s after delete = %+v, %v", path, binding, ok)
 		}
@@ -202,7 +202,7 @@ func TestRepositoryBindingsShareProfileButKeepProjectFields(t *testing.T) {
 
 func TestProfileCreatedFromRepositoryKeepsProjectFieldsInBinding(t *testing.T) {
 	a, _ := hostingProfileTestApp()
-	a.openHostingAccessForRepository("/work/new")
+	a.openHostingAccessForRepository(nativePath("/work/new"))
 	a.beginHostingProfile()
 	a.hostingAccess.name = "Repository profile"
 	a.hostingAccess.provider = hostingProviderGitLab
@@ -219,7 +219,7 @@ func TestProfileCreatedFromRepositoryKeepsProjectFieldsInBinding(t *testing.T) {
 	if account.Project != "" || account.IssuesURL != "" || account.IssueLink != "" {
 		t.Fatalf("repository fields leaked into global defaults: %+v", account)
 	}
-	binding := a.settings.HostingBindings["/work/new"]
+	binding := a.settings.HostingBindings[nativePath("/work/new")]
 	if binding.ProfileID != account.ID || binding.Project != "group/repository" ||
 		binding.IssuesURL != "https://issues.example.com/group/repository" ||
 		binding.IssueLink != "https://issues.example.com/group/repository/{id}" {
@@ -244,13 +244,13 @@ func TestExplicitBindingDrivesCredentialsAndIssueLinks(t *testing.T) {
 	})
 	account := a.settings.HostingAccounts[0]
 	_ = a.sshSecrets().Set(hostingSecretRef(account), "bound-token")
-	a.settings.HostingBindings = map[string]hostingBinding{"/work/project": {
+	a.settings.HostingBindings = map[string]hostingBinding{nativePath("/work/project"): {
 		ProfileID: "bound", Project: "group/bound",
 		IssuesURL: "https://issues.example.com/bound", IssueLink: "https://issues.example.com/bound/{id}",
 	}}
 	session := &hostingBindingSession{}
 	a.session = session
-	a.snapshot.Root = "/work/project"
+	a.snapshot.Root = nativePath("/work/project")
 	a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"git@code.example:group/repository.git"}}}
 	a.applyHostingAccess(session)
 	if session.provider != repository.PullRequestGitLab || !slices.Contains(session.env, "GITLAB_TOKEN=bound-token") || !slices.Contains(session.env, "GITLAB_REPO=https://gitlab.example.com/group/bound") {
@@ -280,13 +280,13 @@ func TestHostingProfileChangesSpreadBetweenTabs(t *testing.T) {
 		ID: "shared", Name: "Shared", Provider: hostingProviderGitLab, URL: "https://gitlab.example.com", Aliases: []string{"git.example.com"},
 	})
 	target, _ := hostingProfileTestApp()
-	source.settings.HostingBindings = map[string]hostingBinding{"/work/one": {ProfileID: "shared", Project: "group/one"}}
+	source.settings.HostingBindings = map[string]hostingBinding{nativePath("/work/one"): {ProfileID: "shared", Project: "group/one"}}
 	s := &shell{tabs: []*tab{{app: source}, {app: target}}}
 	s.spreadHostingAccess(source)
-	if len(target.settings.HostingAccounts) != 1 || target.settings.HostingBindings["/work/one"].Project != "group/one" {
+	if len(target.settings.HostingAccounts) != 1 || target.settings.HostingBindings[nativePath("/work/one")].Project != "group/one" {
 		t.Fatalf("target hosting settings = %+v %+v", target.settings.HostingAccounts, target.settings.HostingBindings)
 	}
-	if s.settings.HostingBindings["/work/one"].ProfileID != "shared" {
+	if s.settings.HostingBindings[nativePath("/work/one")].ProfileID != "shared" {
 		t.Fatal("the shell did not receive the shared binding")
 	}
 	target.settings.HostingAccounts[0].Aliases[0] = "changed.example.com"
@@ -296,7 +296,7 @@ func TestHostingProfileChangesSpreadBetweenTabs(t *testing.T) {
 }
 
 func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
-	a, tester, _ := recentTester(t, recentRepository{Path: "/work/recent", LastOpened: timeNow()})
+	a, tester, _ := recentTester(t, recentRepository{Path: nativePath("/work/recent"), LastOpened: timeNow()})
 	a.sshSecretBackend = &fakeSSHKeychain{}
 	if err := tester.Click("Git hosting settings"); err != nil {
 		t.Fatal(err)
@@ -359,9 +359,9 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 		t.Fatalf("Homepage profile token = %q, %v, %v", token, found, err)
 	}
 
-	a.openHostingAccessForRepository("/work/recent")
+	a.openHostingAccessForRepository(nativePath("/work/recent"))
 	tester.Frame()
-	if a.hostingAccess.repoKey != "/work/recent" || a.hostingAccess.editing || tester.HasText("Project path") {
+	if a.hostingAccess.repoKey != nativePath("/work/recent") || a.hostingAccess.editing || tester.HasText("Project path") {
 		t.Fatal("recent repository did not open its configuration list first")
 	}
 	a.selectHostingProfile(profile.ID)
@@ -372,7 +372,7 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	a.hostingAccess.project = "group/recent"
 	a.saveHostingAccess()
 	tester.Frame()
-	if binding := a.settings.HostingBindings["/work/recent"]; binding.ProfileID != profile.ID || binding.Project != "group/recent" {
+	if binding := a.settings.HostingBindings[nativePath("/work/recent")]; binding.ProfileID != profile.ID || binding.Project != "group/recent" {
 		t.Fatalf("recent repository binding = %+v", binding)
 	}
 	if a.hostingAccess.editing || !tester.HasText("Shared profile") {
@@ -393,7 +393,7 @@ func TestHostingSettingsSavesDetectedDefaultForEachRepository(t *testing.T) {
 		}
 		a.openHostingAccess()
 	}
-	openFor("/work/one", "octo/one")
+	openFor(nativePath("/work/one"), "octo/one")
 	settings := loadAppSettings(a.pathUserData)
 	if len(settings.HostingAccounts) != 1 {
 		t.Fatalf("saved %d hosting profiles, want 1", len(settings.HostingAccounts))
@@ -403,24 +403,24 @@ func TestHostingSettingsSavesDetectedDefaultForEachRepository(t *testing.T) {
 		t.Fatalf("saved profile = %+v", account)
 	}
 	want := hostingBinding{ProfileID: account.ID, Project: "octo/one", IssuesURL: "https://github.com/octo/one/issues", IssueLink: "https://github.com/octo/one/issues/{id}"}
-	if got := settings.HostingBindings["/work/one"]; got != want || a.hostingAccess.profileID != account.ID {
+	if got := settings.HostingBindings[nativePath("/work/one")]; got != want || a.hostingAccess.profileID != account.ID {
 		t.Fatalf("saved binding = %+v, want %+v", got, want)
 	}
-	openFor("/work/two", "octo/two")
-	if got := a.settings.HostingBindings["/work/two"]; len(a.settings.HostingAccounts) != 1 || got.ProfileID != account.ID || got.Project != "octo/two" || got.IssuesURL != "https://github.com/octo/two/issues" {
+	openFor(nativePath("/work/two"), "octo/two")
+	if got := a.settings.HostingBindings[nativePath("/work/two")]; len(a.settings.HostingAccounts) != 1 || got.ProfileID != account.ID || got.Project != "octo/two" || got.IssuesURL != "https://github.com/octo/two/issues" {
 		t.Fatalf("second repository binding = %+v, profiles = %+v", got, a.settings.HostingAccounts)
 	}
-	a.settings.HostingBindings["/work/one"] = hostingBinding{Disabled: true}
-	openFor("/work/one", "octo/one")
-	if !a.settings.HostingBindings["/work/one"].Disabled {
+	a.settings.HostingBindings[nativePath("/work/one")] = hostingBinding{Disabled: true}
+	openFor(nativePath("/work/one"), "octo/one")
+	if !a.settings.HostingBindings[nativePath("/work/one")].Disabled {
 		t.Fatal("opening settings re-enabled a deselected configuration")
 	}
 }
 
 func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	a, tester, _ := recentTester(t,
-		recentRepository{Path: "/work/alpha", Name: "Alpha repository", LastOpened: timeNow()},
-		recentRepository{Path: "/work/beta", Name: "Beta repository", LastOpened: timeNow()},
+		recentRepository{Path: nativePath("/work/alpha"), Name: "Alpha repository", LastOpened: timeNow()},
+		recentRepository{Path: nativePath("/work/beta"), Name: "Beta repository", LastOpened: timeNow()},
 	)
 	for index := 1; index <= 8; index++ {
 		a.settings.HostingAccounts = append(a.settings.HostingAccounts, hostingAccount{
@@ -430,10 +430,10 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	}
 	a.settings.HostingAccounts = normalizeHostingAccounts(a.settings.HostingAccounts)
 	a.settings.HostingBindings = map[string]hostingBinding{
-		"/work/alpha": {ProfileID: "profile-a"},
-		"/work/beta":  {ProfileID: "profile-a"},
+		nativePath("/work/alpha"): {ProfileID: "profile-a"},
+		nativePath("/work/beta"):  {ProfileID: "profile-a"},
 	}
-	a.openHostingAccessForRepository("/work/alpha")
+	a.openHostingAccessForRepository(nativePath("/work/alpha"))
 	tester.Frame()
 
 	list, ok := tester.Find("Git hosting list")
@@ -455,7 +455,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	if !tester.HasText("Alpha repository") || !tester.HasText("Beta repository") {
 		t.Fatalf("repository usage popup = %q", tester.Texts())
 	}
-	if binding := a.settings.HostingBindings["/work/alpha"]; binding.ProfileID != "profile-a" {
+	if binding := a.settings.HostingBindings[nativePath("/work/alpha")]; binding.ProfileID != "profile-a" {
 		t.Fatalf("repository list button changed the selection: %+v", binding)
 	}
 	a.hostingAccess.usageOpen = false
@@ -473,7 +473,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if binding := a.settings.HostingBindings["/work/alpha"]; binding.ProfileID != "profile-b" {
+	if binding := a.settings.HostingBindings[nativePath("/work/alpha")]; binding.ProfileID != "profile-b" {
 		t.Fatalf("selected repository binding = %+v", binding)
 	}
 	if selected, ok := tester.AccessByRole(ui.RoleCheckBox, "Use configuration Profile 2"); !ok || !selected.Checked {
@@ -485,7 +485,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	tester.Frame()
 	// Unchecking records an opt-out for the repository rather than deleting its
 	// binding, so it does not fall back to a configuration or open the PR page.
-	if binding, found := a.settings.HostingBindings["/work/alpha"]; !found || !binding.Disabled || binding.ProfileID != "" {
+	if binding, found := a.settings.HostingBindings[nativePath("/work/alpha")]; !found || !binding.Disabled || binding.ProfileID != "" {
 		t.Fatalf("clicking the selected configuration left binding %+v, found=%v; want an opt-out marker", binding, found)
 	}
 	if selected, ok := tester.AccessByRole(ui.RoleCheckBox, "Use configuration Profile 2"); !ok || selected.Checked {
@@ -495,7 +495,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if binding := a.settings.HostingBindings["/work/alpha"]; binding.ProfileID != "profile-a" {
+	if binding := a.settings.HostingBindings[nativePath("/work/alpha")]; binding.ProfileID != "profile-a" {
 		t.Fatalf("replacement repository binding = %+v", binding)
 	}
 	lastBefore, ok := tester.Find("Profile 8")
@@ -558,27 +558,27 @@ func TestHomepageHostingButtonAvailableWithSavedProfile(t *testing.T) {
 // While saved configurations exist but the repository uses none, the dialog
 // says so: pull requests and the remote's web links have nothing to work with.
 func TestHostingDialogWarnsWhenNoConfigurationIsApplied(t *testing.T) {
-	a, tester, _ := recentTester(t, recentRepository{Path: "/work/alpha", Name: "Alpha repository", LastOpened: timeNow()})
+	a, tester, _ := recentTester(t, recentRepository{Path: nativePath("/work/alpha"), Name: "Alpha repository", LastOpened: timeNow()})
 	a.settings.HostingAccounts = normalizeHostingAccounts([]hostingAccount{{
 		ID: "profile-a", Name: "Profile A", Provider: hostingProviderGitLab, URL: "https://gitlab.example.com",
 	}})
 	warning := tr(hostingNoneAppliedWarning)
 
 	a.settings.HostingBindings = nil
-	a.openHostingAccessForRepository("/work/alpha")
+	a.openHostingAccessForRepository(nativePath("/work/alpha"))
 	tester.Frame()
 	if !tester.HasText(warning) {
 		t.Fatalf("no warning with nothing applied: %q", tester.Texts())
 	}
 
 	// An opt-out leaves the repository with no configuration too.
-	a.settings.HostingBindings = map[string]hostingBinding{"/work/alpha": {Disabled: true}}
+	a.settings.HostingBindings = map[string]hostingBinding{nativePath("/work/alpha"): {Disabled: true}}
 	tester.Frame()
 	if !tester.HasText(warning) {
 		t.Fatal("no warning after the configuration was switched off")
 	}
 
-	a.settings.HostingBindings = map[string]hostingBinding{"/work/alpha": {ProfileID: "profile-a"}}
+	a.settings.HostingBindings = map[string]hostingBinding{nativePath("/work/alpha"): {ProfileID: "profile-a"}}
 	tester.Frame()
 	if tester.HasText(warning) {
 		t.Fatal("the warning stayed with a configuration applied")

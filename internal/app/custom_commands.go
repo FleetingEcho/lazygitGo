@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/FleetingEcho/lazygitGo/internal/app/proc"
-	"os/exec"
+
 	"runtime"
 	"strings"
 	"sync"
@@ -169,10 +169,45 @@ func customCommandInContext(command customCommandSetting, group string) bool {
 // sh -c (or cmd /C on Windows); Windows is quoted the way cmd expects.
 func shellQuote(value string) string {
 	if runtime.GOOS == "windows" {
-		// cmd.exe: double quotes, escaping embedded quotes by doubling.
-		return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
+		return cmdQuote(value)
 	}
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+// cmdQuote quotes a value for both of its readers on Windows: cmd.exe, then the
+// program splitting its own arguments. Everything is in double quotes except
+// the two characters cmd would act on there, which stand outside behind a
+// caret: a quote, and the percent sign that starts a variable. A commit subject
+// must not become code.
+func cmdQuote(value string) string {
+	var out strings.Builder
+	out.WriteByte('"')
+	backslashes := 0
+	// Backslashes before a quote are doubled, or the program reads it as one.
+	double := func() {
+		out.WriteString(strings.Repeat(`\`, backslashes))
+		backslashes = 0
+	}
+	for _, r := range value {
+		switch r {
+		case '\\':
+			backslashes++
+			out.WriteRune(r)
+			continue
+		case '"':
+			double()
+			out.WriteString(`"\^""`)
+		case '%':
+			double()
+			out.WriteString(`"^%"`)
+		default:
+			out.WriteRune(r)
+		}
+		backslashes = 0
+	}
+	double()
+	out.WriteByte('"')
+	return out.String()
 }
 
 // customCommandPlaceholders is deliberately a single-pass expansion. A
@@ -269,12 +304,7 @@ func (o *lockedOutput) String() string {
 // runTrustedShellCommandStream is runTrustedShellCommand that also reports
 // output while the command runs.
 func runTrustedShellCommandStream(ctx context.Context, root, command string, emit func(string)) (string, error) {
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = exec.CommandContext(ctx, "cmd", "/C", command)
-	} else {
-		cmd = exec.CommandContext(ctx, "sh", "-c", command)
-	}
+	cmd := repository.ShellCommand(ctx, command)
 	cmd.Dir = root
 	repository.ConfigureBackgroundCommand(cmd)
 	proc.ConfigureCustomCancellation(cmd)

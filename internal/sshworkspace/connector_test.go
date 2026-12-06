@@ -126,6 +126,7 @@ func TestEncryptedPrivateKeyUsesStablePassphraseRef(t *testing.T) {
 func TestExpandPrivateKeyPath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // Where Windows looks.
 	resolved, err := expandPrivateKeyPath("~/.ssh/id_ed25519")
 	if err != nil {
 		t.Fatal(err)

@@ -149,6 +149,9 @@ func TestTerminalOpenLinkUsesEditorForRepositoryFilesAndLeavesURLsAlone(t *testi
 	h := menuTestApp(t)
 	h.app.snapshot.Root = root
 	h.app.settings.EditorCommand = vsCodeEditorCommand
+	// An installed gopls would start in the folder and still hold it when the
+	// test removes it, which Windows refuses.
+	h.app.settings.LanguageServers = map[string]languageServerSettings{"go": {Disabled: true}}
 	h.app.openTerminal()
 	h.tester.Frame()
 	h.waitFor(t, "the terminal", func() bool {

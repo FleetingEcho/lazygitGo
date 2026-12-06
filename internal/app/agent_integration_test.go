@@ -201,7 +201,7 @@ func TestAgentIntegrationConfirmationOrderCapturedSHAsAndInspectableSuccess(t *t
 	if created.Base != "immutable-base-sha" || !created.Detach || created.Branch != "" || created.Force {
 		t.Fatalf("integration worktree was not immutable/detached: %#v", created)
 	}
-	if filepath.Dir(created.Path) != "/work" || created.Path == dependency.WorktreePath || created.Path == h.app.snapshot.Root {
+	if filepath.Dir(created.Path) != filepath.FromSlash("/work") || created.Path == dependency.WorktreePath || created.Path == h.app.snapshot.Root {
 		t.Fatalf("integration path is not a unique sibling: %q", created.Path)
 	}
 	if !state.worktreeCreated || state.worktreePath != created.Path || state.baseCommit != "immutable-base-sha" {

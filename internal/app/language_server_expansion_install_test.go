@@ -232,7 +232,7 @@ func TestLanguageServerExpansionInstallCatalogReleaseExtractsExecutable(t *testi
 		!reflect.DeepEqual(installation.ProbeArguments, profile.VersionArguments) {
 		t.Fatalf("managed clangd installation = %#v, want program %q", installation, wantProgram)
 	}
-	if info, err := os.Stat(installation.Path); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+	if info, err := os.Stat(installation.Path); err != nil || !info.Mode().IsRegular() || posixModes && info.Mode().Perm()&0o111 == 0 {
 		t.Fatalf("managed clangd executable = %#v, %v", info, err)
 	}
 	if _, err := os.Stat(filepath.Join(toolsDir, ".download.zip")); !errors.Is(err, os.ErrNotExist) {
