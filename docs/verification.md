@@ -71,7 +71,7 @@ key. macOS is ad-hoc signed so its bundled executable can be launched.
 | Job | Runner and build target | Smoke check | What a passing run establishes | What it does not establish |
 | --- | --- | --- | --- | --- |
 | Linux | `ubuntu-latest`, `linux/amd64` | Execute `build/linux-amd64/lazygitgo agent help` and check its usage output | MyGo can compile/package the Linux target and its native executable can enter and leave the headless CLI on that runner | GUI behavior, package installation, other Linux distributions/architectures, or external network access |
-| macOS | `macos-latest`, `darwin/universal` | Execute `lazygitGo.app/Contents/MacOS/lazygitGo agent help` and check its usage output and bundle identifier | Both universal slices compile, the CLI runs on the runner, and the bundle uses the existing app identifier | Execution of both slices in one run, a DMG, notarization, a Developer ID signature, GUI behavior, or every supported macOS version |
+| macOS | `macos-latest`, `darwin/arm64` and `darwin/amd64` | Execute `lazygitGo.app/Contents/MacOS/lazygitGo agent help` and check its usage output and bundle identifier | Both macOS architectures compile, the arm64 CLI runs on the runner, and the bundle uses the existing app identifier | Execution of the amd64 build, a DMG, notarization, a Developer ID signature, GUI behavior, or every supported macOS version |
 | Windows | `windows-latest`, `windows/amd64` | Execute `lazygitGo.exe agent help` and check its usage output | MyGo can compile/package the Windows target and its native executable can enter and leave the headless CLI on that runner | The NSIS installer, Windows on ARM, GUI behavior, or every supported Windows version |
 
 The `agent help` route returns before single-instance, updater, native-window,
@@ -95,8 +95,8 @@ pinned** by this workflow.
 | Git 2.32 | No Git 2.32 job or container is configured | **Not verified. Do not claim Git 2.32 compatibility from this workflow.** |
 | Other Git versions, distributions, CPU architectures, installers, remote services, or desktop environments | Not pinned or exercised unless added explicitly and shown in logs | **Unverified until a matching run is recorded.** Real-host compatibility claims need additional evidence |
 
-In particular, compiling a universal macOS binary is not the same as running
-both slices, and a successful Linux test does not prove macOS or Windows tests
+In particular, compiling the amd64 macOS binary is not the same as running
+it, and a successful Linux test does not prove macOS or Windows tests
 passed. The normal tests and race tests run on Ubuntu only; the other two
 platforms have the build/headless-smoke scope shown above.
 

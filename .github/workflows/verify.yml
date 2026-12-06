@@ -126,8 +126,8 @@ jobs:
             executable: build/linux-amd64/lazygitgo
           - name: macOS
             os: macos-latest
-            platform: darwin/universal
-            executable: build/darwin-universal/lazygitGo.app/Contents/MacOS/lazygitGo
+            platform: darwin/arm64,darwin/amd64
+            executable: build/darwin-arm64/lazygitGo.app/Contents/MacOS/lazygitGo
           - name: Windows
             os: windows-latest
             platform: windows/amd64
@@ -139,7 +139,7 @@ jobs:
           go-version-file: go.mod
       - name: Build a smoke-test artifact
         shell: bash
-        # Universal macOS runs on either hosted-runner architecture. Skipping
+        # macOS builds both architectures; the arm64 one runs on the runner. Skipping
         # installers, DMGs and notarization keeps PR builds independent of
         # NSIS, signing identities, Apple credentials and updater secrets.
         run: |
@@ -170,7 +170,7 @@ jobs:
       - name: Verify macOS bundle identity
         if: matrix.name == 'macOS'
         run: |
-          plist=build/darwin-universal/lazygitGo.app/Contents/Info.plist
+          plist=build/darwin-arm64/lazygitGo.app/Contents/Info.plist
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = dev.lazygitgo.desktop
       - name: Verify Windows product identity
         if: matrix.name == 'Windows'
