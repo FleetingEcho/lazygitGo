@@ -961,16 +961,31 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 		return
 	}
 	if commit.AuthorName != "" || commit.AuthorEmail != "" {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			a.authorAvatar(c, *commit, 24)
+		// The Co-authored-by lines of the message follow the author, on the
+		// same line while they fit. They are known once the message is read.
+		var coAuthors []coAuthor
+		if m := state.message; m.hash == commit.Hash && !m.loading && m.error == "" {
+			coAuthors = commitCoAuthors(m.message.Description)
+		}
+		person := func(avatar repository.Commit, label, tooltip string) {
+			ui.Row(c).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(8).Children(func() {
+				a.authorAvatar(c, avatar, 24)
+				ui.Text(c, label).SingleLine().MinWidth(0).Tooltip(tooltip)
+			})
+		}
+		ui.Row(c).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
 			switch {
 			case commit.AuthorName == "":
-				ui.Text(c, commit.AuthorEmail).SingleLine().MinWidth(0).Tooltip(commit.AuthorEmail)
+				person(*commit, commit.AuthorEmail, commit.AuthorEmail)
 			case commit.AuthorEmail == "":
-				ui.Text(c, commit.AuthorName).SingleLine().MinWidth(0).Tooltip(commit.AuthorName)
+				person(*commit, commit.AuthorName, commit.AuthorName)
 			default:
-				ui.Textf(c, "%s <%s>", commit.AuthorName, commit.AuthorEmail).SingleLine().MinWidth(0).
-					Tooltip(fmt.Sprintf("%s <%s>", commit.AuthorName, commit.AuthorEmail))
+				who := fmt.Sprintf("%s <%s>", commit.AuthorName, commit.AuthorEmail)
+				person(*commit, who, who)
+			}
+			for _, other := range coAuthors {
+				person(repository.Commit{Hash: commit.Hash, AuthorName: other.Name, AuthorEmail: other.Email},
+					other.label(), trf("Co-author: %s", other.label()))
 			}
 		})
 	}
