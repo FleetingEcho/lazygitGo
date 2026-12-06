@@ -492,6 +492,7 @@ func TestPatchImportRecoveryCaptureFailureDoesNotApply(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test uses a small POSIX Git wrapper")
 	}
+	enableSafetyJournalForTest(t) // the recovery capture that is made to fail is taken only while it is on
 	dir, session := patchImportRepository(t)
 	patchPath := makeImportPatch(t, dir, func() {
 		writePatchImportFile(t, dir, "imported.txt", []byte("must not appear\n"))
