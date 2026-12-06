@@ -555,7 +555,7 @@ func (a *app) compareCommitList(c *ui.Context, theme *ui.Theme) {
 							TextColor(secondaryRowColor(theme, row))
 					})
 			}
-		}).PopoverMenu(func(m *ui.Menu) {
+		}).ObserveInput(a.rightClickChooses(func() { state.selected = row.Index })).PopoverMenu(func(m *ui.Menu) {
 			a.commitRowMenuWithHistory(m, commit, services, false)
 		})
 	})

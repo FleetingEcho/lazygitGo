@@ -90,6 +90,14 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	if !tt.HasText("old.go") || tt.HasText(tr("Loading commit details…")) {
 		t.Fatal("the next commit replaced its existing files with a loading pane")
 	}
+	if _, ok := tt.Find(tr("Loading commit details")); ok {
+		t.Fatal("a load that has only just begun already shows its spinner")
+	}
+	// Once the read has been slow for a moment, the spinner says so.
+	later := time.Now().Add(spinnerDelay + time.Second)
+	spinnerClock = func() time.Time { return later }
+	t.Cleanup(func() { spinnerClock = time.Now })
+	tt.Frame()
 	if _, ok := tt.Find(tr("Loading commit details")); !ok {
 		t.Fatal("the retained commit files do not show their load in progress")
 	}
