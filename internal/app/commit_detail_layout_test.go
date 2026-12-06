@@ -99,8 +99,8 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	awaitPerformancePublication(t, updates, repainted)
 	tt.Frame()
 	nextABARead(t, session, "diff", 1)
-	if !tt.HasText(tr("Loading diff…")) {
-		t.Fatal("the retained diff does not show its load in progress")
+	if tt.HasText(tr("Loading diff…")) {
+		t.Fatal("the retained diff flashes a loading notice")
 	}
 	assertStableDiff()
 
@@ -126,7 +126,7 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	awaitPerformancePublication(t, updates, repainted)
 	tt.Frame()
 	if a.commitDiffState == nil || a.commitDiffState.New.String() != "next changes\n" || tt.HasText(tr("Loading diff…")) {
-		t.Fatal("the finished diff did not replace the retained content and dismiss progress")
+		t.Fatal("the finished diff did not replace the retained content")
 	}
 	if got, ok := tt.Find(tr("Diff")); !ok || got != bounds {
 		t.Fatalf("loading completion moved the diff: bounds=%+v, want %+v", got, bounds)
