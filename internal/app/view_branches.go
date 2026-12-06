@@ -845,18 +845,7 @@ func (a *app) branchHeaderView(c *ui.Context, branch repository.Branch) {
 			ui.Badge(c, tr("Current"))
 		})
 	}
-	if branch.UpstreamRemote != "" {
-		upstream := branch.UpstreamRemote
-		if branch.UpstreamBranch != "" {
-			upstream += "/" + branch.UpstreamBranch
-		}
-		ui.Textf(c, tr("Tracks %s"), upstream)
-		if ahead, behind, known := aheadBehind(branch); known {
-			ui.Textf(c, tr("Ahead %s · Behind %s"), ahead, behind).TextColor(theme.TextMuted)
-		} else if note := upstreamUnknown(branch); note != "" {
-			ui.Text(c, note).TextColor(theme.TextMuted)
-		}
-	}
+	a.branchDistances(c, branch)
 	if branch.Subject != "" {
 		ui.Text(c, branch.Subject).TextColor(theme.TextMuted)
 	}
@@ -1528,3 +1517,89 @@ func (a *app) confirmDeleteStaleBranches() {
 // moveCommitsModal preserves existing files while committing only the branch
 // movement. Tracked edits are rejected before Git runs; untracked work must
 // survive even when the fork point bears a file of the same name.
+
+// branchDistances is one line of badges saying how far a branch is from its
+// upstream and, for a local branch, from the default branch the Overview's
+// Branch health compares with: the first can read zero for a branch that is far
+// behind the second. The sentences are in each badge's tooltip.
+func (a *app) branchDistances(c *ui.Context, branch repository.Branch) {
+	insights := &a.cockpit.insights
+	// A failed read is not repeated on every frame.
+	if insights.healthErr == "" {
+		a.loadCockpitBranchHealth()
+	}
+	upstream := ""
+	if branch.UpstreamRemote != "" {
+		upstream = branch.UpstreamRemote
+		if branch.UpstreamBranch != "" {
+			upstream += "/" + branch.UpstreamBranch
+		}
+	}
+	base, entry := "", repository.BranchHealthEntry{}
+	if insights.healthLoaded && insights.healthGeneration == a.generation {
+		found, ok := insights.health.Distances[branch.Name]
+		name := insights.health.Default
+		if ok && name != branch.Name && name != upstream && found.Ahead >= 0 && found.Behind >= 0 {
+			base, entry = name, found
+		}
+	}
+	if upstream == "" && base == "" {
+		return
+	}
+	theme := c.Theme()
+	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+		if upstream != "" {
+			tip := trf("Tracks %s", upstream)
+			if ahead, behind, known := aheadBehind(branch); known {
+				if ahead != "0" {
+					tip += "\n" + aheadTooltip(branch)
+				}
+				if behind != "0" {
+					tip += "\n" + behindTooltip(branch)
+				}
+				branchDistanceBadge(c, upstream, ahead, behind, tip)
+			} else {
+				ui.Badge(c, upstream).Tooltip(tip)
+				if note := upstreamUnknown(branch); note != "" {
+					ui.Text(c, note).TextColor(theme.TextMuted)
+				}
+			}
+		}
+		if base != "" {
+			ahead, behind := strconv.Itoa(entry.Ahead), strconv.Itoa(entry.Behind)
+			tip := trf("Compared with %s: ahead %s · behind %s", base, ahead, behind)
+			if entry.Ahead > 0 {
+				tip += "\n" + trf("Commits on this branch that %s does not have.", base)
+			}
+			if entry.Behind > 0 {
+				tip += "\n" + trf("Commits on %s that this branch does not have.", base)
+			}
+			branchDistanceBadge(c, base, ahead, behind, tip)
+		}
+	})
+}
+
+// branchDistanceBadge is the counts as coloured arrows and the ref they are
+// counted against: green for commits ahead, amber for commits behind, and the
+// plain text color for a side with none. The colors lean toward the text color,
+// which deepens them on a light theme and lifts them on a dark one.
+func branchDistanceBadge(c *ui.Context, ref, ahead, behind, tip string) {
+	theme := c.Theme()
+	count := func(icon *ui.SVG, n string, color ui.Color) {
+		ink := theme.Text
+		if n != "0" {
+			ink = color.Mix(theme.Text, 0.3)
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
+			ui.Icon(c, icon).FontSize(theme.FontSize - 1).TextColor(ink)
+			ui.Text(c, n).FontSize(theme.FontSize - 1).Bold().TextColor(ink)
+		})
+	}
+	ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(3, 9).Radius(theme.Radius+4).
+		Border(1, theme.Border.Mix(theme.Text, 0.25)).
+		Tooltip(tip).Label(trf("Compared with %s: ahead %s · behind %s", ref, ahead, behind)).Children(func() {
+		count(arrowUpIcon, ahead, theme.Success)
+		count(arrowDownIcon, behind, theme.Warning)
+		ui.Text(c, ref).FontSize(theme.FontSize - 1).TextColor(theme.Text).SingleLine()
+	})
+}
