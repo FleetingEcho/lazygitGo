@@ -61,14 +61,21 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 	heat := insights.heatmap
 	line := a.cockpit.insights.heatmapLine
 	actions := func() {
-		// The Contributors card's branch: choosing it in either re-reads both.
-		a.cockpitBranchPicker(c, &a.cockpit.insights.heatBranchInput, &a.cockpit.insights.heatBranchEditing)
-		if flat := cockpitViewToggle(c, "Show commits as a grid of days", heatGridIcon, !line); flat {
-			a.cockpit.insights.heatmapLine = false
-		}
-		if flat := cockpitViewToggle(c, "Show commits as a line over the weeks", lineChartIcon, line); flat {
-			a.cockpit.insights.heatmapLine = true
-		}
+		// This card's own branch: choosing it never moves another card.
+		a.cockpitFlatPicker(c, branchPickerSpec{
+			input: &a.cockpit.insights.heatBranchInput, editing: &a.cockpit.insights.heatBranchEditing,
+			shown: a.cockpit.insights.heatSelLabel,
+			label: tr("Branch for Commit activity"), placeholder: tr("All branches"),
+			choices: a.contributorBranchChoices, choose: a.selectHeatBranch,
+		})
+		cockpitToggleGroup(c, func() {
+			if flat := cockpitViewToggle(c, "Show commits as a grid of days", heatGridIcon, !line); flat {
+				a.cockpit.insights.heatmapLine = false
+			}
+			if flat := cockpitViewToggle(c, "Show commits as a line over the weeks", lineChartIcon, line); flat {
+				a.cockpit.insights.heatmapLine = true
+			}
+		})
 	}
 	a.cockpitCardWithActions(c, "heatmap", "Commit activity", historyIcon, actions, func() {
 		theme := c.Theme()
@@ -237,66 +244,68 @@ func (a *app) cockpitBranchHealthCard(c *ui.Context) {
 		// branches, each opening in Branches. A row says only what matters for its
 		// group: how old, or how far behind.
 		now := time.Now()
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch).Gap(10).Children(func() {
-			ui.Column(c).Width(150).Shrink(0).Gap(2).Label(tr("Branch groups")).Children(func() {
-				for index, category := range categories {
-					index, category := index, category
-					count := len(health.Groups[index])
-					c.Key(fmt.Sprintf("branch-group:%d", index))
-					active := selected == index
-					// Every tab has the same layout: dot, name, then the count at the
-					// right edge, so the three line up whatever their state.
-					tab := navButtonBase(c).FillWidth().MinWidth(0).Height(32).Gap(8).Padding(0, 10).AlignItems(ui.Center).
-						Radius(theme.Radius).Label(fmt.Sprintf("%d %s", count, category.name)).
-						Tooltip(category.meaning).Selected(active).Disabled(count == 0)
-					switch {
-					case active:
-						tab.Background(category.color.Alpha(0.14))
-					case count > 0 && tab.Hovered():
-						tab.Background(theme.SurfaceHover)
-					}
-					tab.Children(func() {
-						dot, label, number := category.color, theme.Text, theme.TextMuted
-						if count == 0 {
-							dot, label = theme.TextMuted.Alpha(0.35), theme.TextMuted.Alpha(0.6)
+		cockpitCentered(c, false, func() {
+			ui.Row(c).FillWidth().MinWidth(0).Grow(1).AlignItems(ui.Stretch).Gap(10).Children(func() {
+				ui.Column(c).Width(150).Shrink(0).Gap(2).Justify(ui.SpaceEvenly).Label(tr("Branch groups")).Children(func() {
+					for index, category := range categories {
+						index, category := index, category
+						count := len(health.Groups[index])
+						c.Key(fmt.Sprintf("branch-group:%d", index))
+						active := selected == index
+						// Every tab has the same layout: dot, name, then the count at the
+						// right edge, so the three line up whatever their state.
+						tab := navButtonBase(c).FillWidth().MinWidth(0).Height(32).Gap(8).Padding(0, 10).AlignItems(ui.Center).
+							Radius(theme.Radius).Label(fmt.Sprintf("%d %s", count, category.name)).
+							Tooltip(category.meaning).Selected(active).Disabled(count == 0)
+						switch {
+						case active:
+							tab.Background(category.color.Alpha(0.14))
+						case count > 0 && tab.Hovered():
+							tab.Background(theme.SurfaceHover)
 						}
-						if active {
-							number = category.color
-						}
-						ui.Box(c).Width(8).Height(8).Radius(4).Background(dot).Shrink(0)
-						ui.Text(c, category.name).FontSize(theme.FontSize - 1).TextColor(label).SingleLine().Width(0).Grow(1).MinWidth(0)
-						ui.Text(c, fmt.Sprintf("%d", count)).FontSize(theme.FontSize - 1).Bold().TextColor(number).SingleLine().Shrink(0)
-					})
-					if tab.Clicked() && count > 0 {
-						a.cockpit.insights.healthCategory = index
-					}
-				}
-			})
-			ui.Box(c).Width(1).AlignSelf(ui.Stretch).Background(theme.Border.Alpha(0.6)).Shrink(0)
-			// The list scrolls when there are many.
-			ui.Scroll(c).Grow(1).Basis(0).MinWidth(0).MaxHeight(158).Children(func() {
-				ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
-					for _, branch := range health.Groups[selected] {
-						branch := branch
-						c.Key("health-branch:" + branch.Name)
-						row := navButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(4, 6).AlignItems(ui.Center).
-							Radius(theme.Radius).Role(ui.RoleOption).Label(branch.Name)
-						if row.Hovered() {
-							row.Background(theme.SurfaceHover)
-						}
-						row.Children(func() {
-							ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.TextMuted).Shrink(0)
-							ui.Text(c, branch.Name).SingleLine().Width(0).Grow(1).MinWidth(0).Tooltip(branch.Name)
-							detail := cockpitBranchAge(branch.LastCommit, now)
-							if selected == branchCategoryBehind && branch.Behind > 0 {
-								detail = trf("%d behind", branch.Behind)
+						tab.Children(func() {
+							dot, label, number := category.color, theme.Text, theme.TextMuted
+							if count == 0 {
+								dot, label = theme.TextMuted.Alpha(0.35), theme.TextMuted.Alpha(0.6)
 							}
-							ui.Text(c, detail).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine().Shrink(0)
+							if active {
+								number = category.color
+							}
+							ui.Box(c).Width(8).Height(8).Radius(4).Background(dot).Shrink(0)
+							ui.Text(c, category.name).FontSize(theme.FontSize - 1).TextColor(label).SingleLine().Width(0).Grow(1).MinWidth(0)
+							ui.Text(c, fmt.Sprintf("%d", count)).FontSize(theme.FontSize - 1).Bold().TextColor(number).SingleLine().Shrink(0)
 						})
-						if row.Clicked() {
-							a.revealBranch(branch.Name)
+						if tab.Clicked() && count > 0 {
+							a.cockpit.insights.healthCategory = index
 						}
 					}
+				})
+				ui.Box(c).Width(1).AlignSelf(ui.Stretch).Background(theme.Border.Alpha(0.6)).Shrink(0)
+				// The list scrolls when there are many.
+				ui.Scroll(c).Grow(1).Basis(0).MinWidth(0).MaxHeight(158).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
+						for _, branch := range health.Groups[selected] {
+							branch := branch
+							c.Key("health-branch:" + branch.Name)
+							row := navButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(4, 6).AlignItems(ui.Center).
+								Radius(theme.Radius).Role(ui.RoleOption).Label(branch.Name)
+							if row.Hovered() {
+								row.Background(theme.SurfaceHover)
+							}
+							row.Children(func() {
+								ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.TextMuted).Shrink(0)
+								ui.Text(c, branch.Name).SingleLine().Width(0).Grow(1).MinWidth(0).Tooltip(branch.Name)
+								detail := cockpitBranchAge(branch.LastCommit, now)
+								if selected == branchCategoryBehind && branch.Behind > 0 {
+									detail = trf("%d behind", branch.Behind)
+								}
+								ui.Text(c, detail).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine().Shrink(0)
+							})
+							if row.Clicked() {
+								a.revealBranch(branch.Name)
+							}
+						}
+					})
 				})
 			})
 		})
@@ -327,6 +336,14 @@ func cockpitBranchAge(unix int64, now time.Time) string {
 		return trf("%d months ago", days/30)
 	}
 	return trf("%d years ago", days/365)
+}
+
+// cockpitToggleGroup frames a card's view toggles as one group, like the
+// layout switch in the header, so it is clear they choose between views.
+func cockpitToggleGroup(c *ui.Context, body func()) {
+	theme := c.Theme()
+	ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2).Shrink(0).
+		Background(theme.Background).Border(1, theme.Border).Radius(7).Children(body)
 }
 
 // cockpitViewToggle is a small icon button choosing between views of a card;

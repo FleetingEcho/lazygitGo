@@ -982,15 +982,15 @@ var themeChoices = map[string]themeChoice{
 			selection: ui.RGBA(74, 111, 165, 0.2), focus: ui.RGBA(74, 111, 165, 0.55),
 		})
 	}},
-	// Paper: warm newsprint paper, near-black ink and a red accent.
+	// Paper: warm newsprint paper, near-black ink and an ink-blue accent.
 	"Paper": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
 			background: "#f4f1ea", surface: "#ebe6da", surfaceHover: "#e1dbcc",
 			surfacePressed: "#d5ceba", border: "#c9c1ab", text: "#222222",
-			textMuted: "#5f594c", accent: "#a4493d", accentHover: "#913f35",
-			accentPressed: "#74322a", accentText: "#ffffff", danger: "#c62828",
+			textMuted: "#5f594c", accent: "#3f5f7a", accentHover: "#365269",
+			accentPressed: "#2b4256", accentText: "#ffffff", danger: "#c62828",
 			warning: "#8a5a00", success: "#2e7d32",
-			selection: ui.RGBA(164, 73, 61, 0.2), focus: ui.RGBA(164, 73, 61, 0.55),
+			selection: ui.RGBA(63, 95, 122, 0.2), focus: ui.RGBA(63, 95, 122, 0.55),
 		})
 	}},
 	// VS Code's Light Modern, its default light theme: a white editor, #3b3b3b
