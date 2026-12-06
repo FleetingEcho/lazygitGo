@@ -772,14 +772,16 @@ func (a *app) changeSectionView(c *ui.Context, title string, icon *ui.SVG, count
 		if len(rows) == 0 {
 			empty := func() {
 				ui.Text(c, tr("No files here")).TextColor(c.Theme().TextMuted).
-					FontSize(c.Theme().FontSize-1).Padding(4, 8)
+					FontSize(c.Theme().FontSize-1).Padding(4, 8).TextAlign(ui.Center)
 			}
 			if fill {
 				// A section that takes the pane's spare room shows its note in
 				// the middle of it, where it is seen.
 				ui.Column(c).Grow(1).Center().Children(empty)
 			} else {
-				empty()
+				// One that does not keeps a short strip of its own, with the note
+				// in the middle of it.
+				ui.Row(c).FillWidth().Center().Children(empty)
 			}
 			return
 		}
@@ -966,6 +968,18 @@ func (a *app) changesHeader(c *ui.Context) {
 					a.beginCommitWithoutHooks()
 				}
 				m.Separator()
+				// The clean-up commands: each asks first, and says what it would
+				// remove before it does.
+				if m.Item(tr("Discard unstaged changes")).Disabled(a.actionBusy || a.session == nil).Chosen() {
+					a.confirmDiscardUnstaged()
+				}
+				if m.Item(tr("Remove untracked files")).Disabled(a.actionBusy || a.session == nil).Chosen() {
+					a.confirmCleanWorktree(false)
+				}
+				if m.Item(tr("Remove untracked and ignored files")).Disabled(a.actionBusy || a.session == nil).Chosen() {
+					a.confirmCleanWorktree(true)
+				}
+				m.Separator()
 				if m.Item(tr("Expand all sections")).Chosen() {
 					a.mergeExpanded, a.stagedExpanded, a.changesExpanded = true, true, true
 				}
@@ -1069,6 +1083,10 @@ func (a *app) reviewFilterRow(c *ui.Context) {
 	})
 }
 
+// changeHeaderRoomyWidth is the width a section header needs to show the count of
+// the chosen files beside the batch menu.
+const changeHeaderRoomyWidth = float32(340)
+
 // changeHeaderRow keeps the section chevron, title, file count and actions
 // visible while the list scrolls.
 func (a *app) changeHeaderRow(c *ui.Context, title string, icon *ui.SVG, count int, open bool, section changeSection) {
@@ -1077,8 +1095,11 @@ func (a *app) changeHeaderRow(c *ui.Context, title string, icon *ui.SVG, count i
 	if !open {
 		arrow, toggleLabel = "▸", trf("Expand %s", tr(title))
 	}
-	ui.Row(c).Height(32).Shrink(0).AlignItems(ui.Center).
-		Background(theme.Surface).Radius(theme.Radius).Children(func() {
+	header := ui.Row(c).FillWidth().MinWidth(0).Height(32).Shrink(0).AlignItems(ui.Center).
+		Background(theme.Surface).Radius(theme.Radius)
+	// A narrow list leaves out what it cannot fit instead of running past the bar.
+	roomy := a.headerHasRoom(c, header, changeHeaderRoomyWidth)
+	header.Children(func() {
 		toggle := navButtonBase(c).Grow(1).Gap(8).AlignItems(ui.Center).Padding(5, 8).
 			Label(toggleLabel).Tooltip(toggleLabel)
 		toggle.Children(func() {
@@ -1112,7 +1133,7 @@ func (a *app) changeHeaderRow(c *ui.Context, title string, icon *ui.SVG, count i
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(5, 8, 5, 0).Children(func() {
 			if section == changeSectionChanges {
-				a.changeSelectionControls(c)
+				a.changeSelectionControls(c, roomy)
 			}
 			if section == changeSectionStaged {
 				flatIconButton(c, "Stash staged changes", "Stash the staged files, leaving the rest in the tree", stashIcon, 14, 4,
@@ -1131,6 +1152,10 @@ func (a *app) changeHeaderRow(c *ui.Context, title string, icon *ui.SVG, count i
 				}
 				flatIconButton(c, unstageAllLabel, unstageAllTooltip, unstageIcon, 14, 4,
 					a.actionBusy || !hasStagedFiles(a.snapshot.Files) || a.hasRestorableFileRecovery(), a.unstageAllShown)
+				return
+			}
+			if section == changeSectionChanges && a.changeSelectionMode {
+				// The batch menu stages, stashes and discards the files chosen.
 				return
 			}
 			stageAllTooltip := "Stage every change"
@@ -1278,7 +1303,14 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 		statusSlot(row.Context, changeStatusLetter(change),
 			rowStatusColor(theme, row, statusColor(theme, file)))
 	})
-	element.PopoverMenu(func(m *ui.Menu) { a.fileRowMenu(m, index, services) })
+	// In batch mode a click anywhere on the row checks it.
+	if a.changeSelectionMode && !a.actionBusy && (element.RowClicked() || element.RowDoubleClicked()) {
+		a.toggleChangeForBatch(file.Path)
+	}
+	// A right-click chooses the row first, so the highlight names the file the
+	// menu acts on.
+	element.ObserveInput(a.rightClickChooses(func() { a.selectedFile = index })).
+		PopoverMenu(func(m *ui.Menu) { a.fileRowMenu(m, index, services) })
 }
 
 // displayPathFor is the path a file row shows: the file's name in tree mode,

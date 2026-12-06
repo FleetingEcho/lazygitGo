@@ -52,10 +52,12 @@ func (a *app) commitSelectionModeButton(c *ui.Context) {
 	button := navButton(c, "").Padding(3, 5)
 	clicked := button.Label(tr("Select multiple commits")).Tooltip(tr("Show or hide commit selection checkboxes")).Disabled(a.actionBusy).Clicked()
 	button.Children(func() {
-		icon := ui.Icon(c, selectCommitsIcon).FontSize(13)
+		// While the mode is on, the button leaves it: an X says so.
 		if a.commitSelectionMode {
-			icon.TextColor(theme.Accent)
+			ui.Icon(c, closeIcon).FontSize(13).TextColor(theme.Accent)
+			return
 		}
+		ui.Icon(c, selectCommitsIcon).FontSize(13)
 	})
 	if a.commitSelectionMode {
 		button.Background(theme.Accent.Alpha(0.14))

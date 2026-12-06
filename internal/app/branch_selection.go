@@ -82,10 +82,12 @@ func (a *app) branchSelectionModeButton(c *ui.Context) {
 	clicked := button.Label(tr("Select multiple branches")).
 		Tooltip(tr("Show or hide branch selection checkboxes")).Disabled(a.actionBusy).Clicked()
 	button.Children(func() {
-		icon := ui.Icon(c, selectCommitsIcon).FontSize(13)
+		// While the mode is on, the button leaves it: an X says so.
 		if a.branchSelectionMode {
-			icon.TextColor(theme.Accent)
+			ui.Icon(c, closeIcon).FontSize(13).TextColor(theme.Accent)
+			return
 		}
+		ui.Icon(c, selectCommitsIcon).FontSize(13)
 	})
 	if a.branchSelectionMode {
 		button.Background(theme.Accent.Alpha(0.14))

@@ -135,7 +135,7 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 				if a.remoteTransfersAvailable() {
 					directory.MinHeight(38)
 				}
-				directory.PopoverMenu(func(m *ui.Menu) {
+				directory.ObserveInput(a.rightClickChooses(func() { a.selectCodeRow(row.Index) })).PopoverMenu(func(m *ui.Menu) {
 					a.codeExplorerMenu(m, item, row.Context.Services())
 					a.remoteTransferExplorerMenu(m, item)
 				})
@@ -155,6 +155,7 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 			button := ui.ButtonBase(row.Context).Grow(1).Gap(6).Padding(6, 8, 6, float32(8+16*item.depth)).
 				Label(tr("Open") + " " + item.path).
 				Drag(codeExplorerDrag{path: item.path}).
+				ObserveInput(a.rightClickChooses(func() { a.selectCodeRow(row.Index) })).
 				PopoverMenu(func(m *ui.Menu) {
 					a.codeExplorerMenu(m, item, row.Context.Services())
 					a.remoteTransferExplorerMenu(m, item)
@@ -954,7 +955,11 @@ func (a *app) codeDocumentView(c *ui.Context, document *codeDocument) {
 			})
 		}
 	}
-	if !a.settings.MarkdownPreview || !isMarkdownDocument(document.path) {
+	// While the file's blame shows, the source is all there is: neither the
+	// side-by-side preview nor the full-width editor, which have no blame, so
+	// the Markdown reads as text beside who wrote each line. They return when
+	// the blame is turned off.
+	if !a.settings.MarkdownPreview || !isMarkdownDocument(document.path) || codeBlameShown(document) {
 		content()
 		return
 	}
