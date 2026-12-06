@@ -11,6 +11,7 @@ import (
 )
 
 func TestClearUnfinishedIndexesCancelsAndWaitsForBuilders(t *testing.T) {
+	requireCodeSearchIndex(t)
 	previousAsync := cacheCleanupAsync
 	cacheCleanupAsync = func(fn func()) { go fn() }
 	t.Cleanup(func() { cacheCleanupAsync = previousAsync })

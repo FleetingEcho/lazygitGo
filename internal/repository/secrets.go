@@ -32,12 +32,25 @@ func RedactSecrets(text string) string {
 	if text == "" {
 		return ""
 	}
+	// First, so that no control code can sit inside a secret and hide it.
+	text = stripTerminalCodes(text)
 	text = urlPattern.ReplaceAllStringFunc(text, redactURL)
 	text = credentialFlagPattern.ReplaceAllString(text, `${1}`+redactedSecret)
 	text = credentialAssignmentPattern.ReplaceAllString(text, `${1}`+redactedSecret)
 	text = authorizationPattern.ReplaceAllString(text, `${1}`+redactedSecret)
 	text = authSchemePattern.ReplaceAllString(text, `${1} `+redactedSecret)
 	return text
+}
+
+var terminalCodePattern = regexp.MustCompile(`\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[@-_])`)
+
+// stripTerminalCodes removes the control codes a pseudo-terminal puts around a
+// command's output. Windows' adds them even to Git's plain errors.
+func stripTerminalCodes(text string) string {
+	if !strings.ContainsRune(text, '\x1b') {
+		return text
+	}
+	return terminalCodePattern.ReplaceAllString(text, "")
 }
 
 // redactURL masks userinfo without parsing and re-serializing the URL. Git

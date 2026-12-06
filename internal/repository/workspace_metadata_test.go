@@ -62,7 +62,7 @@ func TestWorkspaceSnapshotPreservesRawFilteredPayloads(t *testing.T) {
 		t.Fatalf("raw filtered worktree = %v, want %v (%v)", content, modified, err)
 	}
 	info, err := os.Stat(payload)
-	if err != nil || info.Mode().Perm() != 0o711 {
+	if err != nil || posixModes && info.Mode().Perm() != 0o711 {
 		t.Fatalf("raw filtered permissions = %v, %v", info, err)
 	}
 	if got := gitOutput(t, dir, "show", ":payload.bin"); got != storedIndex {
@@ -166,7 +166,7 @@ func TestWorkspaceSnapshotPreservesConflictIndexAndOperationMetadata(t *testing.
 		t.Fatalf("clean staged index =\n%s\nwant\n%s", got, cleanIndex)
 	}
 	info, err := os.Stat(filepath.Join(dir, "a.txt"))
-	if err != nil || info.Mode().Perm() != 0o751 {
+	if err != nil || posixModes && info.Mode().Perm() != 0o751 {
 		t.Fatalf("clean conflict-file permissions = %v, %v", info.Mode(), err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(dir, "private.env")); string(got) != "preserve-conflict-recovery\n" {

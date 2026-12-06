@@ -37,7 +37,7 @@ func newFileRecoveryApp(t *testing.T, dir string, session repository.Session) *h
 	openFixture(t, h.tester)
 	h.settle(t)
 	h.waitFor(t, "real repository recovery details", func() bool {
-		return h.app.state == stateReady && h.app.snapshot.Root == dir
+		return h.app.state == stateReady && filepath.Clean(h.app.snapshot.Root) == dir
 	})
 	h.tester.Frame()
 	return h
@@ -499,6 +499,9 @@ func TestRealAppRecoverySupportsBinaryExecutableAndDeletion(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			if test.name == "executable mode" && !posixModes {
+				t.Skip("Windows has no executable bit to keep")
+			}
 			dir, session := newFileRecoveryConflict(t, test.versions)
 			path := test.versions.name
 			originalFile := readRecoveryFile(t, dir, path)

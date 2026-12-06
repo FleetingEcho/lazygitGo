@@ -60,7 +60,8 @@ func TestRunLocalHostingCommandReportsMissingToolAsSetup(t *testing.T) {
 func TestWithProgramDirectoryOnPath(t *testing.T) {
 	t.Parallel()
 	sep := string(os.PathListSeparator)
-	dir := filepath.Join(string(filepath.Separator), "opt", "homebrew", "bin")
+	// The volume makes it absolute on Windows too.
+	dir := filepath.Join(filepath.VolumeName(os.TempDir())+string(filepath.Separator), "opt", "homebrew", "bin")
 	program := filepath.Join(dir, "gh")
 
 	got := withProgramDirectoryOnPath([]string{"HOME=/x", "PATH=/usr/bin" + sep + "/bin"}, program)
@@ -76,6 +77,12 @@ func TestWithProgramDirectoryOnPath(t *testing.T) {
 	}
 	if got := withProgramDirectoryOnPath([]string{"PATH=/bin"}, "gh"); got[0] != "PATH=/bin" {
 		t.Fatalf("relative program changed PATH: %v", got)
+	}
+	if runtime.GOOS == "windows" {
+		got := withProgramDirectoryOnPath([]string{"Path=C:\\Windows"}, program)
+		if len(got) != 1 || got[0] != "Path=C:\\Windows"+sep+dir {
+			t.Fatalf("Windows' Path was not extended: %q", got)
+		}
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -315,9 +316,19 @@ func (s *gitSession) runRemoteRebase(base string, options remoteRebaseOptions) e
 func remoteRebaseEnvironment(editor, sequenceEditor string) []string {
 	return []string{
 		"LANG=C", "LC_ALL=C", "LC_MESSAGES=C",
-		"GIT_EDITOR=" + editor,
-		"GIT_SEQUENCE_EDITOR=" + sequenceEditor,
+		"GIT_EDITOR=" + editorCommand(editor),
+		"GIT_SEQUENCE_EDITOR=" + editorCommand(sequenceEditor),
 	}
+}
+
+// editorCommand makes an editor script's path a command for Git, which hands
+// the value to a shell: unquoted, a Windows path loses its backslashes there
+// and one with spaces is split. ":" stays the shell's own no-op.
+func editorCommand(script string) string {
+	if script == ":" {
+		return script
+	}
+	return sshworkspace.ShellQuote(filepath.ToSlash(script))
 }
 
 func (s *gitSession) remoteRebaseEditor(message []byte) (string, func(), error) {
