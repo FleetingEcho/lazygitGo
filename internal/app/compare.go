@@ -679,7 +679,8 @@ func (a *app) compareFilesView(c *ui.Context, theme *ui.Theme) {
 						ui.Text(row.Context, item.name).Grow(1).SingleLine().Tooltip(file.Path)
 						commitFileDiffStat(row.Context, file, row.Selected())
 						statusSlot(row.Context, statusLetter(file.Status), rowStatusColor(theme, row, theme.Warning))
-					}).PopoverMenu(func(m *ui.Menu) { a.compareFileMenu(m, row.Index, services) })
+					}).ObserveInput(a.rightClickChooses(func() { a.selectCompareFileRow(row.Index) })).
+						PopoverMenu(func(m *ui.Menu) { a.compareFileMenu(m, row.Index, services) })
 				})
 				if a.keyboardListChanged(&a.compare.list, list) {
 					a.selectCompareFileRow(a.compare.selectedRow)
