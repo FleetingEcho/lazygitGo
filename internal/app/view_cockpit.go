@@ -19,6 +19,9 @@ type cockpitUIState struct {
 	tileInRow bool
 	// tileGrow is the share of a row the card being built takes, 1 when unset.
 	tileGrow float32
+	// tileFit says a card stacked on its own is as high as its content, instead
+	// of taking an equal share of the column's height.
+	tileFit bool
 	// width is the Overview's measured width, so charts can size their bars to it.
 	width float32
 	// contributors is the history statistics the Overview's Contributors card
@@ -632,19 +635,19 @@ func (a *app) cockpitView(c *ui.Context) {
 					ui.Grid(c).FillWidth().MinWidth(0).Grow(2).Shrink(0).Columns(1).GridRows(2).Children(func() {
 						c.Key("cockpit-insight-row")
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch).Children(func() {
-							a.cockpitBranchHealthCard(c)
+							a.cockpitWorkingTreeCard(c, summary)
 							a.cockpitCommitHistoryCard(c, summary)
 						})
 						c.Key("cockpit-status-row")
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch).Children(func() {
-							a.cockpitWorkingTreeCard(c, summary)
+							a.cockpitBranchHealthCard(c)
 							a.cockpitCollaborationCard(c, summary)
 						})
 					})
 				} else {
-					a.cockpitBranchHealthCard(c)
-					a.cockpitCommitHistoryCard(c, summary)
 					a.cockpitWorkingTreeCard(c, summary)
+					a.cockpitCommitHistoryCard(c, summary)
+					a.cockpitBranchHealthCard(c)
 					a.cockpitCollaborationCard(c, summary)
 				}
 				a.cockpit.tileInRow = false
@@ -671,9 +674,12 @@ func (a *app) cockpitCardWithBadge(c *ui.Context, id, title string, icon *ui.SVG
 	theme := c.Theme()
 	c.Key("cockpit-card:" + id)
 	card := ui.Column(c).MinWidth(0).Gap(4).Padding(7, 10).Clip()
-	if a.cockpit.tileInRow {
+	switch {
+	case a.cockpit.tileInRow:
 		card = card.Width(0).Grow(max(a.cockpit.tileGrow, 1))
-	} else {
+	case a.cockpit.tileFit:
+		card = card.FillWidth().Shrink(0)
+	default:
 		card = card.FillWidth().Grow(1).Shrink(0)
 	}
 	a.cockpitCardKeys(c, id, islandCard(c, card).Label(tr(title))).Children(func() {
@@ -789,6 +795,10 @@ func (a *app) cockpitWorkingTreeCard(c *ui.Context, summary cockpitSummary) {
 			a.cockpitCommandButton(c, commandCommitStaged, "Commit staged", false)
 		}
 	}
+	// Stacked, an equal share of the height can be less than the chart needs,
+	// and the card would cut it off.
+	a.cockpit.tileFit = true
+	defer func() { a.cockpit.tileFit = false }()
 	a.cockpitCardWithActions(c, "working-tree", "Working tree", folderIcon, actions, func() {
 		theme := c.Theme()
 		total := work.Staged + work.Unstaged + work.Untracked + work.Conflicted
@@ -813,10 +823,19 @@ func (a *app) cockpitWorkingTreeCard(c *ui.Context, summary cockpitSummary) {
 			number = theme.Danger
 		}
 		// Left: the total, in a column as wide as Branch health's tab list so the
-		// two dividers line up. Right: where those changes stand, as bars or a pie.
+		// two dividers line up (a narrow card gives that up for the chart's room).
+		// Right: where those changes stand, as bars or a pie.
 		cockpitCentered(c, false, func() {
-			ui.Row(c).FillWidth().MinWidth(0).Grow(1).AlignItems(ui.Stretch).Gap(10).Children(func() {
-				ui.Column(c).Width(150).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Gap(0).Padding(0, 10).Children(func() {
+			row := ui.Row(c).FillWidth().MinWidth(0).Grow(1).AlignItems(ui.Stretch).Gap(10)
+			width := a.measuredPaneWidth(c, row)
+			row.Children(func() {
+				column := ui.Column(c).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Gap(0)
+				if width > 0 && width < cockpitWorkNarrowWidth {
+					column = column.Padding(0, 2)
+				} else {
+					column = column.Width(150).Padding(0, 10)
+				}
+				column.Children(func() {
 					ui.Text(c, fmt.Sprintf("%d", total)).FontSize(34).Bold().TextColor(number).SingleLine()
 					ui.Text(c, tr("changed files")).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).SingleLine()
 				})
