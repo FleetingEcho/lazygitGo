@@ -695,13 +695,28 @@ func (a *app) escapeBranchFullscreen() {
 	}
 }
 
+// branchHeaderRoomyWidth is the width the Branches title row needs for every
+// button.
+const branchHeaderRoomyWidth = float32(360)
+
 // branchListView is the first column: the local branches. It takes the
 // keyboard as the section opens, so the arrows choose a branch and the other
 // columns follow.
 func (a *app) branchListView(c *ui.Context) {
 	theme := c.Theme()
 	islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+		header := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(7)
+		// A narrow list keeps the refresh, new, filter and collapse buttons and
+		// leaves the rest out, rather than running past the pane's edge.
+		need := branchHeaderRoomyWidth
+		if len(a.staleGoneBranches()) > 0 {
+			need += 32 // the stale-branch button is one more
+		}
+		if a.branchListFilterApplied.active() {
+			need += 32 // and so is the one that clears the filter
+		}
+		roomy := a.headerHasRoom(c, header, need)
+		header.Children(func() {
 			ui.Icon(c, branchesIcon).FontSize(14).TextColor(theme.Accent)
 			ui.Text(c, tr("Branches")).Bold().Grow(1)
 			listRefreshButton(c, listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
@@ -709,17 +724,23 @@ func (a *app) branchListView(c *ui.Context) {
 					a.beginRefresh()
 					a.requestBranchTips(true)
 				}})
-			if stale := a.staleGoneBranches(); len(stale) > 0 {
+			if stale := a.staleGoneBranches(); roomy && len(stale) > 0 {
 				flatIconButton(c, trf("Delete %d stale branch%s", len(stale), pluralS(len(stale))),
 					tr("Delete branches whose upstream is gone"), trashIcon, 14, 6,
 					a.actionBusy, a.confirmDeleteStaleBranches)
 			}
 			rowIconButton(c, "New branch", "Create a branch from a local branch",
 				stageIcon, func() { a.openBranchForm("") })
-			flatIconButton(c, tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
-				a.actionBusy || len(a.snapshot.Branches) == 0, a.openStackSync)
-			a.branchSelectionModeButton(c)
-			a.branchSortButton(c)
+			if roomy {
+				flatIconButton(c, tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
+					a.actionBusy || len(a.snapshot.Branches) == 0, a.openStackSync)
+			}
+			if roomy || a.branchSelectionMode {
+				a.branchSelectionModeButton(c)
+			}
+			if roomy {
+				a.branchSortButton(c)
+			}
 			commitFilterButton(c, "Filter branches by name, remote, author, last commit and state",
 				a.branchListFilterApplied.active(), a.openBranchListFilter)
 			paneCollapseButton(c, &a.workspacePaneCollapsed[sectionBranches], "Collapse list pane")
