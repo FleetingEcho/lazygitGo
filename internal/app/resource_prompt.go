@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"log"
 	"os"
 	"os/exec"
@@ -41,7 +42,9 @@ func nativePrompt(reason guardReason) bool {
 	case "windows":
 		script := `Add-Type -AssemblyName PresentationFramework; ` +
 			`[System.Windows.MessageBox]::Show(` + powershellQuote(message+"\n\nYes: "+restart+"\nNo: "+keep) + `,` + powershellQuote(title) + `,'YesNo','Warning')`
-		output, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-Command", script).Output()
+		command := exec.CommandContext(ctx, "powershell", "-NoProfile", "-Command", script)
+		repository.ConfigureBackgroundCommand(command)
+		output, err := command.Output()
 		return err == nil && strings.TrimSpace(string(output)) == "Yes"
 	}
 	if path, err := exec.LookPath("zenity"); err == nil {
@@ -95,7 +98,9 @@ func restartProcess() {
 		}
 		script += ` -ArgumentList ` + strings.Join(quoted, ",")
 	}
-	if err := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script).Start(); err != nil {
+	restartCommand := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script)
+	repository.ConfigureBackgroundCommand(restartCommand)
+	if err := restartCommand.Start(); err != nil {
 		log.Printf("restart: %v", err)
 		return
 	}

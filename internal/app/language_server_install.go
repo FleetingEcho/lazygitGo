@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"io"
 	"net/http"
 	"os"
@@ -37,6 +38,7 @@ var languageServerInstallMu sync.Mutex
 
 var runLanguageServerInstallCommand = func(ctx context.Context, program string, arguments, environment []string) ([]byte, error) {
 	command := exec.CommandContext(ctx, program, arguments...)
+	repository.ConfigureBackgroundCommand(command)
 	command.Env = languageServerCommandEnvironment(command.Environ(), program, environment)
 	return command.CombinedOutput()
 }

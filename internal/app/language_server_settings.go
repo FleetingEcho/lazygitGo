@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -127,6 +128,7 @@ func runLanguageServerVersionArguments(program string, arguments, versionArgumen
 		return "", err
 	}
 	command := exec.CommandContext(ctx, program, append(append([]string(nil), arguments...), versionArguments...)...)
+	repository.ConfigureBackgroundCommand(command)
 	command.Env = languageServerCommandEnvironment(command.Environ(), program, nil)
 	output, err := command.CombinedOutput()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
