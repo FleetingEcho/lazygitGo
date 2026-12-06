@@ -178,6 +178,11 @@ type cockpitInsights struct {
 	// heatmapLine shows the commit activity as a line over the weeks instead
 	// of a grid of days.
 	heatmapLine bool
+	// day is the list of one day's commits, opened from the grid.
+	day heatDayDetail
+	// lineFirst..lineLast is the zoomed window of weeks on the line view.
+	lineFirst, lineLast int
+	lineZoomed          bool
 
 	langUnavailable bool
 	langLoading     bool

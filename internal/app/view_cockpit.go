@@ -475,6 +475,20 @@ func cockpitChipTip(c *ui.Context, text, tip string, color ui.Color, icon *ui.SV
 	})
 }
 
+// cockpitChipButton is a chip that can be pressed; it reports the press.
+func cockpitChipButton(c *ui.Context, text string, color ui.Color) bool {
+	theme := c.Theme()
+	chip := navButtonBase(c).AlignItems(ui.Center).Gap(5).Padding(2, 9).Radius(999).Shrink(0).
+		Background(color.Alpha(0.14)).Label(text)
+	if chip.Hovered() {
+		chip.Background(color.Alpha(0.24))
+	}
+	chip.Children(func() {
+		ui.Text(c, text).FontSize(theme.FontSize - 1).TextColor(color).SingleLine()
+	})
+	return chip.Clicked()
+}
+
 func (a *app) cockpitView(c *ui.Context) {
 	if a.editorOnlyWorkspace() {
 		return
@@ -484,6 +498,7 @@ func (a *app) cockpitView(c *ui.Context) {
 	width := a.measuredActionGroupWidth(c, root)
 	a.cockpit.width = width
 	root.Children(func() {
+		a.cockpitHeatDayModal(c)
 		scroll := ui.Scroll(c).Grow(1).TrackScroll(&a.cockpit.scroll).Focusable().Label(tr("Overview"))
 		viewportHeight := scroll.LayoutBounds().H
 		_, windowHeight := c.Size()
