@@ -61,6 +61,8 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 	heat := insights.heatmap
 	line := a.cockpit.insights.heatmapLine
 	actions := func() {
+		// The Contributors card's branch: choosing it in either re-reads both.
+		a.cockpitBranchPicker(c, &a.cockpit.insights.heatBranchInput, &a.cockpit.insights.heatBranchEditing)
 		if flat := cockpitViewToggle(c, "Show commits as a grid of days", heatGridIcon, !line); flat {
 			a.cockpit.insights.heatmapLine = false
 		}
