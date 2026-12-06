@@ -566,3 +566,84 @@ func TestCustomCtrlSPrecedesCodeSaveAndDoesNotSave(t *testing.T) {
 		t.Fatalf("the built-in save wrote the dirty document: %v", err)
 	}
 }
+
+func TestSubmoduleDeinitAsksFirstAndEditURLReachesSession(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	h.app.confirmDeinitSubmodules("libs/one", "one")
+	if calls.has("submodule-deinit:libs/one") {
+		t.Fatal("deinitialize ran before it was confirmed")
+	}
+	h.app.acceptConfirm()
+	h.waitFor(t, "single deinit", func() bool { return calls.has("submodule-deinit:libs/one") && !h.app.actionBusy })
+	h.app.confirmDeinitSubmodules("", "")
+	h.app.acceptConfirm()
+	h.waitFor(t, "deinit all", func() bool { return calls.has("submodule-deinit:") })
+}
+
+func TestBatchCoAuthorReachesSessionForTheSelection(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	commits := h.app.snapshot.Commits
+	if len(commits) < 2 {
+		t.Skip("fixture has fewer than two commits")
+	}
+	h.app.toggleCommitForBatch(commits[0])
+	h.app.toggleCommitForBatch(commits[1])
+	h.app.openBatchCommitAttributeForm(commitAttributeCoAuthor)
+	h.app.commitAttribute.value = "Ada <ada@example.com>"
+	h.app.beginCommitAttribute()
+	h.waitFor(t, "batch co-author", func() bool {
+		for _, call := range calls.all() {
+			if strings.HasPrefix(call, "amend-range:co-author:") && strings.HasSuffix(call, ":Ada <ada@example.com>") {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func TestBatchRevertAndTagReachSession(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	commits := h.app.snapshot.Commits
+	if len(commits) < 2 {
+		t.Skip("fixture has fewer than two commits")
+	}
+	h.app.toggleCommitForBatch(commits[0])
+	h.app.toggleCommitForBatch(commits[1])
+	h.app.confirmRevertSelectedCommits()
+	h.app.acceptConfirm()
+	h.waitFor(t, "batch revert", func() bool { return calls.has("revert-commits:" + commits[0].Hash + "," + commits[1].Hash) })
+	h.settle(t)
+	h.app.toggleCommitForBatch(commits[0])
+	h.app.toggleCommitForBatch(commits[1])
+	h.app.openBatchCommitAttributeForm(commitAttributeTagPrefix)
+	h.app.commitAttribute.value = "bad name"
+	if h.app.commitAttributeProblem() == "" {
+		t.Fatal("a tag prefix with a space must be refused")
+	}
+	h.app.commitAttribute.value = "v-"
+	h.app.beginCommitAttribute()
+	h.waitFor(t, "batch tag", func() bool { return calls.has("tag:v-" + commits[0].ShortHash + ":" + commits[0].Hash) })
+}
+
+func TestPushConfirmationNamesOtherAuthorEmails(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	request := &confirmRequest{detail: "base"}
+	h.app.addForeignAuthorsNotice(request, nil)
+	if request.detail != "base" {
+		t.Fatalf("no other authors must leave the detail alone: %q", request.detail)
+	}
+	h.app.addForeignAuthorsNotice(request, []string{"a@x.test", "b@x.test", "c@x.test", "d@x.test", "e@x.test", "f@x.test", "g@x.test"})
+	if !strings.Contains(request.detail, "a@x.test") || strings.Contains(request.detail, "g@x.test") || !strings.Contains(request.detail, "2") {
+		t.Fatalf("detail = %q", request.detail)
+	}
+}
+
+func TestWorktreeFromBranchOpensTheFormOnThatBranch(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.beginWorktreeAtBranch("feature/x")
+	if !h.app.showWorktreeForm || h.app.worktreeBase != "feature/x" || h.app.worktreeDetach || h.app.worktreeBranch != "" ||
+		!strings.Contains(h.app.worktreePath, "feature-x") {
+		t.Fatalf("form = open %v base %q detach %v branch %q path %q", h.app.showWorktreeForm, h.app.worktreeBase,
+			h.app.worktreeDetach, h.app.worktreeBranch, h.app.worktreePath)
+	}
+}

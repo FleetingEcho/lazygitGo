@@ -60,38 +60,9 @@ func (s *gitSession) EditCommitRange(ctx context.Context, selected []Commit, act
 	}
 	unlock := s.lockWorktreeMutation()
 	defer unlock()
-	commits, _, err := s.editableHeadHistory(selected[0].Hash)
+	commits, first, last, err := s.headRangeOf(selected)
 	if err != nil {
 		return err
-	}
-	wanted := map[string]bool{}
-	for _, c := range selected {
-		if wanted[c.Hash] {
-			return fmt.Errorf("duplicate commit")
-		}
-		wanted[c.Hash] = true
-	}
-	first, last := -1, -1
-	for i, c := range commits {
-		if wanted[c.Hash()] {
-			if first < 0 {
-				first = i
-			}
-			last = i
-			delete(wanted, c.Hash())
-		}
-	}
-	if len(wanted) > 0 || first < 0 || last-first+1 != len(selected) {
-		return fmt.Errorf("select consecutive commits in current HEAD history")
-	}
-	// Ranges must also form a linear chain; date-order neighbors can be siblings.
-	for i := first; i <= last; i++ {
-		if commits[i].IsMerge() {
-			return fmt.Errorf("merge commits cannot be edited as a range")
-		}
-		if i < last && (len(commits[i].Parents()) == 0 || commits[i].Parents()[0] != commits[i+1].Hash()) {
-			return fmt.Errorf("select a linear commit range")
-		}
 	}
 	summary := map[CommitRangeAction]string{
 		RangeSquash:    fmt.Sprintf("Squash %d commits", len(selected)),
@@ -133,4 +104,44 @@ func (s *gitSession) EditCommitRange(ctx context.Context, selected []Commit, act
 		}
 		return fmt.Errorf("unknown range action %q", action)
 	})
+}
+
+// headRangeOf finds the selected commits in the fresh history of HEAD and
+// checks that they are one unbroken, linear, merge-free run. It returns the
+// history newest first with the first and last index of the run.
+func (s *gitSession) headRangeOf(selected []Commit) ([]*models.Commit, int, int, error) {
+	commits, _, err := s.editableHeadHistory(selected[0].Hash)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	wanted := map[string]bool{}
+	for _, c := range selected {
+		if wanted[c.Hash] {
+			return nil, 0, 0, fmt.Errorf("duplicate commit")
+		}
+		wanted[c.Hash] = true
+	}
+	first, last := -1, -1
+	for i, c := range commits {
+		if wanted[c.Hash()] {
+			if first < 0 {
+				first = i
+			}
+			last = i
+			delete(wanted, c.Hash())
+		}
+	}
+	if len(wanted) > 0 || first < 0 || last-first+1 != len(selected) {
+		return nil, 0, 0, fmt.Errorf("select consecutive commits in current HEAD history")
+	}
+	// Ranges must also form a linear chain; date-order neighbors can be siblings.
+	for i := first; i <= last; i++ {
+		if commits[i].IsMerge() {
+			return nil, 0, 0, fmt.Errorf("merge commits cannot be edited as a range")
+		}
+		if i < last && (len(commits[i].Parents()) == 0 || commits[i].Parents()[0] != commits[i+1].Hash()) {
+			return nil, 0, 0, fmt.Errorf("select a linear commit range")
+		}
+	}
+	return commits, first, last, nil
 }

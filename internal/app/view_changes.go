@@ -949,6 +949,22 @@ func (a *app) changesHeader(c *ui.Context) {
 					a.commitAmend = true
 					a.beginCommit()
 				}
+				if m.Item(tr("Stash unstaged changes")).Tooltip(tr("Stash the unstaged changes of tracked files, leaving the staged ones in the index")).
+					Disabled(a.actionBusy || !hasStagedFiles(a.snapshot.Files) || !hasUnstagedFiles(a.snapshot.Files)).Chosen() {
+					a.stashUnstagedChanges()
+				}
+				if m.Item(tr("Stash staged changes")).Tooltip(tr("Stash the staged files, leaving the rest in the tree")).
+					Disabled(a.actionBusy || !hasStagedFiles(a.snapshot.Files)).Chosen() {
+					a.stashStagedChanges()
+				}
+				if m.Item(tr("Stash and keep staged changes")).Tooltip(tr("Stash the changes but leave the staged ones in the index and the working tree")).
+					Disabled(a.actionBusy || !hasStagedFiles(a.snapshot.Files)).Chosen() {
+					a.stashKeepingStaged()
+				}
+				if m.Item(tr("Commit without hooks")).Tooltip(tr("Commit the staged changes without running the pre-commit and commit-msg hooks")).
+					Disabled(!a.canCommit()).Chosen() {
+					a.beginCommitWithoutHooks()
+				}
 				m.Separator()
 				if m.Item(tr("Expand all sections")).Chosen() {
 					a.mergeExpanded, a.stagedExpanded, a.changesExpanded = true, true, true
@@ -983,18 +999,27 @@ func (a *app) commitBox(c *ui.Context) {
 		card.Border(1, theme.Accent)
 	}
 	card.Children(func() {
-		summaryInput := recordedField(ui.TextInput(c, &a.commitSummary)).Grow(1).MinWidth(0).
-			Label(tr("Commit message")).
-			Placeholder(tr("Commit message"))
-		richTooltip(c, summaryInput, richTip{Title: tr("Commit message"), Body: trf("Commits on '%s'", on), Shortcut: "Ctrl+Enter"})
-		flatIconButton(c, "Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 5,
-			a.actionBusy, func() { a.showCommitForm = true })
-		commit := navPrimaryButton(c, "").Label(tr("Commit")).Shrink(0).
-			Gap(6).Disabled(!a.canCommit())
-		commit.Children(func() {
-			ui.Icon(c, commitIcon).FontSize(13).TextColor(theme.AccentText)
-			ui.Text(c, tr("Commit"))
+		// The expand button sits inside the field's right end, so it is part of
+		// the message box and well away from Commit, which it could be mistaken
+		// for when the two stood side by side. The frame is drawn here and the
+		// input inside it is bare, so the text ends where the button begins.
+		field := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(4).Padding(0, 4, 0, 10).
+			Height(34).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
+		if field.FocusWithin() {
+			field.Border(1, theme.Accent)
+		} else if field.Hovered() {
+			field.Border(1, theme.Border.Mix(theme.Text, 0.25))
+		}
+		field.Children(func() {
+			summaryInput := recordedField(ui.TextInput(c, &a.commitSummary)).Grow(1).MinWidth(0).
+				Background(ui.Transparent).Border(0, ui.Transparent).Padding(0).Height(30).
+				Label(tr("Commit message")).
+				Placeholder(tr("Commit message"))
+			richTooltip(c, summaryInput, richTip{Title: tr("Commit message"), Body: trf("Commits on '%s'", on), Shortcut: "Ctrl+Enter"})
+			flatIconButton(c, "Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 5,
+				a.actionBusy, func() { a.showCommitForm = true })
 		})
+		commit := navPrimaryButton(c, tr("Commit")).Shrink(0).Disabled(!a.canCommit())
 		if a.commitBlockedByOperation() {
 			richTooltip(c, commit, richTip{Title: tr("Commit is unavailable"),
 				Body: trf("A %s is in progress. Use Continue above: it makes the commit for you.", a.snapshot.Operation)})
@@ -1086,6 +1111,9 @@ func (a *app) changeHeaderRow(c *ui.Context, title string, icon *ui.SVG, count i
 			return
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(5, 8, 5, 0).Children(func() {
+			if section == changeSectionChanges {
+				a.changeSelectionControls(c)
+			}
 			if section == changeSectionStaged {
 				flatIconButton(c, "Stash staged changes", "Stash the staged files, leaving the rest in the tree", stashIcon, 14, 4,
 					a.actionBusy || !hasStagedFiles(a.snapshot.Files), a.stashStagedChanges)
@@ -1155,6 +1183,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 	reveal := element.Hovered() || row.Selected()
 	a.pinDiffTabOnDoubleClick(element, file.Path)
 	element.Children(func() {
+		a.changeSelectionCheckbox(row.Context, file.Path)
 		fileTypeMark(row.Context, file.Path, 13, row.Selected())
 		displayPath := file.Path
 		if a.fileTreeMode {

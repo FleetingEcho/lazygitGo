@@ -157,8 +157,10 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.reflogFilterModal(c)
 	a.listFilterModals(c)
 	a.remoteFormModal(c)
+	a.forkRemoteModal(c)
 	a.remoteWebURLFormModal(c)
 	a.commitFormModal(c)
+	a.commitPatternModal(c)
 	a.tagFormModal(c)
 	a.worktreeFormModal(c)
 	a.agentTaskFormModal(c)
@@ -167,6 +169,7 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.worktreeRepairFormModal(c)
 	a.worktreePruneFormModal(c)
 	a.submoduleFormModal(c)
+	a.submoduleEditModal(c)
 	a.homeWorktreesModal(c)
 	a.overviewPickerModal(c)
 	a.overviewSetupModal(c, a.pickerEdit)
@@ -743,6 +746,7 @@ func (a *app) setWorkspaceTab(tab int) {
 	}
 	a.syncNavSelection()
 	a.showCommitForm = false
+	a.showCommitPattern = false
 	if isCommitSection(tab) {
 		commits := a.visibleCommits()
 		// The first page can finish loading while another section is open.

@@ -401,6 +401,13 @@ func (a *app) remoteRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 		a.selectRemoteRow(row.Index)
 		a.openEditRemote(remote)
 	}
+	if len(remote.URLs) > 0 {
+		if _, ok := forkRemoteURL(remote.URLs[0], "owner"); ok &&
+			m.Item(tr("Add fork remote…")).Disabled(a.actionBusy).Chosen() {
+			a.selectRemoteRow(row.Index)
+			a.forkRemoteBase, a.forkRemoteOwner, a.showForkRemote = remote.URLs[0], "", true
+		}
+	}
 	m.Separator()
 	webURL := a.remoteWebAddress(remote)
 	if m.Item(tr("Open in browser")).Tooltip(webURL).Shortcut(a.menuKey("Remotes", 0, ui.KeyO)).Disabled(webURL == "").Chosen() {

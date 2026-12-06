@@ -784,12 +784,14 @@ func (a *app) closeAllForms() {
 	a.ssh.reset()
 	a.respondSSHHostKey(false)
 	a.showCommitForm = false
+	a.showCommitPattern = false
 	a.showBranchForm = false
 	a.showRenameForm = false
 	a.showBackupForm = false
 	a.backupStashed = backupStashNotice{}
 	a.showSafetyJournalWarning = false
 	a.showRemoteForm = false
+	a.showForkRemote = false
 	a.showRemoteWebURLForm = false
 	a.showRemoteCheckoutForm = false
 	a.showRecoveryModal = false
@@ -805,6 +807,7 @@ func (a *app) closeAllForms() {
 	a.worktreePruneToken++
 	a.agents.formOpen = false
 	a.showSubmoduleForm = false
+	a.showSubmoduleEdit = false
 	a.showCommitTagForm = false
 	a.showCommitBranchForm = false
 	a.closeCommitRewordForm()
@@ -851,12 +854,14 @@ func (a *app) openFormName(inline bool) string {
 		{!inline && a.filterOpen, "filterOpen"},
 		{a.historyChanges.open, "historyChanges"},
 		{!inline && a.showCommitForm, "showCommitForm"},
+		{a.showCommitPattern, "showCommitPattern"},
 		{a.showBranchForm, "showBranchForm"},
 		{a.showRenameForm, "showRenameForm"},
 		{a.showBackupForm, "showBackupForm"},
 		{a.backupStashed.open, "backupStashed"},
 		{a.showSafetyJournalWarning, "safetyJournalWarning"},
 		{a.showRemoteForm, "showRemoteForm"},
+		{a.showForkRemote, "showForkRemote"},
 		{a.showRemoteWebURLForm, "showRemoteWebURLForm"},
 		{a.showRemoteCheckoutForm, "showRemoteCheckoutForm"},
 		{a.showRecoveryModal, "showRecoveryModal"},
@@ -874,9 +879,11 @@ func (a *app) openFormName(inline bool) string {
 		{a.showWorktreePruneForm, "showWorktreePruneForm"},
 		{a.agents.formOpen, "agent task form"},
 		{a.showSubmoduleForm, "showSubmoduleForm"},
+		{a.showSubmoduleEdit, "showSubmoduleEdit"},
 		{a.showCommitTagForm, "showCommitTagForm"},
 		{a.showCommitBranchForm, "showCommitBranchForm"},
 		{a.showCommitRewordForm, "showCommitRewordForm"},
+		{a.commitAttribute.open, "commitAttribute"},
 		{a.rebasePlanEditorOpen || a.rebaseModalOpen, "rebase modal"},
 		{a.showRenameRecent, "showRenameRecent"},
 		{a.homeWorktrees.open && !a.homeWorktrees.dropdown, "homeWorktrees"},

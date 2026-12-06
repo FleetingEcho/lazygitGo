@@ -7,14 +7,35 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+)
+
+// The Safety Journal switch is one process-wide value, so tests that run side by
+// side share it: the first holder turns it on and the last one puts it back.
+var (
+	journalHoldMu       sync.Mutex
+	journalHolders      int
+	journalBeforeHolder bool
 )
 
 func enableSafetyJournalForTest(t *testing.T) {
 	t.Helper()
-	previous := SafetyJournalEnabled()
-	SetSafetyJournalEnabled(true)
-	t.Cleanup(func() { SetSafetyJournalEnabled(previous) })
+	journalHoldMu.Lock()
+	if journalHolders == 0 {
+		journalBeforeHolder = SafetyJournalEnabled()
+		SetSafetyJournalEnabled(true)
+	}
+	journalHolders++
+	journalHoldMu.Unlock()
+	t.Cleanup(func() {
+		journalHoldMu.Lock()
+		defer journalHoldMu.Unlock()
+		journalHolders--
+		if journalHolders == 0 {
+			SetSafetyJournalEnabled(journalBeforeHolder)
+		}
+	})
 }
 
 func recoveryRepository(t *testing.T) (string, FullSession) {
