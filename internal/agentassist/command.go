@@ -8,13 +8,14 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 const (
@@ -157,12 +158,7 @@ func (a *CommandAdvisor) Propose(ctx context.Context, request AdviceRequest) (Ad
 
 	runCtx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
-	var command *exec.Cmd
-	if runtime.GOOS == "windows" {
-		command = exec.CommandContext(runCtx, "cmd", "/C", expanded)
-	} else {
-		command = exec.CommandContext(runCtx, "sh", "-c", expanded)
-	}
+	command := repository.ShellCommand(runCtx, expanded)
 	command.Dir = artifactDir
 	configureHelperCommand(command)
 	command.WaitDelay = helperWaitDelay

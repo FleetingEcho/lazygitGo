@@ -34,7 +34,7 @@ func TestCoreAndDetailsSnapshotsComposeTheFullSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if core.Root != dir || core.Branch != "main" || len(core.Files) != 1 {
+	if filepath.Clean(core.Root) != filepath.Clean(dir) || core.Branch != "main" || len(core.Files) != 1 {
 		t.Fatalf("incomplete core: %+v", core)
 	}
 	if len(core.Commits) != 0 || len(core.Tags) != 0 || len(core.Branches) != 0 {

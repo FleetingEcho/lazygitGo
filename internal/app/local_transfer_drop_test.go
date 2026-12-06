@@ -202,7 +202,7 @@ func TestPerformLocalTransferDropSafety(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if target != "../secret.txt" {
+		if filepath.ToSlash(target) != "../secret.txt" {
 			t.Fatalf("copied link target = %q", target)
 		}
 		if _, err := os.Stat(link); !errors.Is(err, fs.ErrNotExist) {

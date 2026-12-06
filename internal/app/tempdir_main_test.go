@@ -14,5 +14,7 @@ func TestMain(m *testing.M) {
 	if real, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
 		_ = os.Setenv("TMPDIR", real)
 	}
+	pinGitLineEndings()
+	detachStandardHandles()
 	os.Exit(m.Run())
 }

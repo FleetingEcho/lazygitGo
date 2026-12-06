@@ -11,7 +11,12 @@ import (
 )
 
 // newTerminal is a seam so tests can drive the pane without a real shell.
-var newTerminal = terminal.New
+var newTerminal = func(options terminal.Options) (*terminal.Terminal, error) {
+	if options.Conn == nil {
+		options.Command, options.Env = terminalProcessCommand(options.Command, options.Env)
+	}
+	return terminal.New(options)
+}
 
 // terminalHasRunningProcess is separate from shell construction so close
 // behavior can be tested without sending signals to a test runner's children.

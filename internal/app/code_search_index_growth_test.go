@@ -27,6 +27,7 @@ func makeZoektGrowthRepository(t *testing.T) (string, []string) {
 
 // Reopening the same unchanged repository must not accumulate Zoekt shards.
 func TestRepeatedZoektInspectionDoesNotGrowDiskUsage(t *testing.T) {
+	requireCodeSearchIndex(t)
 	root, paths := makeZoektGrowthRepository(t)
 	directory := filepath.Join(t.TempDir(), "index")
 	ctx := context.Background()
@@ -57,6 +58,7 @@ func TestRepeatedZoektInspectionDoesNotGrowDiskUsage(t *testing.T) {
 }
 
 func TestForcedZoektRebuildDoesNotAccumulateGenerations(t *testing.T) {
+	requireCodeSearchIndex(t)
 	root, paths := makeZoektGrowthRepository(t)
 	directory := filepath.Join(t.TempDir(), "index")
 	ctx := context.Background()
@@ -103,6 +105,7 @@ func growZoektFixturePastSourceBudget(t *testing.T, root, name string) {
 }
 
 func TestZoektSourceBudgetSkipsIndexWithoutLosingNativeSearch(t *testing.T) {
+	requireCodeSearchIndex(t)
 	root, paths := makeZoektGrowthRepository(t)
 	growZoektFixturePastSourceBudget(t, root, "huge.bin")
 	paths = append([]string{"huge.bin"}, paths...)
@@ -127,6 +130,7 @@ func TestZoektSourceBudgetSkipsIndexWithoutLosingNativeSearch(t *testing.T) {
 }
 
 func TestEnsureCodeSearchIndexRemovesLegacyOverBudgetIndex(t *testing.T) {
+	requireCodeSearchIndex(t)
 	root, originalPaths := makeZoektGrowthRepository(t)
 	a := newApp(nil)
 	a.pathCache = t.TempDir()
@@ -178,6 +182,7 @@ func TestEnsureCodeSearchIndexRemovesLegacyOverBudgetIndex(t *testing.T) {
 // Big or generated files stay out of the index and are left to the native
 // complement; they must still be found, and cost the budget nothing.
 func TestZoektIndexLeavesBigAndGeneratedFilesToTheNativeSearch(t *testing.T) {
+	requireCodeSearchIndex(t)
 	if codeSearchIndexSkipsFile("src/app.go", 10<<10) {
 		t.Fatal("an ordinary source file is skipped")
 	}

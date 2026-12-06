@@ -838,7 +838,9 @@ func (s *gitSession) collectRepositoryOperationState(includeConfig bool) (worksp
 				return err
 			}
 			for _, entry := range entries {
-				if err := walk(s.joinPath(name, entry.Name())); err != nil {
+				// A metadata name is slash-separated on every system; only the file
+				// it stands for takes the local separator.
+				if err := walk(path.Join(name, entry.Name())); err != nil {
 					return err
 				}
 			}

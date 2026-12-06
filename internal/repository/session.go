@@ -1085,7 +1085,10 @@ func (s *gitSession) DetailsSnapshotWithCommitPage(ctx context.Context, publish 
 	modelSubmodules, _ := s.submoduleConfigs(nil)
 	submodules := make([]Submodule, 0, len(modelSubmodules))
 	for _, submodule := range modelSubmodules {
-		submodules = append(submodules, Submodule{Name: submodule.FullName(), Path: submodule.FullPath(), URL: RedactSecrets(submodule.Url)})
+		// The URL is .gitmodules' own text, where Git escapes each backslash of
+		// a Windows path.
+		url := strings.ReplaceAll(submodule.Url, `\\`, `\`)
+		submodules = append(submodules, Submodule{Name: submodule.FullName(), Path: submodule.FullPath(), URL: RedactSecrets(url)})
 	}
 	workSnapshots, _ := s.WorkSnapshots(ctx)
 	// Recovery discovery is ancillary like the V1 journal: an unreadable entry

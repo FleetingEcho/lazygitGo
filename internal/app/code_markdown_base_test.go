@@ -17,7 +17,7 @@ func TestMarkdownBaseOfARepositoryFile(t *testing.T) {
 	if got, want := a.markdownBase(&codeDocument{path: "README.md"}), root; got != want {
 		t.Fatalf("root file base = %q, want %q", got, want)
 	}
-	if got := a.markdownBase(&codeDocument{path: "README.md", diskPath: "/x/y/README.md"}); got != "/x/y" {
+	if got := a.markdownBase(&codeDocument{path: "README.md", diskPath: "/x/y/README.md"}); got != filepath.FromSlash("/x/y") {
 		t.Fatalf("diskPath base = %q", got)
 	}
 	if got := a.markdownBase(&codeDocument{path: "README.md", blameRevision: "abc"}); got != "" {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -255,7 +256,7 @@ func commitCommands() []commitCommand {
 				if h.app.confirm != nil {
 					h.acceptConfirmation(t, "")
 				}
-				h.waitForCall(t, calls, "export-patches:/work/project/patches")
+				h.waitForCall(t, calls, "export-patches:"+filepath.FromSlash("/work/project/patches"))
 			},
 		},
 		{

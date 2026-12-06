@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -270,6 +271,9 @@ func TestWorktreeStateCommitWorksWithoutGitLFSAndMatchesTheWorktree(t *testing.T
 	if err != nil {
 		t.Skip("git is not installed")
 	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Git for Windows ships git-lfs beside itself, so it cannot be taken away")
+	}
 	dir, session := recoveryRepository(t)
 	// A PATH that holds git and nothing else, so git-lfs is not found even on a
 	// machine that has it.
@@ -343,7 +347,11 @@ func TestSaveChangesCopyStashesEverythingAndTouchesNothing(t *testing.T) {
 	write("staged.txt", "staged\n")
 	runGit(t, dir, "add", "staged.txt") // staged
 	write("fresh.txt", "fresh\n")       // untracked
-	write(".librabbitmq\\amqp_api.d", "ignored\n")
+	// A backslash is part of the name everywhere but Windows, where it
+	// separates folders.
+	if runtime.GOOS != "windows" {
+		write(".librabbitmq\\amqp_api.d", "ignored\n")
+	}
 	before := gitOutput(t, dir, "status", "--porcelain=v1", "--untracked-files=all")
 
 	saved, err := backup.SaveChangesCopy(ctx, "backup/main (uncommitted changes)")
@@ -375,6 +383,9 @@ func TestSaveChangesCopyStashesEverythingAndTouchesNothing(t *testing.T) {
 // action such as dropping a stash.
 func TestDropStashSurvivesAnIgnoredNonPortableFile(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows file name cannot hold a backslash")
+	}
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("*.d\n"), 0o600); err != nil {

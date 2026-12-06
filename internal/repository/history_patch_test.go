@@ -556,7 +556,8 @@ func TestHistoryPatchAmendFailureRetriesAmendWithoutReapply(t *testing.T) {
 	t.Parallel()
 	f := newHistoryPatchFixture(t)
 	allow := filepath.Join(t.TempDir(), "allow-commit")
-	hook := "#!/bin/sh\ntest -f " + allow + "\n"
+	// The shell would take a Windows path's backslashes for escapes.
+	hook := "#!/bin/sh\ntest -f '" + filepath.ToSlash(allow) + "'\n"
 	if err := os.WriteFile(filepath.Join(f.dir, ".git", "hooks", "pre-commit"), []byte(hook), 0o700); err != nil {
 		t.Fatal(err)
 	}
