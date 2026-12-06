@@ -123,11 +123,14 @@ func (a *app) safetyJournalHeaderButton(c *ui.Context) {
 	button := navButtonBase(c).Padding(5).Radius(theme.Radius)
 	barMember(button)
 	button.Label(tr("Safety journal")).Checked(enabled)
-	color := theme.TextMuted
+	// Off reads as greyed out, so the bar shows at a glance that no recovery
+	// point is being taken; hovering brings it back up to be clicked.
+	color := theme.TextMuted.Alpha(0.4)
 	if enabled {
 		color = theme.Accent
 		button.Background(theme.Accent.Alpha(0.14))
 	} else if button.Hovered() {
+		color = theme.TextMuted
 		button.Background(theme.SurfaceHover)
 	}
 	button.Children(func() {
