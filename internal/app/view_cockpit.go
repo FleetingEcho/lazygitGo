@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,19 @@ type cockpitUIState struct {
 	insights cockpitInsights
 	// commitBranch is the branch the Commit history card shows.
 	commitBranch cockpitCommitBranch
+	// workPie shows the Working tree card as a pie chart instead of bars.
+	workPie bool
+	// collab is the branch the Collaboration card is about.
+	collab cockpitCollab
+}
+
+// cockpitCollab is the Collaboration card's own branch: the one checked out
+// until the user picks another, whatever the other cards show.
+type cockpitCollab struct {
+	branch  string
+	chosen  bool
+	input   string
+	editing bool
 }
 
 // contributorSummarySession is the optional capability behind the card;
@@ -200,9 +214,7 @@ func (a *app) selectContributorBranch(branch, label string) {
 	state.loading = false
 	state.token++
 	state.loaded = false
-	a.cockpit.insights.heatLoaded = false
 	a.loadCockpitContributors()
-	a.loadCockpitHeatmap()
 }
 
 // contributorBranchChoices are the branches the picker offers: every branch,
@@ -263,28 +275,62 @@ func (a *app) contributorBranchPicker(c *ui.Context, width float32) {
 	a.branchPicker(c, width, &a.cockpit.contributors.branchInput, nil, false)
 }
 
-// cockpitBranchPicker is the quiet form of the picker the Overview's cards
-// carry: the branch icon and name, with the same filtered menu opening below.
+// cockpitBranchPicker is the Contributors card's branch menu in the quiet
+// header style.
 func (a *app) cockpitBranchPicker(c *ui.Context, input *string, editing *bool) {
-	text := a.cockpit.contributors.branchInput
-	if text == "" {
-		text = tr("All branches")
-	}
-	// The name's own width and a little for the caret, so the next control sits
-	// close to it; the menu opens at its full width whatever the name.
-	width := min(max(float32(len([]rune(text)))*c.Theme().FontSize*0.5+22, 64), 320)
-	a.branchPicker(c, width, input, editing, true)
+	a.cockpitFlatPicker(c, branchPickerSpec{
+		input: input, editing: editing, shown: a.cockpit.contributors.branchInput,
+		label: tr("Branch for contributors"), placeholder: tr("All branches"),
+		choices: a.contributorBranchChoices, choose: a.selectContributorBranch,
+	})
 }
 
-// branchPicker draws the branch menu over input. A second picker on the page
-// keeps a text of its own, since two menus cannot share one; it shows the
-// chosen branch except while its owner is typing a filter, whose state editing
-// holds from frame to frame. flat drops the pill for the card-header style.
+// branchPickerSpec describes one branch menu: what it shows, the branches it
+// offers and what choosing one does. Each card has its own, so choosing in one
+// never moves another.
+type branchPickerSpec struct {
+	width       float32
+	input       *string
+	editing     *bool
+	shown       string
+	flat        bool
+	label       string
+	placeholder string
+	choices     func() []contributorBranchChoice
+	choose      func(branch, label string)
+}
+
+// branchPicker is the contributor views' picker, over the shared contributor
+// branch.
 func (a *app) branchPicker(c *ui.Context, width float32, input *string, editing *bool, flat bool) {
+	a.branchPickerWith(c, branchPickerSpec{
+		width: width, input: input, editing: editing, shown: a.cockpit.contributors.branchInput, flat: flat,
+		label: tr("Branch for contributors"), placeholder: tr("All branches"),
+		choices: a.contributorBranchChoices, choose: a.selectContributorBranch,
+	})
+}
+
+// cockpitFlatPicker is a card header's quiet branch menu: the icon and the
+// name, sized to the name, with the filtered menu opening below.
+func (a *app) cockpitFlatPicker(c *ui.Context, spec branchPickerSpec) {
+	text := spec.shown
+	if text == "" {
+		text = spec.placeholder
+	}
+	spec.width = min(max(float32(len([]rune(text)))*c.Theme().FontSize*0.5+22, 64), 320)
+	spec.flat = true
+	a.branchPickerWith(c, spec)
+}
+
+// branchPickerWith draws the branch menu over spec.input. A second picker on
+// the page keeps a text of its own, since two menus cannot share one; it shows
+// spec.shown except while its owner is typing a filter, whose state editing
+// holds from frame to frame. flat drops the pill for the card-header style.
+func (a *app) branchPickerWith(c *ui.Context, spec branchPickerSpec) {
 	theme := c.Theme()
-	state := &a.cockpit.contributors
+	input, editing, flat, width := spec.input, spec.editing, spec.flat, spec.width
 	if editing != nil && !*editing {
-		*input = state.branchInput
+		*input = spec.shown
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(flatGap(flat)).Shrink(0).Children(func() {
 		ui.Icon(c, branchIcon).FontSize(flatIcon(flat)).TextColor(theme.TextMuted)
@@ -295,10 +341,10 @@ func (a *app) branchPicker(c *ui.Context, width float32, input *string, editing 
 		if flat {
 			combo.Input.Width(width).Padding(4, 6).Background(ui.RGBA(0, 0, 0, 0)).Border(0, ui.RGBA(0, 0, 0, 0)).
 				Radius(theme.Radius).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).
-				Label(tr("Branch for contributors")).Placeholder(tr("All branches"))
+				Label(spec.label).Placeholder(spec.placeholder)
 		} else {
 			combo.Input.Width(width).Padding(3, 10).Background(theme.Surface).Border(1, theme.Border).
-				Radius(999).Label(tr("Branch for contributors")).Placeholder(tr("All branches"))
+				Radius(999).Label(spec.label).Placeholder(spec.placeholder)
 		}
 		combo.Popup(func(panel ui.Element) {
 			panel.Padding(4).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
@@ -307,7 +353,7 @@ func (a *app) branchPicker(c *ui.Context, width float32, input *string, editing 
 				needle = strings.ToLower(strings.TrimSpace(*input))
 			}
 			var matches []contributorBranchChoice
-			for _, choice := range a.contributorBranchChoices() {
+			for _, choice := range spec.choices() {
 				if needle == "" || strings.Contains(strings.ToLower(choice.label), needle) {
 					matches = append(matches, choice)
 				}
@@ -345,7 +391,7 @@ func (a *app) branchPicker(c *ui.Context, width float32, input *string, editing 
 			if branch == "" {
 				label = ""
 			}
-			a.selectContributorBranch(branch, label)
+			spec.choose(branch, label)
 		}
 	})
 }
@@ -617,6 +663,11 @@ func (a *app) cockpitCard(c *ui.Context, id, title string, icon *ui.SVG, body fu
 // cockpitCardWithActions is cockpitCard with filters and buttons sitting on the
 // title's own row, after the title.
 func (a *app) cockpitCardWithActions(c *ui.Context, id, title string, icon *ui.SVG, actions func(), body func()) {
+	a.cockpitCardWithBadge(c, id, title, icon, nil, actions, body)
+}
+
+// cockpitCardWithBadge is cockpitCardWithActions with a badge beside the title.
+func (a *app) cockpitCardWithBadge(c *ui.Context, id, title string, icon *ui.SVG, badge, actions func(), body func()) {
 	theme := c.Theme()
 	c.Key("cockpit-card:" + id)
 	card := ui.Column(c).MinWidth(0).Gap(4).Padding(7, 10).Clip()
@@ -630,7 +681,13 @@ func (a *app) cockpitCardWithActions(c *ui.Context, id, title string, icon *ui.S
 			ui.Box(c).Size(20, 20).Radius(6).Center().Shrink(0).Background(theme.Accent.Alpha(0.14)).Children(func() {
 				ui.Icon(c, icon).FontSize(12).TextColor(theme.Accent)
 			})
-			ui.Text(c, tr(title)).Bold().FontSize(14).Grow(1)
+			if badge != nil {
+				ui.Text(c, tr(title)).Bold().FontSize(14)
+				badge()
+				ui.Spacer(c).Grow(1)
+			} else {
+				ui.Text(c, tr(title)).Bold().FontSize(14).Grow(1)
+			}
 			if actions != nil {
 				actions()
 			}
@@ -702,16 +759,34 @@ func cockpitMetric(c *ui.Context, value, caption string, color ui.Color) {
 	})
 }
 
+// cockpitCentered puts a card's body in the middle of the space under the
+// header, and across it too when horizontal is set. Taller than that space the
+// body keeps its own height and starts at the top, so nothing is pushed out of
+// the card from above.
+func cockpitCentered(c *ui.Context, horizontal bool, body func()) {
+	column := ui.Column(c).FillWidth().MinWidth(0).Grow(1).Shrink(0).Justify(ui.Center).Gap(4)
+	if horizontal {
+		column = column.AlignItems(ui.Center)
+	}
+	column.Children(body)
+}
+
 func (a *app) cockpitWorkingTreeCard(c *ui.Context, summary cockpitSummary) {
 	work := summary.WorkingTree
 	// The buttons sit at the top right of the card, beside its title.
 	actions := func() {
+		pie := a.cockpit.workPie
+		cockpitToggleGroup(c, func() {
+			if cockpitViewToggle(c, "Show changes as bars", barChartIcon, !pie) {
+				a.cockpit.workPie = false
+			}
+			if cockpitViewToggle(c, "Show changes as a pie chart", pieChartIcon, pie) {
+				a.cockpit.workPie = true
+			}
+		})
 		a.cockpitCommandButton(c, commandOpenChanges, "Open Changes", false)
 		if work.Staged > 0 {
 			a.cockpitCommandButton(c, commandCommitStaged, "Commit staged", false)
-		}
-		if work.Reviewed < work.ReviewTotal {
-			a.cockpitCommandButton(c, commandNextUnreviewed, "Next unreviewed", false)
 		}
 	}
 	a.cockpitCardWithActions(c, "working-tree", "Working tree", folderIcon, actions, func() {
@@ -723,84 +798,151 @@ func (a *app) cockpitWorkingTreeCard(c *ui.Context, summary cockpitSummary) {
 				ui.Icon(c, commitIcon).FontSize(18).TextColor(theme.Success)
 				ui.Text(c, tr("Working tree clean")).FontSize(theme.FontSize + 1).Bold()
 			})
-		} else {
-			parts := []struct {
-				count int
-				label string
-				color ui.Color
-			}{
-				{work.Staged, tr("Staged"), theme.Success},
-				{work.Unstaged, tr("Modified"), theme.Warning},
-				{work.Untracked, tr("Untracked"), theme.TextMuted},
-			}
-			if work.Conflicted > 0 {
-				parts = append(parts, struct {
-					count int
-					label string
-					color ui.Color
-				}{work.Conflicted, tr("Conflicts"), theme.Danger})
-			}
-			number := theme.Text
-			if work.Conflicted > 0 {
-				number = theme.Danger
-			}
-			// Left: the total. Right: where those changes stand, one row per
-			// state with its share as a thin bar. The split matches Branch health.
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch).Gap(12).Children(func() {
-				ui.Column(c).Width(110).Shrink(0).Justify(ui.Center).Gap(0).Children(func() {
+			return
+		}
+		parts := []cockpitWorkPart{
+			{work.Staged, tr("Staged"), theme.Success},
+			{work.Untracked, tr("Untracked"), theme.TextMuted},
+			{work.Unstaged, tr("Modified"), theme.Warning},
+		}
+		if work.Conflicted > 0 {
+			parts = append(parts, cockpitWorkPart{work.Conflicted, tr("Conflicts"), theme.Danger})
+		}
+		number := theme.Text
+		if work.Conflicted > 0 {
+			number = theme.Danger
+		}
+		// Left: the total, in a column as wide as Branch health's tab list so the
+		// two dividers line up. Right: where those changes stand, as bars or a pie.
+		cockpitCentered(c, false, func() {
+			ui.Row(c).FillWidth().MinWidth(0).Grow(1).AlignItems(ui.Stretch).Gap(10).Children(func() {
+				ui.Column(c).Width(150).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Gap(0).Padding(0, 10).Children(func() {
 					ui.Text(c, fmt.Sprintf("%d", total)).FontSize(34).Bold().TextColor(number).SingleLine()
 					ui.Text(c, tr("changed files")).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).SingleLine()
 				})
 				ui.Box(c).Width(1).AlignSelf(ui.Stretch).Background(theme.Border.Alpha(0.6)).Shrink(0)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					const track = 96
-					for index, part := range parts {
-						c.Key(fmt.Sprintf("work-part:%d", index))
-						dot, text, value := part.color, theme.Text, theme.Text
-						if part.count == 0 {
-							dot, text, value = theme.TextMuted.Alpha(0.35), theme.TextMuted.Alpha(0.7), theme.TextMuted.Alpha(0.7)
-						}
-						ui.Row(c).FillWidth().MinWidth(0).Height(26).AlignItems(ui.Center).Gap(8).Padding(0, 4).Children(func() {
-							ui.Box(c).Width(8).Height(8).Radius(4).Background(dot).Shrink(0)
-							ui.Text(c, part.label).FontSize(theme.FontSize - 1).TextColor(text).SingleLine().Width(0).Grow(1).MinWidth(0)
-							ui.Text(c, fmt.Sprintf("%d", part.count)).FontSize(theme.FontSize - 1).Bold().TextColor(value).SingleLine().Shrink(0)
-							ui.Row(c).Width(track).Height(4).Radius(2).Clip().Shrink(0).Background(theme.Border.Alpha(0.5)).Children(func() {
-								if part.count > 0 {
-									ui.Box(c).Width(max(4, track*float32(part.count)/float32(total))).Height(4).Background(part.color)
-								}
-							})
-						})
-					}
-				})
+				cockpitWorkChart(c, parts, total, a.cockpit.workPie)
 			})
-		}
+		})
 	})
 }
 
 func (a *app) cockpitCollaborationCard(c *ui.Context, summary cockpitSummary) {
-	actions := func() {
-		a.cockpitCommandButton(c, commandOpenPull, "Pull", false)
-		a.cockpitCommandButton(c, commandOpenPush, "Push", false)
+	branch, ok := a.collabBranch()
+	upstream := summary.Collaboration.Upstream
+	ahead, behind, known := summary.Collaboration.Ahead, summary.Collaboration.Behind, summary.Collaboration.DivergenceKnown
+	onCurrent := true
+	if ok {
+		onCurrent = branch.Head
+		var counts [2]string
+		counts[0], counts[1], known = aheadBehind(branch)
+		ahead, _ = strconv.Atoi(counts[0])
+		behind, _ = strconv.Atoi(counts[1])
+		upstream = upstreamName(branch)
 	}
-	a.cockpitCardWithActions(c, "collaboration", "Collaboration", branchesIcon, actions, func() {
+	actions := func() {
+		if onCurrent {
+			a.cockpitCommandButton(c, commandOpenPull, "Pull", false)
+			a.cockpitCommandButton(c, commandOpenPush, "Push", false)
+			return
+		}
+		// Another branch than the checked-out one: pull and push act on it alone.
+		if cockpitBranchActionButton(c, tr("Pull")+" · "+branch.Name, pullIcon, upstream != "" && !a.actionBusy) {
+			a.beginPullBranch(branch)
+		}
+		if cockpitBranchActionButton(c, tr("Push")+" · "+branch.Name, pushIcon, !a.actionBusy) {
+			a.confirmPushBranch(branch)
+		}
+	}
+	var badge func()
+	if ok {
+		state := &a.cockpit.collab
+		badge = func() {
+			a.cockpitFlatPicker(c, branchPickerSpec{
+				input: &state.input, editing: &state.editing, shown: branch.Name,
+				label: tr("Branch for Collaboration"), placeholder: tr("Branch"),
+				choices: a.collabBranchChoices,
+				choose: func(name, _ string) {
+					if name != "" {
+						state.branch, state.chosen = name, true
+					}
+				},
+			})
+		}
+	}
+	a.cockpitCardWithBadge(c, "collaboration", "Collaboration", branchesIcon, badge, actions, func() {
 		theme := c.Theme()
-		collaboration := summary.Collaboration
-		if collaboration.DivergenceKnown {
-			cockpitDivergenceBadges(c, collaboration.Ahead, collaboration.Behind)
-		} else {
-			cockpitMetric(c, "—", tr("Upstream divergence unavailable"), theme.TextMuted)
-		}
-		if collaboration.Upstream != "" {
-			ui.Text(c, collaboration.Upstream).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine().MinWidth(0)
-		}
+		cockpitCentered(c, true, func() {
+			if known {
+				cockpitDivergenceBadges(c, ahead, behind)
+			} else {
+				cockpitMetric(c, "—", tr("Upstream divergence unavailable"), theme.TextMuted)
+			}
+			if upstream != "" {
+				ui.Text(c, upstream).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine().MinWidth(0)
+			}
+		})
 	})
+}
+
+// collabBranch is the branch the Collaboration card is about: the one the user
+// picked, else the checked-out one.
+func (a *app) collabBranch() (repository.Branch, bool) {
+	state := a.cockpit.collab
+	if state.chosen {
+		for _, branch := range a.snapshot.Branches {
+			if branch.Name == state.branch {
+				return branch, true
+			}
+		}
+	}
+	for _, branch := range a.snapshot.Branches {
+		if branch.Head && !branch.DetachedHead {
+			return branch, true
+		}
+	}
+	return repository.Branch{}, false
+}
+
+// collabBranchChoices are the local branches, the checked-out one first.
+func (a *app) collabBranchChoices() []contributorBranchChoice {
+	var choices []contributorBranchChoice
+	for _, branch := range a.snapshot.Branches {
+		if branch.Head && !branch.DetachedHead {
+			choices = append(choices, contributorBranchChoice{branch: branch.Name, label: branch.Name + " (" + tr("current") + ")"})
+		}
+	}
+	for _, branch := range a.snapshot.Branches {
+		if !branch.Head {
+			choices = append(choices, contributorBranchChoice{branch: branch.Name, label: branch.Name})
+		}
+	}
+	return choices
+}
+
+// confirmPushBranch publishes one branch other than the checked-out one.
+func (a *app) confirmPushBranch(branch repository.Branch) {
+	name := branch.Name
+	a.confirmAttention("Push", name,
+		"This publishes local commits to the remote branch. Review the destination and commits before continuing.", func() {
+			a.beginRepositoryActionMessage(tr("Pushed the branch"), "", func(ctx context.Context, s repository.Session) error {
+				return requireBranchRemoteSession(s).PushStack(ctx, []string{name})
+			}, nil)
+		})
+}
+
+// cockpitBranchActionButton is a card header's icon button for an action on a
+// branch; it returns true when pressed.
+func cockpitBranchActionButton(c *ui.Context, label string, icon *ui.SVG, enabled bool) bool {
+	button := compactIconButton(navButton(c, "")).Label(label).Tooltip(label).Disabled(!enabled)
+	button.Children(func() {
+		ui.Icon(c, icon).FontSize(14)
+	})
+	return button.Clicked() && enabled
 }
 
 func (a *app) cockpitRecentCard(c *ui.Context, summary cockpitSummary) {
 	actions := func() {
-		if a.showActivityCenter != nil {
-			iconButton(c, "View all activity", "Open the Activity Center for every open repository", historyIcon, false, a.showActivityCenter)
-		}
 		a.cockpitCommandButton(c, commandOpenLog, "Open Command log", false)
 	}
 	a.cockpitCardWithActions(c, "recent", "Recent activity", historyIcon, actions, func() {
