@@ -343,7 +343,7 @@ func TestFilteredRecentRenameAndRemoveTargetTheOriginalCard(t *testing.T) {
 	}
 	tt.Type("Beta")
 	tt.Frame()
-	if err := tt.Click("More actions "+nativePath("/work/second")); err != nil {
+	if err := tt.Click("More actions " + nativePath("/work/second")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -355,7 +355,7 @@ func TestFilteredRecentRenameAndRemoveTargetTheOriginalCard(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if err := tt.Click("More actions "+nativePath("/work/second")); err != nil {
+	if err := tt.Click("More actions " + nativePath("/work/second")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -879,7 +879,7 @@ func TestRecentCardNameIsRenamedFromMoreMenu(t *testing.T) {
 		recentRepository{Path: nativePath("/w/other/project"), LastOpened: timeNow() - 60},
 	)
 	a.pathUserData = dir
-	if err := tt.Click("More actions "+nativePath("/w/client/project")); err != nil {
+	if err := tt.Click("More actions " + nativePath("/w/client/project")); err != nil {
 		t.Fatalf("open the card actions: %v", err)
 	}
 	tt.Frame()
@@ -934,7 +934,7 @@ func TestRecentRenameEscapeLeavesTheNameAlone(t *testing.T) {
 	a, tt, _ := recentTester(t,
 		recentRepository{Path: nativePath("/w/project"), LastOpened: timeNow(), Name: "Old name"},
 	)
-	if err := tt.Click("More actions "+nativePath("/w/project")); err != nil {
+	if err := tt.Click("More actions " + nativePath("/w/project")); err != nil {
 		t.Fatalf("open the card actions: %v", err)
 	}
 	tt.Frame()
@@ -1028,7 +1028,7 @@ func TestRecentRenameSavesOnEnter(t *testing.T) {
 	a, tt, _ := recentTester(t,
 		recentRepository{Path: nativePath("/w/project"), LastOpened: timeNow()},
 	)
-	if err := tt.Click("More actions "+nativePath("/w/project")); err != nil {
+	if err := tt.Click("More actions " + nativePath("/w/project")); err != nil {
 		t.Fatalf("open the card actions: %v", err)
 	}
 	tt.Frame()
