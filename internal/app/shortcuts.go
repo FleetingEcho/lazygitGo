@@ -94,6 +94,10 @@ func (a *app) registerShortcuts(c *ui.Context) {
 		a.onShortcut(c, 0, ui.KeyEscape, shortcut("diff/close-fullscreen", "Escape", tr("Close a dialog or cancel the current step")), a.closeDiffFullscreen)
 		return
 	}
+	if a.commitAttribute.open {
+		a.onShortcut(c, 0, ui.KeyEscape, shortcut("history/attribute-cancel", "Escape", tr("Close a dialog or cancel the current step")), a.closeCommitAttributeForm)
+		return
+	}
 	if a.showCommitRewordForm {
 		a.onShortcut(c, 0, ui.KeyEscape, shortcut("history/reword-cancel", "Escape", tr("Close a dialog or cancel the current step")), a.closeCommitRewordForm)
 		return
@@ -128,6 +132,10 @@ func (a *app) registerShortcuts(c *ui.Context) {
 	}
 	if a.state == stateLoading {
 		a.onShortcut(c, 0, ui.KeyEscape, shortcut("repository/cancel-loading", "Escape", tr("Close a dialog or cancel the current step")), a.cancelLoading)
+		return
+	}
+	if a.showCommitPattern {
+		a.onShortcut(c, 0, ui.KeyEscape, shortcut("changes/cancel-commit-pattern", "Escape", tr("Cancel")), func() { a.showCommitPattern = false })
 		return
 	}
 	if a.showCommitForm {

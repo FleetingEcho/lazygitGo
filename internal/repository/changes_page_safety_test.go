@@ -202,6 +202,7 @@ func TestDiscardingEachKindOfChangeIsUndoneExactly(t *testing.T) {
 		"a.txt", "b.txt", "del.txt", "sp ace/ünï.txt", "staged-new.txt", "new.txt", "empty.txt", "bin.dat",
 	} {
 		t.Run(path, func(t *testing.T) {
+			t.Parallel() // each path has its own repository
 			dir, session := richWorkspace(t)
 			ctx := context.Background()
 			before := fullDigest(t, dir)

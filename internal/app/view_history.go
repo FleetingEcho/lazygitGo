@@ -912,6 +912,18 @@ func (a *app) commitDetailMetadataBody(c *ui.Context, commit *repository.Commit,
 
 // commitDetailBodyWithOptions optionally restricts the shared renderer to
 // metadata and message content for the expandable full-window detail pane.
+// coAuthorButtonShown says whether the detail header offers the co-author "+":
+// on History and Graph, and on Branches only for the checked-out branch.
+func (a *app) coAuthorButtonShown() bool {
+	switch a.workspaceTab {
+	case sectionHistory, sectionGraph:
+		return true
+	case sectionBranches:
+		return a.branchDetailIsHead
+	}
+	return false
+}
+
 func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Commit, emptyLabel string,
 	actionIcons func(*ui.Context, repository.Commit), state commitDetailViewState, metadataOnly bool, scrollState *ui.ScrollState) {
 	theme := c.Theme()
@@ -965,12 +977,26 @@ func (a *app) commitDetailBodyWithOptions(c *ui.Context, commit *repository.Comm
 			a.authorAvatar(c, *commit, 24)
 			switch {
 			case commit.AuthorName == "":
-				ui.Text(c, commit.AuthorEmail).Grow(1).SingleLine().Tooltip(commit.AuthorEmail)
+				ui.Text(c, commit.AuthorEmail).SingleLine().MinWidth(0).Tooltip(commit.AuthorEmail)
 			case commit.AuthorEmail == "":
-				ui.Text(c, commit.AuthorName).Grow(1).SingleLine().Tooltip(commit.AuthorName)
+				ui.Text(c, commit.AuthorName).SingleLine().MinWidth(0).Tooltip(commit.AuthorName)
 			default:
-				ui.Textf(c, "%s <%s>", commit.AuthorName, commit.AuthorEmail).Grow(1).SingleLine().
+				ui.Textf(c, "%s <%s>", commit.AuthorName, commit.AuthorEmail).SingleLine().MinWidth(0).
 					Tooltip(fmt.Sprintf("%s <%s>", commit.AuthorName, commit.AuthorEmail))
+			}
+			// Adding a co-author rewrites the branch, so the button is only on
+			// the History page and not on a commit read from elsewhere. The
+			// click re-checks that the commit is in the loaded history.
+			if !metadataOnly && a.coAuthorButtonShown() && !commit.IsInternalRecoveryMetadata() {
+				flatIconButton(c, "Add co-author", "Add a Co-authored-by line to this commit's message",
+					plusIcon, 14, 4, a.actionBusy || a.session == nil, func() {
+						if a.commitHistoryEditable(*commit) {
+							a.openCommitAttributeForm(*commit, commitAttributeCoAuthor)
+						} else {
+							a.notify("info", tr("Commit not in this branch's history"),
+								tr("Only commits of the checked-out branch can be rewritten."))
+						}
+					})
 			}
 		})
 	}

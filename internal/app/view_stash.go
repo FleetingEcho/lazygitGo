@@ -76,6 +76,36 @@ func (a *app) stashStagedChanges() {
 	})
 }
 
+// stashUnstagedChanges saves only the unstaged work. It needs both kinds of
+// change: with nothing staged every change is unstaged, which is a plain stash.
+func (a *app) stashUnstagedChanges() {
+	if a.actionBusy || !hasStagedFiles(a.snapshot.Files) || !hasUnstagedFiles(a.snapshot.Files) {
+		return
+	}
+	message := a.defaultStashMessage()
+	a.confirmAttention("Stash", message, "Only the unstaged changes are saved and removed. The staged changes stay in the index.", func() {
+		a.beginRepositoryActionMessage(tr("Stashed unstaged changes"), "",
+			func(ctx context.Context, session repository.Session) error {
+				return requireStashSession(session).StashUnstagedChanges(ctx, message)
+			}, nil)
+	})
+}
+
+// stashKeepingStaged saves the tracked changes and leaves the staged ones in
+// the tree and the index, to be tested or committed on their own.
+func (a *app) stashKeepingStaged() {
+	if a.actionBusy || !hasStagedFiles(a.snapshot.Files) {
+		return
+	}
+	message := a.defaultStashMessage()
+	a.confirmAttention("Stash", message, "The changes are saved to a stash, but the staged changes also stay in the index and the working tree.", func() {
+		a.beginRepositoryActionMessage(tr("Stashed, keeping staged changes"), "",
+			func(ctx context.Context, session repository.Session) error {
+				return requireStashSession(session).StashKeepingIndex(ctx, message)
+			}, nil)
+	})
+}
+
 // defaultStashMessage names a stash the user left unnamed: the branch it was
 // taken on and the moment, so the Saved work list tells one from another.
 func (a *app) defaultStashMessage() string {

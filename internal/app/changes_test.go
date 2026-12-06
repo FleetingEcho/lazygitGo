@@ -1917,3 +1917,87 @@ func TestMergeAndStagedHaveADividerWhileChangesIsFolded(t *testing.T) {
 		t.Fatalf("a single conflict takes %.1f of %.1f DIPs and leaves the staged files a sliver", span, body.H)
 	}
 }
+
+// Committing without hooks lives in the More menu, asks first, and is the only
+// route to --no-verify: the Commit button and Ctrl+Enter never skip hooks.
+func TestCommitWithoutHooksAsksFirstAndOrdinaryCommitNeverSkips(t *testing.T) {
+	h, calls := changesTestApp(t, sectionedFiles())
+	h.app.commitSummary = "ship the changes"
+	h.tester.Frame()
+	if err := h.tester.Click("More actions"); err != nil {
+		t.Fatal(err)
+	}
+	h.chooseMenuItem(t, "Commit without hooks")
+	h.tester.Frame()
+	if h.app.confirm == nil {
+		t.Fatal("skipping hooks asked for no confirmation")
+	}
+	if calls.has("commit-no-hooks:ship the changes") {
+		t.Fatal("the commit ran before it was confirmed")
+	}
+	if err := h.tester.Click("Continue"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "the commit without hooks", func() bool { return calls.has("commit-no-hooks:ship the changes") })
+	h.settle(t)
+	if calls.has("commit:ship the changes") {
+		t.Fatal("the hook-skipping commit also ran the ordinary one")
+	}
+
+	h.app.commitSummary = "ship it again"
+	h.tester.Frame()
+	h.tester.Key(ui.Ctrl, ui.KeyEnter)
+	h.waitFor(t, "the ordinary commit", func() bool { return calls.has("commit:ship it again") })
+	if calls.has("commit-no-hooks:ship it again") {
+		t.Fatal("Ctrl+Enter skipped the hooks")
+	}
+}
+
+// Stashing only the unstaged work, or everything but keeping the index, is in
+// the More menu; with nothing staged neither has anything to separate.
+func TestStashVariantsInTheMoreMenu(t *testing.T) {
+	h, calls := changesTestApp(t, sectionedFiles())
+	for _, test := range []struct{ item, call string }{
+		{"Stash unstaged changes", "stash-unstaged:WIP on main at "},
+		{"Stash and keep staged changes", "stash-keep-index:WIP on main at "},
+	} {
+		if err := h.tester.Click("More actions"); err != nil {
+			t.Fatal(err)
+		}
+		h.chooseMenuItem(t, test.item)
+		h.tester.Frame()
+		if h.app.confirm != nil {
+			if err := h.tester.Click("Continue"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h.waitFor(t, test.item, func() bool {
+			for _, call := range calls.all() {
+				if strings.HasPrefix(call, test.call) {
+					return true
+				}
+			}
+			return false
+		})
+		h.settle(t)
+	}
+	for _, call := range calls.all() {
+		if strings.HasPrefix(call, "stash:") || strings.HasPrefix(call, "stash-staged:") {
+			t.Fatalf("a variant ran the wrong stash: %q", call)
+		}
+	}
+
+	unstagedOnly := []repository.File{{Path: "work.txt", Status: " M", Unstaged: true, Tracked: true}}
+	h2, calls2 := changesTestApp(t, unstagedOnly)
+	h2.app.stashUnstagedChanges()
+	h2.app.stashKeepingStaged()
+	h2.tester.Frame()
+	if h2.app.confirm != nil {
+		t.Fatal("a stash variant asked to run with nothing staged")
+	}
+	for _, call := range calls2.all() {
+		if strings.HasPrefix(call, "stash") {
+			t.Fatalf("a stash variant ran with nothing staged: %q", call)
+		}
+	}
+}

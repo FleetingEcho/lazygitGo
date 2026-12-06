@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -897,6 +898,12 @@ type app struct {
 	cancelRepositoryWatch    context.CancelFunc
 
 	showCommitForm bool
+	// showCommitPattern is the modal that sets the commit format check; the
+	// draft is what it edits, and the compiled pattern is kept for the frames.
+	showCommitPattern   bool
+	commitPatternDraft  string
+	commitPatternSource string
+	commitPatternRe     *regexp.Regexp
 	// mergeSeededFor is the merge (by its incoming commit) whose message was put
 	// in the commit box already.
 	mergeSeededFor string
@@ -934,6 +941,9 @@ type app struct {
 	actionTitle           string
 	renameBranch          string
 	showRemoteForm        bool
+	showForkRemote        bool
+	forkRemoteOwner       string
+	forkRemoteBase        string
 	remoteOriginalName    string
 	remoteOriginalURL     string
 	remoteName            string
@@ -1014,6 +1024,16 @@ type app struct {
 	submoduleName           string
 	submodulePath           string
 	submoduleURL            string
+	showSubmoduleEdit       bool
+	// changeSelectionMode shows checkboxes on the Changes rows; changeSelection
+	// holds the checked paths.
+	changeSelectionMode bool
+	changeSelection     map[string]bool
+	// branchDetailIsHead is whether the Branches page is showing commits of the
+	// checked-out branch, set as its detail is drawn.
+	branchDetailIsHead bool
+	submoduleEditPath  string
+	submoduleEditURL   string
 
 	// The commit actions that need a name: a tag or a branch created at a
 	// commit picked from the history, opened as a small modal.
@@ -1040,6 +1060,7 @@ type app struct {
 	commitRewordSummary  string
 	commitRewordBody     string
 	commitRewordLoading  bool
+	commitAttribute      commitAttributeState
 	commitRewordError    string
 	commitRewordToken    uint64
 	blameState           *editor.State

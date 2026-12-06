@@ -9,10 +9,31 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Test and vet
+  # The checks run as separate jobs so they overlap instead of queueing: the
+  # slow race run is cut into shards, and nothing waits for another job.
+  lint:
+    name: Format and vet
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Show verification tool versions
+        run: |
+          go version
+          go tool mygo version
+          git --version
+      - name: Check Go formatting
+        run: test -z "$(gofmt -l cmd internal)"
+      - name: Vet Go and MyGo UI lifetimes
+        run: go tool mygo vet .
+
+  test:
+    name: Test (packages outside the race run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       LAZYGITGO_TEST_REQUIRE_OPENSSH: "1"
     steps:
@@ -24,12 +45,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends build-essential openssh-client openssh-server
-      - name: Show verification tool versions
-        run: |
-          go version
-          go tool mygo version
-          git --version
-          ssh -V
       - name: Configure Git for repository fixtures
         run: |
           git config --global user.name "lazygitGo CI"
@@ -42,25 +57,63 @@ jobs:
           fi
           test -x /usr/sbin/sshd
           command -v ssh-keygen
-      - name: Check Go formatting
-        run: test -z "$(gofmt -l cmd internal)"
-      - name: Vet Go and MyGo UI lifetimes
-        run: go tool mygo vet .
-      - name: Test all packages with required OpenSSH coverage
-        run: CGO_ENABLED=0 go test ./...
+      - name: Test the other packages with required OpenSSH coverage
+        # repository, agentwork, agentcli and app run again below under the race
+        # detector, which runs the same tests, so they are not run twice.
+        run: >-
+          CGO_ENABLED=0 go test
+          $(go list ./... | grep -v -E '/internal/(repository|agentwork|agentcli|app)$')
       - name: Stress asynchronous UI publication
         run: >-
           go test ./internal/app
           -run '^(TestRealGitContinueDetectsLengthInvariantChangesBeforeDriver|TestCodeCheckoutRefreshesFilesDocumentsAndSearchWithoutDiscardingEdits|TestAgentUpdateStaleGenerationCannotPublishResult|TestShowingTheWindowRefreshesEveryPage|TestClosingRepositoryCancelsReviewRead|TestReplacingRepositoryCancelsReviewRead|TestWorktreeTerminalWaitsForTargetTabAndKeepsIsolation|TestPushShowsConfirmationBeforeDiscoveryWithoutStartingWork|TestCancelingPushDuringDiscoveryDoesNotReopenConfirmation|TestWaitForUpdateRunsPendingCallbackAfterWakeCoalesces)$'
           -count=10 -timeout=5m
+
+  race:
+    name: Race ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: "repository 1/2", pkg: ./internal/repository, shard: 1, shards: 2}
+          - {name: "repository 2/2", pkg: ./internal/repository, shard: 2, shards: 2}
+          - {name: "app 1/4", pkg: ./internal/app, shard: 1, shards: 4}
+          - {name: "app 2/4", pkg: ./internal/app, shard: 2, shards: 4}
+          - {name: "app 3/4", pkg: ./internal/app, shard: 3, shards: 4}
+          - {name: "app 4/4", pkg: ./internal/app, shard: 4, shards: 4}
+          - {name: "agentwork", pkg: ./internal/agentwork, shard: 1, shards: 1}
+          - {name: "agentcli", pkg: ./internal/agentcli, shard: 1, shards: 1}
+    env:
+      LAZYGITGO_TEST_REQUIRE_OPENSSH: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install OpenSSH and race-test prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential openssh-client openssh-server
+      - name: Configure Git for repository fixtures
+        run: |
+          git config --global user.name "lazygitGo CI"
+          git config --global user.email "ci@lazygitgo.invalid"
+      - name: Check the required OpenSSH test environment
+        run: |
+          if [ "$(id -u)" -eq 0 ]; then
+            echo "OpenSSH integration tests require an unprivileged user" >&2
+            exit 1
+          fi
+          test -x /usr/sbin/sshd
+          command -v ssh-keygen
       - name: Race-test shared repository and agent state
-        run: >-
-          go test -race -timeout=20m
-          ./internal/repository ./internal/agentwork ./internal/agentcli ./internal/app
+        run: scripts/test-shard.sh ${{ matrix.pkg }} ${{ matrix.shard }} ${{ matrix.shards }} -race -timeout=30m
 
   build-smoke:
     name: ${{ matrix.name }} build and smoke
-    needs: test
+    needs: [lint, test, race]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:

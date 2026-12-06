@@ -15,7 +15,14 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-func (a *app) beginCommit() {
+func (a *app) beginCommit() { a.commitStaged(false) }
+
+// beginCommitWithoutHooks commits like beginCommit but skips the pre-commit and
+// commit-msg hooks. It asks first, because a hook usually guards something
+// the team agreed on, and it is never reached from the ordinary Commit button.
+func (a *app) beginCommitWithoutHooks() { a.commitStaged(true) }
+
+func (a *app) commitStaged(skipHooks bool) {
 	if a.commitBlockedByOperation() {
 		a.notifyToast(appToast{
 			kind:        "warning",
@@ -30,13 +37,16 @@ func (a *app) beginCommit() {
 	}
 	summary := strings.TrimSpace(a.commitSummary)
 	body := strings.TrimSpace(a.commitBody)
-	amend := a.commitAmend
+	amend := a.commitAmend && !skipHooks
 	message := trf("Committed %s", summary)
 	if amend {
 		message = trf("Amended %s", summary)
 	}
 	run := func() {
 		a.beginRepositoryActionMessage(message, "", func(ctx context.Context, session repository.Session) error {
+			if skipHooks {
+				return requireChangesSession(session).CommitWithoutHooks(ctx, summary, body)
+			}
 			return requireChangesSession(session).Commit(ctx, summary, body, amend)
 		}, func() {
 			a.commitSummary = ""
@@ -45,7 +55,9 @@ func (a *app) beginCommit() {
 			a.showCommitForm = false
 		})
 	}
-	if amend {
+	if skipHooks {
+		a.confirmAttention("Commit without hooks", summary, "This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.", run)
+	} else if amend {
 		a.confirmAttention("Amend commit", summary, "This rewrites the latest commit with the staged changes and the entered message. Published history will require a force push.", run)
 	} else {
 		run()
@@ -652,9 +664,11 @@ func (a *app) commitFormModal(c *ui.Context) {
 	theme := c.Theme()
 	a.repositoryFormModalWith(c, &a.showCommitForm, 680, "Create commit",
 		"A summary line and an optional description.", commitIcon, func() {
+			a.commitTypeChips(c)
 			summary := recordedField(ui.TextInput(c, &a.commitSummary)).Label(tr("Summary")).Placeholder(tr("Describe the change")).AutoFocus()
 			summary.DescribeShortcut(ui.ShortcutDescriptor{ID: "changes/commit-staged", Label: tr("Commit the staged changes")}, 0, ui.KeyEnter)
 			summary.OnSubmit(a.beginCommit)
+			a.commitSummaryCounter(c)
 			ui.TextArea(c, &a.commitBody).Label(tr("Description")).Placeholder(tr("Optional details")).Height(240)
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, tr("Esc closes this form")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
