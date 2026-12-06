@@ -120,16 +120,19 @@ type branchHealthStats struct {
 	Local   int
 	Remote  int
 	Groups  [3][]repository.BranchHealthEntry
+	// Distances holds every local branch by name, for the Branches page.
+	Distances map[string]repository.BranchHealthEntry
 }
 
 func classifyBranchHealth(health repository.BranchHealth, now time.Time) branchHealthStats {
-	stats := branchHealthStats{Default: health.Default}
+	stats := branchHealthStats{Default: health.Default, Distances: map[string]repository.BranchHealthEntry{}}
 	staleBefore := now.Add(-branchStaleDays * 24 * time.Hour).Unix()
 	for _, branch := range health.Branches {
 		if branch.Remote {
 			stats.Remote++
 		} else {
 			stats.Local++
+			stats.Distances[branch.Name] = branch
 		}
 		if branch.Current || branch.Name == health.Default || strings.HasSuffix(branch.Name, "/"+health.Default) {
 			continue
