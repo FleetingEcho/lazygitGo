@@ -21,6 +21,7 @@ func (o *countingCloseOwner) Close() error {
 }
 
 func TestOpenSSHWorkspaceFailureClosesOwnerOnce(t *testing.T) {
+	t.Parallel()
 	owner := &countingCloseOwner{}
 	location := workspace.Location{Kind: workspace.SSH, ProfileID: "test", Root: "/remote/repository"}
 	session, err := openFullRepositorySessionForTest(OpenSSHWorkspace(context.Background(), nil, location, owner))
@@ -33,6 +34,7 @@ func TestOpenSSHWorkspaceFailureClosesOwnerOnce(t *testing.T) {
 }
 
 func TestOpenSSHWorkspaceHonoursCancelledContextAndClosesOwner(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	owner := &countingCloseOwner{}
@@ -44,6 +46,7 @@ func TestOpenSSHWorkspaceHonoursCancelledContextAndClosesOwner(t *testing.T) {
 }
 
 func TestGitSessionCloseIsIdempotent(t *testing.T) {
+	t.Parallel()
 	closeErr := errors.New("close failed")
 	owner := &countingCloseOwner{err: closeErr}
 	session := &gitSession{owner: owner}
@@ -64,6 +67,7 @@ func TestGitSessionCloseIsIdempotent(t *testing.T) {
 }
 
 func TestRemoteWatchIsIdleAndClosesWithContext(t *testing.T) {
+	t.Parallel()
 	session := &gitSession{sshClient: &sshworkspace.Client{}}
 	ctx, cancel := context.WithCancel(context.Background())
 	events, err := session.Watch(ctx)
@@ -87,6 +91,7 @@ func TestRemoteWatchIsIdleAndClosesWithContext(t *testing.T) {
 }
 
 func TestSSHSessionInterfaces(t *testing.T) {
+	t.Parallel()
 	var session Session = (*gitSession)(nil)
 	if _, ok := session.(interface{ SSHClient() *sshworkspace.Client }); !ok {
 		t.Fatal("session does not expose SSHClient")

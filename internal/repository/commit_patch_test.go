@@ -8,6 +8,7 @@ import (
 )
 
 func TestCommitFilePatchRootCommitHasCanonicalBinaryAndFullIndex(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -47,6 +48,7 @@ func TestCommitFilePatchRootCommitHasCanonicalBinaryAndFullIndex(t *testing.T) {
 }
 
 func TestCommitFilePatchUsesFirstParentAndFixedContext(t *testing.T) {
+	t.Parallel()
 	dir, session := patchImportRepository(t)
 	writePatchImportFile(t, dir, "a.txt", []byte("zero\none\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n"))
 	runGit(t, dir, "add", "a.txt")

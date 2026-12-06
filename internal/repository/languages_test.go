@@ -3,6 +3,7 @@ package repository
 import "testing"
 
 func TestSummarizeLanguagesCountsSourceBySize(t *testing.T) {
+	t.Parallel()
 	output := "100644 blob aaa     300\tmain.go\x00" +
 		"100644 blob bbb     100\tweb/app.ts\x00" +
 		"100644 blob ccc     900\tnode_modules/x/index.js\x00" +

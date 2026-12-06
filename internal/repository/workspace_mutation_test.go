@@ -10,6 +10,7 @@ import (
 )
 
 func TestUndoFirstCommitRestoresUnbornHeadAndStagedFiles(t *testing.T) {
+	t.Parallel()
 	enableSafetyJournalForTest(t)
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-b", "main")
@@ -54,6 +55,7 @@ func TestUndoFirstCommitRestoresUnbornHeadAndStagedFiles(t *testing.T) {
 }
 
 func TestUndoConflictedMergeRestoresItsStartingWorkspace(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	base := []byte("one\ntwo\nthree\nfour\n")

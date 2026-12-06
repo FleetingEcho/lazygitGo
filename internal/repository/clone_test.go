@@ -11,6 +11,7 @@ import (
 )
 
 func TestValidateCloneURLsAndDeriveDestinationName(t *testing.T) {
+	t.Parallel()
 	valid := map[string]string{
 		"https://github.com/owner/project.git":        "project",
 		"https://github.com/owner/project/":           "project",
@@ -60,6 +61,7 @@ func TestValidateCloneURLsAndDeriveDestinationName(t *testing.T) {
 }
 
 func TestParseCloneProgressAcrossCarriageReturns(t *testing.T) {
+	t.Parallel()
 	var got []CloneProgress
 	writer := &cloneProgressWriter{report: func(progress CloneProgress) {
 		got = append(got, progress)
@@ -86,6 +88,7 @@ func TestParseCloneProgressAcrossCarriageReturns(t *testing.T) {
 }
 
 func TestCloneDiagnosticsAreBoundedSanitizedAndRedacted(t *testing.T) {
+	t.Parallel()
 	diagnostics := &boundedDiagnostic{limit: 1024}
 	chunk := []byte(strings.Repeat("x", 2000))
 	if _, err := diagnostics.Write(chunk); err != nil {
@@ -104,6 +107,7 @@ func TestCloneDiagnosticsAreBoundedSanitizedAndRedacted(t *testing.T) {
 }
 
 func TestCloneRepositoryRealLocalTransportWithBranchAndProgress(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := filepath.Join(t.TempDir(), "source")
 	if err := os.Mkdir(source, 0o755); err != nil {
@@ -160,6 +164,7 @@ func TestCloneRepositoryRealLocalTransportWithBranchAndProgress(t *testing.T) {
 }
 
 func TestCloneRepositoryRejectsCredentialsBeforeCreatingDestination(t *testing.T) {
+	t.Parallel()
 	destination := filepath.Join(t.TempDir(), "must-not-exist")
 	err := CloneRepository(context.Background(), CloneOptions{
 		URL: "https://user:token@example.com/project.git", Destination: destination,
@@ -173,6 +178,7 @@ func TestCloneRepositoryRejectsCredentialsBeforeCreatingDestination(t *testing.T
 }
 
 func TestCloneArgumentsForEachMode(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		options CloneOptions
 		want    string
@@ -192,6 +198,7 @@ func TestCloneArgumentsForEachMode(t *testing.T) {
 }
 
 func TestParseSparsePathsValidatesFolders(t *testing.T) {
+	t.Parallel()
 	got, err := ParseSparsePaths(" cmd, internal/app\n/docs/ cmd ")
 	if err != nil || strings.Join(got, "|") != "cmd|internal/app|docs" {
 		t.Fatalf("ParseSparsePaths = %q, %v", got, err)
@@ -209,6 +216,7 @@ func TestParseSparsePathsValidatesFolders(t *testing.T) {
 }
 
 func TestCloneRepositoryRealPartialShallowAndSparseModes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := filepath.Join(t.TempDir(), "source")
 	if err := os.MkdirAll(filepath.Join(source, "app"), 0o755); err != nil {

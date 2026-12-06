@@ -10,6 +10,7 @@ import (
 )
 
 func TestNetworkErrorCategories(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		err   error
@@ -39,6 +40,7 @@ func TestNetworkErrorCategories(t *testing.T) {
 }
 
 func TestNetworkErrorDoesNotClassifyOrdinaryFailures(t *testing.T) {
+	t.Parallel()
 	err := safeNetworkError(errors.New("could not resolve host: example.invalid"), false)
 	for _, kind := range []error{ErrAuthentication, ErrPullDiverged, ErrPushRejected, ErrPushLeaseRejected, ErrPromptCancelled, ErrHostKeyVerification} {
 		if errors.Is(err, kind) {
@@ -51,6 +53,7 @@ func TestNetworkErrorDoesNotClassifyOrdinaryFailures(t *testing.T) {
 }
 
 func TestPrePushHookFailureIsNotRemoteRejection(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "file.txt", "first\n", "initial")
 	remote := filepath.Join(t.TempDir(), "remote.git")
@@ -86,6 +89,7 @@ func TestPrePushHookFailureIsNotRemoteRejection(t *testing.T) {
 }
 
 func TestPullWithoutUpstreamHasTypedError(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))

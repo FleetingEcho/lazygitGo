@@ -11,6 +11,7 @@ import (
 )
 
 func TestParseRebasePlanPreservesDirectivesAndRejectsCopiedOrDroppedLines(t *testing.T) {
+	t.Parallel()
 	original := strings.Join([]string{
 		"pick abc123 first subject",
 		"exec make test -- --run 'a b'",
@@ -60,6 +61,7 @@ func TestParseRebasePlanPreservesDirectivesAndRejectsCopiedOrDroppedLines(t *tes
 }
 
 func TestParseRebasePlanRejectsMalformedInstructions(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{
 		"pick\n",
 		"update-ref refs/heads/one refs/heads/two\n",
@@ -108,6 +110,7 @@ func rebasePlanSession(t *testing.T, session Session) RebasePlanSession {
 }
 
 func TestActiveRebasePlanReadsLiveStepsAndRejectsExternalCAS(t *testing.T) {
+	t.Parallel()
 	dir, commits := newRebasePlanRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -186,6 +189,7 @@ func TestActiveRebasePlanReadsLiveStepsAndRejectsExternalCAS(t *testing.T) {
 }
 
 func TestPrepareAndStartMarkedBasePlanUsesFixedFullSHA(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=base-branch")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -254,6 +258,7 @@ func TestPrepareAndStartMarkedBasePlanUsesFixedFullSHA(t *testing.T) {
 }
 
 func TestPreparedPlanStartsActionEditWithoutDroppingTodoLines(t *testing.T) {
+	t.Parallel()
 	dir, commits := newRebasePlanRepository(t)
 	runGit(t, dir, "checkout", "-b", "target", commits[0].Hash)
 	runGit(t, dir, "checkout", "main")
@@ -287,6 +292,7 @@ func TestPreparedPlanStartsActionEditWithoutDroppingTodoLines(t *testing.T) {
 }
 
 func TestPreparedPlanShowsUpdateRefsFromGit(t *testing.T) {
+	t.Parallel()
 	dir, commits := newRebasePlanRepository(t)
 	runGit(t, dir, "branch", "stack/topic", commits[1].Hash)
 	runGit(t, dir, "config", "rebase.updateRefs", "true")

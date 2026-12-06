@@ -324,6 +324,7 @@ func TestRandomChangesSequencesAreUndoableWithTheJournalOff(t *testing.T) {
 // can reach an ignored file. Discarding an untracked directory removes
 // everything in it, ignored files included, and Undo must bring all of it back.
 func TestDiscardingAnUntrackedDirectoryRecoversItsIgnoredFilesToo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir, session := sequenceWorkspace(t, rand.New(rand.NewSource(5)))
 	writeSafetyFile(t, dir, "scratch/notes.txt", "untracked note\n")
@@ -351,6 +352,7 @@ func TestDiscardingAnUntrackedDirectoryRecoversItsIgnoredFilesToo(t *testing.T) 
 // With a large ignored tree beside the work, discard, stash and commit stay
 // exact and fast: the ignored tree is never walked into the recovery point.
 func TestChangesActionsDoNotCopyAnUnrelatedIgnoredTree(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir, session := sequenceWorkspace(t, rand.New(rand.NewSource(8)))
 	for i := 0; i < 3000; i++ {
@@ -390,6 +392,7 @@ func TestChangesActionsDoNotCopyAnUnrelatedIgnoredTree(t *testing.T) {
 // A build or dev server keeps rewriting ignored files while the user works.
 // That must neither stop Undo of a discard nor be rolled back by it.
 func TestUndoOfADiscardIgnoresAndKeepsNewerIgnoredFileChanges(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir, session := sequenceWorkspace(t, rand.New(rand.NewSource(12)))
 	var target File

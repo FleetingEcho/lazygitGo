@@ -12,6 +12,7 @@ import (
 )
 
 func TestParseIndexEntryCountReadsOnlyTheHeader(t *testing.T) {
+	t.Parallel()
 	header := []byte{'D', 'I', 'R', 'C', 0, 0, 0, 2, 0, 1, 0x86, 0xa0}
 	if got := parseIndexEntryCount(bytes.NewReader(header)); got != 100000 {
 		t.Fatalf("index entries = %d, want 100000", got)

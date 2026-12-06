@@ -11,6 +11,7 @@ import (
 )
 
 func TestCommitReadinessRetriesAllChecks(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -83,6 +84,7 @@ func TestCommitHooksAlwaysRunAndRejectionPreservesHEAD(t *testing.T) {
 }
 
 func TestCommitReadinessRejectsConflictsAndActiveOperations(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -112,6 +114,7 @@ func TestCommitReadinessRejectsConflictsAndActiveOperations(t *testing.T) {
 }
 
 func TestCommandBlockingCommitOnlyExemptsSquashMerge(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name  string
 		state models.WorkingTreeState
@@ -132,6 +135,7 @@ func TestCommandBlockingCommitOnlyExemptsSquashMerge(t *testing.T) {
 }
 
 func TestCommitCompletesSquashMerge(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -161,6 +165,7 @@ func TestCommitCompletesSquashMerge(t *testing.T) {
 }
 
 func TestCommitReadinessRejectsEmptyIdentityBeforeHooks(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "")
@@ -189,6 +194,7 @@ func TestCommitReadinessRejectsEmptyIdentityBeforeHooks(t *testing.T) {
 // refuses goes through only when asked for without them, and the hook never
 // runs for it.
 func TestCommitWithoutHooksSkipsThemOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")

@@ -12,6 +12,7 @@ import (
 // Working-tree hunk application neither stages unrelated changes nor touches
 // the index. The same captured hunk can subsequently be staged on its own.
 func TestPartialPatchesAddressWorktreeAndIndexIndependently(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")

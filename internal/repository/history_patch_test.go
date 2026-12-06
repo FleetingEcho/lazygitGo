@@ -67,6 +67,7 @@ func (f historyPatchFixture) apply(t *testing.T, request HistoryPatchRequest) {
 }
 
 func TestHistoryPatchRemoveReplaysRealHistoryAndJournalsDigest(t *testing.T) {
+	t.Parallel()
 	f := newHistoryPatchFixture(t)
 	f.apply(t, f.request(HistoryPatchRemove))
 	if got := gitOutput(t, f.dir, "log", "--reverse", "--format=%s"); got != "base\nsource\nlater\n" {
@@ -99,6 +100,7 @@ func TestHistoryPatchRemoveReplaysRealHistoryAndJournalsDigest(t *testing.T) {
 }
 
 func TestHistoryPatchMoveToOlderAndNewerCommits(t *testing.T) {
+	t.Parallel()
 	t.Run("older uses synthetic source parent", func(t *testing.T) {
 		f := newHistoryPatchFixture(t)
 		request := f.request(HistoryPatchMoveCommit)
@@ -135,6 +137,7 @@ func TestHistoryPatchMoveToOlderAndNewerCommits(t *testing.T) {
 }
 
 func TestHistoryPatchNewAfterAndBeforePreserveHistoryContent(t *testing.T) {
+	t.Parallel()
 	t.Run("after", func(t *testing.T) {
 		f := newHistoryPatchFixture(t)
 		request := f.request(HistoryPatchNewAfter)
@@ -203,6 +206,7 @@ func historyPatchStateAfterRestart(t *testing.T, dir string) (Session, Operation
 }
 
 func TestHistoryPatchMoveNewerSeparatesDestinationPickAndCompensationConflicts(t *testing.T) {
+	t.Parallel()
 	f := historyPatchReplayConflictFixture(t)
 	request := f.request(HistoryPatchMoveCommit)
 	request.DestinationSHA = f.head
@@ -255,6 +259,7 @@ func TestHistoryPatchMoveNewerSeparatesDestinationPickAndCompensationConflicts(t
 }
 
 func TestHistoryPatchMoveNewerReconcilesExternallyReachedBreak(t *testing.T) {
+	t.Parallel()
 	f := historyPatchReplayConflictFixture(t)
 	request := f.request(HistoryPatchMoveCommit)
 	request.DestinationSHA = f.head
@@ -301,6 +306,7 @@ func TestHistoryPatchMoveNewerReconcilesExternallyReachedBreak(t *testing.T) {
 }
 
 func TestHistoryPatchReplayConflictCASContinueAndAbortAfterRestart(t *testing.T) {
+	t.Parallel()
 	for _, abort := range []bool{false, true} {
 		name := "continue"
 		if abort {
@@ -363,6 +369,7 @@ func TestHistoryPatchReplayConflictCASContinueAndAbortAfterRestart(t *testing.T)
 }
 
 func TestHistoryPatchMoveIndexFinalConflictIsDurable(t *testing.T) {
+	t.Parallel()
 	for _, abort := range []bool{false, true} {
 		name := "continue"
 		if abort {
@@ -432,6 +439,7 @@ func TestHistoryPatchMoveIndexFinalConflictIsDurable(t *testing.T) {
 }
 
 func TestHistoryPatchDestinationApplyConflictCanFinishAfterRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -500,6 +508,7 @@ func TestHistoryPatchDestinationApplyConflictCanFinishAfterRestart(t *testing.T)
 }
 
 func TestHistoryPatchNewBeforeDoesNotDuplicateAdjacentAddedLines(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -544,6 +553,7 @@ func TestHistoryPatchNewBeforeDoesNotDuplicateAdjacentAddedLines(t *testing.T) {
 }
 
 func TestHistoryPatchAmendFailureRetriesAmendWithoutReapply(t *testing.T) {
+	t.Parallel()
 	f := newHistoryPatchFixture(t)
 	allow := filepath.Join(t.TempDir(), "allow-commit")
 	hook := "#!/bin/sh\ntest -f " + allow + "\n"
@@ -591,6 +601,7 @@ func TestHistoryPatchAmendFailureRetriesAmendWithoutReapply(t *testing.T) {
 }
 
 func TestHistoryPatchSyntheticRecoveryChecksBranchAndExternalAbort(t *testing.T) {
+	t.Parallel()
 	t.Run("changed branch has no actions", func(t *testing.T) {
 		f := historyPatchReplayConflictFixture(t)
 		err := f.session.(HistoryPatchSession).ApplyHistoryPatch(context.Background(), f.request(HistoryPatchMoveIndex))
@@ -652,6 +663,7 @@ func TestHistoryPatchSyntheticRecoveryChecksBranchAndExternalAbort(t *testing.T)
 }
 
 func TestHistoryPatchDroppedStashIsNotAcceptedAsRestored(t *testing.T) {
+	t.Parallel()
 	f := newHistoryPatchFixture(t)
 	writePatchImportFile(t, f.dir, "a.txt", []byte("one\nUNSTAGED ORIGINAL\nthree\nfour\n"))
 	session := f.session.(*gitSession)
@@ -676,6 +688,7 @@ func TestHistoryPatchDroppedStashIsNotAcceptedAsRestored(t *testing.T) {
 }
 
 func TestHistoryPatchMoveOutRestoresDedicatedStashAndDirtyAbort(t *testing.T) {
+	t.Parallel()
 	t.Run("successful restore", func(t *testing.T) {
 		f := newHistoryPatchFixture(t)
 		writePatchImportFile(t, f.dir, "dirty.txt", []byte("original dirty work\n"))
@@ -738,6 +751,7 @@ func TestHistoryPatchMoveOutRestoresDedicatedStashAndDirtyAbort(t *testing.T) {
 }
 
 func TestHistoryPatchRejectsStaleHEADAndUnsupportedSourcesBeforeMutation(t *testing.T) {
+	t.Parallel()
 	t.Run("stale HEAD", func(t *testing.T) {
 		f := newHistoryPatchFixture(t)
 		request := f.request(HistoryPatchRemove)
@@ -804,6 +818,7 @@ func TestHistoryPatchRejectsStaleHEADAndUnsupportedSourcesBeforeMutation(t *test
 }
 
 func TestHistoryPatchMoveOutLeavesCompensationInIndices(t *testing.T) {
+	t.Parallel()
 	f := newHistoryPatchFixture(t)
 	f.apply(t, f.request(HistoryPatchMoveIndex))
 	source := strings.TrimSpace(gitOutput(t, f.dir, "rev-parse", "HEAD^"))

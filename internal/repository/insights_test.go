@@ -10,6 +10,7 @@ import (
 )
 
 func TestParseCodeVolumeReadsShortstatLines(t *testing.T) {
+	t.Parallel()
 	output := "\x1e300\n\n 3 files changed, 10 insertions(+), 2 deletions(-)\n" +
 		"\x1e200\n\n 1 file changed, 5 insertions(+)\n" +
 		"\x1e100\n\n 2 files changed, 7 deletions(-)\n" +
@@ -27,6 +28,7 @@ func TestParseCodeVolumeReadsShortstatLines(t *testing.T) {
 }
 
 func TestParseBranchHealthSkipsRemoteHeadsAndReadsDistance(t *testing.T) {
+	t.Parallel()
 	output := "refs/heads/main\x1fmain\x1f300\x1f*\x1f0 0\n" +
 		"refs/heads/old\x1fold\x1f100\x1f \x1f2 40\n" +
 		"refs/remotes/origin/HEAD\x1forigin\x1f300\x1f \x1f0 0\n" +
@@ -44,6 +46,7 @@ func TestParseBranchHealthSkipsRemoteHeadsAndReadsDistance(t *testing.T) {
 }
 
 func TestCodeVolumeLimitReturnsNewestAcrossPeriodWindows(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -92,6 +95,7 @@ func TestCodeVolumeLimitReturnsNewestAcrossPeriodWindows(t *testing.T) {
 
 // The real Git commands answer in the format the parsers read.
 func TestCodeVolumeAndBranchHealthAgainstARealRepository(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "a.txt", "one\ntwo\nthree\n", "root")
 	runGit(t, dir, "checkout", "-b", "merged-feature")

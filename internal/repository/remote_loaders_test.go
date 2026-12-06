@@ -10,6 +10,7 @@ import (
 )
 
 func TestParseSessionGitmodules(t *testing.T) {
+	t.Parallel()
 	parent := &models.SubmoduleConfig{Name: "parent", Path: "vendor/parent"}
 	configs, err := parseSessionGitmodules([]byte("[submodule \"one\"]\n path = nested/one\n url = https://example.com/one.git\n[submodule \"two\"]\n path=two\nurl=git@example.com:two.git\n"), parent)
 	if err != nil || len(configs) != 2 {
@@ -24,6 +25,7 @@ func TestParseSessionGitmodules(t *testing.T) {
 }
 
 func TestSuspiciousSessionSubmoduleName(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"", "../escape", "safe/../../escape", `safe\..\escape`} {
 		if !suspiciousSessionSubmoduleName(name) {
 			t.Errorf("accepted name %q", name)
@@ -37,6 +39,7 @@ func TestSuspiciousSessionSubmoduleName(t *testing.T) {
 }
 
 func TestRemoteSubmodulePathRejectsTraversalAndSymlinks(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "actual"), 0o700); err != nil {
 		t.Fatal(err)
@@ -64,6 +67,7 @@ func TestRemoteSubmodulePathRejectsTraversalAndSymlinks(t *testing.T) {
 }
 
 func TestParseSessionWorktrees(t *testing.T) {
+	t.Parallel()
 	worktrees := parseSessionWorktrees("worktree /repo/main\nHEAD 111111\nbranch refs/heads/main\n\nworktree /repo/linked topic\nHEAD 222222\ndetached\n\n")
 	if len(worktrees) != 2 {
 		t.Fatalf("worktrees = %#v", worktrees)

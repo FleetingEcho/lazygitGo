@@ -20,6 +20,7 @@ func requireReviewSession(t *testing.T, session Session) ReviewSession {
 // that same content into or out of the index is not a new review, while an edit
 // is—even when another process makes the edit and the session is reopened.
 func TestReviewedFilesFollowContentAndPersist(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.email", "desktop@example.com")
@@ -100,6 +101,7 @@ func TestReviewedFilesFollowContentAndPersist(t *testing.T) {
 }
 
 func TestReviewedFileCanBeUnmarked(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	if err := os.WriteFile(filepath.Join(dir, "empty.txt"), nil, 0o600); err != nil {

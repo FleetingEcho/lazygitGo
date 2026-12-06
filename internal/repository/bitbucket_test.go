@@ -11,6 +11,7 @@ import (
 )
 
 func TestResolveBitbucketTarget(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		env     []string
@@ -50,6 +51,7 @@ func TestResolveBitbucketTarget(t *testing.T) {
 }
 
 func TestBitbucketProviderFromRemote(t *testing.T) {
+	t.Parallel()
 	if got := pullRequestProviderForHost("bitbucket.org"); got != PullRequestBitbucket {
 		t.Fatalf("provider = %q", got)
 	}
@@ -59,6 +61,7 @@ func TestBitbucketProviderFromRemote(t *testing.T) {
 }
 
 func TestParseBitbucketArgumentsOnlyReads(t *testing.T) {
+	t.Parallel()
 	endpoint, err := parseBitbucketArguments([]string{"api", "{repository}/pullrequests?q=1"})
 	if err != nil || endpoint != "{repository}/pullrequests?q=1" {
 		t.Fatalf("endpoint = %q, %v", endpoint, err)
@@ -93,6 +96,7 @@ func bitbucketTestServer(t *testing.T, status int, response string) (*httptest.S
 }
 
 func TestRunBitbucketDataCenterRequest(t *testing.T) {
+	t.Parallel()
 	server, requests := bitbucketTestServer(t, http.StatusOK, `{"ok":true}`)
 	target := bitbucketTarget{apiRoot: server.URL + "/bb/", owner: "PRJ", slug: "my app", token: "abc123"}
 	output, err := runBitbucket(context.Background(), target, []string{"api", "{repository}/pull-requests/3/activities?limit=1"})
@@ -107,6 +111,7 @@ func TestRunBitbucketDataCenterRequest(t *testing.T) {
 }
 
 func TestRunBitbucketCloudBasicAuthentication(t *testing.T) {
+	t.Parallel()
 	server, requests := bitbucketTestServer(t, http.StatusOK, `{}`)
 	target := bitbucketTarget{cloud: true, apiRoot: server.URL + "/2.0/", owner: "team", slug: "app", token: "ada@example.com:secret"}
 	if _, err := runBitbucket(context.Background(), target, []string{"api", "{repository}/pullrequests"}); err != nil {
@@ -119,6 +124,7 @@ func TestRunBitbucketCloudBasicAuthentication(t *testing.T) {
 }
 
 func TestRunBitbucketErrors(t *testing.T) {
+	t.Parallel()
 	t.Run("rejected token is a setup problem", func(t *testing.T) {
 		server, _ := bitbucketTestServer(t, http.StatusUnauthorized, `{"errors":[{"message":"Authentication failed. Please check your credentials and try again."}]}`)
 		_, err := runBitbucket(context.Background(), bitbucketTarget{apiRoot: server.URL + "/", owner: "P", slug: "r", token: "bad"}, []string{"api", "{repository}"})
@@ -156,6 +162,7 @@ func TestRunBitbucketErrors(t *testing.T) {
 }
 
 func TestCheckBitbucketAccess(t *testing.T) {
+	t.Parallel()
 	server, requests := bitbucketTestServer(t, http.StatusOK, "jdoe\n")
 	user, err := checkBitbucketAccess(context.Background(), []string{"BITBUCKET_URL=" + server.URL, "BITBUCKET_TOKEN=tok"})
 	if err != nil || user != "jdoe" || (*requests)[0].path != "/plugins/servlet/applinks/whoami" {

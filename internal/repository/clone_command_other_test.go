@@ -12,6 +12,7 @@ import (
 )
 
 func TestCloneCancellationKillsProcessGroupAndReleasesOutput(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "child.pid")
