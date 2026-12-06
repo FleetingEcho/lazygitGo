@@ -179,9 +179,13 @@ type cockpitInsights struct {
 	// of a grid of days.
 	heatmapLine bool
 	// heatBranchInput is the text of the Commit activity card's own branch
-	// picker, which follows the Contributors card's branch.
+	// picker. The card's branch is its own: heatSel until the user picks one
+	// (heatChosen), the checked-out branch before that.
 	heatBranchInput   string
 	heatBranchEditing bool
+	heatSel           string
+	heatSelLabel      string
+	heatChosen        bool
 	// day is the list of one day's commits, opened from the grid.
 	day heatDayDetail
 	// lineFirst..lineLast is the zoomed window of weeks on the line view.
@@ -362,11 +366,36 @@ func (a *app) cockpitRepositoryMoved(old repository.Snapshot) {
 	}
 }
 
+// syncHeatBranch makes the Commit activity card follow the checked-out branch
+// until the user picks another one in its own menu.
+func (a *app) syncHeatBranch() string {
+	insights := &a.cockpit.insights
+	if !insights.heatChosen && len(a.snapshot.Branches) > 0 {
+		current := a.currentBranchName()
+		insights.heatSel, insights.heatSelLabel = current, ""
+		if current != "" {
+			insights.heatSelLabel = current + " (" + tr("current") + ")"
+		}
+	}
+	return insights.heatSel
+}
+
+// selectHeatBranch reads another branch's commit days for the Commit activity
+// card alone ("" is every branch).
+func (a *app) selectHeatBranch(branch, label string) {
+	insights := &a.cockpit.insights
+	if insights.heatChosen && insights.heatSel == branch {
+		return
+	}
+	insights.heatSel, insights.heatSelLabel, insights.heatChosen = branch, label, true
+	insights.heatLoaded = false
+	a.loadCockpitHeatmap()
+}
+
 // loadCockpitHeatmap reads the last year of commit days of the chosen branch,
 // unless a recent read of it is held.
 func (a *app) loadCockpitHeatmap() {
 	insights := &a.cockpit.insights
-	state := &a.cockpit.contributors
 	if a.session == nil {
 		return
 	}
@@ -375,7 +404,7 @@ func (a *app) loadCockpitHeatmap() {
 	if !ok {
 		return
 	}
-	branch := state.branch
+	branch := a.syncHeatBranch()
 	if insights.heatLoaded && insights.heatBranch == branch && insights.heatGeneration == a.generation &&
 		time.Since(insights.heatLoadedAt) < cockpitContributorsMaxAge {
 		return

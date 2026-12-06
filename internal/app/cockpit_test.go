@@ -795,3 +795,55 @@ func TestOverviewFollowsTheCheckedOutBranch(t *testing.T) {
 		t.Fatalf("a chosen branch was replaced by %q", h.app.cockpit.contributors.branch)
 	}
 }
+
+func TestOverviewCollaborationCentersInTallCard(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	a := h.app
+	a.cockpit.insights.healthLoaded = true
+	for index := range a.snapshot.Branches {
+		a.snapshot.Branches[index].Ahead, a.snapshot.Branches[index].Behind = "0", "0"
+	}
+	tester := ui.NewTester(a.cockpitView, 3840, 2160)
+	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tester.Frame()
+	tester.Frame()
+	tester.Frame()
+	card, ok := tester.Access("Collaboration")
+	if !ok {
+		t.Fatal("missing Collaboration card")
+	}
+	chip, ok := tester.Access("Branch for Collaboration")
+	if !ok {
+		t.Fatal("missing the Collaboration branch picker")
+	}
+	if chip.Bounds.Y > card.Bounds.Y+40 || chip.Bounds.X > card.Bounds.X+card.Bounds.W/2 {
+		t.Errorf("branch picker is not in the card's top left: card=%+v picker=%+v", card.Bounds, chip.Bounds)
+	}
+	ahead, ok := tester.Access("0 ahead")
+	if !ok {
+		t.Fatal("divergence badges are not shown")
+	}
+	behind, _ := tester.Access("0 behind")
+	left, right := ahead.Bounds.X, behind.Bounds.X+behind.Bounds.W
+	if d := (card.Bounds.X + card.Bounds.W/2) - (left+right)/2; d < -2 || d > 2 {
+		t.Errorf("ahead/behind are not horizontally centered: card=%+v ahead=%+v behind=%+v", card.Bounds, ahead.Bounds, behind.Bounds)
+	}
+	mid := ahead.Bounds.Y + ahead.Bounds.H/2
+	if want := card.Bounds.Y + card.Bounds.H/2; mid < want-card.Bounds.H/4 || mid > want+card.Bounds.H/4 {
+		t.Errorf("ahead/behind are not vertically centered: card=%+v ahead=%+v", card.Bounds, ahead.Bounds)
+	}
+}
+
+func TestOverviewCardsKeepTheirOwnBranch(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	a := h.app
+	a.cockpit.contributors.branch = "main"
+	a.selectHeatBranch("feature", "feature")
+	if a.cockpit.contributors.branch != "main" || a.cockpit.insights.heatSel != "feature" {
+		t.Fatalf("Commit activity moved another card: contributors=%q heat=%q", a.cockpit.contributors.branch, a.cockpit.insights.heatSel)
+	}
+	a.selectContributorBranch("dev", "dev")
+	if a.cockpit.insights.heatSel != "feature" || a.cockpit.collab.chosen {
+		t.Fatalf("Contributors moved another card: heat=%q", a.cockpit.insights.heatSel)
+	}
+}
