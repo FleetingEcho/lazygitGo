@@ -18,6 +18,7 @@ import (
 // or a fake filesystem. Environments without the test server's working auth
 // still surface the handshake failure rather than silently skipping it.
 func TestOpenSSHWorkspaceVisualRebasePlanRealOpenSSH(t *testing.T) {
+	t.Parallel()
 	server := sshintegration.Start(t)
 	connector, err := sshworkspace.NewConnector(server.SecretStore, filepath.Join(t.TempDir(), "known_hosts"), func(sshworkspace.HostKeyInfo) (bool, error) {
 		return true, nil

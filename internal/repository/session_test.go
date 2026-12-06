@@ -17,6 +17,7 @@ import (
 )
 
 func TestOpenRepository(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("new file\n"), 0o600); err != nil {
@@ -54,6 +55,7 @@ func TestOpenRepository(t *testing.T) {
 }
 
 func TestUntrackedLineStatisticsHandleTextEmptyAndBinaryFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	files := map[string][]byte{
@@ -91,6 +93,7 @@ func TestUntrackedLineStatisticsHandleTextEmptyAndBinaryFiles(t *testing.T) {
 }
 
 func TestStageDiffAndUnstage(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("new file\n"), 0o600); err != nil {
@@ -162,6 +165,7 @@ func TestStageDiffAndUnstage(t *testing.T) {
 }
 
 func TestTrackedLineStatisticsSurviveStageAndUnstageAll(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -236,6 +240,7 @@ func TestTrackedLineStatisticsSurviveStageAndUnstageAll(t *testing.T) {
 }
 
 func TestUntrackedLineStatisticsSkipNonRegularFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
@@ -290,6 +295,7 @@ type errorReader struct{ err error }
 func (r errorReader) Read([]byte) (int, error) { return 0, r.err }
 
 func TestUntrackedLineStatisticsAreBestEffort(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
@@ -330,6 +336,7 @@ func TestUntrackedLineStatisticsAreBestEffort(t *testing.T) {
 }
 
 func TestSnapshotIgnoresUnavailableOptionalFilters(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -370,6 +377,7 @@ func TestSnapshotIgnoresUnavailableOptionalFilters(t *testing.T) {
 }
 
 func TestTrackedLineStatisticsDoNotMaskAnUnreadableHead(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -406,6 +414,7 @@ func TestTrackedLineStatisticsDoNotMaskAnUnreadableHead(t *testing.T) {
 }
 
 func TestSnapshotDoesNotRequireGitLFSExecutable(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -463,6 +472,7 @@ func TestSnapshotDoesNotRequireGitLFSExecutable(t *testing.T) {
 }
 
 func TestUntrackedDiffDoesNotRequireGitLFSExecutable(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -498,6 +508,7 @@ func TestUntrackedDiffDoesNotRequireGitLFSExecutable(t *testing.T) {
 // them and backwards to take them out of the index again, and leaves the
 // working tree as it was.
 func TestApplyCachedPatchStagesAndUnstagesSelectedLines(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -545,6 +556,7 @@ func TestApplyCachedPatchStagesAndUnstagesSelectedLines(t *testing.T) {
 }
 
 func TestCommitAndAmend(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -627,6 +639,7 @@ func TestCommitAndAmend(t *testing.T) {
 }
 
 func TestBranchCommitsReadWithoutCheckout(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -669,6 +682,7 @@ func TestBranchCommitsReadWithoutCheckout(t *testing.T) {
 // log path and hash-specific filtering must retain commits that advance the
 // local branch after the tag was created.
 func TestSearchCommitsPrefersLocalBranchOverSameNamedTag(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -709,6 +723,7 @@ func TestSearchCommitsPrefersLocalBranchOverSameNamedTag(t *testing.T) {
 // commit times overlap. Without --topo-order, main-1 is separated from main-2
 // by the complete side branch and the graph draws a long line through it.
 func TestSearchCommitsTopologicalKeepsBranchBlocksTogether(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Graph Test")
@@ -748,6 +763,7 @@ func TestSearchCommitsTopologicalKeepsBranchBlocksTogether(t *testing.T) {
 }
 
 func TestSearchCommitsCombinesTimeWithMessageAndHashFilters(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Time Test")
@@ -795,6 +811,7 @@ func TestSearchCommitsCombinesTimeWithMessageAndHashFilters(t *testing.T) {
 }
 
 func TestCommitHistoryPagesFollowCapturedCheckout(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
@@ -848,6 +865,7 @@ func TestCommitHistoryPagesFollowCapturedCheckout(t *testing.T) {
 }
 
 func TestCommitHistoryOrderPagesMatchTheCompleteOrder(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	for i := 0; i < 7; i++ {
 		writeHistoryCommit(t, dir, fmt.Sprintf("file-%d.txt", i), fmt.Sprintf("contents %d\n", i), fmt.Sprintf("commit %d", i))
@@ -880,6 +898,7 @@ func TestCommitHistoryOrderPagesMatchTheCompleteOrder(t *testing.T) {
 }
 
 func TestCommitHistoryOrderPageReportsRevisionErrors(t *testing.T) {
+	t.Parallel()
 	_, session := newHistoryEditingSession(t)
 	_, err := session.(*gitSession).CommitHistoryOrderPage(context.Background(), "0000000000000000000000000000000000000000",
 		time.Time{}, time.Time{}, CommitHistorySearch{}, 0, 51)
@@ -889,6 +908,7 @@ func TestCommitHistoryOrderPageReportsRevisionErrors(t *testing.T) {
 }
 
 func TestCommitHistoryOrderUsesInclusiveCommitterTimes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
@@ -933,6 +953,7 @@ func TestCommitHistoryOrderUsesInclusiveCommitterTimes(t *testing.T) {
 }
 
 func TestCommitHistorySearchMatchesOldMessagesAuthorsAndHashes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
@@ -972,6 +993,7 @@ func TestCommitHistorySearchMatchesOldMessagesAuthorsAndHashes(t *testing.T) {
 // SearchCommits narrows Git's history by message, hash, author and branch,
 // and treats the message as literal text rather than a regular expression.
 func TestSearchCommitsFilters(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Ada Lovelace")
@@ -1091,6 +1113,7 @@ func TestSearchCommitsFilters(t *testing.T) {
 // FileCommits reads a file's own history a page at a time: the skip walks down
 // the commits that changed it, newest first, past the commits that did not.
 func TestFileCommitsPages(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -1148,6 +1171,7 @@ func TestFileCommitsPages(t *testing.T) {
 }
 
 func TestFileCommitsIncludingMatchesGitLogAcrossPages(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	writeHistoryCommit(t, dir, "base.txt", "base\n", "root")
 	runGit(t, dir, "checkout", "-b", "feature")
@@ -1189,6 +1213,7 @@ func TestFileCommitsIncludingMatchesGitLogAcrossPages(t *testing.T) {
 }
 
 func TestHistoriesMatchGitOnNonLinearClockSkew(t *testing.T) {
+	t.Parallel()
 	dir, session := newHistoryEditingSession(t)
 	commitAt := func(message, date string) {
 		t.Helper()
@@ -1262,6 +1287,7 @@ func TestHistoriesMatchGitOnNonLinearClockSkew(t *testing.T) {
 }
 
 func TestDiscardTrackedAndUntrackedChanges(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -1307,6 +1333,7 @@ func TestDiscardTrackedAndUntrackedChanges(t *testing.T) {
 }
 
 func TestLocalBranchLifecycle(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -1365,6 +1392,7 @@ func TestLocalBranchLifecycle(t *testing.T) {
 }
 
 func TestSessionRecordsCommandsInTheLog(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -1393,6 +1421,7 @@ func TestSessionRecordsCommandsInTheLog(t *testing.T) {
 }
 
 func TestPullBranchFastForwardsAnUncheckedOutBranch(t *testing.T) {
+	t.Parallel()
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	runGit(t, t.TempDir(), "init", "--bare", remote)
 
@@ -1475,6 +1504,7 @@ func TestPullBranchFastForwardsAnUncheckedOutBranch(t *testing.T) {
 }
 
 func TestRebaseOntoBranch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -1515,6 +1545,7 @@ func TestRebaseOntoBranch(t *testing.T) {
 }
 
 func TestForceCheckoutBranchDiscardsConflictingWork(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -1552,6 +1583,7 @@ func TestForceCheckoutBranchDiscardsConflictingWork(t *testing.T) {
 }
 
 func TestFetchPullAndPush(t *testing.T) {
+	t.Parallel()
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	runGit(t, t.TempDir(), "init", "--bare", remote)
 
@@ -1702,6 +1734,7 @@ func TestPullWithStrategyReconcilesDivergentBranches(t *testing.T) {
 }
 
 func TestFetchRemoteLeavesOtherRemoteTrackingRefsUntouched(t *testing.T) {
+	t.Parallel()
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	mirror := filepath.Join(t.TempDir(), "mirror.git")
 	for _, remote := range []string{origin, mirror} {
@@ -1752,6 +1785,7 @@ func TestFetchRemoteLeavesOtherRemoteTrackingRefsUntouched(t *testing.T) {
 }
 
 func TestRemoteLifecycle(t *testing.T) {
+	t.Parallel()
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	runGit(t, t.TempDir(), "init", "--bare", remote)
 	source := t.TempDir()
@@ -1887,6 +1921,7 @@ func TestRemoteLifecycle(t *testing.T) {
 // Stashing the index alone puts the staged files away while the unstaged
 // work stays in the tree, as git stash push --staged does.
 func TestStashStagedChangesKeepsTheWorkTree(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -1946,6 +1981,7 @@ func TestStashStagedChangesKeepsTheWorkTree(t *testing.T) {
 }
 
 func TestStashLifecycle(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -2105,6 +2141,7 @@ func stashFilesByPath(t *testing.T, session StashSession, index int) map[string]
 // leaves the saved work saved: the file it applied is still listed and the
 // other saved files land nowhere.
 func TestApplyStashFileLeavesTheSavedWorkSaved(t *testing.T) {
+	t.Parallel()
 	session, dir := stashFileFixture(t)
 
 	files := stashFilesByPath(t, session, 0)
@@ -2151,6 +2188,7 @@ func TestApplyStashFileLeavesTheSavedWorkSaved(t *testing.T) {
 // rest stays saved — tracked and untracked alike — and the entry keeps its
 // name.
 func TestDiscardStashFileRewritesTheSavedWork(t *testing.T) {
+	t.Parallel()
 	session, dir := stashFileFixture(t)
 
 	snapshot, err := session.Snapshot(context.Background())
@@ -2200,6 +2238,7 @@ func TestDiscardStashFileRewritesTheSavedWork(t *testing.T) {
 // Discarding the untracked file out of the saved work takes just that file:
 // the changed files stay saved and the rest still applies.
 func TestDiscardStashFileDropsAnUntrackedFile(t *testing.T) {
+	t.Parallel()
 	session, dir := stashFileFixture(t)
 
 	snapshot, err := session.Snapshot(context.Background())
@@ -2238,6 +2277,7 @@ func TestDiscardStashFileDropsAnUntrackedFile(t *testing.T) {
 // keeps its files, and the rewrite rises to the top of the list as any
 // written entry does.
 func TestDiscardStashFileLeavesOtherStashesAlone(t *testing.T) {
+	t.Parallel()
 	session, dir := stashFileFixture(t)
 
 	// A second, newer stash on top of the fixture's.
@@ -2285,6 +2325,7 @@ func TestDiscardStashFileLeavesOtherStashesAlone(t *testing.T) {
 }
 
 func TestTagLifecycle(t *testing.T) {
+	t.Parallel()
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	runGit(t, t.TempDir(), "init", "--bare", remote)
 	dir := t.TempDir()
@@ -2365,6 +2406,7 @@ func TestTagLifecycle(t *testing.T) {
 }
 
 func TestCherryPickAndRevert(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -2426,6 +2468,7 @@ func TestCherryPickAndRevert(t *testing.T) {
 // cherry-picked: the action builds what it needs from the commit itself, not
 // from the bounded list the views loaded.
 func TestCherryPickOlderThanTheSnapshotPage(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -2474,6 +2517,7 @@ func TestCherryPickOlderThanTheSnapshotPage(t *testing.T) {
 // RecentCommits pages across every ref with a skip, and refuses a read with
 // no page size.
 func TestRecentCommitsPages(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -2526,6 +2570,7 @@ func TestRecentCommitsPages(t *testing.T) {
 }
 
 func TestResolveContinueAndAbortMerge(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -2596,6 +2641,7 @@ func TestResolveContinueAndAbortMerge(t *testing.T) {
 }
 
 func TestLinkedWorktreeSnapshotUsesItsOwnBranch(t *testing.T) {
+	t.Parallel()
 	mainDir, _ := newHistoryEditingSession(t)
 	writeHistoryCommit(t, mainDir, "base.txt", "base", "base")
 	linkedDir := filepath.Join(t.TempDir(), "feature-worktree")
@@ -2628,6 +2674,7 @@ func TestLinkedWorktreeSnapshotUsesItsOwnBranch(t *testing.T) {
 }
 
 func TestWorktreeLifecycle(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -2707,6 +2754,7 @@ func TestWorktreeLifecycle(t *testing.T) {
 }
 
 func TestForceRemoveLockedDirtyWorktree(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -2740,6 +2788,7 @@ func TestForceRemoveLockedDirtyWorktree(t *testing.T) {
 }
 
 func TestPruneMissingWorktreeRecord(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -2841,6 +2890,7 @@ func hasRemoteBranch(branches []RemoteBranch, name string) bool {
 }
 
 func TestOpenRejectsNonRepository(t *testing.T) {
+	t.Parallel()
 	_, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), t.TempDir()))
 	if !errors.Is(err, ErrNotRepository) {
 		t.Fatalf("error %v, want ErrNotRepository", err)
@@ -2849,6 +2899,7 @@ func TestOpenRejectsNonRepository(t *testing.T) {
 
 // A folder the picker offers to adopt becomes a repository the opener takes.
 func TestInitRepositoryAdoptsAFolder(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("notes\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -2918,6 +2969,7 @@ func fileNamed(t *testing.T, snapshot Snapshot) File {
 // A conflicted merge shows its operation and conflicted file, yields a diff
 // with the markers, and continues once the user picks a side.
 func TestMergeConflictResolveAndContinue(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -2978,6 +3030,7 @@ func TestMergeConflictResolveAndContinue(t *testing.T) {
 
 // Aborting a conflicted merge restores the branch and the working tree.
 func TestMergeConflictAbortRestores(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -3007,6 +3060,7 @@ func TestMergeConflictAbortRestores(t *testing.T) {
 // ResetToCommit keeps the dropped commits' changes staged on a soft reset,
 // unstaged on a mixed reset, and throws them away on a hard one.
 func TestResetToCommitModes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -3073,6 +3127,7 @@ func TestResetToCommitModes(t *testing.T) {
 }
 
 func TestSnapshotResolvesHeadAcrossAllRefs(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	runGit(t, dir, "checkout", "-b", "feature")
 	runGit(t, dir, "commit", "--allow-empty", "-m", "newer other branch")
@@ -3088,6 +3143,7 @@ func TestSnapshotResolvesHeadAcrossAllRefs(t *testing.T) {
 }
 
 func TestUndoLatestCommitLeavesOnlyItsChanges(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		mode     ResetMode
@@ -3122,6 +3178,7 @@ func TestUndoLatestCommitLeavesOnlyItsChanges(t *testing.T) {
 }
 
 func TestUndoLatestCommitRejectsChangedHead(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	snapshot := historySnapshot(t, session)
 	approved := snapshot.Commits[0]
@@ -3140,6 +3197,7 @@ func TestUndoLatestCommitRejectsChangedHead(t *testing.T) {
 }
 
 func TestUndoLatestCommitRejectsChangedBranchAtSameCommit(t *testing.T) {
+	t.Parallel()
 	dir, session := newThreeCommitHistory(t)
 	approved := historySnapshot(t, session).Commits[0]
 	runGit(t, dir, "checkout", "-b", "feature")
@@ -3157,6 +3215,7 @@ func TestUndoLatestCommitRejectsChangedBranchAtSameCommit(t *testing.T) {
 }
 
 func TestUndoLatestCommitRejectsOperationAfterConflictsAreResolved(t *testing.T) {
+	t.Parallel()
 	dir := conflictRepository(t, "UU")
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -3189,6 +3248,7 @@ func TestUndoLatestCommitRejectsOperationAfterConflictsAreResolved(t *testing.T)
 }
 
 func TestCheckoutCommitDetachesHead(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -3283,6 +3343,7 @@ func conflictFile(t *testing.T, snapshot Snapshot) File {
 // side in the tree without markers, so the snapshot must say which kind of
 // conflict this is and not claim a merged text.
 func TestSnapshotReportsAConflictWithoutMarkers(t *testing.T) {
+	t.Parallel()
 	dir := conflictRepository(t, "DU")
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -3308,6 +3369,7 @@ func TestSnapshotReportsAConflictWithoutMarkers(t *testing.T) {
 // The conflict-marker-size attribute changes how many characters Git writes,
 // and the pane can only find the markers when the snapshot carries that size.
 func TestSnapshotReadsTheConflictMarkerSize(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -3354,6 +3416,7 @@ func TestSnapshotReadsTheConflictMarkerSize(t *testing.T) {
 // the path out of the tree and the index; git checkout --ours cannot do it,
 // because that side has no version to check out.
 func TestResolveDeleteModifyConflict(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := "f.txt"
 
@@ -3455,6 +3518,7 @@ func gitOutput(t *testing.T, dir string, args ...string) string {
 }
 
 func TestSnapshotQuietReusesUnchangedDetails(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("one\n"), 0o600); err != nil {
@@ -3532,6 +3596,7 @@ func TestSnapshotQuietReusesUnchangedDetails(t *testing.T) {
 }
 
 func TestUntrackedLineStatisticsCacheTracksChanges(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	path := filepath.Join(dir, "count.txt")
@@ -3574,6 +3639,7 @@ func TestUntrackedLineStatisticsCacheTracksChanges(t *testing.T) {
 }
 
 func TestCoreSnapshotDegradesUnreadableJournalToAWarning(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root can read any directory")
 	}

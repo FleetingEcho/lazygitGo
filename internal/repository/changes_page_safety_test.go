@@ -119,6 +119,7 @@ func richWorkspace(t *testing.T) (string, FullSession) {
 }
 
 func TestStageAndUnstageEveryKindOfChangeKeepsEveryByte(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	before := worktreeDigest(t, dir)
@@ -168,6 +169,7 @@ func TestStageAndUnstageEveryKindOfChangeKeepsEveryByte(t *testing.T) {
 }
 
 func TestStageOneFileLeavesEveryOtherFileAlone(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	before := fullDigest(t, dir)
@@ -237,6 +239,7 @@ func TestDiscardingEachKindOfChangeIsUndoneExactly(t *testing.T) {
 }
 
 func TestDiscardingEverythingIsUndoneExactlyAndSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	before := fullDigest(t, dir)
@@ -260,6 +263,7 @@ func TestDiscardingEverythingIsUndoneExactlyAndSurvivesRestart(t *testing.T) {
 }
 
 func TestUndoNeverOverwritesWorkDoneAfterTheDiscard(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	if err := session.Discard(ctx, fileByPath(t, snapshotFiles(t, session), "b.txt")); err != nil {
@@ -280,6 +284,7 @@ func TestUndoNeverOverwritesWorkDoneAfterTheDiscard(t *testing.T) {
 }
 
 func TestDiscardRefusesAConflictedFileAndKeepsItsMarkers(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	enableSafetyJournalForTest(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
@@ -326,6 +331,7 @@ func abortMerge(t *testing.T, session Session) {
 // conflicts were handled meanwhile, and must not touch the user's untracked
 // files.
 func TestAbortAfterEveryWayOfResolvingRestoresThePreMergeState(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, session FullSession, file File){
 		"nothing resolved": func(*testing.T, FullSession, File) {},
 		"use current": func(t *testing.T, session FullSession, file File) {
@@ -387,6 +393,7 @@ func TestAbortAfterEveryWayOfResolvingRestoresThePreMergeState(t *testing.T) {
 }
 
 func TestContinueKeepsTheChosenSideAndBothParents(t *testing.T) {
+	t.Parallel()
 	for name, current := range map[string]bool{"current": true, "incoming": false} {
 		t.Run(name, func(t *testing.T) {
 			dir := conflictedRepository(t)
@@ -426,6 +433,7 @@ func TestContinueKeepsTheChosenSideAndBothParents(t *testing.T) {
 }
 
 func TestContinueRefusesWhileAConflictIsUnresolvedAndLosesNothing(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -448,6 +456,7 @@ func TestContinueRefusesWhileAConflictIsUnresolvedAndLosesNothing(t *testing.T) 
 }
 
 func TestAbortRefusesAStaleFingerprintAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	dir := conflictedRepository(t)
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
 	if err != nil {
@@ -474,6 +483,7 @@ func TestAbortRefusesAStaleFingerprintAndChangesNothing(t *testing.T) {
 }
 
 func TestUndoingACommitReturnsStagedAndUnstagedWorkExactly(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	before := fullDigest(t, dir)
@@ -497,6 +507,7 @@ func TestUndoingACommitReturnsStagedAndUnstagedWorkExactly(t *testing.T) {
 }
 
 func TestStashAllThenRestoreBringsEverythingBack(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	// Git records only the executable bit, so a restored file may be 0644

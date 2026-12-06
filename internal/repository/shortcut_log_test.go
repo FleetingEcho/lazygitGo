@@ -6,6 +6,7 @@ import (
 )
 
 func TestShortcutLogDoesNotStealAnotherCommandsResult(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	complete := log.Begin("git status")
 	first := log.RecordShortcut(ShortcutInvocation{ID: "stage/all", Chord: "a", Label: "Stage all changes"})

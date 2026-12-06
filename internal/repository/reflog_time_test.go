@@ -9,6 +9,7 @@ import (
 // A reflog entry is as old as the move that made it, not as the commit it
 // points at: checking out an old commit just now must not read "22h ago".
 func TestReflogEntriesCarryTheTimeTheReflogRecordedThem(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-b", "main")
 	runGit(t, dir, "config", "user.email", "a@example.com")

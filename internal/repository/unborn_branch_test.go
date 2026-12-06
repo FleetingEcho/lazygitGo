@@ -13,6 +13,7 @@ import (
 )
 
 func TestUnbornBranchHistoryIsEmpty(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
@@ -60,6 +61,7 @@ func TestUnbornBranchHistoryIsEmpty(t *testing.T) {
 }
 
 func TestSSHUnbornBranchHistoryIsEmpty(t *testing.T) {
+	t.Parallel()
 	server := sshintegration.Start(t)
 	connector, err := sshworkspace.NewConnector(server.SecretStore, filepath.Join(t.TempDir(), "known_hosts"), func(sshworkspace.HostKeyInfo) (bool, error) { return true, nil })
 	if err != nil {

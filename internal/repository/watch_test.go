@@ -25,6 +25,7 @@ func waitRepositoryEvent(t *testing.T, events <-chan struct{}) {
 }
 
 func TestWatchReportsWorkingTreeAndGitMetadataChanges(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -89,6 +90,7 @@ func TestWatchReportsWorkingTreeAndGitMetadataChanges(t *testing.T) {
 }
 
 func TestQuietSnapshotDoesNotNotifyItsOwnRepositoryWatcher(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -130,6 +132,7 @@ func TestQuietSnapshotDoesNotNotifyItsOwnRepositoryWatcher(t *testing.T) {
 }
 
 func TestWatchReportsPermissionOnlyChanges(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows does not expose Git's executable-bit permission changes")
 	}
@@ -161,6 +164,7 @@ func TestWatchReportsPermissionOnlyChanges(t *testing.T) {
 }
 
 func TestAddWatchTreeHonorsCancellation(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "child"), 0o700); err != nil {
 		t.Fatal(err)

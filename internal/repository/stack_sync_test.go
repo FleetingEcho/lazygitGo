@@ -98,6 +98,7 @@ func stackSyncOID(t *testing.T, dir, ref string) string {
 }
 
 func TestStackSyncPlanFreezesTopologyRelationsAndMergedFilter(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	oneOID := f.branch(t, "stack-one")
 	runGit(t, f.repo, "checkout", "-b", "stack-two", "stack-one")
@@ -179,6 +180,7 @@ func TestStackSyncPlanFreezesTopologyRelationsAndMergedFilter(t *testing.T) {
 }
 
 func TestStackSyncProvideFetchesBeforeFreezing(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	local := f.branch(t, "feature")
 	runGit(t, f.peer, "fetch", "origin")
@@ -199,6 +201,7 @@ func TestStackSyncProvideFetchesBeforeFreezing(t *testing.T) {
 }
 
 func TestStackSyncDivergedLocalWorkIsNotRemoteRewrite(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	f.branch(t, "feature")
 	runGit(t, f.peer, "fetch", "origin")
@@ -221,6 +224,7 @@ func TestStackSyncDivergedLocalWorkIsNotRemoteRewrite(t *testing.T) {
 }
 
 func TestStackSyncApplyUpdateRefTransactionAndLocalSourceCAS(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	f.branch(t, "one")
 	f.branch(t, "two")
@@ -269,6 +273,7 @@ func TestStackSyncApplyUpdateRefTransactionAndLocalSourceCAS(t *testing.T) {
 }
 
 func TestStackSyncRemoteTrackingSourceChangeRejectsOldPlan(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	local := f.branch(t, "feature")
 	f.peerCommit(t, "feature", "remote-preview")
@@ -291,6 +296,7 @@ func TestStackSyncRemoteTrackingSourceChangeRejectsOldPlan(t *testing.T) {
 }
 
 func TestStackSyncUpdateRefTransactionCASFailureChangesNoRefs(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	one := f.branch(t, "one")
 	two := f.branch(t, "two")
@@ -321,6 +327,7 @@ func TestStackSyncUpdateRefTransactionCASFailureChangesNoRefs(t *testing.T) {
 }
 
 func TestStackSyncCheckedOutSafetyAndLiveOperation(t *testing.T) {
+	t.Parallel()
 	t.Run("other worktree skips and current fast-forwards", func(t *testing.T) {
 		f := newStackSyncFixture(t)
 		f.branch(t, "other")
@@ -427,6 +434,7 @@ func TestStackSyncCheckedOutSafetyAndLiveOperation(t *testing.T) {
 }
 
 func TestStackSyncDetachedLiveRebaseRetainsBranchRefusal(t *testing.T) {
+	t.Parallel()
 	dir, _, _, _ := conflictedRebase(t)
 	sync := stackSyncSessionFor(t, dir)
 	plan, err := sync.PlanStackSync(context.Background(), StackSyncOptions{})
@@ -440,6 +448,7 @@ func TestStackSyncDetachedLiveRebaseRetainsBranchRefusal(t *testing.T) {
 }
 
 func TestStackSyncParentMovedSkipIsNotPublished(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	f.branch(t, "parent")
 	runGit(t, f.repo, "checkout", "-b", "child", "parent")
@@ -482,6 +491,7 @@ func TestStackSyncParentMovedSkipIsNotPublished(t *testing.T) {
 }
 
 func TestStackSyncDirtyHeadSkipIsNotPublished(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	f.branch(t, "parent")
 	runGit(t, f.repo, "checkout", "-b", "feature", "parent")
@@ -518,6 +528,7 @@ func TestStackSyncDirtyHeadSkipIsNotPublished(t *testing.T) {
 }
 
 func TestStackSyncChangedPlanCannotGainOrRepeatPublications(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change func(*StackSyncPlan)
@@ -563,6 +574,7 @@ func TestStackSyncChangedPlanCannotGainOrRepeatPublications(t *testing.T) {
 }
 
 func TestStackSyncPushLeaseAndPerBranchResults(t *testing.T) {
+	t.Parallel()
 	t.Run("published", func(t *testing.T) {
 		f := newStackSyncFixture(t)
 		f.branch(t, "feature")
@@ -618,6 +630,7 @@ func TestStackSyncPushLeaseAndPerBranchResults(t *testing.T) {
 }
 
 func TestStackSyncPushReportsIndependentRemoteOutcomes(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	backup := filepath.Join(f.root, "backup.git")
 	runGit(t, f.root, "init", "--bare", backup)
@@ -666,6 +679,7 @@ func TestStackSyncPushReportsIndependentRemoteOutcomes(t *testing.T) {
 }
 
 func TestStackSyncRebaseAdvancesStackUsingRealUpdateRefsTODO(t *testing.T) {
+	t.Parallel()
 	f := newStackSyncFixture(t)
 	oneOld := f.branch(t, "one")
 	runGit(t, f.repo, "checkout", "-b", "two", "one")

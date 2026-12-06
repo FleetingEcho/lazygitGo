@@ -8,6 +8,7 @@ import (
 )
 
 func TestCommandBeginCompletesTheMatchingRunningEntry(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	slow := log.Begin("slow-command")
 	fast := log.Begin("fast-command")
@@ -37,6 +38,7 @@ func TestCommandBeginCompletesTheMatchingRunningEntry(t *testing.T) {
 }
 
 func TestConcurrentCommandDoesNotCaptureStreamingGitOutput(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	log.logCommand("git fetch", false)
 	writer := log.newWriter()
@@ -61,6 +63,7 @@ func TestConcurrentCommandDoesNotCaptureStreamingGitOutput(t *testing.T) {
 }
 
 func TestStreamFragmentsStayAttachedWhileOtherCommandsFinish(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	log.logCommand("git credentials", false)
 	writer := log.newWriter()
@@ -110,6 +113,7 @@ func (r commandTransportRunner) RunAndProcessLines(*oscommands.CmdObj, func(stri
 }
 
 func TestRegisteredRunnerBindsWriterToTheExecutingCommand(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	log.logCommand("git --version", false)
 	runner := registeredCommandRunner{run: commandTransportRunner{log: log}, log: log}
@@ -131,6 +135,7 @@ func TestRegisteredRunnerBindsWriterToTheExecutingCommand(t *testing.T) {
 }
 
 func TestRegistrationOwnershipSurvivesAnInterveningLoggedRead(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	next := log.nextID
 	log.registerStreamingCommand("git push origin main")
@@ -158,6 +163,7 @@ func TestRegistrationOwnershipSurvivesAnInterveningLoggedRead(t *testing.T) {
 }
 
 func TestCredentialAwareOperationRegistersBeforeWriter(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	inner := commandTransportRunner{log: log}
 	runner := registeredCommandRunner{run: inner, log: log}
@@ -180,6 +186,7 @@ func TestCredentialAwareOperationRegistersBeforeWriter(t *testing.T) {
 }
 
 func TestFailRangeExclusiveAndOutputLimits(t *testing.T) {
+	t.Parallel()
 	log := NewCommandLog()
 	log.Record("previous complete", "", false)
 	marker := log.Marker()

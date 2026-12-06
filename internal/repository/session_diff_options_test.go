@@ -10,6 +10,7 @@ import (
 )
 
 func TestWorkingDiffHonorsWhitespaceAndContextOptions(t *testing.T) {
+	t.Parallel()
 	dir := newDiffOptionsRepository(t)
 	writeDiffOptionsFixture(t, dir, "code.txt", "one\ntwo changed\nthree\nfour\nfive\nsix\nseven\neight\nnine\n")
 	writeDiffOptionsFixture(t, dir, "space.txt", "left   value\n")
@@ -25,6 +26,7 @@ func TestWorkingDiffHonorsWhitespaceAndContextOptions(t *testing.T) {
 }
 
 func TestCommitFileDiffHonorsWhitespaceAndContextOptions(t *testing.T) {
+	t.Parallel()
 	dir := newDiffOptionsRepository(t)
 	writeDiffOptionsFixture(t, dir, "code.txt", "one\ntwo changed\nthree\nfour\nfive\nsix\nseven\neight\nnine\n")
 	writeDiffOptionsFixture(t, dir, "space.txt", "left   value\n")
@@ -50,6 +52,7 @@ func TestCommitFileDiffHonorsWhitespaceAndContextOptions(t *testing.T) {
 }
 
 func TestStashFileDiffHonorsWhitespaceAndContextOptions(t *testing.T) {
+	t.Parallel()
 	dir := newDiffOptionsRepository(t)
 	writeDiffOptionsFixture(t, dir, "code.txt", "one\ntwo changed\nthree\nfour\nfive\nsix\nseven\neight\nnine\n")
 	writeDiffOptionsFixture(t, dir, "space.txt", "left   value\n")
@@ -66,6 +69,7 @@ func TestStashFileDiffHonorsWhitespaceAndContextOptions(t *testing.T) {
 }
 
 func TestUntrackedDiffWorksWithOptions(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")
@@ -91,6 +95,7 @@ func TestUntrackedDiffWorksWithOptions(t *testing.T) {
 }
 
 func TestDiffFileListOptionsPreserveWhitespaceOnlyPaths(t *testing.T) {
+	t.Parallel()
 	options := DiffOptions{ContextLines: 0, IgnoreWhitespace: true}
 	listOptions := diffFileListOptions(options)
 	if listOptions.IgnoreWhitespace || listOptions.ContextLines != 0 {
@@ -172,6 +177,7 @@ func writeDiffOptionsFixture(t *testing.T, dir, name, content string) {
 }
 
 func TestIgnoreAndExcludeHideOnlyUntrackedFiles(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		configPath string
@@ -250,6 +256,7 @@ func assertDiffOptionsPathHidden(t *testing.T, session Session, path string) {
 }
 
 func TestRestoreCommitFileChangesOnlyTheWorkingTree(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "Desktop Test")

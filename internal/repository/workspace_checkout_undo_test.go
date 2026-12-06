@@ -74,6 +74,7 @@ func assertCheckoutUndo(t *testing.T, fixture checkoutUndoFixture, operationID, 
 }
 
 func TestUndoCheckoutHeadAndWorkspaceShapes(t *testing.T) {
+	t.Parallel()
 	t.Run("branch to branch", func(t *testing.T) {
 		f := newCheckoutUndoFixture(t)
 		if err := f.session.CheckoutBranch(context.Background(), "feature"); err != nil {
@@ -133,6 +134,7 @@ func TestUndoCheckoutHeadAndWorkspaceShapes(t *testing.T) {
 }
 
 func TestUndoCheckoutRemoteBranchRestoresLocalRefsAndConfig(t *testing.T) {
+	t.Parallel()
 	f := newCheckoutUndoFixture(t)
 	remote := filepath.Join(t.TempDir(), "origin.git")
 	if err := os.MkdirAll(remote, 0o700); err != nil {
@@ -173,6 +175,7 @@ func TestUndoCheckoutRemoteBranchRestoresLocalRefsAndConfig(t *testing.T) {
 }
 
 func TestUndoRenameBranchRestoresSymbolicHeadAndConfig(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	runGit(t, dir, "checkout", "-b", "feature")
 	runGit(t, dir, "config", "branch.feature.remote", "origin")

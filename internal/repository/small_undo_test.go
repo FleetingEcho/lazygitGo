@@ -9,6 +9,7 @@ import (
 )
 
 func TestUndoingAPartialStageAndUnstage(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	writeSafetyFile(t, dir, "a.txt", "one\ntwo\nthree\n")
@@ -54,6 +55,7 @@ func TestUndoingAPartialStageAndUnstage(t *testing.T) {
 }
 
 func TestUndoingIgnoreAndExclude(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, test := range []struct {
 		name, kind, file string
@@ -112,6 +114,7 @@ func indexedPath(t *testing.T, session Session, path string) (File, bool) {
 }
 
 func TestUndoingIgnoreRefusesAfterTheRuleFileWasEdited(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	if err := session.IgnoreFile(ctx, fileByPath(t, snapshotFiles(t, session), "new.txt")); err != nil {
@@ -129,6 +132,7 @@ func TestUndoingIgnoreRefusesAfterTheRuleFileWasEdited(t *testing.T) {
 }
 
 func TestUndoingIgnorePreservesRulesThatWereThereBefore(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	writeSafetyFile(t, dir, ".gitignore", "*.log\nbuild/\n")
@@ -147,6 +151,7 @@ func TestUndoingIgnorePreservesRulesThatWereThereBefore(t *testing.T) {
 }
 
 func TestUndoingTagCreateAndDelete(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, annotated := range []bool{false, true} {
 		name := "light"
@@ -199,6 +204,7 @@ func TestUndoingTagCreateAndDelete(t *testing.T) {
 }
 
 func TestUndoingATagRefusesWhenItMovedAfterwards(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	head := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
@@ -219,6 +225,7 @@ func TestUndoingATagRefusesWhenItMovedAfterwards(t *testing.T) {
 }
 
 func TestSmallActionsLeaveNoEntryWhenNothingChanged(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	if err := session.DeleteTag(ctx, "missing"); err == nil {
@@ -240,6 +247,7 @@ func TestSmallActionsLeaveNoEntryWhenNothingChanged(t *testing.T) {
 }
 
 func TestDeletingAJournalEntryRemovesItsSavedFileCopy(t *testing.T) {
+	t.Parallel()
 	dir, session := richWorkspace(t)
 	ctx := context.Background()
 	writeSafetyFile(t, dir, ".gitignore", "x\n")

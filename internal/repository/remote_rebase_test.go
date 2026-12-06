@@ -7,6 +7,7 @@ import (
 )
 
 func TestRemoteRebaseTodoTransforms(t *testing.T) {
+	t.Parallel()
 	todos := []todo.Todo{
 		{Command: todo.Label, Label: "onto"},
 		{Command: todo.Pick, Commit: "aaa111", Msg: "one"},
@@ -47,6 +48,7 @@ func TestRemoteRebaseTodoTransforms(t *testing.T) {
 }
 
 func TestRemoteRebaseMovesFixupAfterOriginal(t *testing.T) {
+	t.Parallel()
 	todos := []todo.Todo{
 		{Command: todo.Pick, Commit: "target", Msg: "target"},
 		{Command: todo.Pick, Commit: "other", Msg: "other"},

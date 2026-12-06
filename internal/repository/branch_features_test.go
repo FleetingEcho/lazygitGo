@@ -15,6 +15,7 @@ func headName(t *testing.T, dir string) string {
 }
 
 func TestBackupBranchCopiesWithoutCheckoutAndRefusesConflicts(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	backup := session.(BranchBackupSession)
@@ -51,6 +52,7 @@ func TestBackupBranchCopiesWithoutCheckoutAndRefusesConflicts(t *testing.T) {
 // An ignored file whose name is not a portable recovery path used to make every
 // journaled branch action fail.
 func TestBackupAndDeleteBranchSurviveAnIgnoredNonPortableFile(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("*.d\n"), 0o600); err != nil {
@@ -88,6 +90,7 @@ func TestBackupAndDeleteBranchSurviveAnIgnoredNonPortableFile(t *testing.T) {
 }
 
 func TestBranchUnmergedMatchesWhatBranchDeleteRefuses(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	checker := session.(BranchMergeSession)
@@ -131,6 +134,7 @@ func remoteFixture(t *testing.T) (dir string, session FullSession) {
 }
 
 func TestFetchRemoteBranchToLocalCreatesAndFastForwardsWithoutCheckout(t *testing.T) {
+	t.Parallel()
 	dir, session := remoteFixture(t)
 	ctx := context.Background()
 	fetcher := session.(RemoteBranchFetchSession)
@@ -186,6 +190,7 @@ func TestFetchRemoteBranchToLocalCreatesAndFastForwardsWithoutCheckout(t *testin
 }
 
 func TestFetchAndCheckoutRemoteBranchCreatesOrFastForwardsTheLocalBranch(t *testing.T) {
+	t.Parallel()
 	dir, session := remoteFixture(t)
 	ctx := context.Background()
 	fetcher := session.(RemoteBranchFetchSession)
@@ -219,6 +224,7 @@ func TestFetchAndCheckoutRemoteBranchCreatesOrFastForwardsTheLocalBranch(t *test
 }
 
 func TestCoreSnapshotCarriesTheCurrentBranchCounts(t *testing.T) {
+	t.Parallel()
 	dir, session := remoteFixture(t)
 	ctx := context.Background()
 	progressive := session.(ProgressiveSession)
@@ -310,6 +316,7 @@ func TestWorktreeStateCommitWorksWithoutGitLFSAndMatchesTheWorktree(t *testing.T
 // Backing up the branch you are on lists a stash with every change in the
 // working tree, and leaves the working tree and index exactly as they were.
 func TestSaveChangesCopyStashesEverythingAndTouchesNothing(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	backup := session.(BranchBackupSession)
@@ -367,6 +374,7 @@ func TestSaveChangesCopyStashesEverythingAndTouchesNothing(t *testing.T) {
 // An ignored file whose name recovery cannot record must not stop a journaled
 // action such as dropping a stash.
 func TestDropStashSurvivesAnIgnoredNonPortableFile(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("*.d\n"), 0o600); err != nil {
@@ -395,6 +403,7 @@ func TestDropStashSurvivesAnIgnoredNonPortableFile(t *testing.T) {
 // A commit's line counts are read apart from its file list, give the same
 // numbers, and stop when their context is cancelled.
 func TestCommitFileStatsMatchTheListAndStopWhenCancelled(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	if err := os.WriteFile(filepath.Join(dir, "counted.txt"), []byte("a\nb\nc\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -426,6 +435,7 @@ func TestCommitFileStatsMatchTheListAndStopWhenCancelled(t *testing.T) {
 // A backslash is an ordinary file-name character on Unix. Discarding such an
 // untracked file from Changes must work and be undoable.
 func TestDiscardUntrackedFileWithBackslashInName(t *testing.T) {
+	t.Parallel()
 	dir, session := recoveryRepository(t)
 	ctx := context.Background()
 	name := `dir\msg.d`
