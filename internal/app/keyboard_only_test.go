@@ -490,7 +490,11 @@ func TestKeyboardCommitPageRowsOfButtons(t *testing.T) {
 	if !h.tester.Focused(left) {
 		t.Fatalf("Up from the first file did not go back to %q, the button last left in the header above", left)
 	}
-	press(0, ui.KeyUp)
+	// The author's row, with its Add co-author button, lies between the files
+	// header and the hash row; Up climbs through it.
+	for i := 0; i < 2 && !h.tester.Focused("Copy commit hash"); i++ {
+		press(0, ui.KeyUp)
+	}
 	if !h.tester.Focused("Copy commit hash") {
 		t.Fatal("Up did not climb to the hash row")
 	}

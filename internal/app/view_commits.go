@@ -122,7 +122,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			a.toggleCommitForBatch(commit)
 		}
 		if a.commitSelection[commit.Hash] {
-			a.commitBatchMenu(m)
+			a.commitBatchMenu(m, services)
 		}
 		m.Separator()
 	}
@@ -206,6 +206,15 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			}
 			if sub.Item(tr("Reword commit")).Disabled(a.actionBusy).Chosen() {
 				a.openCommitRewordForm(commit)
+			}
+			if sub.Item(tr("Change author…")).Disabled(a.actionBusy).Chosen() {
+				a.openCommitAttributeForm(commit, commitAttributeAuthor)
+			}
+			if sub.Item(tr("Reset author to me")).Disabled(a.actionBusy).Chosen() {
+				a.confirmResetCommitAuthor(commit)
+			}
+			if sub.Item(tr("Add co-author…")).Disabled(a.actionBusy).Chosen() {
+				a.openCommitAttributeForm(commit, commitAttributeCoAuthor)
 			}
 			if sub.Item(tr("Drop commit")).Shortcut(a.menuKey("History and graph", 0, ui.KeyD)).Disabled(a.actionBusy).Chosen() {
 				a.confirmDropCommit(commit)
@@ -534,6 +543,10 @@ func (a *app) commitActionModals(c *ui.Context) {
 	// of the form, so the two overlays never compete for the click that
 	// answers it; cancelling brings the form back as it was.
 	if a.confirm != nil {
+		return
+	}
+	if a.commitAttribute.open {
+		a.commitAttributeModal(c)
 		return
 	}
 	if a.showCommitRewordForm {

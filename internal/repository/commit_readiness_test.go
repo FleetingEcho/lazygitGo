@@ -184,3 +184,46 @@ func TestCommitReadinessRejectsEmptyIdentityBeforeHooks(t *testing.T) {
 		t.Fatal("identity preflight reached the pre-commit hook")
 	}
 }
+
+// Skipping hooks is its own action: the same commit that a rejecting hook
+// refuses goes through only when asked for without them, and the hook never
+// runs for it.
+func TestCommitWithoutHooksSkipsThemOnlyWhenAsked(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	runGit(t, dir, "config", "user.email", "desktop@example.com")
+	runGit(t, dir, "config", "user.name", "Desktop")
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("base\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", "a.txt")
+	runGit(t, dir, "commit", "-m", "base")
+	calls := filepath.Join(dir, "hook-calls")
+	hook := "#!/bin/sh\necho called >> \"" + calls + "\"\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", "pre-commit"), []byte(hook), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("changed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", "a.txt")
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Commit(context.Background(), "refused", "", false); err == nil {
+		t.Fatal("a rejecting hook did not stop the ordinary commit")
+	}
+	if err := os.Remove(calls); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.CommitWithoutHooks(context.Background(), "skipped", "with a body"); err != nil {
+		t.Fatalf("commit without hooks: %v", err)
+	}
+	if _, err := os.Stat(calls); err == nil {
+		t.Fatal("the pre-commit hook ran for a commit made without hooks")
+	}
+	if got := gitOutput(t, dir, "log", "-1", "--format=%B"); got != "skipped\n\nwith a body\n\n" {
+		t.Fatalf("commit message = %q", got)
+	}
+}

@@ -101,6 +101,22 @@ func (a *app) beginWorktreeAtCommit(commit repository.Commit) {
 	a.showWorktreeForm = true
 }
 
+// beginWorktreeAtBranch opens the Create Worktree form on an existing branch,
+// with a folder beside the repository already suggested, so one confirmation
+// checks the branch out in its own worktree.
+func (a *app) beginWorktreeAtBranch(branch string) {
+	if a.actionBusy || a.session == nil || branch == "" {
+		return
+	}
+	a.worktreeBase = branch
+	a.worktreeTemporary = false
+	a.worktreeDetach = false
+	a.worktreeOrphan = false
+	a.worktreeBranch = ""
+	a.worktreePath = a.suggestedWorktreePath()
+	a.showWorktreeForm = true
+}
+
 // showCommitInOtherView jumps from History to Graph and back.
 func (a *app) showCommitInOtherView(commit repository.Commit) {
 	target := sectionGraph

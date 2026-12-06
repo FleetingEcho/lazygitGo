@@ -543,6 +543,11 @@ func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 		a.selectBranchRow(row.Index)
 		a.openBranchForm(branch.Name)
 	}
+	if !branch.Head && !branch.DetachedHead &&
+		m.Item(tr("Open in new worktree…")).Tooltip(tr("Check this branch out in a separate worktree folder")).Disabled(a.actionBusy).Chosen() {
+		a.selectBranchRow(row.Index)
+		a.beginWorktreeAtBranch(branch.Name)
+	}
 	if m.Item(tr("Create new branch from here")).Disabled(a.actionBusy || branch.DetachedHead).Chosen() {
 		a.selectBranchRow(row.Index)
 		a.openCreateBranchHereForm(branch.Name)
@@ -714,6 +719,7 @@ func (a *app) branchListView(c *ui.Context) {
 			flatIconButton(c, tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
 				a.actionBusy || len(a.snapshot.Branches) == 0, a.openStackSync)
 			a.branchSelectionModeButton(c)
+			a.branchSortButton(c)
 			commitFilterButton(c, "Filter branches by name, remote, author, last commit and state",
 				a.branchListFilterApplied.active(), a.openBranchListFilter)
 			paneCollapseButton(c, &a.workspacePaneCollapsed[sectionBranches], "Collapse list pane")
@@ -1318,6 +1324,7 @@ func (a *app) branchCommitDetailView(c *ui.Context, branch repository.Branch) {
 		selected := a.branchCommits[a.selectedBranchCommit]
 		commit = &selected
 	}
+	a.branchDetailIsHead = branch.Head
 	ui.Column(c).Fill().Gap(10).PaddingStart(16).Children(func() {
 		a.commitDetailBody(c, commit, "Select a commit to see its files and diff.",
 			func(c *ui.Context, commit repository.Commit) {

@@ -52,7 +52,7 @@ func (a *app) confirmPush() {
 	generation := a.generation
 	// Preflight only gathers preview information. It must not mark an actual
 	// push as running before its confirmation has even appeared.
-	var stack []string
+	var stack, foreign []string
 	a.confirmAttention("Push", a.snapshot.Branch,
 		"This publishes local commits to the remote branch. Review the destination and commits before continuing.",
 		func() { a.pushBranches(stack) })
@@ -64,16 +64,32 @@ func (a *app) confirmPush() {
 		ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 		defer cancel()
 		discovered, _ := requireBranchRemoteSession(session).StackedBranches(ctx)
+		others, _ := requireBranchRemoteSession(session).UnpushedForeignAuthors(ctx)
 		a.update(func() {
 			// A close, accepted confirmation, or a different repository invalidates
 			// this preview. In particular, cancellation cannot open it again.
 			if generation != a.generation || a.confirm != request {
 				return
 			}
-			stack = discovered
+			stack, foreign = discovered, others
 			a.completePushConfirmation(request, discovered)
+			a.addForeignAuthorsNotice(request, foreign)
 		})
 	}()
+}
+
+// addForeignAuthorsNotice tells which other email addresses the push would
+// publish, so a private address is noticed before it is public.
+func (a *app) addForeignAuthorsNotice(request *confirmRequest, emails []string) {
+	if len(emails) == 0 {
+		return
+	}
+	shown := emails
+	if len(shown) > 5 {
+		shown = append(append([]string(nil), shown[:5]...), trf("and %d more", len(emails)-5))
+	}
+	request.detail += "\n\n" + tr("These commits are by other email addresses than the one in your Git configuration:") +
+		"\n" + strings.Join(shown, "\n")
 }
 
 func (a *app) completePushConfirmation(request *confirmRequest, stack []string) {

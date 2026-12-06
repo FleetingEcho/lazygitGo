@@ -49,6 +49,9 @@ type appSettings struct {
 	// DiffConnectorsOff turns off the bands that join the changed lines of a
 	// side-by-side diff; they show unless it is set.
 	DiffConnectorsOff bool `json:"diffConnectorsOff"`
+	// BranchSort orders the Branches lists: empty keeps Git's order, "name"
+	// sorts by name and "recent" by the newest tip first.
+	BranchSort string `json:"branchSort,omitempty"`
 	// ShowMovedLines marks lines that moved within a file with a "Moved to
 	// line N" note under each end. It is off unless set: the notes add rows
 	// to the diff and rarely help.
@@ -169,6 +172,10 @@ type appSettings struct {
 	// content search. Nil in an older settings file selects the
 	// defaults; a saved empty slice deliberately disables every exclusion.
 	SearchExcludedDirectories []string `json:"searchExcludedDirectories"`
+	// CommitPatterns maps a repository root to the regular expression its commit
+	// summaries are checked against. A summary that misses it is warned about,
+	// never blocked. A repository without an entry has no check.
+	CommitPatterns map[string]string `json:"commitPatterns,omitempty"`
 	// SmartSearchSkipDisabled turns off the folders skipped automatically, other
 	// people's code and generated files found by name or by content.
 	SmartSearchSkipDisabled bool `json:"smartSearchSkipDisabled,omitempty"`

@@ -93,12 +93,23 @@ func (a *app) submoduleRowMenu(m *ui.Menu, row ui.ListRow) {
 	if m.Item(tr("Sync URL from .gitmodules")).Disabled(a.actionBusy).Chosen() {
 		a.syncSubmodules([]string{submodule.Path})
 	}
+	if m.Item(tr("Edit URL…")).Disabled(a.actionBusy).Chosen() {
+		a.selectSubmoduleRow(row.Index)
+		a.submoduleEditPath, a.submoduleEditURL = submodule.Path, submodule.URL
+		a.showSubmoduleEdit = true
+	}
+	if m.Item(tr("Deinitialize")).Disabled(a.actionBusy).Chosen() {
+		a.confirmDeinitSubmodules(submodule.Path, submodule.Name)
+	}
 	m.Separator()
 	if m.Item(tr("Update all recursively")).Disabled(a.actionBusy).Chosen() {
 		a.updateSubmodules(nil, true, false)
 	}
 	if m.Item(tr("Sync all submodule URLs")).Disabled(a.actionBusy).Chosen() {
 		a.syncSubmodules(nil)
+	}
+	if m.Item(tr("Deinitialize all submodules")).Disabled(a.actionBusy).Chosen() {
+		a.confirmDeinitSubmodules("", "")
 	}
 	m.Separator()
 	if m.Item(tr("Delete submodule")).Shortcut(a.menuKey("Submodules", 0, ui.KeyD)).Disabled(a.actionBusy).Chosen() {
@@ -320,4 +331,51 @@ func (a *app) syncSubmodules(paths []string) {
 		func(ctx context.Context, session repository.Session) error {
 			return session.SyncSubmodules(ctx, paths)
 		}, nil)
+}
+
+// confirmDeinitSubmodules empties one submodule's checkout (path "") or every
+// one's. Work inside a checkout that was never pushed is lost, so it asks.
+func (a *app) confirmDeinitSubmodules(path, name string) {
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	message, done := tr("Deinitialize all submodules?"), tr("Deinitialized all submodules")
+	var paths []string
+	if path != "" {
+		message, done = trf("Deinitialize submodule %s?", name), trf("Deinitialized submodule %s", name)
+		paths = []string{path}
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Deinitialize",
+		message:      message,
+		detail:       "The checkout is emptied and changes in it that were never committed are lost. The submodule stays configured and can be initialized again.",
+		confirmLabel: "Deinitialize",
+		destructive:  true,
+		run: func() {
+			a.beginRepositoryActionMessage(done, "",
+				func(ctx context.Context, session repository.Session) error {
+					return session.DeinitSubmodules(ctx, paths)
+				}, nil)
+		},
+	})
+}
+
+func (a *app) submoduleEditModal(c *ui.Context) {
+	a.repositoryFormModal(c, &a.showSubmoduleEdit, 560, "Edit Submodule URL",
+		"Point this submodule at another address.", submodulesIcon, func() {
+			recordedField(ui.TextInput(c, &a.submoduleEditURL)).Label(tr("Repository URL")).
+				Placeholder(tr("git@example.com:team/library.git")).AutoFocus()
+			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+				if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+					a.showSubmoduleEdit = false
+				}
+				url, path := strings.TrimSpace(a.submoduleEditURL), a.submoduleEditPath
+				if navPrimaryButton(c, tr("Save URL")).Disabled(a.actionBusy || url == "").Clicked() {
+					a.beginRepositoryActionMessage(tr("Updated submodule URL"), "",
+						func(ctx context.Context, session repository.Session) error {
+							return session.SetSubmoduleURL(ctx, path, url)
+						}, func() { a.showSubmoduleEdit = false })
+				}
+			})
+		})
 }

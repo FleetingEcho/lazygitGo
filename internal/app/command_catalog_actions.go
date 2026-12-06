@@ -322,6 +322,25 @@ func workspaceExtraSpecs() []commandSpec {
 				return ""
 			})
 		}, Run: func(ctx commandContext) { ctx.App.stashStagedChanges() }},
+		{ID: "changes/stash-unstaged", Label: "Stash unstaged changes", Detail: "Stash the unstaged changes of tracked files, leaving the staged ones in the index", Keywords: []string{"stash", "unstaged", "shelve"}, Group: commandGroupStash, Glyph: stashIcon, Resolve: func(ctx commandContext) commandState {
+			return changes(ctx, func(a *app) string {
+				switch {
+				case !hasStagedFiles(a.snapshot.Files):
+					return "Nothing is staged, so every change is unstaged: stash all changes instead"
+				case !hasUnstagedFiles(a.snapshot.Files):
+					return "No unstaged changes to stash"
+				}
+				return ""
+			})
+		}, Run: func(ctx commandContext) { ctx.App.stashUnstagedChanges() }},
+		{ID: "changes/stash-keep-staged", Label: "Stash and keep staged changes", Detail: "Stash the changes but leave the staged ones in the index and the working tree", Keywords: []string{"stash", "keep index", "keep staged", "test"}, Group: commandGroupStash, Glyph: stashIcon, Resolve: func(ctx commandContext) commandState {
+			return changes(ctx, func(a *app) string {
+				if !hasStagedFiles(a.snapshot.Files) {
+					return "No staged changes to keep"
+				}
+				return ""
+			})
+		}, Run: func(ctx commandContext) { ctx.App.stashKeepingStaged() }},
 		{ID: "changes/discard-all", Label: "Discard all changes", Detail: "Throw away every change in the working tree, after a confirmation", Keywords: []string{"discard", "reset", "revert", "clean", "undo", "throw away"}, Group: commandGroupChanges, Glyph: undoIcon, Resolve: func(ctx commandContext) commandState { return changes(ctx, noChanges) }, Run: func(ctx commandContext) { ctx.App.confirmDiscardAllChanges() }},
 		{ID: "overview/refresh", Label: "Refresh overview", Detail: "Read the repositories again (does not fetch)", Keywords: []string{"overview", "reload", "refresh", "update"}, Group: commandGroupApplication, Glyph: refreshIcon, Resolve: overview(func(o *overviewState) string {
 			if len(o.followed()) == 0 {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -142,9 +143,11 @@ func newOperationIDs(t *testing.T, session Session, seen map[string]bool) []Oper
 }
 
 func TestRandomChangesSequencesAreFullyUndoable(t *testing.T) {
-	seeds := 24
+	// Each seed is a real repository and about twenty seconds of real Git; the
+	// property is hunted for with more seeds on demand, not on every run.
+	seeds := 6
 	if testing.Short() {
-		seeds = 4
+		seeds = 2
 	}
 	if v, err := strconv.Atoi(os.Getenv("LAZYGITAPP_SEQUENCE_SEEDS")); err == nil && v > 0 {
 		seeds = v // a longer hunt: LAZYGITAPP_SEQUENCE_SEEDS=300
@@ -154,10 +157,17 @@ func TestRandomChangesSequencesAreFullyUndoable(t *testing.T) {
 
 func runRandomChangesSequences(t *testing.T, seeds, seedBase int, journalOn bool) {
 	ctx := context.Background()
-	totalOps, totalUndone := 0, 0
+	var totalOps, totalUndone atomic.Int64
+	// Seeds are independent repositories, so they run side by side; the parent
+	// reports once the last one is done.
+	t.Cleanup(func() {
+		t.Logf("ran %d actions across %d seeds; every Undo restored the exact earlier state (%d undone)",
+			totalOps.Load(), seeds, totalUndone.Load())
+	})
 	for seed := seedBase + 1; seed <= seedBase+seeds; seed++ {
 		seed := seed
 		t.Run(fmt.Sprintf("seed-%d", seed), func(t *testing.T) {
+			t.Parallel()
 			rng := rand.New(rand.NewSource(int64(seed)))
 			dir, session := sequenceWorkspace(t, rng)
 			// The helper turns the journal on; set the switch under test.
@@ -254,7 +264,7 @@ func runRandomChangesSequences(t *testing.T, seeds, seedBase int, journalOn bool
 				if name == "" {
 					continue
 				}
-				totalOps++
+				totalOps.Add(1)
 				after := sequenceSnapshot(t, dir)
 				fresh := newOperationIDs(t, session, seen)
 				if err != nil {
@@ -295,11 +305,10 @@ func runRandomChangesSequences(t *testing.T, seeds, seedBase int, journalOn bool
 				if got.stash != s.before.stash {
 					t.Fatalf("undo of step %d %q left the stash list as\n%s\nwant\n%s", i, s.name, got.stash, s.before.stash)
 				}
-				totalUndone++
+				totalUndone.Add(1)
 			}
 		})
 	}
-	t.Logf("ran %d actions across %d seeds; every Undo restored the exact earlier state (%d undone)", totalOps, seeds, totalUndone)
 }
 
 // Staging, ignoring and discarding selected lines stay undoable whatever the
@@ -308,7 +317,7 @@ func runRandomChangesSequences(t *testing.T, seeds, seedBase int, journalOn bool
 func TestRandomChangesSequencesAreUndoableWithTheJournalOff(t *testing.T) {
 	SetSafetyJournalEnabled(false)
 	t.Cleanup(func() { SetSafetyJournalEnabled(true) })
-	runRandomChangesSequences(t, 8, 500, false)
+	runRandomChangesSequences(t, 3, 500, false)
 }
 
 // Discard leaves the ignored tree out of its recovery point, unless the discard

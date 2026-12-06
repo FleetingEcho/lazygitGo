@@ -417,6 +417,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.confirm = nil
 	a.commitSelectionMode = false
 	a.commitSelection = nil
+	a.cancelChangeSelection()
 	a.keyboardCopied = nil
 	a.keyboardSectionKnown = false
 	a.fileRecoveryRefreshSeq++
