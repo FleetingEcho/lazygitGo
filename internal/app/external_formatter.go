@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"os/exec"
 	"strings"
 	"time"
@@ -62,6 +63,7 @@ func runCodeFormatterCommandWithinTimeout(commandLine, filePath, root, input str
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	command := exec.CommandContext(ctx, program, arguments[1:]...)
+	repository.ConfigureBackgroundCommand(command)
 	command.Dir = root
 	command.Stdin = strings.NewReader(input)
 	command.Env = languageServerCommandEnvironment(command.Environ(), program, nil)
