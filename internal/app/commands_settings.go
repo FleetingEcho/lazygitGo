@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // commandsSettings is the settings page for user-defined shell commands.

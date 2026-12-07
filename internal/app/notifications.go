@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -108,6 +108,20 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 	}
 	if errors.Is(err, repository.ErrPullRequestMissing) {
 		a.notifyPullRequestMissing()
+		return
+	}
+	if errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(strings.ToLower(err.Error()), "gitea") {
+		// Like Bitbucket, Gitea access comes from a token saved in Git hosting
+		// settings rather than a CLI login.
+		a.notifyToast(appToast{
+			kind:        "error",
+			title:       "Set up Gitea access",
+			description: tr("Add a Gitea access token, or the repository's owner/repository, in Git hosting settings, then retry. The server's answer is in the command log."),
+			action:      "Git hosting settings",
+			onAction:    a.openHostingAccess,
+			moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
+			timeout:     12 * time.Second,
+		})
 		return
 	}
 	if errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(strings.ToLower(err.Error()), "bitbucket") {

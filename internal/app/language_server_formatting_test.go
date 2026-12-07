@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui/editor"
 )
 
 func TestFormatDocumentContextMenuAppliesOneUndoableEdit(t *testing.T) {

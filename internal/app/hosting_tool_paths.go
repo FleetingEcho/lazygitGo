@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // hostingToolPathsUIState is the dialog where the user says where gh and glab

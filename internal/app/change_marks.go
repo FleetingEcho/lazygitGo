@@ -4,7 +4,7 @@ import (
 	"path"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // changeMarks is what the Code tree highlights: every uncommitted file by its

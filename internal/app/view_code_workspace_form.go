@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // codeWorkspaceFolderModal keeps draft path edits out of the sidebar header.
 // Invalid paths stay in the dialog; a valid path updates both Explorer and Search.

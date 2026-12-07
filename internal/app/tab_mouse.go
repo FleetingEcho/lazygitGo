@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // tabMiddleClicked reports one completed click on a keyed tab, including on
 // its children. A captured release can land outside the tab or be canceled.

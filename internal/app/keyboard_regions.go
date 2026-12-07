@@ -5,7 +5,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // Keyboard regions. A region is a pane (keyboardPane: a list, a diff, an

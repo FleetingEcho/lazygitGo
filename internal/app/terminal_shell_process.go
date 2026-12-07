@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/legacy/plugins/terminal"
 )
 
 // $SHELL names the login shell, not what actually runs: a bash that execs fish

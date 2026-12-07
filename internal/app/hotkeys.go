@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // hotkeysSwitch renders the stacked preferences used by Settings. The stored
 // flags stay inverted for compatibility with existing settings files.

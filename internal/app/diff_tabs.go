@@ -4,7 +4,7 @@ import (
 	"path"
 	"slices"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // Diff tabs keep the files of a commit (or of the working tree) open beside one

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/plugins/terminal"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/plugins/terminal"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 func settleTerminalSearch(t *testing.T, h *harness, index int, want int) {

@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui/editor"
 )
 
 var (

@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // This file contains the second Command Catalog migration batch. It adapts
