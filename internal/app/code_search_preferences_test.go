@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -49,9 +49,9 @@ func TestDisableZoektConfirmationLifecycle(t *testing.T) {
 	a.update = updated.update
 	currentIndex, currentRecovery := writeCacheForRepository(t, a, root)
 	otherIndex, otherRecovery := writeCacheForRepository(t, a, other)
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.zoektSearchSettings(c)
-		a.confirmModal(c)
+	tt := ui.NewTester(func() {
+		a.zoektSearchSettings()
+		a.confirmModal()
 	}, 1100, 700)
 	tt.Frame()
 

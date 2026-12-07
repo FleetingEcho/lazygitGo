@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -45,38 +45,38 @@ type languageServerFormattingTarget struct {
 func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 	disabled := document == nil || document.state == nil || document.state.Buffer == nil ||
 		document.readOnly || document.state.ReadOnly || document.formatting
-	if menu.Item(tr("Quick Fix")).Disabled(disabled).Chosen() {
+	menu.Item(tr("Quick Fix")).Disabled(disabled).OnClick(func() {
 		a.requestLanguageCodeActions(document)
-	}
-	if menu.Item(tr("Rename Symbol")).Shortcut(0, ui.KeyF2).Disabled(disabled || a.location.IsRemote()).Chosen() {
+	})
+	menu.Item(tr("Rename Symbol")).Shortcut(0, ui.KeyF2).Disabled(disabled || a.location.IsRemote()).OnClick(func() {
 		a.openLanguageRename(document)
-	}
-	if menu.Item(tr("Find References")).Disabled(document == nil || document.state == nil).Chosen() {
+	})
+	menu.Item(tr("Find References")).Disabled(document == nil || document.state == nil).OnClick(func() {
 		a.requestLanguageReferences(document)
-	}
-	if menu.Item(tr("Peek Definition")).Shortcut(ui.Alt, ui.KeyF12).Disabled(document == nil || document.state == nil).Chosen() {
+	})
+	menu.Item(tr("Peek Definition")).Shortcut(ui.Alt, ui.KeyF12).Disabled(document == nil || document.state == nil).OnClick(func() {
 		a.requestLanguagePeekDefinition(document)
-	}
+	})
 	menu.Separator()
-	if menu.Item(tr("Format Document")).Disabled(disabled).Chosen() {
+	menu.Item(tr("Format Document")).Disabled(disabled).OnClick(func() {
 		a.formatCodeDocument(document)
-	}
+	})
 	selectionDisabled := disabled
 	if !disabled {
 		selections := document.state.Selections()
 		selectionDisabled = len(selections) != 1 || selections[0].Empty()
 	}
-	if menu.Item(tr("Format Selection")).Disabled(selectionDisabled).Chosen() {
+	menu.Item(tr("Format Selection")).Disabled(selectionDisabled).OnClick(func() {
 		a.formatCodeSelection(document)
-	}
+	})
 	if a.historyChangesAvailable() && document != nil && document.state != nil && document.state.Buffer != nil {
 		selection := document.state.Selection()
-		if menu.Item(tr(historyChangesLabel)).Disabled(selection.Empty()).Chosen() {
+		menu.Item(tr(historyChangesLabel)).Disabled(selection.Empty()).OnClick(func() {
 			selected := document.state.SelectedText()
 			a.openHistoryChanges(&repository.HistoryChangeQuery{
 				Text: selected, Path: document.path, Occurrences: strings.Contains(selected, "\n"),
 			})
-		}
+		})
 	}
 }
 

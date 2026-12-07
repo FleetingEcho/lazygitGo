@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestListSearchFieldKeepsClearInsideInputAndOmitsStepButtons(t *testing.T) {
@@ -13,9 +13,10 @@ func TestListSearchFieldKeepsClearInsideInputAndOmitsStepButtons(t *testing.T) {
 
 	query := "release"
 	changes := 0
+	// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 	var handle ui.Handle
-	tt := ui.NewTester(func(c *ui.Context) {
-		listSearchField(c, &handle, &query,
+	tt := ui.NewTester(func() {
+		listSearchField(&handle, &query,
 			"Search repository tags", "Filter by tag name or message",
 			1, 2, func() { changes++ })
 	}, 420, 80)

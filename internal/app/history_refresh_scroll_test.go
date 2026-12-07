@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -81,6 +82,7 @@ func assertCommitVisible(t *testing.T, a *app, hash string) {
 	assertListCommitVisible(t, &a.commitList, a.visibleCommits(), hash)
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 func assertListCommitVisible(t *testing.T, list *ui.ListState, commits []repository.Commit, hash string) {
 	t.Helper()
 	index := -1
@@ -165,7 +167,7 @@ func TestHistoryRefreshDoesNotOverrideNewerUserScroll(t *testing.T) {
 		target = before + 1
 	}
 	a.runCommitFilterMode(sectionHistory, "", false)
-	a.commitList.ScrollTo(target, ui.Start)
+	a.commitList.ScrollTo(target, style.Start)
 	tester.Frame()
 	userFirst, _ := a.commitList.Visible()
 	if userFirst < 0 || userFirst >= len(a.visibleCommits()) {

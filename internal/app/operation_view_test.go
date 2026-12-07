@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -239,8 +239,8 @@ func TestOperationContextRespondsToItsPaneWidth(t *testing.T) {
 				{Path: "one.txt", Status: "UU", HasMergeConflicts: true},
 				{Path: "two.txt", Status: "AA", HasMergeConflicts: true},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				a.operationContextView(c)
+			tt := ui.NewTester(func() {
+				a.operationContextView()
 			}, test.width, 220)
 			tt.SetDark(false)
 			tt.Frame()

@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 func showBackgroundFetchInterval(t *testing.T, h *harness) {

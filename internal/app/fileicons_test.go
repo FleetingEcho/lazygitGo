@@ -3,7 +3,8 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // A file's mark names its language when there is a short name for it, so a
@@ -14,7 +15,7 @@ func TestFileVisualsFollowTheFileType(t *testing.T) {
 		path  string
 		label string
 		icon  string
-		color ui.Color
+		color s.Color
 	}{
 		{"app.js", "JS", "", jsColor},
 		{"App.TSX", "TS", "", tsColor},
@@ -62,12 +63,12 @@ func TestFileVisualsFollowTheFileType(t *testing.T) {
 // A list's paths all start at the same edge, whether their rows lead with a
 // language badge or a glyph: the mark's slot is the badge's width for both.
 func TestFileTypeMarksShareOneWidth(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
 			for _, path := range []string{"main.go", "docs/notes.md"} {
-				ui.Row(c).Gap(8).Children(func() {
-					fileTypeMark(c, path, 13, false)
-					ui.Text(c, path)
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					fileTypeMark(path, 13, false)
+					ui.Text(path)
 				})
 			}
 		})

@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -86,10 +87,11 @@ func TestCockpitCommitHistoryKeepsLongSubjectsInsideCard(t *testing.T) {
 					UnixTimestamp: time.Now().Add(-4 * 24 * time.Hour).Unix(),
 					Tags:          []string{"fm_7_6_fai_mgmtip_syntax_support_8467"},
 				}}
-				tester := ui.NewTester(func(c *ui.Context) {
-					ui.Row(c).FillWidth().Children(func() {
-						ui.Column(c).Width(float32(width)).Children(func() {
-							a.cockpitCommitHistoryCard(c, cockpitSummary{})
+				tester := ui.NewTester(func() {
+					ui.Row().Style(s.Width(s.Fill)).Children(func() {
+						// TODO(mygo 1.0): .Width(float32(width)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Column().Style(s.Width(float32(width))).Children(func() {
+							a.cockpitCommitHistoryCard(cockpitSummary{})
 						})
 					})
 				}, width+160, 140)

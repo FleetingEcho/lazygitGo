@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui/editor"
 	mygotransfer "github.com/egoist/mygo/transfer"
 
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"

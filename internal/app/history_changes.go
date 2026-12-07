@@ -7,14 +7,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 const historyChangesLabel = "Search code changes"
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type historyChangesState struct {
 	open         bool
 	focusPending bool
@@ -188,95 +191,104 @@ func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
 	}()
 }
 
-func (a *app) historyChangesModal(c *ui.Context) {
+func (a *app) historyChangesModal() {
+	c := ui.Current()
 	search := &a.historyChanges
 	if !search.open {
 		return
 	}
 	if search.focusPending {
-		search.focus.Focus(c)
+		search.focus.Focus()
 		search.focusPending = false
 	}
 	theme := c.Theme()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		if !search.showFilters {
 			back.OnShortcut(ui.Ctrl, ui.KeyEnter, a.startHistoryChanges)
 			back.OnShortcut(ui.Cmd, ui.KeyEnter, a.startHistoryChanges)
 		}
 		back.Children(func() {
-			panel := ui.Column(c).Width(720).MaxWidthPercent(94).Height(460).MaxHeightPercent(94).
-				Padding(18).Gap(10).Background(theme.Background).Border(1, theme.Border).
-				Radius(theme.Radius + 4).Role(ui.RoleDialog).Label(tr(historyChangesLabel))
+			panel := ui.Column().Style(s.Width(720), s.MaxWidth(s.Percent(94)), s.Height(460), s.MaxHeight(s.Percent(94)), s.Padding(18), s.Gap(10), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).Role(ui.RoleDialog).Label(tr(historyChangesLabel))
 			panel.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					if a.showCommandPalette != nil {
-						iconButton(c, "Back to Command Palette", "Back to Command Palette", backIcon, false, func() {
+						iconButton("Back to Command Palette", "Back to Command Palette", backIcon, false, func() {
 							// Closing keeps the search, so the palette offers to resume it.
 							a.closeHistoryChanges()
 							a.showCommandPalette()
 						})
 					}
-					ui.Text(c, tr(historyChangesLabel)).Grow(1).FontSize(19).Bold()
-					iconButton(c, "Close", "Escape", closeIcon, false, a.closeHistoryChanges)
+					ui.Text(tr(historyChangesLabel)).Style(s.Grow(1), s.FontSize(19), s.FontWeight(s.Bold))
+					iconButton("Close", "Escape", closeIcon, false, a.closeHistoryChanges)
 				})
-				a.historyChangesInput(c)
-				a.historyChangesScope(c)
-				ui.Divider(c)
-				ui.Scroll(c).Grow(1).TrackScroll(&search.scroll).Children(func() {
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						a.historyChangesResults(c)
+				a.historyChangesInput()
+				a.historyChangesScope()
+				ui.Divider()
+				ui.ScrollView().Style(s.Grow(1)).TrackScroll(&search.scroll).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+						a.historyChangesResults()
 					})
 				})
-				a.historyChangesFooter(c)
+				a.historyChangesFooter()
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if !search.showFilters && (panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape)) {
 				a.closeHistoryChanges()
 			}
 		})
 	})
 	if search.showFilters {
-		a.historyChangesFilterModal(c)
+		a.historyChangesFilterModal()
 	}
 }
 
-func (a *app) historyChangesInput(c *ui.Context) {
+func (a *app) historyChangesInput() {
 	search := &a.historyChanges
 	draft := &search.draft
 	const textLabel = "Text to find in changes"
-	ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(8).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if strings.Contains(draft.Text, "\n") {
-			ui.TextArea(c, &draft.Text).Bind(&search.focus).Grow(1).MinWidth(0).Height(62).Label(tr(textLabel))
+			// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep draft.Text in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+			ui.TextArea(&draft.Text).Bind(&search.focus).Style(s.Grow(1), s.MinWidth(0), s.Height(62)).Label(tr(textLabel))
 		} else {
-			field := recordedField(ui.TextInput(c, &draft.Text)).Bind(&search.focus).Grow(1).MinWidth(0).Height(36).
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep draft.Text in a *ui.Signal and pass it
+			field := recordedField(ui.TextInput(&draft.Text)).Bind(&search.focus).Style(s.Grow(1), s.MinWidth(0), s.Height(36)).
 				Label(tr(textLabel)).Placeholder(tr(textLabel))
-			if field.Submitted() {
+			field.OnSubmit(func() {
 				a.startHistoryChanges()
-			}
+			})
 		}
 		label, icon, action := "Search", searchIcon, a.startHistoryChanges
 		if search.loading {
 			label, icon, action = "Stop search", closeIcon, search.cancel
 		}
-		navPrimaryButton(c, "").Size(40, 36).Padding(0).Center().
+		navPrimaryButton("").Style(s.Width(40), s.Height(36), s.Padding(0), s.Align(s.Center), s.Justify(s.Center)).
 			Label(tr(label)).Tooltip(tr(label)).Disabled(!search.loading && draft.Text == "").
-			OnClick(action).Children(func() { ui.Icon(c, icon).FontSize(17) })
+			OnClick(action).Children(func() { ui.Icon(icon).Style(s.FontSize(17)) })
 	})
 }
 
-func (a *app) historyChangesScope(c *ui.Context) {
+func (a *app) historyChangesScope() {
+	c := ui.Current()
 	search := &a.historyChanges
 	draft := &search.draft
 	theme := c.Theme()
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 		mode := 0
 		if draft.Occurrences {
 			mode = 1
 		}
-		if recordedInput(ui.Tabs(c, &mode, tr("Changed lines"), tr("Occurrence count"))).Label(tr("Search mode")).
+		// TODO(mygo 1.0): ui.Tabs takes a signal in 1.0, not a pointer: keep mode in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if recordedInput(ui.Tabs(&mode, tr("Changed lines"), tr("Occurrence count"))).Label(tr("Search mode")).
 			Tooltip(tr("Find commits where the text became more or less frequent in a file.")).Changed() {
 			draft.Occurrences = mode == 1
 			// The tab picks what the results mean, so a search that already ran
@@ -285,32 +297,37 @@ func (a *app) historyChangesScope(c *ui.Context) {
 				a.startHistoryChanges()
 			}
 		}
-		ui.Spacer(c).Grow(1)
+		ui.Spacer().Style(s.Grow(1))
 		if draft.Text != "" || search.started {
-			iconButton(c, "Clear search", "Clear the text and the results", closeIcon, false, a.clearHistoryChanges)
+			iconButton("Clear search", "Clear the text and the results", closeIcon, false, a.clearHistoryChanges)
 		}
 		if search.started {
-			iconButton(c, "Search again", "Run the search again, for commits made since", refreshIcon, search.loading, a.startHistoryChanges)
+			iconButton("Search again", "Run the search again, for commits made since", refreshIcon, search.loading, a.startHistoryChanges)
 		}
 		active := draft.AllBranches || draft.Path != "" || draft.Regex ||
 			(draft.Ref != "" && draft.Ref != "HEAD") || !draft.Since.IsZero() || !draft.Until.IsZero()
-		button := compactIconButton(navButtonBase(c)).Label(tr("Search filters")).Tooltip(tr("Search filters")).
-			Radius(theme.Radius).Checked(search.showFilters).Disabled(search.loading)
+		button := compactIconButton(navButtonBase()).Label(tr("Search filters")).Tooltip(tr("Search filters")).
+			Style(s.Radius(theme.Radius)).Checked(search.showFilters).Disabled(search.loading)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if active {
-			button.Background(theme.Accent.Alpha(0.18))
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			button.Background(s.Palette.Accent.Alpha(0.18))
 		} else if button.Hovered() {
-			button.Background(theme.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			button.Background(s.Palette.SurfaceHover)
 		} else {
-			button.Background(theme.Surface)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			button.Background(s.Palette.Surface)
 		}
 		button.OnClick(func() {
 			search.filterDraft = search.draft
 			search.showFilters = true
-		}).Children(func() { ui.Icon(c, filterIcon).FontSize(16) })
+		}).Children(func() { ui.Icon(filterIcon).Style(s.FontSize(16)) })
 	})
 }
 
-func (a *app) historyChangesFilterModal(c *ui.Context) {
+func (a *app) historyChangesFilterModal() {
+	c := ui.Current()
 	search := &a.historyChanges
 	draft := &search.filterDraft
 	theme := c.Theme()
@@ -322,47 +339,49 @@ func (a *app) historyChangesFilterModal(c *ui.Context) {
 			a.startHistoryChanges()
 		}
 	}
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().
-			Background(ui.RGBA(0, 0, 0, 0.48)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.48))).Modal()
+		modalEnter(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(470).MaxWidthPercent(94).MaxHeightPercent(94).
-				Padding(18).Gap(12).Background(theme.Background).Border(1, theme.Border).
-				Radius(theme.Radius + 4).Role(ui.RoleDialog).Label(tr("Search filters"))
+			panel := ui.Column().Style(s.Width(470), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)), s.Padding(18), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).Role(ui.RoleDialog).Label(tr("Search filters"))
 			panel.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Text(c, tr("Search filters")).Grow(1).FontSize(19).Bold()
-					iconButton(c, "Close", "Escape", closeIcon, false, closeFilters)
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(tr("Search filters")).Style(s.Grow(1), s.FontSize(19), s.FontWeight(s.Bold))
+					iconButton("Close", "Escape", closeIcon, false, closeFilters)
 				})
-				ui.Scroll(c).MaxHeight(330).Children(func() {
-					ui.Column(c).FillWidth().Gap(12).Children(func() {
-						ui.Column(c).FillWidth().Gap(5).Children(func() {
-							ui.Text(c, tr("File or folder")).Bold()
-							recordedField(ui.TextInput(c, &draft.Path)).FillWidth().AutoFocus().
+				ui.ScrollView().Style(s.MaxHeight(330)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+							ui.Text(tr("File or folder")).Style(s.FontWeight(s.Bold))
+							// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep draft.Path in a *ui.Signal and pass it
+							recordedField(ui.TextInput(&draft.Path)).Style(s.Width(s.Fill)).AutoFocus().
 								Label(tr("File or folder")).Placeholder(tr("Whole repository"))
 						})
-						ui.Column(c).FillWidth().Gap(5).Children(func() {
-							ui.Text(c, tr("Branch, tag or range")).Bold()
-							recordedField(ui.TextInput(c, &draft.Ref)).FillWidth().Disabled(draft.AllBranches).
+						ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+							ui.Text(tr("Branch, tag or range")).Style(s.FontWeight(s.Bold))
+							// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep draft.Ref in a *ui.Signal and pass it
+							recordedField(ui.TextInput(&draft.Ref)).Style(s.Width(s.Fill)).Disabled(draft.AllBranches).
 								Label(tr("Branch, tag or range")).Placeholder(tr("HEAD or v1.0..v2.0"))
 						})
-						ui.Row(c).Gap(14).AlignItems(ui.Center).Wrap().Children(func() {
-							settingsSwitchControl(c, "All branches", "", &draft.AllBranches)
-							settingsSwitchControl(c, "Regular expression", "", &draft.Regex)
+						ui.Row().Style(s.Gap(14), s.Align(s.Center), s.Wrap(true)).Children(func() {
+							settingsSwitchControl("All branches", "", &draft.AllBranches)
+							settingsSwitchControl("Regular expression", "", &draft.Regex)
 						})
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							commitFilterTimeBound(c, tr("From"), &draft.Since)
-							commitFilterTimeBound(c, tr("To"), &draft.Until)
+						ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+							commitFilterTimeBound(tr("From"), &draft.Since)
+							commitFilterTimeBound(tr("To"), &draft.Until)
 						})
 					})
 				})
-				ui.Divider(c)
-				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					dialogSecondaryButton(c, tr("Cancel")).OnClick(closeFilters)
-					navPrimaryButton(c, tr("Apply filters")).OnClick(applyFilters)
+				ui.Divider()
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					dialogSecondaryButton(tr("Cancel")).OnClick(closeFilters)
+					navPrimaryButton(tr("Apply filters")).OnClick(applyFilters)
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if back.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {
 				closeFilters()
 			}
@@ -370,97 +389,108 @@ func (a *app) historyChangesFilterModal(c *ui.Context) {
 	})
 }
 
-func (a *app) historyChangesResults(c *ui.Context) {
+func (a *app) historyChangesResults() {
+	c := ui.Current()
 	search := &a.historyChanges
 	if !search.started {
 		return
 	}
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(0, 0, 3, 0).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(0, 0, 3, 0)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if search.loading {
-			ui.Spinner(c).Label(tr("Searching Git…"))
-			ui.Text(c, tr("Searching Git…")).Bold().Grow(1)
+			ui.Spinner().Label(tr("Searching Git…"))
+			ui.Text(tr("Searching Git…")).Style(s.FontWeight(s.Bold), s.Grow(1))
 		} else {
 			label := "Search results"
 			if search.draft != search.applied {
 				label = "Previous results"
 			}
-			ui.Text(c, tr(label)).Bold().Grow(1)
+			ui.Text(tr(label)).Style(s.FontWeight(s.Bold), s.Grow(1))
 		}
-		ui.Text(c, trf("%d checked · %d found", search.page.Scanned, len(search.page.Hits))).TextColor(theme.TextMuted)
+		ui.Text(trf("%d checked · %d found", search.page.Scanned, len(search.page.Hits))).Style(s.TextColor(s.Palette.TextMuted))
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if search.stopped != "" {
-		ui.Text(c, tr(search.stopped)).TextColor(theme.TextMuted)
+		ui.Text(tr(search.stopped)).Style(s.TextColor(s.Palette.TextMuted))
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if search.err != "" {
-		ui.Text(c, search.err).TextColor(theme.Danger)
+		ui.Text(search.err).Style(s.TextColor(s.Palette.Danger))
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !search.loading && search.stopped == "" && search.err == "" && len(search.page.Hits) == 0 {
-		ui.Text(c, tr("No matches in this batch.")).TextColor(theme.TextMuted)
+		ui.Text(tr("No matches in this batch.")).Style(s.TextColor(s.Palette.TextMuted))
 	}
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, hit := range search.page.Hits {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key(hit.Commit.Hash)
-		row := navButtonBase(c).FillWidth().Padding(8, 10).Gap(10).Radius(theme.Radius).AlignItems(ui.Center).
+		row := navButtonBase().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(10), s.Radius(theme.Radius), s.Align(s.Center)).
 			Label(hit.Commit.ShortHash + " " + hit.Commit.Subject + " " + hit.Path).
 			OnClick(func() { a.openHistoryChangeHit(hit) })
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if row.Hovered() {
-			row.Background(theme.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			row.Background(s.Palette.SurfaceHover)
 		} else {
-			row.Background(theme.Surface)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			row.Background(s.Palette.Surface)
 		}
 		row.Children(func() {
-			ui.Icon(c, fileCodeIcon).FontSize(16).TextColor(theme.TextMuted)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, hit.Commit.Subject).Bold().SingleLine().Tooltip(hit.Commit.Subject)
+			ui.Icon(fileCodeIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(hit.Commit.Subject).Style(s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(hit.Commit.Subject)
 				location := hit.Path
 				if extra := len(hit.Files) - 1; extra > 0 {
 					location = trf("%s and %d more files", hit.Path, extra)
 				}
-				ui.Row(c).Gap(5).AlignItems(ui.Center).MinWidth(0).Children(func() {
-					ui.Icon(c, fileIcon).FontSize(12).TextColor(theme.TextMuted)
-					locationText := ui.Text(c, location).SingleLine().TextColor(theme.TextMuted)
+				ui.Row().Style(s.Gap(5), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+					ui.Icon(fileIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					locationText := ui.Text(location).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 					files := hit.Files
 					tip := richTip{Title: trf("%d files", len(files)), Mono: files, Font: a.settings.BufferFont}
 					if len(files) > 12 {
 						tip.Mono = files[:12]
 						tip.Body = trf("and %d more", len(files)-12)
 					}
-					richTooltip(c, locationText, tip)
+					richTooltip(locationText, tip)
 				})
 				if hit.Commit.AuthorName != "" || len(hit.Commit.Tags) > 0 {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 						if hit.Commit.AuthorName != "" {
-							ui.Icon(c, personIcon).FontSize(12).TextColor(theme.TextMuted)
-							ui.Text(c, hit.Commit.AuthorName).SingleLine().Tooltip(hit.Commit.AuthorEmail).
-								TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+							ui.Icon(personIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+							ui.Text(hit.Commit.AuthorName).Style(s.SingleLine(true), s.TextColor(s.Palette.
+								TextMuted), s.FontSize(theme.FontSize-1)).Tooltip(hit.Commit.AuthorEmail)
+
 						}
 						for _, tag := range hit.Commit.Tags {
-							ui.Icon(c, tagsIcon).FontSize(12).TextColor(theme.TextMuted)
-							ui.Badge(c, tag).Tooltip(tr("Tag"))
+							ui.Icon(tagsIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+							ui.Badge(tag).Tooltip(tr("Tag"))
 						}
 					})
 				}
 			})
-			ui.Column(c).AlignItems(ui.End).Gap(2).Children(func() {
-				ui.Text(c, hit.Commit.ShortHash).TextColor(theme.TextMuted).SingleLine()
+			ui.Column().Style(s.Align(s.End), s.Gap(2)).Children(func() {
+				ui.Text(hit.Commit.ShortHash).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				if when := relTime(hit.Commit.UnixTimestamp); when != "" {
-					ui.Text(c, when).TextColor(theme.TextMuted).SingleLine()
+					ui.Text(when).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				}
 			})
-			ui.Icon(c, chevronRightIcon).FontSize(13).TextColor(theme.TextMuted)
+			ui.Icon(chevronRightIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 		})
 	}
 }
 
-func (a *app) historyChangesFooter(c *ui.Context) {
+func (a *app) historyChangesFooter() {
 	search := &a.historyChanges
 	if search.loading || !search.started || search.draft != search.applied ||
 		(len(search.previous) == 0 && (!search.page.More || search.err != "")) {
 		return
 	}
-	ui.Row(c).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row().Style(s.Wrap(true), s.Justify(s.End), s.Align(s.Center), s.Gap(8)).Children(func() {
 		if count := len(search.previous); count > 0 {
-			dialogSecondaryButton(c, tr("Previous batch")).OnClick(func() {
+			dialogSecondaryButton(tr("Previous batch")).OnClick(func() {
 				cursor := search.previous[count-1]
 				search.previous = search.previous[:count-1]
 				a.readHistoryChanges(cursor)
@@ -471,7 +501,7 @@ func (a *app) historyChangesFooter(c *ui.Context) {
 			if search.stopped != "" {
 				label = "Resume search"
 			}
-			navPrimaryButton(c, tr(label)).OnClick(func() {
+			navPrimaryButton(tr(label)).OnClick(func() {
 				if search.page.Scanned > 0 {
 					search.previous = append(search.previous, search.page.Start)
 				}

@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -33,13 +34,13 @@ func commitMessageDetailHarness(t *testing.T, tab int, session repository.Sessio
 		Hash: "aaaaaaaa", ShortHash: "aaaaaaa", Subject: "Release the desktop client",
 		AuthorName: "Ada", AuthorEmail: "ada@example.com",
 	}
-	h.tester = ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
+	h.tester = ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			if tab == sectionBranches {
-				a.commitDetailBody(c, &selected, "Select a commit", nil, a.branchCommitDetailViewState())
+				a.commitDetailBody(&selected, "Select a commit", nil, a.branchCommitDetailViewState())
 				return
 			}
-			a.commitDetailBody(c, &selected, "Select a commit", nil, a.historyCommitDetailViewState())
+			a.commitDetailBody(&selected, "Select a commit", nil, a.historyCommitDetailViewState())
 		})
 	}, 640, 700)
 	return h, &selected

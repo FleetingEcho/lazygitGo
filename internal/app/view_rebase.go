@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -107,7 +108,7 @@ func (a *app) clearMarkedRebaseBase() {
 	a.markedBaseCommit = repository.Commit{}
 }
 
-func rebaseStepStatusColor(theme *ui.Theme, status repository.OperationStepStatus) ui.Color {
+func rebaseStepStatusColor(theme *ui.Theme, status repository.OperationStepStatus) s.Color {
 	switch status {
 	case repository.OperationStepCurrent:
 		return theme.Warning
@@ -131,64 +132,70 @@ func rebaseStepDescription(step repository.OperationStep) string {
 // rebaseStepRow renders the operation model, never a Commit row. In
 // particular, update-ref has no fabricated commit hash and every full SHA is
 // available as selectable text rather than only a short display hash.
-func (a *app) rebaseStepRow(c *ui.Context, row ui.ListRow, step repository.OperationStep) {
+func (a *app) rebaseStepRow(row ui.ListRow, step repository.OperationStep) {
+	c := ui.Current()
 	theme := c.Theme()
 	muted := secondaryRowColor(theme, row)
 	status := string(step.Status)
 	if status == "" {
 		status = "draft"
 	}
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	width, _ := c.Size()
 	narrow := width < 900 || (len(step.Hash) > 40 && width < 1200)
 	badge := func() {
-		ui.Badge(c, strings.ToUpper(step.Action)).Tooltip(step.Raw)
+		ui.Badge(strings.ToUpper(step.Action)).Tooltip(step.Raw)
 		statusColor := rowStatusColor(theme, row, rebaseStepStatusColor(theme, step.Status))
-		ui.Badge(c, tr(status)).TextColor(statusColor)
+		// TODO(mygo 1.0): .TextColor(statusColor) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Badge(tr(status)).Style(s.TextColor(statusColor))
 	}
 	hash := func() {
 		if step.Hash != "" {
-			text := ui.Text(c, step.Hash).TextColor(muted).FontSize(theme.FontSize - 1).
-				MinWidth(0).Tooltip(step.Hash).Selectable()
+			text := ui.Text(step.Hash).Style(s.TextColor(muted), s.FontSize(theme.FontSize-1), s.MinWidth(0)).Tooltip(step.Hash).Selectable()
 			if narrow {
+				// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 				text.Grow(1)
 			} else {
+				// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .SingleLine is an attribute now: put s.SingleLine(true) in the element's Style, given a signal or a function of the state
 				text.SingleLine().Shrink(1)
 			}
 		}
 	}
 	description := rebaseStepDescription(step)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if narrow {
-		ui.Column(c).Gap(3).Padding(7, 8).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+		ui.Column().Style(s.Gap(3), s.Padding(7, 8)).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
 				badge()
 				if step.Action == "update-ref" {
-					ui.Text(c, tr("updates")).TextColor(muted).FontSize(theme.FontSize - 1)
+					ui.Text(tr("updates")).Style(s.TextColor(muted), s.FontSize(theme.FontSize-1))
 				}
 			})
 			hash()
-			ui.Text(c, description).TextColor(rowStatusColor(theme, row, theme.Text)).MinWidth(0).Tooltip(step.Raw)
+			ui.Text(description).Style(s.TextColor(rowStatusColor(theme, row, s.Palette.Text)), s.MinWidth(0)).Tooltip(step.Raw)
 		})
 		return
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(7, 8).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(7, 8)).Children(func() {
 		badge()
 		if step.Hash != "" {
 			// Leave enough room for every hexadecimal character at the current
 			// font size. Long SHA-256 IDs switch to the wrapping row above.
 			hashWidth := float32(len(step.Hash))*theme.FontSize*0.65 + 8
-			ui.Box(c).Width(hashWidth).Children(hash)
+			// TODO(mygo 1.0): .Width(hashWidth) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(hashWidth)).Children(hash)
 		}
-		ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, description).SingleLine().MinWidth(0).Tooltip(step.Raw)
+		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(description).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(step.Raw)
 			if step.Action == "update-ref" {
-				ui.Text(c, tr("Git updates this ref when the rebase finishes")).TextColor(muted).
-					FontSize(theme.FontSize - 2).SingleLine()
+				ui.Text(tr("Git updates this ref when the rebase finishes")).Style(s.TextColor(muted), s.FontSize(theme.FontSize-2), s.SingleLine(true))
 			}
 		})
 	})
 }
 
-func (a *app) rebaseOperationButtons(c *ui.Context) {
+func (a *app) rebaseOperationButtons() {
 	if a.activeRebaseState() == nil {
 		return
 	}
@@ -196,7 +203,7 @@ func (a *app) rebaseOperationButtons(c *ui.Context) {
 	state := a.activeRebaseState()
 	planReadable := state == nil || state.StepsError == ""
 	if conflicts > 0 {
-		iconTextButton(c, "Resolve conflicts", "Open the existing conflict resolver in Changes", conflictIcon, false, func() {
+		iconTextButton("Resolve conflicts", "Open the existing conflict resolver in Changes", conflictIcon, false, func() {
 			a.rebaseModalOpen = false
 			a.setWorkspaceTab(sectionChanges)
 		})
@@ -206,79 +213,86 @@ func (a *app) rebaseOperationButtons(c *ui.Context) {
 		if a.location.IsRemote() {
 			tooltip = "Continue checks use fully trusted local commands and are disabled for SSH workspaces"
 		}
-		iconTextButtonState(c, "Continue", tooltip, continueIcon, false,
+		iconTextButtonState("Continue", tooltip, continueIcon, false,
 			a.actionBusy || conflicts > 0 || !planReadable, a.confirmContinueOperation)
 	}
 	if a.operationCan(repository.OperationActionSkip) {
-		iconTextButtonState(c, "Skip", "Skip the current Git todo step", skipIcon, false, a.actionBusy || !planReadable, a.confirmSkipOperation)
+		iconTextButtonState("Skip", "Skip the current Git todo step", skipIcon, false, a.actionBusy || !planReadable, a.confirmSkipOperation)
 	}
 	if a.operationCan(repository.OperationActionAbort) {
-		iconTextButton(c, "Abort", "Abort through the Operation driver", abortIcon, a.actionBusy, a.confirmAbortOperation)
+		iconTextButton("Abort", "Abort through the Operation driver", abortIcon, a.actionBusy, a.confirmAbortOperation)
 	}
 }
 
 // rebaseOverviewBody is the modal's first view: the live rebase with its
 // steps and actions, or the form that starts a new plan.
-func (a *app) rebaseOverviewBody(c *ui.Context, listHeight float32) {
+func (a *app) rebaseOverviewBody(listHeight float32) {
+	c := ui.Current()
 	theme := c.Theme()
 	state := a.activeRebaseState()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if state != nil {
 		if state.StepsError != "" {
-			ui.Text(c, state.StepsError).TextColor(theme.Danger).Tooltip(state.StepsError)
+			ui.Text(state.StepsError).Style(s.TextColor(s.Palette.Danger)).Tooltip(state.StepsError)
 		}
-		ui.Row(c).FillWidth().Gap(7).AlignItems(ui.Center).Wrap().Children(func() {
-			ui.Text(c, tr("Current / pending / done steps come from Git's done and git-rebase-todo files.")).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1).MinWidth(160)
-			a.rebaseOperationButtons(c)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), s.Wrap(true)).Children(func() {
+			ui.Text(tr("Current / pending / done steps come from Git's done and git-rebase-todo files.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1), s.MinWidth(160))
+			a.rebaseOperationButtons()
 		})
 		if state.OntoSHA != "" {
-			ui.Text(c, tr("onto ")+state.OntoSHA).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).
-				MinWidth(0).Tooltip(state.OntoSHA).Selectable()
+			ui.Text(tr("onto ")+state.OntoSHA).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted), s.MinWidth(0)).Tooltip(state.OntoSHA).Selectable()
 		}
 	} else {
-		a.rebaseDraftControls(c)
+		a.rebaseDraftControls()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.rebasePlanError != "" {
-		ui.Text(c, a.rebasePlanError).TextColor(theme.Danger).Tooltip(a.rebasePlanError)
+		ui.Text(a.rebasePlanError).Style(s.TextColor(s.Palette.Danger)).Tooltip(a.rebasePlanError)
 	}
 	steps := a.visibleRebaseSteps()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(steps) == 0 {
-		ui.Column(c).FillWidth().Height(min(listHeight, 220)).Center().Gap(8).Padding(20).Children(func() {
-			ui.Icon(c, rebaseIcon).FontSize(28).TextColor(theme.TextMuted)
-			ui.Text(c, tr("No rebase todo to display")).Bold()
-			ui.Text(c, tr("Choose a target ref to generate Git's actual plan, or start a rebase from a branch.")).
-				TextColor(theme.TextMuted).TextAlign(ui.Center).MaxWidth(520)
+		ui.Column().Style(s.Width(s.Fill), s.Height(min(listHeight, 220)), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(20)).Children(func() {
+			ui.Icon(rebaseIcon).Style(s.FontSize(28), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("No rebase todo to display")).Style(s.FontWeight(s.Bold))
+			ui.Text(tr("Choose a target ref to generate Git's actual plan, or start a rebase from a branch.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.MaxWidth(520))
 		})
 		return
 	}
-	list := a.keyboardList(c, &a.rebaseStepList, len(steps)).FillWidth().Height(listHeight).Rows(func(row ui.ListRow) {
+	// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
+	list := a.keyboardList(&a.rebaseStepList, len(steps)).Style(s.Width(s.Fill), s.Height(listHeight)).Rows(func(row ui.ListRow) {
 		a.rebaseStepRow(row.Context, row, steps[row.Index])
 	})
 	a.keyboardListChanged(&a.rebaseStepList, list)
 	if state != nil && a.selectedRebaseStep >= 0 && a.selectedRebaseStep < len(steps) {
-		a.rebaseStepActions(c, steps[a.selectedRebaseStep])
+		a.rebaseStepActions(steps[a.selectedRebaseStep])
 	}
 }
 
-func (a *app) rebaseDraftControls(c *ui.Context) {
+func (a *app) rebaseDraftControls() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).Gap(7).Padding(9, 10).Background(theme.Surface).Radius(theme.Radius).Children(func() {
+	ui.Column().Style(s.Gap(7), s.Padding(9, 10), s.Background(s.Palette.Surface), s.Radius(theme.Radius)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.rebaseDraft == nil {
-			ui.Row(c).FillWidth().AlignItems(ui.End).Gap(8).Wrap().Children(func() {
-				recordedField(ui.TextInput(c, &a.rebaseTargetRef)).Label(tr("Rebase target ref")).Placeholder(tr("target-branch")).
-					Grow(1).MinWidth(220).Disabled(a.actionBusy)
-				if navPrimaryButton(c, tr("Prepare plan")).Disabled(a.actionBusy || strings.TrimSpace(a.rebaseTargetRef) == "").Clicked() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.rebaseTargetRef in a *ui.Signal and pass it
+				recordedField(ui.TextInput(&a.rebaseTargetRef)).Label(tr("Rebase target ref")).Placeholder(tr("target-branch")).
+					Style(s.Grow(1), s.MinWidth(220)).Disabled(a.actionBusy)
+				navPrimaryButton(tr("Prepare plan")).Disabled(a.actionBusy || strings.TrimSpace(a.rebaseTargetRef) == "").OnClick(func() {
 					a.prepareRebasePlan()
-				}
+				})
 			})
 		} else {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-				ui.Badge(c, tr("Draft generated by Git"))
-				ui.Text(c, a.rebaseDraft.TargetRef).Bold()
-				ui.Spacer(c).Grow(1)
-				if navPrimaryButton(c, tr("Edit & start")).Disabled(a.actionBusy).Clicked() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				ui.Badge(tr("Draft generated by Git"))
+				ui.Text(a.rebaseDraft.TargetRef).Style(s.FontWeight(s.Bold))
+				ui.Spacer().Style(s.Grow(1))
+				navPrimaryButton(tr("Edit & start")).Disabled(a.actionBusy).OnClick(func() {
 					a.openDraftRebasePlan()
-				}
+				})
 			})
 		}
 		markedBase := a.markedBaseCommit.Hash
@@ -287,20 +301,20 @@ func (a *app) rebaseDraftControls(c *ui.Context) {
 			// mark cannot turn this draft into an ordinary rebase.
 			markedBase = a.rebaseDraft.MarkedBaseSHA
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if markedBase != "" {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(7).Wrap().Children(func() {
-				ui.Badge(c, tr("Marked base"))
-				ui.Text(c, markedBase).FontSize(theme.FontSize - 1).
-					MinWidth(0).Tooltip(markedBase).Selectable().Grow(1)
-				if navButton(c, tr("Clear mark")).Disabled(a.rebaseDraft != nil).Clicked() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
+				ui.Badge(tr("Marked base"))
+				ui.Text(markedBase).Style(s.FontSize(theme.FontSize-1), s.MinWidth(0), s.Grow(1)).Tooltip(markedBase).Selectable()
+				navButton(tr("Clear mark")).Disabled(a.rebaseDraft != nil).OnClick(func() {
 					a.clearMarkedRebaseBase()
-				}
+				})
 			})
-			ui.Text(c, tr("The draft will use git rebase --onto <target> <full-base-SHA>.")).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			ui.Text(tr("The draft will use git rebase --onto <target> <full-base-SHA>.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 		} else {
-			ui.Text(c, tr("No marked base: an ordinary rebase will not pass --onto.")).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			ui.Text(tr("No marked base: an ordinary rebase will not pass --onto.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 		}
 	})
 }
@@ -490,18 +504,20 @@ func (a *app) changeActiveRebaseStep(step repository.OperationStep, action strin
 	})
 }
 
-func (a *app) rebaseStepActions(c *ui.Context, step repository.OperationStep) {
+func (a *app) rebaseStepActions(step repository.OperationStep) {
+	c := ui.Current()
 	if step.Status != repository.OperationStepPending || step.Hash == "" {
 		return
 	}
-	ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Wrap().Children(func() {
-		ui.Text(c, tr("Selected pending commit:")).TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize - 1)
+	ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(tr("Selected pending commit:")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(c.Theme().FontSize-1))
 		for _, action := range []string{"pick", "reword", "edit", "squash", "fixup", "drop"} {
 			action := action
-			button := navButton(c, tr(action)).Disabled(a.actionBusy || step.Action == action)
-			if button.Clicked() {
+			button := navButton(tr(action)).Disabled(a.actionBusy || step.Action == action)
+			button.OnClick(func() {
 				a.changeActiveRebaseStep(step, action)
-			}
+			})
 		}
 	})
 }
@@ -509,102 +525,110 @@ func (a *app) rebaseStepActions(c *ui.Context, step repository.OperationStep) {
 // rebasePlanModal is the Rebase TODO dialog. It shows the rebase overview, or
 // its todo editor once a plan is being edited; both live in the same dialog so
 // opening Rebase never replaces the page underneath.
-func (a *app) rebasePlanModal(c *ui.Context) {
+func (a *app) rebasePlanModal() {
+	c := ui.Current()
 	if !(a.rebaseModalOpen || a.rebasePlanEditorOpen) || a.confirm != nil {
 		return
 	}
 	theme := c.Theme()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	_, windowHeight := c.Size()
 	editing := a.rebasePlanEditorOpen
 	editorHeight := min(max(windowHeight-300, 100), 440)
 	listHeight := min(max(windowHeight-340, 160), 420)
 	state := a.activeRebaseState()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(900).MaxWidthPercent(94).MaxHeightPercent(94).Padding(20).Gap(12).
-				Background(theme.Background).Border(1, theme.Border).Radius(theme.Radius + 4).Clip().
+			panel := ui.Column().Style(s.Width(900), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)), s.Padding(20), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4), s.Overflow(s.Clip)).
 				Role(ui.RoleDialog).Label(tr("Rebase TODO")).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Icon(c, rebaseIcon).FontSize(19).TextColor(theme.Accent)
-					ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, tr("Rebase TODO")).FontSize(18).Bold()
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Icon(rebaseIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
+					ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+							ui.Text(tr("Rebase TODO")).Style(s.FontSize(18), s.FontWeight(s.Bold))
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if state != nil {
-								ui.Badge(c, operationProgress(*state))
+								ui.Badge(operationProgress(*state))
 							}
 						})
 						hint := "Start or inspect a real Git rebase plan."
 						if editing {
 							hint = "The complete plan is compared before anything is replaced."
 						}
-						ui.Text(c, tr(hint)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+						ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 					})
 					if !editing {
 						if state != nil {
-							iconTextButton(c, "Edit TODO", "Compare-and-swap edit Git's complete remaining todo", editIcon,
+							iconTextButton("Edit TODO", "Compare-and-swap edit Git's complete remaining todo", editIcon,
 								a.actionBusy, a.openActiveRebasePlan)
 						} else if a.rebaseDraft != nil {
-							iconTextButton(c, "New plan", "Discard this draft and generate another", stageIcon, a.actionBusy, func() {
+							iconTextButton("New plan", "Discard this draft and generate another", stageIcon, a.actionBusy, func() {
 								a.rebaseDraft = nil
 								a.rebasePlanError = ""
 							})
 						}
 					}
-					iconButton(c, "Close rebase plan", "Escape", closeIcon, a.actionBusy, a.closeRebaseModal)
+					iconButton("Close rebase plan", "Escape", closeIcon, a.actionBusy, a.closeRebaseModal)
 				})
 				// The body can shrink and scroll while the header and action row
 				// stay committed inside the panel on compact-height windows.
-				ui.Scroll(c).Grow(1).Children(func() {
-					ui.Column(c).FillWidth().Gap(10).Children(func() {
+				ui.ScrollView().Style(s.Grow(1)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 						if !editing {
-							a.rebaseOverviewBody(c, listHeight)
+							a.rebaseOverviewBody(listHeight)
 							return
 						}
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if a.rebasePlanLoading {
-							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-								ui.Spinner(c).Label(tr("Loading Git's rebase todo"))
-								ui.Text(c, tr("Loading Git's rebase todo…")).TextColor(theme.TextMuted)
+							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+								ui.Spinner().Label(tr("Loading Git's rebase todo"))
+								ui.Text(tr("Loading Git's rebase todo…")).Style(s.TextColor(s.Palette.TextMuted))
 							})
 						} else if a.rebasePlan != nil {
 							if a.rebasePlan.Active {
-								ui.Badge(c, tr("Active todo · whole-file CAS"))
+								ui.Badge(tr("Active todo · whole-file CAS"))
 							} else {
-								ui.Badge(c, tr("Draft · captured from Git"))
+								ui.Badge(tr("Draft · captured from Git"))
 							}
-							ui.TextArea(c, &a.rebasePlanText).Label(tr("Complete Git rebase todo")).
-								Height(editorHeight).Disabled(a.actionBusy)
-							ui.Text(c, tr("Change pick/reword/edit/squash/fixup/drop or reorder lines. Do not delete or duplicate lines; exec, update-ref, reset, label and merge directives are preserved.")).
-								TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+							// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.rebasePlanText in a *ui.Signal and pass it
+							// TODO(mygo 1.0): .Height(editorHeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.TextArea(&a.rebasePlanText).Label(tr("Complete Git rebase todo")).
+								Style(s.Height(editorHeight)).Disabled(a.actionBusy)
+							ui.Text(tr("Change pick/reword/edit/squash/fixup/drop or reorder lines. Do not delete or duplicate lines; exec, update-ref, reset, label and merge directives are preserved.")).
+								Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 						}
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if a.rebasePlanError != "" {
-							ui.Text(c, a.rebasePlanError).TextColor(theme.Danger)
+							ui.Text(a.rebasePlanError).Style(s.TextColor(s.Palette.Danger))
 						}
 					})
 				})
-				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 					if !editing {
-						if dialogSecondaryButton(c, tr("Close")).Disabled(a.actionBusy).Clicked() {
+						dialogSecondaryButton(tr("Close")).Disabled(a.actionBusy).OnClick(func() {
 							a.closeRebaseModal()
-						}
+						})
 						return
 					}
 					cancel := tr("Back")
-					if dialogSecondaryButton(c, cancel).Label(tr("Back to the rebase overview")).Disabled(a.actionBusy).Clicked() {
+					dialogSecondaryButton(cancel).Label(tr("Back to the rebase overview")).Disabled(a.actionBusy).OnClick(func() {
 						a.closeRebasePlanEditor()
-					}
+					})
 					label := tr("Start rebase")
 					if a.rebasePlan != nil && a.rebasePlan.Active {
 						label = tr("Save TODO")
 					}
-					if navPrimaryButton(c, label).Disabled(a.actionBusy || a.rebasePlanLoading || a.rebasePlan == nil).Clicked() {
+					navPrimaryButton(label).Disabled(a.actionBusy || a.rebasePlanLoading || a.rebasePlan == nil).OnClick(func() {
 						a.saveRebasePlan()
-					}
+					})
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if !a.actionBusy && (panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape)) {
 				if editing {
 					a.closeRebasePlanEditor()

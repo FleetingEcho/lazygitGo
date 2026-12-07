@@ -4,8 +4,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // movedLine is one uniquely matched deletion/addition pair. File lines are
@@ -99,7 +100,8 @@ func uniqueMovedCandidates(lines []movedCandidate) map[string]movedCandidate {
 
 // renderMovedLine uses MyGo's under-line annotation area for a compact,
 // keyboard-accessible explanation on both ends of a moved line.
-func renderMovedLine(c *ui.Context, annotation editor.DiffAnnotation) {
+func renderMovedLine(annotation editor.DiffAnnotation) {
+	c := ui.Current()
 	pair, ok := annotation.Key.(movedLine)
 	if !ok {
 		return
@@ -108,6 +110,6 @@ func renderMovedLine(c *ui.Context, annotation editor.DiffAnnotation) {
 	if annotation.Side == editor.DiffNew {
 		message = trf("Moved from line %d", pair.From)
 	}
-	ui.Text(c, "↗ "+message).TextColor(c.Theme().Accent).FontSize(c.Theme().FontSize-1).
-		Padding(0, 8).Tooltip(message)
+	// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text("↗ "+message).Style(s.TextColor(s.Palette.Accent), s.FontSize(c.Theme().FontSize-1), s.Padding(0, 8)).Tooltip(message)
 }

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
@@ -23,6 +23,7 @@ type sshFolderListing struct {
 	Repository bool
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type sshBrowserState struct {
 	Listing         sshFolderListing
 	List            ui.ListState
@@ -87,6 +88,7 @@ func (a *app) loadSSHFolder(root string, open, initialize bool) {
 
 func (a *app) editSSHFolderPath() {
 	a.ssh.browser.Listing = sshFolderListing{}
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	a.ssh.browser.List = ui.ListState{}
 	a.ssh.browser.CreateOpen = false
 	a.startSSHFolderJob(a.ssh.workspaceRoot, false, false, 350*time.Millisecond, nil)
@@ -106,6 +108,7 @@ func (a *app) startSSHFolderJob(root string, open, initialize bool, delay time.D
 	a.ssh.workspaceRoot = root
 	if a.ssh.browser.Listing.Root != root {
 		a.ssh.browser.Listing = sshFolderListing{}
+		// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 		a.ssh.browser.List = ui.ListState{}
 	}
 	a.ssh.browser.CreateOpen = false

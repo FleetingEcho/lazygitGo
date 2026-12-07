@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 var errRemoteSaveSuperseded = errors.New("remote save superseded by a newer write")

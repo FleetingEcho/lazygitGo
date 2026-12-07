@@ -5,7 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -337,7 +338,7 @@ func (a *app) dropCommitFilter(target int, selectedHash string) {
 	query.reset()
 	a.selectedCommit = selectedCommitIndex(a.visibleCommits(), selectedHash)
 	if a.workspaceTab == target {
-		a.commitList.ScrollTo(0, ui.Start)
+		a.commitList.ScrollTo(0, s.Start)
 	}
 }
 
@@ -365,7 +366,7 @@ func (a *app) clearCommitFilter(target int) {
 	a.commitQueryFor(target).reset()
 	a.selectedCommit = selectedCommitIndex(a.visibleCommits(), selectedHash)
 	if a.workspaceTab == target {
-		a.commitList.ScrollTo(0, ui.Start)
+		a.commitList.ScrollTo(0, s.Start)
 	}
 }
 
@@ -495,7 +496,7 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 	}
 	a.commitList.Choose(selectedCommitIndex(commits, selectedHash))
 	if resetScroll {
-		a.commitList.ScrollTo(0, ui.Start)
+		a.commitList.ScrollTo(0, s.Start)
 	}
 }
 
@@ -571,12 +572,14 @@ func (a *app) filterAuthorChoices(typed string, filtering bool) []string {
 // so a long author or branch list scrolls instead of running off the window.
 // The popup panel keeps room for about a dozen options, and moving the
 // highlight with the arrows scrolls the option into view.
-func filterPopupList(c *ui.Context, theme *ui.Theme, build func()) {
-	ui.Scroll(c).MaxHeight(theme.Space(70)).Children(build)
+func filterPopupList(theme *ui.Theme, build func()) {
+	// TODO(mygo 1.0): .MaxHeight(theme.Space(70)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.ScrollView().Style(s.MaxHeight(theme.Space(70))).Children(build)
 }
 
 // commitFilterModal is the filter dialog, over the page it filters.
-func (a *app) commitFilterModal(c *ui.Context) {
+func (a *app) commitFilterModal() {
+	c := ui.Current()
 	if !a.filterOpen {
 		return
 	}
@@ -590,35 +593,34 @@ func (a *app) commitFilterModal(c *ui.Context) {
 	case sectionGraph:
 		subtitle = "Narrow the graph by message, hash, author and branch."
 	}
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(560).MaxWidthPercent(92).MaxHeightPercent(94).
-				Padding(22).Gap(16).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(560), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(16), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr(title)).
 				Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-						ui.Box(c).Size(34, 34).Radius(9).Center().
-							Background(theme.Accent.Alpha(0.14)).Children(func() {
-							ui.Icon(c, filterIcon).FontSize(18).TextColor(theme.Accent)
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+							Accent.Alpha(0.14))).Children(func() {
+							ui.Icon(filterIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 						})
-						ui.Column(c).Gap(2).Grow(1).Children(func() {
-							ui.Text(c, tr(title)).FontSize(19).Bold()
-							ui.Text(c, tr(subtitle)).TextColor(theme.TextMuted).
-								FontSize(theme.FontSize - 1)
+						ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+							ui.Text(tr(title)).Style(s.FontSize(19), s.FontWeight(s.Bold))
+							ui.Text(tr(subtitle)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 						})
-						iconButton(c, "Close filter", "Escape", closeIcon, false, a.closeCommitFilter)
+						iconButton("Close filter", "Escape", closeIcon, false, a.closeCommitFilter)
 					})
-					ui.Divider(c)
-					a.commitFilterBody(c, draft)
-					ui.Divider(c)
-					a.commitFilterFooter(c)
+					ui.Divider()
+					a.commitFilterBody(draft)
+					ui.Divider()
+					a.commitFilterFooter()
 				})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.closeCommitFilter()
 			}
@@ -627,109 +629,139 @@ func (a *app) commitFilterModal(c *ui.Context) {
 }
 
 // commitFilterBody is the fields the filter is made of.
-func (a *app) commitFilterBody(c *ui.Context, draft *repository.CommitFilter) {
+func (a *app) commitFilterBody(draft *repository.CommitFilter) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Gap(16).Children(func() {
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Text(c, tr("Message or hash")).Bold().FontSize(theme.FontSize - 1)
-			field := recordedField(ui.SearchField(c, &draft.Query)).
+	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Text(tr("Message or hash")).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-1))
+			// TODO(mygo 1.0): ui.SearchField takes a signal in 1.0, not a pointer: keep draft.Query in a *ui.Signal and pass it
+			field := recordedField(ui.SearchField(&draft.Query)).
 				Placeholder(tr("Search messages or commit hashes")).
 				Label(tr("Search messages or commit hashes"))
-			if field.Submitted() {
+			field.OnSubmit(func() {
 				a.applyCommitFilter()
-			}
-		})
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Icon(c, personIcon).FontSize(13).TextColor(theme.TextMuted)
-				ui.Text(c, tr("Author")).Bold().FontSize(theme.FontSize - 1)
 			})
-			combo := ui.ComboboxBase(c, &draft.Author)
+		})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Icon(personIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("Author")).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-1))
+			})
+			// TODO(mygo 1.0): ui.ComboboxBase takes a signal in 1.0, not a pointer: keep draft.Author in a *ui.Signal and pass it
+			combo := ui.ComboboxBase(&draft.Author)
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 			combo.Input.Grow(1).Padding(7, 10).
-				Background(theme.Surface).Border(1, theme.Border).
+				Background(s.Palette.Surface).Border(1, s.Palette.Border).
 				Radius(theme.Radius).
 				Label(tr("Filter by author")).
 				Placeholder(tr("Any author"))
 			combo.Popup(func(panel ui.Element) {
-				panel.Padding(4).Background(theme.Surface).Border(1, theme.Border).
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+				panel.Padding(4).Background(s.Palette.Surface).Border(1, s.Palette.Border).
 					Radius(theme.Radius)
 				choices := a.filterAuthorChoices(draft.Author, combo.Filtering())
-				filterPopupList(c, theme, func() {
+				filterPopupList(theme, func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(choices) == 0 {
 						// The authors are read as the dialog opens; the selector
 						// says so itself, so the dialog never gains a line.
-						item := ui.Row(c).Padding(7, 10).Gap(8).AlignItems(ui.Center)
+						item := ui.Row().Style(s.Padding(7, 10), s.Gap(8), s.Align(s.Center))
 						item.Children(func() {
 							switch {
 							case a.authorsLoading:
-								ui.Spinner(c).Label(tr("Loading…"))
-								ui.Text(c, tr("Loading…")).TextColor(theme.TextMuted)
+								ui.Spinner().Label(tr("Loading…"))
+								ui.Text(tr("Loading…")).Style(s.TextColor(s.Palette.TextMuted))
 							case a.authorsError != "":
-								ui.Text(c, trf("Authors could not be read: %s", a.authorsError)).TextColor(theme.Danger)
+								ui.Text(trf("Authors could not be read: %s", a.authorsError)).Style(s.TextColor(s.Palette.Danger))
 							default:
-								ui.Text(c, tr("No authors match")).TextColor(theme.TextMuted)
+								ui.Text(tr("No authors match")).Style(s.TextColor(s.Palette.TextMuted))
 							}
 						})
 						return
 					}
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for _, author := range choices {
+						// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 						item := combo.Item(author).Padding(7, 10)
 						if item.Highlighted() {
-							item.Background(theme.SurfaceHover)
+							item.Background(s.Palette.SurfaceHover)
 						}
 						item.Children(func() {
-							ui.Text(c, author).SingleLine().Tooltip(author)
+							ui.Text(author).Style(s.SingleLine(true)).Tooltip(author)
 						})
 					}
 				})
 			})
+			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if author, ok := combo.Chosen(); ok {
 				draft.Author = author
 			}
 		})
 		// A branch's commit list is already one branch, so only History
 		// chooses which branch to read.
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.filterTargetBranches() {
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.TextMuted)
-					ui.Text(c, tr("Branch")).Bold().FontSize(theme.FontSize - 1)
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Icon(branchIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("Branch")).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-1))
 				})
 				// Typing finds the branch among local and remote ones alike: a
 				// repository can have thousands, which a plain list could not hold.
-				combo := ui.ComboboxBase(c, &draft.Branch)
+				// TODO(mygo 1.0): ui.ComboboxBase takes a signal in 1.0, not a pointer: keep draft.Branch in a *ui.Signal and pass it
+				combo := ui.ComboboxBase(&draft.Branch)
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 				combo.Input.Grow(1).Padding(7, 10).
-					Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).
+					Background(s.Palette.Surface).Border(1, s.Palette.Border).Radius(theme.Radius).
 					Label(tr("Filter by branch")).Placeholder(tr("All branches"))
 				combo.Popup(func(panel ui.Element) {
-					panel.Padding(4).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
+					// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+					panel.Padding(4).Background(s.Palette.Surface).Border(1, s.Palette.Border).Radius(theme.Radius)
 					choices := a.filterBranchChoices(draft.Branch, combo.Filtering())
-					filterPopupList(c, theme, func() {
+					filterPopupList(theme, func() {
 						// Every branch, local and remote, is the first choice and in
 						// bold. It stands for the empty branch of the filter.
 						if !combo.Filtering() || strings.Contains("all branches", strings.ToLower(strings.TrimSpace(draft.Branch))) {
+							// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 							item := combo.Item(allBranchesChoice).Padding(7, 10)
 							if item.Highlighted() {
-								item.Background(theme.SurfaceHover)
+								item.Background(s.Palette.SurfaceHover)
 							}
-							item.Children(func() { ui.Text(c, tr("All branches")).Bold().SingleLine() })
+							item.Children(func() { ui.Text(tr("All branches")).Style(s.FontWeight(s.Bold), s.SingleLine(true)) })
 						}
 						if len(choices) == 0 && combo.Filtering() && !strings.Contains("all branches", strings.ToLower(strings.TrimSpace(draft.Branch))) {
-							ui.Row(c).Padding(7, 10).Children(func() {
-								ui.Text(c, tr("No branches match")).TextColor(theme.TextMuted)
+							ui.Row().Style(s.Padding(7, 10)).Children(func() {
+								ui.Text(tr("No branches match")).Style(s.TextColor(s.Palette.TextMuted))
 							})
 							return
 						}
 						for _, name := range choices {
+							// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 							item := combo.Item(name).Padding(7, 10)
 							if item.Highlighted() {
-								item.Background(theme.SurfaceHover)
+								item.Background(s.Palette.SurfaceHover)
 							}
 							label := a.filterBranchChoiceLabel(name)
-							item.Children(func() { ui.Text(c, label).SingleLine().Tooltip(name) })
+							item.Children(func() { ui.Text(label).Style(s.SingleLine(true)).Tooltip(name) })
 						}
 					})
 				})
+				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 				if name, ok := combo.Chosen(); ok {
 					if name == allBranchesChoice {
 						name = ""
@@ -742,24 +774,27 @@ func (a *app) commitFilterBody(c *ui.Context, draft *repository.CommitFilter) {
 						draft.IncludeInternalRefs = false
 					}
 					if allBranches {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-							recordedInput(ui.Checkbox(c, &draft.IncludeInternalRefs, tr("Include internal recovery refs"))).Grow(1)
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+							// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep draft.IncludeInternalRefs in a *ui.Signal and pass it
+							recordedInput(ui.Checkbox(&draft.IncludeInternalRefs, tr("Include internal recovery refs"))).Style(s.Grow(1))
 							tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/lazygitgo recovery and safety commits; the graph becomes denser and may load more slowly.")
-							info := navButtonBase(c).Size(22, 22).Radius(11).Center().
+							info := navButtonBase().Style(s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center)).
 								Label(tr("About internal recovery refs")).Tooltip(tooltip)
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 							if info.Hovered() {
-								info.Background(theme.SurfaceHover)
+								// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+								info.Background(s.Palette.SurfaceHover)
 							}
 							info.Children(func() {
-								ui.Icon(c, infoIcon).FontSize(13).TextColor(theme.TextMuted)
+								ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 							})
 						})
 					}
 				}
 			})
 		}
-		a.commitFilterTimeRange(c, draft)
-		a.commitFilterStatus(c, draft)
+		a.commitFilterTimeRange(draft)
+		a.commitFilterStatus(draft)
 	})
 }
 
@@ -768,15 +803,16 @@ const commitFilterTimeLayout = "2006-01-02 15:04"
 
 // commitFilterTimeRange is the filter's time window: a start and an end, one
 // line each, with a date and a time of day to the minute. Either can stay open.
-func (a *app) commitFilterTimeRange(c *ui.Context, draft *repository.CommitFilter) {
+func (a *app) commitFilterTimeRange(draft *repository.CommitFilter) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Icon(c, historyIcon).FontSize(13).TextColor(theme.TextMuted)
-			ui.Text(c, tr("Time range")).Bold().FontSize(theme.FontSize - 1)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(historyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("Time range")).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-1))
 		})
-		commitFilterTimeBound(c, tr("From"), &draft.Since)
-		commitFilterTimeBound(c, tr("To"), &draft.Until)
+		commitFilterTimeBound(tr("From"), &draft.Since)
+		commitFilterTimeBound(tr("To"), &draft.Until)
 	})
 }
 
@@ -784,26 +820,30 @@ func (a *app) commitFilterTimeRange(c *ui.Context, draft *repository.CommitFilte
 // end is a field that reads "Any time" and opens at the current minute when
 // clicked; a set end shows its date and time pickers and a button that opens
 // it again.
-func commitFilterTimeBound(c *ui.Context, caption string, value *time.Time) {
+func commitFilterTimeBound(caption string, value *time.Time) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, caption).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Width(44)
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(caption).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Width(44))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if value.IsZero() {
-			field := navButtonBase(c).Grow(1).Padding(7, 10).Gap(8).
-				Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
+			field := navButtonBase().Style(s.Grow(1), s.Padding(7, 10), s.Gap(8), s.Background(s.Palette.
+				Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius))
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			clicked := field.Label(trf("Set %s time", caption)).Tooltip(tr("Choose a date and time")).Clicked()
 			field.Children(func() {
-				ui.Icon(c, historyIcon).FontSize(13).TextColor(theme.TextMuted)
-				ui.Text(c, tr("Any time")).TextColor(theme.TextMuted).Grow(1)
+				ui.Icon(historyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("Any time")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			})
 			if clicked {
 				*value = commitFilterMinute(time.Now())
 			}
 			return
 		}
-		recordedInput(ui.DateInput(c, value)).Grow(3).Label(trf("%s date", caption))
-		recordedInput(ui.TimeInput(c, value)).Grow(2).Label(trf("%s time", caption))
-		iconButton(c, trf("Clear %s time", caption), "Leave this end open", closeIcon, false, func() {
+		recordedInput(ui.DateInput(value)).Style(s.Grow(3)).Label(trf("%s date", caption))
+		recordedInput(ui.TimeInput(value)).Style(s.Grow(2)).Label(trf("%s time", caption))
+		iconButton(trf("Clear %s time", caption), "Leave this end open", closeIcon, false, func() {
 			*value = time.Time{}
 		})
 	})
@@ -839,21 +879,22 @@ func branchFilterLabel(branches []repository.Branch, name string) string {
 // branchFilterOptions builds the branch choices of the filter: every branch,
 // then the local branches. It is generic in the branch list type so the
 // option element it returns matches the select's own value type.
-func (a *app) branchFilterOptions(c *ui.Context, selects ui.SelectParts[string], theme *ui.Theme) {
+func (a *app) branchFilterOptions(selects ui.SelectParts[string], theme *ui.Theme) {
 	item := selects.Item("").Padding(7, 10)
 	if item.Highlighted() {
 		item.Background(theme.SurfaceHover)
 	}
 	item.Children(func() {
-		ui.Text(c, tr("All branches")).SingleLine()
+		ui.Text(tr("All branches")).Style(s.SingleLine(true))
 	})
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, branch := range a.snapshot.Branches {
 		item := selects.Item(branch.Name).Padding(7, 10)
 		if item.Highlighted() {
 			item.Background(theme.SurfaceHover)
 		}
 		item.Children(func() {
-			ui.Text(c, branchDisplay(branch)).SingleLine().Tooltip(branch.Name)
+			ui.Text(branchDisplay(branch)).Style(s.SingleLine(true)).Tooltip(branch.Name)
 		})
 	}
 }
@@ -861,44 +902,46 @@ func (a *app) branchFilterOptions(c *ui.Context, selects ui.SelectParts[string],
 // commitFilterStatus says what the filter is doing: reading authors or
 // commits, why it failed, or how many commits match once the fields equal the
 // filter that is applied.
-func (a *app) commitFilterStatus(c *ui.Context, draft *repository.CommitFilter) {
+func (a *app) commitFilterStatus(draft *repository.CommitFilter) {
+	c := ui.Current()
 	theme := c.Theme()
 	// Only what needs saying is said: that something is being read, or why it
 	// failed. How many commits match is already in the list.
 	text := ""
-	color := theme.TextMuted
+	color := s.Palette.TextMuted
 	query := a.commitQueryFor(a.filterTarget)
 	switch {
 	case !a.filterTargetBranches() && query.loading:
 		text = tr("Searching commits…")
 	case !a.filterTargetBranches() && query.err != "":
 		text = query.err
-		color = theme.Danger
+		color = s.Palette.Danger
 	}
 	if text == "" {
 		return
 	}
-	ui.Text(c, text).TextColor(color).FontSize(theme.FontSize - 1)
+	ui.Text(text).Style(s.TextColor(color), s.FontSize(theme.FontSize-1))
 }
 
 // commitFilterFooter is the modal's actions: clear, refresh, and search.
-func (a *app) commitFilterFooter(c *ui.Context) {
+func (a *app) commitFilterFooter() {
 	searching := a.commitQueryFor(a.filterTarget).loading
 	if a.filterTargetBranches() {
 		searching = a.branchCommitsLoading
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.filterTarget == sectionHistory && a.historyChangesAvailable() {
-			navButton(c, tr(historyChangesLabel)).OnClick(func() { a.openHistoryChanges(nil) })
-			ui.Spacer(c).Grow(1)
+			navButton(tr(historyChangesLabel)).OnClick(func() { a.openHistoryChanges(nil) })
+			ui.Spacer().Style(s.Grow(1))
 		} else {
-			ui.Spacer(c).Grow(1)
+			ui.Spacer().Style(s.Grow(1))
 		}
-		iconButton(c, "Clear filters", "Show every commit again", closeIcon, false, func() {
+		iconButton("Clear filters", "Show every commit again", closeIcon, false, func() {
 			a.clearCommitFilter(a.filterTarget)
 		})
-		iconButton(c, "Refresh filters", "Read the authors and matching commits again", refreshIcon, searching, a.refreshCommitFilter)
-		primaryIconButton(c, "Search commits", "Apply the filter", searchIcon, searching, a.applyCommitFilter)
+		iconButton("Refresh filters", "Read the authors and matching commits again", refreshIcon, searching, a.refreshCommitFilter)
+		primaryIconButton("Search commits", "Apply the filter", searchIcon, searching, a.applyCommitFilter)
 	})
 }
 

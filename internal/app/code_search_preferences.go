@@ -4,8 +4,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-
-	"github.com/egoist/mygo/legacy/ui"
 )
 
 // canonicalZoektRepositoryRoot identifies one local workspace when it exists
@@ -76,7 +74,7 @@ func (a *app) resetZoektBuildersFor(root string) {
 
 // confirmDisableZoekt asks before changing anything. Cancelling therefore
 // leaves both the checkbox and this repository's index exactly as they were.
-func (a *app) confirmDisableZoekt(c *ui.Context) {
+func (a *app) confirmDisableZoekt() {
 	if a.currentZoektRepositoryRoot() == "" || !a.zoektCodeSearchEnabled() {
 		return
 	}
@@ -86,18 +84,18 @@ func (a *app) confirmDisableZoekt(c *ui.Context) {
 		detail:       "The current repository's Zoekt index cache will be cleared. Editor recovery and Git history are not affected.",
 		confirmLabel: "Disable and clear index",
 		destructive:  true,
-		run:          func() { a.disableZoekt(c) },
+		run:          func() { a.disableZoekt() },
 	})
 }
 
-func (a *app) disableZoekt(c *ui.Context) {
+func (a *app) disableZoekt() {
 	root := a.currentZoektRepositoryRoot()
 	if root == "" {
 		return
 	}
 	a.settings.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(
 		append(a.settings.ZoektDisabledRepositories, root))
-	a.settingsChanged(c)
+	a.settingsChanged()
 	a.resetZoektBuildersFor(root)
 	directory := codeSearchIndexDirectory(a.pathCache, root)
 	notify := func() {
@@ -117,7 +115,7 @@ func (a *app) disableZoekt(c *ui.Context) {
 	})
 }
 
-func (a *app) enableZoekt(c *ui.Context) {
+func (a *app) enableZoekt() {
 	root := a.currentZoektRepositoryRoot()
 	if root == "" || a.zoektCodeSearchEnabled() {
 		return
@@ -129,7 +127,7 @@ func (a *app) enableZoekt(c *ui.Context) {
 		}
 	}
 	a.settings.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(kept)
-	a.settingsChanged(c)
+	a.settingsChanged()
 	a.resetZoektBuildersFor(root)
 	// Rebuilding is on demand and still respects the source-size budget.
 	a.ensureCodeSearchIndex()

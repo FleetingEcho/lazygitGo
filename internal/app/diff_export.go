@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -33,9 +32,9 @@ func (a *app) patchDialogDefaultPath(name string) string {
 // exportDiffButton saves the diff on screen to a file: the patch as Git
 // printed it, so it can be kept, sent, or applied elsewhere. It is disabled
 // while the pane shows no diff.
-func (a *app) exportDiffButton(c *ui.Context) {
+func (a *app) exportDiffButton() {
 	shown, ok := a.activeDiff()
-	iconButton(c, "Save diff", "Save this diff to a file", downloadIcon,
+	iconButton("Save diff", "Save this diff to a file", downloadIcon,
 		!ok || shown.patch == "", a.exportDiff)
 }
 
@@ -64,10 +63,10 @@ func (a *app) exportDiff() {
 
 // exportCompareDiffButton downloads Git's complete comparison, not a patch
 // assembled from the file viewer. It stays independent of the selected file.
-func (a *app) exportCompareDiffButton(c *ui.Context) {
+func (a *app) exportCompareDiffButton() {
 	disabled := a.compare.appliedFrom == "" || len(a.compare.files) == 0 ||
 		a.compare.filesLoading || a.compare.wholeDiffLoading
-	iconButton(c, "Save comparison diff", "Download every change between these refs as a patch",
+	iconButton("Save comparison diff", "Download every change between these refs as a patch",
 		downloadIcon, disabled, a.exportCompareDiff)
 }
 

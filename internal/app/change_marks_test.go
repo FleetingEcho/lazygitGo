@@ -4,7 +4,8 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestChangeMarksCoverEveryParentFolder(t *testing.T) {
@@ -16,7 +17,7 @@ func TestChangeMarksCoverEveryParentFolder(t *testing.T) {
 		{Path: "top.go", Status: " M"},
 	}
 	marks := a.codeChangeMarks()
-	for folder, want := range map[string]ui.Color{"a": theme.Warning, "a/b": theme.Warning, "x": theme.Danger} {
+	for folder, want := range map[string]s.Color{"a": theme.Warning, "a/b": theme.Warning, "x": theme.Danger} {
 		if got, changed := marks.folderColor(theme, folder); !changed || got != want {
 			t.Errorf("folder %q = %v %v, want %v", folder, got, changed, want)
 		}

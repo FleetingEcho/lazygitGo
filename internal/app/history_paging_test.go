@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -132,7 +132,7 @@ func TestHistoryEndReachedLoadsTheNextPage(t *testing.T) {
 	for _, section := range []struct {
 		name string
 		tab  int
-		view func(*app, *ui.Context)
+		view func(*app)
 	}{
 		{"History", sectionHistory, (*app).historyView},
 		{"Graph", sectionGraph, (*app).graphView},
@@ -150,7 +150,7 @@ func TestHistoryEndReachedLoadsTheNextPage(t *testing.T) {
 			// Short enough that a page of commits overflows the list on every
 			// platform's fonts, Graph's roomy rows included: the end is reached
 			// only by scrolling.
-			tester := ui.NewTester(func(c *ui.Context) { section.view(a, c) }, 3840, 1200)
+			tester := ui.NewTester(func() { section.view(a) }, 3840, 1200)
 			tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tester.Frame()
 

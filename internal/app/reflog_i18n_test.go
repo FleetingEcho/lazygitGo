@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -28,11 +28,12 @@ func TestReflogChineseLabelsAndSearch(t *testing.T) {
 			if got := tr("Filter by operation, hash, or author"); got != test.placeholder {
 				t.Errorf("localized Reflog placeholder = %q, want %q", got, test.placeholder)
 			}
+			// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 			var handle ui.Handle
 			query := ""
 			// Exercise the actual Chinese input binding too, not just the catalog.
-			ui.NewTester(func(c *ui.Context) {
-				listSearchField(c, &handle, &query, "Search reflog", "Filter by operation, hash, or author", 20, 20, func() {})
+			ui.NewTester(func() {
+				listSearchField(&handle, &query, "Search reflog", "Filter by operation, hash, or author", 20, 20, func() {})
 			}, 340, 120)
 		})
 	}

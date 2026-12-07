@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -79,9 +79,9 @@ func TestOverviewCustomPeriodCanBeAppliedAndReopened(t *testing.T) {
 	if err := saveOverviewConfig(a.dataDir(), o.config); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.overviewRangeControl(c, o)
-		a.overviewPeriodModal(c, o)
+	tt := ui.NewTester(func() {
+		a.overviewRangeControl(o)
+		a.overviewPeriodModal(o)
 	}, 800, 500)
 	tt.Frame()
 	click := func(label string) {
@@ -151,9 +151,9 @@ func TestOverviewSidebarRemovesOnlyAfterConfirmation(t *testing.T) {
 	o.repos[alpha], o.repos[beta] = &overviewRepoState{count: 1}, &overviewRepoState{count: 1}
 	o.commits = []overviewCommit{{Repo: alpha}, {Repo: beta}}
 	o.detail = &overviewCommitDetail{row: o.commits[0]}
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.overviewSidebar(c, o)
-		a.confirmModal(c)
+	tt := ui.NewTester(func() {
+		a.overviewSidebar(o)
+		a.confirmModal()
 	}, 800, 500)
 	tt.Frame()
 	click := func(label string) {
@@ -206,9 +206,9 @@ func TestOverviewPickerDeleteRequiresConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openOverviewPicker()
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.overviewPickerModal(c)
-		a.confirmModal(c)
+	tt := ui.NewTester(func() {
+		a.overviewPickerModal()
+		a.confirmModal()
 	}, 800, 500)
 	tt.Frame()
 	click := func(label string) {

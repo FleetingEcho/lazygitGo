@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 func cacheRepositoriesTestApp(t *testing.T, recents ...recentRepository) (*app, *updates) {
@@ -224,10 +224,10 @@ func TestRepositoryCacheModalListsProjectsAndConfirmsRemoval(t *testing.T) {
 
 	previousLanguage := currentLanguage
 	t.Cleanup(func() { currentLanguage = previousLanguage })
-	narrow := ui.NewTester(func(c *ui.Context) {
+	narrow := ui.NewTester(func() {
 		currentLanguage = "zh-Hans"
-		h.app.settingsModal(c)
-		h.app.confirmModal(c)
+		h.app.settingsModal()
+		h.app.confirmModal()
 	}, 480, 720)
 	if !narrow.HasText("管理仓库缓存") || !narrow.HasText("从最近记录移除") {
 		t.Fatalf("translated narrow repository cache controls are missing: %q", narrow.Texts())

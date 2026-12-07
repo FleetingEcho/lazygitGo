@@ -7,10 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
-	"github.com/egoist/mygo/legacy/ui/editor"
-	"github.com/egoist/mygo/legacy/ui/markdown"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -253,7 +254,7 @@ func (a *app) syncCodeBlameGutter(document *codeDocument) {
 // codeBlameRangeColor colors a blame range by its commit, not its author, so
 // two ranges stay apart even when one person wrote both. The color follows the
 // commit hash and is moved on when it would repeat the range just above.
-func codeBlameRangeColor(hash string, previousSlot *int) ui.Color {
+func codeBlameRangeColor(hash string, previousSlot *int) s.Color {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(hash))
 	slot := int(h.Sum32() % uint32(len(accentNames)))
@@ -563,16 +564,16 @@ func (a *app) configureCodeBlame(document *codeDocument) {
 	}
 	previous := document.state.OnHover
 	previousRender := document.state.RenderHover
-	document.state.RenderHover = func(c *ui.Context, panel ui.Element, hover *editor.HoverCard) {
+	document.state.RenderHover = func(panel ui.Element, hover *editor.HoverCard) {
 		if a.codeBlameHover.open && a.codeBlameHover.source == document {
 			a.codeBlameHover.drawn = true
-			a.renderCodeBlameHover(c, panel, hover)
+			a.renderCodeBlameHover(panel, hover)
 			return
 		}
 		if previousRender != nil {
-			previousRender(c, panel, hover)
+			previousRender(panel, hover)
 		} else {
-			editor.DefaultHover(c, panel, hover)
+			editor.DefaultHover(panel, hover)
 		}
 	}
 	document.state.OnHover = func(request editor.HoverRequest) {
@@ -640,9 +641,9 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 	hover.statsLoading = false
 	hover.loadError = ""
 	offset := document.state.Buffer.Snapshot().LineEnd(line)
-	document.state.ShowHover(offset, offset, "", func(c *ui.Context) {
+	document.state.ShowHover(offset, offset, "", func() {
 		if a.codeBlameHover.open && a.codeBlameHover.source == document {
-			a.codeBlameDetailsCard(c)
+			a.codeBlameDetailsCard()
 		}
 	})
 	if !committedBlameHash(blame.Hash) || a.session == nil {

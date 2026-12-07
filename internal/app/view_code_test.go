@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/egoist/mygo/legacy/ui/mdeditor"
+	"github.com/egoist/mygo/ui/mdeditor"
 	"image"
 	"image/color"
 	"image/png"
@@ -19,7 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func stubCodeWorkspace(t *testing.T, files map[string]string) map[string]string {
@@ -985,7 +986,7 @@ func TestCodeSearchOptionButtonsResubmitWithImmutableOptions(t *testing.T) {
 		t.Fatal("Use regular expression did not become part of the submitted search options")
 	}
 
-	theme := &ui.Theme{Warning: ui.RGB(250, 204, 21)}
+	theme := &ui.Theme{Warning: s.RGB(250, 204, 21)}
 	spans := codeSearchMatchHighlightSpans("before ra_playbook after", workspaceSearchOptions{
 		Query: "ra_(playbook|p)", RegularExpr: true, CaseSensitive: true,
 	}, theme)
@@ -1601,7 +1602,7 @@ func TestCodeLanguageServerOffersDownloadInsteadOfErrorWhenMissing(t *testing.T)
 }
 
 func TestCodeSearchHighlightSpansMarkTheMatchedSourceText(t *testing.T) {
-	theme := &ui.Theme{Warning: ui.RGB(250, 204, 21)}
+	theme := &ui.Theme{Warning: s.RGB(250, 204, 21)}
 	spans := codeSearchHighlightSpans("before Needle after", "needle", false, theme)
 	if len(spans) != 3 || spans[0].Text != "before " || spans[1].Text != "Needle" || spans[2].Text != " after" {
 		t.Fatalf("unexpected highlighted spans: %+v", spans)

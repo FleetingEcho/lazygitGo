@@ -3,7 +3,7 @@ package app
 import (
 	"slices"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // toolbarAction describes one optional global action. IDs are persisted;
@@ -86,16 +86,17 @@ func setToolbarActionVisible(hidden []string, actions []toolbarAction, id string
 func (a *app) statusBarMenu(m *ui.Menu) {
 	for _, action := range statusToolbarActions {
 		visible := toolbarActionVisible(a.settings.HiddenStatusActions, action.id)
-		if m.Item(tr(action.label)).Checked(visible).Chosen() {
+		// TODO(mygo 1.0): this handler changes a.settings.HiddenStatusActions, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		m.Item(tr(action.label)).Checked(visible).OnClick(func() {
 			a.settings.HiddenStatusActions = setToolbarActionVisible(a.settings.HiddenStatusActions, statusToolbarActions, action.id, !visible)
 			a.settingsChanged(nil)
-		}
+		})
 	}
 	if len(a.settings.HiddenStatusActions) > 0 {
 		m.Separator()
-		if m.Item(tr("Show all status bar buttons")).Chosen() {
+		m.Item(tr("Show all status bar buttons")).OnClick(func() {
 			a.settings.HiddenStatusActions = nil
 			a.settingsChanged(nil)
-		}
+		})
 	}
 }

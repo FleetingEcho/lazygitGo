@@ -9,8 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -67,74 +68,78 @@ func (a *app) branchNames() []string {
 // branchFormModal creates a branch from any local branch: the name and the
 // branch it starts from are chosen together, and the new branch is checked
 // out. Escape and a press outside close it.
-func (a *app) branchFormModal(c *ui.Context) {
+func (a *app) branchFormModal() {
+	c := ui.Current()
 	if !a.showBranchForm {
 		return
 	}
 	theme := c.Theme()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(500).MaxWidthPercent(92).
-				Padding(22).Gap(16).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(500), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Create Branch")).
 				Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-						ui.Box(c).Size(34, 34).Radius(9).Center().
-							Background(theme.Accent.Alpha(0.14)).Children(func() {
-							ui.Icon(c, branchIcon).FontSize(18).TextColor(theme.Accent)
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+							Accent.Alpha(0.14))).Children(func() {
+							ui.Icon(branchIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 						})
-						ui.Column(c).Gap(2).Grow(1).Children(func() {
-							ui.Text(c, tr("Create Branch")).FontSize(17).Bold()
-							ui.Text(c, tr("Start a new branch from a local branch.")).
-								TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+						ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+							ui.Text(tr("Create Branch")).Style(s.FontSize(17), s.FontWeight(s.Bold))
+							ui.Text(tr("Start a new branch from a local branch.")).
+								Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 						})
-						iconButton(c, "Close branch form", "Escape", closeIcon, false,
+						iconButton("Close branch form", "Escape", closeIcon, false,
 							func() { a.showBranchForm = false })
 					})
-					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, tr("Branch name")).TextColor(theme.TextMuted).
-							FontSize(theme.FontSize - 1)
-						input := recordedField(ui.TextInput(c, &a.newBranchName)).
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Text(tr("Branch name")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.newBranchName in a *ui.Signal and pass it
+						input := recordedField(ui.TextInput(&a.newBranchName)).
 							Label(tr("Branch name")).
 							Placeholder(tr("feature/my-branch")).
 							AutoFocus()
 						problem := refNameProblem(a.newBranchName)
+						// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 						if input.Submitted() && strings.TrimSpace(a.newBranchName) != "" && problem == "" {
 							a.beginCreateBranch()
 						}
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if problem != "" {
-							ui.Text(c, problem).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+							ui.Text(problem).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 						}
 					})
-					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, tr("From branch")).TextColor(theme.TextMuted).
-							FontSize(theme.FontSize - 1)
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Text(tr("From branch")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 						names := a.branchNames()
 						if a.newBranchBase != "" && !slices.Contains(names, a.newBranchBase) {
 							names = append([]string{a.newBranchBase}, names...)
 						}
-						recordedInput(ui.Select(c, &a.newBranchBase, names)).Grow(1).
+						// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep a.newBranchBase in a *ui.Signal and pass it
+						recordedInput(ui.Select(&a.newBranchBase, names)).Style(s.Grow(1)).
 							Label(tr("Base branch"))
 					})
-					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, tr("The new branch starts at this branch and is checked out.")).
-							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+						ui.Text(tr("The new branch starts at this branch and is checked out.")).
+							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
+						// TODO(mygo 1.0): this handler changes a.showBranchForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						dialogSecondaryButton(tr("Cancel")).OnClick(func() {
 							a.showBranchForm = false
-						}
-						if navPrimaryButton(c, tr("Create branch")).
+						})
+						navPrimaryButton(tr("Create branch")).
 							Disabled(a.actionBusy || strings.TrimSpace(a.newBranchName) == "" || refNameProblem(a.newBranchName) != "").
-							Clicked() {
-							a.beginCreateBranch()
-						}
+							OnClick(func() {
+								a.beginCreateBranch()
+							})
 					})
 				})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.showBranchForm = false
 			}
@@ -469,139 +474,143 @@ func (a *app) visibleBranches() []int {
 	})
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	branch, ok := a.branchAt(row.Index)
 	if !ok {
 		return
 	}
-	if m.Item(tr("Open in graph")).Chosen() {
+	m.Item(tr("Open in graph")).OnClick(func() {
 		a.openBranchInGraph(branch.Name)
-	}
+	})
 	m.Separator()
 	if branch.Head {
-		if m.Item(tr("Push")).Disabled(a.actionBusy).Chosen() {
+		m.Item(tr("Push")).Disabled(a.actionBusy).OnClick(func() {
 			a.confirmPush()
-		}
-		if m.Item(tr("Push with tags")).Disabled(a.actionBusy).Chosen() {
+		})
+		m.Item(tr("Push with tags")).Disabled(a.actionBusy).OnClick(func() {
 			a.confirmPushFollowTags()
-		}
+		})
 		m.Separator()
-		if m.Item(tr("Open pull request in browser")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).Chosen() {
+		m.Item(tr("Open pull request in browser")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(func() {
 			a.confirmOpenPullRequest()
-		}
+		})
 
-		if m.Item(tr("Force push with lease")).Disabled(a.actionBusy).Chosen() {
+		m.Item(tr("Force push with lease")).Disabled(a.actionBusy).OnClick(func() {
 			a.confirmForcePushWithLease()
-		}
-		if m.Item(tr("Move unpushed commits to new branch")).Disabled(a.actionBusy).Chosen() {
+		})
+		m.Item(tr("Move unpushed commits to new branch")).Disabled(a.actionBusy).OnClick(func() {
 			a.openMoveCommitsForm()
-		}
-		if m.Item(tr("Rebase onto latest (with backup)")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0 || branch.DetachedHead).Chosen() {
+		})
+		m.Item(tr("Rebase onto latest (with backup)")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0 || branch.DetachedHead).OnClick(func() {
 			a.confirmUpdateFromBase(branch)
-		}
+		})
 	}
 	if !branch.Head {
-		if m.Item(tr("Checkout")).Shortcut(a.menuKey("Branches", 0, ui.KeySpace)).Disabled(a.actionBusy).Chosen() {
+		m.Item(tr("Checkout")).Shortcut(a.menuKey("Branches", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(func() {
 			a.selectBranchRow(row.Index)
 			a.checkoutBranch(branch.Name)
-		}
-		if m.Item(tr("Force checkout")).Disabled(a.actionBusy).Chosen() {
+		})
+		m.Item(tr("Force checkout")).Disabled(a.actionBusy).OnClick(func() {
 			a.selectBranchRow(row.Index)
 			a.confirmForceCheckoutBranch(branch)
-		}
-		if m.Item(tr("Merge into current")).Shortcut(a.menuKey("Branches", ui.Shift, ui.KeyM)).Disabled(a.actionBusy).Chosen() {
+		})
+		m.Item(tr("Merge into current")).Shortcut(a.menuKey("Branches", ui.Shift, ui.KeyM)).Disabled(a.actionBusy).OnClick(func() {
 			a.selectBranchRow(row.Index)
 			a.confirmMergeBranch(branch)
-		}
-		if m.Item(tr("Rebase current onto this")).Disabled(a.actionBusy || a.snapshot.Branch == "").Chosen() {
+		})
+		m.Item(tr("Rebase current onto this")).Disabled(a.actionBusy || a.snapshot.Branch == "").OnClick(func() {
 			a.selectBranchRow(row.Index)
 			a.confirmRebaseOntoBranch(branch)
-		}
+		})
 	}
 	if branch.UpstreamRemote != "" {
 		m.Separator()
-		if m.Item(tr("Pull latest")).Disabled(a.actionBusy).Chosen() {
+		m.Item(tr("Pull latest")).Disabled(a.actionBusy).OnClick(func() {
 			a.selectBranchRow(row.Index)
 			a.beginPullBranch(branch)
-		}
-		if m.Item(tr("Fast-forward")).Disabled(a.actionBusy).Chosen() {
+		})
+		m.Item(tr("Fast-forward")).Disabled(a.actionBusy).OnClick(func() {
 			a.selectBranchRow(row.Index)
 			a.beginFastForwardBranch(branch)
-		}
-		if m.Item(tr("Unset upstream")).Shortcut(a.menuKey("Branches", 0, ui.KeyU)).Disabled(a.actionBusy).Chosen() {
+		})
+		m.Item(tr("Unset upstream")).Shortcut(a.menuKey("Branches", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(func() {
 			a.selectBranchRow(row.Index)
 			a.beginUnsetUpstream(branch)
-		}
+		})
 	}
 	m.Separator()
-	if m.Item(tr("Rename")).Disabled(a.actionBusy).Chosen() {
+	// TODO(mygo 1.0): this handler changes a.renameBranch, a.showRenameForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	m.Item(tr("Rename")).Disabled(a.actionBusy).OnClick(func() {
 		a.selectBranchRow(row.Index)
 		a.renameBranch = branch.Name
 		a.showRenameForm = true
-	}
-	if m.Item(tr("Check out new branch from here")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Check out new branch from here")).Disabled(a.actionBusy).OnClick(func() {
 		a.selectBranchRow(row.Index)
 		a.openBranchForm(branch.Name)
-	}
+	})
+	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 	if !branch.Head && !branch.DetachedHead &&
 		m.Item(tr("Open in new worktree…")).Tooltip(tr("Check this branch out in a separate worktree folder")).Disabled(a.actionBusy).Chosen() {
 		a.selectBranchRow(row.Index)
 		a.beginWorktreeAtBranch(branch.Name)
 	}
-	if m.Item(tr("Create new branch from here")).Disabled(a.actionBusy || branch.DetachedHead).Chosen() {
+	m.Item(tr("Create new branch from here")).Disabled(a.actionBusy || branch.DetachedHead).OnClick(func() {
 		a.selectBranchRow(row.Index)
 		a.openCreateBranchHereForm(branch.Name)
-	}
-	if m.Item(tr("Backup")).Disabled(a.actionBusy || branch.DetachedHead).Chosen() {
+	})
+	m.Item(tr("Backup")).Disabled(a.actionBusy || branch.DetachedHead).OnClick(func() {
 		a.selectBranchRow(row.Index)
 		a.openBackupBranchForm(branch.Name)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Copy branch name")).Chosen() {
+	m.Item(tr("Copy branch name")).OnClick(func() {
 		a.notifyCopied(services, "branch name", branch.Name)
-	}
-	if m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).OnClick(func() {
 		a.toggleBranchForBatch(branch.Name)
-	}
+	})
 	if !branch.Head {
 		m.Separator()
-		if m.Item(tr("Delete branch")).Shortcut(a.menuKey("Branches", 0, ui.KeyD)).Disabled(a.actionBusy).Chosen() {
+		m.Item(tr("Delete branch")).Shortcut(a.menuKey("Branches", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(func() {
 			a.selectBranchRow(row.Index)
 			a.confirmDeleteBranch(branch)
-		}
-		if m.Item(tr("Force delete branch")).Disabled(a.actionBusy).Chosen() {
+		})
+		m.Item(tr("Force delete branch")).Disabled(a.actionBusy).OnClick(func() {
 			a.selectBranchRow(row.Index)
 			a.confirmForceDeleteBranch(branch)
-		}
+		})
 		if remote, found := a.remoteCounterpart(branch); found {
 			m.Separator()
-			if m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).Chosen() {
+			m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmDeleteRemoteBranch(remote.remote, remote.branch)
-			}
-			if m.Item(tr("Delete local and remote branch")).Disabled(a.actionBusy).Chosen() {
+			})
+			m.Item(tr("Delete local and remote branch")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmDeleteLocalAndRemote(branch, remote, false)
-			}
-			if m.Item(tr("Force delete local and remote branch")).Disabled(a.actionBusy).Chosen() {
+			})
+			m.Item(tr("Force delete local and remote branch")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmDeleteLocalAndRemote(branch, remote, true)
-			}
+			})
 		}
 	}
 }
 
-func (a *app) branchesView(c *ui.Context) {
+func (a *app) branchesView() {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.branchFullscreen {
-		ui.Box(c).Grow(1)
+		ui.Box().Style(s.Grow(1))
 		return
 	}
-	ui.Column(c).Grow(1).Gap(10).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Gap(10)).Children(func() {
 		// Three columns: the branches, the selected branch's commits, and the
 		// commit chosen from them. The branch, which both columns are about,
 		// has its header over the two of them.
-		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionBranches],
+		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionBranches],
 			"Expand list pane", func() {
-				a.branchListView(c)
+				a.branchListView()
 			}, func() {
-				a.branchPageView(c)
+				a.branchPageView()
 			})
 	})
 }
@@ -610,40 +619,41 @@ func (a *app) branchesView(c *ui.Context) {
 // list and its details side by side.
 const branchPageMinSideBySide = float32(640)
 
-func (a *app) branchPageView(c *ui.Context) {
+func (a *app) branchPageView() {
 	if entry, ok := a.chosenTrackingBranch(); ok {
-		a.remoteBranchPage(c, entry)
+		a.remoteBranchPage(entry)
 		return
 	}
 	// The card has no bottom padding of its own: the lane's panes carry it, so a
 	// collapsed rail can run to the card's edge (collapsiblePaneSplitInCard).
-	islandCard(c, ui.Column(c).Grow(1).Padding(16, 16, 0, 16)).Children(func() {
+	islandCard(ui.Column().Style(s.Grow(1), s.Padding(16, 16, 0, 16))).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.selectedBranch < 0 || a.selectedBranch >= len(a.snapshot.Branches) {
-			a.emptyRegion(c, "empty-branch", tr("Select a branch"), ui.Column(c).Grow(1).Center()).Children(func() {
-				ui.Text(c, tr("Select a branch")).TextColor(c.Theme().TextMuted)
+			a.emptyRegion("empty-branch", tr("Select a branch"), ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+				ui.Text(tr("Select a branch")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 			return
 		}
 		branch := a.snapshot.Branches[a.selectedBranch]
-		paneSplitVerticalInCard(c, &a.branchHeaderHeight, func() {
-			ui.Scroll(c).Fill().Label(tr("Branch summary")).Children(func() {
-				ui.Column(c).FillWidth().Gap(10).Padding(0, 12, 8, 0).Children(func() {
-					a.branchHeaderView(c, branch)
+		paneSplitVerticalInCard(&a.branchHeaderHeight, func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Label(tr("Branch summary")).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 8, 0)).Children(func() {
+					a.branchHeaderView(branch)
 				})
 			})
 		}, func() {
-			lower := ui.Column(c).Fill().Padding(10, 0, 0, 0)
+			lower := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10, 0, 0, 0))
 			lower.Children(func() {
-				commits := func() { a.branchCommitsView(c, branch) }
-				detail := func() { a.branchCommitDetailView(c, branch) }
+				commits := func() { a.branchCommitsView(branch) }
+				detail := func() { a.branchCommitDetailView(branch) }
 				if a.branchCommitsStacked {
 					// Side by side, a narrow window leaves the commits a sliver
 					// and the detail cramped, so the two stack instead.
-					collapsiblePaneSplitVertical(c, &a.branchCommitsHeight, &a.branchCommitsCollapsed,
+					collapsiblePaneSplitVertical(&a.branchCommitsHeight, &a.branchCommitsCollapsed,
 						"Expand commit list", commits, detail)
 					return
 				}
-				collapsiblePaneSplitInCard(c, &a.branchCommitsWidth, &a.branchCommitsCollapsed,
+				collapsiblePaneSplitInCard(&a.branchCommitsWidth, &a.branchCommitsCollapsed,
 					"Expand commit list", commits, detail)
 			})
 			// The width is read a frame late, with a band so the layout holds
@@ -655,11 +665,12 @@ func (a *app) branchPageView(c *ui.Context) {
 			case w > branchPageMinSideBySide+40:
 				a.branchCommitsStacked = false
 			}
-		}).Fill()
+		}).Style(s.Width(s.Fill), s.Height(s.Fill))
 	})
 }
 
-func (a *app) branchFullscreenView(c *ui.Context, topInset float32) {
+func (a *app) branchFullscreenView(topInset float32) {
+	c := ui.Current()
 	if !a.branchFullscreen {
 		return
 	}
@@ -667,21 +678,21 @@ func (a *app) branchFullscreenView(c *ui.Context, topInset float32) {
 		a.branchFullscreen = false
 		return
 	}
-	ui.Overlay(c, func() {
-		panel := ui.Column(c).Absolute().Left(0).Top(topInset).Right(0).Bottom(0).
-			Padding(islandGap / 2).Background(islandBackdrop(c.Theme())).Modal()
-		modalEnterGrow(c, panel)
+	ui.Overlay(func() {
+		// TODO(mygo 1.0): .Background(islandBackdrop(c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		panel := ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Top(topInset), s.Right(0), s.Bottom(0), s.Padding(islandGap/2), s.Background(islandBackdrop(c.Theme()))).Modal()
+		modalEnterGrow(panel)
 		a.registerTerminalModalShortcuts(panel)
 		if !a.settings.DisableShortcuts {
-			panel.OnShortcut(0, ui.KeyF6, func() { a.cycleKeyboardPane(c, 1) })
-			panel.OnShortcut(ui.Shift, ui.KeyF6, func() { a.cycleKeyboardPane(c, -1) })
+			panel.OnShortcut(0, ui.KeyF6, func() { a.cycleKeyboardPane(1) })
+			panel.OnShortcut(ui.Shift, ui.KeyF6, func() { a.cycleKeyboardPane(-1) })
 		}
 		panel.Children(func() {
-			a.branchPageView(c)
+			a.branchPageView()
 		})
-		if panel.OverlayShortcut(0, ui.KeyEscape) {
+		panel.OverlayShortcut(0, ui.KeyEscape, func() {
 			a.escapeBranchFullscreen()
-		}
+		})
 	})
 }
 
@@ -702,10 +713,11 @@ const branchHeaderRoomyWidth = float32(360)
 // branchListView is the first column: the local branches. It takes the
 // keyboard as the section opens, so the arrows choose a branch and the other
 // columns follow.
-func (a *app) branchListView(c *ui.Context) {
+func (a *app) branchListView() {
+	c := ui.Current()
 	theme := c.Theme()
-	islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-		header := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(7)
+	islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
+		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7))
 		// A narrow list keeps the refresh, new, filter and collapse buttons and
 		// leaves the rest out, rather than running past the pane's edge.
 		need := branchHeaderRoomyWidth
@@ -715,56 +727,58 @@ func (a *app) branchListView(c *ui.Context) {
 		if a.branchListFilterApplied.active() {
 			need += 32 // and so is the one that clears the filter
 		}
-		roomy := a.headerHasRoom(c, header, need)
+		roomy := a.headerHasRoom(header, need)
 		header.Children(func() {
-			ui.Icon(c, branchesIcon).FontSize(14).TextColor(theme.Accent)
-			ui.Text(c, tr("Branches")).Bold().Grow(1)
-			listRefreshButton(c, listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
+			ui.Icon(branchesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+			ui.Text(tr("Branches")).Style(s.FontWeight(s.Bold), s.Grow(1))
+			listRefreshButton(listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
 				busy: a.actionBusy, run: func() {
 					a.beginRefresh()
 					a.requestBranchTips(true)
 				}})
 			if stale := a.staleGoneBranches(); roomy && len(stale) > 0 {
-				flatIconButton(c, trf("Delete %d stale branch%s", len(stale), pluralS(len(stale))),
+				flatIconButton(trf("Delete %d stale branch%s", len(stale), pluralS(len(stale))),
 					tr("Delete branches whose upstream is gone"), trashIcon, 14, 6,
 					a.actionBusy, a.confirmDeleteStaleBranches)
 			}
-			rowIconButton(c, "New branch", "Create a branch from a local branch",
+			rowIconButton("New branch", "Create a branch from a local branch",
 				stageIcon, func() { a.openBranchForm("") })
 			if roomy {
-				flatIconButton(c, tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
+				flatIconButton(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
 					a.actionBusy || len(a.snapshot.Branches) == 0, a.openStackSync)
 			}
 			if roomy || a.branchSelectionMode {
-				a.branchSelectionModeButton(c)
+				a.branchSelectionModeButton()
 			}
 			if roomy {
-				a.branchSortButton(c)
+				a.branchSortButton()
 			}
-			commitFilterButton(c, "Filter branches by name, remote, author, last commit and state",
+			commitFilterButton("Filter branches by name, remote, author, last commit and state",
 				a.branchListFilterApplied.active(), a.openBranchListFilter)
-			paneCollapseButton(c, &a.workspacePaneCollapsed[sectionBranches], "Collapse list pane")
+			paneCollapseButton(&a.workspacePaneCollapsed[sectionBranches], "Collapse list pane")
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(a.snapshot.Branches) == 0 {
 			if a.repositoryDetailsLoading {
 				// The branches arrive with the deferred details; saying "No
 				// branches" until then would read as an empty repository.
-				loadingPane(c, "Loading branches", "Reading the repository's branches…")
+				loadingPane("Loading branches", "Reading the repository's branches…")
 				return
 			}
-			ui.Text(c, tr("No branches")).TextColor(theme.TextMuted)
+			ui.Text(tr("No branches")).Style(s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		a.ensureBranchTips()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.branchListFilterApplied.active() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Badge(c, a.branchListFilterApplied.summary())
-				ui.Spacer(c).Grow(1)
-				clearFilterButton(c, "Clear every filter and show all branches", a.clearBranchListFilter)
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Badge(a.branchListFilterApplied.summary())
+				ui.Spacer().Style(s.Grow(1))
+				clearFilterButton("Clear every filter and show all branches", a.clearBranchListFilter)
 			})
 		}
-		a.branchSelectionBar(c)
-		a.branchSearchField(c, func() {
+		a.branchSelectionBar()
+		a.branchSearchField(func() {
 			a.syncBranchRow()
 			a.resetBranchCommits()
 			a.showRenameForm = false
@@ -773,10 +787,10 @@ func (a *app) branchListView(c *ui.Context) {
 		// may belong to its previous query; they are read again here.
 		lists := a.branchLists()
 		if len(lists.locals) == 0 && len(lists.remotes) == 0 {
-			listSearchEmpty(c, "No branches match this search")
+			listSearchEmpty("No branches match this search")
 			return
 		}
-		a.branchListsPane(c, theme)
+		a.branchListsPane(theme)
 		// The list drops its row when its rows change, which a search does, so
 		// a chosen local branch that is still listed is found again here rather
 		// than left with no highlighted row.
@@ -788,68 +802,75 @@ func (a *app) branchListView(c *ui.Context) {
 
 // branchHeaderView is what the branch is and what can be done to it: the
 // actions, the rename form, and the upstream state.
-func (a *app) branchHeaderView(c *ui.Context, branch repository.Branch) {
-	theme := c.Theme()
+func (a *app) branchHeaderView(branch repository.Branch) {
 	// The name, the Current mark, where the branch stands against its upstream and
 	// the actions share a row (wrapping when the pane is narrow), not a row each.
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-		title := ui.Text(c, branchDisplay(branch)).FontSize(18).Bold().SingleLine().Tooltip(branchDisplay(branch))
+	c := ui.Current()
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		title := ui.Text(branchDisplay(branch)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(branchDisplay(branch))
+		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 		if title.DoubleClicked() {
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			a.notifyCopied(c.Services(), "title", branchDisplay(branch))
 		}
 		// The rename button sits by the name, so a long note after the badges
 		// cannot push it onto a row of its own.
-		iconButton(c, "Rename", "Rename", editIcon, a.actionBusy, func() {
+		iconButton("Rename", "Rename", editIcon, a.actionBusy, func() {
 			a.showRenameForm = true
 			a.renameBranch = branch.Name
 		})
 		if branch.Head {
-			ui.Badge(c, tr("Current"))
+			ui.Badge(tr("Current"))
 		}
-		a.branchDistanceBadges(c, branch)
+		a.branchDistanceBadges(branch)
 		if branch.Head {
 			return
 		}
-		ui.Spacer(c).Grow(1)
+		ui.Spacer().Style(s.Grow(1))
 		if branch.UpstreamRemote != "" {
-			iconButton(c, "Pull latest", "Pull latest", pullIcon, a.actionBusy, func() {
+			iconButton("Pull latest", "Pull latest", pullIcon, a.actionBusy, func() {
 				a.beginPullBranch(branch)
 			})
 		}
-		iconButton(c, "Rebase onto this", "Rebase onto this", rebaseIcon, a.actionBusy, func() {
+		iconButton("Rebase onto this", "Rebase onto this", rebaseIcon, a.actionBusy, func() {
 			a.confirmRebaseOntoBranch(branch)
 		})
-		iconButton(c, "Merge into current", "Merge into current", mergeIcon, a.actionBusy, func() {
+		iconButton("Merge into current", "Merge into current", mergeIcon, a.actionBusy, func() {
 			a.confirmMergeSelectedBranch()
 		})
-		primaryIconButton(c, "Checkout", "Checkout", branchIcon, a.actionBusy, func() {
+		primaryIconButton("Checkout", "Checkout", branchIcon, a.actionBusy, func() {
 			a.checkoutBranch(branch.Name)
 		})
-		iconButton(c, "Delete", "Delete", trashIcon, a.actionBusy, func() {
+		iconButton("Delete", "Delete", trashIcon, a.actionBusy, func() {
 			a.confirmDeleteSelectedBranch()
 		})
 	})
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.showRenameForm {
-		ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-			renameField := recordedField(ui.TextInput(c, &a.renameBranch)).Label(tr("New branch name")).Grow(1)
+		ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.renameBranch in a *ui.Signal and pass it
+			renameField := recordedField(ui.TextInput(&a.renameBranch)).Label(tr("New branch name")).Style(s.Grow(1))
 			renameProblem := refNameProblem(a.renameBranch)
+			// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 			if renameField.Submitted() && !a.actionBusy && strings.TrimSpace(a.renameBranch) != "" && renameProblem == "" {
 				a.beginRenameBranch()
 			}
-			if navButton(c, tr("Cancel rename")).Disabled(a.actionBusy).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.showRenameForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			navButton(tr("Cancel rename")).Disabled(a.actionBusy).OnClick(func() {
 				a.showRenameForm = false
-			}
-			if navPrimaryButton(c, tr("Rename")).Disabled(a.actionBusy || strings.TrimSpace(a.renameBranch) == "" || renameProblem != "").Clicked() {
+			})
+			navPrimaryButton(tr("Rename")).Disabled(a.actionBusy || strings.TrimSpace(a.renameBranch) == "" || renameProblem != "").OnClick(func() {
 				a.beginRenameBranch()
-			}
+			})
 		})
 		if problem := refNameProblem(a.renameBranch); problem != "" {
-			ui.Text(c, problem).TextColor(c.Theme().Danger).FontSize(c.Theme().FontSize - 1)
+			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(problem).Style(s.TextColor(s.Palette.Danger), s.FontSize(c.Theme().FontSize-1))
 		}
 	}
 	if branch.Subject != "" {
-		ui.Text(c, branch.Subject).TextColor(theme.TextMuted)
+		ui.Text(branch.Subject).Style(s.TextColor(s.Palette.TextMuted))
 	}
 }
 
@@ -981,7 +1002,7 @@ func (a *app) requestBranchCommits(branch string) {
 			}
 			if a.workspaceTab == sectionBranches && keep == "" {
 				// Only a newly chosen branch or filter set starts at its top.
-				a.branchCommitList.ScrollTo(0, ui.Start)
+				a.branchCommitList.ScrollTo(0, s.Start)
 			}
 			return a.workspaceTab == sectionBranches
 		})
@@ -1033,7 +1054,7 @@ func (a *app) requestMoreBranchCommits(branch string) {
 			a.branchCommitsLimit = limit
 			a.branchCommitsMore = len(commits) >= limit
 			if a.workspaceTab == sectionBranches && firstVisible >= 0 {
-				a.branchCommitList.ScrollTo(firstVisible, ui.Start)
+				a.branchCommitList.ScrollTo(firstVisible, s.Start)
 			}
 			if selectedHash != "" {
 				a.selectedBranchCommit = selectedCommitIndex(commits, selectedHash)
@@ -1174,38 +1195,42 @@ func (a *app) requestBranchCommitFileDiff(commit repository.Commit, file reposit
 
 // branchCommitsView lists the commits of the selected branch: reading another
 // branch's history never checks it out.
-func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
+func (a *app) branchCommitsView(branch repository.Branch) {
+	c := ui.Current()
 	theme := c.Theme()
 	a.requestBranchCommits(branch.Name)
 	filtered := a.branchFilterActive()
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(0, 6, 0, 0).Children(func() {
-			ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.Accent)
-			ui.Text(c, tr("Commits")).Bold().Grow(1)
-			a.commitRefreshButton(c)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(0, 6, 0, 0)).Children(func() {
+			ui.Icon(branchIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+			ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
+			a.commitRefreshButton()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.branchCommitsLoading && len(a.branchCommits) > 0 {
-				ui.Spinner(c).Label(tr("Loading commits"))
+				ui.Spinner().Label(tr("Loading commits"))
 			} else if len(a.branchCommits) > 0 {
-				commitCountBadge(c, len(a.branchCommits), a.branchCommitsMore)
+				commitCountBadge(len(a.branchCommits), a.branchCommitsMore)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if filtered {
-				ui.Badge(c, commitFilterSummary(a.branchFilter))
+				ui.Badge(commitFilterSummary(a.branchFilter))
 			}
-			commitFilterButton(c, "Search this branch's commits", filtered, func() {
+			commitFilterButton("Search this branch's commits", filtered, func() {
 				a.openCommitFilter(sectionBranches)
 			})
 			if filtered {
-				clearFilterButton(c, "Clear every filter and show all commits", func() {
+				clearFilterButton("Clear every filter and show all commits", func() {
 					a.clearCommitFilter(sectionBranches)
 				})
 			}
-			paneCollapseButton(c, &a.branchCommitsCollapsed, "Collapse commit list")
+			paneCollapseButton(&a.branchCommitsCollapsed, "Collapse commit list")
 		})
 		if a.branchCommitsError != "" {
-			if navButton(c, tr("Load again")).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.branchCommitsBranch, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			navButton(tr("Load again")).OnClick(func() {
 				// The next pass reads the branch afresh.
 				a.branchCommitsBranch = ""
-			}
+			})
 			return
 		}
 		if a.branchCommitsLoading && len(a.branchCommits) == 0 {
@@ -1213,22 +1238,23 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 			if filtered {
 				message = "Searching commits…"
 			}
-			loadingPane(c, "Loading commits", message)
+			loadingPane("Loading commits", message)
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(a.branchCommits) == 0 {
 			if filtered {
-				ui.Column(c).Grow(1).Center().Gap(8).Padding(20).Children(func() {
-					ui.Icon(c, filterIcon).FontSize(22).TextColor(theme.TextMuted)
-					ui.Text(c, tr("No commits match the filter.")).Bold().TextAlign(ui.Center)
-					if navButton(c, tr("Clear filters")).Clicked() {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(20)).Children(func() {
+					ui.Icon(filterIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("No commits match the filter.")).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
+					navButton(tr("Clear filters")).OnClick(func() {
 						a.clearCommitFilter(sectionBranches)
-					}
+					})
 				})
 				return
 			}
-			a.emptyRegion(c, "empty-branch-commits", tr("No commits on this branch yet."), ui.Column(c).FillWidth()).Children(func() {
-				ui.Text(c, tr("No commits on this branch yet.")).TextColor(theme.TextMuted)
+			a.emptyRegion("empty-branch-commits", tr("No commits on this branch yet."), ui.Column().Style(s.Width(s.Fill))).Children(func() {
+				ui.Text(tr("No commits on this branch yet.")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 			return
 		}
@@ -1237,22 +1263,20 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 		if a.selectedBranchCommit < 0 || a.selectedBranchCommit >= len(a.branchCommits) {
 			a.selectedBranchCommit = 0
 		}
-		a.keyboardList(c, &a.branchCommitList, len(a.branchCommits)).Grow(1).Rows(func(row ui.ListRow) {
+		// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
+		a.keyboardList(&a.branchCommitList, len(a.branchCommits)).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
 			commit := a.branchCommits[row.Index]
 			services := row.Context.Services()
-			ui.Row(row.Context).Gap(8).AlignItems(ui.Center).
-				Padding(6, 8+scrollbarGutter(theme), 6, 8).Children(func() {
+			ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 8+scrollbarGutter(theme), 6, 8)).Children(func() {
 				a.authorAvatar(row.Context, commit, 18)
-				ui.Column(row.Context).Gap(2).Grow(1).Children(func() {
-					ui.Text(row.Context, commit.Subject).SingleLine()
-					ui.Row(row.Context).Gap(8).MinWidth(0).Children(func() {
-						ui.Text(row.Context, commit.ShortHash).TextColor(secondaryRowColor(theme, row)).
-							SingleLine().MinWidth(0)
-						ui.Text(row.Context, commit.AuthorName).TextColor(secondaryRowColor(theme, row)).
-							SingleLine().MinWidth(0).Tooltip(commit.AuthorName)
+				ui.Column(row.Context).Style(s.Gap(2), s.Grow(1)).Children(func() {
+					ui.Text(row.Context, commit.Subject).Style(s.SingleLine(true))
+					ui.Row(row.Context).Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+						ui.Text(row.Context, commit.ShortHash).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0))
+						ui.Text(row.Context, commit.AuthorName).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0)).Tooltip(commit.AuthorName)
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if rel := relTime(commit.UnixTimestamp); rel != "" {
-							ui.Text(row.Context, rel).TextColor(secondaryRowColor(theme, row)).
-								SingleLine().MinWidth(0).Tooltip(rel)
+							ui.Text(row.Context, rel).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0)).Tooltip(rel)
 						}
 					})
 				})
@@ -1264,36 +1288,34 @@ func (a *app) branchCommitsView(c *ui.Context, branch repository.Branch) {
 				a.commitRowMenuWithHistory(m, commit, services, branch.Head)
 			})
 		})
-		a.branchCommitListFooter(c)
+		a.branchCommitListFooter()
 	})
 }
 
 // branchCommitListFooter makes older-history progress and failure visible
 // below the same list whose EndReached callback requested it.
-func (a *app) branchCommitListFooter(c *ui.Context) {
+func (a *app) branchCommitListFooter() {
+	c := ui.Current()
 	theme := c.Theme()
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case a.branchCommitsLoadingMore:
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Spinner(c).Label(tr("Loading older commits"))
-			ui.Text(c, tr("Loading older commits…")).TextColor(theme.TextMuted).
-				FontSize(theme.FontSize - 1)
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Spinner().Label(tr("Loading older commits"))
+			ui.Text(tr("Loading older commits…")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 		})
 	case a.branchCommitsMoreError != "":
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("Could not load older commits.")).TextColor(theme.Danger).
-					FontSize(theme.FontSize - 1).Grow(1)
-				if navButton(c, tr("Retry")).Clicked() {
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(tr("Could not load older commits.")).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1), s.Grow(1))
+				navButton(tr("Retry")).OnClick(func() {
 					a.requestMoreBranchCommits(a.shownBranchName())
-				}
+				})
 			})
-			ui.Text(c, a.branchCommitsMoreError).TextColor(theme.TextMuted).
-				FontSize(theme.FontSize - 2).SingleLine().Tooltip(a.branchCommitsMoreError)
+			ui.Text(a.branchCommitsMoreError).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true)).Tooltip(a.branchCommitsMoreError)
 		})
 	case !a.branchCommitsMore:
-		ui.Text(c, tr("Beginning of history")).TextColor(theme.TextMuted).
-			FontSize(theme.FontSize - 1)
+		ui.Text(tr("Beginning of history")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 	}
 }
 
@@ -1330,17 +1352,17 @@ func (a *app) branchCommitDetailViewState() commitDetailViewState {
 
 // branchCommitDetailView is the third column. Its independent branch data is
 // bound into the same detail body History, Graph, and Reflog render.
-func (a *app) branchCommitDetailView(c *ui.Context, branch repository.Branch) {
+func (a *app) branchCommitDetailView(branch repository.Branch) {
 	var commit *repository.Commit
 	if a.selectedBranchCommit >= 0 && a.selectedBranchCommit < len(a.branchCommits) {
 		selected := a.branchCommits[a.selectedBranchCommit]
 		commit = &selected
 	}
 	a.branchDetailIsHead = branch.Head
-	ui.Column(c).Fill().Gap(10).PaddingStart(16).Children(func() {
-		a.commitDetailBody(c, commit, "Select a commit to see its files and diff.",
-			func(c *ui.Context, commit repository.Commit) {
-				a.commitActionIconsWithHistory(c, commit, branch.Head)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10), s.PaddingStart(16)).Children(func() {
+		a.commitDetailBody(commit, "Select a commit to see its files and diff.",
+			func(commit repository.Commit) {
+				a.commitActionIconsWithHistory(commit, branch.Head)
 			}, a.branchCommitDetailViewState())
 	})
 }
@@ -1375,66 +1397,70 @@ func (a *app) openMoveCommitsForm() {
 	a.showMoveCommitsForm = true
 }
 
-func (a *app) moveCommitsModal(c *ui.Context) {
+func (a *app) moveCommitsModal() {
+	c := ui.Current()
 	if !a.showMoveCommitsForm {
 		return
 	}
 	theme := c.Theme()
 	count, known := a.unpushedCommitCount()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(500).MaxWidthPercent(92).
-				Padding(22).Gap(16).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(500), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Move Commits")).
 				Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-						ui.Box(c).Size(34, 34).Radius(9).Center().
-							Background(theme.Accent.Alpha(0.14)).Children(func() {
-							ui.Icon(c, branchIcon).FontSize(18).TextColor(theme.Accent)
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+							Accent.Alpha(0.14))).Children(func() {
+							ui.Icon(branchIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 						})
-						ui.Column(c).Gap(2).Grow(1).Children(func() {
-							ui.Text(c, tr("Move Unpushed Commits")).FontSize(17).Bold()
+						ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+							ui.Text(tr("Move Unpushed Commits")).Style(s.FontSize(17), s.FontWeight(s.Bold))
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if known {
-								ui.Text(c, trf("%d commit(s) move; %s returns to its fork point.", count, a.snapshot.Branch)).
-									TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+								ui.Text(trf("%d commit(s) move; %s returns to its fork point.", count, a.snapshot.Branch)).
+									Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 							} else {
-								ui.Text(c, tr("The current branch returns to where it forked from its upstream.")).
-									TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+								ui.Text(tr("The current branch returns to where it forked from its upstream.")).
+									Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 							}
 						})
-						iconButton(c, "Close branch form", "Escape", closeIcon, false,
+						iconButton("Close branch form", "Escape", closeIcon, false,
 							func() { a.showMoveCommitsForm = false })
 					})
-					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, tr("New branch name")).TextColor(theme.TextMuted).
-							FontSize(theme.FontSize - 1)
-						input := recordedField(ui.TextInput(c, &a.moveCommitsName)).
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Text(tr("New branch name")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.moveCommitsName in a *ui.Signal and pass it
+						input := recordedField(ui.TextInput(&a.moveCommitsName)).
 							Label(tr("New branch name")).
 							Placeholder(tr("feature/my-branch")).
 							AutoFocus()
+						// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 						if input.Submitted() && strings.TrimSpace(a.moveCommitsName) != "" {
 							a.beginMoveCommitsToNewBranch()
 						}
 					})
-					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, tr("Tracked edits must be committed or stashed first. Untracked files stay untouched.")).
-							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+						ui.Text(tr("Tracked edits must be committed or stashed first. Untracked files stay untouched.")).
+							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
+						// TODO(mygo 1.0): this handler changes a.showMoveCommitsForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						dialogSecondaryButton(tr("Cancel")).OnClick(func() {
 							a.showMoveCommitsForm = false
-						}
-						if navPrimaryButton(c, tr("Move commits")).
+						})
+						navPrimaryButton(tr("Move commits")).
 							Disabled(a.actionBusy || strings.TrimSpace(a.moveCommitsName) == "").
-							Clicked() {
-							a.beginMoveCommitsToNewBranch()
-						}
+							OnClick(func() {
+								a.beginMoveCommitsToNewBranch()
+							})
 					})
 				})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.showMoveCommitsForm = false
 			}
@@ -1524,7 +1550,7 @@ func (a *app) confirmDeleteStaleBranches() {
 // upstream and, for a local branch, from the default branch the Overview's
 // Branch health compares with: the first can read zero for a branch that is far
 // behind the second. The sentences are in each badge's tooltip.
-func (a *app) branchDistanceBadges(c *ui.Context, branch repository.Branch) {
+func (a *app) branchDistanceBadges(branch repository.Branch) {
 	insights := &a.cockpit.insights
 	// A failed read is not repeated on every frame.
 	if insights.healthErr == "" {
@@ -1548,10 +1574,11 @@ func (a *app) branchDistanceBadges(c *ui.Context, branch repository.Branch) {
 	if upstream == "" && base == "" {
 		return
 	}
-	theme := c.Theme()
+
 	{
 		if upstream != "" {
 			tip := trf("Tracks %s", upstream)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if ahead, behind, known := aheadBehind(branch); known {
 				if ahead != "0" {
 					tip += "\n" + aheadTooltip(branch)
@@ -1559,11 +1586,11 @@ func (a *app) branchDistanceBadges(c *ui.Context, branch repository.Branch) {
 				if behind != "0" {
 					tip += "\n" + behindTooltip(branch)
 				}
-				branchDistanceBadge(c, upstream, ahead, behind, tip)
+				branchDistanceBadge(upstream, ahead, behind, tip)
 			} else {
-				ui.Badge(c, upstream).Tooltip(tip)
+				ui.Badge(upstream).Tooltip(tip)
 				if note := upstreamUnknown(branch); note != "" {
-					ui.Text(c, note).TextColor(theme.TextMuted)
+					ui.Text(note).Style(s.TextColor(s.Palette.TextMuted))
 				}
 			}
 		}
@@ -1576,7 +1603,7 @@ func (a *app) branchDistanceBadges(c *ui.Context, branch repository.Branch) {
 			if entry.Behind > 0 {
 				tip += "\n" + trf("Commits on %s that this branch does not have.", base)
 			}
-			branchDistanceBadge(c, base, ahead, behind, tip)
+			branchDistanceBadge(base, ahead, behind, tip)
 		}
 	}
 }
@@ -1585,23 +1612,24 @@ func (a *app) branchDistanceBadges(c *ui.Context, branch repository.Branch) {
 // counted against: green for commits ahead, amber for commits behind, and the
 // plain text color for a side with none. The colors lean toward the text color,
 // which deepens them on a light theme and lifts them on a dark one.
-func branchDistanceBadge(c *ui.Context, ref, ahead, behind, tip string) {
+func branchDistanceBadge(ref, ahead, behind, tip string) {
+	c := ui.Current()
 	theme := c.Theme()
-	count := func(icon *ui.SVG, n string, color ui.Color) {
-		ink := theme.Text
+	count := func(icon *ui.SVG, n string, color s.Color) {
+		ink := s.Palette.Text
 		if n != "0" {
 			ink = color.Mix(theme.Text, 0.3)
 		}
-		ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
-			ui.Icon(c, icon).FontSize(theme.FontSize - 1).TextColor(ink)
-			ui.Text(c, n).FontSize(theme.FontSize - 1).Bold().TextColor(ink)
+		ui.Row().Style(s.Align(s.Center), s.Gap(2)).Children(func() {
+			ui.Icon(icon).Style(s.FontSize(theme.FontSize-1), s.TextColor(ink))
+			ui.Text(n).Style(s.FontSize(theme.FontSize-1), s.FontWeight(s.Bold), s.TextColor(ink))
 		})
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(3, 9).Radius(theme.Radius+4).
-		Border(1, theme.Border.Mix(theme.Text, 0.25)).
+	// TODO(mygo 1.0): .Border(theme.Border.Mix(theme.Text, 0.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(3, 9), s.Radius(theme.Radius+4), s.BorderWidth(1), s.BorderColor(theme.Border.Mix(theme.Text, 0.25))).
 		Tooltip(tip).Label(trf("Compared with %s: ahead %s · behind %s", ref, ahead, behind)).Children(func() {
-		count(arrowUpIcon, ahead, theme.Success)
-		count(arrowDownIcon, behind, theme.Warning)
-		ui.Text(c, ref).FontSize(theme.FontSize - 1).TextColor(theme.Text).SingleLine()
+		count(arrowUpIcon, ahead, s.Palette.Success)
+		count(arrowDownIcon, behind, s.Palette.Warning)
+		ui.Text(ref).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.Text), s.SingleLine(true))
 	})
 }

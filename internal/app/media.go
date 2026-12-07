@@ -8,7 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -100,68 +101,76 @@ func decodeMediaData(data []byte) mediaPreview {
 
 // mediaReviewView draws corresponding old/new versions at the same size. A
 // missing side is meaningful review state, not an error or an empty bitmap.
-func mediaReviewView(c *ui.Context, media *mediaReview, path string) {
+func mediaReviewView(media *mediaReview, path string) {
+	c := ui.Current()
 	if media == nil {
 		return
 	}
 	theme := c.Theme()
-	ui.Row(c).Grow(1).Gap(12).Children(func() {
-		mediaSideView(c, theme, "Before", path, media.old)
-		mediaSideView(c, theme, "After", path, media.new)
+	ui.Row().Style(s.Grow(1), s.Gap(12)).Children(func() {
+		mediaSideView(theme, "Before", path, media.old)
+		mediaSideView(theme, "After", path, media.new)
 	})
 }
 
-func mediaSideView(c *ui.Context, theme *ui.Theme, label, path string, preview mediaPreview) {
-	ui.Column(c).Grow(1).Fill().Gap(6).Padding(8).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tr(label)).Bold().Grow(1)
+func mediaSideView(theme *ui.Theme, label, path string, preview mediaPreview) {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Gap(6), s.Padding(8)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(tr(label)).Style(s.FontWeight(s.Bold), s.Grow(1))
 			if preview.width > 0 {
-				ui.Textf(c, "%d × %d", preview.width, preview.height).
-					TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+				// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Textf("%d × %d", preview.width, preview.height).
+					Style(s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1))
 			}
 		})
 		switch {
 		case !preview.present:
-			mediaMessage(c, theme, "No file on this side", "")
+			mediaMessage(theme, "No file on this side", "")
 		case preview.unavailable != "":
-			mediaMessage(c, theme, "Preview unavailable", preview.unavailable)
+			mediaMessage(theme, "Preview unavailable", preview.unavailable)
 		case preview.problem != "" || preview.bitmap == nil:
 			problem := preview.problem
 			if problem == "" {
 				problem = "This side could not be decoded"
 			}
-			mediaMessage(c, theme, "Preview unavailable", problem)
+			mediaMessage(theme, "Preview unavailable", problem)
 		default:
-			ui.Image(c, preview.bitmap).Grow(1).Fill().Fit(ui.Contain).
+			ui.Image(preview.bitmap).Fit(ui.Contain).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).
 				Role(ui.RoleImage).Label(trf("%s image: %s", tr(label), path))
 		}
 	})
 }
 
-func mediaMessage(c *ui.Context, theme *ui.Theme, title, detail string) {
-	ui.Column(c).Grow(1).Fill().Center().Gap(4).Children(func() {
-		ui.Text(c, tr(title)).TextColor(theme.TextMuted)
+func mediaMessage(theme *ui.Theme, title, detail string) {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(tr(title)).Style(s.TextColor(theme.TextMuted))
 		if detail != "" {
-			ui.Text(c, tr(detail)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).TextAlign(ui.Center)
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr(detail)).Style(s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1), s.TextAlign(s.Center))
 		}
 	})
 }
 
 // binaryFileView shows a decodable image without offering an editor that
 // could corrupt its bytes. Other binary formats keep the compact explanation.
-func binaryFileView(c *ui.Context, path string, preview *mediaPreview, controls func()) {
+func binaryFileView(path string, preview *mediaPreview, controls func()) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).Grow(1).Fill().Center().Gap(8).Padding(8).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(8)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if preview != nil && preview.bitmap != nil {
-			ui.Image(c, preview.bitmap).Grow(1).Fill().Fit(ui.Contain).
+			ui.Image(preview.bitmap).Fit(ui.Contain).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).
 				Role(ui.RoleImage).Label(path)
 			if preview.width > 0 {
-				ui.Textf(c, "%d × %d", preview.width, preview.height).
-					TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+				ui.Textf("%d × %d", preview.width, preview.height).
+					Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 			}
 		}
-		ui.Text(c, tr("This file is binary and cannot be edited here.")).
-			TextColor(theme.TextMuted).TextAlign(ui.Center)
+		ui.Text(tr("This file is binary and cannot be edited here.")).
+			Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 		if controls != nil {
 			controls()
 		}
@@ -170,12 +179,12 @@ func binaryFileView(c *ui.Context, path string, preview *mediaPreview, controls 
 
 // noTextualDiffOrMedia keeps the established fallback for unsupported binary
 // files while allowing every image pane and fullscreen view to share previews.
-func noTextualDiffOrMedia(c *ui.Context, media *mediaReview, path string) {
+func noTextualDiffOrMedia(media *mediaReview, path string) {
 	if media != nil {
-		mediaReviewView(c, media, path)
+		mediaReviewView(media, path)
 		return
 	}
-	ui.Column(c).Grow(1).Center().Children(func() {
-		ui.Text(c, tr("No textual diff")).TextColor(c.Theme().TextMuted)
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Text(tr("No textual diff")).Style(s.TextColor(s.Palette.TextMuted))
 	})
 }
