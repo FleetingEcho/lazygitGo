@@ -309,9 +309,7 @@ func middleClickTab(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	x, y := tabCenter(t, tt, label)
 	tt.PressButton(2, x, y)
-	tt.Frame()
 	tt.ReleaseButton(2, x, y)
-	tt.Frame()
 }
 
 func TestShellMiddleClickClosesOnlyTheTargetTab(t *testing.T) {
@@ -341,7 +339,9 @@ func TestShellMiddleClickClosesOnlyTheTargetTab(t *testing.T) {
 		t.Fatal("canceled or off-tab release changed the tabs")
 	}
 	middleClickTab(t, tt, "second")
-	tt.Frame()
+	if _, visible := tt.Find("second"); visible {
+		t.Fatal("the closed repository tab is still visible after release")
+	}
 	if len(s.tabs) != 3 || s.indexOf(second) >= 0 || s.activeTab() != first {
 		t.Fatalf("middle click on inactive repository left %s", s.tabTitles())
 	}

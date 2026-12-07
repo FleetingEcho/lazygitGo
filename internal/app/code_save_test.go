@@ -331,6 +331,9 @@ func TestEditorMiddleClickClosesThePointedFileAndProtectsEdits(t *testing.T) {
 		t.Fatalf("discarding the inactive file left tabs %v, active %q", h.app.code.tabs, h.app.code.active)
 	}
 	middleClickTab(t, h.tester, "Editor tab second.txt")
+	if _, visible := h.tester.Find("Editor tab second.txt"); visible {
+		t.Fatal("the closed editor tab is still visible after release")
+	}
 	if len(h.app.code.tabs) != 0 || h.app.confirm != nil {
 		t.Fatal("middle-click did not close the last clean editor tab")
 	}

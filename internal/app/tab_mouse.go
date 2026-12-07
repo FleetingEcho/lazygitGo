@@ -35,7 +35,8 @@ func tabMiddleClicked(c *ui.Context, tab ui.Element, enabled bool) bool {
 	// LayoutBounds is the box from the frame that received the release.
 	bounds := tab.LayoutBounds()
 	if enabled && (ui.Rect{W: bounds.W, H: bounds.H}).Contains(state.x, state.y) {
-		c.AnimationFrame()
+		// The strip finishes drawing its tabs before it applies the close.
+		c.Invalidate()
 		return true
 	}
 	return false

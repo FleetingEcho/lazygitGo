@@ -17,6 +17,9 @@ func TestDiffMiddleClickClosesPinnedTabAndLastZenPreview(t *testing.T) {
 	src.choose(src.indexOf("two.txt", false))
 	h.tester.Frame()
 	middleClickTab(t, h.tester, "Diff tab one.txt")
+	if _, visible := h.tester.Find("Diff tab one.txt"); visible {
+		t.Fatalf("closed diff tab still visible after release (frame pending: %v)", h.tester.FramePending())
+	}
 	src, _ = h.app.diffFileSource()
 	if path, _ := src.currentLabel(); path != "two.txt" || len(h.app.diffTabs.tabs) != 1 || h.app.diffTabs.index("one.txt") >= 0 {
 		t.Fatalf("closing the inactive pinned diff left %v, showing %q", h.app.diffTabs.tabs, path)
@@ -27,6 +30,9 @@ func TestDiffMiddleClickClosesPinnedTabAndLastZenPreview(t *testing.T) {
 		t.Fatal("zen diff did not open")
 	}
 	middleClickTab(t, h.tester, "Diff tab two.txt")
+	if _, visible := h.tester.Find("Close zen mode"); visible {
+		t.Fatal("the closed zen view is still visible after release")
+	}
 	if h.app.diffZen || h.app.diffFullscreen {
 		t.Fatal("middle-clicking the last preview left the fullscreen diff open")
 	}
