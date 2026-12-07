@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -6,33 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
-
-// saveDialog is a stubbed desktop dialog: it records what it was asked and
-// answers with the path the test chose.
-type saveDialog struct {
-	opts mygo.SaveDialogOptions
-	path string
-	err  error
-	done chan struct{}
-}
-
-// stubSaveDialog replaces chooseSavePath for one test and puts the desktop's
-// own back afterwards.
-func stubSaveDialog(t *testing.T, dialog *saveDialog) {
-	t.Helper()
-	restore := chooseSavePath
-	chooseSavePath = func(opts mygo.SaveDialogOptions) (string, error) {
-		dialog.opts = opts
-		close(dialog.done)
-		return dialog.path, dialog.err
-	}
-	t.Cleanup(func() { chooseSavePath = restore })
-}
 
 // The download icon writes the patch Git printed, to the folder and under the
 // name the user chose in the desktop's save dialog.

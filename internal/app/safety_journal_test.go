@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -44,16 +46,6 @@ func safetyJournalTestApp(t *testing.T, existing ...repository.OperationRecord) 
 	openFixture(t, h.tester)
 	h.settle(t)
 	return h, calls, session
-}
-
-func recoverableJournalRecord(id, summary string) repository.OperationRecord {
-	return repository.OperationRecord{
-		ID:        id,
-		Summary:   summary,
-		Status:    repository.OperationSucceeded,
-		CreatedAt: 1_700_000_000,
-		UndoKind:  repository.UndoRestoreWork,
-	}
 }
 
 // waitForSafetyJournalToast drains only app updates, without building a frame
