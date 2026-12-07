@@ -3,9 +3,6 @@ package app
 import (
 	"slices"
 	"strings"
-
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 // The order the Branches lists show their rows in. Git's own order stays the
@@ -122,28 +119,5 @@ func sortByNumberDescending[T any](rows []T, key func(T) int64) {
 
 // branchSortButton is the icon beside the branch filter that picks the order.
 func (a *app) branchSortButton() {
-	c := ui.Current()
-	theme := c.Theme()
-	active := a.branchSortKey() != branchSortGit
-	button := navButtonBase().Style(s.Padding(3, 5), s.Radius(theme.Radius))
-	button.Label(tr("Sort branches")).Tooltip(tr("Choose the order the branches are listed in")).Checked(active)
-	button.Children(func() {
-		color := s.Palette.Text
-		if active {
-			color = s.Palette.Accent
-		}
-		ui.Icon(sortAscendingIcon).Style(s.FontSize(14), s.TextColor(color))
-	})
-	button.PopoverMenuButton(func(m *ui.Menu) {
-		for _, choice := range branchSortChoices {
-			m.Item(tr(choice.label)).Tooltip(tr(choice.tooltip)).Checked(a.branchSortKey() == choice.key).OnClick(func() {
-				a.setBranchSort(choice.key)
-			})
-		}
-	})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if button.Hovered() {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(s.Palette.SurfaceHover)
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/branch_sort.go
 }

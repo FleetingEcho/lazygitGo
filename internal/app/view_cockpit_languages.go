@@ -98,66 +98,7 @@ func wedgePath(cx, cy, outer, inner, from, to float64) *ui.Path {
 // cockpitLanguagesCard shows what the repository's source is written in, as a
 // ring with a legend of each language's share.
 func (a *app) cockpitLanguagesCard() {
-	c := ui.Current()
-	insights := a.cockpit.insights
-	if insights.langUnavailable {
-		return
-	}
-	a.cockpitCard("languages", "Languages", fileCodeIcon, func() {
-		theme := c.Theme()
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch {
-		case insights.langErr != "":
-			ui.Text(tr("Could not read the languages")).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-1))
-			ui.Text(insights.langErr).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
-			return
-		case !insights.langLoaded:
-			cockpitLoading(tr("Reading the files…"), 130)
-			return
-		case len(insights.languages.Languages) == 0:
-			ui.Text(tr("No source files found")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-			return
-		}
-		stats := insights.languages
-		slices := languageSlices(stats, 7)
-		colorOf := func(slice languageSlice) s.Color {
-			if slice.Other {
-				return s.Palette.TextMuted.Alpha(0.5)
-			}
-			return languageColor(slice.Name)
-		}
-		const size = 118
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Gap(18), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).Label(tr("Languages")).Draw(func(p *ui.Painter, r ui.Rect) {
-				cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
-				outer := float64(min(r.W, r.H)) / 2
-				angle := 0.0
-				for _, slice := range slices {
-					sweep := 2 * math.Pi * float64(slice.Bytes) / float64(stats.TotalBytes)
-					// A hair of gap keeps neighbours apart without hiding tiny wedges.
-					gap := math.Min(0.02, sweep/4)
-					p.FillPath(wedgePath(cx, cy, outer, outer*0.58, angle, angle+sweep-gap), colorOf(slice))
-					angle += sweep
-				}
-			})
-			ui.ScrollView().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.MaxWidth(s.Percent(70)), s.MaxHeight(150), s.Padding(0, 10, 0, 0), s.Gap(2)).Children(func() {
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				for _, slice := range slices {
-					slice := slice
-					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					c.Key("language:" + slice.Name)
-					tip := slice.Name + " · " + trf("%d files", slice.Files) + " · " + formatBytes(slice.Bytes)
-					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7), s.Padding(1, 2)).Tooltip(tip).Children(func() {
-						// TODO(mygo 1.0): .Background(colorOf(slice)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Box().Style(s.Width(9), s.Height(9), s.Radius(5), s.NoShrink(true), s.Background(colorOf(slice)))
-						ui.Text(tr(slice.Name)).Style(s.SingleLine(true), s.Width(0), s.Grow(1), s.MinWidth(0))
-						ui.Text(languagePercent(slice.Bytes, stats.TotalBytes)).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.
-							TextMuted), s.SingleLine(true), s.NoShrink(true))
-					})
-				}
-			})
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit_languages.go
 }
 
 // formatBytes writes a size the way a person reads it: 1.4 MB.

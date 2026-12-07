@@ -164,13 +164,12 @@ const (
 	treeGuideTestListY = 16
 )
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type treeGuideFixture struct {
 	app      *app
 	tester   *ui.Tester
 	rows     []fileTreeRow
 	selected int
-	list     ui.ListState
+	list     listState
 }
 
 func newTreeGuideFixture(paths []string, selected, width, listHeight int) *treeGuideFixture {

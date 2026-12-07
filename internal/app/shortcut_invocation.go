@@ -48,11 +48,7 @@ func (a *app) invokeShortcut(def shortcutDefinition, run func(repository.Shortcu
 // Context, Element and window registration paths stay distinct so focus and
 // modal behavior are not changed by logging.
 func (a *app) onShortcut(mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
-	c := ui.Current()
-	// TODO(mygo 1.0): c.DescribeShortcut is not in 1.0's *ui.Context
-	c.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
-	// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
-	c.OnShortcut(mods, key, func() { a.invokeShortcut(def, shortcutCallback(run)) })
+	// uiport: stub. Original: git show a64f6cf:internal/app/shortcut_invocation.go
 }
 
 func shortcut(id, chord, label string) shortcutDefinition {
@@ -60,8 +56,7 @@ func shortcut(id, chord, label string) shortcutDefinition {
 }
 
 func (a *app) installShortcutObserver() {
-	c := ui.Current()
-	c.ObserveShortcuts(a.onNativeShortcut)
+	// uiport: stub. Original: git show a64f6cf:internal/app/shortcut_invocation.go
 }
 
 func cmdShortcutChord() string {
@@ -72,11 +67,7 @@ func cmdShortcutChord() string {
 }
 
 func (a *app) onWindowShortcut(mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
-	c := ui.Current()
-	// TODO(mygo 1.0): c.DescribeShortcut is not in 1.0's *ui.Context
-	c.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
-	// TODO(mygo 1.0): c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown
-	c.OnWindowShortcut(mods, key, func() { a.invokeShortcut(def, shortcutCallback(run)) })
+	// uiport: stub. Original: git show a64f6cf:internal/app/shortcut_invocation.go
 }
 
 func (a *app) onElementShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
@@ -87,20 +78,15 @@ func (a *app) onElementShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def
 // onElementSubmit annotates the callback, never the view construction itself.
 // Registration must not acknowledge anything before a real submit action.
 func (a *app) onElementSubmit(e ui.Element, def shortcutDefinition, run func()) {
-	e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, 0, ui.KeyEnter)
-	e.OnSubmit(func() { a.invokeShortcut(def, shortcutCallback(run)) })
+	// uiport: stub. Original: git show a64f6cf:internal/app/shortcut_invocation.go
 }
 
 // onOverlayShortcut preserves the exact trigger/priority of MyGo modal
 // shortcuts. It reports only a shortcut the active overlay actually receives;
 // callers can keep their existing body and pointer-click branches separate.
 func (a *app) onOverlayShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) bool {
-	e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
-	if !e.OverlayShortcut(mods, key) {
-		return false
-	}
-	a.invokeShortcut(def, shortcutCallback(run))
-	return true
+	// uiport: stub. Original: git show a64f6cf:internal/app/shortcut_invocation.go
+	return *new(bool)
 }
 
 func shortcutCallback(run func()) func(repository.ShortcutInvocation) {

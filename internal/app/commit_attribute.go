@@ -4,9 +4,6 @@ import (
 	"context"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -164,67 +161,5 @@ func (a *app) confirmResetCommitAuthor(commit repository.Commit) {
 }
 
 func (a *app) commitAttributeModal() {
-	c := ui.Current()
-	theme := c.Theme()
-	state := &a.commitAttribute
-	title, label, button, note := tr("Change Author"), tr("Author"), tr("Change author"),
-		tr("Only the author changes; the files and message stay as they are. An older commit and every later one get new hashes.")
-	if state.mode == commitAttributeTagPrefix {
-		title, label, button, note = tr("Tag Selected Commits"), tr("Tag prefix"), tr("Create tags"),
-			tr("Each selected commit gets a lightweight tag named like the prefix followed by its short hash.")
-	}
-	if state.mode == commitAttributeCoAuthor {
-		title, label, button, note = tr("Add Co-author"), tr("Co-author"), tr("Add co-author"),
-			tr("Adds a Co-authored-by line to the end of the message. An older commit and every later one get new hashes.")
-	}
-	ui.Overlay(func() {
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(s.Width(480), s.MaxWidth(s.Percent(92)), s.Padding(20), s.Gap(12), s.Background(s.Palette.
-				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius+4)).
-				Role(ui.RoleDialog).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-					ui.Icon(editIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-					ui.Column().Style(s.Gap(1), s.Grow(1)).Children(func() {
-						ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold))
-						subtitle := state.commit.ShortHash + " · " + state.commit.Subject
-						if len(state.batch) > 0 {
-							subtitle = trf("%d selected commits", len(state.batch))
-						}
-						ui.Text(subtitle).
-							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
-					})
-					iconButton("Close the form", "Escape", closeIcon, a.actionBusy, a.closeCommitAttributeForm)
-				})
-				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.value in a *ui.Signal and pass it
-				field := recordedField(ui.TextInput(&state.value)).Label(label).
-					Placeholder(map[bool]string{false: "Ada Lovelace <ada@example.com>", true: "release-"}[state.mode == commitAttributeTagPrefix]).AutoFocus().Disabled(a.actionBusy)
-				field.OnSubmit(func() {
-					a.beginCommitAttribute()
-				})
-				problem := a.commitAttributeProblem()
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if problem != "" {
-					ui.Text(problem).Style(s.TextColor(s.Palette.Danger))
-				}
-				ui.Text(note).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-					dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
-						a.closeCommitAttributeForm()
-					})
-					invalid := strings.TrimSpace(state.value) == "" || problem != ""
-					navPrimaryButton(button).Disabled(a.actionBusy || invalid).OnClick(func() {
-						a.beginCommitAttribute()
-					})
-				})
-			})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if !a.actionBusy && (panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape)) {
-				a.closeCommitAttributeForm()
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/commit_attribute.go
 }

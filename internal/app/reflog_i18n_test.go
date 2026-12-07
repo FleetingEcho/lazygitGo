@@ -28,8 +28,7 @@ func TestReflogChineseLabelsAndSearch(t *testing.T) {
 			if got := tr("Filter by operation, hash, or author"); got != test.placeholder {
 				t.Errorf("localized Reflog placeholder = %q, want %q", got, test.placeholder)
 			}
-			// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-			var handle ui.Handle
+			var handle ui.Element
 			query := ""
 			// Exercise the actual Chinese input binding too, not just the catalog.
 			ui.NewTester(func() {

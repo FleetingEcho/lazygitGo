@@ -192,18 +192,5 @@ func (a *app) refreshSmartSkips() {
 // until it is), and a search that is showing results runs again so that they
 // follow the new list.
 func (a *app) searchExclusionsChanged() {
-	a.refreshSmartSkips()
-	a.settingsChanged()
-	if a.snapshot.Root == "" {
-		return
-	}
-	if !a.location.IsRemote() {
-		if a.code.searchIndex.status == codeSearchIndexUnavailable {
-			a.code.searchIndex.status = codeSearchIndexMissing
-		}
-		a.invalidateCodeSearchIndex()
-	}
-	if a.code.searchSubmitted != "" && !a.code.searchReplaceRunning {
-		a.beginCodeSearch()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/code_search_smart_skip.go
 }

@@ -82,8 +82,7 @@ func assertCommitVisible(t *testing.T, a *app, hash string) {
 	assertListCommitVisible(t, &a.commitList, a.visibleCommits(), hash)
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-func assertListCommitVisible(t *testing.T, list *ui.ListState, commits []repository.Commit, hash string) {
+func assertListCommitVisible(t *testing.T, list *listState, commits []repository.Commit, hash string) {
 	t.Helper()
 	index := -1
 	for i, commit := range commits {

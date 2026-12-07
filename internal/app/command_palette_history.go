@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -51,7 +50,6 @@ type paletteHistoryStore struct {
 	Entries []paletteHistoryEntry `json:"entries"`
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type paletteHistoryState struct {
 	paletteHistoryStore
 	loaded     bool
@@ -68,7 +66,7 @@ type paletteHistoryState struct {
 	focusList  bool
 	cursor     int
 	selected   map[uint64]bool
-	list       ui.ListState
+	list       listState
 }
 
 func (s *shell) loadPaletteHistory(a *app) {
@@ -313,182 +311,13 @@ func (s *shell) togglePaletteHistory(open bool) {
 }
 
 func (s *shell) paletteHistoryView() {
-	c := ui.Current()
-	h := &s.palette.history
-	theme := c.Theme()
-	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep h.filter in a *ui.Signal and pass it
-		recordedField(ui.TextInput(&h.filter)).Style(style.Grow(1), style.MinWidth(100)).Placeholder(tr("Find in history")).Label(tr("Find in history")).
-			OnShortcut(0, ui.KeyDown, func() {
-				h.focusList = true
-				h.cursor = 0
-			})
-	})
-	toolbar := ui.Row().Style(style.Align(style.Center), style.Gap(6))
-	if h.multi {
-		// The rows' checkboxes sit inside their buttons' padding; start this
-		// one at the same edge so the column of boxes lines up.
-		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		toolbar.Padding(0, 0, 0, 10)
-	}
-	toolbar.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if h.multi {
-			// In selection mode the sort and count give way to the one control
-			// that matters first: choose every entry the search leaves showing.
-			shown := h.visibleEntries()
-			all := len(shown) > 0
-			for _, entry := range shown {
-				if !h.selected[entry.ID] {
-					all = false
-					break
-				}
-			}
-			// The same checkbox the rows wear, so one box above the list
-			// chooses every row the search leaves showing.
-			checked := all
-			label, tooltip := "Select all", "Select every entry shown"
-			if all {
-				label, tooltip = "Deselect all", "Clear the selection of the entries shown"
-			}
-			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
-			recordedInput(ui.Checkbox(&checked, "")).Label(tr(label)).Tooltip(tr(tooltip)).
-				Disabled(len(shown) == 0 || h.loadFailed).OnClick(func() {
-				if all {
-					for _, entry := range shown {
-						delete(h.selected, entry.ID)
-					}
-					return
-				}
-				if h.selected == nil {
-					h.selected = make(map[uint64]bool, len(shown))
-				}
-				for _, entry := range shown {
-					h.selected[entry.ID] = true
-				}
-			})
-			ui.Text(trf("%d selected", len(h.selected))).Style(style.TextColor(style.Palette.TextMuted))
-		} else {
-			selectButton := compactIconButton(navButtonBase()).Label(tr("Select history entries")).Tooltip(tr("Select history entries")).
-				Disabled(len(h.Entries) == 0 || h.clear).Style(style.Radius(theme.Radius), style.Background(style.Palette.Surface))
-			selectButton.OnClick(func() {
-				h.multi = true
-				h.selected = nil
-				h.focusList = true
-			}).Children(func() { ui.Icon(selectCommitsIcon).Style(style.FontSize(14)) })
-			ui.Text(tr("Newest first")).Style(style.TextColor(style.Palette.TextMuted))
-			ui.Badge(trf("%d items", len(h.Entries))).Tooltip(tr("Entries saved in Recent"))
-		}
-		ui.Spacer().Style(style.Grow(1))
-		if !h.multi {
-			s.paletteHistoryLimitSelect()
-		}
-		if h.multi {
-			iconButton("Delete selected", "Delete selected", trashIcon, len(h.selected) == 0 || h.loadFailed, func() {
-				s.deletePaletteHistory(false)
-			})
-			iconButton("Exit selection mode", "Exit selection mode", closeIcon, false, func() {
-				h.multi, h.selected, h.focusList = false, nil, true
-			})
-		}
-		if !h.multi {
-			iconButton("Clear history", "Clear history", clearHistoryIcon, len(h.Entries) == 0 || h.loadFailed || h.clear, func() {
-				h.clear = true
-			})
-		}
-	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if h.err != "" {
-		ui.Text(h.err).Style(style.TextColor(style.Palette.Danger))
-	}
-	needle := strings.ToLower(strings.TrimSpace(h.filter))
-	entries := h.Entries
-	count := len(entries)
-	entryAt := func(row int) paletteHistoryEntry { return entries[count-1-row] }
-	if needle != "" {
-		var indices []int
-		for i := len(entries) - 1; i >= 0; i-- {
-			entry := entries[i]
-			if strings.Contains(strings.ToLower(paletteHistoryText(entry)+" "+entry.Text+" "+entry.Workspace), needle) {
-				indices = append(indices, i)
-			}
-		}
-		count = len(indices)
-		entryAt = func(row int) paletteHistoryEntry { return entries[indices[row]] }
-	}
-	ui.Divider()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if count == 0 {
-		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Text(tr("No history entries")).Style(style.TextColor(style.Palette.TextMuted))
-		})
-	} else {
-		h.list.Selected = &h.cursor
-		h.list.RowHighlighted = func(int) bool { return false }
-		h.cursor = min(max(h.cursor, 0), count-1)
-		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		list := ui.List(&h.list, count).Style(style.Grow(1), style.Width(style.Fill)).Label(tr("Recent"))
-		// TODO(mygo 1.0): ItemKey is gone: a collection's key is its second argument (ui.List(items, key, row))
-		list.ItemKey(func(index int) any { return entryAt(index).ID })
-		list.OnSubmit(func() {
-			if !h.clear && h.cursor >= 0 && h.cursor < count {
-				s.activatePaletteHistoryRow(entryAt(h.cursor))
-			}
-		})
-		// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-		list.Rows(func(row ui.ListRow) { s.paletteHistoryRow(row, entryAt(row.Index)) })
-		if h.focusList {
-			h.list.Focus()
-			h.focusList = false
-		}
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if h.clear {
-		ui.Divider()
-		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
-			ui.Text(tr("Clear all command palette history?")).Style(style.Grow(1))
-			dialogSecondaryButton(tr("Cancel")).OnClick(func() { h.clear = false })
-			iconTextButton("Confirm clear history", "Confirm clear history", trashIcon, true, func() { s.deletePaletteHistory(true) })
-		})
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette_history.go
 }
 
 // paletteHistoryLimitSelect chooses how many of the newest entries Recent keeps.
 // Choosing a smaller size removes the older entries at once.
 func (s *shell) paletteHistoryLimitSelect() {
-	h := &s.palette.history
-	labels := make([]string, len(paletteHistoryLimits))
-	current := ""
-	for index, limit := range paletteHistoryLimits {
-		labels[index] = strconv.Itoa(limit)
-		if limit == h.limit() {
-			current = labels[index]
-		}
-	}
-	chosen := current
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
-	recordedInput(ui.Select(&chosen, labels)).Label(tr("Entries to keep")).Tooltip(trf("Keep latest %d", h.limit())).
-		Style(style.Width(76), style.Height(26)).Disabled(h.loadFailed)
-	if chosen == current {
-		return
-	}
-	for index, label := range labels {
-		if label != chosen {
-			continue
-		}
-		before, beforeLimit := h.Entries, h.Limit
-		h.Limit = paletteHistoryLimits[index]
-		h.trim()
-		if err := h.save(); err != nil {
-			h.Entries, h.Limit = before, beforeLimit
-			h.err = safeError(err)
-			return
-		}
-		h.err = ""
-		s.syncPaletteHistoryRecents()
-		s.savePaletteState()
-		return
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette_history.go
 }
 
 func paletteHistoryText(entry paletteHistoryEntry) string {
@@ -518,62 +347,7 @@ func (s *shell) activatePaletteHistoryRow(entry paletteHistoryEntry) {
 }
 
 func (s *shell) paletteHistoryRow(row ui.ListRow, entry paletteHistoryEntry) {
-	h, c := &s.palette.history, row.Context
-	theme := c.Theme()
-	text := paletteHistoryText(entry)
-	// TODO(mygo 1.0): .Radius(theme.Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	button := navButtonBase(c).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10), style.Padding(7, 9), style.Height(54), style.Margin(0, 0, 4, 0), style.Radius(theme.Radius)).Label(text).Disabled(h.clear)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if row.Index == h.cursor && row.ListFocused() {
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(theme.Accent.Alpha(0.16)).Border(1, theme.Accent.Alpha(0.45))
-	} else if button.Hovered() || h.selected[entry.ID] {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(theme.SurfaceHover)
-	}
-	button.OnClick(func() {
-		h.list.Choose(row.Index)
-		s.activatePaletteHistoryRow(entry)
-	}).Children(func() {
-		if h.multi {
-			checked := h.selected[entry.ID]
-			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
-			recordedInput(ui.Checkbox(c, &checked, "")).Label(tr("Select history entries") + " " + text).OnClick(func() {
-				h.list.Choose(row.Index)
-				s.activatePaletteHistoryRow(entry)
-			})
-		} else {
-			glyph := searchIcon
-			switch entry.Kind {
-			case paletteHistoryShell:
-				glyph = terminalIcon
-			case paletteHistoryCommand:
-				glyph = commandIcon
-			}
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Icon(c, glyph).Style(style.FontSize(15), style.TextColor(theme.TextMuted))
-		}
-		ui.Column(c).Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(c, text).Style(style.SingleLine(true)).Tooltip(text)
-			detail := entry.Workspace
-			if path, ok := strings.CutPrefix(string(entry.Command), "files/open/"); ok {
-				detail = path
-			}
-			if detail != "" {
-				// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(c, detail).Style(style.TextColor(theme.TextMuted), style.SingleLine(true)).Tooltip(detail)
-			}
-		})
-		if !entry.At.IsZero() {
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(c, relTime(entry.At.Unix())).Style(style.TextColor(theme.TextMuted), style.SingleLine(true))
-		}
-		if !h.multi {
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Icon(c, chevronRightIcon).Style(style.FontSize(13), style.TextColor(theme.TextMuted))
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette_history.go
 }
 
 func paletteHistoryWorkspace(a *app) string {
