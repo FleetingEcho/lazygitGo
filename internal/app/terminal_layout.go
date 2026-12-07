@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // terminalLayoutNode is either a shell leaf or a local split. Splitting turns
 // only the active leaf into a node, retaining every other leaf and boundary.

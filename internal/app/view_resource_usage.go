@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // resourceUsageText is what the status bar says: the app's processor share of

@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/editor"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"

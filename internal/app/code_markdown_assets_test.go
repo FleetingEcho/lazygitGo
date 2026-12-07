@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui/mdeditor"
+	"github.com/egoist/mygo/legacy/ui/mdeditor"
 )
 
 // What a drop that cannot be taken says is about the file: a folder is not a

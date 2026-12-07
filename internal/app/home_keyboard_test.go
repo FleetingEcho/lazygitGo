@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // The Home page answers the arrows as the other pages do: down the left

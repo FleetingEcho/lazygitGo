@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/egoist/mygo/ui/mdeditor"
+	"github.com/egoist/mygo/legacy/ui/mdeditor"
 	"image"
 	"image/color"
 	"image/png"
@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 func stubCodeWorkspace(t *testing.T, files map[string]string) map[string]string {

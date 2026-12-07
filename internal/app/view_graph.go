@@ -2,7 +2,7 @@ package app
 
 import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // graphView is the Graph section: every branch's history drawn as lanes,

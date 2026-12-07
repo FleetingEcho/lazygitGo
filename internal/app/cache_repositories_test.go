@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 func cacheRepositoriesTestApp(t *testing.T, recents ...recentRepository) (*app, *updates) {

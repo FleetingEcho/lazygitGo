@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/editor"
 )
 
 // movedLine is one uniquely matched deletion/addition pair. File lines are
