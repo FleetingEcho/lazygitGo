@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // Up keeps climbing past the page's own top row: to the repository toolbar's

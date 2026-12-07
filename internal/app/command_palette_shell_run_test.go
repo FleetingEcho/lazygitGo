@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 	"strings"
 	"testing"
 	"time"

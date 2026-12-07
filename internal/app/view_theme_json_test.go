@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestThemeJSONValidatesPreviewsSavesAndDeletes(t *testing.T) {

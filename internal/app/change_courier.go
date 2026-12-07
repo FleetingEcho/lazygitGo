@@ -9,8 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -380,39 +381,42 @@ func (a *app) beginCustomPatchPreviewCourier() {
 	a.openChangeCourier(string(data), trf("Custom Patch · %d files", len(a.customPatch.entries)))
 }
 
-func (a *app) changeCourierModal(c *ui.Context) {
+func (a *app) changeCourierModal() {
+	c := ui.Current()
 	if !a.courier.open {
 		return
 	}
 	theme := c.Theme()
-	ui.Overlay(c, func() {
+	ui.Overlay(func() {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key("change-courier-modal")
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(880).Height(680).MaxWidthPercent(94).MaxHeightPercent(92).
-				Padding(22).Gap(12).Background(theme.Background).Border(1, theme.Border).
-				Radius(theme.Radius + 4).Role(ui.RoleDialog).Label(tr("Change Courier")).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Box(c).Size(34, 34).Radius(9).Center().Background(theme.Accent.Alpha(0.14)).Children(func() {
-						ui.Icon(c, worktreesIcon).FontSize(18).TextColor(theme.Accent)
+			panel := ui.Column().Style(s.Width(880), s.Height(680), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).Role(ui.RoleDialog).Label(tr("Change Courier")).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
+						ui.Icon(worktreesIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					})
-					ui.Column(c).Gap(2).Grow(1).Children(func() {
-						ui.Text(c, tr("Change Courier")).FontSize(18).Bold()
-						ui.Text(c, tr("Copy selected changes to another worktree without committing.")).TextColor(theme.TextMuted)
+					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+						ui.Text(tr("Change Courier")).Style(s.FontSize(18), s.FontWeight(s.Bold))
+						ui.Text(tr("Copy selected changes to another worktree without committing.")).Style(s.TextColor(s.Palette.TextMuted))
 					})
-					iconButton(c, "Close Change Courier", "Escape", closeIcon, a.actionBusy, a.closeChangeCourier)
+					iconButton("Close Change Courier", "Escape", closeIcon, a.actionBusy, a.closeChangeCourier)
 				})
-				ui.Text(c, a.courier.source).TextColor(theme.TextMuted).SingleLine().Tooltip(a.courier.source)
-				ui.Divider(c)
-				ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
-					a.changeCourierBody(c)
+				ui.Text(a.courier.source).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(a.courier.source)
+				ui.Divider()
+				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+					a.changeCourierBody()
 				})
-				ui.Divider(c)
-				a.changeCourierFooter(c)
+				ui.Divider()
+				a.changeCourierFooter()
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.closeChangeCourier()
 			}
@@ -420,37 +424,43 @@ func (a *app) changeCourierModal(c *ui.Context) {
 	})
 }
 
-func (a *app) changeCourierBody(c *ui.Context) {
+func (a *app) changeCourierBody() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Gap(12).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.courier.sourceLoading {
-			ui.Column(c).Grow(1).Center().Gap(8).Padding(30).Children(func() {
-				ui.Spinner(c).Label(tr("Freezing selected changes"))
-				ui.Text(c, tr("Reading a canonical patch without changing the source…")).Bold()
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(30)).Children(func() {
+				ui.Spinner().Label(tr("Freezing selected changes"))
+				ui.Text(tr("Reading a canonical patch without changing the source…")).Style(s.FontWeight(s.Bold))
 			})
 			return
 		}
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, tr("Destination worktree or checked-out branch")).Bold()
+		ui.Column().Style(s.Gap(6)).Children(func() {
+			ui.Text(tr("Destination worktree or checked-out branch")).Style(s.FontWeight(s.Bold))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(a.courier.destinations) == 0 {
-				ui.Text(c, tr("No other available worktrees. Create a worktree for the destination branch first.")).TextColor(theme.TextMuted)
-				if navButton(c, tr("Create worktree")).Disabled(a.actionBusy).Clicked() {
+				ui.Text(tr("No other available worktrees. Create a worktree for the destination branch first.")).Style(s.TextColor(s.Palette.TextMuted))
+				// TODO(mygo 1.0): this handler changes a.showWorktreeForm, a.worktreeBase, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				navButton(tr("Create worktree")).Disabled(a.actionBusy).OnClick(func() {
 					a.resetChangeCourier()
 					a.showWorktreeForm = true
 					a.worktreeBase = "HEAD"
-				}
+				})
 				return
 			}
-			ui.Row(c).Gap(6).Wrap().Children(func() {
+			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 				for _, worktree := range a.courier.destinations {
 					target := worktree
 					label := courierDestinationLabel(target)
 					clicked := false
 					if a.courier.destination == target.Path {
-						clicked = compactTextButton(navPrimaryButton(c, label)).Label(trf("Send to %s", label)).Tooltip(target.Path).
+						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+						clicked = compactTextButton(navPrimaryButton(label)).Label(trf("Send to %s", label)).Tooltip(target.Path).
 							Disabled(a.actionBusy || a.courier.previewLoading).Clicked()
 					} else {
-						clicked = compactTextButton(navButton(c, label)).Label(trf("Send to %s", label)).Tooltip(target.Path).
+						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+						clicked = compactTextButton(navButton(label)).Label(trf("Send to %s", label)).Tooltip(target.Path).
 							Disabled(a.actionBusy || a.courier.previewLoading).Clicked()
 					}
 					if clicked {
@@ -458,29 +468,33 @@ func (a *app) changeCourierBody(c *ui.Context) {
 					}
 				}
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.courier.destination != "" {
-				ui.Text(c, a.courier.destination).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2).
-					SingleLine().Tooltip(a.courier.destination)
+				ui.Text(a.courier.destination).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true)).Tooltip(a.courier.destination)
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.courier.previewError != "" {
-			ui.Column(c).Gap(6).Padding(10).Background(theme.Danger.Alpha(0.08)).Children(func() {
-				ui.Text(c, tr("Could not prepare the delivery")).Bold().TextColor(theme.Danger)
-				ui.Text(c, a.courier.previewError).Selectable()
+			// TODO(mygo 1.0): .Background(s.Palette.Danger.Alpha(0.08)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Column().Style(s.Gap(6), s.Padding(10), s.Background(s.Palette.Danger.Alpha(0.08))).Children(func() {
+				ui.Text(tr("Could not prepare the delivery")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+				ui.Text(a.courier.previewError).Selectable()
 			})
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.courier.destinationError != "" {
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, tr("Could not inspect the destination")).Bold().TextColor(theme.Danger)
-				ui.Text(c, a.courier.destinationError).Selectable()
+			ui.Column().Style(s.Gap(6)).Children(func() {
+				ui.Text(tr("Could not inspect the destination")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+				ui.Text(a.courier.destinationError).Selectable()
 			})
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.courier.previewLoading {
-			ui.Row(c).Gap(8).Padding(20).Children(func() {
-				ui.Spinner(c).Label(tr("Checking destination"))
-				ui.Text(c, tr("Detecting conflicts without changing the destination…"))
+			ui.Row().Style(s.Gap(8), s.Padding(20)).Children(func() {
+				ui.Spinner().Label(tr("Checking destination"))
+				ui.Text(tr("Detecting conflicts without changing the destination…"))
 			})
 			return
 		}
@@ -488,48 +502,52 @@ func (a *app) changeCourierBody(c *ui.Context) {
 		if preview == nil {
 			return
 		}
-		statusColor, status := theme.Success, tr("Delivery applies cleanly")
+		statusColor, status := s.Palette.Success, tr("Delivery applies cleanly")
 		detail := tr("Apply writes the destination working tree only. Nothing will be staged or committed.")
 		if !preview.Clean {
-			statusColor, status = theme.Danger, tr("Destination conflicts with these changes")
+			statusColor, status = s.Palette.Danger, tr("Destination conflicts with these changes")
 			detail = tr("Nothing was changed. Resolve the destination or choose another worktree, then preview again.")
 		}
-		ui.Column(c).Gap(5).Padding(10).Background(statusColor.Alpha(0.1)).
-			Border(1, statusColor.Alpha(0.4)).Radius(theme.Radius).Children(func() {
-			ui.Text(c, status).Bold().TextColor(statusColor)
-			ui.Text(c, detail)
-			ui.Text(c, trf("%d files · +%d · −%d", len(preview.Files), preview.Additions, preview.Deletions)).TextColor(theme.TextMuted)
+		// TODO(mygo 1.0): .Background(statusColor.Alpha(0.1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Border(statusColor.Alpha(0.4)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(s.Gap(5), s.Padding(10), s.Background(statusColor.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(statusColor.Alpha(0.4)), s.Radius(theme.Radius)).Children(func() {
+			ui.Text(status).Style(s.FontWeight(s.Bold), s.TextColor(statusColor))
+			ui.Text(detail)
+			ui.Text(trf("%d files · +%d · −%d", len(preview.Files), preview.Additions, preview.Deletions)).Style(s.TextColor(s.Palette.TextMuted))
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if preview.Diagnostic != "" {
-			ui.Text(c, preview.Diagnostic).Selectable().TextColor(theme.Danger)
+			ui.Text(preview.Diagnostic).Selectable().Style(s.TextColor(s.Palette.Danger))
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, file := range preview.Files {
-			ui.Row(c).Gap(8).Padding(6, 8).Background(theme.Surface).Children(func() {
-				ui.Text(c, patchFileLabel(file)).Grow(1).SingleLine().Tooltip(patchFileLabel(file))
+			ui.Row().Style(s.Gap(8), s.Padding(6, 8), s.Background(s.Palette.Surface)).Children(func() {
+				ui.Text(patchFileLabel(file)).Style(s.Grow(1), s.SingleLine(true)).Tooltip(patchFileLabel(file))
 				if file.Binary {
-					ui.Badge(c, tr("Binary"))
+					ui.Badge(tr("Binary"))
 				} else {
-					fileDiffStatCounts(c, file.Path, file.Additions, file.Deletions, false)
+					fileDiffStatCounts(file.Path, file.Additions, file.Deletions, false)
 				}
 			})
 		}
-		ui.Text(c, tr("Patch text")).Bold()
-		ui.Text(c, preview.Text).Selectable().FontSize(theme.FontSize - 1)
+		ui.Text(tr("Patch text")).Style(s.FontWeight(s.Bold))
+		ui.Text(preview.Text).Selectable().Style(s.FontSize(theme.FontSize - 1))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if preview.TextTruncated {
-			ui.Text(c, tr("Patch text is truncated here; delivery still validates and uses the complete patch.")).TextColor(theme.TextMuted)
+			ui.Text(tr("Patch text is truncated here; delivery still validates and uses the complete patch.")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }
 
-func (a *app) changeCourierFooter(c *ui.Context) {
-	ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-		if dialogSecondaryButton(c, tr("Close")).Disabled(a.actionBusy).Clicked() {
+func (a *app) changeCourierFooter() {
+	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		dialogSecondaryButton(tr("Close")).Disabled(a.actionBusy).OnClick(func() {
 			a.closeChangeCourier()
-		}
+		})
 		if a.courier.preview != nil && a.courier.preview.Clean {
-			if navPrimaryButton(c, tr("Send as unstaged changes")).Disabled(a.actionBusy || a.courier.previewLoading).Clicked() {
+			navPrimaryButton(tr("Send as unstaged changes")).Disabled(a.actionBusy || a.courier.previewLoading).OnClick(func() {
 				a.beginCourierApply()
-			}
+			})
 		}
 	})
 }

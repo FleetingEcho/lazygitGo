@@ -6,7 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -25,7 +26,7 @@ func groupedNumber(n int) string {
 }
 
 // heatColor is the shade of one heat-map square.
-func heatColor(theme *ui.Theme, level int) ui.Color {
+func heatColor(theme *ui.Theme, level int) s.Color {
 	switch level {
 	case 0:
 		return theme.Border.Alpha(0.45)
@@ -47,14 +48,15 @@ func (a *app) cockpitHeatmapVisible() bool {
 
 // cockpitHeatmapCard draws the commits of the last weeks as one square per day,
 // a week to a column, with the busiest day and the longest streak beside it.
-func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
+func (a *app) cockpitHeatmapCard(width float32) {
+	c := ui.Current()
 	if !a.cockpitHeatmapVisible() {
 		return
 	}
 	insights := a.cockpit.insights
 	if !insights.heatLoaded {
-		a.cockpitCard(c, "heatmap", "Commit activity", historyIcon, func() {
-			cockpitLoading(c, tr("Reading the history…"), 130)
+		a.cockpitCard("heatmap", "Commit activity", historyIcon, func() {
+			cockpitLoading(tr("Reading the history…"), 130)
 		})
 		return
 	}
@@ -62,22 +64,22 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 	line := a.cockpit.insights.heatmapLine
 	actions := func() {
 		// This card's own branch: choosing it never moves another card.
-		a.cockpitFlatPicker(c, branchPickerSpec{
+		a.cockpitFlatPicker(branchPickerSpec{
 			input: &a.cockpit.insights.heatBranchInput, editing: &a.cockpit.insights.heatBranchEditing,
 			shown: a.cockpit.insights.heatSelLabel,
 			label: tr("Branch for Commit activity"), placeholder: tr("All branches"),
 			choices: a.contributorBranchChoices, choose: a.selectHeatBranch,
 		})
-		cockpitToggleGroup(c, func() {
-			if flat := cockpitViewToggle(c, "Show commits as a grid of days", heatGridIcon, !line); flat {
+		cockpitToggleGroup(func() {
+			if flat := cockpitViewToggle("Show commits as a grid of days", heatGridIcon, !line); flat {
 				a.cockpit.insights.heatmapLine = false
 			}
-			if flat := cockpitViewToggle(c, "Show commits as a line over the weeks", lineChartIcon, line); flat {
+			if flat := cockpitViewToggle("Show commits as a line over the weeks", lineChartIcon, line); flat {
 				a.cockpit.insights.heatmapLine = true
 			}
 		})
 	}
-	a.cockpitCardWithActions(c, "heatmap", "Commit activity", historyIcon, actions, func() {
+	a.cockpitCardWithActions("heatmap", "Commit activity", historyIcon, actions, func() {
 		theme := c.Theme()
 		const cell, gap = 11, 3
 		// As many weeks as fit, at least a quarter of a year.
@@ -88,19 +90,19 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 		}
 		grid := func() {
 			dayNames := []string{tr("Mon"), "", tr("Wed"), "", tr("Fri"), "", ""}
-			ui.Row(c).FillWidth().MinWidth(0).Grow(1).Shrink(0).Center().Gap(6).Children(func() {
-				ui.Column(c).Gap(gap).Padding(15, 0, 0, 0).Shrink(0).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+				ui.Column().Style(s.Gap(gap), s.Padding(15, 0, 0, 0), s.NoShrink(true)).Children(func() {
 					for _, name := range dayNames {
-						ui.Box(c).Height(cell).Width(26).Children(func() {
+						ui.Box().Style(s.Height(cell), s.Width(26)).Children(func() {
 							if name != "" {
-								ui.Text(c, name).FontSize(theme.FontSize - 3).TextColor(theme.TextMuted).SingleLine()
+								ui.Text(name).Style(s.FontSize(theme.FontSize-3), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 							}
 						})
 					}
 				})
-				ui.Column(c).Gap(3).Children(func() {
+				ui.Column().Style(s.Gap(3)).Children(func() {
 					// Month names, each over the weeks that start in it.
-					ui.Row(c).Gap(0).Height(12).Children(func() {
+					ui.Row().Style(s.Gap(0), s.Height(12)).Children(func() {
 						for start := 0; start < len(weeks); {
 							month := weeks[start][0].Date.Month()
 							end := start
@@ -108,26 +110,29 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 								end++
 							}
 							span := float32(end-start) * (cell + gap)
+							// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 							c.Key(fmt.Sprintf("heat-month:%d", start))
-							ui.Box(c).Width(span).Height(12).Clip().Children(func() {
+							// TODO(mygo 1.0): .Width(span) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Box().Style(s.Width(span), s.Height(12), s.Overflow(s.Clip)).Children(func() {
 								if end-start >= 2 {
-									ui.Text(c, i18n.MonthLabel(weeks[start][0].Date, currentLanguage)).FontSize(theme.FontSize - 3).
-										TextColor(theme.TextMuted).SingleLine()
+									ui.Text(i18n.MonthLabel(weeks[start][0].Date, currentLanguage)).Style(s.FontSize(theme.FontSize-3), s.TextColor(s.Palette.
+										TextMuted), s.SingleLine(true))
 								}
 							})
 							start = end
 						}
 					})
-					ui.Row(c).Gap(gap).Label(tr("Commits per day")).Children(func() {
+					ui.Row().Style(s.Gap(gap)).Label(tr("Commits per day")).Children(func() {
 						for weekIndex, week := range weeks {
 							c.Key(fmt.Sprintf("heat-week:%d", weekIndex))
-							ui.Column(c).Gap(gap).Children(func() {
+							ui.Column().Style(s.Gap(gap)).Children(func() {
 								for dayIndex, day := range week {
 									c.Key(fmt.Sprintf("heat-day:%d", dayIndex))
-									box := ui.Box(c).Width(cell).Height(cell).Radius(2)
+									box := ui.Box().Style(s.Width(cell), s.Height(cell), s.Radius(2))
 									if !day.InRange {
 										continue
 									}
+									// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 									box.Background(heatColor(theme, heatLevel(day.Count, heat.Max)))
 									box.Tooltip(day.Date.Format("2006-01-02") + " · " + contributorCountLabel(day.Count))
 									if day.Count > 0 {
@@ -144,36 +149,37 @@ func (a *app) cockpitHeatmapCard(c *ui.Context, width float32) {
 			})
 		}
 		if line {
-			a.cockpitHeatLine(c, weeks, cell+gap)
+			a.cockpitHeatLine(weeks, cell+gap)
 		} else {
 			grid()
 		}
 		// The row is a little taller than its content asks for; the room goes
 		// above the chips, which stay at the card's bottom edge, and the
 		// Languages tile beside it stretches to the same height.
-		ui.Box(c).Height(cockpitActivityRowExtra).Shrink(0)
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-			cockpitChip(c, trf("%s commits in the last year", groupedNumber(heat.Total)), theme.Success, nil)
-			cockpitChip(c, trf("%d active days", heat.ActiveDays), theme.TextMuted, nil)
+		ui.Box().Style(s.Height(cockpitActivityRowExtra), s.NoShrink(true))
+		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+			cockpitChip(trf("%s commits in the last year", groupedNumber(heat.Total)), s.Palette.Success, nil)
+			cockpitChip(trf("%d active days", heat.ActiveDays), s.Palette.TextMuted, nil)
 			if heat.LongestStreak > 1 {
-				cockpitChip(c, trf("longest streak %d days", heat.LongestStreak), theme.TextMuted, nil)
+				cockpitChip(trf("longest streak %d days", heat.LongestStreak), s.Palette.TextMuted, nil)
 			}
 			if heat.Busiest.Count > 0 {
 				busiest := heat.Busiest.Date
-				if cockpitChipButton(c, trf("busiest day %s · %d commits", busiest.Format("2006-01-02"), heat.Busiest.Count), theme.TextMuted) {
+				if cockpitChipButton(trf("busiest day %s · %d commits", busiest.Format("2006-01-02"), heat.Busiest.Count), s.Palette.TextMuted) {
 					a.openHeatDay(busiest)
 				}
 			}
 			if line {
 				return
 			}
-			ui.Spacer(c).Grow(1)
-			ui.Text(c, tr("Less")).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted)
+			ui.Spacer().Style(s.Grow(1))
+			ui.Text(tr("Less")).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted))
 			for level := 0; level <= 4; level++ {
 				c.Key(fmt.Sprintf("heat-legend:%d", level))
-				ui.Box(c).Width(cell).Height(cell).Radius(2).Background(heatColor(theme, level))
+				// TODO(mygo 1.0): .Background(heatColor(theme, level)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(s.Width(cell), s.Height(cell), s.Radius(2), s.Background(heatColor(theme, level)))
 			}
-			ui.Text(c, tr("More")).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted)
+			ui.Text(tr("More")).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted))
 		})
 	})
 }
@@ -186,25 +192,27 @@ const cockpitActivityRowExtra = 24
 
 // cockpitBranchHealthCard lists the branches that may need care: merged ones
 // that can go, stale ones and ones far behind the default branch.
-func (a *app) cockpitBranchHealthCard(c *ui.Context) {
+func (a *app) cockpitBranchHealthCard() {
+	c := ui.Current()
 	insights := a.cockpit.insights
 	if insights.healthUnavailable {
 		return
 	}
 	actions := func() {
-		if cockpitTextLink(c, tr("All"), tr("Open Branches"), tr("Open the Branches page")) {
+		if cockpitTextLink(tr("All"), tr("Open Branches"), tr("Open the Branches page")) {
 			a.setWorkspaceTab(sectionBranches)
 		}
 	}
-	a.cockpitCardWithActions(c, "branch-health", "Branch health", branchesIcon, actions, func() {
+	a.cockpitCardWithActions("branch-health", "Branch health", branchesIcon, actions, func() {
 		theme := c.Theme()
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case insights.healthErr != "":
-			ui.Text(c, tr("Could not read the branches")).Bold().FontSize(theme.FontSize - 1)
-			ui.Text(c, insights.healthErr).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+			ui.Text(tr("Could not read the branches")).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-1))
+			ui.Text(insights.healthErr).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 			return
 		case !insights.healthLoaded:
-			cockpitLoading(c, tr("Reading the branches…"), 130)
+			cockpitLoading(tr("Reading the branches…"), 130)
 			return
 		}
 		health := insights.health
@@ -214,11 +222,11 @@ func (a *app) cockpitBranchHealthCard(c *ui.Context) {
 		categories := []struct {
 			name    string
 			meaning string
-			color   ui.Color
+			color   s.Color
 		}{
-			{tr("Merged"), tr("merged — safe to delete"), theme.Success},
-			{tr("Stale"), trf("stale (%d+ days)", branchStaleDays), theme.Warning},
-			{tr("Far behind"), trf("far behind (%d+ commits)", branchFarBehindAfter), theme.Danger},
+			{tr("Merged"), tr("merged — safe to delete"), s.Palette.Success},
+			{tr("Stale"), trf("stale (%d+ days)", branchStaleDays), s.Palette.Warning},
+			{tr("Far behind"), trf("far behind (%d+ commits)", branchFarBehindAfter), s.Palette.Danger},
 		}
 		// A group with nothing in it cannot be chosen, and the list never opens on
 		// an empty one while another has branches.
@@ -231,9 +239,9 @@ func (a *app) cockpitBranchHealthCard(c *ui.Context) {
 			}
 		}
 		if first < 0 {
-			ui.Row(c).FillWidth().MinWidth(0).Grow(1).Center().Gap(6).Children(func() {
-				ui.Icon(c, commitIcon).FontSize(14).TextColor(theme.Success)
-				ui.Text(c, tr("All branches are healthy")).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted)
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+				ui.Icon(commitIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Success))
+				ui.Text(tr("All branches are healthy")).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted))
 			})
 			return
 		}
@@ -244,71 +252,80 @@ func (a *app) cockpitBranchHealthCard(c *ui.Context) {
 		// branches, each opening in Branches. A row says only what matters for its
 		// group: how old, or how far behind.
 		now := time.Now()
-		cockpitCentered(c, false, func() {
-			ui.Row(c).FillWidth().MinWidth(0).Grow(1).AlignItems(ui.Stretch).Gap(10).Children(func() {
-				ui.Column(c).Width(150).Shrink(0).Gap(2).Justify(ui.SpaceEvenly).Label(tr("Branch groups")).Children(func() {
+		cockpitCentered(false, func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Align(s.Stretch), s.Gap(10)).Children(func() {
+				ui.Column().Style(s.Width(150), s.NoShrink(true), s.Gap(2), s.Justify(s.SpaceEvenly)).Label(tr("Branch groups")).Children(func() {
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for index, category := range categories {
 						index, category := index, category
 						count := len(health.Groups[index])
+						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 						c.Key(fmt.Sprintf("branch-group:%d", index))
 						active := selected == index
 						// Every tab has the same layout: dot, name, then the count at the
 						// right edge, so the three line up whatever their state.
-						tab := navButtonBase(c).FillWidth().MinWidth(0).Height(32).Gap(8).Padding(0, 10).AlignItems(ui.Center).
-							Radius(theme.Radius).Label(fmt.Sprintf("%d %s", count, category.name)).
+						tab := navButtonBase().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(32), s.Gap(8), s.Padding(0, 10), s.Align(s.Center), s.Radius(theme.Radius)).Label(fmt.Sprintf("%d %s", count, category.name)).
 							Tooltip(category.meaning).Selected(active).Disabled(count == 0)
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						switch {
 						case active:
+							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 							tab.Background(category.color.Alpha(0.14))
 						case count > 0 && tab.Hovered():
-							tab.Background(theme.SurfaceHover)
+							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+							tab.Background(s.Palette.SurfaceHover)
 						}
 						tab.Children(func() {
-							dot, label, number := category.color, theme.Text, theme.TextMuted
+							dot, label, number := category.color, s.Palette.Text, s.Palette.TextMuted
 							if count == 0 {
-								dot, label = theme.TextMuted.Alpha(0.35), theme.TextMuted.Alpha(0.6)
+								dot, label = s.Palette.TextMuted.Alpha(0.35), s.Palette.TextMuted.Alpha(0.6)
 							}
 							if active {
 								number = category.color
 							}
-							ui.Box(c).Width(8).Height(8).Radius(4).Background(dot).Shrink(0)
-							ui.Text(c, category.name).FontSize(theme.FontSize - 1).TextColor(label).SingleLine().Width(0).Grow(1).MinWidth(0)
-							ui.Text(c, fmt.Sprintf("%d", count)).FontSize(theme.FontSize - 1).Bold().TextColor(number).SingleLine().Shrink(0)
+							// TODO(mygo 1.0): .Background(dot) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(dot), s.NoShrink(true))
+							ui.Text(category.name).Style(s.FontSize(theme.FontSize-1), s.TextColor(label), s.SingleLine(true), s.Width(0), s.Grow(1), s.MinWidth(0))
+							ui.Textf("%d", count).Style(s.FontSize(theme.FontSize-1), s.FontWeight(s.Bold), s.TextColor(number), s.SingleLine(true), s.NoShrink(true))
 						})
+						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 						if tab.Clicked() && count > 0 {
 							a.cockpit.insights.healthCategory = index
 						}
 					}
 				})
-				ui.Box(c).Width(1).AlignSelf(ui.Stretch).Background(theme.Border.Alpha(0.6)).Shrink(0)
+				// TODO(mygo 1.0): .Background(s.Palette.Border.Alpha(0.6)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(s.Width(1), s.AlignSelf(s.Stretch), s.Background(s.Palette.Border.Alpha(0.6)), s.NoShrink(true))
 				// The list scrolls when there are many.
-				ui.Scroll(c).Grow(1).Basis(0).MinWidth(0).MaxHeight(158).Children(func() {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
+				ui.ScrollView().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxHeight(158)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Children(func() {
+						// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						for _, branch := range health.Groups[selected] {
 							branch := branch
 							c.Key("health-branch:" + branch.Name)
-							row := navButtonBase(c).FillWidth().MinWidth(0).Gap(8).Padding(4, 6).AlignItems(ui.Center).
-								Radius(theme.Radius).Role(ui.RoleOption).Label(branch.Name)
+							row := navButtonBase().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(4, 6), s.Align(s.Center), s.Radius(theme.Radius)).Role(ui.RoleOption).Label(branch.Name)
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 							if row.Hovered() {
-								row.Background(theme.SurfaceHover)
+								// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+								row.Background(s.Palette.SurfaceHover)
 							}
 							row.Children(func() {
-								ui.Icon(c, branchIcon).FontSize(13).TextColor(theme.TextMuted).Shrink(0)
-								ui.Text(c, branch.Name).SingleLine().Width(0).Grow(1).MinWidth(0).Tooltip(branch.Name)
+								ui.Icon(branchIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+								ui.Text(branch.Name).Style(s.SingleLine(true), s.Width(0), s.Grow(1), s.MinWidth(0)).Tooltip(branch.Name)
 								detail := cockpitBranchAge(branch.LastCommit, now)
 								behind := selected == branchCategoryBehind && branch.Behind > 0
 								if behind {
 									detail = health.Default
 								}
-								ui.Text(c, detail).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine().Shrink(0)
+								ui.Text(detail).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 								if behind {
-									countView(c, arrowDownIcon, strconv.Itoa(branch.Behind),
-										trf("Commits on %s that this branch does not have.", health.Default), theme.Warning, theme.FontSize-1)
+									countView(arrowDownIcon, strconv.Itoa(branch.Behind),
+										trf("Commits on %s that this branch does not have.", health.Default), s.Palette.Warning, theme.FontSize-1)
 								}
 							})
-							if row.Clicked() {
+							row.OnClick(func() {
 								a.revealBranch(branch.Name)
-							}
+							})
 						}
 					})
 				})
@@ -345,17 +362,17 @@ func cockpitBranchAge(unix int64, now time.Time) string {
 
 // cockpitToggleGroup frames a card's view toggles as one group, like the
 // layout switch in the header, so it is clear they choose between views.
-func cockpitToggleGroup(c *ui.Context, body func()) {
-	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2).Shrink(0).
-		Background(theme.Background).Border(1, theme.Border).Radius(7).Children(body)
+func cockpitToggleGroup(body func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), s.NoShrink(true), s.Background(s.Palette.
+		Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.Radius(7)).Children(body)
 }
 
 // cockpitViewToggle is a small icon button choosing between views of a card;
 // the shown one is marked. It returns true when it is pressed.
-func cockpitViewToggle(c *ui.Context, label string, icon *ui.SVG, active bool) bool {
+func cockpitViewToggle(label string, icon *ui.SVG, active bool) bool {
 	pressed := false
-	flatToggleIconButton(c, label, label, icon, 15, 4, active, func() { pressed = true })
+	flatToggleIconButton(label, label, icon, 15, 4, active, func() { pressed = true })
 	return pressed
 }
 
@@ -365,7 +382,8 @@ const heatLineDailyWeeks = 12
 
 // cockpitHeatLine draws the commits of each week as an area under a line, one
 // point per week, lined up with the month names the grid would have.
-func (a *app) cockpitHeatLine(c *ui.Context, weeks [][7]heatDay, step float32) {
+func (a *app) cockpitHeatLine(weeks [][7]heatDay, step float32) {
+	c := ui.Current()
 	theme := c.Theme()
 	// The plot keeps its width; zooming shows fewer weeks across it.
 	insights := &a.cockpit.insights
@@ -410,34 +428,39 @@ func (a *app) cockpitHeatLine(c *ui.Context, weeks [][7]heatDay, step float32) {
 		most = max(most, point.count)
 	}
 	const height = 98
-	ui.Row(c).FillWidth().MinWidth(0).Justify(ui.Center).AlignItems(ui.Start).Gap(6).Children(func() {
-		ui.Column(c).Width(26).Height(height).Padding(15, 0, 0, 0).Justify(ui.SpaceBetween).Shrink(0).Children(func() {
-			ui.Text(c, groupedNumber(most)).FontSize(theme.FontSize - 3).TextColor(theme.TextMuted).SingleLine()
-			ui.Text(c, "0").FontSize(theme.FontSize - 3).TextColor(theme.TextMuted).SingleLine()
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.Center), s.Align(s.Start), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(26), s.Height(height), s.Padding(15, 0, 0, 0), s.Justify(s.SpaceBetween), s.NoShrink(true)).Children(func() {
+			ui.Text(groupedNumber(most)).Style(s.FontSize(theme.FontSize-3), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.Text("0").Style(s.FontSize(theme.FontSize-3), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
-		ui.Column(c).Gap(3).Children(func() {
-			ui.Row(c).Gap(0).Height(12).Children(func() {
+		ui.Column().Style(s.Gap(3)).Children(func() {
+			ui.Row().Style(s.Gap(0), s.Height(12)).Children(func() {
 				for start := 0; start < len(points); {
 					month := points[start].date.Month()
 					end := start
 					for end < len(points) && points[end].date.Month() == month {
 						end++
 					}
+					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 					c.Key(fmt.Sprintf("heat-line-month:%d", start))
-					ui.Box(c).Width(float32(end-start) * step).Height(12).Clip().Children(func() {
+					// TODO(mygo 1.0): .Width(float32(end-start) * step) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(s.Width(float32(end-start)*step), s.Height(12), s.Overflow(s.Clip)).Children(func() {
 						if end-start >= 2 {
-							ui.Text(c, i18n.MonthLabel(points[start].date, currentLanguage)).FontSize(theme.FontSize - 3).
-								TextColor(theme.TextMuted).SingleLine()
+							ui.Text(i18n.MonthLabel(points[start].date, currentLanguage)).Style(s.FontSize(theme.FontSize-3), s.TextColor(s.Palette.
+								TextMuted), s.SingleLine(true))
 						}
 					})
 					start = end
 				}
 			})
-			plot := ui.Row(c).Width(width).Height(height).Label(tr("Commits per week"))
+			// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			plot := ui.Row().Style(s.Width(width), s.Height(height)).Label(tr("Commits per week"))
 			// hovered is the week under the pointer, found as the frame is built
 			// and drawn right after, with a dashed rule through it.
 			hovered := -1
+			// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 			plot.HandleInput(func(event ui.InputEvent) bool {
+				// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
 				switch event.Kind {
 				case ui.InputZoom:
 					insights.zoomHeatLine(len(all), event.X/width, event.Scale)
@@ -464,7 +487,7 @@ func (a *app) cockpitHeatLine(c *ui.Context, weeks [][7]heatDay, step float32) {
 					var grid ui.Path
 					y := r.Y + r.H - 3 - (r.H-9)*share
 					grid.MoveTo(r.X, y).LineTo(r.X+r.W, y)
-					p.StrokePath(&grid, 1, theme.Border.Alpha(0.5))
+					p.StrokePath(&grid, 1, s.Palette.Border.Alpha(0.5))
 				}
 				var area, stroke ui.Path
 				firstX, _ := point(0)
@@ -480,22 +503,22 @@ func (a *app) cockpitHeatLine(c *ui.Context, weeks [][7]heatDay, step float32) {
 					}
 				}
 				area.LineTo(lastX, r.Y+r.H-3).Close()
-				p.FillPath(&area, theme.Accent.Alpha(0.2))
-				p.StrokePath(stroke.Join(ui.RoundJoin), 1.75, theme.Accent)
+				p.FillPath(&area, s.Palette.Accent.Alpha(0.2))
+				p.StrokePath(stroke.Join(ui.RoundJoin), 1.75, s.Palette.Accent)
 				if hovered >= 0 && hovered < len(totals) {
 					x, y := point(hovered)
 					var rule ui.Path
 					rule.MoveTo(x, r.Y).LineTo(x, r.Y+r.H)
 					rule.Dash(0, 4, 3)
-					p.StrokePath(&rule, 1, theme.TextMuted.Alpha(0.8))
+					p.StrokePath(&rule, 1, s.Palette.TextMuted.Alpha(0.8))
 					var dot ui.Path
-					p.FillPath(dot.Circle(x, y, 3.5), theme.Accent)
+					p.FillPath(dot.Circle(x, y, 3.5), s.Palette.Accent)
 				}
 				for index := range totals {
 					if totals[index] == most {
 						x, y := point(index)
 						var dot ui.Path
-						p.FillPath(dot.Circle(x, y, 3), theme.Accent)
+						p.FillPath(dot.Circle(x, y, 3), s.Palette.Accent)
 					}
 				}
 			})
@@ -503,7 +526,8 @@ func (a *app) cockpitHeatLine(c *ui.Context, weeks [][7]heatDay, step float32) {
 				for index, point := range points {
 					c.Key(fmt.Sprintf("heat-line-week:%d", index))
 					tip := point.date.Format("2006-01-02") + " · " + contributorCountLabel(totals[index])
-					column := ui.Box(c).Width(0).Grow(1).MinWidth(0).FillHeight().Tooltip(tip)
+					column := ui.Box().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Tooltip(tip)
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if column.Hovered() {
 						hovered = index
 					}

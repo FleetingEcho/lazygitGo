@@ -3,7 +3,8 @@ package app
 import (
 	"context"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type packageUpdateState struct {
@@ -44,72 +45,76 @@ func (s *shell) startPackageInstall() {
 	}()
 }
 
-func (s *shell) packageUpdateView(c *ui.Context) {
+func (s *shell) packageUpdateView() {
+	c := ui.Current()
 	p := &s.packageUpdate
 	if !p.open {
 		return
 	}
 	theme := c.Theme()
+	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	services := c.Services()
 	closeDialog := func() { p.open = false }
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		if !p.installing {
 			back.OnShortcut(0, ui.KeyEscape, closeDialog)
 		}
 		back.Children(func() {
-			ui.Column(c).Width(460).MaxWidthPercent(92).Padding(18).Gap(12).
-				Background(theme.Background).Border(1, theme.Border).Radius(theme.Radius + 4).
+			ui.Column().Style(style.Width(460), style.MaxWidth(style.Percent(92)), style.Padding(18), style.Gap(12), style.Background(style.Palette.
+				Background), style.BorderWidth(1), style.BorderColor(style.Palette.
+				Border), style.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Software update")).Children(func() {
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, updateIcon).FontSize(20).TextColor(theme.Accent)
-					ui.Text(c, tr("Software update")).FontSize(19).Bold()
+				ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+					ui.Icon(updateIcon).Style(style.FontSize(20), style.TextColor(style.Palette.Accent))
+					ui.Text(tr("Software update")).Style(style.FontSize(19), style.FontWeight(style.Bold))
 				})
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case p.checking:
-					packageUpdateStatus(c, tr("Checking for updates…"))
+					packageUpdateStatus(tr("Checking for updates…"))
 				case p.installing && p.applying:
-					packageUpdateStatus(c, tr("Installing update…"))
+					packageUpdateStatus(tr("Installing update…"))
 				case p.installing:
-					packageUpdateStatus(c, tr("Downloading update…"))
+					packageUpdateStatus(tr("Downloading update…"))
 				case p.installed:
-					ui.Text(c, trf("Version %s is installed. Restart to use it.", p.release.Version))
+					ui.Text(trf("Version %s is installed. Restart to use it.", p.release.Version))
 				case p.release != nil && p.canInstall():
-					ui.Text(c, trf("Version %s is available", p.release.Version))
-					ui.Text(c, tr("Your system will ask for permission to install the update.")).TextColor(theme.TextMuted)
+					ui.Text(trf("Version %s is available", p.release.Version))
+					ui.Text(tr("Your system will ask for permission to install the update.")).Style(style.TextColor(style.Palette.TextMuted))
 				case p.release != nil:
-					ui.Text(c, packageUpdateAdvice(*p.release))
+					ui.Text(packageUpdateAdvice(*p.release))
 				case p.err == "":
-					ui.Text(c, trf("Version %s is the latest release.", currentAppVersion()))
+					ui.Text(trf("Version %s is the latest release.", currentAppVersion()))
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if p.err != "" {
-					ui.Scroll(c).MaxHeight(140).FillWidth().Children(func() {
-						ui.Text(c, p.err).TextColor(theme.Danger).Selectable()
+					ui.ScrollView().Style(style.MaxHeight(140), style.Width(style.Fill)).Children(func() {
+						ui.Text(p.err).Style(style.TextColor(style.Palette.Danger)).Selectable()
 					})
 				}
-				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					dialogSecondaryButton(c, tr("Close")).Disabled(p.installing).OnClick(closeDialog)
+				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+					dialogSecondaryButton(tr("Close")).Disabled(p.installing).OnClick(closeDialog)
 					if p.release != nil && p.err != "" && !p.installing {
-						dialogSecondaryButton(c, tr("Open GitHub releases")).OnClick(func() {
+						dialogSecondaryButton(tr("Open GitHub releases")).OnClick(func() {
 							services.OpenURL(projectRepositoryURL + "/releases")
 						})
 					}
 					switch {
 					case p.installed:
-						navPrimaryButton(c, tr("Restart now")).OnClick(p.restart)
+						navPrimaryButton(tr("Restart now")).OnClick(p.restart)
 					case p.checking || p.installing:
 					case p.canInstall():
-						navPrimaryButton(c, tr("Download and install")).OnClick(s.startPackageInstall)
+						navPrimaryButton(tr("Download and install")).OnClick(s.startPackageInstall)
 					case p.release != nil:
 						page := p.release.Page
 						if page == "" {
 							page = projectRepositoryURL + "/releases"
 						}
-						navPrimaryButton(c, tr("Release notes and downloads")).OnClick(func() { services.OpenURL(page) })
+						navPrimaryButton(tr("Release notes and downloads")).OnClick(func() { services.OpenURL(page) })
 					case p.err != "":
-						navPrimaryButton(c, tr("Try again")).OnClick(s.checkForUpdates)
+						navPrimaryButton(tr("Try again")).OnClick(s.checkForUpdates)
 					}
 				})
 			})
@@ -117,9 +122,9 @@ func (s *shell) packageUpdateView(c *ui.Context) {
 	})
 }
 
-func packageUpdateStatus(c *ui.Context, text string) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Spinner(c).Label(text)
-		ui.Text(c, text)
+func packageUpdateStatus(text string) {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Spinner().Label(text)
+		ui.Text(text)
 	})
 }

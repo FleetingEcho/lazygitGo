@@ -5,7 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestRemoteExplorerDownloadStaysOnDirectoryRow(t *testing.T) {
@@ -14,7 +15,7 @@ func TestRemoteExplorerDownloadStaysOnDirectoryRow(t *testing.T) {
 		{source: -1, path: "linuxuser/.ssh", name: ".ssh", depth: 1},
 		{source: 0, path: "linuxuser/.bashrc", name: ".bashrc", depth: 1},
 	}
-	tester := ui.NewTester(func(c *ui.Context) { ui.Column(c).Width(280).Height(400).Children(func() { a.codeFileExplorer(c) }) }, 300, 420)
+	tester := ui.NewTester(func() { ui.Column().Style(s.Width(280), s.Height(400)).Children(func() { a.codeFileExplorer() }) }, 300, 420)
 	tester.Frame()
 	directory, ok := tester.Find("Collapse directory linuxuser/.ssh")
 	if !ok {

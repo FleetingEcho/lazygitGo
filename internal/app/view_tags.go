@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -124,6 +125,7 @@ func (a *app) confirmDeleteTag(tag repository.Tag) {
 	})
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // tagRowMenu is the right-click menu for a tag row.
 func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	rows := a.visibleTags()
@@ -133,9 +135,9 @@ func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	item := rows[row.Index]
 	tag := item.tag
 	detailsDisabled := a.actionBusy || a.session == nil
-	if m.Item(tr("Compare with current branch")).Disabled(detailsDisabled).Chosen() {
+	m.Item(tr("Compare with current branch")).Disabled(detailsDisabled).OnClick(func() {
 		a.openTagAction(tag, tagActionCompare)
-	}
+	})
 	mergeReason := ""
 	if detail, ready := a.selectedTagDetail(tag); ready {
 		mergeReason = a.tagMergeBlockedReason(detail)
@@ -151,95 +153,111 @@ func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	if mergeItem.Chosen() {
 		a.openTagAction(tag, tagActionMerge)
 	}
-	if m.Item(tr("Create branch from tag")).Disabled(detailsDisabled).Chosen() {
+	m.Item(tr("Create branch from tag")).Disabled(detailsDisabled).OnClick(func() {
 		a.openTagAction(tag, tagActionCreateBranch)
-	}
-	if m.Item(tr("Checkout tag")).Disabled(detailsDisabled).Chosen() {
+	})
+	m.Item(tr("Checkout tag")).Disabled(detailsDisabled).OnClick(func() {
 		a.openTagAction(tag, tagActionCheckout)
-	}
-	if m.Item(tr("Show target in Graph")).Disabled(detailsDisabled || !a.sectionVisible(sectionGraph)).Chosen() {
+	})
+	m.Item(tr("Show target in Graph")).Disabled(detailsDisabled || !a.sectionVisible(sectionGraph)).OnClick(func() {
 		a.openTagAction(tag, tagActionShowInGraph)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Push tag")).Shortcut(a.menuKey("Tags", ui.Shift, ui.KeyP)).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).Chosen() {
+	// TODO(mygo 1.0): this handler changes a.selectedTag, a.selectedTagRow, a.tagRemote, a.showTagPushForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	m.Item(tr("Push tag")).Shortcut(a.menuKey("Tags", ui.Shift, ui.KeyP)).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(func() {
 		a.selectedTag, a.selectedTagRow = item.source, row.Index
 		if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
 			a.tagRemote = a.snapshot.Remotes[0].Name
 		}
 		a.showTagPushForm = true
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Copy tag name")).Chosen() {
+	m.Item(tr("Copy tag name")).OnClick(func() {
 		a.notifyCopied(services, "tag name", tag.Name)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Delete tag")).Shortcut(a.menuKey("Tags", 0, ui.KeyD)).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Delete tag")).Shortcut(a.menuKey("Tags", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(func() {
 		a.selectedTag, a.selectedTagRow = item.source, row.Index
 		a.confirmDeleteTag(tag)
-	}
-	if m.Item(tr("Delete remote tag")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).Chosen() {
+	})
+	m.Item(tr("Delete remote tag")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(func() {
 		a.openDeleteRemoteTag(tag)
-	}
+	})
 }
 
-func (a *app) tagFormModal(c *ui.Context) {
-	a.repositoryFormModal(c, &a.showTagForm, 560, "Create Tag",
+func (a *app) tagFormModal() {
+	c := ui.Current()
+	a.repositoryFormModal(&a.showTagForm, 560, "Create Tag",
 		"Name a fixed point in repository history.", tagsIcon, func() {
 			// Enter in any field creates the tag, as the button does.
 			submitted := false
-			ui.Row(c).Gap(10).AlignItems(ui.End).Children(func() {
-				submitted = recordedField(ui.TextInput(c, &a.tagName)).Label(tr("Tag name")).
-					Placeholder(tr("v1.0.0")).Grow(1).AutoFocus().Submitted() || submitted
-				submitted = recordedField(ui.TextInput(c, &a.tagRef)).Label(tr("Target ref")).
-					Placeholder(tr("HEAD")).Width(180).Submitted() || submitted
+			ui.Row().Style(s.Gap(10), s.Align(s.End)).Children(func() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.tagName in a *ui.Signal and pass it
+				// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
+				submitted = recordedField(ui.TextInput(&a.tagName)).Label(tr("Tag name")).
+					Placeholder(tr("v1.0.0")).Style(s.Grow(1)).AutoFocus().Submitted() || submitted
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.tagRef in a *ui.Signal and pass it
+				// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
+				submitted = recordedField(ui.TextInput(&a.tagRef)).Label(tr("Target ref")).
+					Placeholder(tr("HEAD")).Style(s.Width(180)).Submitted() || submitted
 			})
 			tagProblem := refNameProblem(a.tagName)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if tagProblem != "" {
-				ui.Text(c, tagProblem).TextColor(c.Theme().Danger).FontSize(c.Theme().FontSize - 1)
+				// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(tagProblem).Style(s.TextColor(s.Palette.Danger), s.FontSize(c.Theme().FontSize-1))
 			}
-			recordedInput(ui.Checkbox(c, &a.tagAnnotated, tr("Annotated tag")))
+			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.tagAnnotated in a *ui.Signal and pass it
+			recordedInput(ui.Checkbox(&a.tagAnnotated, tr("Annotated tag")))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.tagAnnotated {
-				submitted = recordedField(ui.TextInput(c, &a.tagMessage)).Label(tr("Tag message")).
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.tagMessage in a *ui.Signal and pass it
+				// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
+				submitted = recordedField(ui.TextInput(&a.tagMessage)).Label(tr("Tag message")).
 					Placeholder(tr("Describe this release")).Submitted() || submitted
 			}
-			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+				// TODO(mygo 1.0): this handler changes a.showTagForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
 					a.showTagForm = false
-				}
+				})
 				invalid := strings.TrimSpace(a.tagName) == "" || tagProblem != "" ||
 					(a.tagAnnotated && strings.TrimSpace(a.tagMessage) == "")
-				if navPrimaryButton(c, tr("Create tag")).Disabled(a.actionBusy || invalid).Clicked() || (submitted && !a.actionBusy && !invalid) {
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+				if navPrimaryButton(tr("Create tag")).Disabled(a.actionBusy || invalid).Clicked() || (submitted && !a.actionBusy && !invalid) {
 					a.beginCreateTag()
 				}
 			})
 		})
 }
 
-func (a *app) tagsView(c *ui.Context) {
+func (a *app) tagsView() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).Grow(1).Children(func() {
-		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionTags],
+	ui.Column().Style(s.Grow(1)).Children(func() {
+		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionTags],
 			"Expand list pane", func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-					paneTitleAction(c, tagsIcon, "Repository tags",
+				islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
+					paneTitleAction(tagsIcon, "Repository tags",
 						a.repositoryRefresh("Refresh tags", "Read the tags again (F5)"), "Create tag", "Tag a commit",
 						a.actionBusy, func() {
 							a.showTagForm = true
 							a.tagRef = "HEAD"
 						}, func() {
-							a.listFilterButton(c, &a.tagFilterState, a.tagFilterSpec())
+							a.listFilterButton(&a.tagFilterState, a.tagFilterSpec())
 						}, func() {
-							paneCollapseButton(c, &a.workspacePaneCollapsed[sectionTags], "Collapse list pane")
+							paneCollapseButton(&a.workspacePaneCollapsed[sectionTags], "Collapse list pane")
 						})
-					a.listFilterChip(c, &a.tagFilterState, a.tagFilterSpec())
+					a.listFilterChip(&a.tagFilterState, a.tagFilterSpec())
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(a.snapshot.Tags) == 0 {
-						ui.Column(c).Grow(1).Center().Children(func() {
-							ui.Text(c, tr("No tags")).TextColor(theme.TextMuted)
+						ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							ui.Text(tr("No tags")).Style(s.TextColor(s.Palette.TextMuted))
 						})
 						return
 					}
 					visible := a.visibleTags()
-					listSearchField(c, &a.sectionSearch[sectionTags], &a.tagFilter,
+					listSearchField(&a.sectionSearch[sectionTags], &a.tagFilter,
 						"Search repository tags", "Filter by tag name or message",
 						len(visible), len(a.snapshot.Tags), func() {
 							a.selectTagRow(0)
@@ -247,17 +265,18 @@ func (a *app) tagsView(c *ui.Context) {
 						})
 					visible = a.visibleTags()
 					if len(visible) == 0 {
-						listSearchEmpty(c, "No repository tags match this search")
+						listSearchEmpty("No repository tags match this search")
 						return
 					}
-					list := a.keyboardList(c, &a.tagList, len(visible)).Grow(1).Rows(func(row ui.ListRow) {
+					// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
+					list := a.keyboardList(&a.tagList, len(visible)).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
 						tag := visible[row.Index].tag
 						services := row.Context.Services()
-						ui.Column(row.Context).Gap(2).
-							Padding(7, 8+scrollbarGutter(theme), 7, 8).Children(func() {
+						ui.Column(row.Context).Style(s.Gap(2), s.Padding(7, 8+scrollbarGutter(theme), 7, 8)).Children(func() {
 							ui.Text(row.Context, tag.Name)
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if tag.Message != "" {
-								ui.Text(row.Context, tag.Message).TextColor(secondaryRowColor(theme, row))
+								ui.Text(row.Context, tag.Message).Style(s.TextColor(secondaryRowColor(theme, row)))
 							}
 						}).ObserveInput(a.rightClickChooses(func() {
 							if a.selectedTagRow != row.Index {
@@ -274,23 +293,25 @@ func (a *app) tagsView(c *ui.Context) {
 					}
 				})
 			}, func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(10).Padding(16)).Children(func() {
+				islandCard(ui.Column().Style(s.Grow(1), s.Gap(10), s.Padding(16))).Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.selectedTag < 0 || a.selectedTag >= len(a.snapshot.Tags) {
-						a.emptyRegion(c, "empty-tag", tr("Select a tag"), ui.Column(c).Grow(1).Center()).Children(func() {
-							ui.Text(c, tr("Select a tag")).TextColor(theme.TextMuted)
+						a.emptyRegion("empty-tag", tr("Select a tag"), ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+							ui.Text(tr("Select a tag")).Style(s.TextColor(s.Palette.TextMuted))
 						})
 						return
 					}
 					tag := a.snapshot.Tags[a.selectedTag]
 					a.requestTagDetails(tag)
-					ui.Text(c, tag.Name).FontSize(18).Bold()
+					ui.Text(tag.Name).Style(s.FontSize(18), s.FontWeight(s.Bold))
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if tag.Message != "" {
-						ui.Text(c, tag.Message).TextColor(theme.TextMuted)
+						ui.Text(tag.Message).Style(s.TextColor(s.Palette.TextMuted))
 					}
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 						detail, detailReady := a.selectedTagDetail(tag)
 						compareDisabled := a.actionBusy || !detailReady || detail.HeadHash == ""
-						iconTextButtonState(c, "Compare", "Compare this tag with the current branch", compareIcon,
+						iconTextButtonState("Compare", "Compare this tag with the current branch", compareIcon,
 							false, compareDisabled, func() { a.runTagAction(tag, detail, tagActionCompare) })
 						mergeReason := ""
 						if detailReady {
@@ -300,80 +321,88 @@ func (a *app) tagsView(c *ui.Context) {
 						if mergeReason != "" {
 							mergeTooltip = mergeReason
 						}
-						iconTextButtonState(c, "Merge tag", mergeTooltip, mergeIcon,
+						iconTextButtonState("Merge tag", mergeTooltip, mergeIcon,
 							true, !detailReady || mergeReason != "", func() { a.runTagAction(tag, detail, tagActionMerge) })
-						iconTextButtonState(c, "Create branch", "Create and check out a branch at this tag", branchIcon,
+						iconTextButtonState("Create branch", "Create and check out a branch at this tag", branchIcon,
 							false, a.actionBusy || !detailReady, func() { a.runTagAction(tag, detail, tagActionCreateBranch) })
-						iconButton(c, "Show target in Graph", "Show this tag's target commit in Graph", graphIcon,
+						iconButton("Show target in Graph", "Show this tag's target commit in Graph", graphIcon,
 							a.actionBusy || !detailReady || !a.sectionVisible(sectionGraph), func() {
 								a.runTagAction(tag, detail, tagActionShowInGraph)
 							})
-						toolbarSeparator(c)
-						iconButton(c, "Push tag", "Push tag", pushIcon, a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
+						toolbarSeparator()
+						iconButton("Push tag", "Push tag", pushIcon, a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
 							a.showTagPushForm = true
 							if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
 								a.tagRemote = a.snapshot.Remotes[0].Name
 							}
 						})
-						iconButton(c, "Delete tag", "Delete tag", trashIcon, a.actionBusy, func() {
+						iconButton("Delete tag", "Delete tag", trashIcon, a.actionBusy, func() {
 							a.confirmDeleteSelectedTag()
 						})
-						iconButton(c, "Delete remote tag", "Delete remote tag", deleteRemoteTagIcon, a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
+						iconButton("Delete remote tag", "Delete remote tag", deleteRemoteTagIcon, a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
 							a.openDeleteRemoteTag(tag)
 						})
-						iconButton(c, "Push all tags", "Push all tags", pushAllTagsIcon, a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
+						iconButton("Push all tags", "Push all tags", pushAllTagsIcon, a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
 							a.beginPushAllTags()
 						})
 					})
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.showTagPushForm {
-						ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-							recordedField(ui.TextInput(c, &a.tagRemote)).Label(tr("Remote name")).Grow(1)
-							if navButton(c, tr("Cancel push")).Disabled(a.actionBusy).Clicked() {
+						ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+							// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.tagRemote in a *ui.Signal and pass it
+							recordedField(ui.TextInput(&a.tagRemote)).Label(tr("Remote name")).Style(s.Grow(1))
+							// TODO(mygo 1.0): this handler changes a.showTagPushForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+							navButton(tr("Cancel push")).Disabled(a.actionBusy).OnClick(func() {
 								a.showTagPushForm = false
-							}
-							if navPrimaryButton(c, tr("Push selected tag")).Disabled(a.actionBusy || strings.TrimSpace(a.tagRemote) == "").Clicked() {
+							})
+							navPrimaryButton(tr("Push selected tag")).Disabled(a.actionBusy || strings.TrimSpace(a.tagRemote) == "").OnClick(func() {
 								a.beginPushTag()
-							}
+							})
 						})
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.showTagRemoteDeleteForm {
-						ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-							recordedField(ui.TextInput(c, &a.tagRemote)).Label(tr("Remote name")).Grow(1)
-							if navButton(c, tr("Cancel delete")).Disabled(a.actionBusy).Clicked() {
+						ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+							// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.tagRemote in a *ui.Signal and pass it
+							recordedField(ui.TextInput(&a.tagRemote)).Label(tr("Remote name")).Style(s.Grow(1))
+							// TODO(mygo 1.0): this handler changes a.showTagRemoteDeleteForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+							navButton(tr("Cancel delete")).Disabled(a.actionBusy).OnClick(func() {
 								a.showTagRemoteDeleteForm = false
-							}
-							if navPrimaryButton(c, tr("Delete remote tag")).Disabled(a.actionBusy || strings.TrimSpace(a.tagRemote) == "").Clicked() {
+							})
+							navPrimaryButton(tr("Delete remote tag")).Disabled(a.actionBusy || strings.TrimSpace(a.tagRemote) == "").OnClick(func() {
 								a.confirmDeleteRemoteTag()
-							}
+							})
 						})
 					}
+					// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					switch {
 					case a.tagDetails.loading && a.tagDetails.detail.Name == "":
-						loadingPane(c, "Loading tag details", "Reading this tag's target and its relationship to HEAD…")
+						loadingPane("Loading tag details", "Reading this tag's target and its relationship to HEAD…")
 					case a.tagDetails.err != "":
-						ui.Column(c).Grow(1).Center().Gap(8).Padding(20).Children(func() {
-							ui.Text(c, tr("Could not load tag details")).Bold().TextColor(theme.Danger)
-							ui.Text(c, a.tagDetails.err).TextColor(theme.TextMuted).TextAlign(ui.Center)
-							if navButton(c, tr("Retry")).Clicked() {
+						ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(20)).Children(func() {
+							ui.Text(tr("Could not load tag details")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+							ui.Text(a.tagDetails.err).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+							// TODO(mygo 1.0): this handler changes a.tagDetails.key, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+							navButton(tr("Retry")).OnClick(func() {
 								a.tagDetails.key = ""
-							}
+							})
 						})
 					default:
 						detail, ready := a.selectedTagDetail(tag)
 						if !ready {
-							a.emptyRegion(c, "empty-tag", tr("Select a tag"), ui.Column(c).Grow(1).Center()).Children(func() {
-								ui.Text(c, tr("Select a tag")).TextColor(theme.TextMuted)
+							a.emptyRegion("empty-tag", tr("Select a tag"), ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+								ui.Text(tr("Select a tag")).Style(s.TextColor(s.Palette.TextMuted))
 							})
 							return
 						}
-						a.tagMetadata(c, detail)
-						a.tagRelationCard(c, detail)
-						ui.Divider(c).FillWidth()
-						ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-							ui.Icon(c, commitIcon).FontSize(13).TextColor(theme.Accent)
-							ui.Text(c, tr("Target commit")).Bold()
+						a.tagMetadata(detail)
+						a.tagRelationCard(detail)
+						ui.Divider().Style(s.Width(s.Fill))
+						ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+							ui.Icon(commitIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+							ui.Text(tr("Target commit")).Style(s.FontWeight(s.Bold))
 						})
-						a.commitDetailBody(c, &detail.Commit, "This tag does not point to a commit.", nil,
+						a.commitDetailBody(&detail.Commit, "This tag does not point to a commit.", nil,
 							a.historyCommitDetailViewState())
 					}
 				})

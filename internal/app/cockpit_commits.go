@@ -5,7 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -25,6 +26,7 @@ const (
 	cockpitCommitHistoryMinViewport = 2 * cockpitCommitHistoryRowHeight
 )
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // cockpitCommitBranch is the branch the card shows when it is not the checked
 // out one, and the commits read for it.
 type cockpitCommitBranch struct {
@@ -86,23 +88,27 @@ func (a *app) cockpitHistoryCommits() (commits []repository.Commit, loading bool
 
 // cockpitCommitBranchButton names the branch the card shows and lists the local
 // branches to switch to.
-func (a *app) cockpitCommitBranchButton(c *ui.Context) {
+func (a *app) cockpitCommitBranchButton() {
+	c := ui.Current()
 	theme := c.Theme()
 	state := &a.cockpit.commitBranch
 	current := state.branch
 	if current == "" {
 		current = a.snapshot.Branch
 	}
-	button := navButtonBase(c).Padding(4, 8).Gap(6).AlignItems(ui.Center).Radius(theme.Radius).Shrink(1).MinWidth(0).
+	button := navButtonBase().Style(s.Padding(4, 8), s.Gap(6), s.Align(s.Center), s.Radius(theme.Radius), s.Shrink(1), s.MinWidth(0)).
 		Label(tr("Branch")).Tooltip(tr("Choose the branch whose commits are shown") + " · " + current)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if button.Hovered() {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.SurfaceHover)
 	}
 	button.PopoverMenuButton(func(m *ui.Menu) {
 		for _, branch := range a.snapshot.Branches {
 			if branch.DetachedHead || branch.Name == "" {
 				continue
 			}
+			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if m.Item(branch.Name).Checked(branch.Name == current).Chosen() && branch.Name != current {
 				// Only this card's state changes; the rows it already holds stay
 				// until the chosen branch's arrive. A read still in flight for
@@ -117,19 +123,20 @@ func (a *app) cockpitCommitBranchButton(c *ui.Context) {
 				state.loadedFor = ""
 				state.branch, state.err, state.loading = branch.Name, "", false
 				state.token++
+				// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 				state.scroll = ui.ScrollState{}
 			}
 		}
 	})
 	button.Children(func() {
-		ui.Icon(c, branchIcon).FontSize(14).TextColor(theme.TextMuted).Shrink(0)
-		ui.Text(c, current).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).SingleLine().Ellipsis("…").MinWidth(0)
+		ui.Icon(branchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		ui.Text(current).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 	})
 }
 
 // cockpitCommitGlyph distinguishes merges, tagged releases, branch tips and
 // ordinary commits without inventing activity that is not in Git history.
-func cockpitCommitGlyph(theme *ui.Theme, commit repository.Commit) (*ui.SVG, ui.Color) {
+func cockpitCommitGlyph(theme *ui.Theme, commit repository.Commit) (*ui.SVG, s.Color) {
 	if len(commit.Tags) > 0 {
 		return tagsIcon, theme.Warning
 	}
@@ -195,69 +202,75 @@ func cockpitCommitHistoryMeta(commit repository.Commit, currentBranch string) st
 
 // cockpitCommitHistoryCard brings the repository's real, already-loaded
 // History page into the Overview. It does not start another Git history scan.
-func (a *app) cockpitCommitHistoryCard(c *ui.Context, summary cockpitSummary) {
+func (a *app) cockpitCommitHistoryCard(summary cockpitSummary) {
+	c := ui.Current()
 	actions := func() {
 		if _, loading, _ := a.cockpitHistoryCommits(); loading {
-			ui.Spinner(c).Label(tr("Reading the history…"))
+			ui.Spinner().Label(tr("Reading the history…"))
 		}
-		a.cockpitCommitBranchButton(c)
+		a.cockpitCommitBranchButton()
 		if !a.sectionVisible(sectionHistory) {
 			return
 		}
-		if cockpitTextLink(c, tr("View all"), tr("View all commit history"), tr("Commit history")) {
+		if cockpitTextLink(tr("View all"), tr("View all commit history"), tr("Commit history")) {
 			a.setWorkspaceTab(sectionHistory)
 		}
 	}
-	a.cockpitCardWithActions(c, "commit-history", "Commit history", historyIcon, actions, func() {
+	a.cockpitCardWithActions("commit-history", "Commit history", historyIcon, actions, func() {
 		theme := c.Theme()
 		commits, branchLoading, branchErr := a.cockpitHistoryCommits()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if branchErr != "" {
-			ui.Text(c, branchErr).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+			ui.Text(branchErr).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(commits) == 0 {
 			if branchLoading || summary.Repository.DetailsLoading {
-				cockpitLoading(c, tr("Reading the history…"), 130)
+				cockpitLoading(tr("Reading the history…"), 130)
 				return
 			}
-			ui.Row(c).FillWidth().MinWidth(0).Grow(1).Center().Children(func() {
-				ui.Text(c, tr("No commits yet")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("No commits yet")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 			})
 			return
 		}
 		if len(commits) > cockpitCommitHistoryLimit {
 			commits = commits[:cockpitCommitHistoryLimit]
 		}
-		scroll := ui.Scroll(c).FillWidth().MinWidth(0).
-			Grow(1).Basis(0).MinHeight(cockpitCommitHistoryMinViewport).MaxHeight(cockpitCommitHistoryViewport).TrackScroll(&a.cockpit.commitBranch.scroll)
+		scroll := ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Basis(0), s.MinHeight(cockpitCommitHistoryMinViewport), s.MaxHeight(cockpitCommitHistoryViewport)).TrackScroll(&a.cockpit.commitBranch.scroll)
 		scroll.Children(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Padding(0, scrollbarGutter(theme), 0, 0).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, scrollbarGutter(theme), 0, 0)).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for index, commit := range commits {
 					commit := commit
+					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 					c.Key(fmt.Sprintf("cockpit-commit:%d:%s", index, commit.Hash))
 					subject := strings.TrimSpace(commit.Subject)
 					if subject == "" {
 						subject = commit.ShortHash
 					}
-					row := navButtonBase(c).FillWidth().MinWidth(0).Gap(9).Padding(3, 4).
-						AlignItems(ui.Center).Clip().Radius(theme.Radius).Role(ui.RoleOption).Label(subject)
+					row := navButtonBase().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(9), s.Padding(3, 4), s.Align(s.Center), s.Overflow(s.Clip), s.Radius(theme.Radius)).Role(ui.RoleOption).Label(subject)
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if row.Hovered() {
-						row.Background(theme.SurfaceHover)
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+						row.Background(s.Palette.SurfaceHover)
 					}
 					row.Children(func() {
 						glyph, color := cockpitCommitGlyph(theme, commit)
-						ui.Icon(c, glyph).FontSize(16).TextColor(color).Shrink(0)
-						ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-							ui.Text(c, subject).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+						// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Icon(glyph).Style(s.FontSize(16), s.TextColor(color), s.NoShrink(true))
+						ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+							ui.Text(subject).Style(s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 							if meta := cockpitCommitHistoryMeta(commit, a.snapshot.Branch); meta != "" {
-								ui.Text(c, meta).SingleLine().Ellipsis("…").MinWidth(0).
-									TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+								ui.Text(meta).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.TextColor(s.Palette.
+									TextMuted), s.FontSize(theme.FontSize-1))
 							}
 						})
 					})
-					if row.Clicked() {
+					row.OnClick(func() {
 						a.showCommitInHistory(commit.Hash)
-					}
+					})
 				}
 			})
 		})

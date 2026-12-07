@@ -4,10 +4,11 @@ import (
 	"math"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-func glyphInkCenter(tester *ui.Tester, bounds ui.Rect, want ui.Color) (float32, float32, bool) {
+func glyphInkCenter(tester *ui.Tester, bounds ui.Rect, want s.Color) (float32, float32, bool) {
 	want = want.SRGB()
 	minX, minY, maxX, maxY := bounds.X+bounds.W, bounds.Y+bounds.H, float32(-1), float32(-1)
 	image := tester.Image()
@@ -55,12 +56,13 @@ func TestPaneSplitCentersEllipsisWithinGrip(t *testing.T) {
 			a := newApp(fakeOpener{})
 			theme := themeForSettings(a.settings, false)
 			height := float32(72)
-			tester := ui.NewTester(func(c *ui.Context) {
+			tester := ui.NewTester(func() {
+				c := ui.Current()
 				c.SetTheme(theme)
-				paneSplitWithGrip(c, &height, test.vertical, false,
-					func() { ui.Box(c).Fill().Label("Commit message") },
-					func() { ui.Box(c).Fill().Label("Changed files") },
-				).Fill()
+				paneSplitWithGrip(&height, test.vertical, false,
+					func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("Commit message") },
+					func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("Changed files") },
+				).Style(s.Width(s.Fill), s.Height(s.Fill))
 			}, 360, 240)
 			tester.Frame()
 

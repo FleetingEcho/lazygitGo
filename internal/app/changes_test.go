@@ -9,7 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -309,8 +310,8 @@ func TestChangesKeepsFoldControlsWhenAllMatchingFilesAreHidden(t *testing.T) {
 
 func TestChangesHeaderTitleTogglesFileList(t *testing.T) {
 	a := newApp(nil)
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.changeHeaderRow(c, "Changes", folderIcon, 66, a.changesExpanded, changeSectionChanges)
+	tt := ui.NewTester(func() {
+		a.changeHeaderRow("Changes", folderIcon, 66, a.changesExpanded, changeSectionChanges)
 	}, 330, 100)
 	tt.Frame()
 	title, ok := tt.Find("Changes")
@@ -778,8 +779,8 @@ func TestFileHistoryCentersLoadingOverTheCommitList(t *testing.T) {
 		a.fileHistoryLoading = firstPage
 		a.fileHistoryLoadingMore = !firstPage
 		const height = 700
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() { a.fileHistoryCommitsView(c) })
+		tt := ui.NewTester(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() { a.fileHistoryCommitsView() })
 		}, 420, height)
 		tt.Frame()
 		label, ok := tt.Find("Loading older commits…")

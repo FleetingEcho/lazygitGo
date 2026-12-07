@@ -11,7 +11,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestTreeGuideGroupsFollowActualVisibleBranches(t *testing.T) {
@@ -163,6 +164,7 @@ const (
 	treeGuideTestListY = 16
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type treeGuideFixture struct {
 	app      *app
 	tester   *ui.Tester
@@ -178,31 +180,35 @@ func newTreeGuideFixture(paths []string, selected, width, listHeight int) *treeG
 	f.list.Key = func(row int) any { return fileTreeKey(f.rows, row) }
 	f.list.Label = func(row int) string { return fileTreeLabel(f.rows, row) }
 	windowHeight := treeGuideTestListY + listHeight + 40
-	f.tester = ui.NewTesterWith(func(c *ui.Context) {
+	f.tester = ui.NewTesterWith(func() {
 		f.rows = buildFileTreeRows(paths, true, f.app.fileTreeCollapsed, "test")
 		guides := treeGuideGroups(f.rows)
-		ui.Box(c).Fill().Background(c.Theme().Background).Children(func() {
-			ui.List(c, &f.list, len(f.rows)).Absolute().
-				Left(treeGuideTestListX).Top(treeGuideTestListY).Size(float32(width-2*treeGuideTestListX), float32(listHeight)).
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+			// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
+			ui.List(&f.list, len(f.rows)).Style(s.Position(s.Absolute), s.Left(treeGuideTestListX), s.Top(treeGuideTestListY), s.Width(float32(width-2*treeGuideTestListX)), s.Height(float32(listHeight))).
 				Rows(func(row ui.ListRow) {
 					item := f.rows[row.Index]
 					var element ui.Element
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if item.isDirectory() {
 						element = f.app.fileTreeDirectoryRow(row.Context, "test", item, row.Selected(), func() {
 							f.selected = row.Index
 						})
 					} else {
-						fileRow := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).
-							Padding(6, 8, 6, float32(8+treeIndentStep*item.depth)).Label("file " + item.path)
+						// TODO(mygo 1.0): .Padding(float32(8 + treeIndentStep*item.depth)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						fileRow := ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 8, 6, float32(8+treeIndentStep*item.depth))).Label("file " + item.path)
 						fileRow.Children(func() {
 							fileTypeMark(row.Context, item.path, 13, row.Selected())
-							ui.Text(row.Context, item.name).TextColor(secondaryRowColor(row.Context.Theme(), row)).SingleLine()
+							// TODO(mygo 1.0): .TextColor(secondaryRowColor(row.Context.Theme(), row)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(row.Context, item.name).Style(s.TextColor(secondaryRowColor(row.Context.Theme(), row)), s.SingleLine(true))
 						})
 						element = fileRow
 					}
 					// Deliberately vary adjacent row heights: normalized intervals
 					// must meet at the same absolute Y, not assume a fixed 64 DIP stroke.
-					guides.decorate(element, item, row).Height(float32(20 + 4*(row.Index%3)))
+					// TODO(mygo 1.0): .Height(float32(20 + 4*(row.Index%3))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					guides.decorate(element, item, row).Style(s.Height(float32(20 + 4*(row.Index%3))))
 				})
 		})
 	}, width, windowHeight, ui.TesterOptions{Dark: true})
@@ -266,7 +272,7 @@ func treeGuidePixelDistance(a, b color.RGBA) int {
 	return difference(a.R, b.R) + difference(a.G, b.G) + difference(a.B, b.B) + difference(a.A, b.A)
 }
 
-func blendTreeGuidePixel(ink, background ui.Color) color.RGBA {
+func blendTreeGuidePixel(ink, background s.Color) color.RGBA {
 	alpha := uint32(ink.A)
 	blend := func(foreground, back uint8) uint8 {
 		return uint8((uint32(foreground)*alpha + uint32(back)*(255-alpha) + 127) / 255)
@@ -413,7 +419,7 @@ func TestTreeGuideRenderingSurvivesVirtualizationAndClipsToList(t *testing.T) {
 	if last < 0 {
 		t.Fatal("scroll target missing")
 	}
-	f.list.ScrollTo(last, ui.Start)
+	f.list.ScrollTo(last, s.Start)
 	f.tester.Frame()
 	if f.tester.HasText("child") {
 		t.Fatal("scroll target did not virtualize the off-screen parent directories")

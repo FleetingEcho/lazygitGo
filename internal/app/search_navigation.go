@@ -2,8 +2,6 @@ package app
 
 import (
 	"strings"
-
-	"github.com/egoist/mygo/legacy/ui"
 )
 
 // wrappedSearchRow moves through filtered results, wrapping at either end. If
@@ -201,18 +199,18 @@ func (a *app) navigateActiveSearch(direction int) {
 
 // searchNavigationButtons is shared with Changes, whose filter row also holds
 // the untracked-files checkbox rather than using listSearchField.
-func (a *app) searchNavigationButtons(c *ui.Context, enabled bool) {
+func (a *app) searchNavigationButtons(enabled bool) {
 	if !enabled {
 		return
 	}
-	commitHeaderButton(c, "Previous file search result", "Shift+F3", chevronUpIcon, func() {
+	commitHeaderButton("Previous file search result", "Shift+F3", chevronUpIcon, func() {
 		if a.workspaceTab == sectionCompare {
 			a.navigateCompareSearch(-1)
 		} else {
 			a.navigateChangeSearch(-1)
 		}
 	})
-	commitHeaderButton(c, "Next file search result", "F3", chevronDownIcon, func() {
+	commitHeaderButton("Next file search result", "F3", chevronDownIcon, func() {
 		if a.workspaceTab == sectionCompare {
 			a.navigateCompareSearch(1)
 		} else {

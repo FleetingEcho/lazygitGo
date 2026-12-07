@@ -10,10 +10,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
-	"github.com/egoist/mygo/legacy/ui/mdeditor"
-	"github.com/egoist/mygo/legacy/ui/richtext"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/mdeditor"
+	"github.com/egoist/mygo/ui/richtext"
 )
 
 // codeMarkdownEditor keeps the editable preview with its file. The code
@@ -27,13 +28,15 @@ type codeMarkdownEditor struct {
 	base string
 }
 
-func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
+func (a *app) codeMarkdownPreview(document *codeDocument) {
+	c := ui.Current()
 	buffer := document.state.Buffer
 	if buffer == nil {
 		return
 	}
 	state := document.markdown
 	newBuffer := state == nil || state.buffer != buffer
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if newBuffer {
 		// MDX shows its Markdown; the rest of its source stays as code.
 		mdx := isMDXDocument(document.path)
@@ -43,7 +46,7 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 		}
 		source, err := richtext.NewMarkdownSourceWithOptions(doc.Rich(), nil, richtext.MarkdownSourceOptions{PreserveSoftBreaks: true, Extensions: true, MDX: mdx})
 		if err != nil {
-			ui.Text(c, safeError(err)).TextColor(c.Theme().Danger)
+			ui.Text(safeError(err)).Style(s.TextColor(s.Palette.Danger))
 			return
 		}
 		state = &codeMarkdownEditor{buffer: buffer, doc: doc, source: source}
@@ -52,6 +55,7 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 		document.markdown = state
 	}
 	raw := state.source.Raw()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if newBuffer || buffer.Version() != state.version {
 		snapshot := buffer.Snapshot()
 		anchor, caret := state.doc.Selection()
@@ -61,7 +65,7 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 		raw.Set(snapshot.String())
 		if _, err := state.source.Sync(); err != nil {
 			document.markdown = nil
-			ui.Text(c, safeError(err)).TextColor(c.Theme().Danger)
+			ui.Text(safeError(err)).Style(s.TextColor(s.Palette.Danger))
 			return
 		}
 		state.doc.SetSelection(anchor, caret)
@@ -81,17 +85,19 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 	if a.markdownImages == nil {
 		a.markdownImages = newMarkdownImages()
 	}
+	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	a.markdownImages.pump(c.Services(), state.doc, state.base)
 	var view mdeditor.View
-	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
-		a.codeMarkdownToolbar(c, document, state, canEdit, a.settings.MarkdownEditing && canEdit)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+		a.codeMarkdownToolbar(document, state, canEdit, a.settings.MarkdownEditing && canEdit)
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		view = mdeditor.Editor(c.Key("markdown:"+document.path), state.doc, mdeditor.Options{
 			Preset:  preset,
 			Toolbar: &mdeditor.ToolbarOptions{},
 			Label:   tr("Markdown preview"),
 			// This toolbar is the app's own, which sets the height.
 			LineHeight: a.markdownLineHeight(),
-			FontSize:   a.markdownFontSize(c),
+			FontSize:   a.markdownFontSize(),
 			// The slider in the status bar; the choice is the app's, as the
 			// size of text is, for every Markdown file.
 			ContentWidth: a.settings.MarkdownContentWidth,
@@ -121,9 +127,10 @@ func (a *app) codeMarkdownPreview(c *ui.Context, document *codeDocument) {
 		return
 	}
 	changes, err := state.source.Sync()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if err != nil {
 		document.markdown = nil
-		ui.Text(c, safeError(err)).TextColor(c.Theme().Danger)
+		ui.Text(safeError(err)).Style(s.TextColor(s.Palette.Danger))
 		return
 	}
 	if !changes.RawChanged {
@@ -251,49 +258,51 @@ var (
 	markdownDownloadIcon = markdownToolbarIcon(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>`)
 )
 
-func markdownIconButton(c *ui.Context, icon *ui.SVG, label string, disabled bool) ui.Element {
-	ink := c.Theme().Text
+func markdownIconButton(icon *ui.SVG, label string, disabled bool) ui.Element {
+	ink := s.Palette.Text
 	if disabled {
-		ink = c.Theme().TextMuted.Alpha(0.45)
+		ink = s.Palette.TextMuted.Alpha(0.45)
 	}
-	return ui.Button(c, "").KeepFocus().Label(label).Tooltip(label).Padding(3, 7).MinWidth(28).Disabled(disabled).
-		Children(func() { ui.Icon(c, icon).Size(16, 16).TextColor(ink) })
+	return ui.Button("").KeepFocus().Label(label).Tooltip(label).Style(s.Padding(3, 7), s.MinWidth(28)).Disabled(disabled).
+		Children(func() { ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(ink)) })
 }
 
 // codeMarkdownToolbar draws the editor's toolbar icons but exports the code
 // buffer, not the editor's normalized Markdown, so Copy and Download keep the
 // file's own text, unsaved edits included.
-func (a *app) codeMarkdownToolbar(c *ui.Context, document *codeDocument, state *codeMarkdownEditor, canEdit, editing bool) {
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(0, 4, 0, 0).Children(func() {
-		ui.Toolbar(c, func() {
+func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEditor, canEdit, editing bool) {
+	c := ui.Current()
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 4, 0, 0)).Children(func() {
+		ui.Toolbar(func() {
 			switch {
 			case !canEdit:
 			case editing:
 				// Back replaces the edit button: the way out of the full-width editor.
-				back := markdownIconButton(c, markdownFoldIcon, tr("Back to the side-by-side preview"), false)
-				if back.Clicked() {
+				back := markdownIconButton(markdownFoldIcon, tr("Back to the side-by-side preview"), false)
+				// TODO(mygo 1.0): this handler changes a.settings.MarkdownEditing, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				back.OnClick(func() {
 					a.settings.MarkdownEditing = false
 					a.saveSettings()
-				}
-				if markdownIconButton(c, markdownUndoIcon, tr("Undo"), !state.doc.CanUndo()).Clicked() {
+				})
+				markdownIconButton(markdownUndoIcon, tr("Undo"), !state.doc.CanUndo()).OnClick(func() {
 					state.doc.Undo()
-				}
-				if markdownIconButton(c, markdownRedoIcon, tr("Redo"), !state.doc.CanRedo()).Clicked() {
+				})
+				markdownIconButton(markdownRedoIcon, tr("Redo"), !state.doc.CanRedo()).OnClick(func() {
 					state.doc.Redo()
-				}
+				})
 			default:
 				// Read-only shows the file: no undo or redo, just the way to edit.
-				if markdownIconButton(c, markdownEditIcon, tr("Edit Markdown preview"), false).
-					Tooltip(tr("Edit in the Markdown preview")).Clicked() {
+				markdownIconButton(markdownEditIcon, tr("Edit Markdown preview"), false).
+					Tooltip(tr("Edit in the Markdown preview")).OnClick(func() {
 					a.settings.MarkdownEditing = true
 					a.saveSettings()
-				}
+				})
 			}
-			a.markdownFontSizeControl(c)
-			a.markdownLineHeightControl(c)
-		}).Label(tr("Formatting")).Grow(1).Width(0).MinWidth(0)
-		ui.Toolbar(c, func() {
-			if markdownIconButton(c, markdownCopyIcon, tr("Copy Markdown"), document.loading).Clicked() {
+			a.markdownFontSizeControl()
+			a.markdownLineHeightControl()
+		}).Label(tr("Formatting")).Style(s.Grow(1), s.Width(0), s.MinWidth(0))
+		ui.Toolbar(func() {
+			markdownIconButton(markdownCopyIcon, tr("Copy Markdown"), document.loading).OnClick(func() {
 				c.WriteClipboardThen(state.buffer.String(), func(err error) {
 					if err != nil {
 						a.notify("error", "Could not copy Markdown", safeError(err))
@@ -301,18 +310,18 @@ func (a *app) codeMarkdownToolbar(c *ui.Context, document *codeDocument, state *
 					}
 					a.notify("success", "Copied Markdown", "")
 				})
-			}
-			if markdownIconButton(c, markdownDownloadIcon, tr("Download Markdown"), document.loading).Clicked() {
+			})
+			markdownIconButton(markdownDownloadIcon, tr("Download Markdown"), document.loading).OnClick(func() {
 				a.downloadCodeMarkdown(document.path, state.buffer.String())
-			}
+			})
 			// The editor builds the dialog; this toolbar is the app's own, so it
 			// asks the editor to open it.
-			if markdownIconButton(c, markdownSettingsIcon, tr("Markdown preview settings"), document.loading).Clicked() {
+			markdownIconButton(markdownSettingsIcon, tr("Markdown preview settings"), document.loading).OnClick(func() {
 				state.doc.OpenSettings()
-			}
+			})
 		}).Label(tr("More document actions"))
 	})
-	ui.Box(c).Height(1).FillWidth().Background(c.Theme().Border)
+	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(s.Palette.Border))
 }
 
 // The heights of the preview's lines, in tenths of an em.
@@ -340,9 +349,9 @@ func (a *app) setMarkdownLineTenths(tenths int) {
 
 // markdownLineHeightControl is a number between the buttons that step it; the
 // number itself returns to the default.
-func (a *app) markdownLineHeightControl(c *ui.Context) {
+func (a *app) markdownLineHeightControl() {
 	tenths := a.markdownLineTenths()
-	button := markdownStepButton(c)
+	button := markdownStepButton()
 	if button("−", tr("Decrease line height"), tenths <= markdownLineHeightMin) {
 		a.setMarkdownLineTenths(tenths - 1)
 	}
@@ -354,9 +363,10 @@ func (a *app) markdownLineHeightControl(c *ui.Context) {
 	}
 }
 
-func markdownStepButton(c *ui.Context) func(text, label string, disabled bool) bool {
+func markdownStepButton() func(text, label string, disabled bool) bool {
 	return func(text, label string, disabled bool) bool {
-		return ui.Button(c, text).KeepFocus().Label(label).Tooltip(label).Padding(3, 7).MinWidth(28).Disabled(disabled).Clicked()
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		return ui.Button(text).KeepFocus().Label(label).Tooltip(label).Style(s.Padding(3, 7), s.MinWidth(28)).Disabled(disabled).Clicked()
 	}
 }
 
@@ -367,7 +377,8 @@ const (
 )
 
 // markdownFontSize is the size the user chose, or the theme's plus one.
-func (a *app) markdownFontSize(c *ui.Context) float32 {
+func (a *app) markdownFontSize() float32 {
+	c := ui.Current()
 	size := float32(math.Round(float64(a.settings.MarkdownFontSize)))
 	if size <= 0 {
 		return c.Theme().FontSize + 1
@@ -377,9 +388,9 @@ func (a *app) markdownFontSize(c *ui.Context) float32 {
 
 // markdownFontSizeControl is the like of the height of lines for the size of
 // the text.
-func (a *app) markdownFontSizeControl(c *ui.Context) {
-	size := a.markdownFontSize(c)
-	button := markdownStepButton(c)
+func (a *app) markdownFontSizeControl() {
+	size := a.markdownFontSize()
+	button := markdownStepButton()
 	set := func(size float32) {
 		a.settings.MarkdownFontSize = size
 		a.saveSettings()

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -28,6 +28,7 @@ type agentReviewCapabilities interface {
 	repository.ChangesSession
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type agentReviewState struct {
 	open         bool
 	taskID       string

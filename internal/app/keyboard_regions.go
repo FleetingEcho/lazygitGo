@@ -5,7 +5,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // Keyboard regions. A region is a pane (keyboardPane: a list, a diff, an
@@ -317,9 +318,12 @@ func (a *app) rowEntryButton(n, delta int) int {
 // to the region each arrow key leads to.
 func (a *app) drawRegionOverlay(p *ui.Painter, _ ui.Rect) {
 	rects := a.regionRects()
-	pane := ui.Color{R: 242, G: 140, B: 51, A: 230}
-	row := ui.Color{R: 77, G: 191, B: 242, A: 230}
-	focus := ui.Color{R: 242, G: 77, B: 89, A: 255}
+	// TODO(mygo 1.0): style.Color{…} literals are ignored by style attributes in 1.0 (unexported set flag): use s.RGB, s.RGBA or s.Hex
+	pane := s.Color{R: 242, G: 140, B: 51, A: 230}
+	// TODO(mygo 1.0): style.Color{…} literals are ignored by style attributes in 1.0 (unexported set flag): use s.RGB, s.RGBA or s.Hex
+	row := s.Color{R: 77, G: 191, B: 242, A: 230}
+	// TODO(mygo 1.0): style.Color{…} literals are ignored by style attributes in 1.0 (unexported set flag): use s.RGB, s.RGBA or s.Hex
+	focus := s.Color{R: 242, G: 77, B: 89, A: 255}
 	for id, r := range rects {
 		c := pane
 		if strings.HasPrefix(id, "row:") {
@@ -329,7 +333,7 @@ func (a *app) drawRegionOverlay(p *ui.Painter, _ ui.Rect) {
 		if id == a.regionFocused {
 			c, width = focus, 2.5
 		}
-		p.Stroke(r, c, 3, width)
+		p.Border(r, c, width, 3)
 		p.Text(r.X+3, r.Y+1, id, 9, c)
 	}
 	from, ok := rects[a.regionFocused]
@@ -349,7 +353,8 @@ func (a *app) drawRegionOverlay(p *ui.Painter, _ ui.Rect) {
 		tx, ty := to.X+to.W/2, to.Y+to.H/2
 		p.Line(cx, cy, tx, ty, 1.5, focus)
 		p.Fill(ui.Rect{X: tx - 7, Y: ty - 7, W: 14, H: 14}, focus, 7)
-		p.Text(tx-4, ty-6, d.name, 10, ui.Color{R: 255, G: 255, B: 255, A: 255})
+		// TODO(mygo 1.0): style.Color{…} literals are ignored by style attributes in 1.0 (unexported set flag): use s.RGB, s.RGBA or s.Hex
+		p.Text(tx-4, ty-6, d.name, 10, s.Color{R: 255, G: 255, B: 255, A: 255})
 	}
 }
 
@@ -365,8 +370,8 @@ var regionArrows = []struct {
 // in the panel it is, and go on from it to the regions around it, rather
 // than passing over it to whatever lies beyond.
 // label names it, as the text it shows.
-func (a *app) emptyRegion(c *ui.Context, id, label string, e ui.Element) ui.Element {
-	out := a.keyboardPane(c, id, e.Focusable().Label(label))
+func (a *app) emptyRegion(id, label string, e ui.Element) ui.Element {
+	out := a.keyboardPane(id, e.Focusable().Label(label))
 	for _, d := range regionArrows {
 		if !a.canRegionMove(id, d.dx, d.dy) {
 			continue
@@ -381,13 +386,13 @@ func (a *app) emptyRegion(c *ui.Context, id, label string, e ui.Element) ui.Elem
 // focusedRegion is the region that has the focus: the row of the button that
 // has it, the innermost, or else the pane. A row comes first: a card holds the
 // focus within it while one of its own buttons has it.
-func (a *app) focusedRegion(c *ui.Context) string {
+func (a *app) focusedRegion() string {
 	for i := len(a.buttons) - 1; i >= 0; i-- {
-		if a.buttons[i].handle.FocusWithin(c) {
+		if a.buttons[i].handle.FocusWithin() {
 			if row := a.rowIndexOf(i); row >= 0 {
 				return rowKey(row)
 			}
 		}
 	}
-	return a.focusedKeyboardPane(c)
+	return a.focusedKeyboardPane()
 }

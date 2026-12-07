@@ -1,12 +1,13 @@
 package app
 
-import "github.com/egoist/mygo/legacy/ui"
+import "github.com/egoist/mygo/ui"
 
 // The window's tab strip joins the page's keyboard travel: Up from the page's
 // top row of buttons focuses the open tab's pill, Left and Right move along the
 // pills (Enter or Space opens the one focused), and Down goes back to the page
 // button Up left.
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // tabHandle is the focus handle of tab t's pill.
 func (s *shell) tabHandle(t *tab) *ui.Handle {
 	if s.tabFocus == nil {
@@ -35,6 +36,7 @@ func (s *shell) focusTabPill(a *app, button int) {
 // tabKeyboard binds a pill to its handle, rings it while the keyboard put the
 // focus there, and gives it the strip's arrows.
 func (s *shell) tabKeyboard(pill ui.Element, t *tab) {
+	// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
 	pill.Bind(s.tabHandle(t))
 	pill.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
@@ -45,7 +47,7 @@ func (s *shell) tabKeyboard(pill ui.Element, t *tab) {
 		// Inside the edge, as the page's buttons ring (ringKeyboardFocus).
 		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			t := p.Theme()
-			p.Stroke(r, t.Focus, pillRadius(t), 2)
+			p.Border(r, t.Focus, 2, pillRadius(t))
 		})
 	}
 	move := func(delta int) func() {

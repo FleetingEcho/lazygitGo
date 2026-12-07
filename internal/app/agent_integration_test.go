@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -236,7 +236,7 @@ func TestAgentIntegrationConfirmationOrderCapturedSHAsAndInspectableSuccess(t *t
 		t.Fatalf("captured bases used the wrong immutable task values")
 	}
 
-	tester := ui.NewTester(func(c *ui.Context) { h.app.agentIntegrationModal(c) }, 1200, 850)
+	tester := ui.NewTester(func() { h.app.agentIntegrationModal() }, 1200, 850)
 	tester.Frame()
 	text := strings.Join(tester.Texts(), "\n")
 	for _, visible := range []string{"DRY RUN", "Immutable integration BASE SHA: immutable-base-sha", "CAPTURED_HEAD captured-dependent-sha", "KEPT FOR INSPECTION"} {

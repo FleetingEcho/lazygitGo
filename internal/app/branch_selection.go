@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -76,23 +77,27 @@ func (a *app) toggleRemoteBranchForBatch(ref string) {
 
 // branchSelectionModeButton shows or hides the checkboxes. Hiding them also
 // clears the selection, so a branch that cannot be seen is never acted on.
-func (a *app) branchSelectionModeButton(c *ui.Context) {
-	theme := c.Theme()
-	button := navButton(c, "").Padding(3, 5)
+func (a *app) branchSelectionModeButton() {
+	button := navButton("").Style(s.Padding(3, 5))
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	clicked := button.Label(tr("Select multiple branches")).
 		Tooltip(tr("Show or hide branch selection checkboxes")).Disabled(a.actionBusy).Clicked()
 	button.Children(func() {
 		// While the mode is on, the button leaves it: an X says so.
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.branchSelectionMode {
-			ui.Icon(c, closeIcon).FontSize(13).TextColor(theme.Accent)
+			ui.Icon(closeIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
 			return
 		}
-		ui.Icon(c, selectCommitsIcon).FontSize(13)
+		ui.Icon(selectCommitsIcon).Style(s.FontSize(13))
 	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if a.branchSelectionMode {
-		button.Background(theme.Accent.Alpha(0.14))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.Accent.Alpha(0.14))
 	} else if button.Hovered() {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.SurfaceHover)
 	}
 	if clicked {
 		if a.branchSelectionMode {
@@ -103,41 +108,44 @@ func (a *app) branchSelectionModeButton(c *ui.Context) {
 	}
 }
 
-func (a *app) branchSelectionCheckbox(c *ui.Context, key string, selected bool, toggle func()) {
+func (a *app) branchSelectionCheckbox(key string, selected bool, toggle func()) {
+	c := ui.Current()
 	if !a.branchSelectionMode {
 		return
 	}
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	c.Key("batch:" + key)
-	recordedInput(ui.Checkbox(c, &selected, "")).Label(tr("Select branch for batch actions")).Disabled(a.actionBusy).OnClick(toggle)
+	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep selected in a *ui.Signal and pass it
+	recordedInput(ui.Checkbox(&selected, "")).Label(tr("Select branch for batch actions")).Disabled(a.actionBusy).OnClick(toggle)
 }
 
 // branchSelectionBar counts the chosen branches and offers the batch actions.
-func (a *app) branchSelectionBar(c *ui.Context) {
+func (a *app) branchSelectionBar() {
 	if !a.branchSelectionMode {
 		return
 	}
 	count := a.branchSelectionCount()
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, trf("%d selected", count)).SingleLine().Grow(1)
-		batch := compactTextButton(navButton(c, tr("Batch actions")))
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(trf("%d selected", count)).Style(s.SingleLine(true), s.Grow(1))
+		batch := compactTextButton(navButton(tr("Batch actions")))
 		batch.PopoverMenuButton(func(m *ui.Menu) { a.branchBatchMenu(m) })
 		batch.Disabled(a.actionBusy || count == 0)
-		iconButton(c, "Clear selection", "Exit batch selection and clear every selected branch", closeIcon, a.actionBusy, a.cancelBranchSelection)
+		iconButton("Clear selection", "Exit batch selection and clear every selected branch", closeIcon, a.actionBusy, a.cancelBranchSelection)
 	})
 }
 
 func (a *app) branchBatchMenu(m *ui.Menu) {
 	local, remote := a.deletableSelectedBranches(), a.selectedRemoteBranches()
-	if m.Item(tr("Delete selected branches")).Disabled(a.actionBusy || len(local) == 0).Chosen() {
+	m.Item(tr("Delete selected branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(func() {
 		a.confirmDeleteSelectedBranches(false)
-	}
-	if m.Item(tr("Force delete selected branches")).Disabled(a.actionBusy || len(local) == 0).Chosen() {
+	})
+	m.Item(tr("Force delete selected branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(func() {
 		a.confirmDeleteSelectedBranches(true)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Delete selected remote branches")).Disabled(a.actionBusy || len(remote) == 0).Chosen() {
+	m.Item(tr("Delete selected remote branches")).Disabled(a.actionBusy || len(remote) == 0).OnClick(func() {
 		a.confirmDeleteSelectedRemoteBranches()
-	}
+	})
 }
 
 // deletableSelectedBranches are the checked local branches except the

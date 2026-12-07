@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -90,15 +91,15 @@ func TestConflictLineBackgroundsTintBothSides(t *testing.T) {
 	state := newConflictState("file.go", content, 0)
 	theme := ui.DarkTheme()
 	backgrounds := state.lineBackgrounds(theme)
-	at := func(line int) (ui.Color, bool) {
+	at := func(line int) (s.Color, bool) {
 		for _, background := range backgrounds {
 			if line >= background.First && line <= background.Last {
 				return background.Color, true
 			}
 		}
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
-	assertTint := func(lines []int, want ui.Color) {
+	assertTint := func(lines []int, want s.Color) {
 		t.Helper()
 		for _, line := range lines {
 			got, ok := at(line)
@@ -135,7 +136,7 @@ func TestConflictReviewUsesClassicDiffIndicators(t *testing.T) {
 func TestConflictSuccessBadgeTextContrast(t *testing.T) {
 	theme := ui.DarkTheme()
 	foreground := conflictSuccessBadgeText(theme)
-	luminance := func(color ui.Color) float64 {
+	luminance := func(color s.Color) float64 {
 		linear := func(channel uint8) float64 {
 			value := float64(channel) / 255
 			if value <= 0.04045 {

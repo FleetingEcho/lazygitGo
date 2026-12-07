@@ -5,8 +5,6 @@ import (
 	"net/url"
 	"sort"
 	"strings"
-
-	"github.com/egoist/mygo/legacy/ui"
 )
 
 // customLanguageServerDefinition is the part of a user-defined server that
@@ -159,7 +157,7 @@ func customLanguageServerID(name string, existing map[string]languageServerSetti
 	}
 }
 
-func (a *app) saveCustomLanguageServer(c *ui.Context) {
+func (a *app) saveCustomLanguageServer() {
 	form := &a.lsp.customForm
 	if !form.Open {
 		return
@@ -207,11 +205,11 @@ func (a *app) saveCustomLanguageServer(c *ui.Context) {
 			// preserved language hover installed around the new callback.
 			a.configureCodeBlame(document)
 		}
-		a.settingsChanged(c)
+		a.settingsChanged()
 	}
 }
 
-func (a *app) removeCustomLanguageServer(c *ui.Context, id string) {
+func (a *app) removeCustomLanguageServer(id string) {
 	if a.settings.LanguageServers[id].Custom == nil {
 		return
 	}
@@ -224,5 +222,5 @@ func (a *app) removeCustomLanguageServer(c *ui.Context, id string) {
 	if a.lsp.catalogSelected == id {
 		a.lsp.catalogSelected = ""
 	}
-	a.settingsChanged(c)
+	a.settingsChanged()
 }

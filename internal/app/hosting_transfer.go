@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // A hosting configuration travels as a small JSON file with every field the
@@ -229,6 +229,7 @@ func (a *app) exportHostingProfile(account hostingAccount) {
 	a.confirmHostingShare(account, "Export configuration", "Export", a.saveHostingProfileFile)
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // copyHostingProfile asks, then puts one configuration's JSON on the clipboard.
 func (a *app) copyHostingProfile(account hostingAccount, services ui.Services) {
 	a.confirmHostingShare(account, "Copy configuration", "Copy", func(item hostingTransferItem) {
@@ -398,6 +399,6 @@ func (a *app) addImportedHostingProfiles(imports []hostingImport) {
 }
 
 // hostingImportButton sits beside "Add configuration".
-func (a *app) hostingImportButton(c *ui.Context) {
-	iconTextButton(c, "Import", "Add a configuration from a JSON file", folderOpenIcon, false, a.importHostingProfile)
+func (a *app) hostingImportButton() {
+	iconTextButton("Import", "Add a configuration from a JSON file", folderOpenIcon, false, a.importHostingProfile)
 }

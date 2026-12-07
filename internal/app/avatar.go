@@ -7,7 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -16,24 +17,24 @@ import (
 // They do not follow the theme, as GitHub's identicons do not, so a person
 // keeps the same color whichever palette the window shows, and the white
 // initial stays readable on every one of them.
-var avatarPalette = []ui.Color{
-	ui.Hex("#3b63d9"), // blue
-	ui.Hex("#6e4fe0"), // violet
-	ui.Hex("#b21fc2"), // magenta
-	ui.Hex("#cf3439"), // red
-	ui.Hex("#bd4f26"), // orange
-	ui.Hex("#9a5f17"), // amber
-	ui.Hex("#2c7c44"), // green
-	ui.Hex("#0e7a70"), // teal
-	ui.Hex("#2470ab"), // steel blue
-	ui.Hex("#bf3368"), // pink
-	ui.Hex("#5b6b84"), // slate
-	ui.Hex("#855e53"), // brown
+var avatarPalette = []s.Color{
+	s.Hex("#3b63d9"), // blue
+	s.Hex("#6e4fe0"), // violet
+	s.Hex("#b21fc2"), // magenta
+	s.Hex("#cf3439"), // red
+	s.Hex("#bd4f26"), // orange
+	s.Hex("#9a5f17"), // amber
+	s.Hex("#2c7c44"), // green
+	s.Hex("#0e7a70"), // teal
+	s.Hex("#2470ab"), // steel blue
+	s.Hex("#bf3368"), // pink
+	s.Hex("#5b6b84"), // slate
+	s.Hex("#855e53"), // brown
 }
 
 // avatarTextColor is the initial's color; every palette color is dark enough
 // for white, in either theme.
-var avatarTextColor = ui.RGB(255, 255, 255)
+var avatarTextColor = s.RGB(255, 255, 255)
 
 // authorAvatarBitmap returns the cached hosting photo for a commit. The
 // caller owns the non-blocking cache lookup and supplies only its redraw hook,
@@ -68,41 +69,43 @@ func (a *app) authorAvatarBitmap(commit repository.Commit, invalidate func()) *u
 
 // authorAvatar shows a cached hosting photo when available, and keeps the
 // generated initial while a lookup is pending or unavailable.
-func (a *app) authorAvatar(c *ui.Context, commit repository.Commit, size float32) {
+func (a *app) authorAvatar(commit repository.Commit, size float32) {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	bitmap := a.authorAvatarBitmap(commit, c.Services().Invalidate)
-	drawAuthorAvatar(c, commit.AuthorName, commit.AuthorEmail, size, bitmap)
+	drawAuthorAvatar(commit.AuthorName, commit.AuthorEmail, size, bitmap)
 }
 
-func drawAuthorAvatar(c *ui.Context, name, email string, size float32, bitmap *ui.Bitmap) {
+func drawAuthorAvatar(name, email string, size float32, bitmap *ui.Bitmap) {
 	initial := authorInitial(name, email)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if bitmap == nil && initial == "?" {
 		// The native initials intentionally produce no glyph for punctuation.
 		// Preserve our visible unknown-author fallback for that one case.
-		avatar := ui.Row(c).Width(size).Height(size).Radius(size / 2).
-			Background(avatarColor(name, email)).Center().
-			Label(authorLabel(name, email)).Shrink(0).Clip()
+		// TODO(mygo 1.0): .Background(avatarColor(name, email)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		avatar := ui.Row().Style(s.Width(size), s.Height(size), s.Radius(size/2), s.Background(avatarColor(name, email)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Overflow(s.Clip)).Label(authorLabel(name, email))
 		avatar.Children(func() {
-			ui.Text(c, "?").Bold().FontSize(size * 0.5).TextColor(avatarTextColor)
+			ui.Text("?").Style(s.FontWeight(s.Bold), s.FontSize(size*0.5), s.TextColor(avatarTextColor))
 		})
 		return
 	}
 	// Native Avatar owns the circular crop and photo path. Passing the
 	// established initial/palette preserves lazygitGo's identity across themes
 	// and its readable, single-letter presentation for ordinary authors.
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if bitmap != nil {
 		// The native Avatar keeps its own radius and photo size, so any other
 		// size turns the circle into a rounded square. A photo covers the whole
 		// circle, so it also gets no palette fill, which would only show as a
 		// colored fringe on the anti-aliased edge.
-		photo := ui.Row(c).Width(size).Height(size).Radius(size / 2).Center().
-			Label(authorLabel(name, email)).Shrink(0).Clip()
+		photo := ui.Row().Style(s.Width(size), s.Height(size), s.Radius(size/2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Overflow(s.Clip)).Label(authorLabel(name, email))
 		photo.Children(func() {
-			ui.Image(c, bitmap).Fit(ui.Cover).Size(size, size)
+			ui.Image(bitmap).Fit(ui.Cover).Style(s.Width(size), s.Height(size))
 		})
 		return
 	}
-	ui.Avatar(c, initial, nil).Size(size, size).Radius(size / 2).
-		Background(avatarColor(name, email)).Label(authorLabel(name, email))
+	// TODO(mygo 1.0): .Background(avatarColor(name, email)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Avatar(initial, nil).Style(s.Width(size), s.Height(size), s.Radius(size/2), s.Background(avatarColor(name, email))).Label(authorLabel(name, email))
 }
 
 // authorInitial is the letter the avatar shows: the first letter of the
@@ -126,7 +129,7 @@ func authorInitial(name, email string) string {
 // avatarColor is the avatar's color, chosen from the palette by a hash of the
 // author's email, so the same person keeps it from one commit to the next and
 // from one run to the next.
-func avatarColor(name, email string) ui.Color {
+func avatarColor(name, email string) s.Color {
 	seed := strings.ToLower(strings.TrimSpace(email))
 	if seed == "" {
 		seed = strings.ToLower(strings.TrimSpace(name))
@@ -157,13 +160,15 @@ func authorLabel(name, email string) string {
 // urlAvatar shows a person's photo from an address the hosting server already
 // gave (a request's author, a comment's writer), with the same cache and
 // initial fallback as commit authors. rawURL may be empty.
-func (a *app) urlAvatar(c *ui.Context, name, rawURL string, size float32) {
+func (a *app) urlAvatar(name, rawURL string, size float32) {
+	c := ui.Current()
 	var bitmap *ui.Bitmap
 	if parsed, err := url.Parse(rawURL); err == nil && parsed.Host != "" && a.authorAvatars != nil {
 		origin := parsed.Scheme + "://" + strings.ToLower(parsed.Host)
 		if direct := normalizeAvatarURL(origin, rawURL); direct != "" {
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			bitmap = a.authorAvatars.lookup(avatarSource{origin: origin, direct: direct}, c.Services().Invalidate)
 		}
 	}
-	drawAuthorAvatar(c, name, "", size, bitmap)
+	drawAuthorAvatar(name, "", size, bitmap)
 }

@@ -11,8 +11,9 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 type languageServerPosition struct {
@@ -60,8 +61,8 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 			a.requestAdditionalLanguageHover(document, request)
 		}
 	}
-	document.state.RenderHover = func(c *ui.Context, panel ui.Element, hover *editor.HoverCard) {
-		renderGoLanguageHover(c, panel, hover, document)
+	document.state.RenderHover = func(panel ui.Element, hover *editor.HoverCard) {
+		renderGoLanguageHover(panel, hover, document)
 	}
 	document.state.OnDefinition = func(offset int) {
 		if strings.EqualFold(filepath.Ext(document.path), ".go") {
@@ -286,33 +287,51 @@ func showLanguageServerHover(document *codeDocument, start, end int, content str
 		LineNumbers: editor.LineNumbersOff, NoFolding: true, NoActiveLine: true, NoScrollbars: true,
 		Label: tr("Hover details"),
 	}
+	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	document.hoverScroll = ui.ScrollState{}
 	document.state.ShowHover(start, end, content, nil)
 }
 
-func renderGoLanguageHover(c *ui.Context, panel ui.Element, hover *editor.HoverCard, document *codeDocument) {
+func renderGoLanguageHover(panel ui.Element, hover *editor.HoverCard, document *codeDocument) {
+	c := ui.Current()
 	theme := c.Theme()
 	codeTheme := hover.Theme()
-	panel.Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).
-		Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, 0.2)).Padding(theme.Space(2)).
+	// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .MaxWidth is an attribute now: put s.MaxWidth(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	panel.Background(s.Palette.Surface).Border(1, s.Palette.Border).Radius(theme.Radius).
+		Shadow(0, 4, 16, 0, s.RGBA(0, 0, 0, 0.2)).Padding(theme.Space(2)).
 		MaxWidth(theme.Space(120)).Margin(0, 0, theme.Space(1), 0).Selectable()
 	panel.Children(func() {
-		ui.Scroll(c).MaxHeight(theme.Space(60)).KeepScrollbars(true).TrackScroll(&document.hoverScroll).Children(func() {
-			ui.Column(c).Gap(theme.Space(1.5)).Children(func() {
+		// TODO(mygo 1.0): .MaxHeight(theme.Space(60)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.ScrollView().Style(s.MaxHeight(theme.Space(60))).KeepScrollbars(true).TrackScroll(&document.hoverScroll).Children(func() {
+			// TODO(mygo 1.0): .Gap(theme.Space(1.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Column().Style(s.Gap(theme.Space(1.5))).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, diagnostic := range hover.Diagnostics() {
-					ui.Row(c).Gap(theme.Space(1.5)).Children(func() {
-						ui.Box(c).Width(3).Radius(1.5).Background(codeTheme.SeverityColor(diagnostic.Severity)).AlignSelf(ui.Stretch)
+					// TODO(mygo 1.0): .Gap(theme.Space(1.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Row().Style(s.Gap(theme.Space(1.5))).Children(func() {
+						// TODO(mygo 1.0): .Background(codeTheme.SeverityColor(diagnostic.Severity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(3), s.Radius(1.5), s.Background(codeTheme.SeverityColor(diagnostic.Severity)), s.AlignSelf(s.Stretch))
 						message := diagnostic.Message
 						if diagnostic.Source != "" {
 							message += " (" + diagnostic.Source + ")"
 						}
-						ui.Text(c, message).FontSize(theme.FontSize - 1).Shrink(1)
+						ui.Text(message).Style(s.FontSize(theme.FontSize-1), s.Shrink(1))
 					})
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if state := document.hoverState; state != nil && state.Buffer != nil && state.Buffer.String() == hover.Text() {
-					editor.View(c, state).Width(theme.Space(110))
+					editor.View(state).Width(theme.Space(110))
 				} else if text := hover.Text(); text != "" {
-					ui.Text(c, text).Font(hover.Font().Family).FontSize(hover.Font().Size).TextColor(codeTheme.Text)
+					// TODO(mygo 1.0): .Font(hover.Font().Family) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .FontSize(hover.Font().Size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .TextColor(codeTheme.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(text).Style(s.Font(hover.Font().Family), s.FontSize(hover.Font().Size), s.TextColor(codeTheme.Text))
 				}
 				hover.Content()
 			})

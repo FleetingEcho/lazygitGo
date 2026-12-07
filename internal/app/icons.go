@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/legacy/ui"
+import "github.com/egoist/mygo/ui"
 
 // The app's icons, parsed once. They are stroked rather than filled so a
 // single definition follows whatever text color its button, row or badge

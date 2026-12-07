@@ -7,8 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/plugins/updater"
-	updaternative "github.com/egoist/mygo/legacy/plugins/updater/native"
+	"github.com/egoist/mygo/plugins/updater"
 )
 
 const projectRepositoryURL = "https://github.com/FleetingEcho/lazygitGo"
@@ -44,7 +43,7 @@ func currentAppVersion() string {
 // starts. lazygitGo has no webview, so the native plugin keeps updates available
 // on every platform without adding a browser runtime.
 func setupUpdater() {
-	mygo.Use(updaternative.New(updater.Options{Interval: updateCheckInterval}))
+	mygo.Use(updater.New(updater.Options{Interval: updateCheckInterval}))
 }
 
 // watchUpdater connects the process-wide updater to this window's chrome.

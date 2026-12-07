@@ -6,7 +6,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -413,36 +414,38 @@ func (a *app) setAllFileTreeDirectories(scope string, paths []string, collapse b
 // fileTreeButtons offers flat/tree grouping and bulk folds in most file panes.
 // Commit details and Compare use fileTreeModeButton alone, keeping their
 // per-directory fold arrows without the two bulk-fold controls.
-func (a *app) fileTreeButtons(c *ui.Context, scope string, paths []string) {
-	a.fileTreeModeButton(c)
+func (a *app) fileTreeButtons(scope string, paths []string) {
+	a.fileTreeModeButton()
 	if !a.fileTreeMode {
 		return
 	}
-	iconButton(c, "Expand all directories", "Show files in every directory", chevronDownIcon, false, func() {
+	iconButton("Expand all directories", "Show files in every directory", chevronDownIcon, false, func() {
 		a.setAllFileTreeDirectories(scope, paths, false)
 	})
-	iconButton(c, "Collapse all directories", "Show only top-level files and directories", chevronUpIcon, false, func() {
+	iconButton("Collapse all directories", "Show only top-level files and directories", chevronUpIcon, false, func() {
 		a.setAllFileTreeDirectories(scope, paths, true)
 	})
 }
 
-func (a *app) fileTreeModeButton(c *ui.Context) ui.Element {
+func (a *app) fileTreeModeButton() ui.Element {
 	label, tooltip := "Show files as tree", "Group files by directory"
 	if a.fileTreeMode {
 		label, tooltip = "Show files as a flat list", "Show every full file path"
 	}
-	button := compactIconButton(navButton(c, "")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fileTreeMode)
-	color := c.Theme().Text
+	button := compactIconButton(navButton("")).Label(tr(label)).Tooltip(tr(tooltip)).Checked(a.fileTreeMode)
+	color := s.Palette.Text
 	if a.fileTreeMode {
-		button.Background(c.Theme().Accent.Alpha(0.14))
-		color = c.Theme().Accent
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.Accent.Alpha(0.14))
+		color = s.Palette.Accent
 	}
 	button.Children(func() {
-		ui.Icon(c, folderIcon).FontSize(14).TextColor(color)
+		ui.Icon(folderIcon).Style(s.FontSize(14), s.TextColor(color))
 	})
-	if button.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.fileTreeMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	button.OnClick(func() {
 		a.fileTreeMode = !a.fileTreeMode
-	}
+	})
 	return button
 }
 
@@ -451,65 +454,67 @@ func (a *app) fileTreeMenuItems(m *ui.Menu, scope string, paths []string) {
 	if a.fileTreeMode {
 		label = "Show files as a flat list"
 	}
-	if m.Item(tr(label)).Chosen() {
+	// TODO(mygo 1.0): this handler changes a.fileTreeMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	m.Item(tr(label)).OnClick(func() {
 		a.fileTreeMode = !a.fileTreeMode
-	}
+	})
 	if !a.fileTreeMode {
 		return
 	}
-	if m.Item(tr("Expand all directories")).Chosen() {
+	m.Item(tr("Expand all directories")).OnClick(func() {
 		a.setAllFileTreeDirectories(scope, paths, false)
-	}
-	if m.Item(tr("Collapse all directories")).Chosen() {
+	})
+	m.Item(tr("Collapse all directories")).OnClick(func() {
 		a.setAllFileTreeDirectories(scope, paths, true)
-	}
+	})
 }
 
-func (a *app) fileTreeDirectoryRow(c *ui.Context, scope string, item fileTreeRow, selected bool, selectRow func()) ui.Element {
-	return a.tintedDirectoryRow(c, scope, item, selected, nil, selectRow)
+func (a *app) fileTreeDirectoryRow(scope string, item fileTreeRow, selected bool, selectRow func()) ui.Element {
+	return a.tintedDirectoryRow(scope, item, selected, nil, selectRow)
 }
 
 // tintedDirectoryRow is fileTreeDirectoryRow with the folder's name in tint and
 // a dot at its end. A selected row paints both in its own text color, since the
 // accent behind it would swallow the tint.
-func (a *app) tintedDirectoryRow(c *ui.Context, scope string, item fileTreeRow, selected bool, tint *ui.Color, selectRow func()) ui.Element {
-	theme := c.Theme()
+func (a *app) tintedDirectoryRow(scope string, item fileTreeRow, selected bool, tint *s.Color, selectRow func()) ui.Element {
 	collapsed := a.fileTreeCollapsed[fileTreeCollapseKey(scope, item.path)]
 	action := "Collapse directory"
 	if collapsed {
 		action = "Expand directory"
 	}
-	row := navButtonBase(c).Grow(1).Gap(7).AlignItems(ui.Center).
-		Padding(6, 8, 6, float32(8+treeIndentStep*item.depth)).
+	// TODO(mygo 1.0): .Padding(float32(8 + treeIndentStep*item.depth)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	row := navButtonBase().Style(s.Grow(1), s.Gap(7), s.Align(s.Center), s.Padding(6, 8, 6, float32(8+treeIndentStep*item.depth))).
 		Label(tr(action) + " " + item.path).Tooltip(item.path)
 	row.Children(func() {
-		arrowColor := theme.TextMuted
-		folderColor := theme.Accent
+		arrowColor := s.Palette.TextMuted
+		folderColor := s.Palette.Accent
 		if selected {
 			// The row's selected face is Accent, so Accent icons disappear
 			// into it. Match the contrasting text painted on that face.
-			arrowColor = theme.AccentText
-			folderColor = theme.AccentText
+			arrowColor = s.Palette.AccentText
+			folderColor = s.Palette.AccentText
 		}
-		treeDisclosure(c, collapsed, arrowColor)
-		ui.Icon(c, folderIcon).FontSize(13).TextColor(folderColor)
-		name := ui.Text(c, item.name).Grow(1).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(item.path)
+		treeDisclosure(collapsed, arrowColor)
+		ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(folderColor))
+		name := ui.Text(item.name).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(item.path)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if tint != nil {
-			dot := theme.AccentText
+			dot := s.Palette.AccentText
 			if !selected {
 				dot = *tint
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				name.TextColor(*tint)
 			}
-			ui.Box(c).Size(7, 7).Radius(4).Shrink(0).Background(dot)
+			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Background(dot))
 		}
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		// The fold button consumes the pointer event before the surrounding
 		// list can select its row. Select explicitly so a directory never
 		// leaves a stale file diff or action target behind.
 		selectRow()
 		a.toggleFileTreeDirectory(scope, item.path)
-	}
+	})
 	return row
 }
 
@@ -522,12 +527,12 @@ var (
 
 // treeDisclosure is a directory's fold triangle, drawn rather than typed so
 // that it is exactly centered in its 12 DIP cell, where the guide line runs.
-func treeDisclosure(c *ui.Context, collapsed bool, color ui.Color) ui.Element {
+func treeDisclosure(collapsed bool, color s.Color) ui.Element {
 	icon := treeDisclosureOpen
 	if collapsed {
 		icon = treeDisclosureClosed
 	}
-	return ui.Icon(c, icon).FontSize(12).TextColor(color).Shrink(0)
+	return ui.Icon(icon).Style(s.FontSize(12), s.TextColor(color), s.NoShrink(true))
 }
 
 // treeGuideOffset is where a directory's vertical guide runs: the middle of
@@ -664,7 +669,7 @@ func (groups treeGuideLayout) decorate(element ui.Element, item fileTreeRow, row
 	})
 }
 
-func treeGuideColor(theme *ui.Theme, selected bool) ui.Color {
+func treeGuideColor(theme *ui.Theme, selected bool) s.Color {
 	if theme == nil {
 		theme = ui.DarkTheme()
 	}

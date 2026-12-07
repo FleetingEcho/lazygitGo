@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -196,7 +197,8 @@ func (a *app) beginCustomPatchHistoryApply() {
 	}, a.clearCustomPatch)
 }
 
-func (a *app) customPatchHistoryModal(c *ui.Context) {
+func (a *app) customPatchHistoryModal() {
+	c := ui.Current()
 	if !a.customPatch.open || !a.customPatch.history.open {
 		return
 	}
@@ -215,55 +217,59 @@ func (a *app) customPatchHistoryModal(c *ui.Context) {
 	if textErr != nil {
 		reason = textErr.Error()
 	}
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).Background(ui.RGBA(0, 0, 0, 0.45)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.45))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(840).Height(650).MaxWidthPercent(94).MaxHeightPercent(92).
-				Padding(22).Gap(12).Background(theme.Background).Border(1, theme.Border).
-				Radius(theme.Radius + 4).Role(ui.RoleDialog).Label(tr("Review Custom Patch history edit"))
+			panel := ui.Column().Style(s.Width(840), s.Height(650), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).Role(ui.RoleDialog).Label(tr("Review Custom Patch history edit"))
 			panel.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Column(c).Grow(1).Gap(3).Children(func() {
-						ui.Text(c, historyPatchKindLabel(history.kind)).FontSize(18).Bold()
-						ui.Text(c, tr("Persistent replay · full hashes and patch digest are journaled before Git starts")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
+						ui.Text(historyPatchKindLabel(history.kind)).Style(s.FontSize(18), s.FontWeight(s.Bold))
+						ui.Text(tr("Persistent replay · full hashes and patch digest are journaled before Git starts")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 					})
-					iconButton(c, "Close Custom Patch history review", "Escape", closeIcon, a.actionBusy, a.closeCustomPatchHistoryReview)
+					iconButton("Close Custom Patch history review", "Escape", closeIcon, a.actionBusy, a.closeCustomPatchHistoryReview)
 				})
-				ui.Divider(c)
-				ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
-					ui.Column(c).FillWidth().Gap(9).Children(func() {
-						ui.Text(c, tr("Source")+": "+source.Hash).Selectable()
-						ui.Text(c, source.Subject).TextColor(theme.TextMuted)
+				ui.Divider()
+				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(9)).Children(func() {
+						ui.Text(tr("Source") + ": " + source.Hash).Selectable()
+						ui.Text(source.Subject).Style(s.TextColor(s.Palette.TextMuted))
 						if destination.Hash != "" {
-							ui.Text(c, tr("Destination")+": "+destination.Hash).Selectable()
-							ui.Text(c, destination.Subject).TextColor(theme.TextMuted)
+							ui.Text(tr("Destination") + ": " + destination.Hash).Selectable()
+							ui.Text(destination.Subject).Style(s.TextColor(s.Palette.TextMuted))
 						}
-						ui.Text(c, tr("Expected HEAD")+": "+a.snapshot.HeadHash+" (refs/heads/"+a.snapshot.Branch+")").Selectable()
-						ui.Text(c, tr("Patch SHA-256")+": "+fmt.Sprintf("%x", sha256Summary(text))).TextColor(theme.TextMuted)
+						ui.Text(tr("Expected HEAD") + ": " + a.snapshot.HeadHash + " (refs/heads/" + a.snapshot.Branch + ")").Selectable()
+						ui.Text(tr("Patch SHA-256") + ": " + fmt.Sprintf("%x", sha256Summary(text))).Style(s.TextColor(s.Palette.TextMuted))
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if history.kind == repository.HistoryPatchNewBefore || history.kind == repository.HistoryPatchNewAfter {
-							recordedField(ui.TextInput(c, &a.customPatch.history.summary)).Label(tr("New commit summary")).Disabled(a.actionBusy)
-							ui.TextArea(c, &a.customPatch.history.description).Label(tr("Description")).Height(90).Disabled(a.actionBusy)
+							// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.customPatch.history.summary in a *ui.Signal and pass it
+							recordedField(ui.TextInput(&a.customPatch.history.summary)).Label(tr("New commit summary")).Disabled(a.actionBusy)
+							// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.customPatch.history.description in a *ui.Signal and pass it
+							ui.TextArea(&a.customPatch.history.description).Label(tr("Description")).Style(s.Height(90)).Disabled(a.actionBusy)
 						}
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if reason != "" {
-							ui.Text(c, tr("Disabled")+": "+reason).TextColor(theme.Danger).Selectable()
+							ui.Text(tr("Disabled") + ": " + reason).Style(s.TextColor(s.Palette.Danger)).Selectable()
 						}
-						ui.Text(c, tr("Patch preview")).Bold()
-						ui.Text(c, text).Selectable().FontSize(theme.FontSize - 1)
+						ui.Text(tr("Patch preview")).Style(s.FontWeight(s.Bold))
+						ui.Text(text).Selectable().Style(s.FontSize(theme.FontSize - 1))
 					})
 				})
-				ui.Divider(c)
-				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+				ui.Divider()
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
 						a.closeCustomPatchHistoryReview()
-					}
-					if navPrimaryButton(c, tr("Rewrite history")).Disabled(a.actionBusy || reason != "" || (history.kind == repository.HistoryPatchNewBefore || history.kind == repository.HistoryPatchNewAfter) && strings.TrimSpace(a.customPatch.history.summary) == "").Clicked() {
+					})
+					navPrimaryButton(tr("Rewrite history")).Disabled(a.actionBusy || reason != "" || (history.kind == repository.HistoryPatchNewBefore || history.kind == repository.HistoryPatchNewAfter) && strings.TrimSpace(a.customPatch.history.summary) == "").OnClick(func() {
 						a.beginCustomPatchHistoryApply()
-					}
+					})
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.closeCustomPatchHistoryReview()
 			}

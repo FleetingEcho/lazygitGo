@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -609,14 +610,14 @@ func TestThemeCatalogRunsFromLightToDark(t *testing.T) {
 func TestHighContrastMatchesVSCodeColorRoles(t *testing.T) {
 	theme := themeForSettings(appSettings{Theme: "High Contrast"}, false)
 	for name, check := range map[string]struct {
-		got, want ui.Color
+		got, want s.Color
 	}{
-		"background": {theme.Background, ui.Hex("#000000")},
-		"surface":    {theme.Surface, ui.Hex("#000000")},
-		"text":       {theme.Text, ui.Hex("#ffffff")},
-		"border":     {theme.Border, ui.Hex("#6fc3df")},
-		"accent":     {theme.Accent, ui.Hex("#7fb4d6")},
-		"focus":      {theme.Focus, ui.RGBA(111, 195, 223, 1)},
+		"background": {theme.Background, s.Hex("#000000")},
+		"surface":    {theme.Surface, s.Hex("#000000")},
+		"text":       {theme.Text, s.Hex("#ffffff")},
+		"border":     {theme.Border, s.Hex("#6fc3df")},
+		"accent":     {theme.Accent, s.Hex("#7fb4d6")},
+		"focus":      {theme.Focus, s.RGBA(111, 195, 223, 1)},
 	} {
 		if check.got != check.want {
 			t.Errorf("%s = %v, want VS Code High Contrast %v", name, check.got, check.want)
@@ -625,7 +626,7 @@ func TestHighContrastMatchesVSCodeColorRoles(t *testing.T) {
 	if !theme.Dark {
 		t.Fatal("High Contrast was not built as a dark palette")
 	}
-	for name, foreground := range map[string]ui.Color{
+	for name, foreground := range map[string]s.Color{
 		"text": theme.Text, "muted text": theme.TextMuted, "border": theme.Border,
 	} {
 		if ratio := colorContrastRatio(foreground, theme.Background); ratio < 7 {
@@ -637,14 +638,14 @@ func TestHighContrastMatchesVSCodeColorRoles(t *testing.T) {
 func TestHighContrastLightMatchesVSCodeColorRoles(t *testing.T) {
 	theme := themeForSettings(appSettings{Theme: "High Contrast Light"}, true)
 	for name, check := range map[string]struct {
-		got, want ui.Color
+		got, want s.Color
 	}{
-		"background": {theme.Background, ui.Hex("#ffffff")},
-		"surface":    {theme.Surface, ui.Hex("#ffffff")},
-		"text":       {theme.Text, ui.Hex("#292929")},
-		"border":     {theme.Border, ui.Hex("#0f4a85")},
-		"accent":     {theme.Accent, ui.Hex("#3f6f9f")},
-		"focus":      {theme.Focus, ui.RGBA(0, 107, 189, 1)},
+		"background": {theme.Background, s.Hex("#ffffff")},
+		"surface":    {theme.Surface, s.Hex("#ffffff")},
+		"text":       {theme.Text, s.Hex("#292929")},
+		"border":     {theme.Border, s.Hex("#0f4a85")},
+		"accent":     {theme.Accent, s.Hex("#3f6f9f")},
+		"focus":      {theme.Focus, s.RGBA(0, 107, 189, 1)},
 	} {
 		if check.got != check.want {
 			t.Errorf("%s = %v, want VS Code Light High Contrast %v", name, check.got, check.want)
@@ -653,7 +654,7 @@ func TestHighContrastLightMatchesVSCodeColorRoles(t *testing.T) {
 	if theme.Dark {
 		t.Fatal("High Contrast Light was not built as a light palette")
 	}
-	for name, foreground := range map[string]ui.Color{
+	for name, foreground := range map[string]s.Color{
 		"text": theme.Text, "muted text": theme.TextMuted, "border": theme.Border,
 	} {
 		if ratio := colorContrastRatio(foreground, theme.Background); ratio < 7 {
@@ -672,7 +673,7 @@ func TestLightThemesAreReadable(t *testing.T) {
 		if theme.Dark {
 			t.Errorf("%s was not built as a light palette", name)
 		}
-		for what, pair := range map[string][2]ui.Color{
+		for what, pair := range map[string][2]s.Color{
 			"text":        {theme.Text, theme.Background},
 			"muted text":  {theme.TextMuted, theme.Background},
 			"surface":     {theme.Text, theme.Surface},
@@ -702,7 +703,7 @@ func TestRetiredLightThemesMigrateToASuccessor(t *testing.T) {
 	}
 }
 
-func colorRelativeLuminance(color ui.Color) float64 {
+func colorRelativeLuminance(color s.Color) float64 {
 	channel := func(value uint8) float64 {
 		srgb := float64(value) / 255
 		if srgb <= 0.04045 {
@@ -713,7 +714,7 @@ func colorRelativeLuminance(color ui.Color) float64 {
 	return 0.2126*channel(color.R) + 0.7152*channel(color.G) + 0.0722*channel(color.B)
 }
 
-func colorContrastRatio(first, second ui.Color) float64 {
+func colorContrastRatio(first, second s.Color) float64 {
 	lighter := colorRelativeLuminance(first)
 	darker := colorRelativeLuminance(second)
 	if lighter < darker {
@@ -955,7 +956,7 @@ func TestNormalizeSettingsKeepsOnlyKnownAccents(t *testing.T) {
 // The row is a pick, not a name to type: clicking a color repaints the window
 // on the next frame, and the palette's dot takes it back.
 func TestCustomAccentColorAppliesAnOpaqueReadableTheme(t *testing.T) {
-	for _, color := range []ui.Color{ui.RGB(0, 0, 0), ui.RGB(255, 255, 255), ui.RGB(239, 68, 68)} {
+	for _, color := range []s.Color{s.RGB(0, 0, 0), s.RGB(255, 255, 255), s.RGB(239, 68, 68)} {
 		settings := appSettings{Theme: defaultTheme, Accent: formatCustomAccent(color)}
 		theme := themeForSettings(settings, true)
 		if theme.Accent != color || theme.Accent.A != 255 {
@@ -982,7 +983,7 @@ func TestSettingsAccentColorWellPicksACustomColor(t *testing.T) {
 	if got, want := h.app.settings.Accent, "#000000"; got != want {
 		t.Fatalf("the color well stored %q, want %q", got, want)
 	}
-	if got := themeForSettings(h.app.settings, true).Accent; got != ui.Hex("#000000") {
+	if got := themeForSettings(h.app.settings, true).Accent; got != s.Hex("#000000") {
 		t.Fatalf("the picked color did not reach the theme: %v", got)
 	}
 }
@@ -1084,7 +1085,7 @@ func TestOverviewIsShownFirstForExistingProfilesOnce(t *testing.T) {
 
 func TestLightModernMatchesVSCode(t *testing.T) {
 	theme := themeForSettings(appSettings{Theme: "Light Modern"}, true)
-	if theme.Dark || theme.Background != ui.Hex("#ffffff") || theme.Accent != ui.Hex("#4a78b0") || theme.Text != ui.Hex("#3b3b3b") {
+	if theme.Dark || theme.Background != s.Hex("#ffffff") || theme.Accent != s.Hex("#4a78b0") || theme.Text != s.Hex("#3b3b3b") {
 		t.Fatalf("Light Modern does not use the VS Code palette: %v %v %v", theme.Background, theme.Accent, theme.Text)
 	}
 }
@@ -1094,7 +1095,7 @@ func TestTypewriterDarkIsAReadableDarkPalette(t *testing.T) {
 	if !theme.Dark {
 		t.Fatal("Typewriter Dark was not built as a dark palette")
 	}
-	for what, pair := range map[string][2]ui.Color{
+	for what, pair := range map[string][2]s.Color{
 		"text":        {theme.Text, theme.Background},
 		"muted text":  {theme.TextMuted, theme.Background},
 		"surface":     {theme.Text, theme.Surface},
@@ -1113,7 +1114,7 @@ func TestTerminalAlwaysDarkAppliesAndReleasesTheFixedScheme(t *testing.T) {
 	if session.fixedDark {
 		t.Fatal("a session without a pane was marked as fixed dark")
 	}
-	if terminalFixedDarkTheme.Background == (ui.Color{}) || colorRelativeLuminance(terminalFixedDarkTheme.Background) > 0.05 {
+	if terminalFixedDarkTheme.Background == (s.Color{}) || colorRelativeLuminance(terminalFixedDarkTheme.Background) > 0.05 {
 		t.Fatalf("the fixed terminal scheme is not dark: %v", terminalFixedDarkTheme.Background)
 	}
 }

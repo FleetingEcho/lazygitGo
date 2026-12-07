@@ -3,7 +3,8 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // settingsSearchOption is navigation metadata, not a second copy of a
@@ -200,56 +201,61 @@ func (a *app) chooseSettingsSearchResult(option settingsSearchOption) {
 
 // settingsSearchInput lives in the dialog header so it never takes vertical
 // room from the category rail or pushes its title into the next row.
-func (a *app) settingsSearchInput(c *ui.Context) {
+func (a *app) settingsSearchInput() {
 	// The common search field: its magnifier and clear action sit inside it.
-	ui.Row(c).Width(285).MinWidth(0).AlignItems(ui.Center).Children(func() {
-		recordedField(ui.SearchField(c, &a.settingsUI.searchQuery)).Bind(&a.settingsUI.searchInput).
-			Label(tr("Search settings")).Placeholder(tr("Find an option by name or description")).Grow(1).MinWidth(0)
+	ui.Row().Style(s.Width(285), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): ui.SearchField takes a signal in 1.0, not a pointer: keep a.settingsUI.searchQuery in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+		recordedField(ui.SearchField(&a.settingsUI.searchQuery)).Bind(&a.settingsUI.searchInput).
+			Label(tr("Search settings")).Placeholder(tr("Find an option by name or description")).Style(s.Grow(1), s.MinWidth(0))
 	})
 }
 
-func (a *app) settingsSearchResults(c *ui.Context) {
+func (a *app) settingsSearchResults() {
+	c := ui.Current()
 	query := strings.TrimSpace(a.settingsUI.searchQuery)
 	matches := settingsSearchMatches(query)
 	if len(matches) == 0 {
-		listSearchEmpty(c, "No settings match your search")
+		listSearchEmpty("No settings match your search")
 		return
 	}
 	theme := c.Theme()
-	ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
-		ui.Column(c).FillWidth().Gap(6).Padding(2, 8, 8, 2).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(2, 8, 8, 2)).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, option := range matches {
 				option := option
+				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 				c.Key("settings-search:" + settingsPageTitle(option.page) + ":" + option.label)
 				page := settingsPageTitle(option.page)
-				button := navButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).
-					Gap(12).Padding(10, 12).Radius(theme.Radius).
+				button := navButtonBase().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(10, 12), s.Radius(theme.Radius)).
 					Label(tr(option.label) + " — " + tr(page))
 				if option.hint != "" {
 					button.Tooltip(tr(option.hint))
 				}
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if button.Hovered() {
-					button.Background(theme.SurfaceHover)
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					button.Background(s.Palette.SurfaceHover)
 				}
 				button.Children(func() {
-					ui.Box(c).Size(30, 30).Radius(theme.Radius).Center().
-						Background(theme.Accent.Alpha(0.1)).Children(func() {
-						ui.Icon(c, settingsPageGlyph(option.page)).FontSize(15).TextColor(theme.Accent)
+					// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(s.Width(30), s.Height(30), s.Radius(theme.Radius), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+						Accent.Alpha(0.1))).Children(func() {
+						ui.Icon(settingsPageGlyph(option.page)).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
 					})
-					ui.Column(c).Gap(3).Grow(1).MinWidth(0).Children(func() {
-						ui.Text(c, tr(option.label)).Bold().SingleLine()
+					ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Text(tr(option.label)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 						if option.hint != "" {
-							ui.Text(c, tr(option.hint)).TextColor(theme.TextMuted).
-								FontSize(theme.FontSize - 1).SingleLine()
+							ui.Text(tr(option.hint)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
 						}
 					})
-					ui.Text(c, tr(page)).TextColor(theme.TextMuted).
-						FontSize(theme.FontSize - 1).SingleLine()
-					ui.Icon(c, chevronRightIcon).FontSize(14).TextColor(theme.TextMuted)
+					ui.Text(tr(page)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
+					ui.Icon(chevronRightIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 				})
-				if button.Clicked() {
+				button.OnClick(func() {
 					a.chooseSettingsSearchResult(option)
-				}
+				})
 			}
 		})
 	})
