@@ -113,6 +113,8 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 			return
 		}
 		guides := treeGuideGroups(a.code.rows)
+		marks := a.codeChangeMarks()
+		highlight := !a.settings.NoHighlightChanges
 		// Under the root row the tree sits one step in, so it reads as the
 		// root's children instead of a sibling list.
 		indent := float32(0)
@@ -125,7 +127,11 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 			}
 			item := a.code.rows[row.Index]
 			if item.isDirectory() {
-				directory := a.fileTreeDirectoryRow(row.Context, codeFileTreeScope, item, row.Selected(), func() {
+				var tint *ui.Color
+				if color, changed := marks.folderColor(theme, item.path); highlight && changed {
+					tint = &color
+				}
+				directory := a.tintedDirectoryRow(row.Context, codeFileTreeScope, item, row.Selected(), tint, func() {
 					a.selectCodeRow(row.Index)
 					// fileTreeDirectoryRow toggles folding after this callback. Defer
 					// the one necessary rebuild until the next build pass.
@@ -165,9 +171,21 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 			}
 			guides.decorate(button, item, row).Children(func() {
 				fileTypeMark(row.Context, item.path, 13, row.Selected())
-				ui.Text(row.Context, item.name).Grow(1).SingleLine()
-				if status := a.codeFileStatus(item.path); status != "" {
-					ui.Text(row.Context, status).FontSize(theme.FontSize - 1).Bold().TextColor(theme.Warning)
+				name := ui.Text(row.Context, item.name).Grow(1).SingleLine()
+				if file, changed := marks.files[item.path]; changed {
+					color := theme.Warning
+					if highlight {
+						color = statusColor(theme, file)
+						if !row.Selected() {
+							name.TextColor(color)
+						}
+					}
+					if status := strings.TrimSpace(file.Status); status != "" {
+						if row.Selected() {
+							color = theme.AccentText
+						}
+						ui.Text(row.Context, status).FontSize(theme.FontSize - 1).Bold().TextColor(color)
+					}
 				}
 				a.remoteTransferExplorerHover(row.Context, button, item)
 			})
@@ -535,15 +553,6 @@ func codeSearchMatchHighlightSpansAt(text string, options workspaceSearchOptions
 		spans = append(spans, ui.Span{Text: text[end:]})
 	}
 	return spans
-}
-
-func (a *app) codeFileStatus(path string) string {
-	for _, file := range a.snapshot.Files {
-		if file.Path == path {
-			return strings.TrimSpace(file.Status)
-		}
-	}
-	return ""
 }
 
 type codeLanguageServerStatus struct {

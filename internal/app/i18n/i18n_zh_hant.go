@@ -1008,12 +1008,11 @@ var zhHant = map[string]string{
 	"The workspace keeps at least one section":     "工作區至少保留一個區域",
 	"Reset to defaults":                            "還原預設值",
 	"Restore every setting":                        "還原所有設定",
-	"Changes apply immediately and are saved automatically": "變更會立即生效並自動儲存",
-	"Done":                       "完成",
-	"Close settings":             "關閉設定",
-	"Choose a theme (currently ": "選擇主題（目前為 ",
-	"Toggle diff layout":         "切換差異版面配置",
-	"Toggle diff line wrapping":  "切換差異長行換行",
+	"Done":                                         "完成",
+	"Close settings":                               "關閉設定",
+	"Choose a theme (currently ":                   "選擇主題（目前為 ",
+	"Toggle diff layout":                           "切換差異版面配置",
+	"Toggle diff line wrapping":                    "切換差異長行換行",
 
 	// The editor buttons and the command they run.
 	"Editor":                                 "編輯器",
