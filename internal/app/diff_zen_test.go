@@ -7,6 +7,31 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestDiffMiddleClickClosesPinnedTabAndLastZenPreview(t *testing.T) {
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	src, _ := h.app.diffFileSource()
+	src.choose(src.indexOf("one.txt", true))
+	h.tester.Frame()
+	h.app.diffTabs.setPinned("one.txt", true)
+	src.choose(src.indexOf("two.txt", false))
+	h.tester.Frame()
+	middleClickTab(t, h.tester, "Diff tab one.txt")
+	src, _ = h.app.diffFileSource()
+	if path, _ := src.currentLabel(); path != "two.txt" || len(h.app.diffTabs.tabs) != 1 || h.app.diffTabs.index("one.txt") >= 0 {
+		t.Fatalf("closing the inactive pinned diff left %v, showing %q", h.app.diffTabs.tabs, path)
+	}
+	h.app.openDiffZen()
+	h.tester.Frame()
+	if !h.app.diffZen {
+		t.Fatal("zen diff did not open")
+	}
+	middleClickTab(t, h.tester, "Diff tab two.txt")
+	if h.app.diffZen || h.app.diffFullscreen {
+		t.Fatal("middle-clicking the last preview left the fullscreen diff open")
+	}
+}
+
 // Every pane that shows a diff carries a zen button; it opens the diff alone in
 // a large modal whose X (and Escape) bring the pane back.
 func TestZenButtonOpensTheDiffAloneAndEscapeCloses(t *testing.T) {

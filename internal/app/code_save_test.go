@@ -293,3 +293,45 @@ func TestShellMiddleClickOnDirtyInactiveTabPromptsBeforeClosing(t *testing.T) {
 		t.Fatal("cancel failed to keep the tab and its edits")
 	}
 }
+
+func TestEditorMiddleClickClosesThePointedFileAndProtectsEdits(t *testing.T) {
+	stubCodeWorkspace(t, map[string]string{"first.txt": "first", "second.txt": "second"})
+	h := menuTestApp(t)
+	openCodePageForTest(t, h, 2)
+	first := openRealCodeDocument(t, h, "first.txt")
+	first.state.Insert("edit")
+	openRealCodeDocument(t, h, "second.txt")
+	h.tester.Frame()
+
+	h.app.code.fileOperationBusy = true
+	h.tester.Frame()
+	middleClickTab(t, h.tester, "Editor tab first.txt")
+	if h.app.confirm != nil || len(h.app.code.tabs) != 2 {
+		t.Fatal("middle-click bypassed the busy editor's close guard")
+	}
+	h.app.code.fileOperationBusy = false
+	h.tester.Frame()
+	middleClickTab(t, h.tester, "Editor tab first.txt")
+	if h.app.confirm == nil || h.app.confirm.detail != "first.txt" || h.app.code.active != "second.txt" {
+		t.Fatalf("closing the inactive editor tab selected %q with prompt %+v", h.app.code.active, h.app.confirm)
+	}
+	if err := h.tester.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if h.app.code.documents["first.txt"] != first || !first.state.Buffer.Modified() {
+		t.Fatal("canceling the close lost the edit")
+	}
+	middleClickTab(t, h.tester, "Close first.txt")
+	if err := h.tester.Click("Don't Save"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if len(h.app.code.tabs) != 1 || h.app.code.active != "second.txt" {
+		t.Fatalf("discarding the inactive file left tabs %v, active %q", h.app.code.tabs, h.app.code.active)
+	}
+	middleClickTab(t, h.tester, "Editor tab second.txt")
+	if len(h.app.code.tabs) != 0 || h.app.confirm != nil {
+		t.Fatal("middle-click did not close the last clean editor tab")
+	}
+}
