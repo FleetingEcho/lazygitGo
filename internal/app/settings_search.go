@@ -160,6 +160,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageUpdates, "Updates", "Application updates"},
 	{settingsPageUpdates, "Version", "Current application version"},
 	{settingsPageUpdates, "Update status", "Check for a newer application version"},
+	{settingsPageUpdates, "Repository", "Project page on GitHub"},
 }
 
 // settingsSearchMatches matches every word against both source and
