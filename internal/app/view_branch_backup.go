@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )

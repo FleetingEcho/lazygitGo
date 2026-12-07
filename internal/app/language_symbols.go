@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 const (

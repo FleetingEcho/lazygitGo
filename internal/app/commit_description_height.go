@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/markdown"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )

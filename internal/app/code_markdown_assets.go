@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/mdeditor"
-	"github.com/egoist/mygo/ui/richtext"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/mdeditor"
+	"github.com/egoist/mygo/legacy/ui/richtext"
 )
 
 // The helpers below follow mygo's examples/markdown-editor: images a document

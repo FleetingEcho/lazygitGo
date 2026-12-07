@@ -3,8 +3,8 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/plugins/terminal"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/plugins/terminal"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // openTerminalSearch reveals and focuses only the active shell's find bar.

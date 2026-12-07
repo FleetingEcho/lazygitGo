@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // The window's tab strip joins the page's keyboard travel: Up from the page's
 // top row of buttons focuses the open tab's pill, Left and Right move along the

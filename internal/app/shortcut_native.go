@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // onNativeShortcut observes native MyGo controls. Application registrations

@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // settingsSearchOption is navigation metadata, not a second copy of a

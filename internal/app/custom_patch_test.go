@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui/editor"
 	gitpatch "github.com/jesseduffield/lazygit/pkg/commands/patch"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"

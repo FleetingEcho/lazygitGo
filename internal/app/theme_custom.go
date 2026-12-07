@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // customThemePrefix marks a user-made theme in appSettings.Theme: the saved
