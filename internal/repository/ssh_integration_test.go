@@ -34,6 +34,81 @@ func TestOpenSSHWorkspaceRealOpenSSH(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = client.Close() })
 
+	t.Run("partial core snapshots", func(t *testing.T) {
+		if _, err := exec.LookPath("python3"); err != nil {
+			t.Skip("optional SSH batch helper needs Python 3")
+		}
+		dir := t.TempDir()
+		runGit(t, dir, "init", "--initial-branch=main")
+		session, err := OpenSSHWorkspace(ctx, client, workspace.Location{Kind: workspace.SSH, ProfileID: server.Profile.ID, Root: dir}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		repo := session.(*gitSession)
+		counter := &countingSSHExecutor{sshCommandExecutor: repo.remote.client}
+		repo.remote.client = counter
+		check := func(t *testing.T, branch, head string, files int) {
+			t.Helper()
+			for range 2 {
+				counter.calls = 0
+				snapshot, err := repo.CoreSnapshot(ctx)
+				if err != nil || snapshot.Branch != branch || snapshot.Head != head || snapshot.HeadHash != head ||
+					snapshot.HeadBranch != nil || len(snapshot.Files) != files {
+					t.Fatalf("branch=%q head=%q hash=%q headBranch=%+v files=%+v err=%v",
+						snapshot.Branch, snapshot.Head, snapshot.HeadHash, snapshot.HeadBranch, snapshot.Files, err)
+				}
+				if files == 1 && (snapshot.Files[0].LinesAdded != 2 || snapshot.Files[0].LinesDeleted != 1) {
+					t.Fatalf("unexpected line counts: %+v", snapshot.Files[0])
+				}
+				if counter.calls != 1 {
+					t.Errorf("core snapshot used %d SSH commands, want 1", counter.calls)
+				}
+			}
+		}
+		t.Run("unborn", func(t *testing.T) { check(t, "main", "", 0) })
+
+		file := filepath.Join(dir, "tracked")
+		if err := os.WriteFile(file, []byte("old\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, dir, "add", "tracked")
+		t.Run("staged before first commit", func(t *testing.T) {
+			snapshot, err := repo.CoreSnapshot(ctx)
+			if err != nil || len(snapshot.Files) != 1 || !snapshot.Files[0].Staged ||
+				snapshot.Files[0].LinesAdded != 1 || snapshot.Files[0].LinesDeleted != 0 {
+				t.Fatalf("unborn branch lost its staged line counts: files=%+v err=%v", snapshot.Files, err)
+			}
+		})
+		runGit(t, dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "base")
+		runGit(t, dir, "checkout", "--detach")
+		head := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+		if err := os.WriteFile(file, []byte("new\nlines\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Run("detached", func(t *testing.T) { check(t, head, head, 1) })
+
+		t.Run("failed numstat", func(t *testing.T) {
+			runGit(t, dir, "switch", "main")
+			runGit(t, dir, "add", "tracked")
+			// Status can compare the two blob IDs. Numstat needs the old contents.
+			blob := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD:tracked"))
+			if err := os.Remove(filepath.Join(dir, ".git", "objects", blob[:2], blob[2:])); err != nil {
+				t.Fatal(err)
+			}
+			counter.calls = 0
+			batch := repo.readSSHCoreBatch(ctx, true)
+			if batch == nil || batch.Numstat != nil || string(batch.Status) != "M  tracked\x00" {
+				t.Fatalf("failed line count discarded status or supplied an empty diff: %+v", batch)
+			}
+			if _, err := repo.coreSnapshot(ctx, batch, false); err == nil || !strings.Contains(err.Error(), "load tracked line statistics") {
+				t.Fatalf("expected the line statistics reader to report the missing blob, got %v", err)
+			}
+			if counter.calls > 3 {
+				t.Errorf("handling a failed numstat took %d SSH commands; expected only the batch, diff and HEAD check", counter.calls)
+			}
+		})
+	})
+
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
 	runGit(t, dir, "config", "user.name", "lazygitGo Test")
@@ -197,6 +272,16 @@ func TestOpenSSHWorkspaceRealOpenSSH(t *testing.T) {
 	if err := concrete.finishGitOperation("rebase", "abort"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type countingSSHExecutor struct {
+	sshCommandExecutor
+	calls int
+}
+
+func (c *countingSSHExecutor) RunStreaming(ctx context.Context, options sshworkspace.ExecOptions, name string, args ...string) (sshworkspace.ExecResult, error) {
+	c.calls++
+	return c.sshCommandExecutor.RunStreaming(ctx, options, name, args...)
 }
 
 func TestOpenSSHWorkspaceRecoveryRealOpenSSH(t *testing.T) {

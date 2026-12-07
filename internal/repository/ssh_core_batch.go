@@ -23,9 +23,8 @@ type sshCoreBatch struct {
 	Branch, Head, Upstream, Unmerged, Status, Numstat []byte
 }
 
-// readSSHCoreBatch combines the ordinary attached-HEAD snapshot reads on the
-// server. An unavailable interpreter, unusual HEAD or failed Git read falls
-// back to the existing readers and their detailed error handling.
+// A detached HEAD supplies only a hash, an unborn branch only a name.
+// A missing numstat leaves the core usable while Go resolves the line counts.
 func (s *gitSession) readSSHCoreBatch(ctx context.Context, includeStats bool) *sshCoreBatch {
 	if s.sshClient == nil || ctx.Err() != nil || s.sshBatchUnavailable.Load() {
 		return nil
@@ -37,7 +36,8 @@ func (s *gitSession) readSSHCoreBatch(ctx context.Context, includeStats bool) *s
 	}
 	var data sshCoreBatch
 	if !s.runSSHBatch(ctx, sshCoreBatchScript, request, &data, upstreamTrackFormat, strconv.Itoa(MaxLineStatsFiles)) ||
-		len(data.Head) == 0 || len(data.Branch) == 0 || data.Status == nil || data.Unmerged == nil {
+		data.Head == nil || data.Branch == nil || (len(data.Head) == 0 && len(data.Branch) == 0) ||
+		data.Status == nil || data.Unmerged == nil {
 		return nil
 	}
 	return &data

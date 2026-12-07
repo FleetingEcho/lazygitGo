@@ -860,6 +860,10 @@ func (s *gitSession) coreSnapshot(ctx context.Context, batch *sshCoreBatch, defe
 		}
 	} else if batch != nil {
 		branchInfo.RefName = string(batch.Branch)
+		if len(batch.Branch) == 0 {
+			branchInfo.RefName = string(batch.Head)
+			branchInfo.DetachedHead = true
+		}
 		branchInfo.DisplayName = branchInfo.RefName
 	} else {
 		// Avoid Lazygit's cached host-side branch discovery entirely. Resolving
@@ -1019,7 +1023,9 @@ func (s *gitSession) fillFileLineStats(ctx context.Context, files []File, batch 
 	}
 	var host sshFileStats
 	if s.sshClient != nil && !s.sshBatchUnavailable.Load() {
-		host = s.readSSHFileStats(ctx, files, needsTrackedStats && totalNumstat == nil, needsSideStats)
+		// After a core batch, a missing total goes directly to the Git reader
+		// below, which handles unborn branches and reports diff errors.
+		host = s.readSSHFileStats(ctx, files, needsTrackedStats && batch == nil, needsSideStats)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
