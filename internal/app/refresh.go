@@ -97,6 +97,9 @@ func (a *app) requestQuietRefresh() {
 				return false
 			}
 			a.applyQuietSnapshot(snapshot, was, now)
+			if was.refs != now.refs {
+				a.refreshWorktreeStatusesAfterMutation()
+			}
 			return true
 		})
 	}()

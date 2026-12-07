@@ -11,11 +11,37 @@ import (
 // result separate lets quiet refresh compare repository snapshots without
 // mistaking an on-demand read for a change to the repository.
 type worktreeStatusRead struct {
-	source *repository.Worktree
-	path   string // empty for the Worktrees list, or the selected agent task's path
-	rows   []repository.Worktree
-	cancel context.CancelFunc
-	err    string
+	source   []repository.Worktree
+	path     string // empty for the Worktrees list, or the selected agent task's path
+	statuses map[worktreeStatusKey]repository.Worktree
+	rows     []repository.Worktree
+	cancel   context.CancelFunc
+	err      string
+}
+
+type worktreeStatusKey struct{ path, head, branch string }
+
+func statusKey(w repository.Worktree) worktreeStatusKey {
+	return worktreeStatusKey{w.Path, w.Head, w.Branch}
+}
+
+// Keep current metadata (lock, name, etc.) and overlay only what the status
+// reader supplies. The branch matters for divergence even at the same HEAD.
+func (read *worktreeStatusRead) applyStatuses(rows []repository.Worktree) []repository.Worktree {
+	if len(read.statuses) == 0 {
+		return rows
+	}
+	result := slices.Clone(rows)
+	for i := range result {
+		w := &result[i]
+		if status, ok := read.statuses[statusKey(*w)]; ok && w.StatusDeferred && !w.Missing {
+			w.StatusDeferred = status.StatusDeferred
+			w.Staged, w.Modified, w.Untracked = status.Staged, status.Modified, status.Untracked
+			w.Ahead, w.Behind = status.Ahead, status.Behind
+			w.LastCommitAt, w.LastSubject = status.LastCommitAt, status.LastSubject
+		}
+	}
+	return result
 }
 
 func (a *app) clearWorktreeStatuses() {
@@ -27,8 +53,12 @@ func (a *app) clearWorktreeStatuses() {
 
 func (a *app) displayedWorktrees() []repository.Worktree {
 	rows := a.snapshot.Worktrees
-	if read := a.worktreeStatuses; read != nil && len(rows) != 0 && read.source == &rows[0] && read.rows != nil {
-		return read.rows
+	if read := a.worktreeStatuses; read != nil && len(rows) != 0 {
+		if &read.source[0] == &rows[0] {
+			return read.rows
+		}
+		// Selection restoration uses the filter before the next frame.
+		return read.applyStatuses(rows)
 	}
 	return rows
 }
@@ -40,26 +70,42 @@ func (a *app) requestWorktreeStatuses(path string, refresh bool) {
 		return
 	}
 	previous := a.worktreeStatuses
-	same := previous != nil && previous.source == &rows[0] && previous.path == path
-	if same && (!refresh || previous.cancel != nil) {
+	sameView := previous != nil && previous.path == path
+	if sameView && &previous.source[0] == &rows[0] && (!refresh || previous.cancel != nil) {
+		return
+	}
+	read := &worktreeStatusRead{source: rows, path: path, statuses: make(map[worktreeStatusKey]repository.Worktree)}
+	var cached map[worktreeStatusKey]repository.Worktree
+	pending := sameView && previous.cancel != nil
+	if sameView {
+		cached, read.err = previous.statuses, previous.err
+	}
+	var requested []repository.Worktree
+	sameTargets := sameView
+	for _, w := range rows {
+		if !w.StatusDeferred || w.Missing || (path != "" && w.Path != path) {
+			continue
+		}
+		key := statusKey(w)
+		status, known := cached[key]
+		if !known {
+			sameTargets = false
+			status = w
+		}
+		read.statuses[key] = status
+		if refresh || !known || pending {
+			requested = append(requested, w)
+		}
+	}
+	read.rows = read.applyStatuses(rows)
+	if pending && sameTargets && len(cached) == len(read.statuses) {
+		previous.source, previous.rows = rows, read.rows
 		return
 	}
 	a.clearWorktreeStatuses()
-	read := &worktreeStatusRead{source: &rows[0], path: path}
-	if same {
-		read.rows, read.err = previous.rows, previous.err
-	}
 	a.worktreeStatuses = read
-	requested, offset := rows, 0
-	if path != "" {
-		offset = slices.IndexFunc(rows, func(w repository.Worktree) bool { return w.Path == path })
-		if offset < 0 {
-			return
-		}
-		requested = rows[offset : offset+1]
-	}
 	reader, ok := a.session.(repository.WorktreeStatusSession)
-	if !ok || !slices.ContainsFunc(requested, func(w repository.Worktree) bool { return w.StatusDeferred }) {
+	if !ok || len(requested) == 0 {
 		return
 	}
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
@@ -70,24 +116,23 @@ func (a *app) requestWorktreeStatuses(path string, refresh bool) {
 		filled, err := reader.LoadWorktreeStatuses(ctx, requested)
 		a.updateChanged(func() bool {
 			defer cancel()
-			if ctx.Err() != nil || generation != a.generation || read != a.worktreeStatuses ||
-				len(a.snapshot.Worktrees) == 0 || read.source != &a.snapshot.Worktrees[0] {
+			if ctx.Err() != nil || generation != a.generation || read != a.worktreeStatuses {
 				return false
 			}
-			result := rows
-			if err == nil && len(filled) == len(requested) {
-				if path == "" {
-					result = filled
-				} else {
-					result = slices.Clone(rows)
-					copy(result[offset:], filled)
-				}
+			if err != nil || len(filled) != len(requested) {
+				filled = requested
 			}
+			for _, status := range filled {
+				read.statuses[statusKey(status)] = status
+			}
+			result := read.applyStatuses(read.source)
 			message := ""
 			if err != nil {
 				message = safeError(err)
 			}
-			changed := !slices.Equal(result, read.rows) || message != read.err
+			// A pending row with the same fields now shows "Status unavailable".
+			changed := !slices.Equal(result, read.rows) || message != read.err ||
+				slices.ContainsFunc(filled, func(w repository.Worktree) bool { return w.StatusDeferred })
 			read.cancel, read.rows, read.err = nil, result, message
 			if changed && a.workspaceTab == sectionWorktrees {
 				a.syncWorktreeRow()
@@ -108,9 +153,19 @@ func (a *app) refreshVisibleWorktreeStatuses() {
 	}
 }
 
+// A status read started before a Git action or ref change can return the old
+// divergence. Keep its displayed rows while a read of the new state runs.
+func (a *app) refreshWorktreeStatusesAfterMutation() {
+	if read := a.worktreeStatuses; read != nil && read.cancel != nil {
+		read.cancel()
+		read.cancel = nil
+	}
+	a.refreshVisibleWorktreeStatuses()
+}
+
 func (a *app) deferredWorktreeStatusLabel() string {
 	read := a.worktreeStatuses
-	if read != nil && read.cancel != nil && read.rows == nil {
+	if read != nil && read.cancel != nil {
 		return tr("Loading…")
 	}
 	return tr("Status unavailable")

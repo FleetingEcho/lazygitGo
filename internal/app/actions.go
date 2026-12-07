@@ -1037,6 +1037,8 @@ func (a *app) beginRepositoryActionMessage(
 			if read {
 				if progressive, ok := session.(repository.ProgressiveSession); ok {
 					a.refreshActionDetails(progressive)
+				} else {
+					a.refreshWorktreeStatusesAfterMutation()
 				}
 			}
 		})
@@ -1077,6 +1079,7 @@ func (a *app) refreshActionDetails(session repository.ProgressiveSession) {
 			a.applyQuietSnapshot(next,
 				snapshotSigns{refs: refsSignature(current)},
 				snapshotSigns{refs: refsSignature(next)})
+			a.refreshWorktreeStatusesAfterMutation()
 			if stashHashesChanged(current.Stashes, a.snapshot.Stashes) {
 				// Stashes are numbered from the newest: a read made before this
 				// list arrived named the old numbers, so it may hold another
