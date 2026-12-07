@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
-	"golang.org/x/sync/semaphore"
 )
 
 // Client owns one SSH connection and its SFTP client. SSH commands, SFTP
@@ -31,11 +29,10 @@ type Client struct {
 	pythonOnce        sync.Once
 	pythonReady       chan struct{}
 	pythonUnavailable atomic.Bool
-	commandSlots      *semaphore.Weighted
 }
 
 func newClient(sshClient *ssh.Client, sftpClient *sftp.Client, profile Profile) *Client {
-	return &Client{ssh: sshClient, sftp: sftpClient, profile: profile, commandSlots: semaphore.NewWeighted(math.MaxInt64)}
+	return &Client{ssh: sshClient, sftp: sftpClient, profile: profile}
 }
 
 // Close closes SFTP and SSH once. Concurrent and repeated calls return the
@@ -87,11 +84,11 @@ func (c *Client) Run(ctx context.Context, dir, name string, args ...string) (Exe
 // the SSH environment protocol rather than a shell assignment, keeping name and
 // args as the actual remote executable and its quoted argument list.
 func (c *Client) RunWithEnv(ctx context.Context, dir string, environment map[string]string, name string, args ...string) (ExecResult, error) {
-	session, release, err := c.commandSession(ctx)
+	session, err := c.commandSession(ctx)
 	if err != nil {
 		return ExecResult{ExitCode: -1}, err
 	}
-	defer release()
+	defer session.Close()
 	command, err := commandInDirectory(dir, name, args...)
 	if err != nil {
 		return ExecResult{ExitCode: -1}, err
@@ -110,11 +107,11 @@ func (c *Client) RunWithEnv(ctx context.Context, dir string, environment map[str
 // RunStreaming executes a quoted command with independent stdin, stdout, and
 // stderr streams. Canceling ctx closes only this command's SSH session.
 func (c *Client) RunStreaming(ctx context.Context, options ExecOptions, name string, args ...string) (ExecResult, error) {
-	session, release, err := c.commandSession(ctx)
+	session, err := c.commandSession(ctx)
 	if err != nil {
 		return ExecResult{ExitCode: -1}, err
 	}
-	defer release()
+	defer session.Close()
 	command, err := commandInDirectory(options.Dir, name, args...)
 	if err != nil {
 		return ExecResult{ExitCode: -1}, err
@@ -125,50 +122,36 @@ func (c *Client) RunStreaming(ctx context.Context, options ExecOptions, name str
 	return runSession(ctx, session, command, false)
 }
 
-func (c *Client) commandSession(ctx context.Context) (*ssh.Session, func(), error) {
+func (c *Client) commandSession(ctx context.Context) (*ssh.Session, error) {
 	if c == nil || c.ssh == nil {
-		return nil, nil, errors.New("SSH client is nil or uninitialized")
-	}
-	weight := int64(1)
-	if err := c.commandSlots.Acquire(ctx, weight); err != nil {
-		return nil, nil, err
+		return nil, errors.New("SSH client is nil or uninitialized")
 	}
 	session, err := c.openSession(ctx)
-	if channelLimitError(err) {
-		// OpenSSH reports "connect failed" at MaxSessions. Let other commands
-		// finish, then retry opening the channel exclusively. No exec request
-		// has been sent, so even a write command is safe here.
-		c.commandSlots.Release(weight)
-		weight = math.MaxInt64
-		if err := c.commandSlots.Acquire(ctx, weight); err != nil {
-			return nil, nil, err
-		}
-		// sshd can still be reaping the previous process after its channel
-		// closed. Give it a bounded grace period to release the session slot.
-		for delay := 10 * time.Millisecond; delay <= 80*time.Millisecond; delay *= 2 {
-			select {
-			case <-ctx.Done():
-				c.commandSlots.Release(weight)
-				return nil, nil, ctx.Err()
-			case <-time.After(delay):
-			}
-			session, err = c.openSession(ctx)
-			if !channelLimitError(err) {
-				break
-			}
+	if !channelLimitError(err) {
+		return session, err
+	}
+	// At MaxSessions, any command or terminal can free a slot. Retry only
+	// this channel open, before sending an exec request. Bound both the
+	// backoff and the wait for a reply, even for background callers.
+	refusal := err
+	retryCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	for delay := 10 * time.Millisecond; channelLimitError(err); delay = min(2*delay, 250*time.Millisecond) {
+		select {
+		case <-retryCtx.Done():
+			err = retryCtx.Err()
+		case <-time.After(delay):
+			session, err = c.openSession(retryCtx)
 		}
 	}
-	if err != nil {
-		c.commandSlots.Release(weight)
-		return nil, nil, err
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return nil, refusal
 	}
-	return session, func() {
-		_ = session.Close()
-		c.commandSlots.Release(weight)
-	}, nil
+	return session, err
 }
 
 func channelLimitError(err error) bool {
+	// OpenSSH uses ConnectionFailed when MaxSessions is exhausted.
 	var rejected *ssh.OpenChannelError
 	return errors.As(err, &rejected) && (rejected.Reason == ssh.ResourceShortage || rejected.Reason == ssh.ConnectionFailed)
 }
