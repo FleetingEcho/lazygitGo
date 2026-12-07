@@ -1,9 +1,9 @@
 package repository
 
 import (
+	"context"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
@@ -11,55 +11,18 @@ import (
 )
 
 func (s *gitSession) statusFiles(options git_commands.GetStatusFileOptions) ([]*models.File, error) {
-	if s.sshClient != nil {
-		return s.remoteStatusFiles(options)
-	}
-	status, _, err := s.readLocalStatus(options, false)
+	status, _, err := s.readStatus(context.Background(), options, false)
 	return status.files, err
 }
 
 // lfsUnavailableNote is shown when status had to ignore Git LFS to answer.
 const lfsUnavailableNote = "Git LFS could not run, so files it manages may be listed as modified. Make git-lfs available to the app (it must be on its PATH) for exact status."
 
-func (s *gitSession) statusFileArgs(options git_commands.GetStatusFileOptions) []string {
-	return []string{"git", "status", "--untracked-files=all", "--porcelain", "-z", s.statusRenameOption(options)}
-}
-
 func (s *gitSession) statusRenameOption(options git_commands.GetStatusFileOptions) string {
 	if options.NoRenames {
 		return "--no-renames"
 	}
 	return fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold)
-}
-
-func (s *gitSession) remoteStatusFiles(options git_commands.GetStatusFileOptions) ([]*models.File, error) {
-	args := s.statusFileArgs(options)
-	stdout, stderr, err := s.cmd.New(withoutLFSFilters(args)).RunWithOutputs()
-	if isOptionalFilterStatsError(err) {
-		configured, configErr := s.filterDisablingArgs()
-		if configErr == nil {
-			retryArgs := append([]string{args[0]}, configured...)
-			retryArgs = append(retryArgs, args[1:]...)
-			stdout, stderr, err = s.cmd.New(retryArgs).RunWithOutputs()
-		}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read remote status: %w: %s", err, strings.TrimSpace(stdout+stderr))
-	}
-	return s.parseSSHStatus(stdout)
-}
-
-func (s *gitSession) parseSSHStatus(stdout string) ([]*models.File, error) {
-	files, err := parseRemoteStatusFiles(stdout)
-	if err != nil {
-		return nil, err
-	}
-	for _, file := range files {
-		if file.HasInlineMergeConflicts {
-			file.ConflictMarkerSize = s.remoteConflictMarkerSize(file.Path)
-		}
-	}
-	return files, nil
 }
 
 // filterDisablingArgs overrides every configured process/clean/smudge filter
@@ -128,57 +91,4 @@ func (s *gitSession) filterDisablingArgs() ([]string, error) {
 		)
 	}
 	return args, nil
-}
-
-func parseRemoteStatusFiles(output string) ([]*models.File, error) {
-	records := strings.Split(output, "\x00")
-	files := make([]*models.File, 0, len(records))
-	for index := 0; index < len(records); index++ {
-		record := records[index]
-		if record == "" {
-			continue
-		}
-		if strings.HasPrefix(record, "warning") {
-			continue
-		}
-		if len(record) < 4 || record[2] != ' ' {
-			return nil, fmt.Errorf("read remote status: malformed porcelain record %q", record)
-		}
-		shortStatus := record[:2]
-		name, isDirectory := strings.CutSuffix(record[3:], "/")
-		file := &models.File{Path: name, ShortStatus: shortStatus, DisplayString: record}
-		if shortStatus[0] == 'R' || shortStatus[0] == 'C' || shortStatus[1] == 'R' || shortStatus[1] == 'C' {
-			index++
-			if index >= len(records) || records[index] == "" {
-				return nil, fmt.Errorf("read remote status: rename %q has no previous path", name)
-			}
-			file.PreviousPath = records[index]
-		}
-		if isDirectory {
-			// Core snapshots do not expose Lazygit's more specific nested-repository
-			// classification. Crucially, do not probe this POSIX path on the GUI host.
-			file.DirectoryKind = models.PlainDirectory
-		}
-		models.SetStatusFields(file, shortStatus)
-		files = append(files, file)
-	}
-	return files, nil
-}
-
-func (s *gitSession) remoteConflictMarkerSize(name string) int {
-	stdout, _, err := s.cmd.New([]string{
-		"git", "check-attr", "-z", "conflict-marker-size", "--", name,
-	}).RunWithOutputs()
-	if err != nil {
-		return 0
-	}
-	fields := strings.Split(strings.TrimSuffix(stdout, "\x00"), "\x00")
-	if len(fields) != 3 {
-		return 0
-	}
-	size, err := strconv.Atoi(fields[2])
-	if err != nil || size < 0 {
-		return 0
-	}
-	return size
 }

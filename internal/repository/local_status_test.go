@@ -15,7 +15,7 @@ func TestLocalStatusReadsLiteralPathsAndBothSidesOfRenames(t *testing.T) {
 		"1 .M N... 100644 100644 100644 a b " + path + "\x00" +
 		"2 R. N... 100644 100644 100644 a b R100 new name\x00# previous filename\x00" +
 		"u UU N... 100644 100644 100644 100644 a b c merge.txt\x00? nested repo/\x00"
-	status, err := parseLocalStatus(records)
+	status, err := parseStatusV2(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestLocalStatusReadsLiteralPathsAndBothSidesOfRenames(t *testing.T) {
 		t.Fatalf("unexpected status records: %+v %+v %+v %+v", files[0], files[1], files[2], files[3])
 	}
 	for _, truncated := range []string{"1 .M", "2 R. N... 100644 100644 100644 a b R100 new name\x00"} {
-		if _, err := parseLocalStatus(truncated); err == nil {
+		if _, err := parseStatusV2(truncated); err == nil {
 			t.Errorf("accepted a truncated status record %q", truncated)
 		}
 	}
@@ -94,7 +94,7 @@ func TestLocalStatusFlagsCollapsedUntrackedDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, all := range []bool{false, true} {
-		status, _, err := session.(*gitSession).readLocalStatus(git_commands.GetStatusFileOptions{ForceShowUntracked: all}, true)
+		status, _, err := session.(*gitSession).readStatus(context.Background(), git_commands.GetStatusFileOptions{ForceShowUntracked: all}, true)
 		wantPath := "folder"
 		if all {
 			wantPath = "folder/untracked"

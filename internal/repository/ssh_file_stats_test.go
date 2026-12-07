@@ -13,19 +13,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/sshintegration"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
+	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
-
-// Exercise the host program without requiring an SSH daemon in the test suite.
-type localStatsExecutor struct{ calls int }
-
-func (e *localStatsExecutor) RunStreaming(ctx context.Context, options sshworkspace.ExecOptions, name string, args ...string) (sshworkspace.ExecResult, error) {
-	e.calls++
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = options.Dir, options.Stdin, options.Stdout, options.Stderr
-	err := cmd.Run()
-	return sshworkspace.ExecResult{ExitCode: cmd.ProcessState.ExitCode()}, err
-}
 
 func TestSSHBackgroundFileStats(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -79,15 +70,33 @@ func TestSSHBackgroundFileStats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	executor := &localStatsExecutor{}
-	repo.sshClient = &sshworkspace.Client{}
-	repo.remote = sshRunnerForTest(executor)
+	server := sshintegration.Start(t)
+	connector, err := sshworkspace.NewConnector(server.SecretStore, filepath.Join(t.TempDir(), "known_hosts"), func(sshworkspace.HostKeyInfo) (bool, error) { return true, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	openRemote := func(t *testing.T) *gitSession {
+		t.Helper()
+		client, err := connector.Connect(ctx, server.Profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { client.Close() })
+		remote, err := OpenSSHWorkspace(ctx, client, workspace.Location{Kind: workspace.SSH, ProfileID: server.Profile.ID, Root: dir}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return remote.(*gitSession)
+	}
+	repo = openRemote(t)
+	executor := &countingSSHExecutor{sshCommandExecutor: repo.remote.client}
+	repo.remote.client = executor
 	// The accelerated path must not stat or open any untracked path over SFTP.
 	repo.files = errorInjectedSessionFiles{statErr: os.ErrPermission, openErr: os.ErrPermission}
 	for i := 1; i <= 2; i++ {
 		got, err := repo.OpeningFileStats(ctx, files)
-		if err != nil || !reflect.DeepEqual(got, want) || executor.calls != i {
-			t.Fatalf("pass %d, %d host calls, err %v; counts match = %v", i, executor.calls, err, reflect.DeepEqual(got, want))
+		if err != nil || !reflect.DeepEqual(got, want) || int(executor.calls.Load()) != i {
+			t.Fatalf("pass %d, %d host calls, err %v; counts match = %v", i, executor.calls.Load(), err, reflect.DeepEqual(got, want))
 		}
 		if repo.sshUntrackedCache["cached"].Stamp == "" {
 			t.Fatal("host counts were not cached")
@@ -111,33 +120,49 @@ func TestSSHBackgroundFileStats(t *testing.T) {
 		t.Fatalf("replaced file: %+v, %v", got, err)
 	}
 
-	t.Run("missing interpreter falls back once", func(t *testing.T) {
-		missing := &fakeSSHExecutor{hook: func(context.Context, sshworkspace.ExecOptions) (sshworkspace.ExecResult, error) {
-			return sshworkspace.ExecResult{ExitCode: 127}, errors.New("python3 not found")
-		}}
-		repo.remote = sshRunnerForTest(missing)
-		repo.files = localSessionFiles{}
-		for range 2 {
-			got, err := repo.OpeningFileStats(ctx, []File{{Path: "odd\n\xff' name"}})
-			if err != nil || got[0].LinesAdded != 2 {
-				t.Fatalf("fallback: %+v, %v", got, err)
-			}
-		}
-		if len(missing.calls) != 1 {
-			t.Fatalf("missing interpreter probed %d times", len(missing.calls))
-		}
-	})
 	t.Run("cancellation avoids fallback", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		repo.sshBatchUnavailable.Store(false)
-		repo.remote = sshRunnerForTest(&fakeSSHExecutor{hook: func(context.Context, sshworkspace.ExecOptions) (sshworkspace.ExecResult, error) {
+		repo.remote.client = &fakeSSHExecutor{hook: func(context.Context, sshworkspace.ExecOptions) (sshworkspace.ExecResult, error) {
 			cancel()
 			return sshworkspace.ExecResult{ExitCode: -1}, io.ErrClosedPipe
-		}})
+		}}
 		got, err := repo.OpeningFileStats(ctx, files)
 		if got != nil || !errors.Is(err, context.Canceled) {
 			t.Fatalf("canceled SSH read = %v, %v", got, err)
 		}
+		if !repo.sshClient.Python3Available(context.Background()) {
+			t.Fatal("canceling a read disabled the connection helper")
+		}
 	})
+	for _, tc := range []struct {
+		name, output string
+		exitCode     int
+	}{
+		{"failed process", "", 2},
+		{"invalid JSON", "launcher unavailable", 0},
+		{"incomplete response", "{}", 0},
+		{"invalid count", `{"Untracked":[{}]}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := openRemote(t)
+			broken := &fakeSSHExecutor{hook: func(_ context.Context, options sshworkspace.ExecOptions) (sshworkspace.ExecResult, error) {
+				if tc.exitCode != 0 {
+					return sshworkspace.ExecResult{ExitCode: tc.exitCode}, errors.New("helper failed")
+				}
+				_, err := io.WriteString(options.Stdout, tc.output)
+				return sshworkspace.ExecResult{}, err
+			}}
+			repo.remote.client = broken
+			for range 2 {
+				got, err := repo.OpeningFileStats(ctx, []File{{Path: "odd\n\xff' name"}})
+				if err != nil || got[0].LinesAdded != 2 {
+					t.Fatalf("SFTP fallback: %+v, %v", got, err)
+				}
+			}
+			if len(broken.calls) != 1 {
+				t.Fatalf("failed helper invoked %d times", len(broken.calls))
+			}
+		})
+	}
 }

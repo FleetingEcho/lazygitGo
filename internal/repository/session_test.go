@@ -377,7 +377,7 @@ func TestSnapshotIgnoresUnavailableOptionalFilters(t *testing.T) {
 	if _, err := session.Snapshot(context.Background()); err != nil {
 		t.Fatalf("an optional custom filter blocked repository opening: %v", err)
 	}
-	files, err := session.(*gitSession).remoteStatusFiles(gitCommands.GetStatusFileOptions{Background: true})
+	files, err := session.(*gitSession).statusFiles(gitCommands.GetStatusFileOptions{Background: true})
 	if err != nil {
 		t.Fatalf("the status command itself was blocked by a custom filter: %v", err)
 	}

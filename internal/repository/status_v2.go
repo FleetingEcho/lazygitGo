@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -9,16 +10,18 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 )
 
-type localStatus struct {
+type porcelainStatus struct {
 	files                                []*models.File
 	branch, oid, upstream, ahead, behind string
 	partialUntracked                     bool
 }
 
-func (s *gitSession) readLocalStatus(options git_commands.GetStatusFileOptions, includeBranch bool) (localStatus, string, error) {
-	untracked := s.git.Config.GetShowUntrackedFiles()
-	if untracked == "" || options.ForceShowUntracked {
-		untracked = "all"
+func (s *gitSession) readStatus(ctx context.Context, options git_commands.GetStatusFileOptions, includeBranch bool) (porcelainStatus, string, error) {
+	untracked := "all"
+	if s.sshClient == nil && !options.ForceShowUntracked {
+		if configured := s.git.Config.GetShowUntrackedFiles(); configured != "" {
+			untracked = configured
+		}
 	}
 	args := []string{"git", "status", "--porcelain=v2", "-z", "--untracked-files=" + untracked, s.statusRenameOption(options)}
 	if includeBranch {
@@ -30,40 +33,49 @@ func (s *gitSession) readLocalStatus(options git_commands.GetStatusFileOptions, 
 		if !options.Background {
 			cmd.RemoveEnvVar(git_commands.OptionalLocksEnvVar)
 		}
+		if s.remote != nil {
+			return s.remote.runWithOutputsContext(ctx, cmd)
+		}
 		return cmd.RunWithOutputs()
 	}
-	stdout, stderr, err := run(args)
+	initial := args
+	if s.sshClient != nil {
+		initial = withoutLFSFilters(args)
+	}
+	stdout, stderr, err := run(initial)
 	note := ""
 	if retry, ok := s.filterRetryArgs(args, err, stderr); ok {
 		stdout, stderr, err = run(retry)
-		note = lfsUnavailableNote
+		if s.sshClient == nil {
+			note = lfsUnavailableNote
+		}
 	}
 	if err != nil {
-		return localStatus{}, "", fmt.Errorf("read working-tree status: %w: %s", err, strings.TrimSpace(stderr))
+		return porcelainStatus{}, "", fmt.Errorf("read working-tree status: %w: %s", err, strings.TrimSpace(stderr))
 	}
-	status, err := parseLocalStatus(stdout)
+	status, err := parseStatusV2(stdout)
 	if err != nil {
-		return localStatus{}, "", err
+		return porcelainStatus{}, "", err
 	}
 	if includeBranch && (status.branch == "" || status.oid == "") {
-		return localStatus{}, "", fmt.Errorf("read working-tree status: missing HEAD information")
+		return porcelainStatus{}, "", fmt.Errorf("read working-tree status: missing HEAD information")
 	}
 	status.partialUntracked = untracked != "all"
 	if len(status.files) == 0 {
 		note = ""
 	}
-	s.setLocalConflictMarkerSizes(status.files)
+	s.setConflictMarkerSizes(status.files)
 	return status, note, nil
 }
 
 // Porcelain v2 terminates paths, including the source path of a rename or
 // copy, with NUL. Spaces, tabs and newlines in either path are literal.
-func parseLocalStatus(output string) (localStatus, error) {
-	var result localStatus
+func parseStatusV2(output string) (porcelainStatus, error) {
+	var result porcelainStatus
 	for len(output) > 0 {
-		record, remaining, ok := strings.Cut(output, "\x00")
+		record, remaining, ok := strings.Cut(strings.TrimSuffix(output, "\n"), "\x00")
 		if !ok || len(record) < 2 || record[1] != ' ' {
-			return localStatus{}, fmt.Errorf("malformed porcelain v2 status record %q", record)
+			return porcelainStatus{}, fmt.Errorf("malformed porcelain v2 status record %q", record)
 		}
 		output = remaining
 		if record[0] == '#' {
@@ -90,29 +102,32 @@ func parseLocalStatus(output string) (localStatus, error) {
 			fieldsCount := 9
 			if record[0] == '2' {
 				fieldsCount = 10
-				previous, output, ok = strings.Cut(output, "\x00")
+				previous, output, ok = strings.Cut(strings.TrimSuffix(output, "\n"), "\x00")
 				if !ok || previous == "" {
-					return localStatus{}, fmt.Errorf("porcelain v2 rename or copy has no previous path")
+					return porcelainStatus{}, fmt.Errorf("porcelain v2 rename or copy has no previous path")
 				}
 			} else if record[0] == 'u' {
 				fieldsCount = 11
 			}
 			fields := strings.SplitN(record, " ", fieldsCount)
 			if len(fields) != fieldsCount || len(fields[1]) != 2 {
-				return localStatus{}, fmt.Errorf("malformed porcelain v2 file record %q", record)
+				return porcelainStatus{}, fmt.Errorf("malformed porcelain v2 file record %q", record)
 			}
 			xy, path = strings.ReplaceAll(fields[1], ".", " "), fields[fieldsCount-1]
 		default:
-			return localStatus{}, fmt.Errorf("unknown porcelain v2 file record %q", record)
+			return porcelainStatus{}, fmt.Errorf("unknown porcelain v2 file record %q", record)
 		}
 		file := &models.File{Path: strings.TrimSuffix(path, "/"), PreviousPath: previous}
+		if strings.HasSuffix(path, "/") {
+			file.DirectoryKind = models.PlainDirectory
+		}
 		models.SetStatusFields(file, xy)
 		result.files = append(result.files, file)
 	}
 	return result, nil
 }
 
-func (s *gitSession) setLocalConflictMarkerSizes(files []*models.File) {
+func (s *gitSession) setConflictMarkerSizes(files []*models.File) {
 	var paths []string
 	for _, file := range files {
 		if file.HasInlineMergeConflicts {
@@ -139,7 +154,23 @@ func (s *gitSession) setLocalConflictMarkerSizes(files []*models.File) {
 	}
 }
 
-func (s *gitSession) localHeadBranch(status localStatus) *Branch {
+func (s *gitSession) readUpstreamConfig(ctx context.Context, branch string) string {
+	// The status header names a local tracking ref. Splitting it at a slash
+	// would misidentify local upstreams, remote names containing slashes and
+	// custom fetch refspecs. Ask Git for the configured pair without walking
+	// either commit graph again.
+	cmd, err := s.commandContext(ctx, []string{"git", "for-each-ref", "--format=%(upstream:remotename)%00%(upstream:remoteref)", "refs/heads/" + branch})
+	if err != nil {
+		return ""
+	}
+	output, err := s.runWithOutputContext(ctx, cmd)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(output)
+}
+
+func (status porcelainStatus) headBranch(upstreamConfig string) *Branch {
 	if status.oid == "(initial)" {
 		return nil
 	}
@@ -147,13 +178,8 @@ func (s *gitSession) localHeadBranch(status localStatus) *Branch {
 	if status.upstream == "" {
 		return branch
 	}
-	// The status header names a local tracking ref. Splitting it at a slash
-	// would misidentify local upstreams, remote names containing slashes and
-	// custom fetch refspecs. Ask Git for the configured pair without walking
-	// either commit graph again.
-	output, err := s.gitText("for-each-ref", "--format=%(upstream:remotename)%00%(upstream:remoteref)", "refs/heads/"+status.branch)
-	remote, ref, ok := strings.Cut(output, "\x00")
-	if err != nil || !ok {
+	remote, ref, ok := strings.Cut(upstreamConfig, "\x00")
+	if !ok {
 		return nil
 	}
 	branch.UpstreamRemote, branch.UpstreamBranch = remote, strings.TrimPrefix(ref, "refs/heads/")
