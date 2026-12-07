@@ -7,9 +7,9 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
-	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/legacy/ui/markdown"
 )
 
 // codeBlameFilesHeight shows about three changed files at once; the rest scroll.

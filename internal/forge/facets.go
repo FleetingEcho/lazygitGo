@@ -29,6 +29,9 @@ func (c *cliClient) Facets(ctx context.Context) (Facets, error) {
 	if isBitbucketTool(tool) {
 		return c.bitbucketFacets(ctx, tool)
 	}
+	if tool == giteaTool {
+		return c.giteaFacets(ctx)
+	}
 	var peoplePath, labelsPath string
 	var personKeys []string
 	switch tool {

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/mdeditor"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/mdeditor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"

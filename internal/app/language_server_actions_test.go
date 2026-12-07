@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui/editor"
 )
 
 func languageActionTestDocument(h *harness, text string) (*fakeLanguageServerConnection, *codeDocument) {

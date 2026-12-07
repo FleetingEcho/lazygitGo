@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // A hosting configuration travels as a small JSON file with every field the
@@ -125,9 +125,9 @@ func parseHostingTransfer(data []byte) ([]hostingImport, error) {
 func (item hostingTransferItem) parsed() (hostingImport, error) {
 	provider := strings.ToLower(strings.TrimSpace(item.Provider))
 	switch provider {
-	case hostingProviderGitHub, hostingProviderGitLab, hostingProviderBitbucket:
+	case hostingProviderGitHub, hostingProviderGitLab, hostingProviderBitbucket, hostingProviderGitea:
 	default:
-		return hostingImport{}, errors.New(tr(`"provider" must be github, gitlab or bitbucket.`))
+		return hostingImport{}, errors.New(tr(`"provider" must be github, gitlab, bitbucket or gitea.`))
 	}
 	serverURL, ok := normalizeHostingURL(item.URL)
 	if !ok {

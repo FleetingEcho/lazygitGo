@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // richTip is the content of a tooltip that needs more than one plain sentence:
 // a title with its shortcut as a key badge, an explanation, and identifiers such

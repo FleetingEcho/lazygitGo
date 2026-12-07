@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // repositoryCachesModal replaces the current Settings panel with its child
