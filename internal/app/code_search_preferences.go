@@ -75,62 +75,13 @@ func (a *app) resetZoektBuildersFor(root string) {
 // confirmDisableZoekt asks before changing anything. Cancelling therefore
 // leaves both the checkbox and this repository's index exactly as they were.
 func (a *app) confirmDisableZoekt() {
-	if a.currentZoektRepositoryRoot() == "" || !a.zoektCodeSearchEnabled() {
-		return
-	}
-	a.askConfirm(confirmRequest{
-		title:        "Disable Zoekt for this repository?",
-		message:      "Code Search will use ripgrep or the built-in search instead. Searches may be slower, especially on large repositories.",
-		detail:       "The current repository's Zoekt index cache will be cleared. Editor recovery and Git history are not affected.",
-		confirmLabel: "Disable and clear index",
-		destructive:  true,
-		run:          func() { a.disableZoekt() },
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/code_search_preferences.go
 }
 
 func (a *app) disableZoekt() {
-	root := a.currentZoektRepositoryRoot()
-	if root == "" {
-		return
-	}
-	a.settings.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(
-		append(a.settings.ZoektDisabledRepositories, root))
-	a.settingsChanged()
-	a.resetZoektBuildersFor(root)
-	directory := codeSearchIndexDirectory(a.pathCache, root)
-	notify := func() {
-		a.notifyTranslated("success", "Zoekt disabled for this repository",
-			"Its index cache was cleared. Code Search now uses ripgrep or the built-in search, which may be slower.")
-	}
-	if directory == "" {
-		notify()
-		return
-	}
-	cacheCleanupAsync(func() {
-		defer a.recoverBackground()
-		// The shell cancelled every builder for this root first. Taking the
-		// index lock here also waits for one already publishing its work.
-		removeCodeSearchIndexDirectory(directory)
-		a.update(notify)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/code_search_preferences.go
 }
 
 func (a *app) enableZoekt() {
-	root := a.currentZoektRepositoryRoot()
-	if root == "" || a.zoektCodeSearchEnabled() {
-		return
-	}
-	kept := make([]string, 0, len(a.settings.ZoektDisabledRepositories))
-	for _, disabled := range a.settings.ZoektDisabledRepositories {
-		if canonicalZoektRepositoryRoot(disabled) != root {
-			kept = append(kept, disabled)
-		}
-	}
-	a.settings.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(kept)
-	a.settingsChanged()
-	a.resetZoektBuildersFor(root)
-	// Rebuilding is on demand and still respects the source-size budget.
-	a.ensureCodeSearchIndex()
-	a.notifyTranslated("success", "Zoekt enabled for this repository",
-		"Its index will be rebuilt as needed. Code Search will use Zoekt when the index is ready.")
+	// uiport: stub. Original: git show a64f6cf:internal/app/code_search_preferences.go
 }

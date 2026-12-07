@@ -13,8 +13,7 @@ func TestListSearchFieldKeepsClearInsideInputAndOmitsStepButtons(t *testing.T) {
 
 	query := "release"
 	changes := 0
-	// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-	var handle ui.Handle
+	var handle ui.Element
 	tt := ui.NewTester(func() {
 		listSearchField(&handle, &query,
 			"Search repository tags", "Filter by tag name or message",

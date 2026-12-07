@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -174,121 +173,13 @@ func (a *app) stashFormDescription() string {
 // the confirmation: its button saves the changes, and Escape or a press
 // outside closes it.
 func (a *app) stashFormModal() {
-	c := ui.Current()
-	if !a.showStashForm || a.confirm != nil {
-		return
-	}
-	theme := c.Theme()
-	ui.Overlay(func() {
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(s.Width(480), s.MaxWidth(s.Percent(92)), s.Padding(20), s.Gap(12), s.Background(s.Palette.
-				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius+4)).
-				Role(ui.RoleDialog).Label(tr("Stash Changes")).
-				Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-						// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
-							Accent.Alpha(0.14))).Children(func() {
-							ui.Icon(stashIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-						})
-						ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-							ui.Text(tr("Stash Changes")).Style(s.FontSize(17), s.FontWeight(s.Bold))
-							ui.Text(tr(a.stashFormDescription())).
-								Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-						})
-						iconButton("Close stash form", "Escape", closeIcon, false,
-							func() { a.showStashForm = false })
-					})
-					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.stashMessage in a *ui.Signal and pass it
-					input := recordedField(ui.TextInput(&a.stashMessage)).
-						Label(tr("Stash message")).
-						Placeholder(tr("Optional — a timestamped message is used")).
-						AutoFocus()
-					input.OnSubmit(func() {
-						a.beginStashChanges()
-					})
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if a.stashPatch == "" {
-						// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.stashIncludeUntracked in a *ui.Signal and pass it
-						recordedInput(ui.Checkbox(&a.stashIncludeUntracked, tr("Include untracked")))
-					}
-					ui.Text(tr("Leave the message empty for a timestamped name.")).
-						Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-					ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-						// TODO(mygo 1.0): this handler changes a.showStashForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-						dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
-							a.showStashForm = false
-						})
-						navPrimaryButton(tr("Stash changes")).Disabled(a.actionBusy).OnClick(func() {
-							a.beginStashChanges()
-						})
-					})
-				})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				a.showStashForm = false
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_stash.go
 }
 
 // stashRenameModal asks for the new name of the chosen saved work, as the
 // stash form does for a new one.
 func (a *app) stashRenameModal() {
-	c := ui.Current()
-	if !a.showStashRenameForm || a.confirm != nil {
-		return
-	}
-	theme := c.Theme()
-	cancel := func() { a.showStashRenameForm = false }
-	ui.Overlay(func() {
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(s.Width(480), s.MaxWidth(s.Percent(92)), s.Padding(20), s.Gap(12), s.Background(s.Palette.
-				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius+4)).
-				Role(ui.RoleDialog).Label(tr("Rename stash")).
-				Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-						// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
-							Accent.Alpha(0.14))).Children(func() {
-							ui.Icon(editIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-						})
-						ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-							ui.Text(tr("Rename stash")).Style(s.FontSize(17), s.FontWeight(s.Bold))
-						})
-						iconButton("Close rename form", "Escape", closeIcon, false, cancel)
-					})
-					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.stashRename in a *ui.Signal and pass it
-					input := recordedField(ui.TextInput(&a.stashRename)).
-						Label(tr("New stash name")).AutoFocus()
-					ready := !a.actionBusy && strings.TrimSpace(a.stashRename) != ""
-					// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-					if input.Submitted() && ready {
-						a.beginRenameStash()
-					}
-					ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-						dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
-							cancel()
-						})
-						navPrimaryButton(tr("Rename")).Disabled(!ready).OnClick(func() {
-							a.beginRenameStash()
-						})
-					})
-				})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				cancel()
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_stash.go
 }
 
 func (a *app) beginRenameStash() {
@@ -560,12 +451,11 @@ func (a *app) confirmDiscardStashFile(stash repository.Stash, file repository.Co
 	})
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // stashFileMenu is the right-click menu of one saved file: the row's own
 // apply and drop in front of the actions any changed file carries. Applying
 // runs at once; discarding rewrites the saved work without the file, so it
 // joins every discard path in asking first.
-func (a *app) stashFileMenu(m *ui.Menu, stash repository.Stash, file repository.CommitFile, services ui.Services) {
+func (a *app) stashFileMenu(m *ui.Menu, stash repository.Stash, file repository.CommitFile, services uiServices) {
 	m.Item(tr("Apply this file")).Shortcut(a.menuKey("Historical files", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(func() {
 		a.applyStashFile(stash, file)
 	})
@@ -606,156 +496,11 @@ func (a *app) syncStashRow() {
 
 // stashRowMenu is the right-click menu for a saved-work row.
 func (a *app) stashRowMenu(m *ui.Menu, row ui.ListRow) {
-	stash, ok := a.stashAt(row.Index)
-	if !ok {
-		return
-	}
-	m.Item(tr("Apply to working tree")).Shortcut(a.menuKey("Stash", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(func() {
-		a.selectStashRow(row.Index)
-		a.applyStash(stash)
-	})
-	m.Item(tr("Pop (apply and drop)")).Shortcut(a.menuKey("Stash", 0, ui.KeyG)).Disabled(a.actionBusy).OnClick(func() {
-		a.selectStashRow(row.Index)
-		a.confirmStashMutationFor(stash, true)
-	})
-	m.Item(tr("Download patch")).Disabled(a.session == nil).OnClick(func() {
-		a.downloadStashPatch(stash)
-	})
-	m.Separator()
-	// TODO(mygo 1.0): this handler changes a.stashRename, a.showStashRenameForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	m.Item(tr("Rename")).Disabled(a.actionBusy).OnClick(func() {
-		a.selectStashRow(row.Index)
-		a.stashRename = stash.Name
-		a.showStashRenameForm = true
-	})
-	m.Item(tr("Drop")).Shortcut(a.menuKey("Stash", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(func() {
-		a.selectStashRow(row.Index)
-		a.confirmStashMutationFor(stash, false)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_stash.go
 }
 
 func (a *app) stashView() {
-	c := ui.Current()
-	theme := c.Theme()
-	if a.pendingStashSelect != "" && a.selectStashNamed(a.pendingStashSelect) {
-		a.pendingStashSelect = ""
-	}
-	ui.Column().Style(s.Grow(1), s.Gap(0)).Children(func() {
-		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionStash],
-			"Expand list pane", func() {
-				islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).
-					Role(ui.RoleRegion).Label(tr("Saved work")).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-						ui.Icon(stashIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-						ui.Text(tr("Saved work")).Style(s.FontWeight(s.Bold), s.Grow(1))
-						listRefreshButton(a.repositoryRefresh("Refresh stashes", "Read the stashes again (F5)"))
-						rowIconButton("Recovery & checkpoints", "Recovery & checkpoints", softResetIcon, func() {
-							a.showRecoveryModal = true
-						})
-						rowIconButton("Stash changes", "Save the working tree away",
-							stashIcon, a.openStashForm)
-						a.listFilterButton(&a.stashFilterState, a.stashFilterSpec())
-						paneCollapseButton(&a.workspacePaneCollapsed[sectionStash], "Collapse list pane")
-					})
-					a.listFilterChip(&a.stashFilterState, a.stashFilterSpec())
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if len(a.snapshot.Stashes) == 0 {
-						ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							ui.Text(tr("No stashes")).Style(s.TextColor(s.Palette.TextMuted))
-						})
-						return
-					}
-					visible := a.visibleStashes()
-					listSearchField(&a.sectionSearch[sectionStash], &a.stashFilter,
-						"Search saved work", "Filter by message, hash, or stash name",
-						len(visible), len(a.snapshot.Stashes), func() { a.selectStashRow(0) })
-					visible = a.visibleStashes()
-					if len(visible) == 0 {
-						listSearchEmpty("No stashes match this search")
-						return
-					}
-					// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-					list := a.keyboardList(&a.stashList, len(visible)).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
-						stash, _ := sourceRow(visible, a.snapshot.Stashes, row.Index)
-						commit := stashCommit(stash)
-						// The row is a History commit row: avatar, subject, then the hash, author
-						// and age. Its actions show on the pointer's row, or the chosen one, so the
-						// subject keeps its room at rest.
-						element := ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 8+scrollbarGutter(theme), 6, 8))
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						reveal := element.Hovered() || row.Selected()
-						element.Children(func() {
-							a.authorAvatar(row.Context, commit, 18)
-							ui.Column(row.Context).Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-								ui.Text(row.Context, stash.Name).Style(s.SingleLine(true)).Tooltip(stash.Name)
-								ui.Row(row.Context).Style(s.Gap(8), s.MinWidth(0)).Children(func() {
-									ui.Text(row.Context, fmt.Sprintf("stash@{%d}", stash.Index)).
-										Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0))
-									// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-									if stash.AuthorName != "" {
-										ui.Text(row.Context, stash.AuthorName).
-											Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0)).Tooltip(stash.AuthorName)
-									}
-									// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-									if rel := relTime(stash.UnixTimestamp); rel != "" {
-										ui.Text(row.Context, rel).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0)).Tooltip(rel)
-									} else if stash.Recency != "" {
-										ui.Text(row.Context, stash.Recency).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0))
-									}
-								})
-							})
-							if reveal {
-								rowIconButton(row.Context, "Apply "+stash.Name, "Apply this saved work to the working tree", cherryPickIcon, func() {
-									a.selectStashRow(row.Index)
-									a.applyStash(stash)
-								})
-								rowIconButton(row.Context, "Discard "+stash.Name, "Discard this saved work", undoIcon, func() {
-									a.selectStashRow(row.Index)
-									a.confirmStashMutationFor(stash, false)
-								})
-							}
-						}).ObserveInput(a.rightClickChooses(func() {
-							if a.selectedStashRow != row.Index {
-								a.selectStashRow(row.Index)
-							}
-						})).PopoverMenu(func(m *ui.Menu) { a.stashRowMenu(m, row) })
-					})
-					if a.keyboardListChanged(&a.stashList, list) {
-						a.selectStashRow(a.selectedStashRow)
-					}
-					normalizeFilteredRow(visible, &a.selectedStashRow, &a.selectedStash)
-				})
-			}, func() {
-				islandCard(ui.Column().Style(s.Grow(1), s.Gap(10), s.Padding(16))).Children(func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if a.selectedStash < 0 || a.selectedStash >= len(a.snapshot.Stashes) {
-						ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							ui.Text(tr("Select saved work")).Style(s.TextColor(s.Palette.TextMuted))
-						})
-						return
-					}
-					stash := a.snapshot.Stashes[a.selectedStash]
-					commit := stashCommit(stash)
-					// The saved work is a commit, so it reads as one: the same title, hash,
-					// author, message, and files with their diff.
-					a.commitDetailBody(&commit, "Select saved work", func(_ repository.Commit) {
-						iconButton("Rename", "Rename this saved work", editIcon, a.actionBusy, func() {
-							a.showStashRenameForm = true
-							a.stashRename = stash.Name
-						})
-						iconButton("Apply", "Apply this saved work and keep it", cherryPickIcon, a.actionBusy, func() {
-							a.applyStash(stash)
-						})
-						iconButton("Pop", "Apply this saved work and remove it", arrowUpIcon, a.actionBusy, func() {
-							a.confirmStashMutation(true)
-						})
-						iconButton("Drop", "Discard this saved work", undoIcon, a.actionBusy, func() {
-							a.confirmStashMutation(false)
-						})
-					}, a.stashDetailViewState())
-				})
-			})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_stash.go
 }
 
 // stashCommit presents saved work as the commit Git stores it as, so it can be
@@ -787,7 +532,6 @@ func (a *app) stashByHash(hash string) (repository.Stash, bool) {
 // stashDetailViewState binds the shared commit detail to the Stash page's own
 // selection, reads and pane sizes, apart from History's.
 func (a *app) stashDetailViewState() commitDetailViewState {
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	return commitDetailViewState{
 		scope:   fileTreeStashScope,
 		message: &a.stashDetailMessage,
@@ -813,7 +557,7 @@ func (a *app) stashDetailViewState() commitDetailViewState {
 		selectFileRow: a.selectStashFileRow,
 		// Saved files keep their own apply and discard, which the shared file
 		// list would otherwise leave out.
-		fileMenu: func(m *ui.Menu, commit repository.Commit, file repository.CommitFile, services ui.Services) {
+		fileMenu: func(m *ui.Menu, commit repository.Commit, file repository.CommitFile, services uiServices) {
 			if stash, ok := a.stashByHash(commit.Hash); ok {
 				a.stashFileMenu(m, stash, file, services)
 			}

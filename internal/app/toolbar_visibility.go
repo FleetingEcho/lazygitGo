@@ -84,19 +84,5 @@ func setToolbarActionVisible(hidden []string, actions []toolbarAction, id string
 // optional button, like an editor's status bar, so a button is shown or hidden
 // where it is. It edits the same list as Settings.
 func (a *app) statusBarMenu(m *ui.Menu) {
-	for _, action := range statusToolbarActions {
-		visible := toolbarActionVisible(a.settings.HiddenStatusActions, action.id)
-		// TODO(mygo 1.0): this handler changes a.settings.HiddenStatusActions, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-		m.Item(tr(action.label)).Checked(visible).OnClick(func() {
-			a.settings.HiddenStatusActions = setToolbarActionVisible(a.settings.HiddenStatusActions, statusToolbarActions, action.id, !visible)
-			a.settingsChanged(nil)
-		})
-	}
-	if len(a.settings.HiddenStatusActions) > 0 {
-		m.Separator()
-		m.Item(tr("Show all status bar buttons")).OnClick(func() {
-			a.settings.HiddenStatusActions = nil
-			a.settingsChanged(nil)
-		})
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/toolbar_visibility.go
 }

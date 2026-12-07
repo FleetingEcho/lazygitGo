@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -293,56 +292,5 @@ func (a *app) syncFileEdit(file repository.File) {
 // the working tree as the user types, so the diff the pane returns to shows
 // the change without a save step.
 func (a *app) fileEditPane(theme *ui.Theme) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.fileEditLoading {
-		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-			ui.Spinner().Label(tr("Loading file"))
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(tr("Loading file…")).Style(s.TextColor(theme.TextMuted))
-		})
-		return
-	}
-	if a.fileEditBinary {
-		binaryFileView(a.fileEditKey, a.fileEditPreview, func() {
-			navButton(tr("Close")).OnClick(func() {
-				a.closeFileEdit()
-			})
-		})
-		return
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.fileEditError != "" {
-		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-			ui.Text(tr("The file could not be read.")).Style(s.FontWeight(s.Bold))
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(a.fileEditError).Style(s.TextColor(theme.TextMuted), s.TextAlign(s.Center))
-			navButton(tr("Try again")).OnClick(func() {
-				a.requestFileEdit()
-			})
-		})
-		return
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.fileEditState == nil {
-		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(tr("No textual file")).Style(s.TextColor(theme.TextMuted))
-		})
-		return
-	}
-	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if a.fileEditSaveError != "" {
-			// TODO(mygo 1.0): .TextColor(theme.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(trf("Could not save the file: %s", a.fileEditSaveError)).
-				Style(s.TextColor(theme.Danger), s.FontSize(theme.FontSize-1), s.Grow(1))
-		} else {
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(tr("Changes are saved to the file as you type.")).
-				Style(s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
-		}
-	})
-	a.keyboardPane("file-editor", editor.View(a.fileEditState).Grow(1))
+	// uiport: stub. Original: git show a64f6cf:internal/app/edit.go
 }

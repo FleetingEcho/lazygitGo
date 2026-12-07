@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -161,73 +160,5 @@ func (a *app) openHomeWorktree(worktree repository.Worktree) {
 // homeWorktreesModal opens an existing main or linked worktree without first
 // replacing Home with its source repository. Remote paths retain their profile.
 func (a *app) homeWorktreesModal() {
-	c := ui.Current()
-	state := &a.homeWorktrees
-	if state.dropdown {
-		return
-	}
-	a.repositoryFormModal(&state.open, 720, "Open worktree",
-		"Choose a main or linked worktree to open", worktreesIcon, func() {
-			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(state.source).Style(s.FontSize(c.Theme().FontSize-1), s.TextColor(s.Palette.
-				TextMuted), s.SingleLine(true)).Tooltip(state.source)
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			switch {
-			case state.loading:
-				ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(18)).Children(func() {
-					ui.Spinner().Label(tr("Opening repository"))
-					ui.Text(tr("Opening repository")).Style(s.TextColor(s.Palette.TextMuted))
-				})
-			case state.err != "":
-				ui.Text(state.err).Style(s.TextColor(s.Palette.Danger)).Selectable()
-			case len(state.worktrees) == 0:
-				ui.Text(tr("No worktrees found")).Style(s.TextColor(s.Palette.TextMuted))
-			default:
-				ui.ScrollView().Style(s.Height(300)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-						for _, worktree := range state.worktrees {
-							worktree := worktree
-							// TODO(mygo 1.0): .Radius(c.Theme().Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-							row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(10), s.Background(s.Palette.
-								Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
-								Border), s.Radius(c.Theme().Radius))
-							row.Children(func() {
-								ui.Icon(worktreesIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-								ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-									ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-										name := worktree.Name
-										if strings.TrimSpace(name) == "" {
-											name = repoName(worktree.Path)
-										}
-										ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-										if worktree.Main {
-											ui.Badge(tr("Main worktree"))
-										}
-										if worktree.Branch != "" {
-											ui.Badge(worktree.Branch)
-										}
-										if worktree.Missing {
-											ui.Badge(tr("Missing"))
-										}
-									})
-									// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-									ui.Text(worktree.Path).Style(s.FontSize(c.Theme().FontSize-2), s.TextColor(s.Palette.
-										TextMuted), s.SingleLine(true)).Tooltip(worktree.Path)
-								})
-								button := navPrimaryButton(tr("Open")).Label(tr("Open worktree") + " " + worktree.Path).
-									Disabled(worktree.Missing || strings.TrimSpace(worktree.Path) == "")
-								button.OnClick(func() {
-									a.openHomeWorktree(worktree)
-								})
-							})
-						}
-					})
-				})
-			}
-			ui.Row().Style(s.Justify(s.End)).Children(func() {
-				dialogSecondaryButton(tr("Cancel")).OnClick(func() {
-					a.closeHomeWorktrees()
-				})
-			})
-		})
+	// uiport: stub. Original: git show a64f6cf:internal/app/home_worktrees.go
 }

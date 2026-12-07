@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -477,30 +476,7 @@ func (a *app) shortcutDisabled(id string) bool {
 // setShortcutsDisabled switches the shortcuts of several actions off or on at
 // once. Ids that name no action are ignored.
 func (a *app) setShortcutsDisabled(ids []string, disabled bool) {
-	set := map[string]bool{}
-	for _, id := range a.settings.DisabledKeys {
-		set[id] = true
-	}
-	for _, id := range ids {
-		if _, ok := keyCommandRefByID(id); !ok {
-			continue
-		}
-		if disabled {
-			set[id] = true
-		} else {
-			delete(set, id)
-		}
-	}
-	list := make([]string, 0, len(set))
-	for id := range set {
-		list = append(list, id)
-	}
-	sort.Strings(list)
-	if len(list) == 0 {
-		list = nil
-	}
-	a.settings.DisabledKeys = list
-	a.settingsChanged()
+	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
 }
 
 // keysOf are the keys an action answers to now.
@@ -525,96 +501,24 @@ func (a *app) stopKeyRecording() {
 // setCommandKey puts a key in one slot of an action, or empties the slot when
 // b is nil. Each action has one key; the change is kept only if the whole set still resolves.
 func (a *app) setCommandKey(ref keyCommandRef, slot int, b *boundKey) {
-	draft := cloneKeyOverrides(a.settings.KeyBindings)
-	if draft == nil {
-		draft = map[string][]string{}
-	}
-	raw := []string{}
-	if b != nil {
-		raw = append(raw, keyChordText(*b))
-	}
-	if len(raw) == 1 && raw[0] == keyChordText(ref.def) {
-		delete(draft, ref.id)
-	} else {
-		draft[ref.id] = raw
-	}
-	if res := resolveKeyOverrides(draft); res.issue != nil {
-		a.keyRefused(ref, res.issue)
-		return
-	}
-	a.stopKeyRecording()
-	if len(draft) == 0 {
-		draft = nil
-	}
-	a.settings.KeyBindings = draft
-	a.settingsChanged()
+	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
 }
 
 // resetCommandKey returns one action to its default key.
 func (a *app) resetCommandKey(ref keyCommandRef) {
-	draft := cloneKeyOverrides(a.settings.KeyBindings)
-	delete(draft, ref.id)
-	if len(draft) == 0 {
-		draft = nil
-	}
-	if res := resolveKeyOverrides(draft); res.issue != nil {
-		a.keyRefused(ref, res.issue)
-		return
-	}
-	a.settings.KeyBindings = draft
-	a.stopKeyRecording()
-	a.settingsChanged()
+	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
 }
 
 // restoreCommandKeys drops every customized key.
 func (a *app) restoreCommandKeys() {
-	a.settings.KeyBindings = nil
-	a.stopKeyRecording()
-	a.settingsChanged()
+	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
 }
 
 // keyCaptureEvent reads the key press a recording slot is waiting for. It
 // reports whether the event was consumed.
 func (a *app) keyCaptureEvent(ref keyCommandRef, slot int, event ui.InputEvent) bool {
-	if a.keyEdit.recording != ref.id || a.keyEdit.slot != slot {
-		return false
-	}
-	if event.Kind == ui.InputText || event.Kind == ui.InputCompose || event.Kind == ui.InputCommand {
-		return true
-	}
-	if event.Kind != ui.InputKeyDown {
-		return false
-	}
-	if event.Repeat {
-		return true
-	}
-	key := event.Key
-	if key == ui.KeyUnknown {
-		key = event.PhysicalKey
-	}
-	if key == ui.KeyUnknown {
-		return true
-	}
-	switch {
-	case key == ui.KeyEscape && event.Mods == 0:
-		a.stopKeyRecording()
-		return true
-	case key == ui.KeyTab && event.Mods == 0:
-		a.stopKeyRecording()
-		return false
-	case key == ui.KeyBackspace && event.Mods == 0:
-		a.setCommandKey(ref, slot, nil)
-		return true
-	case key == ui.KeyEnter && event.Mods == 0:
-		return true
-	}
-	b, err := parseBoundKey(keyChordText(boundKey{event.Mods, key}))
-	if err != nil {
-		a.keyRefused(ref, err)
-		return true
-	}
-	a.setCommandKey(ref, slot, &b)
-	return true
+	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
+	return *new(bool)
 }
 
 // keyRefused keeps a refused key from taking effect and says why: in red under
@@ -627,23 +531,7 @@ func (a *app) keyRefused(ref keyCommandRef, err error) {
 
 // onGlobalKey registers a window-wide action on every key it now has.
 func (a *app) onGlobalKey(id string, run func()) {
-	ref, ok := keyCommandRefByID(id)
-	if !ok {
-		return
-	}
-	for _, b := range a.keysOf(id) {
-		def := shortcut(ref.logID, keyDefinitionChord(ref, b), tr(ref.label))
-		if ref.window {
-			a.onWindowShortcut(b.mods, b.key, def, run)
-		} else {
-			a.onShortcut(b.mods, b.key, def, run)
-		}
-		// On a Mac the same key with Command answers too, where Command is
-		// what the platform uses for these (Settings is Cmd+,).
-		if runtime.GOOS == "darwin" && b.mods == ui.Ctrl && macCommandAlias[id] {
-			a.onShortcut(ui.Cmd, b.key, def, run)
-		}
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
 }
 
 // macCommandAlias lists the global actions that also answer to Command on a

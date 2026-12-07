@@ -8,9 +8,6 @@ import (
 	"strings"
 	"time"
 
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -162,8 +159,7 @@ func (a *app) remoteWebAddress(remote repository.Remote) string {
 	return ""
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-func (a *app) openRemoteWebURL(services ui.Services, remote repository.Remote) {
+func (a *app) openRemoteWebURL(services uiServices, remote repository.Remote) {
 	a.openWebPage(services, a.remoteWebAddress(remote))
 }
 
@@ -192,11 +188,10 @@ func probeRemoteWeb(ctx context.Context, webURL string) error {
 	return response.Body.Close()
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // openWebPage opens a remote's web page after checking the host answers. An
 // address that does not answer raises a notification that leads to Git hosting
 // settings, where it can be corrected, instead of opening a browser error page.
-func (a *app) openWebPage(services ui.Services, webURL string) {
+func (a *app) openWebPage(services uiServices, webURL string) {
 	if webURL == "" {
 		return
 	}
@@ -239,8 +234,7 @@ func (a *app) openWebPage(services ui.Services, webURL string) {
 	}()
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-func (a *app) copyRemoteWebURL(services ui.Services, remote repository.Remote) {
+func (a *app) copyRemoteWebURL(services uiServices, remote repository.Remote) {
 	if webURL := a.remoteWebAddress(remote); webURL != "" {
 		a.notifyCopied(services, "web URL", webURL)
 	}
@@ -377,39 +371,5 @@ func (a *app) moveRemoteWebURLOverride(oldName, newName string) {
 }
 
 func (a *app) remoteWebURLFormModal() {
-	c := ui.Current()
-	theme := c.Theme()
-	_, canRestore := a.settings.RemoteWebURLs[a.remoteWebRepositoryKey()][a.remoteWebOriginalName]
-	a.repositoryFormModal(&a.showRemoteWebURLForm, 600, "Edit web URL",
-		"Use the repository page for any hosting provider.", externalLinkIcon, func() {
-			ui.Column().Style(s.Gap(10)).Children(func() {
-				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.remoteWebURL in a *ui.Signal and pass it
-				recordedField(ui.TextInput(&a.remoteWebURL)).Label(tr("Remote web URL")).
-					Placeholder(tr("https://example.com/team/project")).AutoFocus()
-				ui.Text(tr("Only HTTP(S) addresses without credentials are allowed.")).
-					Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-				ui.Text(trf("Remote: %s", a.remoteWebOriginalName)).
-					Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if a.remoteWebURLError != "" {
-					ui.Text(a.remoteWebURLError).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
-				}
-			})
-			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-				dialogSecondaryButton(tr("Restore automatic")).
-					Tooltip(tr("Remove the saved override and derive the web URL from the Git remote.")).
-					Disabled(!canRestore).OnClick(func() {
-					a.restoreRemoteWebURLOverride()
-				})
-				ui.Spacer()
-				// TODO(mygo 1.0): this handler changes a.showRemoteWebURLForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				dialogSecondaryButton(tr("Cancel")).OnClick(func() {
-					a.showRemoteWebURLForm = false
-				})
-				navPrimaryButton(tr("Save web URL")).
-					Disabled(strings.TrimSpace(a.remoteWebURL) == "").OnClick(func() {
-					a.saveRemoteWebURLEdit()
-				})
-			})
-		})
+	// uiport: stub. Original: git show a64f6cf:internal/app/remote_web.go
 }
