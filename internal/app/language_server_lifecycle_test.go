@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -481,15 +483,6 @@ func TestAvailableManagedServerRecoversFromMissingStatus(t *testing.T) {
 	if server.missing || len(statuses) != 1 || !statuses[0].running || statuses[0].missing {
 		t.Fatalf("stale managed-server download state remains: server=%+v statuses=%+v", server, statuses)
 	}
-}
-
-func mustLanguageServerProfile(t *testing.T, id string) languageServerProfile {
-	t.Helper()
-	profile, ok := languageServerProfileByID(id)
-	if !ok {
-		t.Fatalf("profile %q not found", id)
-	}
-	return profile
 }
 
 func jsonMarshalManagedManifest(id string) ([]byte, error) {

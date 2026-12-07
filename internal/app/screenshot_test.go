@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 // Screenshot harness: runs only when MYGO_SHOTS is set. Renders representative

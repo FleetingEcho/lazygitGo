@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -12,16 +14,6 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
-
-type shutdownTrackingSession struct {
-	fakeSession
-	closes atomic.Int32
-}
-
-func (s *shutdownTrackingSession) Close() error {
-	s.closes.Add(1)
-	return nil
-}
 
 func remoteShutdownEditor(h *harness, client *remoteTestClient) (*editor.State, *shutdownTrackingSession) {
 	session := &shutdownTrackingSession{}

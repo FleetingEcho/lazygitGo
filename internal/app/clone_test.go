@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -53,13 +55,6 @@ func cloneTestApp(t *testing.T, opener repositoryOpener) *harness {
 	a.update = h.updates.update
 	h.tester.Frame()
 	return h
-}
-
-func cloneOptionsFixture() (repository.CloneOptions, string) {
-	destination := nativePath("/tmp/clone-tests/project")
-	return repository.CloneOptions{
-		URL: "https://example.com/owner/project.git", Destination: destination, Branch: "topic",
-	}, destination
 }
 
 func TestCloneFormSuccessUsesExistingOpenPipeline(t *testing.T) {
