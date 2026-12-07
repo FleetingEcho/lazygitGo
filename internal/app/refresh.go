@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,7 +84,9 @@ func (a *app) requestQuietRefresh() {
 				return false
 			}
 			was, now := signSnapshotForWorkspace(a.snapshot, remote), signSnapshotForWorkspace(snapshot, remote)
-			if was == now {
+			// Worktree counts can change on their own, for example when the
+			// current branch starts tracking a different upstream.
+			if was == now && slices.Equal(a.snapshot.Worktrees, snapshot.Worktrees) {
 				// Empty directories do not alter the Git signature. Their matching
 				// quiet snapshot still completes the operation's refresh cycle.
 				a.code.filesOperationRefresh = false
@@ -415,8 +418,8 @@ type snapshotSigns struct {
 	recovery   string
 }
 
-// signSnapshot names what a read found, so two reads with the same signs mean
-// nothing changed and the frame can be left alone.
+// signSnapshot identifies which parts of the local workspace need refreshing.
+// Worktree status is compared directly when these signatures match.
 func signSnapshot(snapshot repository.Snapshot) snapshotSigns {
 	return snapshotSigns{
 		files: filesSignature(snapshot), refs: refsSignature(snapshot), codeFiles: codeFilesSignature(snapshot),
@@ -526,6 +529,11 @@ func refsSignature(snapshot repository.Snapshot) string {
 		fmt.Fprintf(&b, "%s\x00%s\x00", tag.Name, tag.Message)
 	}
 	for _, worktree := range snapshot.Worktrees {
+		// File edits and status reads can change these fields between reads
+		// of the same refs. Keep the values in the displayed snapshot.
+		worktree.Staged, worktree.Modified, worktree.Untracked = 0, 0, 0
+		worktree.Ahead, worktree.Behind = 0, 0
+		worktree.StatusDeferred = false
 		fmt.Fprintf(&b, "%+v\x00", worktree)
 	}
 	for _, submodule := range snapshot.Submodules {

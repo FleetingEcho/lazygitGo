@@ -3603,6 +3603,10 @@ func TestSnapshotQuietReusesUnchangedDetails(t *testing.T) {
 	if len(fourth.Files) == 0 {
 		t.Fatal("a working-tree change is missing from the quiet snapshot")
 	}
+	if len(third.Worktrees) != 1 || third.Worktrees[0].Modified != 0 ||
+		len(fourth.Worktrees) != 1 || !fourth.Worktrees[0].Current || fourth.Worktrees[0].Modified != 1 {
+		t.Fatalf("quiet refresh did not update just the new worktree row: before=%+v after=%+v", third.Worktrees, fourth.Worktrees)
+	}
 }
 
 func TestUntrackedLineStatisticsCacheTracksChanges(t *testing.T) {
