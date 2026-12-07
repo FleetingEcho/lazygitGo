@@ -272,3 +272,24 @@ func TestClosingRepositoryTabsProtectsAllUnsavedBuffers(t *testing.T) {
 		t.Fatal("discard all did not close repositories")
 	}
 }
+
+func TestShellMiddleClickOnDirtyInactiveTabPromptsBeforeClosing(t *testing.T) {
+	s, tt, _ := newShellTester(t, repository.Snapshot{})
+	page := readyShellTab(s, nativePath("/work/dirty"))
+	state := &editor.State{Buffer: editor.NewBuffer("original")}
+	state.Insert("edited")
+	page.app.code.documents = map[string]*codeDocument{"note.txt": {path: "note.txt", state: state}}
+	page.app.code.tabs = []string{"note.txt"}
+	page.app.code.active = "note.txt"
+	tt.Frame()
+
+	middleClickTab(t, tt, "dirty")
+	if s.activeTab() != page || page.app.confirm == nil || len(s.tabs) != 2 {
+		t.Fatal("closing a dirty inactive tab skipped its unsaved-changes prompt")
+	}
+	page.app.cancelConfirm()
+	tt.Frame()
+	if len(s.tabs) != 2 || len(page.app.dirtyCodePaths()) != 1 {
+		t.Fatal("cancel failed to keep the tab and its edits")
+	}
+}

@@ -65,8 +65,9 @@ var systemWindowControls = runtime.GOOS == "darwin"
 // It wraps an app of its own, so each page keeps its own reads, forms and
 // terminal without touching its neighbours.
 type tab struct {
-	app    *app
-	pinned bool
+	app                *app
+	pinned             bool
+	middleClosePressed bool
 }
 
 // repository reports whether the tab holds a repository, rather than the
@@ -1576,6 +1577,24 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 	}
 	pill.Tooltip(t.tooltip())
 	s.tabKeyboard(pill, t)
+	pill.HandleInput(func(ev ui.InputEvent) bool {
+		if ev.Kind == ui.InputPointerDown {
+			t.middleClosePressed = ev.Button == 2 && s.canClose(t)
+			return t.middleClosePressed
+		}
+		if ev.Kind != ui.InputPointerUp || ev.Button != 2 || !t.middleClosePressed {
+			return false
+		}
+		t.middleClosePressed = false
+		// The captured release comes even outside the pill or after cancellation.
+		// Its coordinates are local to the pill, including over the close button.
+		bounds := s.tabHandle(t).Bounds(c)
+		inside := (ui.Rect{W: bounds.W, H: bounds.H}).Contains(ev.X, ev.Y)
+		if inside && !ev.Canceled && s.canClose(t) {
+			s.request(func() { s.closeTab(t) })
+		}
+		return true
+	})
 	s.onElementShortcut(pill, 0, ui.KeyEnter, shortcut("tabs/activate-enter", "Enter", tr("Open the chosen item")), func() { s.request(func() { s.activateTab(t) }) })
 	s.onElementShortcut(pill, 0, ui.KeySpace, shortcut("tabs/activate-space", "Space", tr("Open the chosen item")), func() { s.request(func() { s.activateTab(t) }) })
 	services := c.Services()
@@ -1871,7 +1890,7 @@ func (s *shell) windowCloseView(c *ui.Context) {
 	button := navButtonBase(c).Size(windowControlSize, tabPillHeight).
 		Radius(pillRadius(theme)).Center()
 	tip := "Close"
-	if trayReady {
+	if hideOnCloseEnabled() {
 		tip = "Minimize to the tray"
 	}
 	button.Label(tr("Close window")).Tooltip(tr(tip))

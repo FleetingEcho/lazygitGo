@@ -1758,48 +1758,7 @@ func openAppWindow(opener repositoryOpener, path string) {
 	mainWindow = win
 	appShell = s
 	mygo.App.OnSecondInstance(s.openSecondInstance)
-	resumeQuit := mygo.App.Quit
-	stopQuitWatch := mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
-		resumeQuit = e.Retry
-	})
-	win.OnClosed(stopQuitWatch)
-	allowClose := false
-	win.OnClose(func(e *mygo.CloseEvent) {
-		if hideOnCloseEnabled() {
-			hideOnClose(e)
-			return
-		}
-		if allowClose {
-			allowClose = false
-			return
-		}
-		e.PreventDefault()
-		wasQuitting := quitting
-		finishClose := win.Close
-		if wasQuitting {
-			// Capture this request before confirmation yields to another event.
-			// A plain Quit here would lose Relaunch after PreventDefault cancels it.
-			finishClose = resumeQuit
-		}
-		quitting = false
-		closing := append([]*tab(nil), s.tabs...)
-		dirty := false
-		for _, page := range closing {
-			dirty = dirty || len(page.app.dirtyCodePaths()) > 0
-		}
-		if dirty {
-			win.Show()
-			win.Focus()
-		}
-		s.confirmCodeTabs(closing, func() {
-			// OnClosed is too late to flush remote Changes edits: the window and
-			// its event loop may already be gone. Prepare first, then close for real.
-			s.prepareTabsShutdown(closing, func() {
-				allowClose = true
-				finishClose()
-			})
-		})
-	})
+	s.bindWindowClose(win)
 	win.OnClosed(s.shutdown)
 	// A window shown, focused or restored reads its repositories again, so
 	// what another app changed while lazygitGo was hidden appears without an
