@@ -165,8 +165,12 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		return
 	}
 
+	opening, canDeferFileStats := session.(repository.OpeningFileStatsSession)
 	coreStart := time.Now()
 	core, coreErr := readBeforeInstall(session, func() (repository.Snapshot, error) {
+		if canDeferFileStats {
+			return opening.OpeningSnapshot(ctx)
+		}
 		return progressive.CoreSnapshot(ctx)
 	})
 	coreTime := time.Since(coreStart)
@@ -186,6 +190,9 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		}
 		a.performance.statusRead = coreTime
 		a.installOpenedRepository(session, core)
+		if canDeferFileStats && core.FileStatsDeferred {
+			a.loadOpeningFileStats(a.repositoryWork.Context(), opening, core.Files, generation)
+		}
 		a.checkGitAfterOpen(false)
 		a.repositoryDetailsLoading = true
 		if branchFromCore && !a.graphFilter.defaulted {
@@ -198,26 +205,20 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		return
 	}
 
-	var details repository.Snapshot
-	var detailsErr error
-	if history, ok := session.(repository.ProgressiveCommitSession); ok {
-		details, detailsErr = history.DetailsSnapshotWithCommitPage(ctx, func(commits []repository.Commit) {
-			a.updateChanged(func() bool {
-				if generation != a.generation || coreSequence != a.snapshotSeq ||
-					!a.repositoryDetailsLoading || a.actionBusy {
-					return false
-				}
-				a.snapshot.Commits = commits
-				a.resetCommitPaging(a.snapshot)
-				if isCommitSection(a.workspaceTab) && !a.commitQueryFor(a.workspaceTab).narrows() && a.selectedCommit < 0 {
-					a.commitList.Choose(0)
-				}
-				return true
-			})
+	details, detailsErr := readWorkspaceDetails(ctx, progressive, core, func(commits []repository.Commit) {
+		a.updateChanged(func() bool {
+			if generation != a.generation || coreSequence != a.snapshotSeq ||
+				!a.repositoryDetailsLoading || a.actionBusy {
+				return false
+			}
+			a.snapshot.Commits = commits
+			a.resetCommitPaging(a.snapshot)
+			if isCommitSection(a.workspaceTab) && !a.commitQueryFor(a.workspaceTab).narrows() && a.selectedCommit < 0 {
+				a.commitList.Choose(0)
+			}
+			return true
 		})
-	} else {
-		details, detailsErr = progressive.DetailsSnapshot(ctx)
-	}
+	})
 	a.update(func() {
 		if generation != a.generation {
 			return
@@ -272,6 +273,39 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		a.resetReflogPaging(a.snapshot)
 		a.restoreSelection(selected)
 	})
+}
+
+func readWorkspaceDetails(ctx context.Context, session repository.ProgressiveSession, core repository.Snapshot, publish func([]repository.Commit)) (repository.Snapshot, error) {
+	if workspace, ok := session.(repository.WorkspaceDetailsSession); ok {
+		return workspace.WorkspaceDetails(ctx, core, publish)
+	}
+	if history, ok := session.(repository.ProgressiveCommitSession); ok && publish != nil {
+		return history.DetailsSnapshotWithCommitPage(ctx, publish)
+	}
+	return session.DetailsSnapshot(ctx)
+}
+
+// A quiet refresh or action can replace the open's file list while counts are
+// running. Only publish into the original list, even if details arrived first.
+func (a *app) loadOpeningFileStats(ctx context.Context, session repository.OpeningFileStatsSession, files []repository.File, generation uint64) {
+	go func() {
+		defer a.recoverBackground()
+		filled, err := session.OpeningFileStats(ctx, files)
+		a.updateChanged(func() bool {
+			current := a.snapshot.Files
+			if ctx.Err() != nil || a.generation != generation || !a.snapshot.FileStatsDeferred ||
+				len(current) == 0 || len(files) != len(current) || &current[0] != &files[0] {
+				return false
+			}
+			if err != nil {
+				a.notifyError(err)
+				return true
+			}
+			a.snapshot.Files = filled
+			a.snapshot.FileStatsDeferred = false
+			return true
+		})
+	}()
 }
 
 // plainFolderExists guards the editor-only fallback taken when Git is missing,
@@ -543,6 +577,7 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 		a.selectedTag, a.selectedTagRow = 0, 0
 	}
 	a.worktreeFilter = ""
+	a.clearWorktreeStatuses()
 	a.resetAgentReview()
 	a.resetAgentOverlap()
 	a.resetAgentIntegration()
@@ -1017,10 +1052,11 @@ func (a *app) refreshActionDetails(session repository.ProgressiveSession) {
 	sequence := a.snapshotSeq
 	a.repositoryDetailsLoading = true
 	ctx := a.repositoryWork.Context()
+	core := a.snapshot
 	commandStart := a.commandLog.Marker()
 	go func() {
 		defer a.recoverBackground()
-		details, err := session.DetailsSnapshot(ctx)
+		details, err := readWorkspaceDetails(ctx, session, core, nil)
 		a.updateChanged(func() bool {
 			if generation != a.generation || sequence != a.snapshotSeq {
 				return false

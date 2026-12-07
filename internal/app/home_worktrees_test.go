@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -21,6 +23,56 @@ func homeWorktreeSnapshot() repository.Snapshot {
 			{Name: "feature", Path: "/work/feature", Branch: "feature"},
 			{Name: "missing", Path: "/work/missing", Branch: "missing", Missing: true},
 		},
+	}
+}
+
+type homeWorktreeListFixture struct {
+	fakeSession
+	started chan context.Context
+	release chan struct{}
+}
+
+func (s *homeWorktreeListFixture) Snapshot(context.Context) (repository.Snapshot, error) {
+	return repository.Snapshot{}, errors.New("picker requested a full snapshot")
+}
+
+func (s *homeWorktreeListFixture) ListWorktrees(ctx context.Context) ([]repository.Worktree, error) {
+	s.started <- ctx
+	select {
+	case <-s.release:
+		return []repository.Worktree{{Name: "linked", Path: "/srv/linked", StatusDeferred: true}}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestHomeWorktreePickerUsesCancellableListingAndPreservesSSHProfile(t *testing.T) {
+	session := &homeWorktreeListFixture{started: make(chan context.Context, 2), release: make(chan struct{})}
+	a := newApp(fixtureOpener{session: session})
+	updated := newUpdates()
+	a.update = updated.update
+	const source = "ssh://production/srv/main"
+	a.openHomeWorktrees(source)
+	var ctx context.Context
+	select {
+	case ctx = <-session.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("picker did not request the worktree list")
+	}
+	a.closeHomeWorktrees()
+	if ctx.Err() == nil {
+		t.Fatal("closing the picker did not cancel the worktree listing")
+	}
+	updated.waitForUpdate(t)
+	a.openHomeWorktrees(source)
+	close(session.release)
+	updated.waitForUpdate(t)
+	if err := a.homeWorktrees.err; err != "" {
+		t.Fatal(err)
+	}
+	rows := a.homeWorktrees.worktrees
+	if len(rows) != 1 || a.homeWorktreePath(rows[0]) != "ssh://production/srv/linked" {
+		t.Fatalf("picker lost the linked worktree or its SSH profile: %+v", rows)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,53 @@ func TestOpenSSHWorkspaceRealOpenSSH(t *testing.T) {
 	if got := session.(interface{ Workspace() workspace.Location }).Workspace(); got.ProfileID != server.Profile.ID || got.Root != dir {
 		t.Fatalf("Workspace() = %#v", got)
 	}
+
+	t.Run("batched Changes reads match individual commands", func(t *testing.T) {
+		if _, err := exec.LookPath("python3"); err != nil {
+			t.Skip("optional SSH batch helper needs Python 3")
+		}
+		path := filepath.Join(dir, "new\nfile.txt")
+		if err := os.WriteFile(path, []byte("staged\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, dir, "--git-dir", filepath.Join(dir, ".git"), "--work-tree", dir, "add", "--", filepath.Base(path))
+		t.Cleanup(func() {
+			runGit(t, dir, "--git-dir", filepath.Join(dir, ".git"), "--work-tree", dir, "reset", "--quiet", "HEAD", "--", filepath.Base(path))
+			if err := os.Remove(path); err != nil {
+				t.Error(err)
+			}
+		})
+		if err := os.WriteFile(path, []byte("both\nstates\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		repo := session.(*gitSession)
+		batch := repo.readSSHCoreBatch(ctx, true)
+		if batch == nil || batch.Numstat == nil {
+			t.Fatal("expected batched status and tracked line counts")
+		}
+		got, err := repo.coreSnapshot(ctx, batch, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		openBatch := repo.readSSHCoreBatch(ctx, false)
+		if openBatch == nil || openBatch.Numstat != nil {
+			t.Fatal("initial SSH read computed line counts")
+		}
+		opening, err := repo.OpeningSnapshot(ctx)
+		if err != nil || !opening.FileStatsDeferred {
+			t.Fatalf("opening SSH snapshot deferred = %v; err = %v", opening.FileStatsDeferred, err)
+		}
+		enriched, err := repo.OpeningFileStats(ctx, opening.Files)
+		if err != nil || !reflect.DeepEqual(enriched, got.Files) {
+			t.Fatalf("deferred SSH counts differ from the core snapshot: %v", err)
+		}
+		repo.sshBatchUnavailable.Store(true)
+		defer repo.sshBatchUnavailable.Store(false)
+		want, err := repo.coreSnapshot(ctx, nil, false)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("batched and individual snapshots differ: error %v", err)
+		}
+	})
 
 	snapshot, err := session.Snapshot(ctx)
 	if err != nil {

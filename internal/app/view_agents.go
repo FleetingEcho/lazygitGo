@@ -97,6 +97,7 @@ func (a *app) agentsView(c *ui.Context) {
 	a.agentUpdateModal(c)
 	a.agentBatchModal(c)
 	if a.agents.review.open {
+		a.clearWorktreeStatuses()
 		a.agentReviewView(c)
 		return
 	}
@@ -155,6 +156,7 @@ func (a *app) agentsView(c *ui.Context) {
 				islandCard(c, ui.Column(c).Grow(1).Gap(10).Padding(16)).Children(func() {
 					task, ok := a.selectedAgentTask()
 					if !ok {
+						a.clearWorktreeStatuses()
 						ui.Column(c).Grow(1).Center().Children(func() {
 							ui.Text(c, tr("Select an agent task")).TextColor(theme.TextMuted)
 						})
@@ -181,9 +183,22 @@ func (a *app) agentsView(c *ui.Context) {
 						}
 						ui.Text(c, tr("Depends on: ")+strings.Join(titles, ", ")).TextColor(theme.TextMuted).Selectable()
 					}
-					for _, worktree := range a.snapshot.Worktrees {
+					if task.WorktreePath != "" {
+						a.requestWorktreeStatuses(task.WorktreePath, false)
+					} else {
+						a.clearWorktreeStatuses()
+					}
+					for _, worktree := range a.displayedWorktrees() {
 						if worktree.Path != task.WorktreePath {
 							continue
+						}
+						if worktree.Missing {
+							ui.Text(c, tr("The worktree path is missing.")).TextColor(theme.TextMuted)
+							break
+						}
+						if worktree.StatusDeferred {
+							ui.Text(c, a.deferredWorktreeStatusLabel()).TextColor(theme.TextMuted)
+							break
 						}
 						ui.Textf(c, tr("Worktree changes: %d staged, %d modified, %d untracked"), worktree.Staged, worktree.Modified, worktree.Untracked).Selectable()
 						ui.Textf(c, tr("Branch divergence: %d ahead, %d behind"), worktree.Ahead, worktree.Behind).Selectable()

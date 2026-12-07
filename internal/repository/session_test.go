@@ -52,6 +52,16 @@ func TestOpenRepository(t *testing.T) {
 		t.Errorf("untracked line stats = +%d -%d, want +1 -0",
 			snapshot.Files[0].LinesAdded, snapshot.Files[0].LinesDeleted)
 	}
+	reader := session.(OpeningFileStatsSession)
+	opening, err := reader.OpeningSnapshot(context.Background())
+	if err != nil || !opening.FileStatsDeferred || len(opening.Files) != 1 || opening.Files[0].LinesAdded != 0 {
+		t.Fatalf("opening file list = %+v, deferred = %t, err = %v", opening.Files, opening.FileStatsDeferred, err)
+	}
+	filled, err := reader.OpeningFileStats(context.Background(), opening.Files)
+	if err != nil || !slices.Equal(filled, snapshot.Files) || opening.Files[0].LinesAdded != 0 {
+		t.Fatalf("background counts = %+v, original files = %+v, err = %v", filled, opening.Files, err)
+	}
+
 }
 
 func TestUntrackedLineStatisticsHandleTextEmptyAndBinaryFiles(t *testing.T) {

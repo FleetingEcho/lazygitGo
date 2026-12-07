@@ -87,6 +87,7 @@ func (a *app) requestQuietRefresh() {
 				// Empty directories do not alter the Git signature. Their matching
 				// quiet snapshot still completes the operation's refresh cycle.
 				a.code.filesOperationRefresh = false
+				a.refreshVisibleWorktreeStatuses()
 				if remote {
 					return a.refreshRemoteQuietDetails()
 				}

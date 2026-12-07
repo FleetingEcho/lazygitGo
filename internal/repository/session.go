@@ -94,18 +94,20 @@ type Snapshot struct {
 	Warnings []string
 	// Head remains nonempty only for detached HEAD. HeadHash is the resolved
 	// commit on both attached and detached HEAD, independent of all-ref order.
-	Head           string
-	HeadHash       string
-	Files          []File
-	Commits        []Commit
-	Branches       []Branch
-	Remotes        []Remote
-	Stashes        []Stash
-	WorkSnapshots  []WorkSnapshot
-	FileRecoveries []FileRecoveryRecord
-	Operations     []OperationRecord
-	Tags           []Tag
-	Operation      string
+	Head              string
+	HeadHash          string
+	Files             []File
+	FileStatsDeferred bool
+	partialUntracked  bool
+	Commits           []Commit
+	Branches          []Branch
+	Remotes           []Remote
+	Stashes           []Stash
+	WorkSnapshots     []WorkSnapshot
+	FileRecoveries    []FileRecoveryRecord
+	Operations        []OperationRecord
+	Tags              []Tag
+	Operation         string
 	// OperationState is populated for supported active Git operations while
 	// Operation remains the legacy display string for existing consumers.
 	OperationState *OperationState
@@ -278,25 +280,26 @@ type Tag struct {
 }
 
 type Worktree struct {
-	Name          string
-	Path          string
-	Branch        string
-	Head          string
-	Current       bool
-	Main          bool
-	Missing       bool
-	OperationLive bool
-	Locked        bool
-	LockReason    string
-	Prunable      bool
-	PruneReason   string
-	Staged        int
-	Modified      int
-	Untracked     int
-	Ahead         int
-	Behind        int
-	LastCommitAt  int64
-	LastSubject   string
+	Name           string
+	Path           string
+	Branch         string
+	Head           string
+	Current        bool
+	Main           bool
+	Missing        bool
+	OperationLive  bool
+	Locked         bool
+	LockReason     string
+	Prunable       bool
+	PruneReason    string
+	StatusDeferred bool
+	Staged         int
+	Modified       int
+	Untracked      int
+	Ahead          int
+	Behind         int
+	LastCommitAt   int64
+	LastSubject    string
 }
 
 type WorktreeCreateOptions struct {
@@ -377,10 +380,16 @@ var (
 // makes the full branch list slow in a large repository. Failures return nil:
 // the full list fills the same data in later.
 func (s *gitSession) headBranchSync(name string) *Branch {
-	output, err := s.gitText("for-each-ref", "--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)", "refs/heads/"+name)
+	output, err := s.gitText("for-each-ref", upstreamTrackFormat, "refs/heads/"+name)
 	if err != nil {
 		return nil
 	}
+	return parseHeadBranchSync(name, output)
+}
+
+const upstreamTrackFormat = "--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)"
+
+func parseHeadBranchSync(name, output string) *Branch {
 	fields := strings.Split(strings.TrimRight(output, "\n"), "\x00")
 	if len(fields) != 3 {
 		return nil
@@ -593,10 +602,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open repository: %w", err)
 	}
-	repoPaths, err := git_commands.GetRepoPathsForDir(path, osCommand.Cmd)
-	if err != nil {
-		return nil, fmt.Errorf("open repository: %w", err)
-	}
+	repoPaths := git.RepoPaths
 
 	// Commands the library has no wrapper for run through this builder, which
 	// pins them to the repository the way the library's own commands are.
@@ -626,9 +632,10 @@ type gitSession struct {
 	// deferCommitStats makes commit reads skip the line-count read: commits
 	// arrive with StatsPending set, and the caller asks CommitLineStats for the
 	// ones it shows. See SetDeferCommitStats.
-	deferCommitStats atomic.Bool
-	hostingHintsMu   sync.Mutex
-	hostingHints     []string
+	deferCommitStats    atomic.Bool
+	sshBatchUnavailable atomic.Bool
+	hostingHintsMu      sync.Mutex
+	hostingHints        []string
 	// hostingEnv carries the user's saved hosting-CLI credentials for local
 	// repositories only. It is never sent to an SSH host.
 	hostingEnv []string
@@ -673,6 +680,7 @@ type gitSession struct {
 	// modification time, so saving a file re-reads it and nothing else.
 	untrackedMu         sync.Mutex
 	untrackedStatsCache map[string]untrackedStatsCacheEntry
+	sshUntrackedCache   map[string]sshUntrackedCount
 	// fileHashes remembers the object ID of each file a recovery snapshot has
 	// already hashed, validated by size, mode and modification time, so the
 	// several scans one action makes read only the files that changed.
@@ -698,8 +706,7 @@ func (s *gitSession) CommandLog() *CommandLog { return s.commandLog }
 // rebuilds the deferred history lists only when their fingerprint changed
 // since the last read. Ambient refreshes call it instead of Snapshot so an
 // idle repository pays four small Git reads instead of the full details.
-// The worktrees' per-tree statuses are not part of the fingerprint; the next
-// refs, journal or worktree-list change re-reads them.
+// Current worktree counters always come from this refresh's core.
 func (s *gitSession) SnapshotQuiet(ctx context.Context) (Snapshot, error) {
 	core, err := s.CoreSnapshot(ctx)
 	if err != nil {
@@ -717,10 +724,16 @@ func (s *gitSession) SnapshotQuiet(ctx context.Context) (Snapshot, error) {
 		cached, last := s.lastDetailsFingerprint == fingerprint, s.lastDetails
 		s.detailsMu.Unlock()
 		if cached {
+			last.Worktrees = slices.Clone(last.Worktrees)
+			for i := range last.Worktrees {
+				if canReuseWorktreeStatus(&last.Worktrees[i], &core) {
+					setCurrentWorktreeStatus(&last.Worktrees[i], core)
+				}
+			}
 			return core.WithDetails(last), nil
 		}
 	}
-	details, err := s.DetailsSnapshot(ctx)
+	details, err := s.WorkspaceDetails(ctx, core, nil)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -801,7 +814,7 @@ func (s *gitSession) Snapshot(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	details, err := s.DetailsSnapshot(ctx)
+	details, err := s.detailsSnapshot(ctx, &core, nil, false)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -816,13 +829,39 @@ func (s *gitSession) Snapshot(ctx context.Context) (Snapshot, error) {
 const MaxLineStatsFiles = 5000
 
 func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
+	return s.coreSnapshot(ctx, s.readSSHCoreBatch(ctx, true), false)
+}
+
+// OpeningSnapshot lets the window display the file list before diffing
+// tracked files and reading untracked contents for their line counts.
+func (s *gitSession) OpeningSnapshot(ctx context.Context) (Snapshot, error) {
+	return s.coreSnapshot(ctx, s.readSSHCoreBatch(ctx, false), true)
+}
+
+func (s *gitSession) coreSnapshot(ctx context.Context, batch *sshCoreBatch, deferFileStats bool) (Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
 	}
 
 	var branchInfo git_commands.BranchInfo
+	var local localStatus
+	var statusNote string
+	options := git_commands.GetStatusFileOptions{Background: true}
 	var err error
-	if s.sshClient != nil {
+	if s.sshClient == nil {
+		local, statusNote, err = s.readLocalStatus(options, true)
+		if err != nil {
+			return Snapshot{}, fmt.Errorf("load working-tree status: %w", err)
+		}
+		branchInfo.RefName, branchInfo.DisplayName = local.branch, local.branch
+		if local.branch == "(detached)" || local.branch == "HEAD" {
+			// Preserve Git's descriptive detached label, including during a rebase.
+			branchInfo, err = s.git.Branch.CurrentBranchInfo()
+		}
+	} else if batch != nil {
+		branchInfo.RefName = string(batch.Branch)
+		branchInfo.DisplayName = branchInfo.RefName
+	} else {
 		// Avoid Lazygit's cached host-side branch discovery entirely. Resolving
 		// HEAD is one small remote Git read and also covers detached rebases.
 		var stdout, stderr string
@@ -840,8 +879,6 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 		} else if strings.TrimSpace(stderr) != "" {
 			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr))
 		}
-	} else {
-		branchInfo, err = s.git.Branch.CurrentBranchInfo()
 	}
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("read current branch: %w", err)
@@ -856,7 +893,13 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	// stop. Always consult the model so that stop remains recoverable after a
 	// restart even though Git no longer reports an active rebase.
 	warnings := []string{}
-	state, stateErr := s.OperationState(ctx)
+	var state OperationState
+	var stateErr error
+	if batch != nil && operationType(workingTreeState) == OperationTypeNone {
+		state, stateErr = s.attachHistoryPatchState(ctx, OperationState{}, string(batch.Head), string(batch.Unmerged))
+	} else {
+		state, stateErr = s.readOperationState(ctx, workingTreeState)
+	}
 	if stateErr != nil {
 		// The safety journal may be unreadable (for example when .git/lazygitgo
 		// is not). The repository is still openable; only the inline
@@ -872,31 +915,97 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 	// Snapshots run unattended and the filesystem watcher observes .git. Keep
 	// optional locks disabled so status does not refresh the index through an
 	// index.lock file and mistake its own housekeeping for an external change.
-	modelFiles, statusNote, err := s.statusFilesNoted(git_commands.GetStatusFileOptions{Background: true})
+	modelFiles := local.files
+	if batch != nil {
+		modelFiles, err = s.parseSSHStatus(string(batch.Status))
+	} else if s.sshClient != nil {
+		modelFiles, err = s.remoteStatusFiles(options)
+	}
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("load working-tree status: %w", err)
 	}
 	if statusNote != "" {
 		warnings = append(warnings, statusNote)
 	}
+	files := make([]File, len(modelFiles))
+	for i, modelFile := range modelFiles {
+		files[i] = snapshotFile(modelFile)
+	}
+	countFiles := len(files) > 0 && len(files) <= MaxLineStatsFiles
+	if countFiles && !deferFileStats {
+		if err := s.fillFileLineStats(ctx, files, batch); err != nil {
+			return Snapshot{}, err
+		}
+	}
+
+	head := ""
+	if branchInfo.DetachedHead {
+		head = branchInfo.RefName
+	}
+	headHash := head
+	if s.sshClient == nil {
+		if local.oid != "(initial)" {
+			headHash = local.oid
+		}
+	} else if batch != nil {
+		headHash = string(batch.Head)
+	} else if !branchInfo.DetachedHead {
+		// An unborn branch has no HEAD yet. One read both checks and resolves it.
+		if hash, resolveErr := s.gitText("rev-parse", "--verify", "--quiet", "HEAD"); resolveErr == nil {
+			headHash = hash
+		}
+	}
+	// Bisect state rides along with every snapshot so the History view can
+	// show or hide its banner without a separate probe. A read failure must
+	// not fail the snapshot: treat it as "no bisect".
+	bisectState, _ := s.BisectState(ctx)
+	var headBranch *Branch
+	if s.sshClient == nil && !branchInfo.DetachedHead {
+		headBranch = s.localHeadBranch(local)
+	} else if batch != nil {
+		headBranch = parseHeadBranchSync(branchInfo.RefName, string(batch.Upstream))
+	} else if !branchInfo.DetachedHead && branchInfo.RefName != "" {
+		headBranch = s.headBranchSync(branchInfo.RefName)
+	}
+	return Snapshot{
+		HeadBranch:        headBranch,
+		Root:              s.git.RepoPaths.WorktreePath(),
+		Branch:            branchInfo.DisplayName,
+		Head:              head,
+		HeadHash:          headHash,
+		Files:             files,
+		FileStatsDeferred: deferFileStats && countFiles,
+		partialUntracked:  local.partialUntracked,
+		Operation:         operation,
+		OperationState:    operationState,
+		Bisect:            bisectState,
+		Warnings:          warnings,
+	}, nil
+}
+
+// OpeningFileStats enriches a private copy while the window displays the list.
+func (s *gitSession) OpeningFileStats(ctx context.Context, files []File) ([]File, error) {
+	result := slices.Clone(files)
+	if err := s.fillFileLineStats(ctx, result, nil); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (s *gitSession) fillFileLineStats(ctx context.Context, files []File, batch *sshCoreBatch) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(files) == 0 || len(files) > MaxLineStatsFiles {
+		return nil
+	}
 	// Lazygit's status loader leaves line counts at zero. One batch numstat
 	// from HEAD to the working tree counts the final content accurately even
 	// when staged and unstaged edits overlap; adding the two diffs separately
 	// would double-count or credit edits that the worktree later reversed.
-	trackedStats := map[string]commitLineStats{}
-	stagedStats := map[string]commitLineStats{}
-	unstagedStats := map[string]commitLineStats{}
 	needsTrackedStats := false
 	needsSideStats := false
-	// The counters are decoration, but producing them diffs every changed file
-	// and reads every untracked one before the first screen can show. A huge
-	// working tree skips them so the list opens as fast as git status answers.
-	skipLineStats := len(modelFiles) > MaxLineStatsFiles
-	for _, modelFile := range modelFiles {
-		if skipLineStats {
-			break
-		}
-		file := snapshotFile(modelFile)
+	for _, file := range files {
 		if file.Tracked || file.Staged {
 			needsTrackedStats = true
 		}
@@ -904,35 +1013,56 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 			needsSideStats = true
 		}
 	}
-	if needsTrackedStats {
-		var err error
-		trackedStats, err = s.workingTreeLineStats()
-		if err != nil {
-			return Snapshot{}, fmt.Errorf("load tracked line statistics: %w", err)
+	var totalNumstat []byte
+	if batch != nil {
+		totalNumstat = batch.Numstat
+	}
+	var host sshFileStats
+	if s.sshClient != nil && !s.sshBatchUnavailable.Load() {
+		host = s.readSSHFileStats(ctx, files, needsTrackedStats && totalNumstat == nil, needsSideStats)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if host.Total != nil {
+			totalNumstat = host.Total
 		}
 	}
-	if needsSideStats {
-		var err error
-		stagedStats, err = s.stagedLineStats()
-		if err != nil {
-			return Snapshot{}, fmt.Errorf("load staged line statistics: %w", err)
+	readStats := func(needed bool, output []byte, fallback func() (map[string]commitLineStats, error)) (map[string]commitLineStats, error) {
+		if !needed {
+			return nil, nil
 		}
-		unstagedStats, err = s.unstagedLineStats()
-		if err != nil {
-			return Snapshot{}, fmt.Errorf("load unstaged line statistics: %w", err)
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
+		if output != nil {
+			return parseCommitLineStats(string(output)), nil
+		}
+		return fallback()
 	}
-	files := make([]File, 0, len(modelFiles))
-	for _, modelFile := range modelFiles {
-		file := snapshotFile(modelFile)
-		if skipLineStats {
-			files = append(files, file)
-			continue
+	trackedStats, err := readStats(needsTrackedStats, totalNumstat, s.workingTreeLineStats)
+	if err != nil {
+		return fmt.Errorf("load tracked line statistics: %w", err)
+	}
+	stagedStats, err := readStats(needsSideStats, host.Staged, s.stagedLineStats)
+	if err != nil {
+		return fmt.Errorf("load staged line statistics: %w", err)
+	}
+	unstagedStats, err := readStats(needsSideStats, host.Unstaged, s.unstagedLineStats)
+	if err != nil {
+		return fmt.Errorf("load unstaged line statistics: %w", err)
+	}
+	for i := range files {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		if !file.Tracked && !file.Staged {
+		file := &files[i]
+		if !file.Tracked && !file.Staged && host.counts != nil {
+			file.LinesAdded = host.counts[file.Path].Lines
+			file.LinesDeleted = 0
+		} else if !file.Tracked && !file.Staged {
 			stat, err := s.untrackedLineStats(file.Path)
 			if err != nil {
-				return Snapshot{}, fmt.Errorf("load line statistics for %s: %w", file.Path, err)
+				return fmt.Errorf("load line statistics for %s: %w", file.Path, err)
 			}
 			file.LinesAdded = stat.added
 			file.LinesDeleted = stat.deleted
@@ -949,41 +1079,8 @@ func (s *gitSession) CoreSnapshot(ctx context.Context) (Snapshot, error) {
 			file.UnstagedLinesAdded = unstaged.added
 			file.UnstagedLinesDeleted = unstaged.deleted
 		}
-		files = append(files, file)
 	}
-
-	head := ""
-	if branchInfo.DetachedHead {
-		head = branchInfo.RefName
-	}
-	headHash := head
-	if !branchInfo.DetachedHead && s.headHasCommit() {
-		headHash, err = s.gitText("rev-parse", "--verify", "HEAD")
-		if err != nil {
-			return Snapshot{}, fmt.Errorf("resolve current HEAD: %w", err)
-		}
-		headHash = strings.TrimSpace(headHash)
-	}
-	// Bisect state rides along with every snapshot so the History view can
-	// show or hide its banner without a separate probe. A read failure must
-	// not fail the snapshot: treat it as "no bisect".
-	bisectState, _ := s.BisectState(ctx)
-	var headBranch *Branch
-	if !branchInfo.DetachedHead && branchInfo.RefName != "" {
-		headBranch = s.headBranchSync(branchInfo.RefName)
-	}
-	return Snapshot{
-		HeadBranch:     headBranch,
-		Root:           s.git.RepoPaths.WorktreePath(),
-		Branch:         branchInfo.DisplayName,
-		Head:           head,
-		HeadHash:       headHash,
-		Files:          files,
-		Operation:      operation,
-		OperationState: operationState,
-		Bisect:         bisectState,
-		Warnings:       warnings,
-	}, nil
+	return nil
 }
 
 // DetailsSnapshot reads the lists that are not needed to make the working
@@ -994,6 +1091,14 @@ func (s *gitSession) DetailsSnapshot(ctx context.Context) (Snapshot, error) {
 }
 
 func (s *gitSession) DetailsSnapshotWithCommitPage(ctx context.Context, publish func([]Commit)) (Snapshot, error) {
+	return s.detailsSnapshot(ctx, nil, publish, false)
+}
+
+func (s *gitSession) WorkspaceDetails(ctx context.Context, core Snapshot, publish func([]Commit)) (Snapshot, error) {
+	return s.detailsSnapshot(ctx, &core, publish, true)
+}
+
+func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publish func([]Commit), deferLinked bool) (Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
 	}
@@ -1054,34 +1159,7 @@ func (s *gitSession) DetailsSnapshotWithCommitPage(ctx context.Context, publish 
 	for _, tag := range modelTags {
 		tags = append(tags, Tag{Name: tag.Name, Message: tag.Message})
 	}
-	modelWorktrees, worktreeMetadata, _ := s.sessionWorktrees()
-	worktreeStatuses := s.sessionWorktreeStatuses(modelWorktrees)
-	worktrees := make([]Worktree, 0, len(modelWorktrees))
-	for _, worktree := range modelWorktrees {
-		metadata := worktreeMetadata[worktree.Path]
-		status := worktreeStatuses[worktree.Path]
-		worktrees = append(worktrees, Worktree{
-			Name:          worktree.Name,
-			Path:          worktree.Path,
-			Branch:        worktree.Branch,
-			Head:          worktree.Head,
-			Current:       worktree.IsCurrent,
-			Main:          worktree.IsMain,
-			Missing:       worktree.IsPathMissing,
-			OperationLive: worktree.IsRebasingOrBisecting,
-			Locked:        metadata.Locked,
-			LockReason:    metadata.LockReason,
-			Prunable:      metadata.Prunable,
-			PruneReason:   metadata.PruneReason,
-			Staged:        status.Staged,
-			Modified:      status.Modified,
-			Untracked:     status.Untracked,
-			Ahead:         status.Ahead,
-			Behind:        status.Behind,
-			LastCommitAt:  status.LastCommitAt,
-			LastSubject:   status.LastSubject,
-		})
-	}
+	worktrees, _ := s.worktreeRows(ctx, core, deferLinked)
 	modelSubmodules, _ := s.submoduleConfigs(nil)
 	submodules := make([]Submodule, 0, len(modelSubmodules))
 	for _, submodule := range modelSubmodules {
@@ -1363,7 +1441,7 @@ func withoutLFSFilters(args []string) []string {
 	return append(overrides, args[1:]...)
 }
 
-func (s *gitSession) diffLineStats(cached bool, base string) (map[string]commitLineStats, error) {
+func (s *gitSession) diffLineStatsArgs(cached bool, base string) []string {
 	args := withoutLFSFilters([]string{
 		"git", "diff", "--no-ext-diff", "--numstat", "-z",
 		fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
@@ -1374,8 +1452,11 @@ func (s *gitSession) diffLineStats(cached bool, base string) (map[string]commitL
 	if base != "" {
 		args = append(args, base)
 	}
-	args = append(args, "--")
-	output, err := s.cmd.New(args).RunWithOutput()
+	return append(args, "--")
+}
+
+func (s *gitSession) diffLineStats(cached bool, base string) (map[string]commitLineStats, error) {
+	output, err := s.cmd.New(s.diffLineStatsArgs(cached, base)).RunWithOutput()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(output))
 	}
