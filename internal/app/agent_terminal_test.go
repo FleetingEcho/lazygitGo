@@ -1,14 +1,8 @@
-//go:build uiport
-
 package app
 
 import (
 	"slices"
-	"sync/atomic"
 	"testing"
-	"time"
-
-	"github.com/egoist/mygo/plugins/terminal"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"

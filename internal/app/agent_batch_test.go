@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -401,7 +399,7 @@ func TestAgentBatchBackAbandonsQueueAndLaterReviewHasNoStaleControls(t *testing.
 		t.Fatalf("Back left a pending review reachable: %#v", got)
 	}
 	h.app.openAgentReview(third)
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("Review 1 of 2") {
 		t.Fatal("standalone review retained an abandoned queue badge")
 	}
@@ -432,7 +430,7 @@ func TestAgentBatchReviewQueueUsesFixedTargetsWithoutChangingReadiness(t *testin
 		h.app.agents.review.base != first.BaseCommit || h.app.agents.review.worktree != first.WorktreePath {
 		t.Fatalf("first review target = %#v", h.app.agents.review)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Review 1 of 2") {
 		t.Fatalf("review queue progress is missing from %q", h.tester.Texts())
 	}

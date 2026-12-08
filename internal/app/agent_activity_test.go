@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -198,7 +196,7 @@ func TestAgentRecentActivityViewShowsCompactLatestHistory(t *testing.T) {
 		},
 	}}
 	h.app.agents.selectedTaskID = "selected"
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Recent activity") || !h.tester.HasText("Resume agent") ||
 		!h.tester.HasText("Checkpoint saved") || !h.tester.HasText(agentActivityTimestamp(agentwork.Activity{CreatedAt: createdAt})) {
 		t.Fatalf("recent activity is not rendered: %q", h.tester.Texts())

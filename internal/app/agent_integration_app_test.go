@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -104,6 +102,7 @@ func TestAgentIntegrationConfirmationOrderCapturedSHAsAndInspectableSuccess(t *t
 	}
 
 	tester := ui.NewTester(func() { h.app.agentIntegrationModal() }, 1200, 850)
+	redraw()
 	tester.Frame()
 	text := strings.Join(tester.Texts(), "\n")
 	for _, visible := range []string{"DRY RUN", "Immutable integration BASE SHA: immutable-base-sha", "CAPTURED_HEAD captured-dependent-sha", "KEPT FOR INSPECTION"} {

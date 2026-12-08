@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -14,7 +12,7 @@ func TestAgentTaskActionsUseCompactIconButtons(t *testing.T) {
 		Status:  agentwork.StatusExited,
 		Profile: agentwork.Profile{LaunchCommand: "agent", TestCommand: "test", RunCommand: "run"},
 	})
-	h.tester.Frame()
+	h.refresh()
 	for _, label := range []string{"Refresh tasks", "Analyze overlaps", "Integration dry run", "Coordinated updates", "Batch tests and reviews", "Resume agent", "Open worktree", "Review changes", "Run tests", "Run profile", "Mark ready for review", "Mark done", "Archive task"} {
 		bounds, found := h.tester.Find(label)
 		if !found {
