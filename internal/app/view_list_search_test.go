@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -19,7 +17,7 @@ func TestListSearchFieldKeepsClearInsideInputAndOmitsStepButtons(t *testing.T) {
 	tt := ui.NewTester(func() {
 		listSearchField(&handle, &query,
 			"Search repository tags", "Filter by tag name or message",
-			1, 2, func() { changes++ })
+			func() (int, int) { return 1, 2 }, func() { changes++ })
 	}, 420, 80)
 
 	field, found := tt.Find("Search repository tags")
@@ -45,4 +43,5 @@ func TestListSearchFieldKeepsClearInsideInputAndOmitsStepButtons(t *testing.T) {
 	if query != "" || changes == 0 {
 		t.Fatalf("clear left query %q after %d change callbacks", query, changes)
 	}
+	requireClean(t, tt)
 }
