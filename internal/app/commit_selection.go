@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -22,12 +23,33 @@ func (a *app) selectedCommitsForBatch() []repository.Commit {
 	return selected
 }
 
-// commitListElement highlights checked commits without changing the list's
-// detail cursor, clicks or keyboard behavior. Batch rows get visible breathing
-// room; ordinary history keeps its original compact layout.
-func (a *app) commitListElement(commits []repository.Commit) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_selection.go
-	return *new(ui.Element)
+// commitListElement is the commit list History and the Graph share. Checked
+// commits are highlighted without changing the list's detail cursor, clicks or
+// keyboard behavior. Batch rows get visible breathing room; ordinary history
+// keeps its original compact layout.
+func (a *app) commitListElement(row func(repository.Commit, ui.ListRow)) {
+	ui.DynamicOn(live(func() bool { return a.commitSelectionMode }), func(batch bool) {
+		a.commitList.RowHighlighted = nil
+		if batch {
+			a.commitList.RowHighlighted = func(index int) bool {
+				commits := a.visibleCommits()
+				return index >= 0 && index < len(commits) && a.commitSelection[commits[index].Hash]
+			}
+		}
+		list := a.keyboardList(&a.commitList, a.visibleCommits, commitRowKey,
+			func(item repository.Commit, r ui.ListRow) { row(item, r) })
+		list.Style(s.Grow(1), s.MinHeight(0))
+		if batch {
+			list.Style(s.Gap(4))
+		}
+	})
+}
+
+// commitRowIdentity is what a commit row shows that can change.
+type commitRowIdentity struct{ hash, subject, author, tags string }
+
+func commitRowKey(commit repository.Commit) commitRowIdentity {
+	return commitRowIdentity{commit.Hash, commit.Subject, commit.AuthorName, strings.Join(commit.Tags, "\n")}
 }
 
 // cancelCommitSelection leaves batch mode and discards every checked commit;
@@ -41,11 +63,44 @@ func (a *app) cancelCommitSelection() {
 // selection is wanted. Leaving the mode also clears its selection, so hidden
 // commits can never be acted on accidentally.
 func (a *app) commitSelectionModeButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_selection.go
+	on := liveBool(func() bool { return a.commitSelectionMode })
+	button := navButton("").Label(tr("Select multiple commits")).Tooltip(tr("Show or hide commit selection checkboxes")).
+		Disabled(liveBool(func() bool { return a.actionBusy }))
+	button.Style(s.Padding(3, 5), restyled(func(t *ui.Theme) s.Attr {
+		if on() {
+			return s.Background(t.Accent.Alpha(0.14))
+		}
+		return s.Hover(s.Background(t.SurfaceHover))
+	}))
+	button.OnClick(handler(func() {
+		if a.commitSelectionMode {
+			a.cancelCommitSelection()
+		} else {
+			a.commitSelectionMode = true
+		}
+	}))
+	button.Children(func() {
+		// While the mode is on, the button leaves it: an X says so.
+		ui.DynamicOn(on, func(active bool) {
+			if active {
+				ui.Icon(closeIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+				return
+			}
+			ui.Icon(selectCommitsIcon).Style(s.FontSize(13))
+		})
+	})
 }
 
 func (a *app) commitSelectionCheckbox(commit repository.Commit) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_selection.go
+	ui.Show(live(func() bool { return a.commitSelectionMode }), func() {
+		checked := bindFunc(func() bool { return a.commitSelection[commit.Hash] }, func(on bool) {
+			if a.commitSelection[commit.Hash] != on {
+				a.toggleCommitForBatch(commit)
+			}
+		})
+		recordedInput(ui.Checkbox(checked, "")).Label(tr("Select commit for batch actions")).
+			Disabled(liveBool(func() bool { return a.actionBusy }))
+	})
 }
 
 // toggleCommitForBatch also enters selection mode for the context menu and
@@ -59,7 +114,18 @@ func (a *app) toggleCommitForBatch(commit repository.Commit) {
 }
 
 func (a *app) commitSelectionBar() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_selection.go
+	ui.Show(live(func() bool { return a.commitSelectionMode }), func() {
+		count := func() int { return len(a.selectedCommitsForBatch()) }
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(live(func() string { return trf("%d selected", count()) })).Style(s.SingleLine(true), s.Grow(1))
+			services := currentServices()
+			batch := compactTextButton(navButton(tr("Batch actions")))
+			batch.PopoverMenuButton(func(m *ui.Menu) { a.commitBatchMenu(m, services) })
+			batch.Disabled(liveBool(func() bool { return a.actionBusy || count() == 0 }))
+			iconButton("Clear selection", "Exit batch selection and clear every selected commit", closeIcon,
+				func() bool { return a.actionBusy }, a.cancelCommitSelection)
+		})
+	})
 }
 
 func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {

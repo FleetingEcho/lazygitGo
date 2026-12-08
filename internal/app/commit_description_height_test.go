@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -41,9 +39,9 @@ func TestCommitDescriptionShortBodyIsFullyVisible(t *testing.T) {
 			if tab == sectionBranches {
 				message = &h.app.branchCommitDetailMessage
 			}
-			if !h.tester.HasText("Fourth line") || message.scroll.MaxY != 0 {
+			if !h.tester.HasText("Fourth line") || message.scroll.MaxY() != 0 {
 				t.Fatalf("short Description is clipped or scrollable: height=%v maxY=%v texts=%q",
-					message.height, message.scroll.MaxY, h.texts())
+					message.height, message.scroll.MaxY(), h.texts())
 			}
 			if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 				saveScreenshot(t, dir, "commit-description-short-"+tabName(tab), h.tester)
@@ -63,15 +61,15 @@ func TestCommitDescriptionLongBodyExpandsToBoundedScroll(t *testing.T) {
 	if len(message.heightByCommit) != 0 {
 		t.Fatalf("auto-sizing was incorrectly recorded as a manual override: %v", message.heightByCommit)
 	}
-	if message.scroll.MaxY <= 0 {
-		t.Fatalf("long Description is not internally scrollable: height=%v maxY=%v", message.height, message.scroll.MaxY)
+	if message.scroll.MaxY() <= 0 {
+		t.Fatalf("long Description is not internally scrollable: height=%v maxY=%v", message.height, message.scroll.MaxY())
 	}
-	message.scroll.Y = 0
+	message.scroll.ScrollTo(0, 0)
 	h.tester.Frame()
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 		saveScreenshot(t, dir, "commit-description-long", h.tester)
 	}
-	message.scroll.Y = message.scroll.MaxY
+	message.scroll.ScrollTo(0, message.scroll.MaxY())
 	h.tester.Frame()
 	if !h.tester.HasText(last) {
 		t.Fatalf("long Description cannot scroll to its last paragraph: %q", h.texts())
@@ -87,15 +85,15 @@ func TestCommitDescriptionNarrowWindowRecomputesHeight(t *testing.T) {
 		t.Fatalf("untouched Description unexpectedly has a manual height: %v", message.heightByCommit)
 	}
 
-	h.tester.SetSize(360, 700)
+	h.tester.Resize(360, 700)
 	for range 5 {
 		h.tester.Frame()
 	}
 	if message.height <= before {
 		t.Fatalf("narrow-window text wrapping did not increase message height: before=%v after=%v", before, message.height)
 	}
-	if message.scroll.MaxY < 0 {
-		t.Fatalf("narrow text has an invalid scroll range: %v", message.scroll.MaxY)
+	if message.scroll.MaxY() < 0 {
+		t.Fatalf("narrow text has an invalid scroll range: %v", message.scroll.MaxY())
 	}
 	if len(message.heightByCommit) != 0 {
 		t.Fatalf("window resize was mistaken for a manual divider gesture: %v", message.heightByCommit)
@@ -112,8 +110,8 @@ func TestCommitDescriptionRawModeAlsoUsesBoundedScrolling(t *testing.T) {
 	if message.height <= commitMessageDefaultHeight || message.height > commitDescriptionMaxAutoHeight {
 		t.Fatalf("raw Description has no useful automatic height: %v", message.height)
 	}
-	if message.scroll.MaxY <= 0 {
-		t.Fatalf("raw Description is not scrollable after automatic sizing: height=%v maxY=%v", message.height, message.scroll.MaxY)
+	if message.scroll.MaxY() <= 0 {
+		t.Fatalf("raw Description is not scrollable after automatic sizing: height=%v maxY=%v", message.height, message.scroll.MaxY())
 	}
 }
 
