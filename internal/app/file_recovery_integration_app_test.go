@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -128,7 +126,7 @@ func TestRealAppConflictHunksThenStagedRestoreOriginalUnresolved(t *testing.T) {
 	h.waitFor(t, "real two-hunk conflict editor", func() bool {
 		return h.app.conflictState != nil && len(h.app.conflictState.regions) == 2
 	})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Use current"); err != nil {
 		t.Fatalf("first conflict hunk: %v; texts=%q", err, h.texts())
 	}
@@ -139,7 +137,7 @@ func TestRealAppConflictHunksThenStagedRestoreOriginalUnresolved(t *testing.T) {
 	if first.After.Index.Stage0.Present || first.After.Index.Stage1.Present == false {
 		t.Fatalf("hunk selection unexpectedly changed the index: %#v", first.After.Index)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Use incoming"); err != nil {
 		t.Fatalf("second conflict hunk: %v; texts=%q", err, h.texts())
 	}
@@ -155,7 +153,7 @@ func TestRealAppConflictHunksThenStagedRestoreOriginalUnresolved(t *testing.T) {
 	if got := readRecoveryFile(t, dir, path); !bytes.Equal(got, wantMixed) {
 		t.Fatalf("mixed hunk result = %q, want %q", got, wantMixed)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Mark resolved"); err != nil {
 		t.Fatalf("mark mixed resolution staged: %v; texts=%q", err, h.texts())
 	}
@@ -166,11 +164,11 @@ func TestRealAppConflictHunksThenStagedRestoreOriginalUnresolved(t *testing.T) {
 	if staged.OperationID != first.OperationID || !staged.After.Index.Stage0.Present || !fileRecoveryHasUnresolved(staged) {
 		t.Fatalf("staging replaced the original unresolved record: %#v", staged)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Restore unresolved " + path); err != nil {
 		t.Fatalf("staged-row recovery entry: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Restore unresolved"); err != nil {
 		t.Fatalf("confirm staged-row restore: %v; texts=%q", err, h.texts())
 	}
@@ -200,11 +198,11 @@ func TestRealAppUnstageResolvedConflictReturnsItToChangesWithoutRestoringTheConf
 	h.waitFor(t, "resolved conflict staged with recovery", func() bool {
 		return !h.app.actionBusy && h.app.actionError == "" && !hasConflictedFiles(h.app.snapshot.Files) && len(h.app.snapshot.FileRecoveries) == 1
 	})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Unstage " + path); err != nil {
 		t.Fatalf("unstage resolved conflict: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatalf("unstaging a resolved conflict opened a confirmation: %#v", h.app.confirm)
 	}
@@ -331,18 +329,18 @@ func TestRealAppInterruptedIndexRecoveryRetriesFromPanel(t *testing.T) {
 	h.waitFor(t, "interrupted recovery discovery", func() bool {
 		return len(h.app.snapshot.FileRecoveries) == 1 && h.app.snapshot.FileRecoveries[0].Status == repository.FileRecoveryInterrupted
 	})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Conflict recovery"); err != nil {
 		t.Fatalf("open interrupted recovery: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Interrupted · index pending") {
 		t.Fatalf("atomic index interruption is not explained: %q", h.texts())
 	}
 	if err := h.tester.Click("Retry"); err != nil {
 		t.Fatalf("Retry button: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Retry restore"); err != nil {
 		t.Fatalf("confirm Retry: %v; texts=%q", err, h.texts())
 	}

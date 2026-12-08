@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -26,7 +24,7 @@ func TestRecoveryDialogSwitchTurnsTheSafetyJournalOnAndOff(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.app.pathUserData = t.TempDir()
 	h.app.setWorkspaceTab(sectionStash)
-	h.tester.Frame()
+	h.refresh()
 	openRecoveryForTest(t, h)
 
 	if h.app.settings.EnableSafetyJournal || repository.SafetyJournalEnabled() {
@@ -38,7 +36,7 @@ func TestRecoveryDialogSwitchTurnsTheSafetyJournalOnAndOff(t *testing.T) {
 	if err := h.tester.Click("Turn the safety journal on"); err != nil {
 		t.Fatalf("turn the journal on from the notice: %v; texts %q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	// It asks first, saying what it costs, and stays off until the answer.
 	if !h.app.showSafetyJournalWarning || !h.tester.HasText("In a large repository this can make some operations very slow, such as checkout, merge, deleting a branch or dropping a stash. You can turn it off again at any time.") {
 		t.Fatalf("turning the journal on did not ask first and warn that it can be slow: %q", h.texts())
@@ -47,7 +45,7 @@ func TestRecoveryDialogSwitchTurnsTheSafetyJournalOnAndOff(t *testing.T) {
 		t.Fatal("the journal was turned on before the question was answered")
 	}
 	h.clickButton(t, "Turn it on")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.showSafetyJournalWarning || !h.app.settings.EnableSafetyJournal || !repository.SafetyJournalEnabled() {
 		t.Fatalf("Turn it on should close the question and turn the journal on: question=%v setting=%v enabled=%v",
 			h.app.showSafetyJournalWarning, h.app.settings.EnableSafetyJournal, repository.SafetyJournalEnabled())
@@ -62,7 +60,7 @@ func TestRecoveryDialogSwitchTurnsTheSafetyJournalOnAndOff(t *testing.T) {
 	if err := h.tester.Click("Safety journal"); err != nil {
 		t.Fatalf("turn the journal back off from the switch: %v; texts %q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.EnableSafetyJournal || repository.SafetyJournalEnabled() {
 		t.Fatal("the switch did not turn the journal back off")
 	}
@@ -80,31 +78,31 @@ func TestBehaviorSettingsCanTurnTheSafetyJournalOn(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
 	h.app.openSettingsSection(settingsPageBehavior)
-	h.tester.Frame()
+	h.refresh()
 	for i := 0; i < 12 && !h.tester.HasText("Safety journal"); i++ {
-		h.tester.Scroll(700, 400, 0, -240)
-		h.tester.Frame()
+		h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, -240)
+		h.refresh()
 	}
 	if !h.tester.HasText("Safety journal") {
 		t.Fatalf("the Behavior page has no Safety journal switch: %q", h.texts())
 	}
 	// The scroll that first shows the label can leave it under the page header,
 	// so bring it into the middle before clicking.
-	h.tester.Scroll(700, 400, 0, 120)
-	h.tester.Frame()
+	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 120)
+	h.refresh()
 	if h.app.settings.EnableSafetyJournal {
 		t.Fatal("the Settings switch should start off")
 	}
 	if err := h.tester.Click("Safety journal"); err != nil {
 		t.Fatalf("switch the journal on in Settings: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	// The switch asks first: nothing is on until the question is answered.
 	if h.app.settings.EnableSafetyJournal || !h.app.showSafetyJournalWarning {
 		t.Fatalf("the Settings switch did not ask first: on=%v question=%v", h.app.settings.EnableSafetyJournal, h.app.showSafetyJournalWarning)
 	}
 	h.clickButton(t, "Turn it on")
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.settings.EnableSafetyJournal || !repository.SafetyJournalEnabled() {
 		t.Fatalf("the Settings switch did not turn the journal on: setting on=%v enabled=%v",
 			h.app.settings.EnableSafetyJournal, repository.SafetyJournalEnabled())
@@ -119,7 +117,7 @@ func TestBehaviorSettingsCanTurnTheSafetyJournalOn(t *testing.T) {
 func TestRecoveryDialogUsesTabsAndCleanJournalRows(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.app.setWorkspaceTab(sectionStash)
-	h.tester.Frame()
+	h.refresh()
 	h.app.snapshot.Operations = []repository.OperationRecord{
 		recoverableJournalRecord("row-one", "Stash WIP on main"),
 	}
@@ -132,7 +130,7 @@ func TestRecoveryDialogUsesTabsAndCleanJournalRows(t *testing.T) {
 	if err := h.tester.Click("Safety Journal"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.savedWorkPanel != 1 {
 		t.Fatalf("the Safety Journal tab did not select the journal: panel %d", h.app.savedWorkPanel)
 	}
@@ -168,7 +166,7 @@ func TestTheSafetyJournalStaysOffUnlessTheQuestionIsAnswered(t *testing.T) {
 			h := menuTestApp(t)
 			h.app.pathUserData = t.TempDir()
 			h.app.setSafetyJournal(true)
-			h.tester.Frame()
+			h.refresh()
 			if !h.app.showSafetyJournalWarning || h.app.settings.EnableSafetyJournal {
 				t.Fatalf("the journal was not asked about: question=%v on=%v", h.app.showSafetyJournalWarning, h.app.settings.EnableSafetyJournal)
 			}
@@ -178,9 +176,9 @@ func TestTheSafetyJournalStaysOffUnlessTheQuestionIsAnswered(t *testing.T) {
 			case "Escape":
 				h.press(t, ui.KeyEscape)
 			default:
-				h.tester.ClickAt(5, 5)
+				h.tester.ClickAt(ui.Point{X: 5, Y: 5})
 			}
-			h.tester.Frame()
+			h.refresh()
 			if h.app.showSafetyJournalWarning {
 				t.Fatalf("%s did not close the question", dismiss)
 			}

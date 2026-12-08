@@ -733,7 +733,7 @@ func TestFileHistoryDrawerHasThreeLiveColumns(t *testing.T) {
 	if !found {
 		t.Fatalf("the second commit %q is not shown", second.Subject)
 	}
-	h.tester.ClickAt(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2})
+	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	h.waitFor(t, "the second commit's files", func() bool {
 		return h.app.fileHistoryFilesHash == second.Hash
 	})
@@ -782,7 +782,7 @@ func TestFileHistoryHoverOpensCommitInHistory(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing File History commit %q", commit.Subject)
 			}
-			h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+			h.tester.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 			h.refresh()
 			if err := h.tester.Click("Open in History"); err != nil {
 				t.Fatal(err)
@@ -816,7 +816,7 @@ func TestFileHistorySelectsDefaultFileWhenCommitsHaveDisjointFiles(t *testing.T)
 	if !ok {
 		t.Fatalf("the second commit %q is not shown", second.Subject)
 	}
-	h.tester.ClickAt(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+	h.tester.ClickAt(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	h.waitFor(t, "files disjoint from the previous commit", func() bool {
 		return h.app.fileHistoryFilesHash == second.Hash && !h.app.fileHistoryFilesLoading &&
 			len(h.app.fileHistoryFiles) == 1 && h.app.fileHistoryFiles[0].Path == "other.txt"
@@ -875,7 +875,7 @@ func TestFileHistoryColumnsCollapseAndRestoreIndependently(t *testing.T) {
 	if !ok {
 		t.Fatal("the restored commit list is not populated")
 	}
-	h.tester.ClickAt(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+	h.tester.ClickAt(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	h.waitFor(t, "a commit selected after restoring the columns", func() bool {
 		return h.app.fileHistoryFilesHash == second.Hash && h.app.fileHistoryDiffHash == second.Hash
 	})
@@ -1183,7 +1183,7 @@ func TestHoveringAFileRowKeepsItsHeight(t *testing.T) {
 				t.Fatalf("the changes list shows no work.txt: %q", h.texts())
 			}
 			next, _ := h.tester.Find("untracked.txt")
-			h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+			h.tester.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 			h.refresh()
 
 			hovered, _ := h.tester.Find("work.txt")
@@ -1209,7 +1209,7 @@ func TestStagedRowsOfferOnlyUnstage(t *testing.T) {
 	if !ok {
 		t.Fatalf("the staged row is missing: %q", h.texts())
 	}
-	h.tester.MoveTo(ui.Point{X: staged.X+staged.W/2, Y: staged.Y+staged.H/2})
+	h.tester.MoveTo(ui.Point{X: staged.X + staged.W/2, Y: staged.Y + staged.H/2})
 	h.refresh()
 	if _, found := h.tester.Find("Unstage both.txt"); !found {
 		t.Fatalf("the staged row lost its unstage action: %q", h.texts())
@@ -1222,7 +1222,7 @@ func TestStagedRowsOfferOnlyUnstage(t *testing.T) {
 	if !ok {
 		t.Fatalf("the unstaged row is missing: %q", h.texts())
 	}
-	h.tester.MoveTo(ui.Point{X: work.X+work.W/2, Y: work.Y+work.H/2})
+	h.tester.MoveTo(ui.Point{X: work.X + work.W/2, Y: work.Y + work.H/2})
 	h.refresh()
 	if _, found := h.tester.Find("Discard work.txt"); !found {
 		t.Fatalf("the unstaged row lost its discard action: %q", h.texts())
@@ -1259,7 +1259,7 @@ func TestEveryDiscardPathAsksFirst(t *testing.T) {
 	if !ok {
 		t.Fatalf("the unstaged row is missing: %q", h.texts())
 	}
-	h.tester.MoveTo(ui.Point{X: work.X+work.W/2, Y: work.Y+work.H/2})
+	h.tester.MoveTo(ui.Point{X: work.X + work.W/2, Y: work.Y + work.H/2})
 	h.refresh()
 	if err := h.tester.Click("Discard work.txt"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
@@ -1557,8 +1557,8 @@ func TestEachChangeSectionScrollsOnItsOwn(t *testing.T) {
 
 	scroll := func(y float32) {
 		t.Helper()
-		h.tester.MoveTo(ui.Point{X: body.X+body.W/2, Y: y})
-		h.tester.Scroll(ui.Point{X: body.X+body.W/2, Y: y}, 0, 160)
+		h.tester.MoveTo(ui.Point{X: body.X + body.W/2, Y: y})
+		h.tester.Scroll(ui.Point{X: body.X + body.W/2, Y: y}, 0, 160)
 		h.refresh()
 	}
 	top := h.app.changesTopHeight
