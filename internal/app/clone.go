@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -336,24 +338,176 @@ func (a *app) beginClone() {
 // cloneModal is the editable preflight form. During the operation the Home
 // page switches to cloneProgressView, whose Cancel controls real cancellation.
 func (a *app) cloneModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/clone.go
+	modalOverlay(func() bool { return a.cloneOpen && a.state != stateCloning }, func() {
+		window := ui.Current()
+		back := modalBackdrop()
+		modalEnter(back)
+		cancel := handler(a.closeCloneForm)
+		back.OverlayShortcut(0, ui.KeyF1, handler(a.openKeybindings))
+		back.OverlayShortcut(ui.Shift, ui.KeySlash, handler(func() {
+			if !window.FocusTakesText() {
+				a.openCurrentKeybindings()
+			}
+		}))
+		back.OverlayShortcut(0, ui.KeyEscape, cancel)
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Clone remote repository")).Style(
+				s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(14),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+			panel.OnPressOutside(cancel)
+			panel.Children(a.cloneForm)
+		})
+	})
+}
+
+func (a *app) cloneForm() {
+	muted := s.Of(smallText(1), s.TextColor(s.Palette.TextMuted))
+	submit := handler(a.beginClone)
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+			s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
+			ui.Icon(downloadIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+		})
+		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+			ui.Text(tr("Clone remote repository")).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			ui.Text(tr("Copy an HTTPS or SSH repository, then open it in lazygitGo.")).Style(muted)
+		})
+		iconButton("Close clone form", "Escape", closeIcon, nil, a.closeCloneForm)
+	})
+	// The fields scroll so the actions stay reachable in short windows.
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(s.Gap(14), s.Width(s.Fill)).Children(func() {
+			ui.Text(tr("Use HTTPS, SSH, or scp-like syntax. URLs containing credentials or tokens are rejected; Git uses your credential helper or SSH agent.")).
+				Style(muted)
+			ui.Field(tr("Remote repository URL")+" *", func() {
+				input := ui.TextInput(bind(&a.cloneURL)).
+					Placeholder(tr("https://example.com/owner/repository.git or git@example.com:owner/repository.git"))
+				input.OnChange(handler(func() {
+					a.updateCloneDestination()
+					a.cloneFieldChanged()
+				}))
+				input.OnSubmit(submit)
+				recordedField(input.Element).Label(tr("Remote repository URL")).AutoFocus().Style(s.Width(s.Fill))
+			}).Error(live(func() string { return a.cloneURLError }))
+			ui.Field(tr("Branch (optional)"), func() {
+				input := ui.TextInput(bind(&a.cloneBranch)).Placeholder(tr("Default branch"))
+				input.OnChange(handler(a.cloneFieldChanged))
+				input.OnSubmit(submit)
+				recordedField(input.Element).Label(tr("Branch (optional)")).Style(s.Width(s.Fill))
+			}).Error(live(func() string { return a.cloneBranchError }))
+			a.cloneSpeedOptions()
+			ui.Field(tr("Destination folder")+" *", func() {
+				input := ui.TextInput(bind(&a.cloneDestination)).Placeholder(tr("Parent folder / repository name"))
+				input.OnChange(handler(func() {
+					a.cloneDestinationManual = true
+					a.cloneFieldChanged()
+				}))
+				input.OnSubmit(submit)
+				recordedField(input.Element).Label(tr("Destination folder")).Style(s.Width(s.Fill))
+			}).Error(live(func() string { return a.cloneDestinationError }))
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				navButton(tr("Choose parent folder")).
+					Tooltip(tr("Choose a parent folder; the repository name comes from the remote URL")).
+					OnClick(handler(a.browseCloneParent))
+			})
+			ui.DynamicOn(live(func() string { return a.cloneError }), func(problem string) {
+				if problem == "" {
+					return
+				}
+				ui.Column().Style(s.Gap(5), s.Padding(10), s.Background(s.Palette.Danger.Alpha(0.1)),
+					s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.45)),
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+					ui.Text(tr("Could not clone repository")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+					ui.Text(problem).Style(smallText(1)).Selectable()
+				})
+			})
+			ui.Text(tr("Cancellation stops Git. lazygitGo never deletes the destination folder.")).Style(muted)
+		})
+	})
+	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		cloneCancel(tr("Cancel"), "", "Esc", a.closeCloneForm)
+		navPrimaryButton(tr("Clone and open")).Tooltip(tr("Clone and open (C opens this form)")).OnClick(submit)
+	})
 }
 
 // cloneProgressView shows only parsed Git progress, never synthetic counts or
 // timer-based percentages. Unknown phases retain an indeterminate spinner.
 func (a *app) cloneProgressView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/clone.go
+	muted := s.TextColor(s.Palette.TextMuted)
+	line := s.Of(s.TextColor(s.Palette.TextMuted), s.MaxWidth(660), s.TextAlign(s.Center), s.SingleLine(true))
+	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		a.homeBackgroundView()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(28)).Children(func() {
+			ui.Box().Style(s.Width(64), s.Height(64), s.Radius(18), s.Align(s.Center), s.Justify(s.Center),
+				s.Background(s.Palette.Accent.Alpha(0.16))).Children(func() {
+				ui.Icon(downloadIcon).Style(s.FontSize(30), s.TextColor(s.Palette.Accent))
+			})
+			ui.Text(tr("Cloning repository")).Style(s.FontSize(22), s.FontWeight(s.Bold))
+			address := live(func() string { return repository.RedactSecrets(strings.TrimSpace(a.cloneURL)) })
+			ui.Text(address).Style(line).Tooltip(address)
+			destination := live(func() string { return a.cloneDestination })
+			ui.Text(destination).Style(line).Tooltip(destination)
+			ui.Show(live(func() bool { return a.cloneProgress.Phase != "" }), func() {
+				ui.Text(live(func() string {
+					progress := a.cloneProgress
+					phase := tr(progress.Phase)
+					if progress.Total > 0 {
+						phase = trf("%s · %d/%d", phase, progress.Current, progress.Total)
+					}
+					return phase
+				})).Style(s.FontWeight(s.Bold))
+			})
+			ui.Show(live(func() bool { return a.cloneProgress.Known }), func() {
+				ui.ProgressBar(live(func() float64 { return float64(a.cloneProgress.Fraction) })).
+					Label(tr("Clone progress")).Style(s.Width(440), s.MaxWidth(s.Percent(90)))
+				ui.Text(live(func() string { return trf("%d%%", a.cloneProgress.Percent) })).Style(muted)
+			}, func() {
+				ui.Spinner().Label(tr("Cloning repository"))
+				ui.Text(tr("Waiting for Git progress…")).Style(muted)
+			})
+			cloneCancel(tr("Cancel cloning"), tr("The destination is not deleted."), "Esc", a.cancelCloneOperation)
+		})
+	})
 }
 
 // cloneSpeedOptions chooses how much history and how many files the clone
 // downloads. Each choice maps to one documented git clone option.
 func (a *app) cloneSpeedOptions() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/clone.go
+	submit := handler(a.beginClone)
+	ui.Row().Style(s.Align(s.End), s.Gap(12), s.Wrap(true)).Children(func() {
+		ui.Field(tr("Clone mode"), func() {
+			choice := bindFunc(func() string { return a.cloneModeChoice }, func(v string) {
+				a.cloneModeChoice = v
+				a.cloneFieldChanged()
+			})
+			recordedInput(ui.Select(choice, cloneModeOptions())).Label(tr("Clone mode")).Style(s.Width(330))
+		})
+		ui.Show(live(func() bool { return a.cloneMode() == repository.CloneShallow }), func() {
+			ui.Field(tr("Commits to fetch"), func() {
+				input := ui.TextInput(bind(&a.cloneDepth)).Placeholder("1")
+				input.OnChange(handler(a.cloneFieldChanged))
+				input.OnSubmit(submit)
+				recordedField(input.Element).Label(tr("Commits to fetch")).Style(s.Width(130))
+			}).Error(live(func() string { return a.cloneDepthError }))
+		})
+	})
+	ui.Text(live(func() string { return tr(cloneModeHints[a.cloneMode()]) })).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+	single := ui.Checkbox(bind(&a.cloneSingleBranch), tr("Fetch only the cloned branch"))
+	single.OnChange(handler(a.cloneFieldChanged))
+	recordedInput(single).Tooltip(tr("Skips other branches and their history (--single-branch)"))
+	ui.Field(tr("Sparse checkout folders (optional)"), func() {
+		input := ui.TextInput(bind(&a.cloneSparse)).Placeholder(tr("app, docs/api — empty checks out everything"))
+		input.OnChange(handler(a.cloneFieldChanged))
+		input.OnSubmit(submit)
+		recordedField(input.Element).Label(tr("Sparse checkout folders (optional)")).Style(s.Width(s.Fill))
+	}).Error(live(func() string { return a.cloneSparseError }))
 }
 
 // cloneCancel is the clone form's Cancel button with a tooltip that names its
 // shortcut and, while cloning, what Cancel leaves behind.
-func cloneCancel(a *app, title, body, shortcut string) bool {
-	// uiport: stub. Original: git show 6290ff7:internal/app/clone.go
-	return *new(bool)
+func cloneCancel(title, body, shortcut string, run func()) {
+	button := dialogSecondaryButton(tr("Cancel"))
+	richTooltip(button, richTip{Title: title, Body: body, Shortcut: shortcut})
+	button.OnClick(handler(run))
 }
