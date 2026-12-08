@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -15,16 +16,86 @@ type keyboardPane struct {
 	seq    int
 }
 
+// keyboardPane makes e a pane: a region the arrows and Tab move between.
 func (a *app) keyboardPane(id string, e ui.Element) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(ui.Element)
+	return a.keyboardPaneRing(id, e, true)
 }
 
 // keyboardPaneRing is keyboardPane; ring says whether the pane draws its own
 // focus outline, which a bar leaves to its buttons.
 func (a *app) keyboardPaneRing(id string, e ui.Element, ring bool) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(ui.Element)
+	return a.addPane(&paneEntry{id: id}, e, ring)
+}
+
+func (a *app) addPane(entry *paneEntry, e ui.Element, ring bool) ui.Element {
+	id := entry.id
+	handle := &e
+	entry.el = handle
+	a.paneEntries = append(a.paneEntries, entry)
+	if a.keyboardHandles == nil {
+		a.keyboardHandles = map[string]*ui.Element{}
+	}
+	a.keyboardHandles[id] = handle
+	ui.OnCleanup(func() {
+		a.paneEntries = slices.DeleteFunc(a.paneEntries, func(p *paneEntry) bool { return p == entry })
+		if a.keyboardHandles[id] == handle {
+			delete(a.keyboardHandles, id)
+		}
+	})
+	// FocusWithin also reports pointer focus. Track the modality separately.
+	e.FocusRing(false).ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputKeyDown:
+			a.keyboardFocusVisible, a.lastInputPointer = true, false
+		case ui.InputPointerDown:
+			a.keyboardFocusVisible, a.lastInputPointer = false, true
+		}
+	})
+	if ring {
+		e.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if a.keyboardFocusVisible && e.FocusWithin() {
+				p.Border(r, p.Theme().Accent.Alpha(0.8), 1, 4)
+			}
+		})
+	}
+	return e
+}
+
+// focusPane gives the pane the keyboard, now if it is on screen and else once
+// it is (afterKeyboardFrame).
+func (a *app) focusPane(id string) {
+	a.keyboardFocus = id
+	a.focusPendingPane(false)
+}
+
+// focusPendingPane focuses the pane asked for. After a frame has drawn the page
+// (settled), a pane that is not there and not loading is given up for the
+// page's first one.
+func (a *app) focusPendingPane(settled bool) {
+	target := a.keyboardFocus
+	if target == "" {
+		return
+	}
+	focus := func(id string) bool {
+		for _, p := range a.visibleKeyboardPanes() {
+			if p.id == id && p.handle != nil {
+				p.handle.Focus()
+				return p.handle.FocusWithin()
+			}
+		}
+		return false
+	}
+	if focus(target) {
+		a.keyboardFocus = ""
+		return
+	}
+	if !settled || a.keyboardPanesLoading() {
+		return
+	}
+	a.keyboardFocus = ""
+	if !a.diffFullscreen && !a.branchFullscreen {
+		focus(a.primaryKeyboardPane())
+	}
 }
 
 func (a *app) keyboardListID(s *listState) string {
@@ -83,11 +154,70 @@ func (a *app) keyboardListID(s *listState) string {
 	return fmt.Sprintf("list:%p", s)
 }
 
-// Register before Rows: a list remains the same widget, with the toolkit's
-// arrow-key selection, accessibility, scrolling, Tab and context-menu support.
-func (a *app) keyboardList(s *listState, n int) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(ui.Element)
+// keyboardList is appList as a pane of the keyboard's: j and k move, Left and
+// Right go between the panes, Enter opens the chosen item, and past its first
+// and last rows Up and Down go on to the region there. A caller that sets
+// OnActivate replaces Enter, and rows attach their own ContextMenu.
+func (a *app) keyboardList[T any, K comparable](s *listState, items func() []T, key func(T) K,
+	row func(item T, r ui.ListRow),
+) *ui.ListElement[T, K] {
+	// Refreshing ordered rows must not dislodge the reader.
+	s.KeepOffset = true
+	id := a.keyboardListID(s)
+	list := appList(s, items, key, row)
+	e := a.addPane(&paneEntry{id: id, list: true}, list.Element, true).Label(tr(keyboardPaneLabel(id)))
+	n := func() int { return len(ui.Untrack(items)) }
+	a.keyboardPanelTabs(id, e)
+	if s == &a.fileList || s == &a.stagedList || s == &a.mergeList {
+		// The Changes page's sections share one chosen file: the list the
+		// keyboard enters chooses its row again.
+		e.OnFocus(func(focused bool) {
+			if focused && a.keyboardLastList != s {
+				a.keyboardLastList = s
+				if s.Selected != nil && *s.Selected >= 0 && s.Chosen != nil {
+					handler(func() { s.Chosen(*s.Selected) })()
+				}
+			}
+		})
+	}
+	enabled := func() bool { return !a.settings.DisableShortcuts }
+	label := tr(keyboardPaneLabel(id))
+	a.onKeyShortcut(e, 0, ui.KeyJ, shortcut("list/"+id+"/next-j", "j", trf("Move down in %s", label)), enabled, func() { a.moveKeyboardList(s, n(), 1) })
+	a.onKeyShortcut(e, 0, ui.KeyK, shortcut("list/"+id+"/previous-k", "k", trf("Move up in %s", label)), enabled, func() { a.moveKeyboardList(s, n(), -1) })
+	enter := shortcut("list/"+id+"/activate", "Enter", trf("Open the chosen item in %s", label))
+	e.DescribeShortcut(ui.ShortcutDescriptor{ID: enter.id, Label: enter.label, AlreadyRecorded: true}, 0, ui.KeyEnter)
+	list.OnActivate(func(T) {
+		if a.settings.DisableShortcuts {
+			return
+		}
+		handler(func() {
+			a.invokeShortcut(enter, shortcutCallback(func() {
+				a.layoutKeys()
+				a.keyboardEnter(id)
+			}))
+		})()
+	})
+	// The arrows between panes work whether or not the shortcuts are on.
+	a.registerPaneSideKeys(e, id, s, n)
+	// A list takes Up and Down itself, so past its first and last rows the key
+	// is taken first, here.
+	a.onKeyShortcut(e, 0, ui.KeyUp, shortcut("page/up-to-bar", "Up", tr("Move up to the buttons above")),
+		func() bool {
+			if s.Selected == nil || *s.Selected > 0 {
+				return false
+			}
+			a.layoutKeys()
+			return a.canRegionMove(id, 0, -1)
+		}, func() { a.regionMove(id, 0, -1, -1) })
+	a.onKeyShortcut(e, 0, ui.KeyDown, shortcut("page/down-out", "Down", tr("Move down out of the list")),
+		func() bool {
+			if s.Selected == nil || n() == 0 || *s.Selected != n()-1 || id == "sidebar" {
+				return false
+			}
+			a.layoutKeys()
+			return a.canRegionMove(id, 0, 1)
+		}, func() { a.regionMove(id, 0, 1, -1) })
+	return list
 }
 
 // paneReturnsToSidebar are the panes at the top of a page: Left from them goes
@@ -159,7 +289,7 @@ func (a *app) keyboardGo(from, to string) {
 	}
 	a.keyboardOrigin[to] = from
 	a.keyboardFocusVisible = true
-	a.keyboardFocus = to
+	a.focusPane(to)
 }
 
 // keyboardRight opens a closed folder; otherwise it goes on into the pane the
@@ -180,11 +310,7 @@ func (a *app) keyboardRight(id string, s *listState, n int) {
 		return
 	}
 	if s != nil && s.Selected != nil && *s.Selected < 0 && n > 0 {
-		*s.Selected = 0
-		if a.keyboardMoved == nil {
-			a.keyboardMoved = map[*listState]bool{}
-		}
-		a.keyboardMoved[s] = true
+		s.chooseRow(0)
 	}
 	a.keyboardGo(id, child)
 }
@@ -210,18 +336,31 @@ func (a *app) keyboardLeft(id string) {
 
 // registerPaneSideKeys makes the arrows move between panes: Right goes into
 // the page from the sidebar and on into the details, Left goes back.
-func (a *app) registerPaneSideKeys(e ui.Element, id string, s *listState, n int) {
+func (a *app) registerPaneSideKeys(e ui.Element, id string, s *listState, n func() int) {
+	count := func() int {
+		if n == nil {
+			return 0
+		}
+		return n()
+	}
 	if id == "sidebar" {
-		a.onElementShortcut(e, 0, ui.KeyRight, shortcut("sidebar/enter-page", "Right", tr("Move into the page")), a.sidebarIntoPage)
+		a.onKeyShortcut(e, 0, ui.KeyRight, shortcut("sidebar/enter-page", "Right", tr("Move into the page")), nil, func() {
+			a.layoutKeys()
+			a.sidebarIntoPage()
+		})
 		return
 	}
 	tree := keyboardTreePane(id)
-	if paneChild[id] != "" || tree || a.canRegionMove(id, 1, 0) {
-		a.onElementShortcut(e, 0, ui.KeyRight, shortcut("page/into-details", "Right", tr("Open the folder or move into the details")), func() { a.keyboardRight(id, s, n) })
-	}
-	if paneParent[id] != "" || paneReturnsToSidebar[id] || tree || a.canRegionMove(id, -1, 0) {
-		a.onElementShortcut(e, 0, ui.KeyLeft, shortcut("page/back", "Left", tr("Close the folder or move back to the list")), func() { a.keyboardLeft(id) })
-	}
+	a.onKeyShortcut(e, 0, ui.KeyRight, shortcut("page/into-details", "Right", tr("Open the folder or move into the details")),
+		func() bool {
+			a.layoutKeys()
+			return paneChild[id] != "" || tree || a.canRegionMove(id, 1, 0)
+		}, func() { a.keyboardRight(id, s, count()) })
+	a.onKeyShortcut(e, 0, ui.KeyLeft, shortcut("page/back", "Left", tr("Close the folder or move back to the list")),
+		func() bool {
+			a.layoutKeys()
+			return paneParent[id] != "" || paneReturnsToSidebar[id] || tree || a.canRegionMove(id, -1, 0)
+		}, func() { a.keyboardLeft(id) })
 }
 
 // sidebarIntoPage is Right from the workspace sidebar: into the page's main
@@ -230,25 +369,18 @@ func (a *app) registerPaneSideKeys(e ui.Element, id string, s *listState, n int)
 // and else to the region to the right. Never past the page, to the window's
 // toolbar or status bar.
 func (a *app) sidebarIntoPage() {
-	// The last frame's panes, whole: this runs as the frame is built, when
-	// the page's panes, built after the sidebar, are not there yet. Their
-	// build order matches the rows', from the same frame.
-	panes := a.keyboardPrevious
-	if len(panes) == 0 {
-		panes = a.keyboardPanes
-	}
-	if primary := a.primaryKeyboardPane(); primary != "" && primary != "sidebar" &&
-		slices.ContainsFunc(panes, func(p keyboardPane) bool { return p.id == primary }) {
+	if primary := a.primaryKeyboardPane(); primary != "" && primary != "sidebar" && a.keyboardPaneVisible(primary) {
 		a.keyboardGo("sidebar", primary)
 		return
 	}
+	panes := a.visibleKeyboardPanes()
 	at := slices.IndexFunc(panes, func(p keyboardPane) bool { return p.id == "sidebar" })
 	if at < 0 {
 		a.regionMove("sidebar", 1, 0, -1)
 		return
 	}
 	after := panes[at].seq
-	frames := []ui.Rect{a.keyboardRectsPrev["toolbar"], a.keyboardRectsPrev["status"]}
+	frames := []ui.Rect{a.keyboardRects["toolbar"], a.keyboardRects["status"]}
 	inFrame := func(r ui.Rect) bool {
 		for _, f := range frames {
 			if f.W > 0 && contains(f, r) {
@@ -257,8 +389,8 @@ func (a *app) sidebarIntoPage() {
 		}
 		return false
 	}
-	// The first stop built after the sidebar: the page draws its content
-	// after the sidebar and before the status bar.
+	// The first stop read after the sidebar: the page's content comes after the
+	// sidebar and before the status bar.
 	first, firstSeq := "", 0
 	for _, p := range panes[at+1:] {
 		if !frameRegions[p.id] && (first == "" || p.seq < firstSeq) {
@@ -342,22 +474,13 @@ func (a *app) moveKeyboardList(s *listState, n, delta int) {
 		a.selectCompareFileRow(selected)
 	}
 	s.ScrollIntoView(selected)
-	if a.keyboardMoved == nil {
-		a.keyboardMoved = map[*listState]bool{}
+	if s.Chosen != nil {
+		s.Chosen(selected)
 	}
-	a.keyboardMoved[s] = true
-}
-
-func (a *app) keyboardListChanged(s *listState, e ui.Element) bool {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(bool)
 }
 
 func (a *app) visibleKeyboardPanes() []keyboardPane {
 	panes := a.keyboardPanes
-	if len(panes) == 0 {
-		panes = a.keyboardPrevious
-	}
 	if !a.diffFullscreen && !a.branchFullscreen {
 		return panes
 	}
@@ -378,14 +501,30 @@ func (a *app) visibleKeyboardPanes() []keyboardPane {
 }
 
 func (a *app) focusedKeyboardPane() string {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(string)
+	for _, p := range a.visibleKeyboardPanes() {
+		if p.handle != nil && p.handle.FocusWithin() {
+			return p.id
+		}
+	}
+	return ""
 }
 
 // cycleKeyboardPane is F6: it moves between the panels, not along their rows
 // of buttons, which Tab visits as well.
 func (a *app) cycleKeyboardPane(delta int) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
+	a.layoutKeys()
+	current := a.focusedKeyboardPane()
+	if current == "" {
+		for i := range a.buttons {
+			if a.buttons[i].handle.FocusWithin() {
+				if row := a.rowIndexOf(i); row >= 0 {
+					current = rowKey(row)
+				}
+				break
+			}
+		}
+	}
+	a.cycleKeyboardStops(current, delta, true)
 }
 
 func (a *app) cycleKeyboardPaneFrom(current string, delta int) {
@@ -446,8 +585,42 @@ func (a *app) primaryKeyboardPane() string {
 	return "sidebar"
 }
 
-func (a *app) finishKeyboardFrame() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
+// afterKeyboardFrame keeps the keyboard somewhere sensible as the page
+// changes. The app's root view has it run after every frame (ui.AfterFrame).
+func (a *app) afterKeyboardFrame() {
+	buttonSink = a
+	a.layoutKeys()
+	vanished, lost := a.trackFocusedButton()
+	a.regionFocused = a.focusedRegion()
+	paneModal := a.diffFullscreen || a.branchFullscreen
+	if a.modalOpen() && !paneModal {
+		return
+	}
+	a.keyboardCurrentGroup = a.keyboardActionGroup()
+	current := a.focusedKeyboardPane()
+	if current != "" {
+		a.keyboardLastPane = current
+	}
+	if !paneModal && (!a.keyboardSectionKnown || a.keyboardSection != a.workspaceTab) {
+		a.keyboardSectionKnown = true
+		a.keyboardSection = a.workspaceTab
+		if current != "sidebar" {
+			a.keyboardFocus = a.primaryKeyboardPane()
+		}
+	}
+	a.restoreChangesListFocus(current)
+	if vanished && a.keyboardFocusVisible && a.keyboardFocus == "" && !a.clickPending {
+		// The button that had the focus went away with what it did, as Restore
+		// diff view does with the whole-window diff: the stop nearest to where
+		// it was takes the focus, so Tab goes on from there rather than from
+		// the window's first control. Only after a keyboard press: a click
+		// leaves the focus to what it opened.
+		a.clickX, a.clickY = lost.X+lost.W/2, lost.Y+lost.H/2
+		a.focusNearestToClick()
+		a.keyboardFocusVisible = true
+		a.restoreQuietRing()
+	}
+	a.focusPendingPane(true)
 }
 
 func (a *app) keyboardEnter(id string) {
@@ -459,39 +632,39 @@ func (a *app) keyboardEnter(id string) {
 	case "sidebar":
 		if section, ok := a.navRow(a.navSelected); ok {
 			a.setWorkspaceTab(section)
-			a.keyboardFocus = a.primaryKeyboardPane()
+			a.focusPane(a.primaryKeyboardPane())
 		}
 	case "changes", "staged", "conflicts":
 		a.keyboardGo(id, "diff")
 	case "commit-files":
-		a.keyboardFocus = "history-diff"
+		a.focusPane("history-diff")
 	case "branch-files":
-		a.keyboardFocus = "branch-diff"
+		a.focusPane("branch-diff")
 	case "stash-files":
-		a.keyboardFocus = "stash-diff"
+		a.focusPane("stash-diff")
 	case "comparison-files":
-		a.keyboardFocus = "comparison-diff"
+		a.focusPane("comparison-diff")
 	case "file-history-files":
-		a.keyboardFocus = "file-history-diff"
+		a.focusPane("file-history-diff")
 	case "fullscreen-files":
-		a.keyboardFocus = "fullscreen-diff"
+		a.focusPane("fullscreen-diff")
 	case "commits":
-		a.keyboardFocus = "commit-files"
+		a.focusPane("commit-files")
 	case "branches":
 		a.keyboardGo(id, "branch-commits")
 	case "branch-commits":
-		a.keyboardFocus = "branch-files"
+		a.focusPane("branch-files")
 	case "remotes":
-		a.keyboardFocus = "remote-branches"
+		a.focusPane("remote-branches")
 	case "remote-branches":
 		a.keyboardGo(id, "branch-commits")
 	case "stashes":
-		a.keyboardFocus = "stash-files"
+		a.focusPane("stash-files")
 	case "file-history":
-		a.keyboardFocus = "file-history-files"
+		a.focusPane("file-history-files")
 	case "code-files":
 		a.openSelectedCodeFile()
-		a.keyboardFocus = "code-editor"
+		a.focusPane("code-editor")
 	case "code-results":
 		if a.code.searchSelectedRow < 0 || a.code.searchSelectedRow >= len(a.code.searchRows) {
 			return
@@ -503,26 +676,148 @@ func (a *app) keyboardEnter(id string) {
 		}
 		if item.match >= 0 && item.match < len(a.code.searchResults) {
 			a.openCodeSearchMatch(a.code.searchResults[item.match])
-			a.keyboardFocus = "code-editor"
+			a.focusPane("code-editor")
 		}
 	}
 }
 
 func (a *app) keyboardDiffViewer(state *editor.DiffState) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(ui.Element)
+	return a.keyboardDiffViewerWithID(state, "")
 }
 
 // keyboardDiffViewerWithID draws a diff. A diff the pane shows (not the one in
 // the full-window or zen view) carries the zen button floating at its top right.
 func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(ui.Element)
+	if override != "" {
+		return a.keyboardDiffViewerBody(state, override)
+	}
+	var e ui.Element
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0)).Children(func() {
+		e = a.keyboardDiffViewerBody(state, override)
+		if a.zenInStrip {
+			a.zenInStrip = false
+			return
+		}
+		ui.Show(liveBool(func() bool {
+			target, ok := a.activeDiff()
+			return !a.diffFullscreen && ok && target.state == state
+		}), a.diffZenButton)
+	})
+	return e
 }
 
 func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(ui.Element)
+	id := "diff"
+	switch state {
+	case a.commitDiffState:
+		id = "history-diff"
+	case a.branchCommitDiffState:
+		id = "branch-diff"
+	case a.stashDiffState:
+		id = "stash-diff"
+	case a.fileHistoryDiffState:
+		id = "file-history-diff"
+	case a.compare.diffState:
+		id = "comparison-diff"
+	}
+	if override != "" {
+		id = override
+	}
+	configure := func() {
+		// A maximized diff scrolls past its last line, so the end stays
+		// reachable even when wrapped lines are measured only as they come
+		// into view and the height the diff reports is short by a few rows.
+		state.ScrollPastEnd = a.diffFullscreen
+		state.Theme = a.diffEditorTheme()
+		a.fitDiffLayoutToWidth(state)
+	}
+	configure()
+	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) { configure() })
+	e := editor.DiffView(state).Style(s.Grow(1))
+	a.noteDiffWidth(state, e)
+	a.keyboardPane(id, e).Label(tr("Diff"))
+	a.keyboardPanelTabs(id, e)
+
+	selectable := func() bool {
+		return state == a.diffState && state.LineSelection ||
+			state == a.commitDiffState && a.customPatchLineSelectionAvailable()
+	}
+	changesHunks := func() bool { return a.workspaceTab == sectionChanges && state == a.diffState }
+	ui.AfterFrame(func() {
+		if e.FocusWithin() {
+			a.keyboardDiffCanSelect = selectable()
+			a.keyboardDiffCanMutateHunks = changesHunks()
+		}
+		if state != a.commitDiffState {
+			return
+		}
+		if target := a.historyDiffTarget; target != nil && target.hash == a.commitDiffHash && target.path == a.commitDiffPath && state.ViewportHeight() > 0 {
+			if target.change != nil {
+				scrollToHistoryChange(state, *target.change)
+			} else if target.line > 0 {
+				// The first paint has supplied the viewport and line
+				// geometry. Reveal the commit-local blamed line once.
+				state.SetScrollY(state.LineTop(editor.DiffNew, target.line-1))
+			}
+			a.historyDiffTarget = nil
+			e.Repaint()
+		}
+	})
+
+	// Left goes back to the list only from the first column, where it has
+	// no caret move to make; elsewhere it keeps moving the caret.
+	a.onKeyShortcut(e, 0, ui.KeyLeft, shortcut("diff/back-to-list", "Left", tr("Move back to the list")),
+		func() bool {
+			a.layoutKeys()
+			return a.keyboardParent(id) != "" && state.CursorPos().Col == 0
+		}, func() { a.keyboardGo("", a.keyboardParent(id)) })
+	a.onKeyShortcut(e, 0, ui.KeyUp, shortcut("diff/up-to-bar", "Up", tr("Move up to the buttons above")),
+		func() bool {
+			if state.CursorPos().Line > 1 {
+				return false
+			}
+			a.layoutKeys()
+			return a.canRegionMove(id, 0, -1)
+		}, func() { a.regionMove(id, 0, -1, -1) })
+	patching := func() bool {
+		return !a.settings.DisableShortcuts && state == a.commitDiffState && a.customPatchActive()
+	}
+	a.onKeyShortcut(e, 0, ui.KeyA, shortcut("diff/add-custom-patch-hunk", "A", tr("Add hunk")), patching, a.addCustomPatchCurrentHunk)
+	a.onKeyShortcut(e, ui.Shift, ui.KeyB, shortcut("diff/review-custom-patch", "Shift+B", tr("Review Custom Patch")), patching, a.openCustomPatchBuilder)
+	// The rebindable commands, looked up as a key is pressed.
+	diffCommand := func(event ui.KeyEvent) (shortcutDefinition, func(), bool) {
+		if a.settings.DisableShortcuts {
+			return shortcutDefinition{}, nil, false
+		}
+		keys := a.keyResolution()
+		for i, command := range diffKeyboardCommands() {
+			if command.selection && !selectable() || command.changesHunk && !changesHunks() {
+				continue
+			}
+			ref := keyCommandRefs()[keyRefsGit+i]
+			for _, b := range keys.byID[ref.id] {
+				if b.mods == event.Mods && b.key == event.Key {
+					return shortcut("diff/"+command.label, keyDefinitionChord(ref, b), tr(command.label)), func() { command.run(a, state) }, true
+				}
+			}
+		}
+		return shortcutDefinition{}, nil, false
+	}
+	e.OnKey(func(event ui.KeyEvent) bool {
+		def, run, ok := diffCommand(event)
+		if ok {
+			handler(func() { a.invokeShortcut(def, shortcutCallback(run)) })()
+		}
+		return ok
+	})
+	// The log records these itself; tell the observer of shortcuts so.
+	bound := a.keyResolution()
+	for i, command := range diffKeyboardCommands() {
+		for _, b := range bound.byID[keyCommandRefs()[keyRefsGit+i].id] {
+			e.DescribeShortcut(ui.ShortcutDescriptor{ID: "diff/" + command.label, AlreadyRecorded: true}, b.mods, b.key)
+		}
+	}
+	return e
 }
 
 func keyboardPaneLabel(id string) string {
@@ -569,23 +864,44 @@ func keyboardPaneLabel(id string) string {
 	return "Workspace"
 }
 
-// The list itself owns this menu as well as each row, so Shift+F10 works
-// without tabbing into a row's child buttons or needing a mouse first.
-func (a *app) keyboardListMenu(s *listState, m *ui.Menu) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-}
-
 // trackFocusedButton notes the button that has the focus at the end of each
 // frame. It reports whether the one that had it at the last frame has gone,
 // leaving nothing on the page focused: no button is drawn where it was, so the
 // focus did not move away from it but lost its element. lost is where it was.
 func (a *app) trackFocusedButton() (vanished bool, lost ui.Rect) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return
+	had, was := a.focusButtonHad, a.focusButtonRect
+	a.focusButtonHad = false
+	// The innermost: a button inside another, as a repository's actions in
+	// its row, is read after it.
+	for i := len(a.buttons) - 1; i >= 0; i-- {
+		if b := a.buttons[i]; b.handle.FocusWithin() {
+			a.focusButtonHad, a.focusButtonRect = true, b.rect
+			a.rememberRegionButton(i)
+			return false, ui.Rect{}
+		}
+	}
+	if !had || a.keyWindow != nil && a.keyWindow.FocusTakesText() {
+		return false, ui.Rect{}
+	}
+	if a.focusedKeyboardPane() != "" {
+		return false, ui.Rect{}
+	}
+	for _, b := range a.buttons {
+		if b.rect == was {
+			return false, ui.Rect{}
+		}
+	}
+	return true, was
 }
 
 func (a *app) keyboardBack() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
+	a.layoutKeys()
+	a.keyboardFocusVisible = true
+	if parent := a.keyboardParent(a.focusedKeyboardPane()); parent != "" {
+		a.focusPane(parent)
+		return
+	}
+	a.focusPane(a.primaryKeyboardPane())
 }
 
 func (a *app) selectKeyboardDiffLines(state *editor.DiffState, delta int, extend bool) {
@@ -652,8 +968,46 @@ func (a *app) keyboardToggleDirectory(id string) bool {
 // checkbox and action button. This is deliberately scoped to lists and
 // read-only diffs: toolbars, forms, and editable text retain native Tab behavior.
 func (a *app) keyboardPanelTabs(id string, e ui.Element) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(ui.Element)
+	enabled := func() bool {
+		if a.settings.DisableShortcuts {
+			return false
+		}
+		// Never let a background list claim a dialog's native Tab key.
+		if !a.modalOpen() {
+			return true
+		}
+		if a.confirm != nil || a.settingsUI.open || a.keybindingsOpen || a.commandLogOpen || a.anyFormOpen() {
+			return false
+		}
+		return !(a.diffFullscreen && !strings.HasPrefix(id, "fullscreen-") ||
+			a.branchFullscreen && !strings.HasPrefix(id, "branch-"))
+	}
+	sides := func() bool {
+		return id == "diff" && a.workspaceTab == sectionChanges && a.diffState != nil && a.otherChangesDiffRow() >= 0
+	}
+	a.onKeyShortcut(e, 0, ui.KeyTab, shortcut("diff/toggle-staged-side", "Tab", tr("Switch between staged and unstaged diff")),
+		func() bool { return enabled() && sides() }, func() {
+			if row := a.otherChangesDiffRow(); row >= 0 && !a.actionBusy {
+				a.selectedFile = row
+				a.keyboardFocus = id
+				a.beginDiff()
+			}
+		})
+	e.OnKey(func(event ui.KeyEvent) bool {
+		if event.Key != ui.KeyTab || event.Mods != 0 && event.Mods != ui.Shift || !enabled() || event.Mods == 0 && sides() {
+			return false
+		}
+		delta := 1
+		if event.Mods == ui.Shift {
+			delta = -1
+		}
+		handler(func() {
+			a.layoutKeys()
+			a.cycleKeyboardPaneFrom(id, delta)
+		})()
+		return true
+	})
+	return e
 }
 
 func (a *app) otherChangesDiffRow() int {
@@ -671,8 +1025,10 @@ func (a *app) otherChangesDiffRow() int {
 // changesEmptyPane makes the Changes page's empty state a pane of its own, so
 // the focus can enter the page by keyboard whether or not there are files.
 func (a *app) changesEmptyPane(column ui.Element) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
-	return *new(ui.Element)
+	e := a.keyboardPane("changes-empty", column.Focusable().Label(tr("Changes")))
+	a.keyboardPanelTabs("changes-empty", e)
+	a.registerPaneSideKeys(e, "changes-empty", nil, nil)
+	return e
 }
 
 // changesListPanes are the lists of the Changes page, which rows move between
@@ -688,5 +1044,19 @@ func changesListPane(id string) bool {
 // until a click. The list that had it is focused again when it is still there,
 // otherwise the page's first one. current is the pane that holds the focus now.
 func (a *app) restoreChangesListFocus(current string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
+	had := a.keyboardHadChangesList
+	a.keyboardHadChangesList = ""
+	if changesListPane(current) {
+		a.keyboardHadChangesList = current
+	}
+	if had == "" || current != "" || a.workspaceTab != sectionChanges {
+		return
+	}
+	if a.keyboardFocus != "" || a.clickPending || a.focusButtonHad {
+		return
+	}
+	if c := a.keyWindow; c != nil && (c.FocusTakesText() || c.FocusSelectsText()) {
+		return
+	}
+	a.keyboardFocus = had
 }
