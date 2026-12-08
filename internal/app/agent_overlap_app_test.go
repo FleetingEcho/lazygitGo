@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -20,7 +18,7 @@ func TestAgentOverlapReportsPartialTargetFailures(t *testing.T) {
 	if len(h.app.agents.overlap.errors) != 1 || len(h.app.agents.overlap.report.Findings) != 0 {
 		t.Fatalf("partial result = errors %#v findings %#v", h.app.agents.overlap.errors, h.app.agents.overlap.report.Findings)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Some tasks could not be analyzed; findings below are partial.") {
 		t.Fatalf("partial warning is not visible: %q", h.tester.Texts())
 	}
