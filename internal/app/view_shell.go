@@ -185,6 +185,7 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	a.hostingAccessModal(c)
 	a.hostingToolPathsModal(c)
 	a.changeRequestFilterModal(c)
+	a.requestSearchModal(c)
 	a.changeRequestDisplayOptions(c)
 	a.patchPreviewModal(c)
 	a.customPatchModal(c)

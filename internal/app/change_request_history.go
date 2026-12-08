@@ -9,7 +9,7 @@ import (
 
 // recentRequestSearches bounds the searches kept per repository; pinned ones
 // are kept besides these until the user removes them.
-const recentRequestSearches = 10
+const recentRequestSearches = 50
 
 // savedRequestSearch is a search of the pull request page that can be run
 // again: the text of the box and the Filter dialog's values.
@@ -135,8 +135,16 @@ func (a *app) clearRequestSearchHistory() {
 	a.setRequestSearches(slices.DeleteFunc(slices.Clone(a.requestSearches()), func(s savedRequestSearch) bool { return !s.Pinned }))
 }
 
-// requestSearchMenu lists the saved searches, pinned first.
-func (a *app) requestSearchMenu(m *ui.Menu) {
+func (a *app) openRequestSearches()  { a.changeRequests.historyOpen = true }
+func (a *app) closeRequestSearches() { a.changeRequests.historyOpen = false }
+
+// requestSearchModal lists the recent searches, pinned first. Choosing one
+// fills the search box and runs it.
+func (a *app) requestSearchModal(c *ui.Context) {
+	if !a.changeRequests.historyOpen {
+		return
+	}
+	theme := c.Theme()
 	searches := slices.Clone(a.requestSearches())
 	slices.SortStableFunc(searches, func(x, y savedRequestSearch) int {
 		switch {
@@ -148,33 +156,76 @@ func (a *app) requestSearchMenu(m *ui.Menu) {
 		return 1
 	})
 	current := a.currentRequestSearch()
-	if len(searches) == 0 {
-		m.Item(tr("No saved searches yet")).Disabled(true)
-	}
-	for _, search := range searches {
-		label := search.label()
-		if search.Pinned {
-			label = "★ " + label
-		}
-		if m.Item(label).Checked(search.same(current)).Chosen() {
-			a.applyRequestSearch(search)
-		}
-	}
-	m.Separator()
-	pinned := slices.ContainsFunc(searches, func(s savedRequestSearch) bool { return s.Pinned && s.same(current) })
-	if pinned {
-		if m.Item(tr("Unpin current search")).Chosen() {
-			a.pinRequestSearch(current, false)
-		}
-	} else if m.Item(tr("Pin current search")).Disabled(current.empty()).Chosen() {
-		a.pinRequestSearch(current, true)
-	}
-	if m.Item(tr("Remove current search")).Disabled(!slices.ContainsFunc(searches, current.same)).Chosen() {
-		a.removeRequestSearch(current)
-	}
-	if m.Item(tr("Clear search history")).Disabled(!slices.ContainsFunc(searches, func(s savedRequestSearch) bool { return !s.Pinned })).Chosen() {
-		a.clearRequestSearchHistory()
-	}
+	ui.Overlay(c, func() {
+		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
+			Justify(ui.Center).AlignItems(ui.Center).
+			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
+		modalEnter(c, back)
+		a.registerTerminalModalShortcuts(back)
+		back.Children(func() {
+			panel := ui.Column(c).Width(520).MaxWidthPercent(94).MaxHeightPercent(80).
+				Padding(22).Gap(10).Background(theme.Background).
+				Border(1, theme.Border).Radius(theme.Radius + 8).
+				Role(ui.RoleDialog).Label(tr("Recent searches"))
+			panel.Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+					ui.Icon(c, historyIcon).FontSize(18).TextColor(theme.Accent)
+					ui.Text(c, tr("Recent searches")).FontSize(18).Bold().Grow(1)
+					iconButton(c, "Close", "Escape", closeIcon, false, a.closeRequestSearches)
+				})
+				if len(searches) == 0 {
+					ui.Text(c, tr("No recent searches")).TextColor(theme.TextMuted).Padding(12, 0)
+					return
+				}
+				ui.Scroll(c).Shrink(1).MinHeight(0).FillWidth().Children(func() {
+					ui.Column(c).FillWidth().Gap(4).Children(func() {
+						for _, search := range searches {
+							label := search.label()
+							c.Key("recent-search:" + search.Search + "\x00" + label)
+							ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+								entry := navButtonBase(c).Grow(1).MinWidth(0).Padding(8, 10).Radius(theme.Radius).
+									Label(label).Checked(search.same(current))
+								if entry.Hovered() {
+									entry.Background(theme.SurfaceHover)
+								} else if search.same(current) {
+									entry.Background(theme.Surface)
+								}
+								entry.Children(func() {
+									text := label
+									if search.Pinned {
+										text = "★ " + label
+									}
+									ui.Text(c, text).SingleLine().Grow(1)
+								})
+								if entry.Clicked() {
+									a.closeRequestSearches()
+									a.applyRequestSearch(search)
+								}
+								pin := "Pin"
+								if search.Pinned {
+									pin = "Unpin"
+								}
+								iconButton(c, pin, pin, pinIcon, false, func() { a.pinRequestSearch(search, !search.Pinned) })
+								c.Key("remove")
+								iconButton(c, "Remove search", "Remove search", closeIcon, false, func() {
+									a.removeRequestSearch(search)
+								})
+							})
+						}
+					})
+				})
+				ui.Row(c).Justify(ui.End).Children(func() {
+					recent := slices.ContainsFunc(searches, func(s savedRequestSearch) bool { return !s.Pinned })
+					if dialogSecondaryButton(c, tr("Clear search history")).Disabled(!recent).Clicked() {
+						a.clearRequestSearchHistory()
+					}
+				})
+			})
+			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
+				a.closeRequestSearches()
+			}
+		})
+	})
 }
 
 // requestSearchBadges shows the pinned searches, each run with one click.

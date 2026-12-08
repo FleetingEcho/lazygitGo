@@ -112,6 +112,8 @@ type changeRequestsUIState struct {
 	// repository. shownKey is the cache key of the list on screen.
 	cache    changeRequestCache
 	shownKey string
+	// historyOpen shows the dialog of recent searches.
+	historyOpen bool
 	// counts are the matches per state tab for the search countsKey names.
 	counts    map[forge.StateFilter]int
 	countsKey string
@@ -174,6 +176,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.search, a.changeRequests.searchApplied = "", ""
 	a.changeRequests.filters = changeRequestFilterValues{}
 	a.changeRequests.filterOpen = false
+	a.changeRequests.historyOpen = false
 	a.changeRequests.facets = forge.Facets{}
 	a.changeRequests.facetsLoaded = false
 	a.changeRequests.facetsLoading = false
@@ -1042,8 +1045,7 @@ func (a *app) changeRequestsView(c *ui.Context) {
 					if strings.TrimSpace(a.changeRequests.search) == "" && a.changeRequests.searchApplied != "" {
 						a.chooseChangeRequestFilter()
 					}
-					recordedInput(ui.PopoverMenuButton(c, tr("Searches"), a.requestSearchMenu)).
-						Tooltip(tr("Pinned and recent searches"))
+					iconButton(c, "Recent searches", "Show your recent searches", historyIcon, false, a.openRequestSearches)
 				})
 				a.requestSearchBadges(c)
 				if a.changeRequests.loading && len(a.changeRequests.items) == 0 {
