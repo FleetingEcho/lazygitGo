@@ -7,7 +7,6 @@ import (
 	// background. Persisted appSettings and settingsLoaded remain separate.
 )
 
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 type settingsUIState struct {
 	open                      bool
 	page                      int
@@ -16,7 +15,7 @@ type settingsUIState struct {
 	autoFetchChoice           int
 	indexLimitChoice          string
 	searchQuery               string
-	searchInput               ui.Handle
+	searchInput               ui.Element
 
 	customEditorFormOpen    bool
 	customEditorFormName    string
@@ -44,7 +43,7 @@ type settingsUIState struct {
 	themeEditorCreated   bool
 	themeEditorName      string
 	themeEditorNameErr   string
-	themeEditorNameInput ui.Handle
+	themeEditorNameInput ui.Element
 	themeEditorRenaming  bool
 	themeEditorStart     string
 	themeEditorColors    [themeColorCount]style.Color
@@ -69,11 +68,7 @@ func (s *settingsUIState) closeCustomEditorForm() {
 // close keeps the selected page and custom-command draft, matching the
 // existing modal behavior, while retiring controls scoped to this opening.
 func (s *settingsUIState) close() {
-	s.open = false
-	s.revealShortcuts = false
-	s.searchQuery = ""
-	s.searchInput.CancelFocus()
-	s.closeCustomEditorForm()
+	// uiport: stub. Original: git show a64f6cf:internal/app/settings_ui_state.go
 }
 
 func (s *settingsUIState) closeCustomCommandForm() {

@@ -21,17 +21,7 @@ var (
 // pill is a rounded, tinted badge: the color names the meaning (green open,
 // blue merged, red closed), with an optional glyph in front of the text.
 func pill(text string, color s.Color, icon *ui.SVG) {
-	c := ui.Current()
-	// TODO(mygo 1.0): .Background(color.Alpha(0.16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(color.Alpha(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Padding(0, 7), s.NoShrink(true), s.Radius(9), s.Background(color.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(color.Alpha(0.5))).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if icon != nil {
-			ui.Icon(icon).Style(s.FontSize(11), s.TextColor(color))
-		}
-		// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(text).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.FontSize(c.Theme().FontSize-2), s.TextColor(color))
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
 }
 
 func requestStateIcon(state forge.State) *ui.SVG {
@@ -46,7 +36,7 @@ func requestStateIcon(state forge.State) *ui.SVG {
 
 // requestStatePill is the Open / Merged / Closed badge with its glyph.
 func (a *app) requestStatePill(item forge.ChangeRequest) {
-	pill(requestStateLabel(item), a.requestStateColor(item.State), requestStateIcon(item.State))
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
 }
 
 // labelColor gives a label the same theme color every time it is drawn.
@@ -60,33 +50,7 @@ func labelColor(theme *ui.Theme, name string) s.Color {
 // labelPill draws a label as GitLab does: "scope::value" is a solid scope
 // beside a tinted value, any other label a single tinted pill.
 func labelPill(name string) {
-	c := ui.Current()
-	color := labelColor(c.Theme(), name)
-	size := c.Theme().FontSize - 2
-	scope, value, scoped := strings.Cut(name, "::")
-
-	if !scoped || scope == "" || value == "" {
-		// A plain label is one solid pill.
-		// TODO(mygo 1.0): .Background(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.Padding(1, 8), s.Background(color)).Children(func() {
-			// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(name).Style(s.FontWeight(s.Bold), s.FontSize(size), s.SingleLine(true), s.TextColor(s.Palette.AccentText))
-		})
-		return
-	}
-	// A scoped label is a tinted scope beside a plain value, in one outline.
-	// TODO(mygo 1.0): .Border(color.Alpha(0.6)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.BorderWidth(1), s.BorderColor(color.Alpha(0.6)), s.Overflow(s.Clip)).Children(func() {
-		// TODO(mygo 1.0): .Background(color.Alpha(0.22)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Style(s.Padding(1, 7), s.Background(color.Alpha(0.22))).Children(func() {
-			// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(scope).Style(s.FontWeight(s.Bold), s.FontSize(size), s.SingleLine(true), s.TextColor(s.Palette.Text))
-		})
-		ui.Box().Style(s.Padding(1, 7), s.Background(s.Palette.Surface)).Children(func() {
-			// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(value).Style(s.FontWeight(s.Bold), s.FontSize(size), s.SingleLine(true), s.TextColor(s.Palette.Text))
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
 }
 
 // decisionLabel is the wording shown for a review or merge status.
@@ -236,45 +200,12 @@ func requestSectionURL(item forge.ChangeRequest, section string) string {
 // branchChip is a branch name in a tinted, monospace chip. Clicking opens the
 // branch on the hosting site; the button beside it copies the name.
 func (a *app) branchChip(item forge.ChangeRequest, name string, source bool) {
-	c := ui.Current()
-	theme := c.Theme()
-	blue := s.Palette.Accent
-	target := requestBranchURL(item, name, source)
-	// TODO(mygo 1.0): .Background(blue.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(blue.Alpha(0.35)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	chip := navButtonBase().Style(s.Align(s.Center), s.Padding(0, 7), s.NoShrink(true), s.Radius(theme.Radius), s.Background(blue.Alpha(0.14)), s.BorderWidth(1), s.BorderColor(blue.Alpha(0.35))).Label(trf("Open branch %s", name)).
-		Tooltip(tr("Open branch in browser")).Disabled(target == "" || a.openExternalURL == nil)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if chip.Hovered() {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		chip.Background(blue.Alpha(0.26))
-	}
-	chip.Children(func() {
-		// TODO(mygo 1.0): .Font(a.settings.BufferFont) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(name).Style(s.SingleLine(true), s.Font(a.settings.BufferFont), s.FontSize(theme.FontSize-2), s.TextColor(blue))
-	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if chip.Clicked() && target != "" && a.openExternalURL != nil {
-		a.openExternalURL(target)
-	}
-	flatIconButton("Copy branch name", "Copy branch name", copyIcon, 11, 2, false, func() {
-		// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-		a.notifyCopied(c.Services(), "branch name", name)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
 }
 
 func decisionColor(text string) s.Color {
-	lower := strings.ToLower(text)
-	switch {
-	case strings.Contains(lower, "not approved"), strings.Contains(lower, "required"), strings.Contains(lower, "changes"),
-		strings.Contains(lower, "blocked"), strings.Contains(lower, "discussions"), strings.Contains(lower, "checking"):
-		return s.Palette.Warning
-	case strings.Contains(lower, "conflict"), strings.Contains(lower, "failed"), strings.Contains(lower, "cannot"):
-		return s.Palette.Danger
-	case strings.Contains(lower, "approved"), strings.Contains(lower, "mergeable"):
-		return s.Palette.Success
-	}
-	return s.Palette.TextMuted
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
+	return *new(s.Color)
 }
 
 // relativeTime says how long ago t was, as "2 days ago".
@@ -306,53 +237,18 @@ func relativeTime(t time.Time) string {
 
 // monoChip is a branch name in a small tinted, monospace chip.
 func (a *app) monoChip(name string, color s.Color) ui.Element {
-	c := ui.Current()
-	theme := c.Theme()
-	// TODO(mygo 1.0): .Background(color.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(color.Alpha(0.35)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	return ui.Row().Style(s.Align(s.Center), s.Padding(0, 6), s.Shrink(1), s.MinWidth(0), s.Radius(theme.Radius), s.Background(color.Alpha(0.14)), s.BorderWidth(1), s.BorderColor(color.Alpha(0.35))).Children(func() {
-		// TODO(mygo 1.0): .Font(a.settings.BufferFont) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(name).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Font(a.settings.BufferFont), s.FontSize(theme.FontSize-3), s.TextColor(color))
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
+	return *new(ui.Element)
 }
 
 // branchBadge is a branch (or worktree) name as a rounded, tinted badge with the
 // branch glyph, in the theme's accent (success for a worktree).
 func (a *app) branchBadge(name string, worktree bool) {
-	c := ui.Current()
-	theme := c.Theme()
-	color := s.Palette.Accent
-	if worktree {
-		color = s.Palette.Success
-	}
-	// TODO(mygo 1.0): .Background(color.Alpha(0.07)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(color.Alpha(0.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(0, 8), s.MinWidth(0), s.MaxWidth(300), s.Shrink(1), s.Radius(9), s.Background(color.Alpha(0.07)), s.BorderWidth(1), s.BorderColor(color.Alpha(0.25))).Tooltip(name).Children(func() {
-		// TODO(mygo 1.0): .TextColor(color.Alpha(0.75)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(branchIcon).Style(s.FontSize(11), s.TextColor(color.Alpha(0.75)), s.NoShrink(true))
-		// TODO(mygo 1.0): .TextColor(color.Alpha(0.9)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(name).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.FontSize(theme.FontSize-2), s.TextColor(color.Alpha(0.9)))
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
 }
 
 // noGitBadge marks a recent folder that is not a Git repository, in the muted
 // look of the branch badge it stands in for.
 func (a *app) noGitBadge() {
-	c := ui.Current()
-	theme := c.Theme()
-	text := tr("Local")
-	tip := tr("Not a Git repository. Open it and use the Git button to initialize one.")
-	// The branch badge sits in a row that keeps it as wide as its content;
-	// this one needs the same wrapper or it stretches across the card.
-	ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-		color := s.Palette.TextMuted
-		// TODO(mygo 1.0): .Background(color.Alpha(0.07)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Border(color.Alpha(0.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(0, 8), s.MinWidth(0), s.MaxWidth(300), s.Shrink(1), s.Radius(9), s.Background(color.Alpha(0.07)), s.BorderWidth(1), s.BorderColor(color.Alpha(0.25))).Tooltip(tip).Children(func() {
-			// TODO(mygo 1.0): .TextColor(color.Alpha(0.75)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Icon(diskIcon).Style(s.FontSize(11), s.TextColor(color.Alpha(0.75)), s.NoShrink(true))
-			// TODO(mygo 1.0): .TextColor(color.Alpha(0.9)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(text).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.FontSize(theme.FontSize-2), s.TextColor(color.Alpha(0.9)))
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
 }

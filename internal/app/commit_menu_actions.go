@@ -6,16 +6,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // copyCommitText copies text that needs a Git read (the full message, the
 // patch) without blocking the frame: the read runs off the UI goroutine and
 // the clipboard is written, and the toast shown, when it returns.
-func (a *app) copyCommitText(services ui.Services, what string, read func(context.Context, repository.Session) (string, error)) {
+func (a *app) copyCommitText(services uiServices, what string, read func(context.Context, repository.Session) (string, error)) {
 	session := a.session
 	if session == nil {
 		return
@@ -35,8 +32,7 @@ func (a *app) copyCommitText(services ui.Services, what string, read func(contex
 	}()
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-func (a *app) copyCommitMessage(services ui.Services, commit repository.Commit) {
+func (a *app) copyCommitMessage(services uiServices, commit repository.Commit) {
 	a.copyCommitText(services, "commit message", func(ctx context.Context, session repository.Session) (string, error) {
 		message, err := requireHistorySession(session).CommitMessage(ctx, commit)
 		if err != nil {
@@ -49,8 +45,7 @@ func (a *app) copyCommitMessage(services ui.Services, commit repository.Commit) 
 	})
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-func (a *app) copyCommitPatch(services ui.Services, commit repository.Commit) {
+func (a *app) copyCommitPatch(services uiServices, commit repository.Commit) {
 	a.copyCommitText(services, "patch", func(ctx context.Context, session repository.Session) (string, error) {
 		patcher, ok := session.(overviewPatchSession)
 		if !ok {

@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -73,57 +71,7 @@ func (a *app) beginExportPatches() {
 }
 
 func (a *app) exportPatchFormModal() {
-	c := ui.Current()
-	if !a.showExportPatchForm {
-		return
-	}
-	theme := c.Theme()
-	ui.Overlay(func() {
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(s.Width(580), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.
-				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius+4)).
-				Role(ui.RoleDialog).Label(tr("Export patches")).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Icon(downloadIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Accent))
-					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-						ui.Text(tr("Export mailbox patches")).Style(s.FontSize(17), s.FontWeight(s.Bold))
-						ui.Text(trf("%d commit%s, oldest first", len(a.exportPatchCommits), pluralS(len(a.exportPatchCommits)))).
-							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-					})
-					iconButton("Close patch export", "Escape", closeIcon, false,
-						func() { a.showExportPatchForm = false })
-				})
-				ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
-					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.exportPatchDir in a *ui.Signal and pass it
-					recordedField(ui.TextInput(&a.exportPatchDir)).Label(tr("Target folder")).
-						Placeholder(tr("Local output folder")).Style(s.Grow(1))
-					navButton(tr("Browse")).OnClick(func() {
-						a.chooseExportPatchFolder()
-					})
-				})
-				ui.Text(tr("Creates a format-patch .patch file per commit and leaves existing files untouched.")).
-					Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-					// TODO(mygo 1.0): this handler changes a.showExportPatchForm, a.exportPatchCommits, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-					dialogSecondaryButton(tr("Cancel")).OnClick(func() {
-						a.showExportPatchForm = false
-						a.exportPatchCommits = nil
-					})
-					navPrimaryButton(tr("Export patches")).Disabled(a.actionBusy || strings.TrimSpace(a.exportPatchDir) == "").OnClick(func() {
-						a.beginExportPatches()
-					})
-				})
-			})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				a.showExportPatchForm = false
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/mailbox_patch.go
 }
 
 // beginMailboxPatchImport picks a mailbox-format series produced by tools
@@ -186,6 +134,5 @@ func (a *app) confirmMailboxPatchImport(name string, content []byte) {
 // mailboxPatchToolbarButton exposes mailbox import from Changes, next to
 // the ordinary .patch/.diff workflow.
 func (a *app) mailboxPatchToolbarButton() {
-	flatIconButton("Apply mailbox patch", "Apply mailbox patches with a three-way fallback", patchImportIcon, 15, 5,
-		a.actionBusy, a.beginMailboxPatchImport)
+	// uiport: stub. Original: git show a64f6cf:internal/app/mailbox_patch.go
 }

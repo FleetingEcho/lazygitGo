@@ -3,9 +3,6 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -226,134 +223,13 @@ type performanceOption struct {
 }
 
 func (a *app) repositoryPerformanceModal() {
-	c := ui.Current()
-	if !a.performance.open {
-		return
-	}
-	theme := c.Theme()
-	ui.Overlay(func() {
-		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		c.Key("repository-performance-modal")
-		back := ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center), style.Background(style.RGBA(0, 0, 0, 0.35))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(style.Width(640), style.MaxWidth(style.Percent(94)), style.MaxHeight(style.Percent(92)), style.Padding(20), style.Gap(12), style.Background(style.Palette.
-				Background), style.BorderWidth(1), style.BorderColor(style.Palette.
-				Border), style.Radius(theme.Radius+4)).
-				Role(ui.RoleDialog).Label(tr("Repository performance")).Children(func() {
-				ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
-					// TODO(mygo 1.0): .Background(style.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Box().Style(style.Width(34), style.Height(34), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Accent.Alpha(0.14))).Children(func() {
-						ui.Icon(lineChartIcon).Style(style.FontSize(18), style.TextColor(style.Palette.Accent))
-					})
-					ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
-						ui.Text(tr("Repository performance")).Style(style.FontWeight(style.Bold), style.FontSize(17))
-						ui.Text(tr("Git settings that keep status, history and fetch fast in large repositories.")).
-							Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1))
-					})
-					iconButton("Close repository performance", "Escape", closeIcon, a.performance.applying, a.closeRepositoryPerformance)
-				})
-				a.repositoryPerformanceBody()
-				ui.Row().Style(style.Justify(style.End), style.Gap(8)).Children(func() {
-					dialogSecondaryButton(tr("Cancel")).Disabled(a.performance.applying).OnClick(func() {
-						a.closeRepositoryPerformance()
-					})
-					report := a.performance.report
-					unchanged := report == nil || a.performance.desired == report.Settings
-					label := tr("Apply")
-					if a.performance.applying {
-						label = tr("Applying")
-					}
-					navPrimaryButton(label).
-						Disabled(unchanged || a.performance.loading || a.performance.applying).OnClick(func() {
-						a.applyRepositoryPerformance()
-					})
-				})
-			})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				a.closeRepositoryPerformance()
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/repository_performance.go
 }
 
 func (a *app) repositoryPerformanceBody() {
-	c := ui.Current()
-	theme := c.Theme()
-	report := a.performance.report
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if report == nil {
-		if a.performance.loading {
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Spinner().Label(tr("Reading performance settings"))
-				ui.Text(tr("Reading performance settings…")).Style(style.TextColor(style.Palette.TextMuted))
-			})
-		}
-		stackSyncMessageView(a.performance.err, true)
-		return
-	}
-	summary := trf("%d tracked files · Git %s", report.TrackedFiles, report.GitVersion)
-	if report.Large() {
-		summary += " · " + tr("large repository")
-	}
-	ui.Text(summary).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1)).Selectable()
-	options := []performanceOption{
-		{
-			label:       "File system monitor",
-			description: "Git's built-in daemon (core.fsmonitor) tells status which files changed, instead of checking every file.",
-			value:       &a.performance.desired.FSMonitor, current: report.Settings.FSMonitor,
-			available:   report.FSMonitorSupported || report.Settings.FSMonitor,
-			unavailable: "Not available: this Git has no built-in monitor (Linux, SSH workspaces or Git before 2.37).",
-		},
-		{
-			label:       "Untracked cache",
-			description: "Remembers folders without new files (core.untrackedCache), so status skips them.",
-			value:       &a.performance.desired.UntrackedCache, current: report.Settings.UntrackedCache, available: true,
-		},
-		{
-			label:       "Commit-graph",
-			description: "Writes a commit-graph with changed-path filters and keeps it current on fetch. Speeds up the graph, file history and blame.",
-			value:       &a.performance.desired.CommitGraph, current: report.Settings.CommitGraph, available: true,
-		},
-		{
-			label:       "Background maintenance",
-			description: "Registers this repository with git maintenance start: hourly prefetch and commit-graph, daily loose objects and packs. Uses your system scheduler.",
-			value:       &a.performance.desired.Maintenance, current: report.Settings.Maintenance,
-			available:   report.MaintenanceSupported || report.Settings.Maintenance,
-			unavailable: "Not available for SSH workspaces.",
-		},
-	}
-	ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
-		ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
-			for _, option := range options {
-				performanceOptionView(option, a.performance.loading || a.performance.applying)
-			}
-		})
-	})
-	stackSyncMessageView(a.performance.err, true)
+	// uiport: stub. Original: git show a64f6cf:internal/app/repository_performance.go
 }
 
 func performanceOptionView(option performanceOption, busy bool) {
-	c := ui.Current()
-	theme := c.Theme()
-	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	c.Key("performance-option:" + option.label)
-	ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(10, 12), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(theme.Radius)).Children(func() {
-		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
-			recordedInput(ui.Checkbox(option.value, tr(option.label))).Disabled(busy || !option.available)
-			ui.Box().Style(style.Grow(1))
-			status := tr("Off")
-			if option.current {
-				status = tr("On")
-			}
-			ui.Badge(status)
-		})
-		description := option.description
-		if !option.available {
-			description = option.unavailable
-		}
-		ui.Text(tr(description)).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1))
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/repository_performance.go
 }

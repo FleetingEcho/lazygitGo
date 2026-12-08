@@ -241,12 +241,5 @@ func (a *app) homePanel(fill s.Color) s.Color {
 // translucent image lets the theme's solid background preserve text contrast
 // without hiding the picture.
 func (a *app) homeBackgroundView() {
-	if a.settings.HomeBackgroundDisabled || a.settingsUI.homeBackground == nil || a.settingsUI.homeBackgroundPath == "" ||
-		a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
-		return
-	}
-	// TODO(mygo 1.0): .Opacity(float32(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Image(a.settingsUI.homeBackground).
-		Fit(ui.Cover).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Opacity(float32(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))), s.ZIndex(-1)).PassThrough(true).
-		Role(ui.RoleImage).Label(tr("Home background"))
+	// uiport: stub. Original: git show a64f6cf:internal/app/home_background.go
 }

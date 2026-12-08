@@ -1,11 +1,8 @@
 package app
 
 import (
-	"fmt"
-	"strings"
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -92,68 +89,5 @@ func commitsInDays(commits []repository.Commit, first time.Time, days int) []rep
 // cockpitHeatDayModal draws the open day's commits; choosing one shows it in
 // History.
 func (a *app) cockpitHeatDayModal() {
-	c := ui.Current()
-	detail := &a.cockpit.insights.day
-	if !detail.open {
-		return
-	}
-	theme := c.Theme()
-	subtitle := detail.date.Format("2006-01-02")
-	if detail.days > 1 {
-		subtitle += " – " + detail.date.AddDate(0, 0, detail.days-1).Format("2006-01-02")
-	}
-	if !detail.loading && detail.err == "" {
-		subtitle += " · " + contributorCountLabel(len(detail.commits))
-	}
-	a.repositoryFormModalWith(&detail.open, 600, "Commit activity", subtitle, historyIcon, func() {
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch {
-		case detail.loading:
-			cockpitLoading(tr("Reading the history…"), 120)
-		case detail.err != "":
-			ui.Text(detail.err).Style(s.TextColor(s.Palette.Danger))
-		default:
-			// Only the rows in view are built by the scroll's own clipping; the
-			// list is already bounded to one day.
-			ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxHeight(420)).TrackScroll(&detail.scroll).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, scrollbarGutter(theme), 0, 0)).Children(func() {
-					for index, commit := range detail.commits {
-						commit := commit
-						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-						c.Key(fmt.Sprintf("heat-day-commit:%d:%s", index, commit.Hash))
-						subject := strings.TrimSpace(commit.Subject)
-						if subject == "" {
-							subject = commit.ShortHash
-						}
-						row := navButtonBase().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Padding(8, 8), s.Align(s.Center), s.Overflow(s.Clip), s.Radius(theme.Radius)).Role(ui.RoleOption).Label(subject)
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						if row.Hovered() {
-							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-							row.Background(s.Palette.SurfaceHover)
-						}
-						timeFormat := "15:04"
-						if detail.days > 1 {
-							timeFormat = "01-02 15:04"
-						}
-						row.Children(func() {
-							a.authorAvatar(commit, 32)
-							ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
-								ui.Text(subject).Style(s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-								// Hash, author and the time of day: the day is the modal's own.
-								meta := commit.ShortHash + "  " + authorLabel(commit.AuthorName, commit.AuthorEmail) + "  " +
-									time.Unix(commit.UnixTimestamp, 0).In(detail.date.Location()).Format(timeFormat)
-								ui.Text(meta).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.TextColor(s.Palette.
-									TextMuted), s.FontSize(theme.FontSize-1))
-							})
-						})
-						// TODO(mygo 1.0): this handler changes detail.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-						row.OnClick(func() {
-							detail.open = false
-							a.showCommitInHistory(commit.Hash)
-						})
-					}
-				})
-			})
-		}
-	}, nil)
+	// uiport: stub. Original: git show a64f6cf:internal/app/cockpit_heatmap_day.go
 }

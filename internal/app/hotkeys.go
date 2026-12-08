@@ -1,33 +1,9 @@
 package app
 
-import (
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-)
+import ()
 
 // hotkeysSwitch renders the stacked preferences used by Settings. The stored
 // flags stay inverted for compatibility with existing settings files.
 func (a *app) hotkeysSwitch() {
-	enabled := !a.settings.DisableShortcuts
-	notifications := !a.settings.DisableShortcutToasts
-	changed, notificationsChanged := false, false
-	ui.Column().Style(s.Gap(12)).Children(func() {
-		changed = settingsSwitch("Enable keyboard shortcuts", "Enable keyboard shortcuts", &enabled)
-		notificationsChanged = settingsSwitch("Shortcut notifications",
-			"Show shortcut acknowledgements while keeping Command Log and operation notifications visible.", &notifications)
-	})
-	if changed {
-		a.settings.DisableShortcuts = !enabled
-		a.settingsChanged()
-		if a.settings.DisableShortcuts {
-			a.notify("info", "Keyboard shortcuts disabled", tr("The header icons keep every action reachable."))
-		} else {
-			a.notify("success", "Keyboard shortcuts enabled", tr("Press ? to show keyboard shortcuts."))
-		}
-	}
-	if notificationsChanged {
-		a.settings.DisableShortcutToasts = !notifications
-		a.settings.ShortcutToastsConfigured = true
-		a.settingsChanged()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/hotkeys.go
 }
