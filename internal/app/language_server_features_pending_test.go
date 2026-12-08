@@ -1,7 +1,3 @@
-//go:build uiport
-
-// Tests of language_server_features_test.go that wait for views not ported yet.
-
 package app
 
 import (

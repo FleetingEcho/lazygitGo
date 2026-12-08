@@ -1,7 +1,3 @@
-//go:build uiport
-
-// Tests of commits_test.go that wait for views not ported yet.
-
 package app
 
 import (
@@ -52,11 +48,13 @@ func TestShellOverlaysRespectNativeWindowControls(t *testing.T) {
 			a.fileHistoryOpen = true
 			a.fileHistoryPath = "one.txt"
 			redraw()
+			redraw()
 			tt.Frame()
 			assertClear("Close file history")
 
 			a.closeFileHistory()
 			a.diffFullscreen = true
+			redraw()
 			redraw()
 			tt.Frame()
 			// The maximized diff leads with the repository toolbar; its
@@ -71,11 +69,13 @@ func TestShellIdleWorkspaceDoesNotRepaintOrFlash(t *testing.T) {
 	page := readyShellTab(s, nativePath("/work/project"))
 	s.activate(s.indexOf(page))
 	page.app.workspaceTab = sectionHistory
+	redraw()
 	tester.Frame()
 	pixels := append([]byte(nil), tester.Image().Pix...)
 
 	for frame := 1; frame <= 20; frame++ {
 		tester.Advance(25 * time.Millisecond)
+		redraw()
 		tester.Frame()
 		if tester.FrameRequested() {
 			t.Fatalf("idle workspace requested another frame at step %d", frame)

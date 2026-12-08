@@ -1188,7 +1188,24 @@ func (a *app) commitFileColumn(commit func() repository.Commit, state commitDeta
 			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
 			ui.Text(tr(cmp.Or(state.filesTitle, "Commit files"))).Style(s.FontWeight(s.Bold), s.Grow(1))
 			ui.Badge(live(func() string { return strconv.Itoa(len(files())) }))
-			ui.DynamicOn(live(func() string { return commit().Hash }), func(string) {
+			// Made anew as the files arrive, which can be after the commit
+			// is chosen, and as loading them all counts their lines.
+			type counted struct {
+				hash    string
+				state   *largeCommitState
+				skipped bool
+			}
+			ui.DynamicOn(live(func() counted {
+				hash, shown := commit().Hash, files()
+				if len(shown) == 0 {
+					return counted{hash: hash}
+				}
+				large := a.largeCommitFor(hash)
+				if large.seen {
+					return counted{hash, large, large.skipped}
+				}
+				return counted{hash, large, shown[0].LinesSkipped}
+			}), func(counted) {
 				a.largeCommitBadge(ui.Untrack(commit), ui.Untrack(files), state)
 			})
 			a.commitFileFinderButton()

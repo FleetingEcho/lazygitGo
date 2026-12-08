@@ -32,6 +32,8 @@ type largeCommitState struct {
 	// blocked keeps the popover shut after it was dismissed until the pointer
 	// has left the badge, so it does not open again under the pointer.
 	blocked bool
+	// hovered says pointing opened the popover and no click has taken it.
+	hovered bool
 }
 
 const largeCommitCountTimeout = 8 * time.Second
@@ -164,12 +166,19 @@ func (a *app) largeCommitBadge(commit repository.Commit, files []repository.Comm
 			})
 	})
 	badge.OnHover(func(in bool) {
-		if in && !state.open {
-			state.open = true
+		switch {
+		case !in:
+			state.blocked = false
+		case !state.blocked && !state.open:
+			state.open, state.hovered = true, true
 			redraw()
 		}
 	})
-	badge.OnClick(handler(func() { state.open = !state.open }))
+	// A click keeps what pointing opened; the next one closes it.
+	badge.OnClick(handler(func() {
+		keep := !state.open || state.hovered
+		state.open, state.hovered, state.blocked = keep, false, !keep
+	}))
 	ui.Popover(badge, bind(&state.open), func(panel ui.Element) {
 		panel.Role(ui.RoleDialog).Label(tr("Lines not counted")).Style(s.Width(340), s.Gap(8), s.Padding(12))
 		muted := s.TextColor(s.Palette.TextMuted)

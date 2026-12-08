@@ -1,7 +1,3 @@
-//go:build uiport
-
-// Tests of large_commit_test.go that wait for views not ported yet.
-
 package app
 
 import (
