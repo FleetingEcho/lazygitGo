@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -17,7 +15,7 @@ func branchPageHarness(t *testing.T) *harness {
 	t.Helper()
 	h := menuTestApp(t)
 	h.app.workspaceTab = sectionBranches
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	return h
 }
@@ -32,7 +30,7 @@ func TestBranchHeaderOmitsMaximizeButKeepsRename(t *testing.T) {
 	if err := h.tester.Click("Rename"); err != nil {
 		t.Fatalf("the remaining rename control is unavailable: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.showRenameForm || !h.tester.HasText("New branch name") {
 		t.Fatal("removing maximize also disturbed the rename form")
 	}
@@ -73,8 +71,8 @@ func TestBranchPageExpandsAndRestores(t *testing.T) {
 		}
 		width, collapsed := h.app.filePaneWidth, h.app.workspacePaneCollapsed[sectionBranches]
 		h.app.branchFullscreen = true
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		h.settle(t)
 		after, ok := h.tester.Find("Branch summary")
 		if !h.app.branchFullscreen || !ok || after.W <= before.W || after.X >= before.X {
@@ -98,8 +96,8 @@ func TestBranchPageExpandsAndRestores(t *testing.T) {
 		} else {
 			h.app.closeBranchFullscreen()
 		}
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		if h.app.branchFullscreen {
 			t.Fatalf("the branch page did not restore (Escape=%v): %q", escape, h.texts())
 		}
@@ -112,12 +110,12 @@ func TestBranchPageExpandsAndRestores(t *testing.T) {
 func TestExpandedBranchEscapeCancelsFormsBeforeRestoring(t *testing.T) {
 	h := branchPageHarness(t)
 	h.app.branchFullscreen = true
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	if err := h.tester.Click("Rename"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.press(t, ui.KeyEscape)
 	if h.app.showRenameForm || !h.app.branchFullscreen {
 		t.Fatal("Escape should cancel rename before restoring the branch page")
@@ -125,7 +123,7 @@ func TestExpandedBranchEscapeCancelsFormsBeforeRestoring(t *testing.T) {
 	if err := h.tester.Click("Soft reset to this commit"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("the commit action did not request confirmation")
 	}
@@ -140,7 +138,7 @@ func TestBranchSummaryDividerResizesAndSurvivesExpansion(t *testing.T) {
 	for _, expanded := range []bool{false, true} {
 		if expanded {
 			h.app.branchFullscreen = true
-			h.tester.Frame()
+			h.refresh()
 		}
 		before := h.app.branchHeaderHeight
 		summary, ok := h.tester.Find("Branch summary")
@@ -151,7 +149,7 @@ func TestBranchSummaryDividerResizesAndSurvivesExpansion(t *testing.T) {
 		if h.app.branchHeaderHeight >= before {
 			t.Fatalf("the summary divider did not shrink its height: %v -> %v", before, h.app.branchHeaderHeight)
 		}
-		h.tester.Frame()
+		h.refresh()
 		if !h.tester.HasText("Commits") {
 			t.Fatal("resizing hid the branch history")
 		}
