@@ -135,7 +135,3 @@ func (o fixedSessionOpener) Open(context.Context, string) (repository.Session, e
 }
 
 func (fixedSessionOpener) Init(context.Context, string) error { return nil }
-
-// pickerPorted gates what the tests read from the picker, which batch A makes.
-// TODO(uiport batch A): remove it and its checks' conditions.
-const pickerPorted = false

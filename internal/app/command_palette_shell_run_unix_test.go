@@ -1,4 +1,4 @@
-//go:build uiport && !windows
+//go:build !windows
 
 package app
 
