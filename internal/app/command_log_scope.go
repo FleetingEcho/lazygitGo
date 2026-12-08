@@ -223,7 +223,84 @@ func (a *app) commandLogVisibleEntries() []repository.CommandEntry {
 // commandLogTools presents independent sections and the search field rather
 // than hiding custom commands in a single undifferentiated Git stream.
 func (a *app) commandLogTools() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_log_scope.go
+	labels := live(func() string {
+		user, git, keys := 0, 0, 0
+		for _, entry := range a.commandLogEntries() {
+			switch {
+			case entry.Origin != repository.CommandOriginUser:
+				git++
+			case commandLogEntrySource(entry) == "keyboard":
+				keys++
+			default:
+				user++
+			}
+		}
+		return fmt.Sprintf("%s (%d)\x00%s (%d)\x00%s (%d)", tr("Background Git commands"), git,
+			tr("Your commands"), user, tr("Shortcuts"), keys)
+	})
+	ui.DynamicOn(labels, func(names string) {
+		section := bindFunc(func() int {
+			switch {
+			case a.commandLogKeys:
+				return 2
+			case a.commandLogUser:
+				return 1
+			}
+			return 0
+		}, func(section int) {
+			a.commandLogUser = section >= 1
+			a.commandLogKeys = section == 2
+			a.commandLogSource = ""
+			a.resetCommandLogPaging()
+		})
+		recordedInput(ui.Tabs(section, strings.Split(names, "\x00")...).Element)
+	})
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+		input := ui.TextInput(bind(&a.commandLogQuery)).Placeholder(tr("Command or output"))
+		input.OnChange(handler(a.resetCommandLogPaging))
+		recordedField(input.Element).Label(tr("Search commands")).AutoFocus().Style(s.Grow(1))
+		ui.Show(live(func() bool { return strings.TrimSpace(a.commandLogQuery) != "" }), func() {
+			flatIconButton("Clear search", "Clear the command log search", closeIcon, 14, 4, nil, func() {
+				a.commandLogQuery = ""
+				a.resetCommandLogPaging()
+			})
+		})
+	})
+	statusOptions := []commandLogFilterOption{
+		{commandLogStatusAll, tr("All statuses")},
+		{commandLogStatusSucceeded, tr("Succeeded")},
+		{commandLogStatusFailed, tr("Failed")},
+		{commandLogStatusRunning, tr("Running")},
+	}
+	sourceOptions := []commandLogFilterOption{
+		{"", tr("All sources")}, {"palette", tr("Command Palette")},
+		{"keyboard", tr("Keyboard")}, {"direct", tr("Your commands")},
+		{"background", tr("Background Git commands")},
+	}
+	timeOptions := []commandLogFilterOption{
+		{commandLogRangeHour, tr("Last hour")},
+		{commandLogRangeThreeHours, tr("Last 3 hours")},
+		{commandLogRangeDay, tr("Last 24 hours")},
+		{commandLogRangeThreeDays, tr("Last 3 days")},
+		{commandLogRangeWeek, tr("Last week")},
+		{commandLogRangeAll, tr("All time")},
+	}
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		a.commandLogFilterSelect("Status filter", func() string { return a.commandLogStatus },
+			func() string { return commandLogStatusLabel(a.commandLogStatus) }, statusOptions,
+			func(value string) { a.commandLogStatus = value })
+		ui.Show(live(func() bool { return !a.commandLogKeys }), func() {
+			a.commandLogFilterSelect("Source filter", func() string { return a.commandLogSource },
+				func() string { return commandLogSourceLabel(a.commandLogSource) }, sourceOptions, a.selectCommandLogSource)
+		})
+		a.commandLogFilterSelect("Time range filter", func() string { return a.commandLogRange },
+			func() string { return commandLogTimeRangeLabel(a.commandLogRange) }, timeOptions,
+			func(value string) { a.commandLogRange = value })
+		ui.Show(live(a.commandLogFiltersActive), func() {
+			navButton(tr("Clear filters")).OnClick(handler(a.clearCommandLogFilters))
+		})
+	})
 }
 
 type commandLogFilterOption struct {
@@ -234,8 +311,28 @@ type commandLogFilterOption struct {
 // commandLogFilterSelect is one filter as the toolkit's own drop-down. The
 // drop-down chooses among the options' words, so the current value is shown by
 // its label and a new word is turned back into the filter value it stands for.
-func (a *app) commandLogFilterSelect(name, value, fallback string, options []commandLogFilterOption, selectOption func(string)) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_log_scope.go
+func (a *app) commandLogFilterSelect(name string, value, fallback func() string, options []commandLogFilterOption, selectOption func(string)) {
+	labels := make([]string, len(options))
+	for index, option := range options {
+		labels[index] = option.label
+	}
+	chosen := bindFunc(func() string {
+		for _, option := range options {
+			if option.value == value() {
+				return option.label
+			}
+		}
+		return fallback()
+	}, func(label string) {
+		for _, option := range options {
+			if option.label == label {
+				selectOption(option.value)
+				a.resetCommandLogPaging()
+				return
+			}
+		}
+	})
+	recordedInput(ui.Select(chosen, labels)).Label(tr(name)).Tooltip(tr("Choose a filter"))
 }
 
 func commandLogEntryText(entry repository.CommandEntry) string {
@@ -311,8 +408,16 @@ func nextCommandHighlightMatch(text, query string) (int, int, bool) {
 // Spans change only paint: copying the text yields exactly what the command
 // printed, with no extra newlines between highlighted fragments.
 func commandLogHighlighted(text, query string, color s.Color) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_log_scope.go
-	return *new(ui.Element)
+	parts := commandHighlightParts(text, strings.TrimSpace(query))
+	spans := make([]ui.Span, 0, len(parts))
+	for _, part := range parts {
+		span := ui.Span{Text: part.text, Style: s.TextColor(color)}
+		if part.matched {
+			span.Style = s.Of(s.Background(s.Palette.Accent.Alpha(0.28)), s.TextColor(s.Palette.Text), s.FontWeight(600))
+		}
+		spans = append(spans, span)
+	}
+	return ui.RichText(func() { ui.Spans(spans) }).Style(smallText(1))
 }
 
 // selectCommandLogSectionOf opens the section a record belongs to: background
