@@ -57,6 +57,7 @@ func TestBatchDeleteAsksFirstAndSkipsTheCheckedOutBranch(t *testing.T) {
 		t.Fatalf("a branch was deleted before the confirmation was accepted: %v", calls.calls)
 	}
 
+	h.refresh()
 	h.acceptConfirmation(t, "Delete Branches")
 	h.waitForCall(t, calls, "delete-branch:stale-one:false")
 	h.waitForCall(t, calls, "delete-branch:stale-two:false")
@@ -75,6 +76,7 @@ func TestBatchForceDeleteUsesForceAndItsOwnConfirmation(t *testing.T) {
 	if h.app.confirm == nil || h.app.confirm.title != "Force Delete Branches" || !h.app.confirm.destructive {
 		t.Fatalf("force delete did not ask with its own destructive confirmation: %+v", h.app.confirm)
 	}
+	h.refresh()
 	h.acceptConfirmation(t, "Force Delete Branches")
 	h.waitForCall(t, calls, "delete-branch:feature:true")
 	h.waitForCall(t, calls, "delete-branch:stale-one:true")
@@ -93,6 +95,7 @@ func TestBatchDeleteRemoteBranchesAsksFirst(t *testing.T) {
 	if calls.has("delete-remote-branch:") {
 		t.Fatalf("a remote branch was deleted before the confirmation: %v", calls.calls)
 	}
+	h.refresh()
 	h.acceptConfirmation(t, "Delete Remote Branches")
 	h.waitForCall(t, calls, "delete-remote-branch:origin:feature/menus")
 }
@@ -166,6 +169,7 @@ func TestDeleteLocalAndRemoteAsksOnceAndKeepsTheRemoteWhenTheLocalFails(t *testi
 	if calls.has("delete-branch:") || calls.has("delete-remote-branch:") {
 		t.Fatalf("something was deleted before the confirmation: %v", calls.calls)
 	}
+	h.refresh()
 	h.acceptConfirmation(t, "Force Delete Local and Remote Branch")
 	h.waitForCall(t, calls, "delete-branch:feature/menus:true")
 	h.waitForCall(t, calls, "delete-remote-branch:origin:feature/menus")
@@ -268,6 +272,7 @@ func TestBatchDeleteReportsEachRefusalAndStillDeletesTheRest(t *testing.T) {
 	h.app.toggleBranchForBatch("stale-one")
 
 	h.app.confirmDeleteSelectedBranches(true)
+	h.refresh()
 	h.acceptConfirmation(t, "Force Delete Branches")
 	h.waitForCall(t, calls, "delete-branch:stale-one:true")
 	h.waitFor(t, "the failure to be reported", func() bool { return h.app.actionError != "" })
@@ -287,6 +292,7 @@ func TestSingleForceDeleteFailureIsReported(t *testing.T) {
 	branch := repository.Branch{Name: "refuse-solo", DisplayName: "refuse-solo"}
 	h.app.snapshot.Branches = append(h.app.snapshot.Branches, branch)
 	h.app.confirmForceDeleteBranch(branch)
+	h.refresh()
 	h.acceptConfirmation(t, "Force Delete Branch")
 	h.waitForCall(t, calls, "delete-branch:refuse-solo:true")
 	h.waitFor(t, "the failure to be reported", func() bool { return h.app.actionError != "" })

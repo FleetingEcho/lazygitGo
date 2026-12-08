@@ -711,6 +711,7 @@ func (a *app) diffViewOptionsWith(leading func(), includeExpand bool) {
 		}
 		a.diffWhitespaceButton()
 		a.diffContextButton()
+		a.wholeFileButton()
 		a.diffLayoutButton()
 		a.diffWrapButton()
 		a.exportDiffButton()
@@ -754,7 +755,13 @@ func (a *app) cycleDiffContext() {
 			break
 		}
 	}
+	// Choosing a number of lines is asking for that many again.
+	whole := a.diffWholeFile
+	a.diffWholeFile = false
 	if a.compareDiffControlsActive() {
+		if whole {
+			a.reloadOrdinaryDiffs()
+		}
 		a.compare.options.ContextLines = next
 		a.compare.context = fmt.Sprintf("%d", next)
 		a.refreshAppliedCompare()
@@ -789,6 +796,11 @@ func (a *app) reloadOrdinaryDiffs() {
 	a.branchCommitDiffLoading = false
 
 	a.resetCompareCommitDiff()
+
+	a.worktreeChanges.token++
+	a.worktreeChanges.diffHash, a.worktreeChanges.diffPath, a.worktreeChanges.diffPatch = "", "", ""
+	a.worktreeChanges.diffState, a.worktreeChanges.diffMedia = nil, nil
+	a.worktreeChanges.diffLoading, a.worktreeChanges.diffError = false, ""
 
 	a.stashDiffHash, a.stashDiffPath = "", ""
 	a.stashDiffPatch, a.stashDiffError = "", ""
@@ -972,6 +984,7 @@ func (a *app) diffFullscreenHeader(showCommitDetails, expanded bool) {
 				}
 				a.diffWhitespaceButton()
 				a.diffContextButton()
+				a.wholeFileButton()
 				a.diffLayoutButton()
 				a.diffWrapButton()
 				a.exportDiffButton()

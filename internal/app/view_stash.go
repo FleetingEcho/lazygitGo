@@ -360,13 +360,16 @@ func (a *app) requestStashFileDiff(stash repository.Stash, file repository.Commi
 
 	layout, wrap := a.diffLayout(), a.diffWrap
 	options := a.diffOptions
+	whole := a.diffWholeFile
 	go func() {
 		defer a.recoverBackground()
-		diff, err := requireStashSession(session).StashFileDiff(ctx, stash.Index, file, options)
+		diff, used, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
+			return requireStashSession(session).StashFileDiff(ctx, stash.Index, file, options)
+		})
 		var state *editor.DiffState
 		var media *mediaReview
 		if err == nil {
-			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, options)
+			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, used)
 			if err == nil && state == nil && isMediaPath(file.Path) {
 				media, err = loadMediaReview(ctx, session, repository.MediaRequest{
 					Source: repository.MediaStash, StashIndex: stash.Index, CommitFile: file,
@@ -394,6 +397,7 @@ func (a *app) requestStashFileDiff(stash repository.Stash, file repository.Commi
 				a.stashDiffError = safeError(err)
 				return a.workspaceTab == sectionStash
 			}
+			a.showWholeFileResult(state, used, tooLarge)
 			a.stashDiffPatch = diff.Patch
 			a.stashDiffState = state
 			a.stashDiffMedia = media

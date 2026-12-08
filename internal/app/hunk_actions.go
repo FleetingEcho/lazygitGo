@@ -156,6 +156,12 @@ func (a *app) currentHunkActionStatus() hunkActionStatus {
 		status.reason = "Combined conflict diffs cannot be staged or discarded by hunk. Resolve the conflict or use a whole-file action."
 		return status
 	}
+	if a.diffWholeFile {
+		// The whole file is one hunk to Git: acting on it would take more
+		// than the change in view.
+		status.reason = "Turn off Show whole file to stage or discard by hunk."
+		return status
+	}
 	if a.diffLoading {
 		status.reason = "Wait for this file's diff to load."
 		return status

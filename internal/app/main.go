@@ -1106,6 +1106,9 @@ type app struct {
 	diffSplit   bool
 	diffWrap    bool
 	diffOptions repository.DiffOptions
+	// diffWholeFile reads the Changes diff with the whole file around its
+	// changes. It is not saved, and no other page follows it.
+	diffWholeFile bool
 
 	// graphListPercent is the Graph list's share of the workspace width.
 	// The splitter keeps whatever percentage the user drags it to.
