@@ -6,8 +6,6 @@ package app
 
 import (
 	"testing"
-
-
 )
 
 // The commands that act on the app's own state, rather than on the repository,

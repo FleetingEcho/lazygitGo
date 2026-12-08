@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
 )
 
 // The m key turns the whole selecting mode on and off, and the mode (unlike

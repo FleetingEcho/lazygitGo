@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/egoist/mygo/ui/editor"
 
@@ -241,5 +243,82 @@ func (a *app) worktreeChangesViewState() commitDetailViewState {
 // worktreeChangesPane fills the rest of the detail card with the worktree's
 // uncommitted files and the diff of the one chosen.
 func (a *app) worktreeChangesPane(worktree repository.Worktree) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/worktree_changes.go
+	state := &a.worktreeChanges
+	a.requestWorktreeChanges(worktree)
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		before := state.key
+		a.requestWorktreeChanges(worktree)
+		if state.key != before {
+			redraw()
+		}
+	})
+	type shape struct {
+		building, reading bool
+		err, statusErr    string
+		hash              string
+	}
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(8)).Children(func() {
+		ui.DynamicOn(live(func() shape {
+			now := shape{building: state.building, err: state.err, hash: state.commit.Hash}
+			if read := a.worktreeStatuses; read != nil {
+				now.reading, now.statusErr = read.cancel != nil, read.err
+			}
+			return now
+		}), func(now shape) {
+			centred := s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8))
+			switch {
+			case worktree.StatusDeferred:
+				ui.Column().Style(centred).Children(func() {
+					ui.Text(live(a.deferredWorktreeStatusLabel)).Style(s.TextColor(s.Palette.TextMuted))
+					if a.worktreeStatuses != nil && !now.reading {
+						if now.statusErr != "" {
+							ui.Text(now.statusErr).Style(s.TextColor(s.Palette.Danger)).Selectable()
+						}
+						navButton(tr("Try again")).OnClick(handler(func() { a.requestWorktreeStatuses("", true) }))
+					}
+				})
+			case !worktreeDirty(worktree):
+				ui.Column().Style(centred).Children(func() {
+					ui.Icon(worktreesIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("No uncommitted changes")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+			case now.building:
+				loadingPane("Reading the worktree's changes", "Reading the worktree's changes…")
+			case now.err != "":
+				ui.Column().Style(centred).Children(func() {
+					ui.Text(now.err).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
+					navButton(tr("Try again")).OnClick(handler(func() { state.key = "" }))
+				})
+			default:
+				// What shapes the diff and re-reads the changes is a different kind
+				// of control from the worktree's own actions, so it has a row of its
+				// own: the options at the left and Expand at the right end, where
+				// the other pages put the whole-window control.
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(8)).Children(func() {
+					a.diffViewOptionsWith(func() {
+						iconButton("Refresh changes", "Read this worktree's changes again", refreshIcon,
+							func() bool { return a.actionBusy }, func() {
+								// The counts come from the repository's own read, then the
+								// worktree's commit is made again from what it holds now.
+								state.key = ""
+								a.beginRefresh()
+							})
+					}, false)
+					ui.Spacer().Style(s.Grow(1))
+					a.expandDiffButton()
+				})
+				view := a.worktreeChangesViewState()
+				// The files are read as soon as the commit exists, and the diff of
+				// the one chosen after them.
+				read := func() {
+					if a.requestCommitDetailReads(state.commit, view, false) {
+						redraw()
+					}
+				}
+				a.requestCommitDetailReads(state.commit, view, false)
+				ui.Watch(uiRevision().Get, func(_, _ int) { read() })
+				a.commitFilesAndDiff(func() (repository.Commit, bool) { return state.commit, true }, view)
+			}
+		})
+	})
 }
