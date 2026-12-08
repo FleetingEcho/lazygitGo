@@ -141,3 +141,87 @@ func TestRecentReflogBoundsTheGitRead(t *testing.T) {
 		t.Fatalf("the reflog page bounds were not passed to Git: %+v", git.CommandLog().Entries())
 	}
 }
+
+func TestWorkspaceDetailsReuseCurrentStatusAndDeferLinkedWorktrees(t *testing.T) {
+	t.Parallel()
+	dir, full := newThreeCommitHistory(t)
+	session := full.(*gitSession)
+	ctx := context.Background()
+	linked := filepath.Join(t.TempDir(), "linked")
+	runGit(t, dir, "worktree", "add", "-b", "linked", linked)
+	write := func(root, path, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, path), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(dir, "one.txt", "staged\n")
+	runGit(t, dir, "add", "one.txt")
+	write(dir, "one.txt", "both\n")
+	write(dir, "new", "untracked\n")
+	core, err := session.OpeningSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A later read of the current index would see a second staged path.
+	runGit(t, dir, "add", "new")
+	details, err := session.WorkspaceDetails(ctx, core, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(details.Worktrees) != 2 {
+		t.Fatalf("unexpected worktrees: %+v", details.Worktrees)
+	}
+	current, other := details.Worktrees[0], details.Worktrees[1]
+	if !current.Current || current.StatusDeferred || current.Staged != 1 || current.Modified != 1 || current.Untracked != 1 || current.LastSubject != "tip" {
+		t.Fatalf("current worktree did not reuse the core: %+v", current)
+	}
+	if !other.StatusDeferred {
+		t.Fatalf("linked worktree scanned during open: %+v", other)
+	}
+	write(linked, "linked-file", "new\n")
+	rows, err := session.LoadWorktreeStatuses(ctx, details.Worktrees)
+	if err != nil || rows[1].StatusDeferred || rows[1].Untracked != 1 || rows[1].LastSubject != "tip" || !details.Worktrees[1].StatusDeferred {
+		t.Fatalf("on-demand worktrees = %+v, err = %v", rows, err)
+	}
+	eager, err := session.Snapshot(ctx)
+	if err != nil || eager.Worktrees[0].Staged != 2 || eager.Worktrees[1].StatusDeferred || eager.Worktrees[1].Untracked != 1 {
+		t.Fatalf("full snapshot worktrees = %+v, err = %v", eager.Worktrees, err)
+	}
+	quiet, err := session.SnapshotQuiet(ctx)
+	if err != nil || quiet.Worktrees[0].Untracked != 0 {
+		t.Fatalf("quiet worktrees = %+v, err = %v", quiet.Worktrees, err)
+	}
+	write(dir, "later", "new\n")
+	next, err := session.SnapshotQuiet(ctx)
+	if err != nil || next.Worktrees[0].Untracked != 1 || quiet.Worktrees[0].Untracked != 0 {
+		t.Fatalf("cached details lost live counts or mutated old worktree: %+v, err = %v", next.Worktrees, err)
+	}
+}
+
+func TestWorktreeStatusIncludesUntrackedWhenChangesHidesThem(t *testing.T) {
+	t.Parallel()
+	dir, _ := newThreeCommitHistory(t)
+	runGit(t, dir, "config", "status.showUntrackedFiles", "no")
+	if err := os.WriteFile(filepath.Join(dir, "hidden"), []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	s, err := (Opener{}).Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := s.(*gitSession)
+	core, err := session.OpeningSnapshot(ctx)
+	if err != nil || len(core.Files) != 0 {
+		t.Fatalf("core returned %d files, err = %v", len(core.Files), err)
+	}
+	details, err := session.WorkspaceDetails(ctx, core, nil)
+	if err != nil || len(details.Worktrees) != 1 || !details.Worktrees[0].StatusDeferred {
+		t.Fatalf("status from filtered Changes presented as complete: %+v, err = %v", details.Worktrees, err)
+	}
+	rows, err := session.LoadWorktreeStatuses(ctx, details.Worktrees)
+	if err != nil || rows[0].Untracked != 1 || rows[0].StatusDeferred {
+		t.Fatalf("untracked worktree counts = %+v, err = %v", rows, err)
+	}
+}

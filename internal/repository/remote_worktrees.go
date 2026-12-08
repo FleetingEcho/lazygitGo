@@ -1,9 +1,11 @@
 package repository
 
 import (
+	"context"
 	"fmt"
 	"os"
 	pathpkg "path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -114,47 +116,123 @@ type worktreeMetadata struct {
 	PruneReason string
 }
 
-type worktreeRuntimeStatus struct {
-	Staged       int
-	Modified     int
-	Untracked    int
-	Ahead        int
-	Behind       int
-	LastCommitAt int64
-	LastSubject  string
+// ListWorktrees returns identities and Git metadata for pickers without inspecting
+// the files or the last commit in any checkout.
+func (s *gitSession) ListWorktrees(ctx context.Context) ([]Worktree, error) {
+	return s.worktreeRows(ctx, nil, true)
 }
 
-func (s *gitSession) sessionWorktreeStatuses(worktrees []*models.Worktree) map[string]worktreeRuntimeStatus {
-	statuses := make(map[string]worktreeRuntimeStatus, len(worktrees))
-	for _, worktree := range worktrees {
-		if worktree.IsPathMissing || strings.TrimSpace(worktree.Path) == "" {
-			continue
-		}
-		var status worktreeRuntimeStatus
-		stdout, _, err := s.cmd.New([]string{
-			"git", "-C", worktree.Path, "status", "--porcelain=v1", "--branch", "--untracked-files=all",
-		}).DontLog().RunWithOutputs()
-		if err == nil {
-			parseWorktreeStatus(stdout, &status)
-		}
-		stdout, _, err = s.cmd.New([]string{
-			"git", "-C", worktree.Path, "log", "-1", "--format=%ct%x00%s",
-		}).DontLog().RunWithOutputs()
-		if err == nil {
-			parts := strings.SplitN(strings.TrimSpace(stdout), "\x00", 2)
-			if len(parts) > 0 {
-				status.LastCommitAt, _ = strconv.ParseInt(strings.TrimSpace(parts[0]), 10, 64)
-			}
-			if len(parts) == 2 {
-				status.LastSubject = strings.TrimSpace(parts[1])
-			}
-		}
-		statuses[worktree.Path] = status
+func (s *gitSession) worktreeRows(ctx context.Context, core *Snapshot, deferLinked bool) ([]Worktree, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	return statuses
+	modelWorktrees, worktreeMetadata, err := s.sessionWorktrees()
+	if err != nil {
+		return nil, err
+	}
+	worktrees := make([]Worktree, 0, len(modelWorktrees))
+	for _, worktree := range modelWorktrees {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		metadata := worktreeMetadata[worktree.Path]
+		row := Worktree{
+			Name:          worktree.Name,
+			Path:          worktree.Path,
+			Branch:        worktree.Branch,
+			Head:          worktree.Head,
+			Current:       worktree.IsCurrent,
+			Main:          worktree.IsMain,
+			Missing:       worktree.IsPathMissing,
+			OperationLive: worktree.IsRebasingOrBisecting,
+			Locked:        metadata.Locked,
+			LockReason:    metadata.LockReason,
+			Prunable:      metadata.Prunable,
+			PruneReason:   metadata.PruneReason,
+		}
+		if !row.Missing && row.Path != "" {
+			row.StatusDeferred = true
+			switch {
+			case canReuseWorktreeStatus(&row, core):
+				setCurrentWorktreeStatus(&row, *core)
+				s.readWorktreeCommit(ctx, &row)
+			case !deferLinked:
+				s.readWorktreeStatus(ctx, &row)
+			}
+		}
+		worktrees = append(worktrees, row)
+	}
+	return worktrees, ctx.Err()
 }
 
-func parseWorktreeStatus(output string, status *worktreeRuntimeStatus) {
+// LoadWorktreeStatuses fills only the deferred rows requested by the view.
+func (s *gitSession) LoadWorktreeStatuses(ctx context.Context, worktrees []Worktree) ([]Worktree, error) {
+	rows := slices.Clone(worktrees)
+	for i := range rows {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if rows[i].StatusDeferred && !rows[i].Missing {
+			s.readWorktreeStatus(ctx, &rows[i])
+		}
+	}
+	return rows, ctx.Err()
+}
+
+func canReuseWorktreeStatus(row *Worktree, core *Snapshot) bool {
+	if !row.Current || core == nil || core.partialUntracked {
+		return false
+	}
+	if core.Head == "" && row.Branch != core.Branch {
+		return false
+	}
+	// Git lists an unborn worktree with an all-zero object ID.
+	return row.Head == core.HeadHash || (core.HeadHash == "" && strings.Trim(row.Head, "0") == "")
+}
+
+func setCurrentWorktreeStatus(row *Worktree, core Snapshot) {
+	row.Staged, row.Modified, row.Untracked = 0, 0, 0
+	for _, file := range core.Files {
+		countWorktreeEntry(row, file.Status)
+	}
+	row.Ahead, row.Behind = 0, 0
+	if branch := core.HeadBranch; branch != nil {
+		row.Ahead, _ = strconv.Atoi(branch.Ahead)
+		row.Behind, _ = strconv.Atoi(branch.Behind)
+	}
+	row.StatusDeferred = false
+}
+
+func (s *gitSession) readWorktreeGit(ctx context.Context, path string, args ...string) (string, error) {
+	cmd, err := s.commandContext(ctx, append([]string{"git", "-C", path}, args...))
+	if err != nil {
+		return "", err
+	}
+	return s.runWithOutputContext(ctx, cmd.DontLog())
+}
+
+func (s *gitSession) readWorktreeStatus(ctx context.Context, row *Worktree) {
+	stdout, err := s.readWorktreeGit(ctx, row.Path, "status", "--porcelain=v1", "--branch", "--untracked-files=all")
+	if err == nil {
+		row.Staged, row.Modified, row.Untracked, row.Ahead, row.Behind = 0, 0, 0, 0, 0
+		parseWorktreeStatus(stdout, row)
+		row.StatusDeferred = false
+	}
+	if ctx.Err() == nil {
+		s.readWorktreeCommit(ctx, row)
+	}
+}
+
+func (s *gitSession) readWorktreeCommit(ctx context.Context, row *Worktree) {
+	stdout, err := s.readWorktreeGit(ctx, row.Path, "log", "-1", "--format=%ct%x00%s")
+	if err == nil {
+		timestamp, subject, _ := strings.Cut(strings.TrimSpace(stdout), "\x00")
+		row.LastCommitAt, _ = strconv.ParseInt(timestamp, 10, 64)
+		row.LastSubject = subject
+	}
+}
+
+func parseWorktreeStatus(output string, status *Worktree) {
 	for _, line := range strings.Split(utils.NormalizeLinefeeds(output), "\n") {
 		if strings.HasPrefix(line, "## ") {
 			if bracket := strings.IndexByte(line, '['); bracket >= 0 {
@@ -171,19 +249,23 @@ func parseWorktreeStatus(output string, status *worktreeRuntimeStatus) {
 			}
 			continue
 		}
-		if len(line) < 2 {
-			continue
-		}
-		if line[:2] == "??" {
-			status.Untracked++
-			continue
-		}
-		if line[0] != ' ' {
-			status.Staged++
-		}
-		if line[1] != ' ' {
-			status.Modified++
-		}
+		countWorktreeEntry(status, line)
+	}
+}
+
+func countWorktreeEntry(row *Worktree, xy string) {
+	if len(xy) < 2 {
+		return
+	}
+	if xy[:2] == "??" {
+		row.Untracked++
+		return
+	}
+	if xy[0] != ' ' {
+		row.Staged++
+	}
+	if xy[1] != ' ' {
+		row.Modified++
 	}
 }
 
