@@ -18,13 +18,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
-
-	"github.com/FleetingEcho/lazygitGo/internal/forge"
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 type changeRequestsUIState struct {

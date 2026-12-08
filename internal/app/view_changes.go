@@ -5,9 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
 )
 
 // changeRow is one row of the Changes list: a section header, or one of the

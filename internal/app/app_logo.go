@@ -2,9 +2,9 @@ package app
 
 import (
 	_ "embed"
-	s "github.com/egoist/mygo/style"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 

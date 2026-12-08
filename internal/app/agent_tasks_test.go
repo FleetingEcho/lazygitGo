@@ -6,11 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
+	"github.com/egoist/mygo/ui"
 )
 
 func newAgentTestHarness(t *testing.T) (*harness, *agentwork.Store) {
