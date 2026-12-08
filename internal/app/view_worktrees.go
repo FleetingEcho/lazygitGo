@@ -522,35 +522,35 @@ func (a *app) syncWorktreeRow() {
 }
 
 // worktreeRowMenu is the right-click menu for a linked-worktree row.
-func (a *app) worktreeRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	worktree, ok := sourceRow(a.visibleWorktrees(), a.displayedWorktrees(), row.Index())
+func (a *app) worktreeRowMenu(m *ui.Menu, at int, services uiServices) {
+	worktree, ok := sourceRow(a.visibleWorktrees(), a.displayedWorktrees(), at)
 	if !ok {
 		return
 	}
 	if !worktree.Current && !worktree.Missing {
 		m.Item(tr("Open worktree")).Shortcut(a.menuKey("Worktrees", 0, ui.KeyO)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectWorktreeRow(row.Index())
+			a.selectWorktreeRow(at)
 			a.openWorktree(worktree)
 		}))
 	}
 	if !worktree.Missing {
 		m.Item(tr("Open in editor")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectWorktreeRow(row.Index())
+			a.selectWorktreeRow(at)
 			a.openSelectedWorktreeInEditor()
 		}))
 		m.Item(tr("Open worktree terminal")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectWorktreeRow(row.Index())
+			a.selectWorktreeRow(at)
 			a.openSelectedWorktreeTerminal()
 		}))
 		if !a.location.IsRemote() {
 			m.Item(tr("Open system terminal here")).Disabled(a.actionBusy).OnClick(handler(func() {
-				a.selectWorktreeRow(row.Index())
+				a.selectWorktreeRow(at)
 				a.openSelectedWorktreeSystemTerminal()
 			}))
 		}
 		if !a.location.IsRemote() {
 			m.Item(tr("Show in file manager")).Disabled(a.actionBusy).OnClick(handler(func() {
-				a.selectWorktreeRow(row.Index())
+				a.selectWorktreeRow(at)
 				a.revealSelectedWorktree()
 			}))
 		}
@@ -565,22 +565,22 @@ func (a *app) worktreeRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
 			label = "Unlock worktree"
 		}
 		m.Item(tr(label)).Shortcut(a.menuKey("Worktrees", 0, ui.KeyL)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectWorktreeRow(row.Index())
+			a.selectWorktreeRow(at)
 			a.toggleWorktreeLock(worktree)
 		}))
 	}
 	if !worktree.Missing {
 		m.Separator()
 		m.Item(tr("Compare with current worktree")).Disabled(a.actionBusy || worktree.StatusDeferred).OnClick(handler(func() {
-			a.selectWorktreeRow(row.Index())
+			a.selectWorktreeRow(at)
 			a.compareSelectedWorktree()
 		}))
 		m.Item(tr("Fetch worktree")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectWorktreeRow(row.Index())
+			a.selectWorktreeRow(at)
 			a.fetchSelectedWorktree()
 		}))
 		m.Item(tr("Pull worktree")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectWorktreeRow(row.Index())
+			a.selectWorktreeRow(at)
 			a.confirmPullSelectedWorktree()
 		}))
 	}
@@ -588,16 +588,16 @@ func (a *app) worktreeRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
 		m.Separator()
 		if !worktree.Missing {
 			m.Item(tr("Move worktree")).Disabled(a.actionBusy).OnClick(handler(func() {
-				a.selectWorktreeRow(row.Index())
+				a.selectWorktreeRow(at)
 				a.openSelectedWorktreeMoveForm()
 			}))
 		}
 		m.Item(tr("Remove worktree")).Shortcut(a.menuKey("Worktrees", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectWorktreeRow(row.Index())
+			a.selectWorktreeRow(at)
 			a.confirmDeleteWorktree(worktree)
 		}))
 		m.Item(tr("Force remove worktree")).Shortcut(a.menuKey("Worktrees", ui.Shift, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectWorktreeRow(row.Index())
+			a.selectWorktreeRow(at)
 			a.confirmRemoveWorktree(worktree, true)
 		}))
 	}
@@ -853,7 +853,7 @@ func (a *app) worktreeListRows() {
 					}
 				})))
 				row.Element().PopoverMenu(func(m *ui.Menu) {
-					a.worktreeRowMenu(m, row, services)
+					a.worktreeRowMenu(m, row.Index(), services)
 					redraw()
 				})
 			})

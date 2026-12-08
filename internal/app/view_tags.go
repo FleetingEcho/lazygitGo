@@ -126,12 +126,12 @@ func (a *app) confirmDeleteTag(tag repository.Tag) {
 }
 
 // tagRowMenu is the right-click menu for a tag row.
-func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
+func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 	rows := a.visibleTags()
-	if row.Index() < 0 || row.Index() >= len(rows) {
+	if at < 0 || at >= len(rows) {
 		return
 	}
-	item := rows[row.Index()]
+	item := rows[at]
 	tag := item.tag
 	detailsDisabled := a.actionBusy || a.session == nil
 	m.Item(tr("Compare with current branch")).Disabled(detailsDisabled).OnClick(handler(func() {
@@ -163,7 +163,7 @@ func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
 	}))
 	m.Separator()
 	m.Item(tr("Push tag")).Shortcut(a.menuKey("Tags", ui.Shift, ui.KeyP)).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
-		a.selectedTag, a.selectedTagRow = item.source, row.Index()
+		a.selectedTag, a.selectedTagRow = item.source, at
 		if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
 			a.tagRemote = a.snapshot.Remotes[0].Name
 		}
@@ -175,7 +175,7 @@ func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
 	}))
 	m.Separator()
 	m.Item(tr("Delete tag")).Shortcut(a.menuKey("Tags", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectedTag, a.selectedTagRow = item.source, row.Index()
+		a.selectedTag, a.selectedTagRow = item.source, at
 		a.confirmDeleteTag(tag)
 	}))
 	m.Item(tr("Delete remote tag")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
@@ -293,7 +293,7 @@ func (a *app) tagListRow(tag repository.Tag, row ui.ListRow) {
 	})
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
 	row.Element().PopoverMenu(func(m *ui.Menu) {
-		a.tagRowMenu(m, row, services)
+		a.tagRowMenu(m, row.Index(), services)
 		redraw()
 	})
 }

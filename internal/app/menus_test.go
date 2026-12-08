@@ -368,3 +368,17 @@ func TestConfirmCancelRunsNothing(t *testing.T) {
 		t.Fatal("the confirmation stayed open after it ran")
 	}
 }
+
+// Shift+F10 on a focused list opens the menu of its chosen row.
+func TestShiftF10OpensTheChosenRowsMenu(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.workspaceTab = sectionBranches
+	h.app.keyboardFocus = "branches"
+	h.refresh()
+	h.refresh()
+	h.tester.Key(ui.Shift, ui.KeyF10)
+	h.refresh()
+	if _, open := h.tester.AccessByRole(ui.RoleMenuItem, "Open in graph"); !open {
+		t.Fatalf("no menu for the chosen branch: %q", h.texts())
+	}
+}
