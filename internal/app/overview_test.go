@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -47,6 +45,7 @@ func TestOverviewSearchUsesAllRepositoriesAndRestoresPeriod(t *testing.T) {
 	a.reloadOverview()
 	updated.waitForPending(t, 2)
 	tt := ui.NewTester(a.overviewView, 1100, 650)
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Search commits"); err != nil {
 		t.Fatal(err)
@@ -57,6 +56,7 @@ func TestOverviewSearchUsesAllRepositoriesAndRestoresPeriod(t *testing.T) {
 	}
 	updated.waitForUpdate(t) // The debounce timer starts the two repository reads.
 	updated.waitForPending(t, 2)
+	redraw()
 	tt.Frame()
 	rows := o.visibleCommits()
 	if len(rows) != 2 || rows[0].Repo == rows[1].Repo || o.activeRepoFilter() != "" ||
@@ -85,6 +85,7 @@ func TestOverviewCustomPeriodCanBeAppliedAndReopened(t *testing.T) {
 		a.overviewRangeControl(o)
 		a.overviewPeriodModal(o)
 	}, 800, 500)
+	redraw()
 	tt.Frame()
 	click := func(label string) {
 		t.Helper()
@@ -103,11 +104,13 @@ func TestOverviewCustomPeriodCanBeAppliedAndReopened(t *testing.T) {
 	from := time.Date(2026, 10, 5, 9, 15, 0, 0, time.Local)
 	to := from.Add(50 * time.Minute)
 	o.periodDraft.From, o.periodDraft.To = to, from
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("From must be on or before To."); !ok {
 		t.Fatal("reversed period did not show validation")
 	}
 	o.periodDraft.From, o.periodDraft.To = from, to
+	redraw()
 	tt.Frame()
 	click("Apply")
 	if got := o.overviewReadPeriod(time.Now()); !got.From.Equal(from) || !got.To.Equal(to.Add(59*time.Second)) {
@@ -157,6 +160,7 @@ func TestOverviewSidebarRemovesOnlyAfterConfirmation(t *testing.T) {
 		a.overviewSidebar(o)
 		a.confirmModal()
 	}, 800, 500)
+	redraw()
 	tt.Frame()
 	click := func(label string) {
 		t.Helper()
@@ -170,7 +174,8 @@ func TestOverviewSidebarRemovesOnlyAfterConfirmation(t *testing.T) {
 		if !ok {
 			t.Fatalf("no repository row shows %q", label)
 		}
-		tt.RightClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.RightClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		redraw()
 		tt.Frame()
 	}
 	openRepoMenu("Alpha")
@@ -212,6 +217,7 @@ func TestOverviewPickerDeleteRequiresConfirmation(t *testing.T) {
 		a.overviewPickerModal()
 		a.confirmModal()
 	}, 800, 500)
+	redraw()
 	tt.Frame()
 	click := func(label string) {
 		t.Helper()
@@ -259,6 +265,7 @@ func TestOverviewRenameAndOpenCommitHistory(t *testing.T) {
 	o.repos[path] = &overviewRepoState{branch: "main", count: 1}
 	o.commits = []overviewCommit{{Repo: path, Commit: commit}}
 	s.activateTab(page)
+	redraw()
 	tt.Frame()
 
 	click := func(label string) {
@@ -279,7 +286,8 @@ func TestOverviewRenameAndOpenCommitHistory(t *testing.T) {
 	if !ok {
 		t.Fatal("repository row is missing")
 	}
-	tt.RightClickAt(repo.X+repo.W/2, repo.Y+repo.H/2)
+	tt.RightClickAt(ui.Point{X: repo.X + repo.W/2, Y: repo.Y + repo.H/2})
+	redraw()
 	tt.Frame()
 	click("Rename")
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -298,6 +306,7 @@ func TestOverviewRenameAndOpenCommitHistory(t *testing.T) {
 		t.Fatal("expanded preview has no Open commit details button")
 	}
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("The full commit description."); !ok {
 		t.Fatal("expanded preview did not load the description")
@@ -313,7 +322,7 @@ func TestOverviewRenameAndOpenCommitHistory(t *testing.T) {
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 		saveScreenshot(t, dir, "overview-commit-preview", tt)
 	}
-	tt.Scroll(firstFile.X+10, firstFile.Y+5, 0, 1200)
+	tt.Scroll(ui.Point{X: firstFile.X + 10, Y: firstFile.Y + 5}, 0, 1200)
 	lastFile, ok := tt.Find("file-09.go")
 	if !ok || lastFile.Y <= firstFile.Y || lastFile.Y >= details.Y {
 		t.Fatalf("last file is not visible in the scrolled list: %+v", lastFile)
@@ -328,6 +337,7 @@ func TestOverviewRenameAndOpenCommitHistory(t *testing.T) {
 	click(label)
 	tabCount := len(s.tabs)
 	click("Open commit details")
+	redraw()
 	tt.Frame()
 	dest := s.activeApp()
 	if dest != existing.app || len(s.tabs) != tabCount || dest.state != stateReady ||
@@ -415,6 +425,7 @@ func TestOverviewCommitReusesRepositoryTabWhileOpening(t *testing.T) {
 			break
 		}
 		updated.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
 	selected, ok := opened.app.selectedVisibleCommit()
@@ -523,19 +534,21 @@ func TestOverviewTimelineAutomaticallyLoadsNextPage(t *testing.T) {
 	a.reloadOverview()
 	updated.waitForUpdate(t)
 	tt := ui.NewTester(a.overviewView, 1100, 650)
+	redraw()
 	tt.Frame()
 	if len(o.commits) != overviewPerRepoLimit || o.anyLoading() || !o.canLoadMore() {
-		t.Fatal("first page did not settle before scrolling")
+		t.Fatalf("first page did not settle before scrolling: %d %v %v shown=%d y=%v max=%v", len(o.commits), o.anyLoading(), o.canLoadMore(), o.shown, o.scroll.Y(), o.scroll.MaxY())
 	}
 	viewport, ok := tt.Find("Recent commits")
 	if !ok {
 		t.Fatal("no timeline viewport")
 	}
-	tt.Scroll(viewport.X+180, viewport.Y+120, 0, 4000)
+	tt.Scroll(ui.Point{X: viewport.X + 180, Y: viewport.Y + 120}, 0, 4000)
 	if !o.anyLoading() {
 		t.Fatal("scrolling to the bottom did not request a page")
 	}
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	if len(o.commits) != 72 || o.canLoadMore() || o.commits[71].Commit.Hash != "0000071" {
 		t.Fatalf("next page was not appended once: rows=%d more=%t", len(o.commits), o.canLoadMore())

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -21,6 +19,7 @@ func TestPickerUsesASolidThemeBackground(t *testing.T) {
 	a.settings.Theme = "System"
 	tt := ui.NewTester(a.view, 1280, 800)
 	tt.SetDark(true)
+	redraw()
 	tt.Frame()
 
 	theme := themeForSettings(a.settings, true)
@@ -38,6 +37,7 @@ func TestPickerRemoteActionsFollowThePathForm(t *testing.T) {
 	a.openOverviewTab = func(string, overviewIntent) {}
 	for _, stacked := range []bool{false, true} {
 		a.pickerStacked = stacked
+		redraw()
 		tt.Frame()
 		browse, found := tt.Find("Browse folder")
 		if !found {
@@ -63,12 +63,14 @@ func TestPickerCreatesMissingFolderThenOffersGitInitialization(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 
 	a.gitAvailable = func() bool { return true }
 
 	a.path = root
 	a.openFromPicker()
+	redraw()
 	tt.Frame()
 	if a.confirm == nil || !tt.HasText("Create workspace folder?") || !tt.HasText(root) {
 		t.Fatalf("missing path did not open the creation modal: confirm=%+v texts=%q", a.confirm, tt.Texts())
@@ -79,12 +81,14 @@ func TestPickerCreatesMissingFolderThenOffersGitInitialization(t *testing.T) {
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("cancel created the folder: %v", err)
 	}
 
 	a.openFromPicker()
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Create folder"); err != nil {
 		t.Fatal(err)
@@ -105,6 +109,7 @@ func TestPickerCreatesMissingFolderThenOffersGitInitialization(t *testing.T) {
 			break
 		}
 		updated.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
 	if a.state != stateReady || a.editorOnlyWorkspace() {
@@ -123,12 +128,14 @@ func TestCreatedFolderDoesNotOfferGitWhenGitIsUnavailable(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 
 	a.gitAvailable = func() bool { return false }
 
 	a.path = root
 	a.openFromPicker()
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Create folder"); err != nil {
 		t.Fatal(err)
@@ -155,11 +162,13 @@ func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("/w/slow"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
 	for _, gone := range []string{"Open a workspace", "Browse folder", "Recent folders"} {
@@ -175,6 +184,7 @@ func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if a.state != stateEmpty {
 		t.Fatalf("Cancel left state %v, want the picker", a.state)
@@ -185,8 +195,10 @@ func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
 
 	// Escape is the keyboard way back from the loading page.
 	a.state = stateLoading
+	redraw()
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
+	redraw()
 	tt.Frame()
 	if a.state != stateEmpty {
 		t.Fatalf("Escape left state %v, want the picker", a.state)
@@ -197,10 +209,12 @@ func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
 func TestRecentCardMoreMenuKeepsRepositoryActions(t *testing.T) {
 	a, tt, _ := recentTester(t, recentRepository{Path: "/work/project", LastOpened: timeNow()})
 	a.openTab = func(string, openPolicy) {}
+	redraw()
 	tt.Frame()
 	if err := tt.Click("More actions /work/project"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	for _, action := range []string{
 		"Open", "Open in editor", "Open in new tab", "Open worktree",
@@ -221,12 +235,15 @@ func TestRecentCardMoreMenuRemovesTheEntry(t *testing.T) {
 	if err := tt.Click("More actions /w/hide"); err != nil {
 		t.Fatalf("open the card actions: %v", err)
 	}
+	redraw()
 	tt.Frame()
-	if err := tt.ChooseMenuItem("Remove from list"); err != nil {
+	if err := chooseMenuPath(tt, "Remove from list"); err != nil {
 		t.Fatalf("remove from the card actions: %v", err)
 	}
 	// The removal is deferred to the next build pass.
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
 	if strings.Contains(texts, "/w/hide") {
@@ -255,6 +272,7 @@ func TestGitOnlyPlainFolderOffersInitialization(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 
 	a.beginOpen()
@@ -263,8 +281,10 @@ func TestGitOnlyPlainFolderOffersInitialization(t *testing.T) {
 			break
 		}
 		updated.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
+	redraw()
 	tt.Frame()
 	if a.offerInitPath != "/w/plain" {
 		t.Fatalf("a plain folder raised no offer: state=%v offer=%q err=%q",
@@ -285,6 +305,7 @@ func TestGitOnlyPlainFolderOffersInitialization(t *testing.T) {
 			break
 		}
 		updated.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
 	if a.state != stateReady {
@@ -302,10 +323,12 @@ func TestGitOnlyPlainFolderOffersInitialization(t *testing.T) {
 func TestPlainFolderCanBeLeftAlone(t *testing.T) {
 	a, tt, _ := recentTester(t, recentRepository{Path: "/w/plain", LastOpened: timeNow()})
 	a.offerInitPath = "/w/plain"
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Not now"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if a.offerInitPath != "" {
 		t.Fatalf("the offer survived Not now: %q", a.offerInitPath)
@@ -329,6 +352,7 @@ func TestInitializationFailureIsShown(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("Initialize repository"); err != nil {
@@ -339,8 +363,10 @@ func TestInitializationFailureIsShown(t *testing.T) {
 			break
 		}
 		updated.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
+	redraw()
 	tt.Frame()
 	if a.state != stateError || !strings.Contains(a.errMessage, "permission denied") {
 		t.Fatalf("init failure state=%v message=%q", a.state, a.errMessage)
@@ -355,7 +381,7 @@ func TestInitializationFailureIsShown(t *testing.T) {
 func TestClosingRepositoryReturnsToThePicker(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.closeRepository()
-	h.tester.Frame()
+	h.refresh()
 	if h.app.state != stateEmpty {
 		t.Fatalf("closing left state %v, want the picker", h.app.state)
 	}
@@ -394,6 +420,7 @@ func TestPickerOffersNewTab(t *testing.T) {
 		}
 		opened = append(opened, path)
 	}
+	redraw()
 	tt.Frame()
 
 	if tt.HasText("New window") {
@@ -402,6 +429,7 @@ func TestPickerOffersNewTab(t *testing.T) {
 	if err := tt.RightClick("/w/one"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Open in new tab") {
 		t.Fatalf("a card's menu offers no new tab: %v", tt.Texts())
@@ -456,19 +484,19 @@ func TestWorkspaceUtilityButtonsExecute(t *testing.T) {
 	if err := h.tester.Click("Keyboard shortcuts"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.keybindingsOpen {
 		t.Fatal("the status-bar shortcut button did not open the reference")
 	}
 	if err := h.tester.Click("Done"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.settingsUI.open {
 		t.Fatal("the header settings button did not open settings")
 	}

@@ -451,7 +451,7 @@ func scrollRepositoryCachesToEnd(t *testing.T, tester *ui.Tester) {
 		t.Fatal("cache-repository scroll viewport is missing")
 	}
 	for range 3 {
-		tester.Scroll(ui.Point{X: viewport.X+viewport.W/2, Y: viewport.Y+viewport.H/2}, 0, 240)
+		tester.Scroll(ui.Point{X: viewport.X + viewport.W/2, Y: viewport.Y + viewport.H/2}, 0, 240)
 		redraw()
 		tester.Frame()
 	}
