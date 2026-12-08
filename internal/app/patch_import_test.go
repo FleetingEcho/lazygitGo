@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -108,7 +106,7 @@ func TestPatchImportPreviewsThenAppliesTheSameFile(t *testing.T) {
 		t.Fatalf("native patch filters = %+v", dialog.opts.Filters)
 	}
 	h.waitFor(t, "the read-only patch preview", func() bool { return h.app.patchPreview != nil })
-	h.tester.Frame()
+	h.refresh()
 	if got := h.app.patchPreview.Path; got != path {
 		t.Fatalf("preview path = %q, want %q", got, path)
 	}
@@ -163,7 +161,7 @@ func TestConflictedPatchPreviewOnlyDismissesWithoutApplying(t *testing.T) {
 	h.tester.Key(ui.Ctrl, ui.KeyI)
 	<-dialog.done
 	h.waitFor(t, "the conflict diagnostics", func() bool { return h.app.patchPreview != nil })
-	h.tester.Frame()
+	h.refresh()
 	texts := h.tester.Texts()
 	if !slices.Contains(texts, "Patch cannot be applied") || !strings.Contains(strings.Join(texts, "\n"), "patch does not apply") {
 		t.Fatalf("conflict diagnostics are missing: %q", texts)
@@ -174,7 +172,7 @@ func TestConflictedPatchPreviewOnlyDismissesWithoutApplying(t *testing.T) {
 	if err := h.tester.Click("Discard Patch"); err != nil {
 		t.Fatalf("discard conflicted patch preview: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.patchPreviewOpen || h.app.patchPreview != nil {
 		t.Fatal("Discard Patch did not clear the preview")
 	}
@@ -262,12 +260,12 @@ func TestPatchPreviewOperationalErrorStaysDismissible(t *testing.T) {
 	h.app.beginPatchImport()
 	<-dialog.done
 	h.waitFor(t, "the picker error", func() bool { return h.app.patchPreviewError != "" })
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.tester.Texts(), "Could not preview patch") {
 		t.Fatalf("preview error is not visible: %q", h.tester.Texts())
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.patchPreviewOpen {
 		t.Fatal("Escape did not close the failed preview")
 	}
