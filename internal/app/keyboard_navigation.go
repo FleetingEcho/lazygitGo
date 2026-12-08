@@ -168,6 +168,12 @@ func (a *app) keyboardList[T any, K comparable](s *listState, items func() []T, 
 	e := a.addPane(&paneEntry{id: id, list: true}, list.Element, true).Label(tr(keyboardPaneLabel(id)))
 	n := func() int { return len(ui.Untrack(items)) }
 	a.keyboardPanelTabs(id, e)
+	// Shift+F10 and a press below the rows open the chosen item's menu. The
+	// explorer's list has the workspace's own there.
+	if id != "sidebar" && id != "fullscreen-files" && id != "comparison-files" && s != &a.code.list {
+		services := currentServices()
+		e.PopoverMenu(func(m *ui.Menu) { a.keyboardListMenu(s, m, services) })
+	}
 	if s == &a.fileList || s == &a.stagedList || s == &a.mergeList {
 		// The Changes page's sections share one chosen file: the list the
 		// keyboard enters chooses its row again.
@@ -1099,4 +1105,75 @@ func (a *app) restoreChangesListFocus(current string) {
 		return
 	}
 	a.keyboardFocus = had
+}
+
+// keyboardListMenu fills m with the menu of the item chosen in s.
+func (a *app) keyboardListMenu(s *listState, m *ui.Menu, services uiServices) {
+	if s.Selected == nil || *s.Selected < 0 {
+		return
+	}
+	index := *s.Selected
+	switch s {
+	case &a.commitList:
+		if commit, ok := a.selectedVisibleCommit(); ok {
+			a.commitRowMenu(m, commit, services)
+		}
+	case &a.fileList, &a.stagedList, &a.mergeList:
+		sections := splitChangeRows(a.changeRows)
+		base := sections.changesBase
+		if s == &a.stagedList {
+			base = sections.stagedBase
+		}
+		if s == &a.mergeList {
+			base = sections.mergeBase
+		}
+		if base >= 0 {
+			a.fileRowMenu(m, base+index, services)
+		}
+	case &a.branchList:
+		a.branchRowMenu(m, index, services)
+	case &a.branchRemoteList:
+		if entry, ok := a.branchRemoteAt(index); ok {
+			a.remoteBranchMenu(m, entry, services)
+		}
+	case &a.remoteList:
+		a.remoteRowMenu(m, index, services)
+	case &a.remoteBranches:
+		if remote, branch, ok := a.currentRemoteBranchSelection(); ok {
+			a.remoteBranchRowMenu(m, index, services, remote, branch)
+		}
+	case &a.stashList:
+		a.stashRowMenu(m, index)
+	case &a.tagList:
+		a.tagRowMenu(m, index, services)
+	case &a.worktreeList:
+		a.worktreeRowMenu(m, index, services)
+	case &a.submoduleList:
+		a.submoduleRowMenu(m, index)
+	case &a.reflogList:
+		if entry, ok := sourceRow(a.visibleReflog(), a.snapshot.Reflog, index); ok {
+			a.reflogRowMenu(m, entry, services)
+		}
+	case &a.commitFileList, &a.branchCommitFileList, &a.fileHistoryFileList:
+		if commit, file, ok := a.selectedHistoricalFile(); ok {
+			a.commitFileMenu(m, &commit, file, services)
+		}
+	case &a.branchCommitList:
+		if index < len(a.branchCommits) {
+			a.commitRowMenuWithHistory(m, a.branchCommits[index], services, a.currentBranchName() == a.branchCommitsBranch)
+		}
+	case &a.fileHistoryList:
+		if index < len(a.fileHistoryRows) && a.fileHistoryRows[index] < len(a.fileHistoryCommits) {
+			a.commitRowMenu(m, a.fileHistoryCommits[a.fileHistoryRows[index]], services)
+		}
+	case &a.compare.commits.fileList:
+		state := &a.compare.commits
+		if commit, ok := a.compareCommitsSelected(); ok && state.selectedFile >= 0 && state.selectedFile < len(state.files) {
+			a.commitFileMenu(m, &commit, state.files[state.selectedFile], services)
+		}
+	case &a.stashFileList:
+		if a.selectedStash >= 0 && a.selectedStash < len(a.snapshot.Stashes) && a.selectedStashFile >= 0 && a.selectedStashFile < len(a.stashFiles) {
+			a.stashFileMenu(m, a.snapshot.Stashes[a.selectedStash], a.stashFiles[a.selectedStashFile], services)
+		}
+	}
 }

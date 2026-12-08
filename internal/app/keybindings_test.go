@@ -90,9 +90,9 @@ func TestKeybindingsFooterKeepsDoneButtonBesideTheSwitches(t *testing.T) {
 func TestQuestionMarkOpensCurrentPageShortcuts(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.workspaceTab = sectionBranches
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Shift, ui.KeySlash)
-	h.tester.Frame()
+	h.refresh()
 
 	texts := strings.Join(h.tester.Texts(), " ")
 	for _, want := range []string{"Everywhere", "Workspace", "Branches", "Check out the chosen branch"} {

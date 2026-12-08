@@ -76,13 +76,13 @@ func (a *app) syncSubmoduleRow() {
 }
 
 // submoduleRowMenu is the right-click menu for a submodule row.
-func (a *app) submoduleRowMenu(m *ui.Menu, row ui.ListRow) {
-	submodule, ok := sourceRow(a.visibleSubmodules(), a.snapshot.Submodules, row.Index())
+func (a *app) submoduleRowMenu(m *ui.Menu, at int) {
+	submodule, ok := sourceRow(a.visibleSubmodules(), a.snapshot.Submodules, at)
 	if !ok {
 		return
 	}
 	m.Item(tr("Initialize / update")).Shortcut(a.menuKey("Submodules", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectSubmoduleRow(row.Index())
+		a.selectSubmoduleRow(at)
 		a.updateSelectedSubmodule()
 	}))
 	m.Item(tr("Update recursively")).Disabled(a.actionBusy).OnClick(handler(func() {
@@ -95,7 +95,7 @@ func (a *app) submoduleRowMenu(m *ui.Menu, row ui.ListRow) {
 		a.syncSubmodules([]string{submodule.Path})
 	}))
 	m.Item(tr("Edit URL…")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectSubmoduleRow(row.Index())
+		a.selectSubmoduleRow(at)
 		a.submoduleEditPath, a.submoduleEditURL = submodule.Path, submodule.URL
 		a.showSubmoduleEdit = true
 	}))
@@ -114,7 +114,7 @@ func (a *app) submoduleRowMenu(m *ui.Menu, row ui.ListRow) {
 	}))
 	m.Separator()
 	m.Item(tr("Delete submodule")).Shortcut(a.menuKey("Submodules", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectSubmoduleRow(row.Index())
+		a.selectSubmoduleRow(at)
 		a.confirmDeleteSubmodule(submodule)
 	}))
 }
@@ -230,7 +230,7 @@ func (a *app) submoduleListRow(submodule repository.Submodule, row ui.ListRow) {
 		}
 	})))
 	row.Element().PopoverMenu(func(m *ui.Menu) {
-		a.submoduleRowMenu(m, row)
+		a.submoduleRowMenu(m, row.Index())
 		redraw()
 	})
 }

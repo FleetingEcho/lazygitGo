@@ -431,8 +431,8 @@ func (a *app) visibleBranches() []int {
 	})
 }
 
-func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	branch, ok := a.branchAt(row.Index())
+func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
+	branch, ok := a.branchAt(at)
 	if !ok {
 		return
 	}
@@ -464,59 +464,59 @@ func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
 	}
 	if !branch.Head {
 		m.Item(tr("Checkout")).Shortcut(a.menuKey("Branches", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.checkoutBranch(branch.Name)
 		}))
 		m.Item(tr("Force checkout")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.confirmForceCheckoutBranch(branch)
 		}))
 		m.Item(tr("Merge into current")).Shortcut(a.menuKey("Branches", ui.Shift, ui.KeyM)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.confirmMergeBranch(branch)
 		}))
 		m.Item(tr("Rebase current onto this")).Disabled(a.actionBusy || a.snapshot.Branch == "").OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.confirmRebaseOntoBranch(branch)
 		}))
 	}
 	if branch.UpstreamRemote != "" {
 		m.Separator()
 		m.Item(tr("Pull latest")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.beginPullBranch(branch)
 		}))
 		m.Item(tr("Fast-forward")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.beginFastForwardBranch(branch)
 		}))
 		m.Item(tr("Unset upstream")).Shortcut(a.menuKey("Branches", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.beginUnsetUpstream(branch)
 		}))
 	}
 	m.Separator()
 	m.Item(tr("Rename")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectBranchRow(row.Index())
+		a.selectBranchRow(at)
 		a.renameBranch = branch.Name
 		a.showRenameForm = true
 	}))
 	m.Item(tr("Check out new branch from here")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectBranchRow(row.Index())
+		a.selectBranchRow(at)
 		a.openBranchForm(branch.Name)
 	}))
 	if !branch.Head && !branch.DetachedHead {
 		m.Item(tr("Open in new worktree…")).Tooltip(tr("Check this branch out in a separate worktree folder")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.beginWorktreeAtBranch(branch.Name)
 		}))
 	}
 	m.Item(tr("Create new branch from here")).Disabled(a.actionBusy || branch.DetachedHead).OnClick(handler(func() {
-		a.selectBranchRow(row.Index())
+		a.selectBranchRow(at)
 		a.openCreateBranchHereForm(branch.Name)
 	}))
 	m.Item(tr("Backup")).Disabled(a.actionBusy || branch.DetachedHead).OnClick(handler(func() {
-		a.selectBranchRow(row.Index())
+		a.selectBranchRow(at)
 		a.openBackupBranchForm(branch.Name)
 	}))
 	m.Separator()
@@ -529,11 +529,11 @@ func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
 	if !branch.Head {
 		m.Separator()
 		m.Item(tr("Delete branch")).Shortcut(a.menuKey("Branches", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.confirmDeleteBranch(branch)
 		}))
 		m.Item(tr("Force delete branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(row.Index())
+			a.selectBranchRow(at)
 			a.confirmForceDeleteBranch(branch)
 		}))
 		if remote, found := a.remoteCounterpart(branch); found {
