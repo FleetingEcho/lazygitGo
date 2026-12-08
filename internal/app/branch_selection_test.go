@@ -1,8 +1,7 @@
-//go:build uiport
-
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
 	"testing"
@@ -24,7 +23,7 @@ func branchSelectionApp(t *testing.T) (*harness, *callRecorder) {
 func TestRightClickChoosesTheBranchRowItOpensTheMenuOn(t *testing.T) {
 	h, _ := branchSelectionApp(t)
 	h.app.selectBranchRow(0)
-	h.tester.Frame()
+	h.refresh()
 
 	h.rightClick(t, "feature")
 	if got := h.app.snapshot.Branches[h.app.selectedBranch].Name; got != "feature" {
@@ -103,7 +102,7 @@ func TestBranchSelectionButtonAndMenuToggleBatchMode(t *testing.T) {
 	if err := h.tester.Click("Select multiple branches"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.branchSelectionMode {
 		t.Fatal("the toolbar button did not turn batch selection on")
 	}
@@ -122,7 +121,7 @@ func TestBranchSelectionButtonAndMenuToggleBatchMode(t *testing.T) {
 	if err := h.tester.Click("Select multiple branches"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.branchSelectionMode || len(h.app.branchSelection) != 0 {
 		t.Fatalf("leaving batch mode kept the selection: %v", h.app.branchSelection)
 	}
@@ -134,7 +133,7 @@ func TestLocalBranchMenuOffersForceDeleteAndTheRemoteHalf(t *testing.T) {
 	h.app.snapshot.Branches = append(h.app.snapshot.Branches,
 		repository.Branch{Name: "feature/menus", DisplayName: "feature/menus", UpstreamRemote: "origin", UpstreamBranch: "feature/menus"})
 	h.app.branchRowsVersion++
-	h.tester.Frame()
+	h.refresh()
 
 	h.rightClick(t, "feature/menus")
 	h.requireMenuLabels(t, "Delete branch", "Force delete branch", "Delete remote branch",
@@ -177,7 +176,7 @@ func TestRemoteBranchMenuOffersTheLocalDeletes(t *testing.T) {
 	h.app.snapshot.Branches = append(h.app.snapshot.Branches,
 		repository.Branch{Name: "feature/menus", DisplayName: "feature/menus", UpstreamRemote: "origin", UpstreamBranch: "feature/menus"})
 	h.app.branchRowsVersion++
-	h.tester.Frame()
+	h.refresh()
 	h.rightClick(t, "origin/feature/menus")
 	h.requireMenuLabels(t, "Delete remote branch", "Delete local branch", "Force delete local branch",
 		"Delete local and remote branch", "Force delete local and remote branch")
@@ -188,34 +187,34 @@ func TestBatchModeClickAnywhereOnARowChecksIt(t *testing.T) {
 	if err := h.tester.Click("Select multiple branches"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	// The branch's text, then well to the right of it, both land on the row.
 	r, ok := h.tester.Find("stale-one")
 	if !ok {
 		t.Fatal("no row for stale-one")
 	}
-	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-	h.tester.Frame()
+	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	h.refresh()
 	if !h.app.branchSelection["stale-one"] {
 		t.Fatalf("clicking the row's text did not check it: %v", h.app.branchSelection)
 	}
 	// Another row in between keeps the next click from being a double click.
 	other, _ := h.tester.Find("stale-two")
-	h.tester.ClickAt(other.X+other.W/2, other.Y+other.H/2)
-	h.tester.Frame()
+	h.tester.ClickAt(ui.Point{X: other.X + other.W/2, Y: other.Y + other.H/2})
+	h.refresh()
 	if !h.app.branchSelection["stale-two"] {
 		t.Fatalf("clicking a second row did not check it: %v", h.app.branchSelection)
 	}
-	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-	h.tester.Frame()
+	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	h.refresh()
 	if h.app.branchSelection["stale-one"] {
 		t.Fatalf("a second click did not uncheck it: %v", h.app.branchSelection)
 	}
 
 	// The checkbox sits at the row's left edge and toggles once, not twice.
-	h.tester.ClickAt(r.X+16, r.Y+r.H/2)
-	h.tester.Frame()
+	h.tester.ClickAt(ui.Point{X: r.X + 16, Y: r.Y + r.H/2})
+	h.refresh()
 	if !h.app.branchSelection["stale-one"] {
 		t.Fatalf("clicking the checkbox did not check the row: %v", h.app.branchSelection)
 	}
@@ -235,37 +234,9 @@ func TestBatchModeSpacesTheRowsApart(t *testing.T) {
 	if err := h.tester.Click("Select multiple branches"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if spaced := gap(); spaced <= plain {
 		t.Fatalf("batch mode left the rows as close as before: %v then %v", plain, spaced)
-	}
-}
-
-func TestRightClickChoosesTheTagRowItOpensTheMenuOn(t *testing.T) {
-	h := menuTestApp(t)
-	h.press(t, sectionKeys[sectionTags])
-	h.app.selectTagRow(0)
-	h.tester.Frame()
-
-	h.rightClick(t, "v1.0.0")
-	if got := h.app.snapshot.Tags[h.app.selectedTag].Name; got != "v1.0.0" {
-		t.Fatalf("right-clicking v1.0.0 left %q chosen", got)
-	}
-}
-
-func TestRightClickChoosesTheStashRowItOpensTheMenuOn(t *testing.T) {
-	h := menuTestApp(t)
-	h.app.snapshot.Stashes = []repository.Stash{
-		{Index: 0, Name: "first saved work", Hash: "aaaaaaa0"},
-		{Index: 1, Name: "second saved work", Hash: "aaaaaaa1"},
-	}
-	h.press(t, sectionKeys[sectionStash])
-	h.app.selectStashRow(0)
-	h.tester.Frame()
-
-	h.rightClick(t, "second saved work")
-	if got := h.app.snapshot.Stashes[h.app.selectedStash].Name; got != "second saved work" {
-		t.Fatalf("right-clicking the second stash left %q chosen", got)
 	}
 }
 

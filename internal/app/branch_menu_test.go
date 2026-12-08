@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -86,7 +84,7 @@ func TestCurrentBranchMenuBranchFormsAndCopy(t *testing.T) {
 			t.Fatal("the move commits form did not open")
 		}
 		h.tester.Type("feature/moved")
-		h.tester.Frame()
+		h.refresh()
 		if got := h.app.moveCommitsName; got != "feature/moved" {
 			t.Fatalf("move destination = %q, want feature/moved", got)
 		}
@@ -107,7 +105,7 @@ func TestCurrentBranchMenuBranchFormsAndCopy(t *testing.T) {
 		h.clickAndSettle(t, "New branch name")
 		h.tester.Key(ui.Cmd, ui.KeyA)
 		h.tester.Type("renamed-main")
-		h.tester.Frame()
+		h.refresh()
 		h.clickButton(t, "Rename")
 		h.waitForCall(t, calls, "rename-branch:main:renamed-main")
 	})
@@ -119,7 +117,7 @@ func TestCurrentBranchMenuBranchFormsAndCopy(t *testing.T) {
 			t.Fatalf("new branch base = %q, want main", h.app.newBranchBase)
 		}
 		h.tester.Type("feature/new")
-		h.tester.Frame()
+		h.refresh()
 		if got := h.app.newBranchName; got != "feature/new" {
 			t.Fatalf("new branch name = %q, want feature/new", got)
 		}
