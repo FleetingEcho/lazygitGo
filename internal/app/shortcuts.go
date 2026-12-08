@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -43,8 +44,285 @@ func (a *app) registerTerminalModalShortcuts(back ui.Element) {
 // While a form is open its ordinary action shortcuts stay unregistered so
 // text input and type-ahead receive those keys. The terminal toggle is the
 // exception: it is registered before every modal and preference early return.
+// registerShortcuts installs the page's keys for as long as the page lasts.
 func (a *app) registerShortcuts() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/shortcuts.go
+	a.keyWindow = ui.Current()
+	addWindowKeys(pageKeysRank, func(def shortcutDefinition, run func()) {
+		a.invokeShortcut(def, shortcutCallback(run))
+	}, a.pageKeys)
+}
+
+// textFocused reports whether the focus is where typing goes.
+func (a *app) textFocused() bool { return a.keyWindow != nil && a.keyWindow.FocusTakesText() }
+
+// pageKeys is the page's table of window shortcuts: its actions and the
+// terminal's toggle, as the state and the focus have them now.
+func (a *app) pageKeys(bind keyBinder) {
+	// A shell overlay owns every ordinary application binding, including the
+	// otherwise window-wide terminal toggle. The overlay installs its own keys.
+	if a.shellOverlayOpen != nil && a.shellOverlayOpen() {
+		return
+	}
+	if a.state == stateReady {
+		// Ctrl+` works regardless of focus, terminal ownership, open forms or
+		// the general shortcuts switch. Also accept the shifted physical key,
+		// commonly written Ctrl+~, rather than making the user release Shift.
+		bind(ui.Ctrl, ui.KeyBackquote, shortcut("terminal/toggle", "Ctrl+`", tr("Toggle terminal")), a.toggleTerminal)
+		bind(ui.Ctrl|ui.Shift, ui.KeyBackquote, shortcut("terminal/toggle-shifted", "Ctrl+~", tr("Toggle terminal")), a.toggleTerminal)
+	}
+	// An open question owns Escape, whether or not the shortcuts themselves
+	// are switched on. Its modal owns Enter, ahead of the focused button.
+	if a.confirm != nil {
+		bind(0, ui.KeyEscape, shortcut("confirmation/cancel", "Escape", tr("Cancel")), a.cancelConfirm)
+		return
+	}
+	// An open shortcut list owns Escape: it is how the dialog is dismissed,
+	// whether or not the shortcuts themselves are switched on.
+	if a.keybindingsOpen {
+		// While a key is being recorded Escape only cancels the recording.
+		if a.keyEdit.idle() {
+			bind(0, ui.KeyEscape, shortcut("keybindings/close", "Escape", tr("Close a dialog or cancel the current step")), a.closeKeybindings)
+		}
+		return
+	}
+	if a.commandLogOpen {
+		bind(0, ui.KeyEscape, shortcut("command-log/close", "Escape", tr("Close command log")), a.closeCommandLog)
+		return
+	}
+	if a.commandPromptOpen {
+		bind(0, ui.KeyEscape, shortcut("command-prompt/close", "Escape", tr("Close a dialog or cancel the current step")), a.closeCommandPrompt)
+		return
+	}
+	if a.settingsUI.open {
+		bind(0, ui.KeyEscape, shortcut("settings/close", "Escape", tr("Close settings")), a.closeSettings)
+		return
+	}
+	if a.patchPreviewOpen {
+		bind(0, ui.KeyEscape, shortcut("patch-preview/close", "Escape", tr("Close a dialog or cancel the current step")), a.discardPatchPreview)
+		return
+	}
+	if a.customPatch.open {
+		bind(0, ui.KeyEscape, shortcut("history/custom-patch-close", "Escape", tr("Close a dialog or cancel the current step")), func() {
+			if a.customPatch.previewOpen {
+				a.backToCustomPatchBuilder()
+			} else {
+				a.closeCustomPatchBuilder()
+			}
+		})
+		return
+	}
+	if a.diffFullscreen {
+		bind(0, ui.KeyEscape, shortcut("diff/close-fullscreen", "Escape", tr("Close a dialog or cancel the current step")), a.closeDiffFullscreen)
+		return
+	}
+	if a.commitAttribute.open {
+		bind(0, ui.KeyEscape, shortcut("history/attribute-cancel", "Escape", tr("Close a dialog or cancel the current step")), a.closeCommitAttributeForm)
+		return
+	}
+	if a.showCommitRewordForm {
+		bind(0, ui.KeyEscape, shortcut("history/reword-cancel", "Escape", tr("Close a dialog or cancel the current step")), a.closeCommitRewordForm)
+		return
+	}
+	if a.showCommitTagForm || a.showCommitBranchForm {
+		bind(0, ui.KeyEscape, shortcut("commit-form/close-tag-branch", "Escape", tr("Close a dialog or cancel the current step")), func() {
+			a.showCommitTagForm, a.showCommitBranchForm = false, false
+		})
+		return
+	}
+	if a.branchFullscreen {
+		bind(0, ui.KeyEscape, shortcut("branches/close-fullscreen", "Escape", tr("Close a dialog or cancel the current step")), a.escapeBranchFullscreen)
+		if !a.settings.DisableShortcuts {
+			a.onGlobalKey(bind, "global/pane-next", func() { a.cycleKeyboardPane(1) })
+			a.onGlobalKey(bind, "global/pane-previous", func() { a.cycleKeyboardPane(-1) })
+		}
+		return
+	}
+	if a.cloneOpen {
+		bind(0, ui.KeyEscape, shortcut("clone/close-form", "Escape", tr("Close a dialog or cancel the current step")), a.closeCloneForm)
+		return
+	}
+	if a.state == stateCloning {
+		bind(0, ui.KeyEscape, shortcut("clone/cancel", "Escape", tr("Cancel cloning or close the clone form")), a.cancelCloneOperation)
+		if !a.settings.DisableShortcuts {
+			a.onGlobalKey(bind, "global/shortcuts-all", a.openKeybindings)
+			if !a.textFocused() {
+				a.onGlobalKey(bind, "global/shortcuts-page", a.openCurrentKeybindings)
+			}
+		}
+		return
+	}
+	if a.state == stateLoading {
+		bind(0, ui.KeyEscape, shortcut("repository/cancel-loading", "Escape", tr("Close a dialog or cancel the current step")), a.cancelLoading)
+		return
+	}
+	if a.showCommitPattern {
+		bind(0, ui.KeyEscape, shortcut("changes/cancel-commit-pattern", "Escape", tr("Cancel")), func() { a.showCommitPattern = false })
+		return
+	}
+	if a.showCommitForm {
+		if !a.settings.DisableShortcuts {
+			bind(ui.Ctrl, ui.KeyEnter, shortcut("changes/commit-staged", "Ctrl+Enter", tr("Commit the staged changes")), a.beginCommit)
+		}
+		bind(0, ui.KeyEscape, shortcut("changes/cancel-commit", "Escape", tr("Cancel")), func() { a.showCommitForm = false })
+		return
+	}
+	// Picking a range of lines is a mode of the Changes page: Escape is how it
+	// is left, the same as its Cancel button.
+	if a.lineSelectMode {
+		a.onGlobalKey(bind, "global/pane-next", func() { a.cycleKeyboardPane(1) })
+		a.onGlobalKey(bind, "global/pane-previous", func() { a.cycleKeyboardPane(-1) })
+		bind(0, ui.KeyEscape, shortcut("diff/stop-line-selection", "Escape", tr("Close a dialog or cancel the current step")), a.stopLineSelection)
+		return
+	}
+	if a.terminalFocused() {
+		// The terminal owns the keyboard while it has focus, so a nested
+		// application in the shell (lazygit, vim, a pager) receives the
+		// letters and Escape. Only the window's terminal toggle (window scope,
+		// registered above), and the terminal's own search, stay registered.
+		bind(ui.Ctrl, ui.KeyF, shortcut("terminal/search", "Ctrl+F", tr("Search the active terminal")), a.openTerminalSearch)
+		if active := a.activeTerminal(); active != nil && active.searchOpen {
+			bind(0, ui.KeyEscape, shortcut("terminal/search-close", "Escape", tr("Close a dialog or cancel the current step")), a.closeActiveTerminalSearch)
+			bind(0, ui.KeyF3, shortcut("terminal/search-next", "F3", tr("Move to the next / previous quick-search result")), func() { a.navigateTerminalSearch(1) })
+			bind(ui.Shift, ui.KeyF3, shortcut("terminal/search-previous", "Shift+F3", tr("Move to the next / previous quick-search result")), func() { a.navigateTerminalSearch(-1) })
+		}
+		return
+	}
+	// Custom commands are registered before the Code save shortcuts too.
+	// The switch disables both the defaults and user-defined bindings.
+	// The arrow keys between panes do not depend on the shortcuts switch.
+	if a.state == stateReady && !a.anyFormOpen() {
+		a.registerPaneRecoveryKeys(bind)
+	}
+	if a.settings.DisableShortcuts {
+		return
+	}
+	a.registerCustomCommandKeys(bind)
+
+	// Saving belongs to editing, including while the file explorer has focus.
+	if a.workspaceTab == sectionCode && a.state == stateReady {
+		bind(ui.Cmd, ui.KeyS, shortcut("code/save-active", cmdShortcutChord()+"+S", tr("Save")), func() { a.saveCodeDocument(a.activeCodeDocument()) })
+		if ui.Cmd != ui.Ctrl {
+			bind(ui.Ctrl, ui.KeyS, shortcut("code/save-active-control", "Ctrl+S", tr("Save")), func() { a.saveCodeDocument(a.activeCodeDocument()) })
+		}
+		bind(ui.Cmd|ui.Shift, ui.KeyS, shortcut("code/save-all", cmdShortcutChord()+"+Shift+S", tr("Save")), a.saveCodeEdits)
+	}
+	// Preferences and the shortcut reference are always reachable, on the
+	// picker as in the workspace, and so is the command log.
+	a.onGlobalKey(bind, "global/settings", a.openSettings)
+	a.onGlobalKey(bind, "global/shortcuts-all", a.openKeybindings)
+	if !a.textFocused() {
+		a.onGlobalKey(bind, "global/shortcuts-page", a.openCurrentKeybindings)
+	}
+	if !a.editorOnlyWorkspace() {
+		a.onGlobalKey(bind, "global/command-log", a.openCommandLog)
+	}
+	a.onGlobalKey(bind, "global/pane-next", func() { a.cycleKeyboardPane(1) })
+	a.onGlobalKey(bind, "global/pane-previous", func() { a.cycleKeyboardPane(-1) })
+	// Back is the window's Escape, as the terminal toggle is the window's
+	// Ctrl+`: in the page's own scope it would be in the focus chain, and
+	// take the key ahead of an open menu or popover, which then could not
+	// be closed with Escape.
+	bind(0, ui.KeyEscape, shortcut("navigation/back", "Escape", tr("Close a dialog or cancel the current step")), func() { a.keyboardBack() })
+	if (a.state == stateEmpty || a.state == stateError) && !a.textFocused() {
+		bind(0, ui.KeyC, shortcut("picker/clone", "C", tr("Clone a remote repository")), a.openCloneForm)
+	}
+	if a.state != stateReady {
+		return
+	}
+	if a.anyFormOpen() {
+		return
+	}
+	// The pane's editor owns the keyboard while it shows: the letters it
+	// takes are text, not section switches or actions on the chosen file.
+	if a.fileEditing || (a.workspaceTab == sectionChanges && a.conflictState != nil && (a.conflictStageTab == 3 || a.conflictResolverActive())) {
+		if a.fileEditing {
+			bind(0, ui.KeyEscape, shortcut("editor/close-file-edit", "Escape", tr("Close a dialog or cancel the current step")), a.closeFileEdit)
+		} else {
+			// Conflict choices use modified keys so typing in the marker editor
+			// stays ordinary text. Navigation and undo match the toolbar exactly.
+			bind(0, ui.KeyF7, shortcut("conflicts/next", "F7", tr("Move to the next / previous conflict")), func() { a.moveConflictSelection(1) })
+			bind(ui.Shift, ui.KeyF7, shortcut("conflicts/previous", "Shift+F7", tr("Move to the next / previous conflict")), func() { a.moveConflictSelection(-1) })
+			bind(ui.Alt, ui.Key1, shortcut("conflicts/keep-current", "Alt+1", tr("Keep the current / ancestor conflict hunk")), func() { a.resolveConflictSide(conflictCurrent) })
+			bind(ui.Alt, ui.Key2, shortcut("conflicts/keep-ancestor", "Alt+2", tr("Keep the current / ancestor conflict hunk")), func() { a.resolveConflictSide(conflictBase) })
+			bind(ui.Alt, ui.Key3, shortcut("conflicts/keep-incoming", "Alt+3", tr("Keep the incoming conflict hunk / both hunks")), func() { a.resolveConflictSide(conflictIncoming) })
+			bind(ui.Alt, ui.Key4, shortcut("conflicts/keep-both", "Alt+4", tr("Keep the incoming conflict hunk / both hunks")), func() { a.resolveConflictSide(conflictBoth) })
+			// While Result has no unsaved manual text, conventional undo applies
+			// to the hunk resolutions too. A dirty editor keeps its native text
+			// undo until that buffer is saved, so the two histories do not race.
+			// The resolver's picks are edits of the buffer its own editor undoes.
+			if !a.conflictResolverActive() && (a.conflictView == nil || a.conflictView.Buffer == nil || !a.conflictView.Buffer.Modified()) {
+				bind(ui.Cmd, ui.KeyZ, shortcut("conflicts/undo-command", cmdShortcutChord()+"+Z", tr("Undo the last conflict resolution")), a.confirmUndoConflictResolution)
+				if ui.Cmd != ui.Ctrl {
+					bind(ui.Ctrl, ui.KeyZ, shortcut("conflicts/undo-control", "Ctrl+Z", tr("Undo the last conflict resolution")), a.confirmUndoConflictResolution)
+				}
+			}
+			bind(ui.Alt, ui.KeyZ, shortcut("conflicts/undo-resolution", "Alt+Z", tr("Undo the last conflict resolution")), a.confirmUndoConflictResolution)
+		}
+		// The Result editor of a conflict owns the letters only while it has the
+		// focus. With the focus anywhere else, as after the page opens on a
+		// merge, the digits and the other keys must keep working.
+		if a.fileEditing || a.textFocused() {
+			if !a.editorOnlyWorkspace() {
+				a.onGlobalKey(bind, "global/refresh", a.beginRefresh)
+			}
+			return
+		}
+	}
+
+	// Custom bindings take precedence not just over Git commands but also F5,
+	// Ctrl+L, section digits and navigation globals registered below.
+	if !a.editorOnlyWorkspace() {
+		a.onGlobalKey(bind, "global/refresh", a.beginRefresh)
+	}
+	if a.workspaceTab == sectionCode {
+		if a.shellOverlayOpen == nil {
+			bind(ui.Cmd, ui.KeyP, shortcut("code/quick-open", cmdShortcutChord()+"+P", tr("Search files")), a.focusCodeQuickOpen)
+		}
+		bind(ui.Cmd|ui.Shift, ui.KeyF, shortcut("code/search", cmdShortcutChord()+"+Shift+F", tr("Search files")), a.focusCodeSearch)
+		bind(ui.Cmd|ui.Shift, ui.KeyH, shortcut("code/replace", cmdShortcutChord()+"+Shift+H", tr("Search files")), a.focusCodeReplace)
+		bind(ui.Cmd, ui.KeyW, shortcut("code/close-file", cmdShortcutChord()+"+W", tr("Close the active tab")), func() { a.closeCodeFile(a.code.active) })
+	}
+	a.onGlobalKey(bind, "global/search-next", func() { a.navigateActiveSearch(1) })
+	a.onGlobalKey(bind, "global/search-previous", func() { a.navigateActiveSearch(-1) })
+	if a.textFocused() {
+		return
+	}
+	if !a.editorOnlyWorkspace() {
+		bind(ui.Shift, ui.KeyW, shortcut("compare/open-shifted", "Shift+W", tr("Compare two refs")), a.openCompare)
+		a.onGlobalKey(bind, "global/compare", a.openCompare)
+		a.onGlobalKey(bind, "global/whitespace", a.toggleDiffWhitespace)
+		a.onGlobalKey(bind, "global/context-lines", a.cycleDiffContext)
+	}
+	if a.workspaceTab == sectionChanges {
+		bind(ui.Alt, ui.KeyJ, shortcut("changes/next-file", "Alt+J", tr("Go to the next changed file")), func() { a.changedFileNavigation(1) })
+		bind(ui.Alt, ui.KeyK, shortcut("changes/previous-file", "Alt+K", tr("Go to the previous changed file")), func() { a.changedFileNavigation(-1) })
+	}
+	a.onGlobalKey(bind, "global/search", a.focusActiveSearch)
+	if !a.editorOnlyWorkspace() {
+		a.onGlobalKey(bind, "global/shell-prompt", a.openCommandPrompt)
+		a.onGlobalKey(bind, "global/undo", a.confirmUndo)
+		a.onGlobalKey(bind, "global/redo", a.confirmRedo)
+	}
+	// The digits number the sections that show, so 1 is always the first
+	// sidebar row even after some are hidden.
+	visible := a.visibleSections()
+	for i, key := range sectionKeys {
+		if i >= len(visible) {
+			break
+		}
+		tab := visible[i]
+		bind(0, key, shortcut(fmt.Sprintf("workspace/open-section-%d", i+1), fmt.Sprintf("%d", (i+1)%10), trf("Switch to %s", tr(workspaceSections[tab]))), func() { a.setWorkspaceTab(tab) })
+	}
+
+	a.onGlobalKey(bind, "global/quit", quitApplication)
+	a.onGlobalKey(bind, "global/toggle-list-pane", a.toggleListPane)
+	a.onGlobalKey(bind, "global/toggle-sidebar", func() { a.navPaneCollapsed = !a.navPaneCollapsed })
+	// Only ten sections have a digit; these reach every section in order.
+	a.onGlobalKey(bind, "global/section-next", func() { a.cycleWorkspaceSection(1) })
+	a.onGlobalKey(bind, "global/section-previous", func() { a.cycleWorkspaceSection(-1) })
+
+	a.registerGitCommands(bind)
+
 }
 
 // focusActiveSearch makes / the common keyboard entry to filtering. History

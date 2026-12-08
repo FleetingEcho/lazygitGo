@@ -80,6 +80,19 @@ func (a *app) onElementShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def
 	e.OnShortcut(mods, key, handler(func() { a.invokeShortcut(def, shortcutCallback(run)) }))
 }
 
+// onKeyShortcut is onElementShortcut for a key the element takes only while
+// when says so (nil is always); otherwise the key goes on.
+func (a *app) onKeyShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def shortcutDefinition, when func() bool, run func()) {
+	e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
+	e.OnKey(func(event ui.KeyEvent) bool {
+		if event.Mods != mods || event.Key != key || when != nil && !when() {
+			return false
+		}
+		handler(func() { a.invokeShortcut(def, shortcutCallback(run)) })()
+		return true
+	})
+}
+
 // onElementSubmit annotates the callback, never the view construction itself.
 // Registration must not acknowledge anything before a real submit action.
 func (a *app) onElementSubmit(input *ui.TextInputElement, def shortcutDefinition, run func()) {

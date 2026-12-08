@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"sort"
 	"strconv"
@@ -26,7 +25,9 @@ type buttonRec struct {
 	// kind separates what shares a row: tabs keep Left and Right for choosing a
 	// tab, and an input keeps its own keys, so each is a row of its own and
 	// buttons beside it are another.
-	kind buttonKind
+	kind   buttonKind
+	parent int // the pane or group holding it, which a row does not cross
+	stop   *keyStop
 }
 
 type buttonKind int
@@ -48,60 +49,25 @@ type buttonRow struct {
 	seq         int
 }
 
-// buttonSink is the app whose frame is being built; the UI is built on one
-// goroutine, so a package value is enough.
+// buttonSink is the app whose page is on screen, which the stops' keys act on;
+// the UI runs on one goroutine, so a package value is enough.
 var buttonSink *app
 
 // keyboardBar draws a row of buttons. Rows are found from the buttons
 // themselves, so this only builds the row.
 func (a *app) keyboardBar(id string, row ui.Element, body func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
+	row.Children(body)
 }
 
 // insideListPane reports whether a button sits in the body of a list, where the
 // per-row action buttons are reached through the row, not as stops of their own.
 func (a *app) insideListPane(r ui.Rect) bool {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	for id := range a.listPaneIDs {
-		p, ok := a.keyboardRectsPrev[id]
-		if ok && cx >= p.X && cx <= p.X+p.W && cy >= p.Y && cy <= p.Y+p.H {
+	for id, isList := range a.listPaneIDs {
+		if p, ok := a.keyboardRects[id]; isList && ok && p != r && centerIn(p, r) {
 			return true
 		}
 	}
 	return false
-}
-
-func (a *app) recordButton(el ui.Element) { a.recordButtonKind(el, kindButton) }
-
-func (a *app) insideTab(r ui.Rect) bool {
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	for _, b := range a.buttons {
-		if b.kind == kindTab && cx >= b.rect.X && cx <= b.rect.X+b.rect.W && cy >= b.rect.Y && cy <= b.rect.Y+b.rect.H {
-			return true
-		}
-	}
-	return false
-}
-
-func (a *app) recordButtonKind(el ui.Element, kind buttonKind) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
-}
-
-// ringKeyboardFocus draws the focus ring on a button the arrows or Tab moved
-// the focus to. Those moves go through Handle.Focus, which does not turn on
-// MyGo's focus-visible state after a click, so without this the button that
-// has the focus looks no different from its neighbours. Panes ring
-// themselves the same way (keyboardPane). Fields show their own caret.
-func (a *app) ringKeyboardFocus(el ui.Element, kind buttonKind) {
-	if kind == kindInput || kind == kindField || !a.keyboardFocusVisible || !el.Focused() || el.FocusVisible() {
-		return
-	}
-	// Inside the edge: the theme's ring lies just outside it, which a tab
-	// strip or a scroll area around the button would cut off.
-	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		t := p.Theme()
-		p.Border(r, t.Focus, 2, t.Radius)
-	})
 }
 
 // rowIndexOf is the row, among those the last frame found, that holds button i.
@@ -132,70 +98,56 @@ func (a *app) rowRects(panes map[string]ui.Rect) map[string]ui.Rect {
 	return all
 }
 
-func (a *app) registerButtonKeys(el ui.Element, i int) {
+// focusButton sends the focus to button i; dir is the way it was going, so a
+// button that cannot take the focus is stepped over along its row. It reports
+// whether a button took it.
+func (a *app) focusButton(i, dir int) bool {
 	row := a.rowIndexOf(i)
 	if row < 0 {
-		return
-	}
-	switch a.buttons[i].kind {
-	case kindInput, kindField, kindChoice:
-		a.registerInputKeys(el, i, row)
-		return
+		return false
 	}
 	span := a.buttonRows[row]
-	key := rowKey(row)
-	arrow := func(k ui.Key, name string, run func()) {
-		a.onElementShortcut(el, 0, k, shortcut("bar/"+strings.ToLower(name), name, tr("Move between buttons and panels")), run)
-	}
-	// Left and Right walk the row; past its ends, and Up and Down, go on to
-	// the region that way (regionMove).
-	if i > span.first || a.hasReturn(i) || a.canRegionMove(key, -1, 0) {
-		arrow(ui.KeyLeft, "Left", func() { a.buttonMove(i, -1) })
-	}
-	if i < span.last || a.canRegionMove(key, 1, 0) {
-		arrow(ui.KeyRight, "Right", func() { a.buttonMove(i, 1) })
-	}
-	if vertical := a.buttonVerticalHook; vertical != nil {
-		// The row belongs to a list's chosen item: Up and Down choose
-		// another item, as they do on the item itself.
-		arrow(ui.KeyUp, "Up", func() { vertical(-1) })
-		arrow(ui.KeyDown, "Down", func() { vertical(1) })
-	} else {
-		if a.canRegionMove(key, 0, -1) {
-			arrow(ui.KeyUp, "Up", func() { a.buttonVertical(i, -1) })
+	for j := i; j >= span.first && j <= span.last; j += dir {
+		if a.tryButton(j) {
+			return true
 		}
-		if a.canRegionMove(key, 0, 1) {
-			arrow(ui.KeyDown, "Down", func() { a.buttonVertical(i, 1) })
+		if dir == 0 {
+			break
 		}
 	}
-	if !a.settings.DisableShortcuts {
-		// A row is one stop of Tab; the arrows walk its buttons.
-		el.OnShortcut(0, ui.KeyTab, func() { a.cycleKeyboardStops(key, 1, false) })
-		el.OnShortcut(ui.Shift, ui.KeyTab, func() { a.cycleKeyboardStops(key, -1, false) })
-	}
+	return false
 }
 
-// focusButton sends the focus to button i; dir is the way it was going, so a
-// button that cannot take the focus is stepped over.
-func (a *app) focusButton(i, dir int) {
+func (a *app) tryButton(j int) bool {
+	handle := a.buttons[j].handle
+	if handle == nil {
+		return false
+	}
+	a.restoreQuietRing()
+	handle.Focus()
+	if !handle.FocusWithin() {
+		return false
+	}
 	a.keyboardFocusVisible = true
-	a.keyboardFocus = "btn:" + strconv.Itoa(i)
-	a.buttonVerify, a.buttonDir, a.buttonWait = i, dir, 1
-	a.buttonStop, a.buttonVert = false, 0
+	a.keyboardFocus = ""
+	a.rememberRegionButton(j)
+	return true
+}
+
+// restoreQuietRing gives the control a click's settlement focused without a
+// ring (focusNearestToClick) its ring back.
+func (a *app) restoreQuietRing() {
+	a.quietStop.FocusRing(true)
+	a.quietStop = ui.Element{}
 }
 
 // buttonMove walks a row, and past its end goes on to the row beside it.
-// hasReturn reports whether button i is the first action of a row that Left
-// goes back to (a recent repository's actions, back to the repository).
-func (a *app) hasReturn(i int) bool {
-	_, ok := a.buttonReturnPrev[i]
-	return ok
-}
-
 func (a *app) buttonMove(i, dir int) {
-	if dir < 0 {
-		if r, ok := a.buttonReturn[i]; ok {
-			a.focusButton(r, -1)
+	if i < 0 || i >= len(a.buttons) {
+		return
+	}
+	if stop := a.buttons[i].stop; dir < 0 && stop != nil && stop.back.Valid() {
+		if j := a.stopIndex(stop.back); j >= 0 && a.focusButton(j, 0) {
 			return
 		}
 	}
@@ -204,8 +156,7 @@ func (a *app) buttonMove(i, dir int) {
 		return
 	}
 	span := a.buttonRows[row]
-	if next := i + dir; next >= span.first && next <= span.last {
-		a.focusButton(next, dir)
+	if next := i + dir; next >= span.first && next <= span.last && a.focusButton(next, dir) {
 		return
 	}
 	a.regionMove(rowKey(row), float32(dir), 0, i)
@@ -227,7 +178,9 @@ func (a *app) cycleKeyboardStops(current string, delta int, skipRows bool) {
 	}
 	var stops []stop
 	for _, p := range a.visibleKeyboardPanes() {
-		stops = append(stops, stop{p.id, p.seq})
+		if !frameRegions[p.id] {
+			stops = append(stops, stop{p.id, p.seq})
+		}
 	}
 	curSeq := -1
 	if n, ok := parseRowKey(current); ok && n < len(a.buttonRows) {
@@ -266,17 +219,26 @@ func (a *app) cycleKeyboardStops(current string, delta int, skipRows bool) {
 			}
 		}
 	}
-	next := (at + delta + len(stops)) % len(stops)
-	target := stops[next].id
-	if n, ok := parseRowKey(target); ok {
-		a.focusButton(a.rowEntryButton(n, delta), delta)
-		// A row of buttons that cannot take the focus (all disabled) is passed
-		// over: settleButtonFocus goes on to the next stop.
-		a.buttonStop = true
+	for range stops {
+		at = (at + delta + len(stops)) % len(stops)
+		target := stops[at].id
+		if n, ok := parseRowKey(target); ok {
+			// A row of buttons that cannot take the focus (all disabled) is
+			// passed over.
+			if a.focusButton(a.rowEntryButton(n, delta), delta) || a.focusRow(n) {
+				return
+			}
+			continue
+		}
+		a.keyboardFocusVisible = true
+		a.focusPane(target)
 		return
 	}
-	a.keyboardFocusVisible = true
-	a.keyboardFocus = target
+}
+
+// focusRow focuses the first button of row n that takes the focus.
+func (a *app) focusRow(n int) bool {
+	return a.focusButton(a.buttonRows[n].first, 1)
 }
 
 // computeButtonRows groups the frame's buttons into rows: buttons that were
@@ -300,7 +262,7 @@ func (a *app) computeButtonRows() {
 			row := &a.buttonRows[cur]
 			prev := a.buttons[i-1]
 			sameLine := min(b.rect.Y+b.rect.H, row.rect.Y+row.rect.H)-max(b.rect.Y, row.rect.Y) > min(b.rect.H, row.rect.H)/2
-			if prev.rect.W > 0 && b.seq == prev.seq+1 && sameLine && b.kind == prev.kind && b.kind != kindInput && b.kind != kindField && b.kind != kindChoice {
+			if prev.rect.W > 0 && b.seq == prev.seq+1 && b.parent == prev.parent && sameLine && b.kind == prev.kind && b.kind != kindInput && b.kind != kindField && b.kind != kindChoice {
 				row.last = i
 				row.rect = unionRect(row.rect, b.rect)
 				continue
@@ -312,8 +274,10 @@ func (a *app) computeButtonRows() {
 	// A lone stop that stands for an area, as a list's chosen item for the
 	// whole list, is a region that size.
 	for n, r := range a.buttonRows {
-		if area, ok := a.buttonArea[r.first]; ok && r.first == r.last && area.W > 0 {
-			a.buttonRows[n].rect = area
+		if stop := a.buttons[r.first].stop; stop != nil && r.first == r.last {
+			if area := stop.area.Bounds(); area.W > 0 {
+				a.buttonRows[n].rect = area
+			}
 		}
 	}
 }
@@ -333,48 +297,94 @@ func unionRect(a, b ui.Rect) ui.Rect {
 	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
-// settleButtonFocus runs at the end of a frame: it puts the focus on the button
-// a move asked for, and steps over one that could not take it.
-func (a *app) settleButtonFocus() bool {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
-	return *new(bool)
-}
-
-var _ = fmt.Sprint
-
-// registerInputKeys gives a field Tab and Shift+Tab in the page's order, and a
-// one-line field Up and Down; everything else a field does with the arrows stays
-// with it.
-func (a *app) registerInputKeys(el ui.Element, i, row int) {
-	if a.settings.DisableShortcuts && a.buttons[i].kind == kindInput {
-		return
-	}
-	key := rowKey(row)
-	if !a.settings.DisableShortcuts {
-		el.OnShortcut(0, ui.KeyTab, func() { a.cycleKeyboardStops(key, 1, false) })
-		el.OnShortcut(ui.Shift, ui.KeyTab, func() { a.cycleKeyboardStops(key, -1, false) })
-	}
-	if kind := a.buttons[i].kind; kind != kindField && kind != kindChoice {
-		return
-	}
-	if a.canRegionMove(key, 0, -1) {
-		a.onElementShortcut(el, 0, ui.KeyUp, shortcut("field/up", "Up", tr("Move up out of the field")), func() { a.buttonVertical(i, -1) })
-	}
-	if a.canRegionMove(key, 0, 1) {
-		a.onElementShortcut(el, 0, ui.KeyDown, shortcut("field/down", "Down", tr("Move down out of the field")), func() { a.buttonVertical(i, 1) })
-	}
-}
-
 // focusNearestToClick runs after a click that left no stop focused (a click on
 // plain space): the stop nearest to the click takes the focus, so Tab and
 // Shift+Tab go on from there rather than from the start of the page.
 func (a *app) focusNearestToClick() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
+	// A press on text the user can select leaves the focus on it: moved to a
+	// stop nearby, Copy would no longer be the selection's. A press that opened
+	// a menu or a popover leaves the focus in it, as it took it: moved to a
+	// stop nearby, the menu's keys would go to that stop, and so would the
+	// keys typed after Escape closed it.
+	if c := a.keyWindow; c != nil && (c.FocusTakesText() || c.FocusSelectsText() || c.FocusInOverlay()) {
+		return
+	}
+	if a.keyboardFocus != "" || a.modalOpen() || a.focusedKeyboardPane() != "" {
+		return
+	}
+	for _, b := range a.buttons {
+		if b.handle.FocusWithin() {
+			return
+		}
+	}
+	best, bestScore := "", float32(0)
+	for id, r := range a.regionRects() {
+		dx := max(r.X-a.clickX, 0, a.clickX-(r.X+r.W))
+		dy := max(r.Y-a.clickY, 0, a.clickY-(r.Y+r.H))
+		score := dx*dx + dy*dy
+		if dx == 0 && dy == 0 {
+			// Inside: the smallest stop around the point is the nearest.
+			score = -1 / (r.W*r.H + 1)
+		}
+		if best == "" || score < bestScore {
+			best, bestScore = id, score
+		}
+	}
+	if best == "" {
+		return
+	}
+	if n, ok := parseRowKey(best); ok {
+		j := a.rowButtonNearest(n, a.clickX)
+		a.buttons[j].handle.FocusRing(false)
+		if a.focusButton(j, 0) {
+			a.quietStop = *a.buttons[j].handle
+		}
+		return
+	}
+	a.focusPane(best)
 }
 
 // observeClicks makes a page's root box note where the pointer goes down, so Tab
 // can start from the place the user clicked. It changes nothing else about the box.
 func (a *app) observeClicks(root ui.Element) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
-	return *new(ui.Element)
+	a.keyWindow = ui.Current()
+	buttonSink = a
+	root.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if a.regionOverlay {
+			a.drawRegionOverlay(p, r)
+		}
+	})
+	ui.Watch(func() bool { trackUI(); return a.regionOverlay }, func(_, _ bool) { root.Repaint() })
+	return root.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			r := root.Bounds()
+			a.clickPending, a.clickX, a.clickY = true, ev.X+r.X, ev.Y+r.Y
+			// A click is not a keyboard move: the button it focuses shows
+			// no ring until the keyboard moves the focus again.
+			a.keyboardFocusVisible = false
+			a.lastInputPointer = true
+			if a.keyWindow != nil {
+				a.keyWindow.Post(a.settleClick)
+			}
+		case ui.InputKeyDown:
+			a.lastInputPointer = false
+			a.restoreQuietRing()
+			if ev.Key != ui.KeyTab {
+				a.clickPending = false
+			}
+		}
+	})
+}
+
+func (a *app) settleClick() {
+	if !a.clickPending {
+		return
+	}
+	a.clickPending = false
+	a.layoutKeys()
+	a.focusNearestToClick()
+	// Tab goes on from where the user clicked, but the click is not a keyboard
+	// move: no focus ring is drawn for it.
+	a.keyboardFocusVisible = false
 }
