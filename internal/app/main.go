@@ -1749,11 +1749,12 @@ func openAppWindow(opener repositoryOpener, path string) {
 	// A window shown, focused or restored reads its repositories again, so
 	// what another app changed while lazygitGo was hidden appears without an
 	// F5; losing focus or hiding stands the timer aside.
-	win.OnShow(s.handleWindowShown)
-	win.OnFocus(s.handleWindowFocused)
-	win.OnBlur(s.handleWindowBlurred)
-	win.OnHide(s.handleWindowHidden)
-	win.OnRestore(s.handleWindowShown)
+	inWindow := func(fn func()) func() { return func() { s.postMain(fn) } }
+	win.OnShow(inWindow(s.handleWindowShown))
+	win.OnFocus(inWindow(s.handleWindowFocused))
+	win.OnBlur(inWindow(s.handleWindowBlurred))
+	win.OnHide(inWindow(s.handleWindowHidden))
+	win.OnRestore(inWindow(s.handleWindowShown))
 	// The settings and history are read once the window exists, because the
 	// data directory is resolved from it.
 	s.loadPreferences()
