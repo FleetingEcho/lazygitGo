@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -20,13 +18,13 @@ func TestWorktreeStatusLoadsOnlyForItsViewAndUpdatesFilters(t *testing.T) {
 	a.selectedWorktreeRow, a.selectedWorktree = 0, 0
 	before := refsSignature(a.snapshot)
 	a.refreshVisibleWorktreeStatuses()
-	h.tester.Frame()
+	h.refresh()
 	if a.worktreeStatuses != nil {
 		t.Fatal("Changes requested linked worktree status")
 	}
 
 	a.setWorkspaceTab(sectionWorktrees)
-	h.tester.Frame()
+	h.refresh()
 	request := session.next(t)
 	if !h.tester.HasText("Loading…") || h.tester.HasText("No uncommitted changes") {
 		t.Fatalf("pending worktree status was ambiguous: %v", h.texts())
@@ -37,7 +35,7 @@ func TestWorktreeStatusLoadsOnlyForItsViewAndUpdatesFilters(t *testing.T) {
 	}
 	firstRead := a.worktreeStatuses
 	a.refreshVisibleWorktreeStatuses()
-	h.tester.Frame()
+	h.refresh()
 	if a.worktreeStatuses != firstRead {
 		t.Fatal("a pending read was restarted")
 	}
@@ -57,7 +55,7 @@ func TestWorktreeStatusLoadsOnlyForItsViewAndUpdatesFilters(t *testing.T) {
 	refresh := session.next(t)
 	refresh.reply <- refresh.rows // The status was unavailable on this read.
 	h.waitFor(t, "unavailable status", func() bool { return h.tester.HasText("Status unavailable") })
-	h.tester.Frame()
+	h.refresh()
 	if a.worktreeStatuses.cancel != nil || h.tester.HasText("No uncommitted changes") {
 		t.Fatal("the unreadable worktree was retried or presented as clean")
 	}
@@ -86,7 +84,7 @@ func TestWorktreeStatusSurvivesQuietSnapshotReplacement(t *testing.T) {
 	}
 	a.worktreeFilterState.applied.Choices = map[string]map[string]bool{"state": {"Ahead": true}}
 	a.setWorkspaceTab(sectionWorktrees)
-	h.tester.Frame()
+	h.refresh()
 	status := a.snapshot.Worktrees[1]
 	status.StatusDeferred, status.Modified = false, 2
 	status.LastCommitAt, status.LastSubject = 123456, "feature tip"
@@ -102,7 +100,7 @@ func TestWorktreeStatusSurvivesQuietSnapshotReplacement(t *testing.T) {
 	reply(session.next(t), 1)
 	h.waitFor(t, "linked worktree files", func() bool { return len(a.worktreeChanges.fileRows) == 2 })
 	a.selectWorktreeFileRow(1)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "second file diff", func() bool {
 		return a.worktreeChanges.diffPath == "two.txt" && a.worktreeChanges.diffState != nil
 	})
@@ -122,7 +120,7 @@ func TestWorktreeStatusSurvivesQuietSnapshotReplacement(t *testing.T) {
 		next.Worktrees[0].Modified++
 		next.Files = append(slices.Clone(next.Files), changedFile(edited))
 		a.applyQuietSnapshot(next, signSnapshot(a.snapshot), signSnapshot(next))
-		h.tester.Frame()
+		h.refresh()
 		checkSelection()
 	}
 	replace("first-edit.txt")
