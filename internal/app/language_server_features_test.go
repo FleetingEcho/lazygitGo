@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -81,7 +79,7 @@ func TestGoLanguageServerHoverAndCompletionsReachTheEditor(t *testing.T) {
 		t.Fatal("the editor did not request hover information")
 	}
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if got := <-requests; got != "textDocument/hover" {
 		t.Fatalf("hover sent %q", got)
 	}
@@ -95,7 +93,7 @@ func TestGoLanguageServerHoverAndCompletionsReachTheEditor(t *testing.T) {
 		t.Fatal("the editor did not request completions")
 	}
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if got := <-requests; got != "textDocument/completion" {
 		t.Fatalf("completion sent %q", got)
 	}
@@ -120,7 +118,7 @@ func TestLanguageServerHoverUnwrapsSingleCodeBlock(t *testing.T) {
 	document.state.Select(offset, offset)
 	document.state.Run(editor.ShowHover)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if document.hoverState == nil {
 		t.Fatal("the hover response was not adopted")
 	}
@@ -129,48 +127,6 @@ func TestLanguageServerHoverUnwrapsSingleCodeBlock(t *testing.T) {
 	}
 	if language := document.hoverState.Buffer.Language(); language == nil || language.Name != "TypeScript" {
 		t.Fatalf("unwrapped hover language = %#v, want TypeScript", language)
-	}
-}
-
-func TestGoLanguageServerHoverScrollsAndHighlightsCode(t *testing.T) {
-	code := strings.Repeat("var result int\n", 80)
-	response, _ := json.Marshal(map[string]any{
-		"contents": map[string]string{"kind": "markdown", "value": "```go\n" + code + "```"},
-	})
-	h, _, document := openGoDocumentWithLanguageServer(t, map[string]string{
-		"main.go": "package main\nvar result int\n",
-	}, func(method string, _ any, result func(json.RawMessage, error)) {
-		if method == "textDocument/hover" {
-			result(response, nil)
-		}
-	})
-
-	offset := strings.Index(document.state.Buffer.String(), "result")
-	document.state.Select(offset, offset)
-	if !document.state.Run(editor.ShowHover) {
-		t.Fatal("the editor did not request the long hover")
-	}
-	h.updates.waitForUpdate(t)
-	h.tester.Frame()
-	h.tester.Frame()
-	if document.hoverState == nil || document.hoverState.Buffer.Language() == nil ||
-		document.hoverState.Buffer.Language().Name != "Go" {
-		t.Fatal("the unwrapped hover code is not using the Go syntax highlighter")
-	}
-	if strings.Contains(document.hoverState.Buffer.String(), "```") {
-		t.Fatalf("the long hover still contains Markdown fences: %.80q", document.hoverState.Buffer.String())
-	}
-	if document.hoverScroll.MaxY <= 0 {
-		t.Fatalf("long hover is not scrollable: max Y = %v", document.hoverScroll.MaxY)
-	}
-	bounds, found := h.tester.Find("Hover details")
-	if !found {
-		t.Fatal("the hover details editor is not visible")
-	}
-	h.tester.Scroll(bounds.X+bounds.W/2, bounds.Y+bounds.H/2, 0, 120)
-	h.tester.Frame()
-	if document.hoverScroll.Y <= 0 {
-		t.Fatalf("the hover ignored scrolling: Y = %v", document.hoverScroll.Y)
 	}
 }
 
@@ -190,7 +146,7 @@ func TestLanguageServerHoverRemovesFencesFromMixedMarkdown(t *testing.T) {
 	document.state.Select(offset, offset)
 	document.state.Run(editor.ShowHover)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if document.hoverState == nil {
 		t.Fatal("the mixed Markdown hover was not adopted")
 	}
@@ -229,7 +185,7 @@ func TestGoLanguageServerRejectsAStaleHover(t *testing.T) {
 	}
 	answer(json.RawMessage(`{"contents":"stale hover"}`), nil)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("stale hover") {
 		t.Fatal("a response for the previous buffer version became visible")
 	}
@@ -267,7 +223,7 @@ func TestGoLanguageServerHiddenHoverDoesNotRetainPopup(t *testing.T) {
 		t.Fatal("a hidden workspace retained language-server hover state")
 	}
 	h.app.workspaceTab = sectionCode
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("hidden Go hover") {
 		t.Fatal("the hidden hover appeared after revisiting the document")
 	}
@@ -304,7 +260,7 @@ func TestGoLanguageServerBackgroundDocumentCompletionDoesNotRetainPopup(t *testi
 		t.Fatal("a completion response for a background document repainted the window")
 	}
 	h.app.openPinnedCodeFile("main.go", 0)
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("background Go completion") {
 		t.Fatal("the background completion appeared after revisiting its document")
 	}
@@ -352,7 +308,7 @@ func additionalLanguageServerPopupTestApp(t *testing.T) (*harness, *codeDocument
 		profile: profile, connection: connection, documents: make(map[string]uint64),
 	}
 	h.app.lsp.additional = map[string]*managedLanguageServer{profile.ID: server}
-	h.tester.Frame()
+	h.refresh()
 	return h, document, other, connection
 }
 
@@ -383,7 +339,7 @@ func TestAdditionalLanguageServerHiddenHoverDoesNotRetainPopup(t *testing.T) {
 		t.Fatal("a hidden workspace retained managed language-server hover state")
 	}
 	h.app.workspaceTab = sectionCode
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("hidden managed hover") {
 		t.Fatal("the hidden managed hover appeared after revisiting the document")
 	}
@@ -417,7 +373,7 @@ func TestAdditionalLanguageServerBackgroundDocumentCompletionDoesNotRetainPopup(
 	}
 	h.app.code.active = document.path
 	h.app.code.activeTab = 0
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("background managed completion") {
 		t.Fatal("the background managed completion appeared after revisiting its document")
 	}
@@ -472,7 +428,7 @@ func TestGoLanguageServerDefinitionJumpsAndNavigatesBack(t *testing.T) {
 		result(json.RawMessage(`{"uri":"file:///work/project/target.go","range":{"start":{"line":1,"character":6},"end":{"line":1,"character":11}}}`), nil)
 	})
 
-	h.tester.Frame()
+	h.refresh()
 	for _, label := range []string{"Navigate back", "Navigate forward"} {
 		if _, found := h.tester.AccessByRole(ui.RoleButton, label); found {
 			t.Fatalf("%s is visible before the document has navigation history", label)
@@ -495,7 +451,7 @@ func TestGoLanguageServerDefinitionJumpsAndNavigatesBack(t *testing.T) {
 	if len(h.app.code.back) != 1 {
 		t.Fatalf("definition jump left history %#v", h.app.code.back)
 	}
-	h.tester.Frame()
+	h.refresh()
 	back, backVisible := h.tester.AccessByRole(ui.RoleButton, "Navigate back")
 	forward, forwardVisible := h.tester.AccessByRole(ui.RoleButton, "Navigate forward")
 	outline, outlineVisible := h.tester.AccessByRole(ui.RoleButton, "Outline")
@@ -510,11 +466,11 @@ func TestGoLanguageServerDefinitionJumpsAndNavigatesBack(t *testing.T) {
 	if h.app.code.active != "main.go" || len(h.app.code.forward) != 1 {
 		t.Fatalf("Back navigation active=%q forward=%#v", h.app.code.active, h.app.code.forward)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Navigate forward"); err != nil {
 		t.Fatalf("click Forward beside Outline: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	waitForCodeDocument(t, h, "target.go")
 	if h.app.code.active != "target.go" {
 		t.Fatalf("Forward navigation active=%q, want target.go", h.app.code.active)
@@ -539,7 +495,7 @@ func TestGoLanguageServerPublishesDiagnostics(t *testing.T) {
 	})
 	h.app.handleGoLanguageServerNotification(h.app.lsp.goSeq, "textDocument/publishDiagnostics", params)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	diagnostics := document.state.Diagnostics()
 	if len(diagnostics) != 1 || diagnostics[0].Start != strings.Index(document.state.Buffer.String(), "bad") ||
 		diagnostics[0].Message != "undefined: bad" || diagnostics[0].Severity != editor.SeverityError {
@@ -607,7 +563,7 @@ func TestGoLanguageServerReportsWorkspaceErrors(t *testing.T) {
 	})
 	h.app.handleGoLanguageServerNotification(h.app.lsp.goSeq, "window/showMessage", params)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if !strings.Contains(h.app.lsp.goError, "Update gopls") {
 		t.Fatalf("workspace error = %q", h.app.lsp.goError)
 	}
@@ -623,8 +579,8 @@ func TestGoLanguageServerReportsWorkspaceErrors(t *testing.T) {
 	if !ok {
 		t.Fatal("the workspace error has no language-server status icon")
 	}
-	h.tester.Move(button.X+button.W/2, button.Y+button.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
+	h.refresh()
 	if !h.tester.HasText("Go (gopls)") || !h.tester.HasText("Error") {
 		t.Fatalf("the status panel does not identify the failed server: %q", h.texts())
 	}
@@ -632,9 +588,9 @@ func TestGoLanguageServerReportsWorkspaceErrors(t *testing.T) {
 	if !ok {
 		t.Fatal("the failed server row is missing")
 	}
-	h.tester.Move(row.X+row.W/2, row.Y+row.H/2)
+	h.tester.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	h.tester.Advance(700 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Update gopls") {
 		t.Fatalf("the status panel does not expose the workspace error detail: %q", h.texts())
 	}

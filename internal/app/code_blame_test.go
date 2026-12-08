@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -163,7 +161,7 @@ func showBlameFiles(t *testing.T, h *harness) {
 	h.waitFor(t, "the changed files", func() bool {
 		return h.app.codeBlameHover.filesLoaded || (!h.app.codeBlameHover.filesLoading && h.app.codeBlameHover.loadError != "")
 	})
-	h.tester.Frame()
+	h.refresh()
 }
 
 func TestCodeBlameAnnotationsOpenCommitAndJumpToHistory(t *testing.T) {
@@ -216,7 +214,7 @@ func TestCodeBlameAnnotationsOpenCommitAndJumpToHistory(t *testing.T) {
 	h.waitFor(t, "commit details", func() bool {
 		return h.app.codeBlameHover.open && !h.app.codeBlameHover.loading
 	})
-	h.tester.Frame()
+	h.refresh()
 	if h.app.codeBlameHover.path != "notes.txt" || h.app.codeBlameHover.line != 1 ||
 		h.app.codeBlameHover.commit.Hash != hash {
 		t.Fatalf("blame commit dialog = %#v", h.app.codeBlameHover)
@@ -307,7 +305,7 @@ func TestCodeBlameHistoryScrollsBlamedFileIntoView(t *testing.T) {
 	// Reveal the choice when it changes, without pulling the list back after
 	// the user deliberately scrolls to another part of it.
 	h.app.commitFileList.ScrollIntoView(0)
-	h.tester.Frame()
+	h.refresh()
 	if first, _ := h.app.commitFileList.Visible(); first != 0 {
 		t.Fatalf("a later frame overrode manual scrolling: visible rows start at %d, want 0", first)
 	}
@@ -390,7 +388,7 @@ func TestCodeBlameUncommittedDialogHasNoHistoryAction(t *testing.T) {
 	h.waitFor(t, "uncommitted blame", func() bool { return document.blameLoaded })
 	snapshot := document.state.Buffer.Snapshot()
 	document.state.OnHover(editor.HoverRequest{Offset: snapshot.LineEnd(0), Version: snapshot.Version()})
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.codeBlameHover.open || h.app.codeBlameHover.loading {
 		t.Fatalf("uncommitted dialog = %#v", h.app.codeBlameHover)
 	}
@@ -614,7 +612,7 @@ func TestCodeBlameNavigatesPreviousRevisionsAndBack(t *testing.T) {
 		t.Fatalf("initial file addition still offers an older version: %#v", annotations)
 	}
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
-		h.tester.Frame()
+		h.refresh()
 		saveScreenshot(t, dir, "code-blame-history-initial", h.tester)
 	}
 
@@ -913,7 +911,7 @@ func TestCodeBlameCardLoadsMessageFilesAndExactTotals(t *testing.T) {
 	h.app.snapshot.HeadHash = hash
 	h.app.openCodeBlameDetails(document, 0)
 	h.waitFor(t, "rich commit details", func() bool { return !h.app.codeBlameHover.loading })
-	h.tester.Frame()
+	h.refresh()
 	showBlameFiles(t, h)
 	if h.app.codeBlameHover.filesCollapsed || !h.app.codeBlameHover.infoExpanded {
 		t.Fatal("the changed files and More info both default to open")
@@ -960,7 +958,7 @@ func TestCodeBlameCardKeepsPartialDetailsOnReadFailure(t *testing.T) {
 			h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
 			h.app.openCodeBlameDetails(document, 0)
 			h.waitFor(t, "partial details", func() bool { return !h.app.codeBlameHover.loading })
-			h.tester.Frame()
+			h.refresh()
 			showBlameFiles(t, h)
 			if h.app.codeBlameHover.commit.Hash != hash || !h.tester.HasText(part+" unavailable") {
 				t.Fatal("partial failure discarded the commit or error")
@@ -986,7 +984,7 @@ func TestCodeBlameRejectsLateFileDetailsAfterClose(t *testing.T) {
 	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
 	h.app.openCodeBlameDetails(document, 0)
 	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
-	h.tester.Frame()
+	h.refresh()
 	completed := make(chan bool, 1)
 	updateChanged := h.app.updateChanged
 	h.app.updateChanged = func(fn func() bool) {
@@ -1044,7 +1042,7 @@ func TestCodeBlameCardFitsSmallWindowsAndLargeFonts(t *testing.T) {
 						ui.Column().Style(style.Padding(8), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(10)).Children(func() { a.codeBlameDetailsCard() })
 					})
 				})
-			}, size.width, size.height)
+			}, float32(size.width), float32(size.height))
 			for _, label := range []string{"Copy commit hash", "Open in History", "Changes in this commit (30)"} {
 				bounds, ok := tt.Find(label)
 				if !ok || bounds.X < 0 || bounds.Y < 0 || bounds.X+bounds.W > float32(size.width) || bounds.Y+bounds.H > float32(size.height) {
@@ -1058,13 +1056,14 @@ func TestCodeBlameCardFitsSmallWindowsAndLargeFonts(t *testing.T) {
 			}
 			// Scroll over the header, outside the nested file list, to reach
 			// metadata even when large text makes the entire card overflow.
-			tt.Scroll(40, 50, 0, 1600)
+			tt.Scroll(ui.Point{X: 40, Y: 50}, 0, 1600)
 			tt.Frame()
 			bounds, ok := tt.Find("server/server.go:42")
 			if !ok || bounds.Y < 0 || bounds.Y+bounds.H > float32(size.height) {
 				t.Fatalf("card footer remains unreachable after scrolling: %+v", bounds)
 			}
 			a.codeBlameHover.token++ // a newly opened card starts at its author header
+			redraw()
 			tt.Frame()
 			bounds, ok = tt.Find("Copy commit hash")
 			if !ok || bounds.Y < 0 || bounds.Y+bounds.H > float32(size.height) {
@@ -1101,7 +1100,7 @@ func TestCodeBlameFileListHasFixedHeightAndScrollsIndependently(t *testing.T) {
 	if !tt.HasText("+1100") || !tt.HasText("−10") || !tt.HasText("Deletions") {
 		t.Fatal("exact commit totals missing")
 	}
-	tt.Scroll(list.X+list.W/2, list.Y+list.H/2, 0, 2400)
+	tt.Scroll(ui.Point{X: list.X + list.W/2, Y: list.Y + list.H/2}, 0, 2400)
 	tt.Frame()
 	last, ok := tt.Find("server/file-29.go")
 	if !ok || last.Y < list.Y || last.Y+last.H > list.Y+list.H {
@@ -1167,7 +1166,7 @@ func TestCodeBlameNativeGoHoverFitsAndPrioritizesCurrentFile(t *testing.T) {
 				}
 			})
 			h.app.settings.FontSize = tc.font
-			h.tester.SetSize(tc.width, tc.height)
+			h.tester.Resize(float32(tc.width), float32(tc.height))
 			hash := strings.Repeat("9", 40)
 			subject := "Add expandable branch views and refresh bilingual documentation with complete descriptions"
 			session := &codeBlameTestSession{
@@ -1192,11 +1191,11 @@ func TestCodeBlameNativeGoHoverFitsAndPrioritizesCurrentFile(t *testing.T) {
 			h.waitFor(t, "Go working-tree blame", func() bool { return document.blameLoaded })
 			document.state.GoTo(editor.Pos{Line: tc.line})
 			h.app.syncCodeBlameActiveLine(document)
-			h.tester.Frame()
+			h.refresh()
 			snapshot := document.state.Buffer.Snapshot()
 			document.state.OnHover(editor.HoverRequest{Offset: snapshot.LineEnd(tc.line), Version: snapshot.Version()})
 			h.waitFor(t, "native Go blame card", func() bool { return h.app.codeBlameHover.open && !h.app.codeBlameHover.loading })
-			h.tester.Frame()
+			h.refresh()
 			showBlameFiles(t, h)
 			panel, ok := h.tester.AccessByRole(ui.RoleTooltip, "")
 			if !ok {
@@ -1228,7 +1227,7 @@ func TestCodeBlameNativeGoHoverFitsAndPrioritizesCurrentFile(t *testing.T) {
 			if sample(current) == sample(next) {
 				t.Fatal("current file has no distinct background")
 			}
-			if document.hoverScroll.MaxY != 0 {
+			if document.hoverScroll != nil && document.hoverScroll.MaxY() != 0 {
 				t.Fatalf("blame still inherits the LSP scroller: %+v", document.hoverScroll)
 			}
 			if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
@@ -1333,7 +1332,7 @@ func blameCountFixture(t *testing.T, count int) (*harness, *codeBlameCountSessio
 	h.app.openCodeBlameDetails(document, 0)
 	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
 	h.waitFor(t, "the file count", func() bool { return !h.app.codeBlameHover.filesCounting })
-	h.tester.Frame()
+	h.refresh()
 	return h, session
 }
 
@@ -1342,7 +1341,7 @@ func TestCodeBlameCardLoadsASmallCommitsFilesByItself(t *testing.T) {
 	h, session := blameCountFixture(t, codeBlameAutoLoadFiles)
 	h.waitFor(t, "the files", func() bool { return h.app.codeBlameHover.filesLoaded })
 	h.waitFor(t, "the line counts", func() bool { return h.app.codeBlameHover.linesCounted })
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("Show changed files") || !h.tester.HasText("one.txt") || !h.tester.HasText("+1") {
 		t.Fatalf("the files were not listed by themselves: %q", h.texts())
 	}
@@ -1406,8 +1405,8 @@ func TestCodeBlameCardStopsItsWorkWhenTheEditorDropsIt(t *testing.T) {
 	}
 	// The editor drops its hover when the pointer has left it, without a word.
 	h.app.codeBlameHover.source.state.ShowHover(-1, -1, "", nil)
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if h.app.codeBlameHover.open || h.app.codeBlameHover.cancel != nil {
 		t.Fatalf("the card is still open after the editor dropped it: open=%v", h.app.codeBlameHover.open)
 	}
@@ -1426,21 +1425,21 @@ func TestCodeBlameCardRendersTheDescriptionAsMarkdownWithARawToggle(t *testing.T
 	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
 	h.app.openCodeBlameDetails(document, 0)
 	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("**bold words**") || !h.tester.HasText("bold words") {
 		t.Fatalf("the description was not rendered as Markdown: %q", h.texts())
 	}
 	if err := h.tester.Click("Show raw commit message"); err != nil {
 		t.Fatalf("the card has no raw Markdown button: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.codeBlameHover.descriptionRaw || !h.tester.HasText("Use **bold words** here.") {
 		t.Fatalf("the raw source is not shown: %q", h.texts())
 	}
 	if err := h.tester.Click("Show rendered commit message"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.codeBlameHover.descriptionRaw {
 		t.Fatal("the button did not go back to the rendered text")
 	}
@@ -1457,7 +1456,7 @@ func TestCodeBlameCardCentersItsLoadingLine(t *testing.T) {
 	h, document := openCodeBlameDocument(t, base)
 	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
 	h.app.openCodeBlameDetails(document, 0)
-	h.tester.Frame()
+	h.refresh()
 	loading, found := h.tester.Find("Loading commit details…")
 	panel, panelFound := h.tester.AccessByRole(ui.RoleTooltip, "")
 	if !found || !panelFound {
@@ -1511,7 +1510,7 @@ func TestCodeBlameCardShowsItsDetailsBeforeTheFilesAreCounted(t *testing.T) {
 	h.app.session = session
 	h.app.openCodeBlameDetails(document, 0)
 	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("Loading commit details…") {
 		t.Fatal("the card still says it is loading its details while the files are being counted")
 	}
@@ -1523,7 +1522,7 @@ func TestCodeBlameCardShowsItsDetailsBeforeTheFilesAreCounted(t *testing.T) {
 	}
 	close(session.countRelease)
 	h.waitFor(t, "the count", func() bool { return h.app.codeBlameHover.fileCount == 120000 })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("120000") || h.tester.HasText("Counting files…") {
 		t.Fatalf("the count did not replace the counting line: %q", h.texts())
 	}
@@ -1543,7 +1542,7 @@ func TestCodeBlameCardSaysWhenThereAreTooManyFilesToCount(t *testing.T) {
 	h.app.openCodeBlameDetails(document, 0)
 	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
 	h.waitFor(t, "giving up the count", func() bool { return h.app.codeBlameHover.fileCountUnknown })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Too many to count") || !h.tester.HasText("Show changed files") {
 		t.Fatalf("the card does not say the files are too many to count: %q", h.texts())
 	}
@@ -1561,7 +1560,7 @@ func TestCodeBlameCardKeepsNoEmptySpaceWhileLoading(t *testing.T) {
 	h, document := openCodeBlameDocument(t, base)
 	h.waitFor(t, "working-tree blame", func() bool { return document.blameLoaded })
 	h.app.openCodeBlameDetails(document, 0)
-	h.tester.Frame()
+	h.refresh()
 	card, found := h.tester.AccessByRole(ui.RoleTooltip, "")
 	if !found {
 		t.Fatal("the card is not shown")

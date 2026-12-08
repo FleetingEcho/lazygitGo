@@ -1,8 +1,7 @@
-//go:build uiport
-
 package app
 
 import (
+	"github.com/egoist/mygo/style"
 	"slices"
 	"strings"
 	"testing"
@@ -230,7 +229,7 @@ func TestCustomEditorShortcutsWorkThroughNativeEditorInput(t *testing.T) {
 	state := &editor.State{Buffer: editor.NewBuffer("one\ntwo\nthree\n")}
 	a.applyCodeEditorPreferences(state)
 	tester := ui.NewTester(func() {
-		editor.View(state).Fill().AutoFocus()
+		editor.View(state).AutoFocus().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill))
 	}, 600, 400)
 	tester.Frame()
 	state.Select(0, 0)
@@ -271,7 +270,7 @@ func TestCustomEditorShortcutsLeaveUnmodifiedNativeCommandsAlone(t *testing.T) {
 	state := &editor.State{Buffer: buffer}
 	a.applyCodeEditorPreferences(state)
 	tester := ui.NewTester(func() {
-		editor.View(state).Fill().AutoFocus()
+		editor.View(state).AutoFocus().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill))
 	}, 600, 400)
 	tester.Frame()
 	state.Select(0, 0)
@@ -304,7 +303,7 @@ func TestPreferredEditorBindingsWorkWithoutConfiguration(t *testing.T) {
 			state := &editor.State{Buffer: editor.NewBuffer("one\ntwo\nthree\n")}
 			a.applyCodeEditorPreferences(state)
 			tester := ui.NewTester(func() {
-				editor.View(state).Fill().AutoFocus()
+				editor.View(state).AutoFocus().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill))
 			}, 600, 400)
 			tester.Frame()
 			state.Select(test.start, test.start)
@@ -325,38 +324,38 @@ func TestOutlineShortcutUsesCurrentEditorPaneAndOverrides(t *testing.T) {
 	h.app.code.visiblePaths = []string{"main.go"}
 	h.app.code.filesLoaded = true
 	h.app.settings.EditorKeyBindings = map[string][]string{editorShortcutOutlineID: {"ctrl+shift+d"}}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Code editor"); err != nil {
 		t.Fatalf("focus code editor: %v", err)
 	}
 	h.tester.Key(ui.Ctrl|ui.Shift, ui.KeyD)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageDialog != codeLanguageDialogSymbols {
 		t.Fatal("custom Ctrl+Shift+D did not open Outline in the editor pane")
 	}
 	h.app.closeCodeLanguageDialog()
 	h.app.settings.EditorKeyBindings = map[string][]string{editorShortcutOutlineID: {}}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Ctrl|ui.Shift, ui.KeyD)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageDialog != codeLanguageDialogNone {
 		t.Fatal("cleared Outline shortcut remained active")
 	}
 	h.app.settings.EditorKeyBindings = nil
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Code editor"); err != nil {
 		t.Fatalf("focus code editor: %v", err)
 	}
 	h.tester.Key(ui.Ctrl|ui.Shift, ui.KeyE)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageDialog != codeLanguageDialogSymbols {
 		t.Fatal("restored Outline shortcut did not work")
 	}
 	h.app.closeCodeLanguageDialog()
 	h.app.settings.DisableShortcuts = true
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Ctrl|ui.Shift, ui.KeyE)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageDialog != codeLanguageDialogNone {
 		t.Fatal("Outline shortcut ignored Disable shortcuts")
 	}
@@ -366,9 +365,9 @@ func TestCodeEditorShortcutHelpShowsEffectiveBindings(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.workspaceTab = sectionCode
 	h.app.settings.EditorKeyBindings = map[string][]string{editor.DuplicateLinesDown.String(): {"ctrl+shift+d"}}
-	h.tester.Frame()
+	h.refresh()
 	h.app.openCurrentKeybindings()
-	h.tester.Frame()
+	h.refresh()
 	for _, text := range []string{"Code editor", "Duplicate line down", "Ctrl+Shift+D", "Open Outline"} {
 		if !h.tester.HasText(text) {
 			t.Errorf("editor shortcut help is missing %q", text)

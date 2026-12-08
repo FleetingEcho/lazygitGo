@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -58,8 +56,8 @@ func scrollLanguageServerSettingIntoView(t *testing.T, h *harness, label string)
 		if bounds.Y < 0 {
 			delta = -360
 		}
-		h.tester.Scroll(700, 480, 0, delta)
-		h.tester.Frame()
+		h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, delta)
+		h.refresh()
 	}
 	t.Fatalf("could not scroll language-server setting %q into view", label)
 }
@@ -84,31 +82,31 @@ func TestLanguageServerFormatterSettingsPersistEnabledAndDisabled(t *testing.T) 
 			h.app.pathUserData = t.TempDir()
 			h.app.settingsUI.page = settingsPageLSP
 			h.app.openSettings()
-			h.tester.Frame()
-			h.tester.Scroll(700, 480, 0, 1800)
-			h.tester.Frame()
+			h.refresh()
+			h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+			h.refresh()
 			if err := h.tester.Click("Search language servers"); err != nil {
 				t.Fatal(err)
 			}
 			h.tester.Type(test.query)
-			h.tester.Frame()
+			h.refresh()
 			if err := h.tester.Click("Configure " + test.profileName); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if test.initiallyEnabled {
 				scrollLanguageServerSettingIntoView(t, h, "Enable "+test.profileName)
 				if err := h.tester.Click("Enable " + test.profileName); err != nil {
 					t.Fatal(err)
 				}
-				h.tester.Frame()
+				h.refresh()
 			}
 			scrollLanguageServerSettingIntoView(t, h, test.profileName+" formatter command")
 			if err := h.tester.Click(test.profileName + " formatter command"); err != nil {
 				t.Fatal(err)
 			}
 			h.tester.Type(test.command)
-			h.tester.Frame()
+			h.refresh()
 			server := h.app.settings.LanguageServers[test.id]
 			if !server.Disabled || server.Formatter != test.command {
 				t.Fatalf("disabled formatter settings = %#v", server)
@@ -133,7 +131,7 @@ func TestLanguageServerFormatterSettingsPersistEnabledAndDisabled(t *testing.T) 
 			if err := h.tester.Click("Enable " + test.profileName); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			server = h.app.settings.LanguageServers[test.id]
 			if server.Disabled || server.Formatter != test.command {
 				t.Fatalf("enabled formatter settings = %#v", server)
@@ -173,7 +171,7 @@ func TestCustomLanguageServerEditPreservesFormatter(t *testing.T) {
 	}
 	h.app.settingsUI.page = settingsPageLSP
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	scrollLanguageServerSettingIntoView(t, h, "Save custom language server")
 	if err := h.tester.Click("Save custom language server"); err != nil {
 		t.Fatal(err)
@@ -205,11 +203,11 @@ func TestGoLanguageServerSettingsPersistAndTestWithoutAShell(t *testing.T) {
 
 	h := menuTestApp(t)
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("LSP settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("gopls executable path") || h.tester.HasText("Test server") || !h.tester.HasText("Go (gopls)") {
 		t.Fatalf("LSP settings should have only the catalog's Go profile: %q", h.texts())
 	}
@@ -225,21 +223,21 @@ func TestGoLanguageServerSettingsPersistAndTestWithoutAShell(t *testing.T) {
 		}
 	}
 
-	h.tester.Scroll(700, 480, 0, 1800)
-	h.tester.Frame()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+	h.refresh()
 	if err := h.tester.Click("Search language servers"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Type("gopls")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Configure Go (gopls)"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Enable Go (gopls)"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if server := h.app.goLanguageServerSettings(); !server.Disabled {
 		t.Fatalf("the enable switch did not persist disabled state: %#v", server)
 	}
@@ -247,8 +245,8 @@ func TestGoLanguageServerSettingsPersistAndTestWithoutAShell(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h.tester.Scroll(700, 480, 0, 300)
-	h.tester.Frame()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 300)
+	h.refresh()
 	if err := h.tester.Click("Go (gopls) executable path"); err != nil {
 		t.Fatal(err)
 	}
@@ -258,22 +256,22 @@ func TestGoLanguageServerSettingsPersistAndTestWithoutAShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Type("-remote=auto\n-debug")
-	h.tester.Frame()
+	h.refresh()
 
 	server := h.app.goLanguageServerSettings()
 	if server.Disabled || server.Path != "C:/tools/gopls.exe" ||
 		!reflect.DeepEqual(server.Arguments, []string{"-remote=auto", "-debug"}) {
 		t.Fatalf("stored gopls profile = %#v", server)
 	}
-	h.tester.Scroll(700, 480, 0, 360)
-	h.tester.Frame()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 360)
+	h.refresh()
 	if err := h.tester.Click("Test Go (gopls)"); err != nil {
 		t.Fatal(err)
 	}
 	h.waitFor(t, "the language-server test", func() bool {
 		return !h.app.lsp.testBusy && h.app.lsp.testResult != ""
 	})
-	h.tester.Frame()
+	h.refresh()
 	invoked := <-called
 	if invoked.program != server.Path || !reflect.DeepEqual(invoked.arguments, server.Arguments) {
 		t.Fatalf("version command = %#v, want program %q arguments %q", invoked, server.Path, server.Arguments)
@@ -287,35 +285,35 @@ func TestLanguageServerCatalogConfiguresGoInline(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.settingsUI.page = settingsPageLSP
 	h.app.openSettings()
-	h.tester.Frame()
-	h.tester.Scroll(700, 480, 0, 1800)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+	h.refresh()
 	if err := h.tester.Click("Search language servers"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Type("gopls")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Configure Go (gopls)"); err != nil {
 		t.Fatalf("Go cannot be configured from its catalog row: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Enable Go (gopls)") || h.tester.HasText("Use the Go language server controls above to configure gopls.") {
 		t.Fatalf("Go catalog configuration is missing: %q", h.texts())
 	}
-	h.tester.Scroll(700, 480, 0, 300)
-	h.tester.Frame()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 300)
+	h.refresh()
 	if err := h.tester.Click("Go (gopls) executable path"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Type("/zed/gopls")
-	h.tester.Frame()
+	h.refresh()
 	if got := h.app.goLanguageServerSettings().Path; got != "/zed/gopls" {
 		t.Fatalf("catalog gopls path = %q, want /zed/gopls", got)
 	}
 	if err := h.tester.Click("Enable Go (gopls)"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.goLanguageServerSettings().Disabled {
 		t.Fatal("the catalog Enable control did not update the gopls profile")
 	}

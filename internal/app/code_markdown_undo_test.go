@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -20,16 +18,16 @@ func TestMarkdownEditBeforeAFootnoteKeepsUndo(t *testing.T) {
 		if err := h.tester.Click(name); err != nil {
 			t.Fatal(err)
 		}
-		h.tester.Frame()
+		h.refresh()
 	}
 	doc := document.markdown.doc
 	text := doc.Text().String()
 	at := len([]rune(text[:strings.Index(text, "careful")])) + len("careful")
 	doc.SetSelection(at, at)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("X")
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if got, want := document.state.Buffer.String(), strings.Replace(source, "careful", "carefulX", 1); got != want {
 		t.Fatalf("file:\n%q\nwant:\n%q", got, want)
 	}

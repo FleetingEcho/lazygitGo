@@ -232,7 +232,7 @@ func TestCodeSearchIndexBuildsAndRefreshesAutomatically(t *testing.T) {
 	h.waitFor(t, "automatic background index build", func() bool {
 		return h.app.code.searchIndex.status == codeSearchIndexReady && !h.app.code.searchIndex.busy
 	})
-	h.tester.Frame()
+	h.refresh()
 	state := h.app.code.searchIndex
 	if state.directory == "" || state.documents != 1 || state.bytes <= 0 || state.err != "" {
 		t.Fatalf("automatically built index state = %+v", state)

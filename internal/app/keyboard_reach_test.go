@@ -26,15 +26,6 @@ func reachableControls(h *harness, a *app) map[string]int {
 	return out
 }
 
-func focusedButton(h *harness) (ui.AccessInfo, bool) {
-	for _, info := range h.tester.AccessAll() {
-		if info.Focused && info.Name != "" && info.Role != ui.RoleList && info.Role != ui.RoleGroup {
-			return info, true
-		}
-	}
-	return ui.AccessInfo{}, false
-}
-
 // walkWithKeys visits what forward travel reaches: Tab goes to the next stop
 // and Right walks along the row it landed on, never leaving that line.
 func walkWithKeys(h *harness, steps int) map[string]bool {

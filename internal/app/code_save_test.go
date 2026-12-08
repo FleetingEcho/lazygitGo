@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -97,7 +95,7 @@ func TestCodeSaveConflictCanReloadOrOverwrite(t *testing.T) {
 			files["note.txt"] = "external\n"
 
 			h.app.saveCodeDocument(document)
-			h.tester.Frame()
+			h.refresh()
 			if h.app.confirm == nil || h.app.confirm.confirmLabel != "Overwrite" ||
 				h.app.confirm.alternativeLabel != "Reload" || !h.app.confirm.destructive {
 				t.Fatalf("conflict confirmation = %+v", h.app.confirm)
@@ -105,7 +103,7 @@ func TestCodeSaveConflictCanReloadOrOverwrite(t *testing.T) {
 			if err := h.tester.Click(action); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 
 			if action == "Reload" {
 				document = waitForCodeDocument(t, h, "note.txt")
@@ -130,7 +128,7 @@ func TestCodeManualSaveAndUnsavedCloseChoices(t *testing.T) {
 			h.app.openCodeFile("note.txt", 0)
 			doc := waitForCodeDocument(t, h, "note.txt")
 			doc.state.Insert("changed\n")
-			h.tester.Frame()
+			h.refresh()
 			_, dirtyDot := h.tester.Find("Unsaved changes")
 			if !dirtyDot || h.tester.HasText("Saved automatically") {
 				t.Fatal("unsaved tab indicator/status is incorrect")
@@ -138,9 +136,9 @@ func TestCodeManualSaveAndUnsavedCloseChoices(t *testing.T) {
 			h.app.openCodeFile("other.txt", 0)
 			waitForCodeDocument(t, h, "other.txt")
 			h.app.setWorkspaceTab(sectionHistory)
-			h.tester.Frame()
+			h.refresh()
 			h.app.setWorkspaceTab(sectionCode)
-			h.tester.Frame()
+			h.refresh()
 			if len(written) != 0 || h.app.code.documents["note.txt"] != doc {
 				t.Fatal("navigation saved or replaced a dirty preview")
 			}
@@ -148,7 +146,7 @@ func TestCodeManualSaveAndUnsavedCloseChoices(t *testing.T) {
 				writeWorkingFile = func(string, []byte) error { return errors.New("disk full") }
 			}
 			h.app.closeCodeFile("note.txt")
-			h.tester.Frame()
+			h.refresh()
 			if h.app.confirm == nil {
 				t.Fatal("closing dirty tab did not prompt")
 			}
@@ -159,7 +157,7 @@ func TestCodeManualSaveAndUnsavedCloseChoices(t *testing.T) {
 			if err := h.tester.Click(button); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			kept := choice == "Cancel" || choice == "Save failure"
 			if (h.app.code.documents["note.txt"] != nil) != kept {
 				t.Fatalf("close choice %s lost or retained wrong tab", choice)
@@ -186,16 +184,16 @@ func TestCodeSaveShortcutsKeepUndoAndClearDirtyDot(t *testing.T) {
 	doc := waitForCodeDocument(t, h, "note.txt")
 	for _, mods := range []ui.Modifiers{ui.Ctrl, ui.Cmd} {
 		doc.state.Insert("edit\n")
-		h.tester.Frame()
+		h.refresh()
 		h.tester.Key(mods, ui.KeyS)
-		h.tester.Frame()
+		h.refresh()
 		_, dirtyDot := h.tester.Find("Unsaved changes")
 		if doc.state.Buffer.Modified() || !strings.Contains(written["note.txt"], "edit") || dirtyDot {
 			t.Fatalf("save shortcut mods=%v modified=%v written=%q dot=%v texts=%q", mods, doc.state.Buffer.Modified(), written["note.txt"], h.tester.HasText("●"), h.texts())
 		}
 	}
 	doc.state.Run(editor.Undo)
-	h.tester.Frame()
+	h.refresh()
 	if !doc.state.Buffer.Modified() {
 		t.Fatal("saving destroyed undo history")
 	}
@@ -211,31 +209,31 @@ func TestCodeExplorerRetainsFolderChoicesAcrossNavigationAndRefresh(t *testing.T
 	if err := h.tester.Click("Expand directory src"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("nested") || h.tester.HasText("file.txt") {
 		t.Fatal("opening parent unexpectedly expanded children")
 	}
 	if err := h.tester.Click("Expand directory src/nested"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.app.setWorkspaceTab(sectionHistory)
-	h.tester.Frame()
+	h.refresh()
 	h.app.setWorkspaceTab(sectionCode)
-	h.tester.Frame()
+	h.refresh()
 	h.app.requestCodeFiles()
 	h.waitFor(t, "refreshed explorer", func() bool { return !h.app.code.filesLoading })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("file.txt") || h.tester.HasText("guide.txt") {
 		t.Fatal("navigation or refresh changed folder choices")
 	}
 	h.app.code.filter = "guide"
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("guide.txt") {
 		t.Fatal("filter failed to reveal a match")
 	}
 	h.app.code.filter = ""
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("guide.txt") {
 		t.Fatal("filter changed remembered folder choices")
 	}
@@ -283,6 +281,7 @@ func TestShellMiddleClickOnDirtyInactiveTabPromptsBeforeClosing(t *testing.T) {
 	page.app.code.documents = map[string]*codeDocument{"note.txt": {path: "note.txt", state: state}}
 	page.app.code.tabs = []string{"note.txt"}
 	page.app.code.active = "note.txt"
+	redraw()
 	tt.Frame()
 
 	middleClickTab(t, tt, "dirty")
@@ -290,6 +289,7 @@ func TestShellMiddleClickOnDirtyInactiveTabPromptsBeforeClosing(t *testing.T) {
 		t.Fatal("closing a dirty inactive tab skipped its unsaved-changes prompt")
 	}
 	page.app.cancelConfirm()
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 2 || len(page.app.dirtyCodePaths()) != 1 {
 		t.Fatal("cancel failed to keep the tab and its edits")
@@ -303,16 +303,16 @@ func TestEditorMiddleClickClosesThePointedFileAndProtectsEdits(t *testing.T) {
 	first := openRealCodeDocument(t, h, "first.txt")
 	first.state.Insert("edit")
 	openRealCodeDocument(t, h, "second.txt")
-	h.tester.Frame()
+	h.refresh()
 
 	h.app.code.fileOperationBusy = true
-	h.tester.Frame()
+	h.refresh()
 	middleClickTab(t, h.tester, "Editor tab first.txt")
 	if h.app.confirm != nil || len(h.app.code.tabs) != 2 {
 		t.Fatal("middle-click bypassed the busy editor's close guard")
 	}
 	h.app.code.fileOperationBusy = false
-	h.tester.Frame()
+	h.refresh()
 	middleClickTab(t, h.tester, "Editor tab first.txt")
 	if h.app.confirm == nil || h.app.confirm.detail != "first.txt" || h.app.code.active != "second.txt" {
 		t.Fatalf("closing the inactive editor tab selected %q with prompt %+v", h.app.code.active, h.app.confirm)
@@ -320,7 +320,7 @@ func TestEditorMiddleClickClosesThePointedFileAndProtectsEdits(t *testing.T) {
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.documents["first.txt"] != first || !first.state.Buffer.Modified() {
 		t.Fatal("canceling the close lost the edit")
 	}
@@ -328,7 +328,7 @@ func TestEditorMiddleClickClosesThePointedFileAndProtectsEdits(t *testing.T) {
 	if err := h.tester.Click("Don't Save"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.code.tabs) != 1 || h.app.code.active != "second.txt" {
 		t.Fatalf("discarding the inactive file left tabs %v, active %q", h.app.code.tabs, h.app.code.active)
 	}

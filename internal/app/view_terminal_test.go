@@ -21,39 +21,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
 
-type monitoredTerminalConn struct {
-	net.Conn
-	closed chan struct{}
-	once   sync.Once
-}
-
-func (c *monitoredTerminalConn) Close() error {
-	c.once.Do(func() { close(c.closed) })
-	return c.Conn.Close()
-}
-
-type monitoredTerminalPeer struct {
-	net.Conn
-	closed chan struct{}
-}
-
-// newMonitoredTerminal returns a real terminal over an in-memory connection.
-// Closing the terminal must close the monitored side; the peer stays test-owned.
-func newMonitoredTerminal(options terminal.Options, peers chan<- monitoredTerminalPeer) (*terminal.Terminal, error) {
-	terminalSide, peerSide := net.Pipe()
-	monitored := &monitoredTerminalConn{Conn: terminalSide, closed: make(chan struct{})}
-	options.Conn = monitored
-	options.NoBlink = true
-	pane, err := terminal.New(options)
-	if err != nil {
-		_ = monitored.Close()
-		_ = peerSide.Close()
-		return nil, err
-	}
-	peers <- monitoredTerminalPeer{Conn: peerSide, closed: monitored.closed}
-	return pane, nil
-}
-
 func requireTerminalClosed(t *testing.T, peer monitoredTerminalPeer) {
 	t.Helper()
 	select {

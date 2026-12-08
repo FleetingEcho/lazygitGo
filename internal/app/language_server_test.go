@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -114,8 +112,8 @@ func TestGoLanguageServerSynchronizesOpenChangeAndClose(t *testing.T) {
 	}
 
 	document.state.Insert("// changed\n")
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	events = connection.snapshot()
 	if len(events) != 2 {
 		t.Fatalf("editing emitted a save before the user saved: %#v", events)
@@ -131,7 +129,7 @@ func TestGoLanguageServerSynchronizesOpenChangeAndClose(t *testing.T) {
 	}
 
 	h.app.closeCodeFile("main.go")
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "didClose and server shutdown", func() bool {
 		events = connection.snapshot()
 		return len(events) >= 4 && connection.isClosed()
@@ -164,7 +162,7 @@ func TestGoLanguageServerSurvivesPreviewReplacement(t *testing.T) {
 
 	h.app.openCodeFile("second.go", 0)
 	waitForCodeDocument(t, h, "second.go")
-	h.tester.Frame()
+	h.refresh()
 	events := connection.snapshot()
 	// Replacing a preview removes its tab, not its cached document. Both
 	// files stay open on the warm server; the second opens with the full
@@ -204,7 +202,7 @@ func TestGoLanguageServerUsesConfiguredProgramAndRejectsStaleStartup(t *testing.
 	select {
 	case launch = <-started:
 	default:
-		h.tester.Frame()
+		h.refresh()
 		launch = <-started
 	}
 	if launch.Program != "C:/tools/gopls.exe" || !reflect.DeepEqual(launch.Arguments, []string{"-remote=auto"}) {
@@ -222,7 +220,7 @@ func TestGoLanguageServerUsesConfiguredProgramAndRejectsStaleStartup(t *testing.
 	if repaint {
 		t.Fatal("a stale language-server startup repainted the window")
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the stale connection shutdown", connection.isClosed)
 	if h.app.lsp.goServer != nil {
 		t.Fatal("a connection from before reset became active")

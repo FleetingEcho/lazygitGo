@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -113,7 +111,7 @@ func languageSymbolsHarness(t *testing.T) (*harness, *codeDocument) {
 	h.app.code.active = document.path
 	h.app.code.tabs = []string{document.path}
 	h.app.openLanguageSymbols(document)
-	h.tester.Frame()
+	h.refresh()
 	return h, document
 }
 
@@ -133,7 +131,7 @@ func TestLanguageSymbolsDialogRendersFiltersSearchAndNavigation(t *testing.T) {
 	if err := h.tester.Click("Types symbols (1)"); err != nil {
 		t.Fatalf("choose type filter: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageSymbols.filter != languageSymbolFilterTypes || !h.tester.HasText("DocumentLine") {
 		t.Fatalf("type filter did not show the document type: filter=%d", h.app.code.languageSymbols.filter)
 	}
@@ -147,14 +145,14 @@ func TestLanguageSymbolsDialogRendersFiltersSearchAndNavigation(t *testing.T) {
 		t.Fatalf("focus symbol search: %v", err)
 	}
 	h.tester.Type("fields")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageSymbols.query != "fields" || !h.tester.HasText("fields") || h.tester.HasText("renderData") {
 		t.Fatalf("nested symbol search did not filter the rendered list: %q", h.texts())
 	}
 	if err := h.tester.Click("Go to fields, main.go:62"); err != nil {
 		t.Fatalf("open nested symbol: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageDialog != codeLanguageDialogNone || document.state.CursorPos().Line != 61 {
 		t.Fatalf("symbol navigation failed: dialog=%v pendingLine=%d cursor=%+v", h.app.code.languageDialog, document.pendingLine, document.state.CursorPos())
 	}
@@ -163,7 +161,7 @@ func TestLanguageSymbolsDialogRendersFiltersSearchAndNavigation(t *testing.T) {
 	h.app.openLanguageSymbols(document)
 	document.symbols = languageSymbolsFixture()
 	document.symbolsRequested = true
-	h.tester.Frame()
+	h.refresh()
 	if state := h.app.code.languageSymbols; state.query != "" || state.filter != languageSymbolFilterAll || state.collapsed != nil || h.app.code.languageDialog != codeLanguageDialogSymbols {
 		t.Fatal("reopening outline did not restore its clean symbol view")
 	}
@@ -174,14 +172,14 @@ func TestLanguageSymbolsDialogCollapseSortAndKeyboard(t *testing.T) {
 	if err := h.tester.Click("Collapse all symbols"); err != nil {
 		t.Fatalf("collapse outline: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("sourceMap") || h.tester.HasText("fields") {
 		t.Fatal("collapsed parent rows left their children visible")
 	}
 	if err := h.tester.Click("Expand renderData"); err != nil {
 		t.Fatalf("expand individual symbol: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("sourceMap") {
 		t.Fatal("expanding one declaration did not restore its child")
 	}
@@ -189,11 +187,11 @@ func TestLanguageSymbolsDialogCollapseSortAndKeyboard(t *testing.T) {
 	if err := h.tester.Click("Sort document symbols"); err != nil {
 		t.Fatalf("open sort menu: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("By name"); err != nil {
 		t.Fatalf("sort symbols by name: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageSymbols.sort != languageSymbolSortName || !h.tester.HasText("By name") {
 		t.Fatal("sort selection did not update the toolbar")
 	}
@@ -202,19 +200,19 @@ func TestLanguageSymbolsDialogCollapseSortAndKeyboard(t *testing.T) {
 		t.Fatalf("focus symbol search: %v", err)
 	}
 	h.tester.Key(0, ui.KeyDown)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageSymbols.selected != 0 {
 		t.Fatal("Down did not move focus from search to the first visible symbol")
 	}
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageDialog != codeLanguageDialogNone || document.state.CursorPos().Line != 60 {
 		t.Fatalf("list Enter did not open the selected symbol: dialog=%v cursor=%+v", h.app.code.languageDialog, document.state.CursorPos())
 	}
 	h.app.openLanguageSymbols(document)
 	document.symbols = languageSymbolsFixture()
 	document.symbolsRequested = true
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Search document symbols"); err != nil {
 		t.Fatalf("focus symbol search: %v", err)
 	}
@@ -222,7 +220,7 @@ func TestLanguageSymbolsDialogCollapseSortAndKeyboard(t *testing.T) {
 		t.Fatal("symbol search is not receiving text input")
 	}
 	h.tester.Type("Storage")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageSymbols.query != "Storage" {
 		t.Fatalf("typed symbol search = %q, want Storage", h.app.code.languageSymbols.query)
 	}
@@ -230,7 +228,7 @@ func TestLanguageSymbolsDialogCollapseSortAndKeyboard(t *testing.T) {
 		t.Fatal("case-insensitive search did not expose the nested constant")
 	}
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageDialog != codeLanguageDialogNone || document.state.CursorPos().Line != 110 {
 		t.Fatalf("Enter did not open the first matching symbol: line=%d dialog=%v cursor=%+v", document.pendingLine, h.app.code.languageDialog, document.state.CursorPos())
 	}
@@ -256,7 +254,7 @@ func TestOutlineToolbarButtonIsIconWithTooltip(t *testing.T) {
 	h.app.code.files = []string{"main.go"}
 	h.app.code.visiblePaths = []string{"main.go"}
 	h.app.code.filesLoaded = true
-	h.tester.Frame()
+	h.refresh()
 	button, ok := h.tester.AccessByRole(ui.RoleButton, "Outline")
 	if !ok {
 		t.Fatal("outline toolbar button is not visible")
@@ -267,16 +265,16 @@ func TestOutlineToolbarButtonIsIconWithTooltip(t *testing.T) {
 	if button.Description != "Symbols in the current document" {
 		t.Fatalf("outline tooltip = %q, want Symbols in the current document", button.Description)
 	}
-	h.tester.Move(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
+	h.tester.MoveTo(ui.Point{X: button.Bounds.X + button.Bounds.W/2, Y: button.Bounds.Y + button.Bounds.H/2})
 	h.tester.Advance(time.Second)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Symbols in the current document") {
 		t.Fatal("hovering the outline icon did not show its tooltip")
 	}
 	if err := h.tester.Click("Outline"); err != nil {
 		t.Fatalf("open outline from icon button: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.languageDialog != codeLanguageDialogSymbols || h.app.code.languageDocument != document {
 		t.Fatal("outline icon did not open the current document's symbols")
 	}
@@ -288,7 +286,7 @@ func TestLanguageSymbolsDialogLoadingAndEmptyResults(t *testing.T) {
 		t.Fatalf("focus symbol search: %v", err)
 	}
 	h.tester.Type("no-such-symbol")
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("No matching symbols") || h.tester.HasText("Loading document symbols…") {
 		t.Fatal("an empty search did not show the filtered empty state")
 	}
@@ -299,13 +297,13 @@ func TestLanguageSymbolsDialogLoadingAndEmptyResults(t *testing.T) {
 	}
 	h.app.closeCodeLanguageDialog()
 	h.app.openLanguageSymbols(document)
-	h.tester.Frame()
+	h.refresh()
 	if response == nil || !document.symbolsLoading || !h.tester.HasText("Loading document symbols…") {
 		t.Fatal("a pending symbol request did not show its loading state")
 	}
 	response(json.RawMessage(`[]`), nil)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if document.symbolsLoading || !h.tester.HasText("No document symbols found") {
 		t.Fatal("a completed empty response did not replace the loading indicator")
 	}

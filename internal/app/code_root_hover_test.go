@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -15,7 +13,7 @@ func TestCodeRepositoryRootRowsAreConsecutive(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"assets/note.txt": "note\n"})
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 	root, found := h.tester.Find("Collapse directory Repository root")
 	if !found {
 		t.Fatalf("repository root row is missing: %v", h.tester.Texts())
@@ -39,7 +37,7 @@ func TestCodeRepositoryRootRowHoverHasRoundedHighlight(t *testing.T) {
 	tester := ui.NewTester(func() {
 		c := ui.Current()
 		theme = c.Theme()
-		a.codeRepositoryRootRow(theme)
+		a.codeRepositoryRootRow()
 	}, 300, 60)
 	tester.Frame()
 	row, ok := tester.Find("Collapse directory Repository root")
@@ -57,7 +55,7 @@ func TestCodeRepositoryRootRowHoverHasRoundedHighlight(t *testing.T) {
 	}
 	x, y := row.X+2, row.Y+row.H/2
 	before := pixel(x, y)
-	tester.Move(row.X+row.W/2, y)
+	tester.MoveTo(ui.Point{X: row.X + row.W/2, Y: y})
 	tester.Frame()
 	if got, want := pixel(x, y), paint(theme.SurfaceHover); got != want {
 		t.Fatalf("hover painted %v, want the SurfaceHover face %v (before %v)", got, want, before)

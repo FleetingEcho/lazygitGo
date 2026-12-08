@@ -13,47 +13,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// syncCacheCleanup runs reclamation synchronously for deterministic tests.
-func syncCacheCleanup(t *testing.T) {
-	t.Helper()
-	previous := cacheCleanupAsync
-	cacheCleanupAsync = func(fn func()) { fn() }
-	t.Cleanup(func() { cacheCleanupAsync = previous })
-}
-
-func cacheTestRepository(t *testing.T, parent, name string) string {
-	t.Helper()
-	root := filepath.Join(parent, name)
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return root
-}
-
-// writeCacheForRepository creates exactly the files production creates, using
-// production's own path helpers so the tests cannot drift from the key format.
-func writeCacheForRepository(t *testing.T, a *app, root string) (string, string) {
-	t.Helper()
-	indexDir := codeSearchIndexDirectory(a.pathCache, root)
-	if indexDir == "" {
-		t.Fatalf("no index directory for %q", root)
-	}
-	if err := os.MkdirAll(indexDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(indexDir, "working_00001.zoekt"), []byte("shards"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	recovery := codeRecoveryPath(a.pathUserData, root)
-	if err := os.MkdirAll(filepath.Dir(recovery), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(recovery, []byte(`{"version":1}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return indexDir, recovery
-}
-
 func assertCachePaths(t *testing.T, indexDir, recovery string, want bool) {
 	t.Helper()
 	_, indexErr := os.Stat(indexDir)

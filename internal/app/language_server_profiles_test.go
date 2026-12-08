@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -176,10 +174,10 @@ func TestTyAndRuffSharePythonDocuments(t *testing.T) {
 	h.waitFor(t, "ty and Ruff to open Python", func() bool {
 		return len(ty.snapshot()) > 0 && len(ruff.snapshot()) > 0
 	})
-	h.tester.Frame()
+	h.refresh()
 	document.state.Insert("# changed\n")
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	h.app.saveCodeDocument(document)
 	for name, events := range map[string][]languageServerDocumentEvent{"ty": ty.snapshot(), "Ruff": ruff.snapshot()} {
 		if len(events) < 3 || events[0].kind != "open" || events[0].language != "python" ||
@@ -245,8 +243,8 @@ func TestMultipleLanguageServersShareATypeScriptDocument(t *testing.T) {
 		t.Fatalf("didOpen language IDs = %q and %q", typescript.snapshot()[0].language, tailwind.snapshot()[0].language)
 	}
 	document.state.Insert("// changed\n")
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	h.app.saveCodeDocument(document)
 	for name, events := range map[string][]languageServerDocumentEvent{
 		"TypeScript": typescript.snapshot(), "Tailwind": tailwind.snapshot(),
@@ -300,7 +298,7 @@ func TestTypeScriptPreviewKeepsCachedDocumentsOpen(t *testing.T) {
 
 	h.app.openCodeFile("second.ts", 0)
 	waitForCodeDocument(t, h, "second.ts")
-	h.tester.Frame()
+	h.refresh()
 	events := connection.snapshot()
 	if len(events) != 2 {
 		t.Fatalf("preview replacement emitted %#v, want both cached documents open; server=%#v active=%q", events, h.app.lsp.additional["typescript"], h.app.code.active)
@@ -420,7 +418,7 @@ func TestDiagnosticsFromMultipleServersAreCombined(t *testing.T) {
 	h.updates.waitForUpdate(t)
 	h.app.handleLanguageServerDiagnostics("oxlint", makeNotification("second", "oxlint", 10), func() bool { return true })
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if diagnostics := document.state.Diagnostics(); len(diagnostics) != 2 {
 		t.Fatalf("combined diagnostics = %#v", diagnostics)
 	}

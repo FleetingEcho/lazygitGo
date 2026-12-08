@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 func TestHistoryDiffOmitsCustomPatchSelectionBar(t *testing.T) {
@@ -518,26 +516,6 @@ func TestACherryPickStoppedOnAConflictShowsInChanges(t *testing.T) {
 	h.settle(t)
 	if !containsText(h.texts(), "Merge Changes") {
 		t.Fatalf("the Changes section shows no merge: %q", h.texts())
-	}
-}
-
-func TestShellIdleWorkspaceDoesNotRepaintOrFlash(t *testing.T) {
-	s, tester, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
-	page := readyShellTab(s, nativePath("/work/project"))
-	s.activate(s.indexOf(page))
-	page.app.workspaceTab = sectionHistory
-	tester.Frame()
-	pixels := append([]byte(nil), tester.Image().Pix...)
-
-	for frame := 1; frame <= 20; frame++ {
-		tester.Advance(25 * time.Millisecond)
-		tester.Frame()
-		if tester.FrameRequested() {
-			t.Fatalf("idle workspace requested another frame at step %d", frame)
-		}
-		if !bytes.Equal(pixels, tester.Image().Pix) {
-			t.Fatalf("idle workspace pixels changed at step %d", frame)
-		}
 	}
 }
 

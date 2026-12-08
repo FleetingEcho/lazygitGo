@@ -1,10 +1,9 @@
-//go:build uiport
-
 package app
 
 import (
 	"encoding/json"
 	"errors"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,14 +23,14 @@ func TestFailedExternalLanguageServerOffersManagedInstall(t *testing.T) {
 	profile, _ := languageServerProfileByID("ruff")
 	h.app.settings.LanguageServers["ruff"] = languageServerSettings{Path: "/external/ruff", Arguments: []string{"server"}}
 	h.app.lsp.additional["ruff"] = &managedLanguageServer{profile: profile, error: "initialize failed"}
-	h.tester.Frame()
+	h.refresh()
 
 	button, found := h.tester.Find("Language servers")
 	if !found {
 		t.Fatal("the failed language server has no status button")
 	}
-	h.tester.Move(button.X+button.W/2, button.Y+button.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
+	h.refresh()
 	if _, found := h.tester.Find("Install managed Ruff"); !found {
 		t.Fatalf("failed external server has no managed install action: %q", h.texts())
 	}
@@ -354,9 +353,9 @@ func TestManagedLifecycleBusyAndUninstallingStates(t *testing.T) {
 	h.app.lsp.uninstalling = map[string]bool{"ruff": true}
 	h.app.settingsUI.page = settingsPageLSP
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	h.app.lsp.catalogQuery = "Ruff"
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Removing…") || h.tester.HasText("Installing…") {
 		t.Fatalf("managed-removal state is inaccurate: %q", h.texts())
 	}

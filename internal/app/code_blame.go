@@ -52,10 +52,6 @@ type codeBlameHoverState struct {
 	// linesCounted is true once the files carry their added and deleted lines;
 	// a commit too big to count shows none rather than zeros.
 	linesCounted bool
-	// drawn is set each frame the editor draws the card. The editor drops its
-	// hover on its own once the pointer has left it, and tells nobody, so a
-	// frame that builds the editor without drawing the card means it is gone.
-	drawn bool
 	// minHeight is the tallest the card has been: it never shrinks, so it does
 	// not move as its content changes.
 	minHeight float32
@@ -119,9 +115,6 @@ func invalidateCodeBlame(document *codeDocument) {
 
 func (a *app) syncCodeBlame(document *codeDocument) {
 	defer a.guardCodeBlame(document)
-	if a.codeBlameHover.source == document {
-		a.codeBlameHover.drawn = false
-	}
 	if !codeBlameAvailable(document) || !document.blameEnabled {
 		return
 	}
@@ -566,7 +559,6 @@ func (a *app) configureCodeBlame(document *codeDocument) {
 	previousRender := document.state.RenderHover
 	document.state.RenderHover = func(panel ui.Element, hover *editor.HoverCard) {
 		if a.codeBlameHover.open && a.codeBlameHover.source == document {
-			a.codeBlameHover.drawn = true
 			a.renderCodeBlameHover(panel, hover)
 			return
 		}
@@ -903,15 +895,4 @@ func (a *app) openCodeBlameCommitInHistory() {
 	a.resetCommitDetails()
 	a.historyDiffTarget = &historyDiffTarget{hash: hash, path: path, line: line}
 	a.runCommitFilter(sectionHistory, hash)
-}
-
-// closeCodeBlameCardIfDismissed runs right after the frame built the editor. The
-// editor draws the card inside that build, so a card that is open but was not
-// drawn has been dismissed because the pointer left it: whatever it was still
-// reading stops at once.
-func (a *app) closeCodeBlameCardIfDismissed(document *codeDocument) {
-	hover := &a.codeBlameHover
-	if hover.open && hover.source == document && !hover.drawn {
-		a.closeCodeBlameDetails()
-	}
 }

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -18,19 +16,19 @@ func TestCodeSearchIndexButtonShowsStateAndBuilds(t *testing.T) {
 	h.app.snapshot.Root = t.TempDir()
 	h.app.setWorkspaceTab(sectionCode)
 	h.app.pathCache = t.TempDir()
-	h.tester.SetSize(1100, 800)
-	h.tester.Frame()
+	h.tester.Resize(1100, 800)
+	h.refresh()
 	if _, ok := h.tester.Find("Code search is not indexed"); !ok {
 		t.Fatal("an unindexed repository does not say so")
 	}
 	h.app.code.searchIndex.status = codeSearchIndexReady
 	h.app.code.searchIndex.documents = 12
-	h.tester.Frame()
+	h.refresh()
 	if _, ok := h.tester.Find("Code search index is ready"); !ok {
 		t.Fatal("an indexed repository does not say so")
 	}
 	h.app.code.searchIndex.status = codeSearchIndexUnavailable
-	h.tester.Frame()
+	h.refresh()
 	if _, ok := h.tester.Find("Code search index is too large"); !ok {
 		t.Fatal("a too-large repository does not say so")
 	}
@@ -63,7 +61,7 @@ func TestTruncatedPlainFolderSkipsCodeSearchIndex(t *testing.T) {
 	h.waitFor(t, "the truncated file list", func() bool { return a.code.filesLoaded })
 	a.startCodeSearchIndex()
 	a.invalidateCodeSearchIndex()
-	h.tester.Frame()
+	h.refresh()
 	state := a.code.searchIndex
 	if !a.code.filesTruncated || ctx.Err() == nil || state.busy || state.requested || state.rebuildScheduled || state.refreshScheduled {
 		t.Fatalf("the truncated listing left indexing active: truncated=%v, state=%+v", a.code.filesTruncated, state)
@@ -91,17 +89,11 @@ func TestCodeSearchIndexDoubleClickStopsAndRestarts(t *testing.T) {
 	defer cancel()
 	a.code.searchIndex = codeSearchIndexState{status: codeSearchIndexChecking, busy: true, cancel: cancel}
 	a.setWorkspaceTab(sectionCode)
-	h.tester.Frame()
+	h.refresh()
 	doubleClick := func(label string) {
 		t.Helper()
-		if err := h.tester.Click(label); err != nil {
-			t.Fatal(err)
-		}
-		h.tester.Frame()
-		if err := h.tester.Click(label); err != nil {
-			t.Fatal(err)
-		}
-		h.tester.Frame()
+		doubleClickAt(t, h.tester, label)
+		h.refresh()
 	}
 	doubleClick("Building the code search index")
 	if !a.code.searchIndexPaused || ctx.Err() == nil {
@@ -129,7 +121,7 @@ func TestOpeningARepositoryDoesNotStartTheSearchIndex(t *testing.T) {
 	a.snapshot.Root = t.TempDir()
 	a.code.filesLoaded, a.code.filesLoading = false, false
 	a.code.searchIndexWanted = false
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Advance(3 * time.Second)
 	if a.code.filesLoading || a.code.filesLoaded || a.code.searchIndex.busy || a.code.searchIndex.requested {
 		t.Fatalf("a repository nobody searched was prepared for indexing: loading %v, loaded %v, index %+v",
@@ -153,7 +145,7 @@ func TestEnteringCodeOrSearchingWantsTheSearchIndex(t *testing.T) {
 	}
 	a.code.searchIndexWanted = false
 	a.setWorkspaceTab(sectionCode)
-	h.tester.Frame()
+	h.refresh()
 	if !a.code.searchIndexWanted {
 		t.Fatal("entering the Code page did not ask for the index")
 	}

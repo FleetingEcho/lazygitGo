@@ -4,15 +4,20 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/egoist/mygo/plugins/terminal"
 	"image"
 	"image/color"
 	"image/png"
 	"math"
+	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1081,3 +1086,142 @@ index 3b18e51..9de77ba 100644
  third line
 +fourth line
 `
+
+// spanPlain reports whether a run of text is drawn without any style of its own.
+func spanPlain(span ui.Span) bool { return reflect.ValueOf(span.Style).IsZero() }
+
+// syncCacheCleanup runs reclamation synchronously for deterministic tests.
+func syncCacheCleanup(t *testing.T) {
+	t.Helper()
+	previous := cacheCleanupAsync
+	cacheCleanupAsync = func(fn func()) { fn() }
+	t.Cleanup(func() { cacheCleanupAsync = previous })
+}
+
+func cacheTestRepository(t *testing.T, parent, name string) string {
+	t.Helper()
+	root := filepath.Join(parent, name)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// writeCacheForRepository creates exactly the files production creates, using
+// production's own path helpers so the tests cannot drift from the key format.
+func writeCacheForRepository(t *testing.T, a *app, root string) (string, string) {
+	t.Helper()
+	indexDir := codeSearchIndexDirectory(a.pathCache, root)
+	if indexDir == "" {
+		t.Fatalf("no index directory for %q", root)
+	}
+	if err := os.MkdirAll(indexDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(indexDir, "working_00001.zoekt"), []byte("shards"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	recovery := codeRecoveryPath(a.pathUserData, root)
+	if err := os.MkdirAll(filepath.Dir(recovery), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(recovery, []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return indexDir, recovery
+}
+
+func focusedButton(h *harness) (ui.AccessInfo, bool) {
+	for _, info := range h.tester.AccessAll() {
+		if info.Focused && info.Name != "" && info.Role != ui.RoleList && info.Role != ui.RoleGroup {
+			return info, true
+		}
+	}
+	return ui.AccessInfo{}, false
+}
+
+var healthyGit = repository.GitInfo{Installed: true, VersionKnown: true, Version: repository.GitVersionInfo{Major: 2, Minor: 45}}
+
+func captureAgentTerminalOptions(t *testing.T) (<-chan terminal.Options, *atomic.Int32) {
+	t.Helper()
+	original := newTerminal
+	starts := make(chan terminal.Options, terminalSessionLimit+1)
+	peers := make(chan monitoredTerminalPeer, terminalSessionLimit+1)
+	var calls atomic.Int32
+	newTerminal = func(options terminal.Options) (*terminal.Terminal, error) {
+		calls.Add(1)
+		options.Command = append([]string(nil), options.Command...)
+		options.Env = append([]string(nil), options.Env...)
+		starts <- options
+		return newMonitoredTerminal(options, peers)
+	}
+	t.Cleanup(func() {
+		newTerminal = original
+		for {
+			select {
+			case peer := <-peers:
+				_ = peer.Close()
+			default:
+				return
+			}
+		}
+	})
+	return starts, &calls
+}
+
+func receiveAgentTerminalOptions(t *testing.T, starts <-chan terminal.Options) terminal.Options {
+	t.Helper()
+	select {
+	case options := <-starts:
+		return options
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the agent terminal to start")
+		return terminal.Options{}
+	}
+}
+
+type monitoredTerminalPeer struct {
+	net.Conn
+	closed chan struct{}
+}
+
+// newMonitoredTerminal returns a real terminal over an in-memory connection.
+// Closing the terminal must close the monitored side; the peer stays test-owned.
+func newMonitoredTerminal(options terminal.Options, peers chan<- monitoredTerminalPeer) (*terminal.Terminal, error) {
+	terminalSide, peerSide := net.Pipe()
+	monitored := &monitoredTerminalConn{Conn: terminalSide, closed: make(chan struct{})}
+	options.Conn = monitored
+	options.NoBlink = true
+	pane, err := terminal.New(options)
+	if err != nil {
+		_ = monitored.Close()
+		_ = peerSide.Close()
+		return nil, err
+	}
+	peers <- monitoredTerminalPeer{Conn: peerSide, closed: monitored.closed}
+	return pane, nil
+}
+
+type monitoredTerminalConn struct {
+	net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *monitoredTerminalConn) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
+}
+
+// doubleClickAt presses the second time of a double click on the element
+// labeled or showing label.
+func doubleClickAt(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	bounds, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("nothing to double click: %q", label)
+	}
+	point := ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2}
+	tt.PressButton(point, 0, 2)
+	tt.ReleaseButton(point, 0)
+}

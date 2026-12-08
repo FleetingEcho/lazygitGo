@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -30,10 +28,10 @@ func TestCodeMarkdownTickingTasksChangesOnlyTheBoxes(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"plan.md": before})
 	document := openRealCodeDocument(t, h, "plan.md")
 	h.tester.Click("Toggle Markdown preview")
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Click("Edit Markdown preview")
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 
 	rich := document.markdown.doc.Rich()
 	text := rich.Text()
@@ -50,8 +48,8 @@ func TestCodeMarkdownTickingTasksChangesOnlyTheBoxes(t *testing.T) {
 			}
 		})
 	})
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 
 	want := strings.Replace(before, "- [ ] Docker", "- [x] Docker", 1)
 	want = strings.Replace(want, "- [ ] 重写", "- [x] 重写", 1)

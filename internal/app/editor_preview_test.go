@@ -1,8 +1,7 @@
-//go:build uiport
-
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"os"
 	"testing"
 )
@@ -18,8 +17,8 @@ func TestScreenshotEditorOutline(t *testing.T) {
 	h.app.code.visiblePaths = []string{"main.go"}
 	h.app.code.filesLoaded = true
 	h.tester.SetDark(true)
-	h.tester.Frame()
-	h.tester.Move(0, 0)
+	h.refresh()
+	h.tester.MoveTo(ui.Point{X: 0, Y: 0})
 	saveScreenshot(t, directory, "editor-outline-dark", h.tester)
 }
 
@@ -35,10 +34,10 @@ func TestScreenshotEditorShortcutSettings(t *testing.T) {
 		"editor.outline":     {"ctrl+shift+o"},
 	}
 	h.tester.SetDark(true)
-	h.tester.Frame()
-	h.tester.Move(0, 0)
+	h.refresh()
+	h.tester.MoveTo(ui.Point{X: 0, Y: 0})
 	saveScreenshot(t, directory, "editor-shortcuts-dark", h.tester)
 	h.app.beginEditorShortcutRecording(editorShortcutActions()[0], 0)
-	h.tester.Frame()
+	h.refresh()
 	saveScreenshot(t, directory, "editor-shortcuts-recording-dark", h.tester)
 }
