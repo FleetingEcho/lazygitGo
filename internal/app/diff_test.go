@@ -325,9 +325,9 @@ func TestWholeWindowDiffLongDetailsShowTheWholeMessage(t *testing.T) {
 	// The maximized details scroll as a whole, so a long message takes the
 	// height it needs instead of the narrow pane's cap, and is not cut short
 	// behind an inner scroll of its own.
-	if h.app.diffFullscreenMessageHeight <= commitDescriptionMaxAutoHeight {
-		t.Fatalf("a long body was held to %v DIP, the narrow pane's cap of %v",
-			h.app.diffFullscreenMessageHeight, commitDescriptionMaxAutoHeight)
+	body, found := h.tester.Find("Commit message")
+	if !found || body.H <= commitDescriptionMaxAutoHeight {
+		t.Fatalf("a long body was held to %v DIP, the narrow pane's cap of %v", body.H, commitDescriptionMaxAutoHeight)
 	}
 	if h.app.diffFullscreenMessageScroll.MaxY() > 0 {
 		t.Fatalf("the maximized message still scrolls inside itself: maxY=%v",

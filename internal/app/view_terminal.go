@@ -1082,6 +1082,9 @@ func (a *app) terminalSessionHeader(id uint64) {
 					}
 				}))
 			button.PopoverMenu(func(m *ui.Menu) { a.terminalSessionMenu(m, id) })
+			// The button takes the pointer for its middle click, so a press on
+			// it would not reach the header's drag: it is a source itself.
+			button.Drag(terminalTabDrag{id: id})
 			button.Children(func() {
 				ui.Icon(terminalIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 				ui.Text(text(terminalSessionLabel)).Style(s.FontWeight(s.Bold), s.SingleLine(true))

@@ -53,6 +53,7 @@ func (h *gitSetupHarness) settle(t *testing.T) {
 			break
 		}
 	}
+	redraw()
 	h.tt.Frame()
 	h.tt.Frame()
 }
@@ -187,6 +188,7 @@ func TestOpeningAFileShowsAnErrorModal(t *testing.T) {
 	}
 	h.a.path = file
 	h.a.beginOpen()
+	redraw()
 	h.tt.Frame()
 	if h.a.confirm == nil || !h.tt.HasText("This is a file, not a folder") || !h.tt.HasText(file) {
 		t.Fatalf("a file path did not raise the error modal: %q", h.tt.Texts())
@@ -227,6 +229,7 @@ func TestDeletedGitFolderTurnsGitFeaturesOff(t *testing.T) {
 		}
 		h.updated.waitForUpdate(t)
 	}
+	redraw()
 	h.tt.Frame()
 	if !h.a.editorOnlyWorkspace() || h.a.session != nil {
 		t.Fatalf("a repository whose .git vanished kept its Git features: state=%v session=%T", h.a.state, h.a.session)

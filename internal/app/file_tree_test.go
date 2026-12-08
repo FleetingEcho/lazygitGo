@@ -147,6 +147,7 @@ func TestBranchAndStashFileTreesFoldDirectories(t *testing.T) {
 		h.app.selectedBranchCommitFileRow = -1
 		h.refresh()
 		h.refresh() // a narrow detail pane restacks its files on the frame after it measures
+		scrollToTreeTop(t, h, "main.go")
 		if err := h.tester.Click("Collapse directory src"); err != nil {
 			t.Fatal(err)
 		}
@@ -242,4 +243,16 @@ func TestFileTreeSelectionDistinguishesDirectoriesFromFiles(t *testing.T) {
 	if got := buildFileTreeRows([]string{"dir/a.txt"}, false, a.fileTreeCollapsed, "changes"); len(got) != 1 || got[0].path != "dir/a.txt" {
 		t.Fatalf("flat rows changed with fold state: %#v", got)
 	}
+}
+
+// scrollToTreeTop scrolls a short file tree, which keeps its chosen row in
+// view, back to its first rows.
+func scrollToTreeTop(t *testing.T, h *harness, row string) {
+	t.Helper()
+	at, ok := h.tester.Find(row)
+	if !ok {
+		t.Fatalf("no tree row %q: %q", row, h.texts())
+	}
+	h.tester.Scroll(ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}, 0, -1000)
+	h.refresh()
 }
