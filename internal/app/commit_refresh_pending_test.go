@@ -37,12 +37,16 @@ func TestCommitRefreshButtonReloadsCommits(t *testing.T) {
 
 			// The button is disabled while another action has the repository.
 			a.actionBusy = true
+			a.changed()
+			tt.Frame()
 			_ = tt.Click("Refresh commits") // a disabled button does not run
 			tt.Frame()
 			if got := opener.readCount(); got != 0 {
 				t.Fatalf("the disabled refresh read the repository %d time(s)", got)
 			}
 			a.actionBusy = false
+			a.changed()
+			tt.Frame()
 
 			// An external commit: only a re-read can see it.
 			external := repository.Snapshot{
