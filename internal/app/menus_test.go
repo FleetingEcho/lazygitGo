@@ -15,149 +15,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// harness drives an app in a tester window, running the app's updates on the
-// test goroutine as MyGo's Window.Update runs them on the UI loop.
-type harness struct {
-	app     *app
-	tester  *ui.Tester
-	updates *updates
-}
-
-// menuTestApp opens a repository with files and branches.
-func menuTestApp(t *testing.T) *harness {
-	t.Helper()
-	h, _ := menuTestAppWithCalls(t)
-	return h
-}
-
-// menuTestAppWithCalls opens the menu fixture and returns what its session was
-// asked to do.
-func menuTestAppWithCalls(t *testing.T) (*harness, *callRecorder) {
-	t.Helper()
-	calls := &callRecorder{}
-	a := newApp(fakeOpener{calls: calls, result: openResult{snapshot: repository.Snapshot{
-		Root:     "/work/project",
-		Branch:   "main",
-		HeadHash: "c2c2c2c2",
-		Files: []repository.File{
-			{Path: "one.txt", Status: "M ", Staged: true, Tracked: true},
-			{Path: "two.txt", Status: "??", Unstaged: true, Added: true},
-		},
-		Branches: []repository.Branch{
-			{Name: "main", DisplayName: "main (local)", Head: true, Subject: "Native history", UpstreamRemote: "origin", UpstreamBranch: "main", Ahead: "?", Behind: "?"},
-			{Name: "feature", DisplayName: "feature", Subject: "Desktop work"},
-		},
-		Commits: []repository.Commit{
-			{Hash: "c2c2c2c2", ShortHash: "c2c2c2c", Subject: "Second commit", AuthorName: "Ada", AuthorEmail: "ada@example.com", Parents: []string{"c1c1c1c1"}},
-			{Hash: "c1c1c1c1", ShortHash: "c1c1c1c", Subject: "Initial commit", AuthorName: "Ada", AuthorEmail: "ada@example.com"},
-		},
-		Reflog: []repository.Commit{
-			{Hash: "c2c2c2c2", ShortHash: "c2c2c2c", Subject: "checkout: moving from feature to main", AuthorName: "Ada", AuthorEmail: "ada@example.com"},
-		},
-		Remotes: []repository.Remote{
-			{Name: "origin", URLs: []string{"git@example.com:team/project.git"}, Branches: []repository.RemoteBranch{{Name: "main", RemoteName: "origin"}, {Name: "feature/menus", RemoteName: "origin"}}},
-		},
-		Tags: []repository.Tag{
-			{Name: "v2.0.0", Message: "Current release"},
-			{Name: "build/interim", Message: "Interim build"},
-			{Name: "v1.0.0", Message: "Previous release"},
-		},
-	}}})
-	// Established interaction fixtures retain the pre-Overview landing and
-	// numeric section positions. Fresh-profile migration has dedicated tests.
-	a.settings.OpenRepositoriesOnOverview = false
-	a.settings.SectionOrder = slices.Clone(workspaceSectionIDs)
-	// Most navigation fixtures exercise Changes; app startup itself defaults to Code.
-	a.workspaceTab = sectionChanges
-	h := &harness{app: a, updates: newUpdates()}
-	h.tester = ui.NewTester(a.view, 1280, 800)
-	a.update = h.updates.update
-	a.path = "/work/project"
-	openFixture(t, h.tester)
-	h.settle(t)
-	return h, calls
-}
-
-// settle runs the updates queued so far, building a frame each time, until
-// none is left. It also waits for the repository to open, which completes on a
-// goroutine a plain drain can miss.
-func (h *harness) settle(t *testing.T) {
-	t.Helper()
-	for range 8 {
-		if h.app.state == stateReady && len(h.updates.done) == 0 {
-			break
-		}
-		h.updates.waitForUpdate(t)
-	}
-	h.tester.Frame()
-}
-
-// press presses a key and settles the frame it changed.
-func (h *harness) press(t *testing.T, key ui.Key) {
-	t.Helper()
-	// Shortcut routing belongs to the committed view. In particular, a
-	// fixture's new custom binding must be registered before F5 is injected.
-	h.tester.Frame()
-	h.tester.Key(0, key)
-	h.tester.Frame()
-	h.settle(t)
-}
-
-// rightClick opens the context menu of the element showing label, and settles
-// the frame that drew it.
-func (h *harness) rightClick(t *testing.T, label string) {
-	t.Helper()
-	r, found := h.tester.Find(label)
-	if !found {
-		t.Fatalf("no row shows %q", label)
-	}
-	// MyGo v0.8 deliberately rejects named clicks that resolve to a sibling
-	// input receiver. List captions name a visual label inside the row, while
-	// the row owns the menu, so exercise that real row coordinate explicitly.
-	h.tester.RightClickAt(r.X+r.W/2, r.Y+r.H/2)
-	h.tester.Frame()
-	h.settle(t)
-}
-
-// texts returns the texts of the last frame.
-func (h *harness) texts() []string { return h.tester.Texts() }
-
-// waitFor runs updates and builds frames until cond holds, so a read the app
-// started on a goroutine has landed. Unrelated redraws do not consume a fixed
-// attempt budget: real Git work can publish after any number of them.
-func (h *harness) waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if cond() {
-			return
-		}
-		if !time.Now().Before(deadline) {
-			break
-		}
-		h.updates.waitForUpdate(t)
-		h.tester.Frame()
-	}
-	if !cond() {
-		state := "no app"
-		if h.app != nil {
-			focused := []string{}
-			if h.tester != nil {
-				for _, info := range h.tester.AccessAll() {
-					if info.Focused {
-						focused = append(focused, info.Name)
-					}
-				}
-			}
-			state = fmt.Sprintf("page=%d focus=%q native_focus=%v action_busy=%v command_running=%v forms=%v terminal=%v editor_only=%v shortcuts_disabled=%v",
-				h.app.workspaceTab, h.app.keyboardFocus, focused, h.app.actionBusy,
-				h.app.customCommandRunning, h.app.anyFormOpen(), h.app.terminalVisible(),
-				h.app.editorOnlyWorkspace(), h.app.settings.DisableShortcuts)
-		}
-		t.Fatalf("timed out waiting for %s (%s)", what, state)
-	}
-}
-
 func TestHarnessWaitForAllowsWorkAfterUnrelatedUpdates(t *testing.T) {
 	h := &harness{
 		tester:  ui.NewTester(func() {}, 100, 100),
@@ -176,87 +33,6 @@ func TestHarnessWaitForAllowsWorkAfterUnrelatedUpdates(t *testing.T) {
 		}
 		return ready
 	})
-}
-
-// requireMenuLabels checks that the drawn context menu shows every label of
-// want. PopoverMenu draws the menu in the window instead of asking the system
-// for one, so its labels show as texts.
-func (h *harness) requireMenuLabels(t *testing.T, want ...string) {
-	t.Helper()
-	texts := h.texts()
-	for _, label := range want {
-		// An action the commit menu groups in a submenu is not drawn until the
-		// group opens; its group being offered is what this can see.
-		if group, grouped := commitMenuGroups[label]; grouped && !slices.Contains(texts, label) {
-			label = group
-		}
-		if !slices.Contains(texts, label) {
-			t.Errorf("menu missing %q, texts %q", label, texts)
-		}
-	}
-}
-
-// commitMenuGroups names the submenu each commit action sits in, so tests
-// reach it as a person does: through the group.
-var commitMenuGroups = func() map[string]string {
-	groups := map[string][]string{
-		"Custom Patch": {"Add all files to Custom Patch", "Review Custom Patch"},
-		"Copy": {"Copy commit hash", "Copy short hash", "Copy subject", "Copy commit message",
-			"Copy author", "Copy web URL", "Copy patch"},
-		"Rewrite history": {"Mark as base commit for rebase", "Cancel marked base commit", "Open Rebase TODO",
-			"Edit commit (pause rebase)", "Reword commit", "Change author…", "Reset author to me", "Add co-author…", "Drop commit", "Amend with staged changes",
-			"Create fixup commit from staged changes", "Apply fixups from this commit through HEAD",
-			"Squash into older commit", "Fixup into older commit", "Move commit toward HEAD",
-			"Move commit toward older history"},
-		"Reset": {"Undo latest commit and keep changes staged", "Undo latest commit and keep changes unstaged",
-			"Soft reset to this commit", "Mixed reset to this commit", "Hard reset to this commit"},
-		"Create": {"Create a tag here", "Create a branch here", "Create worktree here", "Export as mailbox patch"},
-		"Bisect": {"Mark commit good (bisect)", "Mark commit bad (bisect)", "Skip commit (bisect)",
-			"Start bisect from this commit"},
-		"Compare": {"Compare commit with HEAD", "Compare first parent with commit"},
-	}
-	out := map[string]string{}
-	for group, labels := range groups {
-		for _, label := range labels {
-			out[label] = group
-		}
-	}
-	return out
-}()
-
-// menuOffers reports whether the open menu has label, in its submenu when the
-// commit menu groups it. It chooses the item to find out, so call it where an
-// absent item is the expected answer; the texts alone cannot say, because a
-// submenu's items are not drawn until it opens.
-func (h *harness) menuOffers(label string) bool {
-	return chooseMenuPath(h.tester, label) == nil
-}
-
-// chooseMenuPath chooses label from the open menu, through its submenu when the
-// commit menu groups it in one.
-func chooseMenuPath(t *ui.Tester, label string) error {
-	if err := t.ChooseMenuItem(label); err == nil {
-		return nil
-	} else if group, grouped := commitMenuGroups[label]; grouped {
-		if groupErr := t.ChooseMenuItem(group, label); groupErr == nil {
-			return nil
-		} else {
-			return groupErr
-		}
-	} else {
-		return err
-	}
-}
-
-// chooseMenuItem chooses the item from the open menu itself, rather than a
-// matching button elsewhere in the frame (commit rows also have icon bars).
-func (h *harness) chooseMenuItem(t *testing.T, label string) {
-	t.Helper()
-	if err := chooseMenuPath(h.tester, label); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	h.settle(t)
 }
 
 func TestFileRowContextMenu(t *testing.T) {
@@ -513,5 +289,82 @@ func TestRefreshShortcut(t *testing.T) {
 	}
 	if !slices.Contains(h.texts(), "project") {
 		t.Fatalf("the refresh lost the repository: %q", h.texts())
+	}
+}
+
+func TestCopyAnnouncesWhatWasCopied(t *testing.T) {
+	h := menuTestApp(t)
+	h.press(t, sectionKeys[sectionBranches])
+
+	h.rightClick(t, "feature")
+	h.chooseMenuItem(t, "Copy branch name")
+
+	texts := h.texts()
+	if !slices.Contains(texts, "Copied branch name") {
+		t.Fatalf("the copy showed no notification: %q", texts)
+	}
+	if !slices.Contains(texts, "feature") {
+		t.Fatalf("the notification does not name the value copied: %q", texts)
+	}
+}
+
+func TestBranchMenuSyncsAndForcesCheckout(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	h.press(t, sectionKeys[sectionBranches])
+
+	// The checked-out branch pulls its upstream.
+	h.rightClick(t, "main (local)")
+	h.requireMenuLabels(t, "Pull latest", "Fast-forward")
+	h.chooseMenuItem(t, "Fast-forward")
+	h.confirmAttentionForTest(t)
+	h.waitFor(t, "the fast-forward", func() bool { return calls.has("fast-forward:main") })
+
+	// Another branch can be checked out over the work in the way, once the
+	// confirmation says what it discards.
+	h.rightClick(t, "feature")
+	h.chooseMenuItem(t, "Force checkout")
+	if h.app.confirm == nil {
+		t.Fatal("Force checkout asked no confirmation")
+	}
+	h.tester.Click("Force checkout")
+	h.waitFor(t, "the forced checkout", func() bool { return calls.has("force-checkout:feature") })
+
+	// Rebase asks too, because it rewrites the current branch's commits.
+	h.app.confirm = nil
+	h.rightClick(t, "feature")
+	h.chooseMenuItem(t, "Rebase current onto this")
+	if h.app.confirm == nil {
+		t.Fatal("Rebase asked no confirmation")
+	}
+	h.tester.Click("Rebase")
+	h.waitFor(t, "the rebase", func() bool { return calls.has("rebase-onto:feature") })
+}
+
+func TestConfirmCancelRunsNothing(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	h.app.selectedFile = 1
+
+	h.rightClick(t, "two.txt")
+	h.chooseMenuItem(t, "Discard changes")
+	if h.app.confirm == nil {
+		t.Fatal("Discard asked no confirmation")
+	}
+	h.press(t, ui.KeyEscape)
+	if h.app.confirm != nil {
+		t.Fatal("Escape left the confirmation open")
+	}
+	if calls.has("discard:two.txt") {
+		t.Fatal("cancelling the confirmation still discarded the file")
+	}
+
+	// Answering it runs the action.
+	h.rightClick(t, "two.txt")
+	h.chooseMenuItem(t, "Discard changes")
+	if err := h.tester.Click("Discard"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "the discard", func() bool { return calls.has("discard:two.txt") })
+	if h.app.confirm != nil {
+		t.Fatal("the confirmation stayed open after it ran")
 	}
 }

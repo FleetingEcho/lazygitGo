@@ -65,6 +65,11 @@ func stopOf(el ui.Element) *keyStop {
 	return nil
 }
 
+// dropStop leaves a control of the window's chrome out of the page's stops.
+func dropStop(el ui.Element) {
+	keyStops = slices.DeleteFunc(keyStops, func(s *keyStop) bool { return s.el == el })
+}
+
 // skipStop, stopVertical, stopArea and stopBack adjust a recorded control; they
 // do nothing to one that was not recorded.
 func skipStop(el ui.Element, skip func() bool) {
