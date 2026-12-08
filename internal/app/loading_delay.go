@@ -1,6 +1,8 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"time"
 )
 
@@ -71,13 +73,20 @@ func (a *app) loadingVisible(key string, loading bool) bool {
 }
 
 // delayedSpinner draws the small spinner of a header while its read runs, but
-// only once the read has been slow for a moment.
-func (a *app) delayedSpinner(key string, loading bool, label string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/loading_delay.go
+// only once the read has been slow for a moment. loading is read again after
+// every change.
+func (a *app) delayedSpinner(key string, loading func() bool, label string) {
+	ui.Show(live(func() bool { return a.loadingVisible(key, loading()) }), func() {
+		ui.Spinner().Label(tr(label))
+	})
 }
 
 // delayedLoadingPane is loadingPane that waits for the read to prove slow: until
-// then the pane is simply empty.
+// then the pane is simply empty. Make it only while the read runs.
 func (a *app) delayedLoadingPane(key, label, message string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/loading_delay.go
+	ui.Show(live(func() bool { return a.loadingVisible(key, true) }), func() {
+		loadingPane(label, message)
+	}, func() {
+		ui.Column().Style(s.Grow(1))
+	})
 }

@@ -52,41 +52,10 @@ type buttonRow struct {
 // goroutine, so a package value is enough.
 var buttonSink *app
 
-// barMember records a button of the page being built. It does nothing outside a
-// page.
-func barMember(button ui.Element) {
-	if a := buttonSink; a != nil {
-		a.recordButton(button)
-	}
-}
-
 // keyboardBar draws a row of buttons. Rows are found from the buttons
 // themselves, so this only builds the row.
 func (a *app) keyboardBar(id string, row ui.Element, body func()) {
 	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
-}
-
-// navButton, navPrimaryButton and navButtonBase are the page's button
-// constructors: every button built through them is a keyboard stop, so no page
-// has to remember to register its buttons.
-func navButton(label string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
-	return *new(ui.Element)
-}
-
-func navPrimaryButton(label string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
-	return *new(ui.Element)
-}
-
-func navButtonBase() ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
-	return *new(ui.Element)
-}
-
-func recordedButton(button ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
-	return *new(ui.Element)
 }
 
 // insideListPane reports whether a button sits in the body of a list, where the
@@ -100,14 +69,6 @@ func (a *app) insideListPane(r ui.Rect) bool {
 		}
 	}
 	return false
-}
-
-// barTab records a tab of a tab strip as a keyboard stop. The buttons inside the
-// tab (its close button) belong to it and are not stops of their own.
-func barTab(tab ui.Element) {
-	if a := buttonSink; a != nil {
-		a.recordButtonKind(tab, kindTab)
-	}
 }
 
 func (a *app) recordButton(el ui.Element) { a.recordButtonKind(el, kindButton) }
@@ -380,30 +341,6 @@ func (a *app) settleButtonFocus() bool {
 }
 
 var _ = fmt.Sprint
-
-// recordedInput makes a field, a check box, a switch or a choice a keyboard
-// stop. It keeps the control's own keys; it only puts it in Tab's order.
-func recordedInput(e ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
-	return *new(ui.Element)
-}
-
-// recordedChoice is recordedInput for a side-by-side choice of n, as a
-// segmented control whose chosen index is *selected: Left and Right pick the
-// one before or after, and Up and Down leave it for the row or panel above or
-// below, so the buttons above it can be reached. The arrows and Tab focus the
-// control as a whole, where its own segments would not take Left and Right.
-func recordedChoice(e ui.Element, selected *int, n int) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
-	return *new(ui.Element)
-}
-
-// recordedField is recordedInput for a one-line text field, which also lets Up
-// and Down leave it for the row or panel above or below.
-func recordedField(e ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
-	return *new(ui.Element)
-}
 
 // registerInputKeys gives a field Tab and Shift+Tab in the page's order, and a
 // one-line field Up and Down; everything else a field does with the arrows stays

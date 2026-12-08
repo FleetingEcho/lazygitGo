@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -122,20 +123,23 @@ func behindTooltip(branch repository.Branch) string {
 
 // aheadCountView draws a count ahead of the tracked branch: an up arrow, the
 // commits it stands for, and the tooltip that explains them.
-func aheadCountView(n string, branch repository.Branch, color s.Color, size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func aheadCountView(n string, branch repository.Branch, color s.Attr, size float32) {
+	countView(arrowUpIcon, n, aheadTooltip(branch), color, size)
 }
 
 // behindCountView draws a count behind the tracked branch: a down arrow, the
 // commits it stands for, and the tooltip that explains them.
-func behindCountView(n string, branch repository.Branch, color s.Color, size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func behindCountView(n string, branch repository.Branch, color s.Attr, size float32) {
+	countView(arrowDownIcon, n, behindTooltip(branch), color, size)
 }
 
 // countView is one ahead or behind count, the arrow before the number so the
-// pair reads as one mark.
-func countView(icon *ui.SVG, n, tooltip string, color s.Color, size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+// pair reads as one mark. color is a text colour attribute.
+func countView(icon *ui.SVG, n, tooltip string, color s.Attr, size float32) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(2)).Tooltip(tooltip).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(size-1), color)
+		ui.Text(n).Style(s.FontSize(size), color)
+	})
 }
 
 // statusLetter is the one letter a changed file wears at the end of its row:
@@ -154,17 +158,20 @@ func statusLetter(status string) string {
 // rowStatusColor keeps a status letter's own color at rest, and takes the
 // selection's text color on a chosen row, where the accent fill would leave
 // the letter hard to read, as the path does.
-func rowStatusColor(theme *ui.Theme, row ui.ListRow, color s.Color) s.Color {
-	if row.Selected() {
-		return theme.AccentText
-	}
-	return color
+func rowStatusColor(row ui.ListRow, color s.Color) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		if row.Selected() {
+			return s.TextColor(s.Palette.AccentText)
+		}
+		return s.TextColor(color)
+	})
 }
 
 // statusSlot draws a status letter at the end of a list row, right-aligned so
 // the letters of a list keep one edge however wide their glyphs are.
-func statusSlot(letter string, color s.Color) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func statusSlot(letter string, color s.Attr) {
+	ui.Text(letter).Style(color, s.FontWeight(s.Bold), s.TextAlign(s.End),
+		themed(func(t *ui.Theme) s.Attr { return s.Width(t.FontSize + 2) }))
 }
 
 // scrollbarGutter is the room a scrollable row keeps at its end for the
@@ -191,53 +198,76 @@ func count(value string) (string, bool) {
 
 // toolbarSeparator groups related icon actions without adding another face.
 func toolbarSeparator() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+	ui.Box().Style(s.Width(1), s.Height(16), s.Margin(0, 2), s.Background(s.Palette.Border), s.NoShrink(true))
 }
 
 // primaryIconButton is iconButton with the theme's primary look, for the
-// action a pane leads with.
-func primaryIconButton(label, tooltip string, icon *ui.SVG, disabled bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+// action a pane leads with. A nil disabled never disables.
+func primaryIconButton(label, tooltip string, icon *ui.SVG, disabled func() bool, run func()) ui.Element {
+	button := compactIconButton(navPrimaryButton(""))
+	button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(disabled)).OnClick(handler(run))
+	button.Children(func() {
+		ui.Icon(icon).Style(s.FontSize(14))
+	})
+	return button
 }
 
 // compactIconButton gives toolbar glyphs a smaller, consistent frame without
 // changing their labels, tooltips, keyboard behavior or button semantics.
 func compactIconButton(button ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	barMember(button)
+	return button.Style(compactIconStyle)
 }
 
 // compactTextButton gives labeled actions the same height and vertical rhythm
 // as compactIconButton while letting their translated text choose the width.
 func compactTextButton(button ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return button.Style(compactTextStyle)
 }
 
 // smallIconButton and smallTextButton are one size below the compact pair, for
 // a dense strip such as the conflict toolbar.
 func smallIconButton(button ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return button.Style(smallIconStyle)
 }
 
 func smallTextButton(button ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return button.Style(smallTextStyle)
 }
 
 // flatToggleIconButton keeps a view mode's active state visible and exposes
 // it as a pressed toggle to assistive technology.
-func flatToggleIconButton(label, tooltip string, icon *ui.SVG, size, pad float32, active bool, run func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+func flatToggleIconButton(label, tooltip string, icon *ui.SVG, size, pad float32, active func() bool, run func()) ui.Element {
+	button := quietButton(pad)
+	on := liveBool(active)
+	button.Label(tr(label)).Tooltip(tr(tooltip)).Checked(on).OnClick(handler(run))
+	button.Style(s.Dynamic(func() s.Attr {
+		if on() {
+			return s.Background(s.Palette.Accent.Alpha(0.14))
+		}
+		return s.Attr{}
+	}))
+	button.Children(func() {
+		ui.Icon(icon).Style(s.FontSize(size), s.Dynamic(func() s.Attr {
+			if on() {
+				return s.TextColor(s.Palette.Accent)
+			}
+			return s.TextColor(s.Palette.TextMuted)
+		}))
+	})
+	return button
 }
 
 // flatIconButton is a borderless icon button for a pane's header and its
 // section bars: it takes no face until hovered, and stays out of the way
 // while its action cannot run.
-func flatIconButton(label, tooltip string, icon *ui.SVG, size, pad float32, disabled bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func flatIconButton(label, tooltip string, icon *ui.SVG, size, pad float32, disabled func() bool, run func()) ui.Element {
+	button := quietButton(pad)
+	button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(disabled)).OnClick(handler(run))
+	button.Children(func() {
+		ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+	})
+	return button
 }
 
 const (
@@ -249,84 +279,44 @@ const (
 // collapsiblePaneSplit is a draggable horizontal split with an always-visible
 // pane-state button at its top-right. Hiding the first pane leaves a slim rail
 // for its restore button, so the control never covers the remaining content.
-func collapsiblePaneSplit(size *float32, collapsed *bool,
-	expandLabel string, first, second func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func collapsiblePaneSplit(size *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitLane(size, collapsed, expandLabel, first, second)
 }
 
 // collapsibleContentPaneSplit is collapsiblePaneSplit for a workspace page,
 // whose panes are island cards: its rail spans what those cards do.
-func (a *app) collapsibleContentPaneSplit(size *float32, collapsed *bool,
-	expandLabel string, first, second func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func (a *app) collapsibleContentPaneSplit(size *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitWithInset(collapsed, expandLabel, islandGap/2, second,
+		func() { paneSplit(size, first, second) })
 }
 
-func collapsiblePaneSplitLane(size *float32, collapsed *bool,
-	expandLabel string, first, second func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func collapsiblePaneSplitLane(size *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitWithInset(collapsed, expandLabel, 0, second,
+		func() { paneSplit(size, first, second) })
 }
 
 // collapsiblePaneSplitNested is collapsiblePaneSplit for a split inside an
 // island card: its divider's masked ends take the card's color, not the
 // darker backdrop that shows between cards.
-func collapsiblePaneSplitNested(size *float32, collapsed *bool,
-	expandLabel string, first, second func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-}
-
-// paneSplitter draws a collapsible split. extent is the first pane's full width
-// for a host of the given width (nil when the split does not animate); draw
-// builds the split, with the first pane at width, or at its own size when width
-// is negative, so that a drag still changes it.
-type paneSplitter struct {
-	extent func(hostWidth float32) float32
-	draw   func(width, hostWidth float32)
-}
-
-// pixelSplitter is a split whose first pane has a size in DIPs.
-func pixelSplitter(size *float32, build func(size *float32)) paneSplitter {
-	return paneSplitter{
-		extent: func(float32) float32 { return *size },
-		draw: func(width, _ float32) {
-			if width < 0 {
-				build(size)
-				return
-			}
-			build(&width)
-		},
-	}
-}
-
-// percentSplitter is a split whose first pane has a share of the host.
-func percentSplitter(percent *float32, build func(percent *float32)) paneSplitter {
-	return paneSplitter{
-		extent: func(hostWidth float32) float32 { return *percent / 100 * hostWidth },
-		draw: func(width, hostWidth float32) {
-			if width < 0 || hostWidth <= 0 {
-				build(percent)
-				return
-			}
-			share := width / hostWidth * 100
-			build(&share)
-		},
-	}
+func collapsiblePaneSplitNested(size *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitWithInset(collapsed, expandLabel, 0, second,
+		func() { paneSplitInCard(size, first, second) })
 }
 
 // collapsiblePaneSplitPercent keeps a responsive percentage split while using
 // the same slim restore rail as pixel-sized workspace panes.
-func collapsiblePaneSplitPercent(percent *float32, collapsed *bool,
-	expandLabel string, first, second func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func collapsiblePaneSplitPercent(percent *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitPercentLane(percent, collapsed, expandLabel, first, second)
 }
 
-func (a *app) collapsibleContentPaneSplitPercent(percent *float32, collapsed *bool,
-	expandLabel string, first, second func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func (a *app) collapsibleContentPaneSplitPercent(percent *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitWithInset(collapsed, expandLabel, islandGap/2, second,
+		func() { paneSplitPercent(percent, first, second) })
 }
 
-func collapsiblePaneSplitPercentLane(percent *float32, collapsed *bool,
-	expandLabel string, first, second func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func collapsiblePaneSplitPercentLane(percent *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitWithInset(collapsed, expandLabel, 0, second,
+		func() { paneSplitPercent(percent, first, second) })
 }
 
 const (
@@ -341,13 +331,6 @@ const (
 // variable so tests, which assert the settled layout, can turn the motion off.
 var paneCollapseDuration = 200 * time.Millisecond
 
-func b2f(on bool) float32 {
-	if on {
-		return 1
-	}
-	return 0
-}
-
 const (
 	paneResizeGripWidth  float32 = 12
 	paneResizeGripLength float32 = 32
@@ -355,39 +338,40 @@ const (
 )
 
 // paneSplit keeps MyGo's accessible split control and adds the small,
-// centered sash grip used throughout the island workspace. The grip owns the
-// pointer over its visible area, so it mirrors the split's drag into size.
+// centered sash grip used throughout the island workspace. *size is the first
+// pane's width, which a drag writes.
 func paneSplit(size *float32, first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return paneSplitWithGrip(size, false, false, first, second)
 }
 
 func paneSplitPercent(percent *float32, first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return paneSplitWithGrip(percent, false, true, first, second)
 }
 
 func paneSplitVertical(size *float32, first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return paneSplitWithGrip(size, true, false, first, second)
 }
 
 // paneSplitVerticalReserve keeps a structural minimum height for the second
 // pane while the user drags, independently of either pane's content.
 func paneSplitVerticalReserve(size *float32, secondMin, inset float32, first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	withSpace := func(padding s.Attr, content func()) func() {
+		return func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), padding).Children(content)
+		}
+	}
+	// The requested minimum belongs to the second pane's content, not to
+	// the breathing room above its divider.
+	return paneSplitCore(size, true, false, secondMin+inset, true,
+		withSpace(s.Padding(0, 0, inset, 0), first), withSpace(s.Padding(inset, 0, 0, 0), second))
 }
 
 func paneSplitVerticalPercent(percent *float32, first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return paneSplitWithGrip(percent, true, true, first, second)
 }
 
-func paneSplitWithGrip(value *float32, vertical, percent bool,
-	first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+func paneSplitWithGrip(value *float32, vertical, percent bool, first, second func()) ui.Element {
+	return paneSplitWithGripReserve(value, vertical, percent, 0, first, second)
 }
 
 // paneSecondMinWidth is the room a side-by-side split always leaves its second
@@ -395,47 +379,168 @@ func paneSplitWithGrip(value *float32, vertical, percent bool,
 // details beside it into an unusable strip on a narrow window.
 const paneSecondMinWidth float32 = 200
 
-func paneSplitWithGripReserve(value *float32, vertical, percent bool, secondMin float32,
-	first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+// paneMinSize is the least a pane of a split can be dragged to.
+const paneMinSize float32 = 40
+
+func paneSplitWithGripReserve(value *float32, vertical, percent bool, secondMin float32, first, second func()) ui.Element {
+	return paneSplitCore(value, vertical, percent, secondMin, false, first, second)
 }
 
 // paneSplitInCard is paneSplit for a split inside an island card, where the
 // divider's masked ends take the card's color.
 func paneSplitInCard(size *float32, first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return paneSplitCore(size, false, false, 0, true, first, second)
 }
 
 // paneSplitVerticalInCard is paneSplitVertical for a split inside an island
 // card, where the divider's ends are masked in the card's own color rather than
 // the darker backdrop that shows between cards.
 func paneSplitVerticalInCard(size *float32, first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return paneSplitCore(size, true, false, 0, true, first, second)
 }
 
 // paneSplitCore is the split every paneSplit* builds; inCard says the split
 // sits inside a card, so its divider's masked ends take the card's color.
 func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 	inCard bool, first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	if !vertical && !percent && secondMin == 0 {
+		secondMin = paneSecondMinWidth
+	}
+	host := ui.Box().Style(s.Grow(1))
+	if vertical {
+		host.Style(s.Width(s.Fill))
+	} else {
+		host.Style(s.Height(s.Fill))
+	}
+	mask := themed(func(t *ui.Theme) s.Attr {
+		if inCard {
+			return s.Background(t.Background)
+		}
+		return s.Background(islandBackdrop(t))
+	})
+	host.Children(func() {
+		size := bind(value)
+		var splitter *ui.SplitElement
+		switch {
+		case vertical && percent:
+			splitter = ui.SplitVerticalPercent(size, first, second)
+		case vertical:
+			splitter = ui.SplitVertical(size, first, second)
+		case percent:
+			splitter = ui.SplitPercent(size, first, second)
+		default:
+			splitter = ui.Split(size, first, second)
+		}
+		if secondMin > 0 && !percent {
+			splitter.Limits(ui.SplitLimits{SecondMin: secondMin})
+		}
+		splitter.Style(s.Width(s.Fill), s.Height(s.Fill))
+
+		room := host.Size()
+		total := func() float32 {
+			if vertical {
+				return room.Get().Height
+			}
+			return room.Get().Width
+		}
+		// shown is where the divider sits, as the split places it.
+		shown := func() float32 {
+			v, total := size.Get(), total()
+			if percent {
+				if total > 1 {
+					v = min(max(v, 0), 100) * (total - 1) / 100
+				}
+			} else if secondMin > 0 && total > 0 {
+				v = min(v, max(total-1-secondMin, paneMinSize))
+			}
+			if total > 0 {
+				v = min(max(v, paneMinSize), max(total-1-paneMinSize, paneMinSize))
+			}
+			return v
+		}
+		// The divider reaches the host's full cross-axis, past the rounded
+		// card borders. Mask only that overshoot, one DIP thick.
+		for _, end := range []bool{false, true} {
+			end := end
+			piece := ui.Box().PassThrough(true)
+			piece.Style(s.Position(s.Absolute), mask, s.Dynamic(func() s.Attr {
+				at := shown()
+				switch {
+				case vertical && !end:
+					return s.Of(s.Top(at), s.Left(0), s.Width(paneResizeLineInset), s.Height(1))
+				case vertical:
+					return s.Of(s.Top(at), s.Right(0), s.Width(paneResizeLineInset), s.Height(1))
+				case !end:
+					return s.Of(s.Left(at), s.Top(0), s.Height(paneResizeLineInset), s.Width(1))
+				default:
+					return s.Of(s.Left(at), s.Bottom(0), s.Height(paneResizeLineInset), s.Width(1))
+				}
+			}))
+		}
+
+		grip := ui.Box().Label(tr("Drag to resize")).Tooltip(tr("Drag to resize"))
+		grip.Style(s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+			s.Hover(s.Background(s.Palette.SurfaceHover)), s.Dynamic(func() s.Attr {
+				at := shown() - paneResizeGripWidth/2
+				if vertical {
+					return s.Of(s.Left(s.Percent(50)), s.Top(at), s.Width(paneResizeGripLength), s.Height(paneResizeGripWidth),
+						s.Translate(-paneResizeGripLength/2, 0), s.Cursor(s.CursorResizeNS))
+				}
+				return s.Of(s.Left(at), s.Top(s.Percent(50)), s.Width(paneResizeGripWidth), s.Height(paneResizeGripLength),
+					s.Translate(0, -paneResizeGripLength/2), s.Cursor(s.CursorResizeEW))
+			}))
+		var from, start float32
+		dragging := false
+		grip.OnPointer(func(event ui.PointerEvent) {
+			along := event.Window.X
+			if vertical {
+				along = event.Window.Y
+			}
+			switch event.Kind {
+			case ui.PointerPress:
+				if event.Button == 0 {
+					dragging, from, start = true, ui.Untrack(shown), along
+				}
+			case ui.PointerMove:
+				if !dragging || along == start {
+					return
+				}
+				total := ui.Untrack(total)
+				next := from + along - start
+				if total > 0 {
+					next = min(max(next, paneMinSize), max(total-1-paneMinSize, paneMinSize))
+				}
+				if percent {
+					if total > 1 {
+						size.Set(next * 100 / (total - 1))
+					}
+					return
+				}
+				if secondMin > 0 && total > 0 {
+					next = min(next, max(total-1-secondMin, paneMinSize))
+				}
+				size.Set(next)
+			case ui.PointerRelease, ui.PointerCancel:
+				dragging = false
+			}
+		})
+		grip.Children(func() {
+			icon := ui.Icon(moreIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			if !vertical {
+				icon.Style(s.Rotate(90))
+			}
+		})
+	})
+	return host
 }
 
-func collapsiblePaneSplitWith(collapsed *bool,
-	expandLabel string, first, second func(), split paneSplitter) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-}
-
-// collapsiblePaneSplitWithInset leaves inset of room above and below the
-// collapsed rail: a workspace page's cards carry that margin, so their rail
-// matches them, while the panes nested inside a card are plain content that
-// the rail should span fully.
-func collapsiblePaneSplitWithInset(collapsed *bool,
-	expandLabel string, inset float32, first, second func(), split paneSplitter) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+// collapsiblePaneSplitWithInset shows split, or while *collapsed a slim rail
+// with the restore button beside the second pane. inset is the room the rail
+// leaves above and below, as the cards beside it carry.
+func collapsiblePaneSplitWithInset(collapsed *bool, expandLabel string, inset float32, second, split func()) {
+	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
+		railInset{side: inset, top: inset, bottom: inset}, second, split)
 }
 
 // railInset places a collapsed pane's rail against its host: side is the room
@@ -455,45 +560,109 @@ const (
 // collapsiblePaneSplitInCard is collapsiblePaneSplit for panes that fill the
 // bottom of an island card whose padding stops at its bottom edge. The panes
 // carry that padding themselves, so the rail beside them runs the card's whole
-// remaining height, leaving cardRailGap above and below, instead of stopping at
-// the padding.
-func collapsiblePaneSplitInCard(size *float32, collapsed *bool,
-	expandLabel string, first, second func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+// remaining height.
+func collapsiblePaneSplitInCard(size *float32, collapsed *bool, expandLabel string, first, second func()) {
+	padded := func(content func()) func() {
+		return func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 0, cardPanePadding, 0)).Children(content)
+		}
+	}
+	first, second = padded(first), padded(second)
+	// The rail climbs 4 DIPs into the 10 DIP gap over the split, which leaves
+	// cardRailGap clear of the divider above it.
+	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
+		railInset{top: -(10 - cardRailGap), bottom: cardRailGap}, second,
+		func() { paneSplitInCard(size, first, second) })
 }
 
-func collapsiblePaneSplitVertical(size *float32, collapsed *bool,
-	expandLabel string, first, second func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func collapsiblePaneSplitVertical(size *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitWithAxis(collapsed, expandLabel, true, railInset{}, second,
+		func() { paneSplitVerticalInCard(size, first, second) })
 }
 
-func collapsiblePaneSplitWithAxis(collapsed *bool,
-	expandLabel string, vertical bool, inset railInset, first, second func(), split paneSplitter) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical bool, inset railInset, second, split func()) {
+	host := ui.Box().Style(s.Grow(1))
+	if vertical {
+		host.Style(s.Width(s.Fill))
+	} else {
+		host.Style(s.Height(s.Fill))
+	}
+	rail := s.Of(s.Position(s.Absolute), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr {
+			return s.Of(s.Background(collapsedRailBackground(t)), s.Radius(t.Radius+4))
+		}))
+	restore := func(position s.Attr) {
+		button := paneToggle(navButtonBase()).Label(tr(expandLabel)).Tooltip(tr(expandLabel))
+		button.Style(s.Position(s.Absolute), position)
+		button.OnClick(handler(func() { *collapsed = false }))
+		button.Children(func() {
+			ui.Icon(paneCollapsedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+		})
+	}
+	host.Children(func() {
+		ui.DynamicOn(live(func() bool { return *collapsed }), func(shut bool) {
+			switch {
+			case !shut:
+				split()
+			case vertical:
+				const restoreHeight = paneToggleHeight + islandGap
+				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Right(inset.side),
+					s.Top(inset.top), s.Height(restoreHeight-inset.top))
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(restoreHeight, 0, 0, 0)).Children(second)
+				restore(s.Of(s.Left(islandGap/2), s.Top(islandGap/2)))
+			default:
+				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Top(inset.top),
+					s.Bottom(inset.bottom), s.Width(paneRailWidth-inset.side))
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 0, 0, paneRailWidth)).Children(second)
+				// A collapsed pane has no width. Anchor its restore button to
+				// this host's zero edge.
+				restore(s.Of(s.Left(islandGap/2), s.Top(paneToggleTopInset)))
+			}
+		})
+	})
 }
 
 // paneCollapseButton is part of the pane's own header action row, not an
 // overlay: it cannot cover the filter, create, or overflow actions beside it.
 func paneCollapseButton(collapsed *bool, label string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	button := paneToggle(navButtonBase()).Label(tr(label)).Tooltip(tr(label))
+	button.OnClick(handler(func() { *collapsed = true }))
+	button.Children(func() {
+		ui.Icon(paneExpandedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+	})
+	return button
 }
 
 // paneToggle is a quiet header action that lives inside the island card. Its
 // rectangular hit target appears only on hover, like the neighbouring icons.
 func paneToggle(button ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	barMember(button)
+	return button.Style(s.Width(paneToggleSize), s.Height(paneToggleHeight), s.Align(s.Center), s.Justify(s.Center),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(min(t.Radius, 4)) }),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
 }
 
 // iconTextButton is a button with an icon and its label, for the picker,
 // where the action deserves a word beside its glyph.
-func iconTextButton(label, tooltip string, icon *ui.SVG, primary bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func iconTextButton(label, tooltip string, icon *ui.SVG, primary bool, run func()) ui.Element {
+	return iconTextButtonState(label, tooltip, icon, primary, nil, run)
 }
 
-func iconTextButtonState(label, tooltip string, icon *ui.SVG, primary, disabled bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func iconTextButtonState(label, tooltip string, icon *ui.SVG, primary bool, disabled func() bool, run func()) ui.Element {
+	var button ui.Element
+	if primary {
+		button = navPrimaryButton("")
+	} else {
+		button = navButton("")
+	}
+	button = compactTextButton(button)
+	button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(disabled)).OnClick(handler(run))
+	button.Style(s.Gap(6))
+	button.Children(func() {
+		ui.Icon(icon).Style(s.FontSize(14))
+		ui.Text(tr(label))
+	})
+	return button
 }
 
 // closeAllForms drops every text-entry form the sections open, so leaving a
@@ -698,8 +867,13 @@ func (a *app) dialogOpen(includeDiffFullscreen, inline bool) bool {
 // commitHeaderButton is a compact icon-only button in a commit list header.
 // Its small padding and glyph keep it within the title's line, and only the
 // icon shows, so the label and tooltip carry its meaning.
-func commitHeaderButton(label, tooltip string, icon *ui.SVG, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func commitHeaderButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
+	button := navButton("").Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
+	button.Style(s.Padding(2, 3))
+	button.Children(func() {
+		ui.Icon(icon).Style(s.FontSize(13))
+	})
+	return button
 }
 
 // commitHeaderRoomyWidth is the width a commit list's title row needs to carry
@@ -708,30 +882,59 @@ func commitHeaderButton(label, tooltip string, icon *ui.SVG, run func()) {
 const commitHeaderRoomyWidth = float32(330)
 
 // headerHasRoom reports whether row, once laid out, is at least need wide. Until
-// it has been measured it says yes, and the next frame corrects it.
+// it has been measured it says yes. Read it in a binding, which follows the size.
 func (a *app) headerHasRoom(row ui.Element, need float32) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(bool)
+	width := row.Size().Get().Width
+	return width <= 0 || width >= need
 }
 
 // commitFilterButton opens a commit list's filter. While a filter narrows the
 // list it is filled with the accent, so a short list says why it is short at a
 // glance, without the filter having to be opened first.
-func commitFilterButton(tooltip string, active bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func commitFilterButton(tooltip string, active func() bool, run func()) ui.Element {
+	on := liveBool(active)
+	button := navButton("")
+	// The applied state is exposed as a pressed toggle, so assistive
+	// technology reports it too, while the name stays "Filter commits".
+	button.Label(tr("Filter commits")).Tooltip(tr(tooltip)).Checked(on).OnClick(handler(run))
+	button.Style(s.Padding(3, 5), s.Dynamic(func() s.Attr {
+		if on() {
+			return s.Of(s.Background(s.Palette.Accent), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
+				s.Hover(s.Background(s.Palette.AccentHover)))
+		}
+		return s.Hover(s.Background(s.Palette.SurfaceHover))
+	}))
+	button.Children(func() {
+		ui.Icon(filterIcon).Style(s.Dynamic(func() s.Attr {
+			if on() {
+				return s.Of(s.FontSize(14), s.TextColor(s.Palette.AccentText))
+			}
+			return s.FontSize(13)
+		}))
+	})
+	return button
 }
 
 // commitCountBadge shows how many commits a list holds. When another page is
 // waiting below, its tooltip says so, since the number is how far the list has
 // loaded, not how many commits there are.
-func commitCountBadge(count int, more bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func commitCountBadge(state func() (count int, more bool)) ui.Element {
+	return ui.Badge(live(func() string {
+		count, _ := state()
+		return strconv.Itoa(count)
+	})).Tooltip(live(func() string {
+		count, more := state()
+		if more {
+			return trf("%d commits loaded so far. Scroll down to load more, or use the filter to search the commit history.", count)
+		}
+		return trf("%d commits shown.", count)
+	}))
 }
 
 // clearFilterButton clears every field of a commit list's filter. A list shows
 // it beside the filter button only while a filter narrows it.
-func clearFilterButton(tooltip string, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+func clearFilterButton(tooltip string, run func()) ui.Element {
+	return commitHeaderButton("Clear all filters", tooltip, closeIcon, run)
 }
 
 // listRefresh describes the refresh button of a list header. The zero value
@@ -739,7 +942,7 @@ func clearFilterButton(tooltip string, run func()) {
 type listRefresh struct {
 	label   string
 	tooltip string
-	busy    bool
+	busy    func() bool
 	run     func()
 }
 
@@ -747,63 +950,115 @@ type listRefresh struct {
 // icon only, the same size everywhere, and the first button of the header's
 // action cluster, so it is where the eye expects it on every page.
 func listRefreshButton(r listRefresh) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+	if r.run == nil {
+		return
+	}
+	flatIconButton(r.label, r.tooltip, refreshIcon, 14, 4, r.busy, r.run)
 }
 
 // repositoryRefresh is the refresh of a list read from the repository
 // snapshot: it re-reads the repository and rests while that read runs.
 func (a *app) repositoryRefresh(label, tooltip string) listRefresh {
-	return listRefresh{label: label, tooltip: tooltip, busy: a.actionBusy, run: a.beginRefresh}
+	return listRefresh{label: label, tooltip: tooltip, busy: func() bool { return a.actionBusy }, run: a.beginRefresh}
 }
 
 // commitRefreshButton puts the repository refresh the header offers where the
 // commits are, so a list that looks stale can be re-read in place. It rests
 // while that refresh runs, like the header button.
 func (a *app) commitRefreshButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+	listRefreshButton(a.repositoryRefresh("Refresh commits", "Reload the commit list"))
 }
 
 // loadingPane centers one spinner and its message in the pane's remaining
 // space. Inline progress in toolbars, forms, and footers deliberately stays
 // compact instead of using this full-pane placeholder.
 func loadingPane(label, message string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+		ui.Spinner().Label(tr(label))
+		ui.Text(tr(message)).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.AlignSelf(s.Center))
+	})
 }
 
 // paneTitle is a section column's heading: its icon and its name.
 func paneTitle(icon *ui.SVG, title string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+		ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
+	})
 }
 
 // paneTitleAction adds a compact create action to a list pane's own heading.
 // Its wordy label stays in accessibility and the tooltip; the pane only shows
 // the plus glyph so the action does not consume a separate toolbar row. Extra
-// actions, such as the pane's collapse control, follow it in the same row.
+// adds more actions after it.
 func paneTitleAction(icon *ui.SVG, title string, refresh listRefresh, actionLabel, tooltip string,
-	disabled bool, run func(), extra ...func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+	disabled func() bool, run func(), extra ...func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+		ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.Grow(1))
+		listRefreshButton(refresh)
+		flatIconButton(actionLabel, tooltip, plusIcon, 14, 3, disabled, run)
+		for _, action := range extra {
+			action()
+		}
+	})
 }
 
 // dialogSecondaryButton keeps dismissal and alternative actions quiet while
 // keeping their button border, hit target, and keyboard focus ring.
 func dialogSecondaryButton(label string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
-	return *new(ui.Element)
+	return navButton(label).Style(s.Background(s.Transparent),
+		s.Hover(s.Background(s.Palette.SurfaceHover)), s.Pressed(s.Background(s.Palette.SurfacePressed)))
 }
 
 // repositoryFormModal gives repository-creation forms one shared dialog
 // frame: a recognizable action header, background input blocking, and
 // Escape/outside-click dismissal. The caller builds only its specific body.
+// The dialog shows while *open is true; body is made each time it opens.
 func (a *app) repositoryFormModal(open *bool, width float32, title, subtitle string,
 	icon *ui.SVG, body func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+	a.repositoryFormModalWith(open, width, title, subtitle, icon, body, nil)
 }
 
 // repositoryFormModalWith is repositoryFormModal with a hook that sees the
 // modal's backdrop, for a shortcut the form needs while it is open.
 func (a *app) repositoryFormModalWith(open *bool, width float32, title, subtitle string,
 	icon *ui.SVG, body func(), onBackdrop func(back ui.Element)) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_helpers.go
+	shown := func() bool { return *open }
+	closeForm := func() { *open = false }
+	modalOverlay(shown, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		if onBackdrop != nil {
+			onBackdrop(back)
+		}
+		back.OverlayShortcut(0, ui.KeyEscape, handler(closeForm))
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title))
+			panel.Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+			panel.OnPressOutside(handler(closeForm))
+			panel.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
+						ui.Icon(icon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+					})
+					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+						ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold))
+						if subtitle != "" {
+							ui.Text(tr(subtitle)).Style(s.TextColor(s.Palette.TextMuted),
+								themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) }))
+						}
+					})
+					iconButton("Close "+title, "Escape", closeIcon, nil, closeForm)
+				})
+				body()
+			})
+		})
+	})
 }
 
 // repoName is the last element of a repository path, which the picker's cards
@@ -924,3 +1179,48 @@ func collapsedRailBackground(theme *ui.Theme) s.Color {
 	}
 	return islandBackdrop(theme)
 }
+
+// quietButton is a borderless button that takes a face only under the pointer.
+func quietButton(pad float32) ui.Element {
+	button := navButtonBase()
+	button.Style(s.Padding(pad), s.Align(s.Center), s.Justify(s.Center),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	return button
+}
+
+// modalOverlay shows an overlay while the app's state says so.
+func modalOverlay(shown func() bool, content func()) {
+	ui.Show(live(shown), func() { ui.Overlay(content) })
+}
+
+// modalBackdrop is the dimmed, input-blocking ground a dialog centers on.
+func modalBackdrop() ui.Element {
+	return ui.Row().Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
+		s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35)))
+}
+
+// iconButton is a compact panel button showing an icon, with an accessible
+// label and the same Tooltip in enabled and disabled states.
+func iconButton(label, tooltip string, icon *ui.SVG, disabled func() bool, run func()) ui.Element {
+	return renderActionControl(actionControl{
+		label: label, tooltip: tooltip, icon: icon, disabledWhen: disabled, run: run,
+	}, false)
+}
+
+// rowIconButton is a list row's small action.
+func rowIconButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
+	button := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
+	button.Style(s.Padding(rowIconButtonPadding))
+	button.Children(func() {
+		ui.Icon(icon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
+	})
+	return button
+}
+
+var (
+	compactIconStyle = s.Of(s.Width(34), s.Height(26), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
+	compactTextStyle = s.Of(s.Height(26), s.Padding(2, 8), s.Align(s.Center), s.Justify(s.Center))
+	smallIconStyle   = s.Of(s.Width(28), s.Height(24), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
+	smallTextStyle   = s.Of(s.Height(24), s.Padding(1, 6), s.Align(s.Center), s.Justify(s.Center))
+)

@@ -88,18 +88,18 @@ func (a *app) queueCodeTabClose(kind codeTabCloseKind, path string) {
 }
 
 func (a *app) codeTabMenu(m *ui.Menu, path string, index int, services uiServices) {
-	m.Item(tr("Close Tab")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+	m.Item(tr("Close Tab")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() {
 		a.queueCodeTabClose(codeTabCloseOne, path)
-	})
-	m.Item(tr("Close Other Tabs")).Disabled(a.code.fileOperationBusy || len(a.code.tabs) <= 1).OnClick(func() {
+	}))
+	m.Item(tr("Close Other Tabs")).Disabled(a.code.fileOperationBusy || len(a.code.tabs) <= 1).OnClick(a.on(func() {
 		a.queueCodeTabClose(codeTabCloseOthers, path)
-	})
-	m.Item(tr("Close Tabs to the Right")).Disabled(a.code.fileOperationBusy || index < 0 || index >= len(a.code.tabs)-1).OnClick(func() {
+	}))
+	m.Item(tr("Close Tabs to the Right")).Disabled(a.code.fileOperationBusy || index < 0 || index >= len(a.code.tabs)-1).OnClick(a.on(func() {
 		a.queueCodeTabClose(codeTabCloseRight, path)
-	})
-	m.Item(tr("Close All Tabs")).Disabled(a.code.fileOperationBusy || len(a.code.tabs) == 0).OnClick(func() {
+	}))
+	m.Item(tr("Close All Tabs")).Disabled(a.code.fileOperationBusy || len(a.code.tabs) == 0).OnClick(a.on(func() {
 		a.queueCodeTabClose(codeTabCloseAll, path)
-	})
+	}))
 	m.Separator()
 	a.codeCopyPathItems(m, path, services)
 }
@@ -110,17 +110,17 @@ func (a *app) codeExplorerMenu(m *ui.Menu, item fileTreeRow, services uiServices
 	}
 	a.selectCodeTreePath(item.path, item.isDirectory())
 	if item.isDirectory() {
-		m.Item(tr("Open folder as workspace")).OnClick(func() {
+		m.Item(tr("Open folder as workspace")).OnClick(a.on(func() {
 			a.openCodeWorkspaceFolderInExplorer(item.path)
-		})
+		}))
 	}
 	searchLabel := "Search in file"
 	if item.isDirectory() {
 		searchLabel = "Search in folder"
 	}
-	m.Item(tr(searchLabel)).OnClick(func() {
+	m.Item(tr(searchLabel)).OnClick(a.on(func() {
 		a.searchCodeItem(item)
-	})
+	}))
 	directory := item.path
 	if !item.isDirectory() {
 		directory = path.Dir(item.path)
@@ -128,32 +128,32 @@ func (a *app) codeExplorerMenu(m *ui.Menu, item fileTreeRow, services uiServices
 			directory = ""
 		}
 	}
-	m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+	m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() {
 		a.openCodeFileForm(codeFileFormNewFile, directory, "")
-	})
-	m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+	}))
+	m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() {
 		a.openCodeFileForm(codeFileFormNewFolder, directory, "")
-	})
-	m.Item(tr("Open in explorer")).OnClick(func() {
+	}))
+	m.Item(tr("Open in explorer")).OnClick(a.on(func() {
 		a.openCodeItemInExplorer(item)
-	})
+	}))
 	m.Separator()
 	if !a.editorOnlyWorkspace() && !item.isDirectory() {
-		m.Item(tr("View File History")).OnClick(func() {
+		m.Item(tr("View File History")).OnClick(a.on(func() {
 			a.openFileHistory(item.path)
-		})
+		}))
 	}
 	if !a.editorOnlyWorkspace() && !item.isDirectory() {
-		m.Item(tr("Blame")).OnClick(func() {
+		m.Item(tr("Blame")).OnClick(a.on(func() {
 			a.openGitFileBlameInBuiltInEditor(a.snapshot.Root, item.path)
-		})
+		}))
 	}
-	m.Item(tr("Rename")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+	m.Item(tr("Rename")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() {
 		a.openCodeFileForm(codeFileFormRename, directory, item.path)
-	})
-	m.Item(tr("Delete")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+	}))
+	m.Item(tr("Delete")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() {
 		a.confirmCodeDelete(item)
-	})
+	}))
 	m.Separator()
 	a.codeCopyPathItems(m, item.path, services)
 }
@@ -163,15 +163,14 @@ func (a *app) codeExplorerMenu(m *ui.Menu, item fileTreeRow, services uiServices
 // would answer a right-click.
 func (a *app) codeWorkspaceMenu(m *ui.Menu, services uiServices) {
 	folder := a.code.searchFolder
-	m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+	m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() {
 		a.openCodeFileForm(codeFileFormNewFile, folder, "")
-	})
-	m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+	}))
+	m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() {
 		a.openCodeFileForm(codeFileFormNewFolder, folder, "")
-	})
+	}))
 	m.Separator()
-	// TODO(mygo 1.0): this handler changes a.fileTreeCollapsed[fileTreeCollapseKey(codeFileTreeScope, row.path)], a.code.treeDirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	m.Item(tr("Collapse all directories")).Disabled(len(a.code.rows) == 0).OnClick(func() {
+	m.Item(tr("Collapse all directories")).Disabled(len(a.code.rows) == 0).OnClick(a.on(func() {
 		// The folders of the files, and the empty folders the tree lists too.
 		a.setAllFileTreeDirectories(codeFileTreeScope, a.code.files, true)
 		for _, row := range a.code.rows {
@@ -180,19 +179,19 @@ func (a *app) codeWorkspaceMenu(m *ui.Menu, services uiServices) {
 			}
 		}
 		a.code.treeDirty = true
-	})
-	m.Item(tr("Reload")).Disabled(a.code.filesLoading).OnClick(func() {
+	}))
+	m.Item(tr("Reload")).Disabled(a.code.filesLoading).OnClick(a.on(func() {
 		a.requestCodeFiles()
-	})
+	}))
 	if !a.location.IsRemote() {
-		m.Item(tr("Open in explorer")).OnClick(func() {
+		m.Item(tr("Open in explorer")).OnClick(a.on(func() {
 			revealCodeItemInFolder(a.repositoryPath(folder))
-		})
+		}))
 	}
 	m.Separator()
-	m.Item(tr("Copy path")).OnClick(func() {
+	m.Item(tr("Copy path")).OnClick(a.on(func() {
 		a.notifyCopied(services, "path", a.repositoryPath(folder))
-	})
+	}))
 	a.remoteTransferRootMenu(m)
 }
 
@@ -270,12 +269,12 @@ func (a *app) reportRemoteCodeItemInExplorerError(generation uint64, err error) 
 }
 
 func (a *app) codeCopyPathItems(m *ui.Menu, path string, services uiServices) {
-	m.Item(tr("Copy path")).OnClick(func() {
+	m.Item(tr("Copy path")).OnClick(a.on(func() {
 		a.notifyCopied(services, "path", a.repositoryPath(path))
-	})
-	m.Item(tr("Copy relative path")).OnClick(func() {
+	}))
+	m.Item(tr("Copy relative path")).OnClick(a.on(func() {
 		a.notifyCopied(services, "relative path", path)
-	})
+	}))
 }
 
 func (a *app) selectCodeTreePath(path string, directory bool) {
