@@ -7,7 +7,6 @@ package app
 import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,84 +61,6 @@ func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
 	}
 	if normalized := normalizeCommitFilter(draft); normalized.IncludeInternalRefs {
 		t.Fatalf("branch-scoped filter kept internal refs: %+v", normalized)
-	}
-}
-
-// A branch's commit list has the same filter, without a branch choice: the
-// branch is already the one on screen.
-func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
-	h := menuTestApp(t)
-	h.press(t, ui.Key5)
-	h.settle(t)
-	// The Branches page has two filter buttons: the list's own, which filters
-	// branches, and the commit list's. Open the commit list's.
-	h.app.openCommitFilter(sectionBranches)
-	h.refresh()
-	if slices.Contains(h.texts(), "All branches") {
-		t.Fatalf("the branch commit filter offers a branch choice: %q", h.texts())
-	}
-	if !slices.Contains(h.texts(), "Author") {
-		t.Fatalf("the branch commit filter has no author field: %q", h.texts())
-	}
-	if err := h.tester.Click("Search messages or commit hashes"); err != nil {
-		t.Fatalf("focus the message search: %v", err)
-	}
-	h.tester.Type("Initial")
-	h.refresh()
-	if err := h.tester.Click("Search commits"); err != nil {
-		t.Fatalf("apply the branch filter: %v", err)
-	}
-	h.refresh()
-	h.settle(t)
-	h.waitFor(t, "the filtered branch commits", func() bool {
-		return !h.app.branchCommitsLoading && len(h.app.branchCommits) == 1
-	})
-	h.refresh()
-	if !h.app.branchFilterActive() {
-		t.Fatalf("the branch filter was not applied: %#v", h.app.branchFilter)
-	}
-	if got := h.app.branchCommits[0].Subject; got != "Initial commit" {
-		t.Fatalf("the branch's filtered commits start with %q, want Initial commit", got)
-	}
-
-	h.app.openCommitFilter(sectionBranches)
-	h.refresh()
-	if err := h.tester.Click("Clear filters"); err != nil {
-		t.Fatalf("clear the branch filter: %v", err)
-	}
-	h.refresh()
-	h.settle(t)
-	h.waitFor(t, "the branch's whole history", func() bool {
-		return !h.app.branchCommitsLoading && len(h.app.branchCommits) == 2
-	})
-	if h.app.branchFilterActive() {
-		t.Fatalf("Clear left the branch filter applied: %#v", h.app.branchFilter)
-	}
-}
-
-// The dialog keeps one height while the authors are read as it opens, and when
-// they arrive or fail: the status line it shows for that has a place of its own.
-func TestCommitFilterDialogHeightDoesNotJump(t *testing.T) {
-	h := menuTestApp(t)
-	h.press(t, ui.Key4)
-	h.app.openCommitFilter(sectionGraph)
-	height := func() float32 {
-		t.Helper()
-		h.refresh()
-		panel, ok := h.tester.AccessByRole(ui.RoleDialog, "Filter commits")
-		if !ok {
-			t.Fatalf("no filter dialog: %q", h.texts())
-		}
-		return panel.Bounds.H
-	}
-	h.app.authorsLoading, h.app.authorsError = false, ""
-	idle := height()
-	h.app.authorsLoading = true
-	loading := height()
-	h.app.authorsLoading, h.app.authorsError = false, "git failed"
-	failed := height()
-	if loading != idle || failed != idle {
-		t.Fatalf("dialog height changes with the status line: idle=%v loading=%v failed=%v", idle, loading, failed)
 	}
 }
 

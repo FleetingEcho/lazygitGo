@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,7 +69,39 @@ func (a *app) branchNames() []string {
 // branch it starts from are chosen together, and the new branch is checked
 // out. Escape and a press outside close it.
 func (a *app) branchFormModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	closeForm := func() { a.showBranchForm = false }
+	a.actionDialog(func() bool { return a.confirm == nil && a.showBranchForm }, 500, "Create Branch", closeForm, func(_, _ ui.Element) {
+		a.dialogHeader(branchIcon, tr("Create Branch"), func() string { return tr("Start a new branch from a local branch.") },
+			"Close branch form", closeForm)
+		valid := func() bool {
+			return strings.TrimSpace(a.newBranchName) != "" && refNameProblem(a.newBranchName) == ""
+		}
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			mutedNote(tr("Branch name"))
+			input := ui.TextInput(bind(&a.newBranchName)).Placeholder(tr("feature/my-branch"))
+			input.OnSubmit(handler(func() {
+				if valid() {
+					a.beginCreateBranch()
+				}
+			}))
+			recordedField(input.Element).Label(tr("Branch name")).AutoFocus()
+			fieldProblem(func() string { return refNameProblem(a.newBranchName) })
+		})
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			mutedNote(tr("From branch"))
+			names := a.branchNames()
+			if a.newBranchBase != "" && !slices.Contains(names, a.newBranchBase) {
+				names = append([]string{a.newBranchBase}, names...)
+			}
+			recordedInput(ui.Select(bind(&a.newBranchBase), names)).Label(tr("Base branch")).Style(s.Grow(1))
+		})
+		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+			mutedNote(tr("The new branch starts at this branch and is checked out.")).Style(s.Grow(1), s.Shrink(1))
+			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeForm))
+			navPrimaryButton(tr("Create branch")).Disabled(liveBool(func() bool { return a.actionBusy || !valid() })).
+				OnClick(handler(a.beginCreateBranch))
+		})
+	})
 }
 
 func (a *app) beginRenameBranch() {
@@ -399,11 +432,142 @@ func (a *app) visibleBranches() []int {
 }
 
 func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	branch, ok := a.branchAt(row.Index())
+	if !ok {
+		return
+	}
+	m.Item(tr("Open in graph")).OnClick(handler(func() {
+		a.openBranchInGraph(branch.Name)
+	}))
+	m.Separator()
+	if branch.Head {
+		m.Item(tr("Push")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.confirmPush()
+		}))
+		m.Item(tr("Push with tags")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.confirmPushFollowTags()
+		}))
+		m.Separator()
+		m.Item(tr("Open pull request in browser")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
+			a.confirmOpenPullRequest()
+		}))
+
+		m.Item(tr("Force push with lease")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.confirmForcePushWithLease()
+		}))
+		m.Item(tr("Move unpushed commits to new branch")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.openMoveCommitsForm()
+		}))
+		m.Item(tr("Rebase onto latest (with backup)")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0 || branch.DetachedHead).OnClick(handler(func() {
+			a.confirmUpdateFromBase(branch)
+		}))
+	}
+	if !branch.Head {
+		m.Item(tr("Checkout")).Shortcut(a.menuKey("Branches", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.checkoutBranch(branch.Name)
+		}))
+		m.Item(tr("Force checkout")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.confirmForceCheckoutBranch(branch)
+		}))
+		m.Item(tr("Merge into current")).Shortcut(a.menuKey("Branches", ui.Shift, ui.KeyM)).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.confirmMergeBranch(branch)
+		}))
+		m.Item(tr("Rebase current onto this")).Disabled(a.actionBusy || a.snapshot.Branch == "").OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.confirmRebaseOntoBranch(branch)
+		}))
+	}
+	if branch.UpstreamRemote != "" {
+		m.Separator()
+		m.Item(tr("Pull latest")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.beginPullBranch(branch)
+		}))
+		m.Item(tr("Fast-forward")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.beginFastForwardBranch(branch)
+		}))
+		m.Item(tr("Unset upstream")).Shortcut(a.menuKey("Branches", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.beginUnsetUpstream(branch)
+		}))
+	}
+	m.Separator()
+	m.Item(tr("Rename")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectBranchRow(row.Index())
+		a.renameBranch = branch.Name
+		a.showRenameForm = true
+	}))
+	m.Item(tr("Check out new branch from here")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectBranchRow(row.Index())
+		a.openBranchForm(branch.Name)
+	}))
+	if !branch.Head && !branch.DetachedHead {
+		m.Item(tr("Open in new worktree…")).Tooltip(tr("Check this branch out in a separate worktree folder")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.beginWorktreeAtBranch(branch.Name)
+		}))
+	}
+	m.Item(tr("Create new branch from here")).Disabled(a.actionBusy || branch.DetachedHead).OnClick(handler(func() {
+		a.selectBranchRow(row.Index())
+		a.openCreateBranchHereForm(branch.Name)
+	}))
+	m.Item(tr("Backup")).Disabled(a.actionBusy || branch.DetachedHead).OnClick(handler(func() {
+		a.selectBranchRow(row.Index())
+		a.openBackupBranchForm(branch.Name)
+	}))
+	m.Separator()
+	m.Item(tr("Copy branch name")).OnClick(handler(func() {
+		a.notifyCopied(services, "branch name", branch.Name)
+	}))
+	m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.toggleBranchForBatch(branch.Name)
+	}))
+	if !branch.Head {
+		m.Separator()
+		m.Item(tr("Delete branch")).Shortcut(a.menuKey("Branches", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.confirmDeleteBranch(branch)
+		}))
+		m.Item(tr("Force delete branch")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectBranchRow(row.Index())
+			a.confirmForceDeleteBranch(branch)
+		}))
+		if remote, found := a.remoteCounterpart(branch); found {
+			m.Separator()
+			m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
+				a.confirmDeleteRemoteBranch(remote.remote, remote.branch)
+			}))
+			m.Item(tr("Delete local and remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
+				a.confirmDeleteLocalAndRemote(branch, remote, false)
+			}))
+			m.Item(tr("Force delete local and remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
+				a.confirmDeleteLocalAndRemote(branch, remote, true)
+			}))
+		}
+	}
 }
 
 func (a *app) branchesView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if len(a.snapshot.Branches) > 0 {
+			a.ensureBranchTips()
+		}
+	})
+	ui.Show(live(func() bool { return a.branchFullscreen }), func() {
+		ui.Box().Style(s.Grow(1))
+	}, func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10)).Children(func() {
+			// Three columns: the branches, the selected branch's commits, and the
+			// commit chosen from them. The branch, which both columns are about,
+			// has its header over the two of them.
+			a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionBranches],
+				"Expand list pane", a.branchListView, a.branchPageView)
+		})
+	})
 }
 
 // branchPageMinSideBySide is the narrowest page that still holds the commit
@@ -411,11 +575,118 @@ func (a *app) branchesView() {
 const branchPageMinSideBySide = float32(640)
 
 func (a *app) branchPageView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	type page struct{ remote, local string }
+	ui.DynamicOn(live(func() page {
+		if entry, ok := a.chosenTrackingBranch(); ok {
+			return page{remote: entry.ref()}
+		}
+		if a.selectedBranch >= 0 && a.selectedBranch < len(a.snapshot.Branches) {
+			return page{local: a.snapshot.Branches[a.selectedBranch].Name}
+		}
+		return page{}
+	}), func(shown page) {
+		if shown.remote != "" {
+			if entry, ok := a.chosenTrackingBranch(); ok {
+				a.remoteBranchPage(entry)
+			}
+			return
+		}
+		// The card has no bottom padding of its own: the lane's panes carry it, so a
+		// collapsed rail can run to the card's edge (collapsiblePaneSplitInCard).
+		islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(16, 16, 0, 16))).Children(func() {
+			if shown.local == "" {
+				a.emptyRegion("empty-branch", tr("Select a branch"),
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+					ui.Text(tr("Select a branch")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+				return
+			}
+			// The branch is read again by name: its marks change under the page.
+			branch := func() repository.Branch {
+				for _, b := range a.snapshot.Branches {
+					if b.Name == shown.local {
+						return b
+					}
+				}
+				return repository.Branch{Name: shown.local}
+			}
+			a.branchPagePanes(func() {
+				ui.DynamicOn(live(branch), a.branchHeaderView)
+			}, branch)
+		})
+	})
+}
+
+// branchPagePanes lays a branch's summary over its commits and the chosen one.
+func (a *app) branchPagePanes(header func(), branch func() repository.Branch) {
+	paneSplitVerticalInCard(&a.branchHeaderHeight, func() {
+		ui.ScrollView().Label(tr("Branch summary")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 8, 0)).Children(header)
+		})
+	}, func() {
+		lower := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Width(s.Fill), s.Padding(10, 0, 0, 0))
+		size := lower.Size()
+		// A band holds the layout still when the window sits at the threshold.
+		ui.Watch(func() float32 { return size.Get().Width }, func(width, _ float32) {
+			stacked := a.branchCommitsStacked
+			switch {
+			case width <= 0:
+			case width < branchPageMinSideBySide:
+				stacked = true
+			case width > branchPageMinSideBySide+40:
+				stacked = false
+			}
+			if stacked != a.branchCommitsStacked {
+				a.branchCommitsStacked = stacked
+				redraw()
+			}
+		})
+		type lane struct {
+			stacked, head bool
+		}
+		lower.Children(func() {
+			ui.DynamicOn(live(func() lane { return lane{a.branchCommitsStacked, branch().Head} }), func(l lane) {
+				current := ui.Untrack(branch)
+				commits := func() { a.branchCommitsView(current) }
+				detail := func() { a.branchCommitDetailView(current) }
+				if l.stacked {
+					// Side by side, a narrow window leaves the commits a sliver
+					// and the detail cramped, so the two stack instead.
+					collapsiblePaneSplitVertical(&a.branchCommitsHeight, &a.branchCommitsCollapsed,
+						"Expand commit list", commits, detail)
+					return
+				}
+				collapsiblePaneSplitInCard(&a.branchCommitsWidth, &a.branchCommitsCollapsed,
+					"Expand commit list", commits, detail)
+			})
+		})
+	}).Style(s.Grow(1), s.MinHeight(0))
 }
 
 func (a *app) branchFullscreenView(topInset float32) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	valid := func() bool {
+		return a.state == stateReady && a.workspaceTab == sectionBranches &&
+			a.selectedBranch >= 0 && a.selectedBranch < len(a.snapshot.Branches)
+	}
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if a.branchFullscreen && !valid() {
+			a.branchFullscreen = false
+			redraw()
+		}
+	})
+	modalOverlay(func() bool { return a.branchFullscreen && valid() }, func() {
+		panel := ui.Column().Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(topInset), s.Right(0), s.Bottom(0),
+			s.Padding(islandGap/2), themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) }))
+		modalEnterGrow(panel)
+		a.registerTerminalModalShortcuts(panel)
+		a.registerPaletteModalShortcuts(panel)
+		if !a.settings.DisableShortcuts {
+			panel.OnShortcut(0, ui.KeyF6, handler(func() { a.cycleKeyboardPane(1) }))
+			panel.OnShortcut(ui.Shift, ui.KeyF6, handler(func() { a.cycleKeyboardPane(-1) }))
+		}
+		panel.OverlayShortcut(0, ui.KeyEscape, handler(a.escapeBranchFullscreen))
+		panel.Children(a.branchPageView)
+	})
 }
 
 func (a *app) closeBranchFullscreen() { a.branchFullscreen = false }
@@ -436,13 +707,155 @@ const branchHeaderRoomyWidth = float32(360)
 // keyboard as the section opens, so the arrows choose a branch and the other
 // columns follow.
 func (a *app) branchListView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
+		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7))
+		size := header.Size()
+		// A narrow list keeps the refresh, new, filter and collapse buttons and
+		// leaves the rest out, rather than running past the pane's edge.
+		roomy := func() bool {
+			need := branchHeaderRoomyWidth
+			if len(a.staleGoneBranches()) > 0 {
+				need += 32 // the stale-branch button is one more
+			}
+			if a.branchListFilterApplied.active() {
+				need += 32 // and so is the one that clears the filter
+			}
+			return a.headerHasRoom(size, need)
+		}
+		busy := func() bool { return a.actionBusy }
+		header.Children(func() {
+			ui.Icon(branchesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+			ui.Text(tr("Branches")).Style(s.FontWeight(s.Bold), s.Grow(1))
+			listRefreshButton(listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
+				busy: busy, run: func() {
+					a.beginRefresh()
+					a.requestBranchTips(true)
+				}})
+			ui.DynamicOn(live(func() int {
+				if !roomy() {
+					return 0
+				}
+				return len(a.staleGoneBranches())
+			}), func(stale int) {
+				if stale > 0 {
+					flatIconButton(trf("Delete %d stale branch%s", stale, pluralS(stale)),
+						tr("Delete branches whose upstream is gone"), trashIcon, 14, 6, busy, a.confirmDeleteStaleBranches)
+				}
+			})
+			rowIconButton("New branch", "Create a branch from a local branch", stageIcon, func() { a.openBranchForm("") })
+			ui.Show(live(roomy), func() {
+				flatIconButton(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
+					func() bool { return a.actionBusy || len(a.snapshot.Branches) == 0 }, a.openStackSync)
+			})
+			ui.Show(live(func() bool { return roomy() || a.branchSelectionMode }), a.branchSelectionModeButton)
+			ui.Show(live(roomy), a.branchSortButton)
+			commitFilterButton("Filter branches by name, remote, author, last commit and state",
+				func() bool { return a.branchListFilterApplied.active() }, a.openBranchListFilter)
+			paneCollapseButton(&a.workspacePaneCollapsed[sectionBranches], "Collapse list pane")
+		})
+		ui.Show(live(func() bool { return len(a.snapshot.Branches) == 0 }), func() {
+			ui.Show(live(func() bool { return a.repositoryDetailsLoading }), func() {
+				// The branches arrive with the deferred details; saying "No
+				// branches" until then would read as an empty repository.
+				loadingPane("Loading branches", "Reading the repository's branches…")
+			}, func() {
+				ui.Text(tr("No branches")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		}, func() {
+			ui.DynamicOn(live(func() string {
+				if a.branchListFilterApplied.active() {
+					return a.branchListFilterApplied.summary()
+				}
+				return ""
+			}), func(summary string) {
+				if summary == "" {
+					return
+				}
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Badge(summary)
+					ui.Spacer()
+					clearFilterButton("Clear every filter and show all branches", a.clearBranchListFilter)
+				})
+			})
+			a.branchSelectionBar()
+			a.branchSearchField(func() {
+				a.syncBranchRow()
+				a.resetBranchCommits()
+				a.showRenameForm = false
+			})
+			ui.Show(live(func() bool {
+				lists := a.branchLists()
+				return len(lists.locals) == 0 && len(lists.remotes) == 0
+			}), func() {
+				listSearchEmpty("No branches match this search")
+			}, a.branchListsPane)
+			// A chosen local branch that is still listed keeps its highlight when
+			// a search or a refresh changes the rows.
+			ui.Watch(uiRevision().Get, func(_, _ int) {
+				if a.selectedBranchRow < 0 && a.branchRemoteSel < 0 && a.selectedRemoteRef == "" {
+					a.syncBranchRow()
+					if a.selectedBranchRow >= 0 {
+						redraw()
+					}
+				}
+			})
+		})
+	})
 }
 
 // branchHeaderView is what the branch is and what can be done to it: the
 // actions, the rename form, and the upstream state.
 func (a *app) branchHeaderView(branch repository.Branch) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	busy := func() bool { return a.actionBusy }
+	services := currentServices()
+	// The name, the Current mark, where the branch stands against its upstream and
+	// the actions share a row (wrapping when the pane is narrow), not a row each.
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		ui.Text(branchDisplay(branch)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true)).
+			Tooltip(branchDisplay(branch)).
+			OnPointer(onDoubleClick(func() { a.notifyCopied(services, "title", branchDisplay(branch)) }))
+		// The rename button sits by the name, so a long note after the badges
+		// cannot push it onto a row of its own.
+		iconButton("Rename", "Rename", editIcon, busy, func() {
+			a.showRenameForm = true
+			a.renameBranch = branch.Name
+		})
+		if branch.Head {
+			ui.Badge(tr("Current"))
+		}
+		a.branchDistanceBadges(branch)
+		if branch.Head {
+			return
+		}
+		ui.Spacer()
+		if branch.UpstreamRemote != "" {
+			iconButton("Pull latest", "Pull latest", pullIcon, busy, func() { a.beginPullBranch(branch) })
+		}
+		iconButton("Rebase onto this", "Rebase onto this", rebaseIcon, busy, func() { a.confirmRebaseOntoBranch(branch) })
+		iconButton("Merge into current", "Merge into current", mergeIcon, busy, a.confirmMergeSelectedBranch)
+		primaryIconButton("Checkout", "Checkout", branchIcon, busy, func() { a.checkoutBranch(branch.Name) })
+		iconButton("Delete", "Delete", trashIcon, busy, a.confirmDeleteSelectedBranch)
+	})
+	ui.Show(live(func() bool { return a.showRenameForm }), func() {
+		invalid := func() bool {
+			return a.actionBusy || strings.TrimSpace(a.renameBranch) == "" || refNameProblem(a.renameBranch) != ""
+		}
+		ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+			field := ui.TextInput(bind(&a.renameBranch))
+			field.OnSubmit(handler(func() {
+				if !invalid() {
+					a.beginRenameBranch()
+				}
+			}))
+			recordedField(field.Element).Label(tr("New branch name")).Style(s.Grow(1))
+			navButton(tr("Cancel rename")).Disabled(liveBool(busy)).OnClick(handler(func() { a.showRenameForm = false }))
+			navPrimaryButton(tr("Rename")).Disabled(liveBool(invalid)).OnClick(handler(a.beginRenameBranch))
+		})
+		fieldProblem(func() string { return refNameProblem(a.renameBranch) })
+	})
+	if branch.Subject != "" {
+		ui.Text(branch.Subject).Style(s.TextColor(s.Palette.TextMuted))
+	}
 }
 
 // resetBranchCommits drops what the branch browse read, so the next frame
@@ -767,13 +1180,168 @@ func (a *app) requestBranchCommitFileDiff(commit repository.Commit, file reposit
 // branchCommitsView lists the commits of the selected branch: reading another
 // branch's history never checks it out.
 func (a *app) branchCommitsView(branch repository.Branch) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		type read struct {
+			branch   string
+			loading  bool
+			count    int
+			selected int
+		}
+		state := func() read {
+			return read{a.branchCommitsBranch, a.branchCommitsLoading, len(a.branchCommits), a.selectedBranchCommit}
+		}
+		before := state()
+		a.requestBranchCommits(branch.Name)
+		// A branch opens on its newest commit, and the details open with it.
+		if len(a.branchCommits) > 0 && (a.selectedBranchCommit < 0 || a.selectedBranchCommit >= len(a.branchCommits)) {
+			a.selectedBranchCommit = 0
+		}
+		if state() != before {
+			redraw()
+		}
+	})
+	filtered := func() bool { return a.branchFilterActive() }
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(0, 6, 0, 0)).Children(func() {
+			ui.Icon(branchIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+			ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
+			a.commitRefreshButton()
+			ui.DynamicOn(live(func() int {
+				switch {
+				case a.branchCommitsLoading && len(a.branchCommits) > 0:
+					return 1
+				case len(a.branchCommits) > 0:
+					return 2
+				}
+				return 0
+			}), func(state int) {
+				switch state {
+				case 1:
+					ui.Spinner().Label(tr("Loading commits"))
+				case 2:
+					commitCountBadge(func() (int, bool) { return len(a.branchCommits), a.branchCommitsMore })
+				}
+			})
+			ui.DynamicOn(live(func() string {
+				if filtered() {
+					return commitFilterSummary(a.branchFilter)
+				}
+				return ""
+			}), func(summary string) {
+				if summary != "" {
+					ui.Badge(summary)
+				}
+			})
+			commitFilterButton("Search this branch's commits", filtered, func() { a.openCommitFilter(sectionBranches) })
+			ui.Show(live(filtered), func() {
+				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionBranches) })
+			})
+			paneCollapseButton(&a.branchCommitsCollapsed, "Collapse commit list")
+		})
+		ui.DynamicOn(live(func() int {
+			switch {
+			case a.branchCommitsError != "":
+				return 1
+			case a.branchCommitsLoading && len(a.branchCommits) == 0:
+				return 2
+			case len(a.branchCommits) == 0 && filtered():
+				return 3
+			case len(a.branchCommits) == 0:
+				return 4
+			}
+			return 0
+		}), func(state int) {
+			switch state {
+			case 1:
+				// Forgetting what was read makes the page read the branch afresh.
+				navButton(tr("Load again")).OnClick(handler(func() { a.branchCommitsBranch = "" }))
+			case 2:
+				message := "Reading the branch's history…"
+				if ui.Untrack(filtered) {
+					message = "Searching commits…"
+				}
+				loadingPane("Loading commits", message)
+			case 3:
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(20)).Children(func() {
+					ui.Icon(filterIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("No commits match the filter.")).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
+					navButton(tr("Clear filters")).OnClick(handler(func() { a.clearCommitFilter(sectionBranches) }))
+				})
+			case 4:
+				a.emptyRegion("empty-branch-commits", tr("No commits on this branch yet."), ui.Column().Style(s.Width(s.Fill))).
+					Children(func() {
+						ui.Text(tr("No commits on this branch yet.")).Style(s.TextColor(s.Palette.TextMuted))
+					})
+			default:
+				list := a.keyboardList(&a.branchCommitList, func() []repository.Commit { return a.branchCommits }, commitRowKey,
+					func(commit repository.Commit, row ui.ListRow) { a.branchCommitRow(commit, row, branch.Head) })
+				list.Style(s.Grow(1), s.MinHeight(0))
+				a.branchCommitListFooter()
+			}
+		})
+	})
+}
+
+func (a *app) branchCommitRow(commit repository.Commit, row ui.ListRow, head bool) {
+	services := currentServices()
+	secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
+		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
+	}))
+	element.Children(func() {
+		a.authorAvatar(commit, 18)
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(commit.Subject).Style(s.SingleLine(true))
+			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.MinWidth(0))
+				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.MinWidth(0)).Tooltip(commit.AuthorName)
+				if relTime(commit.UnixTimestamp) != "" {
+					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
+						Style(secondary, s.SingleLine(true), s.MinWidth(0))
+				}
+			})
+		})
+		a.commitDiffStatBlocks(commit)
+	})
+	choose := func() { a.branchCommitList.chooseRow(row.Index()) }
+	element.ObserveInput(a.rightClickChooses(handler(choose)))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		choose()
+		// History edits move the checked-out branch, so offer those only
+		// while this list shows it. Every other action uses commit directly.
+		a.commitRowMenuWithHistory(m, commit, services, head)
+		redraw()
+	})
 }
 
 // branchCommitListFooter makes older-history progress and failure visible
 // below the same list whose EndReached callback requested it.
 func (a *app) branchCommitListFooter() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	type footer struct {
+		loading, more bool
+		err           string
+	}
+	ui.DynamicOn(live(func() footer {
+		return footer{a.branchCommitsLoadingMore, a.branchCommitsMore, a.branchCommitsMoreError}
+	}), func(state footer) {
+		switch {
+		case state.loading:
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Spinner().Label(tr("Loading older commits"))
+				mutedNote(tr("Loading older commits…"))
+			})
+		case state.err != "":
+			ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(tr("Could not load older commits.")).Style(s.TextColor(s.Palette.Danger), smallText(1), s.Grow(1))
+					navButton(tr("Retry")).OnClick(handler(func() { a.requestMoreBranchCommits(a.shownBranchName()) }))
+				})
+				ui.Text(state.err).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true)).Tooltip(state.err)
+			})
+		case !state.more:
+			mutedNote(tr("Beginning of history"))
+		}
+	})
 }
 
 func (a *app) selectBranchCommitFileRow(row int) {
@@ -810,7 +1378,17 @@ func (a *app) branchCommitDetailViewState() commitDetailViewState {
 // branchCommitDetailView is the third column. Its independent branch data is
 // bound into the same detail body History, Graph, and Reflog render.
 func (a *app) branchCommitDetailView(branch repository.Branch) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	ui.Watch(uiRevision().Get, func(_, _ int) { a.branchDetailIsHead = branch.Head })
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.PaddingStart(16)).Children(func() {
+		a.commitDetailBody(func() (repository.Commit, bool) {
+			if a.selectedBranchCommit >= 0 && a.selectedBranchCommit < len(a.branchCommits) {
+				return a.branchCommits[a.selectedBranchCommit], true
+			}
+			return repository.Commit{}, false
+		}, "Select a commit to see its files and diff.",
+			func(commit repository.Commit) { a.commitActionIconsWithHistory(commit, branch.Head) },
+			a.branchCommitDetailViewState())
+	})
 }
 
 // unpushedCommitCount reports how many commits the checked-out branch is
@@ -844,7 +1422,32 @@ func (a *app) openMoveCommitsForm() {
 }
 
 func (a *app) moveCommitsModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	closeForm := func() { a.showMoveCommitsForm = false }
+	a.actionDialog(func() bool { return a.confirm == nil && a.showMoveCommitsForm }, 500, "Move Commits", closeForm, func(_, _ ui.Element) {
+		a.dialogHeader(branchIcon, tr("Move Unpushed Commits"), func() string {
+			if count, known := a.unpushedCommitCount(); known {
+				return trf("%d commit(s) move; %s returns to its fork point.", count, a.snapshot.Branch)
+			}
+			return tr("The current branch returns to where it forked from its upstream.")
+		}, "Close branch form", closeForm)
+		named := func() bool { return strings.TrimSpace(a.moveCommitsName) != "" }
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			mutedNote(tr("New branch name"))
+			input := ui.TextInput(bind(&a.moveCommitsName)).Placeholder(tr("feature/my-branch"))
+			input.OnSubmit(handler(func() {
+				if named() {
+					a.beginMoveCommitsToNewBranch()
+				}
+			}))
+			recordedField(input.Element).Label(tr("New branch name")).AutoFocus()
+		})
+		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+			mutedNote(tr("Tracked edits must be committed or stashed first. Untracked files stay untouched.")).Style(s.Grow(1), s.Shrink(1))
+			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeForm))
+			navPrimaryButton(tr("Move commits")).Disabled(liveBool(func() bool { return a.actionBusy || !named() })).
+				OnClick(handler(a.beginMoveCommitsToNewBranch))
+		})
+	})
 }
 
 func (a *app) beginMoveCommitsToNewBranch() {
@@ -930,7 +1533,65 @@ func (a *app) confirmDeleteStaleBranches() {
 // Branch health compares with: the first can read zero for a branch that is far
 // behind the second. The sentences are in each badge's tooltip.
 func (a *app) branchDistanceBadges(branch repository.Branch) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	insights := &a.cockpit.insights
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		// A failed read is not repeated.
+		if insights.healthErr == "" {
+			a.loadCockpitBranchHealth()
+		}
+	})
+	upstream := ""
+	if branch.UpstreamRemote != "" {
+		upstream = branch.UpstreamRemote
+		if branch.UpstreamBranch != "" {
+			upstream += "/" + branch.UpstreamBranch
+		}
+	}
+	if upstream != "" {
+		tip := trf("Tracks %s", upstream)
+		if ahead, behind, known := aheadBehind(branch); known {
+			if ahead != "0" {
+				tip += "\n" + aheadTooltip(branch)
+			}
+			if behind != "0" {
+				tip += "\n" + behindTooltip(branch)
+			}
+			branchDistanceBadge(upstream, ahead, behind, tip)
+		} else {
+			ui.Badge(upstream).Tooltip(tip)
+			if note := upstreamUnknown(branch); note != "" {
+				ui.Text(note).Style(s.TextColor(s.Palette.TextMuted))
+			}
+		}
+	}
+	type distance struct {
+		base  string
+		entry repository.BranchHealthEntry
+	}
+	ui.DynamicOn(live(func() distance {
+		if !insights.healthLoaded || insights.healthGeneration != a.generation {
+			return distance{}
+		}
+		found, ok := insights.health.Distances[branch.Name]
+		name := insights.health.Default
+		if ok && name != branch.Name && name != upstream && found.Ahead >= 0 && found.Behind >= 0 {
+			return distance{name, found}
+		}
+		return distance{}
+	}), func(d distance) {
+		if d.base == "" {
+			return
+		}
+		ahead, behind := strconv.Itoa(d.entry.Ahead), strconv.Itoa(d.entry.Behind)
+		tip := trf("Compared with %s: ahead %s · behind %s", d.base, ahead, behind)
+		if d.entry.Ahead > 0 {
+			tip += "\n" + trf("Commits on this branch that %s does not have.", d.base)
+		}
+		if d.entry.Behind > 0 {
+			tip += "\n" + trf("Commits on %s that this branch does not have.", d.base)
+		}
+		branchDistanceBadge(d.base, ahead, behind, tip)
+	})
 }
 
 // branchDistanceBadge is the counts as coloured arrows and the ref they are
@@ -938,5 +1599,24 @@ func (a *app) branchDistanceBadges(branch repository.Branch) {
 // plain text color for a side with none. The colors lean toward the text color,
 // which deepens them on a light theme and lifts them on a dark one.
 func branchDistanceBadge(ref, ahead, behind, tip string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
+	count := func(icon *ui.SVG, n string, color s.Color) {
+		ink := themed(func(t *ui.Theme) s.Attr {
+			if n == "0" {
+				return s.TextColor(t.Text)
+			}
+			return s.TextColor(t.Resolve(color).Mix(t.Text, 0.3))
+		})
+		ui.Row().Style(s.Align(s.Center), s.Gap(2)).Children(func() {
+			ui.Icon(icon).Style(smallText(1), ink)
+			ui.Text(n).Style(smallText(1), s.FontWeight(s.Bold), ink)
+		})
+	}
+	ui.Row().Tooltip(tip).Label(trf("Compared with %s: ahead %s · behind %s", ref, ahead, behind)).
+		Style(s.Align(s.Center), s.Gap(8), s.Padding(3, 9), s.BorderWidth(1), themed(func(t *ui.Theme) s.Attr {
+			return s.Of(s.Radius(t.Radius+4), s.BorderColor(t.Border.Mix(t.Text, 0.25)))
+		})).Children(func() {
+		count(arrowUpIcon, ahead, s.Palette.Success)
+		count(arrowDownIcon, behind, s.Palette.Warning)
+		ui.Text(ref).Style(smallText(1), s.SingleLine(true))
+	})
 }
