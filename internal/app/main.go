@@ -257,14 +257,17 @@ type app struct {
 	pickerEdit *overviewState
 	// Shell-owned workflows are hooked rather than stored MyGo elements or
 	// contexts, keeping standalone app tests independent of window chrome.
-	shellOverlayOpen    func() bool
-	showActivityCenter  func()
-	showContributors    func()
-	showCommandPalette  func()
-	recordHistorySearch func(repository.HistoryChangeQuery)
-	invokeCommand       func(commandID) commandInvokeResult
-	resolveCommand      func(commandID) commandState
-	openActivityTarget  func(activityTarget) activityOpenResult
+	shellOverlayOpen   func() bool
+	showActivityCenter func()
+	showContributors   func()
+	showCommandPalette func()
+	showFileSearch     func()
+	// zoektRoot is zoektRootOf with its links resolved.
+	zoektRootOf, zoektRoot string
+	recordHistorySearch    func(repository.HistoryChangeQuery)
+	invokeCommand          func(commandID) commandInvokeResult
+	resolveCommand         func(commandID) commandState
+	openActivityTarget     func(activityTarget) activityOpenResult
 	// onRecentRenamed carries a name given to one page's repository to the
 	// window's other pages, so a pill, a card, and the next opening agree.
 	onRecentRenamed func(path, name string)
