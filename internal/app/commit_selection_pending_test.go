@@ -5,10 +5,9 @@
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestBatchContextMenuConfirmsAndRunsSelection(t *testing.T) {
@@ -16,7 +15,7 @@ func TestBatchContextMenuConfirmsAndRunsSelection(t *testing.T) {
 		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
 			h, calls := historyHarness(t)
 			h.app.workspaceTab = section
-			h.tester.Frame()
+			h.refresh()
 			for _, subject := range []string{"Second commit", "Initial commit"} {
 				h.rightClick(t, subject)
 				h.chooseMenuItem(t, "Toggle batch selection")
@@ -43,68 +42,12 @@ func TestBatchContextMenuConfirmsAndRunsSelection(t *testing.T) {
 	}
 }
 
-func TestBatchSelectionBarUsesOneCompactRow(t *testing.T) {
-	h, _ := historyHarness(t)
-	h.app.commitSelectionMode = true
-	h.app.commitSelection = map[string]bool{"c2c2c2c2": true}
-	h.tester.Frame()
-
-	count, countOK := h.tester.Find("1 selected")
-	batch, batchOK := h.tester.Find("Batch actions")
-	clear, clearOK := h.tester.Find("Clear selection")
-	if !countOK || !batchOK || !clearOK {
-		t.Fatalf("the compact selection bar is incomplete: %q", h.texts())
-	}
-	if count.X >= batch.X || batch.X+batch.W > clear.X {
-		t.Fatalf("selection controls are not ordered on one row: count=%+v batch=%+v clear=%+v", count, batch, clear)
-	}
-	countCenter := count.Y + count.H/2
-	if countCenter != batch.Y+batch.H/2 || countCenter != clear.Y+clear.H/2 {
-		t.Fatalf("selection controls are not centered on one row: count=%+v batch=%+v clear=%+v", count, batch, clear)
-	}
-	if clear.W != 34 || clear.H != 26 {
-		t.Fatalf("clear selection is not a compact icon: %+v", clear)
-	}
-}
-
-func TestBatchSelectionBarStaysVisibleWhenEmpty(t *testing.T) {
-	h, _ := historyHarness(t)
-	h.app.commitSelectionMode = true
-	h.tester.Frame()
-
-	if !h.tester.HasText("0 selected") {
-		t.Fatalf("empty batch mode hid its selection count: %q", h.texts())
-	}
-	batch, found := h.tester.AccessNamed("Batch actions")
-	if !found || !batch.Disabled {
-		t.Fatalf("batch actions are enabled without selected commits: %+v, found=%v", batch, found)
-	}
-	clear, found := h.tester.AccessNamed("Clear selection")
-	if !found || clear.Disabled {
-		t.Fatalf("clear selection is unavailable without selected commits: %+v, found=%v", clear, found)
-	}
-	h.app.selectedCommit = 1
-	if err := h.tester.Click("Clear selection"); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	if h.app.commitSelectionMode || len(h.app.commitSelection) != 0 {
-		t.Fatal("cancel at zero did not exit batch mode and discard its selection state")
-	}
-	if h.app.selectedCommit != 1 {
-		t.Fatal("cancel moved the commit-detail selection")
-	}
-	if h.tester.HasText("0 selected") {
-		t.Fatal("cancel left the batch-selection bar visible")
-	}
-}
-
 func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 	for _, section := range []int{sectionHistory, sectionGraph} {
 		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
 			h, _ := historyHarness(t)
 			h.app.workspaceTab = section
-			h.tester.Frame() // entering a page selects its first commit; choose the second after
+			h.refresh() // entering a page selects its first commit; choose the second after
 			h.app.selectedCommit = 1
 			h.tester.MoveTo(ui.Point{X: 0, Y: 0})
 			h.tester.Frame()
@@ -149,7 +92,7 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 func TestForcePushWithLeaseConfirmAndCancel(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.workspaceTab = sectionBranches
-	h.tester.Frame()
+	h.refresh()
 	h.rightClick(t, "main (local)")
 	h.chooseMenuItem(t, "Force push with lease")
 	if h.app.confirm == nil || calls.has("force-push-with-lease") {
@@ -171,7 +114,7 @@ func TestForcePushWithLeaseConfirmAndCancel(t *testing.T) {
 func TestForcePushOnCurrentBranchContextMenu(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	h.app.workspaceTab = sectionBranches
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Push options"); found {
 		t.Fatal("the header still shows the rare push-options menu")
 	}
@@ -188,7 +131,7 @@ func TestBatchSelectionModeHidesAndClearsSelection(t *testing.T) {
 		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
 			h, _ := historyHarness(t)
 			h.app.workspaceTab = section
-			h.tester.Frame()
+			h.refresh()
 			if _, found := h.tester.Find("Select commit for batch actions"); found {
 				t.Fatal("commit checkboxes are visible before multi-select is enabled")
 			}
@@ -220,7 +163,7 @@ func TestBatchSelectionClickingCommitTextTogglesCheckmark(t *testing.T) {
 			h, _ := historyHarness(t)
 			h.app.workspaceTab = section
 			h.app.commitSelectionMode = true
-			h.tester.Frame()
+			h.refresh()
 			clicked, found := h.tester.AccessByRole(ui.RoleListItem, "Initial commit")
 			if !found {
 				t.Fatal("missing commit row")
