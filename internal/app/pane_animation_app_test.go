@@ -7,10 +7,6 @@ import (
 	"time"
 )
 
-// The tests assert settled layouts, so panes collapse at once in them; the test
-// below turns the motion on.
-func init() { paneCollapseDuration = 0 }
-
 // Collapsing a pane slides the details beside it over to the edge in steps. The
 // details never jump: the pane turns into its rail as it narrows, so nothing
 // appears at the end of the slide.
