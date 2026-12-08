@@ -35,5 +35,5 @@ func (s *shell) focusTabPill(a *app, button int) {
 // tabKeyboard binds a pill to its handle, rings it while the keyboard put the
 // focus there, and gives it the strip's arrows.
 func (s *shell) tabKeyboard(pill ui.Element, t *tab) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell_tab_keyboard.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell_tab_keyboard.go
 }

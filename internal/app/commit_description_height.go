@@ -36,13 +36,13 @@ func commitDescriptionAutomaticHeight(container ui.Element, measured commitDescr
 // The previous frame's geometry is opt-in only: a new document has no useful
 // measurement until the following build has laid it out.
 func (a *app) preferredCommitDescriptionHeight(commit repository.Commit, state commitDetailViewState, scrollState *ui.ScrollState) commitDescriptionMeasurement {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_description_height.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_description_height.go
 	return *new(commitDescriptionMeasurement)
 }
 
 // commitDescriptionSplit keeps manual height changes by commit identity while
 // allowing an untouched commit to pick its initial comfortable message size.
 func (a *app) commitDescriptionSplit(commit repository.Commit, state commitDetailViewState, filesAndDiff func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_description_height.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_description_height.go
 	return *new(ui.Element)
 }

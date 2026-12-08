@@ -26,6 +26,7 @@ type homeWorktreePickerState struct {
 	loading   bool
 	err       string
 	token     uint64
+	cancel    context.CancelFunc
 }
 
 func (a *app) openHomeWorktrees(source string) {
@@ -34,6 +35,11 @@ func (a *app) openHomeWorktrees(source string) {
 		return
 	}
 	state := &a.homeWorktrees
+	if state.cancel != nil {
+		state.cancel()
+	}
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	state.cancel = cancel
 	state.token++
 	token, generation := state.token, a.generation
 	state.open = true
@@ -45,13 +51,20 @@ func (a *app) openHomeWorktrees(source string) {
 	state.err = ""
 	go func() {
 		defer a.recoverBackground()
-		session, err := a.opener.Open(context.Background(), source)
+		defer cancel()
+		session, err := a.opener.Open(ctx, source)
 		var snapshot repository.Snapshot
 		var location workspace.Location
 		if err == nil {
-			snapshot, err = session.Snapshot(context.Background())
+			defer closeRepositorySession(session)
+			if lister, ok := session.(repository.WorktreeListSession); ok {
+				requested, _ := workspace.Parse(source)
+				snapshot.Root = requested.Root
+				snapshot.Worktrees, err = lister.ListWorktrees(ctx)
+			} else {
+				snapshot, err = session.Snapshot(ctx)
+			}
 			location = openedLocation(session, snapshot, source)
-			closeRepositorySession(session)
 		}
 		a.update(func() {
 			if token != a.homeWorktrees.token || generation != a.generation || !a.homeWorktrees.open ||
@@ -59,6 +72,7 @@ func (a *app) openHomeWorktrees(source string) {
 				return
 			}
 			a.homeWorktrees.loading = false
+			a.homeWorktrees.cancel = nil
 			if err != nil {
 				if a.homeWorktrees.dropdown && errors.Is(err, os.ErrNotExist) {
 					a.homeWorktrees.err = tr("Repository folder no longer exists")
@@ -74,6 +88,10 @@ func (a *app) openHomeWorktrees(source string) {
 }
 
 func (a *app) closeHomeWorktrees() {
+	if a.homeWorktrees.cancel != nil {
+		a.homeWorktrees.cancel()
+		a.homeWorktrees.cancel = nil
+	}
 	a.homeWorktrees.open = false
 	a.homeWorktrees.dropdown = false
 	a.homeWorktrees.menuOpen = false
@@ -160,5 +178,5 @@ func (a *app) openHomeWorktree(worktree repository.Worktree) {
 // homeWorktreesModal opens an existing main or linked worktree without first
 // replacing Home with its source repository. Remote paths retain their profile.
 func (a *app) homeWorktreesModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/home_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/home_worktrees.go
 }

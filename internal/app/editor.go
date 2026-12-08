@@ -420,17 +420,17 @@ func codeEditorRemoteRelativePath(root, name string) (string, bool) {
 // editorLaunchButton opens the path immediately with the configured command.
 // Editor selection belongs in Settings, not in the launch action.
 func (a *app) editorLaunchButton(label, tooltip, path string, line int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor.go
 }
 
 // editorButton opens the repository in the chosen editor, where its files are
 // edited before they are staged here.
 func (a *app) editorButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor.go
 }
 
 func (a *app) repositoryExternalEditorButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor.go
 }
 
 // repositoryExternalEditorMenu offers direct workspace launches independently
@@ -465,5 +465,5 @@ func (a *app) repositoryExternalEditorMenu(m *ui.Menu) {
 // fileEditorButton opens the selected file in the chosen editor, from the
 // working tree, so hand edits beside the diff land in the same file.
 func (a *app) fileEditorButton(file repository.File) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor.go
 }

@@ -91,11 +91,11 @@ func (a *app) orderTerminalLayoutLeaves() {
 // terminalSessionsView renders the persistent local split tree. Each new
 // horizontal or vertical split subdivides the active card and nothing else.
 func (a *app) terminalSessionsView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/terminal_layout.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/terminal_layout.go
 }
 
 func (a *app) terminalLayoutNodeView(layout *terminalLayoutNode, node int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/terminal_layout.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/terminal_layout.go
 }
 
 // terminalSplitWithGrip keeps MyGo's accessible splitter and percentages, but
@@ -104,6 +104,6 @@ func (a *app) terminalLayoutNodeView(layout *terminalLayoutNode, node int) {
 // The transparent grip retains its pointer area while nothing is painted.
 func terminalSplitWithGrip(value *float32, vertical bool, reset float32,
 	node int, first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/terminal_layout.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/terminal_layout.go
 	return *new(ui.Element)
 }

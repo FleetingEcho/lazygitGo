@@ -183,13 +183,13 @@ func operationScopeDetail(record repository.OperationRecord) string {
 
 // emptyJournalState is the centered note of a list with nothing in it.
 func emptyJournalState(theme *ui.Theme, title, hint string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/safety_journal.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/safety_journal.go
 }
 
 // safetyJournalBody lists what the journal recorded as cards: a dot for what
 // the entry means, the action and when it ran, and an Undo where one is safe.
 func (a *app) safetyJournalBody() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/safety_journal.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/safety_journal.go
 }
 
 // journalScopeDetail is where an entry ran. The checkout's path is shown only

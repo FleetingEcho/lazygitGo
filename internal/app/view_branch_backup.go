@@ -144,12 +144,12 @@ func (a *app) beginBackupBranch() {
 // backupBranchModal asks for the name of the backup of one branch. The branch
 // is copied where it stands: nothing is checked out.
 func (a *app) backupBranchModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branch_backup.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_backup.go
 }
 
 // backupStashedModal tells the user a copy of their changes is in a stash, and where.
 func (a *app) backupStashedModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branch_backup.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_backup.go
 }
 
 // selectStashNamed chooses the newest stash whose message holds name, so the
@@ -183,5 +183,5 @@ func (a *app) selectStashNamed(name string) bool {
 // backupInfoBadge holds what the dialog used to spell out under its field: it
 // opens on hover instead of taking room.
 func (a *app) backupInfoBadge() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branch_backup.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_backup.go
 }

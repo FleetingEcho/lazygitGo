@@ -33,7 +33,7 @@ func (a *app) toggleConflictResolver() {
 
 // conflictResolverButton is the header toggle: filled while the resolver shows.
 func (a *app) conflictResolverButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/conflict_resolver.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/conflict_resolver.go
 }
 
 // conflictResolverRegions finds the conflicts in the Result buffer as it is
@@ -123,12 +123,12 @@ func (a *app) conflictResolverOldText() (title, text string) {
 
 // conflictResolverPane draws the resolver for the open conflict.
 func (a *app) conflictResolverPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/conflict_resolver.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/conflict_resolver.go
 }
 
 // conflictResolverActions builds the pills on a conflict's <<<<<<< line.
 func (a *app) conflictResolverActions(theme *ui.Theme, bar ui.Element, index int, regions []conflictRegion) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/conflict_resolver.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/conflict_resolver.go
 }
 
 // resolveAllInBuffer keeps one side of every conflict left in the Result as a
@@ -206,5 +206,5 @@ func (a *app) conflictLeftTabs() bool {
 // version chosen on the left against what the working tree holds, read-only,
 // since the buttons above resolve the file as a whole.
 func (a *app) conflictSidesDiff(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/conflict_resolver.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/conflict_resolver.go
 }

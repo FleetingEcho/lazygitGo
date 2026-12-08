@@ -13,5 +13,5 @@ func (a *app) agentIntegrationSelectionCount() int {
 }
 
 func (a *app) agentIntegrationModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agent_integration.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agent_integration.go
 }

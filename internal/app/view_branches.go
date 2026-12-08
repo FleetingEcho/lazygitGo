@@ -68,7 +68,7 @@ func (a *app) branchNames() []string {
 // branch it starts from are chosen together, and the new branch is checked
 // out. Escape and a press outside close it.
 func (a *app) branchFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 func (a *app) beginRenameBranch() {
@@ -399,11 +399,11 @@ func (a *app) visibleBranches() []int {
 }
 
 func (a *app) branchRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 func (a *app) branchesView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 // branchPageMinSideBySide is the narrowest page that still holds the commit
@@ -411,11 +411,11 @@ func (a *app) branchesView() {
 const branchPageMinSideBySide = float32(640)
 
 func (a *app) branchPageView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 func (a *app) branchFullscreenView(topInset float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 func (a *app) closeBranchFullscreen() { a.branchFullscreen = false }
@@ -436,13 +436,13 @@ const branchHeaderRoomyWidth = float32(360)
 // keyboard as the section opens, so the arrows choose a branch and the other
 // columns follow.
 func (a *app) branchListView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 // branchHeaderView is what the branch is and what can be done to it: the
 // actions, the rename form, and the upstream state.
 func (a *app) branchHeaderView(branch repository.Branch) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 // resetBranchCommits drops what the branch browse read, so the next frame
@@ -767,13 +767,13 @@ func (a *app) requestBranchCommitFileDiff(commit repository.Commit, file reposit
 // branchCommitsView lists the commits of the selected branch: reading another
 // branch's history never checks it out.
 func (a *app) branchCommitsView(branch repository.Branch) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 // branchCommitListFooter makes older-history progress and failure visible
 // below the same list whose EndReached callback requested it.
 func (a *app) branchCommitListFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 func (a *app) selectBranchCommitFileRow(row int) {
@@ -810,7 +810,7 @@ func (a *app) branchCommitDetailViewState() commitDetailViewState {
 // branchCommitDetailView is the third column. Its independent branch data is
 // bound into the same detail body History, Graph, and Reflog render.
 func (a *app) branchCommitDetailView(branch repository.Branch) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 // unpushedCommitCount reports how many commits the checked-out branch is
@@ -844,7 +844,7 @@ func (a *app) openMoveCommitsForm() {
 }
 
 func (a *app) moveCommitsModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 func (a *app) beginMoveCommitsToNewBranch() {
@@ -930,7 +930,7 @@ func (a *app) confirmDeleteStaleBranches() {
 // Branch health compares with: the first can read zero for a branch that is far
 // behind the second. The sentences are in each badge's tooltip.
 func (a *app) branchDistanceBadges(branch repository.Branch) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }
 
 // branchDistanceBadge is the counts as coloured arrows and the ref they are
@@ -938,5 +938,5 @@ func (a *app) branchDistanceBadges(branch repository.Branch) {
 // plain text color for a side with none. The colors lean toward the text color,
 // which deepens them on a light theme and lifts them on a dark one.
 func branchDistanceBadge(ref, ahead, behind, tip string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches.go
 }

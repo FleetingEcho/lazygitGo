@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,6 +34,103 @@ func TestOpenSSHWorkspaceRealOpenSSH(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = client.Close() })
+
+	t.Run("Git status snapshots", func(t *testing.T) {
+		dir := t.TempDir()
+		runGit(t, dir, "init", "--initial-branch=main")
+		session, err := OpenSSHWorkspace(ctx, client, workspace.Location{Kind: workspace.SSH, ProfileID: server.Profile.ID, Root: dir}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		repo := session.(*gitSession)
+		counter := &countingSSHExecutor{sshCommandExecutor: repo.remote.client}
+		repo.remote.client = counter
+		check := func(t *testing.T, branch, head string, files int) {
+			t.Helper()
+			for range 2 {
+				counter.calls.Store(0)
+				snapshot, err := repo.CoreSnapshot(ctx)
+				if err != nil || snapshot.Branch != branch || snapshot.Head != head || snapshot.HeadHash != head ||
+					snapshot.HeadBranch != nil || len(snapshot.Files) != files {
+					t.Fatalf("branch=%q head=%q hash=%q headBranch=%+v files=%+v err=%v",
+						snapshot.Branch, snapshot.Head, snapshot.HeadHash, snapshot.HeadBranch, snapshot.Files, err)
+				}
+				if files == 1 && (snapshot.Files[0].LinesAdded != 2 || snapshot.Files[0].LinesDeleted != 1) {
+					t.Fatalf("unexpected line counts: %+v", snapshot.Files[0])
+				}
+				// Dirty tracked files need one additional Git diff for their line counts.
+				if want := 1 + files; int(counter.calls.Load()) != want {
+					t.Errorf("core snapshot used %d SSH commands, want %d", counter.calls.Load(), want)
+				}
+			}
+		}
+		t.Run("unborn", func(t *testing.T) { check(t, "main", "", 0) })
+
+		file := filepath.Join(dir, "tracked")
+		if err := os.WriteFile(file, []byte("old\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, dir, "add", "tracked")
+		t.Run("staged before first commit", func(t *testing.T) {
+			snapshot, err := repo.CoreSnapshot(ctx)
+			if err != nil || len(snapshot.Files) != 1 || !snapshot.Files[0].Staged ||
+				snapshot.Files[0].LinesAdded != 1 || snapshot.Files[0].LinesDeleted != 0 {
+				t.Fatalf("unborn branch lost its staged line counts: files=%+v err=%v", snapshot.Files, err)
+			}
+		})
+		runGit(t, dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "base")
+		t.Run("tracking branch changes", func(t *testing.T) {
+			runGit(t, dir, "remote", "add", "team/origin", ".")
+			runGit(t, dir, "config", "--replace-all", "remote.team/origin.fetch", "+refs/heads/*:refs/remotes/mirror/*")
+			runGit(t, dir, "config", "branch.main.remote", "team/origin")
+			runGit(t, dir, "config", "branch.main.merge", "refs/heads/topic/one")
+			runGit(t, dir, "update-ref", "refs/remotes/mirror/topic/one", "HEAD")
+			check := func(branch, remote, merge string, gone bool) {
+				t.Helper()
+				got, err := repo.OpeningSnapshot(ctx)
+				b := got.HeadBranch
+				if err != nil || got.Branch != branch || b == nil || b.Name != branch ||
+					b.UpstreamRemote != remote || b.UpstreamBranch != merge || b.UpstreamGone != gone {
+					t.Fatalf("branch %q upstream = %+v, err=%v", got.Branch, b, err)
+				}
+			}
+			check("main", "team/origin", "topic/one", false)
+			runGit(t, dir, "update-ref", "-d", "refs/remotes/mirror/topic/one")
+			check("main", "team/origin", "topic/one", true)
+			runGit(t, dir, "switch", "-c", "other", "--track", "main")
+			check("other", ".", "main", false)
+			runGit(t, dir, "branch", "--unset-upstream")
+			check("other", "", "", false)
+			runGit(t, dir, "branch", "--unset-upstream", "main")
+		})
+		runGit(t, dir, "checkout", "--detach")
+		head := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+		if err := os.WriteFile(file, []byte("new\nlines\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Run("detached", func(t *testing.T) { check(t, head, head, 1) })
+
+		t.Run("failed numstat", func(t *testing.T) {
+			runGit(t, dir, "switch", "main")
+			runGit(t, dir, "add", "tracked")
+			// Status can compare the two blob IDs. Numstat needs the old contents.
+			blob := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD:tracked"))
+			if err := os.Remove(filepath.Join(dir, ".git", "objects", blob[:2], blob[2:])); err != nil {
+				t.Fatal(err)
+			}
+			opening, err := repo.OpeningSnapshot(ctx)
+			if err != nil || len(opening.Files) != 1 || !opening.Files[0].Staged {
+				t.Fatalf("opening lost the staged entry: files=%+v err=%v", opening.Files, err)
+			}
+			counter.calls.Store(0)
+			if _, err := repo.CoreSnapshot(ctx); err == nil || !strings.Contains(err.Error(), "load tracked line statistics") {
+				t.Fatalf("expected the line statistics reader to report the missing blob, got %v", err)
+			}
+			if counter.calls.Load() > 3 {
+				t.Errorf("handling a failed numstat took %d SSH commands; expected only status, diff and the HEAD check", counter.calls.Load())
+			}
+		})
+	})
 
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
@@ -71,6 +170,52 @@ func TestOpenSSHWorkspaceRealOpenSSH(t *testing.T) {
 	if got := session.(interface{ Workspace() workspace.Location }).Workspace(); got.ProfileID != server.Profile.ID || got.Root != dir {
 		t.Fatalf("Workspace() = %#v", got)
 	}
+
+	t.Run("deferred SSH line counts match individual commands", func(t *testing.T) {
+		if _, err := exec.LookPath("python3"); err != nil {
+			t.Skip("optional SSH batch helper needs Python 3")
+		}
+		path := filepath.Join(dir, "new\nfile.txt")
+		if err := os.WriteFile(path, []byte("staged\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, dir, "--git-dir", filepath.Join(dir, ".git"), "--work-tree", dir, "add", "--", filepath.Base(path))
+		t.Cleanup(func() {
+			runGit(t, dir, "--git-dir", filepath.Join(dir, ".git"), "--work-tree", dir, "reset", "--quiet", "HEAD", "--", filepath.Base(path))
+			if err := os.Remove(path); err != nil {
+				t.Error(err)
+			}
+		})
+		if err := os.WriteFile(path, []byte("both\nstates\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		repo := session.(*gitSession)
+		got, err := repo.CoreSnapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opening, err := repo.OpeningSnapshot(ctx)
+		if err != nil || !opening.FileStatsDeferred {
+			t.Fatalf("opening SSH snapshot deferred = %v; err = %v", opening.FileStatsDeferred, err)
+		}
+		enriched, err := repo.OpeningFileStats(ctx, opening.Files)
+		if err != nil || !reflect.DeepEqual(enriched, got.Files) {
+			t.Fatalf("deferred SSH counts differ from the core snapshot: %v", err)
+		}
+		repo.sshClient.DisablePython3Helper()
+		want, err := repo.CoreSnapshot(ctx)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("batched and individual snapshots differ: error %v", err)
+		}
+		for _, file := range want.Files {
+			if file.Path == filepath.Base(path) && file.LinesAdded == 2 && file.LinesDeleted == 0 &&
+				file.StagedLinesAdded == 1 && file.StagedLinesDeleted == 0 &&
+				file.UnstagedLinesAdded == 2 && file.UnstagedLinesDeleted == 1 {
+				return
+			}
+		}
+		t.Fatalf("missing partially staged file or incorrect line counts: %+v", want.Files)
+	})
 
 	snapshot, err := session.Snapshot(ctx)
 	if err != nil {
@@ -149,6 +294,16 @@ func TestOpenSSHWorkspaceRealOpenSSH(t *testing.T) {
 	if err := concrete.finishGitOperation("rebase", "abort"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type countingSSHExecutor struct {
+	sshCommandExecutor
+	calls atomic.Int32
+}
+
+func (c *countingSSHExecutor) RunStreaming(ctx context.Context, options sshworkspace.ExecOptions, name string, args ...string) (sshworkspace.ExecResult, error) {
+	c.calls.Add(1)
+	return c.sshCommandExecutor.RunStreaming(ctx, options, name, args...)
 }
 
 func TestOpenSSHWorkspaceRecoveryRealOpenSSH(t *testing.T) {

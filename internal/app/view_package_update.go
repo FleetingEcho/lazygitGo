@@ -43,9 +43,9 @@ func (s *shell) startPackageInstall() {
 }
 
 func (s *shell) packageUpdateView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_package_update.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_package_update.go
 }
 
 func packageUpdateStatus(text string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_package_update.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_package_update.go
 }

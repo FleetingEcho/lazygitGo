@@ -258,13 +258,13 @@ func (a *app) extendLineSelection(state *editor.DiffState, clicked editor.DiffLi
 // lines: how many are picked and the action when there are some, the way into
 // the click-to-extend mode, and the way back out of it.
 func (a *app) lineSelectionControls(withHint bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // diffLineButton offers staging/unstaging and stashing for exactly the lines
 // selected in the pane. Stashing belongs only to the working-tree side.
 func (a *app) diffLineButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // confirmDiscardSelectedLines removes just the selected lines' working-tree
@@ -466,7 +466,7 @@ func (a *app) confirmDiscardAllChanges() {
 // right-click menu. Actions run on the clicked row, whether or not it is
 // selected, and every file offers both of its paths to copy.
 func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // copyPathItems adds the two ways to copy a file's path: the relative one Git
@@ -493,18 +493,18 @@ func (a *app) repositoryPath(path string) string {
 // description, opened from the commit box's maximize button or the More menu.
 // It shares the box's summary, so what was typed there carries over and back.
 func (a *app) commitFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 func (a *app) fileDetailsView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // fileActionsMenu puts the file-wide actions behind the detail header's ⋯
 // button, at the end of the row: staging, blaming and discarding change the
 // file whole, while the icons beside it change only what the pane shows.
 func (a *app) fileActionsMenu(theme *ui.Theme, file repository.File) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // conflictPane resolves a conflicted file in place. The toolbar keeps one hunk
@@ -512,7 +512,7 @@ func (a *app) fileActionsMenu(theme *ui.Theme, file repository.File) {
 // left; the editor shows the whole file with its markers tinted, scrolls to the
 // conflict the toolbar acts on, and takes hand edits that are written as typed.
 func (a *app) conflictPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // conflictReviewPane shows the two sides of the conflict as a diff, laid out
@@ -520,13 +520,13 @@ func (a *app) conflictPane(theme *ui.Theme) {
 // still resolved by the toolbar; this is the view that shows what each side
 // changes.
 func (a *app) conflictReviewPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // conflictReviewButton switches the conflicted file between editing its
 // markers and reviewing the two sides of its merge as a diff.
 func (a *app) conflictReviewButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // conflictSidesPane shows a conflict Git wrote without markers: one side
@@ -534,7 +534,7 @@ func (a *app) conflictReviewButton() {
 // the side that has no version and shows the one that was kept, and its
 // buttons resolve the whole file rather than one hunk.
 func (a *app) conflictSidesPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // conflictSuccessBadgeText chooses a label color with enough contrast over
@@ -546,14 +546,14 @@ func conflictSuccessBadgeText(theme *ui.Theme) s.Color {
 // conflictToolbarGroup builds one titled action group shared by inline and
 // whole-file conflicts, so Deleted can never fall back to a different toolbar.
 func conflictToolbarGroup(theme *ui.Theme, label string, content func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // conflictSidesToolbar resolves a conflict that has no textual hunks. Its
 // status badge describes a whole-file resolution; Use both and initial-hunk
 // Restore would have no meaning, so they do not consume slots here.
 func (a *app) conflictSidesToolbar(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // conflictCompactViewActions is the Popover form of the same stage selector
@@ -580,7 +580,7 @@ func (a *app) conflictCompactViewActions() []actionControl {
 // to mark the file resolved once its markers are gone. The file's own
 // controls, editing and the review, sit beside its name.
 func (a *app) conflictToolbar(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_files.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
 }
 
 // selectedLinesSummary names the picked lines by number, 1-based, as

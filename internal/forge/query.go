@@ -171,6 +171,10 @@ func (q Query) githubSearch() string {
 	case DraftExclude:
 		parts = append(parts, "draft:false")
 	}
+	// GitHub's "closed" includes merged requests, which have their own tab.
+	if q.State == FilterClosed {
+		parts = append(parts, "is:unmerged")
+	}
 	orderBy, direction := q.sortValues()
 	switch orderBy {
 	case SortCreated:

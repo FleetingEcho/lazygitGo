@@ -415,11 +415,11 @@ func (a *app) setAllFileTreeDirectories(scope string, paths []string, collapse b
 // Commit details and Compare use fileTreeModeButton alone, keeping their
 // per-directory fold arrows without the two bulk-fold controls.
 func (a *app) fileTreeButtons(scope string, paths []string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/file_tree.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
 }
 
 func (a *app) fileTreeModeButton() ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/file_tree.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
 	return *new(ui.Element)
 }
 
@@ -444,7 +444,7 @@ func (a *app) fileTreeMenuItems(m *ui.Menu, scope string, paths []string) {
 }
 
 func (a *app) fileTreeDirectoryRow(scope string, item fileTreeRow, selected bool, selectRow func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/file_tree.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
 	return *new(ui.Element)
 }
 
@@ -452,7 +452,7 @@ func (a *app) fileTreeDirectoryRow(scope string, item fileTreeRow, selected bool
 // a dot at its end. A selected row paints both in its own text color, since the
 // accent behind it would swallow the tint.
 func (a *app) tintedDirectoryRow(scope string, item fileTreeRow, selected bool, tint *s.Color, selectRow func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/file_tree.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
 	return *new(ui.Element)
 }
 
@@ -466,7 +466,7 @@ var (
 // treeDisclosure is a directory's fold triangle, drawn rather than typed so
 // that it is exactly centered in its 12 DIP cell, where the guide line runs.
 func treeDisclosure(collapsed bool, color s.Color) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/file_tree.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
 	return *new(ui.Element)
 }
 
@@ -575,7 +575,7 @@ func (groups treeGuideLayout) segments(item fileTreeRow, row int) []treeGuideSeg
 // There is one uniform-alpha stroke at any pixel, and an off-screen parent
 // is unnecessary: every built descendant carries the same extracted branch.
 func (groups treeGuideLayout) decorate(element ui.Element, item fileTreeRow, row ui.ListRow) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/file_tree.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
 	return *new(ui.Element)
 }
 

@@ -305,15 +305,15 @@ func languageSymbolColor(symbol languageServerDocumentSymbol) style.Color {
 }
 
 func (a *app) languageSymbolDialogView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_symbols.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_symbols.go
 }
 
 func (a *app) languageSymbolsFilterButtons() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_symbols.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_symbols.go
 }
 
 func (a *app) languageSymbolsToolbar() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_symbols.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_symbols.go
 }
 
 func languageSymbolAccessibleLabel(document *codeDocument, symbol languageServerDocumentSymbol) string {
@@ -325,7 +325,7 @@ func languageSymbolAccessibleLabel(document *codeDocument, symbol languageServer
 }
 
 func (a *app) languageSymbolRow(row ui.ListRow, document *codeDocument, symbols []languageServerDocumentSymbol, visible languageSymbolRow) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_symbols.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_symbols.go
 }
 
 func (s *languageSymbolsViewState) onFilterChanged() {

@@ -108,6 +108,15 @@ type changeRequestsUIState struct {
 	fileSearchOpen bool
 	// waitingDetails marks a load postponed until the repository's remotes are known.
 	waitingDetails bool
+	// cache keeps recent answers; it outlives a reset, as its keys name the
+	// repository. shownKey is the cache key of the list on screen.
+	cache    changeRequestCache
+	shownKey string
+	// historyOpen shows the dialog of recent searches.
+	historyOpen bool
+	// counts are the matches per state tab for the search countsKey names.
+	counts    map[forge.StateFilter]int
+	countsKey string
 }
 
 // requestDiffCacheSize bounds how many earlier files keep their viewer.
@@ -139,6 +148,8 @@ func (a *app) resetChangeRequests() {
 		a.changeRequests.workContext, a.changeRequests.cancelWork = nil, nil
 	}
 	a.changeRequests.waitingDetails = false
+	a.changeRequests.shownKey = ""
+	a.changeRequests.counts, a.changeRequests.countsKey = nil, ""
 	a.changeRequests.provider = ""
 	a.changeRequests.newURL, a.changeRequests.issuesURL = "", ""
 	a.changeRequests.page, a.changeRequests.more = 0, false
@@ -165,6 +176,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.search, a.changeRequests.searchApplied = "", ""
 	a.changeRequests.filters = changeRequestFilterValues{}
 	a.changeRequests.filterOpen = false
+	a.changeRequests.historyOpen = false
 	a.changeRequests.facets = forge.Facets{}
 	a.changeRequests.facetsLoaded = false
 	a.changeRequests.facetsLoading = false
@@ -229,7 +241,7 @@ func (a *app) requestReadOnly() bool { return true }
 // requestNumberPill is the #number badge of a list row; it opens the request's
 // page in the browser.
 func (a *app) requestNumberPill(item forge.ChangeRequest, color s.Color) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // changeRequestPage is how many requests one read of the list returns.
@@ -276,6 +288,10 @@ func (a *app) loadMoreChangeRequests() {
 			}
 			cr.page = query.Page
 			cr.more = len(items) >= changeRequestPage
+			if listing, ok := cr.cache.lists[cr.shownKey]; ok {
+				a.storeChangeRequestListing(listing.at)
+				a.countListedChangeRequests(query)
+			}
 			return true
 		})
 	}()
@@ -299,7 +315,16 @@ func (a *app) failChangeRequests(err error) {
 	a.notifyError(err)
 }
 
+// refreshChangeRequests reads the list from the provider again, whatever is
+// cached.
 func (a *app) refreshChangeRequests() {
+	if a.session != nil && !a.changeRequests.loading {
+		a.forgetChangeRequests()
+	}
+	a.loadChangeRequests()
+}
+
+func (a *app) loadChangeRequests() {
 	if a.session == nil {
 		return
 	}
@@ -335,6 +360,7 @@ func (a *app) refreshChangeRequests() {
 	client := forge.NewCLIClient(runner)
 	ctx := a.changeRequestWorkContext()
 	query := a.changeRequestQuery()
+	key := a.changeRequestListKey(query)
 	a.changeRequests.loading = true
 	a.changeRequests.err = ""
 	a.resetChangeRequestDetail()
@@ -384,6 +410,9 @@ func (a *app) refreshChangeRequests() {
 			if address := issuesURL(items); address != "" {
 				a.changeRequests.issuesURL = address
 			}
+			a.changeRequests.shownKey = key
+			a.storeChangeRequestListing(time.Now())
+			a.loadChangeRequestCounts(query)
 			if len(items) == 0 {
 				a.changeRequests.selected = -1
 			} else if a.changeRequests.selected < 0 || a.changeRequests.selected >= len(items) {
@@ -458,6 +487,7 @@ var changeRequestFilters = []struct {
 
 // chooseChangeRequestFilter switches the list tab and asks the provider for it.
 func (a *app) chooseChangeRequestFilter() {
+	a.rememberChangeRequestSelection()
 	a.changeRequests.loading = false // drops the answer still on its way for the old tab
 	a.changeRequests.items = nil
 	a.changeRequests.selected = -1
@@ -468,7 +498,7 @@ func (a *app) chooseChangeRequestFilter() {
 	// The next list starts from its top, not where the last one was scrolled.
 	a.changeRequests.list.ScrollTo(0, s.Start)
 	a.resetChangeRequestDetail()
-	a.refreshChangeRequests()
+	a.showChangeRequests()
 }
 
 // changeRequestErrorMessage turns "cannot tell the provider" into what to do
@@ -508,7 +538,15 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 	generation := a.generation
 	client := forge.NewCLIClient(runner)
 	ctx := a.changeRequestWorkContext()
+	cacheKey := a.changeRequestCacheScope() + key
 	a.changeRequests.detailFor = key
+	a.changeRequests.detailErr = ""
+	if entry, ok := a.changeRequests.cache.details[cacheKey]; ok && !force && cacheFresh(entry.at) && entry.updated.Equal(item.UpdatedAt) {
+		cached := entry.detail
+		a.changeRequests.detail = &cached
+		a.changeRequests.detailLoading = false
+		return
+	}
 	a.changeRequests.detail = nil
 	a.changeRequests.detailLoading = true
 	a.changeRequests.detailErr = ""
@@ -525,6 +563,9 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 				return true
 			}
 			a.changeRequests.detail = &detail
+			putBounded(&a.changeRequests.cache.details, cacheKey,
+				changeRequestDetailEntry{detail: detail, updated: item.UpdatedAt, at: time.Now()},
+				func(e changeRequestDetailEntry) time.Time { return e.at })
 			return true
 		})
 	}()
@@ -829,7 +870,7 @@ var titleIssuePattern = regexp.MustCompile(`(^|[^\w&/#])(#(\d{3,}))\b`)
 // requestTitle shows a request's title with each #1234 in it a link, as in its
 // description. Without the account's template, or a number, it is plain text.
 func (a *app) requestTitle(title string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 	return *new(ui.Element)
 }
 
@@ -886,7 +927,7 @@ func (a *app) openRequestLink(link string) {
 // requestMarkdown shows text rendered, or as the raw source when the user
 // switched the code toggle on. Links are clickable in the rendered form.
 func (a *app) requestMarkdown(key, text string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 func requestStateLabel(item forge.ChangeRequest) string {
@@ -903,11 +944,11 @@ func requestStateLabel(item forge.ChangeRequest) string {
 }
 
 func (a *app) changeRequestsView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 func changeRequestCountBadge(count int, more bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 func changeRequestCountTooltip(count int, more bool) string {
@@ -921,7 +962,7 @@ func changeRequestCountTooltip(count int, more bool) string {
 // changeRequestHeader follows GitLab's own page: kind and number, a wrapping
 // title, a row of status badges, then who, from where, and when.
 func (a *app) changeRequestHeader(item forge.ChangeRequest) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // requestNeedsUpdate reports whether the provider says the source branch has
@@ -942,7 +983,7 @@ func requestNeedsUpdate(status string) (conflicts, needs bool) {
 // on the local repository, the same as the Branches menu, and the forge only
 // sees the push the user makes afterwards.
 func (a *app) changeRequestUpdateNotice(item forge.ChangeRequest) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // requestRemoteName is the remote the request's branches live on: origin when
@@ -961,7 +1002,7 @@ func (a *app) requestRemoteName() string {
 }
 
 func (a *app) changeRequestDisplayOptions() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 type requestTab struct {
@@ -973,22 +1014,22 @@ type requestTab struct {
 // changeRequestTabs is GitLab's Overview / Commits / Changes strip, each with
 // a count. Parts the user turned off leave the strip or the Overview.
 func (a *app) changeRequestTabs(detail forge.Detail) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 func (a *app) changeRequestOverview(detail forge.Detail) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // browserLink is a quiet text button that opens a page on the hosting site.
 func (a *app) browserLink(label, address string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // underlinedLink is a short underlined word that opens a page in the browser,
 // with the full description as its tooltip.
 func (a *app) underlinedLink(label, tooltip, address string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 func sha1Hex(text string) string {
@@ -1021,11 +1062,11 @@ func requestFileURL(item forge.ChangeRequest, path string) string {
 
 // changeRequestChecks lists the CI runs of the head commit, worst first.
 func (a *app) changeRequestChecks(detail forge.Detail) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 func (a *app) changeRequestCommits(detail forge.Detail) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // requestFullPatch gives a provider's per-file hunks the git header the shared
@@ -1148,20 +1189,20 @@ func (a *app) requestFileMenu(m *ui.Menu, services uiServices, item forge.Change
 }
 
 func (a *app) changeRequestFiles(detail forge.Detail, maximized bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // requestDiffPane is the chosen file's header and diff, shared by the Changes
 // tab and its whole-window view.
 func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // requestDiffFullscreen is the drawer for a request's changes, as the file
 // history has one: files and diff side by side, an outward edge to drag, and a
 // click on the dimmed page, Escape or the buttons to close it.
 func (a *app) requestDiffFullscreen(overlayTopInset float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 func userDiscussionCount(discussions []forge.Discussion) int {
@@ -1183,7 +1224,7 @@ func requestTime(t time.Time) string {
 
 // avatarInitial is a round letter mark standing in for a profile picture.
 func (a *app) personAvatar(name, avatarURL string, size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 var (
@@ -1217,17 +1258,17 @@ func (a *app) requestActivityEntries(detail forge.Detail) []forge.Discussion {
 // changeRequestDiscussions is GitLab's Activity: system events and discussion
 // threads on one timeline, oldest first.
 func (a *app) changeRequestDiscussions(detail forge.Detail) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // timelineRow draws one entry beside the timeline's vertical line. node is the
 // marker on the line; content fills the rest.
 func timelineRow(size float32, first, last bool, node, content func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 func (a *app) activityEvent(detail forge.Detail, note forge.Discussion, isFirst, last bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // threadOpen says whether a thread's replies are shown: resolved threads start
@@ -1241,19 +1282,19 @@ func (a *app) threadOpen(d forge.Discussion) bool {
 }
 
 func (a *app) activityThread(detail forge.Detail, d forge.Discussion, first, last bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // discussionActions are the write controls under a thread: resolve, reply and
 // the reply box. A read-only token has none of them.
 func (a *app) discussionActions(d forge.Discussion) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // discussionSnippet shows the lines of the diff the thread is about: the file,
 // then a few lines of its patch ending at the commented line.
 func (a *app) discussionSnippet(detail forge.Detail, d forge.Discussion) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 var rawMarkdownIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4M9 3 7 13"/></svg>`))
@@ -1297,7 +1338,7 @@ func parseReviewPatch(patch string) []reviewPatchLine {
 }
 
 func (a *app) changeRequestPatchView(detail forge.Detail, file forge.ChangedFile) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 func patchLineNumber(line int) string {
@@ -1361,13 +1402,13 @@ func requestColor(value string) (s.Color, bool) {
 // requestLabel draws a label in the colours the service gives it, falling back
 // to the theme's when it gave none.
 func (a *app) requestLabel(name string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // changeRequestSidebar is the column beside the Overview: assignees, reviewers
 // with their approvals, labels, milestone, time and participants.
 func (a *app) changeRequestSidebar(detail forge.Detail) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
 }
 
 // chooseChangeRequestRow makes the request on index the chosen one and reads
@@ -1445,7 +1486,7 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services uiServices) {
 			choose()
 			a.changeRequests.filters.Author = item.Author
 			a.changeRequests.filterDraft = a.changeRequests.filters
-			a.chooseChangeRequestFilter()
+			a.searchChangeRequests()
 		})
 	}
 }

@@ -20,6 +20,14 @@ var sectionKeys = []ui.Key{
 // dialog's focus scope. MyGo deliberately suspends window shortcuts built
 // behind a Modal, so the root registrations alone cannot provide a global
 // toggle while a dialog is open.
+func (a *app) registerPaletteModalShortcuts(panel ui.Element) {
+	if a.settings.DisableShortcuts || a.paletteBlocked() || a.showCommandPalette == nil || a.showFileSearch == nil {
+		return
+	}
+	a.onElementShortcut(panel, ui.Cmd|ui.Shift, ui.KeyP, shortcut("commands/palette-maximized", cmdShortcutChord()+"+Shift+P", tr("Open Command Palette")), a.showCommandPalette)
+	a.onElementShortcut(panel, ui.Cmd, ui.KeyP, shortcut("commands/find-file-maximized", cmdShortcutChord()+"+P", tr("Search files")), a.showFileSearch)
+}
+
 func (a *app) registerTerminalModalShortcuts(back ui.Element) {
 	if a.state != stateReady {
 		return
@@ -36,7 +44,7 @@ func (a *app) registerTerminalModalShortcuts(back ui.Element) {
 // text input and type-ahead receive those keys. The terminal toggle is the
 // exception: it is registered before every modal and preference early return.
 func (a *app) registerShortcuts() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shortcuts.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shortcuts.go
 }
 
 // focusActiveSearch makes / the common keyboard entry to filtering. History

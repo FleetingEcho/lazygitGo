@@ -28,34 +28,34 @@ func (a *app) stopEditorShortcutRecording() {
 }
 
 func (a *app) setEditorShortcutBinding(action editorShortcutAction, slot int, binding *editor.Binding) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_shortcuts_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor_shortcuts_settings.go
 }
 
 func (a *app) resetEditorShortcut(action editorShortcutAction) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_shortcuts_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor_shortcuts_settings.go
 }
 
 func (a *app) restoreEditorShortcutDefaults() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_shortcuts_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor_shortcuts_settings.go
 }
 
 func (a *app) editorShortcutCaptureEvent(action editorShortcutAction, slot int, event ui.InputEvent) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_shortcuts_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor_shortcuts_settings.go
 	return *new(bool)
 }
 
 func (a *app) editorShortcutSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_shortcuts_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor_shortcuts_settings.go
 }
 
 func (a *app) editorShortcutHeader() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_shortcuts_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor_shortcuts_settings.go
 }
 
 func (a *app) editorShortcutSettingRow(action editorShortcutAction, bindings []editor.Binding) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_shortcuts_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor_shortcuts_settings.go
 }
 
 func (a *app) editorShortcutRecorder(action editorShortcutAction, slot int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_shortcuts_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/editor_shortcuts_settings.go
 }

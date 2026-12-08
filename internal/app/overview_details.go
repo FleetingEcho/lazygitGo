@@ -74,11 +74,11 @@ func readOverviewCommitDetail(ctx context.Context, opener repositoryOpener, row 
 }
 
 func (a *app) overviewCommitPreview(o *overviewState, detail *overviewCommitDetail, made time.Time) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview_details.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview_details.go
 }
 
 func overviewPreviewFiles(detail *overviewCommitDetail) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview_details.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview_details.go
 }
 
 func (a *app) openOverviewCommitInHistory(commit repository.Commit) {

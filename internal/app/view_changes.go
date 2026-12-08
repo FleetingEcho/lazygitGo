@@ -392,7 +392,7 @@ func splitChangeRows(rows []changeRow) changeSections {
 // unstaged files. Each section is its own list, so its header stays at the top
 // while its files scroll under it, and the two are set apart by a gap.
 func (a *app) filesView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // undoHintWindow is how long after a change the empty list offers its Undo hint.
@@ -405,7 +405,7 @@ const undoHintWindow = time.Minute
 // file in it, or one folded shut, leaves the room to the changes: there is
 // nothing above them to resize.
 func (a *app) changeSectionsBody(sections changeSections) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // mergeSectionSplit puts the merge changes above the staged ones with a line
@@ -415,25 +415,25 @@ func (a *app) changeSectionsBody(sections changeSections) {
 // maxRows is how many conflicts the section shows before it scrolls: a folded
 // Changes section leaves the room, so the conflicts take more of it.
 func (a *app) mergeSectionSplit(sections changeSections, available float32, maxRows int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // mergeSectionView is the merge changes section, when the branch has one: it
 // is only there while files are conflicted.
 func (a *app) mergeSectionView(sections changeSections, fill bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // stagedSectionView is the staged changes section, which always shows its
 // header even with no file.
 func (a *app) stagedSectionView(sections changeSections, fill bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // changesSectionView is the changes section, which always shows its header
 // even with no file.
 func (a *app) changesSectionView(sections changeSections, fill bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // changeRowHeight is the room a file row is given in a section that does not
@@ -541,7 +541,7 @@ func sectionSelection(selected, base, count int) int {
 // fills takes the room its pane gives it, and its list scrolls under its
 // header; one that does not takes the height of its rows, up to a limit.
 func (a *app) changeSectionView(title string, icon *ui.SVG, count int, rows []changeRow, state *listState, base int, expanded bool, section changeSection, fill bool) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 	return *new(ui.Element)
 }
 
@@ -591,7 +591,7 @@ type changeGuidesMemo struct {
 // conflictBanner explains an interrupted operation that left conflicts, so
 // the resolution actions are findable before Continue can run.
 func (a *app) conflictBanner() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 func plural(n int) string {
@@ -602,13 +602,13 @@ func plural(n int) string {
 // the actions of the whole section as flat icons that show their face on
 // hover, as VS Code's Source Control view shows them.
 func (a *app) changesHeader() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // commitBox keeps the commit message and action on one line. The destination
 // branch stays in the input tooltip instead of spending a second row on text.
 func (a *app) commitBox() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // canCommit reports whether there is a message and staged files to commit.
@@ -624,13 +624,13 @@ func (a *app) canCommit() bool {
 
 // changesFilter is the quick file search and the untracked files toggle.
 func (a *app) changesFilter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // reviewFilterRow holds review progress and traversal outside the crowded
 // panel header. Its filter is content-current, not a second staging filter.
 func (a *app) reviewFilterRow() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // changeHeaderRoomyWidth is the width a section header needs to show the count of
@@ -640,7 +640,7 @@ const changeHeaderRoomyWidth = float32(340)
 // changeHeaderRow keeps the section chevron, title, file count and actions
 // visible while the list scrolls.
 func (a *app) changeHeaderRow(title string, icon *ui.SVG, count int, open bool, section changeSection) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // changeFileRow is one changed file: its path, the icons that stage, unstage
@@ -648,7 +648,7 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count int, open bool, 
 // side instead, and staging it marks it resolved. A click on the row opens its
 // diff.
 func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides treeGuideLayout) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_changes.go
 }
 
 // displayPathFor is the path a file row shows: the file's name in tree mode,

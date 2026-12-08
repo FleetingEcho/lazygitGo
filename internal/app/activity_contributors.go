@@ -286,15 +286,15 @@ func contributorCountLabel(count int) string {
 
 // contributorsList draws the contributor view inside the center's scroll area.
 func (s *shell) contributorsList(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/activity_contributors.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/activity_contributors.go
 }
 
 func (s *shell) contributorRow(theme *ui.Theme, contributor repository.Contributor, top int, selected, expanded bool, toggle func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/activity_contributors.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/activity_contributors.go
 }
 
 // contributorCommits is the expanded part of a contributor's row: their
 // recent commits, and the ways to go on from them.
 func (s *shell) contributorCommits(theme *ui.Theme, contributor repository.Contributor) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/activity_contributors.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/activity_contributors.go
 }
