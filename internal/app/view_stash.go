@@ -531,17 +531,17 @@ func (a *app) syncStashRow() {
 }
 
 // stashRowMenu is the right-click menu for a saved-work row.
-func (a *app) stashRowMenu(m *ui.Menu, row ui.ListRow) {
-	stash, ok := a.stashAt(row.Index())
+func (a *app) stashRowMenu(m *ui.Menu, at int) {
+	stash, ok := a.stashAt(at)
 	if !ok {
 		return
 	}
 	m.Item(tr("Apply to working tree")).Shortcut(a.menuKey("Stash", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectStashRow(row.Index())
+		a.selectStashRow(at)
 		a.applyStash(stash)
 	}))
 	m.Item(tr("Pop (apply and drop)")).Shortcut(a.menuKey("Stash", 0, ui.KeyG)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectStashRow(row.Index())
+		a.selectStashRow(at)
 		a.confirmStashMutationFor(stash, true)
 	}))
 	m.Item(tr("Download patch")).Disabled(a.session == nil).OnClick(handler(func() {
@@ -549,12 +549,12 @@ func (a *app) stashRowMenu(m *ui.Menu, row ui.ListRow) {
 	}))
 	m.Separator()
 	m.Item(tr("Rename")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectStashRow(row.Index())
+		a.selectStashRow(at)
 		a.stashRename = stash.Name
 		a.showStashRenameForm = true
 	}))
 	m.Item(tr("Drop")).Shortcut(a.menuKey("Stash", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectStashRow(row.Index())
+		a.selectStashRow(at)
 		a.confirmStashMutationFor(stash, false)
 	}))
 }
@@ -668,7 +668,7 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 	})
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
 	row.Element().PopoverMenu(func(m *ui.Menu) {
-		a.stashRowMenu(m, row)
+		a.stashRowMenu(m, row.Index())
 		redraw()
 	})
 }
