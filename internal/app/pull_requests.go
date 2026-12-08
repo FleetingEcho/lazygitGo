@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -68,5 +70,10 @@ func (a *app) confirmOpenPullRequestReady() {
 }
 
 func (a *app) hostingSettingsButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/pull_requests.go
+	button := compactIconButton(navButton("")).Style(s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(s.Palette.SurfaceHover))).
+		Label(tr("Git hosting settings")).Tooltip(tr("Create, edit and load named Git hosting settings"))
+	button.Children(func() {
+		ui.Icon(gitIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
+	})
+	button.OnClick(handler(a.openHostingAccess))
 }

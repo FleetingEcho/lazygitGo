@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -60,7 +58,7 @@ func TestWorktreeNewTabActionsUseSelectedExplicitTarget(t *testing.T) {
 	h.app.selectedWorktreeRow, h.app.selectedWorktree = 0, 0
 	opened := ""
 	h.app.openTab = func(path string, _ openPolicy) { opened = path }
-	h.tester.Frame()
+	h.refresh()
 
 	// "Open worktree" opens the worktree in a new tab, or focuses its tab.
 	if err := h.tester.Click("Open worktree"); err != nil {
@@ -85,13 +83,13 @@ func TestWorktreeMaintenanceActionsReachSession(t *testing.T) {
 	h.app.snapshot.Worktrees = []repository.Worktree{{Name: "feature", Path: "/work/feature", Branch: "feature"}}
 	h.app.selectedWorktreeRow, h.app.selectedWorktree = 0, 0
 	h.app.openTab = func(string, openPolicy) {}
-	h.tester.Frame()
+	h.refresh()
 	// The repository-wide upkeep lives in the row menu, beside the worktree's
 	// own actions, rather than as toolbar buttons.
 	h.rightClick(t, "feature")
 	h.requireMenuLabels(t, "New temporary worktree", "Repair worktree metadata", "Prune stale worktree records")
 	h.press(t, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Open worktree"); !found {
 		t.Fatalf("the Open worktree button is missing from %q", h.tester.Texts())
 	}
@@ -164,7 +162,7 @@ func TestLockedAndPrunableWorktreeStateIsVisible(t *testing.T) {
 		Locked: true, LockReason: "External drive", Prunable: true, PruneReason: "gitdir is missing",
 	}}
 	h.app.selectedWorktreeRow, h.app.selectedWorktree = 0, 0
-	h.tester.Frame()
+	h.refresh()
 	for _, label := range []string{"Locked", "Stale", "Locked: External drive", "Prunable: gitdir is missing", "Unlock"} {
 		if !h.tester.HasText(label) {
 			t.Fatalf("worktree state %q is missing from %q", label, h.tester.Texts())
@@ -190,8 +188,8 @@ func TestWorktreeRowsKeepOneLineForLongNamesAndBranches(t *testing.T) {
 				{Name: "locked-worktree-with-a-long-name", Path: "/work/locked-worktree", Branch: "feature/long-branch-with-status", Locked: true, Prunable: true, Modified: 12, Ahead: 3, Behind: 2},
 			}
 			h.app.selectedWorktreeRow, h.app.selectedWorktree = 0, 0
-			h.tester.SetSize(width, 760)
-			h.tester.Frame()
+			h.tester.Resize(float32(width), float32(760))
+			h.refresh()
 			var rowHeight float32
 			for _, tree := range h.app.snapshot.Worktrees {
 				row, ok := h.tester.AccessByRole(ui.RoleListItem, tree.Name)
@@ -207,8 +205,8 @@ func TestWorktreeRowsKeepOneLineForLongNamesAndBranches(t *testing.T) {
 			}
 			target := h.app.snapshot.Worktrees[1]
 			row, _ := h.tester.AccessByRole(ui.RoleListItem, target.Name)
-			h.tester.Move(row.Bounds.X+5, row.Bounds.Y+row.Bounds.H/2)
-			h.tester.Frame()
+			h.tester.MoveTo(ui.Point{X: row.Bounds.X+5, Y: row.Bounds.Y+row.Bounds.H/2})
+			h.refresh()
 			hovered, _ := h.tester.AccessByRole(ui.RoleListItem, target.Name)
 			if hovered.Bounds.H != rowHeight {
 				t.Fatal("hover changed the worktree row height")
@@ -216,7 +214,7 @@ func TestWorktreeRowsKeepOneLineForLongNamesAndBranches(t *testing.T) {
 			if err := h.tester.Click(target.Name); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			selected, _ := h.tester.AccessByRole(ui.RoleListItem, target.Name)
 			if selected.Bounds.H != rowHeight || h.app.selectedWorktree != 1 {
 				t.Fatal("selecting a long worktree changed its height or selected the wrong target")

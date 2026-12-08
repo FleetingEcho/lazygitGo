@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -50,7 +48,7 @@ func TestAddSubmoduleFormStagesRealGitSubmodule(t *testing.T) {
 		if err := h.tester.Click(label); err != nil {
 			t.Fatalf("click %q: %v", label, err)
 		}
-		h.tester.Frame()
+		h.refresh()
 	}
 	checkSubmit := func(disabled bool) {
 		t.Helper()
@@ -71,7 +69,7 @@ func TestAddSubmoduleFormStagesRealGitSubmodule(t *testing.T) {
 	} {
 		click(field.label)
 		h.tester.Type(field.value)
-		h.tester.Frame()
+		h.refresh()
 		checkSubmit(field.label != "Repository URL")
 	}
 	click("Add submodule")

@@ -1,9 +1,8 @@
 package app
 
 import (
-// fileMutationPhase distinguishes an accepted mutation from its read-only
-// preparation. In particular, checking an existing recovery record is not
-// presented as writing the worktree.
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type fileMutationPhase uint8
@@ -60,5 +59,33 @@ func (a *app) finishFileMutation(serial uint64) {
 }
 
 func (a *app) fileMutationIndicator() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/file_action_progress.go
+	ui.DynamicOn(live(func() bool { return a.fileMutation.phase != fileMutationIdle }), func(busy bool) {
+		if !busy {
+			return
+		}
+		updating := func() bool { return a.fileMutation.phase == fileMutationUpdating }
+		label := live(func() string {
+			if updating() {
+				return tr("Updating file list…")
+			}
+			return tr("Checking recovery…")
+		})
+		hint := live(func() string {
+			if updating() {
+				return tr("Saving changes and refreshing the file list")
+			}
+			return tr("Verifying saved recovery data before staging")
+		})
+		color := s.Dynamic(func() s.Attr {
+			trackUI()
+			if updating() {
+				return s.TextColor(s.Palette.Warning)
+			}
+			return s.TextColor(s.Palette.TextMuted)
+		})
+		ui.Row().Style(s.Align(s.Center), s.Gap(5)).Tooltip(hint).Children(func() {
+			ui.Spinner().Label(label).Style(color)
+			ui.Text(label).Style(color, smallText(1), s.SingleLine(true), s.MaxWidth(128)).Tooltip(hint)
+		})
+	})
 }
