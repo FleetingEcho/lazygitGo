@@ -28,6 +28,7 @@ func TestCodeMarkdownPastedPicturesLeaveNoEmptyParagraph(t *testing.T) {
 	settle := func() {
 		for range 30 {
 			time.Sleep(20 * time.Millisecond)
+			h.updates.flushPending()
 			h.refresh()
 		}
 	}
@@ -50,12 +51,12 @@ func TestCodeMarkdownPastedPicturesLeaveNoEmptyParagraph(t *testing.T) {
 		h.tester.Key(ui.Cmd, ui.KeyV)
 		settle()
 		if i == 0 {
-			// The words beside the switch share its name; click the switch.
+			// The switch is on as the dialog opens: the next picture goes the
+			// same way without asking.
 			ask, ok := h.tester.AccessByRole(ui.RoleSwitch, "Don't ask again")
-			if !ok {
-				t.Fatalf("no Don't ask again switch: %q", h.texts())
+			if !ok || !ask.Checked {
+				t.Fatalf("Don't ask again is not on: %q", h.texts())
 			}
-			h.tester.ClickAt(ui.Point{X: ask.Bounds.X + ask.Bounds.W/2, Y: ask.Bounds.Y + ask.Bounds.H/2})
 			h.tester.Click("Add")
 			settle()
 		}
