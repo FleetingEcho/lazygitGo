@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	s "github.com/egoist/mygo/style"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -126,15 +127,311 @@ func (a *app) confirmDeleteTag(tag repository.Tag) {
 
 // tagRowMenu is the right-click menu for a tag row.
 func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_tags.go
+	rows := a.visibleTags()
+	if row.Index() < 0 || row.Index() >= len(rows) {
+		return
+	}
+	item := rows[row.Index()]
+	tag := item.tag
+	detailsDisabled := a.actionBusy || a.session == nil
+	m.Item(tr("Compare with current branch")).Disabled(detailsDisabled).OnClick(handler(func() {
+		a.openTagAction(tag, tagActionCompare)
+	}))
+	mergeReason := ""
+	if detail, ready := a.selectedTagDetail(tag); ready {
+		mergeReason = a.tagMergeBlockedReason(detail)
+	} else if a.snapshot.Branch == "" {
+		mergeReason = tr("HEAD is detached. Check out a branch first.")
+	} else if a.snapshot.Operation != "" {
+		mergeReason = trf("Finish or abort the %s operation first.", a.snapshot.Operation)
+	}
+	mergeItem := m.Item(tr("Merge into current branch")).Disabled(detailsDisabled || mergeReason != "")
+	if mergeReason != "" {
+		mergeItem.Tooltip(mergeReason)
+	}
+	mergeItem.OnClick(handler(func() {
+		a.openTagAction(tag, tagActionMerge)
+	}))
+	m.Item(tr("Create branch from tag")).Disabled(detailsDisabled).OnClick(handler(func() {
+		a.openTagAction(tag, tagActionCreateBranch)
+	}))
+	m.Item(tr("Checkout tag")).Disabled(detailsDisabled).OnClick(handler(func() {
+		a.openTagAction(tag, tagActionCheckout)
+	}))
+	m.Item(tr("Show target in Graph")).Disabled(detailsDisabled || !a.sectionVisible(sectionGraph)).OnClick(handler(func() {
+		a.openTagAction(tag, tagActionShowInGraph)
+	}))
+	m.Separator()
+	m.Item(tr("Push tag")).Shortcut(a.menuKey("Tags", ui.Shift, ui.KeyP)).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
+		a.selectedTag, a.selectedTagRow = item.source, row.Index()
+		if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
+			a.tagRemote = a.snapshot.Remotes[0].Name
+		}
+		a.showTagPushForm = true
+	}))
+	m.Separator()
+	m.Item(tr("Copy tag name")).OnClick(handler(func() {
+		a.notifyCopied(services, "tag name", tag.Name)
+	}))
+	m.Separator()
+	m.Item(tr("Delete tag")).Shortcut(a.menuKey("Tags", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectedTag, a.selectedTagRow = item.source, row.Index()
+		a.confirmDeleteTag(tag)
+	}))
+	m.Item(tr("Delete remote tag")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
+		a.openDeleteRemoteTag(tag)
+	}))
 }
 
 func (a *app) tagFormModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_tags.go
+	a.repositoryFormModal(&a.showTagForm, 560, "Create Tag", "Name a fixed point in repository history.", tagsIcon, func() {
+		invalid := func() bool {
+			return strings.TrimSpace(a.tagName) == "" || refNameProblem(a.tagName) != "" ||
+				(a.tagAnnotated && strings.TrimSpace(a.tagMessage) == "")
+		}
+		// Enter in any field creates the tag, as the button does.
+		submit := handler(func() {
+			if !a.actionBusy && !invalid() {
+				a.beginCreateTag()
+			}
+		})
+		field := func(value *string, label, placeholder string) ui.Element {
+			input := ui.TextInput(bind(value)).Placeholder(tr(placeholder))
+			input.OnSubmit(submit)
+			return recordedField(input.Element).Label(tr(label))
+		}
+		ui.Row().Style(s.Gap(10), s.Align(s.End)).Children(func() {
+			field(&a.tagName, "Tag name", "v1.0.0").Style(s.Grow(1)).AutoFocus()
+			field(&a.tagRef, "Target ref", "HEAD").Style(s.Width(180))
+		})
+		fieldProblem(func() string { return refNameProblem(a.tagName) })
+		recordedInput(ui.Checkbox(bind(&a.tagAnnotated), tr("Annotated tag")))
+		ui.Show(live(func() bool { return a.tagAnnotated }), func() {
+			field(&a.tagMessage, "Tag message", "Describe this release")
+		})
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
+				OnClick(handler(func() { a.showTagForm = false }))
+			navPrimaryButton(tr("Create tag")).Disabled(liveBool(func() bool { return a.actionBusy || invalid() })).
+				OnClick(submit)
+		})
+	})
 }
 
 func (a *app) tagsView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_tags.go
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionTags],
+			"Expand list pane", a.tagListPane, a.tagDetailPane)
+	})
+}
+
+func (a *app) tagListPane() {
+	busy := func() bool { return a.actionBusy }
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
+		paneTitleAction(tagsIcon, "Repository tags", a.repositoryRefresh("Refresh tags", "Read the tags again (F5)"),
+			"Create tag", "Tag a commit", busy, func() {
+				a.showTagForm = true
+				a.tagRef = "HEAD"
+			}, func() {
+				a.listFilterButton(&a.tagFilterState, a.tagFilterSpec())
+			}, func() {
+				paneCollapseButton(&a.workspacePaneCollapsed[sectionTags], "Collapse list pane")
+			})
+		a.listFilterChip(&a.tagFilterState, a.tagFilterSpec())
+		ui.Show(live(func() bool { return len(a.snapshot.Tags) == 0 }), func() {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("No tags")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		}, func() {
+			listSearchField(&a.sectionSearch[sectionTags], &a.tagFilter, "Search repository tags", "Filter by tag name or message",
+				func() (int, int) { return len(a.visibleTags()), len(a.snapshot.Tags) }, func() {
+					a.selectTagRow(0)
+					a.showTagPushForm = false
+				})
+			ui.Watch(uiRevision().Get, func(_, _ int) {
+				if len(a.visibleTags()) > 0 && a.selectedTagRow < 0 {
+					a.selectTagRow(0)
+					redraw()
+				}
+			})
+			ui.Show(live(func() bool { return len(a.visibleTags()) == 0 }), func() {
+				listSearchEmpty("No repository tags match this search")
+			}, func() {
+				a.tagList.Chosen = func(row int) {
+					a.selectTagRow(row)
+					a.showTagPushForm = false
+				}
+				list := a.keyboardList(&a.tagList, func() []repository.Tag {
+					rows := a.visibleTags()
+					tags := make([]repository.Tag, len(rows))
+					for i, row := range rows {
+						tags[i] = row.tag
+					}
+					return tags
+				}, func(tag repository.Tag) repository.Tag { return tag }, a.tagListRow)
+				list.Style(s.Grow(1), s.MinHeight(0))
+			})
+		})
+	})
+}
+
+func (a *app) tagListRow(tag repository.Tag, row ui.ListRow) {
+	services := currentServices()
+	choose := func() {
+		if a.selectedTagRow != row.Index() {
+			a.selectTagRow(row.Index())
+		}
+	}
+	element := ui.Column().Style(s.Width(s.Fill), s.Gap(2), themed(func(t *ui.Theme) s.Attr {
+		return s.Padding(7, 8+scrollbarGutter(t), 7, 8)
+	}))
+	element.Children(func() {
+		ui.Text(tag.Name)
+		if tag.Message != "" {
+			ui.Text(tag.Message).Style(themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
+		}
+	})
+	element.ObserveInput(a.rightClickChooses(handler(choose)))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		a.tagRowMenu(m, row, services)
+		redraw()
+	})
+}
+
+func (a *app) tagDetailPane() {
+	empty := func() {
+		a.emptyRegion("empty-tag", tr("Select a tag"), ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).
+			Children(func() {
+				ui.Text(tr("Select a tag")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+	}
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).Children(func() {
+		ui.DynamicOn(live(func() repository.Tag {
+			if a.selectedTag < 0 || a.selectedTag >= len(a.snapshot.Tags) {
+				return repository.Tag{}
+			}
+			return a.snapshot.Tags[a.selectedTag]
+		}), func(tag repository.Tag) {
+			if tag.Name == "" {
+				empty()
+				return
+			}
+			a.tagDetail(tag, empty)
+		})
+	})
+}
+
+// tagDetail is the chosen tag: what can be done with it, and its target.
+func (a *app) tagDetail(tag repository.Tag, empty func()) {
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		before := a.tagDetails.key
+		a.requestTagDetails(tag)
+		if a.tagDetails.key != before {
+			redraw()
+		}
+	})
+	busy := func() bool { return a.actionBusy }
+	detail := func() (repository.TagDetails, bool) { return a.selectedTagDetail(tag) }
+	run := func(action tagAction) func() {
+		return func() {
+			if d, ready := detail(); ready {
+				a.runTagAction(tag, d, action)
+			}
+		}
+	}
+	notReady := func() bool { _, ready := detail(); return a.actionBusy || !ready }
+	mergeReason := func() string {
+		if d, ready := detail(); ready {
+			return a.tagMergeBlockedReason(d)
+		}
+		return ""
+	}
+	noRemote := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }
+	defaultRemote := func() {
+		if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
+			a.tagRemote = a.snapshot.Remotes[0].Name
+		}
+	}
+	ui.Text(tag.Name).Style(s.FontSize(18), s.FontWeight(s.Bold))
+	if tag.Message != "" {
+		ui.Text(tag.Message).Style(s.TextColor(s.Palette.TextMuted))
+	}
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		iconTextButtonState("Compare", "Compare this tag with the current branch", compareIcon, false, func() bool {
+			d, ready := detail()
+			return a.actionBusy || !ready || d.HeadHash == ""
+		}, run(tagActionCompare))
+		iconTextButtonState("Merge tag", "Merge this tag into the current branch", mergeIcon, true, func() bool {
+			_, ready := detail()
+			return !ready || mergeReason() != ""
+		}, run(tagActionMerge)).Tooltip(live(func() string {
+			if reason := mergeReason(); reason != "" {
+				return reason
+			}
+			return tr("Merge this tag into the current branch")
+		}))
+		iconTextButtonState("Create branch", "Create and check out a branch at this tag", branchIcon, false, notReady,
+			run(tagActionCreateBranch))
+		iconButton("Show target in Graph", "Show this tag's target commit in Graph", graphIcon, func() bool {
+			return notReady() || !a.sectionVisible(sectionGraph)
+		}, run(tagActionShowInGraph))
+		toolbarSeparator()
+		iconButton("Push tag", "Push tag", pushIcon, noRemote, func() {
+			a.showTagPushForm = true
+			defaultRemote()
+		})
+		iconButton("Delete tag", "Delete tag", trashIcon, busy, a.confirmDeleteSelectedTag)
+		iconButton("Delete remote tag", "Delete remote tag", deleteRemoteTagIcon, noRemote, func() { a.openDeleteRemoteTag(tag) })
+		iconButton("Push all tags", "Push all tags", pushAllTagsIcon, noRemote, a.beginPushAllTags)
+	})
+	remoteForm := func(shown *bool, cancel, confirm string, run func()) {
+		ui.Show(live(func() bool { return *shown }), func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+				input := ui.TextInput(bind(&a.tagRemote))
+				recordedField(input.Element).Label(tr("Remote name")).Style(s.Grow(1))
+				navButton(tr(cancel)).Disabled(liveBool(busy)).OnClick(handler(func() { *shown = false }))
+				navPrimaryButton(tr(confirm)).Disabled(liveBool(func() bool {
+					return a.actionBusy || strings.TrimSpace(a.tagRemote) == ""
+				})).OnClick(handler(run))
+			})
+		})
+	}
+	remoteForm(&a.showTagPushForm, "Cancel push", "Push selected tag", a.beginPushTag)
+	remoteForm(&a.showTagRemoteDeleteForm, "Cancel delete", "Delete remote tag", a.confirmDeleteRemoteTag)
+	type state struct {
+		loading, ready bool
+		err, hash      string
+	}
+	ui.DynamicOn(live(func() state {
+		d, ready := detail()
+		return state{a.tagDetails.loading && a.tagDetails.detail.Name == "", ready, a.tagDetails.err, d.Commit.Hash}
+	}), func(now state) {
+		switch {
+		case now.loading:
+			loadingPane("Loading tag details", "Reading this tag's target and its relationship to HEAD…")
+		case now.err != "":
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(20)).Children(func() {
+				ui.Text(tr("Could not load tag details")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+				ui.Text(now.err).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+				navButton(tr("Retry")).OnClick(handler(func() { a.tagDetails.key = "" }))
+			})
+		case !now.ready:
+			empty()
+		default:
+			d := ui.Untrack(func() repository.TagDetails { current, _ := detail(); return current })
+			a.tagMetadata(d)
+			a.tagRelationCard(d)
+			ui.Divider().Style(s.Width(s.Fill))
+			ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+				ui.Icon(commitIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+				ui.Text(tr("Target commit")).Style(s.FontWeight(s.Bold))
+			})
+			a.commitDetailBody(func() (repository.Commit, bool) {
+				current, ready := detail()
+				return current.Commit, ready
+			}, "This tag does not point to a commit.", nil, a.historyCommitDetailViewState())
+		}
+	})
 }
 
 // beginPushAllTags publishes every local tag to the current branch's push

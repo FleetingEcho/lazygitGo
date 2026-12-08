@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -32,7 +30,7 @@ func tagActionsTestApp(t *testing.T) (*harness, *callRecorder) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.session = tagActionsSession{fakeSession: h.app.session.(fakeSession)}
 	h.app.workspaceTab = sectionTags
-	h.tester.Frame()
+	h.refresh()
 	return h, calls
 }
 
@@ -59,17 +57,17 @@ func TestTagCreateFormSubmitsLightweightAndAnnotatedTags(t *testing.T) {
 			}
 			checkSubmit(true)
 			h.tester.Type(variant.name)
-			h.tester.Frame()
+			h.refresh()
 			if variant.annotated {
 				h.clickAndSettle(t, "Target ref")
 				h.tester.Key(ui.Cmd, ui.KeyA)
 				h.tester.Type(variant.ref)
-				h.tester.Frame()
+				h.refresh()
 				h.clickAndSettle(t, "Annotated tag")
 				checkSubmit(true)
 				h.clickAndSettle(t, "Tag message")
 				h.tester.Type(variant.message)
-				h.tester.Frame()
+				h.refresh()
 			}
 			checkSubmit(false)
 			h.clickButton(t, "Create tag")
@@ -137,13 +135,13 @@ func TestTagMenuCopiesTheClickedTag(t *testing.T) {
 func TestTagSearchFiltersWithoutChangingTheSelectedTag(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.workspaceTab = sectionTags
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Search repository tags"); err != nil {
 		t.Fatalf("focus tag search: %v", err)
 	}
 	h.tester.Type("interim")
-	h.tester.Frame()
+	h.refresh()
 
 	visible := h.app.visibleTags()
 	if len(visible) != 1 || visible[0].tag.Name != "build/interim" {

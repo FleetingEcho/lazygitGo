@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	s "github.com/egoist/mygo/style"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -322,9 +323,43 @@ func (a *app) copySelectedRemoteBranch(services uiServices) {
 }
 
 // remoteBranchRowMenu keeps every action on the branch named by its filtered
-// row. Selecting that row first also makes its detail controls agree.
+// row.
 func (a *app) remoteBranchRowMenu(m *ui.Menu, row ui.ListRow, services uiServices, remote repository.Remote, branch repository.RemoteBranch) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_remotes.go
+	m.Item(tr("Checkout as local branch")).Shortcut(a.menuKey("Remote branches", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectRemoteBranchRow(row.Index())
+		a.openRemoteBranchCheckout(remote, branch)
+	}))
+	m.Item(tr("Checkout detached")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectRemoteBranchRow(row.Index())
+		a.confirmCheckoutRemoteBranch(remote, branch)
+	}))
+	if a.snapshot.Branch != "" {
+		qualified := remoteLocalBranch(remote, branch)
+		m.Separator()
+		m.Item(tr("Merge into current")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeyM)).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectRemoteBranchRow(row.Index())
+			a.confirmMergeBranch(qualified)
+		}))
+		m.Item(tr("Rebase current onto this")).Shortcut(a.menuKey("Remote branches", 0, ui.KeyR)).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectRemoteBranchRow(row.Index())
+			a.confirmRebaseOntoBranch(qualified)
+		}))
+		if localBranch := a.currentBranchName(); localBranch != "" {
+			m.Item(trf("Set as upstream of %s", localBranch)).Shortcut(a.menuKey("Remote branches", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(handler(func() {
+				a.selectRemoteBranchRow(row.Index())
+				a.beginSetUpstream(remote, branch)
+			}))
+		}
+	}
+	m.Separator()
+	m.Item(tr("Copy full branch name")).Shortcut(a.menuKey("Remote branches", 0, ui.KeyC)).OnClick(handler(func() {
+		a.notifyCopied(services, "remote branch", remote.Name+"/"+branch.Name)
+	}))
+	m.Separator()
+	m.Item(tr("Delete remote branch")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectRemoteBranchRow(row.Index())
+		a.confirmDeleteRemoteBranch(remote, branch)
+	}))
 }
 
 func (a *app) confirmRemoveSelectedRemote() {
@@ -355,11 +390,95 @@ func (a *app) confirmRemoveRemote(remote repository.Remote) {
 
 // remoteRowMenu is the right-click menu for a remote row.
 func (a *app) remoteRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_remotes.go
+	remote, ok := a.remoteAt(row.Index())
+	if !ok {
+		return
+	}
+	m.Item(tr("Fetch remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyF)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectRemoteRow(row.Index())
+		a.beginFetchRemote(remote)
+	}))
+	m.Item(tr("Edit remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyE)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectRemoteRow(row.Index())
+		a.openEditRemote(remote)
+	}))
+	if len(remote.URLs) > 0 {
+		if _, ok := forkRemoteURL(remote.URLs[0], "owner"); ok {
+			m.Item(tr("Add fork remote…")).Disabled(a.actionBusy).OnClick(handler(func() {
+				a.selectRemoteRow(row.Index())
+				a.forkRemoteBase, a.forkRemoteOwner, a.showForkRemote = remote.URLs[0], "", true
+			}))
+		}
+	}
+	m.Separator()
+	webURL := a.remoteWebAddress(remote)
+	m.Item(tr("Open in browser")).Tooltip(webURL).Shortcut(a.menuKey("Remotes", 0, ui.KeyO)).Disabled(webURL == "").OnClick(handler(func() {
+		a.selectRemoteRow(row.Index())
+		a.openRemoteWebURL(services, remote)
+	}))
+	m.Item(tr("Copy web URL")).Shortcut(a.menuKey("Remotes", 0, ui.KeyC)).Disabled(webURL == "").OnClick(handler(func() {
+		a.selectRemoteRow(row.Index())
+		a.copyRemoteWebURL(services, remote)
+	}))
+	m.Item(tr("Edit web URL")).Shortcut(a.menuKey("Remotes", ui.Shift, ui.KeyO)).OnClick(handler(func() {
+		a.selectRemoteRow(row.Index())
+		a.openEditRemoteWebURL(remote)
+	}))
+	m.Separator()
+	if len(remote.URLs) > 0 {
+		m.Item(tr("Copy URL")).OnClick(handler(func() {
+			a.notifyCopied(services, "remote URL", remote.URLs[0])
+		}))
+		m.Separator()
+	}
+	m.Item(tr("Remove remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectRemoteRow(row.Index())
+		a.confirmRemoveRemote(remote)
+	}))
 }
 
 func (a *app) remoteFormModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_remotes.go
+	// The title follows what the form opened for.
+	ui.DynamicOn(live(func() bool { return a.remoteOriginalName != "" }), func(editing bool) {
+		title, subtitle, label := "Add Remote", "Connect another repository with a short name.", "Add remote"
+		if editing {
+			title, subtitle, label = "Edit Remote", "Change this remote's name or fetch URL.", "Save changes"
+		}
+		a.repositoryFormModal(&a.showRemoteForm, 560, title, subtitle, remotesIcon, func() {
+			invalid := func() bool {
+				return a.actionBusy || strings.TrimSpace(a.remoteName) == "" || strings.TrimSpace(a.remoteURL) == ""
+			}
+			// Enter in either field submits, as the button does.
+			submit := handler(func() {
+				switch {
+				case invalid():
+				case editing:
+					a.beginUpdateRemote()
+				default:
+					a.beginAddRemote()
+				}
+			})
+			ui.Column().Style(s.Gap(10)).Children(func() {
+				name := ui.TextInput(bind(&a.remoteName)).Placeholder(tr("origin"))
+				name.OnSubmit(submit)
+				recordedField(name.Element).Label(tr("Remote name")).AutoFocus()
+				address := ui.TextInput(bind(&a.remoteURL)).Placeholder(tr("git@example.com:team/project.git"))
+				address.OnSubmit(submit)
+				recordedField(address.Element).Label(tr("Remote URL"))
+			})
+			busy := liveBool(func() bool { return a.actionBusy })
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				if editing {
+					dialogSecondaryButton(tr("Restore original")).
+						Tooltip(tr("Restore the remote name and fetch URL saved in Git.")).
+						Disabled(busy).OnClick(handler(a.restoreRemoteEdit))
+				}
+				ui.Spacer()
+				dialogSecondaryButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() { a.showRemoteForm = false }))
+				navPrimaryButton(tr(label)).Disabled(liveBool(invalid)).OnClick(submit)
+			})
+		})
+	})
 }
 
 // beginFetchRemoteBranchToLocal fetches one remote branch into the local branch
