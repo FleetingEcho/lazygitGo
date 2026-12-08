@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"strconv"
 	"strings"
 	"time"
@@ -238,25 +239,150 @@ func (a *app) ensureBranchTips() {
 
 // branchListFilterModal is the filter's dialog, in the commit filter's form.
 func (a *app) branchListFilterModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
+	a.actionDialog(func() bool { return a.branchListFilterOpen }, 560, "Filter branches", a.closeBranchListFilter, func(_, _ ui.Element) {
+		a.dialogHeader(filterIcon, tr("Filter branches"), func() string {
+			return tr("Narrow the list by name, remote, author, last commit and state.")
+		}, "Close filter", a.closeBranchListFilter)
+		ui.Divider()
+		ui.ScrollView().Style(s.MaxHeight(520), s.Width(s.Fill), s.Shrink(1)).Children(func() {
+			a.branchListFilterBody(&a.branchListDraft)
+		})
+		ui.Divider()
+		a.branchListFilterFooter()
+	})
 }
 
 // filterField is one captioned field of the dialog.
-func filterField(theme *ui.Theme, icon *ui.SVG, caption string, content func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
+func filterField(icon *ui.SVG, caption string, content func()) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			if icon != nil {
+				ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			}
+			ui.Text(tr(caption)).Style(s.FontWeight(s.Bold), smallText(1))
+		})
+		content()
+	})
 }
 
 // filterChoice builds a select over fixed choices, value/label pairs, the first
 // of which is the empty value.
-func filterChoice(theme *ui.Theme, value *string, label string, choices [][2]string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
+func filterChoice(value *string, label string, choices [][2]string) {
+	values := make([]string, len(choices))
+	names := map[string]string{}
+	for i, choice := range choices {
+		values[i], names[choice[0]] = choice[0], tr(choice[1])
+	}
+	selects := ui.SelectBase(bind(value))
+	selects.Trigger.Label(tr(label)).Style(s.Grow(1), s.Padding(7, 10), s.Gap(8), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	recordedInput(selects.Trigger).Children(func() {
+		ui.Text(live(func() string { return names[*value] })).Style(s.Grow(1))
+	})
+	window := ui.Current()
+	selects.Popup(func(panel ui.Element) {
+		panel.Style(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+		filterPopupList(ui.Untrack(window.Theme), func() {
+			for _, choice := range values {
+				selects.Item(choice).Style(s.Padding(7, 10), s.Hover(s.Background(s.Palette.SurfaceHover))).Children(func() {
+					ui.Text(names[choice]).Style(s.SingleLine(true))
+				})
+			}
+		})
+	})
 }
 
-func (a *app) branchListFilterBody(theme *ui.Theme, draft *branchListFilter) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
+func (a *app) branchListFilterBody(draft *branchListFilter) {
+	search := func(value *string, placeholder string) *ui.TextInputElement {
+		field := ui.SearchField(bind(value)).Placeholder(tr(placeholder))
+		recordedField(field.Element).Label(tr(placeholder))
+		return field
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(16), s.Padding(0, 6, 0, 0)).Children(func() {
+		filterField(searchIcon, "Name", func() {
+			search(&draft.Name, "Search branch names").OnSubmit(handler(a.applyBranchListFilter))
+		})
+		filterField(branchesIcon, "Show", func() {
+			filterChoice(&draft.Scope, "Local or remote branches", [][2]string{
+				{"", "All branches"}, {"local", "Local branches"}, {"remote", "Remote branches"},
+			})
+		})
+		ui.Show(live(func() bool { return draft.Scope != "local" && len(a.snapshot.Remotes) > 0 }), func() {
+			filterField(remotesIcon, "Remote", func() {
+				choices := [][2]string{{"", "Any remote"}}
+				for _, remote := range a.snapshot.Remotes {
+					choices = append(choices, [2]string{remote.Name, remote.Name})
+				}
+				filterChoice(&draft.Remote, "Filter by remote", choices)
+			})
+		})
+		filterField(personIcon, "Author of the last commit", func() {
+			combo := ui.ComboboxBase(bind(&draft.Author))
+			combo.Input.Placeholder(tr("Any author"))
+			recordedInput(combo.Input.Element).Label(tr("Filter by author")).Style(s.Grow(1), s.Padding(7, 10),
+				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+			window := ui.Current()
+			combo.Popup(func(panel ui.Element) {
+				panel.Style(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+				filterPopupList(ui.Untrack(window.Theme), func() {
+					ui.DynamicOn(live(func() string {
+						return strings.Join(a.filterAuthorChoices(combo.Filter(), combo.Filtering()), "\x00")
+					}), func(joined string) {
+						if joined == "" {
+							ui.Row().Style(s.Padding(7, 10)).Children(func() {
+								ui.Text(tr("No authors match")).Style(s.TextColor(s.Palette.TextMuted))
+							})
+							return
+						}
+						for _, author := range strings.Split(joined, "\x00") {
+							combo.Item(author).Style(s.Padding(7, 10), s.Hover(s.Background(s.Palette.SurfaceHover))).Children(func() {
+								ui.Text(author).Style(s.SingleLine(true)).Tooltip(author)
+							})
+						}
+					})
+				})
+			})
+		})
+		filterField(commitIcon, "Last commit message", func() {
+			search(&draft.Message, "Search the last commit's message")
+		})
+		ui.Show(live(func() bool { return draft.Scope != "remote" && draft.Remote == "" }), func() {
+			filterField(pullIcon, "Upstream", func() { search(&draft.Upstream, "Search upstream names") })
+			filterField(branchIcon, "State", func() {
+				filterChoice(&draft.Status, "Filter by state", [][2]string{
+					{"", "Any state"}, {"unpushed", "Unpushed commits"}, {"behind", "Behind upstream"},
+					{"gone", "Upstream gone"}, {"none", "No upstream"},
+				})
+			})
+		})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Icon(historyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("Last commit time")).Style(s.FontWeight(s.Bold), smallText(1))
+			})
+			commitFilterTimeBound(tr("From"), &draft.Since)
+			commitFilterTimeBound(tr("To"), &draft.Until)
+		})
+	})
 }
 
 // branchListFilterFooter says how many branches match, and offers the actions.
-func (a *app) branchListFilterFooter(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
+func (a *app) branchListFilterFooter() {
+	reading := func() bool { return a.branchTipsLoading && a.branchListDraft.usesTips() }
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(live(func() string {
+			if reading() {
+				return tr("Reading the branches' last commits…")
+			}
+			return a.branchTipsError
+		})).Style(s.Grow(1), smallText(1), restyled(func(t *ui.Theme) s.Attr {
+			if !reading() && a.branchTipsError != "" {
+				return s.TextColor(t.Danger)
+			}
+			return s.TextColor(t.TextMuted)
+		}))
+		iconButton("Clear filters", "Show every branch again", closeIcon, nil, a.clearBranchListFilter)
+		primaryIconButton("Filter branches", "Apply the filter", searchIcon, func() bool { return false }, a.applyBranchListFilter)
+	})
 }
