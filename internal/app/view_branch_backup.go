@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -144,12 +146,58 @@ func (a *app) beginBackupBranch() {
 // backupBranchModal asks for the name of the backup of one branch. The branch
 // is copied where it stands: nothing is checked out.
 func (a *app) backupBranchModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_backup.go
+	closeForm := func() { a.showBackupForm = false }
+	a.actionDialog(func() bool { return a.confirm == nil && a.showBackupForm }, 500, "", closeForm, func(panel, _ ui.Element) {
+		title, subtitle, field, action := tr("Backup branch"), trf("Save a copy of %s as a new branch.", a.backupSource), tr("Backup branch name"), tr("Create backup")
+		placeholder := backupBranchDefault(a.backupSource)
+		if a.backupPlain {
+			title, subtitle, field, action = tr("Create Branch"), trf("Create a new branch at %s without switching to it.", a.backupSource), tr("Branch name"), tr("Create branch")
+			placeholder = tr("feature/my-branch")
+		}
+		panel.Label(title)
+		a.dialogHeader(branchIcon, title, func() string { return subtitle }, "Close backup form", closeForm)
+		problem := func() string { return backupNameProblem(a.backupName, a.snapshot.Branches) }
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				mutedNote(field)
+				a.backupInfoBadge()
+			})
+			input := ui.TextInput(bind(&a.backupName)).Placeholder(placeholder)
+			input.OnSubmit(handler(a.beginBackupBranch))
+			recordedField(input.Element).Label(field).AutoFocus()
+			fieldProblem(problem)
+		})
+		ui.Row().Style(s.Align(s.Center), s.Justify(s.End), s.Gap(12)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeForm))
+			navPrimaryButton(action).Disabled(liveBool(func() bool {
+				return a.actionBusy || strings.TrimSpace(a.backupName) == "" || problem() != ""
+			})).OnClick(handler(a.beginBackupBranch))
+		})
+	})
 }
 
 // backupStashedModal tells the user a copy of their changes is in a stash, and where.
 func (a *app) backupStashedModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_backup.go
+	closeNotice := func() { a.backupStashed = backupStashNotice{} }
+	a.actionDialog(func() bool { return a.backupStashed.open }, 500, "Changes saved to a stash", closeNotice, func(_, _ ui.Element) {
+		notice := a.backupStashed
+		a.dialogHeader(branchIcon, tr("Changes saved to a stash"), func() string {
+			return trf("%s was backed up to %s.", notice.branch, notice.backup)
+		}, "Close", closeNotice)
+		ui.Text(trf("A copy of the changes on %s was saved in a stash. Your working tree is untouched. You will find the copy on the Stash page as:", notice.branch)).
+			Style(s.TextColor(s.Palette.TextMuted))
+		ui.Box().Style(s.Padding(4, 8), s.Background(s.Palette.Accent.Alpha(0.12)), s.BorderWidth(1),
+			s.BorderColor(s.Palette.Accent.Alpha(0.3)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+			ui.Text(notice.name).Style(s.Font(a.settings.BufferFont))
+		})
+		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Justify(s.End)).Children(func() {
+			dialogSecondaryButton(tr("Close")).OnClick(handler(closeNotice))
+			navPrimaryButton(tr("Open Stash")).OnClick(handler(func() {
+				closeNotice()
+				a.setWorkspaceTab(sectionStash)
+			}))
+		})
+	})
 }
 
 // selectStashNamed chooses the newest stash whose message holds name, so the
@@ -183,5 +231,19 @@ func (a *app) selectStashNamed(name string) bool {
 // backupInfoBadge holds what the dialog used to spell out under its field: it
 // opens on hover instead of taking room.
 func (a *app) backupInfoBadge() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_backup.go
+	badge := ui.Box().Role(ui.RoleImage).Label(tr("About this backup")).Style(s.Width(18), s.Height(18), s.Radius(9),
+		s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.10)))
+	badge.Children(func() {
+		ui.Icon(infoIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
+	})
+	body := tr("The branch is copied where it stands. Nothing is checked out and you stay on your current branch.")
+	title := tr("About this backup")
+	if a.backupPlain {
+		title = tr("About this branch")
+		body = tr("The new branch starts at the commit you chose. Nothing is checked out and you stay on your current branch.")
+	}
+	if a.backupStashesChanges(a.backupSource) {
+		body += "\n" + tr("The uncommitted changes on this branch are also copied to a stash. Your working tree stays as it is.")
+	}
+	richTooltip(badge, richTip{Title: title, Body: body})
 }
