@@ -308,7 +308,13 @@ func (a *app) runDiffTabPending() {
 // double-clicked, as double-clicking the tab does. The first click of the
 // double click already chose the file, so its tab exists.
 func (a *app) pinDiffTabOnDoubleClick(row ui.Element, path string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff_tabs.go
+	row.OnPointer(func(event ui.PointerEvent) {
+		if event.Kind != ui.PointerPress || event.Clicks != 2 {
+			return
+		}
+		a.queueDiffTab(func() { a.diffTabs.setPinned(path, true) })
+		a.changed()
+	})
 }
 
 // queueDiffTab runs a change once the strip is not being drawn.

@@ -259,7 +259,15 @@ func (a *app) filterHistoryByAuthor(author, branch string) {
 // openContributorCommit closes the center and lists the commit's actions in the
 // palette.
 func (s *shell) openContributorCommit(commit repository.Commit) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/activity_contributors.go
+	a := s.activity.contributors.app
+	s.closeActivityCenter(false)
+	if a == nil {
+		return
+	}
+	s.openCommandPalette()
+	if s.palette.open {
+		s.openCommitActions(a, commit)
+	}
 }
 
 func contributorDate(unix int64) string {

@@ -340,8 +340,111 @@ func (s *shell) startCacheGC() {
 // the app ask the window for another tab, or give itself up, without knowing
 // there is a shell at all: an app built by a test keeps them nil.
 func (s *shell) newTab(path string) *tab {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
-	return *new(*tab)
+	a := newApp(s.opener)
+	a.window = s.window
+	a.authorAvatars = s.authorAvatars
+	// Run every page's callbacks on the UI thread, but paint only when that
+	// page is active or its tab metadata changed. Window.Update cannot make
+	// that distinction: it repaints the visible page after every callback,
+	// including no-op and stale results belonging to a background page.
+	a.update = func(fn func()) {
+		s.postMain(func() {
+			s.updateAppChanged(a, func() bool {
+				fn()
+				return true
+			})
+		})
+	}
+	a.updateChanged = func(fn func() bool) {
+		s.postMain(func() { s.updateAppChanged(a, fn) })
+	}
+	a.pathUserData = s.pathUserData
+	a.pathCache = s.pathCache
+	a.path = path
+	a.checkForUpdates = func() { s.checkForUpdates() }
+	a.focusChromeAbove = func(button int) { s.focusTabPill(a, button) }
+	a.installTerminalCommand = func() { s.installCLICommandFromPalette(a) }
+	a.updateInfo = s.updateInfo
+	a.openTab = func(path string, policy openPolicy) {
+		s.request(func() { s.openTabWithPolicy(path, policy) })
+	}
+	a.openOverviewCommitTab = func(path string, commit repository.Commit) {
+		s.request(func() { s.openOverviewCommitTab(path, commit) })
+	}
+	a.openTerminalTab = func(path string) {
+		s.request(func() { s.openTabWithPolicyAndTerminal(path, openGitOnly, true) })
+	}
+	a.openHomeTab = func() {
+		s.request(s.showHome)
+	}
+	a.openOverviewTab = func(id string, intent overviewIntent) {
+		s.request(func() { s.showOverview(id, intent) })
+	}
+	a.claimOpen = func(path string) bool {
+		if s.claimOpen(a, path) {
+			return true
+		}
+		// beginOpen asks this before it closes the previous session, giving its
+		// transfer queue a cancellation signal before the SSH client goes away.
+		a.shutdownRemoteTransfers()
+		return false
+	}
+	a.closeTab = func() { s.closeTabFor(a) }
+	a.onRecentRenamed = func(path, name string) { s.spreadRecentName(a, path, name) }
+	a.onHostingAccessChanged = func() { s.spreadHostingAccess(a) }
+	a.cacheOpenRoots = func() []string {
+		roots := make([]string, 0, len(s.tabs))
+		for _, t := range s.tabs {
+			if t != nil && t.app != nil && t.app.snapshot.Root != "" {
+				roots = append(roots, t.app.snapshot.Root)
+			}
+		}
+		return roots
+	}
+	a.onCachesCleared = func() {
+		for _, t := range s.tabs {
+			if t != nil && t.app != nil {
+				// Reset without resuming here: an explicit clear must not
+				// immediately rebuild the active repository's index. Search
+				// and tab activation revalidate on demand.
+				t.app.resetCodeSearchIndex()
+			}
+		}
+	}
+	a.onZoektPreferenceChanged = func(root string) {
+		for _, t := range s.tabs {
+			if t == nil || t.app == nil || t.app.currentZoektRepositoryRoot() != root {
+				continue
+			}
+			// propagate the preference here as well as through the next
+			// pushSettings: a non-visible tab must also stop its builders now.
+			t.app.settings.ZoektDisabledRepositories = append([]string(nil), a.settings.ZoektDisabledRepositories...)
+			t.app.resetCodeSearchIndex()
+		}
+	}
+	a.shellOverlayOpen = func() bool { return s.palette.open || s.activity.open }
+	a.showActivityCenter = func() { s.openActivityCenter() }
+	a.showContributors = func() { s.openActivityCenterView(activityViewContributors) }
+	a.showCommandPalette = func() { s.openCommandPalette() }
+	a.recordHistorySearch = func(query repository.HistoryChangeQuery) {
+		s.recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryCode, Text: query.Text, CodeQuery: &query})
+	}
+	a.invokeCommand = func(id commandID) commandInvokeResult { return s.invokeCommand(id) }
+	a.resolveCommand = s.commandStateFor
+	a.openActivityTarget = func(target activityTarget) activityOpenResult {
+		return (activityFeed{}).Open(s.commandContext(), target)
+	}
+	a.externalRefresh = func() {
+		if s.windowVisible && s.windowFocused && s.activeApp() == a {
+			a.requestQuietRefresh()
+		}
+	}
+	a.code.searchIndexActive = func() bool {
+		return s.windowVisible && s.windowFocused && s.activeApp() == a
+	}
+	a.loadHistory()
+	s.pushSettings(a)
+	return &tab{app: a}
 }
 
 // updateAppChanged paints page content only when its tab is active. A hidden

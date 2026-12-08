@@ -43,7 +43,62 @@ type languageServerTextPosition struct {
 }
 
 func (a *app) configureGoLanguageDocument(document *codeDocument) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_server_features.go
+	if document == nil || document.state == nil ||
+		(!strings.EqualFold(filepath.Ext(document.path), ".go") && !a.isAdditionalLanguageServerPath(document.path)) {
+		return
+	}
+	// Force the first rendered frame to request document-wide features even
+	// when a new Buffer's version is zero.
+	document.signatureVersion = ^uint64(0)
+	document.symbolVersion = ^uint64(0)
+	document.inlayVersion = ^uint64(0)
+	document.semanticVersion = ^uint64(0)
+	document.state.OnHover = func(request editor.HoverRequest) {
+		if strings.EqualFold(filepath.Ext(document.path), ".go") {
+			a.requestGoLanguageHover(document, request)
+		} else {
+			a.requestAdditionalLanguageHover(document, request)
+		}
+	}
+	document.state.RenderHover = func(panel ui.Element, hover *editor.HoverCard) {
+		renderGoLanguageHover(panel, hover, document)
+	}
+	document.state.OnDefinition = func(offset int) {
+		if strings.EqualFold(filepath.Ext(document.path), ".go") {
+			a.requestGoLanguageDefinition(document, offset)
+		} else {
+			a.requestAdditionalLanguageDefinition(document, offset)
+		}
+	}
+	document.state.OnCompletion = func(request editor.CompletionRequest) {
+		if strings.EqualFold(filepath.Ext(document.path), ".go") {
+			a.requestGoLanguageCompletions(document, request)
+		} else {
+			a.requestAdditionalLanguageCompletions(document, request)
+		}
+	}
+	document.state.ContextMenu = func(menu *ui.Menu) {
+		a.codeDocumentContextMenu(menu, document)
+	}
+	document.state.OnInput = func(event editor.InputEvent) bool {
+		if event.Kind != editor.InputKeyDown {
+			return false
+		}
+		if event.Key == ui.KeyF12 && event.Mods == ui.Alt {
+			a.requestLanguagePeekDefinition(document)
+			return true
+		}
+		if event.Mods != 0 {
+			return false
+		}
+		switch event.Key {
+		case ui.KeyF2:
+			a.openLanguageRename(document)
+			return true
+		}
+		return false
+	}
+	a.offerLanguageServerInstall(document.path)
 }
 
 func languageServerPositionAt(text string, offset int) languageServerPosition {
@@ -232,7 +287,7 @@ func showLanguageServerHover(document *codeDocument, start, end int, content str
 		Label: tr("Hover details"),
 	}
 	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	document.hoverScroll = ui.ScrollState{}
+	scrollToTop(document.hoverScroll)
 	document.state.ShowHover(start, end, content, nil)
 }
 

@@ -36,7 +36,7 @@ func (a *app) resetCommandLogPaging() {
 	a.commandLogLimit = commandLogPageSize
 	a.commandLogList = listState{}
 	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	a.commandLogScroll = ui.ScrollState{}
+	scrollToTop(a.commandLogScroll)
 	a.commandLogExpanded = nil
 	a.commandLogCollapsed = nil
 }

@@ -12,7 +12,7 @@ import (
 
 // TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type cockpitUIState struct {
-	scroll ui.ScrollState
+	scroll *ui.ScrollState
 	// tileInRow says the card being built shares a row with another, so it takes
 	// an equal share of the width; otherwise it fills the width of its column.
 	tileInRow bool

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -266,7 +267,33 @@ var workspaceTransferDropOptions = mygotransfer.DropOptions{
 // workspaceTransferDropTarget accepts native files and folders in every open
 // Explorer. Local workspaces import them locally; SSH workspaces upload them.
 func (a *app) workspaceTransferDropTarget(element ui.Element, directory string, color s.Color) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/remote_transfer_ui.go
+	accepts := func() bool { return a.state == stateReady && a.snapshot.Root != "" }
+	over := ui.NewSignal(false)
+	element.OnDataDragOver(func(offer mygotransfer.Offer, inside bool) {
+		over.Set(inside && accepts() && workspaceTransferDropAccepts(offer))
+	})
+	element.OnDataDrop(workspaceTransferDropOptions, func(drop mygotransfer.Drop) {
+		over.Set(false)
+		if accepts() {
+			a.receiveWorkspaceTransferDrop(drop.Data, directory)
+			a.changed()
+		}
+	})
+	element.Style(s.Dynamic(func() s.Attr {
+		if over.Get() {
+			return s.Background(color)
+		}
+		return s.Attr{}
+	}))
+}
+
+// workspaceTransferDropAccepts reports whether a drag offers what the target
+// reads.
+func workspaceTransferDropAccepts(offer mygotransfer.Offer) bool {
+	return len(workspaceTransferDropOptions.Formats) == 0 ||
+		slices.ContainsFunc(offer.Formats, func(f mygotransfer.Format) bool {
+			return slices.Contains(workspaceTransferDropOptions.Formats, f)
+		})
 }
 
 func (a *app) receiveWorkspaceTransferDrop(data mygotransfer.Data, directory string) {

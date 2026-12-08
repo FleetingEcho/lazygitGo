@@ -68,7 +68,10 @@ func (s *settingsUIState) closeCustomEditorForm() {
 // close keeps the selected page and custom-command draft, matching the
 // existing modal behavior, while retiring controls scoped to this opening.
 func (s *settingsUIState) close() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/settings_ui_state.go
+	s.open = false
+	s.revealShortcuts = false
+	s.searchQuery = ""
+	s.closeCustomEditorForm()
 }
 
 func (s *settingsUIState) closeCustomCommandForm() {

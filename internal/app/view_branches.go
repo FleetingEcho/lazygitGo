@@ -584,7 +584,55 @@ func (a *app) requestBranchCommits(branch string) {
 // the selected commit and scroll position. Filtering has no Git offset, so the
 // larger response replaces the prefix with one coherent ordered list.
 func (a *app) requestMoreBranchCommits(branch string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches.go
+	if a.workspaceTab != sectionBranches || a.session == nil || branch == "" ||
+		a.branchCommitsLoading || a.branchCommitsLoadingMore || !a.branchCommitsMore {
+		return
+	}
+	session := a.session
+	repositoryGeneration := a.generation
+	ctx := a.repositoryWork.Context()
+	token := a.branchCommitsToken
+	key := a.branchCommitsKey(branch)
+	firstVisible, _ := a.branchCommitList.Visible()
+	selectedHash := commitHashAt(a.branchCommits, a.selectedBranchCommit)
+	limit := a.branchCommitsLimit + repository.SnapshotCommitLimit
+	filter := a.branchFilter
+	filter.Branch = branch
+	filter.Limit = limit
+	filtered := commitFilterNarrows(a.branchFilter)
+	a.branchCommitsLoadingMore = true
+	a.branchCommitsMoreError = ""
+
+	go func() {
+		defer a.recoverBackground()
+		var commits []repository.Commit
+		var err error
+		if filtered {
+			commits, err = requireCommitSearchSession(session).SearchCommits(ctx, filter)
+		} else {
+			commits, err = requireBranchCommitsSession(session).BranchCommits(ctx, branch, limit)
+		}
+		a.updateChanged(func() bool {
+			if repositoryGeneration != a.generation || token != a.branchCommitsToken || key != a.branchCommitsKey(branch) {
+				return false
+			}
+			a.branchCommitsLoadingMore = false
+			if err != nil {
+				a.branchCommitsMoreError = safeError(err)
+				return a.workspaceTab == sectionBranches
+			}
+			a.branchCommits = commits
+			a.branchCommitsLimit = limit
+			a.branchCommitsMore = len(commits) >= limit
+			if a.workspaceTab == sectionBranches && firstVisible >= 0 {
+				a.branchCommitList.ScrollTo(firstVisible, s.Start)
+			}
+			if selectedHash != "" {
+				a.selectedBranchCommit = selectedCommitIndex(commits, selectedHash)
+			}
+			return a.workspaceTab == sectionBranches
+		})
+	}()
 }
 
 func (a *app) requestBranchCommitMessage(commit repository.Commit) {

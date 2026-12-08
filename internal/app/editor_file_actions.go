@@ -105,14 +105,95 @@ func (a *app) codeTabMenu(m *ui.Menu, path string, index int, services uiService
 }
 
 func (a *app) codeExplorerMenu(m *ui.Menu, item fileTreeRow, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_file_actions.go
+	if item.path == "" || !validCodeManagedPath(item.path) {
+		return
+	}
+	a.selectCodeTreePath(item.path, item.isDirectory())
+	if item.isDirectory() {
+		m.Item(tr("Open folder as workspace")).OnClick(func() {
+			a.openCodeWorkspaceFolderInExplorer(item.path)
+		})
+	}
+	searchLabel := "Search in file"
+	if item.isDirectory() {
+		searchLabel = "Search in folder"
+	}
+	m.Item(tr(searchLabel)).OnClick(func() {
+		a.searchCodeItem(item)
+	})
+	directory := item.path
+	if !item.isDirectory() {
+		directory = path.Dir(item.path)
+		if directory == "." {
+			directory = ""
+		}
+	}
+	m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+		a.openCodeFileForm(codeFileFormNewFile, directory, "")
+	})
+	m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+		a.openCodeFileForm(codeFileFormNewFolder, directory, "")
+	})
+	m.Item(tr("Open in explorer")).OnClick(func() {
+		a.openCodeItemInExplorer(item)
+	})
+	m.Separator()
+	if !a.editorOnlyWorkspace() && !item.isDirectory() {
+		m.Item(tr("View File History")).OnClick(func() {
+			a.openFileHistory(item.path)
+		})
+	}
+	if !a.editorOnlyWorkspace() && !item.isDirectory() {
+		m.Item(tr("Blame")).OnClick(func() {
+			a.openGitFileBlameInBuiltInEditor(a.snapshot.Root, item.path)
+		})
+	}
+	m.Item(tr("Rename")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+		a.openCodeFileForm(codeFileFormRename, directory, item.path)
+	})
+	m.Item(tr("Delete")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+		a.confirmCodeDelete(item)
+	})
+	m.Separator()
+	a.codeCopyPathItems(m, item.path, services)
 }
 
 // codeWorkspaceMenu is the explorer's menu for the workspace folder itself:
 // the root row's, and the blank area's below the files, where nothing else
 // would answer a right-click.
 func (a *app) codeWorkspaceMenu(m *ui.Menu, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/editor_file_actions.go
+	folder := a.code.searchFolder
+	m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+		a.openCodeFileForm(codeFileFormNewFile, folder, "")
+	})
+	m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).OnClick(func() {
+		a.openCodeFileForm(codeFileFormNewFolder, folder, "")
+	})
+	m.Separator()
+	// TODO(mygo 1.0): this handler changes a.fileTreeCollapsed[fileTreeCollapseKey(codeFileTreeScope, row.path)], a.code.treeDirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	m.Item(tr("Collapse all directories")).Disabled(len(a.code.rows) == 0).OnClick(func() {
+		// The folders of the files, and the empty folders the tree lists too.
+		a.setAllFileTreeDirectories(codeFileTreeScope, a.code.files, true)
+		for _, row := range a.code.rows {
+			if row.isDirectory() {
+				a.fileTreeCollapsed[fileTreeCollapseKey(codeFileTreeScope, row.path)] = true
+			}
+		}
+		a.code.treeDirty = true
+	})
+	m.Item(tr("Reload")).Disabled(a.code.filesLoading).OnClick(func() {
+		a.requestCodeFiles()
+	})
+	if !a.location.IsRemote() {
+		m.Item(tr("Open in explorer")).OnClick(func() {
+			revealCodeItemInFolder(a.repositoryPath(folder))
+		})
+	}
+	m.Separator()
+	m.Item(tr("Copy path")).OnClick(func() {
+		a.notifyCopied(services, "path", a.repositoryPath(folder))
+	})
+	a.remoteTransferRootMenu(m)
 }
 
 // searchCodeItem keeps literal folder/file scopes separate from the opened
