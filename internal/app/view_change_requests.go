@@ -240,8 +240,45 @@ func (a *app) requestReadOnly() bool { return true }
 
 // requestNumberPill is the #number badge of a list row; it opens the request's
 // page in the browser.
-func (a *app) requestNumberPill(item forge.ChangeRequest, color s.Color) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+func (a *app) requestNumberPill(item forge.ChangeRequest, color func() s.Color) {
+	label := fmt.Sprintf("#%d", item.Number)
+	if item.URL == "" || !ui.SafeToOpen(item.URL) || a.openExternalURL == nil {
+		requestRowPill(label, color, nil)
+		return
+	}
+	button := navButtonBase().Style(s.Padding(0), s.NoShrink(true), s.Radius(9)).
+		Label(label).Tooltip(tr("Open this request in your browser"))
+	button.OnClick(handler(func() { a.openExternalURL(item.URL) }))
+	button.Children(func() { requestRowPill(label, color, nil) })
+}
+
+// requestRowPill is pill for a list row, whose colour follows the choice.
+func requestRowPill(text string, color func() s.Color, icon *ui.SVG) {
+	tint := restyled(func(t *ui.Theme) s.Attr { return s.TextColor(color()) })
+	ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Padding(0, 7), s.NoShrink(true), s.Radius(9),
+		restyled(func(t *ui.Theme) s.Attr {
+			c := t.Resolve(color())
+			return s.Of(s.Background(c.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.5)))
+		})).Children(func() {
+		if icon != nil {
+			ui.Icon(icon).Style(s.FontSize(11), tint)
+		}
+		ui.Text(text).Style(s.FontWeight(s.Bold), s.SingleLine(true), smallText(2), tint)
+	})
+}
+
+// requestRowChip is monoChip for a list row, whose colour follows the choice.
+func (a *app) requestRowChip(name string, color func() s.Color) {
+	ui.Row().Style(s.Align(s.Center), s.Padding(0, 6), s.Shrink(1), s.MinWidth(0),
+		restyled(func(t *ui.Theme) s.Attr {
+			c := t.Resolve(color())
+			return s.Of(s.Background(c.Alpha(0.14)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.35)), s.Radius(t.Radius))
+		})).Children(func() {
+		ui.Text(name).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0), smallText(3),
+			restyled(func(*ui.Theme) s.Attr {
+				return s.Of(s.TextColor(color()), s.Font(a.settings.BufferFont))
+			}))
+	})
 }
 
 // changeRequestPage is how many requests one read of the list returns.
@@ -870,8 +907,28 @@ var titleIssuePattern = regexp.MustCompile(`(^|[^\w&/#])(#(\d{3,}))\b`)
 // requestTitle shows a request's title with each #1234 in it a link, as in its
 // description. Without the account's template, or a number, it is plain text.
 func (a *app) requestTitle(title string) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
-	return *new(ui.Element)
+	template := a.requestIssueLink()
+	var matches [][]int
+	if template != "" {
+		matches = titleIssuePattern.FindAllStringSubmatchIndex(title, -1)
+	}
+	if len(matches) == 0 {
+		return ui.Text(title)
+	}
+	return ui.RichText(func() {
+		done := 0
+		for _, m := range matches {
+			from, to := m[4], m[5]
+			address, ok := issueAddress(template, title[m[6]:m[7]])
+			if !ok {
+				continue
+			}
+			ui.Text(title[done:from])
+			ui.Link(title[from:to], "").Tooltip(address).OnClick(handler(func() { a.openRequestLink(address) }))
+			done = to
+		}
+		ui.Text(title[done:])
+	})
 }
 
 // linkIssueNumbers turns each bare #1234 outside code into a Markdown link
@@ -926,8 +983,17 @@ func (a *app) openRequestLink(link string) {
 
 // requestMarkdown shows text rendered, or as the raw source when the user
 // switched the code toggle on. Links are clickable in the rendered form.
-func (a *app) requestMarkdown(key, text string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+func (a *app) requestMarkdown(text string) {
+	ui.DynamicOn(live(func() bool { return a.changeRequests.rawMarkdown }), func(raw bool) {
+		if raw {
+			ui.Text(text).Selectable().Style(restyled(func(*ui.Theme) s.Attr {
+				return s.Of(s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
+			}))
+			return
+		}
+		a.changeRequests.md.OnLink = a.openRequestLink
+		markdown.View(linkIssueNumbers(text, a.requestIssueLink()), &a.changeRequests.md)
+	})
 }
 
 func requestStateLabel(item forge.ChangeRequest) string {
@@ -944,11 +1010,334 @@ func requestStateLabel(item forge.ChangeRequest) string {
 }
 
 func (a *app) changeRequestsView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionPullRequests],
+		"Expand list pane", a.changeRequestListPane, a.changeRequestDetailPane)
 }
 
-func changeRequestCountBadge(count int, more bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+func (a *app) changeRequestListPane() {
+	cr := &a.changeRequests
+	muted := s.TextColor(s.Palette.TextMuted)
+	islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+			ui.Icon(pullRequestIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+			ui.Text(tr("Pull Request")).Style(s.FontWeight(s.Bold))
+			ui.Show(liveBool(func() bool { return len(cr.items) > 0 }), func() {
+				changeRequestCountBadge(func() (int, bool) { return len(cr.items), cr.more })
+			})
+			ui.Box().Style(s.Grow(1))
+			listRefreshButton(listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
+				busy: func() bool { return cr.loading }, run: a.refreshChangeRequests})
+			a.requestPageButton("New pull request", "Open the page that creates a pull or merge request", plusIcon,
+				func() string { create, _ := a.changeRequestToolbarURLs(); return create })
+			a.requestPageButton("Issues", "Open this project's issues in your browser", issueIcon,
+				func() string { _, issues := a.changeRequestToolbarURLs(); return issues })
+			flatIconButton("Connect host", "Set the server address and access token", settingsIcon, 14, 3,
+				nil, a.openHostingAccess)
+			commitFilterButton("Filter by author, branch, label or date",
+				func() bool { return cr.filters.active() > 0 }, a.openChangeRequestFilters)
+			paneCollapseButton(&a.workspacePaneCollapsed[sectionPullRequests], "Collapse list pane")
+		})
+		project := ui.NewMemo(live(a.changeRequestProjectLabel))
+		ui.Show(func() bool { return project.Get() != "" }, func() {
+			ui.Text(project).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(project)
+		})
+		a.changeRequestStateTabs()
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			// Emptying the box (backspace or the clear button) drops the
+			// search at once, without waiting for Enter.
+			query := bindFunc(func() string { return cr.search }, func(v string) {
+				cr.search = v
+				if strings.TrimSpace(v) == "" && cr.searchApplied != "" {
+					a.chooseChangeRequestFilter()
+				}
+			})
+			input := ui.SearchField(query).
+				Placeholder(tr("Search title or description, or @user for an author, then press Enter")).
+				OnSubmit(handler(a.searchChangeRequests))
+			recordedField(input.Element).Label(tr("Search pull requests")).Style(s.Grow(1))
+			iconButton("Recent searches", "Show your recent searches", historyIcon, nil, a.openRequestSearches)
+		})
+		a.requestSearchBadges()
+		ui.DynamicOn(live(a.changeRequestListState), func(state requestListState) {
+			a.changeRequestListBody(state)
+		})
+	})
+}
+
+// requestPageButton opens a page of the hosting site, and rests while the
+// repository gives no address for it.
+func (a *app) requestPageButton(label, tooltip string, icon *ui.SVG, address func() string) {
+	flatIconButton(label, tooltip, icon, 14, 3,
+		func() bool { return address() == "" || a.openExternalURL == nil },
+		func() {
+			if target := address(); target != "" && a.openExternalURL != nil {
+				a.openExternalURL(target)
+			}
+		})
+}
+
+// changeRequestStateTabs is the row of state tabs, each with its number once
+// known. The tabs stay as their numbers change, so one keeps the focus.
+func (a *app) changeRequestStateTabs() {
+	selected := bindFunc(func() int { return a.changeRequests.filter }, func(v int) {
+		a.changeRequests.filter = v
+		a.chooseChangeRequestFilter()
+	})
+	tabs := ui.TabsBase(selected)
+	recordedInput(tabs.List).Label(tr("Request state"))
+	tabs.List.Style(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Gap(4), s.NoShrink(true))
+	tabs.List.Children(func() {
+		for i, entry := range changeRequestFilters {
+			label := live(func() string { return a.changeRequestTabLabel(entry.filter, tr(entry.label)) })
+			tab := tabs.Tab().Label(label)
+			tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(8, 12), s.Radius(6), s.NoShrink(true),
+				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
+				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)))
+			tab.Draw(func(p *ui.Painter, r ui.Rect) {
+				if selected.Peek() == i {
+					p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + r.H - 2, W: r.W - 12, H: 2}, s.Palette.Accent, 1)
+				}
+			})
+			tab.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
+		}
+	})
+}
+
+// requestListState says which of its faces the list pane shows.
+type requestListState struct {
+	kind       int // requestListLoading and below
+	title      string
+	notApplied bool
+}
+
+const (
+	requestListLoading = iota
+	requestListFailed
+	requestListEmpty
+	requestListShown
+)
+
+func (a *app) changeRequestListState() requestListState {
+	cr := &a.changeRequests
+	switch {
+	case cr.loading && len(cr.items) == 0:
+		return requestListState{kind: requestListLoading}
+	case cr.err != "":
+		return requestListState{kind: requestListFailed, title: cr.errorTitle, notApplied: a.hostingNotApplied()}
+	case cr.loaded && len(cr.items) == 0:
+		return requestListState{kind: requestListEmpty}
+	}
+	return requestListState{kind: requestListShown}
+}
+
+func (a *app) changeRequestListBody(state requestListState) {
+	cr := &a.changeRequests
+	muted := s.TextColor(s.Palette.TextMuted)
+	switch state.kind {
+	case requestListLoading:
+		loadingPane("Fetching", "Fetching…")
+		return
+	case requestListFailed:
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
+			title := state.title
+			guidance := "Check your Git hosting settings, then click Refresh to try again."
+			buttonLabel := "Git hosting settings"
+			if state.notApplied {
+				title = "Git hosting is turned off"
+				guidance = "Select a Git hosting configuration for this repository to see its pull requests."
+				buttonLabel = "Set up configuration"
+			}
+			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
+			ui.Text(tr(guidance)).Style(muted, s.TextAlign(s.Center))
+			navButton(tr(buttonLabel)).OnClick(handler(a.openHostingAccess))
+		})
+		return
+	case requestListEmpty:
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text(live(func() string {
+				if changeRequestFilters[cr.filter].filter == forge.FilterOpen &&
+					cr.searchApplied == "" && cr.filters.active() == 0 {
+					return tr("Connected · No open pull requests")
+				}
+				return tr("Connected · No matching pull requests")
+			})).Style(muted, s.TextAlign(s.Center))
+		})
+		return
+	}
+	cr.list.NearEnd = 2
+	cr.list.EndReached = func(int) { a.loadMoreChangeRequests() }
+	cr.list.Chosen = func(int) { a.loadSelectedChangeRequestDetail(false) }
+	a.keyboardList(&cr.list, func() []forge.ChangeRequest { return cr.items }, changeRequestKey, a.changeRequestRow).
+		Style(s.Grow(1), s.MinHeight(0), s.Gap(4))
+	ui.Show(liveBool(func() bool { return cr.loadingMore }), func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Spinner().Label(tr("Fetching"))
+			ui.Text(tr("Fetching…")).Style(muted)
+		})
+	}, func() {
+		ui.Show(liveBool(func() bool { return cr.moreErr != "" }), func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				message := live(func() string { return cr.moreErr })
+				ui.Text(message).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true), s.Grow(1)).Tooltip(message)
+				navButton(tr("Retry")).OnClick(handler(func() {
+					cr.moreErr = ""
+					a.loadMoreChangeRequests()
+				}))
+			})
+		})
+	})
+}
+
+// changeRequestRow is one listed request. The card is the list row itself, so
+// the chosen row's fill stops at the card's border; the gap between cards
+// belongs to the list.
+func (a *app) changeRequestRow(item forge.ChangeRequest, row ui.ListRow) {
+	services := currentServices()
+	// On the chosen row the accent fill is the background, so the badges
+	// take its contrast color instead of their own.
+	tone := func(own s.Color) func() s.Color {
+		return func() s.Color {
+			if row.Selected() {
+				return s.Palette.AccentText
+			}
+			return own
+		}
+	}
+	primary := s.Dynamic(func() s.Attr { return s.TextColor(tone(s.Palette.Text)()) })
+	muted := s.Dynamic(func() s.Attr { return s.TextColor(tone(s.Palette.TextMuted)()) })
+	// The chosen row's fill reaches the card's edge: a dark outline there
+	// would read as a gap between the fill and the card.
+	card := ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Overflow(s.Clip), s.BorderWidth(1),
+		themed(func(t *ui.Theme) s.Attr {
+			return s.Of(s.Padding(0, 10+scrollbarGutter(t), 0, 0), s.Radius(t.Radius+2))
+		}),
+		s.Dynamic(func() s.Attr {
+			if row.Selected() {
+				return s.BorderColor(s.Palette.Accent)
+			}
+			return s.BorderColor(s.Palette.Border.Alpha(0.6))
+		}))
+	card.Children(func() {
+		// On the All tab a colored bar fills the card's left edge and is
+		// clipped by its rounded corners, so there is no gap around it.
+		// The other tabs already say the state, so they have no bar. It
+		// keeps its own color on the chosen row, where a contrast color
+		// would vanish.
+		ui.Show(liveBool(func() bool { return changeRequestFilters[a.changeRequests.filter].filter == forge.FilterAll }), func() {
+			ui.Box().Style(s.Width(4), s.NoShrink(true), s.Background(a.requestStateColor(item.State))).
+				Tooltip(requestStateLabel(item))
+		})
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(9), s.Align(s.Start), s.Padding(7, 0, 7, 10)).Children(func() {
+			if item.Author != "" {
+				a.personAvatar(item.Author, item.AuthorAvatar, 26)
+			}
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+				ui.Text(requestListTitle(item)).Style(s.FontWeight(s.Bold), s.SingleLine(true), primary).Tooltip(item.Title)
+				ui.Row().Style(s.Gap(5), s.Wrap(true), s.Align(s.Center)).Children(func() {
+					a.requestNumberPill(item, tone(s.Palette.TextMuted))
+					if item.Draft {
+						requestRowPill(tr("Draft"), tone(s.Palette.TextMuted), requestDraftIcon)
+					}
+					who := func() string {
+						who := item.Author
+						if age := relativeTime(item.UpdatedAt); age != "" {
+							who = strings.TrimSpace(who + " · " + age)
+						}
+						return who
+					}
+					if who() != "" {
+						ui.Text(live(who)).Style(s.SingleLine(true), muted, smallText(1))
+					}
+				})
+				// Branches are badges; a long name is cut in its middle, where
+				// the part that tells branches apart usually is.
+				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
+					a.requestRowChip(middleEllipsis(item.SourceBranch, 26), tone(s.Palette.Accent))
+					ui.Text("→").Style(muted, smallText(2))
+					// The usual target fades; an unusual one (a release branch) shows.
+					target := s.Palette.Accent
+					if isDefaultBranchName(item.TargetBranch) {
+						target = s.Palette.TextMuted
+					}
+					a.requestRowChip(item.TargetBranch, tone(target))
+				})
+			})
+		})
+	})
+	choose := handler(func() { a.chooseChangeRequestRow(row.Index()) })
+	card.ObserveInput(a.rightClickChooses(choose))
+	row.Element().PopoverMenu(func(m *ui.Menu) { a.changeRequestRowMenu(m, row.Index(), services) })
+}
+
+// requestHeaderSignature is what of the chosen request its header shows; the
+// header is made again when it changes.
+type requestHeaderSignature struct {
+	key, title, labels, source, target, author, avatar, url, sourceRepo, issueLink string
+	state                                                                          forge.State
+	draft, crossRepo                                                               bool
+	updated                                                                        int64
+	detail                                                                         *forge.Detail
+}
+
+type requestBodySignature struct {
+	key, err, hidden, issueLink string
+	loading                     bool
+	detail                      *forge.Detail
+}
+
+func (a *app) changeRequestDetailPane() {
+	islandCard(ui.Column().Style(s.Grow(1), s.Gap(10), s.Padding(16))).Children(func() {
+		ui.DynamicOn(live(func() bool { _, ok := a.selectedChangeRequest(); return ok }), func(ok bool) {
+			if !ok {
+				a.emptyRegion("empty-change-request", tr("Select a pull or merge request"),
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+					ui.Text(tr("Select a pull or merge request")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+				return
+			}
+			ui.DynamicOn(live(func() requestHeaderSignature {
+				item, _ := a.selectedChangeRequest()
+				return requestHeaderSignature{
+					key: changeRequestKey(item), title: item.Title, labels: strings.Join(item.Labels, "\x00"),
+					source: item.SourceBranch, target: item.TargetBranch, author: item.Author, avatar: item.AuthorAvatar,
+					url: item.URL, sourceRepo: item.SourceRepoURL, issueLink: a.requestIssueLink(), state: item.State,
+					draft: item.Draft, crossRepo: item.CrossRepo, updated: item.UpdatedAt.UnixNano(),
+					detail: a.changeRequests.detail,
+				}
+			}), func(requestHeaderSignature) {
+				if item, ok := a.selectedChangeRequest(); ok {
+					a.changeRequestHeader(item)
+				}
+			})
+			ui.DynamicOn(live(func() requestBodySignature {
+				item, _ := a.selectedChangeRequest()
+				cr := &a.changeRequests
+				return requestBodySignature{
+					key: changeRequestKey(item), err: cr.detailErr, loading: cr.detailLoading, detail: cr.detail,
+					hidden: strings.Join(a.settings.HiddenRequestParts, ","), issueLink: a.requestIssueLink(),
+				}
+			}), func(body requestBodySignature) {
+				switch {
+				case body.loading:
+					loadingPane("Loading request details", "Reading files, commits and discussions.")
+				case body.err != "":
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+						ui.Text(body.err).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
+						navButton(tr("Retry")).OnClick(handler(func() { a.loadSelectedChangeRequestDetail(true) }))
+					})
+				case body.detail != nil:
+					a.changeRequestTabs(*body.detail)
+				}
+			})
+		})
+	})
+}
+
+func changeRequestCountBadge(state func() (count int, more bool)) {
+	ui.Badge(live(func() string {
+		count, _ := state()
+		return strconv.Itoa(count)
+	})).Tooltip(live(func() string { return changeRequestCountTooltip(state()) }))
 }
 
 func changeRequestCountTooltip(count int, more bool) string {
@@ -962,7 +1351,56 @@ func changeRequestCountTooltip(count int, more bool) string {
 // changeRequestHeader follows GitLab's own page: kind and number, a wrapping
 // title, a row of status badges, then who, from where, and when.
 func (a *app) changeRequestHeader(item forge.ChangeRequest) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	muted := s.TextColor(s.Palette.TextMuted)
+	approveHead := ""
+	if a.changeRequests.detail != nil {
+		approveHead = a.changeRequests.detail.HeadSHA
+	}
+	ui.Row().Style(s.Align(s.Start), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			a.underlinedLink(fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number),
+				tr("Open this request in your browser"), item.URL)
+			a.requestTitle(item.Title).Selectable().Style(s.FontSize(19), s.FontWeight(s.Bold))
+		})
+		flatIconButton("Open in browser", "Open this request on "+changeRequestProviderName(item.Provider), externalLinkIcon, 15, 4,
+			func() bool { return item.URL == "" || a.openExternalURL == nil }, func() { a.openExternalURL(item.URL) })
+		flatIconButton("Refresh request details", "Reload files, commits and discussions", refreshIcon, 15, 4,
+			func() bool { return a.changeRequests.detailLoading }, func() { a.loadSelectedChangeRequestDetail(true) })
+		flatIconButton("Display options", "Choose which parts to show", settingsIcon, 15, 4,
+			nil, func() { a.changeRequests.showDisplay = !a.changeRequests.showDisplay })
+		if !a.requestReadOnly() {
+			navPrimaryButton(tr("Approve")).
+				Disabled(liveBool(func() bool {
+					return a.changeRequests.mutationBusy || item.State != forge.StateOpen || approveHead == ""
+				})).
+				OnClick(handler(func() {
+					a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationApprove, HeadSHA: approveHead})
+				}))
+		}
+	})
+	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+		a.requestStatePill(item)
+		if item.Draft {
+			pill(tr("Draft"), s.Palette.TextMuted, requestDraftIcon)
+		}
+		for _, label := range item.Labels {
+			a.requestLabel(label)
+		}
+	})
+	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+		if item.Author != "" {
+			a.personAvatar(item.Author, item.AuthorAvatar, 22)
+			ui.Text(item.Author).Style(s.FontWeight(s.Bold))
+		}
+		ui.Text(tr("requested to merge")).Style(muted)
+		a.branchChip(item, item.SourceBranch, true)
+		ui.Text(tr("into")).Style(muted)
+		a.branchChip(item, item.TargetBranch, false)
+		if age := relativeTime(item.UpdatedAt); age != "" {
+			ui.Text(live(func() string { return relativeTime(item.UpdatedAt) })).Style(muted).Tooltip(requestTime(item.UpdatedAt))
+		}
+	})
+	a.changeRequestUpdateNotice(item)
 }
 
 // requestNeedsUpdate reports whether the provider says the source branch has
@@ -983,7 +1421,25 @@ func requestNeedsUpdate(status string) (conflicts, needs bool) {
 // on the local repository, the same as the Branches menu, and the forge only
 // sees the push the user makes afterwards.
 func (a *app) changeRequestUpdateNotice(item forge.ChangeRequest) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	detail := a.changeRequests.detail
+	if detail == nil || item.State != forge.StateOpen || item.CrossRepo || item.SourceBranch == "" || item.TargetBranch == "" {
+		return
+	}
+	conflicts, needs := requestNeedsUpdate(detail.MergeStatus)
+	if !needs {
+		return
+	}
+	message, color := tr("This request is behind its target branch."), s.Palette.Warning
+	if conflicts {
+		message, color = tr("This request has conflicts with its target branch."), s.Palette.Danger
+	}
+	ui.Row().Style(s.Gap(10), s.Wrap(true), s.Align(s.Center)).Children(func() {
+		ui.Text(message).Style(s.TextColor(color), s.FontWeight(s.Bold))
+		navButton(tr("Update branch")).
+			Disabled(liveBool(func() bool { return a.actionBusy || a.session == nil || a.requestRemoteName() == "" })).
+			Tooltip(tr("Check the branch out and rebase it onto the target branch")).
+			OnClick(handler(func() { a.confirmUpdateRequestBranch(item, a.requestRemoteName()) }))
+	})
 }
 
 // requestRemoteName is the remote the request's branches live on: origin when
@@ -1002,7 +1458,40 @@ func (a *app) requestRemoteName() string {
 }
 
 func (a *app) changeRequestDisplayOptions() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	closeModal := func() { a.changeRequests.showDisplay = false }
+	modalOverlay(func() bool { return a.changeRequests.showDisplay }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(closeModal))
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Display options")).
+				Style(s.Width(380), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12),
+					s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+			panel.OnPressOutside(handler(closeModal))
+			panel.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Icon(settingsIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+						ui.Text(tr("Display options")).Style(s.FontSize(18), s.FontWeight(s.Bold))
+						ui.Text(tr("Choose which parts to show")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+					})
+					iconButton("Close", "Escape", closeIcon, nil, closeModal)
+				})
+				ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(4, 0)).Children(func() {
+					for _, part := range requestParts {
+						visible := bindFunc(func() bool { return a.requestPartVisible(part.id) },
+							func(v bool) { a.setRequestPartVisible(part.id, v) })
+						recordedInput(ui.Checkbox(visible, tr(part.label)))
+					}
+				})
+				ui.Row().Style(s.Justify(s.End)).Children(func() {
+					iconTextButton("Done", "Close", commandSuccessIcon, true, closeModal)
+				})
+			})
+		})
+	})
 }
 
 type requestTab struct {
@@ -1014,22 +1503,162 @@ type requestTab struct {
 // changeRequestTabs is GitLab's Overview / Commits / Changes strip, each with
 // a count. Parts the user turned off leave the strip or the Overview.
 func (a *app) changeRequestTabs(detail forge.Detail) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	tabs := []requestTab{{id: "overview", label: tr("Overview"), count: userDiscussionCount(detail.Discussions)}}
+	if a.requestPartVisible(requestPartCommits) {
+		tabs = append(tabs, requestTab{id: requestPartCommits, label: tr("Commits"), count: len(detail.Commits)})
+	}
+	if a.requestPartVisible(requestPartChanges) {
+		tabs = append(tabs, requestTab{id: requestPartChanges, label: tr("Changes"), count: len(detail.Files)})
+	}
+	if len(detail.Checks) > 0 {
+		tabs = append(tabs, requestTab{id: requestPartChecks, label: tr("Checks"), count: len(detail.Checks)})
+	}
+	if a.changeRequests.tab >= len(tabs) {
+		a.changeRequests.tab = 0
+	}
+	chosen := func() int { return min(max(a.changeRequests.tab, 0), len(tabs)-1) }
+	strip := ui.TabsBase(bind(&a.changeRequests.tab))
+	recordedInput(strip.List)
+	strip.List.Style(s.Direction(s.Horizontal), s.Gap(2), s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true))
+	strip.List.Children(func() {
+		for i, tab := range tabs {
+			element := strip.Tab().Label(tab.label).Style(s.Padding(0, 12), s.Radius(0))
+			element.Children(func() {
+				ui.Column().Children(func() {
+					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Padding(8, 0)).Children(func() {
+						ui.Text(tab.label).Style(restyled(func(*ui.Theme) s.Attr {
+							if i == chosen() {
+								return s.FontWeight(s.Bold)
+							}
+							return s.TextColor(s.Palette.TextMuted)
+						}))
+						if tab.count > 0 {
+							ui.Badge(strconv.Itoa(tab.count))
+						}
+					})
+					ui.Box().Style(s.Width(s.Fill), s.Height(2), restyled(func(*ui.Theme) s.Attr {
+						if i == chosen() {
+							return s.Background(s.Palette.Accent)
+						}
+						return s.Attr{}
+					}))
+				})
+			})
+		}
+		if detail.MergeStatus != "" {
+			ui.Box().Style(s.Grow(1))
+			pill(decisionLabel(detail.MergeStatus), decisionColor(detail.MergeStatus), nil)
+		}
+	})
+	ui.Divider()
+	mutationError := func() {
+		ui.Show(liveBool(func() bool { return a.changeRequests.mutationErr != "" }), func() {
+			ui.Text(live(func() string { return a.changeRequests.mutationErr })).Style(s.TextColor(s.Palette.Danger))
+		})
+	}
+	type shown struct {
+		id      string
+		diffMax bool
+	}
+	ui.DynamicOn(live(func() shown {
+		id := tabs[chosen()].id
+		return shown{id, id == requestPartChanges && a.changeRequests.diffMax}
+	}), func(page shown) {
+		if page.id == requestPartChanges {
+			mutationError()
+			if page.diffMax {
+				// One diff state is drawn at a time: the full-window view has it now.
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+					ui.Text(tr("The changes are open in the drawer.")).Style(s.TextColor(s.Palette.TextMuted))
+					navButton(tr("Close the changes")).OnClick(handler(func() { a.changeRequests.diffMax = false }))
+				})
+				return
+			}
+			a.changeRequestFiles(detail, false)
+			return
+		}
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(2, 0, 12)).Children(func() {
+				mutationError()
+				switch page.id {
+				case requestPartCommits:
+					a.changeRequestCommits(detail)
+				case requestPartChecks:
+					a.changeRequestChecks(detail)
+				default:
+					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Start)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(14)).Children(func() { a.changeRequestOverview(detail) })
+						if a.requestPartVisible(requestPartSidebar) {
+							a.changeRequestSidebar(detail)
+						}
+					})
+				}
+			})
+		})
+	})
 }
 
 func (a *app) changeRequestOverview(detail forge.Detail) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	muted := s.TextColor(s.Palette.TextMuted)
+	boxed := s.Of(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
+	if a.requestPartVisible(requestPartDescription) {
+		ui.Column().Style(boxed, s.Gap(8), s.Padding(12)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text(tr("Description")).Style(s.FontWeight(s.Bold), s.Grow(1))
+				rendered := func(on, off string) func() string {
+					return live(func() string {
+						if a.changeRequests.rawMarkdown {
+							return tr(on)
+						}
+						return tr(off)
+					})
+				}
+				flatIconButton("Show raw Markdown", "Show the Markdown source", rawMarkdownIcon, 15, 4, nil,
+					func() { a.changeRequests.rawMarkdown = !a.changeRequests.rawMarkdown }).
+					Label(rendered("Show rendered Markdown", "Show raw Markdown")).
+					Tooltip(rendered("Show the rendered description", "Show the Markdown source"))
+			})
+			if strings.TrimSpace(detail.Description) == "" {
+				ui.Text(tr("No description provided")).Style(muted)
+			} else {
+				a.requestMarkdown(detail.Description)
+			}
+		})
+	}
+	if !a.requestReadOnly() {
+		ui.Column().Style(boxed, s.Gap(7), s.Padding(10)).Children(func() {
+			ui.TextArea(bind(&a.changeRequests.commentDraft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(72))
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				navPrimaryButton(tr("Post comment")).
+					Disabled(liveBool(func() bool {
+						return a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.commentDraft) == ""
+					})).
+					OnClick(handler(func() {
+						a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationComment, Body: a.changeRequests.commentDraft})
+					}))
+			})
+		})
+	}
+	if a.requestPartVisible(requestPartDiscussions) {
+		a.changeRequestDiscussions(detail)
+	}
 }
 
 // browserLink is a quiet text button that opens a page on the hosting site.
 func (a *app) browserLink(label, address string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	iconTextButtonState(label, "Open in your browser", externalLinkIcon, false,
+		func() bool { return address == "" || a.openExternalURL == nil }, func() { a.openExternalURL(address) })
 }
 
 // underlinedLink is a short underlined word that opens a page in the browser,
 // with the full description as its tooltip.
 func (a *app) underlinedLink(label, tooltip, address string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	if address == "" || !ui.SafeToOpen(address) {
+		ui.Text(label).Style(s.TextColor(s.Palette.TextMuted))
+		return
+	}
+	recordedInput(ui.Link(label, address)).Tooltip(tooltip).Style(s.AlignSelf(s.Start))
 }
 
 func sha1Hex(text string) string {
@@ -1062,11 +1691,106 @@ func requestFileURL(item forge.ChangeRequest, path string) string {
 
 // changeRequestChecks lists the CI runs of the head commit, worst first.
 func (a *app) changeRequestChecks(detail forge.Detail) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	muted := s.TextColor(s.Palette.TextMuted)
+	rank := func(check forge.Check) int {
+		switch {
+		case check.Status != "completed":
+			return 1
+		case check.Conclusion == "failure" || check.Conclusion == "timed_out" || check.Conclusion == "cancelled" || check.Conclusion == "action_required":
+			return 0
+		case check.Conclusion == "success":
+			return 3
+		}
+		return 2
+	}
+	checks := slices.Clone(detail.Checks)
+	sort.SliceStable(checks, func(i, j int) bool { return rank(checks[i]) < rank(checks[j]) })
+	failed, running := 0, 0
+	for _, check := range checks {
+		switch rank(check) {
+		case 0:
+			failed++
+		case 1:
+			running++
+		}
+	}
+	summary := trf("%d checks", len(checks))
+	switch {
+	case failed > 0:
+		summary = trf("%d failing, %d total", failed, len(checks))
+	case running > 0:
+		summary = trf("%d running, %d total", running, len(checks))
+	}
+	ui.Text(summary).Style(muted)
+	for _, check := range checks {
+		color, label := s.Palette.TextMuted, check.Conclusion
+		switch rank(check) {
+		case 0:
+			color = s.Palette.Danger
+		case 1:
+			color, label = s.Palette.Warning, strings.ReplaceAll(check.Status, "_", " ")
+		case 3:
+			color = s.Palette.Success
+		}
+		label = strings.ReplaceAll(label, "_", " ")
+		a.requestLinkCard("Open check in browser", check.URL, 7, func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(check.Name).Style(s.SingleLine(true)).Tooltip(check.Name)
+				if sub := strings.TrimSpace(check.Summary); sub != "" {
+					ui.Text(sub).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(sub)
+				} else if check.App != "" {
+					ui.Text(check.App).Style(muted, smallText(1), s.SingleLine(true))
+				}
+			})
+			pill(label, color, nil)
+			ui.Icon(externalLinkIcon).Style(s.FontSize(12), muted)
+		})
+	}
+}
+
+// requestLinkCard is a bordered row that opens target in the browser.
+func (a *app) requestLinkCard(tooltip, target string, padding float32, content func()) {
+	off := func() bool { return target == "" || a.openExternalURL == nil }
+	card := navButtonBase().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Padding(padding, 10),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover)),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).
+		Tooltip(tr(tooltip)).Disabled(liveBool(off))
+	card.OnClick(handler(func() {
+		if !off() {
+			a.openExternalURL(target)
+		}
+	}))
+	card.Children(content)
 }
 
 func (a *app) changeRequestCommits(detail forge.Detail) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	muted := s.TextColor(s.Palette.TextMuted)
+	item, _ := a.selectedChangeRequest()
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center),
+		themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t), 0, 0) })).Children(func() {
+		ui.Text(fmt.Sprintf("%d", len(detail.Commits))+" "+tr("Commits")).Style(muted, s.Grow(1))
+		a.underlinedLink(tr("All"), tr("All commits in browser"), requestSectionURL(item, "commits"))
+	})
+	if len(detail.Commits) == 0 {
+		ui.Text(tr("No commits reported")).Style(muted)
+	}
+	// The cards sit close together in their own column: the page's wide gap is
+	// for its sections, and a long history would otherwise be mostly empty space.
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		for _, commit := range detail.Commits {
+			a.requestLinkCard("Open commit in browser", requestCommitURL(item, commit.SHA), 5, func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text(commit.Title).Style(s.SingleLine(true)).Tooltip(commit.Title)
+					ui.Text(commit.Author).Style(muted, smallText(1))
+				})
+				if len(commit.SHA) >= 8 {
+					ui.Text(commit.SHA[:8]).Style(muted, smallText(1),
+						restyled(func(*ui.Theme) s.Attr { return s.Font(a.settings.BufferFont) }))
+				}
+				ui.Icon(externalLinkIcon).Style(s.FontSize(12), muted)
+			})
+		}
+	})
 }
 
 // requestFullPatch gives a provider's per-file hunks the git header the shared
@@ -1161,10 +1885,10 @@ func (a *app) requestChosenFile(detail forge.Detail) (forge.ChangedFile, int) {
 // address on the hosting site, and the site itself.
 func (a *app) requestFileMenu(m *ui.Menu, services uiServices, item forge.ChangeRequest, file forge.ChangedFile) {
 	address := requestFileURL(item, file.Path)
-	m.Item(tr("Open in browser")).Disabled(address == "" || a.openExternalURL == nil).OnClick(func() {
+	m.Item(tr("Open in browser")).Disabled(address == "" || a.openExternalURL == nil).OnClick(handler(func() {
 		a.openExternalURL(address)
-	})
-	m.Item(tr("Open in editor")).Disabled(a.snapshot.Root == "" || a.location.IsRemote()).OnClick(func() {
+	}))
+	m.Item(tr("Open in editor")).Disabled(a.snapshot.Root == "" || a.location.IsRemote()).OnClick(handler(func() {
 		path := a.repositoryPath(file.Path)
 		if info, err := os.Stat(path); err != nil || info.IsDir() {
 			a.notify("error", tr("Could not open the file"),
@@ -1172,37 +1896,357 @@ func (a *app) requestFileMenu(m *ui.Menu, services uiServices, item forge.Change
 		} else {
 			a.launchEditor(path, 0)
 		}
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Copy path")).OnClick(func() {
+	m.Item(tr("Copy path")).OnClick(handler(func() {
 		a.notifyCopied(services, "path", file.Path)
-	})
-	m.Item(tr("Copy absolute path")).Disabled(a.snapshot.Root == "").OnClick(func() {
+	}))
+	m.Item(tr("Copy absolute path")).Disabled(a.snapshot.Root == "").OnClick(handler(func() {
 		a.notifyCopied(services, "absolute path", a.repositoryPath(file.Path))
-	})
-	m.Item(tr("Copy file name")).OnClick(func() {
+	}))
+	m.Item(tr("Copy file name")).OnClick(handler(func() {
 		a.notifyCopied(services, "file name", filepath.Base(file.Path))
-	})
-	m.Item(tr("Copy URL")).Disabled(address == "").OnClick(func() {
+	}))
+	m.Item(tr("Copy URL")).Disabled(address == "").OnClick(handler(func() {
 		a.notifyCopied(services, "URL", address)
-	})
+	}))
 }
 
 func (a *app) changeRequestFiles(detail forge.Detail, maximized bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	cr := &a.changeRequests
+	muted := s.TextColor(s.Palette.TextMuted)
+	item, _ := a.selectedChangeRequest()
+	if len(detail.Files) == 0 {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(8, 0)).Children(func() {
+			ui.Text(tr("No changed files reported")).Style(muted, s.Grow(1))
+			a.browserLink(tr("All changes in browser"), requestSectionURL(item, "changes"))
+		})
+		return
+	}
+	if cr.filesWidth <= 0 {
+		cr.filesWidth = 290
+	}
+	// A plain split: no drawn divider and no rail, only an invisible edge to
+	// drag between the files and the diff.
+	host := ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(8, 0, 0, 0), s.Align(s.Stretch))
+	const railWidth = 34
+	host.Children(func() {
+		ui.DynamicOn(live(func() bool { return cr.filesCollapsed }), func(collapsed bool) {
+			if collapsed {
+				// The folded file list leaves a slim rail with the way back.
+				ui.Column().Style(s.Width(railWidth), s.NoShrink(true), s.Align(s.Center), s.Padding(8, 0), s.Overflow(s.Clip),
+					s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
+					flatIconButton("Expand changed files", "Expand changed files", paneCollapsedIcon, 15, 4, nil,
+						func() { cr.filesCollapsed = false })
+				})
+				ui.Box().Style(s.Width(8), s.NoShrink(true))
+				return
+			}
+			a.changeRequestFileList(detail, item, maximized)
+			a.changeRequestFilesEdge()
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Padding(0, 0, 0, 4)).Children(func() {
+			a.requestDiffPane(detail, maximized)
+		})
+	})
+}
+
+// changeRequestFilesEdge is a thin line, drawn in the middle of a wider edge
+// that takes the drag.
+func (a *app) changeRequestFilesEdge() {
+	hovered := ui.NewSignal(false)
+	edge := ui.Column().Label(tr("Drag to resize")).
+		Style(s.Width(10), s.NoShrink(true), s.Align(s.Center), s.Cursor(s.CursorResizeEW))
+	edge.OnHover(hovered.Set)
+	var from, start float32
+	dragging := false
+	edge.OnPointer(func(event ui.PointerEvent) {
+		switch event.Kind {
+		case ui.PointerPress:
+			if event.Button == 0 {
+				dragging, from, start = true, a.changeRequests.filesWidth, event.Window.X
+			}
+		case ui.PointerMove:
+			if dragging && event.Window.X != start {
+				a.changeRequests.filesWidth = min(max(from+event.Window.X-start, 180), 560)
+				redraw()
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			dragging = false
+		}
+	})
+	edge.Children(func() {
+		ui.Box().Style(s.Width(1), s.Grow(1), s.Dynamic(func() s.Attr {
+			if hovered.Get() {
+				return s.Background(s.Palette.Accent)
+			}
+			return s.Background(s.Palette.Border)
+		}))
+	})
+}
+
+// changeRequestFileList is the changed files with their search.
+func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeRequest, maximized bool) {
+	cr := &a.changeRequests
+	muted := s.TextColor(s.Palette.TextMuted)
+	// The tab and the drawer each keep their own scroll and search field.
+	searchRef, fileList := &cr.fileSearch, &cr.fileList
+	if maximized {
+		searchRef, fileList = &cr.drawerSearch, &cr.drawerFileList
+	}
+	shown := func() []int {
+		query := strings.ToLower(strings.TrimSpace(cr.fileQuery))
+		indices := make([]int, 0, len(detail.Files))
+		for i, entry := range detail.Files {
+			if query == "" || strings.Contains(strings.ToLower(entry.Path+"\n"+entry.PreviousPath), query) {
+				indices = append(indices, i)
+			}
+		}
+		return indices
+	}
+	width := restyled(func(*ui.Theme) s.Attr { return s.Width(cr.filesWidth) })
+	ui.Column().Style(width, s.NoShrink(true), s.Gap(6), s.Padding(0, 4, 0, 0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(folderIcon).Style(s.FontSize(14), muted)
+			ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1))
+			ui.Badge(strconv.Itoa(len(detail.Files)))
+			open := func() bool { return cr.fileSearchOpen }
+			words := func(on, off string) func() string {
+				return live(func() string {
+					if open() {
+						return tr(on)
+					}
+					return tr(off)
+				})
+			}
+			finder := compactIconButton(navButton("")).
+				Label(words("Close file finder", "Find a file")).
+				Tooltip(words("Close the file search and show every file", "Search the changed files by path")).
+				Checked(liveBool(open))
+			finder.Style(restyled(func(*ui.Theme) s.Attr {
+				if open() {
+					return s.Background(s.Palette.Accent.Alpha(0.14))
+				}
+				return s.Attr{}
+			}))
+			finder.OnClick(handler(func() {
+				cr.fileSearchOpen = !cr.fileSearchOpen
+				if !cr.fileSearchOpen {
+					cr.fileQuery = ""
+				}
+			}))
+			finder.Children(func() {
+				ui.Icon(searchIcon).Style(s.FontSize(14), restyled(func(*ui.Theme) s.Attr {
+					if open() {
+						return s.TextColor(s.Palette.Accent)
+					}
+					return s.TextColor(s.Palette.Text)
+				}))
+			})
+			flatIconButton("Collapse changed files", "Collapse changed files", paneExpandedIcon, 15, 3, nil,
+				func() { cr.filesCollapsed = true })
+		})
+		ui.Show(liveBool(func() bool { return cr.fileSearchOpen }), func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Padding(4, 8), s.Background(s.Palette.Surface),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+				ui.Icon(searchIcon).Style(s.FontSize(14), muted)
+				input := ui.TextInputBase(bind(&cr.fileQuery)).Placeholder(tr("Find a file"))
+				edit := recordedField(input.Element).Ref(searchRef).AutoFocus().Label(tr("Find a file")).
+					Style(s.Grow(1), s.MinWidth(0))
+				edit.OnKey(func(key ui.KeyEvent) bool {
+					if key.Key != ui.KeyEscape || key.Mods != 0 {
+						return false
+					}
+					cr.fileSearchOpen, cr.fileQuery = false, ""
+					redraw()
+					return true
+				})
+				ui.Show(liveBool(func() bool { return strings.TrimSpace(cr.fileQuery) != "" }), func() {
+					ui.Text(live(func() string { return fmt.Sprintf("%d / %d", len(shown()), len(detail.Files)) })).
+						Style(muted, smallText(1))
+					flatIconButton("Clear file search", "Show every file", closeIcon, 11, 3, nil,
+						func() { cr.fileQuery = "" })
+				})
+			})
+		})
+		ui.Show(liveBool(func() bool { return len(shown()) == 0 }), func() {
+			listSearchEmpty("No files match this filter")
+		}, func() {
+			// Only the rows in view are built: a change of hundreds of files
+			// would otherwise lay out all of them.
+			services := currentServices()
+			appList(fileList, shown, func(i int) int { return i }, func(i int, _ ui.ListRow) {
+				entry := detail.Files[i]
+				button := navButtonBase().Style(s.Width(s.Fill), s.Gap(7), s.Padding(5, 8), s.Align(s.Center),
+					s.Hover(s.Background(s.Palette.SurfaceHover)),
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+					restyled(func(*ui.Theme) s.Attr {
+						if _, chosen := a.requestChosenFile(detail); chosen == i {
+							return s.Background(s.Palette.Accent.Alpha(0.16))
+						}
+						return s.Attr{}
+					}))
+				button.OnClick(handler(func() { cr.expandedFile = entry.Path }))
+				button.PopoverMenu(func(m *ui.Menu) { a.requestFileMenu(m, services, item, entry) })
+				button.Children(func() {
+					pill(fileStatusInitial(entry.Status), requestFileStatusColor(entry.Status), nil)
+					ui.Text(entry.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(entry.Path)
+					ui.Text(fmt.Sprintf("+%d", entry.Additions)).Style(s.TextColor(s.Palette.Success), smallText(2))
+					ui.Text(fmt.Sprintf("−%d", entry.Deletions)).Style(s.TextColor(s.Palette.Danger), smallText(2))
+				})
+			}).Label(tr("Changed files")).Style(s.Grow(1), s.MinHeight(0))
+		})
+	})
+}
+
+// requestFileStatusColor is fileStatusColor as a colour of the palette.
+func requestFileStatusColor(status string) s.Color {
+	switch strings.ToLower(status) {
+	case "added":
+		return s.Palette.Success
+	case "deleted", "removed":
+		return s.Palette.Danger
+	case "renamed":
+		return s.Palette.Accent
+	}
+	return s.Palette.Warning
 }
 
 // requestDiffPane is the chosen file's header and diff, shared by the Changes
 // tab and its whole-window view.
 func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	item, _ := a.selectedChangeRequest()
+	ui.DynamicOn(live(func() int { _, chosen := a.requestChosenFile(detail); return chosen }), func(chosen int) {
+		file := detail.Files[chosen]
+		muted := s.TextColor(s.Palette.TextMuted)
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(file.Path).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
+			if file.Status != "" {
+				pill(file.Status, requestFileStatusColor(file.Status), nil)
+			}
+			a.diffLayoutButton()
+			a.diffWrapButton()
+			if !maximized {
+				iconButton("Expand diff", "Open the changes in a drawer", expandIcon, nil,
+					func() { a.changeRequests.diffMax = true })
+			}
+		})
+		if file.Patch == "" || file.Truncated {
+			note := tr("The diff is too large or not provided here.")
+			if file.Patch == "" && !file.Truncated {
+				note = tr("No text diff here (binary, renamed or empty).")
+			}
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+				ui.Text(note).Style(muted, s.TextAlign(s.Center))
+				a.browserLink(tr("View in browser"), requestFileURL(item, file.Path))
+			})
+			if file.Patch == "" {
+				return
+			}
+		}
+		if state := a.requestDiffState(item, file); state != nil {
+			if file.Truncated {
+				ui.Text(tr("This diff is shortened.")).Style(s.TextColor(s.Palette.Warning), smallText(1))
+			}
+			editor.DiffView(state).Style(s.Grow(1), s.MinHeight(0))
+		} else if a.changeRequests.diffErr != "" {
+			ui.Text(a.changeRequests.diffErr).Style(s.TextColor(s.Palette.Danger))
+		}
+	})
 }
 
 // requestDiffFullscreen is the drawer for a request's changes, as the file
 // history has one: files and diff side by side, an outward edge to drag, and a
 // click on the dimmed page, Escape or the buttons to close it.
 func (a *app) requestDiffFullscreen(overlayTopInset float32) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	cr := &a.changeRequests
+	available := func() bool {
+		_, hasItem := a.selectedChangeRequest()
+		return cr.detail != nil && len(cr.detail.Files) > 0 && hasItem && a.workspaceTab == sectionPullRequests
+	}
+	// A drawer with nothing left to show is closed, so it does not come back by
+	// itself when another request has loaded.
+	ui.Watch(func() bool { trackUI(); return cr.diffMax && !available() }, func(stale, _ bool) {
+		if stale {
+			cr.diffMax = false
+			redraw()
+		}
+	})
+	closeDrawer := func() { cr.diffMax = false }
+	modalOverlay(func() bool { return cr.diffMax && available() }, func() {
+		back := ui.Row().Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(overlayTopInset), s.Right(0), s.Bottom(0),
+			s.Background(s.RGBA(0, 0, 0, 0.3)))
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(closeDrawer))
+		if cr.drawerWidth < 30 {
+			cr.drawerWidth = 88
+		}
+		cr.drawerWidth = min(cr.drawerWidth, 98)
+		widthOf := func(attr func(width float32) s.Attr) s.Attr {
+			return restyled(func(*ui.Theme) s.Attr { return attr(cr.drawerWidth) })
+		}
+		back.Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0),
+				widthOf(func(w float32) s.Attr { return s.Width(s.Percent(100 - w)) })).
+				Tooltip(tr("Close the changes")).OnClick(handler(closeDrawer))
+			ui.Column().Role(ui.RoleDialog).Label(tr("Changed files")).
+				Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0), s.Padding(islandGap/2),
+					widthOf(func(w float32) s.Attr { return s.Width(s.Percent(w)) }),
+					themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) })).Children(func() {
+				type drawn struct {
+					key    string
+					detail *forge.Detail
+				}
+				ui.DynamicOn(live(func() drawn {
+					item, _ := a.selectedChangeRequest()
+					return drawn{changeRequestKey(item), cr.detail}
+				}), func(shown drawn) {
+					item, ok := a.selectedChangeRequest()
+					if !ok || shown.detail == nil || len(shown.detail.Files) == 0 {
+						return
+					}
+					islandCard(ui.Column().Style(s.Gap(5), s.Padding(10, 12))).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+							iconButton("Close the changes", "Escape", chevronLeftIcon, nil, closeDrawer)
+							ui.Icon(diffSplitIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
+							ui.Text(fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number)).
+								Style(s.FontSize(16), s.FontWeight(s.Bold))
+							a.requestTitle(item.Title).Tooltip(item.Title).
+								Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+							ui.Badge(fmt.Sprintf("%d %s", len(shown.detail.Files), tr("Changed files")))
+							iconButton("Close the changes", "Escape", closeIcon, nil, closeDrawer)
+						})
+					})
+					islandCard(ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
+						a.changeRequestFiles(*shown.detail, true)
+					})
+				})
+			})
+			handle := ui.Box().Label(tr("Drag to resize")).Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Width(10),
+				s.Translate(-5, 0), s.Cursor(s.CursorResizeEW),
+				widthOf(func(w float32) s.Attr { return s.Left(s.Percent(100 - w)) }))
+			var from, start float32
+			dragging := false
+			handle.OnPointer(func(event ui.PointerEvent) {
+				switch event.Kind {
+				case ui.PointerPress:
+					if event.Button == 0 {
+						dragging, from, start = true, cr.drawerWidth, event.Window.X
+					}
+				case ui.PointerMove:
+					if total := back.Bounds().W; dragging && total > 0 && event.Window.X != start {
+						cr.drawerWidth = min(max(from-(event.Window.X-start)*100/total, 30), 98)
+						redraw()
+					}
+				case ui.PointerRelease, ui.PointerCancel:
+					dragging = false
+				}
+			})
+		})
+	})
 }
 
 func userDiscussionCount(discussions []forge.Discussion) int {
@@ -1224,7 +2268,7 @@ func requestTime(t time.Time) string {
 
 // avatarInitial is a round letter mark standing in for a profile picture.
 func (a *app) personAvatar(name, avatarURL string, size float32) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	a.urlAvatar(name, avatarURL, size)
 }
 
 var (
@@ -1258,17 +2302,97 @@ func (a *app) requestActivityEntries(detail forge.Detail) []forge.Discussion {
 // changeRequestDiscussions is GitLab's Activity: system events and discussion
 // threads on one timeline, oldest first.
 func (a *app) changeRequestDiscussions(detail forge.Detail) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	entries := a.requestActivityEntries(detail)
+	ui.Text(tr("Activity")).Style(s.FontWeight(s.Bold), themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize + 4) }))
+	if len(entries) == 0 {
+		ui.Text(tr("No discussions yet")).Style(s.TextColor(s.Palette.TextMuted))
+		return
+	}
+	// No gap between entries, so the timeline line stays unbroken.
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		for i, entry := range entries {
+			first, last := i == 0, i == len(entries)-1
+			if entry.System {
+				a.activityEvent(detail, entry, first, last)
+			} else {
+				a.activityThread(detail, entry, first, last)
+			}
+		}
+	})
 }
 
 // timelineRow draws one entry beside the timeline's vertical line. node is the
 // marker on the line; content fills the rest.
 func timelineRow(size float32, first, last bool, node, content func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
+		// Both are absolute and the marker comes last, so it is painted over
+		// the line; an opaque backing hides the line behind it.
+		// The line runs from the first marker's centre to the last's.
+		center := size / 2
+		if size < 12 {
+			center = 9.5
+		}
+		line := ui.Box().Style(s.Position(s.Absolute), s.Left(13.5), s.Width(1), s.Background(s.Palette.Border),
+			s.Top(line0(first, center)))
+		if last {
+			line.Style(s.Height(max(center-line0(first, center), 0)))
+		} else {
+			line.Style(s.Bottom(0))
+		}
+		// size is the marker's width, so it can be centered on the line by hand.
+		ui.Column().Style(s.Position(s.Absolute), s.Left((28-size)/2), s.Top(0), s.Width(size)).Children(node)
+		ui.Box().Style(s.Width(28), s.NoShrink(true))
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Padding(0, 0, 14, 0)).Children(content)
+	})
 }
 
 func (a *app) activityEvent(detail forge.Detail, note forge.Discussion, isFirst, last bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	muted := s.TextColor(s.Palette.TextMuted)
+	first, rest, _ := strings.Cut(strings.TrimSpace(htmlNoteToMarkdown(note.Body)), "\n")
+	first = strings.ReplaceAll(first, "**", "")
+	approved := strings.HasPrefix(first, "approved this merge request")
+	markerSize := float32(9)
+	if approved {
+		markerSize = 22
+	}
+	timelineRow(markerSize, isFirst, last, func() {
+		if approved {
+			ui.Box().Style(s.Width(22), s.Height(22), s.Radius(11), s.Background(s.Palette.Background),
+				s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(22), s.Height(22),
+					s.Radius(11), s.Background(s.Palette.Success.Alpha(0.2)))
+				ui.Icon(checkCircleIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Success))
+			})
+			return
+		}
+		ui.Box().Style(s.Width(9), s.Height(9), s.Radius(5), s.Margin(5, 0, 0, 0), s.Background(s.Palette.TextMuted),
+			s.BorderWidth(2), s.BorderColor(s.Palette.Background))
+	}, func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+			ui.Text(note.Author).Style(s.FontWeight(s.Bold))
+			if ids := activityLabelIDs.FindAllStringSubmatch(first, -1); len(ids) > 0 && activityLabelNote.MatchString(first) {
+				verb, _, _ := strings.Cut(first, " ")
+				ui.Text(verb).Style(muted)
+				for _, id := range ids {
+					number, _ := strconv.ParseInt(id[1], 10, 64)
+					name := detail.LabelNames[number]
+					if name == "" {
+						name = "~" + id[1]
+					}
+					a.requestLabel(name)
+				}
+				ui.Text(tr("label")).Style(muted)
+			} else {
+				ui.Text(first).Selectable().Style(muted, s.MinWidth(0))
+			}
+			if age := relativeTime(note.CreatedAt); age != "" {
+				ui.Text(age).Style(muted).Tooltip(requestTime(note.CreatedAt))
+			}
+		})
+		if strings.TrimSpace(rest) != "" {
+			a.requestMarkdown(rest)
+		}
+	})
 }
 
 // threadOpen says whether a thread's replies are shown: resolved threads start
@@ -1282,19 +2406,205 @@ func (a *app) threadOpen(d forge.Discussion) bool {
 }
 
 func (a *app) activityThread(detail forge.Detail, d forge.Discussion, first, last bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	muted := s.TextColor(s.Palette.TextMuted)
+	bold := s.FontWeight(s.Bold)
+	onDiff := d.Path != ""
+	timelineRow(28, first, last, func() {
+		a.personAvatar(d.Author, d.AuthorAvatar, 28)
+	}, func() {
+		ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(10, 12)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+					ui.Text(d.Author).Style(bold)
+					if onDiff {
+						where := tr("the diff")
+						if d.Outdated {
+							where = tr("an old version of the diff")
+						}
+						ui.Text(tr("started a thread on")).Style(muted)
+						ui.Text(where).Style(bold)
+					}
+					if age := relativeTime(d.CreatedAt); age != "" {
+						ui.Text(age).Style(muted).Tooltip(requestTime(d.CreatedAt))
+					}
+					if d.State != "" {
+						pill(d.State, decisionColor(d.State), nil)
+					}
+				})
+				if d.Resolved {
+					line := tr("Resolved")
+					if age := relativeTime(d.ResolvedAt); age != "" {
+						line += " " + age
+					}
+					if d.ResolvedBy != "" {
+						line += " " + tr("by") + " " + d.ResolvedBy
+					}
+					ui.Text(line).Style(muted, smallText(1))
+				}
+			})
+			if onDiff && len(d.Replies) > 0 || onDiff && d.Resolved {
+				a.activityThreadToggle(d)
+				ui.Show(liveBool(func() bool { return a.threadOpen(d) }), func() { a.activityThreadBody(detail, d) })
+				return
+			}
+			a.activityThreadBody(detail, d)
+		})
+	})
+}
+
+// activityThreadToggle folds and unfolds the replies of a thread on the diff.
+func (a *app) activityThreadToggle(d forge.Discussion) {
+	toggle := navButtonBase().Style(s.Width(s.Fill), s.Justify(s.Start), s.Gap(8), s.Padding(8, 12), s.Align(s.Center),
+		s.Background(s.Palette.Surface))
+	toggle.OnClick(handler(func() {
+		if a.changeRequests.threadFlip == nil {
+			a.changeRequests.threadFlip = map[string]bool{}
+		}
+		a.changeRequests.threadFlip[d.ID] = !a.changeRequests.threadFlip[d.ID]
+	}))
+	toggle.Children(func() {
+		ui.DynamicOn(live(func() bool { return a.threadOpen(d) }), func(shown bool) {
+			muted := s.TextColor(s.Palette.TextMuted)
+			accent := s.TextColor(s.Palette.Accent)
+			icon := chevronRightIcon
+			if shown {
+				icon = chevronDownIcon
+			}
+			ui.Icon(icon).Style(s.FontSize(12), muted)
+			switch {
+			case shown:
+				ui.Text(tr("Collapse replies")).Style(accent)
+			case len(d.Replies) > 0:
+				last := d.Replies[len(d.Replies)-1]
+				noun := tr("reply")
+				if len(d.Replies) != 1 {
+					noun = tr("replies")
+				}
+				ui.Text(fmt.Sprintf("%d %s", len(d.Replies), noun)).Style(accent)
+				ui.Text(tr("Last reply by") + " " + last.Author + " " + relativeTime(last.CreatedAt)).Style(muted)
+			default:
+				ui.Text(tr("Show comment")).Style(accent)
+			}
+		})
+	})
+}
+
+func (a *app) activityThreadBody(detail forge.Detail, d forge.Discussion) {
+	if d.Path != "" {
+		a.discussionSnippet(detail, d)
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 12)).Children(func() {
+		if strings.TrimSpace(d.Body) != "" {
+			a.requestMarkdown(d.Body)
+		}
+		for _, reply := range d.Replies {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(9), s.Padding(8, 10), s.Background(s.Palette.Surface.Alpha(0.5)),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+				a.personAvatar(reply.Author, reply.AuthorAvatar, 24)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Text(reply.Author).Style(s.FontWeight(s.Bold), smallText(1))
+						ui.Text(relativeTime(reply.CreatedAt)).Style(s.TextColor(s.Palette.TextMuted), smallText(1)).
+							Tooltip(requestTime(reply.CreatedAt))
+					})
+					a.requestMarkdown(reply.Body)
+				})
+			})
+		}
+		a.discussionActions(d)
+	})
 }
 
 // discussionActions are the write controls under a thread: resolve, reply and
 // the reply box. A read-only token has none of them.
 func (a *app) discussionActions(d forge.Discussion) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	if a.requestReadOnly() {
+		return
+	}
+	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
+	closeReply := func() { a.changeRequests.replyFor, a.changeRequests.replyDraft = "", "" }
+	ui.Row().Style(s.Gap(7)).Children(func() {
+		if d.Resolvable {
+			label := tr("Resolve")
+			if d.Resolved {
+				label = tr("Reopen")
+			}
+			navButton(label).Disabled(busy).OnClick(handler(func() {
+				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationResolve, Discussion: d, Resolved: !d.Resolved})
+			}))
+		}
+		navButton(tr("Reply")).Disabled(busy).OnClick(handler(func() {
+			a.changeRequests.replyFor, a.changeRequests.replyDraft = d.ID, ""
+		}))
+	})
+	ui.Show(liveBool(func() bool { return a.changeRequests.replyFor == d.ID }), func() {
+		ui.Column().Style(s.Gap(6)).Children(func() {
+			ui.TextArea(bind(&a.changeRequests.replyDraft)).Placeholder(tr("Write a reply using Markdown")).Label(tr("Reply to discussion")).Style(s.Height(64)).AutoFocus()
+			ui.Row().Style(s.Justify(s.End), s.Gap(7)).Children(func() {
+				navButton(tr("Cancel")).Disabled(busy).OnClick(handler(closeReply))
+				navPrimaryButton(tr("Reply")).
+					Disabled(liveBool(func() bool {
+						return a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.replyDraft) == ""
+					})).
+					OnClick(handler(func() {
+						a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationReply, Body: a.changeRequests.replyDraft, Discussion: d})
+					}))
+			})
+		})
+	})
 }
 
 // discussionSnippet shows the lines of the diff the thread is about: the file,
 // then a few lines of its patch ending at the commented line.
 func (a *app) discussionSnippet(detail forge.Detail, d forge.Discussion) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	var patch string
+	for _, file := range detail.Files {
+		if file.Path == d.Path || file.PreviousPath == d.Path {
+			patch = file.Patch
+			break
+		}
+	}
+	lines := parseReviewPatch(patch)
+	target := -1
+	for i, line := range lines {
+		if d.Line > 0 && (d.OldSide && line.oldLine == d.Line && line.kind != '+' || !d.OldSide && line.newLine == d.Line && line.kind != '-') {
+			target = i
+			break
+		}
+	}
+	code := restyled(func(*ui.Theme) s.Attr {
+		return s.Of(s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
+	})
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		ui.Text(d.Path).Selectable().Style(s.FontWeight(s.Bold), smallText(1), s.Padding(8, 12), s.Background(s.Palette.Surface))
+		if target < 0 {
+			return
+		}
+		from := max(target-4, 0)
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			for i := from; i <= target; i++ {
+				line := lines[i]
+				if line.kind == '@' {
+					continue
+				}
+				row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Padding(1, 8))
+				switch line.kind {
+				case '+':
+					row.Style(s.Background(s.Palette.Success.Alpha(0.12)))
+				case '-':
+					row.Style(s.Background(s.Palette.Danger.Alpha(0.12)))
+				}
+				row.Children(func() {
+					for _, number := range []int{line.oldLine, line.newLine} {
+						ui.Text(patchLineNumber(number)).Style(s.Width(34), s.NoShrink(true), s.SingleLine(true), s.TextAlign(s.End),
+							s.TextColor(s.Palette.TextMuted), code)
+					}
+					ui.Text(line.text).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), code)
+				})
+			}
+		})
+	})
 }
 
 var rawMarkdownIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4M9 3 7 13"/></svg>`))
@@ -1338,7 +2648,62 @@ func parseReviewPatch(patch string) []reviewPatchLine {
 }
 
 func (a *app) changeRequestPatchView(detail forge.Detail, file forge.ChangedFile) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	item, selected := a.selectedChangeRequest()
+	canComment := selected && detail.HeadSHA != "" && !a.requestReadOnly()
+	if item.Provider == forge.GitLab {
+		canComment = canComment && detail.BaseSHA != "" && detail.StartSHA != ""
+	}
+	code := restyled(func(*ui.Theme) s.Attr {
+		return s.Of(s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
+	})
+	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
+	ui.Column().Style(s.Padding(6), s.Background(s.Palette.Surface)).Children(func() {
+		for _, line := range parseReviewPatch(file.Patch) {
+			button := navButtonBase().Style(s.Width(s.Fill), s.Padding(2, 5))
+			switch line.kind {
+			case '+':
+				button.Style(s.Background(s.Palette.Success.Alpha(0.10)))
+			case '-':
+				button.Style(s.Background(s.Palette.Danger.Alpha(0.10)))
+			}
+			button.Children(func() {
+				ui.Text(fmt.Sprintf("%4s %4s", patchLineNumber(line.oldLine), patchLineNumber(line.newLine))).
+					Style(s.Width(74), s.NoShrink(true), s.TextColor(s.Palette.TextMuted), code)
+				ui.Text(line.text).Selectable().Style(s.Grow(1), code)
+			})
+			button.OnClick(handler(func() {
+				if canComment && (line.oldLine > 0 || line.newLine > 0) {
+					a.changeRequests.lineTarget = &forge.LineTarget{
+						Path: file.Path, PreviousPath: file.PreviousPath, OldLine: line.oldLine, NewLine: line.newLine,
+						BaseSHA: detail.BaseSHA, StartSHA: detail.StartSHA, HeadSHA: detail.HeadSHA,
+					}
+					a.changeRequests.lineDraft = ""
+				}
+			}))
+			ui.Show(liveBool(func() bool {
+				target := a.changeRequests.lineTarget
+				return target != nil && target.Path == file.Path && target.OldLine == line.oldLine && target.NewLine == line.newLine
+			}), func() {
+				ui.Column().Style(s.Gap(6), s.Margin(3, 6, 6, 82)).Children(func() {
+					ui.TextArea(bind(&a.changeRequests.lineDraft)).Placeholder(tr("Write a line comment using Markdown")).Label(tr("Comment on line")).Style(s.Height(64)).AutoFocus()
+					ui.Row().Style(s.Justify(s.End), s.Gap(7)).Children(func() {
+						navButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() {
+							a.changeRequests.lineTarget, a.changeRequests.lineDraft = nil, ""
+						}))
+						navPrimaryButton(tr("Post line comment")).
+							Disabled(liveBool(func() bool {
+								return a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.lineDraft) == ""
+							})).
+							OnClick(handler(func() {
+								if target := a.changeRequests.lineTarget; target != nil {
+									a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationLineComment, Body: a.changeRequests.lineDraft, Line: *target})
+								}
+							}))
+					})
+				})
+			})
+		}
+	})
 }
 
 func patchLineNumber(line int) string {
@@ -1402,13 +2767,136 @@ func requestColor(value string) (s.Color, bool) {
 // requestLabel draws a label in the colours the service gives it, falling back
 // to the theme's when it gave none.
 func (a *app) requestLabel(name string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	var style forge.LabelStyle
+	if detail := a.changeRequests.detail; detail != nil {
+		style = detail.Side.Labels[name]
+	}
+	fill, ok := requestColor(style.Color)
+	if !ok {
+		labelPill(name)
+		return
+	}
+	textColor, hasText := requestColor(style.TextColor)
+	if !hasText {
+		textColor = s.Palette.AccentText
+	}
+	text := s.Of(s.FontWeight(s.Bold), smallText(2), s.SingleLine(true))
+	scope, value, scoped := strings.Cut(name, "::")
+	if !scoped || scope == "" || value == "" {
+		ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.Padding(1, 8), s.Background(fill)).Children(func() {
+			ui.Text(name).Style(text, s.TextColor(textColor))
+		})
+		return
+	}
+	ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.BorderWidth(1), s.BorderColor(fill),
+		s.Overflow(s.Clip)).Children(func() {
+		ui.Box().Style(s.Padding(1, 7), s.Background(fill)).Children(func() {
+			ui.Text(scope).Style(text, s.TextColor(textColor))
+		})
+		ui.Box().Style(s.Padding(1, 7), s.Background(s.Palette.Surface)).Children(func() {
+			ui.Text(value).Style(text, s.TextColor(s.Palette.Text))
+		})
+	})
 }
 
 // changeRequestSidebar is the column beside the Overview: assignees, reviewers
 // with their approvals, labels, milestone, time and participants.
 func (a *app) changeRequestSidebar(detail forge.Detail) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_requests.go
+	muted := s.TextColor(s.Palette.TextMuted)
+	side := detail.Side
+	section := func(title string, body func()) {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(7), s.Padding(0, 0, 12, 0)).Children(func() {
+			ui.Text(title).Style(s.FontWeight(s.Bold))
+			body()
+		})
+	}
+	none := func() { ui.Text(tr("None")).Style(muted) }
+	person := func(p forge.Person, trailing func()) {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			a.personAvatar(p.Username, p.Avatar, 24)
+			name := p.Name
+			if name == "" {
+				name = p.Username
+			}
+			ui.Text(name).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip("@" + p.Username)
+			if trailing != nil {
+				trailing()
+			}
+		})
+	}
+	ui.Column().Style(s.Width(250), s.NoShrink(true), s.Gap(10), s.Padding(0, 18, 0, 14)).Children(func() {
+		section(tr("Assignee"), func() {
+			if len(side.Assignees) == 0 {
+				none()
+			}
+			for _, p := range side.Assignees {
+				person(p, nil)
+			}
+		})
+		ui.Divider()
+		section(fmt.Sprintf("%d %s", len(side.Reviewers), tr("Reviewers")), func() {
+			if side.ApprovalsLeft == 0 {
+				ui.Text(tr("All required approvals given")).Style(muted, smallText(1))
+			}
+			if len(side.Reviewers) == 0 {
+				none()
+			}
+			for _, r := range side.Reviewers {
+				person(r.Person, func() {
+					if r.Approved {
+						ui.Icon(checkCircleIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success)).Tooltip(tr("Approved"))
+					} else {
+						ui.Box().Style(s.Width(14), s.Height(14), s.Radius(7), s.BorderWidth(1), s.BorderColor(s.Palette.TextMuted)).
+							Tooltip(tr("Not approved yet"))
+					}
+				})
+			}
+		})
+		ui.Divider()
+		section(tr("Labels"), func() {
+			item, _ := a.selectedChangeRequest()
+			if len(item.Labels) == 0 {
+				none()
+				return
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+				for _, label := range item.Labels {
+					a.requestLabel(label)
+				}
+			})
+		})
+		ui.Divider()
+		section(tr("Milestone"), func() {
+			if side.Milestone == "" {
+				none()
+				return
+			}
+			ui.Text(side.Milestone)
+		})
+		if side.TimeSpent != "" || side.TimeEstimate != "" {
+			ui.Divider()
+			section(tr("Time tracking"), func() {
+				if side.TimeSpent != "" {
+					ui.Text(tr("Spent") + ": " + side.TimeSpent)
+				}
+				if side.TimeEstimate != "" {
+					ui.Text(tr("Estimate") + ": " + side.TimeEstimate).Style(muted)
+				}
+			})
+		}
+		if len(side.Participants) > 0 {
+			ui.Divider()
+			section(fmt.Sprintf("%d %s", len(side.Participants), tr("Participants")), func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Wrap(true)).Children(func() {
+					for _, p := range side.Participants {
+						ui.Row().Tooltip(p.Name + " (@" + p.Username + ")").Children(func() {
+							a.personAvatar(p.Username, p.Avatar, 24)
+						})
+					}
+				})
+			})
+		}
+	})
 }
 
 // chooseChangeRequestRow makes the request on index the chosen one and reads
@@ -1435,9 +2923,9 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services uiServices) {
 	}
 	canOpen := func(target string) bool { return target != "" && ui.SafeToOpen(target) && a.openExternalURL != nil }
 
-	m.Item(tr("Open in browser")).Disabled(!canOpen(item.URL)).OnClick(func() {
+	m.Item(tr("Open in browser")).Disabled(!canOpen(item.URL)).OnClick(handler(func() {
 		open(item.URL)
-	})
+	}))
 	m.Submenu(tr("Open page in browser"), func(sub *ui.Menu) {
 		entries := []struct {
 			label, target, branch string
@@ -1455,39 +2943,38 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services uiServices) {
 			if entry.branch != "" {
 				label = trf(entry.label, entry.branch)
 			}
-			sub.Item(label).Disabled(!canOpen(entry.target)).OnClick(func() {
+			sub.Item(label).Disabled(!canOpen(entry.target)).OnClick(handler(func() {
 				open(entry.target)
-			})
+			}))
 		}
 	})
 	m.Submenu(tr("Copy"), func(sub *ui.Menu) {
 		command := requestCheckoutCommand(item)
-		sub.Item(tr("Link")).Disabled(item.URL == "").OnClick(func() {
+		sub.Item(tr("Link")).Disabled(item.URL == "").OnClick(handler(func() {
 			a.notifyCopied(services, "request link", item.URL)
-		})
-		sub.Item(tr("Number")).OnClick(func() {
+		}))
+		sub.Item(tr("Number")).OnClick(handler(func() {
 			a.notifyCopied(services, "request number", requestNumberText(item))
-		})
-		sub.Item(tr("Title")).OnClick(func() {
+		}))
+		sub.Item(tr("Title")).OnClick(handler(func() {
 			a.notifyCopied(services, "request title", item.Title)
-		})
+		}))
 		sub.Separator()
-		sub.Item(tr("Source branch name")).Disabled(item.SourceBranch == "").OnClick(func() {
+		sub.Item(tr("Source branch name")).Disabled(item.SourceBranch == "").OnClick(handler(func() {
 			a.notifyCopied(services, "branch name", item.SourceBranch)
-		})
-		sub.Item(tr("Checkout command")).Disabled(command == "").OnClick(func() {
+		}))
+		sub.Item(tr("Checkout command")).Disabled(command == "").OnClick(handler(func() {
 			a.notifyCopied(services, "checkout command", command)
-		})
+		}))
 	})
 	if item.Author != "" {
 		m.Separator()
-		// TODO(mygo 1.0): this handler changes a.changeRequests.filters.Author, a.changeRequests.filterDraft, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-		m.Item(trf("Show requests by %s", item.Author)).OnClick(func() {
+		m.Item(trf("Show requests by %s", item.Author)).OnClick(handler(func() {
 			choose()
 			a.changeRequests.filters.Author = item.Author
 			a.changeRequests.filterDraft = a.changeRequests.filters
 			a.searchChangeRequests()
-		})
+		}))
 	}
 }
 

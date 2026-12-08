@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -29,6 +27,7 @@ func changesHunkApp(t *testing.T, files []repository.File, patchText string) (*h
 	a.settings.ConflictResolverOff = true
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)
@@ -41,6 +40,7 @@ func twoHunkChangesApp(t *testing.T, files []repository.File) (*harness, *callRe
 	h, calls := changesHunkApp(t, files, twoHunkPatch)
 	h.waitFor(t, "the two-hunk diff", func() bool { return h.app.diffState != nil })
 	h.app.hunkMode = true
+	h.app.changed()
 	h.tester.Frame()
 	return h, calls
 }
@@ -172,7 +172,7 @@ func TestMixedStagedAndUnstagedHunksUseTheirOwnSide(t *testing.T) {
 		h, calls := twoHunkChangesApp(t, files)
 		h.app.selectedFile = changeRowIndex(h.app.changeRows, "app.go", false)
 		h.app.resetFileDiff()
-		h.tester.Frame()
+		h.refresh()
 		h.waitFor(t, "unstaged side", func() bool { return h.app.diffKind == "Unstaged" })
 		if err := h.tester.Click("Stage hunk"); err != nil {
 			t.Fatal(err)
@@ -186,15 +186,12 @@ func TestMixedStagedAndUnstagedHunksUseTheirOwnSide(t *testing.T) {
 
 func TestFocusedDiffHunkShortcutsAndHelp(t *testing.T) {
 	h, calls := twoHunkChangesApp(t, []repository.File{{Path: "app.go", Status: " M", Unstaged: true, Tracked: true}})
-	if err := h.tester.Click("Diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.diffState.Focus()
 	h.tester.Frame()
 	if !h.app.keyboardDiffCanMutateHunks {
 		t.Fatal("the focused Changes diff did not acquire its hunk scope")
 	}
-	// Mouse focus lands wherever the tester clicked; start at a known hunk
-	// without changing the focused-pane scope.
+	// Start at a known hunk without changing the focused-pane scope.
 	h.app.diffState.GoToHunk(0)
 	h.tester.Key(0, ui.KeyBracketRight)
 	h.tester.Frame()
@@ -208,9 +205,7 @@ func TestFocusedDiffHunkShortcutsAndHelp(t *testing.T) {
 	}
 
 	h, _ = twoHunkChangesApp(t, []repository.File{{Path: "app.go", Status: " M", Unstaged: true, Tracked: true}})
-	if err := h.tester.Click("Diff"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.diffState.Focus()
 	h.tester.Frame()
 	h.tester.Key(0, ui.KeyD)
 	h.tester.Frame()
@@ -218,6 +213,8 @@ func TestFocusedDiffHunkShortcutsAndHelp(t *testing.T) {
 		t.Fatalf("d did not open hunk-discard confirmation: hunkScope=%v confirm=%#v", h.app.keyboardDiffCanMutateHunks, h.app.confirm)
 	}
 	h.app.cancelConfirm()
+	h.refresh()
+	h.app.diffState.Focus()
 	h.tester.Frame()
 	h.tester.Key(ui.Shift, ui.KeySlash)
 	h.tester.Frame()
@@ -254,16 +251,16 @@ func TestUnsupportedHunkActionsStayVisibleAndExplainWhy(t *testing.T) {
 				return
 			}
 			h.waitFor(t, "unsupported diff", func() bool { return h.app.diffPatch == test.patch })
-			h.tester.Frame()
+			h.refresh()
 			if !h.tester.HasText("Stage hunk") || !h.tester.HasText(test.reason) {
 				t.Fatalf("unsupported action or reason is not visible: %q", h.texts())
 			}
-			button, ok := h.tester.Access("Stage hunk")
+			button, ok := h.tester.AccessNamed("Stage hunk")
 			if !ok || !button.Disabled || button.Bounds.W <= 0 || button.Bounds.H <= 0 {
 				t.Fatalf("unsupported Stage hunk is not visibly disabled: %+v, found=%v", button, ok)
 			}
 			target, _ := h.tester.Find("Stage hunk")
-			h.tester.Move(target.X+target.W/2, target.Y+target.H/2)
+			h.tester.MoveTo(target.Center())
 			h.tester.Advance(time.Second)
 			h.tester.Frame()
 			if !h.tester.HasText(test.reason) {
@@ -305,7 +302,7 @@ func TestHunkActionsAreHiddenUntilHunkMode(t *testing.T) {
 	h, _ := twoHunkChangesApp(t, unstagedTrackedFile())
 	h.app.hunkMode = false
 	h.app.stopLineSelection()
-	h.tester.Frame()
+	h.refresh()
 	for _, action := range []string{"Stage hunk", "Discard hunk", "Next hunk"} {
 		if h.tester.HasText(action) {
 			t.Fatalf("%q is shown outside hunk mode", action)

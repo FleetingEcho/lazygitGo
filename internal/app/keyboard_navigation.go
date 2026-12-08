@@ -689,13 +689,22 @@ func (a *app) keyboardDiffViewer(state *editor.DiffState) ui.Element {
 // the full-window or zen view) carries the zen button floating at its top right.
 func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string) ui.Element {
 	if override != "" {
-		return a.keyboardDiffViewerBody(state, override)
+		return a.hostDiffView(state, nil, func() { a.keyboardDiffViewerBody(state, override) })
 	}
-	var e ui.Element
-	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0)).Children(func() {
-		e = a.keyboardDiffViewerBody(state, override)
-		if a.zenInStrip {
-			a.zenInStrip = false
+	// The pane's strip may carry the zen icon itself.
+	inStrip := a.zenInStrip
+	a.zenInStrip = false
+	column := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0))
+	column.Children(func() {
+		// The whole-window and zen views take the state over while they show it.
+		a.hostDiffView(state, func() bool {
+			if !a.diffFullscreen {
+				return true
+			}
+			target, ok := a.activeDiff()
+			return !ok || target.state != state
+		}, func() { a.keyboardDiffViewerBody(state, override) })
+		if inStrip {
 			return
 		}
 		ui.Show(liveBool(func() bool {
@@ -703,7 +712,7 @@ func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string)
 			return !a.diffFullscreen && ok && target.state == state
 		}), a.diffZenButton)
 	})
-	return e
+	return column
 }
 
 func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) ui.Element {
@@ -723,16 +732,21 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 	if override != "" {
 		id = override
 	}
-	configure := func() {
+	configure := func() (changed bool) {
 		// A maximized diff scrolls past its last line, so the end stays
 		// reachable even when wrapped lines are measured only as they come
 		// into view and the height the diff reports is short by a few rows.
-		state.ScrollPastEnd = a.diffFullscreen
-		state.Theme = a.diffEditorTheme()
-		a.fitDiffLayoutToWidth(state)
+		past, theme := a.diffFullscreen, a.diffEditorTheme()
+		changed = state.ScrollPastEnd != past || state.Theme != theme
+		state.ScrollPastEnd, state.Theme = past, theme
+		return changed
 	}
 	configure()
-	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) { configure() })
+	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) {
+		if configure() {
+			state.Refresh()
+		}
+	})
 	e := editor.DiffView(state).Style(s.Grow(1))
 	a.noteDiffWidth(state, e)
 	a.keyboardPane(id, e).Label(tr("Diff"))
@@ -743,7 +757,15 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 			state == a.commitDiffState && a.customPatchLineSelectionAvailable()
 	}
 	changesHunks := func() bool { return a.workspaceTab == sectionChanges && state == a.diffState }
+	lastRange, hadRange := state.SelectedLines()
+	lastHunk, _ := state.CurrentHunk()
 	ui.AfterFrame(func() {
+		lines, hasLines := state.SelectedLines()
+		hunk, _ := state.CurrentHunk()
+		if (lines != lastRange || hasLines != hadRange) && selectable() || hunk != lastHunk && changesHunks() {
+			lastRange, hadRange, lastHunk = lines, hasLines, hunk
+			a.changed()
+		}
 		if e.FocusWithin() {
 			a.keyboardDiffCanSelect = selectable()
 			a.keyboardDiffCanMutateHunks = changesHunks()

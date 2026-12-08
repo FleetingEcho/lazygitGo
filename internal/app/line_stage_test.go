@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -42,7 +40,7 @@ func TestStageSelectedLinesSendsOnlyTheirPatch(t *testing.T) {
 	// New-side line 1 is the change of the fake diff's "two" to "TWO"; the
 	// fourth line's change is left alone.
 	h.app.diffState.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1}, true)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("1 line selected") {
 		t.Fatalf("the pane does not count the selected line: %q", h.texts())
 	}
@@ -50,7 +48,9 @@ func TestStageSelectedLinesSendsOnlyTheirPatch(t *testing.T) {
 		t.Fatalf("the pane offers no way to stage the line: %q", h.texts())
 	}
 	if err := h.tester.Click("Stage selected lines"); err != nil {
-		t.Fatalf("stage the selected line: %v", err)
+		button, _ := h.tester.Find("Stage selected lines")
+		diff, _ := h.tester.Find("Diff")
+		t.Fatalf("stage the selected line: %v (button %v, diff %v)", err, button, diff)
 	}
 	h.waitFor(t, "the partial patch", func() bool {
 		return findCall(calls, "apply-patch:false:") != ""
@@ -92,7 +92,7 @@ func TestStageSelectedLinesSendsEveryChangeInTheRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.app.diffState.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 3}, true)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("3 lines selected") {
 		t.Fatalf("the pane does not count the selected range: %q", h.texts())
 	}
@@ -125,7 +125,7 @@ func TestUnstageSelectedLinesTakesOnlyThemBack(t *testing.T) {
 	})
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil && h.app.diffPatch != "" })
 	h.app.diffState.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1}, true)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Unstage selected lines") {
 		t.Fatalf("the staged side offers no way to unstage the line: %q", h.texts())
 	}
@@ -170,7 +170,7 @@ func TestUntrackedFileStagesOnlyThePickedLine(t *testing.T) {
 
 	// New-side line 1 is the file's second line; the first stays out.
 	h.app.diffState.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1}, true)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Stage selected lines"); err != nil {
 		t.Fatalf("stage the selected line: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestPickingEveryLineOfANewFileStagesTheFile(t *testing.T) {
 	})
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil && h.app.diffPatch != "" })
 	h.app.diffState.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 0, End: 1}, true)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Stage selected lines"); err != nil {
 		t.Fatalf("stage the selected lines: %v", err)
 	}
@@ -400,26 +400,26 @@ func TestClickingLineNumbersAutomaticallyEntersMultipleSelection(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil && h.app.diffPatch != "" })
 	h.app.hunkMode = true
-	h.tester.Frame()
-	caption, ok := h.tester.Find("Click line numbers to pick lines, or use the hunk actions above.")
-	if !ok {
+	h.refresh()
+	if !h.tester.HasText("Click line numbers to pick lines, or use the hunk actions above.") {
 		t.Fatalf("the line-selection hint is not on screen: %q", h.texts())
 	}
-	button, _ := h.tester.Find("Stop selecting changes")
-	// The pane's rows: the column's gap, a row for the hunk's header, then a
-	// row a line, at the default theme's 20 points. The line numbers align
-	// with the start of the selection toolbar.
-	row := func(i int) float32 { return caption.Y + caption.H + 10 + float32(i)*20 + 10 }
-	h.tester.ClickAt(button.X+20, row(4)) // new-side line 1
-	h.tester.Frame()
+	click := func(line int) {
+		t.Helper()
+		diff, ok := h.tester.Find("Diff")
+		if !ok {
+			t.Fatal("the diff is missing")
+		}
+		state := h.app.diffState
+		top := state.LineTop(editor.DiffNew, line)
+		h.tester.ClickAt(ui.Point{X: diff.X + 20, Y: diff.Y + float32(top-state.ScrollY()) + 4})
+		h.tester.Frame()
+	}
+	click(1)
 	if !h.app.lineSelectMode || !h.tester.HasText("Selecting multiple lines") {
 		t.Fatalf("clicking a line number did not enter multiple-line mode: %q", h.texts())
 	}
-	diff, ok := h.tester.Find("Diff")
-	if !ok {
-		t.Fatal("the diff disappeared after selecting a line")
-	}
-	h.tester.ClickAt(diff.X+20, diff.Y+5*20+10) // new-side line 2
+	click(2)
 	h.tester.Frame()
 	if got, ok := h.app.diffState.SelectedLines(); !ok ||
 		got != (editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 2}) {

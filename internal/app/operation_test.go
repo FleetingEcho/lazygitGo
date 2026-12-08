@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -76,6 +74,7 @@ func richRebaseOperation() repository.OperationState {
 func TestOperationContextShowsRealRefsAndProgress(t *testing.T) {
 	h, _ := operationTestApp(t, richRebaseOperation())
 	h.tester.Frame()
+	h.tester.Frame()
 	for _, want := range []string{"refs/heads/feature", "Step 2 of 5"} {
 		if !slices.Contains(h.texts(), want) {
 			t.Fatalf("operation context does not show %q: %q", want, h.texts())
@@ -85,14 +84,14 @@ func TestOperationContextShowsRealRefsAndProgress(t *testing.T) {
 	if !found {
 		t.Fatal("operation context card is missing")
 	}
-	h.tester.Move(card.X+card.W/2, card.Y+card.H/2)
+	h.tester.MoveTo(card.Center())
 	h.tester.Advance(time.Second)
 	for _, want := range []string{"refs/heads/feature", "onto: " + richRebaseOperation().OntoSHA, "orig: " + richRebaseOperation().OrigSHA} {
 		if !h.tester.HasText(want) {
 			t.Errorf("the full operation tooltip does not show %q: %q", want, h.texts())
 		}
 	}
-	h.tester.Move(0, 0)
+	h.tester.MoveTo(ui.Point{})
 	h.tester.Advance(2 * time.Second)
 	if _, found := h.tester.Find("Skip"); !found {
 		t.Fatal("rebase Skip entry is missing")
