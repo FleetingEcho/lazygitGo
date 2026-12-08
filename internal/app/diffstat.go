@@ -2,12 +2,12 @@ package app
 
 import (
 	"fmt"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"math"
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // commitDiffStatBlocks draws a commit row's change statistics, which arrive as

@@ -2,10 +2,10 @@ package app
 
 import (
 	"fmt"
-	s "github.com/egoist/mygo/style"
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 

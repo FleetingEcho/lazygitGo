@@ -1,9 +1,9 @@
 package app
 
 import (
-	s "github.com/egoist/mygo/style"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 

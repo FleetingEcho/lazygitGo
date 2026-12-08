@@ -1,9 +1,10 @@
 package app
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"time"
 )
 
 const (
@@ -43,7 +44,7 @@ func (a *app) loadingVisible(key string, loading bool) bool {
 		update := a.update
 		time.AfterFunc(d, func() {
 			if update != nil {
-				update(func() {})
+				update(func() { a.changed() })
 			}
 		})
 	}
