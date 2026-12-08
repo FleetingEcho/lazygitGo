@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -615,11 +613,17 @@ func TestCachedAvatarsLeaveTheUIIdle(t *testing.T) {
 	before := requests.Load()
 	for range 20 {
 		tester.Frame()
-		if tester.FramePending() {
+		if hasTimer(tester) {
 			t.Fatal("rendering a cached avatar scheduled another frame")
 		}
 	}
 	if requests.Load() != before || builds > 24 {
 		t.Fatalf("cached avatars kept working: HTTP requests=%d builds=%d", requests.Load(), builds)
 	}
+}
+
+// hasTimer reports whether anything waits to build another frame.
+func hasTimer(tester *ui.Tester) bool {
+	_, waiting := tester.NextTimer()
+	return waiting
 }

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -69,7 +67,7 @@ func TestFileTypeMarksShareOneWidth(t *testing.T) {
 		ui.Column().Children(func() {
 			for _, path := range []string{"main.go", "docs/notes.md"} {
 				ui.Row().Style(s.Gap(8)).Children(func() {
-					fileTypeMark(path, 13, false)
+					fileTypeMark(path, 13, nil)
 					ui.Text(path)
 				})
 			}
