@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -14,7 +12,7 @@ import (
 func TestStashSelectedLinesUsesOnlyTheirIndependentChanges(t *testing.T) {
 	h, calls := twoHunkChangesApp(t, unstagedTrackedFile())
 	h.app.startLineSelection()
-	h.tester.Frame()
+	h.refresh()
 	clickDiffLine(t, h, editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1})
 	clickDiffLine(t, h, editor.DiffLineRange{Side: editor.DiffNew, Start: 5, End: 5})
 	if err := h.tester.Click("Stash selected lines"); err != nil {
@@ -52,7 +50,7 @@ func TestStashSelectedFileKeepsScopeThroughConfirmation(t *testing.T) {
 		t.Fatal("no changed file")
 	}
 	h.app.openSelectedFileStash(change.file)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Save only the selected file to restore it later.") {
 		t.Fatalf("form does not identify selected-file scope: %q", h.texts())
 	}
@@ -77,9 +75,10 @@ func TestStashOnlyUnstagedLineUsesPatchOnPartiallyStagedFile(t *testing.T) {
 	h, calls := changesHunkApp(t, []repository.File{{Path: "changed.txt", Status: "MM", Staged: true, Unstaged: true, Tracked: true}}, diff)
 	h.app.selectedFile = changeRowIndex(h.app.changeRows, "changed.txt", false)
 	h.app.resetFileDiff()
+	h.refresh()
 	h.waitFor(t, "unstaged diff", func() bool { return h.app.diffKind == "Unstaged" && h.app.diffState != nil })
 	h.app.startLineSelection()
-	h.tester.Frame()
+	h.refresh()
 	clickDiffLine(t, h, editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1})
 	if err := h.tester.Click("Stash selected lines"); err != nil {
 		t.Fatal(err)
