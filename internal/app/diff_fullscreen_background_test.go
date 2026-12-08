@@ -119,6 +119,7 @@ func runFullscreenBackground(t *testing.T, w, h int) {
 	a.changedFileNavigation(1)
 	deadline := time.Now().Add(5 * time.Second)
 	if !waitForCond(deadline, func() bool {
+		redraw()
 		hns.tester.Frame()
 		select {
 		case <-session.secondStarted:
