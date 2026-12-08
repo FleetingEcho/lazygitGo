@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -20,16 +18,16 @@ func TestHistoryChangesSearchStartsOnSubmitAndOpensMatchingFile(t *testing.T) {
 			return repository.HistoryChangePage{Hits: []repository.HistoryChangeHit{hit}, Scanned: 2}, nil
 		}}
 	h.app.setWorkspaceTab(sectionHistory)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click(historyChangesLabel); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Text to find in changes"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Type("changed")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.historyChanges.started {
 		t.Fatal("editing the query started a search")
 	}
@@ -48,7 +46,7 @@ func TestHistoryChangesSearchStartsOnSubmitAndOpensMatchingFile(t *testing.T) {
 	if err := h.tester.Click(hit.Commit.ShortHash + " " + hit.Commit.Subject + " " + hit.Path); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "matched file diff", func() bool {
 		return h.app.commitDiffPath == "two.txt" && !h.app.commitDiffLoading
 	})
@@ -69,7 +67,7 @@ func TestHistoryChangesStoppingKeepsPartialResults(t *testing.T) {
 			return page, ctx.Err()
 		}}
 	h.app.openHistoryChanges(&repository.HistoryChangeQuery{Text: "match"})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Search"); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +94,7 @@ func TestHistoryChangesFiltersOpenSeparatelyAndApply(t *testing.T) {
 		},
 	}
 	h.app.openHistoryChanges(&repository.HistoryChangeQuery{Text: "timeout"})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Search"); err != nil {
 		t.Fatal(err)
 	}
@@ -110,9 +108,9 @@ func TestHistoryChangesFiltersOpenSeparatelyAndApply(t *testing.T) {
 		if err := h.tester.Click("Search filters"); err != nil {
 			t.Fatal(err)
 		}
-		h.tester.Frame()
+		h.refresh()
 		h.tester.Type(path)
-		h.tester.Frame()
+		h.refresh()
 	}
 	openFilters("cancelled.go")
 	h.press(t, ui.KeyEscape)
@@ -126,7 +124,7 @@ func TestHistoryChangesFiltersOpenSeparatelyAndApply(t *testing.T) {
 	if err := h.tester.Click("Apply filters"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if search := h.app.historyChanges; search.showFilters || search.applied.Path != "settings.go" {
 		t.Fatalf("Apply did not submit path: open=%v draft=%q filtered=%q applied=%q", search.showFilters, search.draft.Path, search.filterDraft.Path, search.applied.Path)
 	}

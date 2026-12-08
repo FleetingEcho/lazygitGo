@@ -22,7 +22,7 @@ func TestChangesHeaderTitleTogglesFileList(t *testing.T) {
 	if !ok {
 		t.Fatal("the Changes header is missing")
 	}
-	tt.ClickAt(ui.Point{X: title.X+title.W/2, Y: title.Y+title.H/2})
+	tt.ClickAt(ui.Point{X: title.X + title.W/2, Y: title.Y + title.H/2})
 	tt.Frame()
 	if a.changesExpanded {
 		t.Fatal("clicking the Changes title did not hide the file list")

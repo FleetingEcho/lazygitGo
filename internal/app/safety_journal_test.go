@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -91,11 +89,11 @@ func TestRepositorySuccessUndoUsesNewSafetyJournalID(t *testing.T) {
 
 	// Exercise the actual toast action. It must ask first, then pass the new
 	// immutable ID through unchanged rather than replaying the latest reflog.
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Undo"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.message != "Undo Discard two.txt?" {
 		t.Fatalf("Undo did not confirm the new journal record: %#v", h.app.confirm)
 	}
@@ -119,13 +117,13 @@ func TestSafetyJournalDeleteConfirmsExactEntry(t *testing.T) {
 	remove.Status = repository.OperationInterrupted
 	h, calls, _ := safetyJournalTestApp(t, keep, remove)
 	h.app.openActivityRecovery()
-	h.tester.Frame()
+	h.refresh()
 	openDelete := func() {
 		t.Helper()
 		if err := h.tester.Click("Delete " + remove.ID); err != nil {
 			t.Fatal(err)
 		}
-		h.tester.Frame()
+		h.refresh()
 		if h.app.confirm == nil || h.app.confirm.message != "Delete Remove this operation?" {
 			t.Fatalf("unexpected delete confirmation: %+v", h.app.confirm)
 		}
@@ -134,7 +132,7 @@ func TestSafetyJournalDeleteConfirmsExactEntry(t *testing.T) {
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if calls.has("delete-operation:"+remove.ID) || !h.tester.HasText(remove.Summary) {
 		t.Fatal("canceling the confirmation removed the entry")
 	}
@@ -211,12 +209,12 @@ func TestSafetyJournalRendersRecordsAndLimitsUndoToRecoverableRows(t *testing.T)
 	}
 	h.app.snapshot.Operations = records
 	h.app.setWorkspaceTab(sectionStash)
-	h.tester.Frame()
+	h.refresh()
 	openRecoveryForTest(t, h)
 	if err := h.tester.Click("Safety Journal"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	for _, want := range []string{
 		"Discard tracked edits", "Create a checkpoint", "Apply the selected patch", "Reset main",
@@ -244,7 +242,7 @@ func TestSafetyJournalRendersRecordsAndLimitsUndoToRecoverableRows(t *testing.T)
 	if err := h.tester.Click("Undo recoverable"); err != nil {
 		t.Fatalf("recoverable record offers no Undo: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.message != "Undo Discard tracked edits?" {
 		t.Fatalf("journal Undo did not confirm its own row: %#v", h.app.confirm)
 	}
@@ -262,7 +260,7 @@ func TestActivityButtonOpensSafetyJournalAndConfirmsUndo(t *testing.T) {
 	if !h.app.showRecoveryModal || h.app.savedWorkPanel != 1 {
 		t.Fatalf("activity entry did not select Safety Journal: open=%v panel=%d", h.app.showRecoveryModal, h.app.savedWorkPanel)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.AccessByRole(ui.RoleDialog, "Recovery & checkpoints"); !found {
 		t.Fatal("activity entry did not open the existing recovery dialog")
 	}
@@ -274,7 +272,7 @@ func TestActivityButtonOpensSafetyJournalAndConfirmsUndo(t *testing.T) {
 	if err := h.tester.Click("Undo " + record.ID); err != nil {
 		t.Fatalf("recoverable activity has no Undo action: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.message != "Undo Discard feature edits?" {
 		t.Fatalf("activity Undo did not ask for confirmation: %#v", h.app.confirm)
 	}
@@ -290,13 +288,13 @@ func TestActivityButtonOpensSafetyJournalAndConfirmsUndo(t *testing.T) {
 func TestActivityToolbarEntryCanBeHidden(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.settings.HiddenStatusActions = []string{"activity"}
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Activity & recovery"); found {
 		t.Fatal("hidden Activity & recovery action is still present")
 	}
 
 	h.app.settings.HiddenStatusActions = nil
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Activity & recovery"); err != nil {
 		t.Fatalf("Activity & recovery did not become available again: %v", err)
 	}
@@ -314,12 +312,12 @@ func TestSafetyJournalScrollsToOlderRecoverableRecords(t *testing.T) {
 	records = append(records, recoverableJournalRecord("oldest", "Oldest recoverable operation"))
 	h.app.snapshot.Operations = records
 	h.app.setWorkspaceTab(sectionStash)
-	h.tester.Frame()
+	h.refresh()
 	openRecoveryForTest(t, h)
 	if err := h.tester.Click("Safety Journal"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	if !h.tester.HasText("Oldest recoverable operation") || !h.tester.HasText("7 journal entries") {
 		t.Fatalf("journal omitted its older durable records: %q", h.texts())
@@ -329,10 +327,10 @@ func TestSafetyJournalScrollsToOlderRecoverableRecords(t *testing.T) {
 		t.Fatalf("journal does not show its newest row: %q", h.texts())
 	}
 	x, y := first.X+first.W/2, first.Y+first.H/2
-	h.tester.Move(x, y)
-	h.tester.Frame()
-	h.tester.Scroll(x, y, 0, 600)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: x, Y: y})
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: x, Y: y}, 0, 600)
+	h.refresh()
 	scrolled, ok := h.tester.Find("Recent operation 0")
 	if !ok || scrolled.Y >= first.Y {
 		t.Fatalf("journal did not scroll toward older records: before=%v after=%v", first, scrolled)
@@ -340,7 +338,7 @@ func TestSafetyJournalScrollsToOlderRecoverableRecords(t *testing.T) {
 	if err := h.tester.Click("Undo oldest"); err != nil {
 		t.Fatalf("older recoverable record offers no accessible Undo: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.message != "Undo Oldest recoverable operation?" {
 		t.Fatalf("older journal Undo did not confirm its own row: %#v", h.app.confirm)
 	}
@@ -354,7 +352,7 @@ func TestUndoOperationNotificationWithStaleIDDoesNotCallRepository(t *testing.T)
 		return nil
 	}, nil)
 	waitForSafetyJournalToast(t, h)
-	h.tester.Frame()
+	h.refresh()
 
 	// The notification retains the immutable ID, but a refresh can remove the
 	// record before the user clicks. That stale action must not call Undo.
@@ -362,7 +360,7 @@ func TestUndoOperationNotificationWithStaleIDDoesNotCallRepository(t *testing.T)
 	if err := h.tester.Click("Undo"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatal("stale journal ID opened an Undo confirmation")
 	}
