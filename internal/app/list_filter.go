@@ -356,8 +356,11 @@ func (a *app) listFilterBody(state *listFilterState, spec listFilterSpec) {
 									}
 									state.draft.Choices[field.key][option] = v
 								})
+								if count >= 0 {
+									name = fmt.Sprintf("%s (%d)", name, count)
+								}
 								ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-									recordedInput(ui.Checkbox(checked, fmt.Sprintf("%s (%d)", name, count))).
+									recordedInput(ui.Checkbox(checked, name)).
 										Disabled(liveBool(func() bool { return count == 0 && !on() }))
 								})
 							}
@@ -517,6 +520,11 @@ func (a *app) stashFilterSpec() listFilterSpec {
 
 var worktreeStates = []string{"Current", "Main", "Locked", "Missing", "Stale", "Has changes", "Ahead", "Behind"}
 
+func (v listFilterValue) requiresWorktreeStatus() bool {
+	state := v.Choices["state"]
+	return state["Has changes"] || state["Ahead"] || state["Behind"] || !v.Since.IsZero() || !v.Until.IsZero()
+}
+
 func worktreeHasState(w repository.Worktree, state string) bool {
 	switch state {
 	case "Current":
@@ -569,7 +577,10 @@ func (a *app) worktreeFilterSpec() listFilterSpec {
 				options: func() []string { return worktreeStates },
 				count: func(option string) int {
 					n := 0
-					for _, w := range a.snapshot.Worktrees {
+					for _, w := range a.displayedWorktrees() {
+						if w.StatusDeferred && (option == "Has changes" || option == "Ahead" || option == "Behind") {
+							return -1
+						}
 						if worktreeHasState(w, option) {
 							n++
 						}

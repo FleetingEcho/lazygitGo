@@ -45,7 +45,12 @@ func (a *app) currentZoektRepositoryRoot() string {
 	if a.location.IsRemote() || a.snapshot.Root == "" {
 		return ""
 	}
-	return canonicalZoektRepositoryRoot(a.snapshot.Root)
+	// The views ask every frame; resolving the links of the path is a system
+	// call for each of its parts.
+	if a.zoektRootOf != a.snapshot.Root {
+		a.zoektRootOf, a.zoektRoot = a.snapshot.Root, canonicalZoektRepositoryRoot(a.snapshot.Root)
+	}
+	return a.zoektRoot
 }
 
 // zoektCodeSearchEnabled is the per-repository default-on switch. A missing

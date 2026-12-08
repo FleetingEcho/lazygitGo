@@ -38,7 +38,7 @@ func (a *app) selectedChangeFiles() []repository.File {
 // changeSelectionCheckbox is the check at the start of a file row while the
 // mode is on.
 func (a *app) changeSelectionCheckbox(path string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/change_selection.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/change_selection.go
 }
 
 // toggleChangeForBatch checks or unchecks one file of the batch.
@@ -52,7 +52,7 @@ func (a *app) toggleChangeForBatch(path string) {
 // changeSelectionControls are the header's button that turns the mode on and,
 // while it is on, the count and the menu of actions.
 func (a *app) changeSelectionControls(roomy bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/change_selection.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/change_selection.go
 }
 
 func (a *app) changeBatchMenu(m *ui.Menu) {

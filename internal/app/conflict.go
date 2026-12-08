@@ -653,7 +653,7 @@ func (a *app) refreshConflictDiff() {
 // conflictStageSelector exposes Git's three immutable index stages alongside
 // the working-tree Result. Every tab stays in the same file-resolution pane.
 func (a *app) conflictStageSelector() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/conflict.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/conflict.go
 }
 
 func conflictStageTooltip(tab int) string {
@@ -672,7 +672,7 @@ func conflictStageTooltip(tab int) string {
 // conflictStagePane draws a read-only stage and reports whether it handled the
 // pane. Result returns false so the existing editable resolver can draw it.
 func (a *app) conflictStagePane(theme *ui.Theme) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/conflict.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/conflict.go
 	return *new(bool)
 }
 

@@ -16,14 +16,14 @@ type keyboardPane struct {
 }
 
 func (a *app) keyboardPane(id string, e ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(ui.Element)
 }
 
 // keyboardPaneRing is keyboardPane; ring says whether the pane draws its own
 // focus outline, which a bar leaves to its buttons.
 func (a *app) keyboardPaneRing(id string, e ui.Element, ring bool) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(ui.Element)
 }
 
@@ -86,7 +86,7 @@ func (a *app) keyboardListID(s *listState) string {
 // Register before Rows: a list remains the same widget, with the toolkit's
 // arrow-key selection, accessibility, scrolling, Tab and context-menu support.
 func (a *app) keyboardList(s *listState, n int) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(ui.Element)
 }
 
@@ -349,7 +349,7 @@ func (a *app) moveKeyboardList(s *listState, n, delta int) {
 }
 
 func (a *app) keyboardListChanged(s *listState, e ui.Element) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(bool)
 }
 
@@ -378,14 +378,14 @@ func (a *app) visibleKeyboardPanes() []keyboardPane {
 }
 
 func (a *app) focusedKeyboardPane() string {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(string)
 }
 
 // cycleKeyboardPane is F6: it moves between the panels, not along their rows
 // of buttons, which Tab visits as well.
 func (a *app) cycleKeyboardPane(delta int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 }
 
 func (a *app) cycleKeyboardPaneFrom(current string, delta int) {
@@ -447,7 +447,7 @@ func (a *app) primaryKeyboardPane() string {
 }
 
 func (a *app) finishKeyboardFrame() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 }
 
 func (a *app) keyboardEnter(id string) {
@@ -509,19 +509,19 @@ func (a *app) keyboardEnter(id string) {
 }
 
 func (a *app) keyboardDiffViewer(state *editor.DiffState) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(ui.Element)
 }
 
 // keyboardDiffViewerWithID draws a diff. A diff the pane shows (not the one in
 // the full-window or zen view) carries the zen button floating at its top right.
 func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(ui.Element)
 }
 
 func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(ui.Element)
 }
 
@@ -572,7 +572,7 @@ func keyboardPaneLabel(id string) string {
 // The list itself owns this menu as well as each row, so Shift+F10 works
 // without tabbing into a row's child buttons or needing a mouse first.
 func (a *app) keyboardListMenu(s *listState, m *ui.Menu) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 }
 
 // trackFocusedButton notes the button that has the focus at the end of each
@@ -580,12 +580,12 @@ func (a *app) keyboardListMenu(s *listState, m *ui.Menu) {
 // leaving nothing on the page focused: no button is drawn where it was, so the
 // focus did not move away from it but lost its element. lost is where it was.
 func (a *app) trackFocusedButton() (vanished bool, lost ui.Rect) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return
 }
 
 func (a *app) keyboardBack() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 }
 
 func (a *app) selectKeyboardDiffLines(state *editor.DiffState, delta int, extend bool) {
@@ -652,7 +652,7 @@ func (a *app) keyboardToggleDirectory(id string) bool {
 // checkbox and action button. This is deliberately scoped to lists and
 // read-only diffs: toolbars, forms, and editable text retain native Tab behavior.
 func (a *app) keyboardPanelTabs(id string, e ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(ui.Element)
 }
 
@@ -671,7 +671,7 @@ func (a *app) otherChangesDiffRow() int {
 // changesEmptyPane makes the Changes page's empty state a pane of its own, so
 // the focus can enter the page by keyboard whether or not there are files.
 func (a *app) changesEmptyPane(column ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 	return *new(ui.Element)
 }
 
@@ -688,5 +688,5 @@ func changesListPane(id string) bool {
 // until a click. The list that had it is focused again when it is still there,
 // otherwise the page's first one. current is the pane that holds the focus now.
 func (a *app) restoreChangesListFocus(current string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_navigation.go
 }

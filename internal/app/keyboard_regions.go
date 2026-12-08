@@ -316,7 +316,7 @@ func (a *app) rowEntryButton(n, delta int) int {
 // region's outline and name, and from the region that has the focus an arrow
 // to the region each arrow key leads to.
 func (a *app) drawRegionOverlay(p *ui.Painter, _ ui.Rect) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_regions.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_regions.go
 }
 
 // regionArrows are the four arrow keys and the way each goes.
@@ -332,7 +332,7 @@ var regionArrows = []struct {
 // than passing over it to whatever lies beyond.
 // label names it, as the text it shows.
 func (a *app) emptyRegion(id, label string, e ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_regions.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_regions.go
 	return *new(ui.Element)
 }
 
@@ -340,6 +340,6 @@ func (a *app) emptyRegion(id, label string, e ui.Element) ui.Element {
 // has it, the innermost, or else the pane. A row comes first: a card holds the
 // focus within it while one of its own buttons has it.
 func (a *app) focusedRegion() string {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_regions.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_regions.go
 	return *new(string)
 }

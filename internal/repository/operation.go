@@ -232,26 +232,24 @@ func (s *gitSession) OperationState(ctx context.Context) (OperationState, error)
 	if err := ctx.Err(); err != nil {
 		return OperationState{}, err
 	}
-	workingTreeState := s.workingTreeState()
+	return s.readOperationState(ctx, s.workingTreeState())
+}
+
+func (s *gitSession) readOperationState(ctx context.Context, workingTreeState models.WorkingTreeState) (OperationState, error) {
 	type_ := operationType(workingTreeState)
 	if type_ == OperationTypeNone {
-		// Unborn HEAD is a valid empty operation, just as it was before the
-		// durable post-rebase stop was introduced. A Custom Patch history
-		// journal still gets a chance to identify itself if one exists.
+		// A durable Custom Patch stop can outlive Git's rebase metadata.
+		// Only that record needs a HEAD and index fingerprint.
+		record, err := s.activeHistoryPatchRecord(ctx)
+		if err != nil || record == nil {
+			return OperationState{}, err
+		}
 		head, _ := s.gitText("rev-parse", "--verify", "HEAD")
-		unmerged, unmergedErr := s.unmergedStages()
-		if unmergedErr != nil {
-			return OperationState{}, unmergedErr
+		unmerged, err := s.unmergedStages()
+		if err != nil {
+			return OperationState{}, err
 		}
-		empty := OperationState{}
-		attached, attachErr := s.attachHistoryPatchState(ctx, empty, strings.TrimSpace(head), unmerged)
-		if attachErr != nil {
-			return OperationState{}, attachErr
-		}
-		if attached.HistoryPatch != nil {
-			return attached, nil
-		}
-		return OperationState{}, nil
+		return s.historyPatchOperationState(*record, strings.TrimSpace(head), unmerged)
 	}
 	state := OperationState{Type: type_, Actions: operationActions(workingTreeState)}
 	headRef, headSHA, err := s.operationHead()

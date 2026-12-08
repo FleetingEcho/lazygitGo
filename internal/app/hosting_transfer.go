@@ -398,5 +398,5 @@ func (a *app) addImportedHostingProfiles(imports []hostingImport) {
 
 // hostingImportButton sits beside "Add configuration".
 func (a *app) hostingImportButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/hosting_transfer.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/hosting_transfer.go
 }

@@ -130,13 +130,13 @@ func patchFileLabel(file repository.PatchFile) string {
 // affected files, diagnostics and patch text in a scrollable body, with only
 // safe dismissal available when Git reports a conflict or an invalid patch.
 func (a *app) patchPreviewModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/patch_import.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/patch_import.go
 }
 
 func (a *app) patchPreviewBody() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/patch_import.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/patch_import.go
 }
 
 func (a *app) patchPreviewFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/patch_import.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/patch_import.go
 }

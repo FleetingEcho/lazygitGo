@@ -132,7 +132,7 @@ func (a *app) selectedWorktreeValue() (repository.Worktree, bool) {
 	if a.selectedWorktree < 0 || a.selectedWorktree >= len(a.snapshot.Worktrees) {
 		return repository.Worktree{}, false
 	}
-	return a.snapshot.Worktrees[a.selectedWorktree], true
+	return a.displayedWorktrees()[a.selectedWorktree], true
 }
 
 func (a *app) openSelectedWorktreeInEditor() {
@@ -193,7 +193,7 @@ func (a *app) openWorktreeSystemTerminal(worktree repository.Worktree) {
 
 func (a *app) compareSelectedWorktree() {
 	worktree, ok := a.selectedWorktreeValue()
-	if !ok || strings.TrimSpace(worktree.Head) == "" {
+	if !ok || worktree.StatusDeferred || strings.TrimSpace(worktree.Head) == "" {
 		return
 	}
 	dirty := worktree.Staged+worktree.Modified+worktree.Untracked > 0
@@ -498,15 +498,16 @@ func (a *app) beginMoveWorktree() {
 }
 
 func (a *app) visibleWorktrees() []int {
-	rows := filteredSourceRows(len(a.snapshot.Worktrees), a.worktreeFilter, func(source int) string {
-		worktree := a.snapshot.Worktrees[source]
+	worktrees := a.displayedWorktrees()
+	rows := filteredSourceRows(len(worktrees), a.worktreeFilter, func(source int) string {
+		worktree := worktrees[source]
 		return strings.Join([]string{worktree.Name, worktree.Path, worktree.Branch, worktree.Head}, "\x00")
 	})
 	if !a.worktreeFilterState.applied.active() {
 		return rows
 	}
 	return slicesKeep(rows, func(source int) bool {
-		return worktreePasses(a.snapshot.Worktrees[source], a.worktreeFilterState.applied)
+		return worktreePasses(worktrees[source], a.worktreeFilterState.applied)
 	})
 }
 
@@ -520,54 +521,54 @@ func (a *app) syncWorktreeRow() {
 
 // worktreeRowMenu is the right-click menu for a linked-worktree row.
 func (a *app) worktreeRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }
 
 func (a *app) worktreeFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }
 
 func (a *app) worktreeMoveFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }
 
 func (a *app) worktreeLockFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }
 
 func (a *app) worktreeRepairFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }
 
 func (a *app) worktreePruneFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }
 
 func (a *app) worktreesView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }
 
 // worktreeMark is the square at the left of a worktree: green for the one open,
 // the accent for the others, red for one whose folder is gone.
 func worktreeMark(worktree repository.Worktree, size float32, selected bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }
 
 // worktreeRow is one worktree of the list: its mark, its name over the branch it
 // has out, and the state that needs a glance at the right.
 func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 	return *new(ui.Element)
 }
 
 // currentTabBadge marks the worktree this tab has open, in the accent so it
 // stands out from the state badges beside it.
 func currentTabBadge(onSelected bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }
 
 // worktreeDetail is the right-hand card: what the worktree is, the actions on
 // it, what is going on inside it, and the upkeep of all of them.
 func (a *app) worktreeDetail(worktree repository.Worktree) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_worktrees.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_worktrees.go
 }

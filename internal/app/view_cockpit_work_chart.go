@@ -22,5 +22,5 @@ const (
 // cockpitWorkChart shows how many changed files stand in each state, as bars or
 // as a pie with its legend. A state with nothing in it is drawn quiet.
 func cockpitWorkChart(parts []cockpitWorkPart, total int, pie bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit_work_chart.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit_work_chart.go
 }

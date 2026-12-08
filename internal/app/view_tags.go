@@ -126,15 +126,15 @@ func (a *app) confirmDeleteTag(tag repository.Tag) {
 
 // tagRowMenu is the right-click menu for a tag row.
 func (a *app) tagRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_tags.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_tags.go
 }
 
 func (a *app) tagFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_tags.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_tags.go
 }
 
 func (a *app) tagsView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_tags.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_tags.go
 }
 
 // beginPushAllTags publishes every local tag to the current branch's push

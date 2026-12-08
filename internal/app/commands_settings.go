@@ -11,7 +11,7 @@ import (
 // Commands run from the repository root with the user's shell; the listed
 // placeholders expand to the current selection.
 func (a *app) commandsSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commands_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commands_settings.go
 }
 
 // customCommandPlaceholderHelp is what each placeholder stands for; every
@@ -46,7 +46,7 @@ func customCommandContextLabels(command customCommandSetting) []string {
 }
 
 func keyCapsule(key string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commands_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commands_settings.go
 }
 
 func (a *app) openCustomCommandForm(index int) {
@@ -106,11 +106,11 @@ func (a *app) toggleCustomCommandFormContext(id string, on bool) {
 }
 
 func (a *app) submitCustomCommandForm() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commands_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commands_settings.go
 }
 
 func (a *app) customCommandForm() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commands_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commands_settings.go
 }
 
 // customCommandFormConflicts lists what the command being edited clashes with:

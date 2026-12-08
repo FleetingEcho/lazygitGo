@@ -17,6 +17,6 @@ var cockpitCardSection = map[string]int{
 // leftmost card returns to the sidebar, and Enter opens the page the card is
 // about. The card draws the same focus ring the other panes do.
 func (a *app) cockpitCardKeys(id string, card ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/cockpit_keys.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/cockpit_keys.go
 	return *new(ui.Element)
 }

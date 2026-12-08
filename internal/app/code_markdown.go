@@ -27,7 +27,7 @@ type codeMarkdownEditor struct {
 }
 
 func (a *app) codeMarkdownPreview(document *codeDocument) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
 }
 
 // markdownEdgeSpaces are a line's last spaces and tabs as the editor writes
@@ -137,7 +137,7 @@ var (
 )
 
 func markdownIconButton(icon *ui.SVG, label string, disabled bool) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
 	return *new(ui.Element)
 }
 
@@ -145,7 +145,7 @@ func markdownIconButton(icon *ui.SVG, label string, disabled bool) ui.Element {
 // buffer, not the editor's normalized Markdown, so Copy and Download keep the
 // file's own text, unsaved edits included.
 func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEditor, canEdit, editing bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
 }
 
 // The heights of the preview's lines, in tenths of an em.
@@ -174,11 +174,11 @@ func (a *app) setMarkdownLineTenths(tenths int) {
 // markdownLineHeightControl is a number between the buttons that step it; the
 // number itself returns to the default.
 func (a *app) markdownLineHeightControl() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
 }
 
 func markdownStepButton() func(text, label string, disabled bool) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
 	return *new(func(text, label string, disabled bool) bool)
 }
 
@@ -190,14 +190,14 @@ const (
 
 // markdownFontSize is the size the user chose, or the theme's plus one.
 func (a *app) markdownFontSize() float32 {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
 	return *new(float32)
 }
 
 // markdownFontSizeControl is the like of the height of lines for the size of
 // the text.
 func (a *app) markdownFontSizeControl() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
 }
 
 func (a *app) downloadCodeMarkdown(path, markdown string) {

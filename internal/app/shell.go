@@ -426,6 +426,7 @@ func (s *shell) newTab(path string) *tab {
 	a.showActivityCenter = func() { s.openActivityCenter() }
 	a.showContributors = func() { s.openActivityCenterView(activityViewContributors) }
 	a.showCommandPalette = func() { s.openCommandPalette() }
+	a.showFileSearch = func() { s.openCommandPaletteWithQuery("/") }
 	a.recordHistorySearch = func(query repository.HistoryChangeQuery) {
 		s.recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryCode, Text: query.Text, CodeQuery: &query})
 	}
@@ -478,19 +479,19 @@ func (s *shell) updateAppChanged(a *app, fn func() bool) {
 
 // view draws the window: the title bar, then the active tab's page.
 func (s *shell) view() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // recoverView contains a fault in the chrome, as the app contains one in a
 // page: the safe screen draws on the next pass.
 func (s *shell) recoverView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // crashView keeps the window useful when its chrome failed: the message, and
 // a way to try the frame again.
 func (s *shell) crashView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // applyPending runs what the last frame asked for, in the order it was asked.
@@ -1273,7 +1274,7 @@ func (s *shell) notifyTabLimit(a *app) {
 // registerShortcuts installs the chrome's keys. They stand aside while a
 // page's dialog owns the keyboard, and while every shortcut is switched off.
 func (s *shell) registerShortcuts() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // titleBarView draws the window's own title bar: the brand, the tabs, +, and
@@ -1281,7 +1282,7 @@ func (s *shell) registerShortcuts() {
 // macOS the system keeps its traffic lights on the left, so the bar starts
 // clear of them and draws no controls of its own.
 func (s *shell) titleBarView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // updaterView is always a manual check button. After a background check finds
@@ -1289,24 +1290,24 @@ func (s *shell) titleBarView() {
 // so the update is visible without interrupting the user's work; clicking opens
 // the updater's release notes and install flow.
 func (s *shell) updaterView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // appMarkView is the brand on the left: a quiet way back to the picker.
 func (s *shell) appMarkView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // plusView opens another repository: the picker, or the one the window already
 // shows. It dims once the cap leaves no room for another page.
 func (s *shell) plusView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // tabStripView lays the pills out across the room the bar leaves them. Pinned
 // pills keep a fixed width; the others share the rest, so ten tabs still fit.
 func (s *shell) tabStripView(available float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // tabWidths spreads the room across the tabs, clamped so a pill is still a
@@ -1363,12 +1364,12 @@ func pillRadius(theme *ui.Theme) float32 {
 // tabView is one pill: its name and the close control on the page the pointer
 // is on. A right click opens the tab's menu.
 func (s *shell) tabView(i int, width float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // tabCloseButton closes one page from its pill, without also switching to it.
 func (s *shell) tabCloseButton(t *tab, foreground style.Color) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 	return *new(bool)
 }
 
@@ -1406,7 +1407,7 @@ func (s *shell) spreadRecentName(source *app, path, name string) {
 // tabMenu is Chrome's tab menu in the app's own look: pin, close, close the
 // neighbours, close all, then the repository's path.
 func (s *shell) tabMenu(m *ui.Menu, t *tab, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // tabColorPanel is the palette picker a tab offers: a row of the accent
@@ -1414,24 +1415,24 @@ func (s *shell) tabMenu(m *ui.Menu, t *tab, services uiServices) {
 // chosen color is written to the repository's remembered history entry, so it
 // follows the repository into every future opening.
 func (s *shell) tabColorPanel(t *tab) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // windowControlsView draws minimize, maximize or restore, full screen, and
 // close, since the system's are hidden.
 func (s *shell) windowControlsView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // windowControlView is one window control, with the maximize one telling
 // Windows where its snap layouts belong.
 func (s *shell) windowControlView(label, tip string, icon *ui.SVG, maximize bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // windowCloseView is the close control, red on hover as every window's is.
 func (s *shell) windowCloseView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/shell.go
 }
 
 // isMaximized reports the window's state, false while a test has no window.

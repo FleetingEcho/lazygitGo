@@ -175,7 +175,7 @@ func newCancellationTestClient(t *testing.T) (*Client, <-chan ssh.NewChannel) {
 	}
 	go ssh.DiscardRequests(server.requests)
 	sshClient := ssh.NewClient(connection, channels, requests)
-	client := &Client{ssh: sshClient}
+	client := newClient(sshClient, nil, Profile{})
 	t.Cleanup(func() {
 		_ = client.Close()
 		_ = server.connection.Close()

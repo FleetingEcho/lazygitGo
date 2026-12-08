@@ -6,5 +6,5 @@ package app
 // has its own use for the arrows takes the key first, so this only answers for
 // the rest.
 func (a *app) registerPaneRecoveryKeys() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_recovery.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_recovery.go
 }

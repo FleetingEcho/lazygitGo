@@ -324,13 +324,13 @@ const compareDiffActionSize float32 = 22
 // compareDiffActionButton is deliberately smaller than the ordinary diff
 // toolbar: these actions sit beside the file title rather than on their own row.
 func compareDiffActionButton(label, tooltip string, icon *ui.SVG, active, disabled bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
 }
 
 // compareDiffViewOptions keeps the patch-read and presentation actions in one
 // compact title-bar group, followed by download and fullscreen.
 func (a *app) compareDiffViewOptions(fullscreen bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
 }
 
 const (
@@ -343,11 +343,11 @@ const (
 const swapRefsTooltip = "Swap the From and To refs.\nBranch changes: shows what To added since the refs diverged, so swapping shows the other side's changes.\nExact difference: compares the same two ends, so swapping only reverses additions and deletions."
 
 func compareHeaderIconButton(label, tooltip string, icon *ui.SVG, disabled bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
 }
 
 func (a *app) comparePage() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
 }
 
 // compareRefCaptions names the role of each ref. A hosting merge request is
@@ -376,14 +376,14 @@ func (a *app) compareDirection() string {
 
 // compareRefField is a ref input under the caption naming its role.
 func (a *app) compareRefField(caption, label, placeholder string, value *string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
 	return *new(ui.Element)
 }
 
 // compareRefInput keeps revisions editable while offering known branches and
 // tags. Unlike a closed combobox, an unmatched value is a valid Git revision.
 func (a *app) compareRefInput(label, placeholder string, value *string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
 	return *new(ui.Element)
 }
 
@@ -436,12 +436,12 @@ func (a *app) compareRefChoices(typed string, filtering bool) []string {
 }
 
 func (a *app) compareResults(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
 }
 
 // compareFilesView is the file tab: the changed files and the chosen diff.
 func (a *app) compareFilesView(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
 }
 
 // startCompareDiff reads one file's diff between two revisions with the

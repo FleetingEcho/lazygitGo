@@ -75,15 +75,15 @@ func (a *app) syncSubmoduleRow() {
 
 // submoduleRowMenu is the right-click menu for a submodule row.
 func (a *app) submoduleRowMenu(m *ui.Menu, row ui.ListRow) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_submodules.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_submodules.go
 }
 
 func (a *app) submoduleFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_submodules.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_submodules.go
 }
 
 func (a *app) submodulesView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_submodules.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_submodules.go
 }
 
 // submoduleSubtitle is the line under a submodule's name: its path when that
@@ -98,17 +98,17 @@ func submoduleSubtitle(submodule repository.Submodule) string {
 // submoduleDetail is the right-hand card: what the submodule is, the actions on
 // it, and the ones that reach every submodule.
 func (a *app) submoduleDetail(submodule repository.Submodule) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_submodules.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_submodules.go
 }
 
 // submoduleCard groups related facts or actions on a quiet raised surface.
 func (a *app) submoduleCard(content func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_submodules.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_submodules.go
 }
 
 // submoduleField is one labelled value with a button that copies it.
 func (a *app) submoduleField(label, value, copyName string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_submodules.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_submodules.go
 }
 
 func (a *app) updateSubmodules(paths []string, recursive, remote bool) {
@@ -163,5 +163,5 @@ func (a *app) confirmDeinitSubmodules(path, name string) {
 }
 
 func (a *app) submoduleEditModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_submodules.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_submodules.go
 }

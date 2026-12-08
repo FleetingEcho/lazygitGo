@@ -444,5 +444,5 @@ func commandTitle(command string) string {
 // commandPromptModal is the one-off command line opened with :. It runs in
 // the repository root and leaves the output in the command log.
 func (a *app) commandPromptModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/custom_commands.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/custom_commands.go
 }

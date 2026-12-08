@@ -57,5 +57,5 @@ func (a *app) beginAddForkRemote() {
 }
 
 func (a *app) forkRemoteModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/remote_fork.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/remote_fork.go
 }

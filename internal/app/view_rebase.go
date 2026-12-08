@@ -133,21 +133,21 @@ func rebaseStepDescription(step repository.OperationStep) string {
 // particular, update-ref has no fabricated commit hash and every full SHA is
 // available as selectable text rather than only a short display hash.
 func (a *app) rebaseStepRow(row ui.ListRow, step repository.OperationStep) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_rebase.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_rebase.go
 }
 
 func (a *app) rebaseOperationButtons() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_rebase.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_rebase.go
 }
 
 // rebaseOverviewBody is the modal's first view: the live rebase with its
 // steps and actions, or the form that starts a new plan.
 func (a *app) rebaseOverviewBody(listHeight float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_rebase.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_rebase.go
 }
 
 func (a *app) rebaseDraftControls() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_rebase.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_rebase.go
 }
 
 func (a *app) prepareRebasePlan() {
@@ -336,12 +336,12 @@ func (a *app) changeActiveRebaseStep(step repository.OperationStep, action strin
 }
 
 func (a *app) rebaseStepActions(step repository.OperationStep) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_rebase.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_rebase.go
 }
 
 // rebasePlanModal is the Rebase TODO dialog. It shows the rebase overview, or
 // its todo editor once a plan is being edited; both live in the same dialog so
 // opening Rebase never replaces the page underneath.
 func (a *app) rebasePlanModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_rebase.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_rebase.go
 }

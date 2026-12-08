@@ -64,7 +64,7 @@ const navPaneDefault = 172
 var uiFaultHook func()
 
 func (a *app) view() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // frame builds one page under a theme whose light or dark base the window
@@ -72,14 +72,14 @@ func (a *app) view() {
 // the System theme resolves against the desktop rather than against a palette
 // the chrome already applied.
 func (a *app) frame(systemDark bool, topInset float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // bodyView builds the page after the theme and the language are settled.
 // topInset is the room the window's own chrome takes above the page, so the
 // notifications and macOS's native window controls stay clear of overlays.
 func (a *app) bodyView(topInset float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // recoverView contains a panic raised while the frame built. It records what
@@ -87,7 +87,7 @@ func (a *app) bodyView(topInset float32) {
 // safe screen draws. If the safe screen itself fails, the last good frame is
 // left alone rather than scheduling a loop.
 func (a *app) recoverView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // describeFault turns a recovered value into a line worth showing.
@@ -102,7 +102,7 @@ func describeFault(r any) string {
 // window usable: the repository can be put aside and another opened, or the
 // frame tried again once the cause has passed.
 func (a *app) crashView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // applySettingsFor settles the language and the theme from the stored
@@ -110,55 +110,55 @@ func (a *app) crashView() {
 // rather than the palette this frame already applied, so the window chrome and
 // its pages agree on it.
 func (a *app) applySettingsFor(systemDark bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // pickerErrorView shows a failed open beside the path form while the recent
 // list remains available.
 func (a *app) pickerErrorView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // loadingView is the whole picker while a repository opens: the field, the
 // history and the shortcuts step aside for one quiet page with the way out.
 func (a *app) loadingView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // initPromptView offers to adopt a folder that holds no Git repository yet:
 // initialize it here, choose another folder, or leave it as it is.
 func (a *app) initPromptView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // appView is the workspace chrome once a repository is open: a compact
 // header, the section sidebar beside the active section, and a status bar,
 // each an island floating on the window's backdrop with the rest of the panes.
 func (a *app) appView(overlayTopInset float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // mainArea docks the terminal on any workspace edge. Maximizing temporarily
 // gives it the whole content area without changing the size restored later.
 func (a *app) mainArea() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // workspaceView is the section sidebar beside the active section, its width
 // set by the divider between them.
 func (a *app) workspaceView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 func (a *app) headerView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // headerViewWithID gives the full-window diff its own repository toolbar.
 // Its distinct keyboard-pane id keeps focus inside the fullscreen view while
 // leaving Fetch, Pull, Push and the other repository actions available.
 func (a *app) headerViewWithID(keyboardID string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // editorOnlyWorkspace identifies a plain local folder. It deliberately does
@@ -273,7 +273,7 @@ func (a *app) ensureVisibleSection() {
 // navView is the section sidebar: a keyboard-navigable list that switches the
 // workspace pane.
 func (a *app) navView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // setWorkspaceTab switches the active section, closes the commit form, and
@@ -284,6 +284,9 @@ func (a *app) setWorkspaceTab(tab int) {
 		return
 	}
 	previous := a.workspaceTab
+	if tab != previous && (previous == sectionWorktrees || previous == sectionAgents) {
+		a.clearWorktreeStatuses()
+	}
 	// History may show a filtered list while the Graph shows every commit,
 	// so the same index names different commits in the two sections. Carry
 	// the chosen commit across by hash rather than by position.
@@ -296,7 +299,7 @@ func (a *app) setWorkspaceTab(tab int) {
 		a.prepareCockpit()
 	}
 	if tab == sectionPullRequests && !a.changeRequests.loaded && !a.changeRequests.loading {
-		a.refreshChangeRequests()
+		a.showChangeRequests()
 	}
 	a.syncNavSelection()
 	a.showCommitForm = false
@@ -346,11 +349,11 @@ func (a *app) sectionCount(section int) int {
 }
 
 func (a *app) contentView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 func (a *app) workspaceContentView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // pathCopiedFor is how long the status bar shows "Copied" in place of the
@@ -362,11 +365,11 @@ const pathCopiedFor = 500 * time.Millisecond
 // the path and puts "Copied" in its place for half a second, then the path
 // again, so it can go to a terminal or another app without a menu.
 func (a *app) repositoryPathView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 func (a *app) statusBar() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // statusErrorLine picks the one line an action's error shows in the status
@@ -394,7 +397,7 @@ func statusErrorLine(text string) string {
 // the page's tab share the one name. The folder, and the repository in it,
 // keep theirs, so what is typed here only changes the label.
 func (a *app) recentRenameModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_shell.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_shell.go
 }
 
 // noRemoteTip explains a disabled Pull or Push: with no remote there is

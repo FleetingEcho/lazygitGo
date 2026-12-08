@@ -50,13 +50,13 @@ func (a *app) syncCommitFileRows(state commitDetailViewState, files []repository
 
 // commitFileFinderButton is the header icon that opens or closes the finder.
 func (a *app) commitFileFinderButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_file_finder.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
 }
 
 // commitFileFinderRow is the search field under the header while the finder is
 // open, with the match count and a clear action. Escape closes it.
 func (a *app) commitFileFinderRow(files []repository.CommitFile) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_file_finder.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
 }
 
 // commitFileMatchCount is the number of files the filter keeps.
@@ -81,11 +81,11 @@ func (a *app) closeFullscreenFileFinder() {
 
 // fullscreenFileFinderButton is the search icon of the whole-window file list.
 func (a *app) fullscreenFileFinderButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_file_finder.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
 }
 
 func (a *app) fullscreenFileFinderRow(matches, total int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_file_finder.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
 }
 
 // fileHistoryVisibleCommits maps the commit list's rows to the commits the
@@ -114,11 +114,11 @@ func (a *app) syncFileHistoryRow() {
 }
 
 func (a *app) fileHistoryFinderButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_file_finder.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
 }
 
 func (a *app) fileHistoryFinderRow(matches, total int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_file_finder.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
 }
 
 // fileHistoryVisibleFiles maps the file column's rows to the files the finder keeps.
@@ -143,9 +143,9 @@ func (a *app) syncFileHistoryFileRow() {
 }
 
 func (a *app) fileHistoryFilesFinderButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_file_finder.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
 }
 
 func (a *app) fileHistoryFilesFinderRow(matches, total int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_file_finder.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
 }

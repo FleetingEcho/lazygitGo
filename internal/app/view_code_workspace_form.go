@@ -6,5 +6,5 @@ import (
 )
 
 func (a *app) codeWorkspaceFolderModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code_workspace_form.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code_workspace_form.go
 }

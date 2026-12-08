@@ -188,15 +188,15 @@ func (a *app) closeKeybindings() {
 // to, grouped by where they act, a field to narrow them, and the switch that
 // turns every shortcut off for users who would rather click.
 func (a *app) keybindingsModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 func (a *app) keybindingsHeader() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 func (a *app) keybindingsFilterField() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 // visibleKeyBindingGroups keeps ? focused on the current page. Navigation and
@@ -294,7 +294,7 @@ func (a *app) visibleKeyBindingGroups() []keyBindingGroup {
 // keybindingsBody draws the groups that still have a matching shortcut, and a
 // quiet line when the filter matches nothing.
 func (a *app) keybindingsBody() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 func (a *app) inlineConflictResultActive() bool {
@@ -356,18 +356,18 @@ func matchingKeyBindings(group keyBindingGroup, filter string) []keyBinding {
 
 // keyBindingRow is one shortcut: its keys in a chip, then what they do.
 func (a *app) keyBindingRow(binding keyBinding) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 func (a *app) keybindingsFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 // keyBindingEditRow is one customizable action while the dialog is in its
 // customizing mode. The key to record sits where the chip does, so the
 // descriptions stay in one column; the small buttons follow the description.
 func (a *app) keyBindingEditRow(ref keyCommandRef, binding keyBinding) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 // keySwitchColumns is the room the select box and the on/off switch take at
@@ -378,39 +378,39 @@ const keySwitchColumns = 70
 const keySlotWidth = 150
 
 func (a *app) keySlotRecorder(ref keyCommandRef, slot int, refused bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 // keyChipText draws a key in its chip. A single letter is easy to misread at
 // the usual size, so it is drawn larger, and a capital (Shift and the letter)
 // in bold, so p and P cannot be mistaken for each other.
 func keyChipText(text string) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 	return *new(ui.Element)
 }
 
 func keyChipTextColor(text string, color s.Color) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 	return *new(ui.Element)
 }
 
 // keyActionCell gives a row's small buttons a fixed width, so the key boxes of
 // rows with and without them line up.
 func keyActionCell(content func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 // keyEditToggle is the header button that turns customizing on and off, so a
 // key is never changed by an accidental click while reading the list.
 func (a *app) keyEditToggle() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 // keySearchRecorder is the filter while it waits for a key press: the keys
 // pressed become the filter, so a shortcut can be found by its keys and not
 // only by its words.
 func (a *app) keySearchRecorder() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }
 
 // normalizeChord puts a key's spelling in one form, so the keys pressed can be
@@ -463,5 +463,5 @@ func (a *app) visibleShortcutIDs() []string {
 // keybindingsBulkBar switches several shortcuts on or off at once: tick rows
 // (or take every row the filter leaves), then enable or disable the ticked.
 func (a *app) keybindingsBulkBar() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_keybindings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
 }

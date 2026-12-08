@@ -119,5 +119,5 @@ func sortByNumberDescending[T any](rows []T, key func(T) int64) {
 
 // branchSortButton is the icon beside the branch filter that picks the order.
 func (a *app) branchSortButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/branch_sort.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/branch_sort.go
 }

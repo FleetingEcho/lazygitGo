@@ -269,7 +269,7 @@ func (a *app) tagRelationText(detail repository.TagDetails) string {
 }
 
 func (a *app) tagRelationCard(detail repository.TagDetails) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/tag_details.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/tag_details.go
 }
 
 func tagTypeLabel(detail repository.TagDetails) string {
@@ -280,5 +280,5 @@ func tagTypeLabel(detail repository.TagDetails) string {
 }
 
 func (a *app) tagMetadata(detail repository.TagDetails) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/tag_details.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/tag_details.go
 }

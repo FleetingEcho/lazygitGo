@@ -158,9 +158,9 @@ func customLanguageServerID(name string, existing map[string]languageServerSetti
 }
 
 func (a *app) saveCustomLanguageServer() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_server_custom.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_custom.go
 }
 
 func (a *app) removeCustomLanguageServer(id string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_server_custom.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_custom.go
 }

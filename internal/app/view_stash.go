@@ -173,13 +173,13 @@ func (a *app) stashFormDescription() string {
 // the confirmation: its button saves the changes, and Escape or a press
 // outside closes it.
 func (a *app) stashFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_stash.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_stash.go
 }
 
 // stashRenameModal asks for the new name of the chosen saved work, as the
 // stash form does for a new one.
 func (a *app) stashRenameModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_stash.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_stash.go
 }
 
 func (a *app) beginRenameStash() {
@@ -496,11 +496,11 @@ func (a *app) syncStashRow() {
 
 // stashRowMenu is the right-click menu for a saved-work row.
 func (a *app) stashRowMenu(m *ui.Menu, row ui.ListRow) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_stash.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_stash.go
 }
 
 func (a *app) stashView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_stash.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_stash.go
 }
 
 // stashCommit presents saved work as the commit Git stores it as, so it can be

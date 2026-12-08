@@ -46,20 +46,20 @@ func (a *app) changedFileNavigation(direction int) {
 // actions. In particular, conflict help must not take another row and squeeze
 // the existing conflict editor at narrow widths.
 func (a *app) changedFileAndHunkNavigationControls() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/hunk_actions.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/hunk_actions.go
 }
 
 // selectionModeButton is the one way into choosing changes, whether by hunk
 // or by line: it shows the hunk actions and the line-selection row, which stay
 // hidden otherwise so the diff toolbar is a single quiet row of icons.
 func (a *app) hunkModeButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/hunk_actions.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/hunk_actions.go
 }
 
 // changedFileNavigationControls stays available while the newly chosen diff
 // loads, so repeated next/previous actions never depend on network-speed work.
 func (a *app) changedFileNavigationControls() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/hunk_actions.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/hunk_actions.go
 }
 
 type hunkActionStatus struct {
@@ -243,13 +243,13 @@ func navigateDiffHunk(state *editor.DiffState, direction int) {
 // diff. It shares conflictActionToolbar with conflict Hunk/Apply actions;
 // wrapping and narrow-window grouping keep labels reachable without squeezing text.
 func (a *app) hunkActionControls() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/hunk_actions.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/hunk_actions.go
 }
 
 // selectionToolGroup is the bordered, softly tinted frame around the tools for
 // choosing changes: the hunk actions and the line-selection row.
 func selectionToolGroup() ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/hunk_actions.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/hunk_actions.go
 	return *new(ui.Element)
 }
 

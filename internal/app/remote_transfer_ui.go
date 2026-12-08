@@ -341,7 +341,7 @@ func (a *app) remoteTransferRootMenu(menu *ui.Menu) {
 }
 
 func (a *app) remoteTransferExplorerHover(parent ui.Element, item fileTreeRow) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/remote_transfer_ui.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/remote_transfer_ui.go
 }
 
 func (a *app) beginRemoteUpload(localSources []string, remoteDirectory string) {

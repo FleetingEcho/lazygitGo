@@ -70,11 +70,11 @@ func summaryLength(summary string) int {
 
 // commitTypeChips is the row of type prefixes above the summary field.
 func (a *app) commitTypeChips() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_convention.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_convention.go
 }
 
 // commitSummaryCounter shows the summary length against the usual limit, and
 // says what the summary and the description are for.
 func (a *app) commitSummaryCounter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_convention.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_convention.go
 }

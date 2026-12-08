@@ -19,7 +19,7 @@ const fileHistoryPage = 100
 // commitFileMenu adds the actions of a changed file to m: read or restore its
 // history, and copy either of its paths.
 func (a *app) commitFileMenu(m *ui.Menu, commit *repository.Commit, file repository.CommitFile, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
 }
 
 // findFileHistories opens the drawer only when Git has commits for path. A
@@ -443,31 +443,31 @@ func (a *app) loadFileHistoryDiff(commit repository.Commit, file repository.Comm
 // the files of the chosen commit, and the diff of the chosen file. Its outward
 // edge and both inner dividers drag.
 func (a *app) fileHistoryDrawer(overlayTopInset float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
 }
 
 // fileHistoryPanel is the drawer's contents: its header, then the three
 // columns.
 func (a *app) fileHistoryPanel() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
 }
 
 // fileHistoryCommitsView is the first column: the commits that changed the
 // file, newest first.
 func (a *app) fileHistoryCommitsView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
 }
 
 // fileHistoryFilesView is the second column: the files the chosen commit
 // changed.
 func (a *app) fileHistoryFilesView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
 }
 
 // fileHistoryDiffView is the third column: the diff of the chosen file in the
 // chosen commit.
 func (a *app) fileHistoryDiffView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
 }
 
 // fileHistorySubtitle names the commit whose file the drawer is showing, for

@@ -47,7 +47,7 @@ func (a *app) cockpitHeatmapVisible() bool {
 // cockpitHeatmapCard draws the commits of the last weeks as one square per day,
 // a week to a column, with the busiest day and the longest streak beside it.
 func (a *app) cockpitHeatmapCard(width float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit_insights.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit_insights.go
 }
 
 // cockpitActivityRowExtra is the height added to the Commit activity and
@@ -59,7 +59,7 @@ const cockpitActivityRowExtra = 24
 // cockpitBranchHealthCard lists the branches that may need care: merged ones
 // that can go, stale ones and ones far behind the default branch.
 func (a *app) cockpitBranchHealthCard() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit_insights.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit_insights.go
 }
 
 func (a *app) localBranch(name string) (repository.Branch, bool) {
@@ -91,13 +91,13 @@ func cockpitBranchAge(unix int64, now time.Time) string {
 // cockpitToggleGroup frames a card's view toggles as one group, like the
 // layout switch in the header, so it is clear they choose between views.
 func cockpitToggleGroup(body func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit_insights.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit_insights.go
 }
 
 // cockpitViewToggle is a small icon button choosing between views of a card;
 // the shown one is marked. It returns true when it is pressed.
 func cockpitViewToggle(label string, icon *ui.SVG, active bool) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit_insights.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit_insights.go
 	return *new(bool)
 }
 
@@ -108,7 +108,7 @@ const heatLineDailyWeeks = 12
 // cockpitHeatLine draws the commits of each week as an area under a line, one
 // point per week, lined up with the month names the grid would have.
 func (a *app) cockpitHeatLine(weeks [][7]heatDay, step float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit_insights.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit_insights.go
 }
 
 // zoomHeatLine shows 1/scale of the weeks it showed, around the fraction at of

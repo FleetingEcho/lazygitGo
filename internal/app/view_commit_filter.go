@@ -573,17 +573,17 @@ func (a *app) filterAuthorChoices(typed string, filtering bool) []string {
 // The popup panel keeps room for about a dozen options, and moving the
 // highlight with the arrows scrolls the option into view.
 func filterPopupList(theme *ui.Theme, build func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commit_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
 }
 
 // commitFilterModal is the filter dialog, over the page it filters.
 func (a *app) commitFilterModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commit_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
 }
 
 // commitFilterBody is the fields the filter is made of.
 func (a *app) commitFilterBody(draft *repository.CommitFilter) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commit_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
 }
 
 // commitFilterTimeLayout is how a chosen minute is written in the summary.
@@ -592,7 +592,7 @@ const commitFilterTimeLayout = "2006-01-02 15:04"
 // commitFilterTimeRange is the filter's time window: a start and an end, one
 // line each, with a date and a time of day to the minute. Either can stay open.
 func (a *app) commitFilterTimeRange(draft *repository.CommitFilter) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commit_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
 }
 
 // commitFilterTimeBound edits one end of the window on a single line. An open
@@ -600,7 +600,7 @@ func (a *app) commitFilterTimeRange(draft *repository.CommitFilter) {
 // clicked; a set end shows its date and time pickers and a button that opens
 // it again.
 func commitFilterTimeBound(caption string, value *time.Time) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commit_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
 }
 
 // commitFilterTimeSummary writes the window for the chip beside the list's
@@ -634,19 +634,19 @@ func branchFilterLabel(branches []repository.Branch, name string) string {
 // then the local branches. It is generic in the branch list type so the
 // option element it returns matches the select's own value type.
 func (a *app) branchFilterOptions(selects ui.SelectParts[string], theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commit_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
 }
 
 // commitFilterStatus says what the filter is doing: reading authors or
 // commits, why it failed, or how many commits match once the fields equal the
 // filter that is applied.
 func (a *app) commitFilterStatus(draft *repository.CommitFilter) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commit_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
 }
 
 // commitFilterFooter is the modal's actions: clear, refresh, and search.
 func (a *app) commitFilterFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commit_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
 }
 
 // branchFilterActive reports whether the Branches page's commit list is

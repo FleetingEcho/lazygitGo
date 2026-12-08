@@ -6,5 +6,5 @@ import (
 )
 
 func (a *app) sshHostKeyModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_ssh_host_key.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_ssh_host_key.go
 }

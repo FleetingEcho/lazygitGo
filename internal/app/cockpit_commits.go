@@ -87,7 +87,7 @@ func (a *app) cockpitHistoryCommits() (commits []repository.Commit, loading bool
 // cockpitCommitBranchButton names the branch the card shows and lists the local
 // branches to switch to.
 func (a *app) cockpitCommitBranchButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/cockpit_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/cockpit_commits.go
 }
 
 // cockpitCommitGlyph distinguishes merges, tagged releases, branch tips and
@@ -159,5 +159,5 @@ func cockpitCommitHistoryMeta(commit repository.Commit, currentBranch string) st
 // cockpitCommitHistoryCard brings the repository's real, already-loaded
 // History page into the Overview. It does not start another Git history scan.
 func (a *app) cockpitCommitHistoryCard(summary cockpitSummary) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/cockpit_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/cockpit_commits.go
 }

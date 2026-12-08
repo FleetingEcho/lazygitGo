@@ -292,7 +292,7 @@ func showLanguageServerHover(document *codeDocument, start, end int, content str
 }
 
 func renderGoLanguageHover(panel ui.Element, hover *editor.HoverCard, document *codeDocument) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_server_features.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_features.go
 }
 
 func parseLanguageServerHover(raw json.RawMessage) (string, *languageServerRange, bool) {

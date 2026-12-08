@@ -231,19 +231,19 @@ func stackSyncActionLabel(branch repository.StackSyncBranch) string {
 }
 
 func stackSyncMessageView(text string, danger bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/stack_sync.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/stack_sync.go
 }
 
 func stackSyncPlanBranchView(branch repository.StackSyncBranch) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/stack_sync.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/stack_sync.go
 }
 
 func stackSyncPlanView(plan repository.StackSyncPlan) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/stack_sync.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/stack_sync.go
 }
 
 func stackSyncResultBranchesView(result repository.StackSyncResult) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/stack_sync.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/stack_sync.go
 }
 
 // stackSyncPushGroups is display-only grouping. Applying and recording pushes
@@ -268,9 +268,9 @@ func stackSyncPushGroups(pushes []repository.StackSyncPushResult) [][]repository
 }
 
 func stackSyncPushResultsView(result repository.StackSyncResult) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/stack_sync.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/stack_sync.go
 }
 
 func (a *app) stackSyncModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/stack_sync.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/stack_sync.go
 }

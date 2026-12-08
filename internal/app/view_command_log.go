@@ -18,7 +18,7 @@ const commandLogTimestampLayout = "2006-01-02 15:04:05"
 // commandLogModal is a read-only projection of one repository's canonical
 // session logger. Its page size never controls command recording or output.
 func (a *app) commandLogModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_command_log.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_command_log.go
 }
 
 // commandLogEntries copies the mutex-protected record before the frame walks
@@ -31,18 +31,18 @@ func (a *app) commandLogEntries() []repository.CommandEntry {
 }
 
 func (a *app) commandLogHeader(count int, entries []repository.CommandEntry) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_command_log.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_command_log.go
 }
 
 // commandLogBody virtualizes visible rows and reveals one exact command ID.
 // EndReached is supplied by MyGo only after user scrolling, not initial layout
 // or programmatic failure navigation. Expanding a page is in-memory UI work.
 func (a *app) commandLogBody(entries []repository.CommandEntry) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_command_log.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_command_log.go
 }
 
 func commandLogEntryStatusStyle(entry repository.CommandEntry) (string, s.Color, *ui.SVG) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_command_log.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_command_log.go
 	return *new(string), *new(s.Color), *new(*ui.SVG)
 }
 
@@ -63,7 +63,7 @@ func (a *app) commandLogEntrySourceText(entry repository.CommandEntry) string {
 }
 
 func (a *app) commandLogEntry(entry repository.CommandEntry, reveal ...bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_command_log.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_command_log.go
 }
 
 func (a *app) commandLogOutputExpanded(entry repository.CommandEntry) bool {
@@ -79,11 +79,11 @@ func (a *app) commandLogOutputExpanded(entry repository.CommandEntry) bool {
 }
 
 func (a *app) commandLogEntryMenu(entry repository.CommandEntry) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_command_log.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_command_log.go
 }
 
 func (a *app) commandLogFooter(entries []repository.CommandEntry) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_command_log.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_command_log.go
 }
 
 func commandCount(count int) string {
