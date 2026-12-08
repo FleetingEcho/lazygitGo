@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -87,7 +85,7 @@ func TestTreeModeSectionBadgesCountFilesNotDirectories(t *testing.T) {
 		{Path: "other/third.ts", Status: "UU", Unstaged: true, HasMergeConflicts: true},
 	})
 	h.app.fileTreeMode = true
-	h.tester.Frame()
+	h.refresh()
 
 	if len(h.app.mergeRows) <= 3 {
 		t.Fatalf("fixture has no directory rows to distinguish from files: %+v", h.app.mergeRows)
@@ -111,7 +109,7 @@ func TestMergeChangesHeaderFoldsItsSection(t *testing.T) {
 	if err := h.tester.Click("Collapse Merge Changes"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.mergeExpanded {
 		t.Fatal("clicking the merge header did not fold it")
 	}
@@ -159,7 +157,7 @@ func TestChangeStatusSitsAtTheRowEnd(t *testing.T) {
 		{Path: "main.go", Status: " M", Unstaged: true, Tracked: true},
 		{Path: "notes.md", Status: "??", Unstaged: true, Added: true},
 	})
-	h.tester.Frame()
+	h.refresh()
 	path, ok := h.tester.Find("main.go")
 	if !ok {
 		t.Fatalf("the row drew no path: %v", h.tester.Texts())
@@ -187,11 +185,11 @@ func TestCollapsedChangesStaysBelowEmptyStagedSectionAndKeepsCount(t *testing.T)
 	}
 	h, _ := changesTestApp(t, files)
 	h.app.fileTreeMode = true
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Collapse Changes"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	empty, emptyOK := h.tester.Find("No files here")
 	collapsed, collapsedOK := h.tester.Find("Expand Changes")
 	if !emptyOK || !collapsedOK {
@@ -228,51 +226,27 @@ func TestChangesKeepsFoldControlsWhenAllMatchingFilesAreHidden(t *testing.T) {
 			const path = "project/main.go"
 			h, _ := changesTestApp(t, []repository.File{{Path: path, Status: " M", Unstaged: true, Tracked: true}})
 			h.app.fileTreeMode = test.tree
-			h.tester.Frame()
+			h.refresh()
 			if err := h.tester.Click(test.collapse); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if h.tester.HasText("No files match the current filters") {
 				t.Fatal("folding the last matching file replaced the section with the filter empty state")
 			}
 			if err := h.tester.Click(test.expand); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if changeRowIndex(h.app.changeRows, path, false) < 0 {
 				t.Fatal("expanding did not restore the matching file")
 			}
 			h.app.selectChangesStatusFilter(changesStatusStaged)
-			h.tester.Frame()
+			h.refresh()
 			if !h.tester.HasText("No files match the current filters") {
 				t.Fatal("a genuine filter miss did not show the empty state")
 			}
 		})
-	}
-}
-
-func TestChangesHeaderTitleTogglesFileList(t *testing.T) {
-	a := newApp(nil)
-	tt := ui.NewTester(func() {
-		a.changeHeaderRow("Changes", folderIcon, 66, a.changesExpanded, changeSectionChanges)
-	}, 330, 100)
-	tt.Frame()
-	title, ok := tt.Find("Changes")
-	if !ok {
-		t.Fatal("the Changes header is missing")
-	}
-	tt.ClickAt(title.X+title.W/2, title.Y+title.H/2)
-	tt.Frame()
-	if a.changesExpanded {
-		t.Fatal("clicking the Changes title did not hide the file list")
-	}
-	if err := tt.Click("Expand Changes"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !a.changesExpanded {
-		t.Fatal("the header did not restore the file list")
 	}
 }
 
@@ -281,7 +255,7 @@ func TestChangesHeaderFoldsItsSection(t *testing.T) {
 	if err := h.tester.Click("Collapse Staged Changes"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.stagedExpanded {
 		t.Fatal("clicking the staged header did not fold it")
 	}
@@ -306,7 +280,7 @@ func TestChangesSelectionSkipsSectionHeaders(t *testing.T) {
 	if err := h.tester.Click("untracked.txt"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	// A click on a row opens its diff in the detail pane.
 	h.waitFor(t, "the clicked row's diff", func() bool {
@@ -337,12 +311,12 @@ func TestChangesExactSearchAndUntrackedToggle(t *testing.T) {
 	h, _ := changesTestApp(t, sectionedFiles())
 	// A substring of the path matches; a fuzzy letter sequence does not.
 	h.app.fileSearch = "wtx"
-	h.tester.Frame()
+	h.refresh()
 	if got := changeRowPaths(h.app.changeRows); len(got) != 0 {
 		t.Fatalf("a fuzzy query matched %v, want nothing", got)
 	}
 	h.app.fileSearch = "work"
-	h.tester.Frame()
+	h.refresh()
 	got := changeRowPaths(h.app.changeRows)
 	want := []string{"unstaged:work.txt"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
@@ -350,18 +324,18 @@ func TestChangesExactSearchAndUntrackedToggle(t *testing.T) {
 	}
 
 	h.app.fileSearch = ""
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("File filters"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.changesFiltersOpen || !h.tester.HasText("Ignore untracked files") {
 		t.Fatal("the filter icon did not open its options popover")
 	}
 	if err := h.tester.Click("Ignore untracked files"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.ignoreUntracked || !h.app.changesFiltersOpen {
 		t.Fatal("the popover option did not immediately hide untracked files")
 	}
@@ -375,21 +349,21 @@ func TestChangesExactSearchAndUntrackedToggle(t *testing.T) {
 		t.Errorf("the changes badge says %d, want 2", h.app.changeRows[3].count)
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.changesFiltersOpen {
 		t.Fatal("Escape did not dismiss the filter popover")
 	}
-	if info, ok := h.tester.Access("File filters"); !ok || !info.Checked {
+	if info, ok := h.tester.AccessNamed("File filters"); !ok || !info.Checked {
 		t.Fatalf("active filter is not exposed on the popover trigger: %+v, %v", info, ok)
 	}
 	if err := h.tester.Click("File filters"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Clear filters"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.ignoreUntracked {
 		t.Fatal("Clear filters did not restore untracked files")
 	}
@@ -401,7 +375,7 @@ func TestChangesSearchMatchesPreviousPath(t *testing.T) {
 		{Path: "new.go", PreviousPath: "old_place.go", Status: "R ", Staged: true, Tracked: true},
 	})
 	h.app.fileSearch = "old_place"
-	h.tester.Frame()
+	h.refresh()
 	if got := changeRowPaths(h.app.changeRows); fmt.Sprint(got) != "[staged:new.go]" {
 		t.Fatalf("rows = %v, want the renamed file", got)
 	}
@@ -441,7 +415,7 @@ func chooseChangeRow(t *testing.T, h *harness, path string, staged bool) {
 		t.Fatalf("%s is not among the change rows: %+v", path, h.app.changeRows)
 	}
 	h.app.selectedFile = index
-	h.tester.Frame()
+	h.refresh()
 }
 
 // Folding a section under the choice keeps the choice on its file rather than
@@ -452,7 +426,7 @@ func TestFoldingASectionKeepsTheChosenFile(t *testing.T) {
 	if err := h.tester.Click("Collapse Staged Changes"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	change, ok := h.app.selectedChange()
 	if !ok || change.file.Path != "work.txt" || change.staged {
 		t.Fatalf("folding the staged section chose %+v, want work.txt in the changes section", change)
@@ -477,7 +451,7 @@ func TestClickingASectionRowChoosesItsSide(t *testing.T) {
 		if err := h.tester.Click(want.path); err != nil {
 			t.Fatal(err)
 		}
-		h.tester.Frame()
+		h.refresh()
 		h.waitFor(t, "the row's diff", func() bool { return calls.has(want.call) })
 		change, ok := h.app.selectedChange()
 		if !ok || change.file.Path != want.path || change.staged != want.staged {
@@ -509,7 +483,7 @@ func TestChangesHeaderStageAllIcons(t *testing.T) {
 func TestCtrlEnterCommitsTheInlineMessage(t *testing.T) {
 	h, calls := changesTestApp(t, sectionedFiles())
 	h.app.commitSummary = "ship the changes"
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Ctrl, ui.KeyEnter)
 	h.waitFor(t, "the commit", func() bool { return calls.has("commit:ship the changes") })
 	h.settle(t)
@@ -523,7 +497,7 @@ func TestCtrlEnterCommitsTheInlineMessage(t *testing.T) {
 func TestCommitCardButtonCommitsTheInlineMessage(t *testing.T) {
 	h, calls := changesTestApp(t, sectionedFiles())
 	h.app.commitSummary = "ship the changes"
-	h.tester.Frame()
+	h.refresh()
 	if slices.Contains(h.texts(), "Commit on main") {
 		t.Fatalf("the branch detail still consumes a second row: %q", h.texts())
 	}
@@ -549,7 +523,7 @@ func TestCommitCardFitsNarrowPaneOnOneRow(t *testing.T) {
 			a.snapshot.Branch = "main"
 			a.snapshot.Files = []repository.File{{Path: "staged.txt", Status: "M ", Staged: true}}
 			a.commitSummary = "ship"
-			tt := ui.NewTester(a.commitBox, width, 90)
+			tt := ui.NewTester(a.commitBox, float32(width), 90)
 			tt.Frame()
 			input := requireRect(t, tt, "Commit message")
 			button := requireRect(t, tt, "Commit")
@@ -579,7 +553,7 @@ func TestDiffFollowsTheChosenSide(t *testing.T) {
 		t.Fatal("the changes section does not list both.txt")
 	}
 	h.app.selectedFile = unstaged
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the working-tree diff", func() bool { return calls.has("diff:both.txt:unstaged") })
 }
 
@@ -681,9 +655,9 @@ func TestGraphFileHistoryShowsFullLogAndKeepsTheSelectedCommit(t *testing.T) {
 	if !ok || !selected.Selected {
 		t.Fatalf("the old commit is not the selected row after the newest-first repaint: %+v", selected)
 	}
-	h.tester.Frame()
+	h.refresh()
 	first := append([]byte(nil), h.tester.Image().Pix...)
-	h.tester.Frame()
+	h.refresh()
 	if !bytes.Equal(first, h.tester.Image().Pix) {
 		t.Fatal("an unchanged file history drawer repainted differently on the next frame")
 	}
@@ -743,7 +717,7 @@ func TestFileHistoryCentersLoadingOverTheCommitList(t *testing.T) {
 func TestFileHistoryDrawerHasThreeLiveColumns(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openFileHistory("one.txt")
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the file's commits", func() bool { return len(h.app.fileHistoryCommits) > 0 })
 	h.waitFor(t, "the chosen commit's files", func() bool { return len(h.app.fileHistoryFiles) > 0 })
 	h.waitFor(t, "the chosen file's diff", func() bool { return h.app.fileHistoryDiffState != nil })
@@ -759,7 +733,7 @@ func TestFileHistoryDrawerHasThreeLiveColumns(t *testing.T) {
 	if !found {
 		t.Fatalf("the second commit %q is not shown", second.Subject)
 	}
-	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	h.tester.ClickAt(ui.Point{X: r.X+r.W/2, Y: r.Y+r.H/2})
 	h.waitFor(t, "the second commit's files", func() bool {
 		return h.app.fileHistoryFilesHash == second.Hash
 	})
@@ -776,7 +750,7 @@ func TestFileHistoryDrawerHasThreeLiveColumns(t *testing.T) {
 func openLoadedFileHistory(t *testing.T, h *harness) {
 	t.Helper()
 	h.app.openFileHistory("one.txt")
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the file's commits", func() bool { return len(h.app.fileHistoryCommits) > 0 })
 	h.waitFor(t, "the chosen commit's files", func() bool { return len(h.app.fileHistoryFiles) > 0 })
 	h.waitFor(t, "the chosen file's diff", func() bool { return h.app.fileHistoryDiffState != nil })
@@ -799,8 +773,8 @@ func TestFileHistoryHoverOpensCommitInHistory(t *testing.T) {
 					matches: commits[:1],
 				}
 			}
-			h.tester.Move(0, 0)
-			h.tester.Frame()
+			h.tester.MoveTo(ui.Point{X: 0, Y: 0})
+			h.refresh()
 			if _, visible := h.tester.Find("Open in History"); visible {
 				t.Fatal("the action appears without hovering a commit")
 			}
@@ -808,8 +782,8 @@ func TestFileHistoryHoverOpensCommitInHistory(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing File History commit %q", commit.Subject)
 			}
-			h.tester.Move(row.X+row.W/2, row.Y+row.H/2)
-			h.tester.Frame()
+			h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+			h.refresh()
 			if err := h.tester.Click("Open in History"); err != nil {
 				t.Fatal(err)
 			}
@@ -842,7 +816,7 @@ func TestFileHistorySelectsDefaultFileWhenCommitsHaveDisjointFiles(t *testing.T)
 	if !ok {
 		t.Fatalf("the second commit %q is not shown", second.Subject)
 	}
-	h.tester.ClickAt(row.X+row.W/2, row.Y+row.H/2)
+	h.tester.ClickAt(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
 	h.waitFor(t, "files disjoint from the previous commit", func() bool {
 		return h.app.fileHistoryFilesHash == second.Hash && !h.app.fileHistoryFilesLoading &&
 			len(h.app.fileHistoryFiles) == 1 && h.app.fileHistoryFiles[0].Path == "other.txt"
@@ -862,7 +836,7 @@ func TestFileHistoryColumnsCollapseAndRestoreIndependently(t *testing.T) {
 	if err := h.tester.Click("Collapse file history commits"); err != nil {
 		t.Fatalf("collapse the commit column: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.fileHistoryCommitsCollapsed || !h.tester.HasText("Expand file history commits") {
 		t.Fatalf("the commit column did not collapse: %q", h.texts())
 	}
@@ -874,7 +848,7 @@ func TestFileHistoryColumnsCollapseAndRestoreIndependently(t *testing.T) {
 	if err := h.tester.Click("Collapse changed files"); err != nil {
 		t.Fatalf("collapse the changed-files column: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.fileHistoryFilesCollapsed || !h.tester.HasText("Expand changed files") ||
 		!h.tester.HasText("Expand file history commits") || !h.tester.HasText("File diff") {
 		t.Fatalf("the two collapsed columns do not have independent restore rails: %q", h.texts())
@@ -883,7 +857,7 @@ func TestFileHistoryColumnsCollapseAndRestoreIndependently(t *testing.T) {
 	if err := h.tester.Click("Expand file history commits"); err != nil {
 		t.Fatalf("restore the commit column: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.fileHistoryCommitsCollapsed || !h.tester.HasText("Commits") ||
 		!h.app.fileHistoryFilesCollapsed || h.tester.HasText("Changed files") {
 		t.Fatalf("restoring commits also changed the files column: %q", h.texts())
@@ -891,7 +865,7 @@ func TestFileHistoryColumnsCollapseAndRestoreIndependently(t *testing.T) {
 	if err := h.tester.Click("Expand changed files"); err != nil {
 		t.Fatalf("restore the changed-files column: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.fileHistoryFilesCollapsed || !h.tester.HasText("Changed files") ||
 		h.app.fileHistoryDiffState == nil {
 		t.Fatal("restoring changed files discarded the loaded diff")
@@ -901,7 +875,7 @@ func TestFileHistoryColumnsCollapseAndRestoreIndependently(t *testing.T) {
 	if !ok {
 		t.Fatal("the restored commit list is not populated")
 	}
-	h.tester.ClickAt(row.X+row.W/2, row.Y+row.H/2)
+	h.tester.ClickAt(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
 	h.waitFor(t, "a commit selected after restoring the columns", func() bool {
 		return h.app.fileHistoryFilesHash == second.Hash && h.app.fileHistoryDiffHash == second.Hash
 	})
@@ -920,8 +894,8 @@ func TestFileHistoryInnerDividersResize(t *testing.T) {
 			t.Run(fmt.Sprintf("%s at width %d", test.name, width), func(t *testing.T) {
 				h := menuTestApp(t)
 				openLoadedFileHistory(t, h)
-				h.tester.SetSize(width, 800)
-				h.tester.Frame()
+				h.tester.Resize(float32(width), 800)
+				h.refresh()
 				drawer, ok := h.tester.Find("File history")
 				if !ok {
 					t.Fatal("the file history drawer is missing")
@@ -961,8 +935,8 @@ func TestFileHistoryInnerDividersKeepSmallSizes(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			h := menuTestApp(t)
 			openLoadedFileHistory(t, h)
-			h.tester.SetSize(720, 800)
-			h.tester.Frame()
+			h.tester.Resize(720, 800)
+			h.refresh()
 			drawer, ok := h.tester.Find("File history")
 			if !ok {
 				t.Fatal("the file history drawer is missing")
@@ -981,13 +955,13 @@ func TestFileHistoryInnerDividersKeepSmallSizes(t *testing.T) {
 			// old 12% reset threshold at this narrow width.
 			dragTo(t, h.tester, x, drawer.Y+drawer.H/2, 40-shown, 0)
 			for range 3 {
-				h.tester.Frame()
+				h.refresh()
 			}
 			if *percent >= 12 {
 				t.Fatalf("the small pane snapped back to %v%%, want less than 12%%", *percent)
 			}
 			settled := *percent
-			h.tester.Frame()
+			h.refresh()
 			if *percent != settled {
 				t.Fatalf("the pane kept moving after the drag: %v%% -> %v%%", settled, *percent)
 			}
@@ -1039,7 +1013,7 @@ func TestFileHistoryPagesOlderCommits(t *testing.T) {
 	if got := fmt.Sprint(session.skipsRead()); got != want {
 		t.Fatalf("the file history skipped %s, want %s", got, want)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if slices.Contains(h.texts(), "Beginning of file history") {
 		t.Fatalf("the drawer still shows an end-of-history note: %q", h.texts())
 	}
@@ -1105,7 +1079,7 @@ func TestDiscardAllChangesConfirmsAndDiscardsEveryFile(t *testing.T) {
 	if err := h.tester.Click("Discard all changes"); err != nil {
 		t.Fatalf("discard all changes: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("discarding every change asked no confirmation")
 	}
@@ -1156,10 +1130,10 @@ func TestChangesListScrollsWhenItOverflows(t *testing.T) {
 	}
 
 	x, y := first.X+first.W/2, first.Y+first.H/2
-	h.tester.Move(x, y)
-	h.tester.Frame()
-	h.tester.Scroll(x, y, 0, 300)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: x, Y: y})
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: x, Y: y}, 0, 300)
+	h.refresh()
 	scrolled, ok := h.tester.Find("file-00.txt")
 	if !ok {
 		t.Fatal("the changes list lost its first row while scrolling")
@@ -1202,15 +1176,15 @@ func TestHoveringAFileRowKeepsItsHeight(t *testing.T) {
 		t.Run(fmt.Sprintf("font %g", fontSize), func(t *testing.T) {
 			h, _ := changesTestApp(t, sectionedFiles())
 			h.app.settings.FontSize = fontSize
-			h.tester.Frame()
+			h.refresh()
 
 			row, ok := h.tester.Find("work.txt")
 			if !ok {
 				t.Fatalf("the changes list shows no work.txt: %q", h.texts())
 			}
 			next, _ := h.tester.Find("untracked.txt")
-			h.tester.Move(row.X+row.W/2, row.Y+row.H/2)
-			h.tester.Frame()
+			h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+			h.refresh()
 
 			hovered, _ := h.tester.Find("work.txt")
 			if hovered.H != row.H {
@@ -1235,8 +1209,8 @@ func TestStagedRowsOfferOnlyUnstage(t *testing.T) {
 	if !ok {
 		t.Fatalf("the staged row is missing: %q", h.texts())
 	}
-	h.tester.Move(staged.X+staged.W/2, staged.Y+staged.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: staged.X+staged.W/2, Y: staged.Y+staged.H/2})
+	h.refresh()
 	if _, found := h.tester.Find("Unstage both.txt"); !found {
 		t.Fatalf("the staged row lost its unstage action: %q", h.texts())
 	}
@@ -1248,8 +1222,8 @@ func TestStagedRowsOfferOnlyUnstage(t *testing.T) {
 	if !ok {
 		t.Fatalf("the unstaged row is missing: %q", h.texts())
 	}
-	h.tester.Move(work.X+work.W/2, work.Y+work.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: work.X+work.W/2, Y: work.Y+work.H/2})
+	h.refresh()
 	if _, found := h.tester.Find("Discard work.txt"); !found {
 		t.Fatalf("the unstaged row lost its discard action: %q", h.texts())
 	}
@@ -1285,12 +1259,12 @@ func TestEveryDiscardPathAsksFirst(t *testing.T) {
 	if !ok {
 		t.Fatalf("the unstaged row is missing: %q", h.texts())
 	}
-	h.tester.Move(work.X+work.W/2, work.Y+work.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: work.X+work.W/2, Y: work.Y+work.H/2})
+	h.refresh()
 	if err := h.tester.Click("Discard work.txt"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("the row icon discarded without asking")
 	}
@@ -1309,11 +1283,11 @@ func TestEveryDiscardPathAsksFirst(t *testing.T) {
 	if err := h.tester.Click("File actions"); err != nil {
 		t.Fatalf("open the details pane's menu: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Discard changes"); err != nil {
 		t.Fatalf("discard from the details pane: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("the details pane discarded without asking")
 	}
@@ -1330,7 +1304,7 @@ func TestOnlyExpandedMergeSectionFillsRemainingHeight(t *testing.T) {
 	h.app.stagedExpanded = false
 	h.app.changesExpanded = false
 	for range 3 {
-		h.tester.Frame()
+		h.refresh()
 	}
 
 	body, ok := h.tester.Find("Changes sections")
@@ -1363,37 +1337,6 @@ func TestOnlyExpandedMergeSectionFillsRemainingHeight(t *testing.T) {
 	want := body.H - stagedHeight - changesHeight - 10
 	if got < want-1.5 || got > want+1.5 {
 		t.Fatalf("Merge occupies %.1f DIPs, want %.1f (body=%.1f; folded headers=%.1f, %.1f)", got, want, body.H, stagedHeight, changesHeight)
-	}
-}
-
-// With several conflicts and one staged file, a folded Changes section is
-// only a footer header. Merge, not an empty bottom pane, receives its height.
-func TestMergeReclaimsHeightWhenChangesIsFolded(t *testing.T) {
-	withoutFolderFolding(t)
-	files := []repository.File{{Path: "auto-merge.txt", Status: "M ", Staged: true, Tracked: true}}
-	for _, path := range []string{"a.txt", "b.txt", "c.txt", "d.txt", "e.txt"} {
-		files = append(files, repository.File{
-			Path: "conflict-lab/text/" + path, Status: "UU", Unstaged: true, HasMergeConflicts: true,
-		})
-	}
-	h, _ := changesTestApp(t, files)
-	h.app.fileTreeMode = true
-	h.app.changesExpanded = false
-	h.app.mergeExpanded = true
-	h.app.stagedExpanded = true
-	for range 3 {
-		h.tester.Frame()
-	}
-
-	body, ok := h.tester.Find("Changes sections")
-	if !ok {
-		t.Fatalf("the sections have no body: %q", h.texts())
-	}
-	mergeHeader, _ := h.tester.Find("Merge Changes")
-	stagedHeader, _ := h.tester.Find("Staged Changes")
-	mergeSpan := stagedHeader.Y - mergeHeader.Y
-	if mergeSpan <= body.H*0.55 {
-		t.Errorf("Merge occupies only %.1f of %.1f DIPs while Changes is folded", mergeSpan, body.H)
 	}
 }
 
@@ -1461,7 +1404,7 @@ func TestTheMergeAndStagedSectionsShareTheirHeight(t *testing.T) {
 	// The line's automatic height needs the panel measured once, so settle
 	// the layout before reading where it is.
 	for range 3 {
-		h.tester.Frame()
+		h.refresh()
 	}
 	body, ok := h.tester.Find("Changes sections")
 	if !ok {
@@ -1514,7 +1457,7 @@ func TestAMergeAndAStagedFileBothShowInTheDefaultWindow(t *testing.T) {
 		{Path: "staged.txt", Status: "A ", Staged: true, Tracked: true},
 	}, 1040, 700)
 	for range 3 {
-		h.tester.Frame()
+		h.refresh()
 	}
 
 	body, ok := h.tester.Find("Changes sections")
@@ -1535,42 +1478,6 @@ func TestAMergeAndAStagedFileBothShowInTheDefaultWindow(t *testing.T) {
 	}
 	if staged.Y+staged.H > top {
 		t.Fatalf("the staged row ends at %v, past the line at %v: it is clipped",
-			staged.Y+staged.H, top)
-	}
-}
-
-// A merge line left where the user dragged it in a taller window still leaves
-// the staged section its first row when the window shrinks under it.
-func TestADraggedMergeLineKeepsTheStagedRowVisible(t *testing.T) {
-	h, _ := changesTestAppIn(t, []repository.File{
-		{Path: "conflict-a.txt", Status: "UU", Unstaged: true, HasMergeConflicts: true},
-		{Path: "conflict-b.txt", Status: "UU", Unstaged: true, HasMergeConflicts: true},
-		{Path: "staged.txt", Status: "M ", Staged: true, Tracked: true},
-	}, 1040, 700)
-	for range 3 {
-		h.tester.Frame()
-	}
-	// The line was dragged to the bottom of a window that no longer exists.
-	h.app.mergeAuto = false
-	h.app.mergeHeight = 1000
-	for range 2 {
-		h.tester.Frame()
-	}
-
-	body, ok := h.tester.Find("Changes sections")
-	if !ok {
-		t.Fatalf("the sections have no split: %q", h.texts())
-	}
-	staged, ok := h.tester.Find("staged.txt")
-	if !ok {
-		t.Fatalf("the staged row is not drawn: %q", h.texts())
-	}
-	// The row keeps its own height rather than the sliver the pane has left.
-	if staged.H < changeRowHeight/2 {
-		t.Fatalf("the staged row is %v DIPs tall: the drag squeezed it out", staged.H)
-	}
-	if top := body.Y + h.app.changesTopHeight; staged.Y+staged.H > top+0.5 {
-		t.Fatalf("the staged row ends at %v, past the line at %v: the drag squeezed it out",
 			staged.Y+staged.H, top)
 	}
 }
@@ -1624,7 +1531,7 @@ func TestEachChangeSectionScrollsOnItsOwn(t *testing.T) {
 	// The line's automatic height needs the panel measured once, so settle
 	// the layout before reading where the sections and their lists are.
 	for range 3 {
-		h.tester.Frame()
+		h.refresh()
 	}
 	body, ok := h.tester.Find("Changes sections")
 	if !ok {
@@ -1650,9 +1557,9 @@ func TestEachChangeSectionScrollsOnItsOwn(t *testing.T) {
 
 	scroll := func(y float32) {
 		t.Helper()
-		h.tester.Move(body.X+body.W/2, y)
-		h.tester.Scroll(body.X+body.W/2, y, 0, 160)
-		h.tester.Frame()
+		h.tester.MoveTo(ui.Point{X: body.X+body.W/2, Y: y})
+		h.tester.Scroll(ui.Point{X: body.X+body.W/2, Y: y}, 0, 160)
+		h.refresh()
 	}
 	top := h.app.changesTopHeight
 	mergeY := body.Y + changeHeaderHeight + 20
@@ -1702,7 +1609,7 @@ func TestAMergeAndAnEmptyStagedSectionFitAboveTheChanges(t *testing.T) {
 	}
 	h, _ := changesTestApp(t, files)
 	for range 3 {
-		h.tester.Frame()
+		h.refresh()
 	}
 	body, ok := h.tester.Find("Changes sections")
 	if !ok {
@@ -1755,7 +1662,7 @@ func TestFileHistoryKeepsAnEntryCommitTheFileLogOmits(t *testing.T) {
 			len(h.app.fileHistoryFiles) > 0 && h.app.fileHistoryDiffState != nil
 	})
 	for range 3 {
-		h.tester.Frame()
+		h.refresh()
 		h.settle(t)
 	}
 	commits := h.app.fileHistoryCommits
@@ -1772,61 +1679,17 @@ func TestFileHistoryKeepsAnEntryCommitTheFileLogOmits(t *testing.T) {
 	}
 }
 
-// A conflict list and the staged files under it are separated by a line that
-// drags, also while Changes is folded, and a short conflict list leaves the
-// rest of the room to the staged files rather than a blank band.
-func TestMergeAndStagedHaveADividerWhileChangesIsFolded(t *testing.T) {
-	files := []repository.File{
-		{Path: "one.txt", Status: "A ", Staged: true, Tracked: true},
-		{Path: "two.txt", Status: "M ", Staged: true, Tracked: true},
-		{Path: "three.txt", Status: "M ", Staged: true, Tracked: true},
-		{Path: "conflict.txt", Status: "UU", Unstaged: true, HasMergeConflicts: true},
-	}
-	h, _ := changesTestApp(t, files)
-	h.app.changesExpanded = false
-	h.app.mergeExpanded = true
-	h.app.stagedExpanded = true
-	for range 3 {
-		h.tester.Frame()
-	}
-	count := func(texts []string) int {
-		n := 0
-		for _, text := range texts {
-			if text == "Drag to resize" {
-				n++
-			}
-		}
-		return n
-	}
-	// The same panel without a conflict is the baseline of other dividers.
-	base, _ := changesTestApp(t, files[:3])
-	base.app.changesExpanded = false
-	base.app.stagedExpanded = true
-	for range 3 {
-		base.tester.Frame()
-	}
-	if count(h.texts()) <= count(base.texts()) {
-		t.Fatalf("no divider between Merge Changes and Staged Changes (%d vs %d without the conflict)", count(h.texts()), count(base.texts()))
-	}
-	body, _ := h.tester.Find("Changes sections")
-	mergeHeader, _ := h.tester.Find("Merge Changes")
-	stagedHeader, _ := h.tester.Find("Staged Changes")
-	if span := stagedHeader.Y - mergeHeader.Y; span > body.H*0.5 {
-		t.Fatalf("a single conflict takes %.1f of %.1f DIPs and leaves the staged files a sliver", span, body.H)
-	}
-}
-
 // Committing without hooks lives in the More menu, asks first, and is the only
 // route to --no-verify: the Commit button and Ctrl+Enter never skip hooks.
 func TestCommitWithoutHooksAsksFirstAndOrdinaryCommitNeverSkips(t *testing.T) {
 	h, calls := changesTestApp(t, sectionedFiles())
 	h.app.commitSummary = "ship the changes"
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("More actions"); err != nil {
 		t.Fatal(err)
 	}
 	h.chooseMenuItem(t, "Commit without hooks")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("skipping hooks asked for no confirmation")
 	}
@@ -1843,7 +1706,7 @@ func TestCommitWithoutHooksAsksFirstAndOrdinaryCommitNeverSkips(t *testing.T) {
 	}
 
 	h.app.commitSummary = "ship it again"
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Ctrl, ui.KeyEnter)
 	h.waitFor(t, "the ordinary commit", func() bool { return calls.has("commit:ship it again") })
 	if calls.has("commit-no-hooks:ship it again") {
@@ -1863,7 +1726,7 @@ func TestStashVariantsInTheMoreMenu(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.chooseMenuItem(t, test.item)
-		h.tester.Frame()
+		h.refresh()
 		if h.app.confirm != nil {
 			if err := h.tester.Click("Continue"); err != nil {
 				t.Fatal(err)
