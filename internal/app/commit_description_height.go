@@ -184,7 +184,10 @@ func (a *app) commitDescriptionSplit(chosen func() (repository.Commit, bool), st
 		if difference := now.height - message.height; difference > 0.5 || difference < -0.5 {
 			message.height, applied = now.height, now.height
 			redraw()
+			return
 		}
+		// The size already fits: still the view's own, so a drag shows.
+		applied = message.height
 	})
 	return element
 }
