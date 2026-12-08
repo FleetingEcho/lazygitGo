@@ -410,6 +410,11 @@ func (a *app) addCustomPatchCurrentHunk() {
 	if !ok || a.commitDiffState == nil || a.commitDiffPatch == "" {
 		return
 	}
+	if a.diffWholeFile {
+		// The whole file is one hunk to Git: it would add every change.
+		a.notify("warning", tr("Hunk action unavailable"), tr("Turn off Show whole file to add a hunk to the patch."))
+		return
+	}
 	hunk, _ := a.commitDiffState.CurrentHunk()
 	parsed, err := editor.ParsePatch(a.commitDiffPatch)
 	if err != nil || len(parsed) != 1 {

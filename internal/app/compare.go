@@ -345,13 +345,13 @@ func compareDiffActionButton(label, tooltip string, icon *ui.SVG, active bool, d
 // compact title-bar group, followed by download and fullscreen.
 func (a *app) compareDiffViewOptions(fullscreen bool) {
 	type options struct {
-		whitespace, split, connectors, wrap, moved, max bool
-		context                                         int
+		whitespace, split, connectors, wrap, moved, max, whole bool
+		context                                                int
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 		ui.DynamicOn(live(func() options {
 			return options{a.compare.options.IgnoreWhitespace, a.diffSplit, diffConnectors.Load(), a.diffWrap,
-				diffMovedLines.Load(), a.paneMax.on, a.compare.options.ContextLines}
+				diffMovedLines.Load(), a.paneMax.on, a.diffWholeFile, a.compare.options.ContextLines}
 		}), func(now options) {
 			compareDiffActionButton("Toggle whitespace-only diff changes", "Alt+W · Hide or show whitespace-only changes",
 				diffWhitespaceIcon, now.whitespace, nil, a.toggleDiffWhitespace)
@@ -365,6 +365,7 @@ func (a *app) compareDiffViewOptions(fullscreen bool) {
 				})
 			})
 			contextButton.OnClick(handler(a.cycleDiffContext))
+			compareDiffActionButton("Show whole file", wholeFileTooltip, fileDocIcon, now.whole, nil, a.toggleWholeFile)
 
 			layoutTooltip, layoutIcon := "Switch to side-by-side diff", diffSplitIcon
 			if now.split {
@@ -812,14 +813,17 @@ func (a *app) startCompareDiff(key, from, to string, file repository.CommitFile)
 	generation := a.generation
 	token := a.compare.token
 	options := a.compare.appliedOptions
+	whole := a.diffWholeFile
 	layout, wrap := a.diffLayout(), a.diffWrap
 	ctx := a.repositoryWork.Context()
 	go func() {
 		defer a.recoverBackground()
-		diff, err := requireHistorySession(session).CompareFileDiff(ctx, from, to, file, options)
+		diff, used, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
+			return requireHistorySession(session).CompareFileDiff(ctx, from, to, file, options)
+		})
 		var state *editor.DiffState
 		if err == nil && (diff.Patch != "" || diff.OldText != "" || diff.NewText != "") {
-			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, options)
+			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, used)
 		}
 		a.updateChanged(func() bool {
 			if generation != a.generation || token != a.compare.token || a.compare.diffKey != key {
@@ -830,6 +834,7 @@ func (a *app) startCompareDiff(key, from, to string, file repository.CommitFile)
 				a.compare.diffError = safeError(err)
 				return a.workspaceTab == sectionCompare
 			}
+			a.showWholeFileResult(state, used, tooLarge)
 			a.compare.diffPatch = diff.Patch
 			a.compare.diffState = state
 			return a.workspaceTab == sectionCompare

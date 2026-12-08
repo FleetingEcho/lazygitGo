@@ -30,6 +30,7 @@ func (a *app) commitFileMenu(m *ui.Menu, commit *repository.Commit, file reposit
 			a.openFileHistoryFrom(file.Path, *commit)
 		}
 	}))
+	a.wholeFileMenuItem(m)
 	if commit != nil && a.customPatchActive() {
 		m.Item(tr("Add file to Custom Patch")).Shortcut(a.menuKey("Historical files", ui.Ctrl, ui.KeyB)).
 			Disabled(a.actionBusy || a.session == nil).OnClick(handler(func() { a.beginAddCustomPatchFile(*commit, file, nil) }))
@@ -423,14 +424,17 @@ func (a *app) loadFileHistoryDiff(commit repository.Commit, file repository.Comm
 	session := a.session
 	layout, wrap := a.diffLayout(), a.diffWrap
 	options := a.diffOptions
+	whole := a.diffWholeFile
 	ctx := a.repositoryWork.Context()
 	go func() {
 		defer a.recoverBackground()
-		diff, err := requireHistorySession(session).CommitFileDiff(ctx, commit, file, options)
+		diff, used, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
+			return requireHistorySession(session).CommitFileDiff(ctx, commit, file, options)
+		})
 		var state *editor.DiffState
 		var media *mediaReview
 		if err == nil {
-			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, options)
+			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, used)
 			if err == nil && state == nil && isMediaPath(file.Path) {
 				media, err = loadMediaReview(ctx, session, repository.MediaRequest{
 					Source: repository.MediaCommit, Commit: commit, CommitFile: file,
@@ -446,6 +450,7 @@ func (a *app) loadFileHistoryDiff(commit repository.Commit, file repository.Comm
 				a.fileHistoryDiffError = safeError(err)
 				return true
 			}
+			a.showWholeFileResult(state, used, tooLarge)
 			a.fileHistoryDiffPatch = diff.Patch
 			// Bring the first change into view, as the Changes diff does,
 			// so a hunk far down the file doesn't need a manual scroll.

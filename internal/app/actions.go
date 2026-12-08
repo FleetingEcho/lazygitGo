@@ -760,10 +760,13 @@ func (a *app) requestFileDiffMode(quiet bool) {
 	// into its worker rather than reading app fields there.
 	layout, wrap := a.diffLayout(), a.diffWrap
 	options := a.diffOptions
+	whole := a.diffWholeFile
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		diff, err := requireWorkingTreeDiffSession(session).Diff(ctx, file, options)
+		diff, options, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
+			return requireWorkingTreeDiffSession(session).Diff(ctx, file, options)
+		})
 		if err == nil && ctx.Err() != nil {
 			err = ctx.Err()
 		}
@@ -799,6 +802,10 @@ func (a *app) requestFileDiffMode(quiet bool) {
 			}
 			a.cancelDiff = nil
 			a.diffLoading = false
+			if tooLarge && !quiet {
+				a.diffWholeFile = false
+				a.notify("warning", tr("Too large to show whole"), tr("The usual lines around each change are shown instead."))
+			}
 			resumeHunk := a.diffResumeHunk
 			a.diffResumeHunk = nil
 			if err != nil {
