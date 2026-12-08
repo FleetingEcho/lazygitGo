@@ -1,7 +1,3 @@
-//go:build uiport
-
-// Tests of commit_actions_coverage_test.go that wait for views not ported yet.
-
 package app
 
 import (
@@ -46,7 +42,7 @@ func TestCommitMenuCommandsThatActOnAppState(t *testing.T) {
 			t.Fatal("Open Rebase TODO did not open the Rebase TODO dialog")
 		}
 		h.app.closeRebaseModal()
-		h.tester.Frame()
+		h.refresh()
 		h.rightClick(t, coverageCommit)
 		h.chooseMenuItem(t, "Cancel marked base commit")
 		if h.app.markedBaseCommit.Hash != "" {
