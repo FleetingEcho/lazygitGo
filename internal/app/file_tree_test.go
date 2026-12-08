@@ -54,23 +54,6 @@ func TestBuildFileTreeRowsKeepsSourceIdentityAndCollapsesParents(t *testing.T) {
 	}
 }
 
-func nestedTreeCommitFiles() []repository.CommitFile {
-	return []repository.CommitFile{
-		{Path: "README.md", Status: "M"},
-		{Path: "src/main.go", Status: "M"},
-		{Path: "src/ui/app.go", Status: "A"},
-		{Path: "z.txt", Status: "D"},
-	}
-}
-
-func visibleCommitTreePaths(rows []fileTreeRow) []string {
-	paths := make([]string, len(rows))
-	for i, row := range rows {
-		paths[i] = row.path
-	}
-	return paths
-}
-
 func TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.snapshot.Files = []repository.File{

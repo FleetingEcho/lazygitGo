@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -17,15 +15,15 @@ func TestCompareCommitDetailMaximizesWithoutBindingHandlesTwice(t *testing.T) {
 	h.app.setCompareCommits(repository.CommitComparison{
 		Ahead: []repository.Commit{{Hash: "abc1234abc", ShortHash: "abc1234", Subject: "Add the thing"}},
 	})
-	h.tester.SetSize(1280, 900)
-	h.tester.Frame()
-	h.tester.Frame()
+	h.tester.Resize(1280, 900)
+	h.refresh()
+	h.refresh()
 
 	if err := h.tester.Click("Maximize"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if !h.app.compare.detailMax {
 		t.Fatal("Maximize did not open the full-size view")
 	}
@@ -35,8 +33,8 @@ func TestCompareCommitDetailMaximizesWithoutBindingHandlesTwice(t *testing.T) {
 	if err := h.tester.Click("Close"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if h.app.compare.detailMax {
 		t.Fatal("Close did not close the full-size view")
 	}

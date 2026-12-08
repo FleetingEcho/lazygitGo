@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"strconv"
 	"strings"
 
@@ -323,14 +324,85 @@ const compareDiffActionSize float32 = 22
 
 // compareDiffActionButton is deliberately smaller than the ordinary diff
 // toolbar: these actions sit beside the file title rather than on their own row.
-func compareDiffActionButton(label, tooltip string, icon *ui.SVG, active, disabled bool, run func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
+func compareDiffActionButton(label, tooltip string, icon *ui.SVG, active bool, disabled func() bool, run func()) ui.Element {
+	var button ui.Element
+	if active {
+		button = navPrimaryButton("")
+	} else {
+		button = navButton("")
+	}
+	button.Style(s.Width(compareDiffActionSize), s.Height(compareDiffActionSize), s.Padding(0),
+		s.Align(s.Center), s.Justify(s.Center)).Label(tr(label)).Tooltip(tr(tooltip))
+	if disabled != nil {
+		button.Disabled(liveBool(disabled))
+	}
+	button.Children(func() { ui.Icon(icon).Style(s.FontSize(12)) })
+	button.OnClick(handler(run))
+	return button
 }
 
 // compareDiffViewOptions keeps the patch-read and presentation actions in one
 // compact title-bar group, followed by download and fullscreen.
 func (a *app) compareDiffViewOptions(fullscreen bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
+	type options struct {
+		whitespace, split, connectors, wrap, moved, max bool
+		context                                         int
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+		ui.DynamicOn(live(func() options {
+			return options{a.compare.options.IgnoreWhitespace, a.diffSplit, diffConnectors.Load(), a.diffWrap,
+				diffMovedLines.Load(), a.paneMax.on, a.compare.options.ContextLines}
+		}), func(now options) {
+			compareDiffActionButton("Toggle whitespace-only diff changes", "Alt+W · Hide or show whitespace-only changes",
+				diffWhitespaceIcon, now.whitespace, nil, a.toggleDiffWhitespace)
+			contextButton := navButton("").Style(s.Width(compareDiffActionSize), s.Height(compareDiffActionSize), s.Padding(0),
+				s.Align(s.Center), s.Justify(s.Center)).Label(tr("Change diff context lines")).
+				Tooltip(tr("Alt+U · Cycle through 0, 1, 3, 5, and 10 context lines"))
+			contextButton.Children(func() {
+				ui.Row().Style(s.Gap(1), s.Align(s.Center)).Children(func() {
+					ui.Icon(diffContextIcon).Style(s.FontSize(10))
+					ui.Text(strconv.Itoa(now.context)).Style(smallText(5))
+				})
+			})
+			contextButton.OnClick(handler(a.cycleDiffContext))
+
+			layoutTooltip, layoutIcon := "Switch to side-by-side diff", diffSplitIcon
+			if now.split {
+				layoutTooltip, layoutIcon = "Switch to unified diff", diffUnifiedIcon
+			}
+			compareDiffActionButton("Toggle diff layout", layoutTooltip, layoutIcon, false, nil, a.toggleDiffLayout)
+			if now.split {
+				tip := "Show connecting bands between the sides"
+				if now.connectors {
+					tip = "Hide connecting bands between the sides"
+				}
+				compareDiffActionButton("Toggle diff connectors", tip, diffConnectorsIcon, now.connectors, nil, a.toggleDiffConnectors)
+			}
+			wrapTooltip := "Long lines scroll sideways — click to wrap them"
+			if now.wrap {
+				wrapTooltip = "Long lines are wrapped — click to scroll them sideways"
+			}
+			compareDiffActionButton("Toggle diff line wrapping", wrapTooltip, diffWrapIcon, now.wrap, nil, a.toggleDiffWrap)
+			movedTooltip := "Mark lines that moved within the file (if any)"
+			if now.moved {
+				movedTooltip = "Hide the moved-line notes"
+			}
+			compareDiffActionButton("Toggle moved-line notes", movedTooltip, diffMovedLinesIcon, now.moved, nil, a.toggleDiffMovedLines)
+			compareDiffActionButton("Save diff", "Save this diff to a file", downloadIcon, false, func() bool {
+				shown, ok := a.activeDiff()
+				return !ok || shown.patch == ""
+			}, a.exportDiff)
+			if fullscreen {
+				compareDiffActionButton("Restore diff view", "Restore diff view", shrinkIcon, false, nil, a.closeDiffFullscreen)
+				return
+			}
+			label, tip, icon := "Maximize panel", "Give this panel the whole window", widenIcon
+			if now.max {
+				label, tip, icon = "Restore panel", "Show the side panes again", narrowIcon
+			}
+			compareDiffActionButton(label, tip, icon, false, nil, a.toggleMaximizePane)
+		})
+	})
 }
 
 const (
@@ -342,12 +414,61 @@ const (
 // direction very differently, which the icon alone cannot show.
 const swapRefsTooltip = "Swap the From and To refs.\nBranch changes: shows what To added since the refs diverged, so swapping shows the other side's changes.\nExact difference: compares the same two ends, so swapping only reverses additions and deletions."
 
-func compareHeaderIconButton(label, tooltip string, icon *ui.SVG, disabled bool, run func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
+func compareHeaderIconButton(label, tooltip string, icon *ui.SVG, disabled func() bool, run func()) {
+	button := navButton("").Style(s.Width(compareControlHeight), s.Height(compareControlHeight), s.Padding(0),
+		s.Align(s.Center), s.Justify(s.Center)).Label(tr(label)).Tooltip(tr(tooltip))
+	if disabled != nil {
+		button.Disabled(liveBool(disabled))
+	}
+	button.Children(func() { ui.Icon(icon).Style(s.FontSize(14)) })
+	button.OnClick(handler(run))
 }
 
 func (a *app) comparePage() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
+	unnamed := func() bool {
+		return strings.TrimSpace(a.compare.from) == "" || strings.TrimSpace(a.compare.to) == ""
+	}
+	cannot := func() bool { return unnamed() || a.compare.filesLoading }
+	begin := func() {
+		if !cannot() {
+			a.beginCompare()
+		}
+	}
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))).Children(func() {
+		ui.Column().Style(s.Gap(8), s.Padding(10, 12)).Children(func() {
+			// The title and the two modes share a row: the page keeps its height
+			// for the results below.
+			ui.Row().Style(s.Align(s.Center), s.Gap(16), s.Wrap(true)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Icon(compareIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
+					ui.Text(tr("Compare refs")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+				})
+				a.compareModeTabs()
+			})
+			ui.Row().Style(s.Align(s.End), s.Gap(8)).Children(func() {
+				a.compareRefField(func() string { from, _ := a.compareRefCaptions(); return from },
+					"From ref", "main or HEAD~1", &a.compare.from, begin)
+				compareHeaderIconButton("Swap refs", swapRefsTooltip, swapIcon, unnamed, a.swapCompare)
+				a.compareRefField(func() string { _, to := a.compareRefCaptions(); return to },
+					"To ref", "feature or HEAD", &a.compare.to, begin)
+				compactTextButton(navPrimaryButton(tr("Compare"))).Style(s.Height(compareControlHeight)).
+					Tooltip(tr("Read the changed files and their diffs")).
+					Disabled(liveBool(cannot)).OnClick(handler(begin))
+				compareHeaderIconButton("Refresh comparison", "Refresh comparison", refreshIcon, func() bool {
+					return a.compare.appliedFrom == "" || a.compare.filesLoading
+				}, a.refreshAppliedCompare)
+				compareHeaderIconButton("Cancel comparison", "Cancel comparison", closeIcon, nil, a.resetComparePage)
+			})
+			ui.DynamicOn(live(a.compareDirection), func(direction string) {
+				if direction != "" {
+					ui.Text(direction).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true)).Tooltip(direction)
+				}
+			})
+		})
+		ui.Divider().Style(s.Width(s.Fill))
+		ui.Column().Role(ui.RoleRegion).Label(tr("Comparison results")).
+			Style(s.Grow(1), s.MinHeight(0), s.Padding(10, 12)).Children(a.compareResults)
+	})
 }
 
 // compareRefCaptions names the role of each ref. A hosting merge request is
@@ -375,16 +496,54 @@ func (a *app) compareDirection() string {
 }
 
 // compareRefField is a ref input under the caption naming its role.
-func (a *app) compareRefField(caption, label, placeholder string, value *string) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
-	return *new(ui.Element)
+func (a *app) compareRefField(caption func() string, label, placeholder string, value *string, submit func()) {
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+		ui.Text(live(func() string { return tr(caption()) })).
+			Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true))
+		ui.Row().Children(func() { a.compareRefInput(label, placeholder, value, submit) })
+	})
 }
 
 // compareRefInput keeps revisions editable while offering known branches and
 // tags. Unlike a closed combobox, an unmatched value is a valid Git revision.
-func (a *app) compareRefInput(label, placeholder string, value *string) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
-	return *new(ui.Element)
+func (a *app) compareRefInput(label, placeholder string, value *string, submit func()) {
+	combo := ui.ComboboxBase(bind(value))
+	combo.Input.Placeholder(tr(placeholder))
+	// Enter while typing takes the best match, as the highlighted choice
+	// does; otherwise it starts the comparison.
+	combo.Input.OnSubmit(handler(func() {
+		if combo.Open() && combo.Filtering() {
+			if choices := a.compareRefChoices(combo.Filter(), true); len(choices) > 0 {
+				*value = choices[0]
+				combo.Close()
+				return
+			}
+		}
+		submit()
+	}))
+	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	recordedInput(combo.Input.Element).Label(tr(label)).Style(s.Grow(1), s.MinWidth(0), s.Height(compareControlHeight),
+		s.Padding(7, 10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded)
+	window := ui.Current()
+	combo.Popup(func(panel ui.Element) {
+		panel.Style(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded)
+		filterPopupList(ui.Untrack(window.Theme), func() {
+			ui.DynamicOn(live(func() string {
+				return strings.Join(a.compareRefChoices(combo.Filter(), combo.Filtering()), "\x00")
+			}), func(refs string) {
+				if refs == "" {
+					ui.Row().Style(s.Padding(7, 10)).Children(func() {
+						ui.Text(tr("No matches")).Style(s.TextColor(s.Palette.TextMuted))
+					})
+					return
+				}
+				for _, ref := range strings.Split(refs, "\x00") {
+					combo.Item(ref).Style(s.Padding(7, 10), s.Checked(s.Background(s.Palette.SurfaceHover))).
+						Children(func() { ui.Text(ref).Style(s.SingleLine(true)).Tooltip(ref) })
+				}
+			})
+		})
+	})
 }
 
 // compareRefChoices lists familiar revisions on click and narrows them while
@@ -435,13 +594,206 @@ func (a *app) compareRefChoices(typed string, filtering bool) []string {
 	return choices
 }
 
-func (a *app) compareResults(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
+func (a *app) compareResults() {
+	type shown struct {
+		loading, unread, none, nothing, commits bool
+		err                                     string
+	}
+	center := s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))
+	muted := s.TextColor(s.Palette.TextMuted)
+	ui.DynamicOn(live(func() shown {
+		commits := a.compareCommitsAvailable()
+		return shown{a.compare.filesLoading, a.compare.files == nil, len(a.compare.files) == 0 && !commits,
+			len(a.compare.files) == 0, commits, a.compare.filesError}
+	}), func(now shown) {
+		switch {
+		case now.loading:
+			ui.Row().Style(center, s.Gap(8)).Children(func() {
+				ui.Spinner().Label(tr("Loading comparison"))
+				ui.Text(tr("Loading comparison…")).Style(muted)
+			})
+		case now.err != "":
+			ui.Column().Style(center, s.Gap(10)).Children(func() {
+				ui.Text(tr("The comparison could not be read.")).Style(s.FontWeight(s.Bold))
+				ui.Text(now.err).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
+				navButton(tr("Try again")).OnClick(handler(a.beginCompare))
+			})
+		case now.unread:
+			a.emptyRegion("empty-compare", tr("Choose two refs, then Compare."), ui.Column().Style(center, s.Gap(6))).Children(func() {
+				ui.Text(tr("Choose two refs, then Compare.")).Style(s.FontWeight(s.Bold))
+				ui.Text(tr("Use branch names, tags, commit hashes, or revisions such as HEAD~3.")).Style(muted)
+			})
+		case now.none:
+			a.emptyRegion("empty-compare", tr("No changes between these refs."), ui.Column().Style(center)).Children(func() {
+				ui.Text(tr("No changes between these refs.")).Style(muted)
+			})
+		default:
+			ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(8)).Children(func() {
+				if now.commits {
+					// The result tabs and the account of the comparison share a row.
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+						a.compareResultTabs()
+						ui.Spacer()
+						a.compareSummary()
+					})
+				} else {
+					a.compareSummary()
+				}
+				ui.DynamicOn(live(func() bool { return a.compareEffectiveTab() != compareTabFiles }), func(commitsTab bool) {
+					switch {
+					case commitsTab:
+						a.compareCommitsView()
+					case now.nothing:
+						ui.Column().Style(center).Children(func() {
+							ui.Text(tr("No changes between these refs.")).Style(muted)
+						})
+					default:
+						a.compareFilesView()
+					}
+				})
+			})
+		}
+	})
 }
 
 // compareFilesView is the file tab: the changed files and the chosen diff.
-func (a *app) compareFilesView(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare.go
+func (a *app) compareFilesView() {
+	key := func() string { return a.compare.appliedFrom + "..." + a.compare.appliedTo }
+	files := func() []commitFileRow {
+		a.compare.fileRows = a.syncCompareFileRows()
+		return commitFileRows(key(), a.compare.files, a.compare.fileRows)
+	}
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		a.compare.fileRows = a.syncCompareFileRows()
+		row, source := a.compare.selectedRow, a.compare.selected
+		normalizeFileTreeRow(a.compare.fileRows, &a.compare.selectedRow, &a.compare.selected)
+		if row != a.compare.selectedRow || source != a.compare.selected {
+			redraw()
+		}
+	})
+	collapsiblePaneSplitNested(&a.compare.listWidth, &a.workspacePaneCollapsed[sectionCompare],
+		"Expand list pane", func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(7), s.Padding(0, comparePaneDividerInset, 0, 0)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+					paneTitle(folderIcon, "Changed files")
+					ui.Spacer()
+					ui.Badge(live(func() string { return strconv.Itoa(len(a.compare.files)) }))
+					a.fileTreeModeButton()
+					paneCollapseButton(&a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
+				})
+				ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+					search := ui.SearchField(bind(&a.compare.fileSearch)).Placeholder(tr("Search files"))
+					a.sectionSearch[sectionCompare] = recordedField(search.Element).Label(tr("Search files")).Style(s.Grow(1))
+					a.searchNavigationButtons(func() bool { return strings.TrimSpace(a.compare.fileSearch) != "" })
+					a.exportCompareDiffButton()
+				})
+				ui.Show(live(func() bool { return len(files()) == 0 }), func() {
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Text(tr("No files match this filter")).Style(s.TextColor(s.Palette.TextMuted))
+					})
+				}, func() {
+					a.compare.list.Chosen = a.selectCompareFileRow
+					list := a.keyboardList(&a.compare.list, files, commitFileRow.key, a.compareFileListRow)
+					list.Style(s.Grow(1), s.MinHeight(0))
+				})
+			})
+		}, a.compareDiffPane)
+}
+
+func (a *app) compareFileListRow(item commitFileRow, row ui.ListRow) {
+	guides := treeGuideGroups(a.compare.fileRows)
+	if item.tree.isDirectory() {
+		ui.DynamicOn(row.Selected, func(selected bool) {
+			directory := a.fileTreeDirectoryRow(fileTreeCompareScope, item.tree, selected, func() {
+				a.compare.list.Choose(row.Index())
+				a.selectCompareFileRow(row.Index())
+			})
+			guides.decorate(directory, item.tree, row)
+		})
+		return
+	}
+	file := item.file
+	window := ui.Current()
+	services := currentServices()
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
+		s.Padding(6, 8, 6, float32(8+16*item.tree.depth)))
+	guides.decorate(element, item.tree, row).Children(func() {
+		fileTypeMark(file.Path, 13, row.Selected)
+		ui.Text(item.tree.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
+		ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
+		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {
+			if row.Selected() {
+				return s.TextColor(s.Palette.AccentText)
+			}
+			return s.TextColor(window.Theme().Warning)
+		}))
+	})
+	a.pinDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(func() {
+		a.compare.list.Choose(row.Index())
+		a.selectCompareFileRow(row.Index())
+	})))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		a.compareFileMenu(m, row.Index(), services)
+		redraw()
+	})
+}
+
+// compareDiffPane is the chosen file's diff, with its view options.
+func (a *app) compareDiffPane() {
+	chosen := func() string {
+		if a.compare.selected < 0 || a.compare.selected >= len(a.compare.files) {
+			return ""
+		}
+		return a.compare.files[a.compare.selected].Path
+	}
+	center := s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))
+	muted := s.TextColor(s.Palette.TextMuted)
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(7), s.Padding(0, 0, 0, comparePaneDividerInset)).Children(func() {
+		ui.DynamicOn(live(chosen), func(path string) {
+			if path == "" {
+				a.emptyRegion("empty-compare-diff", tr("Select a file to see its diff."), ui.Column().Style(center)).Children(func() {
+					ui.Text(tr("Select a file to see its diff.")).Style(muted)
+				})
+				return
+			}
+			a.zenTabStrip()
+			ui.Row().Role(ui.RoleRegion).Label(tr("File diff")).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Show(live(a.diffTabsVisible), func() { ui.Spacer() }, func() {
+					ui.Text(path).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(path)
+				})
+				a.compareDiffViewOptions(false)
+			})
+			ui.Watch(uiRevision().Get, func(_, _ int) {
+				loading, state, failed := a.compare.diffLoading, a.compare.diffState, a.compare.diffError
+				a.requestCompareFileDiff()
+				if loading != a.compare.diffLoading || state != a.compare.diffState || failed != a.compare.diffError {
+					redraw()
+				}
+			})
+			type shown struct {
+				loading bool
+				err     string
+				diff    *editor.DiffState
+			}
+			ui.DynamicOn(live(func() shown {
+				return shown{a.compare.diffLoading, a.compare.diffError, a.compare.diffState}
+			}), func(now shown) {
+				switch {
+				case now.loading:
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Spinner().Label(tr("Loading diff"))
+						ui.Text(tr("Loading diff…")).Style(muted)
+					})
+				case now.err != "":
+					ui.Text(now.err).Selectable().Style(s.TextColor(s.Palette.Danger))
+				case now.diff != nil:
+					a.keyboardDiffViewer(now.diff)
+				default:
+					ui.Column().Style(center).Children(func() { ui.Text(tr("No textual diff")).Style(muted) })
+				}
+			})
+		})
+	})
 }
 
 // startCompareDiff reads one file's diff between two revisions with the
