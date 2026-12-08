@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -24,8 +22,10 @@ func waitForEditorOnlyOpen(t *testing.T, a *app, tt *ui.Tester, updated *updates
 			break
 		}
 		updated.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
+	redraw()
 	tt.Frame()
 	if a.state != stateReady || !a.editorOnlyWorkspace() {
 		t.Fatalf("plain folder did not become Editor-only: state=%v session=%T err=%q", a.state, a.session, a.errMessage)
@@ -163,7 +163,7 @@ func TestPickerRecentListMixesRepositoriesAndFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.ChooseMenuItem("Remove from list"); err != nil {
+	if err := chooseMenuPath(tt, "Remove from list"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -314,7 +314,7 @@ func TestPlainFolderEditorTreeSearchSaveAndChrome(t *testing.T) {
 	h.tester.Key(0, ui.Key2)
 	h.tester.Key(0, ui.KeyF5)
 	h.tester.Key(ui.Ctrl, ui.KeyL)
-	h.tester.Frame()
+	h.refresh()
 	if a.workspaceTab != sectionCode || a.commandLogOpen || a.actionBusy {
 		t.Fatalf("Git shortcuts remained active: tab=%d log=%v busy=%v", a.workspaceTab, a.commandLogOpen, a.actionBusy)
 	}
@@ -324,7 +324,7 @@ func TestPlainFolderEditorTreeSearchSaveAndChrome(t *testing.T) {
 		t.Fatalf("plain file menu offers Git history: %q", h.texts())
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	if !h.tester.Focused("Search in files") {
@@ -342,9 +342,9 @@ func TestPlainFolderEditorTreeSearchSaveAndChrome(t *testing.T) {
 	h.app.openCodeFile("note.txt", 0)
 	doc := waitForCodeDocument(t, h, "note.txt")
 	doc.state.Insert("edited\n")
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyS)
-	h.tester.Frame()
+	h.refresh()
 	if doc.state.Buffer.Modified() || doc.saveError != "" {
 		t.Fatalf("plain-folder save failed: modified=%v err=%q", doc.state.Buffer.Modified(), doc.saveError)
 	}

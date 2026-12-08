@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -16,7 +14,7 @@ func editorShortcutSettingsHarness(t *testing.T, filter string) *harness {
 	h.app.settings.EditorKeyBindings = nil
 	h.app.code.shortcutQuery = filter
 	h.app.openSettingsSection(settingsPageCodeEditor)
-	h.tester.Frame()
+	h.refresh()
 	return h
 }
 
@@ -29,7 +27,7 @@ func recordEditorShortcutInSettings(t *testing.T, h *harness, id string, slot in
 	if err := h.tester.Click(editorShortcutRecordLabel(action, slot)); err != nil {
 		t.Fatalf("record %s slot %d: %v", action.label, slot, err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.shortcutRecording != id || h.app.code.shortcutSlot != slot {
 		t.Fatalf("recording = %q slot %d, want %s slot %d", h.app.code.shortcutRecording, h.app.code.shortcutSlot, id, slot)
 	}
@@ -37,7 +35,7 @@ func recordEditorShortcutInSettings(t *testing.T, h *harness, id string, slot in
 		t.Fatal("shortcut recorder does not have keyboard focus")
 	}
 	h.tester.Key(mods, key)
-	h.tester.Frame()
+	h.refresh()
 }
 
 func TestEditorShortcutSettingsRecordsAlternativesAndClears(t *testing.T) {
@@ -55,7 +53,7 @@ func TestEditorShortcutSettingsRecordsAlternativesAndClears(t *testing.T) {
 	}
 
 	h.app.code.shortcutQuery = "Duplicate line down"
-	h.tester.Frame()
+	h.refresh()
 	recordEditorShortcutInSettings(t, h, editor.DuplicateLinesDown.String(), 1, 0, ui.KeyF9)
 	recordEditorShortcutInSettings(t, h, editor.DuplicateLinesDown.String(), 0, ui.Ctrl|ui.Shift, ui.KeyD)
 	duplicated := h.app.settings.EditorKeyBindings[editor.DuplicateLinesDown.String()]
@@ -75,7 +73,7 @@ func TestEditorShortcutSettingsRecordsAlternativesAndClears(t *testing.T) {
 	if err := h.tester.Click("Reset Duplicate line down shortcuts"); err != nil {
 		t.Fatalf("restore action default: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, overridden := h.app.settings.EditorKeyBindings[editor.DuplicateLinesDown.String()]; overridden {
 		t.Fatal("per-action reset left a customized override behind")
 	}
@@ -109,9 +107,9 @@ func TestEditorShortcutSettingsCancelAndFilter(t *testing.T) {
 	if err := h.tester.Click(editorShortcutRecordLabel(action, 0)); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyF1)
-	h.tester.Frame()
+	h.refresh()
 	bindings := h.app.settings.EditorKeyBindings[editorShortcutOutlineID]
 	if h.app.keybindingsOpen || len(bindings) != 1 || bindings[0] != "f1" {
 		t.Fatal("unmodified function key opened global help instead of being captured")
@@ -119,45 +117,45 @@ func TestEditorShortcutSettingsCancelAndFilter(t *testing.T) {
 	if err := h.tester.Click(editorShortcutRecordLabel(action, 0)); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.settingsUI.open || h.app.code.shortcutRecording != "" {
 		t.Fatal("Escape should cancel recording without closing Settings")
 	}
 
 	h.app.code.shortcutQuery = "Duplicate line down"
-	h.tester.Frame()
+	h.refresh()
 	recordEditorShortcutInSettings(t, h, editor.DuplicateLinesDown.String(), 0, ui.Shift, ui.KeyD)
 	if len(h.app.settings.EditorKeyBindings) != 1 || !strings.Contains(h.app.code.shortcutError, "modifier") {
 		t.Fatal("Shift+letter should be rejected without changing the previously recorded shortcut")
 	}
 	h.app.stopEditorShortcutRecording()
 	h.app.code.shortcutQuery = ""
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Filter editor shortcuts"); err != nil {
 		t.Fatalf("focus shortcut filter: %v", err)
 	}
 	h.tester.Type("outline")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.shortcutQuery != "outline" || !h.tester.HasText("Open Outline") || h.tester.HasText("Move line up") {
 		t.Fatal("settings action filter did not narrow its rows")
 	}
 	if err := h.tester.Click(editorShortcutRecordLabel(action, 0)); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Filter editor shortcuts"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Type(" no match")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.shortcutRecording != "" || !h.tester.HasText("No editor shortcuts match this filter") {
 		t.Fatal("changing the filter did not stop recording and show its empty state")
 	}
 	h.app.openSettingsSection(settingsPageBehavior)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.shortcutRecording != "" {
 		t.Fatal("changing Settings category left a recorder active")
 	}
@@ -173,11 +171,11 @@ func TestEditorShortcutSettingsRestoreDefaults(t *testing.T) {
 		editor.MoveLinesUp.String():        {"ctrl+shift+up"},
 		editor.DuplicateLinesDown.String(): {"ctrl+shift+d"},
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Restore default editor shortcuts"); err != nil {
 		t.Fatalf("restore defaults: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.settings.EditorKeyBindings) != 0 {
 		t.Fatalf("Restore defaults left custom bindings: %v", h.app.settings.EditorKeyBindings)
 	}

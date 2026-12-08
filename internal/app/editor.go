@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	s "github.com/egoist/mygo/style"
 	"os"
 	"os/exec"
 	pathpkg "path"
@@ -420,17 +421,38 @@ func codeEditorRemoteRelativePath(root, name string) (string, bool) {
 // editorLaunchButton opens the path immediately with the configured command.
 // Editor selection belongs in Settings, not in the launch action.
 func (a *app) editorLaunchButton(label, tooltip, path string, line int) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/editor.go
+	button := compactIconButton(navButton("")).Label(tr(label))
+	button.Children(func() { ui.Icon(fileCodeIcon).Style(s.FontSize(14)) })
+	richTooltip(button, richTip{Title: tr(tooltip), Body: tr("Configure your editor in Settings → Editor.")})
+	button.OnClick(handler(func() { a.launchEditor(path, line) }))
 }
 
 // editorButton opens the repository in the chosen editor, where its files are
 // edited before they are staged here.
 func (a *app) editorButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/editor.go
+	ui.DynamicOn(live(func() string {
+		if a.snapshot.Root == "" || a.location.IsRemote() && effectiveEditorCommand(a.settings.EditorCommand) != builtInEditorCommand {
+			return ""
+		}
+		return a.snapshot.Root
+	}), func(root string) {
+		if root != "" {
+			a.editorLaunchButton("Open in editor", "Open this repository in your editor", root, 0)
+		}
+	})
 }
 
 func (a *app) repositoryExternalEditorButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/editor.go
+	ui.Show(live(func() bool { return a.snapshot.Root != "" && !a.location.IsRemote() }), func() {
+		button := navButtonBase().Style(s.Padding(4), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+			s.Hover(s.Background(s.Palette.SurfaceHover))).
+			Label(tr("Open repository in external editor")).
+			Tooltip(tr("Open this repository in VS Code, Zed, or another editor"))
+		button.Children(func() {
+			ui.Icon(externalLinkIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+		})
+		button.PopoverMenuButton(a.repositoryExternalEditorMenu)
+	})
 }
 
 // repositoryExternalEditorMenu offers direct workspace launches independently
@@ -465,5 +487,10 @@ func (a *app) repositoryExternalEditorMenu(m *ui.Menu) {
 // fileEditorButton opens the selected file in the chosen editor, from the
 // working tree, so hand edits beside the diff land in the same file.
 func (a *app) fileEditorButton(file repository.File) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/editor.go
+	if a.location.IsRemote() && effectiveEditorCommand(a.settings.EditorCommand) != builtInEditorCommand {
+		return
+	}
+	if path := a.workingFilePath(file.Path); path != "" {
+		a.editorLaunchButton("Open file in editor", "Open this file in your editor", path, 0)
+	}
 }

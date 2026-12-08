@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import "testing"
@@ -9,9 +7,9 @@ func TestCodeTreeStaysWhileTheListIsReadAgain(t *testing.T) {
 	h := menuTestApp(t)
 	useRealCodeWorkspace(t, h, map[string]string{"note.txt": "note\n"})
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 	h.app.code.filesLoading = true
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("note.txt") || h.tester.HasText("Loading files…") {
 		t.Fatalf("the tree was replaced while loading: %v", h.tester.Texts())
 	}

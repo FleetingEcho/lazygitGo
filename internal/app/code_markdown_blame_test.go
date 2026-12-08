@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import "testing"
@@ -13,23 +11,23 @@ func TestMarkdownBlameLeavesThePreviewAndTheNotionEditor(t *testing.T) {
 	h.app.settings.MarkdownPreview = true
 	h.app.settings.MarkdownEditing = true
 	for i := 0; i < 8; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
-	if _, ok := h.tester.Access("Markdown preview"); !ok {
+	if _, ok := h.tester.AccessNamed("Markdown preview"); !ok {
 		t.Fatal("the preview is not shown before the blame")
 	}
 	document.blameFull = true
 	for i := 0; i < 8; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
-	if _, ok := h.tester.Access("Markdown preview"); ok {
+	if _, ok := h.tester.AccessNamed("Markdown preview"); ok {
 		t.Fatal("the preview stayed beside the blame")
 	}
 	document.blameFull = false
 	for i := 0; i < 8; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
-	if _, ok := h.tester.Access("Markdown preview"); !ok {
+	if _, ok := h.tester.AccessNamed("Markdown preview"); !ok {
 		t.Fatal("the preview did not come back after the blame")
 	}
 }

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	s "github.com/egoist/mygo/style"
 	"math"
 	"os"
 	"path/filepath"
@@ -27,7 +29,175 @@ type codeMarkdownEditor struct {
 }
 
 func (a *app) codeMarkdownPreview(document *codeDocument) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
+	type shape struct {
+		buffer           *editor.Buffer
+		canEdit, edit    bool
+		size, lineHeight float32
+		failed           string
+	}
+	failed := ui.NewSignal("")
+	ui.DynamicOn(live(func() shape {
+		var buffer *editor.Buffer
+		if document.state != nil {
+			buffer = document.state.Buffer
+		}
+		canEdit := !document.readOnly && !document.loading && document.blameRevision == ""
+		return shape{buffer: buffer, canEdit: canEdit, edit: canEdit && a.settings.MarkdownEditing,
+			size: a.settings.MarkdownFontSize, lineHeight: a.markdownLineHeight(), failed: failed.Get()}
+	}), func(current shape) {
+		if current.failed != "" {
+			ui.Text(current.failed).Style(s.TextColor(s.Palette.Danger))
+			return
+		}
+		if current.buffer == nil {
+			return
+		}
+		state, err := a.codeMarkdownState(document, current.buffer)
+		if err != nil {
+			failed.Set(safeError(err))
+			return
+		}
+		a.codeMarkdownEditorView(document, state, current.canEdit, current.edit, func(err error) {
+			document.markdown = nil
+			failed.Set(safeError(err))
+		})
+	})
+}
+
+// codeMarkdownState is the preview's editor of buffer, kept with its document.
+func (a *app) codeMarkdownState(document *codeDocument, buffer *editor.Buffer) (*codeMarkdownEditor, error) {
+	if state := document.markdown; state != nil && state.buffer == buffer {
+		return state, nil
+	}
+	// MDX shows its Markdown; the rest of its source stays as code.
+	mdx := isMDXDocument(document.path)
+	doc := mdeditor.NewDocument("")
+	if mdx {
+		doc = mdeditor.NewMDXDocument("")
+	}
+	source, err := richtext.NewMarkdownSourceWithOptions(doc.Rich(), nil, richtext.MarkdownSourceOptions{PreserveSoftBreaks: true, Extensions: true, MDX: mdx})
+	if err != nil {
+		return nil, err
+	}
+	state := &codeMarkdownEditor{buffer: buffer, doc: doc, source: source}
+	state.base = a.markdownBase(document)
+	state.doc.SetImageSettings(markdownImageSettingsIn(a.markdownImageSettings(), state.base))
+	if err := state.read(); err != nil {
+		return nil, err
+	}
+	document.markdown = state
+	return state, nil
+}
+
+// read gives the preview the buffer's text, keeping the reader's place.
+func (m *codeMarkdownEditor) read() error {
+	snapshot := m.buffer.Snapshot()
+	rich := m.doc.Rich()
+	anchor, caret := rich.Selection()
+	viewport, shown := rich.ScrollViewport()
+	// A source edit starts a new visual undo history. Undo in the preview must
+	// never restore a snapshot from before that edit.
+	m.source.Raw().Set(snapshot.String())
+	if _, err := m.source.Sync(); err != nil {
+		return err
+	}
+	rich.SetSelection(anchor, caret)
+	if shown {
+		rich.SetScrollAnchor(viewport.Anchor)
+	}
+	m.version = snapshot.Version()
+	return nil
+}
+
+// write puts what was changed in the preview into the file's buffer.
+func (m *codeMarkdownEditor) write() error {
+	if m.buffer.Version() != m.version {
+		return nil
+	}
+	changes, err := m.source.Sync()
+	if err != nil || !changes.RawChanged {
+		return err
+	}
+	before, after := m.buffer.String(), m.source.Raw().String()
+	if after != "" && strings.HasSuffix(before, "\n") && !strings.HasSuffix(after, "\n") {
+		// Keep the file's final newline when a visual edit reaches EOF, as one
+		// after a footnote's definition does at every edit. The file gets it,
+		// not the editor's source: read again, that would start a new undo
+		// history, and Undo would stay disabled.
+		after += "\n"
+	}
+	after = markdownWithoutNewEmpties(before, after)
+	after = markdownWithoutNewEdgeSpaces(before, after)
+	if before != after {
+		m.buffer.Edit(markdownBufferEdit(before, after))
+		m.version = m.buffer.Version()
+		redraw()
+	}
+	return nil
+}
+
+func (a *app) codeMarkdownEditorView(document *codeDocument, state *codeMarkdownEditor, canEdit, editing bool, fail func(error)) {
+	if a.markdownImages == nil {
+		a.markdownImages = newMarkdownImages()
+	}
+	services := currentServices()
+	follow := func() {
+		if state.buffer.Version() != state.version {
+			if err := state.read(); err != nil {
+				fail(err)
+				return
+			}
+		}
+		a.markdownImages.pump(services, state.doc, state.base)
+	}
+	follow()
+	type seen struct {
+		revision int
+		version  uint64
+	}
+	ui.Watch(func() seen { return seen{uiRevision().Get(), document.state.Version()} }, func(_, _ seen) { follow() })
+	preset := mdeditor.Simple
+	if editing {
+		preset = mdeditor.Notion
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+		a.codeMarkdownToolbar(document, state, canEdit, editing)
+		view := mdeditor.Editor(state.doc, mdeditor.Options{
+			Preset:  preset,
+			Toolbar: &mdeditor.ToolbarOptions{},
+			Label:   tr("Markdown preview"),
+			// This toolbar is the app's own, which sets the height.
+			LineHeight: a.markdownLineHeight(),
+			FontSize:   a.markdownFontSize(),
+			// The slider in the status bar; the choice is the app's, as the
+			// size of text is, for every Markdown file.
+			ContentWidth: a.settings.MarkdownContentWidth,
+			OnContentWidth: func(percent float32) {
+				a.settings.MarkdownContentWidth = percent
+				a.saveSettings()
+			},
+			ReadOnly:      !editing,
+			StatusBar:     true,
+			Messages:      markdownEditorMessages(),
+			ImageBase:     state.base,
+			ImageStore:    a.markdownImageStore(state.base, !editing),
+			FileStore:     a.markdownFileStore(state.base, !editing),
+			OpenLocalLink: a.openMarkdownLocalLink(state.base),
+			DownloadImage: a.downloadMarkdownImage(state.base),
+			OnImageSettings: func(chosen mdeditor.ImageSettings) {
+				a.keepMarkdownImageSettings(chosen, state.base)
+			},
+			OnChange: func() {
+				if err := state.write(); err != nil {
+					fail(err)
+				}
+			},
+			OnError: func(err error) {
+				a.notify("error", "Markdown editor", safeError(err))
+			},
+		})
+		view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
+	})
 }
 
 // markdownEdgeSpaces are a line's last spaces and tabs as the editor writes
@@ -136,16 +306,75 @@ var (
 	markdownDownloadIcon = markdownToolbarIcon(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>`)
 )
 
-func markdownIconButton(icon *ui.SVG, label string, disabled bool) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
-	return *new(ui.Element)
+func markdownIconButton(icon *ui.SVG, label string, disabled func() bool, run func()) ui.Element {
+	off := liveBool(disabled)
+	button := ui.Button("").KeepFocus().Label(label).Tooltip(label).Disabled(off).
+		Style(s.Padding(3, 7), s.MinWidth(28)).OnClick(handler(run))
+	button.Children(func() {
+		ui.Icon(icon).Style(s.Width(16), s.Height(16), s.Dynamic(func() s.Attr {
+			if off() {
+				return s.TextColor(s.Palette.TextMuted.Alpha(0.45))
+			}
+			return s.TextColor(s.Palette.Text)
+		}))
+	})
+	return button
 }
 
 // codeMarkdownToolbar draws the editor's toolbar icons but exports the code
 // buffer, not the editor's normalized Markdown, so Copy and Download keep the
 // file's own text, unsaved edits included.
 func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEditor, canEdit, editing bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
+	window := ui.Current()
+	loading := func() bool { return document.loading }
+	history := func(can func() bool) func() bool {
+		return func() bool {
+			state.doc.Rich().Version()
+			return !can()
+		}
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 4, 0, 0)).Children(func() {
+		ui.Toolbar(func() {
+			switch {
+			case !canEdit:
+			case editing:
+				// Back replaces the edit button: the way out of the full-width editor.
+				markdownIconButton(markdownFoldIcon, tr("Back to the side-by-side preview"), nil, func() {
+					a.settings.MarkdownEditing = false
+					a.saveSettings()
+				})
+				markdownIconButton(markdownUndoIcon, tr("Undo"), history(state.doc.Rich().CanUndo), state.doc.Rich().Undo)
+				markdownIconButton(markdownRedoIcon, tr("Redo"), history(state.doc.Rich().CanRedo), state.doc.Rich().Redo)
+			default:
+				// Read-only shows the file: no undo or redo, just the way to edit.
+				markdownIconButton(markdownEditIcon, tr("Edit Markdown preview"), nil, func() {
+					a.settings.MarkdownEditing = true
+					a.saveSettings()
+				}).Tooltip(tr("Edit in the Markdown preview"))
+			}
+			a.markdownFontSizeControl()
+			a.markdownLineHeightControl()
+		}).Label(tr("Formatting")).Style(s.Grow(1), s.Width(0), s.MinWidth(0))
+		ui.Toolbar(func() {
+			markdownIconButton(markdownCopyIcon, tr("Copy Markdown"), loading, func() {
+				window.WriteClipboardThen(state.buffer.String(), func(err error) {
+					if err != nil {
+						a.notify("error", "Could not copy Markdown", safeError(err))
+					} else {
+						a.notify("success", "Copied Markdown", "")
+					}
+					redraw()
+				})
+			})
+			markdownIconButton(markdownDownloadIcon, tr("Download Markdown"), loading, func() {
+				a.downloadCodeMarkdown(document.path, state.buffer.String())
+			})
+			// The editor builds the dialog; this toolbar is the app's own, so it
+			// asks the editor to open it.
+			markdownIconButton(markdownSettingsIcon, tr("Markdown preview settings"), loading, state.doc.OpenSettings)
+		}).Label(tr("More document actions"))
+	})
+	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(s.Palette.Border))
 }
 
 // The heights of the preview's lines, in tenths of an em.
@@ -174,12 +403,18 @@ func (a *app) setMarkdownLineTenths(tenths int) {
 // markdownLineHeightControl is a number between the buttons that step it; the
 // number itself returns to the default.
 func (a *app) markdownLineHeightControl() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
+	tenths := a.markdownLineTenths()
+	markdownStepButton("−", tr("Decrease line height"), tenths <= markdownLineHeightMin,
+		func() { a.setMarkdownLineTenths(a.markdownLineTenths() - 1) })
+	markdownStepButton(fmt.Sprintf("↕ %.1f", float32(tenths)/10), tr("Line height"), false,
+		func() { a.setMarkdownLineTenths(markdownLineHeightDefault) })
+	markdownStepButton("+", tr("Increase line height"), tenths >= markdownLineHeightMax,
+		func() { a.setMarkdownLineTenths(a.markdownLineTenths() + 1) })
 }
 
-func markdownStepButton() func(text, label string, disabled bool) bool {
-	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
-	return *new(func(text, label string, disabled bool) bool)
+func markdownStepButton(text, label string, disabled bool, run func()) {
+	ui.Button(text).KeepFocus().Label(label).Tooltip(label).Disabled(disabled).
+		Style(s.Padding(3, 7), s.MinWidth(28)).OnClick(handler(run))
 }
 
 // The sizes of the preview's text.
@@ -190,14 +425,26 @@ const (
 
 // markdownFontSize is the size the user chose, or the theme's plus one.
 func (a *app) markdownFontSize() float32 {
-	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
-	return *new(float32)
+	size := float32(math.Round(float64(a.settings.MarkdownFontSize)))
+	if size <= 0 {
+		return ui.Untrack(ui.Current().Theme).FontSize + 1
+	}
+	return min(max(size, markdownFontSizeMin), markdownFontSizeMax)
 }
 
 // markdownFontSizeControl is the like of the height of lines for the size of
 // the text.
 func (a *app) markdownFontSizeControl() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/code_markdown.go
+	size := a.markdownFontSize()
+	set := func(size float32) {
+		a.settings.MarkdownFontSize = size
+		a.saveSettings()
+	}
+	markdownStepButton("−", tr("Decrease font size"), size <= markdownFontSizeMin,
+		func() { set(max(a.markdownFontSize()-1, markdownFontSizeMin)) })
+	markdownStepButton(fmt.Sprintf("Aa %.0f", size), tr("Font size"), false, func() { set(0) })
+	markdownStepButton("+", tr("Increase font size"), size >= markdownFontSizeMax,
+		func() { set(min(a.markdownFontSize()+1, markdownFontSizeMax)) })
 }
 
 func (a *app) downloadCodeMarkdown(path, markdown string) {
