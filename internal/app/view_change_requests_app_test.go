@@ -35,7 +35,7 @@ func TestChangeRequestFailureUsesNotificationAndRefresh(t *testing.T) {
 		t.Fatalf("error pane has no host configuration action: %q", h.texts())
 	}
 
-	before := len(session.calls)
+	before := len(session.recorded())
 	session.err = nil
 	session.output = `[{"iid":7,"title":"Ready","state":"opened","web_url":"https://gitlab.example.com/group/project/-/merge_requests/7","source_branch":"feature","target_branch":"main"}]`
 	if err := h.tester.Click("Refresh pull requests"); err != nil {
@@ -44,7 +44,7 @@ func TestChangeRequestFailureUsesNotificationAndRefresh(t *testing.T) {
 	h.waitFor(t, "the refreshed pull request list", func() bool {
 		return h.app.changeRequests.err == "" && len(h.app.changeRequests.items) == 1
 	})
-	if len(session.calls) <= before {
+	if len(session.recorded()) <= before {
 		t.Fatal("Refresh did not retry the host request")
 	}
 }
@@ -190,7 +190,7 @@ func TestPullRequestsAreNotLoadedWhenHostingIsSwitchedOff(t *testing.T) {
 
 	key := h.app.remoteWebRepositoryKey()
 	h.app.settings.HostingBindings = map[string]hostingBinding{hostingBindingKey(key): {Disabled: true}}
-	before := len(session.calls)
+	before := len(session.recorded())
 	h.app.pendingToasts = nil
 	h.app.reloadChangeRequestsAfterAccessChange()
 	// The notice is a notification with a way to the configuration modal, not
@@ -212,8 +212,8 @@ func TestPullRequestsAreNotLoadedWhenHostingIsSwitchedOff(t *testing.T) {
 	if len(h.app.changeRequests.items) != 0 {
 		t.Fatal("the old pull request list stayed after hosting was switched off")
 	}
-	if len(session.calls) != before {
-		t.Fatalf("a pull request read ran with hosting switched off: %v", session.calls[before:])
+	if len(session.recorded()) != before {
+		t.Fatalf("a pull request read ran with hosting switched off: %v", session.recorded()[before:])
 	}
 	// The message is drawn once, by the notification; the page itself adds no
 	// red copy of it.
@@ -242,8 +242,8 @@ func TestPullRequestsAreNotLoadedWhenHostingIsSwitchedOff(t *testing.T) {
 	if h.app.prSetupBusy || h.app.confirm != nil {
 		t.Fatal("the pull request action ran with hosting switched off")
 	}
-	if len(session.calls) != before {
-		t.Fatalf("a pull request command ran with hosting switched off: %v", session.calls[before:])
+	if len(session.recorded()) != before {
+		t.Fatalf("a pull request command ran with hosting switched off: %v", session.recorded()[before:])
 	}
 
 	// Applying a configuration again reads the list again.
