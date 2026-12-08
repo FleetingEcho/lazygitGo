@@ -153,7 +153,7 @@ func TestCommitFilesPanelCollapsesAndRestores(t *testing.T) {
 				return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 			})
 			h.app.commitDetailsLayout = layout
-			h.tester.Frame()
+			h.refresh()
 			width, height := h.app.commitFilesWidth, h.app.commitFilesHeight
 			diff, path, selected := h.app.commitDiffState, h.app.commitDiffPath, h.app.selectedCommitFile
 			if layout == commitDetailsLeftRight {
