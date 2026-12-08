@@ -272,6 +272,7 @@ func (a *app) remoteManageButtons() {
 			m.Submenu(remote.Name, func(sub *ui.Menu) { a.remoteManageMenu(sub, remote, services) })
 		}
 	})
+	keepStopArrows(more)
 }
 
 // remoteManageMenu is what can be done with one remote.
