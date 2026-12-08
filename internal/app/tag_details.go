@@ -3,6 +3,9 @@ package app
 import (
 	"context"
 	"fmt"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -269,7 +272,20 @@ func (a *app) tagRelationText(detail repository.TagDetails) string {
 }
 
 func (a *app) tagRelationCard(detail repository.TagDetails) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/tag_details.go
+	color := s.Palette.Accent
+	if detail.Relation == repository.TagRelationDiverged || detail.Relation == repository.TagRelationUnrelated {
+		color = s.Palette.Warning
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(8, 10), s.Background(color.Alpha(0.08)),
+		s.BorderWidth(1), s.BorderColor(color.Alpha(0.30)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+		ui.Icon(mergeIcon).Style(s.FontSize(14), s.TextColor(color), s.NoShrink(true))
+		ui.Text(live(func() string { return a.tagRelationText(detail) })).Style(s.TextColor(color), s.Grow(1))
+		ui.DynamicOn(live(func() string { return tagDirtySummary(a.snapshot.Files) }), func(dirty string) {
+			if dirty != "" {
+				ui.Badge(dirty).Tooltip(tr("Uncommitted working-tree changes will be preserved unless Git reports they would be overwritten."))
+			}
+		})
+	})
 }
 
 func tagTypeLabel(detail repository.TagDetails) string {
@@ -280,5 +296,16 @@ func tagTypeLabel(detail repository.TagDetails) string {
 }
 
 func (a *app) tagMetadata(detail repository.TagDetails) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/tag_details.go
+	muted := s.Of(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		ui.Badge(tagTypeLabel(detail))
+		if detail.Annotated && (detail.TaggerName != "" || detail.TaggerEmail != "") {
+			tagger := strings.TrimSpace(detail.TaggerName + " <" + detail.TaggerEmail + ">")
+			tagger = strings.ReplaceAll(tagger, " <>", "")
+			ui.Text(tagger).Style(muted).Tooltip(tagger)
+		}
+		if detail.TaggedAt > 0 {
+			ui.Text(live(func() string { return relTime(detail.TaggedAt) })).Style(muted)
+		}
+	})
 }
