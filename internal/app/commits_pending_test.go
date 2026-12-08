@@ -5,10 +5,10 @@
 package app
 
 import (
+	"bytes"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 	"testing"
-	"bytes"
 	"time"
 )
 
