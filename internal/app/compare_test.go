@@ -641,7 +641,7 @@ func TestCompareExportsSelectedFileAndWholeComparisonPatches(t *testing.T) {
 func TestCompareDiffActionsAreSmallAndRightAligned(t *testing.T) {
 	h, _ := compareTestApp(t)
 	labels := []string{
-		"Toggle whitespace-only diff changes", "Change diff context lines", "Toggle diff layout",
+		"Toggle whitespace-only diff changes", "Change diff context lines", "Show whole file", "Toggle diff layout",
 		"Toggle diff line wrapping", "Toggle moved-line notes", "Save diff", "Maximize panel",
 	}
 	var previous ui.Rect

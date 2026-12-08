@@ -551,6 +551,9 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
 	if file.Tracked && !file.Deleted {
 		m.Item(tr("Blame in built-in editor")).OnClick(handler(func() { a.openGitFileBlameInBuiltInEditor(root, file.Path) }))
 	}
+	if !file.HasMergeConflicts {
+		a.wholeFileMenuItem(m)
+	}
 	m.Separator()
 
 	reviewed := a.review.files[file.Path]
