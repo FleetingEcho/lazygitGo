@@ -12,10 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 const (

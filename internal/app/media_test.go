@@ -4,9 +4,8 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
 )
 
 const testBinaryImagePatch = "diff --git a/picture.png b/picture.png\n" +

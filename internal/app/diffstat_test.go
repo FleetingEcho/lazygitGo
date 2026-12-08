@@ -4,10 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func TestCommitDiffStatBlocksUseTheCountsPalette(t *testing.T) {
