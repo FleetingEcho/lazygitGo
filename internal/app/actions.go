@@ -780,11 +780,6 @@ func (a *app) requestFileDiffMode(quiet bool) {
 				media, err = loadMediaReview(ctx, session, repository.MediaRequest{Source: repository.MediaWorkingTree, File: file})
 			}
 			if err == nil && state != nil {
-				// A newly loaded Changes diff has an actionable hunk immediately;
-				// the caret otherwise starts just before the first one.
-				if len(state.Hunks()) > 0 {
-					state.GoToHunk(0)
-				}
 				state.LineSelection = canonicalDiffOptions(options) && diffSupportsLineStaging(file, diff.Kind)
 				if state.LineSelection {
 					// Clicks on the numbers are reported back so the mode
@@ -793,6 +788,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 					// by the time a click lands.
 					state.OnLineSelection = func(clicked editor.DiffLineRange) {
 						a.extendLineSelection(state, clicked)
+						a.changed()
 					}
 				}
 			}
@@ -827,8 +823,16 @@ func (a *app) requestFileDiffMode(quiet bool) {
 			a.diffError = ""
 			a.diffKind = diff.Kind
 			a.diffPatch = diff.Patch
-			if resumeHunk != nil && state != nil && len(state.Hunks()) > 0 {
-				state.GoToHunk(min(*resumeHunk, len(state.Hunks())-1))
+			// Hunks follows the viewer's signals on MyGo 1.0, so select
+			// the hunk on the UI thread after validating the read.
+			if state != nil {
+				if count := len(state.Hunks()); count > 0 {
+					start := 0
+					if resumeHunk != nil {
+						start = min(*resumeHunk, count-1)
+					}
+					state.GoToHunk(start)
+				}
 			}
 			a.diffState = state
 			a.diffMedia = media

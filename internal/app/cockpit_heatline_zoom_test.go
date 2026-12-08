@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -12,7 +10,6 @@ import (
 )
 
 func TestHeatLineZoomKeepsThePointerWeekAndReturnsToAll(t *testing.T) {
-	t.Parallel()
 	var in cockpitInsights
 	in.zoomHeatLine(50, 0.5, 2)
 	if !in.lineZoomed || in.lineLast-in.lineFirst+1 != 25 {
@@ -33,7 +30,6 @@ func TestHeatLineZoomKeepsThePointerWeekAndReturnsToAll(t *testing.T) {
 }
 
 func TestHeatLinePanStaysInsideTheWeeks(t *testing.T) {
-	t.Parallel()
 	in := cockpitInsights{lineFirst: 10, lineLast: 19, lineZoomed: true}
 	in.panHeatLine(50, 1000)
 	if in.lineLast != 49 || in.lineFirst != 40 {
@@ -63,16 +59,15 @@ func TestHeatLineZoomedInShowsDaysAndOpensOneDay(t *testing.T) {
 	insights.healthLoaded = true
 	a.cockpit.contributors.unavailable = false
 	tester := ui.NewTester(a.cockpitView, 1920, 1000)
-	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tester.Frame()
 	tester.Frame()
-	plot, ok := tester.Access("Commits per week")
+	plot, ok := tester.Find("Commits per week")
 	if !ok {
 		t.Fatalf("the line plot is missing; texts=%v visible=%v err=%q", tester.Texts(), a.cockpitHeatmapVisible(), insights.heatErr)
 	}
-	x, y := plot.Bounds.X+plot.Bounds.W/2, plot.Bounds.Y+plot.Bounds.H/2
+	x, y := plot.X+plot.W/2, plot.Y+plot.H/2
 	for i := 0; i < 8 && !(insights.lineZoomed && insights.lineLast-insights.lineFirst+1 <= heatLineDailyWeeks); i++ {
-		tester.Pinch(x, y, 1.6)
+		tester.Pinch(ui.Point{X: x, Y: y}, 1.6)
 		tester.Frame()
 	}
 	if !insights.lineZoomed || insights.lineLast-insights.lineFirst+1 > heatLineDailyWeeks {
@@ -85,11 +80,12 @@ func TestHeatLineZoomedInShowsDaysAndOpensOneDay(t *testing.T) {
 	}
 	// The window follows the pointer, so today is not in view: pan to the end.
 	insights.lineFirst, insights.lineLast = len(insights.heatmap.Weeks)-5, len(insights.heatmap.Weeks)-1
+	a.changed()
 	tester.Frame()
 	tester.Frame()
-	plot, _ = tester.Access("Commits per week")
+	plot, _ = tester.Find("Commits per week")
 	// Today is the last day in range, so it is the plot's last point.
-	tester.ClickAt(plot.Bounds.X+plot.Bounds.W-2, plot.Bounds.Y+plot.Bounds.H/2)
+	tester.ClickAt(ui.Point{X: plot.X + plot.W - 2, Y: plot.Y + plot.H/2})
 	if !insights.day.open || insights.day.days != 1 {
 		t.Fatalf("clicking a day did not open that day: open=%v days=%d", insights.day.open, insights.day.days)
 	}
