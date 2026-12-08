@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"net/url"
 	"strings"
 
@@ -57,5 +59,30 @@ func (a *app) beginAddForkRemote() {
 }
 
 func (a *app) forkRemoteModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/remote_fork.go
+	a.repositoryFormModal(&a.showForkRemote, 520, "Add Fork Remote",
+		"Name the account that owns the fork. The remote takes its name and this repository's address.",
+		remotesIcon, func() {
+			owner := ui.TextInput(bind(&a.forkRemoteOwner)).Placeholder(tr("octocat"))
+			recordedField(owner.Element).Label(tr("Fork owner")).AutoFocus()
+			preview := func() (string, bool) { return forkRemoteURL(a.forkRemoteBase, a.forkRemoteOwner) }
+			ui.DynamicOn(live(func() string {
+				address, ok := preview()
+				if !ok {
+					return ""
+				}
+				return address
+			}), func(address string) {
+				if address != "" {
+					ui.Text(address).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0)).Tooltip(address)
+				}
+			})
+			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
+					OnClick(handler(func() { a.showForkRemote = false }))
+				navPrimaryButton(tr("Add fork remote")).Disabled(liveBool(func() bool {
+					_, ok := preview()
+					return a.actionBusy || !ok
+				})).OnClick(handler(a.beginAddForkRemote))
+			})
+		})
 }
