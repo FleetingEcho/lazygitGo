@@ -3,61 +3,62 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 const hostingAccessListHeight float32 = 280
 
 // hostingSettingRow keeps the form compact: explanations live in an info
 // badge instead of permanently taking several lines beside each control.
-func hostingSettingRow(c *ui.Context, label, explanation string, control func()) {
-	ui.Row(c).AlignItems(ui.Center).Gap(16).MinHeight(42).Children(func() {
-		ui.Box(c).Width(154).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, tr(label)).Bold().Shrink(1).MinWidth(0)
-				ui.Box(c).Shrink(0).Children(func() { cacheInfoBadge(c, label, explanation) })
+func hostingSettingRow(label, explanation string, control func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinHeight(42)).Children(func() {
+		ui.Box().Style(s.Width(154)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text(tr(label)).Style(s.FontWeight(s.Bold), s.Shrink(1), s.MinWidth(0))
+				ui.Box().Style(s.NoShrink(true)).Children(func() { cacheInfoBadge(label, explanation) })
 			})
 		})
-		ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(8).Wrap().Children(control)
+		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(control)
 	})
 }
 
 // hostingAccessModal first presents the saved configurations, then opens a
 // separate add/edit layer. Tokens remain in the keychain rather than settings.
-func (a *app) hostingAccessModal(c *ui.Context) {
+func (a *app) hostingAccessModal() {
+	c := ui.Current()
 	if !a.hostingAccess.open || a.hostingToolPaths.open {
 		return
 	}
 	theme := c.Theme()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(620).MaxWidthPercent(94).MaxHeightPercent(92).
-				Padding(22).Gap(12).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 8).
+			panel := ui.Column().Style(s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+8)).
 				Role(ui.RoleDialog).Label(tr("Git hosting settings"))
 			panel.Children(func() {
 				state := &a.hostingAccess
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if state.editing {
-						iconButton(c, "Back to configurations", "Back to configurations", backIcon, false, a.closeHostingAccessEditor)
+						iconButton("Back to configurations", "Back to configurations", backIcon, false, a.closeHostingAccessEditor)
 					} else {
-						ui.Icon(c, settingsIcon).FontSize(19).TextColor(theme.Accent)
+						ui.Icon(settingsIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 					}
-					ui.Column(c).Gap(2).Grow(1).Children(func() {
+					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
 						title := "Git hosting settings"
 						if state.editing && state.profileID == "" {
 							title = "Add Git host"
 						} else if state.editing {
 							title = "Edit Git host"
 						}
-						ui.Text(c, tr(title)).FontSize(18).Bold()
-						ui.Text(c, tr("The token is kept in your system keychain, not in settings.")).
-							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+						ui.Text(tr(title)).Style(s.FontSize(18), s.FontWeight(s.Bold))
+						ui.Text(tr("The token is kept in your system keychain, not in settings.")).
+							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 					})
 					closeAction := a.closeHostingAccess
 					closeTooltip := "Close"
@@ -65,17 +66,19 @@ func (a *app) hostingAccessModal(c *ui.Context) {
 						closeAction = a.closeHostingAccessEditor
 						closeTooltip = "Close editor and return to configurations"
 					}
-					iconButton(c, closeTooltip, "Escape", closeIcon, false, closeAction)
+					iconButton(closeTooltip, "Escape", closeIcon, false, closeAction)
 				})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !state.editing {
-					a.hostingAccessList(c)
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-						iconTextButton(c, "Set gh/glab path", "Set gh/glab path", folderIcon, false, a.openHostingToolPaths)
+					a.hostingAccessList()
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+						iconTextButton("Set gh/glab path", "Set gh/glab path", folderIcon, false, a.openHostingToolPaths)
 					})
 				} else {
-					a.hostingAccessEditor(c)
+					a.hostingAccessEditor()
 				}
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if a.confirm == nil && panel.PressedOutside() {
 				a.closeHostingAccess()
 			} else if a.confirm == nil && back.OverlayShortcut(0, ui.KeyEscape) {
@@ -93,48 +96,58 @@ func (a *app) hostingAccessModal(c *ui.Context) {
 // repository uses none of them.
 const hostingNoneAppliedWarning = "No configuration is applied to this repository. Pull requests, Open on remote and the remote's web links may not work until you select one."
 
-func (a *app) hostingAccessList(c *ui.Context) {
+func (a *app) hostingAccessList() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, tr("Saved configurations")).Bold().Grow(1)
-		a.hostingImportButton(c)
-		iconTextButton(c, "Add configuration", "Add a Git host", plusIcon, true, a.beginHostingProfile)
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(tr("Saved configurations")).Style(s.FontWeight(s.Bold), s.Grow(1))
+		a.hostingImportButton()
+		iconTextButton("Add configuration", "Add a Git host", plusIcon, true, a.beginHostingProfile)
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.hostingAccess.err != "" {
-		ui.Text(c, a.hostingAccess.err).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+		ui.Text(a.hostingAccess.err).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.hostingAccess.notice != "" {
-		ui.Text(c, a.hostingAccess.notice).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		ui.Text(a.hostingAccess.notice).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.hostingAccess.repoKey != "" && a.session != nil && len(a.snapshot.Remotes) == 0 &&
 		a.hostingAccess.repoKey == hostingBindingKey(a.remoteWebRepositoryKey()) {
-		ui.Text(c, tr("This repository has no remote yet. A configuration chosen now applies once you add one.")).
-			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		ui.Text(tr("This repository has no remote yet. A configuration chosen now applies once you add one.")).
+			Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.hostingAccess.repoKey != "" && len(a.settings.HostingAccounts) > 0 {
 		if _, ok := a.hostingBindingForRepository(a.hostingAccess.repoKey); !ok {
 			// Nothing is applied: pull requests, Open on remote and the remote's
 			// web links have no server or token to use, so say so up front.
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(9, 12).
-				Background(theme.Danger.Alpha(0.1)).Border(1, theme.Danger.Alpha(0.35)).Radius(theme.Radius).Children(func() {
-				ui.Icon(c, infoIcon).FontSize(14).TextColor(theme.Danger).Shrink(0)
-				ui.Text(c, tr(hostingNoneAppliedWarning)).Grow(1).MinWidth(0)
+			// TODO(mygo 1.0): .Background(s.Palette.Danger.Alpha(0.1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Border(s.Palette.Danger.Alpha(0.35)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(9, 12), s.Background(s.Palette.
+				Danger.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Danger.Alpha(0.35)), s.Radius(theme.Radius)).Children(func() {
+				ui.Icon(infoIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger), s.NoShrink(true))
+				ui.Text(tr(hostingNoneAppliedWarning)).Style(s.Grow(1), s.MinWidth(0))
 			})
 		}
 		hint := "Click a configuration to switch this repository to it, or add a new one."
 		if _, ok := a.hostingBindingForRepository(a.hostingAccess.repoKey); !ok {
 			hint = "Select a configuration for this repository by clicking it, or add a new one."
 		}
-		ui.Text(c, tr(hint)).TextColor(theme.Accent).FontSize(theme.FontSize - 1)
+		ui.Text(tr(hint)).Style(s.TextColor(s.Palette.Accent), s.FontSize(theme.FontSize-1))
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(a.settings.HostingAccounts) == 0 {
-		ui.Column(c).FillWidth().Height(hostingAccessListHeight).Gap(7).Padding(28).Center().
-			Background(theme.Surface.Alpha(0.55)).Border(1, theme.Border).
-			BorderStyle(ui.BorderDashed).Radius(theme.Radius + 5).Children(func() {
-			ui.Icon(c, settingsIcon).FontSize(24).TextColor(theme.Accent)
-			ui.Text(c, tr("No Git hosts yet")).Bold()
-			ui.Text(c, tr("Add a GitHub or GitLab host and keep its token in the system keychain.")).
-				TextColor(theme.TextMuted).TextAlign(ui.Center)
+		// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.55)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(s.Width(s.Fill), s.Height(hostingAccessListHeight), s.Gap(7), s.Padding(28), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+			Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.
+			Border), s.BorderStyle(s.Dashed), s.Radius(theme.Radius+5)).Children(func() {
+			ui.Icon(settingsIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Accent))
+			ui.Text(tr("No Git hosts yet")).Style(s.FontWeight(s.Bold))
+			ui.Text(tr("Add a GitHub or GitLab host and keep its token in the system keychain.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 		})
 		return
 	}
@@ -143,10 +156,12 @@ func (a *app) hostingAccessList(c *ui.Context) {
 	// The card's own configuration is kept, not looked up again by ID, so a
 	// button always shares the configuration of the card it sits on.
 	var exportAccount, copyAccount *hostingAccount
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	var copyServices ui.Services
-	ui.Scroll(c.Key("hosting-configurations-list")).Height(hostingAccessListHeight).Shrink(0).FillWidth().
+	ui.ScrollView().Key("hosting-configurations-list").Style(s.Height(hostingAccessListHeight), s.NoShrink(true), s.Width(s.Fill)).
 		Label(tr("Git hosting list")).Children(func() {
-		ui.Column(c).FillWidth().Gap(8).Padding(2).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(2)).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, account := range a.settings.HostingAccounts {
 				account := account
 				// A button on the card is not a click on the card: the card's own
@@ -159,48 +174,60 @@ func (a *app) hostingAccessList(c *ui.Context) {
 				if selected {
 					selectionTooltip = tr("Click to deselect this configuration")
 				}
+				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 				c.Key("hosting-profile:" + account.ID)
 				var item ui.Element
 				if a.hostingAccess.repoKey != "" {
-					item = navButtonBase(c).Role(ui.RoleCheckBox).Checked(selected).
+					item = navButtonBase().Role(ui.RoleCheckBox).Checked(selected).
 						Label(trf("Use configuration %s", account.Name)).
 						Tooltip(selectionTooltip)
 				} else {
-					item = ui.Row(c)
+					item = ui.Row()
 				}
 				// With a repository open, only the configuration it uses has a
 				// background; the others are bare until pointed at.
-				background, border := theme.Surface.Alpha(0.55), theme.Border
+				background, border := s.Palette.Surface.Alpha(0.55), s.Palette.Border
 				if a.hostingAccess.repoKey != "" {
-					background = ui.Color{}
+					background = s.Color{}
 					if selected {
-						background, border = theme.Success.Alpha(0.14), theme.Success.Alpha(0.5)
+						background, border = s.Palette.Success.Alpha(0.14), s.Palette.Success.Alpha(0.5)
 					}
 				}
-				item.FillWidth().Gap(0).AlignItems(ui.Stretch).
+				// TODO(mygo 1.0): .Clip is an attribute now: put s.Overflow(s.Clip) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .FillWidth is an attribute now: put s.Width(s.Fill) in the element's Style, given a signal or a function of the state
+				item.FillWidth().Gap(0).AlignItems(s.Stretch).
 					Background(background).Border(1, border).
 					Radius(theme.Radius + 3).Clip()
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if a.hostingAccess.repoKey != "" && item.Hovered() {
 					if selected {
-						item.Background(theme.Success.Alpha(0.2))
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+						item.Background(s.Palette.Success.Alpha(0.2))
 					} else {
-						item.Background(theme.SurfaceHover)
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+						item.Background(s.Palette.SurfaceHover)
 					}
 				}
 				item.Children(func() {
 					if a.hostingAccess.repoKey != "" {
-						barColor := ui.Color{}
+						barColor := s.Color{}
 						if selected {
-							barColor = theme.Success
+							barColor = s.Palette.Success
 						}
-						ui.Box(c).Width(4).Shrink(0).AlignSelf(ui.Stretch).Background(barColor)
+						ui.Box().Style(s.Width(4), s.NoShrink(true), s.AlignSelf(s.Stretch), s.Background(barColor))
 					}
-					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(10).Padding(11, 12).Children(func() {
-						ui.Box(c).Size(34, 34).Radius(theme.Radius + 2).Center().
-							Background(theme.Accent.Alpha(0.12)).Children(func() {
-							ui.Icon(c, hostingProviderIcon(hostingProviderName(account.Provider))).FontSize(17).TextColor(theme.Accent)
+					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(10), s.Padding(11, 12)).Children(func() {
+						// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(34), s.Height(34), s.Radius(theme.Radius+2), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+							Accent.Alpha(0.12))).Children(func() {
+							ui.Icon(hostingProviderIcon(hostingProviderName(account.Provider))).Style(s.FontSize(17), s.TextColor(s.Palette.Accent))
 						})
-						ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+						ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 							nameTooltip := account.Name
 							summary := hostingProviderName(account.Provider) + " · " + hostingHostname(account.URL)
 							summaryTooltip := summary
@@ -208,29 +235,31 @@ func (a *app) hostingAccessList(c *ui.Context) {
 								nameTooltip = selectionTooltip
 								summaryTooltip = selectionTooltip
 							}
-							ui.Text(c, account.Name).Bold().SingleLine().Tooltip(nameTooltip)
-							ui.Text(c, summary).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2).
-								SingleLine().Tooltip(summaryTooltip).MinWidth(0)
+							ui.Text(account.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(nameTooltip)
+							ui.Text(summary).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true), s.MinWidth(0)).Tooltip(summaryTooltip)
 							if a.hostingAccess.repoKey != "" {
 								// Every card keeps this third line so a warning never makes one
 								// taller than the others.
-								warning, color := "\u00a0", theme.TextMuted
+								warning, color := "\u00a0", s.Palette.TextMuted
 								if !hostMatch && !selected {
-									warning, color = tr("Different host from this repository"), theme.Danger
+									warning, color = tr("Different host from this repository"), s.Palette.Danger
 								}
-								ui.Text(c, warning).TextColor(color).FontSize(theme.FontSize - 2).SingleLine().MinWidth(0)
+								ui.Text(warning).Style(s.TextColor(color), s.FontSize(theme.FontSize-2), s.SingleLine(true), s.MinWidth(0))
 							}
 						})
-						usageButton := navButtonBase(c).Size(30, 30).Center().Radius(theme.Radius).
+						usageButton := navButtonBase().Style(s.Width(30), s.Height(30), s.Align(s.Center), s.Justify(s.Center), s.Radius(theme.Radius)).
 							Label(trf("Repositories using %s", account.Name)).
 							Tooltip(trf("Repositories using %s", account.Name))
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						if usageButton.Hovered() {
-							usageButton.Background(theme.SurfaceHover)
+							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+							usageButton.Background(s.Palette.SurfaceHover)
 						}
 						usageButton.Children(func() {
-							ui.Icon(c, selectCommitsIcon).FontSize(14).TextColor(theme.TextMuted)
+							ui.Icon(selectCommitsIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 						})
-						if usageButton.Clicked() {
+						// TODO(mygo 1.0): this handler changes actionClicked, a.hostingAccess.usageOpen, a.hostingAccess.usageID, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						usageButton.OnClick(func() {
 							actionClicked = true
 							if a.hostingAccess.usageID == account.ID {
 								a.hostingAccess.usageOpen = !a.hostingAccess.usageOpen
@@ -238,30 +267,33 @@ func (a *app) hostingAccessList(c *ui.Context) {
 								a.hostingAccess.usageID = account.ID
 								a.hostingAccess.usageOpen = true
 							}
-						}
+						})
 						if a.hostingAccess.usageID == account.ID {
-							popover := ui.Popover(c, usageButton, &a.hostingAccess.usageOpen, func() {
-								a.hostingRepositoryUsagePopover(c, account)
+							// TODO(mygo 1.0): ui.Popover takes a signal in 1.0, not a pointer: keep a.hostingAccess.usageOpen in a *ui.Signal and pass it
+							popover := ui.Popover(usageButton, &a.hostingAccess.usageOpen, func() {
+								a.hostingRepositoryUsagePopover(account)
 							})
 							if popover.Dismissed() {
 								a.hostingAccess.usageID = ""
 							}
 						}
 						copyLabel := trf("Copy configuration %s", account.Name)
+						// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 						services := c.Services()
-						flatIconButton(c, copyLabel, copyLabel,
+						flatIconButton(copyLabel, copyLabel,
 							copyIcon, 14, 6, false, func() { actionClicked = true; chosen := account; copyAccount, copyServices = &chosen, services })
 						exportLabel := trf("Export configuration %s", account.Name)
-						flatIconButton(c, exportLabel, exportLabel,
+						flatIconButton(exportLabel, exportLabel,
 							downloadIcon, 14, 6, false, func() { actionClicked = true; chosen := account; exportAccount = &chosen })
 						editLabel := trf("Edit configuration %s", account.Name)
-						flatIconButton(c, editLabel, editLabel,
+						flatIconButton(editLabel, editLabel,
 							editIcon, 14, 6, false, func() { actionClicked = true; editID = account.ID })
 						deleteTooltip := trf("Delete configuration %s", account.Name)
-						flatIconButton(c, deleteTooltip, deleteTooltip,
+						flatIconButton(deleteTooltip, deleteTooltip,
 							trashIcon, 14, 6, false, func() { actionClicked = true; deleteID = account.ID })
 					})
 				})
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 				if a.hostingAccess.repoKey != "" && item.Clicked() && !actionClicked {
 					a.toggleHostingBinding(account.ID)
 				}
@@ -282,27 +314,30 @@ func (a *app) hostingAccessList(c *ui.Context) {
 	}
 }
 
-func (a *app) hostingRepositoryUsagePopover(c *ui.Context, account hostingAccount) {
+func (a *app) hostingRepositoryUsagePopover(account hostingAccount) {
+	c := ui.Current()
 	theme := c.Theme()
 	repositories := a.hostingRepositories(account.ID)
-	ui.Column(c).Width(310).Gap(8).Padding(5).Children(func() {
-		ui.Text(c, trf("Repositories using %s", account.Name)).Bold().Padding(3, 5)
+	ui.Column().Style(s.Width(310), s.Gap(8), s.Padding(5)).Children(func() {
+		ui.Text(trf("Repositories using %s", account.Name)).Style(s.FontWeight(s.Bold), s.Padding(3, 5))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(repositories) == 0 {
-			ui.Text(c, tr("No repositories use this configuration.")).
-				TextColor(theme.TextMuted).Padding(8, 5)
+			ui.Text(tr("No repositories use this configuration.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.Padding(8, 5))
 			return
 		}
-		ui.Scroll(c.Key("hosting-usage:" + account.ID)).FillWidth().MaxHeight(220).Children(func() {
-			ui.Column(c).FillWidth().Gap(3).Children(func() {
+		ui.ScrollView().Key("hosting-usage:"+account.ID).Style(s.Width(s.Fill), s.MaxHeight(220)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, repository := range repositories {
 					repository := repository
+					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 					c.Key("hosting-repository:" + repository.Path)
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(6, 5).Children(func() {
-						ui.Icon(c, folderIcon).FontSize(14).TextColor(theme.Accent).Shrink(0)
-						ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-							ui.Text(c, repository.Name).Bold().SingleLine().Tooltip(repository.Name)
-							ui.Text(c, repository.Path).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).
-								SingleLine().Tooltip(repository.Path)
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(6, 5)).Children(func() {
+						ui.Icon(folderIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+							ui.Text(repository.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(repository.Name)
+							ui.Text(repository.Path).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(repository.Path)
 						})
 					})
 				}
@@ -311,38 +346,53 @@ func (a *app) hostingRepositoryUsagePopover(c *ui.Context, account hostingAccoun
 	})
 }
 
-func (a *app) hostingAccessEditor(c *ui.Context) {
+func (a *app) hostingAccessEditor() {
+	c := ui.Current()
 	theme := c.Theme()
 	state := &a.hostingAccess
 	if state.profileID == "" {
 		// A new configuration can be typed in the form, or pasted as JSON.
-		a.hostingModeTabs(c)
+		a.hostingModeTabs()
 		if state.jsonMode {
-			a.hostingJSONEditor(c)
+			a.hostingJSONEditor()
 			return
 		}
 	}
-	hostingSettingRow(c, "Provider", "Choose the GitHub, GitLab, Bitbucket or Gitea server type", func() {
+	hostingSettingRow("Provider", "Choose the GitHub, GitLab, Bitbucket or Gitea server type", func() {
 		names := []string{"GitLab", "GitHub", "Bitbucket", "Gitea"}
 		chosen := hostingProviderName(state.provider)
-		selects := ui.SelectBase(c, &chosen)
+		// TODO(mygo 1.0): ui.SelectBase takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
+		selects := ui.SelectBase(&chosen)
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 		selects.Trigger.Grow(1).Padding(7, 10).Gap(8).
-			Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).
+			Background(s.Palette.Surface).Border(1, s.Palette.Border).Radius(theme.Radius).
 			Label(tr("Hosting provider")).Children(func() {
-			ui.Icon(c, hostingProviderIcon(chosen)).FontSize(15)
-			ui.Text(c, chosen).Grow(1)
-			ui.Icon(c, chevronDownIcon).FontSize(12).TextColor(theme.TextMuted)
+			ui.Icon(hostingProviderIcon(chosen)).Style(s.FontSize(15))
+			ui.Text(chosen).Style(s.Grow(1))
+			ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
 		selects.Popup(func(panel ui.Element) {
-			panel.Padding(4).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+			panel.Padding(4).Background(s.Palette.Surface).Border(1, s.Palette.Border).Radius(theme.Radius)
 			for _, name := range names {
-				item := selects.Item(name).Padding(7, 10).Gap(8).AlignItems(ui.Center)
+				// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+				item := selects.Item(name).Padding(7, 10).Gap(8).AlignItems(s.Center)
 				if item.Highlighted() {
-					item.Background(theme.SurfaceHover)
+					item.Background(s.Palette.SurfaceHover)
 				}
 				item.Children(func() {
-					ui.Icon(c, hostingProviderIcon(name)).FontSize(15)
-					ui.Text(c, name).SingleLine()
+					ui.Icon(hostingProviderIcon(name)).Style(s.FontSize(15))
+					ui.Text(name).Style(s.SingleLine(true))
 				})
 			}
 		})
@@ -350,9 +400,10 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 			state.provider = next
 		}
 	})
-	hostingSettingRow(c, "Configuration name", "A unique, memorable name for this saved account and token", func() {
+	hostingSettingRow("Configuration name", "A unique, memorable name for this saved account and token", func() {
 		placeholder := defaultHostingProfileName(hostingAccount{Provider: state.provider, URL: state.url})
-		recordedField(ui.TextInput(c, &state.name)).Label(tr("Configuration name")).Placeholder(placeholder).Grow(1).AutoFocus()
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.name in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&state.name)).Label(tr("Configuration name")).Placeholder(placeholder).Style(s.Grow(1)).AutoFocus()
 	})
 	serverHint, serverPlaceholder := "For example https://gitlab.example.com", "https://gitlab.example.com"
 	projectHint, projectPlaceholder := "Optional: enter group/project, or leave empty to use each repository's remote", "group/project"
@@ -364,36 +415,44 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 		serverHint, serverPlaceholder = "Your Gitea or Forgejo address, such as https://codeberg.org", "https://gitea.example.com"
 		projectHint, projectPlaceholder = "Optional: enter owner/repository, or leave empty to use each repository's remote", "owner/repository"
 	}
-	hostingSettingRow(c, "Server address", serverHint, func() {
-		recordedField(ui.TextInput(c, &state.url)).Label(tr("Server address")).
-			Placeholder(tr(serverPlaceholder)).Grow(1)
+	hostingSettingRow("Server address", serverHint, func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.url in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&state.url)).Label(tr("Server address")).
+			Placeholder(tr(serverPlaceholder)).Style(s.Grow(1))
 	})
-	hostingSettingRow(c, "Project", projectHint, func() {
-		recordedField(ui.TextInput(c, &state.project)).Label(tr("Project path")).
-			Placeholder(tr(projectPlaceholder)).Grow(1)
+	hostingSettingRow("Project", projectHint, func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.project in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&state.project)).Label(tr("Project path")).
+			Placeholder(tr(projectPlaceholder)).Style(s.Grow(1))
 	})
-	hostingSettingRow(c, "Remote host", "Optional: use this when the Git remote has another host name, such as git.example.com", func() {
-		recordedField(ui.TextInput(c, &state.alias)).Label(tr("Git remote host")).
-			Placeholder(tr("git.example.com")).Grow(1)
+	hostingSettingRow("Remote host", "Optional: use this when the Git remote has another host name, such as git.example.com", func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.alias in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&state.alias)).Label(tr("Git remote host")).
+			Placeholder(tr("git.example.com")).Style(s.Grow(1))
 	})
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i := range state.webRemotes {
 		label := "Web address"
 		if len(state.webRemotes) > 1 {
 			label = "Web · " + state.webRemotes[i].name
 		}
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key("hosting-web:" + state.webRemotes[i].name)
-		hostingSettingRow(c, label, "Optional: the repository page used by Open on remote and Copy web URL. Leave it empty to derive it from the Git remote", func() {
-			recordedField(ui.TextInput(c, &state.webRemotes[i].url)).Label(trf("Web address of remote %s", state.webRemotes[i].name)).
-				Placeholder(tr("https://git.example.com/group/project")).Grow(1)
+		hostingSettingRow(label, "Optional: the repository page used by Open on remote and Copy web URL. Leave it empty to derive it from the Git remote", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.webRemotes[i].url in a *ui.Signal and pass it
+			recordedField(ui.TextInput(&state.webRemotes[i].url)).Label(trf("Web address of remote %s", state.webRemotes[i].name)).
+				Placeholder(tr("https://git.example.com/group/project")).Style(s.Grow(1))
 		})
 	}
-	hostingSettingRow(c, "Issue link", "The project issue-list page opened by the Issues toolbar button", func() {
-		recordedField(ui.TextInput(c, &state.issuesURL)).Label(tr("Issue link")).
-			Placeholder(tr("https://github.example.com/group/project/issues")).Grow(1)
+	hostingSettingRow("Issue link", "The project issue-list page opened by the Issues toolbar button", func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.issuesURL in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&state.issuesURL)).Label(tr("Issue link")).
+			Placeholder(tr("https://github.example.com/group/project/issues")).Style(s.Grow(1))
 	})
-	hostingSettingRow(c, "Description issue link", "Turns #1234 in descriptions into a link; use {id} for the issue number", func() {
-		recordedField(ui.TextInput(c, &state.issueLink)).Label(tr("Issue link in descriptions")).
-			Placeholder(tr("https://tracker.example.com/view?id={id}")).Grow(1)
+	hostingSettingRow("Description issue link", "Turns #1234 in descriptions into a link; use {id} for the issue number", func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.issueLink in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&state.issueLink)).Label(tr("Issue link in descriptions")).
+			Placeholder(tr("https://tracker.example.com/view?id={id}")).Style(s.Grow(1))
 	})
 	hint := "Optional: paste a personal access token (read_api is enough to browse). Leave it empty to use the login of gh or glab"
 	if state.provider == hostingProviderBitbucket {
@@ -405,10 +464,11 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 	if state.hasToken {
 		hint = "A token is saved. It is hidden until you press the eye"
 	}
-	hostingSettingRow(c, "Access token", hint, func() {
-		ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(6).Children(func() {
-			input := recordedField(ui.TextInput(c, &state.token)).Label(tr("Access token")).
-				Placeholder(tr("Optional · not stored in settings")).Grow(1)
+	hostingSettingRow("Access token", hint, func() {
+		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(6)).Children(func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.token in a *ui.Signal and pass it
+			input := recordedField(ui.TextInput(&state.token)).Label(tr("Access token")).
+				Placeholder(tr("Optional · not stored in settings")).Style(s.Grow(1))
 			if !state.showToken {
 				input.Password()
 			}
@@ -416,53 +476,57 @@ func (a *app) hostingAccessEditor(c *ui.Context) {
 			if state.showToken {
 				eye, tip = eyeOffIcon, "Hide token"
 			}
-			iconButton(c, tip, tip, eye, false, func() { state.showToken = !state.showToken })
-			iconButton(c, "Copy token", "Copy the token", copyIcon, strings.TrimSpace(state.token) == "",
+			iconButton(tip, tip, eye, false, func() { state.showToken = !state.showToken })
+			iconButton("Copy token", "Copy the token", copyIcon, strings.TrimSpace(state.token) == "",
 				func() { a.notifyCopied(a.services, "access token", strings.TrimSpace(state.token)) })
 		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if count := a.hostingBindingCount(state.profileID); count > 0 {
-		ui.Text(c, trf("Used by %d repositories; changes apply to all of them.", count)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		ui.Text(trf("Used by %d repositories; changes apply to all of them.", count)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 	}
-	ui.Text(c, tr("Applies to local repositories. SSH workspaces keep using the remote machine's own login.")).
-		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+	ui.Text(tr("Applies to local repositories. SSH workspaces keep using the remote machine's own login.")).
+		Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if state.err != "" {
-		ui.Text(c, state.err).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+		ui.Text(state.err).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if state.notice != "" {
-		noticeColor := theme.TextMuted
+		noticeColor := s.Palette.TextMuted
 		if state.noticeOK {
-			noticeColor = theme.Success
+			noticeColor = s.Palette.Success
 		}
-		ui.Text(c, state.notice).TextColor(noticeColor).FontSize(theme.FontSize - 1)
+		ui.Text(state.notice).Style(s.TextColor(noticeColor), s.FontSize(theme.FontSize-1))
 	}
 	// Checking and removing the token sit on the left, the way out of the
 	// dialog on the right.
-	ui.Row(c).FillWidth().Justify(ui.SpaceBetween).Gap(8).Wrap().Children(func() {
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			iconTextButtonState(c, "Test connection", "Check the server and token", plugIcon, false, state.busy, a.testHostingAccess)
+	ui.Row().Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Gap(8), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+			iconTextButtonState("Test connection", "Check the server and token", plugIcon, false, state.busy, a.testHostingAccess)
 			if state.hasToken {
-				iconTextButtonState(c, "Remove token", "Delete the saved token from the keychain", trashIcon, false, state.busy, a.removeHostingToken)
+				iconTextButtonState("Remove token", "Delete the saved token from the keychain", trashIcon, false, state.busy, a.removeHostingToken)
 			}
 		})
-		ui.Row(c).Gap(8).Children(func() {
-			compactTextButton(dialogSecondaryButton(c, "")).Label(tr("Cancel")).Gap(6).
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			compactTextButton(dialogSecondaryButton("")).Label(tr("Cancel")).Style(s.Gap(6)).
 				Tooltip(tr("Return to configurations without saving")).Children(func() {
-				ui.Icon(c, closeIcon).FontSize(14)
-				ui.Text(c, tr("Cancel"))
+				ui.Icon(closeIcon).Style(s.FontSize(14))
+				ui.Text(tr("Cancel"))
 			}).OnClick(a.closeHostingAccessEditor)
 			saveLabel := "Save"
 			if state.repoKey != "" {
 				saveLabel = "Save & use"
 			}
-			iconTextButtonState(c, saveLabel, "Save the configuration and token, using it for this repository when one is selected", commandSuccessIcon, true, state.busy, a.saveHostingAccess)
+			iconTextButtonState(saveLabel, "Save the configuration and token, using it for this repository when one is selected", commandSuccessIcon, true, state.busy, a.saveHostingAccess)
 		})
 	})
 }
 
 // hostingModeTabs switches the add dialog between the form and a box for a
 // configuration pasted as JSON.
-func (a *app) hostingModeTabs(c *ui.Context) {
+func (a *app) hostingModeTabs() {
+	c := ui.Current()
 	theme := c.Theme()
 	state := &a.hostingAccess
 	active := 0
@@ -470,29 +534,37 @@ func (a *app) hostingModeTabs(c *ui.Context) {
 		active = 1
 	}
 	shown := active
-	ui.Column(c).FillWidth().Gap(0).Role(ui.RoleGroup).Label(tr("Add a configuration")).Children(func() {
-		tabs := ui.TabsBase(c, &active, 2)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(0)).Role(ui.RoleGroup).Label(tr("Add a configuration")).Children(func() {
+		// TODO(mygo 1.0): ui.TabsBase takes a signal in 1.0, not a pointer: keep active in a *ui.Signal and pass it
+		tabs := ui.TabsBase(&active)
 		recordedInput(tabs.List)
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 		tabs.List.Gap(2).Padding(1, 0, 5, 0).Children(func() {
 			for index, name := range []string{"Form", "JSON"} {
+				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 				c.Key("hosting-mode:" + name)
-				tab := tabs.Tab(index).Gap(6).Padding(5, 14).Radius(theme.Radius).Label(tr(name))
+				// TODO(mygo 1.0): .Tab() takes no index in 1.0: the first call makes tab 0, the next tab 1, so call it in their order (it was index)
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+				tab := tabs.Tab().Gap(6).Padding(5, 14).Radius(theme.Radius).Label(tr(name))
 				if index == shown {
-					tab.Background(theme.Surface)
+					tab.Background(s.Palette.Surface)
 				} else if tab.Hovered() {
-					tab.Background(theme.SurfaceHover)
+					tab.Background(s.Palette.SurfaceHover)
 				}
 				tab.Children(func() {
 					icon := editIcon
 					if index == 1 {
 						icon = fileBracesIcon
 					}
-					ui.Icon(c, icon).FontSize(13).TextColor(theme.TextMuted)
-					ui.Text(c, tr(name)).SingleLine()
+					ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr(name)).Style(s.SingleLine(true))
 				})
 			}
 		})
-		ui.Box(c).Height(1).Background(theme.Border)
+		ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
 	})
 	if active != shown {
 		state.jsonMode = active == 1
@@ -502,24 +574,27 @@ func (a *app) hostingModeTabs(c *ui.Context) {
 
 // hostingJSONEditor takes a configuration pasted as JSON, in the file format
 // Export and Copy make, and adds and applies it as a new configuration.
-func (a *app) hostingJSONEditor(c *ui.Context) {
+func (a *app) hostingJSONEditor() {
+	c := ui.Current()
 	theme := c.Theme()
 	state := &a.hostingAccess
-	ui.Text(c, tr("Paste a configuration as JSON. It is checked, added as a new configuration and applied at once.")).
-		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-	ui.TextArea(c, &state.jsonText).Label(tr("Configuration JSON")).
-		Placeholder(hostingJSONExample()).
-		FillWidth().Height(230).Font("monospace")
+	ui.Text(tr("Paste a configuration as JSON. It is checked, added as a new configuration and applied at once.")).
+		Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+	// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep state.jsonText in a *ui.Signal and pass it
+	ui.TextArea(&state.jsonText).
+		Placeholder(hostingJSONExample()).Label(tr("Configuration JSON")).
+		Style(s.Width(s.Fill), s.Height(230), s.Font("monospace"))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if state.err != "" {
-		ui.Text(c, state.err).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+		ui.Text(state.err).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 	}
-	ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-		compactTextButton(dialogSecondaryButton(c, "")).Label(tr("Cancel")).Gap(6).
+	ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+		compactTextButton(dialogSecondaryButton("")).Label(tr("Cancel")).Style(s.Gap(6)).
 			Tooltip(tr("Return to configurations without saving")).Children(func() {
-			ui.Icon(c, closeIcon).FontSize(14)
-			ui.Text(c, tr("Cancel"))
+			ui.Icon(closeIcon).Style(s.FontSize(14))
+			ui.Text(tr("Cancel"))
 		}).OnClick(a.closeHostingAccessEditor)
-		iconTextButtonState(c, "Apply", "Check the JSON, add it as a new configuration and apply it", commandSuccessIcon, true,
+		iconTextButtonState("Apply", "Check the JSON, add it as a new configuration and apply it", commandSuccessIcon, true,
 			strings.TrimSpace(state.jsonText) == "" || state.busy, a.applyHostingJSON)
 	})
 }

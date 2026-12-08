@@ -3,7 +3,8 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -25,58 +26,59 @@ func (a *app) syncReflogRow() {
 	syncFilteredRow(a.visibleReflog(), &a.selectedReflogRow, &a.selectedReflog)
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services ui.Services) {
-	if m.Item(tr("Copy commit hash")).Chosen() {
+	m.Item(tr("Copy commit hash")).OnClick(func() {
 		a.notifyCopied(services, "commit hash", entry.Hash)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Show in History")).Disabled(!a.sectionVisible(sectionHistory)).Chosen() {
+	m.Item(tr("Show in History")).Disabled(!a.sectionVisible(sectionHistory)).OnClick(func() {
 		a.showCommitInSection(sectionHistory, entry.Hash)
-	}
-	if m.Item(tr("Show in Graph")).Disabled(!a.sectionVisible(sectionGraph)).Chosen() {
+	})
+	m.Item(tr("Show in Graph")).Disabled(!a.sectionVisible(sectionGraph)).OnClick(func() {
 		a.showCommitInSection(sectionGraph, entry.Hash)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Checkout commit (detached)")).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Checkout commit (detached)")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmCheckoutCommit(entry)
-	}
-	if m.Item(tr("Create a branch here")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Create a branch here")).Disabled(a.actionBusy).OnClick(func() {
 		a.openCommitBranchForm(entry)
-	}
-	if m.Item(tr("Create a tag here")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Create a tag here")).Disabled(a.actionBusy).OnClick(func() {
 		a.openCommitTagForm(entry)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmCommitActionFor(entry, false)
-	}
-	if m.Item(tr("Revert commit")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Revert commit")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmCommitActionFor(entry, true)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Soft reset here")).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Soft reset here")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmResetCommit(entry, repository.ResetSoft)
-	}
-	if m.Item(tr("Mixed reset here")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Mixed reset here")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmResetCommit(entry, repository.ResetMixed)
-	}
-	if m.Item(tr("Hard reset here")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Hard reset here")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmResetCommit(entry, repository.ResetHard)
-	}
+	})
 }
 
-func (a *app) reflogActionIcons(c *ui.Context, entry repository.Commit) {
+func (a *app) reflogActionIcons(entry repository.Commit) {
 	button := func(label, tooltip string, icon *ui.SVG, needsSession bool, run func()) {
 		disabled := a.actionBusy
 		if needsSession {
 			disabled = disabled || a.session == nil
 		}
-		control := navButtonBase(c).Padding(3).Label(tr(label)).Tooltip(tr(tooltip)).
+		control := navButtonBase().Style(s.Padding(3)).Label(tr(label)).Tooltip(tr(tooltip)).
 			Disabled(disabled)
-		control.Children(func() { ui.Icon(c, icon).FontSize(14) })
-		if control.Clicked() {
+		control.Children(func() { ui.Icon(icon).Style(s.FontSize(14)) })
+		control.OnClick(func() {
 			run()
-		}
+		})
 	}
 	button("Checkout reflog commit", "Check out this commit in detached HEAD mode", historyIcon, true, func() {
 		a.confirmCheckoutCommit(entry)
@@ -124,52 +126,54 @@ func (a *app) requestMoreReflog() {
 
 // reflogListFooter reports the next page without replacing the readable list
 // or moving its selection. Retry repeats the page that failed.
-func (a *app) reflogListFooter(c *ui.Context) {
+func (a *app) reflogListFooter() {
+	c := ui.Current()
 	theme := c.Theme()
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case a.reflogLoading:
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Spinner(c).Label(tr("Loading older reflog entries"))
-			ui.Text(c, tr("Loading older reflog entries…")).TextColor(theme.TextMuted).
-				FontSize(theme.FontSize - 1)
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Spinner().Label(tr("Loading older reflog entries"))
+			ui.Text(tr("Loading older reflog entries…")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 		})
 	case a.reflogError != "":
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("Could not load older reflog entries.")).TextColor(theme.Danger).
-					FontSize(theme.FontSize - 1).Grow(1)
-				if navButton(c, tr("Retry")).Clicked() {
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(tr("Could not load older reflog entries.")).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1), s.Grow(1))
+				navButton(tr("Retry")).OnClick(func() {
 					a.requestMoreReflog()
-				}
+				})
 			})
-			ui.Text(c, a.reflogError).TextColor(theme.TextMuted).
-				FontSize(theme.FontSize - 2).SingleLine().Tooltip(a.reflogError)
+			ui.Text(a.reflogError).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true)).Tooltip(a.reflogError)
 		})
 	}
 }
 
-func (a *app) reflogView(c *ui.Context) {
+func (a *app) reflogView() {
+	c := ui.Current()
 	theme := c.Theme()
-	a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionReflog],
+	a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionReflog],
 		"Expand list pane", func() {
-			islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					paneTitle(c, reflogIcon, "Recent reference movements")
-					ui.Spacer(c).Grow(1)
-					listRefreshButton(c, a.repositoryRefresh("Refresh reflog", "Read the reflog again (F5)"))
+			islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					paneTitle(reflogIcon, "Recent reference movements")
+					ui.Spacer().Style(s.Grow(1))
+					listRefreshButton(a.repositoryRefresh("Refresh reflog", "Read the reflog again (F5)"))
 					filtered := a.reflogFilterApplied.active()
-					commitFilterButton(c, "Filter reflog by operation, text, author, hash and time", filtered, a.openReflogFilter)
-					paneCollapseButton(c, &a.workspacePaneCollapsed[sectionReflog], "Collapse list pane")
+					commitFilterButton("Filter reflog by operation, text, author, hash and time", filtered, a.openReflogFilter)
+					paneCollapseButton(&a.workspacePaneCollapsed[sectionReflog], "Collapse list pane")
 				})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(a.snapshot.Reflog) == 0 {
-					ui.Column(c).Grow(1).Center().Children(func() {
-						ui.Text(c, tr("No reflog entries")).TextColor(theme.TextMuted)
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Text(tr("No reflog entries")).Style(s.TextColor(s.Palette.TextMuted))
 					})
 					return
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.reflogFilterApplied.active() {
-					ui.Row(c).AlignItems(ui.Center).Children(func() {
-						ui.Badge(c, a.reflogFilterApplied.summary())
+					ui.Row().Style(s.Align(s.Center)).Children(func() {
+						ui.Badge(a.reflogFilterApplied.summary())
 					})
 					// The filter reads the whole reflog, not only the page loaded so
 					// far, so the rest is fetched while it is in force.
@@ -178,27 +182,28 @@ func (a *app) reflogView(c *ui.Context) {
 					}
 				}
 				visible := a.visibleReflog()
-				listSearchFieldTip(c, &a.sectionSearch[sectionReflog], &a.reflogFilter,
+				listSearchFieldTip(&a.sectionSearch[sectionReflog], &a.reflogFilter,
 					"Search reflog", "Filter by operation, hash, or author",
 					a.reflogCountTooltip(len(a.snapshot.Reflog)),
 					len(visible), len(a.snapshot.Reflog), func() { a.selectReflogRow(0) })
 				visible = a.visibleReflog()
 				if len(visible) == 0 {
-					listSearchEmpty(c, "No reflog entries match this search")
+					listSearchEmpty("No reflog entries match this search")
 					return
 				}
 				// Every entry is two lines tall, with a gap between entries: a long
 				// message ends in an ellipsis, and the whole of it shows on hover.
-				list := a.keyboardList(c, &a.reflogList, len(visible)).Grow(1).Gap(4).Rows(func(row ui.ListRow) {
+				// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
+				list := a.keyboardList(&a.reflogList, len(visible)).Style(s.Grow(1), s.Gap(4)).Rows(func(row ui.ListRow) {
 					entry, _ := sourceRow(visible, a.snapshot.Reflog, row.Index)
 					services := row.Context.Services()
-					ui.Column(row.Context).Gap(2).MinWidth(0).
-						Padding(7, 8+scrollbarGutter(theme), 7, 8).Children(func() {
-						ui.Text(row.Context, entry.Subject).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(entry.Subject)
-						ui.Row(row.Context).Gap(8).Children(func() {
-							ui.Text(row.Context, entry.ShortHash).TextColor(secondaryRowColor(theme, row))
+					ui.Column(row.Context).Style(s.Gap(2), s.MinWidth(0), s.Padding(7, 8+scrollbarGutter(theme), 7, 8)).Children(func() {
+						ui.Text(row.Context, entry.Subject).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(entry.Subject)
+						ui.Row(row.Context).Style(s.Gap(8)).Children(func() {
+							ui.Text(row.Context, entry.ShortHash).Style(s.TextColor(secondaryRowColor(theme, row)))
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if rel := relTime(entry.UnixTimestamp); rel != "" {
-								ui.Text(row.Context, rel).TextColor(secondaryRowColor(theme, row))
+								ui.Text(row.Context, rel).Style(s.TextColor(secondaryRowColor(theme, row)))
 							}
 						})
 					}).ObserveInput(a.rightClickChooses(func() {
@@ -211,16 +216,16 @@ func (a *app) reflogView(c *ui.Context) {
 					a.selectReflogRow(a.selectedReflogRow)
 				}
 				normalizeFilteredRow(visible, &a.selectedReflogRow, &a.selectedReflog)
-				a.reflogListFooter(c)
+				a.reflogListFooter()
 			})
 		}, func() {
 			if a.selectedReflog < 0 || a.selectedReflog >= len(a.snapshot.Reflog) {
-				a.commitDetailCard(c, nil, "Select a reflog entry", nil)
+				a.commitDetailCard(nil, "Select a reflog entry", nil)
 				return
 			}
 			entry := a.snapshot.Reflog[a.selectedReflog]
-			a.commitDetailCard(c, &entry, "Select a reflog entry", func(c *ui.Context, entry repository.Commit) {
-				a.reflogActionIcons(c, entry)
+			a.commitDetailCard(&entry, "Select a reflog entry", func(entry repository.Commit) {
+				a.reflogActionIcons(entry)
 			})
 		})
 }

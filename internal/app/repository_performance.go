@@ -3,7 +3,8 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -224,49 +225,53 @@ type performanceOption struct {
 	unavailable string
 }
 
-func (a *app) repositoryPerformanceModal(c *ui.Context) {
+func (a *app) repositoryPerformanceModal() {
+	c := ui.Current()
 	if !a.performance.open {
 		return
 	}
 	theme := c.Theme()
-	ui.Overlay(c, func() {
+	ui.Overlay(func() {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key("repository-performance-modal")
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+		back := ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center), style.Background(style.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(640).MaxWidthPercent(94).MaxHeightPercent(92).
-				Padding(20).Gap(12).Background(theme.Background).Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(style.Width(640), style.MaxWidth(style.Percent(94)), style.MaxHeight(style.Percent(92)), style.Padding(20), style.Gap(12), style.Background(style.Palette.
+				Background), style.BorderWidth(1), style.BorderColor(style.Palette.
+				Border), style.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Repository performance")).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Box(c).Size(34, 34).Radius(9).Center().Background(theme.Accent.Alpha(0.14)).Children(func() {
-						ui.Icon(c, lineChartIcon).FontSize(18).TextColor(theme.Accent)
+				ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+					// TODO(mygo 1.0): .Background(style.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(style.Width(34), style.Height(34), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Accent.Alpha(0.14))).Children(func() {
+						ui.Icon(lineChartIcon).Style(style.FontSize(18), style.TextColor(style.Palette.Accent))
 					})
-					ui.Column(c).Gap(2).Grow(1).Children(func() {
-						ui.Text(c, tr("Repository performance")).Bold().FontSize(17)
-						ui.Text(c, tr("Git settings that keep status, history and fetch fast in large repositories.")).
-							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+					ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
+						ui.Text(tr("Repository performance")).Style(style.FontWeight(style.Bold), style.FontSize(17))
+						ui.Text(tr("Git settings that keep status, history and fetch fast in large repositories.")).
+							Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1))
 					})
-					iconButton(c, "Close repository performance", "Escape", closeIcon, a.performance.applying, a.closeRepositoryPerformance)
+					iconButton("Close repository performance", "Escape", closeIcon, a.performance.applying, a.closeRepositoryPerformance)
 				})
-				a.repositoryPerformanceBody(c)
-				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.performance.applying).Clicked() {
+				a.repositoryPerformanceBody()
+				ui.Row().Style(style.Justify(style.End), style.Gap(8)).Children(func() {
+					dialogSecondaryButton(tr("Cancel")).Disabled(a.performance.applying).OnClick(func() {
 						a.closeRepositoryPerformance()
-					}
+					})
 					report := a.performance.report
 					unchanged := report == nil || a.performance.desired == report.Settings
 					label := tr("Apply")
 					if a.performance.applying {
 						label = tr("Applying")
 					}
-					if navPrimaryButton(c, label).
-						Disabled(unchanged || a.performance.loading || a.performance.applying).Clicked() {
+					navPrimaryButton(label).
+						Disabled(unchanged || a.performance.loading || a.performance.applying).OnClick(func() {
 						a.applyRepositoryPerformance()
-					}
+					})
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.closeRepositoryPerformance()
 			}
@@ -274,24 +279,26 @@ func (a *app) repositoryPerformanceModal(c *ui.Context) {
 	})
 }
 
-func (a *app) repositoryPerformanceBody(c *ui.Context) {
+func (a *app) repositoryPerformanceBody() {
+	c := ui.Current()
 	theme := c.Theme()
 	report := a.performance.report
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if report == nil {
 		if a.performance.loading {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c).Label(tr("Reading performance settings"))
-				ui.Text(c, tr("Reading performance settings…")).TextColor(theme.TextMuted)
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner().Label(tr("Reading performance settings"))
+				ui.Text(tr("Reading performance settings…")).Style(style.TextColor(style.Palette.TextMuted))
 			})
 		}
-		stackSyncMessageView(c, a.performance.err, true)
+		stackSyncMessageView(a.performance.err, true)
 		return
 	}
 	summary := trf("%d tracked files · Git %s", report.TrackedFiles, report.GitVersion)
 	if report.Large() {
 		summary += " · " + tr("large repository")
 	}
-	ui.Text(c, summary).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Selectable()
+	ui.Text(summary).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1)).Selectable()
 	options := []performanceOption{
 		{
 			label:       "File system monitor",
@@ -318,33 +325,35 @@ func (a *app) repositoryPerformanceBody(c *ui.Context) {
 			unavailable: "Not available for SSH workspaces.",
 		},
 	}
-	ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
-		ui.Column(c).Gap(8).FillWidth().Children(func() {
+	ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
+		ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
 			for _, option := range options {
-				performanceOptionView(c, option, a.performance.loading || a.performance.applying)
+				performanceOptionView(option, a.performance.loading || a.performance.applying)
 			}
 		})
 	})
-	stackSyncMessageView(c, a.performance.err, true)
+	stackSyncMessageView(a.performance.err, true)
 }
 
-func performanceOptionView(c *ui.Context, option performanceOption, busy bool) {
+func performanceOptionView(option performanceOption, busy bool) {
+	c := ui.Current()
 	theme := c.Theme()
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	c.Key("performance-option:" + option.label)
-	ui.Column(c).FillWidth().Gap(4).Padding(10, 12).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			recordedInput(ui.Checkbox(c, option.value, tr(option.label))).Disabled(busy || !option.available)
-			ui.Box(c).Grow(1)
+	ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(10, 12), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(theme.Radius)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+			recordedInput(ui.Checkbox(option.value, tr(option.label))).Disabled(busy || !option.available)
+			ui.Box().Style(style.Grow(1))
 			status := tr("Off")
 			if option.current {
 				status = tr("On")
 			}
-			ui.Badge(c, status)
+			ui.Badge(status)
 		})
 		description := option.description
 		if !option.available {
 			description = option.unavailable
 		}
-		ui.Text(c, tr(description)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		ui.Text(tr(description)).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1))
 	})
 }

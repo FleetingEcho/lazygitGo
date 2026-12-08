@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // The diff helper owns the spacing between its controls. Leaving it to each
@@ -15,7 +15,7 @@ func TestDiffViewOptionsKeepSpaceBetweenControls(t *testing.T) {
 	t.Cleanup(func() { currentLanguage = before })
 
 	a := newApp(fakeOpener{})
-	tester := ui.NewTester(func(c *ui.Context) { a.diffViewOptions(c) }, 800, 100)
+	tester := ui.NewTester(func() { a.diffViewOptions() }, 800, 100)
 	tester.Frame()
 	labels := []string{
 		"Toggle whitespace-only diff changes",

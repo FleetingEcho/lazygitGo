@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -139,10 +139,10 @@ func (a *app) recentTabColorHex(path string) (string, bool) {
 }
 
 // recentTabColor returns the remembered tab background color for path, if any.
-func (a *app) recentTabColor(path string) (ui.Color, bool) {
+func (a *app) recentTabColor(path string) (s.Color, bool) {
 	hex, ok := a.recentTabColorHex(path)
 	if !ok {
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	color, ok := parseCustomAccent(hex)
 	return color, ok

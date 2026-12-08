@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -51,7 +52,7 @@ func BenchmarkPrincipalCommitListFrame(b *testing.B) {
 				if variant == "scroll_distinct" {
 					// Co-prime stride visits thousands of non-adjacent screens instead
 					// of hitting one retained short-screen cache repeatedly.
-					a.commitList.ScrollTo((i*997+123)%(commitsN-30), ui.Start)
+					a.commitList.ScrollTo((i*997+123)%(commitsN-30), s.Start)
 				}
 				tester.Frame()
 			}

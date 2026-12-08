@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -12,25 +13,27 @@ import (
 // commitHashRow keeps the copy action beside the value it copies. The hash
 // yields the remaining width in a narrow pane rather than pushing the icon
 // out of reach.
-func (a *app) commitHashRow(c *ui.Context, commit repository.Commit, copyLabel string) {
-	a.commitHashRowWith(c, commit, copyLabel, nil)
+func (a *app) commitHashRow(commit repository.Commit, copyLabel string) {
+	a.commitHashRowWith(commit, copyLabel, nil)
 }
 
 // commitHashRowWith is commitHashRow with a control at the row's right end.
-func (a *app) commitHashRowWith(c *ui.Context, commit repository.Commit, copyLabel string, trailing func()) {
-	muted := c.Theme().TextMuted
-	a.keyboardBar(c, "hash", ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4), func() {
-		ui.Text(c, commit.Hash).TextColor(muted).SingleLine().
-			Tooltip(commit.Hash).Selectable().Shrink(1).MinWidth(0)
-		control := navButtonBase(c).Padding(3).Shrink(0).Label(tr(copyLabel)).
+func (a *app) commitHashRowWith(commit repository.Commit, copyLabel string, trailing func()) {
+	c := ui.Current()
+	muted := s.Palette.TextMuted
+	a.keyboardBar("hash", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)), func() {
+		ui.Text(commit.Hash).Style(s.TextColor(muted), s.SingleLine(true), s.Shrink(1), s.MinWidth(0)).Tooltip(commit.Hash).Selectable()
+		control := navButtonBase().Style(s.Padding(3), s.NoShrink(true)).Label(tr(copyLabel)).
 			Tooltip(tr("Copy the full commit hash")).Disabled(a.actionBusy)
 		barMember(control)
-		control.Children(func() { ui.Icon(c, copyIcon).FontSize(14).TextColor(muted) })
-		if control.Clicked() {
+		control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(14), s.TextColor(muted)) })
+		control.OnClick(func() {
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			a.notifyCopied(c.Services(), "commit hash", commit.Hash)
-		}
+		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if trailing != nil {
-			ui.Box(c).Grow(1)
+			ui.Box().Style(s.Grow(1))
 			trailing()
 		}
 	})
@@ -39,19 +42,20 @@ func (a *app) commitHashRowWith(c *ui.Context, commit repository.Commit, copyLab
 // commitActionIcons is the action bar of a commit: reset the branch to it,
 // tag it, branch from it, or cherry-pick it. Every button has a tooltip, so
 // the glyphs are never a guess.
-func (a *app) commitActionIcons(c *ui.Context, commit repository.Commit) {
-	a.commitActionIconsWithHistory(c, commit, true)
+func (a *app) commitActionIcons(commit repository.Commit) {
+	a.commitActionIconsWithHistory(commit, true)
 }
 
 // commitActionIconsWithHistory hides operations that move or rewrite the
 // checked-out branch while the detail pane browses a different branch.
-func (a *app) commitActionIconsWithHistory(c *ui.Context, commit repository.Commit, historyEditable bool) {
+func (a *app) commitActionIconsWithHistory(commit repository.Commit, historyEditable bool) {
 	button := func(label, tooltip string, icon *ui.SVG, disabled bool, run func()) {
-		b := navButtonBase(c).Padding(3)
+		b := navButtonBase().Style(s.Padding(3))
 		barMember(b)
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		clicked := b.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(disabled || a.actionBusy).Clicked()
 		b.Children(func() {
-			ui.Icon(c, icon).FontSize(14)
+			ui.Icon(icon).Style(s.FontSize(14))
 		})
 		if clicked {
 			run()
@@ -98,12 +102,14 @@ func (a *app) commitActionIconsWithHistory(c *ui.Context, commit repository.Comm
 		compareParentIcon, a.session == nil || len(commit.Parents) == 0, func() { a.compareCommit(commit, true) })
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // commitRowMenu adds the commit actions to a row's context menu, so they are
 // reachable without the hover bar.
 func (a *app) commitRowMenu(m *ui.Menu, commit repository.Commit, services ui.Services) {
 	a.commitRowMenuWithHistory(m, commit, services, true)
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // commitRowMenuWithHistory includes actions that rewrite the checked-out
 // branch only in a view of that branch's history. A different branch can be
 // browsed without checkout, where its commits still support the commit-local
@@ -111,16 +117,17 @@ func (a *app) commitRowMenu(m *ui.Menu, commit repository.Commit, services ui.Se
 func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, services ui.Services, historyEditable bool) {
 	if a.workspaceTab == sectionHistory || a.workspaceTab == sectionGraph {
 		m.Submenu(tr("Custom Patch"), func(sub *ui.Menu) {
-			if sub.Item(tr("Add all files to Custom Patch")).Shortcut(a.menuKey("History and graph", ui.Ctrl, ui.KeyB)).Disabled(a.actionBusy).Chosen() {
+			sub.Item(tr("Add all files to Custom Patch")).Shortcut(a.menuKey("History and graph", ui.Ctrl, ui.KeyB)).Disabled(a.actionBusy).OnClick(func() {
 				a.beginAddCustomPatchCommit(commit)
-			}
+			})
+			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if len(a.customPatch.entries) > 0 && sub.Item(tr("Review Custom Patch")).Shortcut(a.menuKey("History and graph", ui.Shift, ui.KeyB)).Disabled(a.actionBusy).Chosen() {
 				a.openCustomPatchBuilder()
 			}
 		})
-		if m.Item(tr("Toggle batch selection")).Shortcut(a.menuKey("History and graph", ui.Ctrl, ui.KeySpace)).Disabled(a.actionBusy).Chosen() {
+		m.Item(tr("Toggle batch selection")).Shortcut(a.menuKey("History and graph", ui.Ctrl, ui.KeySpace)).Disabled(a.actionBusy).OnClick(func() {
 			a.toggleCommitForBatch(commit)
-		}
+		})
 		if a.commitSelection[commit.Hash] {
 			a.commitBatchMenu(m, services)
 		}
@@ -148,30 +155,31 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	m.Separator()
 
 	m.Submenu(tr("Copy"), func(sub *ui.Menu) {
-		if sub.Item(tr("Copy commit hash")).Chosen() {
+		sub.Item(tr("Copy commit hash")).OnClick(func() {
 			a.notifyCopied(services, "commit hash", commit.Hash)
-		}
-		if sub.Item(tr("Copy short hash")).Chosen() {
+		})
+		sub.Item(tr("Copy short hash")).OnClick(func() {
 			a.notifyCopied(services, "short hash", commit.ShortHash)
-		}
-		if sub.Item(tr("Copy subject")).Chosen() {
+		})
+		sub.Item(tr("Copy subject")).OnClick(func() {
 			a.notifyCopied(services, "subject", commit.Subject)
-		}
-		if sub.Item(tr("Copy commit message")).Disabled(a.session == nil).Chosen() {
+		})
+		sub.Item(tr("Copy commit message")).Disabled(a.session == nil).OnClick(func() {
 			a.copyCommitMessage(services, commit)
-		}
-		if sub.Item(tr("Copy author")).Disabled(commit.AuthorName == "" && commit.AuthorEmail == "").Chosen() {
+		})
+		sub.Item(tr("Copy author")).Disabled(commit.AuthorName == "" && commit.AuthorEmail == "").OnClick(func() {
 			a.notifyCopied(services, "author", strings.TrimSpace(commit.AuthorName+" <"+commit.AuthorEmail+">"))
-		}
+		})
 		sub.Separator()
 		webURL := a.commitWebURL(commit)
-		if sub.Item(tr("Copy web URL")).Disabled(webURL == "").Chosen() {
+		sub.Item(tr("Copy web URL")).Disabled(webURL == "").OnClick(func() {
 			a.notifyCopied(services, "web URL", webURL)
-		}
-		if sub.Item(tr("Copy patch")).Disabled(a.session == nil).Chosen() {
+		})
+		sub.Item(tr("Copy patch")).Disabled(a.session == nil).OnClick(func() {
 			a.copyCommitPatch(services, commit)
-		}
+		})
 	})
+	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
 	if webURL := a.commitWebURL(commit); m.Item(tr("Open on remote")).Tooltip(webURL).Disabled(webURL == "").Chosen() {
 		a.openWebPage(services, webURL)
 	}
@@ -180,13 +188,13 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 		if a.workspaceTab == sectionGraph {
 			label, target = "Show in History", sectionHistory
 		}
-		if m.Item(tr(label)).Disabled(!a.sectionVisible(target)).Chosen() {
+		m.Item(tr(label)).Disabled(!a.sectionVisible(target)).OnClick(func() {
 			a.showCommitInOtherView(commit)
-		}
+		})
 	}
-	if m.Item(tr("Show in Branches")).Disabled(a.session == nil || !a.sectionVisible(sectionBranches)).Chosen() {
+	m.Item(tr("Show in Branches")).Disabled(a.session == nil || !a.sectionVisible(sectionBranches)).OnClick(func() {
 		a.showCommitInBranches(commit)
-	}
+	})
 	m.Separator()
 	if historyEditable {
 		m.Submenu(tr("Rewrite history"), func(sub *ui.Menu) {
@@ -194,131 +202,133 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			if a.markedBaseCommit.Hash == commit.Hash {
 				markLabel = tr("Cancel marked base commit")
 			}
-			if sub.Item(markLabel).Disabled(a.actionBusy || a.snapshot.Operation != "").Chosen() {
+			sub.Item(markLabel).Disabled(a.actionBusy || a.snapshot.Operation != "").OnClick(func() {
 				a.markRebaseBase(commit)
-			}
+			})
+			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if a.markedBaseCommit.Hash != "" && sub.Item(tr("Open Rebase TODO")).Disabled(a.actionBusy).Chosen() {
 				a.openRebaseWorkspace()
 			}
 			sub.Separator()
-			if sub.Item(tr("Edit commit (pause rebase)")).Shortcut(a.menuKey("History and graph", 0, ui.KeyE)).Disabled(a.actionBusy).Chosen() {
+			sub.Item(tr("Edit commit (pause rebase)")).Shortcut(a.menuKey("History and graph", 0, ui.KeyE)).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmEditCommit(commit)
-			}
-			if sub.Item(tr("Reword commit")).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Reword commit")).Disabled(a.actionBusy).OnClick(func() {
 				a.openCommitRewordForm(commit)
-			}
-			if sub.Item(tr("Change author…")).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Change author…")).Disabled(a.actionBusy).OnClick(func() {
 				a.openCommitAttributeForm(commit, commitAttributeAuthor)
-			}
-			if sub.Item(tr("Reset author to me")).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Reset author to me")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmResetCommitAuthor(commit)
-			}
-			if sub.Item(tr("Add co-author…")).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Add co-author…")).Disabled(a.actionBusy).OnClick(func() {
 				a.openCommitAttributeForm(commit, commitAttributeCoAuthor)
-			}
-			if sub.Item(tr("Drop commit")).Shortcut(a.menuKey("History and graph", 0, ui.KeyD)).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Drop commit")).Shortcut(a.menuKey("History and graph", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmDropCommit(commit)
-			}
+			})
 			sub.Separator()
-			if sub.Item(tr("Amend with staged changes")).Shortcut(a.menuKey("History and graph", ui.Shift, ui.KeyA)).Disabled(a.actionBusy).Chosen() {
+			sub.Item(tr("Amend with staged changes")).Shortcut(a.menuKey("History and graph", ui.Shift, ui.KeyA)).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmAmendCommit(commit)
-			}
-			if sub.Item(tr("Create fixup commit from staged changes")).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Create fixup commit from staged changes")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmCreateFixupCommit(commit)
-			}
-			if sub.Item(tr("Apply fixups from this commit through HEAD")).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Apply fixups from this commit through HEAD")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmApplyFixupCommits(commit)
-			}
+			})
 			sub.Separator()
-			if sub.Item(tr("Squash into older commit")).Shortcut(a.menuKey("History and graph", 0, ui.KeyS)).Disabled(a.actionBusy).Chosen() {
+			sub.Item(tr("Squash into older commit")).Shortcut(a.menuKey("History and graph", 0, ui.KeyS)).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmCombineCommit(commit, repository.CombineSquash)
-			}
-			if sub.Item(tr("Fixup into older commit")).Shortcut(a.menuKey("History and graph", 0, ui.KeyF)).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Fixup into older commit")).Shortcut(a.menuKey("History and graph", 0, ui.KeyF)).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmCombineCommit(commit, repository.CombineFixup)
-			}
+			})
 			sub.Separator()
-			if sub.Item(tr("Move commit toward HEAD")).Shortcut(a.menuKey("History and graph", ui.Ctrl, ui.KeyK)).Disabled(a.actionBusy).Chosen() {
+			sub.Item(tr("Move commit toward HEAD")).Shortcut(a.menuKey("History and graph", ui.Ctrl, ui.KeyK)).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmMoveCommit(commit, repository.MoveCommitNewer)
-			}
-			if sub.Item(tr("Move commit toward older history")).Shortcut(a.menuKey("History and graph", ui.Ctrl, ui.KeyJ)).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Move commit toward older history")).Shortcut(a.menuKey("History and graph", ui.Ctrl, ui.KeyJ)).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmMoveCommit(commit, repository.MoveCommitOlder)
-			}
+			})
 		})
 	}
-	if m.Item(tr("Checkout to this commit (detached)")).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Checkout to this commit (detached)")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmCheckoutCommit(commit)
-	}
-	if m.Item(tr("Checkout as a new branch")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Checkout as a new branch")).Disabled(a.actionBusy).OnClick(func() {
 		a.checkoutCommitAsBranch(commit)
-	}
+	})
 	if historyEditable {
 		m.Submenu(tr("Reset"), func(sub *ui.Menu) {
 			if a.canUndoLatestCommit(commit) {
-				if sub.Item(tr("Undo latest commit and keep changes staged")).Disabled(a.actionBusy).Chosen() {
+				sub.Item(tr("Undo latest commit and keep changes staged")).Disabled(a.actionBusy).OnClick(func() {
 					a.confirmUndoLatestCommit(commit, repository.ResetSoft)
-				}
-				if sub.Item(tr("Undo latest commit and keep changes unstaged")).Disabled(a.actionBusy).Chosen() {
+				})
+				sub.Item(tr("Undo latest commit and keep changes unstaged")).Disabled(a.actionBusy).OnClick(func() {
 					a.confirmUndoLatestCommit(commit, repository.ResetMixed)
-				}
+				})
 				sub.Separator()
 			}
-			if sub.Item(tr("Soft reset to this commit")).Disabled(a.actionBusy).Chosen() {
+			sub.Item(tr("Soft reset to this commit")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmResetCommit(commit, repository.ResetSoft)
-			}
-			if sub.Item(tr("Mixed reset to this commit")).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Mixed reset to this commit")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmResetCommit(commit, repository.ResetMixed)
-			}
-			if sub.Item(tr("Hard reset to this commit")).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Hard reset to this commit")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmResetCommit(commit, repository.ResetHard)
-			}
+			})
 		})
 	}
 	m.Separator()
 	m.Submenu(tr("Create"), func(sub *ui.Menu) {
-		if sub.Item(tr("Create a tag here")).Disabled(a.actionBusy).Chosen() {
+		sub.Item(tr("Create a tag here")).Disabled(a.actionBusy).OnClick(func() {
 			a.openCommitTagForm(commit)
-		}
-		if sub.Item(tr("Create a branch here")).Disabled(a.actionBusy).Chosen() {
+		})
+		sub.Item(tr("Create a branch here")).Disabled(a.actionBusy).OnClick(func() {
 			a.openCommitBranchForm(commit)
-		}
-		if sub.Item(tr("Create worktree here")).Disabled(a.actionBusy).Chosen() {
+		})
+		sub.Item(tr("Create worktree here")).Disabled(a.actionBusy).OnClick(func() {
 			a.beginWorktreeAtCommit(commit)
-		}
-		if sub.Item(tr("Export as mailbox patch")).Disabled(a.actionBusy).Chosen() {
+		})
+		sub.Item(tr("Export as mailbox patch")).Disabled(a.actionBusy).OnClick(func() {
 			a.openExportPatchForm([]repository.Commit{commit})
-		}
+		})
 	})
 	m.Submenu(tr("Bisect"), func(sub *ui.Menu) {
+		// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 		if a.snapshot.Bisect != nil && a.snapshot.Bisect.Active {
-			if sub.Item(tr("Mark commit good (bisect)")).Disabled(a.actionBusy).Chosen() {
+			sub.Item(tr("Mark commit good (bisect)")).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmBisectMark("good", commit.Hash)
-			}
-			if sub.Item(tr("Mark commit bad (bisect)")).Shortcut(a.menuKey("History and graph", 0, ui.KeyB)).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Mark commit bad (bisect)")).Shortcut(a.menuKey("History and graph", 0, ui.KeyB)).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmBisectMark("bad", commit.Hash)
-			}
-			if sub.Item(tr("Skip commit (bisect)")).Shortcut(a.menuKey("History and graph", 0, ui.KeyK)).Disabled(a.actionBusy).Chosen() {
+			})
+			sub.Item(tr("Skip commit (bisect)")).Shortcut(a.menuKey("History and graph", 0, ui.KeyK)).Disabled(a.actionBusy).OnClick(func() {
 				a.confirmBisectMark("skip", commit.Hash)
-			}
+			})
 		} else if sub.Item(tr("Start bisect from this commit")).Shortcut(a.menuKey("History and graph", 0, ui.KeyB)).Disabled(a.actionBusy).Chosen() {
 			a.openBisectStartForm(commit)
 		}
 	})
 	m.Separator()
-	if m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmCommitActionFor(commit, false)
-	}
-	if m.Item(tr("Revert commit")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Revert commit")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmCommitActionFor(commit, true)
-	}
+	})
 	m.Separator()
 	m.Submenu(tr("Compare"), func(sub *ui.Menu) {
-		if sub.Item(tr("Compare commit with HEAD")).Shortcut(a.menuKey("History and graph", 0, ui.KeyH)).Disabled(a.session == nil).Chosen() {
+		sub.Item(tr("Compare commit with HEAD")).Shortcut(a.menuKey("History and graph", 0, ui.KeyH)).Disabled(a.session == nil).OnClick(func() {
 			a.compareCommit(commit, false)
-		}
-		if sub.Item(tr("Compare first parent with commit")).Shortcut(a.menuKey("History and graph", ui.Shift, ui.KeyH)).
-			Disabled(a.session == nil || len(commit.Parents) == 0).Chosen() {
+		})
+		sub.Item(tr("Compare first parent with commit")).Shortcut(a.menuKey("History and graph", ui.Shift, ui.KeyH)).
+			Disabled(a.session == nil || len(commit.Parents) == 0).OnClick(func() {
 			a.compareCommit(commit, true)
-		}
+		})
 	})
 }
 
@@ -538,93 +548,98 @@ func (a *app) beginCommitBranch() {
 
 // commitActionModals draws the small name forms the commit actions open, over
 // the workspace.
-func (a *app) commitActionModals(c *ui.Context) {
+func (a *app) commitActionModals() {
 	// The question a form's submit asked is drawn over the workspace instead
 	// of the form, so the two overlays never compete for the click that
 	// answers it; cancelling brings the form back as it was.
+	c := ui.Current()
 	if a.confirm != nil {
 		return
 	}
 	if a.commitAttribute.open {
-		a.commitAttributeModal(c)
+		a.commitAttributeModal()
 		return
 	}
 	if a.showCommitRewordForm {
-		a.commitRewordModal(c)
+		a.commitRewordModal()
 		return
 	}
 	if !a.showCommitTagForm && !a.showCommitBranchForm {
 		return
 	}
 	theme := c.Theme()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(480).MaxWidthPercent(92).
-				Padding(20).Gap(12).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(480), s.MaxWidth(s.Percent(92)), s.Padding(20), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.showCommitTagForm {
 					commit := a.commitTagCommit
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Icon(c, tagsIcon).FontSize(18).TextColor(theme.Accent)
-						ui.Column(c).Gap(1).Grow(1).Children(func() {
-							ui.Text(c, tr("Create a tag")).FontSize(17).Bold()
-							ui.Textf(c, tr("at %s · %s"), commit.ShortHash, commit.Subject).
-								TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).
-								SingleLine().Tooltip(commit.Subject)
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Icon(tagsIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+						ui.Column().Style(s.Gap(1), s.Grow(1)).Children(func() {
+							ui.Text(tr("Create a tag")).Style(s.FontSize(17), s.FontWeight(s.Bold))
+							ui.Textf(tr("at %s · %s"), commit.ShortHash, commit.Subject).
+								Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true)).Tooltip(commit.Subject)
 						})
-						iconButton(c, "Close the tag form", "Escape", closeIcon, false, func() {
+						iconButton("Close the tag form", "Escape", closeIcon, false, func() {
 							a.showCommitTagForm = false
 						})
 					})
-					recordedField(ui.TextInput(c, &a.commitTagName)).Label(tr("Tag name")).Placeholder(tr("v1.2.0"))
-					recordedInput(ui.Checkbox(c, &a.commitTagAnnotated, tr("Annotated tag")))
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.commitTagName in a *ui.Signal and pass it
+					recordedField(ui.TextInput(&a.commitTagName)).Label(tr("Tag name")).Placeholder(tr("v1.2.0"))
+					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.commitTagAnnotated in a *ui.Signal and pass it
+					recordedInput(ui.Checkbox(&a.commitTagAnnotated, tr("Annotated tag")))
 					if a.commitTagAnnotated {
-						recordedField(ui.TextInput(c, &a.commitTagMessage)).Label(tr("Tag message"))
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.commitTagMessage in a *ui.Signal and pass it
+						recordedField(ui.TextInput(&a.commitTagMessage)).Label(tr("Tag message"))
 					}
-					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+					ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+						// TODO(mygo 1.0): this handler changes a.showCommitTagForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
 							a.showCommitTagForm = false
-						}
+						})
 						invalid := strings.TrimSpace(a.commitTagName) == "" ||
 							(a.commitTagAnnotated && strings.TrimSpace(a.commitTagMessage) == "")
-						if navPrimaryButton(c, tr("Create tag")).Disabled(a.actionBusy || invalid).Clicked() {
+						navPrimaryButton(tr("Create tag")).Disabled(a.actionBusy || invalid).OnClick(func() {
 							a.beginCommitTag()
-						}
+						})
 					})
 				} else {
 					commit := a.commitBranchCommit
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Icon(c, branchIcon).FontSize(18).TextColor(theme.Accent)
-						ui.Column(c).Gap(1).Grow(1).Children(func() {
-							ui.Text(c, tr("Create a branch here")).FontSize(17).Bold()
-							ui.Textf(c, tr("start at %s · %s"), commit.ShortHash, commit.Subject).
-								TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).
-								SingleLine().Tooltip(commit.Subject)
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Icon(branchIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+						ui.Column().Style(s.Gap(1), s.Grow(1)).Children(func() {
+							ui.Text(tr("Create a branch here")).Style(s.FontSize(17), s.FontWeight(s.Bold))
+							ui.Textf(tr("start at %s · %s"), commit.ShortHash, commit.Subject).
+								Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true)).Tooltip(commit.Subject)
 						})
-						iconButton(c, "Close the branch form", "Escape", closeIcon, false, func() {
+						iconButton("Close the branch form", "Escape", closeIcon, false, func() {
 							a.showCommitBranchForm = false
 						})
 					})
-					recordedField(ui.TextInput(c, &a.commitBranchName)).Label(tr("Branch name")).Placeholder(tr("feature/my-work"))
-					ui.Text(c, tr("The branch is created at this commit and checked out.")).
-						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.commitBranchName in a *ui.Signal and pass it
+					recordedField(ui.TextInput(&a.commitBranchName)).Label(tr("Branch name")).Placeholder(tr("feature/my-work"))
+					ui.Text(tr("The branch is created at this commit and checked out.")).
+						Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+					ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+						// TODO(mygo 1.0): this handler changes a.showCommitBranchForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
 							a.showCommitBranchForm = false
-						}
-						if navPrimaryButton(c, tr("Create and checkout")).
-							Disabled(a.actionBusy || strings.TrimSpace(a.commitBranchName) == "").Clicked() {
+						})
+						navPrimaryButton(tr("Create and checkout")).
+							Disabled(a.actionBusy || strings.TrimSpace(a.commitBranchName) == "").OnClick(func() {
 							a.beginCommitBranch()
-						}
+						})
 					})
 				}
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.showCommitTagForm, a.showCommitBranchForm = false, false
 			}

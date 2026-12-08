@@ -4,7 +4,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -44,12 +45,13 @@ func TestModalActionColorsFollowTheTheme(t *testing.T) {
 		t.Run(appearance.name, func(t *testing.T) {
 			a := newApp(fakeOpener{})
 			theme := themeForSettings(appSettings{Theme: "System", Accent: "#5381d0"}, appearance.dark)
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
+				c := ui.Current()
 				c.SetTheme(theme)
-				a.confirmModal(c)
-				a.hostingToolPathsModal(c)
+				a.confirmModal()
+				a.hostingToolPathsModal()
 			}, 800, 500)
-			assertFill := func(label string, want ui.Color) {
+			assertFill := func(label string, want s.Color) {
 				t.Helper()
 				got := buttonInk(t, tt, label, 0.08, 0.5)
 				want = want.SRGB()

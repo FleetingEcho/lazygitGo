@@ -3,7 +3,8 @@ package app
 import (
 	"context"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -69,15 +70,16 @@ func (a *app) confirmOpenPullRequestReady() {
 		})
 }
 
-func (a *app) hostingSettingsButton(c *ui.Context) {
-	theme := c.Theme()
-	button := compactIconButton(navButton(c, "")).Center().Label(tr("Git hosting settings")).
+func (a *app) hostingSettingsButton() {
+	button := compactIconButton(navButton("")).Style(s.Align(s.Center), s.Justify(s.Center)).Label(tr("Git hosting settings")).
 		Tooltip(tr("Create, edit and load named Git hosting settings"))
 	button.Children(func() {
-		ui.Icon(c, gitIcon).FontSize(15).TextColor(theme.Text)
+		ui.Icon(gitIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
 	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if button.Hovered() {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.SurfaceHover)
 	}
 	button.OnClick(a.openHostingAccess)
 }

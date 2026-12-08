@@ -5,7 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // customThemePrefix marks a user-made theme in appSettings.Theme: the saved
@@ -107,7 +108,7 @@ func themeColorFieldIndex(key string) int {
 }
 
 // themeFieldColor reads the color a field names from a built theme.
-func themeFieldColor(t *ui.Theme, key string) ui.Color {
+func themeFieldColor(t *ui.Theme, key string) style.Color {
 	switch key {
 	case "background":
 		return t.Background
@@ -138,10 +139,10 @@ func themeFieldColor(t *ui.Theme, key string) ui.Color {
 	case "accentPressed":
 		return t.AccentPressed
 	}
-	return ui.Color{}
+	return style.Color{}
 }
 
-func setThemeFieldColor(t *ui.Theme, key string, color ui.Color) {
+func setThemeFieldColor(t *ui.Theme, key string, color style.Color) {
 	switch key {
 	case "background":
 		t.Background = color
@@ -178,7 +179,7 @@ func setThemeFieldColor(t *ui.Theme, key string, color ui.Color) {
 // did not choose comes from the base theme; hover and pressed shades follow
 // the surface, text and accent they belong to once those have been changed.
 func buildCustomTheme(s customThemeSetting) *ui.Theme {
-	explicit := func(key string) (ui.Color, bool) {
+	explicit := func(key string) (style.Color, bool) {
 		return parseCustomAccent(s.Colors[key])
 	}
 	// The toolkit base (shadows, focus and selection tints, scroll bars, the
@@ -274,7 +275,7 @@ func customThemeSignature(s customThemeSetting) string {
 // is the point where black and white text contrast equally, so it splits light
 // backgrounds from dark ones. It runs from 0 for
 // black to 1 for white.
-func colorBrightness(c ui.Color) float64 {
+func colorBrightness(c style.Color) float64 {
 	channel := func(v uint8) float64 {
 		x := float64(v) / 255
 		if x <= 0.03928 {

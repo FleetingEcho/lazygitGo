@@ -4,141 +4,172 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 )
 
-func (a *app) agentTaskFormModal(c *ui.Context) {
-	a.repositoryFormModal(c, &a.agents.formOpen, 760, "New Agent Task",
+func (a *app) agentTaskFormModal() {
+	a.repositoryFormModal(&a.agents.formOpen, 760, "New Agent Task",
 		"Create a durable task and an isolated worktree for a coding agent.", fileBracesIcon, func() {
-			ui.Scroll(c).MaxHeight(620).FillWidth().Children(func() {
-				ui.Column(c).Gap(10).Children(func() {
-					recordedField(ui.TextInput(c, &a.agents.title)).Label(tr("Task title")).Placeholder(tr("Add repository search")).AutoFocus()
-					ui.TextArea(c, &a.agents.request).Label(tr("Agent request")).Lines(4, 7).
-						Placeholder(tr("Describe the desired result and its acceptance criteria"))
-					recordedInput(ui.Select(c, &a.agents.base, a.worktreeRefOptions())).Label(tr("Base ref"))
-					recordedField(ui.TextInput(c, &a.agents.branch)).Label(tr("New branch")).Placeholder(tr("agent/repository-search"))
-					ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-						recordedField(ui.TextInput(c, &a.agents.path)).Label(tr("Worktree path")).Placeholder(tr("/path/to/agent-worktree")).Grow(1)
-						if navButton(c, tr("Use suggested path")).Clicked() {
+			ui.ScrollView().Style(s.MaxHeight(620), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Gap(10)).Children(func() {
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.title in a *ui.Signal and pass it
+					recordedField(ui.TextInput(&a.agents.title)).Label(tr("Task title")).Placeholder(tr("Add repository search")).AutoFocus()
+					// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.agents.request in a *ui.Signal and pass it
+					ui.TextArea(&a.agents.request).Lines(4, 7).
+						Placeholder(tr("Describe the desired result and its acceptance criteria")).Label(tr("Agent request"))
+
+					// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep a.agents.base in a *ui.Signal and pass it
+					recordedInput(ui.Select(&a.agents.base, a.worktreeRefOptions())).Label(tr("Base ref"))
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.branch in a *ui.Signal and pass it
+					recordedField(ui.TextInput(&a.agents.branch)).Label(tr("New branch")).Placeholder(tr("agent/repository-search"))
+					ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.path in a *ui.Signal and pass it
+						recordedField(ui.TextInput(&a.agents.path)).Label(tr("Worktree path")).Placeholder(tr("/path/to/agent-worktree")).Style(s.Grow(1))
+						// TODO(mygo 1.0): this handler changes a.agents.path, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						navButton(tr("Use suggested path")).OnClick(func() {
 							a.agents.path = a.suggestedAgentTaskPath()
-						}
+						})
 					})
-					ui.Text(c, tr("Workspace template")).Bold()
-					ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-						recordedInput(ui.Select(c, &a.agents.templateChoice, agentTemplateOptions(a.agents.templates))).Label(tr("Reusable profile")).Grow(1)
-						if navButton(c, tr("Apply")).Disabled(a.agents.templateChoice == agentManualProfile).Clicked() {
+					ui.Text(tr("Workspace template")).Style(s.FontWeight(s.Bold))
+					ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+						// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep a.agents.templateChoice in a *ui.Signal and pass it
+						recordedInput(ui.Select(&a.agents.templateChoice, agentTemplateOptions(a.agents.templates))).Label(tr("Reusable profile")).Style(s.Grow(1))
+						navButton(tr("Apply")).Disabled(a.agents.templateChoice == agentManualProfile).OnClick(func() {
 							a.applySelectedAgentTemplate()
-						}
-						flatIconButton(c, "Delete selected workspace template", "Delete the reusable profile without changing existing tasks", trashIcon, 14, 4,
+						})
+						flatIconButton("Delete selected workspace template", "Delete the reusable profile without changing existing tasks", trashIcon, 14, 4,
 							a.agents.templateChoice == agentManualProfile || a.agents.templatesBusy, a.confirmDeleteAgentTemplate)
 					})
-					ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-						recordedField(ui.TextInput(c, &a.agents.templateName)).Label(tr("Template name")).Placeholder(tr("Go service with isolated database")).Grow(1)
-						if navPrimaryButton(c, tr("Save profile as template")).Disabled(a.agents.templatesBusy || strings.TrimSpace(a.agents.templateName) == "").Clicked() {
+					ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.templateName in a *ui.Signal and pass it
+						recordedField(ui.TextInput(&a.agents.templateName)).Label(tr("Template name")).Placeholder(tr("Go service with isolated database")).Style(s.Grow(1))
+						navPrimaryButton(tr("Save profile as template")).Disabled(a.agents.templatesBusy || strings.TrimSpace(a.agents.templateName) == "").OnClick(func() {
 							a.saveAgentTemplate()
-						}
+						})
 					})
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(a.agents.dependencies) > 0 {
-						ui.Text(c, tr("Prerequisite tasks (optional)")).Bold()
-						ui.Scroll(c).MaxHeight(90).FillWidth().Children(func() {
-							ui.Column(c).Gap(4).Children(func() {
+						ui.Text(tr("Prerequisite tasks (optional)")).Style(s.FontWeight(s.Bold))
+						ui.ScrollView().Style(s.MaxHeight(90), s.Width(s.Fill)).Children(func() {
+							ui.Column().Style(s.Gap(4)).Children(func() {
 								for _, task := range a.agents.tasks {
 									if selected := a.agents.dependencies[task.ID]; selected != nil {
-										recordedInput(ui.Checkbox(c, selected, task.Title+" · "+agentShortHash(task.ID)))
+										recordedInput(ui.Checkbox(selected, task.Title+" · "+agentShortHash(task.ID)))
 									}
 								}
 							})
 						})
 					}
-					ui.Text(c, tr("Agent command templates may use {worktree}, {task}, {request}, {promptFile}, {base}, {branch}, {sessionId}, {port}, {database}, and {cacheDir}. Values are shell-quoted.")).TextColor(c.Theme().TextMuted)
-					recordedField(ui.TextInput(c, &a.agents.launchCommand)).Label(tr("Launch command")).Placeholder(tr("agent --prompt-file {promptFile}"))
-					recordedField(ui.TextInput(c, &a.agents.resumeCommand)).Label(tr("Resume command (optional)")).Placeholder(tr("agent resume {sessionId}"))
-					ui.Row(c).Gap(10).Children(func() {
-						recordedField(ui.TextInput(c, &a.agents.setupCommand)).Label(tr("Setup command (optional)")).Grow(1)
-						recordedField(ui.TextInput(c, &a.agents.testCommand)).Label(tr("Test command (optional)")).Grow(1)
+					ui.Text(tr("Agent command templates may use {worktree}, {task}, {request}, {promptFile}, {base}, {branch}, {sessionId}, {port}, {database}, and {cacheDir}. Values are shell-quoted.")).Style(s.TextColor(s.Palette.TextMuted))
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.launchCommand in a *ui.Signal and pass it
+					recordedField(ui.TextInput(&a.agents.launchCommand)).Label(tr("Launch command")).Placeholder(tr("agent --prompt-file {promptFile}"))
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.resumeCommand in a *ui.Signal and pass it
+					recordedField(ui.TextInput(&a.agents.resumeCommand)).Label(tr("Resume command (optional)")).Placeholder(tr("agent resume {sessionId}"))
+					ui.Row().Style(s.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.setupCommand in a *ui.Signal and pass it
+						recordedField(ui.TextInput(&a.agents.setupCommand)).Label(tr("Setup command (optional)")).Style(s.Grow(1))
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.testCommand in a *ui.Signal and pass it
+						recordedField(ui.TextInput(&a.agents.testCommand)).Label(tr("Test command (optional)")).Style(s.Grow(1))
 					})
-					recordedField(ui.TextInput(c, &a.agents.runCommand)).Label(tr("Development/run command (optional)")).Placeholder(tr("go run ./cmd/server --port {port}"))
-					ui.Row(c).Gap(10).Children(func() {
-						ui.TextArea(c, &a.agents.environment).Label(tr("Nonsecret environment (KEY=value per line)")).Lines(2, 4).Grow(1)
-						ui.TextArea(c, &a.agents.sparsePaths).Label(tr("Sparse checkout paths (optional)")).Lines(2, 4).Grow(1)
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.runCommand in a *ui.Signal and pass it
+					recordedField(ui.TextInput(&a.agents.runCommand)).Label(tr("Development/run command (optional)")).Placeholder(tr("go run ./cmd/server --port {port}"))
+					ui.Row().Style(s.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.agents.environment in a *ui.Signal and pass it
+						ui.TextArea(&a.agents.environment).Lines(2, 4).Label(tr("Nonsecret environment (KEY=value per line)")).Style(s.Grow(1))
+						// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.agents.sparsePaths in a *ui.Signal and pass it
+						ui.TextArea(&a.agents.sparsePaths).Lines(2, 4).Label(tr("Sparse checkout paths (optional)")).Style(s.Grow(1))
 					})
-					ui.TextArea(c, &a.agents.ignoredFiles).Label(tr("Ignored files to copy explicitly (optional)")).Lines(2, 3).
-						Placeholder(tr("One repository-relative file per line; never discovers or implicitly copies .env files"))
-					ui.Row(c).Gap(10).Children(func() {
-						recordedField(ui.TextInput(c, &a.agents.developmentPort)).Label(tr("Development port")).Placeholder(tr("0 or 1–65535"))
-						recordedField(ui.TextInput(c, &a.agents.databaseName)).Label(tr("Database name")).Placeholder(tr("task_search")).Grow(1)
-						recordedField(ui.TextInput(c, &a.agents.cacheDirectory)).Label(tr("Cache directory")).Placeholder(tr(".cache/agent")).Grow(1)
+					// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.agents.ignoredFiles in a *ui.Signal and pass it
+					ui.TextArea(&a.agents.ignoredFiles).Lines(2, 3).
+						Placeholder(tr("One repository-relative file per line; never discovers or implicitly copies .env files")).Label(tr("Ignored files to copy explicitly (optional)"))
+
+					ui.Row().Style(s.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.developmentPort in a *ui.Signal and pass it
+						recordedField(ui.TextInput(&a.agents.developmentPort)).Label(tr("Development port")).Placeholder(tr("0 or 1–65535"))
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.databaseName in a *ui.Signal and pass it
+						recordedField(ui.TextInput(&a.agents.databaseName)).Label(tr("Database name")).Placeholder(tr("task_search")).Style(s.Grow(1))
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.agents.cacheDirectory in a *ui.Signal and pass it
+						recordedField(ui.TextInput(&a.agents.cacheDirectory)).Label(tr("Cache directory")).Placeholder(tr(".cache/agent")).Style(s.Grow(1))
 					})
-					recordedInput(ui.Checkbox(c, &a.agents.launchAfterAdd, tr("Launch after creating the worktree")))
-					ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-						if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.agents.launchAfterAdd in a *ui.Signal and pass it
+					recordedInput(ui.Checkbox(&a.agents.launchAfterAdd, tr("Launch after creating the worktree")))
+					ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+						// TODO(mygo 1.0): this handler changes a.agents.formOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
 							a.agents.formOpen = false
-						}
+						})
 						_, profileErr := a.agentFormProfile()
 						invalid := profileErr != nil || strings.TrimSpace(a.agents.title) == "" ||
 							strings.TrimSpace(a.agents.base) == "" ||
 							strings.TrimSpace(a.agents.branch) == "" || strings.TrimSpace(a.agents.branch) == "agent/" ||
 							strings.TrimSpace(a.agents.path) == "" ||
 							(a.agents.launchAfterAdd && strings.TrimSpace(a.agents.launchCommand) == "")
-						if navPrimaryButton(c, tr("Create agent task")).Disabled(a.actionBusy || invalid).Clicked() {
+						navPrimaryButton(tr("Create agent task")).Disabled(a.actionBusy || invalid).OnClick(func() {
 							a.beginCreateAgentTask()
-						}
+						})
 					})
 				})
 			})
 		})
 }
 
-func (a *app) agentsView(c *ui.Context) {
-	a.agentOverlapModal(c)
-	a.agentIntegrationModal(c)
-	a.agentUpdateModal(c)
-	a.agentBatchModal(c)
+func (a *app) agentsView() {
+	c := ui.Current()
+	a.agentOverlapModal()
+	a.agentIntegrationModal()
+	a.agentUpdateModal()
+	a.agentBatchModal()
 	if a.agents.review.open {
-		a.agentReviewView(c)
+		a.agentReviewView()
 		return
 	}
 	theme := c.Theme()
-	ui.Column(c).Grow(1).Children(func() {
-		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionAgents],
+	ui.Column().Style(s.Grow(1)).Children(func() {
+		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionAgents],
 			"Expand task list", func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-					paneTitleAction(c, fileBracesIcon, "Agent tasks", listRefresh{}, "New Agent Task",
+				islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
+					paneTitleAction(fileBracesIcon, "Agent tasks", listRefresh{}, "New Agent Task",
 						"Isolated coding-agent work with a durable task identity", a.actionBusy, a.beginNewAgentTask, func() {
-							paneCollapseButton(c, &a.workspacePaneCollapsed[sectionAgents], "Collapse list pane")
+							paneCollapseButton(&a.workspacePaneCollapsed[sectionAgents], "Collapse list pane")
 						})
-					ui.Row(c).Gap(6).Children(func() {
-						flatIconButton(c, "Refresh tasks", "Reload durable Agent tasks", refreshIcon, 14, 4, a.agents.loading, a.refreshAgentTasks)
-						flatIconButton(c, "Analyze overlaps", "Compare committed and dirty results across active tasks", compareIcon, 14, 4, a.agents.loading || a.agents.overlap.loading, a.beginAgentOverlapAnalysis)
-						flatIconButton(c, "Integration dry run", "Merge explicitly selected captured commits in an isolated worktree", commitIcon, 14, 4, a.agents.loading || a.agentIntegration.running, a.beginAgentIntegrationDryRun)
-						flatIconButton(c, "Coordinated updates", "Fetch once, inspect target divergence, and rebase explicit tasks with checkpoints", refreshIcon, 14, 4, a.agents.loading || a.agents.updates.checking || a.agents.updates.running, a.beginAgentUpdateCenter)
-						flatIconButton(c, "Batch tests and reviews", "Queue explicit task tests and inspect selected results in a review queue", commandIcon, 14, 4, a.agents.loading, a.beginAgentBatchCenter)
+					ui.Row().Style(s.Gap(6)).Children(func() {
+						flatIconButton("Refresh tasks", "Reload durable Agent tasks", refreshIcon, 14, 4, a.agents.loading, a.refreshAgentTasks)
+						flatIconButton("Analyze overlaps", "Compare committed and dirty results across active tasks", compareIcon, 14, 4, a.agents.loading || a.agents.overlap.loading, a.beginAgentOverlapAnalysis)
+						flatIconButton("Integration dry run", "Merge explicitly selected captured commits in an isolated worktree", commitIcon, 14, 4, a.agents.loading || a.agentIntegration.running, a.beginAgentIntegrationDryRun)
+						flatIconButton("Coordinated updates", "Fetch once, inspect target divergence, and rebase explicit tasks with checkpoints", refreshIcon, 14, 4, a.agents.loading || a.agents.updates.checking || a.agents.updates.running, a.beginAgentUpdateCenter)
+						flatIconButton("Batch tests and reviews", "Queue explicit task tests and inspect selected results in a review queue", commandIcon, 14, 4, a.agents.loading, a.beginAgentBatchCenter)
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if a.agents.loading {
-							ui.Text(c, tr("Loading…")).TextColor(theme.TextMuted)
+							ui.Text(tr("Loading…")).Style(s.TextColor(s.Palette.TextMuted))
 						}
 					})
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.agents.err != "" {
-						ui.Text(c, a.agents.err).TextColor(theme.Danger).Selectable()
+						ui.Text(a.agents.err).Style(s.TextColor(s.Palette.Danger)).Selectable()
 						return
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(a.agents.tasks) == 0 {
-						ui.Column(c).Grow(1).Center().Children(func() {
-							ui.Text(c, tr("No agent tasks in this repository")).TextColor(theme.TextMuted)
-							ui.Text(c, tr("Create a task to give an agent its own worktree.")).TextColor(theme.TextMuted)
+						ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							ui.Text(tr("No agent tasks in this repository")).Style(s.TextColor(s.Palette.TextMuted))
+							ui.Text(tr("Create a task to give an agent its own worktree.")).Style(s.TextColor(s.Palette.TextMuted))
 						})
 						return
 					}
 					a.agents.list.Selected = &a.agents.selectedRow
 					a.agents.list.Key = func(index int) any { return a.agents.tasks[index].ID }
-					list := a.keyboardList(c, &a.agents.list, len(a.agents.tasks)).Grow(1).Rows(func(row ui.ListRow) {
+					// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
+					list := a.keyboardList(&a.agents.list, len(a.agents.tasks)).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
 						task := a.agents.tasks[row.Index]
-						ui.Row(row.Context).Gap(8).Padding(7, 8).Children(func() {
-							ui.Text(row.Context, task.Title).Grow(1)
+						ui.Row(row.Context).Style(s.Gap(8), s.Padding(7, 8)).Children(func() {
+							ui.Text(row.Context, task.Title).Style(s.Grow(1))
 							ui.Badge(row.Context, tr(agentTaskStatusLabel(task.Status)))
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if task.Status == agentwork.StatusRunning {
-								ui.Text(row.Context, tr("●")).TextColor(theme.Success)
+								ui.Text(row.Context, tr("●")).Style(s.TextColor(s.Palette.Success))
 							}
 						}).OnClick(func() {
 							a.agents.selectedTaskID = task.ID
@@ -152,21 +183,23 @@ func (a *app) agentsView(c *ui.Context) {
 					}
 				})
 			}, func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(10).Padding(16)).Children(func() {
+				islandCard(ui.Column().Style(s.Grow(1), s.Gap(10), s.Padding(16))).Children(func() {
 					task, ok := a.selectedAgentTask()
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if !ok {
-						ui.Column(c).Grow(1).Center().Children(func() {
-							ui.Text(c, tr("Select an agent task")).TextColor(theme.TextMuted)
+						ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							ui.Text(tr("Select an agent task")).Style(s.TextColor(s.Palette.TextMuted))
 						})
 						return
 					}
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, task.Title).FontSize(18).Bold().Grow(1)
-						ui.Badge(c, tr(agentTaskStatusLabel(task.Status)))
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Text(task.Title).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
+						ui.Badge(tr(agentTaskStatusLabel(task.Status)))
 					})
-					ui.Text(c, task.WorktreePath).TextColor(theme.TextMuted).Selectable()
-					ui.Textf(c, tr("Branch: %s"), task.Branch).Selectable()
-					ui.Textf(c, tr("Base: %s (%s)"), task.BaseRef, agentShortHash(task.BaseCommit)).Selectable()
+					ui.Text(task.WorktreePath).Style(s.TextColor(s.Palette.TextMuted)).Selectable()
+					ui.Textf(tr("Branch: %s"), task.Branch).Selectable()
+					ui.Textf(tr("Base: %s (%s)"), task.BaseRef, agentShortHash(task.BaseCommit)).Selectable()
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(task.DependsOn) > 0 {
 						titles := make([]string, 0, len(task.DependsOn))
 						for _, dependencyID := range task.DependsOn {
@@ -179,26 +212,30 @@ func (a *app) agentsView(c *ui.Context) {
 							}
 							titles = append(titles, title)
 						}
-						ui.Text(c, tr("Depends on: ")+strings.Join(titles, ", ")).TextColor(theme.TextMuted).Selectable()
+						ui.Text(tr("Depends on: ") + strings.Join(titles, ", ")).Style(s.TextColor(s.Palette.TextMuted)).Selectable()
 					}
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for _, worktree := range a.snapshot.Worktrees {
 						if worktree.Path != task.WorktreePath {
 							continue
 						}
-						ui.Textf(c, tr("Worktree changes: %d staged, %d modified, %d untracked"), worktree.Staged, worktree.Modified, worktree.Untracked).Selectable()
-						ui.Textf(c, tr("Branch divergence: %d ahead, %d behind"), worktree.Ahead, worktree.Behind).Selectable()
+						ui.Textf(tr("Worktree changes: %d staged, %d modified, %d untracked"), worktree.Staged, worktree.Modified, worktree.Untracked).Selectable()
+						ui.Textf(tr("Branch divergence: %d ahead, %d behind"), worktree.Ahead, worktree.Behind).Selectable()
 						break
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if task.LastTest != nil {
-						ui.Textf(c, tr("Last test: %s"), tr(agentTestStatusLabel(task.LastTest.Status))).Selectable()
+						ui.Textf(tr("Last test: %s"), tr(agentTestStatusLabel(task.LastTest.Status))).Selectable()
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.agents.activityNotice != "" {
-						ui.Text(c, a.agents.activityNotice).TextColor(theme.Warning).Selectable()
+						ui.Text(a.agents.activityNotice).Style(s.TextColor(s.Palette.Warning)).Selectable()
 					}
 					revealActivity := a.agents.activityReveal
 					a.agents.activityReveal = ""
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(task.Activity) > 0 {
-						ui.Text(c, tr("Recent activity")).Bold()
+						ui.Text(tr("Recent activity")).Style(s.FontWeight(s.Bold))
 						firstActivity := max(0, len(task.Activity)-3)
 						if revealActivity != "" {
 							firstActivity = 0
@@ -212,66 +249,74 @@ func (a *app) agentsView(c *ui.Context) {
 								// source identity for every records that has one.
 								activityKey = "legacy:" + agentActivityTimestamp(activity) + ":" + strconv.Itoa(index)
 							}
+							// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 							c.Key("agent-activity:" + task.ID + ":" + activityKey)
-							row := ui.Row(c).Gap(8).AlignItems(ui.Center)
+							row := ui.Row().Style(s.Gap(8), s.Align(s.Center))
 							if tooltip := agentActivityTooltip(activity); tooltip != "" {
 								row.Tooltip(tooltip)
 							}
 							if revealActivity != "" && activity.ID == revealActivity {
-								row = row.Border(1, theme.Accent).Padding(3).
-									ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
+								// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+								// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+								row = row.Border(1, s.Palette.Accent).Padding(3).
+									ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
 							}
 							row.Children(func() {
-								ui.Text(c, agentActivityTimestamp(activity)).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted)
-								ui.Text(c, agentActivitySummary(activity)).FontSize(theme.FontSize - 1).Grow(1).SingleLine().Ellipsis("…")
+								ui.Text(agentActivityTimestamp(activity)).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted))
+								ui.Text(agentActivitySummary(activity)).Style(s.FontSize(theme.FontSize-1), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"))
 							})
 						}
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if task.Request != "" {
-						ui.Text(c, tr("Request")).Bold()
-						ui.Text(c, task.Request).Selectable()
+						ui.Text(tr("Request")).Style(s.FontWeight(s.Bold))
+						ui.Text(task.Request).Selectable()
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if task.Summary != "" {
-						ui.Text(c, tr("Latest summary")).Bold()
-						ui.Text(c, task.Summary).Selectable()
+						ui.Text(tr("Latest summary")).Style(s.FontWeight(s.Bold))
+						ui.Text(task.Summary).Selectable()
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if task.ExitCode != nil {
-						ui.Textf(c, tr("Last process exit code: %d"), *task.ExitCode).TextColor(theme.TextMuted)
+						ui.Textf(tr("Last process exit code: %d"), *task.ExitCode).Style(s.TextColor(s.Palette.TextMuted))
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if task.UpdatedAt.IsZero() == false {
-						ui.Text(c, tr("Updated: ")+agentTaskUpdated(task)).TextColor(theme.TextMuted)
+						ui.Text(tr("Updated: ") + agentTaskUpdated(task)).Style(s.TextColor(s.Palette.TextMuted))
 					}
 					busy := a.agents.mutating[task.ID] || a.actionBusy
-					ui.Row(c).Gap(6).Children(func() {
+					ui.Row().Style(s.Gap(6)).Children(func() {
 						launchLabel, launchTooltip := "Launch agent", "Launch this task in its explicit worktree"
 						if task.Status != agentwork.StatusReady {
 							launchLabel, launchTooltip = "Resume agent", "Resume this task in its explicit worktree"
 						}
 						canLaunch := task.Status != agentwork.StatusRunning && task.Status != agentwork.StatusArchived && task.Profile.LaunchCommand != ""
-						primaryIconButton(c, launchLabel, launchTooltip, continueIcon, busy || !canLaunch, func() {
+						primaryIconButton(launchLabel, launchTooltip, continueIcon, busy || !canLaunch, func() {
 							a.launchAgentTask(task.ID, task.Status != agentwork.StatusReady)
 						})
-						flatIconButton(c, "Open worktree", "Open this task's worktree", folderOpenIcon, 14, 4, a.actionBusy, a.openSelectedAgentWorktree)
-						flatIconButton(c, "Review changes", "Review the fixed-Base final result", markReviewedIcon, 14, 4, a.actionBusy || task.Status == agentwork.StatusArchived, func() {
+						flatIconButton("Open worktree", "Open this task's worktree", folderOpenIcon, 14, 4, a.actionBusy, a.openSelectedAgentWorktree)
+						flatIconButton("Review changes", "Review the fixed-Base final result", markReviewedIcon, 14, 4, a.actionBusy || task.Status == agentwork.StatusArchived, func() {
 							a.openAgentReview(task)
 						})
 						testRunning := task.LastTest != nil && task.LastTest.Status == agentwork.TestStatusRunning
-						flatIconButton(c, "Run tests", "Run the profile's tests without changing review readiness", commandIcon, 14, 4,
+						flatIconButton("Run tests", "Run the profile's tests without changing review readiness", commandIcon, 14, 4,
 							busy || testRunning || task.Profile.TestCommand == "", func() { a.runAgentTests(task.ID) })
-						flatIconButton(c, "Run profile", "Run the development command with this task's resources", terminalIcon, 14, 4,
+						flatIconButton("Run profile", "Run the development command with this task's resources", terminalIcon, 14, 4,
 							task.Status == agentwork.StatusArchived || task.Profile.RunCommand == "", func() { a.runAgentProfile(task.ID) })
 					})
-					ui.Row(c).Gap(6).Children(func() {
+					ui.Row().Style(s.Gap(6)).Children(func() {
 						canReview := task.Status == agentwork.StatusExited || task.Status == agentwork.StatusFailed
-						flatIconButton(c, "Mark ready for review", "Explicitly mark this task ready; process exits and test results never do this automatically", markReviewedIcon, 14, 4,
+						flatIconButton("Mark ready for review", "Explicitly mark this task ready; process exits and test results never do this automatically", markReviewedIcon, 14, 4,
 							busy || !canReview, func() { a.setAgentTaskStatus(task, agentwork.StatusReadyForReview) })
-						flatIconButton(c, "Mark done", "Mark a reviewed task done", commitIcon, 14, 4,
+						flatIconButton("Mark done", "Mark a reviewed task done", commitIcon, 14, 4,
 							busy || task.Status != agentwork.StatusReadyForReview, func() { a.setAgentTaskStatus(task, agentwork.StatusDone) })
-						flatIconButton(c, "Archive task", "Archive only the task; preserve its worktree and changes", stashIcon, 14, 4,
+						flatIconButton("Archive task", "Archive only the task; preserve its worktree and changes", stashIcon, 14, 4,
 							busy || task.Status == agentwork.StatusArchived || task.Status == agentwork.StatusRunning, func() { a.confirmArchiveAgentTask(task) })
 					})
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if task.Profile.LaunchCommand == "" {
-						ui.Text(c, tr("This task has no launch command. Create future tasks with launch, setup, and test commands to run agents directly.")).TextColor(theme.Warning)
+						ui.Text(tr("This task has no launch command. Create future tasks with launch, setup, and test commands to run agents directly.")).Style(s.TextColor(s.Palette.Warning))
 					}
 				})
 			})

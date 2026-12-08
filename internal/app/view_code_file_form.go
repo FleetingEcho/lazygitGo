@@ -1,12 +1,14 @@
 package app
 
 import (
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // codeFileFormModal names a new file/folder or renames an existing entry. It
 // stays open on an OS error so the chosen name is not lost.
-func (a *app) codeFileFormModal(c *ui.Context) {
+func (a *app) codeFileFormModal() {
+	c := ui.Current()
 	if a.code.fileForm == codeFileFormNone {
 		return
 	}
@@ -21,58 +23,62 @@ func (a *app) codeFileFormModal(c *ui.Context) {
 	if location == "" {
 		location = tr("Repository root")
 	}
-	ui.Overlay(c, func() {
+	ui.Overlay(func() {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key("code-file-form-modal")
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(460).MaxWidthPercent(92).
-				Padding(22).Gap(16).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(460), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr(title))
 			panel.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Box(c).Size(34, 34).Radius(9).Center().
-						Background(theme.Accent.Alpha(0.14)).Children(func() {
-						ui.Icon(c, icon).FontSize(18).TextColor(theme.Accent)
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+						Accent.Alpha(0.14))).Children(func() {
+						ui.Icon(icon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					})
-					ui.Column(c).Gap(2).Grow(1).Children(func() {
-						ui.Text(c, tr(title)).FontSize(17).Bold()
-						ui.Text(c, location).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine().Tooltip(location)
+					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+						ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold))
+						ui.Text(location).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true)).Tooltip(location)
 					})
-					iconButton(c, "Close file form", "Escape", closeIcon, a.code.fileOperationBusy, a.cancelCodeFileForm)
+					iconButton("Close file form", "Escape", closeIcon, a.code.fileOperationBusy, a.cancelCodeFileForm)
 				})
-				ui.Column(c).Gap(4).Children(func() {
-					ui.Text(c, tr(field)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-					input := recordedField(ui.TextInput(c, &a.code.fileFormName)).
+				ui.Column().Style(s.Gap(4)).Children(func() {
+					ui.Text(tr(field)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.code.fileFormName in a *ui.Signal and pass it
+					input := recordedField(ui.TextInput(&a.code.fileFormName)).
 						Label(tr(field)).Placeholder(tr(field)).AutoFocus()
-					if input.Submitted() {
+					input.OnSubmit(func() {
 						a.submitCodeFileForm()
-					}
+					})
 				})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.code.fileFormError != "" {
-					ui.Text(c, a.code.fileFormError).TextColor(theme.Danger)
+					ui.Text(a.code.fileFormError).Style(s.TextColor(s.Palette.Danger))
 				} else {
-					ui.Text(c, tr("Use a single name, without / or \\. Existing entries are never overwritten.")).
-						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+					ui.Text(tr("Use a single name, without / or \\. Existing entries are never overwritten.")).
+						Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 				}
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.code.fileOperationBusy {
-						ui.Spinner(c).Label(tr("Working"))
-						ui.Text(c, tr("Working…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+						ui.Spinner().Label(tr("Working"))
+						ui.Text(tr("Working…")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 					}
-					ui.Spacer(c)
-					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.code.fileOperationBusy).Clicked() {
+					ui.Spacer()
+					dialogSecondaryButton(tr("Cancel")).Disabled(a.code.fileOperationBusy).OnClick(func() {
 						a.cancelCodeFileForm()
-					}
-					if navPrimaryButton(c, tr(submit)).Disabled(a.code.fileOperationBusy).Clicked() {
+					})
+					navPrimaryButton(tr(submit)).Disabled(a.code.fileOperationBusy).OnClick(func() {
 						a.submitCodeFileForm()
-					}
+					})
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if !a.code.fileOperationBusy && (panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape)) {
 				a.cancelCodeFileForm()
 			}

@@ -6,7 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
@@ -133,9 +134,9 @@ func (a *app) homeWorktreeMenu(m *ui.Menu, source string) {
 			label += " · " + tr("Missing")
 		}
 		path := a.homeWorktreePath(worktree)
-		if m.Item(label).ID(path).Tooltip(path).Disabled(worktree.Missing || path == "").Chosen() {
+		m.Item(label).ID(path).Tooltip(path).Disabled(worktree.Missing || path == "").OnClick(func() {
 			a.openHomeWorktree(worktree)
-		}
+		})
 	}
 }
 
@@ -159,68 +160,74 @@ func (a *app) openHomeWorktree(worktree repository.Worktree) {
 
 // homeWorktreesModal opens an existing main or linked worktree without first
 // replacing Home with its source repository. Remote paths retain their profile.
-func (a *app) homeWorktreesModal(c *ui.Context) {
+func (a *app) homeWorktreesModal() {
+	c := ui.Current()
 	state := &a.homeWorktrees
 	if state.dropdown {
 		return
 	}
-	a.repositoryFormModal(c, &state.open, 720, "Open worktree",
+	a.repositoryFormModal(&state.open, 720, "Open worktree",
 		"Choose a main or linked worktree to open", worktreesIcon, func() {
-			ui.Text(c, state.source).FontSize(c.Theme().FontSize - 1).
-				TextColor(c.Theme().TextMuted).SingleLine().Tooltip(state.source)
+			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(state.source).Style(s.FontSize(c.Theme().FontSize-1), s.TextColor(s.Palette.
+				TextMuted), s.SingleLine(true)).Tooltip(state.source)
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case state.loading:
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(18).Children(func() {
-					ui.Spinner(c).Label(tr("Opening repository"))
-					ui.Text(c, tr("Opening repository")).TextColor(c.Theme().TextMuted)
+				ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(18)).Children(func() {
+					ui.Spinner().Label(tr("Opening repository"))
+					ui.Text(tr("Opening repository")).Style(s.TextColor(s.Palette.TextMuted))
 				})
 			case state.err != "":
-				ui.Text(c, state.err).TextColor(c.Theme().Danger).Selectable()
+				ui.Text(state.err).Style(s.TextColor(s.Palette.Danger)).Selectable()
 			case len(state.worktrees) == 0:
-				ui.Text(c, tr("No worktrees found")).TextColor(c.Theme().TextMuted)
+				ui.Text(tr("No worktrees found")).Style(s.TextColor(s.Palette.TextMuted))
 			default:
-				ui.Scroll(c).Height(300).Children(func() {
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
+				ui.ScrollView().Style(s.Height(300)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 						for _, worktree := range state.worktrees {
 							worktree := worktree
-							row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(10).
-								Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(c.Theme().Radius)
+							// TODO(mygo 1.0): .Radius(c.Theme().Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(10), s.Background(s.Palette.
+								Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+								Border), s.Radius(c.Theme().Radius))
 							row.Children(func() {
-								ui.Icon(c, worktreesIcon).FontSize(18).TextColor(c.Theme().Accent)
-								ui.Column(c).Gap(2).Grow(1).Children(func() {
-									ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+								ui.Icon(worktreesIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+								ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+									ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
 										name := worktree.Name
 										if strings.TrimSpace(name) == "" {
 											name = repoName(worktree.Path)
 										}
-										ui.Text(c, name).Bold().SingleLine()
+										ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 										if worktree.Main {
-											ui.Badge(c, tr("Main worktree"))
+											ui.Badge(tr("Main worktree"))
 										}
 										if worktree.Branch != "" {
-											ui.Badge(c, worktree.Branch)
+											ui.Badge(worktree.Branch)
 										}
 										if worktree.Missing {
-											ui.Badge(c, tr("Missing"))
+											ui.Badge(tr("Missing"))
 										}
 									})
-									ui.Text(c, worktree.Path).FontSize(c.Theme().FontSize - 2).
-										TextColor(c.Theme().TextMuted).SingleLine().Tooltip(worktree.Path)
+									// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+									ui.Text(worktree.Path).Style(s.FontSize(c.Theme().FontSize-2), s.TextColor(s.Palette.
+										TextMuted), s.SingleLine(true)).Tooltip(worktree.Path)
 								})
-								button := navPrimaryButton(c, tr("Open")).Label(tr("Open worktree") + " " + worktree.Path).
+								button := navPrimaryButton(tr("Open")).Label(tr("Open worktree") + " " + worktree.Path).
 									Disabled(worktree.Missing || strings.TrimSpace(worktree.Path) == "")
-								if button.Clicked() {
+								button.OnClick(func() {
 									a.openHomeWorktree(worktree)
-								}
+								})
 							})
 						}
 					})
 				})
 			}
-			ui.Row(c).Justify(ui.End).Children(func() {
-				if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				dialogSecondaryButton(tr("Cancel")).OnClick(func() {
 					a.closeHomeWorktrees()
-				}
+				})
 			})
 		})
 }

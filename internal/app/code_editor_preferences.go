@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/legacy/ui/editor"
+import "github.com/egoist/mygo/ui/editor"
 
 func (a *app) applyCodeEditorPreferences(state *editor.State) {
 	if state == nil {

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 )
 
@@ -345,8 +345,8 @@ func BenchmarkLargeRepository(b *testing.B) {
 	state.SetPatch(patches[0])
 	b.Run("LongHunk_MyGoScrollingFrame", func(b *testing.B) {
 		height := 1800 // deliberately taller than a short screen; thousands remain offscreen
-		tester := ui.NewTester(func(c *ui.Context) {
-			editor.DiffView(c, state).Fill()
+		tester := ui.NewTester(func() {
+			editor.DiffView(state).Fill()
 		}, 1000, height)
 		for range 3 {
 			tester.Frame()

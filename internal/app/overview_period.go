@@ -3,7 +3,8 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 const overviewPeriodLayout = "2006-01-02 15:04"
@@ -53,47 +54,52 @@ func (a *app) openOverviewPeriod(o *overviewState) {
 	o.periodDraft = &period
 }
 
-func (a *app) overviewRangeControl(c *ui.Context, o *overviewState) {
+func (a *app) overviewRangeControl(o *overviewState) {
+	c := ui.Current()
 	theme := c.Theme()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if o.searching() {
-		ui.Text(c, tr("All time")).Padding(4, 8).SingleLine().TextColor(theme.TextMuted)
+		ui.Text(tr("All time")).Style(s.Padding(4, 8), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 		return
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if period := o.period; period != nil {
 			label := period.From.Local().Format(overviewPeriodLayout) + " – " + period.To.Local().Format(overviewPeriodLayout)
-			button := compactTextButton(navButton(c, "")).Label(label).Tooltip(tr("Custom period")).
+			button := compactTextButton(navButton("")).Label(label).Tooltip(tr("Custom period")).
 				OnClick(func() { a.openOverviewPeriod(o) })
-			button.Children(func() { ui.Text(c, label).SingleLine().FontSize(theme.FontSize - 1) })
+			button.Children(func() { ui.Text(label).Style(s.SingleLine(true), s.FontSize(theme.FontSize-1)) })
 			// Back to the preset range the custom period replaced.
-			iconButton(c, "Reset period", "Clear the custom period and use the time range again", closeIcon, false,
+			iconButton("Reset period", "Clear the custom period and use the time range again", closeIcon, false,
 				func() { a.selectOverviewPreset(o, o.rangeIdx) })
 		}
-		dropdown := compactTextButton(navButton(c, "")).Label(tr("Time range")).Gap(6)
+		dropdown := compactTextButton(navButton("")).Label(tr("Time range")).Style(s.Gap(6))
 		if o.period != nil {
 			dropdown = compactIconButton(dropdown)
 		}
 		dropdown.PopoverMenuButton(func(menu *ui.Menu) {
 			for index, days := range overviewRanges {
-				if menu.Item(overviewPresetLabel(days)).Checked(o.period == nil && index == o.rangeIdx).Chosen() {
+				menu.Item(overviewPresetLabel(days)).Checked(o.period == nil && index == o.rangeIdx).OnClick(func() {
 					a.selectOverviewPreset(o, index)
-				}
+				})
 			}
 			menu.Separator()
-			if menu.Item(tr("Custom period")).Chosen() {
+			menu.Item(tr("Custom period")).OnClick(func() {
 				a.openOverviewPeriod(o)
-			}
-		}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+			})
+		}, ui.PopoverMenuButtonOptions{At: s.AnchorBottomEnd, Self: s.AnchorTopEnd})
 		dropdown.Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if o.period == nil {
-				ui.Text(c, overviewPresetLabel(overviewRanges[o.rangeIdx])).SingleLine()
+				ui.Text(overviewPresetLabel(overviewRanges[o.rangeIdx])).Style(s.SingleLine(true))
 			}
-			ui.Icon(c, chevronDownIcon).FontSize(13)
+			ui.Icon(chevronDownIcon).Style(s.FontSize(13))
 		})
 	})
 }
 
-func (a *app) overviewPeriodModal(c *ui.Context, o *overviewState) {
+func (a *app) overviewPeriodModal(o *overviewState) {
+	c := ui.Current()
 	draft := o.periodDraft
 	if draft == nil {
 		return
@@ -110,30 +116,32 @@ func (a *app) overviewPeriodModal(c *ui.Context, o *overviewState) {
 		a.saveOverviewRange()
 		a.reloadOverview()
 	}
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().
-			Background(ui.RGBA(0, 0, 0, 0.45)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.45))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(460).MaxWidthPercent(94).Padding(18).Gap(12).
-				Background(theme.Background).Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(460), s.MaxWidth(s.Percent(94)), s.Padding(18), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Custom period"))
 			panel.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Text(c, tr("Custom period")).FontSize(16).Bold().Grow(1)
-					iconButton(c, "Close", "Close (Esc)", closeIcon, false, closeModal)
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(tr("Custom period")).Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1))
+					iconButton("Close", "Close (Esc)", closeIcon, false, closeModal)
 				})
-				overviewPeriodField(c, "From", &draft.From)
-				overviewPeriodField(c, "To", &draft.To)
+				overviewPeriodField("From", &draft.From)
+				overviewPeriodField("To", &draft.To)
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !draft.valid() {
-					ui.Text(c, tr("From must be on or before To.")).TextColor(theme.Danger)
+					ui.Text(tr("From must be on or before To.")).Style(s.TextColor(s.Palette.Danger))
 				}
-				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					dialogSecondaryButton(c, tr("Cancel")).OnClick(closeModal)
-					navPrimaryButton(c, tr("Apply")).Disabled(!draft.valid()).OnClick(apply)
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					dialogSecondaryButton(tr("Cancel")).OnClick(closeModal)
+					navPrimaryButton(tr("Apply")).Disabled(!draft.valid()).OnClick(apply)
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				closeModal()
 			}
@@ -141,13 +149,13 @@ func (a *app) overviewPeriodModal(c *ui.Context, o *overviewState) {
 	})
 }
 
-func overviewPeriodField(c *ui.Context, caption string, value *time.Time) {
+func overviewPeriodField(caption string, value *time.Time) {
 	label := tr(caption)
-	ui.Column(c).FillWidth().Gap(5).Children(func() {
-		ui.Text(c, label).Bold()
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			recordedInput(ui.DateInput(c, value)).Grow(3).Label(trf("%s date", label))
-			recordedInput(ui.TimeInput(c, value)).Grow(2).Label(trf("%s time", label))
+	ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+		ui.Text(label).Style(s.FontWeight(s.Bold))
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			recordedInput(ui.DateInput(value)).Style(s.Grow(3)).Label(trf("%s date", label))
+			recordedInput(ui.TimeInput(value)).Style(s.Grow(2)).Label(trf("%s time", label))
 		})
 	})
 }

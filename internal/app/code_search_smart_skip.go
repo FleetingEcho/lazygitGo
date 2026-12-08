@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-
-	"github.com/egoist/mygo/legacy/ui"
 )
 
 // Searching and indexing spend most of their time on folders nobody searches:
@@ -193,9 +191,9 @@ func (a *app) refreshSmartSkips() {
 // was built for the old list, is rebuilt in the background (search uses ripgrep
 // until it is), and a search that is showing results runs again so that they
 // follow the new list.
-func (a *app) searchExclusionsChanged(c *ui.Context) {
+func (a *app) searchExclusionsChanged() {
 	a.refreshSmartSkips()
-	a.settingsChanged(c)
+	a.settingsChanged()
 	if a.snapshot.Root == "" {
 		return
 	}

@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -41,6 +42,7 @@ const (
 	compareTabFiles
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // compareCommitsState holds the commit view of the applied comparison and the
 // commit chosen in it. The fields after selected mirror what History and
 // Branches keep for their chosen commit, so the shared commit detail renderer
@@ -343,30 +345,38 @@ func (a *app) compareCommitDetailViewState() commitDetailViewState {
 
 // compareModeTabs chooses what the refs mean. Changing it re-reads an applied
 // comparison at once.
-func (a *app) compareModeTabs(c *ui.Context) {
+func (a *app) compareModeTabs() {
+	c := ui.Current()
 	theme := c.Theme()
 	modes := [...]struct{ label, tooltip string }{
 		compareModeBranch: {"Branch changes", "Compare the common ancestor with the To ref to see what changed on that side since the refs diverged."},
 		compareModeExact:  {"Exact difference", "Compare the current contents of the From and To refs, including changes made on either side."},
 	}
-	tabs := ui.TabsBase(c, &a.compare.mode, len(modes))
+	// TODO(mygo 1.0): ui.TabsBase takes a signal in 1.0, not a pointer: keep a.compare.mode in a *ui.Signal and pass it
+	tabs := ui.TabsBase(&a.compare.mode)
 	recordedInput(tabs.List)
+	// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 	tabs.List.Gap(theme.Space(1)).Label(tr("Compare as")).Children(func() {
 		for index, mode := range modes {
-			tab := tabs.Tab(index).Padding(theme.Space(2), theme.Space(3)).
-				Radius(theme.Radius).Tooltip(tr(mode.tooltip)).TextColor(theme.TextMuted)
+			// TODO(mygo 1.0): .Tab() takes no index in 1.0: the first call makes tab 0, the next tab 1, so call it in their order (it was index)
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+			tab := tabs.Tab().Padding(theme.Space(2), theme.Space(3)).
+				Radius(theme.Radius).Tooltip(tr(mode.tooltip)).TextColor(s.Palette.TextMuted)
 			if index == a.compare.mode {
-				tab.TextColor(theme.Text).FontWeight(600).DrawOver(func(p *ui.Painter, r ui.Rect) {
+				tab.TextColor(s.Palette.Text).FontWeight(600).DrawOver(func(p *ui.Painter, r ui.Rect) {
 					inset, height := theme.Space(1.5), theme.Space(0.5)
 					line := ui.Rect{X: r.X + inset, Y: r.Y + r.H - height, W: r.W - 2*inset, H: height}
-					p.Fill(line, theme.Accent, height/2)
+					p.Fill(line, s.Palette.Accent, height/2)
 				})
 			} else if tab.Hovered() {
-				tab.TextColor(theme.Text)
+				tab.TextColor(s.Palette.Text)
 			}
-			tab.Children(func() { ui.Text(c, tr(mode.label)).SingleLine() })
+			tab.Children(func() { ui.Text(tr(mode.label)).Style(s.SingleLine(true)) })
 		}
 	})
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if tabs.List.Changed() {
 		a.refreshAppliedCompare()
 	}
@@ -374,7 +384,8 @@ func (a *app) compareModeTabs(c *ui.Context) {
 
 // compareSummary is the one-line account of the comparison: where the two
 // diverged, and what the files changed in total.
-func (a *app) compareSummary(c *ui.Context) {
+func (a *app) compareSummary() {
+	c := ui.Current()
 	theme := c.Theme()
 	from, to := shortCompareRef(a.compare.appliedFrom), shortCompareRef(a.compare.appliedTo)
 	added, deleted := 0, 0
@@ -382,31 +393,31 @@ func (a *app) compareSummary(c *ui.Context) {
 		added += file.LinesAdded
 		deleted += file.LinesDeleted
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 		if state := &a.compare.commits; state.loaded {
 			if base := state.comparison.MergeBase; base != "" {
 				short := base
 				if len(short) > 8 {
 					short = short[:8]
 				}
-				cockpitChipTip(c, trf("merge base %s", short),
-					trf("The latest commit %s and %s have in common", from, to)+"\n"+base, theme.TextMuted, nil)
+				cockpitChipTip(trf("merge base %s", short),
+					trf("The latest commit %s and %s have in common", from, to)+"\n"+base, s.Palette.TextMuted, nil)
 			} else {
-				cockpitChipTip(c, tr("no common history"),
-					tr("These refs share no commits; Branch changes compares them directly."), theme.TextMuted, nil)
+				cockpitChipTip(tr("no common history"),
+					tr("These refs share no commits; Branch changes compares them directly."), s.Palette.TextMuted, nil)
 			}
 		}
-		cockpitChip(c, trf("%d files changed", len(a.compare.files)), theme.TextMuted, nil)
+		cockpitChip(trf("%d files changed", len(a.compare.files)), s.Palette.TextMuted, nil)
 		if added+deleted > 0 {
-			ui.Text(c, "+"+groupedNumber(added)).TextColor(theme.Success).FontSize(theme.FontSize - 1)
-			ui.Text(c, "−"+groupedNumber(deleted)).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+			ui.Text("+"+groupedNumber(added)).Style(s.TextColor(s.Palette.Success), s.FontSize(theme.FontSize-1))
+			ui.Text("−"+groupedNumber(deleted)).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 		}
 	})
 }
 
 // compareResultTabs is one row of tabs for the whole result: the commits only
 // the second ref has, those only the first has, and the changed files.
-func (a *app) compareResultTabs(c *ui.Context) {
+func (a *app) compareResultTabs() {
 	if !a.compareCommitsAvailable() {
 		return
 	}
@@ -418,11 +429,13 @@ func (a *app) compareResultTabs(c *ui.Context) {
 		}
 		return fmt.Sprintf("%d", n)
 	}
-	tabs := recordedInput(ui.Tabs(c, &a.compare.tab,
+	// TODO(mygo 1.0): ui.Tabs takes a signal in 1.0, not a pointer: keep a.compare.tab in a *ui.Signal and pass it
+	tabs := recordedInput(ui.Tabs(&a.compare.tab,
 		trf("Only in %s", to)+" · "+count(len(state.comparison.Ahead), state.comparison.AheadMore),
 		trf("Only in %s", from)+" · "+count(len(state.comparison.Behind), state.comparison.BehindMore),
 		tr("Files")+" · "+count(len(a.compare.files), false))).
 		Label(tr("Comparison results"))
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if tabs.Changed() {
 		a.chooseCompareTab()
 	}
@@ -430,15 +443,15 @@ func (a *app) compareResultTabs(c *ui.Context) {
 
 // compareCommitsView is the commit tabs: the commits on one side of the
 // comparison, and the shared detail of the chosen one.
-func (a *app) compareCommitsView(c *ui.Context, theme *ui.Theme) {
+func (a *app) compareCommitsView(theme *ui.Theme) {
 	// One frame draws the detail once: a click that opens the modal takes effect
 	// on the next frame, or both copies would bind the same handles.
 	maximized := a.compare.detailMax
-	collapsiblePaneSplitNested(c, &a.compare.listWidth, &a.workspacePaneCollapsed[sectionCompare],
+	collapsiblePaneSplitNested(&a.compare.listWidth, &a.workspacePaneCollapsed[sectionCompare],
 		"Expand list pane", func() {
-			ui.Column(c).Grow(1).FillHeight().Padding(0, comparePaneDividerInset/4, 0, 0).Children(func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-					a.compareCommitList(c, theme)
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Padding(0, comparePaneDividerInset/4, 0, 0)).Children(func() {
+				islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
+					a.compareCommitList(theme)
 				})
 			})
 		}, func() {
@@ -446,77 +459,81 @@ func (a *app) compareCommitsView(c *ui.Context, theme *ui.Theme) {
 			if selected, ok := a.compareCommitsSelected(); ok {
 				commit = &selected
 			}
-			ui.Column(c).Grow(1).FillHeight().Padding(0, 0, 0, comparePaneDividerInset/4).Children(func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(10).Padding(16)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Padding(0, 0, 0, comparePaneDividerInset/4)).Children(func() {
+				islandCard(ui.Column().Style(s.Grow(1), s.Gap(10), s.Padding(16))).Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if maximized {
 						// The detail is open in the modal; one copy keeps its
 						// lists and scroll positions unambiguous.
-						ui.Column(c).Grow(1).Center().Children(func() {
-							ui.Text(c, tr("Shown in the full-size view.")).TextColor(theme.TextMuted)
+						ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(tr("Shown in the full-size view.")).Style(s.TextColor(theme.TextMuted))
 						})
 						return
 					}
-					a.commitDetailBody(c, commit, "Select a commit to see its files and diff.",
-						func(c *ui.Context, commit repository.Commit) {
-							a.commitActionIconsWithHistory(c, commit, false)
+					a.commitDetailBody(commit, "Select a commit to see its files and diff.",
+						func(commit repository.Commit) {
+							a.commitActionIconsWithHistory(commit, false)
 						}, a.compareCommitDetailViewState())
 				})
 			})
 		})
 	if maximized {
-		a.compareDetailModal(c, theme)
+		a.compareDetailModal(theme)
 	}
 }
 
 // compareDetailModal is the chosen commit's detail at the size of the window,
 // with a button to close it. It closes by itself when the commit goes away.
-func (a *app) compareDetailModal(c *ui.Context, theme *ui.Theme) {
+func (a *app) compareDetailModal(theme *ui.Theme) {
 	selected, ok := a.compareCommitsSelected()
 	if !ok {
 		a.compare.detailMax = false
 		return
 	}
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.5)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.5))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).WidthPercent(100).HeightPercent(100).
-				Padding(16).Gap(10).Background(theme.Background).
+			// TODO(mygo 1.0): .Background(theme.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			panel := ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(16), s.Gap(10), s.Background(theme.Background)).
 				Role(ui.RoleDialog).Label(tr("Commit"))
 			a.compare.inDetailModal = true
 			defer func() { a.compare.inDetailModal = false }()
 			panel.Children(func() {
-				a.commitDetailBody(c, &selected, "Select a commit to see its files and diff.",
-					func(c *ui.Context, commit repository.Commit) {
-						a.commitActionIconsWithHistory(c, commit, false)
+				a.commitDetailBody(&selected, "Select a commit to see its files and diff.",
+					func(commit repository.Commit) {
+						a.commitActionIconsWithHistory(commit, false)
 					}, a.compareCommitDetailViewState())
 			})
-			if back.OverlayShortcut(0, ui.KeyEscape) {
+			// TODO(mygo 1.0): this handler changes a.compare.detailMax, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			back.OverlayShortcut(0, ui.KeyEscape, func() {
 				a.compare.detailMax = false
-			}
+			})
 		})
 	})
 }
 
-func (a *app) compareCommitList(c *ui.Context, theme *ui.Theme) {
+func (a *app) compareCommitList(theme *ui.Theme) {
 	state := &a.compare.commits
 	shown := a.compareCommitsShown()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Icon(c, commitIcon).FontSize(13).TextColor(theme.Accent)
-		ui.Text(c, tr("Commits")).Bold().Grow(1)
-		commitCountBadge(c, len(shown), a.compareCommitsMore())
-		paneCollapseButton(c, &a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(theme.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(commitIcon).Style(s.FontSize(13), s.TextColor(theme.Accent))
+		ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
+		commitCountBadge(len(shown), a.compareCommitsMore())
+		paneCollapseButton(&a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(shown) == 0 {
 		ref := shortCompareRef(a.compare.appliedTo)
 		if a.compare.tab == compareTabBehind {
 			ref = shortCompareRef(a.compare.appliedFrom)
 		}
-		ui.Column(c).Grow(1).Center().Children(func() {
-			ui.Text(c, trf("No commits only in %s.", ref)).TextColor(theme.TextMuted)
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(trf("No commits only in %s.", ref)).Style(s.TextColor(theme.TextMuted))
 		})
 		return
 	}
@@ -526,42 +543,46 @@ func (a *app) compareCommitList(c *ui.Context, theme *ui.Theme) {
 	state.list.Selected = &state.selected
 	state.list.Key = func(index int) any { return shown[index].Hash }
 	state.list.Label = func(index int) string { return shown[index].Subject }
-	a.keyboardList(c, &state.list, len(shown)).Grow(1).Rows(func(row ui.ListRow) {
+	// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
+	a.keyboardList(&state.list, len(shown)).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
 		commit := shown[row.Index]
 		services := row.Context.Services()
-		element := ui.Row(row.Context).Gap(8).AlignItems(ui.Center).
-			Padding(6, 8+scrollbarGutter(theme), 6, 8)
+		element := ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 8+scrollbarGutter(theme), 6, 8))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		reveal := element.Hovered() && a.sectionVisible(sectionHistory)
 		element.Children(func() {
 			a.authorAvatar(row.Context, commit, 18)
-			ui.Column(row.Context).Gap(2).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(row.Context, commit.Subject).SingleLine().Tooltip(commit.Subject)
-				ui.Row(row.Context).Gap(8).MinWidth(0).Children(func() {
-					ui.Text(row.Context, commit.ShortHash).TextColor(secondaryRowColor(theme, row)).SingleLine().MinWidth(0)
-					ui.Text(row.Context, commit.AuthorName).TextColor(secondaryRowColor(theme, row)).
-						SingleLine().MinWidth(0).Tooltip(commit.AuthorName)
+			ui.Column(row.Context).Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(row.Context, commit.Subject).Style(s.SingleLine(true)).Tooltip(commit.Subject)
+				ui.Row(row.Context).Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+					ui.Text(row.Context, commit.ShortHash).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0))
+					ui.Text(row.Context, commit.AuthorName).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0)).Tooltip(commit.AuthorName)
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if rel := relTime(commit.UnixTimestamp); rel != "" {
-						ui.Text(row.Context, rel).TextColor(secondaryRowColor(theme, row)).SingleLine().MinWidth(0)
+						ui.Text(row.Context, rel).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true), s.MinWidth(0))
 					}
 				})
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if reveal {
 				row.Context.Key("compare-open-in-history")
-				ui.ButtonBase(row.Context).Padding(3).Shrink(0).
+				ui.ButtonBase(row.Context).Style(s.Padding(3), s.NoShrink(true)).
 					Label(tr("Open in History")).Tooltip(tr("Open this commit in History")).
 					OnClick(func() { a.showCommitInHistory(commit.Hash) }).
 					Children(func() {
-						ui.Icon(row.Context, historyIcon).FontSize(rowActionIconSize(theme)).
-							TextColor(secondaryRowColor(theme, row))
+						ui.Icon(row.Context, historyIcon).Style(s.FontSize(rowActionIconSize(theme)), s.TextColor(secondaryRowColor(theme, row)))
 					})
 			}
 		}).ObserveInput(a.rightClickChooses(func() { state.selected = row.Index })).PopoverMenu(func(m *ui.Menu) {
 			a.commitRowMenuWithHistory(m, commit, services, false)
 		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.compareCommitsMore() {
-		ui.Text(c, trf("Showing the newest %d commits.", repository.CompareCommitsLimit)).
-			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(trf("Showing the newest %d commits.", repository.CompareCommitsLimit)).
+			Style(s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1))
 	}
 }
 
@@ -599,18 +620,20 @@ func (a *app) compareShownDiff() (shownDiff, bool) {
 
 // compareDetailMaxButton opens the commit detail in the full-size modal, or
 // closes it from inside. It stands in for the pane maximize button, which the Compare page has no use for.
-func (a *app) compareDetailMaxButton(c *ui.Context) {
+func (a *app) compareDetailMaxButton() {
+	c := ui.Current()
 	if a.compare.inDetailModal {
 		// In the modal the same spot, on the title's line, closes it.
-		iconButton(c, "Close", "Escape", closeIcon, false, func() { a.compare.detailMax = false })
+		iconButton("Close", "Escape", closeIcon, false, func() { a.compare.detailMax = false })
 		return
 	}
 	theme := c.Theme()
-	button := navButtonBase(c).Size(26, 26).Center().Radius(theme.Radius).Shrink(0).
+	button := navButtonBase().Style(s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.Radius(theme.Radius), s.NoShrink(true)).
 		Label(tr("Maximize")).Tooltip(tr("Show this commit in a full-size view"))
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	clicked := button.Clicked()
 	button.Children(func() {
-		ui.Icon(c, expandIcon).FontSize(14).TextColor(theme.TextMuted)
+		ui.Icon(expandIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 	})
 	if clicked {
 		a.compare.detailMax = true

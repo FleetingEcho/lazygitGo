@@ -10,8 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -19,8 +20,8 @@ import (
 func TestCommitActionButtonsUseDistinctIcons(t *testing.T) {
 	a := newApp(fakeOpener{})
 	commit := repository.Commit{Hash: strings.Repeat("a", 40), Parents: []string{strings.Repeat("b", 40)}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Padding(8).Children(func() { a.commitActionIcons(c, commit) })
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Padding(8)).Children(func() { a.commitActionIcons(commit) })
 	}, 500, 48)
 	tt.SetDark(true)
 	tt.Frame()
@@ -69,8 +70,8 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	first := repository.Commit{Hash: "first", Subject: "First commit"}
 	second := repository.Commit{Hash: "second", Subject: "Next commit"}
 	commit := first
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.commitDetailBody(c, &commit, "Select a commit", nil, a.historyCommitDetailViewState())
+	tt := ui.NewTester(func() {
+		a.commitDetailBody(&commit, "Select a commit", nil, a.historyCommitDetailViewState())
 	}, 800, 600)
 	tt.Frame()
 	bounds, ok := tt.Find(tr("Diff"))
@@ -148,8 +149,8 @@ func TestInternalRecoveryMetadataDoesNotLoadItsArchiveAsCommitFiles(t *testing.T
 		ShortHash: "metadata",
 		Subject:   "lazygitGo workspace metadata",
 	}
-	tester := ui.NewTester(func(c *ui.Context) {
-		a.commitDetailBody(c, &commit, "Select a commit", nil, a.historyCommitDetailViewState())
+	tester := ui.NewTester(func() {
+		a.commitDetailBody(&commit, "Select a commit", nil, a.historyCommitDetailViewState())
 	}, 800, 600)
 	tester.Frame()
 	if !tester.HasText(tr("Internal recovery structure")) {
@@ -165,8 +166,8 @@ func TestEmptyInternalRecoveryHelperExplainsThatLoadingFinished(t *testing.T) {
 		Subject: "lazygitGo conflicted index snapshot",
 		Parents: []string{"0123456789abcdef"},
 	}
-	tester := ui.NewTester(func(c *ui.Context) {
-		emptyCommitNotice(c, commit)
+	tester := ui.NewTester(func() {
+		emptyCommitNotice(commit)
 	}, 600, 240)
 	tester.Frame()
 	if !tester.HasText(tr("Internal recovery structure")) ||
@@ -181,8 +182,8 @@ func TestEmptyRecoveryPointExplainsWhereItsSavedContentLives(t *testing.T) {
 		Parents:       []string{"0123456789abcdef", "fedcba9876543210"},
 		RecoveryPoint: true,
 	}
-	tester := ui.NewTester(func(c *ui.Context) {
-		emptyCommitNotice(c, commit)
+	tester := ui.NewTester(func() {
+		emptyCommitNotice(commit)
 	}, 700, 260)
 	tester.Frame()
 	if !tester.HasText(tr("Recovery snapshot")) ||
@@ -202,8 +203,8 @@ func TestEmptyCommitHidesTheFileListPane(t *testing.T) {
 	}
 	a.commitFilesHash = commit.Hash
 	a.commitFiles = []repository.CommitFile{}
-	tester := ui.NewTester(func(c *ui.Context) {
-		a.commitDetailBody(c, &commit, "Select a commit", nil, a.historyCommitDetailViewState())
+	tester := ui.NewTester(func() {
+		a.commitDetailBody(&commit, "Select a commit", nil, a.historyCommitDetailViewState())
 	}, 860, 620)
 	tester.Frame()
 	if tester.HasText(tr("Commit files")) {
@@ -220,11 +221,15 @@ func TestCommitDetailsSplitLeavesSpaceBetweenPanes(t *testing.T) {
 			a := newApp(fakeOpener{})
 			a.commitDetailsLayout = layout
 			a.commitFilesWidth, a.commitFilesHeight = 100, 80
-			tt := ui.NewTester(func(c *ui.Context) {
-				a.commitDetailsSplit(c,
-					func() { ui.Box(c).Fill().Label("First commit details pane").Background(c.Theme().Surface) },
-					func() { ui.Box(c).Fill().Label("Second commit details pane").Background(c.Theme().Surface) },
-				).Fill()
+			tt := ui.NewTester(func() {
+				a.commitDetailsSplit(
+					func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface)).Label("First commit details pane")
+					},
+					func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface)).Label("Second commit details pane")
+					},
+				).Style(s.Width(s.Fill), s.Height(s.Fill))
 			}, 240, 200)
 			tt.Frame()
 			first, firstOK := tt.Find("First commit details pane")
@@ -361,13 +366,13 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 					UnixTimestamp: time.Now().Add(-7 * 24 * time.Hour).Unix(),
 				}
 				a.branchCommits, a.selectedBranchCommit = []repository.Commit{commit}, 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
+				tt := ui.NewTester(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 						if branchView {
-							a.branchCommitDetailView(c, repository.Branch{Head: true})
+							a.branchCommitDetailView(repository.Branch{Head: true})
 						} else {
-							a.commitDetailCard(c, &commit, "Select a commit", func(c *ui.Context, commit repository.Commit) {
-								a.commitActionIcons(c, commit)
+							a.commitDetailCard(&commit, "Select a commit", func(commit repository.Commit) {
+								a.commitActionIcons(commit)
 							})
 						}
 					})

@@ -4,26 +4,29 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) languageServerCatalog(c *ui.Context) {
+func (a *app) languageServerCatalog() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, tr("Language Server Catalog")).Bold().FontSize(theme.FontSize + 1).Grow(1)
-		flatIconButton(c, "Add custom language server", "Add a custom language server", plusIcon, 15, 4,
+	ui.Row().Style(s.Align(s.Center)).Children(func() {
+		ui.Text(tr("Language Server Catalog")).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize+1), s.Grow(1))
+		flatIconButton("Add custom language server", "Add a custom language server", plusIcon, 15, 4,
 			false, func() { a.openCustomLanguageServerForm("") })
 	})
-	ui.Text(c, tr("Search, download, update, and configure language servers managed by lazygitGo.")).
-		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MaxWidth(560)
-	recordedField(ui.SearchField(c, &a.lsp.catalogQuery)).Label(tr("Search language servers")).
-		Placeholder(tr("Search by language, server, or command")).MaxWidth(560)
+	ui.Text(tr("Search, download, update, and configure language servers managed by lazygitGo.")).
+		Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.MaxWidth(560))
+	// TODO(mygo 1.0): ui.SearchField takes a signal in 1.0, not a pointer: keep a.lsp.catalogQuery in a *ui.Signal and pass it
+	recordedField(ui.SearchField(&a.lsp.catalogQuery)).Label(tr("Search language servers")).
+		Placeholder(tr("Search by language, server, or command")).Style(s.MaxWidth(560))
 	if a.lsp.customForm.Open {
-		a.customLanguageServerEditor(c)
+		a.customLanguageServerEditor()
 	}
 	// Keep the search field fixed while the complete catalog scrolls on its own.
 	// Filtered lists shrink to their contents instead of leaving a tall empty box.
-	ui.Scroll(c).Label(tr("Language server results")).MaxHeight(420).FillWidth().Children(func() {
+	ui.ScrollView().Label(tr("Language server results")).Style(s.MaxHeight(420), s.Width(s.Fill)).Children(func() {
 		for _, category := range []struct{ id, label string }{{"core", "CORE — Daily development"}, {"optional", "OPTIONAL — Enable per project"}, {"custom", "CUSTOM — User defined"}} {
 			profiles := make([]languageServerProfile, 0)
 			for _, profile := range languageServerProfilesWithSettings(a.settings.LanguageServers) {
@@ -35,15 +38,16 @@ func (a *app) languageServerCatalog(c *ui.Context) {
 				continue
 			}
 			a.sortLanguageServerCatalogProfiles(profiles)
-			ui.Text(c, tr(category.label)).Bold().TextColor(theme.TextMuted).Margin(8, 0, 2)
+			// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
+			ui.Text(tr(category.label)).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted)).Margin(8, 0, 2)
 			for _, profile := range profiles {
-				a.languageServerCatalogRow(c, profile)
+				a.languageServerCatalogRow(profile)
 			}
 		}
 	})
 }
 
-func (a *app) toggleLanguageServerProfile(c *ui.Context, profile languageServerProfile, enabled bool) {
+func (a *app) toggleLanguageServerProfile(profile languageServerProfile, enabled bool) {
 	if a.lsp.installing[profile.ID] || a.lsp.uninstalling[profile.ID] {
 		return
 	}
@@ -61,7 +65,7 @@ func (a *app) toggleLanguageServerProfile(c *ui.Context, profile languageServerP
 	}
 	if profile.ID == goLanguageServerID {
 		a.lsp.goEnabled = enabled
-		a.storeGoLanguageServerDraft(c)
+		a.storeGoLanguageServerDraft()
 		return
 	}
 	draft := a.lsp.drafts[profile.ID]
@@ -69,43 +73,54 @@ func (a *app) toggleLanguageServerProfile(c *ui.Context, profile languageServerP
 		return
 	}
 	draft.Enabled = enabled
-	a.storeAdditionalLanguageServerDraft(c, profile.ID)
+	a.storeAdditionalLanguageServerDraft(profile.ID)
 }
 
-func (a *app) customLanguageServerEditor(c *ui.Context) {
+func (a *app) customLanguageServerEditor() {
+	c := ui.Current()
 	theme := c.Theme()
 	form := &a.lsp.customForm
 	title := "Add custom language server"
 	if form.ID != "" {
 		title = "Edit custom language server"
 	}
-	ui.Column(c.Key("custom-language-server-form")).Border(1, theme.Border).Radius(theme.Radius).
-		Padding(10).Gap(8).MaxWidth(600).Children(func() {
-		ui.Text(c, tr(title)).Bold()
-		recordedField(ui.TextInput(c, &form.Name)).Label(tr("Custom server name")).Placeholder("ty")
-		recordedField(ui.TextInput(c, &form.Description)).Label(tr("Custom server description")).
+	ui.Column().Key("custom-language-server-form").Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius), s.Padding(10), s.Gap(8), s.MaxWidth(600)).Children(func() {
+		ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep form.Name in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&form.Name)).Label(tr("Custom server name")).Placeholder("ty")
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep form.Description in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&form.Description)).Label(tr("Custom server description")).
 			Placeholder(tr("Python type checking, navigation, and completion"))
-		recordedField(ui.TextInput(c, &form.Path)).Label(tr("Custom server executables")).Placeholder("ty, /path/to/ty").
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep form.Path in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&form.Path)).Label(tr("Custom server executables")).Placeholder("ty, /path/to/ty").
 			Tooltip(tr("Comma-separated executables, tried in order"))
-		ui.TextArea(c, &form.Arguments).Label(tr("Custom server arguments")).Placeholder("server").Lines(2, 4)
-		ui.TextArea(c, &form.Probe).Label(tr("Custom server version probe")).Placeholder("--version").Lines(2, 4)
-		ui.TextArea(c, &form.Extensions).Label(tr("Custom server file extensions")).
-			Placeholder(".py=python, .pyi=python").Lines(2, 4)
-		recordedField(ui.TextInput(c, &form.DownloadURL)).Label(tr("Custom server download URL")).
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep form.Arguments in a *ui.Signal and pass it
+		ui.TextArea(&form.Arguments).Placeholder("server").Lines(2, 4).Label(tr("Custom server arguments"))
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep form.Probe in a *ui.Signal and pass it
+		ui.TextArea(&form.Probe).Placeholder("--version").Lines(2, 4).Label(tr("Custom server version probe"))
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep form.Extensions in a *ui.Signal and pass it
+		ui.TextArea(&form.Extensions).
+			Placeholder(".py=python, .pyi=python").Lines(2, 4).Label(tr("Custom server file extensions"))
+
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep form.DownloadURL in a *ui.Signal and pass it
+		recordedField(ui.TextInput(&form.DownloadURL)).Label(tr("Custom server download URL")).
 			Placeholder("https://pypi.org/project/ty/")
-		recordedInput(ui.Checkbox(c, &form.Enabled, tr("Enable custom language server"))).Label(tr("Enable custom language server"))
+		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep form.Enabled in a *ui.Signal and pass it
+		recordedInput(ui.Checkbox(&form.Enabled, tr("Enable custom language server"))).Label(tr("Enable custom language server"))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if form.Error != "" {
-			ui.Text(c, form.Error).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+			ui.Text(form.Error).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 		}
-		ui.Row(c).Gap(8).Children(func() {
-			save := navPrimaryButton(c, tr("Save custom language server")).Label(tr("Save custom language server"))
-			if save.Clicked() {
-				a.saveCustomLanguageServer(c)
-			}
-			if dialogSecondaryButton(c, tr("Cancel custom language server")).Label(tr("Cancel")).Clicked() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			save := navPrimaryButton(tr("Save custom language server")).Label(tr("Save custom language server"))
+			save.OnClick(func() {
+				a.saveCustomLanguageServer()
+			})
+			// TODO(mygo 1.0): this handler changes form.Open, form.Error, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			dialogSecondaryButton(tr("Cancel custom language server")).Label(tr("Cancel")).OnClick(func() {
 				form.Open = false
 				form.Error = ""
-			}
+			})
 		})
 	})
 }
@@ -150,7 +165,8 @@ func languageServerCatalogMatches(profile languageServerProfile, query string) b
 	return slices.ContainsFunc(values, func(value string) bool { return strings.Contains(strings.ToLower(value), query) })
 }
 
-func (a *app) languageServerCatalogRow(c *ui.Context, profile languageServerProfile) {
+func (a *app) languageServerCatalogRow(profile languageServerProfile) {
+	c := ui.Current()
 	theme := c.Theme()
 	enabled := a.languageServerCatalogProfileEnabled(profile)
 	installing := a.lsp.installing[profile.ID]
@@ -158,63 +174,64 @@ func (a *app) languageServerCatalogRow(c *ui.Context, profile languageServerProf
 	busy := installing || uninstalling
 	owned := a.ownedManagedLanguageServer(profile.ID)
 	selected := a.lsp.catalogSelected == profile.ID
-	ui.Column(c.Key("lsp-catalog-"+profile.ID)).Border(1, theme.Border).Radius(theme.Radius).
-		Padding(10).Gap(8).Margin(0, 0, 10, 0).MaxWidth(600).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
-			ui.Column(c).Grow(1).Gap(2).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Text(c, profile.Name).Bold()
+	ui.Column().Key("lsp-catalog-"+profile.ID).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius), s.Padding(10), s.Gap(8), s.Margin(0, 0, 10, 0), s.MaxWidth(600)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(profile.Name).Style(s.FontWeight(s.Bold))
 					status := tr("Not configured")
-					color := theme.TextMuted
+					color := s.Palette.TextMuted
 					if uninstalling {
-						status, color = tr("Removing…"), theme.Warning
+						status, color = tr("Removing…"), s.Palette.Warning
 					} else if installing {
-						status, color = tr("Installing…"), theme.Warning
+						status, color = tr("Installing…"), s.Palette.Warning
 					} else if enabled {
-						status, color = tr("Enabled"), theme.Success
+						status, color = tr("Enabled"), s.Palette.Success
 					}
-					ui.Text(c, status).TextColor(color).FontSize(theme.FontSize - 1)
+					ui.Text(status).Style(s.TextColor(color), s.FontSize(theme.FontSize-1))
 				})
-				ui.Text(c, languageServerProfileDescription(profile)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+				ui.Text(languageServerProfileDescription(profile)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 				source := languageServerDownloadURLs[profile.ID]
 				if profile.Custom {
 					source = profile.DownloadURL
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if source != "" {
 					label := strings.TrimPrefix(strings.TrimPrefix(source, "https://"), "www.")
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-						ui.Text(c, tr("Download source:")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2)
-						recordedInput(ui.Link(c, label, source)).FontSize(theme.FontSize - 2).
+					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+						ui.Text(tr("Download source:")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2))
+						recordedInput(ui.Link(label, source)).Style(s.FontSize(theme.FontSize - 2)).
 							Label(tr("Open download source") + ": " + profile.Name).Tooltip(source)
 					})
 				}
-				ui.Text(c, strings.TrimSpace(profile.Program+" "+strings.Join(profile.Arguments, " "))).
-					Font("monospace").FontSize(theme.FontSize - 2).TextColor(theme.TextMuted)
+				ui.Text(strings.TrimSpace(profile.Program+" "+strings.Join(profile.Arguments, " "))).
+					Style(s.Font("monospace"), s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted))
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if uninstalling {
-				ui.Spinner(c).Label(trf("Removing %s", profile.Name))
+				ui.Spinner().Label(trf("Removing %s", profile.Name))
 			} else if installing {
-				ui.Spinner(c).Label(trf("Installing %s", profile.Name))
+				ui.Spinner().Label(trf("Installing %s", profile.Name))
 			}
 			toggleLabel, toggleIcon := trf("Enable %s", profile.Name), switchIcon
 			if enabled {
 				toggleLabel, toggleIcon = trf("Disable %s", profile.Name), switchOnIcon
 			}
-			flatToggleIconButton(c, toggleLabel, toggleLabel, toggleIcon, 16, 4, enabled, func() {
-				a.toggleLanguageServerProfile(c, profile, !enabled)
+			flatToggleIconButton(toggleLabel, toggleLabel, toggleIcon, 16, 4, enabled, func() {
+				a.toggleLanguageServerProfile(profile, !enabled)
 			})
 			if !profile.Custom {
 				installLabel, installIcon := "Download", downloadIcon
 				if enabled && a.languageServerExecutableAvailable(profile) {
 					installLabel, installIcon = "Update", updateIcon
 				}
-				flatIconButton(c, installLabel+" "+profile.Name, installLabel+" "+profile.Name, installIcon, 14, 6,
+				flatIconButton(installLabel+" "+profile.Name, installLabel+" "+profile.Name, installIcon, 14, 6,
 					busy, func() { a.installLanguageServer(profile.ID) })
 			}
 			removeLabel := trf("Remove managed %s", profile.Name)
-			flatIconButton(c, removeLabel, removeLabel, trashIcon, 14, 6,
+			flatIconButton(removeLabel, removeLabel, trashIcon, 14, 6,
 				busy || !owned, func() { a.removeManagedLanguageServer(profile.ID) })
-			flatIconButton(c, "Configure "+profile.Name, "Configure "+profile.Name, settingsIcon, 14, 6,
+			flatIconButton("Configure "+profile.Name, "Configure "+profile.Name, settingsIcon, 14, 6,
 				busy, func() {
 					if selected {
 						a.lsp.catalogSelected = ""
@@ -224,58 +241,70 @@ func (a *app) languageServerCatalogRow(c *ui.Context, profile languageServerProf
 				})
 		})
 		if selected {
-			a.languageServerCatalogConfiguration(c, profile)
+			a.languageServerCatalogConfiguration(profile)
 		}
 	})
 }
 
-func (a *app) languageServerCatalogConfiguration(c *ui.Context, profile languageServerProfile) {
+func (a *app) languageServerCatalogConfiguration(profile languageServerProfile) {
+	c := ui.Current()
 	if a.lsp.installing[profile.ID] || a.lsp.uninstalling[profile.ID] {
 		return
 	}
 	if profile.Custom {
-		ui.Row(c).Gap(8).Children(func() {
-			iconTextButtonState(c, "Edit custom definition", "Edit custom definition", editIcon, false, false, func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			iconTextButtonState("Edit custom definition", "Edit custom definition", editIcon, false, false, func() {
 				a.openCustomLanguageServerForm(profile.ID)
 			})
-			iconTextButtonState(c, "Remove custom server", "Remove custom server", trashIcon, false, false, func() {
-				a.removeCustomLanguageServer(c, profile.ID)
+			iconTextButtonState("Remove custom server", "Remove custom server", trashIcon, false, false, func() {
+				a.removeCustomLanguageServer(profile.ID)
 			})
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if profile.ID == goLanguageServerID {
-		toggle := recordedInput(ui.Checkbox(c, &a.lsp.goEnabled, tr("Enable gopls"))).Label(tr("Enable Go (gopls)"))
+		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.lsp.goEnabled in a *ui.Signal and pass it
+		toggle := recordedInput(ui.Checkbox(&a.lsp.goEnabled, tr("Enable gopls"))).Label(tr("Enable Go (gopls)"))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if toggle.Changed() {
-			a.toggleLanguageServerProfile(c, profile, a.lsp.goEnabled)
+			a.toggleLanguageServerProfile(profile, a.lsp.goEnabled)
 		}
-		path := recordedField(ui.TextInput(c, &a.lsp.goPath)).Label(trf("%s executable path", profile.Name)).
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.lsp.goPath in a *ui.Signal and pass it
+		path := recordedField(ui.TextInput(&a.lsp.goPath)).Label(trf("%s executable path", profile.Name)).
 			Placeholder("gopls, /path/to/gopls").
-			Tooltip(tr("Comma-separated executables, tried in order")).Grow(1)
+			Tooltip(tr("Comma-separated executables, tried in order")).Style(s.Grow(1))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if path.Changed() {
-			a.storeGoLanguageServerDraft(c)
+			a.storeGoLanguageServerDraft()
 		}
-		arguments := ui.TextArea(c, &a.lsp.goArgs).Label(trf("%s arguments", profile.Name)).
-			Placeholder("-remote=auto").Lines(2, 5).Grow(1)
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.lsp.goArgs in a *ui.Signal and pass it
+		arguments := ui.TextArea(&a.lsp.goArgs).
+			Placeholder("-remote=auto").Lines(2, 5).Label(trf("%s arguments", profile.Name)).
+			Style(s.Grow(1))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if arguments.Changed() {
-			a.storeGoLanguageServerDraft(c)
+			a.storeGoLanguageServerDraft()
 		}
-		formatter := recordedField(ui.TextInput(c, &a.lsp.goFormatterCommand)).Label(trf("%s formatter command", profile.Name)).
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.lsp.goFormatterCommand in a *ui.Signal and pass it
+		formatter := recordedField(ui.TextInput(&a.lsp.goFormatterCommand)).Label(trf("%s formatter command", profile.Name)).
 			Placeholder(tr("gofmt")).Tooltip(tr("Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path."))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if formatter.Changed() {
-			a.storeGoLanguageServerDraft(c)
+			a.storeGoLanguageServerDraft()
 		}
 		testLabel := trf("Test %s", profile.Name)
-		iconTextButtonState(c, testLabel, testLabel, terminalIcon, false,
+		iconTextButtonState(testLabel, testLabel, terminalIcon, false,
 			a.lsp.testBusy && a.lsp.testID == profile.ID, a.testGoLanguageServer)
 		if a.lsp.testBusy && a.lsp.testID == profile.ID {
-			ui.Spinner(c).Label(tr("Testing language server"))
+			ui.Spinner().Label(tr("Testing language server"))
 		}
 		if a.lsp.testResult != "" && a.lsp.testID == profile.ID {
-			color := c.Theme().Danger
+			color := s.Palette.Danger
 			if a.lsp.testOK {
-				color = c.Theme().Success
+				color = s.Palette.Success
 			}
-			ui.Text(c, a.lsp.testResult).TextColor(color).FontSize(c.Theme().FontSize - 1)
+			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.lsp.testResult).Style(s.TextColor(color), s.FontSize(c.Theme().FontSize-1))
 		}
 		return
 	}
@@ -283,34 +312,45 @@ func (a *app) languageServerCatalogConfiguration(c *ui.Context, profile language
 	if draft == nil {
 		return
 	}
-	toggle := recordedInput(ui.Checkbox(c, &draft.Enabled, trf("Enable %s", profile.Name))).Label(trf("Enable %s", profile.Name))
+	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep draft.Enabled in a *ui.Signal and pass it
+	toggle := recordedInput(ui.Checkbox(&draft.Enabled, trf("Enable %s", profile.Name))).Label(trf("Enable %s", profile.Name))
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if toggle.Changed() {
-		a.toggleLanguageServerProfile(c, profile, draft.Enabled)
+		a.toggleLanguageServerProfile(profile, draft.Enabled)
 	}
-	path := recordedField(ui.TextInput(c, &draft.Path)).Label(trf("%s executable path", profile.Name)).
+	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep draft.Path in a *ui.Signal and pass it
+	path := recordedField(ui.TextInput(&draft.Path)).Label(trf("%s executable path", profile.Name)).
 		Placeholder(profile.Program + ", /path/to/" + profile.Program).
-		Tooltip(tr("Comma-separated executables, tried in order")).Grow(1)
+		Tooltip(tr("Comma-separated executables, tried in order")).Style(s.Grow(1))
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if path.Changed() {
-		a.storeAdditionalLanguageServerDraft(c, profile.ID)
+		a.storeAdditionalLanguageServerDraft(profile.ID)
 	}
-	arguments := ui.TextArea(c, &draft.Arguments).Label(trf("%s arguments", profile.Name)).
-		Placeholder(strings.Join(profile.Arguments, "\n")).Lines(2, 5).Grow(1)
+	// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep draft.Arguments in a *ui.Signal and pass it
+	arguments := ui.TextArea(&draft.Arguments).
+		Placeholder(strings.Join(profile.Arguments, "\n")).Lines(2, 5).Label(trf("%s arguments", profile.Name)).
+		Style(s.Grow(1))
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if arguments.Changed() {
-		a.storeAdditionalLanguageServerDraft(c, profile.ID)
+		a.storeAdditionalLanguageServerDraft(profile.ID)
 	}
-	formatter := recordedField(ui.TextInput(c, &draft.Formatter)).Label(trf("%s formatter command", profile.Name)).
+	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep draft.Formatter in a *ui.Signal and pass it
+	formatter := recordedField(ui.TextInput(&draft.Formatter)).Label(trf("%s formatter command", profile.Name)).
 		Placeholder(tr("prettier --stdin-filepath {{file}}")).Tooltip(tr("Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path."))
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if formatter.Changed() {
-		a.storeAdditionalLanguageServerDraft(c, profile.ID)
+		a.storeAdditionalLanguageServerDraft(profile.ID)
 	}
 	testLabel := trf("Test %s", profile.Name)
-	iconTextButtonState(c, testLabel, testLabel, terminalIcon, false,
+	iconTextButtonState(testLabel, testLabel, terminalIcon, false,
 		a.lsp.testBusy && a.lsp.testID == profile.ID, func() { a.testLanguageServerProfile(profile.ID) })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.lsp.testResult != "" && a.lsp.testID == profile.ID {
-		color := c.Theme().Danger
+		color := s.Palette.Danger
 		if a.lsp.testOK {
-			color = c.Theme().Success
+			color = s.Palette.Success
 		}
-		ui.Text(c, a.lsp.testResult).TextColor(color).FontSize(c.Theme().FontSize - 1)
+		// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(a.lsp.testResult).Style(s.TextColor(color), s.FontSize(c.Theme().FontSize-1))
 	}
 }

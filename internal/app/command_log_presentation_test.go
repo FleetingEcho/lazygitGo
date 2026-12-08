@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -38,9 +38,10 @@ func TestCommandLogIncludesDatesAndHighlightsFailedRows(t *testing.T) {
 	}}
 	a := newApp(fakeOpener{})
 	theme := themeForSettings(a.settings, false)
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(theme)
-		a.commandLogBody(c, entries)
+		a.commandLogBody(entries)
 	}, 1100, 640)
 	tester.Frame()
 	for _, want := range []string{"2026-11-20 14:03:02", "2026-11-20 13:03:02", "Failed", "Succeeded", "fatal: lease rejected"} {

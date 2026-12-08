@@ -4,7 +4,8 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -376,7 +377,7 @@ func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, h
 	// highlight is the row's background, and the lanes stay where the eye
 	// follows them.
 	lineWidth := float32(2)
-	colorOf := func(pipe graphPipe) ui.Color {
+	colorOf := func(pipe graphPipe) s.Color {
 		return graphLaneColor(pipe.color)
 	}
 	// The lanes are drawn over the row's background, so clearing a wider
@@ -442,22 +443,22 @@ func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, h
 	color := graphLaneColor(row.color)
 	disc := ui.Rect{X: centerX - radius, Y: centerY - radius, W: 2 * radius, H: 2 * radius}
 	p.Fill(disc, color, radius)
-	p.Stroke(disc, bg.Alpha(0.75), radius, 1)
+	p.Border(disc, bg.Alpha(0.75), 1, radius)
 }
 
 // graphLaneColor is the colour of a lane: a fixed cycle of mid-tone hues, so
 // a lane reads the same in both themes and crossing lines stay tellable
 // apart on either background.
-func graphLaneColor(lane int) ui.Color {
-	palette := [...]ui.Color{
-		ui.Hex("#4f7cf7"), // blue
-		ui.Hex("#d9822b"), // orange
-		ui.Hex("#8b5cf6"), // violet
-		ui.Hex("#2f9e6e"), // green
-		ui.Hex("#d9468a"), // pink
-		ui.Hex("#0f9bb0"), // teal
-		ui.Hex("#dc4c4c"), // red
-		ui.Hex("#8a7b2a"), // olive
+func graphLaneColor(lane int) s.Color {
+	palette := [...]s.Color{
+		s.Hex("#4f7cf7"), // blue
+		s.Hex("#d9822b"), // orange
+		s.Hex("#8b5cf6"), // violet
+		s.Hex("#2f9e6e"), // green
+		s.Hex("#d9468a"), // pink
+		s.Hex("#0f9bb0"), // teal
+		s.Hex("#dc4c4c"), // red
+		s.Hex("#8a7b2a"), // olive
 	}
 	return palette[paletteIndex(lane, len(palette))]
 }

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // The one rule every arrow follows between regions.
@@ -160,6 +160,7 @@ func rectString(r ui.Rect) string {
 func TestRegionEnterWhileTheButtonsAreRebuilt(t *testing.T) {
 	a := &app{}
 	for i := 0; i < 20; i++ {
+		// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 		a.buttons = append(a.buttons, buttonRec{handle: &ui.Handle{}, rect: ui.Rect{X: float32(i * 30), Y: 400, W: 24, H: 24}, seq: i + 1})
 	}
 	a.computeButtonRows()

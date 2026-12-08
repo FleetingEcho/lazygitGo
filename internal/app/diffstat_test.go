@@ -6,8 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -187,10 +188,10 @@ func TestCommitFileRowsCarryTheirChangeCounts(t *testing.T) {
 }
 
 func TestCommitDiffStatBlocksUseTheCountsPalette(t *testing.T) {
-	var success ui.Color
-	tester := ui.NewTester(func(c *ui.Context) {
-		success = c.Theme().Success
-		commitDiffStatBlocksSized(c, "f0aca5c", 2, 0, 6)
+	var success s.Color
+	tester := ui.NewTester(func() {
+		success = s.Palette.Success
+		commitDiffStatBlocksSized("f0aca5c", 2, 0, 6)
 	}, 100, 40)
 	tester.SetDark(true)
 	tester.Frame()
@@ -224,8 +225,8 @@ func TestInternalRecoveryHelperDoesNotQueueDiffStatistics(t *testing.T) {
 	} {
 		t.Run(commit.Subject, func(t *testing.T) {
 			a := newApp(fakeOpener{})
-			tester := ui.NewTester(func(c *ui.Context) {
-				a.commitDiffStatBlocks(c, commit)
+			tester := ui.NewTester(func() {
+				a.commitDiffStatBlocks(commit)
 			}, 140, 40)
 			tester.Frame()
 			if !tester.HasText(tr("Recovery")) {
@@ -238,7 +239,7 @@ func TestInternalRecoveryHelperDoesNotQueueDiffStatistics(t *testing.T) {
 	}
 }
 
-func rectHasColor(tester *ui.Tester, label string, want ui.Color) bool {
+func rectHasColor(tester *ui.Tester, label string, want s.Color) bool {
 	rect, ok := tester.Find(label)
 	if !ok {
 		return false

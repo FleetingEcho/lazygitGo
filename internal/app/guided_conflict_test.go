@@ -5,7 +5,8 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -49,7 +50,7 @@ func TestGuidedConflictLocalizedCopyFits240Pane(t *testing.T) {
 			}
 
 			a := guidedConflictPaneApp(0)
-			stage := ui.NewTester(func(c *ui.Context) { a.conflictPane(c, c.Theme()) }, 240, 900)
+			stage := ui.NewTester(func() { c := ui.Current(); a.conflictPane(c.Theme()) }, 240, 900)
 			stage.SetDark(true)
 			stage.Frame()
 			checkFits(stage, tr("Read-only original code from Git stage 1."))
@@ -81,7 +82,7 @@ func TestGuidedConflictPaneFitsNarrowSectionsAndThemes(t *testing.T) {
 				t.Run(fmt.Sprintf("width=%d/dark=%v/%s", width, dark, style), func(t *testing.T) {
 					a := guidedConflictPaneApp(0)
 					a.settings.ConflictActionStyle = style
-					tt := ui.NewTester(func(c *ui.Context) { a.conflictPane(c, c.Theme()) }, width, 900)
+					tt := ui.NewTester(func() { c := ui.Current(); a.conflictPane(c.Theme()) }, width, 900)
 					tt.SetDark(dark)
 					tt.Frame()
 
@@ -122,8 +123,9 @@ func TestGuidedConflictPaneFitsNarrowSectionsAndThemes(t *testing.T) {
 func TestGuidedConflictExplanationReflowsWithinTheSameWindow(t *testing.T) {
 	a := guidedConflictPaneApp(0)
 	paneWidth := float32(640)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(paneWidth).MinWidth(0).Children(func() { a.conflictPane(c, c.Theme()) })
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		ui.Column().Style(s.Width(paneWidth), s.MinWidth(0)).Children(func() { a.conflictPane(c.Theme()) })
 	}, 1200, 900)
 	tt.Frame()
 	if !tt.HasText("Compare the common ancestor with both sides before choosing a resolution.") {
@@ -159,8 +161,9 @@ func TestGuidedConflictExplanationFollowsStageAndPane(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("tab=%d/wide-pane-in-wide-window", test.tab), func(t *testing.T) {
 			a := guidedConflictPaneApp(test.tab)
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(640).Children(func() { a.conflictPane(c, c.Theme()) })
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				ui.Column().Style(s.Width(640)).Children(func() { a.conflictPane(c.Theme()) })
 			}, 1200, 900)
 			tt.Frame()
 			for _, want := range []string{"Conflict guidance", test.title, test.fullText, "Hunk 2 of 2"} {
@@ -171,8 +174,9 @@ func TestGuidedConflictExplanationFollowsStageAndPane(t *testing.T) {
 		})
 		t.Run(fmt.Sprintf("tab=%d/narrow-pane-in-wide-window", test.tab), func(t *testing.T) {
 			a := guidedConflictPaneApp(test.tab)
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(320).MinWidth(0).Children(func() { a.conflictPane(c, c.Theme()) })
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				ui.Column().Style(s.Width(320), s.MinWidth(0)).Children(func() { a.conflictPane(c.Theme()) })
 			}, 1200, 900)
 			tt.Frame()
 			for _, want := range []string{"Conflict guidance", test.title, test.shortText, "Hunk 2 of 2"} {

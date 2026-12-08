@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -37,13 +38,16 @@ func (a *app) selectedChangeFiles() []repository.File {
 
 // changeSelectionCheckbox is the check at the start of a file row while the
 // mode is on.
-func (a *app) changeSelectionCheckbox(c *ui.Context, path string) {
+func (a *app) changeSelectionCheckbox(path string) {
+	c := ui.Current()
 	if !a.changeSelectionMode {
 		return
 	}
 	checked := a.changeSelection[path]
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	c.Key("pick:" + path)
-	recordedInput(ui.Checkbox(c, &checked, "")).Label(tr("Select file for batch actions")).Disabled(a.actionBusy).OnClick(func() {
+	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
+	recordedInput(ui.Checkbox(&checked, "")).Label(tr("Select file for batch actions")).Disabled(a.actionBusy).OnClick(func() {
 		a.toggleChangeForBatch(path)
 	})
 }
@@ -58,22 +62,26 @@ func (a *app) toggleChangeForBatch(path string) {
 
 // changeSelectionControls are the header's button that turns the mode on and,
 // while it is on, the count and the menu of actions.
-func (a *app) changeSelectionControls(c *ui.Context, roomy bool) {
-	theme := c.Theme()
-	button := navButton(c, "").Padding(3, 5)
+func (a *app) changeSelectionControls(roomy bool) {
+	button := navButton("").Style(style.Padding(3, 5))
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	clicked := button.Label(tr("Select multiple files")).Tooltip(tr("Show or hide file selection checkboxes")).Disabled(a.actionBusy).Clicked()
 	button.Children(func() {
 		// While the mode is on, the button leaves it: an X says so.
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.changeSelectionMode {
-			ui.Icon(c, closeIcon).FontSize(13).TextColor(theme.Accent)
+			ui.Icon(closeIcon).Style(style.FontSize(13), style.TextColor(style.Palette.Accent))
 			return
 		}
-		ui.Icon(c, selectCommitsIcon).FontSize(13)
+		ui.Icon(selectCommitsIcon).Style(style.FontSize(13))
 	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if a.changeSelectionMode {
-		button.Background(theme.Accent.Alpha(0.14))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.Accent.Alpha(0.14))
 	} else if button.Hovered() {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.SurfaceHover)
 	}
 	if clicked {
 		if a.changeSelectionMode {
@@ -87,9 +95,9 @@ func (a *app) changeSelectionControls(c *ui.Context, roomy bool) {
 	}
 	selected := a.selectedChangeFiles()
 	if roomy {
-		ui.Text(c, trf("%d selected", len(selected))).SingleLine().TextColor(theme.TextMuted)
+		ui.Text(trf("%d selected", len(selected))).Style(style.SingleLine(true), style.TextColor(style.Palette.TextMuted))
 	}
-	batch := compactTextButton(navButton(c, tr("Batch actions")))
+	batch := compactTextButton(navButton(tr("Batch actions")))
 	if !roomy {
 		batch.Tooltip(trf("%d selected", len(selected)))
 	}
@@ -108,26 +116,26 @@ func (a *app) changeBatchMenu(m *ui.Menu) {
 		unstageable = unstageable || file.Staged
 		ignorable = ignorable || (!file.Tracked && !file.Staged)
 	}
-	if m.Item(tr("Stage selected files")).Disabled(a.actionBusy || !stageable).Chosen() {
+	m.Item(tr("Stage selected files")).Disabled(a.actionBusy || !stageable).OnClick(func() {
 		a.beginBatchStage(selected, true)
-	}
-	if m.Item(tr("Unstage selected files")).Disabled(a.actionBusy || !unstageable).Chosen() {
+	})
+	m.Item(tr("Unstage selected files")).Disabled(a.actionBusy || !unstageable).OnClick(func() {
 		a.beginBatchStage(selected, false)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Stash selected files")).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Stash selected files")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmBatchStash(selected)
-	}
-	if m.Item(tr("Discard selected files")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Discard selected files")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmBatchDiscard(selected)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Add selected files to .gitignore")).Disabled(a.actionBusy || !ignorable).Chosen() {
+	m.Item(tr("Add selected files to .gitignore")).Disabled(a.actionBusy || !ignorable).OnClick(func() {
 		a.beginBatchIgnore(selected, false)
-	}
-	if m.Item(tr("Add selected files to .git/info/exclude")).Disabled(a.actionBusy || !ignorable).Chosen() {
+	})
+	m.Item(tr("Add selected files to .git/info/exclude")).Disabled(a.actionBusy || !ignorable).OnClick(func() {
 		a.beginBatchIgnore(selected, true)
-	}
+	})
 }
 
 func (a *app) beginBatchStage(files []repository.File, stage bool) {

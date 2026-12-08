@@ -9,8 +9,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
 	mygotransfer "github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/transfer"
@@ -264,13 +265,16 @@ var workspaceTransferDropOptions = mygotransfer.DropOptions{
 
 // workspaceTransferDropTarget accepts native files and folders in every open
 // Explorer. Local workspaces import them locally; SSH workspaces upload them.
-func (a *app) workspaceTransferDropTarget(element ui.Element, directory string, color ui.Color) {
+func (a *app) workspaceTransferDropTarget(element ui.Element, directory string, color s.Color) {
 	if a.state != stateReady || a.snapshot.Root == "" {
 		return
 	}
+	// TODO(mygo 1.0): ui.DataDragOver is gone: use .OnDataDragOver(func(offer transfer.Offer, over bool) { … })
 	if _, over := ui.DataDragOver(element, workspaceTransferDropOptions); over {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		element.Background(color)
 	}
+	// TODO(mygo 1.0): ui.DropData is gone: use .OnDataDrop(options, func(d transfer.Drop) { … })
 	if drop, ok := ui.DropData(element, workspaceTransferDropOptions); ok {
 		a.receiveWorkspaceTransferDrop(drop.Data, directory)
 	}
@@ -305,9 +309,9 @@ func (a *app) remoteTransferExplorerMenu(menu *ui.Menu, item fileTreeRow) {
 	if item.isDirectory() {
 		label = "Download as ZIP"
 	}
-	if menu.Item(tr(label)).Chosen() {
+	menu.Item(tr(label)).OnClick(func() {
 		a.beginRemoteDownload(item.path, item.isDirectory())
-	}
+	})
 }
 
 func (a *app) remoteTransferRootMenu(menu *ui.Menu) {
@@ -315,23 +319,24 @@ func (a *app) remoteTransferRootMenu(menu *ui.Menu) {
 		return
 	}
 	menu.Separator()
-	if menu.Item(tr("Download repository as ZIP")).Chosen() {
+	menu.Item(tr("Download repository as ZIP")).OnClick(func() {
 		a.beginRemoteDownload("", true)
-	}
+	})
 }
 
-func (a *app) remoteTransferExplorerHover(c *ui.Context, parent ui.Element, item fileTreeRow) {
+func (a *app) remoteTransferExplorerHover(parent ui.Element, item fileTreeRow) {
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if !a.remoteTransfersAvailable() || !parent.Hovered() {
 		return
 	}
 	label := tr("Download") + " " + item.path
-	button := compactIconButton(navButtonBase(c)).Label(label).Tooltip(label)
+	button := compactIconButton(navButtonBase()).Label(label).Tooltip(label)
 	button.Children(func() {
-		ui.Icon(c, downloadIcon).FontSize(13).TextColor(c.Theme().TextMuted)
+		ui.Icon(downloadIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
-	if button.Clicked() {
+	button.OnClick(func() {
 		a.beginRemoteDownload(item.path, item.isDirectory())
-	}
+	})
 }
 
 func (a *app) beginRemoteUpload(localSources []string, remoteDirectory string) {

@@ -6,7 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -33,7 +34,9 @@ const (
 // and completion notifications remain untouched.
 func (a *app) resetCommandLogPaging() {
 	a.commandLogLimit = commandLogPageSize
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	a.commandLogList = ui.ListState{}
+	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	a.commandLogScroll = ui.ScrollState{}
 	a.commandLogExpanded = nil
 	a.commandLogCollapsed = nil
@@ -220,7 +223,7 @@ func (a *app) commandLogVisibleEntries() []repository.CommandEntry {
 
 // commandLogTools presents independent sections and the search field rather
 // than hiding custom commands in a single undifferentiated Git stream.
-func (a *app) commandLogTools(c *ui.Context) {
+func (a *app) commandLogTools() {
 	user, git, keys := 0, 0, 0
 	for _, entry := range a.commandLogEntries() {
 		switch {
@@ -239,25 +242,29 @@ func (a *app) commandLogTools(c *ui.Context) {
 	if a.commandLogKeys {
 		section = 2
 	}
-	tabs := recordedInput(ui.Tabs(c, &section,
+	// TODO(mygo 1.0): ui.Tabs takes a signal in 1.0, not a pointer: keep section in a *ui.Signal and pass it
+	tabs := recordedInput(ui.Tabs(&section,
 		fmt.Sprintf("%s (%d)", tr("Background Git commands"), git),
 		fmt.Sprintf("%s (%d)", tr("Your commands"), user),
 		fmt.Sprintf("%s (%d)", tr("Shortcuts"), keys)))
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if tabs.Changed() {
 		a.commandLogUser = section >= 1
 		a.commandLogKeys = section == 2
 		a.commandLogSource = ""
 		a.resetCommandLogPaging()
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, searchIcon).FontSize(14).TextColor(c.Theme().TextMuted)
-		search := recordedField(ui.TextInput(c, &a.commandLogQuery)).Label(tr("Search commands")).
-			Placeholder(tr("Command or output")).Grow(1).AutoFocus()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.commandLogQuery in a *ui.Signal and pass it
+		search := recordedField(ui.TextInput(&a.commandLogQuery)).Label(tr("Search commands")).
+			Placeholder(tr("Command or output")).Style(s.Grow(1)).AutoFocus()
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if search.Changed() {
 			a.resetCommandLogPaging()
 		}
 		if strings.TrimSpace(a.commandLogQuery) != "" {
-			flatIconButton(c, "Clear search", "Clear the command log search", closeIcon, 14, 4, false, func() {
+			flatIconButton("Clear search", "Clear the command log search", closeIcon, 14, 4, false, func() {
 				a.commandLogQuery = ""
 				a.resetCommandLogPaging()
 			})
@@ -282,20 +289,20 @@ func (a *app) commandLogTools(c *ui.Context) {
 		{commandLogRangeWeek, tr("Last week")},
 		{commandLogRangeAll, tr("All time")},
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-		a.commandLogFilterSelect(c, "Status filter", a.commandLogStatus, commandLogStatusLabel(a.commandLogStatus), statusOptions, func(value string) {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		a.commandLogFilterSelect("Status filter", a.commandLogStatus, commandLogStatusLabel(a.commandLogStatus), statusOptions, func(value string) {
 			a.commandLogStatus = value
 		})
 		if !a.commandLogKeys {
-			a.commandLogFilterSelect(c, "Source filter", a.commandLogSource, commandLogSourceLabel(a.commandLogSource), sourceOptions, a.selectCommandLogSource)
+			a.commandLogFilterSelect("Source filter", a.commandLogSource, commandLogSourceLabel(a.commandLogSource), sourceOptions, a.selectCommandLogSource)
 		}
-		a.commandLogFilterSelect(c, "Time range filter", a.commandLogRange, commandLogTimeRangeLabel(a.commandLogRange), timeOptions, func(value string) {
+		a.commandLogFilterSelect("Time range filter", a.commandLogRange, commandLogTimeRangeLabel(a.commandLogRange), timeOptions, func(value string) {
 			a.commandLogRange = value
 		})
 		if a.commandLogFiltersActive() {
-			if navButton(c, tr("Clear filters")).Clicked() {
+			navButton(tr("Clear filters")).OnClick(func() {
 				a.clearCommandLogFilters()
-			}
+			})
 		}
 	})
 }
@@ -308,7 +315,7 @@ type commandLogFilterOption struct {
 // commandLogFilterSelect is one filter as the toolkit's own drop-down. The
 // drop-down chooses among the options' words, so the current value is shown by
 // its label and a new word is turned back into the filter value it stands for.
-func (a *app) commandLogFilterSelect(c *ui.Context, name, value, fallback string, options []commandLogFilterOption, selectOption func(string)) {
+func (a *app) commandLogFilterSelect(name, value, fallback string, options []commandLogFilterOption, selectOption func(string)) {
 	labels := make([]string, len(options))
 	current := fallback
 	for index, option := range options {
@@ -318,7 +325,8 @@ func (a *app) commandLogFilterSelect(c *ui.Context, name, value, fallback string
 		}
 	}
 	chosen := current
-	recordedInput(ui.Select(c, &chosen, labels)).Label(tr(name)).Tooltip(tr("Choose a filter"))
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
+	recordedInput(ui.Select(&chosen, labels)).Label(tr(name)).Tooltip(tr("Choose a filter"))
 	if chosen == current {
 		return
 	}
@@ -403,19 +411,20 @@ func nextCommandHighlightMatch(text, query string) (int, int, bool) {
 // commandLogHighlighted builds ONE rich-text element for a logical line.
 // Spans change only paint: copying the text yields exactly what the command
 // printed, with no extra newlines between highlighted fragments.
-func commandLogHighlighted(c *ui.Context, text, query string, color ui.Color) ui.Element {
+func commandLogHighlighted(text, query string, color s.Color) ui.Element {
+	c := ui.Current()
 	theme := c.Theme()
 	spans := make([]ui.Span, 0, 4)
 	for _, part := range commandHighlightParts(text, strings.TrimSpace(query)) {
-		span := ui.Span{Text: part.text, Color: color}
+		span := ui.Span{Text: part.text, Style: s.TextColor(color)}
 		if part.matched {
-			span.Background = theme.Accent.Alpha(0.28)
-			span.Color = theme.Text
+			span.Background = s.Palette.Accent.Alpha(0.28)
+			span.Color = s.Palette.Text
 			span.Weight = 600
 		}
 		spans = append(spans, span)
 	}
-	return ui.RichText(c, spans...).FontSize(theme.FontSize - 1)
+	return ui.Spans(spans).Style(s.FontSize(theme.FontSize - 1))
 }
 
 // selectCommandLogSectionOf opens the section a record belongs to: background

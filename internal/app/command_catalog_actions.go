@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // This file contains the second Command Catalog migration batch. It adapts
@@ -386,7 +386,7 @@ func workspaceExtraSpecs() []commandSpec {
 		}), Run: func(ctx commandContext) {
 			if t := ctx.Shell.activeTab(); t != nil {
 				s := ctx.Shell
-				s.request(func() { s.tabColorTab = t; s.tabColorOpen = true; s.tabColorCustom = ui.Color{} })
+				s.request(func() { s.tabColorTab = t; s.tabColorOpen = true; s.tabColorCustom = style.Color{} })
 			}
 		}},
 		{ID: "tabs/close-others", Label: "Close other tabs", Keywords: []string{"tab", "close", "others"}, Group: commandGroupApplication, Glyph: closeIcon, Resolve: tabState(func(s *shell, t *tab) string {

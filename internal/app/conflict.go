@@ -6,8 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -380,7 +381,7 @@ func (s *conflictState) undoResolution() bool {
 // strongly tinted, especially on the conflict the toolbar currently acts on.
 func (s *conflictState) lineBackgrounds(theme *ui.Theme) []editor.LineBackground {
 	backgrounds := make([]editor.LineBackground, 0, len(s.regions)*6)
-	add := func(first, last int, color ui.Color) {
+	add := func(first, last int, color style.Color) {
 		if first < 0 || last < first {
 			return
 		}
@@ -651,8 +652,9 @@ func (a *app) refreshConflictDiff() {
 
 // conflictStageSelector exposes Git's three immutable index stages alongside
 // the working-tree Result. Every tab stays in the same file-resolution pane.
-func (a *app) conflictStageSelector(c *ui.Context) {
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+func (a *app) conflictStageSelector() {
+	c := ui.Current()
+	ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Wrap(true)).Children(func() {
 		tabs := []string{"Base", "Current", "Incoming", "Result"}
 		selectedTab := a.conflictStageTab
 		if a.conflictLeftTabs() {
@@ -670,18 +672,20 @@ func (a *app) conflictStageSelector(c *ui.Context) {
 			// draw both variants of the selected tab.
 			var button ui.Element
 			if selectedTab == tab {
-				button = navPrimaryButton(c, label)
+				button = navPrimaryButton(label)
 			} else {
-				button = navButton(c, label)
+				button = navButton(label)
 			}
 			sized := compactTextButton(button)
 			if a.smallToolbarActions {
 				sized = smallTextButton(button)
 			}
-			if sized.Label(label).Tooltip(tr(conflictStageTooltip(tab))).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.conflictStageTab, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			sized.Label(label).Tooltip(tr(conflictStageTooltip(tab))).OnClick(func() {
 				a.conflictStageTab = tab
+				// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 				c.Invalidate()
-			}
+			})
 		}
 	})
 }
@@ -701,17 +705,20 @@ func conflictStageTooltip(tab int) string {
 
 // conflictStagePane draws a read-only stage and reports whether it handled the
 // pane. Result returns false so the existing editable resolver can draw it.
-func (a *app) conflictStagePane(c *ui.Context, theme *ui.Theme) bool {
+func (a *app) conflictStagePane(theme *ui.Theme) bool {
 	if a.conflictStageTab == 3 {
 		return false
 	}
 	index := a.conflictStageTab
 	stage := []repository.ConflictStage{a.conflictStages.Base, a.conflictStages.Current, a.conflictStages.Incoming}[index]
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !stage.Present {
-		ui.Column(c).Grow(1).Center().Gap(6).Children(func() {
-			ui.Text(c, tr("No version at this stage")).Bold()
-			ui.Text(c, tr("This side deleted the file, or never added it.")).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
+			ui.Text(tr("No version at this stage")).Style(style.FontWeight(style.Bold))
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("This side deleted the file, or never added it.")).
+				Style(style.TextColor(theme.TextMuted), style.FontSize(theme.FontSize-1))
 		})
 		return true
 	}
@@ -734,7 +741,7 @@ func (a *app) conflictStagePane(c *ui.Context, theme *ui.Theme) bool {
 		a.conflictStageViews[index] = view
 	}
 	view.SoftWrap = a.diffWrap
-	a.keyboardPane(c, "conflict-stage", editor.View(c, view).Grow(1)).Label(tr("Immutable merge stage"))
+	a.keyboardPane("conflict-stage", editor.View(view).Grow(1)).Label(tr("Immutable merge stage"))
 	return true
 }
 

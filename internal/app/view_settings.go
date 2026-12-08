@@ -1,24 +1,26 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // settingsChanged stores a change and asks for the frame that shows it with
 // the new theme or metrics.
-func (a *app) settingsChanged(c *ui.Context) {
+func (a *app) settingsChanged() {
+	c := ui.Current()
 	a.saveSettings()
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose
 	setResourceReadoutVisible(a.statusActionVisible("resource-usage"))
 	refreshTrayMenu()
 	if c != nil {
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 	}
 }
@@ -68,11 +70,12 @@ func (a *app) openSettingsSection(page int) {
 // themeButton is the header's theme control. Its icon shows the appearance in
 // use — a sun on a light theme, a moon on a dark one — and a click opens the
 // list of themes to choose from, with the current one marked.
-func (a *app) themeButton(c *ui.Context) {
-	a.themeMenuButton(c, compactIconButton(navButton(c, "")))
+func (a *app) themeButton() {
+	a.themeMenuButton(compactIconButton(navButton("")))
 }
 
-func (a *app) themeMenuButton(c *ui.Context, button ui.Element) {
+func (a *app) themeMenuButton(button ui.Element) {
+	c := ui.Current()
 	icon := sunIcon
 	if c.Theme().Dark {
 		icon = moonIcon
@@ -80,20 +83,22 @@ func (a *app) themeMenuButton(c *ui.Context, button ui.Element) {
 	button.Label(tr("Theme")).
 		Tooltip(trf("Choose a theme (currently %s)", a.settings.Theme))
 	button.Children(func() {
-		ui.Icon(c, icon).FontSize(14)
+		ui.Icon(icon).Style(s.FontSize(14))
 	})
 	button.PopoverMenuButton(func(m *ui.Menu) {
-		a.themeMenuItems(m, c)
+		a.themeMenuItems(m)
 	})
 }
 
 // themeMenuItems writes the theme catalog into a menu, marking the chosen
 // theme, and applies a pick. The picker's theme button and the workspace
 // header's share it, so both list the same themes.
-func (a *app) themeMenuItems(m *ui.Menu, c *ui.Context) {
+func (a *app) themeMenuItems(m *ui.Menu) {
+	c := ui.Current()
 	choose := func(name string) {
 		a.settings.Theme = name
 		a.saveSettings()
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 	}
 	// Not a radio item: a radio mark reserves a wide column that the group
@@ -116,6 +121,7 @@ func (a *app) themeMenuItems(m *ui.Menu, c *ui.Context) {
 		names  []string
 		prefix string
 	}{{"Light themes", light, ""}, {"Dark themes", dark, ""}, {"Custom themes", custom, customThemePrefix}}
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, group := range groups {
 		group := group
 		if len(group.names) == 0 {
@@ -135,12 +141,15 @@ func (a *app) themeMenuItems(m *ui.Menu, c *ui.Context) {
 					// of its name; the button takes its press, so choosing the
 					// row still applies the theme.
 					item.ID(value).Content(func(x ui.MenuItemContent) {
-						ui.Row(x.Context).AlignItems(ui.Center).Gap(10).Children(func() {
-							ui.Text(x.Context, name).Grow(1).SingleLine()
-							button := ui.ButtonBase(x.Context).Padding(3).Radius(x.Context.Theme().Radius)
+						ui.Row(x.Context).Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+							ui.Text(x.Context, name).Style(s.Grow(1), s.SingleLine(true))
+							// TODO(mygo 1.0): .Radius(x.Context.Theme().Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							button := ui.ButtonBase(x.Context).Style(s.Padding(3), s.Radius(x.Context.Theme().Radius))
+							// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 							clicked := button.Label(trf("Delete %s", name)).Tooltip(tr("Delete this custom theme")).Clicked()
 							button.Children(func() {
-								ui.Icon(x.Context, trashIcon).FontSize(13).TextColor(x.Muted)
+								// TODO(mygo 1.0): .TextColor(x.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+								ui.Icon(x.Context, trashIcon).Style(s.FontSize(13), s.TextColor(x.Muted))
 							})
 							if clicked {
 								a.confirmDeleteCustomTheme(name)
@@ -158,9 +167,9 @@ func (a *app) themeMenuItems(m *ui.Menu, c *ui.Context) {
 		}
 	}
 	m.Separator()
-	if m.Item(tr("Customize theme")).Chosen() {
+	m.Item(tr("Customize theme")).OnClick(func() {
 		a.openThemeEditor()
-	}
+	})
 }
 
 // themeNamesByBrightness splits the built-in palettes, in menu order, into
@@ -190,7 +199,8 @@ func (a *app) closeSettings() {
 
 // settingsModal is the preferences dialog: it sits over whatever page is
 // showing, applies every change to the next frame, and stores it at once.
-func (a *app) settingsModal(c *ui.Context) {
+func (a *app) settingsModal() {
+	c := ui.Current()
 	if !a.settingsUI.open {
 		return
 	}
@@ -201,27 +211,24 @@ func (a *app) settingsModal(c *ui.Context) {
 	}
 	// Keep cache management as a child modal without competing parent input.
 	if a.cacheRepositories.open {
-		a.cacheRepositoriesModal(c)
+		a.cacheRepositoriesModal()
 		return
 	}
 	theme := c.Theme()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(960).Height(660).MaxWidthPercent(94).MaxHeightPercent(92).
-				Padding(22).Gap(18).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius+10).
-				Shadow(0, 24, 64, 0, ui.RGBA(0, 0, 0, 0.3)).Clip().
+			panel := ui.Column().Style(s.Width(960), s.Height(660), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(18), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+10), s.Shadow(s.BoxShadow{X: 0, Y: 24, Blur: 64, Spread: 0, Color: s.RGBA(0, 0, 0, 0.3)}), s.Overflow(s.Clip)).
 				Role(ui.RoleDialog).Label(tr("Settings")).
 				Children(func() {
-					a.settingsHeader(c)
-					a.settingsBody(c)
-					ui.Divider(c)
-					a.settingsFooter(c)
+					a.settingsHeader()
+					a.settingsBody()
+					ui.Divider()
+					a.settingsFooter()
 				})
 			// Help belongs to the workspace underneath Settings. Opening it here
 			// closes Settings first so two modal overlays never compete for input.
@@ -242,6 +249,7 @@ func (a *app) settingsModal(c *ui.Context) {
 			// Confirmation and host-key prompts are child overlays. While either
 			// is present, Settings must not interpret its click or Escape as an
 			// outside dismissal of the parent dialog as well.
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if a.confirm == nil && a.ssh.hostKeyPrompt == nil && (panel.PressedOutside() || a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("settings/modal-close", "Escape", tr("Close settings")), nil)) {
 				if a.code.shortcutRecording != "" {
 					a.stopEditorShortcutRecording()
@@ -253,39 +261,44 @@ func (a *app) settingsModal(c *ui.Context) {
 	})
 }
 
-func (a *app) settingsHeader(c *ui.Context) {
+func (a *app) settingsHeader() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
-		ui.Box(c).Size(38, 38).Radius(theme.Radius + 4).Center().
-			Background(theme.Accent.Alpha(0.12)).Children(func() {
-			ui.Icon(c, settingsIcon).FontSize(19).TextColor(theme.Accent)
+	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+		// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(38), s.Height(38), s.Radius(theme.Radius+4), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+			Accent.Alpha(0.12))).Children(func() {
+			ui.Icon(settingsIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 		})
-		ui.Column(c).Gap(2).Grow(1).Children(func() {
-			ui.Text(c, tr("Settings")).FontSize(21).Bold()
-			ui.Text(c, tr("Make lazygitGo look and work the way you do")).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+			ui.Text(tr("Settings")).Style(s.FontSize(21), s.FontWeight(s.Bold))
+			ui.Text(tr("Make lazygitGo look and work the way you do")).
+				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 		})
-		a.settingsSearchInput(c)
-		iconButton(c, "Close settings", "Escape", closeIcon, false, a.closeSettings)
+		a.settingsSearchInput()
+		iconButton("Close settings", "Escape", closeIcon, false, a.closeSettings)
 	})
 }
 
 // settingsGroup titles a block of related settings.
-func settingsGroup(c *ui.Context, icon *ui.SVG, title, hint string, actions ...func()) {
+func settingsGroup(icon *ui.SVG, title, hint string, actions ...func()) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(0, 0, 5).Children(func() {
-		ui.Box(c).Size(30, 30).Radius(theme.Radius + 2).Center().
-			Background(theme.Accent.Alpha(0.1)).Children(func() {
-			ui.Icon(c, icon).FontSize(15).TextColor(theme.Accent)
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Padding(0, 0, 5).Children(func() {
+		// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(30), s.Height(30), s.Radius(theme.Radius+2), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+			Accent.Alpha(0.1))).Children(func() {
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
 		})
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, tr(title)).FontSize(17).Bold()
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold))
 			if hint != "" {
-				ui.Text(c, tr(hint)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+				ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 			}
 		})
 		if len(actions) > 0 {
-			ui.Box(c).Grow(1)
+			ui.Box().Style(s.Grow(1))
 			for _, action := range actions {
 				action()
 			}
@@ -295,94 +308,102 @@ func settingsGroup(c *ui.Context, icon *ui.SVG, title, hint string, actions ...f
 
 // settingsSwitchControl renders a switch and its label without a wrapping
 // row, so related preferences can also share a row without changing layout.
-func settingsSwitchControl(c *ui.Context, label, tooltip string, value *bool) bool {
-	toggle := recordedInput(ui.Switch(c, value)).Label(tr(label))
+func settingsSwitchControl(label, tooltip string, value *bool) bool {
+	c := ui.Current()
+	// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+	toggle := recordedInput(ui.Switch(value)).Label(tr(label))
 	if tooltip == "" {
 		tooltip = label
 	}
 	toggle.Tooltip(tr(tooltip))
-	ui.Text(c, tr(label)).FontSize(c.Theme().FontSize - 1).SingleLine()
+	// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text(tr(label)).Style(s.FontSize(c.Theme().FontSize-1), s.SingleLine(true))
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	return toggle.Changed()
 }
 
 // settingsSwitch keeps every boolean preference in the same compact form:
 // the switch itself first, then its readable label. Returning Changed lets
 // callers preserve their existing persistence or confirmation behavior.
-func settingsSwitch(c *ui.Context, label, tooltip string, value *bool) bool {
+func settingsSwitch(label, tooltip string, value *bool) bool {
 	changed := false
-	ui.Row(c).AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
-		changed = settingsSwitchControl(c, label, tooltip, value)
+	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+		changed = settingsSwitchControl(label, tooltip, value)
 	})
 	return changed
 }
 
 // settingRow is one labelled control, with its label and hint on the left and
 // the control on the right.
-func settingRow(c *ui.Context, label, hint string, control func()) {
+func settingRow(label, hint string, control func()) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(16).MinHeight(48).Children(func() {
-		ui.Column(c).Gap(3).Width(154).Children(func() {
-			ui.Text(c, tr(label)).Bold()
+	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinHeight(48)).Children(func() {
+		ui.Column().Style(s.Gap(3), s.Width(154)).Children(func() {
+			ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
 			if hint != "" {
-				ui.Text(c, tr(hint)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+				ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 			}
 		})
-		ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(8).Wrap().Children(control)
+		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(control)
 	})
 }
 
 // settingsBody is a small master/detail dialog: one stable category rail and
 // one focused page. It replaces the old all-sections scroll, where controls
 // became hard to scan and the footer disappeared below a long form.
-func (a *app) settingsBody(c *ui.Context) {
+func (a *app) settingsBody() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Gap(12).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(12)).Children(func() {
 		query := strings.TrimSpace(a.settingsUI.searchQuery)
 		if query != "" {
-			a.settingsSearchResults(c)
+			a.settingsSearchResults()
 			return
 		}
-		ui.Row(c).Grow(1).MinHeight(0).FillWidth().Gap(18).Children(func() {
-			ui.Column(c).Width(158).Gap(4).Padding(7).
-				Background(theme.Surface.Alpha(0.55)).Radius(theme.Radius + 6).
+		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(18)).Children(func() {
+			// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.55)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Column().Style(s.Width(158), s.Gap(4), s.Padding(7), s.Background(s.Palette.
+				Surface.Alpha(0.55)), s.Radius(theme.Radius+6)).
 				Children(func() {
-					ui.Text(c, tr("PREFERENCES")).FontSize(theme.FontSize-3).Bold().
-						TextColor(theme.TextMuted).Padding(4, 8, 9)
-					a.settingsPageButton(c, settingsPageAppearance, themeIcon, "Appearance")
-					a.settingsPageButton(c, settingsPageTypography, fontIcon, "Typography")
-					a.settingsPageButton(c, settingsPageBehavior, commitIcon, "Behavior")
-					a.settingsPageButton(c, settingsPageEditor, fileCodeIcon, "Editor")
-					a.settingsPageButton(c, settingsPageLSP, terminalIcon, "LSP")
-					a.settingsPageButton(c, settingsPageWorkspace, worktreesIcon, "Workspace")
-					a.settingsPageButton(c, settingsPageCache, trashIcon, "Cache")
-					a.settingsPageButton(c, settingsPageCommands, commandIcon, "Commands")
-					a.settingsPageButton(c, settingsPageSSHProfiles, remotesIcon, "SSH profiles")
-					a.settingsPageButton(c, settingsPageUpdates, updateIcon, "Updates")
+					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+					ui.Text(tr("PREFERENCES")).Style(s.FontSize(theme.FontSize-3), s.FontWeight(s.Bold), s.TextColor(s.Palette.
+						TextMuted)).Padding(4, 8, 9)
+					a.settingsPageButton(settingsPageAppearance, themeIcon, "Appearance")
+					a.settingsPageButton(settingsPageTypography, fontIcon, "Typography")
+					a.settingsPageButton(settingsPageBehavior, commitIcon, "Behavior")
+					a.settingsPageButton(settingsPageEditor, fileCodeIcon, "Editor")
+					a.settingsPageButton(settingsPageLSP, terminalIcon, "LSP")
+					a.settingsPageButton(settingsPageWorkspace, worktreesIcon, "Workspace")
+					a.settingsPageButton(settingsPageCache, trashIcon, "Cache")
+					a.settingsPageButton(settingsPageCommands, commandIcon, "Commands")
+					a.settingsPageButton(settingsPageSSHProfiles, remotesIcon, "SSH profiles")
+					a.settingsPageButton(settingsPageUpdates, updateIcon, "Updates")
 				})
-			ui.Box(c).Width(1).Background(theme.Border)
-			ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Children(func() {
-				ui.Column(c).FillWidth().Padding(3, 8, 12, 4).Children(func() {
+			ui.Box().Style(s.Width(1), s.Background(s.Palette.Border))
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(3, 8, 12, 4)).Children(func() {
 					switch a.settingsUI.page {
 					case settingsPageTypography:
-						a.typographySettings(c)
+						a.typographySettings()
 					case settingsPageBehavior:
-						a.behaviorSettings(c)
+						a.behaviorSettings()
 					case settingsPageEditor, settingsPageCodeEditor:
-						a.codeEditorSettings(c)
+						a.codeEditorSettings()
 					case settingsPageLSP:
-						settingsSection(c, func() { a.languageServerCatalog(c) })
+						settingsSection(func() { a.languageServerCatalog() })
 					case settingsPageWorkspace:
-						a.workspaceSettings(c)
+						a.workspaceSettings()
 					case settingsPageCommands:
-						a.commandsSettings(c)
+						a.commandsSettings()
 					case settingsPageSSHProfiles:
-						a.sshProfileSettings(c)
+						a.sshProfileSettings()
 					case settingsPageUpdates:
-						settingsSection(c, func() { a.updatesSettings(c) })
+						settingsSection(func() { a.updatesSettings() })
 					case settingsPageCache:
-						settingsSection(c, func() { a.cacheSettings(c) })
+						settingsSection(func() { a.cacheSettings() })
 					default:
-						a.appearanceSettings(c)
+						a.appearanceSettings()
 					}
 				})
 			})
@@ -390,63 +411,71 @@ func (a *app) settingsBody(c *ui.Context) {
 	})
 }
 
-func (a *app) settingsPageButton(c *ui.Context, page int, icon *ui.SVG, label string) {
+func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
+	c := ui.Current()
 	theme := c.Theme()
 	selected := a.settingsUI.page == page || page == settingsPageEditor && a.settingsUI.page == settingsPageCodeEditor
-	button := navButtonBase(c).FillWidth().Height(40).Padding(9, 10).Gap(10).
-		Radius(theme.Radius + 2).Label(trf("%s settings", tr(label)))
+	button := navButtonBase().Style(s.Width(s.Fill), s.Height(40), s.Padding(9, 10), s.Gap(10), s.Radius(theme.Radius+2)).Label(trf("%s settings", tr(label)))
 	button.Children(func() {
-		ui.Icon(c, icon).FontSize(16)
-		ui.Text(c, tr(label)).Grow(1).SingleLine()
+		ui.Icon(icon).Style(s.FontSize(16))
+		ui.Text(tr(label)).Style(s.Grow(1), s.SingleLine(true))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if selected {
-			ui.Box(c).Size(5, 5).Radius(3).Background(theme.Accent)
+			ui.Box().Style(s.Width(5), s.Height(5), s.Radius(3), s.Background(s.Palette.Accent))
 		}
 	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case selected:
-		button.Background(theme.Accent.Alpha(0.13)).TextColor(theme.Accent)
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.Accent.Alpha(0.13)).TextColor(s.Palette.Accent)
 	case button.Hovered():
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.SurfaceHover)
 	}
-	if button.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.settingsUI.revealShortcuts, a.settingsUI.page, a.settingsUI.searchQuery, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	button.OnClick(func() {
 		if a.settingsUI.page != page {
 			a.stopEditorShortcutRecording()
 		}
 		a.settingsUI.revealShortcuts = false
 		a.settingsUI.page = page
 		a.settingsUI.searchQuery = ""
-	}
+	})
 }
 
-func (a *app) cacheSettings(c *ui.Context) {
+func (a *app) cacheSettings() {
+	c := ui.Current()
 	a.ensureCacheUsage()
 	theme := c.Theme()
 	totalDescription := "Disk space used by Zoekt code-search indexes and downloaded commit-author avatars."
 	indexDescription := "Indexes built and queried by Zoekt. They speed up full-text Code Search across local repository files without rescanning every file for every query."
 	avatarDescription := "Commit-author images shown next to commits. Caching avoids repeated downloads from Git hosting services."
-	settingsSection(c, func() {
-		settingsGroup(c, trashIcon, "Cache", "Storage used by Zoekt code-search indexes and downloaded author avatars", func() {
-			iconButton(c, "Manage repositories", "Choose which recent repository's search index to clear",
+	settingsSection(func() {
+		settingsGroup(trashIcon, "Cache", "Storage used by Zoekt code-search indexes and downloaded author avatars", func() {
+			iconButton("Manage repositories", "Choose which recent repository's search index to clear",
 				searchIcon, a.cacheCleanupBusy, a.openRepositoryCaches)
 		}, func() {
-			iconButton(c, "Refresh cache size", "Remeasure the disk space used by Zoekt indexes and cached author avatars", refreshIcon,
+			iconButton("Refresh cache size", "Remeasure the disk space used by Zoekt indexes and cached author avatars", refreshIcon,
 				a.cacheUsage.loading || a.cacheCleanupBusy, a.refreshCacheUsage)
 		}, func() {
-			iconButton(c, "Clear cache", "Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.",
+			iconButton("Clear cache", "Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.",
 				trashIcon, a.cacheCleanupBusy, a.openCacheCleaner)
 		})
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.cacheCleanupBusy:
-			ui.Text(c, tr("Clearing cache…")).TextColor(theme.TextMuted)
+			ui.Text(tr("Clearing cache…")).Style(s.TextColor(s.Palette.TextMuted))
 		case !a.cacheUsage.loaded:
-			ui.Text(c, tr("Measuring cache…")).TextColor(theme.TextMuted)
+			ui.Text(tr("Measuring cache…")).Style(s.TextColor(s.Palette.TextMuted))
 		default:
 			cacheUsageRow := func(label, description string, size int64) {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).MinHeight(36).Children(func() {
-					ui.Text(c, tr(label)).Bold()
-					cacheInfoBadge(c, label, description)
-					ui.Box(c).Grow(1)
-					ui.Text(c, formatRemoteTransferBytes(size)).Bold().TextColor(theme.Accent).
+				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(36)).Children(func() {
+					ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
+					cacheInfoBadge(label, description)
+					ui.Box().Style(s.Grow(1))
+					ui.Text(formatRemoteTransferBytes(size)).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent)).
 						Tooltip(tr(description))
 				})
 			}
@@ -454,9 +483,9 @@ func (a *app) cacheSettings(c *ui.Context) {
 			cacheUsageRow("Zoekt search indexes", indexDescription, a.cacheUsage.indexBytes)
 			cacheUsageRow("Cached avatars", avatarDescription, a.cacheUsage.avatarBytes)
 		}
-		a.indexLimitSelect(c)
-		ui.Text(c, tr("Only Zoekt indexes and downloaded avatars are included. Unsaved editor recovery and Git safety journals are never cleared.")).
-			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		a.indexLimitSelect()
+		ui.Text(tr("Only Zoekt indexes and downloaded avatars are included. Unsaved editor recovery and Git safety journals are never cleared.")).
+			Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 	})
 }
 
@@ -473,7 +502,7 @@ func indexLimitLabel(gib int) string {
 // indexLimitSelect chooses how much source one repository may put into its
 // Zoekt index. Repositories over it use ripgrep and the native search instead.
 // Choosing again lets a repository that was too large try its index again.
-func (a *app) indexLimitSelect(c *ui.Context) {
+func (a *app) indexLimitSelect() {
 	options := make([]string, 0, len(codeSearchIndexLimitChoicesGiB))
 	for _, gib := range codeSearchIndexLimitChoicesGiB {
 		if gib == 0 {
@@ -489,20 +518,21 @@ func (a *app) indexLimitSelect(c *ui.Context) {
 	// carries the explanation, and the control at the end.
 	const label = "Index size limit"
 	const description = "The most source content one repository may put into its search index. Larger repositories use ripgrep instead. The index on disk is several times bigger than the source it covers."
-	ui.Row(c).AlignItems(ui.Center).Gap(8).MinHeight(36).Children(func() {
-		ui.Text(c, tr(label)).Bold()
-		cacheInfoBadge(c, label, description)
-		ui.Box(c).Grow(1)
-		recordedInput(ui.Select(c, &a.settingsUI.indexLimitChoice, options)).Label(tr("Index size limit per repository")).Width(130)
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(36)).Children(func() {
+		ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
+		cacheInfoBadge(label, description)
+		ui.Box().Style(s.Grow(1))
+		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep a.settingsUI.indexLimitChoice in a *ui.Signal and pass it
+		recordedInput(ui.Select(&a.settingsUI.indexLimitChoice, options)).Label(tr("Index size limit per repository")).Style(s.Width(130))
 	})
 	if a.settingsUI.indexLimitChoice == before {
 		return
 	}
-	a.applyIndexLimitChoice(c, a.settingsUI.indexLimitChoice)
+	a.applyIndexLimitChoice(a.settingsUI.indexLimitChoice)
 }
 
 // applyIndexLimitChoice makes a chosen size the budget and stores it.
-func (a *app) applyIndexLimitChoice(c *ui.Context, label string) {
+func (a *app) applyIndexLimitChoice(label string) {
 	gib := -1
 	for _, choice := range codeSearchIndexLimitChoicesGiB {
 		if choice != 0 && indexLimitLabel(choice) == label {
@@ -517,7 +547,7 @@ func (a *app) applyIndexLimitChoice(c *ui.Context, label string) {
 	}
 	a.settings.CodeSearchIndexLimitGiB = gib
 	setCodeSearchIndexLimitGiB(gib)
-	a.settingsChanged(c)
+	a.settingsChanged()
 	// A repository that was over the old budget may fit this one: look again.
 	if state := &a.code.searchIndex; state.status == codeSearchIndexUnavailable {
 		state.status = codeSearchIndexMissing
@@ -526,39 +556,39 @@ func (a *app) applyIndexLimitChoice(c *ui.Context, label string) {
 	}
 }
 
-func cacheInfoBadge(c *ui.Context, label, description string) {
-	theme := c.Theme()
-	ui.Box(c).Size(20, 20).Radius(10).Center().Background(theme.Accent.Alpha(0.08)).
+func cacheInfoBadge(label, description string) {
+	// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.08)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(20), s.Height(20), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.08))).
 		Role(ui.RoleImage).Label(trf("%s information", tr(label))).Tooltip(tr(description)).Children(func() {
-		ui.Icon(c, infoIcon).FontSize(13).TextColor(theme.Accent)
+		ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
 	})
 }
 
-func (a *app) appearanceSettings(c *ui.Context) {
-	settingsSection(c, func() {
-		settingsGroup(c, themeIcon, "Appearance", "Color, language, and your Home screen")
-		settingRow(c, "Language", "Language of the interface", func() {
-			a.languageSelect(c)
+func (a *app) appearanceSettings() {
+	settingsSection(func() {
+		settingsGroup(themeIcon, "Appearance", "Color, language, and your Home screen")
+		settingRow("Language", "Language of the interface", func() {
+			a.languageSelect()
 		})
-		settingRow(c, "Theme", "Palettes for the whole window", func() {
-			a.themeSelectButton(c)
-			iconTextButton(c, "Customize", "Build your own theme with a color picker", themeIcon, false, a.openThemeEditor)
+		settingRow("Theme", "Palettes for the whole window", func() {
+			a.themeSelectButton()
+			iconTextButton("Customize", "Build your own theme with a color picker", themeIcon, false, a.openThemeEditor)
 		})
-		a.themePreview(c)
-		settingRow(c, "Accent color", "Buttons and highlights", func() {
-			a.accentPicker(c)
+		a.themePreview()
+		settingRow("Accent color", "Buttons and highlights", func() {
+			a.accentPicker()
 		})
-		ui.Divider(c)
-		settingRow(c, "Home background", "An image behind the repository picker", func() {
+		ui.Divider()
+		settingRow("Home background", "An image behind the repository picker", func() {
 			enabled := !a.settings.HomeBackgroundDisabled
 			toggle := func() {
-				if settingsSwitch(c, "Enable Home background", "Show or hide the chosen image without removing it", &enabled) {
+				if settingsSwitch("Enable Home background", "Show or hide the chosen image without removing it", &enabled) {
 					a.settings.HomeBackgroundDisabled = !enabled
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			}
 			choose := func() {
-				iconTextButton(c, "Choose image", "Choose a PNG, JPEG, GIF, WebP, or BMP image, up to 10 MiB",
+				iconTextButton("Choose image", "Choose a PNG, JPEG, GIF, WebP, or BMP image, up to 10 MiB",
 					fileImageIcon, false, a.browseHomeBackground)
 			}
 			if a.settings.HomeBackgroundPath == "" {
@@ -566,44 +596,49 @@ func (a *app) appearanceSettings(c *ui.Context) {
 				choose()
 				return
 			}
-			ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-				a.homeBackgroundPreview(c)
-				ui.Column(c).Gap(8).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+				a.homeBackgroundPreview()
+				ui.Column().Style(s.Gap(8)).Children(func() {
 					toggle()
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 						choose()
-						iconTextButton(c, "Remove", "Remove the Home background", trashIcon, false,
+						iconTextButton("Remove", "Remove the Home background", trashIcon, false,
 							a.removeHomeBackground)
 					})
 				})
 			})
 		})
-		settingRow(c, "Recent repositories", "Show the recently opened list on Home", func() {
+		settingRow("Recent repositories", "Show the recently opened list on Home", func() {
 			shown := !a.settings.HomeRecentHidden
-			if settingsSwitch(c, "Show recent repositories", "Hide the list to see the whole Home image", &shown) {
+			if settingsSwitch("Show recent repositories", "Hide the list to see the whole Home image", &shown) {
 				a.settings.HomeRecentHidden = !shown
-				a.settingsChanged(c)
+				a.settingsChanged()
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.settings.HomeBackgroundPath != "" {
-			settingRow(c, "Background opacity", "How strongly the Home image shows", func() {
-				ui.Text(c, fmt.Sprintf("%.0f%%", a.settings.HomeBackgroundOpacity*100)).
-					TextColor(c.Theme().TextMuted).Width(42)
-				slider := recordedInput(ui.Slider(c, &a.settings.HomeBackgroundOpacity, 0.05, 1)).
-					Step(0.01).Width(180).Label(tr("Home image opacity")).
+			settingRow("Background opacity", "How strongly the Home image shows", func() {
+				ui.Textf("%.0f%%", a.settings.HomeBackgroundOpacity*100).
+					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+				// TODO(mygo 1.0): ui.Slider takes a signal in 1.0, not a pointer: keep a.settings.HomeBackgroundOpacity in a *ui.Signal and pass it
+				slider := recordedInput(ui.Slider(&a.settings.HomeBackgroundOpacity, 0.05, 1)).
+					Step(0.01).Style(s.Width(180)).Label(tr("Home image opacity")).
 					Tooltip(tr("Adjust the Home image's opacity"))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if slider.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
-			settingRow(c, "Panel opacity", "How solid the Home panels are over the image", func() {
-				ui.Text(c, fmt.Sprintf("%.0f%%", normalizeHomePanelOpacity(a.settings.HomePanelOpacity)*100)).
-					TextColor(c.Theme().TextMuted).Width(42)
-				slider := recordedInput(ui.Slider(c, &a.settings.HomePanelOpacity, 0.1, 1)).
-					Step(0.01).Width(180).Label(tr("Home panel opacity")).
+			settingRow("Panel opacity", "How solid the Home panels are over the image", func() {
+				ui.Textf("%.0f%%", normalizeHomePanelOpacity(a.settings.HomePanelOpacity)*100).
+					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+				// TODO(mygo 1.0): ui.Slider takes a signal in 1.0, not a pointer: keep a.settings.HomePanelOpacity in a *ui.Signal and pass it
+				slider := recordedInput(ui.Slider(&a.settings.HomePanelOpacity, 0.1, 1)).
+					Step(0.01).Style(s.Width(180)).Label(tr("Home panel opacity")).
 					Tooltip(tr("Adjust the Home panels' opacity"))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if slider.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
 		}
@@ -613,88 +648,106 @@ func (a *app) appearanceSettings(c *ui.Context) {
 // homeBackgroundPreview reuses Home's decoded bitmap rather than reading the
 // selected file again while the dialog repaints. Its compact size leaves the
 // whole Appearance page visible; Wrap on the setting row handles narrow windows.
-func (a *app) homeBackgroundPreview(c *ui.Context) {
+func (a *app) homeBackgroundPreview() {
+	c := ui.Current()
 	theme := c.Theme()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.settingsUI.homeBackground != nil && a.settingsUI.homeBackgroundPath == a.settings.HomeBackgroundPath {
-		ui.Image(c, a.settingsUI.homeBackground).Size(138, 62).Fit(ui.Cover).
-			Radius(theme.Radius + 2).Role(ui.RoleImage).Label(tr("Home background preview")).
+		ui.Image(a.settingsUI.homeBackground).Fit(ui.Cover).Style(s.Width(138), s.Height(62), s.Radius(theme.Radius+2)).Role(ui.RoleImage).Label(tr("Home background preview")).
 			Tooltip(a.settings.HomeBackgroundPath)
 		return
 	}
-	ui.Row(c).Size(138, 62).Center().Gap(6).
-		Background(theme.Surface.Alpha(0.6)).Border(1, theme.Border).
-		BorderStyle(ui.BorderDashed).Radius(theme.Radius + 2).Children(func() {
-		ui.Icon(c, fileImageIcon).FontSize(16).TextColor(theme.TextMuted)
-		ui.Text(c, tr("Preparing preview…")).FontSize(theme.FontSize - 2).
-			TextColor(theme.TextMuted)
+	// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.6)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Width(138), s.Height(62), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Background(s.Palette.
+		Surface.Alpha(0.6)), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.BorderStyle(s.Dashed), s.Radius(theme.Radius+2)).Children(func() {
+		ui.Icon(fileImageIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+		ui.Text(tr("Preparing preview…")).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.
+			TextMuted))
 	})
 }
 
 // typographyGroup keeps one typography domain inside its own card. The small
 // inner indent makes the controls belong to the heading without flattening
 // interface, code, and shared layout into one long form.
-func typographyGroup(c *ui.Context, title, hint string, content func()) {
+func typographyGroup(title, hint string, content func()) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).Gap(12).Padding(14).Background(theme.Surface.Alpha(0.55)).
-		Border(1, theme.Border).Radius(theme.Radius + 5).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, tr(title)).Bold().TextColor(theme.Accent)
-			ui.Text(c, tr(hint)).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted)
+	// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.55)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Gap(12), s.Padding(14), s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.Radius(theme.Radius+5)).Children(func() {
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
+			ui.Text(tr(hint)).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted))
 		})
-		ui.Column(c).Gap(12).Padding(0, 4).Children(content)
+		ui.Column().Style(s.Gap(12), s.Padding(0, 4)).Children(content)
 	})
 }
 
-func (a *app) typographySettings(c *ui.Context) {
-	settingsSection(c, func() {
-		settingsGroup(c, fontIcon, "Typography and layout", "Comfortable text and spacing, everywhere")
-		typographyGroup(c, "Interface", "Menus, labels, and controls", func() {
-			settingRow(c, "Interface font size", "Text size in controls and panes", func() {
-				input := recordedInput(ui.NumberInput(c, &a.settings.FontSize, 9, 26, 1)).Label(trf("%s settings", tr("Interface font size")))
+func (a *app) typographySettings() {
+	settingsSection(func() {
+		settingsGroup(fontIcon, "Typography and layout", "Comfortable text and spacing, everywhere")
+		typographyGroup("Interface", "Menus, labels, and controls", func() {
+			settingRow("Interface font size", "Text size in controls and panes", func() {
+				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.FontSize in a *ui.Signal and pass it
+				input := recordedInput(ui.NumberInput(&a.settings.FontSize, 9, 26, 1)).Label(trf("%s settings", tr("Interface font size")))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if input.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
-			settingRow(c, "Interface font", "System is the desktop's font", func() {
-				selects := recordedInput(ui.Combobox(c, &a.settings.Font, fontChoices(a.settings.Font))).Grow(1).
+			settingRow("Interface font", "System is the desktop's font", func() {
+				// TODO(mygo 1.0): ui.Combobox takes a signal in 1.0, not a pointer: keep a.settings.Font in a *ui.Signal and pass it
+				selects := recordedInput(ui.Combobox(&a.settings.Font, fontChoices(a.settings.Font))).Style(s.Grow(1)).
 					Label(tr("Search interface fonts"))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if selects.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
-			settingRow(c, "Interface spacing", "Padding inside and between controls", func() {
-				input := recordedInput(ui.NumberInput(c, &a.settings.Spacing, 2, 10, 1)).Label(trf("%s settings", tr("Interface spacing")))
+			settingRow("Interface spacing", "Padding inside and between controls", func() {
+				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.Spacing in a *ui.Signal and pass it
+				input := recordedInput(ui.NumberInput(&a.settings.Spacing, 2, 10, 1)).Label(trf("%s settings", tr("Interface spacing")))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if input.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
 		})
-		typographyGroup(c, "Code buffers", "Diffs, source files, conflicts, and blame", func() {
-			settingRow(c, "Buffer font size", "Text size in diffs and code buffers", func() {
-				input := recordedInput(ui.NumberInput(c, &a.settings.BufferFontSize, 9, 26, 1)).Label(trf("%s settings", tr("Buffer font size")))
+		typographyGroup("Code buffers", "Diffs, source files, conflicts, and blame", func() {
+			settingRow("Buffer font size", "Text size in diffs and code buffers", func() {
+				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.BufferFontSize in a *ui.Signal and pass it
+				input := recordedInput(ui.NumberInput(&a.settings.BufferFontSize, 9, 26, 1)).Label(trf("%s settings", tr("Buffer font size")))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if input.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
-			settingRow(c, "Buffer font", "Diffs and code buffers; System is monospaced", func() {
-				selects := recordedInput(ui.Combobox(c, &a.settings.BufferFont, fontChoices(a.settings.BufferFont))).Grow(1).
+			settingRow("Buffer font", "Diffs and code buffers; System is monospaced", func() {
+				// TODO(mygo 1.0): ui.Combobox takes a signal in 1.0, not a pointer: keep a.settings.BufferFont in a *ui.Signal and pass it
+				selects := recordedInput(ui.Combobox(&a.settings.BufferFont, fontChoices(a.settings.BufferFont))).Style(s.Grow(1)).
 					Label(tr("Search buffer fonts"))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if selects.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
-			settingRow(c, "Buffer line spacing", "Line height as a multiple of font size", func() {
-				input := recordedInput(ui.NumberInput(c, &a.settings.BufferLineHeight, 1, 2.5, 0.1)).Label(trf("%s settings", tr("Buffer line spacing")))
+			settingRow("Buffer line spacing", "Line height as a multiple of font size", func() {
+				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.BufferLineHeight in a *ui.Signal and pass it
+				input := recordedInput(ui.NumberInput(&a.settings.BufferLineHeight, 1, 2.5, 0.1)).Label(trf("%s settings", tr("Buffer line spacing")))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if input.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
 		})
-		typographyGroup(c, "Layout", "Button and panel rounding", func() {
-			settingRow(c, "Corner radius", "Button and panel rounding", func() {
-				input := recordedInput(ui.NumberInput(c, &a.settings.Radius, 0, 20, 1)).Label(trf("%s settings", tr("Corner radius")))
+		typographyGroup("Layout", "Button and panel rounding", func() {
+			settingRow("Corner radius", "Button and panel rounding", func() {
+				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.Radius in a *ui.Signal and pass it
+				input := recordedInput(ui.NumberInput(&a.settings.Radius, 0, 20, 1)).Label(trf("%s settings", tr("Corner radius")))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if input.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
 		})
@@ -717,68 +770,75 @@ func backgroundFetchCustomInterval(minutes int) bool {
 	return true
 }
 
-func (a *app) behaviorSettings(c *ui.Context) {
-	settingsSection(c, func() {
-		settingsGroup(c, commitIcon, "Behavior", "Diff reading, files, and keyboard controls")
-		ui.Column(c).Gap(12).Padding(15).Background(c.Theme().Surface.Alpha(0.55)).
-			Border(1, c.Theme().Border).Radius(c.Theme().Radius + 5).Children(func() {
-			settingRow(c, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution", func() {
-				choice := recordedInput(ui.Segmented(c, &a.settingsUI.conflictActionStyleChoice, tr("Icons"), tr("Icons + labels"), tr("Guided"))).
+func (a *app) behaviorSettings() {
+	c := ui.Current()
+	settingsSection(func() {
+		settingsGroup(commitIcon, "Behavior", "Diff reading, files, and keyboard controls")
+		// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.55)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Radius(c.Theme().Radius + 5) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(s.Gap(12), s.Padding(15), s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.
+			Border), s.Radius(c.Theme().Radius+5)).Children(func() {
+			settingRow("Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution", func() {
+				// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep a.settingsUI.conflictActionStyleChoice in a *ui.Signal and pass it
+				choice := recordedInput(ui.Segmented(&a.settingsUI.conflictActionStyleChoice, tr("Icons"), tr("Icons + labels"), tr("Guided"))).
 					Label(tr("Conflict and hunk button style")).
 					Tooltip(tr("Show conflict and Changes hunk actions as icons, icons with labels, or labeled actions with step-by-step guidance"))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if choice.Changed() {
 					a.settings.ConflictActionStyle = conflictActionStyleForChoice(a.settingsUI.conflictActionStyleChoice)
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
-			ui.Divider(c)
-			rows := settingsSwitch(c, "Show diffs side by side", "", &a.settings.DiffSplit)
+			ui.Divider()
+			rows := settingsSwitch("Show diffs side by side", "", &a.settings.DiffSplit)
 			if rows {
 				a.applySettingsChange()
+				// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 				c.Invalidate()
 			}
-			wrap := settingsSwitch(c, "Wrap long diff lines", "", &a.settings.DiffWrap)
+			wrap := settingsSwitch("Wrap long diff lines", "", &a.settings.DiffWrap)
 			if wrap {
 				a.settings.DiffWrapConfigured = true
 				a.applySettingsChange()
 				c.Invalidate()
 			}
-			if settingsSwitch(c, "Mark moved lines in diffs", "", &a.settings.ShowMovedLines) {
+			if settingsSwitch("Mark moved lines in diffs", "", &a.settings.ShowMovedLines) {
 				a.applySettingsChange()
 				c.Invalidate()
 			}
 			highlightChanges := !a.settings.NoHighlightChanges
-			if settingsSwitch(c, "Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &highlightChanges) {
+			if settingsSwitch("Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &highlightChanges) {
 				a.settings.NoHighlightChanges = !highlightChanges
 				a.applySettingsChange()
 				c.Invalidate()
 			}
 			foldFolders := !a.settings.NoFoldSingleFolders
-			if settingsSwitch(c, "Fold folders that hold only one folder", "", &foldFolders) {
+			if settingsSwitch("Fold folders that hold only one folder", "", &foldFolders) {
 				a.settings.NoFoldSingleFolders = !foldFolders
 				a.applySettingsChange()
 				c.Invalidate()
 			}
-			untracked := settingsSwitch(c, "Ignore untracked files", "", &a.settings.IgnoreUntracked)
+			untracked := settingsSwitch("Ignore untracked files", "", &a.settings.IgnoreUntracked)
 			if untracked {
 				a.applySettingsChange()
 				c.Invalidate()
 			}
-			a.hotkeysSwitch(c)
-			if settingsSwitch(c, "Reopen my repositories when the app starts", "Remember the open repository tabs, and open them all again the next time the app starts", &a.settings.RestoreTabs) {
+			a.hotkeysSwitch()
+			if settingsSwitch("Reopen my repositories when the app starts", "Remember the open repository tabs, and open them all again the next time the app starts", &a.settings.RestoreTabs) {
 				a.applySettingsChange()
 				c.Invalidate()
 			}
-			ui.Divider(c)
-			a.closeBehaviorSetting(c)
-			ui.Divider(c)
-			a.safetyJournalSetting(c)
-			ui.Divider(c)
-			ui.Text(c, tr("Background fetch")).Bold()
-			ui.Text(c, tr("Fetches every remote while the window is open so branches, ahead/behind counts and tags stay current. Your working tree is not touched.")).
-				TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize - 1).MaxWidth(480)
+			ui.Divider()
+			a.closeBehaviorSetting()
+			ui.Divider()
+			a.safetyJournalSetting()
+			ui.Divider()
+			ui.Text(tr("Background fetch")).Style(s.FontWeight(s.Bold))
+			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("Fetches every remote while the window is open so branches, ahead/behind counts and tags stay current. Your working tree is not touched.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(c.Theme().FontSize-1), s.MaxWidth(480))
 			fetchOn := a.settings.AutoFetchInterval > 0
-			if settingsSwitch(c, "Fetch remotes in the background", "", &fetchOn) {
+			if settingsSwitch("Fetch remotes in the background", "", &fetchOn) {
 				if fetchOn {
 					a.settings.AutoFetchInterval = 5
 					a.settingsUI.autoFetchChoice = 5
@@ -790,9 +850,9 @@ func (a *app) behaviorSettings(c *ui.Context) {
 				c.Invalidate()
 			}
 			if fetchOn {
-				a.backgroundFetchIntervalChoice(c)
+				a.backgroundFetchIntervalChoice()
 			}
-			if settingsSwitch(c, "Prune stale remote-tracking branches on fetch", "", &a.settings.FetchPrune) {
+			if settingsSwitch("Prune stale remote-tracking branches on fetch", "", &a.settings.FetchPrune) {
 				a.applySettingsChange()
 				c.Invalidate()
 			}
@@ -803,8 +863,7 @@ func (a *app) behaviorSettings(c *ui.Context) {
 // backgroundFetchIntervalChoice replaces a column of preset buttons with one
 // selector. Custom keeps the persisted interval in minutes and exposes a
 // bounded numeric editor, so a user's existing non-preset value round-trips.
-func (a *app) backgroundFetchIntervalChoice(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) backgroundFetchIntervalChoice() {
 	labels := make([]string, 0, len(backgroundFetchIntervals)+1)
 	for _, minutes := range backgroundFetchIntervals {
 		labels = append(labels, trf("%d min", minutes))
@@ -816,7 +875,8 @@ func (a *app) backgroundFetchIntervalChoice(c *ui.Context) {
 		current = trf("%d min", a.settings.AutoFetchInterval)
 	}
 	chosen := current
-	recordedInput(ui.Select(c, &chosen, labels)).Width(170).
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
+	recordedInput(ui.Select(&chosen, labels)).Style(s.Width(170)).
 		Label(tr("Background fetch interval")).
 		Tooltip(tr("Choose a preset or enter a custom interval in minutes"))
 	if chosen != current {
@@ -831,22 +891,25 @@ func (a *app) backgroundFetchIntervalChoice(c *ui.Context) {
 			}
 		}
 		a.settings.AutoFetchConfigured = true
-		a.settingsChanged(c)
+		a.settingsChanged()
 	}
 
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 		// The trigger and menu were built above so their change is applied
 		// before deciding whether the custom field belongs in this frame.
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.settingsUI.autoFetchChoice == backgroundFetchCustomChoice {
 			minutes := float64(a.settings.AutoFetchInterval)
-			input := recordedInput(ui.NumberInput(c, &minutes, 1, 24*60, 1)).Width(140).
+			// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep minutes in a *ui.Signal and pass it
+			input := recordedInput(ui.NumberInput(&minutes, 1, 24*60, 1)).Style(s.Width(140)).
 				Label(tr("Custom fetch interval in minutes"))
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			if input.Changed() {
 				a.settings.AutoFetchInterval = int(minutes)
 				a.settings.AutoFetchConfigured = true
-				a.settingsChanged(c)
+				a.settingsChanged()
 			}
-			ui.Text(c, tr("min")).TextColor(theme.TextMuted)
+			ui.Text(tr("min")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }
@@ -862,7 +925,7 @@ func (a *app) closeCustomEditorForm() {
 	a.settingsUI.closeCustomEditorForm()
 }
 
-func (a *app) submitCustomEditorForm(c *ui.Context) {
+func (a *app) submitCustomEditorForm() {
 	editor := editorPreset{
 		Name:    strings.TrimSpace(a.settingsUI.customEditorFormName),
 		Command: strings.TrimSpace(a.settingsUI.customEditorFormCommand),
@@ -883,110 +946,127 @@ func (a *app) submitCustomEditorForm(c *ui.Context) {
 	}
 	a.settings.ExternalEditors = append(a.settings.ExternalEditors, editor)
 	a.closeCustomEditorForm()
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
-func (a *app) customEditorForm(c *ui.Context) {
+func (a *app) customEditorForm() {
+	c := ui.Current()
 	if !a.settingsUI.customEditorFormOpen {
 		return
 	}
 	theme := c.Theme()
-	ui.Column(c).Gap(12).Padding(15).Background(theme.Surface.Alpha(0.55)).
-		Border(1, theme.Border).Radius(theme.Radius + 5).Children(func() {
-		ui.Text(c, tr("New external editor")).Bold()
-		settingRow(c, "Editor name", "Shown in the external-editor menu", func() {
-			recordedField(ui.TextInput(c, &a.settingsUI.customEditorFormName)).Label(tr("Custom editor name")).
-				Placeholder(tr("Editor name")).Grow(1).AutoFocus()
+	// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.55)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Gap(12), s.Padding(15), s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.Radius(theme.Radius+5)).Children(func() {
+		ui.Text(tr("New external editor")).Style(s.FontWeight(s.Bold))
+		settingRow("Editor name", "Shown in the external-editor menu", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settingsUI.customEditorFormName in a *ui.Signal and pass it
+			recordedField(ui.TextInput(&a.settingsUI.customEditorFormName)).Label(tr("Custom editor name")).
+				Placeholder(tr("Editor name")).Style(s.Grow(1)).AutoFocus()
 		})
-		settingRow(c, "Command line", "Command and arguments", func() {
-			input := recordedField(ui.TextInput(c, &a.settingsUI.customEditorFormCommand)).Label(tr("Custom editor command line")).
-				Placeholder("my-editor --wait {{filename}}").Grow(1)
-			if input.Submitted() {
-				a.submitCustomEditorForm(c)
-			}
+		settingRow("Command line", "Command and arguments", func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settingsUI.customEditorFormCommand in a *ui.Signal and pass it
+			input := recordedField(ui.TextInput(&a.settingsUI.customEditorFormCommand)).Label(tr("Custom editor command line")).
+				Placeholder("my-editor --wait {{filename}}").Style(s.Grow(1))
+			input.OnSubmit(func() {
+				a.submitCustomEditorForm()
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.settingsUI.customEditorFormError != "" {
-			ui.Text(c, a.settingsUI.customEditorFormError).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+			ui.Text(a.settingsUI.customEditorFormError).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 		} else {
-			ui.Text(c, tr("Use {{filename}} for the repository path and {{line}} for a line number.")).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			ui.Text(tr("Use {{filename}} for the repository path and {{line}} for a line number.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 		}
-		ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-			if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).OnClick(func() {
 				a.closeCustomEditorForm()
-			}
-			if navPrimaryButton(c, tr("Add editor")).Clicked() {
-				a.submitCustomEditorForm(c)
-			}
+			})
+			navPrimaryButton(tr("Add editor")).OnClick(func() {
+				a.submitCustomEditorForm()
+			})
 		})
 	})
 }
 
-func (a *app) editorSettings(c *ui.Context) {
-	settingsSection(c, func() {
-		settingsGroup(c, fileCodeIcon, "Editor", "Built-in Code or an external program")
+func (a *app) editorSettings() {
+	c := ui.Current()
+	settingsSection(func() {
+		settingsGroup(fileCodeIcon, "Editor", "Built-in Code or an external program")
 		builtIn := effectiveEditorCommand(a.settings.EditorCommand) == builtInEditorCommand
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !builtIn {
-			settingRow(c, "Editor command", "Fills in {{filename}} and {{line}}", func() {
-				input := recordedField(ui.TextInput(c, &a.settings.EditorCommand)).
+			settingRow("Editor command", "Fills in {{filename}} and {{line}}", func() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settings.EditorCommand in a *ui.Signal and pass it
+				input := recordedField(ui.TextInput(&a.settings.EditorCommand)).
 					Label(tr("Editor command")).
-					Placeholder(vsCodeEditorCommand).Grow(1)
+					Placeholder(vsCodeEditorCommand).Style(s.Grow(1))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if input.Changed() {
-					a.settingsChanged(c)
+					a.settingsChanged()
 				}
 			})
 		}
-		settingRow(c, "Presets", "Choose the editor buttons' destination", func() {
+		settingRow("Presets", "Choose the editor buttons' destination", func() {
 			for _, preset := range a.allEditorPresets() {
 				chosen := effectiveEditorCommand(a.settings.EditorCommand) == preset.Command
 				var button ui.Element
 				if chosen {
-					button = navPrimaryButton(c, tr(preset.Name))
+					button = navPrimaryButton(tr(preset.Name))
 				} else {
-					button = navButton(c, tr(preset.Name))
+					button = navButton(tr(preset.Name))
 				}
-				if button.Tooltip(preset.Command).Clicked() {
+				// TODO(mygo 1.0): this handler changes a.settings.EditorCommand, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				button.Tooltip(preset.Command).OnClick(func() {
 					a.settings.EditorCommand = preset.Command
-					a.settingsChanged(c)
-				}
+					a.settingsChanged()
+				})
 			}
-			flatIconButton(c, "Add custom editor", "Add a custom external editor", plusIcon, 14, 4,
+			flatIconButton("Add custom editor", "Add a custom external editor", plusIcon, 14, 4,
 				a.settingsUI.customEditorFormOpen, a.openCustomEditorForm)
 		})
-		a.customEditorForm(c)
+		a.customEditorForm()
 		explanation := "Repository cards and file actions use this command without changing your open repository."
 		if builtIn {
 			explanation = "Editor buttons open the Code page; file actions also open and reveal the selected file."
 		}
-		ui.Text(c, tr(explanation)).TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize - 1).MaxWidth(480)
-		ui.Divider(c)
-		a.searchExclusionSettings(c)
+		// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(tr(explanation)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(c.Theme().FontSize-1), s.MaxWidth(480))
+		ui.Divider()
+		a.searchExclusionSettings()
 	})
 }
 
-func (a *app) codeEditorSettings(c *ui.Context) {
+func (a *app) codeEditorSettings() {
 	a.ensureBuiltInEditorPreferences()
-	settingsSection(c, func() {
-		a.editorSettings(c)
-		ui.Divider(c)
-		a.builtInEditorPreferenceSettings(c)
-		ui.Divider(c)
-		a.editorShortcutSettings(c)
+	settingsSection(func() {
+		a.editorSettings()
+		ui.Divider()
+		a.builtInEditorPreferenceSettings()
+		ui.Divider()
+		a.editorShortcutSettings()
 	})
 }
 
-func (a *app) builtInEditorPreferenceSettings(c *ui.Context) {
-	ui.Text(c, tr("Built-in editor preferences")).Bold().FontSize(c.Theme().FontSize + 1)
-	settingRow(c, "Line numbers", "Absolute, relative, or hidden", func() {
-		choice := recordedInput(ui.Combobox(c, &a.settings.EditorLineNumbers, []string{"on", "relative", "off"})).Label(tr("Line numbers"))
+func (a *app) builtInEditorPreferenceSettings() {
+	c := ui.Current()
+	// TODO(mygo 1.0): .FontSize(c.Theme().FontSize + 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text(tr("Built-in editor preferences")).Style(s.FontWeight(s.Bold), s.FontSize(c.Theme().FontSize+1))
+	settingRow("Line numbers", "Absolute, relative, or hidden", func() {
+		// TODO(mygo 1.0): ui.Combobox takes a signal in 1.0, not a pointer: keep a.settings.EditorLineNumbers in a *ui.Signal and pass it
+		choice := recordedInput(ui.Combobox(&a.settings.EditorLineNumbers, []string{"on", "relative", "off"})).Label(tr("Line numbers"))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if choice.Changed() {
-			a.settingsChanged(c)
+			a.settingsChanged()
 		}
 	})
-	settingRow(c, "Whitespace", "Choose which spaces and tabs are visible", func() {
-		choice := recordedInput(ui.Combobox(c, &a.settings.EditorWhitespace, []string{"selection", "none", "all", "trailing", "boundary"})).Label(tr("Whitespace"))
+	settingRow("Whitespace", "Choose which spaces and tabs are visible", func() {
+		// TODO(mygo 1.0): ui.Combobox takes a signal in 1.0, not a pointer: keep a.settings.EditorWhitespace in a *ui.Signal and pass it
+		choice := recordedInput(ui.Combobox(&a.settings.EditorWhitespace, []string{"selection", "none", "all", "trailing", "boundary"})).Label(tr("Whitespace"))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if choice.Changed() {
-			a.settingsChanged(c)
+			a.settingsChanged()
 		}
 	})
 	for _, item := range []struct {
@@ -1000,28 +1080,28 @@ func (a *app) builtInEditorPreferenceSettings(c *ui.Context) {
 		{"Minimap", &a.settings.EditorMinimap},
 		{"Sticky symbol header", &a.settings.EditorStickyScroll},
 	} {
-		if settingsSwitch(c, item.label, "", item.value) {
-			a.settingsChanged(c)
+		if settingsSwitch(item.label, "", item.value) {
+			a.settingsChanged()
 		}
 	}
-	a.zoektSearchSettings(c)
+	a.zoektSearchSettings()
 }
 
 // zoektSearchSettings is the per-repository opt-out for indexed search.
 // It shares the Settings switch layout; only disabling asks for confirmation
 // because that action also deletes this repository's index cache.
-func (a *app) zoektSearchSettings(c *ui.Context) {
+func (a *app) zoektSearchSettings() {
 	if a.currentZoektRepositoryRoot() == "" {
-		settingRow(c, "Code search", tr("Open a repository to choose whether it uses Zoekt."), func() {})
+		settingRow("Code search", tr("Open a repository to choose whether it uses Zoekt."), func() {})
 		return
 	}
 	enabled := a.zoektCodeSearchEnabled()
-	if settingsSwitch(c, "Use Zoekt code search",
+	if settingsSwitch("Use Zoekt code search",
 		"Zoekt builds a local full-text index of repository files to speed up Code Search. Disable it to use ripgrep or the built-in search and save disk space.", &enabled) {
 		if enabled {
-			a.enableZoekt(c)
+			a.enableZoekt()
 		} else {
-			a.confirmDisableZoekt(c)
+			a.confirmDisableZoekt()
 		}
 	}
 }
@@ -1029,29 +1109,33 @@ func (a *app) zoektSearchSettings(c *ui.Context) {
 // searchExclusionSettings edits one durable list shared by content search.
 // Entries are folder names rather than globs, which makes their behavior
 // consistent at every repository depth and across both backends.
-func (a *app) searchExclusionSettings(c *ui.Context) {
+func (a *app) searchExclusionSettings() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Text(c, tr("Search exclusions")).Bold().FontSize(theme.FontSize + 1)
-	ui.Text(c, tr("Folders skipped by content search and by the search index")).
-		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MaxWidth(480)
+	ui.Text(tr("Search exclusions")).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize+1))
+	ui.Text(tr("Folders skipped by content search and by the search index")).
+		Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.MaxWidth(480))
 	// Folders of other people's code and generated files, recognized by their
 	// names and by what they contain, so unknown ones are covered too.
 	smart := !a.settings.SmartSearchSkipDisabled
-	if settingsSwitch(c, "Skip dependencies and generated folders automatically",
+	if settingsSwitch("Skip dependencies and generated folders automatically",
 		"Leaves out folders such as third_party and generated, folders marked linguist-vendored or linguist-generated in .gitattributes, and whole upstream projects copied into the repository (a folder with its own license and configure or Kconfig step, such as a Linux kernel tree). Searching and indexing are faster; turn the switch off to search them.", &smart) {
 		a.settings.SmartSearchSkipDisabled = !smart
-		a.searchExclusionsChanged(c)
+		a.searchExclusionsChanged()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(a.code.smartSkips) > 0 && smart {
-		ui.Text(c, trf("Skipped in this repository: %s", strings.Join(a.code.smartSkips, ", "))).
-			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).MaxWidth(560).Selectable()
+		ui.Text(trf("Skipped in this repository: %s", strings.Join(a.code.smartSkips, ", "))).
+			Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.MaxWidth(560)).Selectable()
 	}
-	settingRow(c, "Excluded folder", "A folder name matches at any depth; a path such as docs/archive matches one folder", func() {
-		input := recordedField(ui.TextInput(c, &a.settingsUI.searchExcludedDirectoryDraft)).
-			Label(tr("New excluded folder")).Placeholder("node_modules").Grow(1)
+	settingRow("Excluded folder", "A folder name matches at any depth; a path such as docs/archive matches one folder", func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settingsUI.searchExcludedDirectoryDraft in a *ui.Signal and pass it
+		input := recordedField(ui.TextInput(&a.settingsUI.searchExcludedDirectoryDraft)).
+			Label(tr("New excluded folder")).Placeholder("node_modules").Style(s.Grow(1))
+		// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 		submitted := input.Submitted()
 		added := false
-		iconTextButtonState(c, "Add", "Add this folder to the search exclusions", plusIcon, false,
+		iconTextButtonState("Add", "Add this folder to the search exclusions", plusIcon, false,
 			len(normalizeWorkspaceSearchExcludedDirectories([]string{a.settingsUI.searchExcludedDirectoryDraft})) == 0,
 			func() { added = true })
 		if !submitted && !added {
@@ -1064,28 +1148,35 @@ func (a *app) searchExclusionSettings(c *ui.Context) {
 		a.settings.SearchExcludedDirectories = normalizeWorkspaceSearchExcludedDirectories(
 			append(a.settings.SearchExcludedDirectories, name[0]))
 		a.settingsUI.searchExcludedDirectoryDraft = ""
-		a.searchExclusionsChanged(c)
+		a.searchExclusionsChanged()
 	})
-	settingsChoiceCard(c, "Excluded folders", "Applied before searching", func() {
-		ui.Row(c).Gap(8).Wrap().Children(func() {
+	settingsChoiceCard("Excluded folders", "Applied before searching", func() {
+		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(a.settings.SearchExcludedDirectories) == 0 {
-				ui.Text(c, tr("No excluded folders")).TextColor(theme.TextMuted)
+				ui.Text(tr("No excluded folders")).Style(s.TextColor(s.Palette.TextMuted))
 				return
 			}
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, directory := range a.settings.SearchExcludedDirectories {
+				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 				c.Key("search-exclusion:" + directory)
-				button := navButtonBase(c).Height(28).Padding(3, 8).Gap(6).Radius(theme.Radius).
-					Background(theme.Surface).Border(1, theme.Border).
+				button := navButtonBase().Style(s.Height(28), s.Padding(3, 8), s.Gap(6), s.Radius(theme.Radius), s.Background(s.Palette.
+					Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+					Border)).
 					Label(trf("Remove excluded folder %s", directory)).
 					Tooltip(trf("Stop excluding %s from content search", directory))
 				button.Children(func() {
-					ui.Text(c, directory).SingleLine()
-					ui.Icon(c, closeIcon).FontSize(12).TextColor(theme.TextMuted)
+					ui.Text(directory).Style(s.SingleLine(true))
+					ui.Icon(closeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if button.Hovered() {
-					button.Background(theme.SurfaceHover)
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					button.Background(s.Palette.SurfaceHover)
 				}
-				if button.Clicked() {
+				// TODO(mygo 1.0): this handler changes a.settings.SearchExcludedDirectories, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				button.OnClick(func() {
 					kept := make([]string, 0, len(a.settings.SearchExcludedDirectories)-1)
 					for _, candidate := range a.settings.SearchExcludedDirectories {
 						if candidate != directory {
@@ -1093,21 +1184,21 @@ func (a *app) searchExclusionSettings(c *ui.Context) {
 						}
 					}
 					a.settings.SearchExcludedDirectories = kept
-					a.searchExclusionsChanged(c)
-				}
+					a.searchExclusionsChanged()
+				})
 			}
 		})
 	})
-	ui.Row(c).Gap(8).Wrap().Children(func() {
+	ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
 		if len(a.settings.SearchExcludedDirectories) > 0 {
-			iconTextButton(c, "Clear list", "Allow content search in every folder", closeIcon, false, func() {
+			iconTextButton("Clear list", "Allow content search in every folder", closeIcon, false, func() {
 				a.settings.SearchExcludedDirectories = []string{}
-				a.searchExclusionsChanged(c)
+				a.searchExclusionsChanged()
 			})
 		}
-		iconTextButton(c, "Restore defaults", "Restore the common generated and dependency folder exclusions", refreshIcon, false, func() {
+		iconTextButton("Restore defaults", "Restore the common generated and dependency folder exclusions", refreshIcon, false, func() {
 			a.settings.SearchExcludedDirectories = defaultWorkspaceSearchExcludedDirectories()
-			a.searchExclusionsChanged(c)
+			a.searchExclusionsChanged()
 		})
 	})
 }
@@ -1115,20 +1206,28 @@ func (a *app) searchExclusionSettings(c *ui.Context) {
 // settingsChoiceChip is the common enabled/disabled button used by Workspace
 // selectors. A checkbox role preserves its accessible state without drawing a
 // second, visually unrelated checkbox control beside the label.
-func settingsChoiceChip(c *ui.Context, label, tooltip string, shown bool) ui.Element {
+func settingsChoiceChip(label, tooltip string, shown bool) ui.Element {
+	c := ui.Current()
 	theme := c.Theme()
-	chip := navButtonBase(c).Height(28).Padding(3, 8).Gap(6).Radius(theme.Radius).
-		Role(ui.RoleCheckBox).Checked(shown).
-		Background(theme.Surface).Border(1, theme.Border).TextColor(theme.TextMuted).
+	chip := navButtonBase().Style(s.Height(28), s.Padding(3, 8), s.Gap(6), s.Radius(theme.Radius), s.Background(s.Palette.
+		Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.TextColor(s.Palette.
+		TextMuted)).Role(ui.RoleCheckBox).Checked(shown).
 		Label(label).Tooltip(tooltip)
 	if shown {
-		chip.Background(theme.Accent.Alpha(0.16)).Border(1, theme.Accent.Alpha(0.45)).TextColor(theme.Accent)
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		chip.Background(s.Palette.Accent.Alpha(0.16)).Border(1, s.Palette.Accent.Alpha(0.45)).TextColor(s.Palette.Accent)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if chip.Hovered() {
 		if shown {
-			chip.Background(theme.Accent.Alpha(0.24))
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			chip.Background(s.Palette.Accent.Alpha(0.24))
 		} else {
-			chip.Background(theme.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			chip.Background(s.Palette.SurfaceHover)
 		}
 	}
 	return chip
@@ -1136,14 +1235,17 @@ func settingsChoiceChip(c *ui.Context, label, tooltip string, shown bool) ui.Ele
 
 // settingsChoiceCard gives each related group of choices its own visual
 // boundary and enough room to scan its heading independently.
-func settingsChoiceCard(c *ui.Context, title, hint string, build func()) {
+func settingsChoiceCard(title, hint string, build func()) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Gap(12).Padding(14).
-		Background(theme.Surface.Alpha(0.55)).Border(1, theme.Border).Radius(theme.Radius + 4).
+	// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.55)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(14), s.Background(s.Palette.
+		Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.Radius(theme.Radius+4)).
 		Children(func() {
-			ui.Column(c).Gap(3).Children(func() {
-				ui.Text(c, tr(title)).Bold()
-				ui.Text(c, tr(hint)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			ui.Column().Style(s.Gap(3)).Children(func() {
+				ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
+				ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 			})
 			build()
 		})
@@ -1151,20 +1253,22 @@ func settingsChoiceCard(c *ui.Context, title, hint string, build func()) {
 
 // toolbarActionChoices edits one toolbar without requiring a visible action.
 // Every button defaults on, including when older settings have no saved list.
-func (a *app) toolbarActionChoices(c *ui.Context, actions []toolbarAction, hidden []string, labelFormat string, update func([]string)) {
-	ui.Row(c).Gap(10).Wrap().Children(func() {
+func (a *app) toolbarActionChoices(actions []toolbarAction, hidden []string, labelFormat string, update func([]string)) {
+	c := ui.Current()
+	ui.Row().Style(s.Gap(10), s.Wrap(true)).Children(func() {
 		for _, action := range actions {
 			action := action
 			visible := toolbarActionVisible(hidden, action.id)
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 			c.Key("toolbar-action:" + action.id)
-			chip := settingsChoiceChip(c, trf(labelFormat, tr(action.label)), trf(labelFormat, tr(action.label)), visible)
+			chip := settingsChoiceChip(trf(labelFormat, tr(action.label)), trf(labelFormat, tr(action.label)), visible)
 			chip.Children(func() {
-				ui.Icon(c, toolbarActionIcon(action.id)).FontSize(14)
-				ui.Text(c, tr(action.label)).SingleLine()
+				ui.Icon(toolbarActionIcon(action.id)).Style(s.FontSize(14))
+				ui.Text(tr(action.label)).Style(s.SingleLine(true))
 			})
 			chip.OnClick(func() {
 				update(setToolbarActionVisible(hidden, actions, action.id, !visible))
-				a.settingsChanged(c)
+				a.settingsChanged()
 			})
 		}
 	})
@@ -1203,66 +1307,69 @@ func toolbarActionIcon(id string) *ui.SVG {
 	}
 }
 
-func (a *app) workspaceSettings(c *ui.Context) {
-	settingsSection(c, func() {
-		settingsGroup(c, worktreesIcon, "Workspace sections", "The tabs the sidebar lists")
-		settingsChoiceCard(c, "Sidebar tabs", "Click to toggle; drag to reorder", func() {
-			ui.Row(c).Gap(10).Wrap().Children(func() {
-				a.workspaceSectionChips(c)
+func (a *app) workspaceSettings() {
+	c := ui.Current()
+	settingsSection(func() {
+		settingsGroup(worktreesIcon, "Workspace sections", "The tabs the sidebar lists")
+		settingsChoiceCard("Sidebar tabs", "Click to toggle; drag to reorder", func() {
+			ui.Row().Style(s.Gap(10), s.Wrap(true)).Children(func() {
+				a.workspaceSectionChips()
 			})
-			ui.Text(c, tr("Keep the tools you use close at hand. At least one section always stays visible.")).
-				TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize - 1).MaxWidth(480)
+			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("Keep the tools you use close at hand. At least one section always stays visible.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(c.Theme().FontSize-1), s.MaxWidth(480))
 		})
-		ui.Divider(c)
-		settingsGroup(c, settingsIcon, "Toolbar buttons", "Choose which global actions stay visible")
-		ui.Column(c).FillWidth().Gap(16).Children(func() {
-			settingsChoiceCard(c, "Header toolbar", "Repository, editor, and application actions", func() {
-				a.toolbarActionChoices(c, headerToolbarActions, a.settings.HiddenHeaderActions, "Show %s in header", func(hidden []string) {
+		ui.Divider()
+		settingsGroup(settingsIcon, "Toolbar buttons", "Choose which global actions stay visible")
+		ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+			settingsChoiceCard("Header toolbar", "Repository, editor, and application actions", func() {
+				a.toolbarActionChoices(headerToolbarActions, a.settings.HiddenHeaderActions, "Show %s in header", func(hidden []string) {
 					a.settings.HiddenHeaderActions = hidden
 				})
 			})
-			settingsChoiceCard(c, "Status bar", "Command, pull request, terminal, and help actions", func() {
-				a.toolbarActionChoices(c, statusToolbarActions, a.settings.HiddenStatusActions, "Show %s in status bar", func(hidden []string) {
+			settingsChoiceCard("Status bar", "Command, pull request, terminal, and help actions", func() {
+				a.toolbarActionChoices(statusToolbarActions, a.settings.HiddenStatusActions, "Show %s in status bar", func(hidden []string) {
 					a.settings.HiddenStatusActions = hidden
 				})
 			})
 		})
-		ui.Divider(c)
-		settingsGroup(c, terminalIcon, "Terminal", "Default layout for new terminal docks")
-		settingRow(c, "Default terminal position", "Where new terminal docks open", func() {
+		ui.Divider()
+		settingsGroup(terminalIcon, "Terminal", "Default layout for new terminal docks")
+		settingRow("Default terminal position", "Where new terminal docks open", func() {
 			for _, dock := range terminalDockChoices {
 				dock := dock
 				var button ui.Element
 				if normalizeTerminalDock(a.settings.TerminalDock) == dock {
-					button = navPrimaryButton(c, terminalDockName(dock))
+					button = navPrimaryButton(terminalDockName(dock))
 				} else {
-					button = navButton(c, terminalDockName(dock))
+					button = navButton(terminalDockName(dock))
 				}
-				if button.Label(tr("Default terminal position") + ": " + terminalDockName(dock)).Clicked() {
+				// TODO(mygo 1.0): this handler changes a.term.dock, a.settings.TerminalDock, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				button.Label(tr("Default terminal position") + ": " + terminalDockName(dock)).OnClick(func() {
 					// A Settings default must not unexpectedly relocate an existing
 					// dock. Freeze that tab's current edge before saving the default.
 					if len(a.term.sessions) > 0 && a.term.dock == "" {
 						a.term.dock = a.terminalDock()
 					}
 					a.settings.TerminalDock = dock
-					a.settingsChanged(c)
-				}
+					a.settingsChanged()
+				})
 			}
 		})
 		alwaysDark := a.settings.TerminalAlwaysDark
-		if settingsSwitch(c, "Always use a dark terminal", "Keep the terminal dark when you switch to a light theme", &alwaysDark) {
+		if settingsSwitch("Always use a dark terminal", "Keep the terminal dark when you switch to a light theme", &alwaysDark) {
 			a.settings.TerminalAlwaysDark = alwaysDark
-			a.settingsChanged(c)
+			a.settingsChanged()
 		}
-		ui.Divider(c)
-		settingsGroup(c, appIcon, "Repository start", "Choose the first page for newly opened repositories")
-		a.startSectionSelect(c)
+		ui.Divider()
+		settingsGroup(appIcon, "Repository start", "Choose the first page for newly opened repositories")
+		a.startSectionSelect()
 	})
 }
 
 // startSectionSelect chooses the page a newly opened repository starts on, among
 // the pages the sidebar shows.
-func (a *app) startSectionSelect(c *ui.Context) {
+func (a *app) startSectionSelect() {
 	sections := a.visibleSections()
 	labels := make([]string, 0, len(sections))
 	current := a.repositoryStartSection()
@@ -1275,8 +1382,9 @@ func (a *app) startSectionSelect(c *ui.Context) {
 		a.startSectionChoice = labels[0]
 	}
 	before := a.startSectionChoice
-	settingRow(c, "Start page", "The first page of a repository you open", func() {
-		recordedInput(ui.Select(c, &a.startSectionChoice, labels)).Label(tr("Start page")).Grow(1)
+	settingRow("Start page", "The first page of a repository you open", func() {
+		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep a.startSectionChoice in a *ui.Signal and pass it
+		recordedInput(ui.Select(&a.startSectionChoice, labels)).Label(tr("Start page")).Style(s.Grow(1))
 	})
 	if a.startSectionChoice == before {
 		return
@@ -1289,35 +1397,36 @@ func (a *app) startSectionSelect(c *ui.Context) {
 	a.settings.StartSection = workspaceSectionIDs[section]
 	a.settings.OpenRepositoriesOnOverview = section == sectionOverview
 	a.settings.OverviewStartConfigured = true
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
-func (a *app) updatesSettings(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) updatesSettings() {
+	c := ui.Current()
 	info := a.updateInfo()
-	settingRow(c, "Version", "", func() {
-		ui.Text(c, currentAppVersion()).TextColor(theme.TextMuted)
+	settingRow("Version", "", func() {
+		ui.Text(currentAppVersion()).Style(s.TextColor(s.Palette.TextMuted))
 	})
-	settingRow(c, "Update status", "", func() {
-		text, color := tr("Waiting for the first update check"), theme.TextMuted
+	settingRow("Update status", "", func() {
+		text, color := tr("Waiting for the first update check"), s.Palette.TextMuted
 		switch {
 		case info.AvailableVersion != "":
 			text = trf("Version %s is available", info.AvailableVersion)
-			color = theme.Warning
+			color = s.Palette.Warning
 		case !info.Enabled:
 			text = tr("Updates are unavailable for this build")
 		case !info.LastCheck.IsZero():
 			text = trf("Up to date · checked %s", relTime(info.LastCheck.Unix()))
-			color = theme.Success
+			color = s.Palette.Success
 		}
-		ui.Text(c, text).TextColor(color)
+		ui.Text(text).Style(s.TextColor(color))
 	})
-	settingRow(c, "Repository", "", func() {
-		ui.Link(c, projectRepositoryURL, "").OnClick(func() {
+	settingRow("Repository", "", func() {
+		ui.Link(projectRepositoryURL, "").OnClick(func() {
 			if a.openExternalURL != nil {
 				a.openExternalURL(projectRepositoryURL)
 				return
 			}
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			c.Services().OpenURL(projectRepositoryURL)
 		})
 	})
@@ -1327,66 +1436,73 @@ func (a *app) updatesSettings(c *ui.Context) {
 // visible while users choose which pages to keep.
 type workspaceSectionDrag struct{ id string }
 
-func (a *app) workspaceSectionChips(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) workspaceSectionChips() {
+	c := ui.Current()
 	visible := a.visibleSections()
 	var moveSource, moveTarget string
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, section := range a.orderedSections() {
 		id := workspaceSectionIDs[section]
 		shown := a.sectionVisible(section)
 		last := shown && len(visible) == 1
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key("workspace-section:" + id)
-		chip := settingsChoiceChip(c, trf("Show %s", tr(workspaceSections[section])),
+		chip := settingsChoiceChip(trf("Show %s", tr(workspaceSections[section])),
 			tr("Click to toggle; drag to reorder"), shown).Drag(workspaceSectionDrag{id: id})
 		if last {
 			chip.Tooltip(tr("The workspace keeps at least one section"))
 		}
+		// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
 		if dragged, over := ui.DragOver[workspaceSectionDrag](chip); over && dragged.id != id {
-			chip.Background(theme.Accent.Alpha(0.3)).Border(2, theme.Accent)
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			chip.Background(s.Palette.Accent.Alpha(0.3)).Border(2, s.Palette.Accent)
 		}
+		// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
 		if dragged, dropped := ui.Drop[workspaceSectionDrag](chip); dropped {
 			moveSource, moveTarget = dragged.id, id
 		}
 		chip.Children(func() {
-			ui.Icon(c, sectionIcons[section]).FontSize(14)
-			ui.Text(c, tr(workspaceSections[section])).SingleLine()
+			ui.Icon(sectionIcons[section]).Style(s.FontSize(14))
+			ui.Text(tr(workspaceSections[section])).Style(s.SingleLine(true))
 		})
 		chip.OnClick(func() {
 			if last {
 				return
 			}
 			a.setSectionVisible(section, !shown)
-			a.settingsChanged(c)
+			a.settingsChanged()
 		})
 	}
 	if moveSource != "" && a.moveWorkspaceSection(moveSource, moveTarget) {
-		a.settingsChanged(c)
+		a.settingsChanged()
 	}
 }
 
 // settingsSection groups the heading and rows of one settings part, so the
 // modal can space the parts further apart than the rows inside them.
-func settingsSection(c *ui.Context, build func()) {
-	ui.Column(c).FillWidth().Gap(12).Children(build)
+func settingsSection(build func()) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(build)
 }
 
 // languageSelect is the interface language drop-down: every supported
 // language is listed by its own name, and the stored code follows the choice.
-func (a *app) languageSelect(c *ui.Context) {
+func (a *app) languageSelect() {
 	names := make([]string, len(languageChoices))
 	for index, choice := range languageChoices {
 		names[index] = choice.Name
 	}
 	current := languageName(a.settings.Language)
 	chosen := current
-	recordedInput(ui.Select(c, &chosen, names)).Grow(1)
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
+	recordedInput(ui.Select(&chosen, names)).Style(s.Grow(1))
 	if chosen == current {
 		return
 	}
 	for _, choice := range languageChoices {
 		if choice.Name == chosen {
 			a.settings.Language = choice.Code
-			a.settingsChanged(c)
+			a.settingsChanged()
 			return
 		}
 	}
@@ -1396,13 +1512,14 @@ func (a *app) languageSelect(c *ui.Context) {
 // replace it. One wrapping row lets the dialog's width choose the line breaks.
 // Each swatch carries a check when it is the one in use, so the row answers
 // without a name to read.
-func (a *app) accentPicker(c *ui.Context) {
+func (a *app) accentPicker() {
+	c := ui.Current()
 	theme := c.Theme()
 	palette := themeForSettingsCached(appSettings{Theme: a.settings.Theme}, theme.Dark).Accent
-	ui.Row(c).AlignItems(ui.Center).Gap(5).Wrap().Children(func() {
-		a.accentThemeSwatch(c, palette)
+	ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Wrap(true)).Children(func() {
+		a.accentThemeSwatch(palette)
 		for _, name := range accentNames {
-			a.accentSwatch(c, name)
+			a.accentSwatch(name)
 		}
 		color := palette
 		if chosen, ok := accentColor(a.settings.Accent); ok {
@@ -1411,84 +1528,102 @@ func (a *app) accentPicker(c *ui.Context) {
 		if a.settingsUI.customAccent != color {
 			a.settingsUI.customAccent = color
 		}
-		well := recordedInput(ui.ColorWell(c, &a.settingsUI.customAccent)).
+		// TODO(mygo 1.0): ui.ColorWell takes a signal in 1.0, not a pointer: keep a.settingsUI.customAccent in a *ui.Signal and pass it
+		well := recordedInput(ui.ColorWell(&a.settingsUI.customAccent)).
 			Label(tr("Custom accent color")).Tooltip(tr("Choose a custom accent color"))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if well.Changed() {
-			a.settingsUI.customAccent = ui.RGB(a.settingsUI.customAccent.R, a.settingsUI.customAccent.G, a.settingsUI.customAccent.B)
+			a.settingsUI.customAccent = s.RGB(a.settingsUI.customAccent.R, a.settingsUI.customAccent.G, a.settingsUI.customAccent.B)
 			a.settings.Accent = formatCustomAccent(a.settingsUI.customAccent)
-			a.settingsChanged(c)
+			a.settingsChanged()
 		}
 	})
 }
 
 // accentThemeSwatch is the way back to the palette's own accent: a dot of that
 // color on the surface, since it is a rule rather than a color of our own.
-func (a *app) accentThemeSwatch(c *ui.Context, color ui.Color) {
+func (a *app) accentThemeSwatch(color s.Color) {
+	c := ui.Current()
 	theme := c.Theme()
 	chosen := a.settings.Accent == ""
-	button := navButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
+	button := navButtonBase().Style(s.Width(26), s.Height(26), s.Radius(theme.Radius+4), s.Align(s.Center), s.Justify(s.Center))
 	button.Label(tr("Theme color")).Tooltip(tr("Keep the palette's own accent"))
-	button.Background(theme.Surface).Border(1, theme.Border)
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	button.Background(s.Palette.Surface).Border(1, s.Palette.Border)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if button.Hovered() {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.SurfaceHover)
 	}
 	if chosen {
-		button.Border(2, theme.Text)
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		button.Border(2, s.Palette.Text)
 	}
 	button.Children(func() {
-		ui.Box(c).Size(11, 11).Radius(6).Background(color)
+		ui.Box().Style(s.Width(11), s.Height(11), s.Radius(6), s.Background(color))
 	})
-	if button.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.settings.Accent, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	button.OnClick(func() {
 		a.settings.Accent = ""
-		a.settingsChanged(c)
-	}
+		a.settingsChanged()
+	})
 }
 
 // accentSwatch is one color of the accent row: the fill of buttons once it is
 // chosen, with a check on it and a ring under the pointer.
-func (a *app) accentSwatch(c *ui.Context, name string) {
+func (a *app) accentSwatch(name string) {
+	c := ui.Current()
 	theme := c.Theme()
 	color := accentChoices[name]
 	chosen := a.settings.Accent == name
-	button := navButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
+	button := navButtonBase().Style(s.Width(26), s.Height(26), s.Radius(theme.Radius+4), s.Align(s.Center), s.Justify(s.Center))
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	button.Label(tr(name)).Tooltip(tr(name)).Background(color)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if button.Hovered() && !chosen {
-		button.Border(2, theme.Text.Alpha(0.5))
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		button.Border(2, s.Palette.Text.Alpha(0.5))
 	}
 	if chosen {
-		button.Border(2, theme.Text)
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		button.Border(2, s.Palette.Text)
 	}
 	button.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if chosen {
-			ui.Icon(c, commitIcon).FontSize(14).TextColor(accentText(color))
+			// TODO(mygo 1.0): .TextColor(accentText(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(commitIcon).Style(s.FontSize(14), s.TextColor(accentText(color)))
 		}
 	})
-	if button.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.settings.Accent, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	button.OnClick(func() {
 		a.settings.Accent = name
-		a.settingsChanged(c)
-	}
+		a.settingsChanged()
+	})
 }
 
 // themePreview draws the chosen palette's own colors, so a theme can be
 // judged without leaving the dialog.
-func (a *app) themePreview(c *ui.Context) {
+func (a *app) themePreview() {
+	c := ui.Current()
 	preview := themeForSettingsCached(a.settings, c.Theme().Dark)
-	settingRow(c, "Palette", "The theme's own colors", func() {
-		a.themeSwatch(c, preview.Background, "Background")
-		a.themeSwatch(c, preview.Surface, "Surface")
-		a.themeSwatch(c, preview.Border, "Border")
-		a.themeSwatch(c, preview.Text, "Text")
-		a.themeSwatch(c, preview.Accent, "Accent")
-		a.themeSwatch(c, preview.Success, "Success")
-		a.themeSwatch(c, preview.Warning, "Warning")
-		a.themeSwatch(c, preview.Danger, "Danger")
+	settingRow("Palette", "The theme's own colors", func() {
+		a.themeSwatch(preview.Background, "Background")
+		a.themeSwatch(preview.Surface, "Surface")
+		a.themeSwatch(preview.Border, "Border")
+		a.themeSwatch(preview.Text, "Text")
+		a.themeSwatch(preview.Accent, "Accent")
+		a.themeSwatch(preview.Success, "Success")
+		a.themeSwatch(preview.Warning, "Warning")
+		a.themeSwatch(preview.Danger, "Danger")
 	})
 }
 
-func (a *app) themeSwatch(c *ui.Context, color ui.Color, label string) {
+func (a *app) themeSwatch(color s.Color, label string) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Box(c).Size(26, 20).Radius(theme.Radius).Border(1, theme.Border).
-		Background(color).Tooltip(tr(label))
+	ui.Box().Style(s.Width(26), s.Height(20), s.Radius(theme.Radius), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(color)).Tooltip(tr(label))
 }
 
 func (a *app) confirmResetSettingsToDefaults() {
@@ -1518,34 +1653,33 @@ func (a *app) resetSettingsToDefaults() {
 	a.applySettingsChange()
 }
 
-func (a *app) settingsFooter(c *ui.Context) {
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		iconButton(c, "Reset to defaults", "Restore every setting", revertIcon,
+func (a *app) settingsFooter() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		iconButton("Reset to defaults", "Restore every setting", revertIcon,
 			a.languageServerLifecycleBusy(), a.confirmResetSettingsToDefaults)
-		ui.Box(c).Grow(1)
-		if navPrimaryButton(c, tr("Done")).Clicked() {
+		ui.Box().Style(s.Grow(1))
+		navPrimaryButton(tr("Done")).OnClick(func() {
 			a.closeSettings()
-		}
+		})
 	})
 }
 
 // themeSelectButton is the Settings page's theme control: the same menu as the
 // header's, with System, the light and dark themes in submenus and the custom
 // ones, rather than one flat list of every palette.
-func (a *app) themeSelectButton(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) themeSelectButton() {
 	current := strings.TrimPrefix(a.settings.Theme, customThemePrefix)
 	if current == "System" {
 		current = tr("System")
 	}
-	button := navButton(c, "").Grow(1).Gap(8).AlignItems(ui.Center).Padding(6, 10)
+	button := navButton("").Style(s.Grow(1), s.Gap(8), s.Align(s.Center), s.Padding(6, 10))
 	button.Label(tr("Theme")).Tooltip(trf("Choose a theme (currently %s)", a.settings.Theme))
 	button.Children(func() {
-		ui.Text(c, current).Grow(1).SingleLine()
-		ui.Icon(c, chevronDownIcon).FontSize(13).TextColor(theme.TextMuted)
+		ui.Text(current).Style(s.Grow(1), s.SingleLine(true))
+		ui.Icon(chevronDownIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
 	button.PopoverMenuButton(func(m *ui.Menu) {
-		a.themeMenuItems(m, c)
+		a.themeMenuItems(m)
 	})
 }
 

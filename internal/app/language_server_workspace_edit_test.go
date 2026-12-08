@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 func TestParseLanguageServerWorkspaceEditForms(t *testing.T) {

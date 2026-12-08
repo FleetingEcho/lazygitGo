@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // Customizable keys. Every Git action in keyboardCommands and every diff action
@@ -476,7 +476,7 @@ func (a *app) shortcutDisabled(id string) bool {
 
 // setShortcutsDisabled switches the shortcuts of several actions off or on at
 // once. Ids that name no action are ignored.
-func (a *app) setShortcutsDisabled(c *ui.Context, ids []string, disabled bool) {
+func (a *app) setShortcutsDisabled(ids []string, disabled bool) {
 	set := map[string]bool{}
 	for _, id := range a.settings.DisabledKeys {
 		set[id] = true
@@ -500,7 +500,7 @@ func (a *app) setShortcutsDisabled(c *ui.Context, ids []string, disabled bool) {
 		list = nil
 	}
 	a.settings.DisabledKeys = list
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
 // keysOf are the keys an action answers to now.
@@ -524,7 +524,7 @@ func (a *app) stopKeyRecording() {
 
 // setCommandKey puts a key in one slot of an action, or empties the slot when
 // b is nil. Each action has one key; the change is kept only if the whole set still resolves.
-func (a *app) setCommandKey(c *ui.Context, ref keyCommandRef, slot int, b *boundKey) {
+func (a *app) setCommandKey(ref keyCommandRef, slot int, b *boundKey) {
 	draft := cloneKeyOverrides(a.settings.KeyBindings)
 	if draft == nil {
 		draft = map[string][]string{}
@@ -547,11 +547,11 @@ func (a *app) setCommandKey(c *ui.Context, ref keyCommandRef, slot int, b *bound
 		draft = nil
 	}
 	a.settings.KeyBindings = draft
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
 // resetCommandKey returns one action to its default key.
-func (a *app) resetCommandKey(c *ui.Context, ref keyCommandRef) {
+func (a *app) resetCommandKey(ref keyCommandRef) {
 	draft := cloneKeyOverrides(a.settings.KeyBindings)
 	delete(draft, ref.id)
 	if len(draft) == 0 {
@@ -563,19 +563,19 @@ func (a *app) resetCommandKey(c *ui.Context, ref keyCommandRef) {
 	}
 	a.settings.KeyBindings = draft
 	a.stopKeyRecording()
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
 // restoreCommandKeys drops every customized key.
-func (a *app) restoreCommandKeys(c *ui.Context) {
+func (a *app) restoreCommandKeys() {
 	a.settings.KeyBindings = nil
 	a.stopKeyRecording()
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
 // keyCaptureEvent reads the key press a recording slot is waiting for. It
 // reports whether the event was consumed.
-func (a *app) keyCaptureEvent(c *ui.Context, ref keyCommandRef, slot int, event ui.InputEvent) bool {
+func (a *app) keyCaptureEvent(ref keyCommandRef, slot int, event ui.InputEvent) bool {
 	if a.keyEdit.recording != ref.id || a.keyEdit.slot != slot {
 		return false
 	}
@@ -603,7 +603,7 @@ func (a *app) keyCaptureEvent(c *ui.Context, ref keyCommandRef, slot int, event 
 		a.stopKeyRecording()
 		return false
 	case key == ui.KeyBackspace && event.Mods == 0:
-		a.setCommandKey(c, ref, slot, nil)
+		a.setCommandKey(ref, slot, nil)
 		return true
 	case key == ui.KeyEnter && event.Mods == 0:
 		return true
@@ -613,7 +613,7 @@ func (a *app) keyCaptureEvent(c *ui.Context, ref keyCommandRef, slot int, event 
 		a.keyRefused(ref, err)
 		return true
 	}
-	a.setCommandKey(c, ref, slot, &b)
+	a.setCommandKey(ref, slot, &b)
 	return true
 }
 
@@ -626,7 +626,7 @@ func (a *app) keyRefused(ref keyCommandRef, err error) {
 }
 
 // onGlobalKey registers a window-wide action on every key it now has.
-func (a *app) onGlobalKey(c *ui.Context, id string, run func()) {
+func (a *app) onGlobalKey(id string, run func()) {
 	ref, ok := keyCommandRefByID(id)
 	if !ok {
 		return
@@ -634,14 +634,14 @@ func (a *app) onGlobalKey(c *ui.Context, id string, run func()) {
 	for _, b := range a.keysOf(id) {
 		def := shortcut(ref.logID, keyDefinitionChord(ref, b), tr(ref.label))
 		if ref.window {
-			a.onWindowShortcut(c, b.mods, b.key, def, run)
+			a.onWindowShortcut(b.mods, b.key, def, run)
 		} else {
-			a.onShortcut(c, b.mods, b.key, def, run)
+			a.onShortcut(b.mods, b.key, def, run)
 		}
 		// On a Mac the same key with Command answers too, where Command is
 		// what the platform uses for these (Settings is Cmd+,).
 		if runtime.GOOS == "darwin" && b.mods == ui.Ctrl && macCommandAlias[id] {
-			a.onShortcut(c, ui.Cmd, b.key, def, run)
+			a.onShortcut(ui.Cmd, b.key, def, run)
 		}
 	}
 }

@@ -12,8 +12,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/mdeditor"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mdeditor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
@@ -815,7 +816,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#787c99", accent: "#8aa4dc", accentHover: "#9db3e6",
 			accentPressed: "#7089c0", accentText: "#1a1b26", danger: "#f7768e",
 			warning: "#e0af68", success: "#9ece6a",
-			selection: ui.RGBA(138, 164, 220, 0.3), focus: ui.RGBA(138, 164, 220, 0.6),
+			selection: style.RGBA(138, 164, 220, 0.3), focus: style.RGBA(138, 164, 220, 0.6),
 		})
 	}},
 	// Tokyo Night Storm: the Tokyo Night palette on its lighter, bluer slate page.
@@ -826,7 +827,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#8a93bd", accent: "#8aa4dc", accentHover: "#9db3e6",
 			accentPressed: "#7089c0", accentText: "#24283b", danger: "#f7768e",
 			warning: "#e0af68", success: "#9ece6a",
-			selection: ui.RGBA(138, 164, 220, 0.3), focus: ui.RGBA(138, 164, 220, 0.6),
+			selection: style.RGBA(138, 164, 220, 0.3), focus: style.RGBA(138, 164, 220, 0.6),
 		})
 	}},
 	// VS Code's Dark Modern, the default dark theme since 2023: a near-black
@@ -839,7 +840,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#9d9d9d", accent: "#7ba3d6", accentHover: "#8fb3e0",
 			accentPressed: "#628cc0", accentText: "#1f1f1f", danger: "#f85149",
 			warning: "#cca700", success: "#2ea043",
-			selection: ui.RGBA(123, 163, 214, 0.32), focus: ui.RGBA(123, 163, 214, 0.75),
+			selection: style.RGBA(123, 163, 214, 0.32), focus: style.RGBA(123, 163, 214, 0.75),
 		})
 	}},
 	"Dracula": {build: func() *ui.Theme {
@@ -849,7 +850,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#8b8fa8", accent: "#b79ce6", accentHover: "#c5b0ec",
 			accentPressed: "#9f82d0", accentText: "#282a36", danger: "#ff5555",
 			warning: "#ffb86c", success: "#50fa7b",
-			selection: ui.RGBA(183, 156, 230, 0.35), focus: ui.RGBA(183, 156, 230, 0.6),
+			selection: style.RGBA(183, 156, 230, 0.35), focus: style.RGBA(183, 156, 230, 0.6),
 		})
 	}},
 	"Gruvbox Dark": {build: func() *ui.Theme {
@@ -859,7 +860,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#a89984", accent: "#d8a657", accentHover: "#e3b872",
 			accentPressed: "#b98a3e", accentText: "#282828", danger: "#fb4934",
 			warning: "#fe8019", success: "#b8bb26",
-			selection: ui.RGBA(216, 166, 87, 0.3), focus: ui.RGBA(216, 166, 87, 0.55),
+			selection: style.RGBA(216, 166, 87, 0.3), focus: style.RGBA(216, 166, 87, 0.55),
 		})
 	}},
 	"GitHub Dark": {build: func() *ui.Theme {
@@ -869,7 +870,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#8b949e", accent: "#7aa2dc", accentHover: "#8fb3e6",
 			accentPressed: "#6288c0", accentText: "#0d1117", danger: "#f85149",
 			warning: "#d29922", success: "#3fb950",
-			selection: ui.RGBA(122, 162, 220, 0.35), focus: ui.RGBA(122, 162, 220, 0.6),
+			selection: style.RGBA(122, 162, 220, 0.35), focus: style.RGBA(122, 162, 220, 0.6),
 		})
 	}},
 	"Nord": {build: func() *ui.Theme {
@@ -879,7 +880,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#a3aab8", accent: "#88c0d0", accentHover: "#9fd3e0",
 			accentPressed: "#6ba8b8", accentText: "#2e3440", danger: "#bf616a",
 			warning: "#ebcb8b", success: "#a3be8c",
-			selection: ui.RGBA(136, 192, 208, 0.3), focus: ui.RGBA(136, 192, 208, 0.55),
+			selection: style.RGBA(136, 192, 208, 0.3), focus: style.RGBA(136, 192, 208, 0.55),
 		})
 	}},
 	"One Dark": {build: func() *ui.Theme {
@@ -889,7 +890,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#7f848e", accent: "#7aa7d6", accentHover: "#8fb8e0",
 			accentPressed: "#628dbc", accentText: "#282c34", danger: "#e06c75",
 			warning: "#e5c07b", success: "#98c379",
-			selection: ui.RGBA(122, 167, 214, 0.3), focus: ui.RGBA(122, 167, 214, 0.55),
+			selection: style.RGBA(122, 167, 214, 0.3), focus: style.RGBA(122, 167, 214, 0.55),
 		})
 	}},
 	"Catppuccin Frappé": {build: func() *ui.Theme {
@@ -899,7 +900,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#a5adce", accent: "#8caaee", accentHover: "#a0b9f2",
 			accentPressed: "#708bca", accentText: "#303446", danger: "#e78284",
 			warning: "#e5c890", success: "#a6d189",
-			selection: ui.RGBA(140, 170, 238, 0.30), focus: ui.RGBA(140, 170, 238, 0.58),
+			selection: style.RGBA(140, 170, 238, 0.30), focus: style.RGBA(140, 170, 238, 0.58),
 		})
 	}},
 	"Catppuccin Macchiato": {build: func() *ui.Theme {
@@ -909,7 +910,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#a5adcb", accent: "#8aadf4", accentHover: "#9dbbf7",
 			accentPressed: "#6d8fce", accentText: "#24273a", danger: "#ed8796",
 			warning: "#eed49f", success: "#a6da95",
-			selection: ui.RGBA(138, 173, 244, 0.30), focus: ui.RGBA(138, 173, 244, 0.58),
+			selection: style.RGBA(138, 173, 244, 0.30), focus: style.RGBA(138, 173, 244, 0.58),
 		})
 	}},
 	"Catppuccin Mocha": {build: func() *ui.Theme {
@@ -919,7 +920,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#a6adc8", accent: "#89b4fa", accentHover: "#9cc2ff",
 			accentPressed: "#6c94d8", accentText: "#1e1e2e", danger: "#f38ba8",
 			warning: "#fab387", success: "#a6e3a1",
-			selection: ui.RGBA(137, 180, 250, 0.32), focus: ui.RGBA(137, 180, 250, 0.6),
+			selection: style.RGBA(137, 180, 250, 0.32), focus: style.RGBA(137, 180, 250, 0.6),
 		})
 	}},
 	"Rosé Pine": {build: func() *ui.Theme {
@@ -929,7 +930,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#908caa", accent: "#c4a7e7", accentHover: "#d2b8ed",
 			accentPressed: "#a78bc8", accentText: "#191724", danger: "#eb6f92",
 			warning: "#f6c177", success: "#95b1ac",
-			selection: ui.RGBA(196, 167, 231, 0.30), focus: ui.RGBA(196, 167, 231, 0.58),
+			selection: style.RGBA(196, 167, 231, 0.30), focus: style.RGBA(196, 167, 231, 0.58),
 		})
 	}},
 	"Kanagawa Wave": {build: func() *ui.Theme {
@@ -939,7 +940,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#938aa9", accent: "#7e9cd8", accentHover: "#9cacca",
 			accentPressed: "#637eaf", accentText: "#16161d", danger: "#e46876",
 			warning: "#dca561", success: "#98bb6c",
-			selection: ui.RGBA(45, 79, 103, 0.75), focus: ui.RGBA(126, 156, 216, 0.55),
+			selection: style.RGBA(45, 79, 103, 0.75), focus: style.RGBA(126, 156, 216, 0.55),
 		})
 	}},
 	"Everforest Dark": {build: func() *ui.Theme {
@@ -949,7 +950,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#859289", accent: "#83c092", accentHover: "#9ad1a8",
 			accentPressed: "#68a078", accentText: "#1e2326", danger: "#e67e80",
 			warning: "#dbbc7f", success: "#a7c080",
-			selection: ui.RGBA(131, 192, 146, 0.24), focus: ui.RGBA(131, 192, 146, 0.55),
+			selection: style.RGBA(131, 192, 146, 0.24), focus: style.RGBA(131, 192, 146, 0.55),
 		})
 	}},
 	// Typewriter Dark: the Typewriter paper turned to a warm, dark brown page with
@@ -961,7 +962,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#a0957f", accent: "#a98f68", accentHover: "#b79c75",
 			accentPressed: "#8f7854", accentText: "#2b2620", danger: "#d9826e",
 			warning: "#d4a95a", success: "#9bb27a",
-			selection: ui.RGBA(169, 143, 104, 0.26), focus: ui.RGBA(169, 143, 104, 0.55),
+			selection: style.RGBA(169, 143, 104, 0.26), focus: style.RGBA(169, 143, 104, 0.55),
 		})
 	}},
 	"Ayu Mirage": {build: func() *ui.Theme {
@@ -971,7 +972,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#707a8c", accent: "#dcb978", accentHover: "#e6c78e",
 			accentPressed: "#bf9d5e", accentText: "#1f2430", danger: "#f28779",
 			warning: "#ffad66", success: "#bae67e",
-			selection: ui.RGBA(220, 185, 120, 0.24), focus: ui.RGBA(220, 185, 120, 0.50),
+			selection: style.RGBA(220, 185, 120, 0.24), focus: style.RGBA(220, 185, 120, 0.50),
 		})
 	}},
 	// Snow: clean white page, neutral gray text and a plain blue accent.
@@ -982,7 +983,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#666666", accent: "#4a6fa5", accentHover: "#3f6094",
 			accentPressed: "#34507c", accentText: "#ffffff", danger: "#d32f2f",
 			warning: "#b26a00", success: "#2e7d32",
-			selection: ui.RGBA(74, 111, 165, 0.2), focus: ui.RGBA(74, 111, 165, 0.55),
+			selection: style.RGBA(74, 111, 165, 0.2), focus: style.RGBA(74, 111, 165, 0.55),
 		})
 	}},
 	// Paper: warm newsprint paper, near-black ink and an ink-blue accent.
@@ -993,7 +994,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#5f594c", accent: "#3f5f7a", accentHover: "#365269",
 			accentPressed: "#2b4256", accentText: "#ffffff", danger: "#c62828",
 			warning: "#8a5a00", success: "#2e7d32",
-			selection: ui.RGBA(63, 95, 122, 0.2), focus: ui.RGBA(63, 95, 122, 0.55),
+			selection: style.RGBA(63, 95, 122, 0.2), focus: style.RGBA(63, 95, 122, 0.55),
 		})
 	}},
 	// VS Code's Light Modern, its default light theme: a white editor, #3b3b3b
@@ -1005,7 +1006,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#616161", accent: "#4a78b0", accentHover: "#3f6a9e",
 			accentPressed: "#335884", accentText: "#ffffff", danger: "#cd3131",
 			warning: "#bf8803", success: "#107c10",
-			selection: ui.RGBA(74, 120, 176, 0.2), focus: ui.RGBA(74, 120, 176, 0.55),
+			selection: style.RGBA(74, 120, 176, 0.2), focus: style.RGBA(74, 120, 176, 0.55),
 		})
 	}},
 	// Sage: white page, slate text and a muted sage green.
@@ -1016,7 +1017,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#5a6b7b", accent: "#437a5c", accentHover: "#3a6b50",
 			accentPressed: "#2f5640", accentText: "#ffffff", danger: "#c62828",
 			warning: "#9a6700", success: "#1f7a52",
-			selection: ui.RGBA(67, 122, 92, 0.2), focus: ui.RGBA(67, 122, 92, 0.55),
+			selection: style.RGBA(67, 122, 92, 0.2), focus: style.RGBA(67, 122, 92, 0.55),
 		})
 	}},
 	// Sky: cool blue-gray page with navy text and a lapis blue accent.
@@ -1027,7 +1028,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#55627e", accent: "#5471a8", accentHover: "#48639a",
 			accentPressed: "#3a5180", accentText: "#ffffff", danger: "#c62828",
 			warning: "#9a6700", success: "#2e7d32",
-			selection: ui.RGBA(84, 113, 168, 0.2), focus: ui.RGBA(84, 113, 168, 0.55),
+			selection: style.RGBA(84, 113, 168, 0.2), focus: style.RGBA(84, 113, 168, 0.55),
 		})
 	}},
 	// Cream: cream page, brown-black text and an amber accent.
@@ -1038,7 +1039,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#6e6544", accent: "#8f6a2e", accentHover: "#7d5c27",
 			accentPressed: "#664b1f", accentText: "#ffffff", danger: "#b3261e",
 			warning: "#8a6100", success: "#3f7a1f",
-			selection: ui.RGBA(143, 106, 46, 0.2), focus: ui.RGBA(143, 106, 46, 0.55),
+			selection: style.RGBA(143, 106, 46, 0.2), focus: style.RGBA(143, 106, 46, 0.55),
 		})
 	}},
 	// Mint: soft green-white page with deep green-black text and a teal accent.
@@ -1049,7 +1050,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#4f6660", accent: "#437a73", accentHover: "#3a6b65",
 			accentPressed: "#2f5651", accentText: "#ffffff", danger: "#c62828",
 			warning: "#9a6700", success: "#2e7d32",
-			selection: ui.RGBA(67, 122, 115, 0.2), focus: ui.RGBA(67, 122, 115, 0.55),
+			selection: style.RGBA(67, 122, 115, 0.2), focus: style.RGBA(67, 122, 115, 0.55),
 		})
 	}},
 	// Lavender: pale lavender page with dark violet text and a purple accent.
@@ -1060,7 +1061,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#625a7a", accent: "#7a62ab", accentHover: "#6b559a",
 			accentPressed: "#574679", accentText: "#ffffff", danger: "#c62828",
 			warning: "#9a6700", success: "#2e7d32",
-			selection: ui.RGBA(122, 98, 171, 0.2), focus: ui.RGBA(122, 98, 171, 0.55),
+			selection: style.RGBA(122, 98, 171, 0.2), focus: style.RGBA(122, 98, 171, 0.55),
 		})
 	}},
 	// Typewriter: aged cream paper, soft typewriter-ink brown text and a muted
@@ -1072,7 +1073,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#6f6454", accent: "#83735a", accentHover: "#766750",
 			accentPressed: "#62553f", accentText: "#ffffff", danger: "#a8432f",
 			warning: "#8a6100", success: "#4f7a3a",
-			selection: ui.RGBA(131, 115, 90, 0.2), focus: ui.RGBA(131, 115, 90, 0.55),
+			selection: style.RGBA(131, 115, 90, 0.2), focus: style.RGBA(131, 115, 90, 0.55),
 		})
 	}},
 	// VS Code's Light High Contrast roles: white editor and input surfaces,
@@ -1084,7 +1085,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#515151", accent: "#3f6f9f", accentHover: "#345f8b",
 			accentPressed: "#284c70", accentText: "#ffffff", danger: "#b5200d",
 			warning: "#795e26", success: "#096d48",
-			selection: ui.RGBA(15, 74, 133, 0.22), focus: ui.RGBA(0, 107, 189, 1),
+			selection: style.RGBA(15, 74, 133, 0.22), focus: style.RGBA(0, 107, 189, 1),
 		})
 	}},
 	// VS Code's Dark High Contrast roles: black editor and input surfaces,
@@ -1096,7 +1097,7 @@ var themeChoices = map[string]themeChoice{
 			textMuted: "#b3b3b3", accent: "#7fb4d6", accentHover: "#96c3e0",
 			accentPressed: "#639cc0", accentText: "#000000", danger: "#f48771",
 			warning: "#ffff00", success: "#7ca668",
-			selection: ui.RGBA(111, 195, 223, 0.38), focus: ui.RGBA(111, 195, 223, 1),
+			selection: style.RGBA(111, 195, 223, 0.38), focus: style.RGBA(111, 195, 223, 1),
 		})
 	}},
 }
@@ -1108,7 +1109,7 @@ type paletteColors struct {
 	text, textMuted                                           string
 	accent, accentHover, accentPressed, accentText            string
 	danger, warning, success                                  string
-	selection, focus                                          ui.Color
+	selection, focus                                          style.Color
 }
 
 // systemLightTheme is the light appearance the System choice follows. The
@@ -1123,25 +1124,25 @@ func systemLightTheme() *ui.Theme {
 		textMuted: "#566070", accent: "#4a6fb0", accentHover: "#3f60a0",
 		accentPressed: "#34508a", accentText: "#ffffff", danger: "#c62828",
 		warning: "#b45309", success: "#15803d",
-		selection: ui.RGBA(74, 111, 176, 0.22), focus: ui.RGBA(74, 111, 176, 0.55),
+		selection: style.RGBA(74, 111, 176, 0.22), focus: style.RGBA(74, 111, 176, 0.55),
 	})
 }
 
 func palette(base *ui.Theme, c paletteColors) *ui.Theme {
-	base.Background = ui.Hex(c.background)
-	base.Surface = ui.Hex(c.surface)
-	base.SurfaceHover = ui.Hex(c.surfaceHover)
-	base.SurfacePressed = ui.Hex(c.surfacePressed)
-	base.Border = ui.Hex(c.border)
-	base.Text = ui.Hex(c.text)
-	base.TextMuted = ui.Hex(c.textMuted)
-	base.Accent = ui.Hex(c.accent)
-	base.AccentHover = ui.Hex(c.accentHover)
-	base.AccentPressed = ui.Hex(c.accentPressed)
-	base.AccentText = ui.Hex(c.accentText)
-	base.Danger = ui.Hex(c.danger)
-	base.Warning = ui.Hex(c.warning)
-	base.Success = ui.Hex(c.success)
+	base.Background = style.Hex(c.background)
+	base.Surface = style.Hex(c.surface)
+	base.SurfaceHover = style.Hex(c.surfaceHover)
+	base.SurfacePressed = style.Hex(c.surfacePressed)
+	base.Border = style.Hex(c.border)
+	base.Text = style.Hex(c.text)
+	base.TextMuted = style.Hex(c.textMuted)
+	base.Accent = style.Hex(c.accent)
+	base.AccentHover = style.Hex(c.accentHover)
+	base.AccentPressed = style.Hex(c.accentPressed)
+	base.AccentText = style.Hex(c.accentText)
+	base.Danger = style.Hex(c.danger)
+	base.Warning = style.Hex(c.warning)
+	base.Success = style.Hex(c.success)
 	base.Selection = c.selection
 	base.Focus = c.focus
 	return base
@@ -1159,45 +1160,45 @@ var accentNames = []string{
 // accentChoices are the colors behind accentNames: muted, low-chroma tones
 // that read as a soft wash rather than a neon one, while still holding their
 // own as text and icons on a dark or a light page.
-var accentChoices = map[string]ui.Color{
-	"Blue":     ui.Hex("#6b8fd6"),
-	"Sky":      ui.Hex("#6690b5"),
-	"Cyan":     ui.Hex("#5d95a3"),
-	"Teal":     ui.Hex("#5a9792"),
-	"Emerald":  ui.Hex("#5d9a86"),
-	"Green":    ui.Hex("#6b9a78"),
-	"Lime":     ui.Hex("#83954b"),
-	"Yellow":   ui.Hex("#9c8f3f"),
-	"Amber":    ui.Hex("#a68b45"),
-	"Orange":   ui.Hex("#bf7c50"),
-	"Red":      ui.Hex("#c56f6f"),
-	"Rose":     ui.Hex("#c26f7f"),
-	"Pink":     ui.Hex("#bf74a4"),
-	"Violet":   ui.Hex("#987bc4"),
-	"Lavender": ui.Hex("#8f78bd"),
-	"Indigo":   ui.Hex("#7d82cf"),
-	"Slate":    ui.Hex("#7d8aa0"),
+var accentChoices = map[string]style.Color{
+	"Blue":     style.Hex("#6b8fd6"),
+	"Sky":      style.Hex("#6690b5"),
+	"Cyan":     style.Hex("#5d95a3"),
+	"Teal":     style.Hex("#5a9792"),
+	"Emerald":  style.Hex("#5d9a86"),
+	"Green":    style.Hex("#6b9a78"),
+	"Lime":     style.Hex("#83954b"),
+	"Yellow":   style.Hex("#9c8f3f"),
+	"Amber":    style.Hex("#a68b45"),
+	"Orange":   style.Hex("#bf7c50"),
+	"Red":      style.Hex("#c56f6f"),
+	"Rose":     style.Hex("#c26f7f"),
+	"Pink":     style.Hex("#bf74a4"),
+	"Violet":   style.Hex("#987bc4"),
+	"Lavender": style.Hex("#8f78bd"),
+	"Indigo":   style.Hex("#7d82cf"),
+	"Slate":    style.Hex("#7d8aa0"),
 }
 
 // parseCustomAccent accepts only the opaque six-digit hex form saved by the
 // picker. Settings files are untrusted input, so malformed values never reach
 // ui.Hex, which intentionally panics on programmer errors.
-func parseCustomAccent(value string) (ui.Color, bool) {
+func parseCustomAccent(value string) (style.Color, bool) {
 	if len(value) != 7 || value[0] != '#' {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	rgb, err := strconv.ParseUint(value[1:], 16, 24)
 	if err != nil {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
-	return ui.RGB(uint8(rgb>>16), uint8(rgb>>8), uint8(rgb)), true
+	return style.RGB(uint8(rgb>>16), uint8(rgb>>8), uint8(rgb)), true
 }
 
-func formatCustomAccent(color ui.Color) string {
+func formatCustomAccent(color style.Color) string {
 	return fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B)
 }
 
-func accentColor(value string) (ui.Color, bool) {
+func accentColor(value string) (style.Color, bool) {
 	if color, ok := accentChoices[value]; ok {
 		return color, true
 	}
@@ -1206,7 +1207,7 @@ func accentColor(value string) (ui.Color, bool) {
 
 // accentText is the text drawn on an accent fill. Arbitrary picker colors need
 // a contrast comparison, rather than a hue-specific threshold, to remain legible.
-func accentText(color ui.Color) ui.Color {
+func accentText(color style.Color) style.Color {
 	linear := func(channel uint8) float64 {
 		value := float64(channel) / 255
 		if value <= 0.04045 {
@@ -1216,17 +1217,17 @@ func accentText(color ui.Color) ui.Color {
 	}
 	luminance := 0.2126*linear(color.R) + 0.7152*linear(color.G) + 0.0722*linear(color.B)
 	if luminance < 0.179 {
-		return ui.Hex("#ffffff")
+		return style.Hex("#ffffff")
 	}
-	return ui.Hex("#15171f")
+	return style.Hex("#15171f")
 }
 
 // applyAccent paints a palette with the chosen accent color: the button
 // fill, its hover and press, the text on it, and the selection and focus
 // washes that follow the accent elsewhere.
-func applyAccent(t *ui.Theme, color ui.Color) {
-	white, black := ui.RGB(255, 255, 255), ui.RGB(0, 0, 0)
-	color = ui.RGB(color.R, color.G, color.B)
+func applyAccent(t *ui.Theme, color style.Color) {
+	white, black := style.RGB(255, 255, 255), style.RGB(0, 0, 0)
+	color = style.RGB(color.R, color.G, color.B)
 	t.Accent = color
 	t.AccentText = accentText(color)
 	if t.Dark {

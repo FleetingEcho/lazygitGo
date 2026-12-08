@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 )
@@ -18,8 +19,8 @@ func TestChangeRequestFilesBuildsOnlyVisibleRows(t *testing.T) {
 	for i := range n {
 		detail.Files = append(detail.Files, forge.ChangedFile{Path: fmt.Sprintf("pkg/file%05d.go", i), Status: "modified"})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { a.changeRequestFiles(c, detail, false) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.changeRequestFiles(detail, false) })
 	}, 1200, 700)
 	tt.Frame()
 	if _, ok := tt.Find(detail.Files[0].Path); !ok {

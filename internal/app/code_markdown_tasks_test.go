@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui/richtext"
+	"github.com/egoist/mygo/ui/richtext"
 )
 
 // Ticking the tasks of a list changes the boxes and nothing else: the heading

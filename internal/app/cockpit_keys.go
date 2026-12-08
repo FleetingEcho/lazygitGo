@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // cockpitCardSection is the page a card leads to when the user presses Enter on
@@ -18,9 +18,9 @@ var cockpitCardSection = map[string]int{
 // arrows move between the cards by where they sit on the page, Left from the
 // leftmost card returns to the sidebar, and Enter opens the page the card is
 // about. The card draws the same focus ring the other panes do.
-func (a *app) cockpitCardKeys(c *ui.Context, id string, card ui.Element) ui.Element {
+func (a *app) cockpitCardKeys(id string, card ui.Element) ui.Element {
 	pane := "overview-" + id
-	e := a.keyboardPanelTabs(pane, a.keyboardPane(c, pane, card.Focusable()))
+	e := a.keyboardPanelTabs(pane, a.keyboardPane(pane, card.Focusable()))
 	// A card is a region: the arrows go to the region that way, a card, a row
 	// of buttons or, Left from the leftmost card, the sidebar.
 	for _, move := range []struct {

@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -17,7 +18,7 @@ func TestDiffWhitespaceButtonRendersOnce(t *testing.T) {
 		t.Run(fmt.Sprintf("ignore=%v", ignore), func(t *testing.T) {
 			a := newApp(fakeOpener{})
 			a.diffOptions.IgnoreWhitespace = ignore
-			tester := ui.NewTester(func(c *ui.Context) { a.diffWhitespaceButton(c) }, 300, 80)
+			tester := ui.NewTester(func() { a.diffWhitespaceButton() }, 300, 80)
 			tester.Frame()
 			labels := 0
 			for _, text := range tester.Texts() {
@@ -38,7 +39,7 @@ func TestDiffWhitespaceButtonRendersOnce(t *testing.T) {
 func TestDiffContextButtonKeepsOnlyItsCountVisible(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.diffOptions.ContextLines = 10
-	tester := ui.NewTester(func(c *ui.Context) { a.diffContextButton(c) }, 300, 80)
+	tester := ui.NewTester(func() { a.diffContextButton() }, 300, 80)
 	tester.Frame()
 	if _, found := tester.Find("Change diff context lines"); !found {
 		t.Fatalf("context control lost its accessible label: %q", tester.Texts())
@@ -105,10 +106,10 @@ func TestDiffWrapClickImmediatelyRebuildsAnAlreadyDrawnDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.diffState = state
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			editor.DiffView(c, state).FillWidth().Height(110)
-			a.diffWrapButton(c)
+	tester := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			editor.DiffView(state).FillWidth().Height(110)
+			a.diffWrapButton()
 		})
 	}, 280, 160)
 	tester.Frame()
@@ -475,10 +476,10 @@ func TestACommitRowWithUncountedLinesExplainsItself(t *testing.T) {
 	a := newApp(fakeOpener{})
 	skipped := repository.Commit{Hash: strings.Repeat("a", 40), ShortHash: "aaaaaaa", Subject: "Huge import", StatsSkipped: true}
 	counted := repository.Commit{Hash: strings.Repeat("b", 40), ShortHash: "bbbbbbb", Subject: "Small fix", LinesAdded: 3, LinesDeleted: 1}
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Gap(8).Children(func() {
-			a.commitDiffStatBlocks(c, skipped)
-			a.commitDiffStatBlocks(c, counted)
+	tester := ui.NewTester(func() {
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			a.commitDiffStatBlocks(skipped)
+			a.commitDiffStatBlocks(counted)
 		})
 	}, 400, 200)
 	tester.Frame()

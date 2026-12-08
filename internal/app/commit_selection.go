@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -25,7 +26,7 @@ func (a *app) selectedCommitsForBatch() []repository.Commit {
 // commitListElement highlights checked commits without changing the list's
 // detail cursor, clicks or keyboard behavior. Batch rows get visible breathing
 // room; ordinary history keeps its original compact layout.
-func (a *app) commitListElement(c *ui.Context, commits []repository.Commit) ui.Element {
+func (a *app) commitListElement(commits []repository.Commit) ui.Element {
 	a.commitList.RowHighlighted = nil
 	gap := float32(0)
 	if a.commitSelectionMode {
@@ -34,7 +35,7 @@ func (a *app) commitListElement(c *ui.Context, commits []repository.Commit) ui.E
 		}
 		gap = 4
 	}
-	return a.keyboardList(c, &a.commitList, len(commits)).Gap(gap)
+	return a.keyboardList(&a.commitList, len(commits)).Style(style.Gap(gap))
 }
 
 // cancelCommitSelection leaves batch mode and discards every checked commit;
@@ -47,22 +48,26 @@ func (a *app) cancelCommitSelection() {
 // commitSelectionModeButton reveals the commit checkboxes only while batch
 // selection is wanted. Leaving the mode also clears its selection, so hidden
 // commits can never be acted on accidentally.
-func (a *app) commitSelectionModeButton(c *ui.Context) {
-	theme := c.Theme()
-	button := navButton(c, "").Padding(3, 5)
+func (a *app) commitSelectionModeButton() {
+	button := navButton("").Style(style.Padding(3, 5))
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	clicked := button.Label(tr("Select multiple commits")).Tooltip(tr("Show or hide commit selection checkboxes")).Disabled(a.actionBusy).Clicked()
 	button.Children(func() {
 		// While the mode is on, the button leaves it: an X says so.
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.commitSelectionMode {
-			ui.Icon(c, closeIcon).FontSize(13).TextColor(theme.Accent)
+			ui.Icon(closeIcon).Style(style.FontSize(13), style.TextColor(style.Palette.Accent))
 			return
 		}
-		ui.Icon(c, selectCommitsIcon).FontSize(13)
+		ui.Icon(selectCommitsIcon).Style(style.FontSize(13))
 	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if a.commitSelectionMode {
-		button.Background(theme.Accent.Alpha(0.14))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.Accent.Alpha(0.14))
 	} else if button.Hovered() {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.SurfaceHover)
 	}
 	if clicked {
 		if a.commitSelectionMode {
@@ -73,13 +78,16 @@ func (a *app) commitSelectionModeButton(c *ui.Context) {
 	}
 }
 
-func (a *app) commitSelectionCheckbox(c *ui.Context, commit repository.Commit) {
+func (a *app) commitSelectionCheckbox(commit repository.Commit) {
+	c := ui.Current()
 	if !a.commitSelectionMode {
 		return
 	}
 	selected := a.commitSelection[commit.Hash]
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	c.Key("batch:" + commit.Hash)
-	recordedInput(ui.Checkbox(c, &selected, "")).Label(tr("Select commit for batch actions")).Disabled(a.actionBusy).OnClick(func() {
+	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep selected in a *ui.Signal and pass it
+	recordedInput(ui.Checkbox(&selected, "")).Label(tr("Select commit for batch actions")).Disabled(a.actionBusy).OnClick(func() {
 		a.toggleCommitForBatch(commit)
 	})
 }
@@ -94,62 +102,67 @@ func (a *app) toggleCommitForBatch(commit repository.Commit) {
 	a.commitSelection[commit.Hash] = !a.commitSelection[commit.Hash]
 }
 
-func (a *app) commitSelectionBar(c *ui.Context) {
+func (a *app) commitSelectionBar() {
+	c := ui.Current()
 	if !a.commitSelectionMode {
 		return
 	}
 	selected := a.selectedCommitsForBatch()
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, trf("%d selected", len(selected))).SingleLine().Grow(1)
-		batch := compactTextButton(navButton(c, tr("Batch actions")))
-		batch.PopoverMenuButton(func(m *ui.Menu) { a.commitBatchMenu(m, c.Services()) })
+	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.Text(trf("%d selected", len(selected))).Style(style.SingleLine(true), style.Grow(1))
+		batch := compactTextButton(navButton(tr("Batch actions")))
+		batch.PopoverMenuButton(func(m *ui.Menu) {
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
+			a.commitBatchMenu(m, c.Services())
+		})
 		batch.Disabled(a.actionBusy || len(selected) == 0)
-		iconButton(c, "Clear selection", "Exit batch selection and clear every selected commit", closeIcon, a.actionBusy, a.cancelCommitSelection)
+		iconButton("Clear selection", "Exit batch selection and clear every selected commit", closeIcon, a.actionBusy, a.cancelCommitSelection)
 	})
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 func (a *app) commitBatchMenu(m *ui.Menu, services ui.Services) {
 	selected := a.selectedCommitsForBatch()
 	if len(selected) == 0 {
 		return
 	}
-	if m.Item(tr("Cherry-pick selected commits")).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Cherry-pick selected commits")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmBatchCommits("", true)
-	}
-	if m.Item(tr("Export selected commits as mailbox patches")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Export selected commits as mailbox patches")).Disabled(a.actionBusy).OnClick(func() {
 		a.openExportPatchForm(selected)
-	}
-	if m.Item(tr("Revert selected commits")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Revert selected commits")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmRevertSelectedCommits()
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Copy selected commit hashes")).Chosen() {
+	m.Item(tr("Copy selected commit hashes")).OnClick(func() {
 		hashes := make([]string, 0, len(selected))
 		for _, commit := range selected {
 			hashes = append(hashes, commit.Hash)
 		}
 		a.notifyCopied(services, "commit hashes", strings.Join(hashes, "\n"))
-	}
-	if m.Item(tr("Copy selected commits as a list")).Chosen() {
+	})
+	m.Item(tr("Copy selected commits as a list")).OnClick(func() {
 		lines := make([]string, 0, len(selected))
 		for _, commit := range selected {
 			lines = append(lines, commit.ShortHash+" "+commit.Subject)
 		}
 		a.notifyCopied(services, "commit list", strings.Join(lines, "\n"))
-	}
-	if m.Item(tr("Tag selected commits…")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Tag selected commits…")).Disabled(a.actionBusy).OnClick(func() {
 		a.openBatchCommitAttributeForm(commitAttributeTagPrefix)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Add co-author to selected commits…")).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Add co-author to selected commits…")).Disabled(a.actionBusy).OnClick(func() {
 		a.openBatchCommitAttributeForm(commitAttributeCoAuthor)
-	}
-	if m.Item(tr("Change author of selected commits…")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Change author of selected commits…")).Disabled(a.actionBusy).OnClick(func() {
 		a.openBatchCommitAttributeForm(commitAttributeAuthor)
-	}
-	if m.Item(tr("Reset author of selected commits")).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Reset author of selected commits")).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmResetBatchCommitAuthor()
-	}
+	})
 	m.Separator()
 	for _, entry := range []struct {
 		label  string
@@ -161,9 +174,9 @@ func (a *app) commitBatchMenu(m *ui.Menu, services ui.Services) {
 		{"Move selected commits toward older history", repository.RangeMoveOlder},
 		{"Drop selected commits", repository.RangeDrop},
 	} {
-		if m.Item(tr(entry.label)).Disabled(a.actionBusy || len(selected) < 2).Chosen() {
+		m.Item(tr(entry.label)).Disabled(a.actionBusy || len(selected) < 2).OnClick(func() {
 			a.confirmBatchCommits(entry.action, false)
-		}
+		})
 	}
 }
 

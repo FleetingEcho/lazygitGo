@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // editorShortcutColumnWidth leaves room for the icon, spacing and the full
@@ -30,7 +31,7 @@ func (a *app) stopEditorShortcutRecording() {
 	a.code.shortcutError = ""
 }
 
-func (a *app) setEditorShortcutBinding(c *ui.Context, action editorShortcutAction, slot int, binding *editor.Binding) {
+func (a *app) setEditorShortcutBinding(action editorShortcutAction, slot int, binding *editor.Binding) {
 	draft := cloneEditorShortcutOverrides(a.settings.EditorKeyBindings)
 	if draft == nil {
 		draft = make(map[string][]string)
@@ -76,10 +77,10 @@ func (a *app) setEditorShortcutBinding(c *ui.Context, action editorShortcutActio
 	a.code.shortcutRecording = ""
 	a.code.shortcutError = ""
 	a.settings.EditorKeyBindings = draft
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
-func (a *app) resetEditorShortcut(c *ui.Context, action editorShortcutAction) {
+func (a *app) resetEditorShortcut(action editorShortcutAction) {
 	draft := cloneEditorShortcutOverrides(a.settings.EditorKeyBindings)
 	delete(draft, action.id)
 	if resolution := resolveEditorShortcutOverrides(draft); resolution.issue != nil {
@@ -88,16 +89,16 @@ func (a *app) resetEditorShortcut(c *ui.Context, action editorShortcutAction) {
 	}
 	a.settings.EditorKeyBindings = draft
 	a.stopEditorShortcutRecording()
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
-func (a *app) restoreEditorShortcutDefaults(c *ui.Context) {
+func (a *app) restoreEditorShortcutDefaults() {
 	a.settings.EditorKeyBindings = nil
 	a.stopEditorShortcutRecording()
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
-func (a *app) editorShortcutCaptureEvent(c *ui.Context, action editorShortcutAction, slot int, event ui.InputEvent) bool {
+func (a *app) editorShortcutCaptureEvent(action editorShortcutAction, slot int, event ui.InputEvent) bool {
 	if a.code.shortcutRecording != action.id || a.code.shortcutSlot != slot {
 		return false
 	}
@@ -126,7 +127,7 @@ func (a *app) editorShortcutCaptureEvent(c *ui.Context, action editorShortcutAct
 		return false
 	}
 	if key == ui.KeyBackspace && event.Mods == 0 {
-		a.setEditorShortcutBinding(c, action, slot, nil)
+		a.setEditorShortcutBinding(action, slot, nil)
 		return true
 	}
 	if key == ui.KeyEnter && event.Mods == 0 {
@@ -137,49 +138,55 @@ func (a *app) editorShortcutCaptureEvent(c *ui.Context, action editorShortcutAct
 		a.code.shortcutError = err.Error()
 		return true
 	}
-	a.setEditorShortcutBinding(c, action, slot, &binding)
+	a.setEditorShortcutBinding(action, slot, &binding)
 	return true
 }
 
-func (a *app) editorShortcutSettings(c *ui.Context) {
+func (a *app) editorShortcutSettings() {
+	c := ui.Current()
 	theme := c.Theme()
 	resolution := resolveEditorShortcutOverrides(a.settings.EditorKeyBindings)
-	title := ui.Text(c, tr("Keyboard shortcuts")).Bold().FontSize(theme.FontSize + 1)
+	title := ui.Text(tr("Keyboard shortcuts")).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize+1))
 	if a.settingsUI.revealShortcuts {
-		title.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+		title.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
 		a.settingsUI.revealShortcuts = false
 	}
-	ui.Text(c, tr("Customize shortcuts for the focused code editor. Click a key, then press a new combination.")).
-		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-	ui.Column(c).FillWidth().Gap(10).Padding(12).Background(theme.Surface.Alpha(0.55)).
-		Border(1, theme.Border).Radius(theme.Radius + 5).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Icon(c, keyboardIcon).FontSize(17).TextColor(theme.Accent)
-			ui.Column(c).Gap(2).Grow(1).Children(func() {
-				ui.Text(c, tr("Editor key bindings")).Bold()
-				ui.Text(c, tr("Up to two shortcuts per action")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+	ui.Text(tr("Customize shortcuts for the focused code editor. Click a key, then press a new combination.")).
+		Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+	// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.55)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(12), s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.Radius(theme.Radius+5)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Icon(keyboardIcon).Style(s.FontSize(17), s.TextColor(s.Palette.Accent))
+			ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+				ui.Text(tr("Editor key bindings")).Style(s.FontWeight(s.Bold))
+				ui.Text(tr("Up to two shortcuts per action")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 			})
-			reset := compactTextButton(navButton(c, tr("Restore defaults"))).
+			reset := compactTextButton(navButton(tr("Restore defaults"))).
 				Label(tr("Restore default editor shortcuts")).Tooltip(tr("Remove all customized editor shortcuts")).
 				Disabled(len(a.settings.EditorKeyBindings) == 0)
-			if reset.Clicked() {
-				a.restoreEditorShortcutDefaults(c)
-			}
+			reset.OnClick(func() {
+				a.restoreEditorShortcutDefaults()
+			})
 		})
-		filter := recordedField(ui.SearchField(c, &a.code.shortcutQuery)).Label(tr("Filter editor shortcuts")).
-			Placeholder(tr("Filter editor shortcuts")).Grow(1)
+		// TODO(mygo 1.0): ui.SearchField takes a signal in 1.0, not a pointer: keep a.code.shortcutQuery in a *ui.Signal and pass it
+		filter := recordedField(ui.SearchField(&a.code.shortcutQuery)).Label(tr("Filter editor shortcuts")).
+			Placeholder(tr("Filter editor shortcuts")).Style(s.Grow(1))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if filter.Changed() {
 			a.code.shortcutRecording = ""
 			a.code.shortcutError = ""
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if resolution.issue != nil {
-			ui.Text(c, trf("Some stored shortcuts were ignored: %s", resolution.issue.Error())).
-				TextColor(theme.Warning).FontSize(theme.FontSize - 1)
+			ui.Text(trf("Some stored shortcuts were ignored: %s", resolution.issue.Error())).
+				Style(s.TextColor(s.Palette.Warning), s.FontSize(theme.FontSize-1))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.code.shortcutError != "" {
-			ui.Text(c, a.code.shortcutError).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+			ui.Text(a.code.shortcutError).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 		}
-		a.editorShortcutHeader(c)
+		a.editorShortcutHeader()
 		query := strings.ToLower(strings.TrimSpace(a.code.shortcutQuery))
 		visible := 0
 		for _, action := range editorShortcutActions() {
@@ -187,82 +194,94 @@ func (a *app) editorShortcutSettings(c *ui.Context) {
 				continue
 			}
 			visible++
-			a.editorShortcutSettingRow(c, action, resolution.byID[action.id])
+			a.editorShortcutSettingRow(action, resolution.byID[action.id])
 		}
 		if visible == 0 {
-			ui.Column(c).Center().Gap(7).Padding(22).Children(func() {
-				ui.Icon(c, searchIcon).FontSize(20).TextColor(theme.TextMuted)
-				ui.Text(c, tr("No editor shortcuts match this filter")).TextColor(theme.TextMuted).TextAlign(ui.Center)
+			ui.Column().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(7), s.Padding(22)).Children(func() {
+				ui.Icon(searchIcon).Style(s.FontSize(20), s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("No editor shortcuts match this filter")).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 			})
 		}
 	})
 }
 
-func (a *app) editorShortcutHeader(c *ui.Context) {
+func (a *app) editorShortcutHeader() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(0, 2, 3).Children(func() {
-		ui.Text(c, tr("Action")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2).Grow(1)
-		ui.Text(c, tr("Primary")).Width(editorShortcutColumnWidth).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2)
-		ui.Text(c, tr("Secondary")).Width(editorShortcutColumnWidth).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2)
-		ui.Box(c).Width(24)
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Padding(0, 2, 3).Children(func() {
+		ui.Text(tr("Action")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.Grow(1))
+		ui.Text(tr("Primary")).Style(s.Width(editorShortcutColumnWidth), s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2))
+		ui.Text(tr("Secondary")).Style(s.Width(editorShortcutColumnWidth), s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2))
+		ui.Box().Style(s.Width(24))
 	})
 }
 
-func (a *app) editorShortcutSettingRow(c *ui.Context, action editorShortcutAction, bindings []editor.Binding) {
+func (a *app) editorShortcutSettingRow(action editorShortcutAction, bindings []editor.Binding) {
+	c := ui.Current()
 	theme := c.Theme()
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	c.Key("editor-shortcut-row:" + action.id)
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(3, 2).Children(func() {
-		ui.Text(c, tr(action.label)).Grow(1).SingleLine().Ellipsis("…")
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(3, 2)).Children(func() {
+		ui.Text(tr(action.label)).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"))
 		for slot := 0; slot < 2; slot++ {
 			bindingText := tr("Not set")
 			if slot < len(bindings) {
 				bindingText = editorShortcutDisplay(bindings[slot])
 			}
 			if slot == 1 && slot >= len(bindings) && len(bindings) == 0 {
-				ui.Box(c).Width(editorShortcutColumnWidth).MinWidth(editorShortcutColumnWidth).Height(30)
+				ui.Box().Style(s.Width(editorShortcutColumnWidth), s.MinWidth(editorShortcutColumnWidth), s.Height(30))
 				continue
 			}
 			c.Key(fmt.Sprintf("editor-shortcut:%d", slot))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.code.shortcutRecording == action.id && a.code.shortcutSlot == slot {
-				a.editorShortcutRecorder(c, action, slot)
+				a.editorShortcutRecorder(action, slot)
 			} else {
-				button := navButtonBase(c).Width(editorShortcutColumnWidth).MinWidth(editorShortcutColumnWidth).Height(30).Gap(5).Padding(3, 7).Radius(theme.Radius).
-					Background(theme.Background).Border(1, theme.Border).
+				button := navButtonBase().Style(s.Width(editorShortcutColumnWidth), s.MinWidth(editorShortcutColumnWidth), s.Height(30), s.Gap(5), s.Padding(3, 7), s.Radius(theme.Radius), s.Background(s.Palette.
+					Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+					Border)).
 					Label(editorShortcutRecordLabel(action, slot)).Tooltip(tr("Click, then press a shortcut"))
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if button.Hovered() {
-					button.Background(theme.SurfaceHover)
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					button.Background(s.Palette.SurfaceHover)
 				}
 				button.Children(func() {
-					ui.Icon(c, keyboardIcon).FontSize(12).TextColor(theme.TextMuted)
-					ui.Text(c, bindingText).FontSize(theme.FontSize - 1).SingleLine().Ellipsis("…").Grow(1).TextAlign(ui.End)
+					ui.Icon(keyboardIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.Text(bindingText).Style(s.FontSize(theme.FontSize-1), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.TextAlign(s.End))
 				})
-				if button.Clicked() {
+				button.OnClick(func() {
 					a.beginEditorShortcutRecording(action, slot)
-				}
+				})
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if _, customized := a.settings.EditorKeyBindings[action.id]; customized {
 			action := action
-			flatIconButton(c, trf("Reset %s shortcuts", tr(action.label)), "Restore this action's default shortcuts", revertIcon, 13, 4, false, func() {
-				a.resetEditorShortcut(c, action)
+			flatIconButton(trf("Reset %s shortcuts", tr(action.label)), "Restore this action's default shortcuts", revertIcon, 13, 4, false, func() {
+				a.resetEditorShortcut(action)
 			})
 		} else {
-			ui.Box(c).Width(24).Height(24)
+			ui.Box().Style(s.Width(24), s.Height(24))
 		}
 	})
 }
 
-func (a *app) editorShortcutRecorder(c *ui.Context, action editorShortcutAction, slot int) {
+func (a *app) editorShortcutRecorder(action editorShortcutAction, slot int) {
+	c := ui.Current()
 	theme := c.Theme()
-	input := navButtonBase(c).Width(editorShortcutColumnWidth).MinWidth(editorShortcutColumnWidth).Height(30).Gap(5).Padding(2, 7).
-		AutoFocus().Border(1, theme.Accent).Radius(theme.Radius).
-		Background(theme.Accent.Alpha(0.09)).
+	// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.09)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	input := navButtonBase().Style(s.Width(editorShortcutColumnWidth), s.MinWidth(editorShortcutColumnWidth), s.Height(30), s.Gap(5), s.Padding(2, 7), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Accent), s.Radius(theme.Radius), s.Background(s.Palette.
+		Accent.Alpha(0.09))).AutoFocus().
 		Label(editorShortcutRecordLabel(action, slot)).Tooltip(tr("Escape cancels; Backspace clears this shortcut"))
 	input.Children(func() {
-		ui.Icon(c, keyboardIcon).FontSize(12).TextColor(theme.Accent)
-		ui.Text(c, tr("Press a shortcut")).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).Grow(1).SingleLine().Ellipsis("…").TextAlign(ui.End)
+		ui.Icon(keyboardIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
+		ui.Text(tr("Press a shortcut")).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.End))
 	})
+	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 	input.HandleInput(func(event ui.InputEvent) bool {
-		return a.editorShortcutCaptureEvent(c, action, slot, event)
+		return a.editorShortcutCaptureEvent(action, slot, event)
 	})
 }

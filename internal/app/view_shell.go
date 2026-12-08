@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // The workspace sections, in tab order; the indices match a.workspaceTab and
@@ -67,22 +68,23 @@ const navPaneDefault = 172
 // boundary below contains it. It is nil in the running app.
 var uiFaultHook func()
 
-func (a *app) view(c *ui.Context) {
-	a.frame(c, c.Theme().Dark, 0)
+func (a *app) view() {
+	c := ui.Current()
+	a.frame(c.Theme().Dark, 0)
 }
 
 // frame builds one page under a theme whose light or dark base the window
 // settled: a tab draws inside the window's chrome, which does the same, so
 // the System theme resolves against the desktop rather than against a palette
 // the chrome already applied.
-func (a *app) frame(c *ui.Context, systemDark bool, topInset float32) {
+func (a *app) frame(systemDark bool, topInset float32) {
 	// A fault while building a frame must not close the window: it is caught,
 	// remembered, and the next pass draws the safe screen. The handler returns
 	// without building another element, because MyGo restores the frame's
 	// parent only on a normal return, and the next pass starts from the root.
-	defer a.recoverView(c)
+	defer a.recoverView()
 	if a.crash != "" {
-		a.crashView(c)
+		a.crashView()
 		return
 	}
 	if uiFaultHook != nil {
@@ -90,14 +92,15 @@ func (a *app) frame(c *ui.Context, systemDark bool, topInset float32) {
 	}
 	// The theme is settled before anything builds, so every pane, menu and
 	// tooltip of the frame takes its colors and metrics.
-	a.applySettingsFor(c, systemDark)
-	a.bodyView(c, topInset)
+	a.applySettingsFor(systemDark)
+	a.bodyView(topInset)
 }
 
 // bodyView builds the page after the theme and the language are settled.
 // topInset is the room the window's own chrome takes above the page, so the
 // notifications and macOS's native window controls stay clear of overlays.
-func (a *app) bodyView(c *ui.Context, topInset float32) {
+func (a *app) bodyView(topInset float32) {
+	c := ui.Current()
 	a.keyboardPrevious = append(a.keyboardPrevious[:0], a.keyboardPanes...)
 	a.keyboardPanes = a.keyboardPanes[:0]
 	a.keyboardRectsPrev, a.keyboardRects = a.keyboardRects, a.keyboardRectsPrev
@@ -122,9 +125,10 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	buttonSink = a
 	defer func() { buttonSink = nil }()
 	a.applyPendingRecent()
+	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	a.services = c.Services()
-	a.installShortcutObserver(c)
-	a.registerShortcuts(c)
+	a.installShortcutObserver()
+	a.registerShortcuts()
 	overlayTopInset := float32(0)
 	if systemWindowControls {
 		// AppKit keeps its traffic lights above window-relative overlays.
@@ -134,88 +138,89 @@ func (a *app) bodyView(c *ui.Context, topInset float32) {
 	}
 	if a.state == stateReady {
 		a.flushEdits()
-		a.appView(c, overlayTopInset)
+		a.appView(overlayTopInset)
 	} else if a.overview != nil {
-		a.overviewView(c)
+		a.overviewView()
 	} else {
-		a.welcomeView(c, topInset)
+		a.welcomeView(topInset)
 	}
-	a.branchFullscreenView(c, overlayTopInset)
-	a.diffFullscreenView(c, overlayTopInset)
-	a.requestDiffFullscreen(c, overlayTopInset)
-	a.commitActionModals(c)
-	a.rebasePlanModal(c)
-	a.branchFormModal(c)
-	a.backupBranchModal(c)
-	a.backupStashedModal(c)
-	a.stackSyncModal(c)
-	a.repositoryPerformanceModal(c)
-	a.moveCommitsModal(c)
-	a.recoveryModal(c)
-	a.stashFormModal(c)
-	a.stashRenameModal(c)
-	a.reflogFilterModal(c)
-	a.listFilterModals(c)
-	a.remoteFormModal(c)
-	a.forkRemoteModal(c)
-	a.remoteWebURLFormModal(c)
-	a.commitFormModal(c)
-	a.commitPatternModal(c)
-	a.tagFormModal(c)
-	a.worktreeFormModal(c)
-	a.agentTaskFormModal(c)
-	a.worktreeMoveFormModal(c)
-	a.worktreeLockFormModal(c)
-	a.worktreeRepairFormModal(c)
-	a.worktreePruneFormModal(c)
-	a.submoduleFormModal(c)
-	a.submoduleEditModal(c)
-	a.homeWorktreesModal(c)
-	a.overviewPickerModal(c)
-	a.overviewSetupModal(c, a.pickerEdit)
-	a.recentRenameModal(c)
-	a.codeFileFormModal(c)
-	a.codeWorkspaceFolderModal(c)
-	a.codeLanguageDialogView(c)
-	a.terminalRenameModal(c)
-	a.cloneModal(c)
-	a.bisectFormModal(c)
-	a.exportPatchFormModal(c)
-	a.sshWorkspaceModal(c)
-	a.hostingAccessModal(c)
-	a.hostingToolPathsModal(c)
-	a.changeRequestFilterModal(c)
-	a.changeRequestDisplayOptions(c)
-	a.patchPreviewModal(c)
-	a.customPatchModal(c)
-	a.customPatchHistoryModal(c)
-	a.changeCourierModal(c)
-	a.commandLogModal(c)
-	a.commandPromptModal(c)
-	a.settingsModal(c)
-	a.themeEditorModal(c)
-	a.keybindingsModal(c)
-	a.commitFilterModal(c)
-	a.branchListFilterModal(c)
-	a.historyChangesModal(c)
-	a.confirmModal(c)
-	a.sshHostKeyModal(c)
+	a.branchFullscreenView(overlayTopInset)
+	a.diffFullscreenView(overlayTopInset)
+	a.requestDiffFullscreen(overlayTopInset)
+	a.commitActionModals()
+	a.rebasePlanModal()
+	a.branchFormModal()
+	a.backupBranchModal()
+	a.backupStashedModal()
+	a.stackSyncModal()
+	a.repositoryPerformanceModal()
+	a.moveCommitsModal()
+	a.recoveryModal()
+	a.stashFormModal()
+	a.stashRenameModal()
+	a.reflogFilterModal()
+	a.listFilterModals()
+	a.remoteFormModal()
+	a.forkRemoteModal()
+	a.remoteWebURLFormModal()
+	a.commitFormModal()
+	a.commitPatternModal()
+	a.tagFormModal()
+	a.worktreeFormModal()
+	a.agentTaskFormModal()
+	a.worktreeMoveFormModal()
+	a.worktreeLockFormModal()
+	a.worktreeRepairFormModal()
+	a.worktreePruneFormModal()
+	a.submoduleFormModal()
+	a.submoduleEditModal()
+	a.homeWorktreesModal()
+	a.overviewPickerModal()
+	a.overviewSetupModal(a.pickerEdit)
+	a.recentRenameModal()
+	a.codeFileFormModal()
+	a.codeWorkspaceFolderModal()
+	a.codeLanguageDialogView()
+	a.terminalRenameModal()
+	a.cloneModal()
+	a.bisectFormModal()
+	a.exportPatchFormModal()
+	a.sshWorkspaceModal()
+	a.hostingAccessModal()
+	a.hostingToolPathsModal()
+	a.changeRequestFilterModal()
+	a.changeRequestDisplayOptions()
+	a.patchPreviewModal()
+	a.customPatchModal()
+	a.customPatchHistoryModal()
+	a.changeCourierModal()
+	a.commandLogModal()
+	a.commandPromptModal()
+	a.settingsModal()
+	a.themeEditorModal()
+	a.keybindingsModal()
+	a.commitFilterModal()
+	a.branchListFilterModal()
+	a.historyChangesModal()
+	a.confirmModal()
+	a.sshHostKeyModal()
 	// Last of the dialogs: the switch that raises it sits in Settings and in
 	// the recovery dialog, and the notice must show above both.
-	a.safetyJournalWarningModal(c)
+	a.safetyJournalWarningModal()
 	a.keyboardTextFocus = c.FocusTakesText()
-	a.finishKeyboardFrame(c)
+	a.finishKeyboardFrame()
 	// Notifications are queued by the actions this pass ran, so they are
 	// added after everything else and drawn over it.
-	a.flushToasts(c)
-	a.toastViewport(c, topInset)
+	a.flushToasts()
+	a.toastViewport(topInset)
 }
 
 // recoverView contains a panic raised while the frame built. It records what
 // happened, tells the command log, and asks for another frame, on which the
 // safe screen draws. If the safe screen itself fails, the last good frame is
 // left alone rather than scheduling a loop.
-func (a *app) recoverView(c *ui.Context) {
+func (a *app) recoverView() {
+	c := ui.Current()
 	r := recover()
 	if r == nil || a.crash != "" {
 		return
@@ -225,6 +230,7 @@ func (a *app) recoverView(c *ui.Context) {
 		a.commandLog.Note("Unexpected UI failure: " + a.crash)
 	}
 	if c != nil {
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 	}
 }
@@ -240,28 +246,27 @@ func describeFault(r any) string {
 // crashView is the safe screen a build fault falls back to. It keeps the
 // window usable: the repository can be put aside and another opened, or the
 // frame tried again once the cause has passed.
-func (a *app) crashView(c *ui.Context) {
-	theme := c.Theme()
-	ui.Column(c).Fill().Center().Gap(14).Padding(28).Children(func() {
-		ui.Box(c).Size(52, 52).Radius(14).Center().
-			Background(theme.Danger.Alpha(0.14)).Children(func() {
-			ui.Icon(c, conflictIcon).FontSize(26).TextColor(theme.Danger)
+func (a *app) crashView() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(14), s.Padding(28)).Children(func() {
+		// TODO(mygo 1.0): .Background(s.Palette.Danger.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(52), s.Height(52), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+			Danger.Alpha(0.14))).Children(func() {
+			ui.Icon(conflictIcon).Style(s.FontSize(26), s.TextColor(s.Palette.Danger))
 		})
-		ui.Text(c, tr("This window hit an unexpected problem")).FontSize(21).Bold().
-			TextAlign(ui.Center)
-		ui.Text(c, tr("The fault was contained, and the repository was not changed by it. "+
+		ui.Text(tr("This window hit an unexpected problem")).Style(s.FontSize(21), s.FontWeight(s.Bold), s.TextAlign(s.Center))
+		ui.Text(tr("The fault was contained, and the repository was not changed by it. "+
 			"Go back to the picker, or try drawing the window again.")).
-			TextColor(theme.TextMuted).TextAlign(ui.Center).MaxWidth(560)
-		ui.Text(c, a.crash).TextColor(theme.Danger).TextAlign(ui.Center).
-			MaxWidth(560).Selectable()
-		ui.Row(c).Gap(8).Children(func() {
-			if navPrimaryButton(c, tr("Back to repositories")).Clicked() {
+			Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.MaxWidth(560))
+		ui.Text(a.crash).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center), s.MaxWidth(560)).Selectable()
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.crash, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			navPrimaryButton(tr("Back to repositories")).OnClick(func() {
 				a.crash = ""
 				a.closeRepository()
-			}
-			if navButton(c, tr("Try again")).Clicked() {
+			})
+			navButton(tr("Try again")).OnClick(func() {
 				a.crash = ""
-			}
+			})
 		})
 	})
 }
@@ -270,7 +275,8 @@ func (a *app) crashView(c *ui.Context) {
 // preferences. The System theme asks the window for the desktop's appearance
 // rather than the palette this frame already applied, so the window chrome and
 // its pages agree on it.
-func (a *app) applySettingsFor(c *ui.Context, systemDark bool) {
+func (a *app) applySettingsFor(systemDark bool) {
+	c := ui.Current()
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose
 	c.SetTheme(themeForSettingsCached(a.settings, systemDark))
@@ -280,66 +286,71 @@ func (a *app) applySettingsFor(c *ui.Context, systemDark bool) {
 
 // pickerErrorView shows a failed open beside the path form while the recent
 // list remains available.
-func (a *app) pickerErrorView(c *ui.Context) {
+func (a *app) pickerErrorView() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).MaxWidth(720).FillWidth().AlignSelf(ui.Center).Gap(6).
-		Padding(16, 18).Background(theme.Danger.Alpha(0.1)).
-		Border(1, theme.Danger.Alpha(0.45)).Radius(theme.Radius + 4).
+	// TODO(mygo 1.0): .Background(s.Palette.Danger.Alpha(0.1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(s.Palette.Danger.Alpha(0.45)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.MaxWidth(720), s.Width(s.Fill), s.AlignSelf(s.Center), s.Gap(6), s.Padding(16, 18), s.Background(s.Palette.
+		Danger.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Danger.Alpha(0.45)), s.Radius(theme.Radius+4)).
 		Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Icon(c, abortIcon).FontSize(16).TextColor(theme.Danger)
-				ui.Text(c, tr("Could not open repository")).FontSize(16).
-					Bold().TextColor(theme.Danger)
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Icon(abortIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Danger))
+				ui.Text(tr("Could not open repository")).Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(s.Palette.
+					Danger))
 			})
-			ui.Text(c, a.errMessage).TextColor(theme.TextMuted)
+			ui.Text(a.errMessage).Style(s.TextColor(s.Palette.TextMuted))
 		})
 }
 
 // loadingView is the whole picker while a repository opens: the field, the
 // history and the shortcuts step aside for one quiet page with the way out.
-func (a *app) loadingView(c *ui.Context) {
-	theme := c.Theme()
-	ui.Box(c).Fill().Background(theme.Background).Children(func() {
-		a.homeBackgroundView(c)
-		ui.Column(c).Fill().Center().Gap(16).Padding(28).Children(func() {
-			ui.Box(c).Size(80, 80).Center().Children(func() {
-				appLogo(c, 80)
+func (a *app) loadingView() {
+	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		a.homeBackgroundView()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(28)).Children(func() {
+			ui.Box().Style(s.Width(80), s.Height(80), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				appLogo(80)
 			})
-			ui.Text(c, tr("Opening repository")).FontSize(22).Bold()
+			ui.Text(tr("Opening repository")).Style(s.FontSize(22), s.FontWeight(s.Bold))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.path != "" {
-				ui.Text(c, a.path).TextColor(theme.TextMuted).
-					MaxWidth(660).TextAlign(ui.Center).SingleLine().Tooltip(a.path)
+				ui.Text(a.path).Style(s.TextColor(s.Palette.TextMuted), s.MaxWidth(660), s.TextAlign(s.Center), s.SingleLine(true)).Tooltip(a.path)
 			}
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Spinner(c).Label(tr("Opening repository"))
-				ui.Text(c, tr("Reading branches, changes and history…")).TextColor(theme.TextMuted)
+			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+				ui.Spinner().Label(tr("Opening repository"))
+				ui.Text(tr("Reading branches, changes and history…")).Style(s.TextColor(s.Palette.TextMuted))
 			})
-			if navButton(c, tr("Cancel")).Tooltip(tr("Cancel (Escape) — stop opening and go back to the picker")).Clicked() {
+			navButton(tr("Cancel")).Tooltip(tr("Cancel (Escape) — stop opening and go back to the picker")).OnClick(func() {
 				a.cancelLoading()
-			}
+			})
 		})
 	})
 }
 
 // initPromptView offers to adopt a folder that holds no Git repository yet:
 // initialize it here, choose another folder, or leave it as it is.
-func (a *app) initPromptView(c *ui.Context) {
+func (a *app) initPromptView() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).MaxWidth(720).FillWidth().AlignSelf(ui.Center).Gap(10).
-		Padding(18).Background(theme.Warning.Alpha(0.1)).
-		Border(1, theme.Warning.Alpha(0.5)).Radius(theme.Radius + 4).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Icon(c, conflictIcon).FontSize(17).TextColor(theme.Warning)
-			ui.Text(c, tr("This folder is not a Git repository")).FontSize(16).Bold()
+	// TODO(mygo 1.0): .Background(s.Palette.Warning.Alpha(0.1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(s.Palette.Warning.Alpha(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.MaxWidth(720), s.Width(s.Fill), s.AlignSelf(s.Center), s.Gap(10), s.Padding(18), s.Background(s.Palette.
+		Warning.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Warning.Alpha(0.5)), s.Radius(theme.Radius+4)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Icon(conflictIcon).Style(s.FontSize(17), s.TextColor(s.Palette.Warning))
+			ui.Text(tr("This folder is not a Git repository")).Style(s.FontSize(16), s.FontWeight(s.Bold))
 		})
-		ui.Text(c, trf("%s has no Git repository yet. Initialize one here to manage its changes, or pick another folder.",
-			a.offerInitPath)).TextColor(theme.TextMuted)
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-			iconTextButton(c, "Initialize repository", "Create a Git repository in this folder",
+		ui.Text(trf("%s has no Git repository yet. Initialize one here to manage its changes, or pick another folder.",
+			a.offerInitPath)).Style(s.TextColor(s.Palette.TextMuted))
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			iconTextButton("Initialize repository", "Create a Git repository in this folder",
 				initRepoIcon, true, a.initializeRepository)
-			iconTextButton(c, "Choose another folder", "Pick a different folder",
+			iconTextButton("Choose another folder", "Pick a different folder",
 				folderOpenIcon, false, a.chooseAnotherFolder)
-			iconTextButton(c, "Not now", "Leave the folder alone and stay on the picker",
+			iconTextButton("Not now", "Leave the folder alone and stay on the picker",
 				closeIcon, false, a.dismissInitOffer)
 		})
 	})
@@ -348,33 +359,35 @@ func (a *app) initPromptView(c *ui.Context) {
 // appView is the workspace chrome once a repository is open: a compact
 // header, the section sidebar beside the active section, and a status bar,
 // each an island floating on the window's backdrop with the rest of the panes.
-func (a *app) appView(c *ui.Context, overlayTopInset float32) {
+func (a *app) appView(overlayTopInset float32) {
+	c := ui.Current()
 	if a.paneMax.on && (a.paneMax.section != a.workspaceTab || a.paneMax.drawer != a.fileHistoryOpen) {
 		// Another section was opened: its panes were never folded.
 		a.restoreMaximizedPane()
 	}
 	a.zenInStrip = false
-	a.observeClicks(ui.Box(c).Fill().Background(islandBackdrop(c.Theme()))).Children(func() {
-		ui.Column(c).Fill().Padding(islandGap / 2).Children(func() {
+	// TODO(mygo 1.0): .Background(islandBackdrop(c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	a.observeClicks(ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(islandBackdrop(c.Theme())))).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap/2)).Children(func() {
 			if !a.diffFullscreen || a.diffZen {
-				a.headerView(c)
+				a.headerView()
 			}
-			a.mainArea(c)
-			a.statusBar(c)
+			a.mainArea()
+			a.statusBar()
 		})
 	})
-	a.fileHistoryDrawer(c, overlayTopInset)
+	a.fileHistoryDrawer(overlayTopInset)
 }
 
 // mainArea docks the terminal on any workspace edge. Maximizing temporarily
 // gives it the whole content area without changing the size restored later.
-func (a *app) mainArea(c *ui.Context) {
+func (a *app) mainArea() {
 	if !a.term.panelOpen {
-		a.workspaceView(c)
+		a.workspaceView()
 		return
 	}
 	if a.term.panelMaximized {
-		a.terminalPaneView(c)
+		a.terminalPaneView()
 		return
 	}
 
@@ -382,8 +395,8 @@ func (a *app) mainArea(c *ui.Context) {
 	// so the workspace doesn't reflow through an empty intermediate dock.
 	dock := a.terminalDock()
 	terminalFirst := dock == terminalDockTop || dock == terminalDockLeft
-	workspace := func() { a.workspaceView(c) }
-	terminal := func() { a.terminalPaneView(c) }
+	workspace := func() { a.workspaceView() }
+	terminal := func() { a.terminalPaneView() }
 	first, second := workspace, terminal
 	a.term.shown = 100 - a.term.percent
 	if terminalFirst {
@@ -391,9 +404,9 @@ func (a *app) mainArea(c *ui.Context) {
 		a.term.shown = a.term.percent
 	}
 	if dock == terminalDockLeft || dock == terminalDockRight {
-		paneSplitPercent(c, &a.term.shown, first, second).Grow(1)
+		paneSplitPercent(&a.term.shown, first, second).Style(s.Grow(1))
 	} else {
-		paneSplitVerticalPercent(c, &a.term.shown, first, second).Grow(1)
+		paneSplitVerticalPercent(&a.term.shown, first, second).Style(s.Grow(1))
 	}
 	if terminalFirst {
 		a.term.percent = a.term.shown
@@ -404,58 +417,62 @@ func (a *app) mainArea(c *ui.Context) {
 
 // workspaceView is the section sidebar beside the active section, its width
 // set by the divider between them.
-func (a *app) workspaceView(c *ui.Context) {
+func (a *app) workspaceView() {
 	// A plain folder has one section, so a sidebar listing it only costs width.
 	// It appears as soon as the folder becomes a repository.
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.editorOnlyWorkspace() {
-		ui.Column(c).Grow(1).FillHeight().Children(func() {
-			a.contentView(c)
+		ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+			a.contentView()
 		})
 		return
 	}
-	collapsiblePaneSplitLane(c, &a.navPaneWidth, &a.navPaneCollapsed,
+	collapsiblePaneSplitLane(&a.navPaneWidth, &a.navPaneCollapsed,
 		"Expand workspace sidebar", func() {
-			a.navView(c)
+			a.navView()
 		}, func() {
-			ui.Column(c).Grow(1).FillHeight().Children(func() {
-				a.contentView(c)
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+				a.contentView()
 			})
 		})
 }
 
-func (a *app) headerView(c *ui.Context) {
-	a.headerViewWithID(c, "toolbar")
+func (a *app) headerView() {
+	a.headerViewWithID("toolbar")
 }
 
 // headerViewWithID gives the full-window diff its own repository toolbar.
 // Its distinct keyboard-pane id keeps focus inside the fullscreen view while
 // leaving Fetch, Pull, Push and the other repository actions available.
-func (a *app) headerViewWithID(c *ui.Context, keyboardID string) {
+func (a *app) headerViewWithID(keyboardID string) {
+	c := ui.Current()
 	theme := c.Theme()
 	// A service callback is safe to keep for this window's lifetime. This one
 	// deliberately targets the user's desktop, never a remote SSH browser.
 	if a.openExternalURL == nil {
+		// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 		a.openExternalURL = c.Services().OpenURL
 	}
-	header := a.keyboardPane(c, keyboardID, islandCard(c, ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(6, 14)).Focusable()).Label(tr("Repository header"))
+	header := a.keyboardPane(keyboardID, islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(6, 14))).Focusable()).Label(tr("Repository header"))
 	header.Children(func() {
 		if keyboardID == "fullscreen-toolbar" {
 			// The full-window diff offers the way back where the eye starts.
-			iconButton(c, "Restore diff view", "Restore diff view", chevronLeftIcon, false, a.closeDiffFullscreen)
+			iconButton("Restore diff view", "Restore diff view", chevronLeftIcon, false, a.closeDiffFullscreen)
 		}
 		base := filepath.Base(a.snapshot.Root)
 		if base == "." || base == string(filepath.Separator) || base == "" {
 			base = a.snapshot.Root
 		}
-		ui.Text(c, base).FontSize(16).Bold().Tooltip(a.snapshot.Root)
+		ui.Text(base).Style(s.FontSize(16), s.FontWeight(s.Bold)).Tooltip(a.snapshot.Root)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.editorOnlyWorkspace() {
 			if a.openedLinkedWorktree() {
-				ui.Badge(c, tr("Linked worktree")).Tooltip(a.snapshot.Root)
+				ui.Badge(tr("Linked worktree")).Tooltip(a.snapshot.Root)
 				if ownerPath := a.openedMainWorktreePath(); ownerPath != "" {
 					owner := tr("Main worktree") + " · " + repoName(ownerPath)
-					ownerBadge := ui.Badge(c, owner).SingleLine().MaxWidth(240).MinWidth(0).
+					ownerBadge := ui.Badge(owner).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).
 						Label(tr("Main worktree") + ": " + ownerPath)
-					richTooltip(c, ownerBadge, richTip{Title: owner, Mono: []string{ownerPath}, Font: a.settings.BufferFont})
+					richTooltip(ownerBadge, richTip{Title: owner, Mono: []string{ownerPath}, Font: a.settings.BufferFont})
 				}
 			}
 
@@ -476,15 +493,15 @@ func (a *app) headerViewWithID(c *ui.Context, keyboardID string) {
 			} else if branch == "" && a.openedLinkedWorktree() {
 				branch = tr("Worktree")
 			}
-			ui.Text(c, tr("●")).TextColor(theme.Success)
-			ui.Text(c, branch).Bold().Tooltip(branchTooltip)
+			ui.Text(tr("●")).Style(s.TextColor(s.Palette.Success))
+			ui.Text(branch).Style(s.FontWeight(s.Bold)).Tooltip(branchTooltip)
 			if a.snapshot.ChangeCount() == 0 {
-				ui.Badge(c, tr("Clean"))
+				ui.Badge(tr("Clean"))
 			} else {
-				ui.Badge(c, trf("%d changed", a.snapshot.ChangeCount()))
+				ui.Badge(trf("%d changed", a.snapshot.ChangeCount()))
 			}
 			if a.snapshot.Operation != "" {
-				ui.Badge(c, strings.ToUpper(a.snapshot.Operation))
+				ui.Badge(strings.ToUpper(a.snapshot.Operation))
 			}
 			headBranches := a.snapshot.Branches
 			if a.snapshot.HeadBranch != nil {
@@ -501,15 +518,15 @@ func (a *app) headerViewWithID(c *ui.Context, keyboardID string) {
 					continue
 				}
 				if n, show := count(ahead); show {
-					aheadCountView(c, n, b, theme.Success, theme.FontSize-1)
+					aheadCountView(n, b, s.Palette.Success, theme.FontSize-1)
 				}
 				if n, show := count(behind); show {
-					behindCountView(c, n, b, theme.Warning, theme.FontSize-1)
+					behindCountView(n, b, s.Palette.Warning, theme.FontSize-1)
 				}
 			}
 		}
 
-		ui.Row(c).Grow(1).Justify(ui.End).Gap(6).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Gap(6)).Children(func() {
 			// The command palette leads the toolbar, then repository, workspace and
 			// application actions.
 			editorOnly := a.editorOnlyWorkspace()
@@ -528,7 +545,7 @@ func (a *app) headerViewWithID(c *ui.Context, keyboardID string) {
 					return
 				}
 				if groupsDrawn > 0 {
-					toolbarSeparator(c)
+					toolbarSeparator()
 				}
 				groupsDrawn++
 			}
@@ -536,43 +553,43 @@ func (a *app) headerViewWithID(c *ui.Context, keyboardID string) {
 			gitInitVisible := editorOnly && !a.location.IsRemote()
 			startGroup(gitInitVisible)
 			if gitInitVisible {
-				iconButton(c, "Initialize Git", "Not a Git repository yet. Click to initialize Git here and unlock the Git features.",
+				iconButton("Initialize Git", "Not a Git repository yet. Click to initialize Git here and unlock the Git features.",
 					gitInitIcon, false, a.confirmInitGit)
 			}
 			startGroup(paletteVisible)
 			if paletteVisible {
-				iconButton(c, "Command Palette", "Search commands ("+cmdShortcutChord()+"+Shift+P)", searchIcon, false, a.showCommandPalette)
+				iconButton("Command Palette", "Search commands ("+cmdShortcutChord()+"+Shift+P)", searchIcon, false, a.showCommandPalette)
 			}
 			startGroup(repositoryActions)
 			if !editorOnly && a.headerActionVisible("fetch") {
-				iconButton(c, "Fetch", "Fetch from the remotes", fetchIcon,
+				iconButton("Fetch", "Fetch from the remotes", fetchIcon,
 					a.actionBusy || len(a.snapshot.Remotes) == 0, a.beginFetch)
 			}
 			if !editorOnly && a.headerActionVisible("pull") {
-				iconButton(c, "Pull", noRemoteTip(a, "Pull from the upstream branch"), pullIcon,
+				iconButton("Pull", noRemoteTip(a, "Pull from the upstream branch"), pullIcon,
 					a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
 						a.confirmPull()
 					})
 			}
 			if !editorOnly && a.headerActionVisible("push") {
-				iconButton(c, "Push", noRemoteTip(a, "Push to the remote"), pushIcon,
+				iconButton("Push", noRemoteTip(a, "Push to the remote"), pushIcon,
 					a.actionBusy || len(a.snapshot.Remotes) == 0, func() {
 						a.confirmPush()
 					})
 			}
 			startGroup(workspaceActions)
 			if refreshVisible {
-				iconButton(c, "Refresh", "Refresh (F5)", refreshIcon, a.actionBusy, a.beginRefresh)
+				iconButton("Refresh", "Refresh (F5)", refreshIcon, a.actionBusy, a.beginRefresh)
 			}
 			if editorVisible {
-				a.editorButton(c)
+				a.editorButton()
 			}
 			startGroup(themeSettings)
 			if a.headerActionVisible("theme") {
-				a.themeButton(c)
+				a.themeButton()
 			}
 			if a.headerActionVisible("settings") {
-				iconButton(c, "Settings", "Settings (Ctrl+,)", settingsIcon, false, a.openSettings)
+				iconButton("Settings", "Settings (Ctrl+,)", settingsIcon, false, a.openSettings)
 			}
 		})
 	})
@@ -689,26 +706,27 @@ func (a *app) ensureVisibleSection() {
 
 // navView is the section sidebar: a keyboard-navigable list that switches the
 // workspace pane.
-func (a *app) navView(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) navView() {
 	a.syncNavSelection()
-	islandCard(c, ui.Column(c).Grow(1).Gap(2).Padding(10, 6)).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Padding(2, 8).Children(func() {
-			ui.Text(c, tr("Workspace")).TextColor(theme.TextMuted).Grow(1)
-			paneCollapseButton(c, &a.navPaneCollapsed, "Collapse workspace sidebar")
+	islandCard(ui.Column().Style(s.Grow(1), s.Gap(2), s.Padding(10, 6))).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Padding(2, 8)).Children(func() {
+			ui.Text(tr("Workspace")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
+			paneCollapseButton(&a.navPaneCollapsed, "Collapse workspace sidebar")
 		})
-		list := a.keyboardList(c, &a.navList, len(a.visibleSections())).Grow(1).Rows(func(row ui.ListRow) {
+		// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
+		list := a.keyboardList(&a.navList, len(a.visibleSections())).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
 			section, ok := a.navRow(row.Index)
 			if !ok {
 				return
 			}
-			ui.Row(row.Context).Gap(8).Padding(7, 10).Children(func() {
-				iconColor := theme.TextMuted
+			ui.Row(row.Context).Style(s.Gap(8), s.Padding(7, 10)).Children(func() {
+				iconColor := s.Palette.TextMuted
 				if row.Selected() {
-					iconColor = theme.AccentText
+					iconColor = s.Palette.AccentText
 				}
-				ui.Icon(row.Context, sectionIcons[section]).FontSize(14).TextColor(iconColor)
-				ui.Text(row.Context, tr(workspaceSections[section])).Grow(1).SingleLine()
+				ui.Icon(row.Context, sectionIcons[section]).Style(s.FontSize(14), s.TextColor(iconColor))
+				ui.Text(row.Context, tr(workspaceSections[section])).Style(s.Grow(1), s.SingleLine(true))
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if count := a.sectionCount(section); count > 0 {
 					ui.Badge(row.Context, fmt.Sprintf("%d", count))
 				}
@@ -791,52 +809,53 @@ func (a *app) sectionCount(section int) int {
 	return 0
 }
 
-func (a *app) contentView(c *ui.Context) {
+func (a *app) contentView() {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if isCommitSection(a.workspaceTab) && a.snapshot.Bisect != nil && a.snapshot.Bisect.Active {
-		ui.Column(c).Grow(1).Gap(10).Children(func() {
-			a.bisectBanner(c)
-			a.workspaceContentView(c)
+		ui.Column().Style(s.Grow(1), s.Gap(10)).Children(func() {
+			a.bisectBanner()
+			a.workspaceContentView()
 		})
 		return
 	}
-	a.workspaceContentView(c)
+	a.workspaceContentView()
 }
 
-func (a *app) workspaceContentView(c *ui.Context) {
+func (a *app) workspaceContentView() {
 	switch a.workspaceTab {
 	case sectionChanges:
-		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.filePaneCollapsed,
+		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.filePaneCollapsed,
 			"Expand file list", func() {
-				a.filesView(c)
+				a.filesView()
 			}, func() {
-				a.fileDetailsView(c)
+				a.fileDetailsView()
 			})
 	case sectionHistory:
-		a.historyView(c)
+		a.historyView()
 	case sectionGraph:
-		a.graphView(c)
+		a.graphView()
 	case sectionBranches:
-		a.branchesView(c)
+		a.branchesView()
 	case sectionStash:
-		a.stashView(c)
+		a.stashView()
 	case sectionTags:
-		a.tagsView(c)
+		a.tagsView()
 	case sectionWorktrees:
-		a.worktreesView(c)
+		a.worktreesView()
 	case sectionAgents:
-		a.agentsView(c)
+		a.agentsView()
 	case sectionSubmodules:
-		a.submodulesView(c)
+		a.submodulesView()
 	case sectionReflog:
-		a.reflogView(c)
+		a.reflogView()
 	case sectionCode:
-		a.codeView(c)
+		a.codeView()
 	case sectionCompare:
-		a.comparePage(c)
+		a.comparePage()
 	case sectionOverview:
-		a.cockpitView(c)
+		a.cockpitView()
 	case sectionPullRequests:
-		a.changeRequestsView(c)
+		a.changeRequestsView()
 	}
 }
 
@@ -848,8 +867,8 @@ const pathCopiedFor = 500 * time.Millisecond
 // with a copy icon after it. A click on either the icon or the path copies
 // the path and puts "Copied" in its place for half a second, then the path
 // again, so it can go to a terminal or another app without a menu.
-func (a *app) repositoryPathView(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) repositoryPathView() {
+	c := ui.Current()
 	path := a.snapshot.Root
 	if path == "" {
 		return
@@ -868,56 +887,64 @@ func (a *app) repositoryPathView(c *ui.Context) {
 		a.pathCopiedAt = c.Now()
 		// This frame was drawn with the path; the next one shows the copy,
 		// and the one after half a second puts the path back.
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(pathCopiedFor)
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-		label := ui.Text(c, text).TextColor(theme.TextMuted).
-			SingleLine().MaxWidth(380).Tooltip(tooltip)
+	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+		label := ui.Text(text).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MaxWidth(380)).Tooltip(tooltip)
 		// A single click copies as a double click does: the path is one piece
 		// of text, so both are the same act and neither needs a menu.
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 		if label.Clicked() || label.DoubleClicked() {
 			copyPath()
 		}
-		button := navButtonBase(c).Padding(1)
+		button := navButtonBase().Style(s.Padding(1))
 		button.Label(tr("Copy repository path")).Tooltip(tr("Copy the repository path to the clipboard"))
 		button.Children(func() {
-			ui.Icon(c, copyIcon).FontSize(12).TextColor(theme.TextMuted)
+			ui.Icon(copyIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if button.Hovered() {
-			button.Background(theme.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			button.Background(s.Palette.SurfaceHover)
 		}
-		if button.Clicked() {
+		button.OnClick(func() {
 			copyPath()
-		}
+		})
 	})
 }
 
-func (a *app) statusBar(c *ui.Context) {
+func (a *app) statusBar() {
+	c := ui.Current()
 	theme := c.Theme()
-	islandCard(c, ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(4, 12)).PopoverMenu(a.statusBarMenu).Children(func() {
-		a.repositoryPathView(c)
+	islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 12))).PopoverMenu(a.statusBarMenu).Children(func() {
+		a.repositoryPathView()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.actionError != "" {
 			// The error is one line here, whatever Git printed: a long
 			// message left the bar to wrap, and its height pushed the
 			// workspace off the top of the window. The whole message is
 			// in the command log, which the button beside it opens.
 			line := statusErrorLine(a.actionError)
-			errorButton := navButtonBase(c).Padding(1, 3).Radius(theme.Radius).
+			errorButton := navButtonBase().Style(s.Padding(1, 3), s.Radius(theme.Radius)).
 				Label(tr("Command log") + ": " + line)
-			richTooltip(c, errorButton, richTip{Title: tr("Command log"), Body: shorten(a.actionError, 400)})
+			richTooltip(errorButton, richTip{Title: tr("Command log"), Body: shorten(a.actionError, 400)})
 			errorButton.Children(func() {
-				ui.Text(c, line).TextColor(theme.Danger).
-					SingleLine().MaxWidth(520)
+				ui.Text(line).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true), s.MaxWidth(520))
 			})
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if errorButton.Hovered() {
-				errorButton.Background(theme.Danger.Alpha(0.08))
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				errorButton.Background(s.Palette.Danger.Alpha(0.08))
 			}
-			if errorButton.Clicked() {
+			errorButton.OnClick(func() {
 				a.openFailedCommand(a.actionFailure)
-			}
+			})
 		}
-		a.keyboardPane(c, "status", ui.Row(c).Grow(1).Justify(ui.End).Gap(8).Focusable()).Children(func() {
+		a.keyboardPane("status", ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Gap(8)).Focusable()).Children(func() {
 			working := a.customCommandRunning || a.actionBusy && a.fileMutation.phase != fileMutationChecking
 			// The clock of the tooltip follows what the bar shows, whichever
 			// code started the work.
@@ -926,50 +953,55 @@ func (a *app) statusBar(c *ui.Context) {
 			} else if a.actionStarted.IsZero() {
 				a.actionStarted = time.Now()
 			}
-			a.resourceUsageView(c)
+			a.resourceUsageView()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if working {
 				// The island's ordinary text is muted by design. Ongoing work must
 				// not disappear into it: use a quiet but clearly tinted patch for
 				// both the shape and the high-contrast text/spinner.
-				badge := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(2, 6).Radius(theme.Radius).
-					Background(theme.Warning.Alpha(0.14)).Children(func() {
-					ui.Spinner(c).TextColor(theme.Warning).Label(tr("Working"))
-					ui.Text(c, tr("Working…")).Bold().TextColor(theme.Warning)
+				// TODO(mygo 1.0): .Background(s.Palette.Warning.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				badge := ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(2, 6), s.Radius(theme.Radius), s.Background(s.Palette.
+					Warning.Alpha(0.14))).Children(func() {
+					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
+					ui.Text(tr("Working…")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning))
 				})
 				// What is running is read only while the pointer rests here: the
 				// command log is copied for it, which a frame need not pay.
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if badge.Hovered() {
-					richTooltip(c, badge, a.workingTip())
+					richTooltip(badge, a.workingTip())
 				}
 			}
 			if !a.editorOnlyWorkspace() && a.statusActionVisible("pull-requests") {
-				a.hostingSettingsButton(c)
+				a.hostingSettingsButton()
 			}
 			if a.statusActionVisible("terminal") {
-				a.terminalButton(c)
+				a.terminalButton()
 			}
 			if a.statusActionVisible("keyboard-shortcuts") {
-				iconButton(c, "Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon,
+				iconButton("Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon,
 					false, a.openKeybindings)
 			}
 			if !a.editorOnlyWorkspace() && a.statusActionVisible("activity") {
-				iconButton(c, "Activity & recovery", "Review repository operations and safely restore supported actions",
+				iconButton("Activity & recovery", "Review repository operations and safely restore supported actions",
 					historyIcon, false, a.openActivityRecovery)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !a.editorOnlyWorkspace() && a.statusActionVisible("command-log") {
-				button := navButtonBase(c).AlignItems(ui.Center).Gap(5).Padding(2, 7).
-					Radius(theme.Radius).Label(tr("Command log")).
+				button := navButtonBase().Style(s.Align(s.Center), s.Gap(5), s.Padding(2, 7), s.Radius(theme.Radius)).Label(tr("Command log")).
 					Tooltip(tr("Every Git command and its output (Ctrl+L)"))
 				button.Children(func() {
-					ui.Icon(c, logIcon).FontSize(12).TextColor(theme.TextMuted)
-					ui.Text(c, tr("Command log")).FontSize(theme.FontSize - 1)
+					ui.Icon(logIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("Command log")).Style(s.FontSize(theme.FontSize - 1))
 				})
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if button.Hovered() {
-					button.Background(theme.SurfaceHover)
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					button.Background(s.Palette.SurfaceHover)
 				}
-				if button.Clicked() {
+				button.OnClick(func() {
 					a.openCommandLog()
-				}
+				})
 			}
 		})
 	})
@@ -999,7 +1031,8 @@ func statusErrorLine(text string) string {
 // recentRenameModal names a repository of the window: the picker's card and
 // the page's tab share the one name. The folder, and the repository in it,
 // keep theirs, so what is typed here only changes the label.
-func (a *app) recentRenameModal(c *ui.Context) {
+func (a *app) recentRenameModal() {
+	c := ui.Current()
 	if !a.showRenameRecent {
 		return
 	}
@@ -1020,54 +1053,54 @@ func (a *app) recentRenameModal(c *ui.Context) {
 		a.renameRecentPath = ""
 		a.renameRecentName = ""
 	}
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(500).MaxWidthPercent(92).
-				Padding(22).Gap(16).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(500), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr(titleKey)).
 				Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-						ui.Box(c).Size(34, 34).Radius(9).Center().
-							Background(theme.Accent.Alpha(0.14)).Children(func() {
-							ui.Icon(c, editIcon).FontSize(18).TextColor(theme.Accent)
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+							Accent.Alpha(0.14))).Children(func() {
+							ui.Icon(editIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 						})
-						ui.Column(c).Gap(2).Grow(1).Children(func() {
-							ui.Text(c, tr(titleKey)).FontSize(17).Bold()
-							ui.Text(c, tr(subtitleKey)).
-								TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+						ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+							ui.Text(tr(titleKey)).Style(s.FontSize(17), s.FontWeight(s.Bold))
+							ui.Text(tr(subtitleKey)).
+								Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 						})
-						iconButton(c, "Close rename form", "Escape", closeIcon, false, closeModal)
+						iconButton("Close rename form", "Escape", closeIcon, false, closeModal)
 					})
-					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, tr(fieldKey)).TextColor(theme.TextMuted).
-							FontSize(theme.FontSize - 1)
-						input := recordedField(ui.TextInput(c, &a.renameRecentName)).
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Text(tr(fieldKey)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.renameRecentName in a *ui.Signal and pass it
+						input := recordedField(ui.TextInput(&a.renameRecentName)).
 							Label(tr(fieldKey)).
 							Placeholder(repoName(a.renameRecentPath)).
 							AutoFocus()
-						if input.Submitted() {
+						input.OnSubmit(func() {
 							a.beginRenameRecent()
-						}
+						})
 					})
-					ui.Text(c, tr(noteKey)).
-						TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, trf("Up to %d characters. Leave it empty to show the folder name again.", recentNameLimit)).
-							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+					ui.Text(tr(noteKey)).
+						Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+					ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+						ui.Text(trf("Up to %d characters. Leave it empty to show the folder name again.", recentNameLimit)).
+							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
+						dialogSecondaryButton(tr("Cancel")).OnClick(func() {
 							closeModal()
-						}
-						if navPrimaryButton(c, tr("Save name")).Clicked() {
+						})
+						navPrimaryButton(tr("Save name")).OnClick(func() {
 							a.beginRenameRecent()
-						}
+						})
 					})
 				})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				closeModal()
 			}

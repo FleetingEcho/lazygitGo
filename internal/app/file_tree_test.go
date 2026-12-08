@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -207,11 +208,11 @@ func TestFileTreeDirectoryRowBlankAreaTogglesFold(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.fileTreeCollapsed = map[string]bool{fileTreeCollapseKey(codeFileTreeScope, "dir"): false}
 	selected := 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() {
-			a.fileTreeDirectoryRow(c, codeFileTreeScope, fileTreeRow{
+	tester := ui.NewTester(func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			a.fileTreeDirectoryRow(codeFileTreeScope, fileTreeRow{
 				source: -1, path: "dir", name: "dir",
-			}, false, func() { selected++ }).FillWidth()
+			}, false, func() { selected++ }).Style(s.Width(s.Fill))
 		})
 	}, 320, 80)
 	tester.Frame()

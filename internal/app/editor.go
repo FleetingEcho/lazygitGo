@@ -10,7 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -419,40 +420,43 @@ func codeEditorRemoteRelativePath(root, name string) (string, bool) {
 
 // editorLaunchButton opens the path immediately with the configured command.
 // Editor selection belongs in Settings, not in the launch action.
-func (a *app) editorLaunchButton(c *ui.Context, label, tooltip, path string, line int) {
-	button := compactIconButton(navButton(c, ""))
+func (a *app) editorLaunchButton(label, tooltip, path string, line int) {
+	button := compactIconButton(navButton(""))
 	button.Label(tr(label))
 	button.Children(func() {
-		ui.Icon(c, fileCodeIcon).FontSize(14)
+		ui.Icon(fileCodeIcon).Style(s.FontSize(14))
 	})
-	richTooltip(c, button, richTip{Title: tr(tooltip), Body: tr("Configure your editor in Settings → Editor.")})
-	if button.Clicked() {
+	richTooltip(button, richTip{Title: tr(tooltip), Body: tr("Configure your editor in Settings → Editor.")})
+	button.OnClick(func() {
 		a.launchEditor(path, line)
-	}
+	})
 }
 
 // editorButton opens the repository in the chosen editor, where its files are
 // edited before they are staged here.
-func (a *app) editorButton(c *ui.Context) {
+func (a *app) editorButton() {
 	if a.snapshot.Root == "" || a.location.IsRemote() && effectiveEditorCommand(a.settings.EditorCommand) != builtInEditorCommand {
 		return
 	}
-	a.editorLaunchButton(c, "Open in editor", "Open this repository in your editor", a.snapshot.Root, 0)
+	a.editorLaunchButton("Open in editor", "Open this repository in your editor", a.snapshot.Root, 0)
 }
 
-func (a *app) repositoryExternalEditorButton(c *ui.Context) {
+func (a *app) repositoryExternalEditorButton() {
+	c := ui.Current()
 	if a.snapshot.Root == "" || a.location.IsRemote() {
 		return
 	}
 	theme := c.Theme()
-	button := navButtonBase(c).Padding(4).Radius(theme.Radius).
+	button := navButtonBase().Style(s.Padding(4), s.Radius(theme.Radius)).
 		Label(tr("Open repository in external editor")).
 		Tooltip(tr("Open this repository in VS Code, Zed, or another editor"))
 	button.Children(func() {
-		ui.Icon(c, externalLinkIcon).FontSize(14).TextColor(theme.TextMuted)
+		ui.Icon(externalLinkIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if button.Hovered() {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.SurfaceHover)
 	}
 	button.PopoverMenuButton(a.repositoryExternalEditorMenu)
 }
@@ -467,27 +471,28 @@ func (a *app) repositoryExternalEditorMenu(m *ui.Menu) {
 	if folder, ok := normalizedCodeSearchFolder(a.code.searchFolder); ok && folder != "" {
 		workspacePath = filepath.Join(workspacePath, filepath.FromSlash(folder))
 	}
-	if m.Item("VS Code").Chosen() {
+	m.Item("VS Code").OnClick(func() {
 		a.launchEditorCommand(vsCodeEditorCommand, workspacePath, 0)
-	}
-	if m.Item("Zed").Chosen() {
+	})
+	m.Item("Zed").OnClick(func() {
 		a.launchEditorCommand(editorPresets[2].Command, workspacePath, 0)
-	}
+	})
 	for _, editor := range a.settings.ExternalEditors {
-		if m.Item(editor.Name).Chosen() {
+		m.Item(editor.Name).OnClick(func() {
 			a.launchEditorCommand(editor.Command, workspacePath, 0)
-		}
+		})
 	}
 	m.Separator()
-	if m.Item(tr("Customize editor")).Chosen() {
+	// TODO(mygo 1.0): this handler changes a.settingsUI.page, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	m.Item(tr("Customize editor")).OnClick(func() {
 		a.settingsUI.page = settingsPageEditor
 		a.openSettings()
-	}
+	})
 }
 
 // fileEditorButton opens the selected file in the chosen editor, from the
 // working tree, so hand edits beside the diff land in the same file.
-func (a *app) fileEditorButton(c *ui.Context, file repository.File) {
+func (a *app) fileEditorButton(file repository.File) {
 	if a.location.IsRemote() && effectiveEditorCommand(a.settings.EditorCommand) != builtInEditorCommand {
 		return
 	}
@@ -495,5 +500,5 @@ func (a *app) fileEditorButton(c *ui.Context, file repository.File) {
 	if path == "" {
 		return
 	}
-	a.editorLaunchButton(c, "Open file in editor", "Open this file in your editor", path, 0)
+	a.editorLaunchButton("Open file in editor", "Open this file in your editor", path, 0)
 }

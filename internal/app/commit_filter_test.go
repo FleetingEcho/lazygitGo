@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -63,7 +63,7 @@ func TestCommitFilterTimeRangeDefaultsAndUpdatesState(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.filterTarget = sectionHistory
 	draft := repository.CommitFilter{}
-	tt := ui.NewTester(func(c *ui.Context) { a.commitFilterBody(c, &draft) }, 600, 700)
+	tt := ui.NewTester(func() { a.commitFilterBody(&draft) }, 600, 700)
 	tt.Frame()
 	if !draft.Since.IsZero() || !draft.Until.IsZero() || commitFilterNarrows(draft) {
 		t.Fatalf("a new filter has a time window: %+v", draft)
@@ -107,7 +107,7 @@ func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.filterTarget = sectionGraph
 	draft := repository.CommitFilter{}
-	tt := ui.NewTester(func(c *ui.Context) { a.commitFilterBody(c, &draft) }, 600, 820)
+	tt := ui.NewTester(func() { a.commitFilterBody(&draft) }, 600, 820)
 	tt.Frame()
 	if !tt.HasText("Include internal recovery refs") {
 		t.Fatal("the Graph filter has no internal-ref option")

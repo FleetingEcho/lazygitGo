@@ -3,7 +3,8 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // Conflict/hunk action buttons share one compact presentation preference.
@@ -90,7 +91,8 @@ func (action actionControl) localizedTooltip() string {
 // renderActionControl is the single MyGo button path used by compact icons,
 // icons with labels, and the primary text action. A disabled MyGo button does
 // not hover, so its wrapper owns the same Tooltip without taking input.
-func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
+func renderActionControl(action actionControl, showLabel bool) {
+	c := ui.Current()
 	tooltip := action.localizedTooltip()
 	visibleLabel := action.label
 	if action.visibleLabel != "" {
@@ -103,19 +105,21 @@ func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
 	render := func() {
 		var button ui.Element
 		if action.primary {
-			button = navPrimaryButton(c, "")
+			button = navPrimaryButton("")
 		} else {
-			button = navButton(c, "")
+			button = navButton("")
 		}
 		switch {
 		case showLabel && action.small:
 			button = smallTextButton(button)
 			if showIcon {
+				// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 				button = button.Gap(5)
 			}
 		case showLabel:
 			button = compactTextButton(button)
 			if showIcon {
+				// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 				button = button.Gap(6)
 			}
 		case action.small:
@@ -133,11 +137,13 @@ func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
 					}
 					if menuItem.Chosen() && item.run != nil {
 						item.run()
+						// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 						c.Invalidate()
 					}
 				}
 			})
 		}
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		clicked := button.Clicked()
 		button.Children(func() {
 			if showIcon {
@@ -145,11 +151,12 @@ func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
 				if action.small {
 					size = 12
 				}
-				ui.Icon(c, action.icon).FontSize(size)
+				ui.Icon(action.icon).Style(s.FontSize(size))
 			}
 			if showLabel {
-				text := ui.Text(c, tr(visibleLabel)).SingleLine()
+				text := ui.Text(tr(visibleLabel)).Style(s.SingleLine(true))
 				if action.small {
+					// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
 					text.FontSize(c.Theme().FontSize - 1)
 				}
 			}
@@ -159,7 +166,7 @@ func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
 		}
 	}
 	if action.disabled {
-		ui.Row(c).Tooltip(tooltip).Children(render)
+		ui.Row().Tooltip(tooltip).Children(render)
 		return
 	}
 	render()
@@ -167,32 +174,34 @@ func renderActionControl(c *ui.Context, action actionControl, showLabel bool) {
 
 // conflictActionButton applies the user's action-style preference. Primary
 // text actions, such as Mark resolved, retain their established appearance.
-func (a *app) conflictActionButton(c *ui.Context, action actionControl) {
+func (a *app) conflictActionButton(action actionControl) {
 	style := normalizeConflictActionStyle(a.settings.ConflictActionStyle)
-	a.conflictActionButtonWithLabels(c, action,
+	a.conflictActionButtonWithLabels(action,
 		style == conflictActionStyleIconsLabels || style == conflictActionStyleGuided)
 }
 
-func (a *app) conflictActionButtonWithLabels(c *ui.Context, action actionControl, showLabel bool) {
+func (a *app) conflictActionButtonWithLabels(action actionControl, showLabel bool) {
+	c := ui.Current()
 	action.small = action.small || a.smallToolbarActions
 	if action.run != nil {
 		run := action.run
 		action.run = func() {
 			run()
+			// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 			c.Invalidate()
 		}
 	}
-	renderActionControl(c, action, showLabel)
+	renderActionControl(action, showLabel)
 }
 
 // conflictActionToolbar lays out an ordinary hunk-action group. It must not
 // infer the group's room from the window: Changes can place it in either a
 // wide or narrow splitter child. The conflict resolver adds its own measured
 // group layout below, while this shared path retains the established wrap.
-func (a *app) conflictActionToolbar(c *ui.Context, label string, actions []actionControl) {
-	ui.Row(c).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(6).Wrap().Label(tr(label)).Children(func() {
+func (a *app) conflictActionToolbar(label string, actions []actionControl) {
+	ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Label(tr(label)).Children(func() {
 		for _, action := range actions {
-			a.conflictActionButton(c, action)
+			a.conflictActionButton(action)
 		}
 	})
 }
@@ -202,20 +211,20 @@ func (a *app) conflictActionToolbar(c *ui.Context, label string, actions []actio
 // its Popover supplies the same labels and unavailable reasons as the full
 // controls. Frequently used Apply choices remain direct icon buttons beside
 // it; the user's label preference therefore never removes their tooltips.
-func (a *app) conflictCompactActionGroup(c *ui.Context, label string, icon *ui.SVG,
+func (a *app) conflictCompactActionGroup(label string, icon *ui.SVG,
 	menu, direct []actionControl, showGroupLabel bool,
 ) {
-	ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(6).Label(tr(label) + " group").Children(func() {
+	ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Label(tr(label) + " group").Children(func() {
 		if len(menu) > 0 {
-			renderActionControl(c, actionControl{
+			renderActionControl(actionControl{
 				label: label, visibleLabel: label, icon: icon, small: a.smallToolbarActions,
 				description: "Show this action group with labels and unavailable reasons", menu: menu,
 			}, showGroupLabel)
 		} else if showGroupLabel {
-			ui.Text(c, tr(label)).SingleLine()
+			ui.Text(tr(label)).Style(s.SingleLine(true))
 		}
 		for _, action := range direct {
-			a.conflictActionButtonWithLabels(c, action, false)
+			a.conflictActionButtonWithLabels(action, false)
 		}
 	})
 }
@@ -236,9 +245,12 @@ const (
 	conflictTinyPaneWidth    = float32(240)
 )
 
-func (a *app) measuredPaneWidth(c *ui.Context, element ui.Element) float32 {
+func (a *app) measuredPaneWidth(element ui.Element) float32 {
+	c := ui.Current()
 	paneWidth := element.Bounds().W
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	windowWidth, _ := c.Size()
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	state := ui.Local(element, paneLayoutState{}, func() paneLayoutState { return paneLayoutState{} })
 	measurementChanged := !state.ready || state.paneWidth != paneWidth ||
 		state.windowWidth != windowWidth || state.fileWidth != a.filePaneWidth ||
@@ -247,6 +259,7 @@ func (a *app) measuredPaneWidth(c *ui.Context, element ui.Element) float32 {
 	if measurementChanged {
 		// A bounded, changed-only redraw is what makes resize and splitter input
 		// settle immediately instead of leaving the previous mode on screen.
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 		state.ready = true
 		state.paneWidth = paneWidth
@@ -259,20 +272,24 @@ func (a *app) measuredPaneWidth(c *ui.Context, element ui.Element) float32 {
 	return paneWidth
 }
 
-func (a *app) measuredActionGroupWidth(c *ui.Context, row ui.Element) float32 {
-	return a.measuredPaneWidth(c, row)
+func (a *app) measuredActionGroupWidth(row ui.Element) float32 {
+	return a.measuredPaneWidth(row)
 }
 
-func (a *app) conflictToolbarRow(c *ui.Context) (ui.Element, bool, bool) {
+func (a *app) conflictToolbarRow() (ui.Element, bool, bool) {
+	c := ui.Current()
 	theme := c.Theme()
 	// The toolbar is a card of its own, so it reads as one control strip above
 	// the file rather than loose buttons.
-	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(22).Wrap().Label(tr("Conflict toolbar")).
-		Padding(10, 12).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius + 2)
-	paneWidth := a.measuredActionGroupWidth(c, row)
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(22), s.Wrap(true), s.Padding(10, 12), s.Background(s.Palette.
+		Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.Radius(theme.Radius+2)).Label(tr("Conflict toolbar"))
+
+	paneWidth := a.measuredActionGroupWidth(row)
 	compact := paneWidth <= 0 || paneWidth < conflictCompactPaneWidth
 	tiny := paneWidth <= 0 || paneWidth < conflictTinyPaneWidth
 	if compact {
+		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 		row.Gap(8)
 	}
 	return row, compact, tiny
@@ -283,9 +300,9 @@ func (a *app) conflictToolbarRow(c *ui.Context) (ui.Element, bool, bool) {
 // the last pick back) are buttons that name themselves; only the rarer ones
 // wait behind a "More" menu. When even the labels do not fit, every action is
 // an icon and the menu holds them all with their descriptions.
-func (a *app) conflictCompactApplyGroup(c *ui.Context, actions []actionControl, tiny bool) {
+func (a *app) conflictCompactApplyGroup(actions []actionControl, tiny bool) {
 	if tiny {
-		a.conflictCompactActionGroup(c, "Resolve", applyFileIcon, actions, nil, false)
+		a.conflictCompactActionGroup("Resolve", applyFileIcon, actions, nil, false)
 		return
 	}
 	var direct, overflow []actionControl
@@ -297,14 +314,14 @@ func (a *app) conflictCompactApplyGroup(c *ui.Context, actions []actionControl, 
 			overflow = append(overflow, action)
 		}
 	}
-	ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(6).Label(tr("Resolve") + " group").Children(func() {
+	ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Label(tr("Resolve") + " group").Children(func() {
 		for _, action := range direct {
 			// The revert stays an icon: its tooltip and the confirmation it
 			// opens say what it does, and it keeps the row short.
-			a.conflictActionButtonWithLabels(c, action, action.label != "Undo resolution")
+			a.conflictActionButtonWithLabels(action, action.label != "Undo resolution")
 		}
 		if len(overflow) > 0 {
-			renderActionControl(c, actionControl{
+			renderActionControl(actionControl{
 				label: "More conflict actions", visibleLabel: "More", icon: moreIcon, small: a.smallToolbarActions,
 				description: "Show the other ways to resolve this conflict", menu: overflow,
 			}, false)

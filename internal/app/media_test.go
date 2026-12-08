@@ -7,7 +7,7 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -77,8 +77,8 @@ func TestMediaReviewExplainsAbsentAndLocalLFSSides(t *testing.T) {
 		t.Fatalf("missing LFS preview = %#v", newPreview)
 	}
 	media := &mediaReview{old: oldPreview, new: newPreview}
-	tester := ui.NewTester(func(c *ui.Context) {
-		mediaReviewView(c, media, "added.png")
+	tester := ui.NewTester(func() {
+		mediaReviewView(media, "added.png")
 	}, 900, 500)
 	tester.Frame()
 	for _, want := range []string{"No file on this side", "Preview unavailable", "Git LFS object is not available locally"} {

@@ -4,7 +4,8 @@ import (
 	_ "embed"
 	"sync"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // appLogoPNG is the full-color application icon, shown where the app names
@@ -20,15 +21,17 @@ var (
 
 // appLogo draws the application icon at size DIPs, or the single-color mark if
 // the image cannot be decoded.
-func appLogo(c *ui.Context, size float32) {
+func appLogo(size float32) {
 	appLogoOnce.Do(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if bitmap, err := ui.DecodeBitmap(appLogoPNG); err == nil {
 			appLogoBitmap = bitmap
 		}
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if appLogoBitmap == nil {
-		ui.Icon(c, appIcon).FontSize(size * 0.55).TextColor(c.Theme().Accent)
+		ui.Icon(appIcon).Style(s.FontSize(size*0.55), s.TextColor(s.Palette.Accent))
 		return
 	}
-	ui.Image(c, appLogoBitmap).Size(size, size).Fit(ui.Contain).Label(appName)
+	ui.Image(appLogoBitmap).Fit(ui.Contain).Style(s.Width(size), s.Height(size)).Label(appName)
 }

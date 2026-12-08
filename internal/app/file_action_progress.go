@@ -1,10 +1,13 @@
 package app
 
-import "github.com/egoist/mygo/legacy/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// fileMutationPhase distinguishes an accepted mutation from its read-only
+	// preparation. In particular, checking an existing recovery record is not
+	// presented as writing the worktree.
+)
 
-// fileMutationPhase distinguishes an accepted mutation from its read-only
-// preparation. In particular, checking an existing recovery record is not
-// presented as writing the worktree.
 type fileMutationPhase uint8
 
 const (
@@ -58,20 +61,22 @@ func (a *app) finishFileMutation(serial uint64) {
 	}
 }
 
-func (a *app) fileMutationIndicator(c *ui.Context) {
+func (a *app) fileMutationIndicator() {
+	c := ui.Current()
 	phase := a.fileMutation.phase
 	if phase == fileMutationIdle {
 		return
 	}
 	label, hint := "Checking recovery…", "Verifying saved recovery data before staging"
-	color := c.Theme().TextMuted
+	color := s.Palette.TextMuted
 	if phase == fileMutationUpdating {
-		label, hint, color = "Updating file list…", "Saving changes and refreshing the file list", c.Theme().Warning
+		label, hint, color = "Updating file list…", "Saving changes and refreshing the file list", s.Palette.Warning
 	}
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	c.Key("changes-header-mutation")
-	ui.Row(c).AlignItems(ui.Center).Gap(5).Tooltip(tr(hint)).Children(func() {
-		ui.Spinner(c).Label(tr(label)).TextColor(color)
-		ui.Text(c, tr(label)).TextColor(color).FontSize(c.Theme().FontSize - 1).
-			SingleLine().MaxWidth(128).Tooltip(tr(hint))
+	ui.Row().Style(s.Align(s.Center), s.Gap(5)).Tooltip(tr(hint)).Children(func() {
+		ui.Spinner().Label(tr(label)).Style(s.TextColor(color))
+		// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(tr(label)).Style(s.TextColor(color), s.FontSize(c.Theme().FontSize-1), s.SingleLine(true), s.MaxWidth(128)).Tooltip(tr(hint))
 	})
 }

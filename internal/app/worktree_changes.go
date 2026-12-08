@@ -3,8 +3,9 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -17,6 +18,7 @@ import (
 
 const fileTreeWorktreeScope = "worktree"
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type worktreeChangesState struct {
 	key      string
 	building bool
@@ -241,47 +243,48 @@ func (a *app) worktreeChangesViewState() commitDetailViewState {
 
 // worktreeChangesPane fills the rest of the detail card with the worktree's
 // uncommitted files and the diff of the one chosen.
-func (a *app) worktreeChangesPane(c *ui.Context, worktree repository.Worktree) {
-	theme := c.Theme()
+func (a *app) worktreeChangesPane(worktree repository.Worktree) {
 	state := &a.worktreeChanges
 	a.requestWorktreeChanges(worktree)
-	ui.Column(c).Grow(1).MinHeight(0).Gap(8).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case !worktreeDirty(worktree):
-			ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
-				ui.Icon(c, worktreesIcon).FontSize(22).TextColor(theme.TextMuted)
-				ui.Text(c, tr("No uncommitted changes")).TextColor(theme.TextMuted)
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+				ui.Icon(worktreesIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("No uncommitted changes")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		case state.building:
-			loadingPane(c, "Reading the worktree's changes", "Reading the worktree's changes…")
+			loadingPane("Reading the worktree's changes", "Reading the worktree's changes…")
 		case state.err != "":
-			ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
-				ui.Text(c, state.err).TextColor(theme.Danger).TextAlign(ui.Center)
-				if navButton(c, tr("Try again")).Clicked() {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(state.err).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
+				// TODO(mygo 1.0): this handler changes state.key, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				navButton(tr("Try again")).OnClick(func() {
 					state.key = ""
-				}
+				})
 			})
 		default:
 			// What shapes the diff and re-reads the changes is a different kind of
 			// control from the worktree's own actions, so it has a row of its own.
 			// The options sit at the left of their row and Expand at its right
 			// end, where the other pages put the whole-window control.
-			ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(8).Children(func() {
-				a.diffViewOptionsWith(c, func(c *ui.Context) {
-					iconButton(c, "Refresh changes", "Read this worktree's changes again", refreshIcon, a.actionBusy, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(8)).Children(func() {
+				a.diffViewOptionsWith(func() {
+					iconButton("Refresh changes", "Read this worktree's changes again", refreshIcon, a.actionBusy, func() {
 						// The counts come from the repository's own read, then the
 						// worktree's commit is made again from what it holds now.
 						state.key = ""
 						a.beginRefresh()
 					})
 				}, false)
-				ui.Spacer(c).Grow(1)
-				a.expandDiffButton(c)
+				ui.Spacer().Style(s.Grow(1))
+				a.expandDiffButton()
 			})
 			view := a.worktreeChangesViewState()
 			// The files are read as soon as the commit exists.
 			view.requestDetails(state.commit)
-			a.commitFilesAndDiff(c, &state.commit, view)
+			a.commitFilesAndDiff(&state.commit, view)
 		}
 	})
 }

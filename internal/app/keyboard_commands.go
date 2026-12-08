@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -224,8 +224,8 @@ func keyboardCommands() []keyboardCommand {
 
 }
 
-func (a *app) keyboardActionGroup(c *ui.Context) string {
-	switch a.focusedKeyboardPane(c) {
+func (a *app) keyboardActionGroup() string {
+	switch a.focusedKeyboardPane() {
 	case "toolbar", "status", "sidebar":
 		return ""
 	case "diff", "history-diff", "branch-diff", "stash-diff", "file-history-diff", "comparison-diff":
@@ -262,14 +262,15 @@ func (a *app) keyboardActionGroup(c *ui.Context) string {
 // registerCustomCommandKeys gives user bindings first refusal across all
 // global workspace shortcuts. Callers must invoke it before global keys, after
 // modal and text-input early returns so typing and dialogs remain intact.
-func (a *app) registerCustomCommandKeys(c *ui.Context) {
+func (a *app) registerCustomCommandKeys() {
+	c := ui.Current()
 	if c.FocusTakesText() || a.state != stateReady || a.editorOnlyWorkspace() || a.terminalVisible() || a.fileEditing {
 		return
 	}
 	if a.workspaceTab == sectionChanges && a.conflictState != nil && a.conflictStageTab == 3 {
 		return
 	}
-	group := a.keyboardActionGroup(c)
+	group := a.keyboardActionGroup()
 	for _, command := range a.settings.CustomCommands {
 		if !customCommandInContext(command, group) {
 			continue
@@ -279,21 +280,23 @@ func (a *app) registerCustomCommandKeys(c *ui.Context) {
 			continue
 		}
 		command := command
-		a.onShortcut(c, mods, key, customShortcutDefinition(command), func() {
+		a.onShortcut(mods, key, customShortcutDefinition(command), func() {
 			a.runCustomCommandByMenu(command)
 		})
 	}
 }
 
-func (a *app) registerGitCommands(c *ui.Context) {
+func (a *app) registerGitCommands() {
+	c := ui.Current()
 	if c.FocusTakesText() || a.editorOnlyWorkspace() || a.keyEdit.recording != "" {
 		return
 	}
-	group := a.keyboardActionGroup(c)
-	changesDiff := a.workspaceTab == sectionChanges && group == "Diff review" && a.focusedKeyboardPane(c) == "diff" && a.diffState != nil
+	group := a.keyboardActionGroup()
+	changesDiff := a.workspaceTab == sectionChanges && group == "Diff review" && a.focusedKeyboardPane() == "diff" && a.diffState != nil
 	inScope := func(command keyboardCommand) bool {
 		return command.group == group || (changesDiff && command.opensChangesCommitForm())
 	}
+	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	a.keyServices = c.Services()
 	// The blame view is a read-only report on one file. While it is open the
 	// keys that act on the chosen file (Space to stage, D to discard, I to
@@ -301,7 +304,7 @@ func (a *app) registerGitCommands(c *ui.Context) {
 	// so a key pressed over the report does nothing to the working tree.
 	blameOpen := a.blameState != nil || a.blameLoading
 	if blameOpen {
-		a.onShortcut(c, 0, ui.KeyEscape, shortcutDefinition{
+		a.onShortcut(0, ui.KeyEscape, shortcutDefinition{
 			id: "git/Changes/Close blame", chord: "Esc", label: tr("Close blame"),
 		}, a.closeBlame)
 	}
@@ -333,7 +336,7 @@ func (a *app) registerGitCommands(c *ui.Context) {
 				id:    "git/" + command.group + "/" + command.label,
 				chord: keyDefinitionChord(ref, b), label: tr(command.label),
 			}
-			a.onShortcut(c, b.mods, b.key, definition, func() {
+			a.onShortcut(b.mods, b.key, definition, func() {
 				command.run(a)
 			})
 		}

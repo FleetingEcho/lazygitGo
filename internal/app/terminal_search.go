@@ -3,8 +3,9 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/legacy/plugins/terminal"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/plugins/terminal"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // openTerminalSearch reveals and focuses only the active shell's find bar.
@@ -74,41 +75,45 @@ func (a *app) navigateTerminalSearch(direction int) {
 // terminalSearchView draws one session's find controls above its terminal.
 // It reacquires the real session by stable ID because the card intentionally
 // renders from a snapshot while a drag queues its move for the next build.
-func (a *app) terminalSearchView(c *ui.Context, id uint64) {
+func (a *app) terminalSearchView(id uint64) {
 	_, session := a.terminalSessionByID(id)
 	if session == nil || !session.searchOpen || session.pane == nil {
 		return
 	}
-	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(2, 4).Label(tr("Terminal search")).Children(func() {
-		ui.Icon(c, searchIcon).FontSize(14).TextColor(theme.TextMuted)
-		input := recordedField(ui.TextInput(c, &session.searchText)).Bind(&session.searchHandle).
-			Label(tr("Search terminal scrollback")).Placeholder(tr("Search scrollback")).Grow(1).AutoFocus()
+
+	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(2, 4)).Label(tr("Terminal search")).Children(func() {
+		ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep session.searchText in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+		input := recordedField(ui.TextInput(&session.searchText)).Bind(&session.searchHandle).
+			Label(tr("Search terminal scrollback")).Placeholder(tr("Search scrollback")).Style(s.Grow(1)).AutoFocus()
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if input.Changed() {
 			session.pane.Search(session.searchText)
 		}
-		if input.Submitted() {
+		input.OnSubmit(func() {
 			session.pane.SearchNext()
-		}
+		})
 		input.OnShortcut(0, ui.KeyEscape, func() { a.closeTerminalSearch(id) })
 		status := session.searchStatus
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case session.searchText == "":
 		case status.Searching && status.Total == 0:
-			ui.Text(c, tr("Searching…")).TextColor(theme.TextMuted).SingleLine()
+			ui.Text(tr("Searching…")).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		case status.Total == 0:
-			ui.Text(c, tr("No matches")).TextColor(theme.TextMuted).SingleLine()
+			ui.Text(tr("No matches")).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		default:
-			ui.Badge(c, fmt.Sprintf("%d / %d", status.Selected, status.Total))
+			ui.Badge(fmt.Sprintf("%d / %d", status.Selected, status.Total))
 		}
 		disabled := status.Total == 0
-		flatIconButton(c, "Previous terminal search result", "Shift+F3", chevronUpIcon, 13, 3, disabled, func() {
+		flatIconButton("Previous terminal search result", "Shift+F3", chevronUpIcon, 13, 3, disabled, func() {
 			session.pane.SearchPrevious()
 		})
-		flatIconButton(c, "Next terminal search result", "F3 / Enter", chevronDownIcon, 13, 3, disabled, func() {
+		flatIconButton("Next terminal search result", "F3 / Enter", chevronDownIcon, 13, 3, disabled, func() {
 			session.pane.SearchNext()
 		})
-		flatIconButton(c, "Close terminal search", "Escape", closeIcon, 13, 3, false, func() {
+		flatIconButton("Close terminal search", "Escape", closeIcon, 13, 3, false, func() {
 			a.closeTerminalSearch(id)
 		})
 	})

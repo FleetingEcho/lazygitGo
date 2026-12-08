@@ -6,7 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 )
@@ -132,22 +133,26 @@ func formatFilterDate(at time.Time) string {
 
 // filterDateField is an unset field that reads "Any date" until clicked, then a
 // date picker with a button that unsets it again.
-func filterDateField(c *ui.Context, label string, value *time.Time, extra func()) {
+func filterDateField(label string, value *time.Time, extra func()) {
+	c := ui.Current()
 	theme := c.Theme()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if value.IsZero() {
-		field := navButtonBase(c).Grow(1).Padding(7, 10).Gap(8).
-			Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
+		field := navButtonBase().Style(s.Grow(1), s.Padding(7, 10), s.Gap(8), s.Background(s.Palette.
+			Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+			Border), s.Radius(theme.Radius))
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		clicked := field.Label(trf("Set %s", label)).Tooltip(tr("Choose a date")).Clicked()
 		field.Children(func() {
-			ui.Icon(c, historyIcon).FontSize(13).TextColor(theme.TextMuted)
-			ui.Text(c, tr("Any date")).TextColor(theme.TextMuted).Grow(1)
+			ui.Icon(historyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("Any date")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		})
 		if clicked {
 			*value = parseFilterDate(time.Now().Format("2006-01-02"))
 		}
 	} else {
-		recordedInput(ui.DateInput(c, value)).Grow(1).Label(label)
-		iconButton(c, trf("Clear %s", label), "Leave this date unset", closeIcon, false, func() {
+		recordedInput(ui.DateInput(value)).Style(s.Grow(1)).Label(label)
+		iconButton(trf("Clear %s", label), "Leave this date unset", closeIcon, false, func() {
 			*value = time.Time{}
 		})
 	}
@@ -186,40 +191,40 @@ func recentDate(days int) string {
 	return time.Now().AddDate(0, 0, -days).Format("2006-01-02")
 }
 
-func (a *app) changeRequestFilterModal(c *ui.Context) {
+func (a *app) changeRequestFilterModal() {
+	c := ui.Current()
 	if !a.changeRequests.filterOpen {
 		return
 	}
 	theme := c.Theme()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(600).MaxWidthPercent(94).MaxHeightPercent(92).
-				Padding(22).Gap(10).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 8).
+			panel := ui.Column().Style(s.Width(600), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(10), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+8)).
 				Role(ui.RoleDialog).Label(tr("Filter pull requests"))
 			panel.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Icon(c, filterIcon).FontSize(18).TextColor(theme.Accent)
-					ui.Text(c, tr("Filter pull requests")).FontSize(18).Bold().Grow(1)
-					iconButton(c, "Close", "Escape", closeIcon, false, a.closeChangeRequestFilters)
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Icon(filterIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+					ui.Text(tr("Filter pull requests")).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
+					iconButton("Close", "Escape", closeIcon, false, a.closeChangeRequestFilters)
 				})
 				draft := &a.changeRequests.filterDraft
-				ui.Scroll(c).Shrink(1).MinHeight(0).FillWidth().Children(func() {
-					ui.Column(c).FillWidth().Gap(4).Children(func() {
+				ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 						people, branches, labels := a.changeRequestSuggestions()
 						field := func(label, hint string, value *string, placeholder string, options []string) {
-							hostingSettingRow(c, label, hint, func() {
-								a.pickerField(c, label, value, options, placeholder)
+							hostingSettingRow(label, hint, func() {
+								a.pickerField(label, value, options, placeholder)
 							})
 						}
-						ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
+						ui.Row().Style(s.Height(20), s.Align(s.Center)).Children(func() {
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if a.changeRequests.facetsLoading {
-								ui.Text(c, tr("Loading people and labels…")).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+								ui.Text(tr("Loading people and labels…")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 							}
 						})
 						field("Author", "Username of who opened it", &draft.Author, tr("Type or pick a username"), people)
@@ -234,31 +239,34 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 						if !bitbucket {
 							field("Label", "One label name", &draft.Label, tr("Type or pick a label"), labels)
 						}
-						hostingSettingRow(c, "Updated after", "Only requests updated on or after this date. Leave unset for no limit.", func() {
-							filterDateField(c, tr("Updated after"), &a.changeRequests.afterAt, func() {
+						hostingSettingRow("Updated after", "Only requests updated on or after this date. Leave unset for no limit.", func() {
+							filterDateField(tr("Updated after"), &a.changeRequests.afterAt, func() {
 								for _, days := range []int{7, 30, 90} {
 									days := days
+									// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 									c.Key("recent:" + strconv.Itoa(days))
-									if navButton(c, strconv.Itoa(days)+"d").Tooltip(trf("Last %d days", days)).Clicked() {
+									// TODO(mygo 1.0): this handler changes a.changeRequests.afterAt, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+									navButton(strconv.Itoa(days) + "d").Tooltip(trf("Last %d days", days)).OnClick(func() {
 										a.changeRequests.afterAt = parseFilterDate(recentDate(days))
-									}
+									})
 								}
 							})
 						})
-						hostingSettingRow(c, "Updated before", "Only requests updated on or before this date. Leave unset for no limit.", func() {
-							filterDateField(c, tr("Updated before"), &a.changeRequests.beforeAt, nil)
+						hostingSettingRow("Updated before", "Only requests updated on or before this date. Leave unset for no limit.", func() {
+							filterDateField(tr("Updated before"), &a.changeRequests.beforeAt, nil)
 						})
-						hostingSettingRow(c, "Drafts", "Include or leave out drafts", func() {
+						hostingSettingRow("Drafts", "Include or leave out drafts", func() {
 							names := []string{tr("Any"), tr("Only drafts"), tr("Exclude drafts")}
 							chosen := names[draft.Draft]
-							recordedInput(ui.Select(c, &chosen, names)).Label(tr("Draft filter")).Grow(1)
+							// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
+							recordedInput(ui.Select(&chosen, names)).Label(tr("Draft filter")).Style(s.Grow(1))
 							for index, name := range names {
 								if name == chosen {
 									draft.Draft = index
 								}
 							}
 						})
-						hostingSettingRow(c, "Sort by", "Order returned by the hosting provider", func() {
+						hostingSettingRow("Sort by", "Order returned by the hosting provider", func() {
 							choices := changeRequestSortChoices(a.changeRequests.provider)
 							field := draft.OrderBy
 							if field == "" {
@@ -275,7 +283,8 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 							if chosenField == "" {
 								chosenField = tr("Updated date")
 							}
-							recordedInput(ui.Select(c, &chosenField, fieldNames)).Label(tr("Sort field")).Grow(1)
+							// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosenField in a *ui.Signal and pass it
+							recordedInput(ui.Select(&chosenField, fieldNames)).Label(tr("Sort field")).Style(s.Grow(1))
 							for _, choice := range choices {
 								if tr(choice.label) == chosenField {
 									draft.OrderBy = choice.field
@@ -286,7 +295,8 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 							if draft.Sort == forge.SortAscending {
 								chosenDirection = directions[1]
 							}
-							recordedInput(ui.Select(c, &chosenDirection, directions)).Label(tr("Sort direction")).Width(150)
+							// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosenDirection in a *ui.Signal and pass it
+							recordedInput(ui.Select(&chosenDirection, directions)).Label(tr("Sort direction")).Style(s.Width(150))
 							if chosenDirection == directions[1] {
 								draft.Sort = forge.SortAscending
 							} else {
@@ -295,21 +305,23 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 						})
 					})
 				})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.changeRequests.filterErr != "" {
-					ui.Text(c, a.changeRequests.filterErr).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+					ui.Text(a.changeRequests.filterErr).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 				}
-				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if dialogSecondaryButton(c, tr("Clear all")).Clicked() {
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					dialogSecondaryButton(tr("Clear all")).OnClick(func() {
 						a.clearChangeRequestFilters()
-					}
-					if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+					})
+					dialogSecondaryButton(tr("Cancel")).OnClick(func() {
 						a.closeChangeRequestFilters()
-					}
-					if navPrimaryButton(c, tr("Apply")).Clicked() {
+					})
+					navPrimaryButton(tr("Apply")).OnClick(func() {
 						a.applyChangeRequestFilters()
-					}
+					})
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.closeChangeRequestFilters()
 			}
@@ -319,11 +331,17 @@ func (a *app) changeRequestFilterModal(c *ui.Context) {
 
 // pickerField is a text field with a drop-down list: a click or Down shows
 // every option, typing narrows them, and any text can still be entered.
-func (a *app) pickerField(c *ui.Context, label string, value *string, options []string, placeholder string) {
+func (a *app) pickerField(label string, value *string, options []string, placeholder string) {
+	c := ui.Current()
 	theme := c.Theme()
-	box := ui.ComboboxBase(c, value)
+	box := ui.ComboboxBase(value)
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 	box.Input.Label(tr(label)).Placeholder(placeholder).Grow(1).Padding(7, 10).
-		Border(1, theme.Border).Radius(theme.Radius).Background(theme.Surface)
+		Border(1, s.Palette.Border).Radius(theme.Radius).Background(s.Palette.Surface)
 	typed := strings.ToLower(strings.TrimSpace(*value))
 	var shown []string
 	for _, option := range options {
@@ -335,23 +353,31 @@ func (a *app) pickerField(c *ui.Context, label string, value *string, options []
 		shown = shown[:80]
 	}
 	box.Popup(func(panel ui.Element) {
-		panel.Padding(4).Background(theme.Background).Border(1, theme.Border).Radius(theme.Radius).MaxHeight(260)
+		// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		panel.Padding(4).Background(s.Palette.Background).Border(1, s.Palette.Border).Radius(theme.Radius).MaxHeight(260)
 		if len(shown) == 0 {
-			ui.Text(c, tr("No suggestions")).TextColor(theme.TextMuted).Padding(6, 10)
+			ui.Text(tr("No suggestions")).Style(s.TextColor(s.Palette.TextMuted), s.Padding(6, 10))
 			return
 		}
-		ui.Scroll(c).Children(func() {
-			ui.Column(c).Children(func() {
+		ui.ScrollView().Children(func() {
+			ui.Column().Children(func() {
 				for _, option := range shown {
+					// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 					item := box.Item(option).Padding(6, 10).Radius(theme.Radius - 2)
 					if item.Highlighted() {
-						item.Background(theme.Accent).TextColor(theme.AccentText)
+						item.Background(s.Palette.Accent).TextColor(s.Palette.AccentText)
 					}
-					item.Children(func() { ui.Text(c, option).SingleLine() })
+					item.Children(func() { ui.Text(option).Style(s.SingleLine(true)) })
 				}
 			})
 		})
 	})
+	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 	if chosen, ok := box.Chosen(); ok {
 		*value = chosen
 	}
