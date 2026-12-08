@@ -863,6 +863,9 @@ func (a *app) codeTabs(c *ui.Context) {
 				c.Key("code-tab:" + path)
 				tab := tabs.Tab(index).Gap(6).Padding(5, 8).Radius(theme.Radius).
 					Label(tr("Editor tab") + " " + path)
+				if tabMiddleClicked(c, tab, !a.code.fileOperationBusy) {
+					closePath = path
+				}
 				if index == a.code.activeTab {
 					tab.Background(theme.Surface)
 				} else if tab.Hovered() {
