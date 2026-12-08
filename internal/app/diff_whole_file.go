@@ -1,9 +1,14 @@
 package app
 
 import (
+	"math"
+	"slices"
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -32,7 +37,88 @@ func readWholeDiff(options repository.DiffOptions, whole bool,
 		tooLarge = true
 	}
 	diff, err = read(options)
+	if err == nil && !tooLarge {
+		diff.Whole = expandableDiff(diff, options, read)
+	}
 	return diff, options, tooLarge, err
+}
+
+// expandableDiff reads diff again with the whole file around its changes, so
+// that the viewer can expand the unchanged lines between them. It returns ""
+// when the two readings do not describe the same changes, as when whitespace is
+// ignored or the file changed between them, and when the file is too large: the
+// pane then shows the patch alone.
+func expandableDiff(diff repository.Diff, options repository.DiffOptions,
+	read func(repository.DiffOptions) (repository.Diff, error)) string {
+	usual, ok := singleFilePatch(diff.Patch)
+	if !ok || diff.Kind == "Untracked" {
+		return ""
+	}
+	options.ContextLines = wholeFileContextLines
+	whole, err := read(options)
+	if err != nil || len(whole.Patch) > wholeFileMaxPatch {
+		return ""
+	}
+	full, ok := singleFilePatch(whole.Patch)
+	if !ok || !slices.Equal(allLineIdentities(usual), allLineIdentities(full)) {
+		return ""
+	}
+	oldText, newText := patchTexts(full)
+	if applied, err := usual.Apply(oldText); err != nil || applied != newText {
+		return ""
+	}
+	return whole.Patch
+}
+
+func singleFilePatch(text string) (editor.FilePatch, bool) {
+	parsed, err := editor.ParsePatch(text)
+	if err != nil || len(parsed) != 1 || parsed[0].Binary || len(parsed[0].Hunks) == 0 {
+		return editor.FilePatch{}, false
+	}
+	return parsed[0], true
+}
+
+func allLineIdentities(file editor.FilePatch) []patch.LineIdentity {
+	return selectedLineIdentities(file,
+		editor.DiffLineRange{Side: editor.DiffOld, End: math.MaxInt},
+		editor.DiffLineRange{Side: editor.DiffNew, End: math.MaxInt})
+}
+
+// patchTexts returns the old and new file of a patch that holds all their lines.
+func patchTexts(file editor.FilePatch) (oldText, newText string) {
+	var before, after strings.Builder
+	for _, hunk := range file.Hunks {
+		previous := byte(0)
+		for _, line := range hunk.Lines {
+			if line == "" {
+				continue
+			}
+			if line[0] == '\\' {
+				// The line above ends its file without a newline.
+				if previous != '+' {
+					trimLastNewline(&before)
+				}
+				if previous != '-' {
+					trimLastNewline(&after)
+				}
+				continue
+			}
+			previous = line[0]
+			if line[0] != '+' {
+				before.WriteString(line[1:] + "\n")
+			}
+			if line[0] != '-' {
+				after.WriteString(line[1:] + "\n")
+			}
+		}
+	}
+	return before.String(), after.String()
+}
+
+func trimLastNewline(b *strings.Builder) {
+	text := strings.TrimSuffix(b.String(), "\n")
+	b.Reset()
+	b.WriteString(text)
 }
 
 // showWholeFileResult finishes a read on the UI thread: it says when the file
@@ -72,6 +158,15 @@ func (a *app) toggleWholeFile() {
 		current, _ := a.diffState.CurrentHunk()
 		hunk = max(current, 0)
 	}
+	// The diff read again comes back to the lines being read.
+	if a.workspaceTab == sectionPullRequests {
+		a.diffPlace = readingPlace(a.changeRequests.diffState)
+	} else if shown, ok := a.activeDiff(); ok {
+		a.diffPlace = readingPlace(shown.state)
+	}
+	if a.diffPlace != nil {
+		a.diffPlace.file = a.diffFileShown()
+	}
 	a.diffWholeFile = !a.diffWholeFile
 	a.stopLineSelection()
 	a.hunkMode = false
@@ -90,7 +185,7 @@ func (a *app) wholeFileButton() {
 		button := toggleIconButton("Show whole file", func() string { return wholeFileTooltip },
 			func() bool { return a.diffWholeFile }, a.toggleWholeFile)
 		button.Children(func() {
-			ui.Icon(fileDocIcon).Style(s.FontSize(14))
+			ui.Icon(wholeFileIcon).Style(s.FontSize(14))
 		})
 	})
 }

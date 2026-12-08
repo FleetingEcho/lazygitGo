@@ -130,7 +130,9 @@ func TestEveryToolbarActionCanBeHidden(t *testing.T) {
 			h.refresh()
 		}
 		for _, action := range group.actions {
-			if err := h.tester.Click(trf(group.format, action.label)); err != nil {
+			label := trf(group.format, action.label)
+			scrollSettingIntoView(t, h.tester, h.refresh, label)
+			if err := h.tester.Click(label); err != nil {
 				t.Fatalf("hide %s: %v", action.id, err)
 			}
 			h.refresh()

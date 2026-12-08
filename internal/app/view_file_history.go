@@ -31,6 +31,10 @@ func (a *app) commitFileMenu(m *ui.Menu, commit *repository.Commit, file reposit
 		}
 	}))
 	a.wholeFileMenuItem(m)
+	if commit != nil {
+		m.Item(tr("Download this file's diff")).Disabled(a.session == nil).
+			OnClick(handler(func() { a.saveCommitFileDiff(*commit, file) }))
+	}
 	if commit != nil && a.customPatchActive() {
 		m.Item(tr("Add file to Custom Patch")).Shortcut(a.menuKey("Historical files", ui.Ctrl, ui.KeyB)).
 			Disabled(a.actionBusy || a.session == nil).OnClick(handler(func() { a.beginAddCustomPatchFile(*commit, file, nil) }))

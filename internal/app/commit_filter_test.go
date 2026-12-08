@@ -158,7 +158,7 @@ func checkOut(h *harness, name string) {
 		branch := &h.app.snapshot.Branches[i]
 		branch.Head = branch.Name == name && !branch.DetachedHead
 	}
-	h.tester.Frame()
+	h.refresh()
 }
 
 // Both commit pages open on the branch checked out rather than on the whole

@@ -10,6 +10,10 @@ import (
 	"strings"
 )
 
+// CountOver10000 is a display marker rather than a total: GitLab omits
+// X-Total when more than ten thousand requests match.
+const CountOver10000 = -1
+
 // countStates are the listing tabs a count is reported for.
 var countStates = []StateFilter{FilterOpen, FilterMerged, FilterClosed, FilterAll}
 
@@ -83,7 +87,7 @@ func (c *cliClient) countGitHub(ctx context.Context, query Query) (map[StateFilt
 }
 
 // countGitLab reads the X-Total header of a one-item listing per state. GitLab
-// leaves the header out past 10,000 matches, and that state stays uncounted.
+// leaves the header out past 10,000 matches, reported as CountOver10000.
 func (c *cliClient) countGitLab(ctx context.Context, query Query) (map[StateFilter]int, error) {
 	counts := map[StateFilter]int{}
 	for _, state := range countStates {
@@ -93,6 +97,8 @@ func (c *cliClient) countGitLab(ctx context.Context, query Query) (map[StateFilt
 		}
 		if total, ok := headerTotal(output); ok {
 			counts[state] = total
+		} else {
+			counts[state] = CountOver10000
 		}
 	}
 	return counts, nil

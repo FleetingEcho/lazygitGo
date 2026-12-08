@@ -335,7 +335,7 @@ func (a *app) addCustomPatchSelectedLines() {
 	if !ok || !a.customPatchLineSelectionAvailable() {
 		return
 	}
-	parsed, err := editor.ParsePatch(a.commitDiffPatch)
+	parsed, err := editor.ParsePatch(viewerPatch(a.commitDiffPatch, a.commitDiffWhole))
 	if err != nil || len(parsed) != 1 {
 		if err == nil {
 			err = fmt.Errorf("the diff covers %d files, not one", len(parsed))

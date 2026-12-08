@@ -60,6 +60,26 @@ func TestKeyboardOnlyPaletteRunsACommand(t *testing.T) {
 	}
 }
 
+// The shortcut reference must remain discoverable even while ordinary
+// application shortcuts are disabled, so there is a keyboard route back to
+// the preference that turns them on again.
+func TestKeyboardOnlyQuestionMarkIgnoresDisableShortcuts(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.settings.DisableShortcuts = true
+	h.refresh()
+	before := h.app.workspaceTab
+	h.tester.Key(0, ui.Key3)
+	h.refresh()
+	if h.app.workspaceTab != before {
+		t.Fatal("a disabled ordinary shortcut still changed the workspace page")
+	}
+	h.tester.Key(ui.Shift, ui.KeySlash)
+	h.refresh()
+	if !h.app.keybindingsOpen {
+		t.Fatal("? did not open the keyboard shortcut reference while shortcuts were disabled")
+	}
+}
+
 // A remapped key runs its action and the old key no longer does.
 func TestKeyboardOnlyRemappedKeyRunsAndOldKeyDoesNot(t *testing.T) {
 	h, calls := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})

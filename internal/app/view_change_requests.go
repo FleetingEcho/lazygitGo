@@ -26,6 +26,10 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
+// changeRequestDefaultListWidth leaves room for the state tabs, their large
+// totals, and the search field without widening every other workspace list.
+const changeRequestDefaultListWidth = float32(480)
+
 type changeRequestsUIState struct {
 	provider      forge.Provider
 	newURL        string
@@ -37,6 +41,7 @@ type changeRequestsUIState struct {
 	items         []forge.ChangeRequest
 	selected      int
 	list          listState
+	listWidth     float32
 	loading       bool
 	loaded        bool
 	err           string
@@ -89,6 +94,8 @@ type changeRequestsUIState struct {
 	// first, so going back to one neither parses its patch again nor loses
 	// its scroll position.
 	diffCache []requestDiffEntry
+	// wholeFiles holds the whole-file patches read from the host.
+	wholeFiles map[string]string
 	// activity is the timeline, sorted once for the detail it was built from.
 	activity       requestActivityCache
 	filesWidth     float32
@@ -183,6 +190,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.facetsToken++
 	a.changeRequests.diffState, a.changeRequests.diffKey, a.changeRequests.diffErr = nil, "", ""
 	a.changeRequests.diffCache = nil
+	a.changeRequests.wholeFiles = nil
 	a.changeRequests.diffMax = false
 	a.changeRequests.activity = requestActivityCache{}
 	a.resetChangeRequestDetail()
@@ -1010,7 +1018,7 @@ func requestStateLabel(item forge.ChangeRequest) string {
 }
 
 func (a *app) changeRequestsView() {
-	a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionPullRequests],
+	a.collapsibleContentPaneSplit(&a.changeRequests.listWidth, &a.workspacePaneCollapsed[sectionPullRequests],
 		"Expand list pane", a.changeRequestListPane, a.changeRequestDetailPane)
 }
 
@@ -1821,7 +1829,7 @@ func requestFullPatch(file forge.ChangedFile) string {
 }
 
 // requestDiffState builds, once per file, the viewer state for a request's file.
-func (a *app) requestDiffState(item forge.ChangeRequest, file forge.ChangedFile) *editor.DiffState {
+func (a *app) requestDiffState(item forge.ChangeRequest, file forge.ChangedFile, contextLines int) *editor.DiffState {
 	state := &a.changeRequests
 	key := fmt.Sprintf("%s|%s|%d", changeRequestKey(item), file.Path, len(file.Patch))
 	if state.diffKey == key {
@@ -1842,7 +1850,7 @@ func (a *app) requestDiffState(item forge.ChangeRequest, file forge.ChangedFile)
 	}
 	state.diffKey, state.diffState, state.diffErr = key, nil, ""
 	built, err := buildDiffState(a.diffLayout(), a.diffWrap, repository.File{Path: file.Path},
-		repository.Diff{Patch: requestFullPatch(file), Kind: "Request"}, repository.DiffOptions{ContextLines: 3})
+		repository.Diff{Patch: requestFullPatch(file), Kind: "Request"}, repository.DiffOptions{ContextLines: contextLines})
 	if err != nil {
 		state.diffErr = safeError(err)
 		return nil
@@ -1852,6 +1860,7 @@ func (a *app) requestDiffState(item forge.ChangeRequest, file forge.ChangedFile)
 		built.LineHeight = float32(a.settings.BufferLineHeight)
 	}
 	state.diffState = built
+	a.showWholeFileResult(built, repository.DiffOptions{ContextLines: contextLines}, false)
 	return built
 }
 
@@ -2079,22 +2088,25 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 			services := currentServices()
 			appList(fileList, shown, func(i int) int { return i }, func(i int, _ ui.ListRow) {
 				entry := detail.Files[i]
-				button := navButtonBase().Style(s.Width(s.Fill), s.Gap(7), s.Padding(5, 8), s.Align(s.Center),
-					s.Hover(s.Background(s.Palette.SurfaceHover)),
-					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-					restyled(func(*ui.Theme) s.Attr {
-						if _, chosen := a.requestChosenFile(detail); chosen == i {
-							return s.Background(s.Palette.Accent.Alpha(0.16))
-						}
-						return s.Attr{}
-					}))
-				button.OnClick(handler(func() { cr.expandedFile = entry.Path }))
-				button.PopoverMenu(func(m *ui.Menu) { a.requestFileMenu(m, services, item, entry) })
-				button.Children(func() {
-					pill(fileStatusInitial(entry.Status), requestFileStatusColor(entry.Status), nil)
-					ui.Text(entry.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(entry.Path)
-					ui.Text(fmt.Sprintf("+%d", entry.Additions)).Style(s.TextColor(s.Palette.Success), smallText(2))
-					ui.Text(fmt.Sprintf("−%d", entry.Deletions)).Style(s.TextColor(s.Palette.Danger), smallText(2))
+				// The room around a row keeps the highlights of neighbors apart.
+				ui.Column().Style(s.Width(s.Fill), s.Padding(2, 0)).Children(func() {
+					button := navButtonBase().Style(s.Width(s.Fill), s.Gap(7), s.Padding(5, 8), s.Align(s.Center),
+						s.Hover(s.Background(s.Palette.SurfaceHover)),
+						themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+						restyled(func(*ui.Theme) s.Attr {
+							if _, chosen := a.requestChosenFile(detail); chosen == i {
+								return s.Background(s.Palette.Accent.Alpha(0.16))
+							}
+							return s.Attr{}
+						}))
+					button.OnClick(handler(func() { cr.expandedFile = entry.Path }))
+					button.PopoverMenu(func(m *ui.Menu) { a.requestFileMenu(m, services, item, entry) })
+					button.Children(func() {
+						pill(fileStatusInitial(entry.Status), requestFileStatusColor(entry.Status), nil)
+						ui.Text(entry.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(entry.Path)
+						ui.Text(fmt.Sprintf("+%d", entry.Additions)).Style(s.TextColor(s.Palette.Success), smallText(2))
+						ui.Text(fmt.Sprintf("−%d", entry.Deletions)).Style(s.TextColor(s.Palette.Danger), smallText(2))
+					})
 				})
 			}).Label(tr("Changed files")).Style(s.Grow(1), s.MinHeight(0))
 		})
@@ -2126,6 +2138,12 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 			if file.Status != "" {
 				pill(file.Status, requestFileStatusColor(file.Status), nil)
 			}
+			if file.Patch != "" && !file.Truncated {
+				toggleIconButton("Show whole file", func() string { return requestWholeFileTooltip },
+					func() bool { return a.diffWholeFile }, a.toggleWholeFile).Children(func() {
+					ui.Icon(wholeFileIcon).Style(s.FontSize(14))
+				})
+			}
 			a.diffLayoutButton()
 			a.diffWrapButton()
 			if !maximized {
@@ -2146,14 +2164,31 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 				return
 			}
 		}
-		if state := a.requestDiffState(item, file); state != nil {
-			if file.Truncated {
-				ui.Text(tr("This diff is shortened.")).Style(s.TextColor(s.Palette.Warning), smallText(1))
+		// The usual diff stays until the whole file has been read.
+		type reading struct{ whole, ready bool }
+		ui.DynamicOn(live(func() reading {
+			whole := a.diffWholeFile && !file.Truncated && !requestPatchIsWhole(file)
+			return reading{whole, whole && a.changeRequests.wholeFiles[requestWholeFileKey(item, detail, file)] != ""}
+		}), func(read reading) {
+			shown, contextLines := file, 3
+			if read.whole {
+				if patch, ok := a.requestWholePatch(item, detail, file); ok {
+					shown.Patch, contextLines = patch, wholeFileContextLines
+				}
 			}
-			editor.DiffView(state).Style(s.Grow(1), s.MinHeight(0))
-		} else if a.changeRequests.diffErr != "" {
-			ui.Text(a.changeRequests.diffErr).Style(s.TextColor(s.Palette.Danger))
-		}
+			if state := a.requestDiffState(item, shown, contextLines); state != nil {
+				if file.Truncated {
+					ui.Text(tr("This diff is shortened.")).Style(s.TextColor(s.Palette.Warning), smallText(1))
+				}
+				view := editor.DiffView(state).Style(s.Grow(1), s.MinHeight(0))
+				ui.AfterFrame(func() {
+					a.restoreReadingPlace(state, view)
+					revealChange(state, view)
+				})
+			} else if a.changeRequests.diffErr != "" {
+				ui.Text(a.changeRequests.diffErr).Style(s.TextColor(s.Palette.Danger))
+			}
+		})
 	})
 }
 
