@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -165,16 +163,21 @@ func TestPaletteShellOutputReplacesTheResultList(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
 	a.snapshot.Root = t.TempDir()
 	a.commandLog = repository.NewCommandLog()
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	s.palette.query = "!sleep 30"
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Run in terminal"); !ok {
 		t.Fatal("the two rows are missing before the command runs")
 	}
 	s.invokeCommand("commands/run-line")
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Run in terminal"); ok {
 		t.Fatal("the result list is still shown above the output")
@@ -187,6 +190,7 @@ func TestPaletteShellOutputReplacesTheResultList(t *testing.T) {
 	a.cancelCustomCommand()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
+		redraw()
 		tt.Frame()
 		if entry, _ := s.palette.shellRun.entry(); !entry.Running {
 			break
@@ -194,6 +198,7 @@ func TestPaletteShellOutputReplacesTheResultList(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	tt.Key(0, ui.KeyEnter)
+	redraw()
 	tt.Frame()
 	if s.palette.shellRun.entryID != first {
 		t.Fatalf("Enter started the command again: entry %d, was %d", s.palette.shellRun.entryID, first)

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -24,35 +22,35 @@ import (
 func TestSettingsDisableShortcutsSwitchesEveryKeyOff(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Behavior settings"); err != nil {
 		t.Fatalf("open Behavior settings: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.texts(), "Enable keyboard shortcuts") {
 		t.Fatalf("the settings do not offer the switch: %q", h.texts())
 	}
 	if err := h.tester.Click("Enable keyboard shortcuts"); err != nil {
 		t.Fatalf("click the disable switch: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.settings.DisableShortcuts {
 		t.Fatal("the switch did not reach the settings")
 	}
 	if err := h.tester.Click("Done"); err != nil {
 		t.Fatalf("close the settings: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 
 	before := len(calls.all())
 	h.tester.Key(0, ui.KeyD)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatal("D still opened the discard question")
 	}
 	h.tester.Key(0, ui.KeySpace)
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	if got := len(calls.all()); got != before {
 		t.Fatalf("keys still reached the session with shortcuts off: %q", calls.all())
@@ -67,23 +65,23 @@ func TestSettingsDisableShortcutsSwitchesEveryKeyOff(t *testing.T) {
 func TestQuestionMarkWorksAfterReenablingShortcutsInSettings(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Behavior settings"); err != nil {
 		t.Fatalf("open Behavior settings: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	for i := 0; i < 2; i++ {
 		if err := h.tester.Click("Enable keyboard shortcuts"); err != nil {
 			t.Fatalf("toggle the shortcut switch: %v", err)
 		}
-		h.tester.Frame()
+		h.refresh()
 	}
 	if h.app.settings.DisableShortcuts {
 		t.Fatal("the second toggle did not re-enable shortcuts")
 	}
 
 	h.tester.Key(ui.Shift, ui.KeySlash)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settingsUI.open || !h.app.keybindingsOpen || !h.app.keybindingsCurrentOnly {
 		t.Fatalf("? did not leave Settings and open current-page help; settings=%v help=%v current=%v",
 			h.app.settingsUI.open, h.app.keybindingsOpen, h.app.keybindingsCurrentOnly)
@@ -133,24 +131,24 @@ func TestSettingsSearchableFontsChooseIndependently(t *testing.T) {
 	want := families[0].Name
 	h := menuTestApp(t)
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Typography settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	// The interface picker still supports browsing and choosing with a click.
 	if err := h.tester.Click("Search interface fonts"); err != nil {
 		t.Fatalf("open interface font choices: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText(want) {
 		t.Fatalf("font menu does not offer system family %q: %q", want, h.texts())
 	}
 	if err := h.tester.Click(want); err != nil {
 		t.Fatalf("choose system family %q: %v", want, err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.Font != want || h.app.settings.BufferFont != "System" {
 		t.Fatalf("interface choice changed the wrong settings: %+v", h.app.settings)
 	}
@@ -162,13 +160,13 @@ func TestSettingsSearchableFontsChooseIndependently(t *testing.T) {
 	}
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type(want)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click(want); err != nil {
 		// A click is also a valid choice in the filtered list, and avoids an
 		// exact full-family match leaving no highlighted suggestion for Enter.
 		t.Fatalf("choose filtered buffer family %q: %v", want, err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.BufferFont != want || h.app.settings.Font != want {
 		t.Fatalf("buffer search did not preserve both independent choices: %+v", h.app.settings)
 	}
@@ -182,21 +180,21 @@ func TestSettingsBufferFontKeyboardSelection(t *testing.T) {
 	want := families[0].Name
 	h := menuTestApp(t)
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Typography settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	h.tester.Scroll(700, 400, 0, 240)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 240)
+	h.refresh()
 	if err := h.tester.Click("Search buffer fonts"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type(want)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.BufferFont != want {
 		t.Fatalf("typing %q and Enter selected %q, want %q", want, h.app.settings.BufferFont, want)
 	}
@@ -208,11 +206,11 @@ func TestSettingsBufferFontKeyboardSelection(t *testing.T) {
 func TestSettingsBufferTypographyControlsAreIndependent(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Typography settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	uiFontSize := h.app.settings.FontSize
 	stepUp := func(label string) {
 		t.Helper()
@@ -220,17 +218,18 @@ func TestSettingsBufferTypographyControlsAreIndependent(t *testing.T) {
 		if !found {
 			t.Fatalf("no number input named %q", label)
 		}
-		if bounds.W <= 0 || bounds.H <= 0 {
-			h.tester.Scroll(700, 400, 0, 240)
-			h.tester.Frame()
+		// The dialog's page ends above its footer; bounds are not clipped to it.
+		if bounds.W <= 0 || bounds.H <= 0 || bounds.Y+bounds.H > 640 {
+			h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 240)
+			h.refresh()
 			bounds, found = h.tester.Find(label)
 			if !found || bounds.W <= 0 || bounds.H <= 0 {
 				t.Fatalf("number input %q is not visible after scrolling", label)
 			}
 		}
-		h.tester.ClickAt(bounds.X+20, bounds.Y+bounds.H/2)
+		h.tester.ClickAt(ui.Point{X: bounds.X + 20, Y: bounds.Y + bounds.H/2})
 		h.tester.Key(0, ui.KeyUp)
-		h.tester.Frame()
+		h.refresh()
 	}
 	stepUp("Buffer font size settings")
 	if h.app.settings.BufferFontSize != defaultBufferFontSize+1 || h.app.settings.FontSize != uiFontSize {
@@ -246,10 +245,10 @@ func TestSettingsBufferTypographyControlsAreIndependent(t *testing.T) {
 	if !found {
 		t.Fatal("buffer font size input disappeared")
 	}
-	h.tester.ClickAt(bounds.X+20, bounds.Y+bounds.H/2)
+	h.tester.ClickAt(ui.Point{X: bounds.X + 20, Y: bounds.Y + bounds.H/2})
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("16")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.BufferFontSize != 16 || h.app.settings.FontSize != uiFontSize {
 		t.Fatalf("typed buffer size = %v, interface size = %v", h.app.settings.BufferFontSize, h.app.settings.FontSize)
 	}
@@ -460,17 +459,17 @@ func TestSettingsChooseDefaultTerminalDockWithoutRelocatingExistingSessions(t *t
 	h.app.term.sessions = []terminalSessionState{{id: 1}}
 	h.app.pathUserData = t.TempDir()
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Workspace settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	h.tester.Scroll(700, 400, 0, 500)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 500)
+	h.refresh()
 	if err := h.tester.Click("Default terminal position: Right"); err != nil {
 		t.Fatalf("choose the right-side default: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.TerminalDock != terminalDockRight || h.app.terminalDock() != terminalDockBottom {
 		t.Fatalf("default change relocated the existing dock: settings=%q live=%q",
 			h.app.settings.TerminalDock, h.app.terminalDock())
@@ -733,11 +732,13 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 	a.settings.Theme = "Snow"
 	tt := ui.NewTester(a.view, 960, 640)
 	tt.SetDark(false)
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("Theme"); err != nil {
 		t.Fatalf("click the theme icon: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	// The catalog is grouped: System sits on top, and the palettes are in the
 	// Light and Dark submenus.
@@ -749,6 +750,7 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 	if err := tt.Click("Light themes"); err != nil {
 		t.Fatalf("open the light themes: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Lavender") {
 		t.Fatalf("the light themes are missing Lavender: %v", tt.Texts())
@@ -756,6 +758,7 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 	if err := tt.Click("Dark themes"); err != nil {
 		t.Fatalf("open the dark themes: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	for _, want := range []string{"Dracula", "Catppuccin Mocha", "Kanagawa Wave"} {
 		if !tt.HasText(want) {
@@ -765,6 +768,7 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 	if err := tt.Click("Dracula"); err != nil {
 		t.Fatalf("choose Dracula: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	if a.settings.Theme != "Dracula" {
 		t.Fatalf("the theme list chose %q, want Dracula", a.settings.Theme)
@@ -776,20 +780,20 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 func TestHeaderBarChoosesATheme(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.settings.Theme = "Snow"
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Theme"); err != nil {
 		t.Fatalf("open the theme list: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Dark themes"); err != nil {
 		t.Fatalf("open the dark themes: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Dracula"); err != nil {
 		t.Fatalf("choose Dracula: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.Theme != "Dracula" {
 		t.Fatalf("the header chose %q, want Dracula", h.app.settings.Theme)
 	}
@@ -822,7 +826,7 @@ func TestSettingsLoadAppliesTheToggles(t *testing.T) {
 func TestSettingsModalOpensAndCloses(t *testing.T) {
 	h := menuTestApp(t)
 	h.tester.Key(ui.Ctrl, ui.KeyComma)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.settingsUI.open {
 		t.Fatal("Ctrl+, did not open the settings modal")
 	}
@@ -834,7 +838,7 @@ func TestSettingsModalOpensAndCloses(t *testing.T) {
 	if err := h.tester.Click("Typography settings"); err != nil {
 		t.Fatalf("open Typography settings: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	for _, want := range []string{
 		"Interface font size", "Interface font", "Interface spacing",
 		"Buffer font size", "Buffer font", "Buffer line spacing", "Corner radius",
@@ -847,7 +851,7 @@ func TestSettingsModalOpensAndCloses(t *testing.T) {
 		t.Fatal("the Appearance controls stayed on the Typography page")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settingsUI.open {
 		t.Fatal("Escape did not close the settings modal")
 	}
@@ -856,11 +860,11 @@ func TestSettingsModalOpensAndCloses(t *testing.T) {
 func TestSettingsEditsSearchExcludedFolderList(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Editor settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Search exclusions") || !h.tester.HasText("Remove excluded folder node_modules") {
 		t.Fatalf("Editor settings do not expose the exclusion editor: %q", h.texts())
 	}
@@ -868,31 +872,31 @@ func TestSettingsEditsSearchExcludedFolderList(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Type("cooked")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Add"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.app.settings.SearchExcludedDirectories, "cooked") || h.app.settingsUI.searchExcludedDirectoryDraft != "" {
 		t.Fatalf("adding cooked produced %q with draft %q", h.app.settings.SearchExcludedDirectories, h.app.settingsUI.searchExcludedDirectoryDraft)
 	}
 
 	// The automatic-skip switch above the list pushes it down the page.
-	h.tester.Scroll(700, 400, 0, 200)
-	h.tester.Frame()
+	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 200)
+	h.refresh()
 	if err := h.tester.Click("Remove excluded folder node_modules"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if slices.Contains(h.app.settings.SearchExcludedDirectories, "node_modules") {
 		t.Fatal("a default exclusion could not be removed")
 	}
-	h.tester.Scroll(700, 400, 0, 300)
-	h.tester.Frame()
+	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 300)
+	h.refresh()
 	if err := h.tester.Click("Clear list"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.SearchExcludedDirectories == nil || len(h.app.settings.SearchExcludedDirectories) != 0 || !h.tester.HasText("No excluded folders") {
 		t.Fatalf("Clear list left exclusions %v", h.app.settings.SearchExcludedDirectories)
 	}
@@ -973,15 +977,15 @@ func TestCustomAccentColorAppliesAnOpaqueReadableTheme(t *testing.T) {
 func TestSettingsAccentColorWellPicksACustomColor(t *testing.T) {
 	h := menuTestApp(t)
 	h.tester.Key(ui.Ctrl, ui.KeyComma)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Custom accent color"); err != nil {
 		t.Fatalf("open the custom color picker: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Black"); err != nil {
 		t.Fatalf("pick the color well's black: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if got, want := h.app.settings.Accent, "#000000"; got != want {
 		t.Fatalf("the color well stored %q, want %q", got, want)
 	}
@@ -993,18 +997,18 @@ func TestSettingsAccentColorWellPicksACustomColor(t *testing.T) {
 func TestSettingsAccentRowPicksAColor(t *testing.T) {
 	h := menuTestApp(t)
 	h.tester.Key(ui.Ctrl, ui.KeyComma)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Teal"); err != nil {
 		t.Fatalf("pick Teal: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.Accent != "Teal" {
 		t.Fatalf("the row chose %q, want Teal", h.app.settings.Accent)
 	}
 	if err := h.tester.Click("Theme color"); err != nil {
 		t.Fatalf("go back to the palette's accent: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.Accent != "" {
 		t.Fatalf("the palette's dot left the accent %q", h.app.settings.Accent)
 	}
