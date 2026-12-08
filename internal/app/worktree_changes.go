@@ -80,7 +80,7 @@ func (a *app) requestWorktreeChanges(worktree repository.Worktree) {
 	state.diffState, state.diffMedia, state.diffError = nil, nil, ""
 	state.token++
 	token := state.token
-	if !worktreeDirty(worktree) || worktree.Missing {
+	if worktree.StatusDeferred || !worktreeDirty(worktree) || worktree.Missing {
 		state.building = false
 		return
 	}
@@ -247,6 +247,18 @@ func (a *app) worktreeChangesPane(c *ui.Context, worktree repository.Worktree) {
 	a.requestWorktreeChanges(worktree)
 	ui.Column(c).Grow(1).MinHeight(0).Gap(8).Children(func() {
 		switch {
+		case worktree.StatusDeferred:
+			ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
+				ui.Text(c, a.deferredWorktreeStatusLabel()).TextColor(theme.TextMuted)
+				if read := a.worktreeStatuses; read != nil && read.cancel == nil {
+					if read.err != "" {
+						ui.Text(c, read.err).TextColor(theme.Danger).Selectable()
+					}
+					if navButton(c, tr("Try again")).Clicked() {
+						a.requestWorktreeStatuses("", true)
+					}
+				}
+			})
 		case !worktreeDirty(worktree):
 			ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
 				ui.Icon(c, worktreesIcon).FontSize(22).TextColor(theme.TextMuted)
