@@ -36,9 +36,9 @@ func (a *app) moveRecentSelection(delta int) { a.moveRecentSelectionFrom(delta, 
 // field the keys only walk the list.
 func (a *app) moveRecentSelectionFrom(delta int, fromRow bool) {
 	current := slices.Index(a.visibleRecent, a.selectedRecent)
-	if fromRow && current <= 0 && delta < 0 && a.homeRowStop >= 0 && a.homeRowStop < len(a.buttons) {
+	if fromRow && current <= 0 && delta < 0 && a.homeRowStop.Valid() {
 		// Up from the first repository goes on to the filter and the sort buttons.
-		a.buttonVertical(a.homeRowStop, -1)
+		a.moveFromStop(a.homeRowStop, 0, -1)
 		return
 	}
 	next := min(max(current+delta, 0), len(a.visibleRecent)-1)

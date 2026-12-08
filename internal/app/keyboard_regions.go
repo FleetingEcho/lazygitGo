@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,9 +23,9 @@ import (
 var frameRegions = map[string]bool{"toolbar": true, "status": true}
 
 // regionRects are the regions the arrows move between, keyed as the panes and
-// rows are: the panes of the last frame and of this one so far, and the rows.
+// rows are: the panes and the rows of buttons (layoutKeys).
 func (a *app) regionRects() map[string]ui.Rect {
-	all := make(map[string]ui.Rect, len(a.keyboardRectsPrev)+len(a.buttonRows))
+	all := make(map[string]ui.Rect, len(a.keyboardRects)+len(a.buttonRows))
 	keep := func(id string) bool {
 		switch {
 		case frameRegions[id]:
@@ -36,11 +37,9 @@ func (a *app) regionRects() map[string]ui.Rect {
 		}
 		return true
 	}
-	for _, m := range []map[string]ui.Rect{a.keyboardRectsPrev, a.keyboardRects} {
-		for id, r := range m {
-			if keep(id) && r.W > 0 && r.H > 0 {
-				all[id] = r
-			}
+	for id, r := range a.keyboardRects {
+		if keep(id) && r.W > 0 && r.H > 0 {
+			all[id] = r
 		}
 	}
 	for i, r := range a.buttonRows {
@@ -72,9 +71,6 @@ func (a *app) regionTarget(from string, dx, dy float32) string {
 // wins. From the toolbar itself, nothing: Up goes on to the tab strip.
 func (a *app) toolbarAbove(rects map[string]ui.Rect, from string) string {
 	bar := a.keyboardRects["toolbar"]
-	if bar.W <= 0 {
-		bar = a.keyboardRectsPrev["toolbar"]
-	}
 	cur, ok := rects[from]
 	if bar.W <= 0 || !ok || contains(bar, cur) {
 		return ""
@@ -207,19 +203,6 @@ func (a *app) canRegionMove(from string, dx, dy float32) bool {
 // button the focus leaves, or -1 from a pane. It reports whether it moved.
 func (a *app) regionMove(from string, dx, dy float32, button int) bool {
 	rects := a.regionRects()
-	target := a.regionTarget(from, dx, dy)
-	if target == "" {
-		if dy < 0 && a.focusChromeAbove != nil {
-			// Above the page's top is the window's own tab strip.
-			a.chromeReturnPane = ""
-			if button < 0 {
-				a.chromeReturnPane = from
-			}
-			a.focusChromeAbove(button)
-			return true
-		}
-		return false
-	}
 	at := rects[from]
 	if r := a.rowButtonRect(button); r.W > 0 {
 		at = r
@@ -228,21 +211,40 @@ func (a *app) regionMove(from string, dx, dy float32, button int) bool {
 		// pane's own controls are.
 		at = ui.Rect{X: at.X, Y: at.Y, H: at.H}
 	}
-	a.regionEnter(target, at, dx, dy)
-	return true
+	// A row whose buttons cannot take the focus is passed over.
+	for range len(rects) {
+		target := a.regionTarget(from, dx, dy)
+		if target == "" {
+			break
+		}
+		if a.regionEnter(target, at, dx, dy) {
+			return true
+		}
+		from = target
+	}
+	if dy < 0 && a.focusChromeAbove != nil {
+		// Above the page's top is the window's own tab strip.
+		a.chromeReturnPane = ""
+		if button < 0 {
+			a.chromeReturnPane = from
+		}
+		a.focusChromeAbove(button)
+		return true
+	}
+	return false
 }
 
 // regionEnter puts the focus in a region: a pane takes it itself; in a row it
 // goes back to the button it last left there, or else to the button nearest
 // to where it comes from (at), the first going right and the last going left.
-func (a *app) regionEnter(target string, at ui.Rect, dx, dy float32) {
+func (a *app) regionEnter(target string, at ui.Rect, dx, dy float32) bool {
 	n, ok := parseRowKey(target)
 	if !ok {
 		a.keyboardGo("", target)
-		return
+		return true
 	}
 	if n >= len(a.buttonRows) {
-		return
+		return false
 	}
 	span := a.buttonRows[n]
 	pick := -1
@@ -258,12 +260,7 @@ func (a *app) regionEnter(target string, at ui.Rect, dx, dy float32) {
 			pick = span.last
 		}
 	}
-	a.focusButton(pick, 0)
-	if dy != 0 {
-		// A row whose buttons cannot take the focus is passed over the same
-		// way (settleButtonFocus).
-		a.buttonVert, a.buttonX = int(dy), at.X+at.W/2
-	}
+	return a.focusButton(pick, 0) || a.focusRow(n)
 }
 
 // rowButtonNearest is the button of row n whose middle lies nearest to x.
@@ -316,15 +313,50 @@ func (a *app) rowEntryButton(n, delta int) int {
 // region's outline and name, and from the region that has the focus an arrow
 // to the region each arrow key leads to.
 func (a *app) drawRegionOverlay(p *ui.Painter, _ ui.Rect) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_regions.go
+	rects := a.regionRects()
+	pane := style.RGBA(242, 140, 51, 0.9)
+	row := style.RGBA(77, 191, 242, 0.9)
+	focus := style.RGBA(242, 77, 89, 1)
+	text := func(x, y float32, label string, size float32, c style.Color) {
+		p.Text(ui.ShapeText(label, style.FontSize(size), 0), x, y, c)
+	}
+	for id, r := range rects {
+		c := pane
+		if strings.HasPrefix(id, "row:") {
+			c = row
+		}
+		width := float32(1)
+		if id == a.regionFocused {
+			c, width = focus, 2.5
+		}
+		p.Border(r, c, width, 3)
+		text(r.X+3, r.Y+1, id, 9, c)
+	}
+	from, ok := rects[a.regionFocused]
+	if !ok {
+		return
+	}
+	cx, cy := from.X+from.W/2, from.Y+from.H/2
+	for _, d := range regionArrows {
+		to, ok := rects[a.regionTarget(a.regionFocused, d.dx, d.dy)]
+		if !ok {
+			continue
+		}
+		tx, ty := to.X+to.W/2, to.Y+to.H/2
+		p.Line(cx, cy, tx, ty, 1.5, focus)
+		p.Fill(ui.Rect{X: tx - 7, Y: ty - 7, W: 14, H: 14}, focus, 7)
+		text(tx-4, ty-6, map[ui.Key]string{ui.KeyUp: "↑", ui.KeyDown: "↓", ui.KeyLeft: "←", ui.KeyRight: "→"}[d.key], 10, style.RGBA(255, 255, 255, 1))
+	}
 }
 
-// regionArrows are the four arrow keys and the way each goes.
-var regionArrows = []struct {
+type regionArrow struct {
 	key    ui.Key
 	name   string
 	dx, dy float32
-}{{ui.KeyUp, "Up", 0, -1}, {ui.KeyDown, "Down", 0, 1}, {ui.KeyLeft, "Left", -1, 0}, {ui.KeyRight, "Right", 1, 0}}
+}
+
+// regionArrows are the four arrow keys and the way each goes.
+var regionArrows = []regionArrow{{ui.KeyUp, "Up", 0, -1}, {ui.KeyDown, "Down", 0, 1}, {ui.KeyLeft, "Left", -1, 0}, {ui.KeyRight, "Right", 1, 0}}
 
 // emptyRegion makes a panel that has nothing in it yet, as a details panel
 // before anything is chosen, a region of its own: the arrows stop in it as
@@ -332,14 +364,25 @@ var regionArrows = []struct {
 // than passing over it to whatever lies beyond.
 // label names it, as the text it shows.
 func (a *app) emptyRegion(id, label string, e ui.Element) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_regions.go
-	return *new(ui.Element)
+	out := a.keyboardPane(id, e.Focusable().Label(label))
+	for _, d := range regionArrows {
+		a.onKeyShortcut(out, 0, d.key, shortcut("region/"+strings.ToLower(d.name), d.name, tr("Move between buttons and panels")),
+			func() bool { a.layoutKeys(); return a.canRegionMove(id, d.dx, d.dy) },
+			func() { a.regionMove(id, d.dx, d.dy, -1) })
+	}
+	return out
 }
 
 // focusedRegion is the region that has the focus: the row of the button that
 // has it, the innermost, or else the pane. A row comes first: a card holds the
 // focus within it while one of its own buttons has it.
 func (a *app) focusedRegion() string {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_regions.go
-	return *new(string)
+	for i := len(a.buttons) - 1; i >= 0; i-- {
+		if a.buttons[i].handle.FocusWithin() {
+			if row := a.rowIndexOf(i); row >= 0 {
+				return rowKey(row)
+			}
+		}
+	}
+	return a.focusedKeyboardPane()
 }

@@ -23,7 +23,7 @@ const islandGap float32 = 5
 // Grow leaves the margins their room, and the column's stretch gives the
 // width the same way.
 func islandCard(pane ui.Element) ui.Element {
-	return pane.Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Margin(islandGap/2),
+	return recordGroup(pane).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Margin(islandGap/2),
 		themed(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Background(t.Background), s.Radius(t.Radius+4),
 				s.Shadow(s.BoxShadow{Y: 3, Blur: 8, Color: islandShadow(t)}))
