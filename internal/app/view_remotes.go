@@ -324,29 +324,29 @@ func (a *app) copySelectedRemoteBranch(services uiServices) {
 
 // remoteBranchRowMenu keeps every action on the branch named by its filtered
 // row.
-func (a *app) remoteBranchRowMenu(m *ui.Menu, row ui.ListRow, services uiServices, remote repository.Remote, branch repository.RemoteBranch) {
+func (a *app) remoteBranchRowMenu(m *ui.Menu, at int, services uiServices, remote repository.Remote, branch repository.RemoteBranch) {
 	m.Item(tr("Checkout as local branch")).Shortcut(a.menuKey("Remote branches", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectRemoteBranchRow(row.Index())
+		a.selectRemoteBranchRow(at)
 		a.openRemoteBranchCheckout(remote, branch)
 	}))
 	m.Item(tr("Checkout detached")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectRemoteBranchRow(row.Index())
+		a.selectRemoteBranchRow(at)
 		a.confirmCheckoutRemoteBranch(remote, branch)
 	}))
 	if a.snapshot.Branch != "" {
 		qualified := remoteLocalBranch(remote, branch)
 		m.Separator()
 		m.Item(tr("Merge into current")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeyM)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectRemoteBranchRow(row.Index())
+			a.selectRemoteBranchRow(at)
 			a.confirmMergeBranch(qualified)
 		}))
 		m.Item(tr("Rebase current onto this")).Shortcut(a.menuKey("Remote branches", 0, ui.KeyR)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectRemoteBranchRow(row.Index())
+			a.selectRemoteBranchRow(at)
 			a.confirmRebaseOntoBranch(qualified)
 		}))
 		if localBranch := a.currentBranchName(); localBranch != "" {
 			m.Item(trf("Set as upstream of %s", localBranch)).Shortcut(a.menuKey("Remote branches", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(handler(func() {
-				a.selectRemoteBranchRow(row.Index())
+				a.selectRemoteBranchRow(at)
 				a.beginSetUpstream(remote, branch)
 			}))
 		}
@@ -357,7 +357,7 @@ func (a *app) remoteBranchRowMenu(m *ui.Menu, row ui.ListRow, services uiService
 	}))
 	m.Separator()
 	m.Item(tr("Delete remote branch")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectRemoteBranchRow(row.Index())
+		a.selectRemoteBranchRow(at)
 		a.confirmDeleteRemoteBranch(remote, branch)
 	}))
 }
@@ -389,23 +389,23 @@ func (a *app) confirmRemoveRemote(remote repository.Remote) {
 }
 
 // remoteRowMenu is the right-click menu for a remote row.
-func (a *app) remoteRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	remote, ok := a.remoteAt(row.Index())
+func (a *app) remoteRowMenu(m *ui.Menu, at int, services uiServices) {
+	remote, ok := a.remoteAt(at)
 	if !ok {
 		return
 	}
 	m.Item(tr("Fetch remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyF)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectRemoteRow(row.Index())
+		a.selectRemoteRow(at)
 		a.beginFetchRemote(remote)
 	}))
 	m.Item(tr("Edit remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyE)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectRemoteRow(row.Index())
+		a.selectRemoteRow(at)
 		a.openEditRemote(remote)
 	}))
 	if len(remote.URLs) > 0 {
 		if _, ok := forkRemoteURL(remote.URLs[0], "owner"); ok {
 			m.Item(tr("Add fork remote…")).Disabled(a.actionBusy).OnClick(handler(func() {
-				a.selectRemoteRow(row.Index())
+				a.selectRemoteRow(at)
 				a.forkRemoteBase, a.forkRemoteOwner, a.showForkRemote = remote.URLs[0], "", true
 			}))
 		}
@@ -413,15 +413,15 @@ func (a *app) remoteRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
 	m.Separator()
 	webURL := a.remoteWebAddress(remote)
 	m.Item(tr("Open in browser")).Tooltip(webURL).Shortcut(a.menuKey("Remotes", 0, ui.KeyO)).Disabled(webURL == "").OnClick(handler(func() {
-		a.selectRemoteRow(row.Index())
+		a.selectRemoteRow(at)
 		a.openRemoteWebURL(services, remote)
 	}))
 	m.Item(tr("Copy web URL")).Shortcut(a.menuKey("Remotes", 0, ui.KeyC)).Disabled(webURL == "").OnClick(handler(func() {
-		a.selectRemoteRow(row.Index())
+		a.selectRemoteRow(at)
 		a.copyRemoteWebURL(services, remote)
 	}))
 	m.Item(tr("Edit web URL")).Shortcut(a.menuKey("Remotes", ui.Shift, ui.KeyO)).OnClick(handler(func() {
-		a.selectRemoteRow(row.Index())
+		a.selectRemoteRow(at)
 		a.openEditRemoteWebURL(remote)
 	}))
 	m.Separator()
@@ -432,7 +432,7 @@ func (a *app) remoteRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
 		m.Separator()
 	}
 	m.Item(tr("Remove remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectRemoteRow(row.Index())
+		a.selectRemoteRow(at)
 		a.confirmRemoveRemote(remote)
 	}))
 }
