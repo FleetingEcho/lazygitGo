@@ -17,8 +17,13 @@ import (
 // The tray keeps lazygitGo reachable after its window is closed: the close
 // button hides the window instead of destroying it, and the icon's menu
 // brings it back or quits for good.
+type desktopTray interface {
+	SetMenu(*mygo.Menu)
+	Destroy()
+}
+
 var (
-	appTray    *mygo.Tray
+	appTray    desktopTray
 	mainWindow *mygo.Window
 	// appShell is the window's shell, which the tray reads for agent tasks,
 	// recent repositories and the page Settings opens on.
@@ -67,6 +72,16 @@ func setupTray() {
 	}
 	appTray = tray
 	trayReady = true
+}
+
+// The Windows notification icon belongs to MyGo's hidden application HWND.
+// Destroying the main window alone leaves Explorer's icon behind.
+func removeAppTray() {
+	if appTray != nil {
+		appTray.Destroy()
+		appTray = nil
+		trayReady = false
+	}
 }
 
 // trayIcon reads the icon that suits the platform: the template on macOS,
@@ -235,16 +250,6 @@ func showMainWindow() {
 	mainWindow.Focus()
 }
 
-// hideOnClose turns the window's close into a hide, so the app keeps running
-// in the tray. A quit, or a platform without a tray, still closes it.
-func hideOnClose(e *mygo.CloseEvent) {
-	if !hideOnCloseEnabled() {
-		return
-	}
-	e.PreventDefault()
-	hideWindowForTray(e.Window)
-}
-
 // trayCloseWindow is the native window behavior the close-to-tray sequence
 // needs. Keeping it behind this small interface lets tests drive AppKit's
 // asynchronous fullscreen transition without a macOS host.
@@ -276,6 +281,62 @@ func hideWindowForTray(window trayCloseWindow) {
 // close, and never during a quit.
 func hideOnCloseEnabled() bool {
 	return trayReady && !quitting && !quitOnClose
+}
+
+// bindWindowClose keeps the tray available for a hidden window and for a
+// canceled edit prompt. OnClosed runs only after all close checks succeeded.
+func (s *shell) bindWindowClose(win interface {
+	trayCloseWindow
+	Close()
+	Show()
+	Focus()
+	OnClose(func(*mygo.CloseEvent)) func()
+	OnClosed(func()) func()
+}) {
+	resumeQuit := mygo.App.Quit
+	stopQuitWatch := mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+		resumeQuit = e.Retry
+	})
+	win.OnClosed(stopQuitWatch)
+	allowClose := false
+	win.OnClose(func(e *mygo.CloseEvent) {
+		if hideOnCloseEnabled() {
+			e.PreventDefault()
+			hideWindowForTray(win)
+			return
+		}
+		if allowClose {
+			allowClose = false
+			return
+		}
+		e.PreventDefault()
+		wasQuitting := quitting
+		finishClose := win.Close
+		if wasQuitting {
+			// Capture this request before confirmation yields to another event.
+			// A plain Quit here would lose Relaunch after PreventDefault cancels it.
+			finishClose = resumeQuit
+		}
+		quitting = false
+		closing := append([]*tab(nil), s.tabs...)
+		dirty := false
+		for _, page := range closing {
+			dirty = dirty || len(page.app.dirtyCodePaths()) > 0
+		}
+		if dirty {
+			win.Show()
+			win.Focus()
+		}
+		s.confirmCodeTabs(closing, func() {
+			// OnClosed is too late to flush remote Changes edits: the window and
+			// its event loop may already be gone. Prepare first, then close for real.
+			s.prepareTabsShutdown(closing, func() {
+				allowClose = true
+				finishClose()
+			})
+		})
+	})
+	win.OnClosed(removeAppTray)
 }
 
 // quitApplication ends the program, as the tray's Quit does.
