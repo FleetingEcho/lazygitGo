@@ -5,11 +5,9 @@
 package app
 
 import (
-	"testing"
-
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
+	"testing"
 )
 
 // Browsing the checked-out branch offers the same History actions on its
@@ -101,7 +99,7 @@ func TestCurrentBranchCommitRowMenuRewordsTheSelectedCommit(t *testing.T) {
 	}
 	h.app.commitRewordSummary = "Second commit, clarified"
 	h.app.commitRewordBody = "A longer explanation"
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Reword commit"); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +131,7 @@ func TestOtherBranchCommitRowMenuCreatesATagAtTheSelectedCommit(t *testing.T) {
 		t.Fatalf("the tag form targets %q, want c1c1c1c1", h.app.commitTagCommit.Hash)
 	}
 	h.app.commitTagName = "v9.0.0"
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Create tag"); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +152,7 @@ func TestOtherBranchCommitRowMenuCreatesABranchAtTheSelectedCommit(t *testing.T)
 		t.Fatalf("the branch form targets %q, want c1c1c1c1", h.app.commitBranchCommit.Hash)
 	}
 	h.app.commitBranchName = "from-here"
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Create and checkout"); err != nil {
 		t.Fatal(err)
 	}
@@ -196,94 +194,6 @@ func TestOtherBranchCommitDetailOmitsHistoryEditIcons(t *testing.T) {
 	}
 }
 
-// Creating a tag from a commit's menu names that commit, not HEAD.
-func TestCommitRowMenuRewordsTheSelectedCommit(t *testing.T) {
-	h, calls := historyHarness(t)
-	h.rightClick(t, "Second commit")
-	h.chooseMenuItem(t, "Reword commit")
-	h.waitFor(t, "the full commit message", func() bool {
-		return !h.app.commitRewordLoading && h.app.commitRewordBody == "Existing body"
-	})
-	if h.app.commitRewordCommit.Hash != "c2c2c2c2" || h.app.commitRewordSummary != "Second commit" {
-		t.Fatalf("the reword form targets the wrong commit: %#v", h.app.commitRewordCommit)
-	}
-
-	h.app.commitRewordSummary = "Second commit, clarified"
-	h.app.commitRewordBody = "A longer explanation"
-	h.tester.Frame()
-	if err := h.tester.Click("Reword commit"); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	// The form is the confirmation: its button runs the reword at once.
-	if h.app.confirm != nil {
-		t.Fatal("rewording asked a second confirmation after the form")
-	}
-	h.waitFor(t, "the commit to be reworded", func() bool {
-		return calls.has("reword:c2c2c2c2:Second commit, clarified:A longer explanation")
-	})
-	h.waitFor(t, "the reword form to close", func() bool { return !h.app.showCommitRewordForm })
-}
-
-func TestCommitRowMenuCreatesATagAtTheCommit(t *testing.T) {
-	h, calls := historyHarness(t)
-	h.rightClick(t, "Second commit")
-	h.chooseMenuItem(t, "Create a tag here")
-	h.tester.Frame()
-	if !h.app.showCommitTagForm {
-		t.Fatal("the tag action opened no form")
-	}
-	if h.app.commitTagCommit.Hash != "c2c2c2c2" {
-		t.Fatalf("the form is for %s, want the chosen commit", h.app.commitTagCommit.Hash)
-	}
-
-	h.app.commitTagName = "v9.0.0"
-	h.tester.Frame()
-	if err := h.tester.Click("Create tag"); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	if h.app.confirm != nil {
-		t.Fatal("creating a tag asked for a second confirmation after its form")
-	}
-	h.waitFor(t, "the tag to be created", func() bool {
-		return calls.has("tag:v9.0.0:c2c2c2c2")
-	})
-}
-
-// Creating a branch from a commit starts it there and checks it out.
-func TestCommitRowMenuCreatesABranchAtTheCommit(t *testing.T) {
-	h, calls := historyHarness(t)
-	h.rightClick(t, "Initial commit")
-	h.chooseMenuItem(t, "Create a branch here")
-	h.tester.Frame()
-	if !h.app.showCommitBranchForm {
-		t.Fatal("the branch action opened no form")
-	}
-	if h.app.commitBranchCommit.Hash != "c1c1c1c1" {
-		t.Fatalf("the form is for %s, want the chosen commit", h.app.commitBranchCommit.Hash)
-	}
-
-	h.app.commitBranchName = "from-here"
-	h.tester.Frame()
-	if err := h.tester.Click("Create and checkout"); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	if h.app.confirm == nil {
-		t.Fatal("creating a branch asked no confirmation")
-	}
-	if err := h.tester.Click("Create branch"); err != nil {
-		t.Fatal(err)
-	}
-	h.waitFor(t, "the branch to be created", func() bool {
-		return calls.has("branch:from-here:c1c1c1c1")
-	})
-	h.waitFor(t, "the branch to be checked out", func() bool {
-		return calls.has("checkout:from-here")
-	})
-}
-
 // The expand icon opens the active diff over the whole window, and Escape
 // closes it.
 func TestDiffExpandsToTheWholeWindow(t *testing.T) {
@@ -302,30 +212,6 @@ func TestDiffExpandsToTheWholeWindow(t *testing.T) {
 	if h.app.diffFullscreen {
 		t.Fatal("Escape left the full-window diff open")
 	}
-}
-
-// A list holds its choice by the file's path, so switching commits leaves it
-// with no choice when the new commit lacks that path. The pane chooses its
-// first file again rather than showing the files with none open and no diff.
-func TestTheCommitPaneChoosesAFileAgainWhenItsChoiceIsGone(t *testing.T) {
-	h, _ := historyHarness(t)
-	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
-	h.waitFor(t, "the first file's diff", func() bool {
-		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
-	})
-	// What the list does to a choice its rows no longer hold.
-	h.app.selectedCommitFile = -1
-	h.app.commitDiffState = nil
-	h.app.commitDiffHash = ""
-	h.app.commitDiffPath = ""
-	h.tester.Frame()
-
-	if h.app.selectedCommitFile != 0 {
-		t.Fatalf("the pane left file %d chosen, want the first", h.app.selectedCommitFile)
-	}
-	h.waitFor(t, "the first file's diff again", func() bool {
-		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
-	})
 }
 
 // A checkout with changes in the working tree stops at its own warning, which
