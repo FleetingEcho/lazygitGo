@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -18,7 +16,7 @@ func TestBranchCreateModalPicksTheBase(t *testing.T) {
 	if err := h.tester.Click("New branch"); err != nil {
 		t.Fatalf("open the branch form: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.showBranchForm {
 		t.Fatal("the New branch button opened no modal")
 	}
@@ -32,7 +30,7 @@ func TestBranchCreateModalPicksTheBase(t *testing.T) {
 	}
 
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.showBranchForm {
 		t.Fatal("Escape did not close the branch modal")
 	}
@@ -42,16 +40,16 @@ func TestBranchCreateModalPicksTheBase(t *testing.T) {
 	if err := h.tester.Click("New branch"); err != nil {
 		t.Fatalf("reopen the branch form: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("topic")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Base branch"); err != nil {
 		t.Fatalf("open the base branch list: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyDown)
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.newBranchBase != "feature" {
 		t.Fatalf("the base branch picker chose %q, want feature", h.app.newBranchBase)
 	}

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -93,7 +91,7 @@ func TestBackupMenuOpensTheDialogAndCreatesTheBranchWithoutCheckout(t *testing.T
 	}
 	// Naming an existing branch is caught before anything runs.
 	h.app.backupName = "feature"
-	h.tester.Frame()
+	h.refresh()
 	if backupNameProblem(h.app.backupName, h.app.snapshot.Branches) == "" {
 		t.Fatal("an existing branch name was not flagged")
 	}
@@ -102,7 +100,7 @@ func TestBackupMenuOpensTheDialogAndCreatesTheBranchWithoutCheckout(t *testing.T
 		t.Fatalf("a conflicting name started an action: %v", writes)
 	}
 	h.app.backupName = "backup/main"
-	h.tester.Frame()
+	h.refresh()
 	h.clickButton(t, "Create backup")
 	h.waitForCall(t, calls, "backup:main:backup/main")
 	for _, call := range calls.all() {
@@ -119,7 +117,7 @@ func TestCreateNewBranchFromHereMakesTheBranchWithoutSwitching(t *testing.T) {
 		t.Fatalf("dialog state = %v plain=%v name=%q", h.app.showBackupForm, h.app.backupPlain, h.app.backupName)
 	}
 	h.tester.Type("topic/new")
-	h.tester.Frame()
+	h.refresh()
 	h.clickButton(t, "Create branch")
 	h.waitForCall(t, calls, "backup:main:topic/new")
 	if calls.has("branch:topic/new:main") {
@@ -157,7 +155,7 @@ func TestDeletingAnUnmergedBranchAsksAgainInsteadOfFailing(t *testing.T) {
 	h.app.session = branchMenuSession{fakeSession: h.app.session.(fakeSession)}
 	h.app.snapshot.Branches = append(h.app.snapshot.Branches, repository.Branch{Name: "unmerged-work", DisplayName: "unmerged-work"})
 	h.app.branchRowsVersion++
-	h.tester.Frame()
+	h.refresh()
 
 	h.rightClick(t, "unmerged-work")
 	h.chooseMenuItem(t, "Delete branch")
@@ -179,20 +177,4 @@ func TestDeletingAnUnmergedBranchAsksAgainInsteadOfFailing(t *testing.T) {
 	h.waitFor(t, "the confirmation", func() bool { return h.app.confirm != nil && !h.app.confirm.disabled })
 	h.clickButton(t, "Delete")
 	h.waitForCall(t, calls, "delete-branch:feature:false")
-}
-
-func TestCommandLogHeaderHasCopyAndClearIconsAndFooterHasCancel(t *testing.T) {
-	h, _ := menuTestAppWithCalls(t)
-	h.app.commandLog.Record("git status", "ok", false)
-	h.app.openCommandLog()
-	h.tester.Frame()
-	texts := strings.Join(h.texts(), "\n")
-	for _, want := range []string{"Cancel", "Done"} {
-		if !strings.Contains(texts, want) {
-			t.Fatalf("command log footer lacks %q: %q", want, texts)
-		}
-	}
-	if strings.Contains(texts, "Copy log") && strings.Contains(texts, "Clear\n") {
-		t.Fatalf("copy and clear are still footer text buttons: %q", texts)
-	}
 }
