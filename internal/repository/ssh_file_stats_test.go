@@ -42,14 +42,18 @@ func TestSSHBackgroundFileStats(t *testing.T) {
 	runGit(t, dir, "add", "tracked")
 	write("tracked", []byte("two\nthree"))
 	files := []File{{Path: "tracked", Tracked: true, Staged: true, Unstaged: true}}
+	odd := "odd\n\xff' name"
+	if runtime.GOOS == "darwin" { // APFS refuses a name that is not UTF-8.
+		odd = "odd\n' name"
+	}
 	for name, data := range map[string][]byte{
-		"empty":           nil,
-		"odd\n\xff' name": []byte("a\nb"),
-		"cached":          []byte("abcd"),
-		"binary":          append(bytes.Repeat([]byte("x"), 7999), 0),
-		"late-nul":        append(bytes.Repeat([]byte("x"), 8000), 0, '\n'),
-		"pointer":         []byte("version https://git-lfs.github.com/spec/v1\noid sha256:" + strings.Repeat("a", 64) + "\nsize 2\n"),
-		"oversize":        bytes.Repeat([]byte("x"), maxUntrackedLineStatsBytes+1),
+		"empty":    nil,
+		odd:        []byte("a\nb"),
+		"cached":   []byte("abcd"),
+		"binary":   append(bytes.Repeat([]byte("x"), 7999), 0),
+		"late-nul": append(bytes.Repeat([]byte("x"), 8000), 0, '\n'),
+		"pointer":  []byte("version https://git-lfs.github.com/spec/v1\noid sha256:" + strings.Repeat("a", 64) + "\nsize 2\n"),
+		"oversize": bytes.Repeat([]byte("x"), maxUntrackedLineStatsBytes+1),
 	} {
 		write(name, data)
 		files = append(files, File{Path: name})
@@ -155,7 +159,7 @@ func TestSSHBackgroundFileStats(t *testing.T) {
 			}}
 			repo.remote.client = broken
 			for range 2 {
-				got, err := repo.OpeningFileStats(ctx, []File{{Path: "odd\n\xff' name"}})
+				got, err := repo.OpeningFileStats(ctx, []File{{Path: odd}})
 				if err != nil || got[0].LinesAdded != 2 {
 					t.Fatalf("SFTP fallback: %+v, %v", got, err)
 				}
