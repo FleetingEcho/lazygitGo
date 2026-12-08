@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -26,14 +24,16 @@ func TestCockpitLanguageLegendScrollsWithinCard(t *testing.T) {
 		stats.TotalFiles++
 	}
 	tester := ui.NewTester(a.cockpitLanguagesCard, 550, 195)
+	redraw()
 	tester.Frame()
 	first, ok := tester.Find("Go")
 	if !ok {
 		t.Fatal("the first language is missing")
 	}
-	tester.Scroll(first.X+first.W/2, first.Y+first.H/2, 0, 400)
+	tester.Scroll(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}, 0, 400)
 	for range 12 {
 		tester.Advance(30 * time.Millisecond)
+		redraw()
 		tester.Frame()
 	}
 	last, ok := tester.Find("Other")
@@ -213,9 +213,9 @@ func TestOverviewViewCommandsUseCatalogAndSurviveExtraFrames(t *testing.T) {
 	}
 	h.app.resolveCommand = func(commandID) commandState { return commandState{Visible: true, Enabled: true} }
 	// Tall enough for the last card to be on screen.
-	h.tester.SetSize(1280, 1800)
-	h.tester.Frame()
-	h.tester.Frame()
+	h.tester.Resize(1280, 1800)
+	h.refresh()
+	h.refresh()
 	texts := h.texts()
 	for _, expected := range []string{"Working tree", "Collaboration", "Recent activity"} {
 		if !slices.Contains(texts, expected) {
@@ -236,10 +236,10 @@ func TestOverviewViewCommandsUseCatalogAndSurviveExtraFrames(t *testing.T) {
 	// Attention and cards can disappear/appear across builds without retaining
 	// stale elements or losing stable identities.
 	h.app.actionError = "fatal: example"
-	h.tester.Frame()
+	h.refresh()
 	h.app.actionError = ""
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if h.app.crash != "" {
 		t.Fatalf("Overview rebuild crashed: %s", h.app.crash)
 	}
@@ -254,23 +254,28 @@ func TestOverviewFillsTallViewportAndScrollsInShortWindows(t *testing.T) {
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	cardBounds := func(label string) ui.Rect {
 		t.Helper()
-		card, ok := tester.Access(label)
+		card, ok := tester.AccessNamed(label)
 		if !ok {
 			t.Fatalf("missing Overview card %q", label)
 		}
 		return card.Bounds
 	}
+	redraw()
 	tester.Frame()
+	redraw()
 	tester.Frame()
 	initial := cardBounds("Recent activity").H
 
-	tester.SetSize(3840, 2160)
+	tester.Resize(3840, 2160)
+	redraw()
 	tester.Frame()
+	redraw()
 	tester.Frame()
+	redraw()
 	tester.Frame()
 	recent := cardBounds("Recent activity")
-	if bottom := recent.Y + recent.H; bottom < 2160-islandGap || bottom > 2160 || recent.H <= initial || a.cockpit.scroll.MaxY != 0 {
-		t.Fatalf("recent activity did not grow to the viewport bottom: bounds=%+v max scroll=%g", recent, a.cockpit.scroll.MaxY)
+	if bottom := recent.Y + recent.H; bottom < 2160-islandGap || bottom > 2160 || recent.H <= initial || a.cockpit.scroll.MaxY() != 0 {
+		t.Fatalf("recent activity did not grow to the viewport bottom: bounds=%+v max scroll=%g", recent, a.cockpit.scroll.MaxY())
 	}
 	height := cardBounds("Branch health").H
 	for _, label := range []string{"Commit history", "Working tree", "Collaboration"} {
@@ -279,14 +284,17 @@ func TestOverviewFillsTallViewportAndScrollsInShortWindows(t *testing.T) {
 		}
 	}
 
-	tester.SetSize(720, 400)
+	tester.Resize(720, 400)
+	redraw()
 	tester.Frame()
+	redraw()
 	tester.Frame()
+	redraw()
 	tester.Frame()
-	if a.cockpit.scroll.MaxY <= 0 {
+	if a.cockpit.scroll.MaxY() <= 0 {
 		t.Fatal("a short window clipped the cards without allowing scrolling")
 	}
-	tester.Scroll(360, 200, 0, 10000)
+	tester.Scroll(ui.Point{X: 360, Y: 200}, 0, 10000)
 	recent = cardBounds("Recent activity")
 	if bottom := recent.Y + recent.H; bottom > 400 || bottom < 400-islandGap {
 		t.Fatalf("scrolling did not reach the last card: bounds=%+v", recent)
@@ -298,13 +306,13 @@ func TestOverviewResponsiveWidths(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			h, _ := menuTestAppWithCalls(t)
 			h.app.setWorkspaceTab(sectionOverview)
-			h.tester.SetSize(width, 900)
-			h.tester.Frame()
-			h.tester.Frame()
+			h.tester.Resize(float32(width), 900)
+			h.refresh()
+			h.refresh()
 			if h.app.crash != "" {
 				t.Fatalf("Overview crashed at %d DIP: %s", width, h.app.crash)
 			}
-			if info, ok := h.tester.Access("Working tree"); ok {
+			if info, ok := h.tester.AccessNamed("Working tree"); ok {
 				if info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > float32(width) {
 					t.Fatalf("a card overflows %d DIP: %+v", width, info.Bounds)
 				}
@@ -344,10 +352,10 @@ func TestOverviewShowsContributorStatistics(t *testing.T) {
 		TotalCommits: 6, FirstCommit: now - 300*day, LastCommit: now - day,
 	}}
 	h.app.setWorkspaceTab(sectionOverview)
-	h.tester.SetSize(1280, 1800)
-	h.tester.Frame()
+	h.tester.Resize(1280, 1800)
+	h.refresh()
 	h.waitFor(t, "the contributor statistics", func() bool { return h.app.cockpit.contributors.loaded })
-	h.tester.Frame()
+	h.refresh()
 	texts := h.texts()
 	for _, want := range []string{"Contributors", "Most active", "3 commits"} {
 		if !slices.Contains(texts, want) {
@@ -362,15 +370,15 @@ func TestOverviewShowsContributorStatistics(t *testing.T) {
 	if err := h.tester.Click("Contributor period"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Last year"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	// A longer period reads the history again (it covers twice the period), so
 	// wait for that read before counting.
 	h.waitFor(t, "the year's contributors", func() bool { return h.app.cockpit.contributors.loaded })
-	h.tester.Frame()
+	h.refresh()
 	if _, ok := h.tester.Find("Alice Example — 4 commits"); !ok {
 		t.Fatalf("switching to a year did not recount: %q", h.texts())
 	}
@@ -378,7 +386,7 @@ func TestOverviewShowsContributorStatistics(t *testing.T) {
 	// A session that cannot read contributors leaves the card out.
 	plain, _ := menuTestAppWithCalls(t)
 	plain.app.setWorkspaceTab(sectionOverview)
-	plain.tester.SetSize(1280, 1800)
+	plain.tester.Resize(1280, 1800)
 	plain.tester.Frame()
 	plain.tester.Frame()
 	if slices.Contains(plain.texts(), "Top contributors") || !plain.app.cockpit.contributors.unavailable {
@@ -459,8 +467,8 @@ func TestOverviewContributorsFollowTheChosenBranch(t *testing.T) {
 	}
 	h.app.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}, {Name: "feature"}}
 	h.app.setWorkspaceTab(sectionOverview)
-	h.tester.SetSize(1280, 1800)
-	h.tester.Frame()
+	h.tester.Resize(1280, 1800)
+	h.refresh()
 	h.waitFor(t, "the current branch", func() bool { return h.app.cockpit.contributors.loaded })
 	// The Overview starts on the checked-out branch, not on every branch.
 	if h.app.cockpit.contributors.branch != "main" {
@@ -579,12 +587,12 @@ func TestOverviewShowsHeatmapCommitHistoryAndBranchHealth(t *testing.T) {
 		}},
 	}
 	h.app.setWorkspaceTab(sectionOverview)
-	h.tester.SetSize(1280, 2400)
-	h.tester.Frame()
+	h.tester.Resize(1280, 2400)
+	h.refresh()
 	h.waitFor(t, "the history reads", func() bool {
 		return h.app.cockpit.contributors.loaded && h.app.cockpit.insights.healthLoaded
 	})
-	h.tester.Frame()
+	h.refresh()
 	texts := h.texts()
 	for _, want := range []string{"Commit activity", "Commit history", "Recent activity", "Branch health", "3 commits in the last year"} {
 		if !slices.Contains(texts, want) {
@@ -609,7 +617,7 @@ func TestOverviewShowsHeatmapCommitHistoryAndBranchHealth(t *testing.T) {
 	if err := h.tester.Click("1 Stale"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, ok := h.tester.Find("old"); !ok {
 		t.Fatalf("the stale branch is not listed: %q", h.texts())
 	}
@@ -634,13 +642,13 @@ func TestOverviewHeatmapFillsItsCard(t *testing.T) {
 		}},
 	}
 	h.app.setWorkspaceTab(sectionOverview)
-	h.tester.SetSize(1280, 2400)
-	h.tester.Frame()
+	h.tester.Resize(1280, 2400)
+	h.refresh()
 	h.waitFor(t, "the history reads", func() bool {
 		return h.app.cockpit.contributors.loaded && h.app.cockpit.insights.healthLoaded
 	})
-	h.tester.Frame()
-	info, ok := h.tester.Access("Commits over the period")
+	h.refresh()
+	info, ok := h.tester.AccessNamed("Commits over the period")
 	if !ok {
 		t.Fatal("the contributor chart is missing")
 	}
@@ -661,14 +669,14 @@ func TestOverviewLoadsOnlyWhenOpenedAndRefreshes(t *testing.T) {
 		}},
 	}
 	h.app.setWorkspaceTab(sectionHistory)
-	h.tester.SetSize(1280, 1800)
-	h.tester.Frame()
-	h.tester.Frame()
+	h.tester.Resize(1280, 1800)
+	h.refresh()
+	h.refresh()
 	if h.app.cockpit.contributors.loading || h.app.cockpit.contributors.loaded || h.app.cockpit.insights.healthLoading {
 		t.Fatal("the Overview read its data before it was opened")
 	}
 	h.app.setWorkspaceTab(sectionOverview)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the first read", func() bool { return h.app.cockpit.contributors.loaded })
 	h.app.cockpit.contributors.loadedAt = time.Time{}
 	before := h.app.cockpit.contributors.token
@@ -733,8 +741,8 @@ func TestOverviewFollowsTheCheckedOutBranch(t *testing.T) {
 	}
 	checkout("main")
 	h.app.setWorkspaceTab(sectionOverview)
-	h.tester.SetSize(1280, 1800)
-	h.tester.Frame()
+	h.tester.Resize(1280, 1800)
+	h.refresh()
 	h.waitFor(t, "main", func() bool { return h.app.cockpit.contributors.loaded })
 	if h.app.cockpit.contributors.branch != "main" {
 		t.Fatalf("started on %q", h.app.cockpit.contributors.branch)
@@ -757,7 +765,7 @@ func TestOverviewFollowsTheCheckedOutBranch(t *testing.T) {
 	old = h.app.snapshot
 	checkout("other")
 	h.app.cockpitRepositoryMoved(old)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.cockpit.contributors.branch != "main" {
 		t.Fatalf("a chosen branch was replaced by %q", h.app.cockpit.contributors.branch)
 	}
@@ -772,25 +780,28 @@ func TestOverviewCollaborationCentersInTallCard(t *testing.T) {
 	}
 	tester := ui.NewTester(a.cockpitView, 3840, 2160)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
+	redraw()
 	tester.Frame()
+	redraw()
 	tester.Frame()
+	redraw()
 	tester.Frame()
-	card, ok := tester.Access("Collaboration")
+	card, ok := tester.AccessNamed("Collaboration")
 	if !ok {
 		t.Fatal("missing Collaboration card")
 	}
-	chip, ok := tester.Access("Branch for Collaboration")
+	chip, ok := tester.AccessNamed("Branch for Collaboration")
 	if !ok {
 		t.Fatal("missing the Collaboration branch picker")
 	}
 	if chip.Bounds.Y > card.Bounds.Y+40 || chip.Bounds.X > card.Bounds.X+card.Bounds.W/2 {
 		t.Errorf("branch picker is not in the card's top left: card=%+v picker=%+v", card.Bounds, chip.Bounds)
 	}
-	ahead, ok := tester.Access("0 ahead")
+	ahead, ok := tester.AccessNamed("0 ahead")
 	if !ok {
 		t.Fatal("divergence badges are not shown")
 	}
-	behind, _ := tester.Access("0 behind")
+	behind, _ := tester.AccessNamed("0 behind")
 	left, right := ahead.Bounds.X, behind.Bounds.X+behind.Bounds.W
 	if d := (card.Bounds.X + card.Bounds.W/2) - (left+right)/2; d < -2 || d > 2 {
 		t.Errorf("ahead/behind are not horizontally centered: card=%+v ahead=%+v behind=%+v", card.Bounds, ahead.Bounds, behind.Bounds)

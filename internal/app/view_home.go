@@ -528,9 +528,9 @@ func (a *app) pickerActionsView(split bool) {
 	actions.Children(func() {
 		pickerAction("Clone repository", "From a remote Git URL", downloadIcon, split, a.openCloneForm)
 		pickerAction("Open SSH", "Connect to a remote workspace", remotesIcon, split, a.openSSHWorkspacePicker)
-		if a.openOverviewTab != nil {
+		ui.Show(live(func() bool { return a.openOverviewTab != nil }), func() {
 			pickerAction("Overview", "View your repositories together", workspaceOverviewIcon, split, a.openOverviewPicker)
-		}
+		})
 	})
 }
 
