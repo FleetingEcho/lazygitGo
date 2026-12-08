@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -48,11 +46,11 @@ func TestReflogCanCreateBranchAtEntry(t *testing.T) {
 		t.Fatalf("branch form targets %#v, want cafebabe", h.app.commitBranchCommit)
 	}
 	h.app.commitBranchName = "recovered"
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Create and checkout"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Create branch"); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +64,7 @@ func TestReflogMixedResetUsesSelectedEntry(t *testing.T) {
 	if err := h.tester.Click("Mixed reset to reflog commit"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("mixed reset asked no confirmation")
 	}
@@ -87,8 +85,8 @@ func TestReflogRowsKeepOneHeightWithAGap(t *testing.T) {
 	h.app.snapshot.Reflog = append([]repository.Commit{
 		{Hash: "aa331e52", ShortHash: "aa331e5", Subject: long, UnixTimestamp: time.Now().Unix()},
 	}, h.app.snapshot.Reflog...)
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 
 	var rows []ui.Rect
 	for _, subject := range []string{long, "reset: moving to HEAD", "checkout: moving to main"} {
