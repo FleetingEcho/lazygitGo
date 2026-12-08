@@ -21,6 +21,14 @@ var sectionKeys = []ui.Key{
 // dialog's focus scope. MyGo deliberately suspends window shortcuts built
 // behind a Modal, so the root registrations alone cannot provide a global
 // toggle while a dialog is open.
+func (a *app) registerPaletteModalShortcuts(panel ui.Element) {
+	if a.settings.DisableShortcuts || a.paletteBlocked() || a.showCommandPalette == nil || a.showFileSearch == nil {
+		return
+	}
+	a.onElementShortcut(panel, ui.Cmd|ui.Shift, ui.KeyP, shortcut("commands/palette-maximized", cmdShortcutChord()+"+Shift+P", tr("Open Command Palette")), a.showCommandPalette)
+	a.onElementShortcut(panel, ui.Cmd, ui.KeyP, shortcut("commands/find-file-maximized", cmdShortcutChord()+"+P", tr("Search files")), a.showFileSearch)
+}
+
 func (a *app) registerTerminalModalShortcuts(back ui.Element) {
 	if a.state != stateReady {
 		return

@@ -80,7 +80,9 @@ func (a *app) codeFileExplorer(c *ui.Context) {
 				return
 			}
 		}
-		if a.code.filesLoading {
+		// Reading the list again, as after a file was added or staged, keeps the
+		// tree on screen where the reader left it.
+		if a.code.filesLoading && len(a.code.rows) == 0 {
 			loadingPane(c, "Loading files", "Loading files…")
 			return
 		}

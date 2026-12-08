@@ -1106,7 +1106,7 @@ func TestTypewriterDarkIsAReadableDarkPalette(t *testing.T) {
 	}
 }
 
-func TestTerminalAlwaysDarkAppliesAndReleasesTheFixedScheme(t *testing.T) {
+func TestTerminalSchemeIsDarkUnlessFollowingTheTheme(t *testing.T) {
 	a := &app{}
 	session := &terminalSessionState{}
 	a.applyTerminalScheme(session) // no pane yet: nothing to do

@@ -1249,9 +1249,9 @@ func (a *app) workspaceSettings(c *ui.Context) {
 				}
 			}
 		})
-		alwaysDark := a.settings.TerminalAlwaysDark
-		if settingsSwitch(c, "Always use a dark terminal", "Keep the terminal dark when you switch to a light theme", &alwaysDark) {
-			a.settings.TerminalAlwaysDark = alwaysDark
+		followTheme := a.settings.TerminalFollowTheme
+		if settingsSwitch(c, "Terminal follows the app theme", "Use the colors of the app theme instead of the dark terminal", &followTheme) {
+			a.settings.TerminalFollowTheme = followTheme
 			a.settingsChanged(c)
 		}
 		ui.Divider(c)

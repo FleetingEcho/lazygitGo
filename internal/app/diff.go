@@ -871,6 +871,7 @@ func (a *app) diffFullscreenView(c *ui.Context, overlayTopInset float32) {
 			Padding(islandGap / 2).Gap(0).Background(islandBackdrop(theme)).Modal()
 		modalEnterGrow(c, panel)
 		a.registerTerminalModalShortcuts(panel)
+		a.registerPaletteModalShortcuts(panel)
 		if !a.settings.DisableShortcuts {
 			panel.OnShortcut(0, ui.KeyF6, func() { a.cycleKeyboardPane(c, 1) })
 			panel.OnShortcut(ui.Shift, ui.KeyF6, func() { a.cycleKeyboardPane(c, -1) })
