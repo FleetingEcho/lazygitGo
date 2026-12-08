@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -65,7 +63,7 @@ func chooseRequestTab(t *testing.T, h *harness, filter int) {
 
 func TestPullRequestTabsShowCountsAndCacheLists(t *testing.T) {
 	h, session := openCountingRequests(t)
-	h.tester.Frame()
+	h.refresh()
 	for _, label := range []string{"Open (8)", "Merged (300)", "Closed (12)", "All (320)"} {
 		if !h.tester.HasText(label) {
 			t.Fatalf("no %q tab: %q", label, h.texts())
@@ -109,7 +107,7 @@ func TestPullRequestSearchesArePinnedAndReapplied(t *testing.T) {
 		t.Fatalf("history = %+v", searches)
 	}
 	h.app.pinRequestSearch(searches[1], true)
-	h.tester.Frame()
+	h.refresh()
 	reads := session.listed()
 	if err := h.tester.Click("crash"); err != nil {
 		t.Fatalf("no badge for the pinned search: %v %q", err, h.texts())
@@ -125,7 +123,7 @@ func TestPullRequestSearchesArePinnedAndReapplied(t *testing.T) {
 	if err := h.tester.Click("Recent searches"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Author: octo"); err != nil {
 		t.Fatalf("%v %q", err, h.texts())
 	}
@@ -136,11 +134,11 @@ func TestPullRequestSearchesArePinnedAndReapplied(t *testing.T) {
 	if err := h.tester.Click("Recent searches"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Clear search history"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if searches = h.app.requestSearches(); len(searches) != 1 || !searches[0].Pinned {
 		t.Fatalf("after clearing = %+v", searches)
 	}

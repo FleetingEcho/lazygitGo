@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -197,9 +195,9 @@ func TestRepositoryCacheModalListsProjectsAndConfirmsRemoval(t *testing.T) {
 	targetIndex, targetRecovery := writeCacheForRepository(t, h.app, targetRepo)
 	h.app.openSettingsSection(settingsPageCache)
 	h.app.openRepositoryCaches()
-	h.tester.Frame()
+	h.refresh()
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 	for _, text := range []string{"Manage repository caches", "Important", "Disposable", "Shared author avatars"} {
 		if !h.tester.HasText(text) {
 			t.Fatalf("repository cache modal misses %q: %q", text, h.texts())
@@ -209,14 +207,14 @@ func TestRepositoryCacheModalListsProjectsAndConfirmsRemoval(t *testing.T) {
 	if err := h.tester.Click("Clear cache for Disposable"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("per-project clear did not open the confirmation modal")
 	}
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, err := os.Stat(targetIndex); err != nil {
 		t.Fatalf("cancel removed the project cache: %v", err)
 	}
@@ -246,7 +244,7 @@ func TestRepositoryCacheModalListsProjectsAndConfirmsRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the retained repository cache row after its sibling is forgotten", func() bool {
 		return len(h.app.cacheRepositories.rows) == 1 && h.app.cacheRepositories.rows[0].recent.Path == kept
 	})
@@ -390,9 +388,9 @@ func TestRepositoryCacheModalShowsAndClearsUnfinishedIndexes(t *testing.T) {
 	h.app.onCachesCleared = func() { resets++ }
 	h.app.openSettingsSection(settingsPageCache)
 	h.app.openRepositoryCaches()
-	h.tester.Frame()
+	h.refresh()
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 	for _, text := range []string{"Recent projects", "Other published search indexes", "Unfinished index builds", "7.4 GiB"} {
 		if !h.tester.HasText(text) {
 			t.Fatalf("cache scope %q is missing: %q", text, h.texts())
@@ -402,7 +400,7 @@ func TestRepositoryCacheModalShowsAndClearsUnfinishedIndexes(t *testing.T) {
 	if err := h.tester.Click("Clear cache for Unfinished index builds"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.confirmLabel != "Stop builds and clear unfinished indexes" {
 		t.Fatalf("temporary-index cleanup has no explicit stop-build confirmation: %+v", h.app.confirm)
 	}
@@ -412,7 +410,7 @@ func TestRepositoryCacheModalShowsAndClearsUnfinishedIndexes(t *testing.T) {
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, err := os.Stat(staging); err != nil || resets != 0 {
 		t.Fatalf("cancelled temporary-index cleanup changed state: err=%v resets=%d", err, resets)
 	}
@@ -424,12 +422,12 @@ func TestRepositoryCacheModalShowsAndClearsUnfinishedIndexes(t *testing.T) {
 	if err := h.tester.Click("Clear cache for Unfinished index builds"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Stop builds and clear unfinished indexes"); err != nil {
 		t.Fatal(err)
 	}
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the published indexes after unfinished-cache cleanup", func() bool {
 		return len(h.app.cacheRepositories.rows) == 2
 	})
@@ -453,7 +451,8 @@ func scrollRepositoryCachesToEnd(t *testing.T, tester *ui.Tester) {
 		t.Fatal("cache-repository scroll viewport is missing")
 	}
 	for range 3 {
-		tester.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, 240)
+		tester.Scroll(ui.Point{X: viewport.X+viewport.W/2, Y: viewport.Y+viewport.H/2}, 0, 240)
+		redraw()
 		tester.Frame()
 	}
 }

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -15,6 +13,7 @@ func TestChangeRequestFilterDialogHeightDoesNotJumpWhenFacetsLoad(t *testing.T) 
 	a.changeRequests.filterOpen = true
 	a.changeRequests.facetsLoading = true
 	tester := ui.NewTester(a.changeRequestFilterModal, 900, 760)
+	redraw()
 	tester.Frame()
 	loading := changeRequestFilterDialogBounds(t, tester)
 
@@ -23,6 +22,7 @@ func TestChangeRequestFilterDialogHeightDoesNotJumpWhenFacetsLoad(t *testing.T) 
 	a.changeRequests.facets = forge.Facets{
 		People: []string{"alice", "bob"}, Labels: []string{"bug", "feature"},
 	}
+	redraw()
 	tester.Frame()
 	loaded := changeRequestFilterDialogBounds(t, tester)
 	if loading.H != loaded.H {
