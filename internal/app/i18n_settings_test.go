@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // English is the default, and an unknown or missing stored language falls

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"

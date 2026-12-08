@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // The Activity Center is the one place that lists what has happened across

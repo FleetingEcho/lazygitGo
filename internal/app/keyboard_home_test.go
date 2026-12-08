@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 func homeKeyboardHarness(t *testing.T) (*ui.Tester, *app) {

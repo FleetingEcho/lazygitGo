@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // wrappedSearchRow moves through filtered results, wrapping at either end. If

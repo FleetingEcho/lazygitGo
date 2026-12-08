@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // maxHomeBackgroundSize keeps a picked photograph bounded before its much

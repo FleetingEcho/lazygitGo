@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // Customizable keys. Every Git action in keyboardCommands and every diff action

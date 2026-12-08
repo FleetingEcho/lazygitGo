@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // forgetSharedHomeBackground empties the decoded-picture cache the tabs share, so
