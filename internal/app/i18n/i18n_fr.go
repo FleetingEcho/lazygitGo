@@ -1008,12 +1008,11 @@ var french = map[string]string{
 	"The workspace keeps at least one section":     "L’espace de travail conserve au moins une section",
 	"Reset to defaults":                            "Rétablir les valeurs par défaut",
 	"Restore every setting":                        "Restaurer tous les paramètres",
-	"Changes apply immediately and are saved automatically": "Les modifications s’appliquent immédiatement et sont enregistrées automatiquement",
-	"Done":                       "Terminé",
-	"Close settings":             "Fermer les paramètres",
-	"Choose a theme (currently ": "Choisir un thème (actuellement ",
-	"Toggle diff layout":         "Changer la disposition du diff",
-	"Toggle diff line wrapping":  "Activer ou désactiver le retour à la ligne du diff",
+	"Done":                                         "Terminé",
+	"Close settings":                               "Fermer les paramètres",
+	"Choose a theme (currently ":                   "Choisir un thème (actuellement ",
+	"Toggle diff layout":                           "Changer la disposition du diff",
+	"Toggle diff line wrapping":                    "Activer ou désactiver le retour à la ligne du diff",
 
 	// The editor buttons and the command they run.
 	"Editor":                                 "Éditeur",

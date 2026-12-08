@@ -72,6 +72,9 @@ type appSettings struct {
 	// NoFoldSingleFolders shows every folder on a row of its own. A chain of
 	// folders that each hold only one folder is drawn as one row unless it is set.
 	NoFoldSingleFolders bool `json:"noFoldSingleFolders,omitempty"`
+	// NoHighlightChanges leaves the names in the Code tree uncolored. Changed
+	// files and the folders that hold them are highlighted unless it is set.
+	NoHighlightChanges bool `json:"noHighlightChanges,omitempty"`
 	// GraphRowsCompact squeezes the Graph into one line a row, with the author
 	// at its right; the roomy two-line rows with avatars and details show
 	// unless it is set. (The older graphRowsRoomy key is ignored: it made the

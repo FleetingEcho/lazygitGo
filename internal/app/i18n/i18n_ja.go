@@ -1008,12 +1008,11 @@ var japanese = map[string]string{
 	"The workspace keeps at least one section":     "ワークスペースには少なくとも 1 つのセクションが表示されます",
 	"Reset to defaults":                            "既定値に戻す",
 	"Restore every setting":                        "すべての設定を既定値に戻す",
-	"Changes apply immediately and are saved automatically": "変更はすぐに適用され、自動的に保存されます",
-	"Done":                       "完了",
-	"Close settings":             "設定を閉じる",
-	"Choose a theme (currently ": "テーマを選択（現在: ",
-	"Toggle diff layout":         "差分レイアウトを切り替える",
-	"Toggle diff line wrapping":  "差分行の折り返しを切り替える",
+	"Done":                                         "完了",
+	"Close settings":                               "設定を閉じる",
+	"Choose a theme (currently ":                   "テーマを選択（現在: ",
+	"Toggle diff layout":                           "差分レイアウトを切り替える",
+	"Toggle diff line wrapping":                    "差分行の折り返しを切り替える",
 
 	// The editor buttons and the command they run.
 	"Editor":                                 "エディター",

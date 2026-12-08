@@ -1008,12 +1008,11 @@ var spanish = map[string]string{
 	"The workspace keeps at least one section":     "El espacio de trabajo debe conservar al menos una sección",
 	"Reset to defaults":                            "Restablecer valores predeterminados",
 	"Restore every setting":                        "Restaurar todos los ajustes",
-	"Changes apply immediately and are saved automatically": "Los cambios se aplican de inmediato y se guardan automáticamente",
-	"Done":                       "Listo",
-	"Close settings":             "Cerrar configuración",
-	"Choose a theme (currently ": "Elegir un tema (actualmente ",
-	"Toggle diff layout":         "Alternar el diseño del diff",
-	"Toggle diff line wrapping":  "Alternar el ajuste de líneas del diff",
+	"Done":                                         "Listo",
+	"Close settings":                               "Cerrar configuración",
+	"Choose a theme (currently ":                   "Elegir un tema (actualmente ",
+	"Toggle diff layout":                           "Alternar el diseño del diff",
+	"Toggle diff line wrapping":                    "Alternar el ajuste de líneas del diff",
 
 	// The editor buttons and the command they run.
 	"Editor":                                 "Editor",

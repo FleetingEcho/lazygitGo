@@ -1105,12 +1105,11 @@ var ZhHans = map[string]string{
 	"The workspace keeps at least one section":     "工作区至少保留一个分区",
 	"Reset to defaults":                            "恢复默认值",
 	"Restore every setting":                        "恢复所有设置",
-	"Changes apply immediately and are saved automatically": "更改立即生效并自动保存",
-	"Done":                       "完成",
-	"Close settings":             "关闭设置",
-	"Choose a theme (currently ": "选择主题（当前为 ",
-	"Toggle diff layout":         "切换差异布局",
-	"Toggle diff line wrapping":  "切换差异行换行",
+	"Done":                                         "完成",
+	"Close settings":                               "关闭设置",
+	"Choose a theme (currently ":                   "选择主题（当前为 ",
+	"Toggle diff layout":                           "切换差异布局",
+	"Toggle diff line wrapping":                    "切换差异行换行",
 
 	// The editor buttons and the command they run.
 	"Editor":                                 "编辑器",
