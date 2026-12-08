@@ -68,8 +68,6 @@ func (h *gitSetupHarness) openPlain(t *testing.T, root string) {
 	h.settle(t)
 }
 
-var healthyGit = repository.GitInfo{Installed: true, VersionKnown: true, Version: repository.GitVersionInfo{Major: 2, Minor: 45}}
-
 func TestParseGitVersion(t *testing.T) {
 	for text, want := range map[string]repository.GitVersionInfo{
 		"git version 2.39.0":                   {Major: 2, Minor: 39},

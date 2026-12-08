@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -28,8 +26,8 @@ func TestCodeMarkdownPreviewReadsMDX(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"page.mdx": file})
 	document := openRealCodeDocument(t, h, "page.mdx")
 	h.tester.Click("Toggle Markdown preview")
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if document.markdown == nil {
 		t.Fatal("no preview of an .mdx file")
 	}

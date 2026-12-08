@@ -14,44 +14,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
 
-func captureAgentTerminalOptions(t *testing.T) (<-chan terminal.Options, *atomic.Int32) {
-	t.Helper()
-	original := newTerminal
-	starts := make(chan terminal.Options, terminalSessionLimit+1)
-	peers := make(chan monitoredTerminalPeer, terminalSessionLimit+1)
-	var calls atomic.Int32
-	newTerminal = func(options terminal.Options) (*terminal.Terminal, error) {
-		calls.Add(1)
-		options.Command = append([]string(nil), options.Command...)
-		options.Env = append([]string(nil), options.Env...)
-		starts <- options
-		return newMonitoredTerminal(options, peers)
-	}
-	t.Cleanup(func() {
-		newTerminal = original
-		for {
-			select {
-			case peer := <-peers:
-				_ = peer.Close()
-			default:
-				return
-			}
-		}
-	})
-	return starts, &calls
-}
-
-func receiveAgentTerminalOptions(t *testing.T, starts <-chan terminal.Options) terminal.Options {
-	t.Helper()
-	select {
-	case options := <-starts:
-		return options
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for the agent terminal to start")
-		return terminal.Options{}
-	}
-}
-
 func TestTerminalProcessCommandKeepsQuotesForCmd(t *testing.T) {
 	line := `claude --prompt "C:\a b\request.md"`
 	command, environment := terminalProcessCommand([]string{"cmd.exe", "/S", "/C", line}, []string{"A=1"})

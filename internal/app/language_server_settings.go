@@ -175,7 +175,27 @@ func (a *app) loadAdditionalLanguageServerDrafts() {
 }
 
 func (a *app) storeAdditionalLanguageServerDraft(id string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_settings.go
+	profile, ok := a.customLanguageServerProfileByID(id)
+	draft := a.lsp.drafts[id]
+	if !ok || profile.ID == goLanguageServerID || draft == nil || a.lsp.installing[id] || a.lsp.uninstalling[id] {
+		return
+	}
+	if server := a.lsp.additional[id]; server != nil {
+		a.stopManagedLanguageServer(server)
+		delete(a.lsp.additional, id)
+	}
+	if a.settings.LanguageServers == nil {
+		a.settings.LanguageServers = make(map[string]languageServerSettings)
+	}
+	server := editLanguageServerLaunch(a.settings.LanguageServers[id], strings.TrimSpace(draft.Path), languageServerArguments(draft.Arguments))
+	server.Disabled = !draft.Enabled
+	server.Formatter = strings.TrimSpace(draft.Formatter)
+	if !draft.Enabled && !profile.EnabledByDefault && server.Custom == nil && server.Managed == nil && server.Formatter == "" {
+		delete(a.settings.LanguageServers, id)
+	} else {
+		a.settings.LanguageServers[id] = server
+	}
+	a.settingsChanged()
 }
 
 func (a *app) invalidateLanguageServerTest() {
@@ -206,7 +226,28 @@ func editLanguageServerLaunch(server languageServerSettings, path string, argume
 }
 
 func (a *app) storeGoLanguageServerDraft() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_settings.go
+	if a.lsp.installing[goLanguageServerID] || a.lsp.uninstalling[goLanguageServerID] {
+		return
+	}
+	a.invalidateLanguageServerTest()
+	a.stopGoLanguageServer()
+	path := strings.TrimSpace(a.lsp.goPath)
+	arguments := languageServerArguments(a.lsp.goArgs)
+	server := editLanguageServerLaunch(a.settings.LanguageServers[goLanguageServerID], path, arguments)
+	server.Disabled = !a.lsp.goEnabled
+	server.Formatter = strings.TrimSpace(a.lsp.goFormatterCommand)
+	if a.settings.LanguageServers == nil {
+		a.settings.LanguageServers = make(map[string]languageServerSettings)
+	}
+	if !server.Disabled && server.Path == "" && len(server.Arguments) == 0 && server.Formatter == "" {
+		delete(a.settings.LanguageServers, goLanguageServerID)
+	} else {
+		a.settings.LanguageServers[goLanguageServerID] = server
+	}
+	if len(a.settings.LanguageServers) == 0 {
+		a.settings.LanguageServers = nil
+	}
+	a.settingsChanged()
 }
 
 func (a *app) goLanguageServerSettings() languageServerSettings {
