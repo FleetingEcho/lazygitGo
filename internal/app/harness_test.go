@@ -410,3 +410,27 @@ func newLiveShell(t *testing.T, opener repositoryOpener) (*shell, *ui.Tester, *u
 	}
 	return s, tt, updated
 }
+
+func nestedTreeCommitFiles() []repository.CommitFile {
+	return []repository.CommitFile{
+		{Path: "README.md", Status: "M"},
+		{Path: "src/main.go", Status: "M"},
+		{Path: "src/ui/app.go", Status: "A"},
+		{Path: "z.txt", Status: "D"},
+	}
+}
+
+func visibleCommitTreePaths(rows []fileTreeRow) []string {
+	paths := make([]string, len(rows))
+	for i, row := range rows {
+		paths[i] = row.path
+	}
+	return paths
+}
+
+// hasNamed reports whether something on screen has the accessible name, which
+// is how a field whose placeholder repeats its label is found.
+func (h *harness) hasNamed(name string) bool {
+	_, ok := h.tester.AccessNamed(name)
+	return ok
+}

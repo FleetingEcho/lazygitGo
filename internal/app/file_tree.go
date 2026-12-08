@@ -414,13 +414,51 @@ func (a *app) setAllFileTreeDirectories(scope string, paths []string, collapse b
 // fileTreeButtons offers flat/tree grouping and bulk folds in most file panes.
 // Commit details and Compare use fileTreeModeButton alone, keeping their
 // per-directory fold arrows without the two bulk-fold controls.
-func (a *app) fileTreeButtons(scope string, paths []string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
+func (a *app) fileTreeButtons(scope string, paths func() []string) {
+	a.fileTreeModeButton()
+	ui.Show(live(func() bool { return a.fileTreeMode }), func() {
+		iconButton("Expand all directories", "Show files in every directory", chevronDownIcon, nil, func() {
+			a.setAllFileTreeDirectories(scope, paths(), false)
+		})
+		iconButton("Collapse all directories", "Show only top-level files and directories", chevronUpIcon, nil, func() {
+			a.setAllFileTreeDirectories(scope, paths(), true)
+		})
+	})
 }
 
 func (a *app) fileTreeModeButton() ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
-	return *new(ui.Element)
+	button := compactIconButton(navButton("")).
+		Label(live(func() string {
+			if a.fileTreeMode {
+				return tr("Show files as a flat list")
+			}
+			return tr("Show files as tree")
+		})).
+		Tooltip(live(func() string {
+			if a.fileTreeMode {
+				return tr("Show every full file path")
+			}
+			return tr("Group files by directory")
+		})).
+		Checked(liveBool(func() bool { return a.fileTreeMode }))
+	button.Style(s.Dynamic(func() s.Attr {
+		trackUI()
+		if a.fileTreeMode {
+			return s.Background(s.Palette.Accent.Alpha(0.14))
+		}
+		return s.Of()
+	}))
+	button.Children(func() {
+		ui.DynamicOn(live(func() bool { return a.fileTreeMode }), func(on bool) {
+			color := s.Palette.Text
+			if on {
+				color = s.Palette.Accent
+			}
+			ui.Icon(folderIcon).Style(s.FontSize(14), s.TextColor(color))
+		})
+	})
+	button.OnClick(handler(func() { a.fileTreeMode = !a.fileTreeMode }))
+	return button
 }
 
 func (a *app) fileTreeMenuItems(m *ui.Menu, scope string, paths []string) {
