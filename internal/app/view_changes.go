@@ -493,32 +493,65 @@ const undoHintWindow = time.Minute
 func (a *app) changeSectionsBody(sections changeSections) {
 	mergeShown := len(sections.merge) > 0 && a.mergeExpanded
 	stagedShown := len(sections.staged) > 0 && a.stagedExpanded
-	topShown := mergeShown || stagedShown
+	// A sole expanded section is the workspace the user is actually using.
+	// Give it all the room between the other sections' folded headers rather
+	// than keeping empty split panes or capping its list at a handful of rows.
+	sole := changeSectionChanges
+	expanded := 0
+	if mergeShown {
+		sole, expanded = changeSectionMerge, expanded+1
+	}
+	if stagedShown {
+		sole, expanded = changeSectionStaged, expanded+1
+	} else if mergeShown && a.stagedExpanded {
+		// An open but empty staged section still sits under the conflicts
+		// with the line between them, so it counts as a second section.
+		expanded++
+	}
+	if a.changesExpanded {
+		sole, expanded = changeSectionChanges, expanded+1
+	}
 	host := ui.Column().Label(tr("Changes sections")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(10))
 	size := host.Size()
 	window := ui.Current()
 	host.Children(func() {
-		if !topShown {
+		if expanded == 1 {
+			a.mergeSectionView(sections, sole == changeSectionMerge)
+			a.stagedSectionView(sole == changeSectionStaged)
+			a.changesSectionView(sole == changeSectionChanges)
+			return
+		}
+		if !mergeShown && !stagedShown {
 			a.mergeSectionView(sections, false)
 			a.stagedSectionView(false)
 			a.changesSectionView(a.changesExpanded)
 			return
 		}
+		if !a.changesExpanded {
+			// A folded Changes section leaves no empty pane at the bottom:
+			// the conflicts, which are the work at hand, take the room first.
+			if mergeShown && sections.mergeBase >= 0 {
+				above := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+				room := above.Size()
+				above.Children(func() {
+					a.mergeSectionSplit(sections, func() float32 { return room.Get().Height }, 12)
+				})
+			} else {
+				a.mergeSectionView(sections, false)
+				a.stagedSectionView(stagedShown)
+			}
+			a.changesSectionView(false)
+			return
+		}
 		top := func() {
 			if mergeShown && a.stagedExpanded {
-				a.mergeSectionSplit(sections, a.changesTopHeight, 3)
+				a.mergeSectionSplit(sections, live(func() float32 { return a.changesTopHeight }), 3)
 				return
 			}
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10)).Children(func() {
 				a.mergeSectionView(sections, mergeShown)
 				a.stagedSectionView(!mergeShown && stagedShown)
 			})
-		}
-		if !a.changesExpanded {
-			a.changesTopHeight = size.Peek().Height
-			ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(top)
-			a.changesSectionView(false)
-			return
 		}
 		var applied float32
 		ui.Watch(live(func() float32 { return a.changesTopHeight }), func(value, _ float32) {
@@ -552,21 +585,32 @@ func (a *app) changeSectionsBody(sections changeSections) {
 //
 // maxRows is how many conflicts the section shows before it scrolls: a folded
 // Changes section leaves the room, so the conflicts take more of it.
-func (a *app) mergeSectionSplit(sections changeSections, available float32, maxRows int) {
-	if a.mergeAuto {
-		a.mergeHeight = changeSectionHeight(ui.Untrack(ui.Current().Theme), len(sections.merge), maxRows, a.mergeExpanded)
+func (a *app) mergeSectionSplit(sections changeSections, available func() float32, maxRows int) {
+	window := ui.Current()
+	// The staged section keeps its header and, while it shows files, its first
+	// row: the line stops above them whether it sits at its automatic height
+	// or where the user dragged it.
+	stagedMin := changeHeaderHeight
+	if a.stagedExpanded && len(sections.staged) > 0 {
+		stagedMin += changeSectionGap + changeRowHeight
 	}
-	if available > 0 {
-		stagedMin := changeHeaderHeight
-		if a.stagedExpanded && len(sections.staged) > 0 {
-			stagedMin += changeSectionGap + changeRowHeight
-		}
-		a.mergeHeight = min(a.mergeHeight, max(changeHeaderHeight, available-changeDividerHeight-stagedMin))
-	}
-	initial := a.mergeHeight
-	ui.Watch(live(func() float32 { return a.mergeHeight }), func(height, _ float32) {
-		if height != initial {
+	var applied float32
+	type room struct{ available, height float32 }
+	ui.Watch(func() room { trackUI(); return room{available(), a.mergeHeight} }, func(now, was room) {
+		if applied != 0 && now.height != applied && now.height != was.height {
 			a.mergeAuto = false
+		}
+		next := now.height
+		if a.mergeAuto {
+			next = changeSectionHeight(ui.Untrack(window.Theme), len(sections.merge), maxRows, a.mergeExpanded)
+		}
+		if now.available > 0 {
+			next = min(next, max(changeHeaderHeight, now.available-changeDividerHeight-stagedMin))
+		}
+		applied = next
+		if a.mergeHeight != next {
+			a.mergeHeight = next
+			redraw()
 		}
 	})
 	paneSplitVerticalInCard(&a.mergeHeight, func() {
