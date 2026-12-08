@@ -74,7 +74,10 @@ func (a *app) rewordSelectedCommit() {
 }
 
 func (a *app) commitRewordModal() {
-	a.actionDialog(func() bool { return a.confirm == nil && a.showCommitRewordForm }, 520, "", a.closeCommitRewordForm, func(_, _ ui.Element) {
+	a.actionDialog(func() bool { return a.confirm == nil && a.showCommitRewordForm }, 520, "", a.closeCommitRewordForm, func(panel, _ ui.Element) {
+		// The fields wait for the message, so the dialog itself takes the focus:
+		// on the close button, its tooltip would take the first Escape.
+		panel.Focusable().AutoFocus()
 		a.dialogHeader(editIcon, tr("Reword Commit"), func() string {
 			return trf("%s · written by %s", a.commitRewordCommit.ShortHash, a.commitRewordCommit.AuthorName)
 		}, "Close the reword form", a.closeCommitRewordForm)

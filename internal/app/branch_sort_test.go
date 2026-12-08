@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -36,7 +34,7 @@ func TestBranchSortOrdersOnceAndStaysStable(t *testing.T) {
 
 	// A frame that changes nothing reuses the sorted rows instead of sorting again.
 	first := &h.app.branchLists().locals[0]
-	h.tester.Frame()
+	h.refresh()
 	if &h.app.branchLists().locals[0] != first {
 		t.Fatal("an idle frame rebuilt the branch rows")
 	}

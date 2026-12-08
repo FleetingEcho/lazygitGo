@@ -18,6 +18,9 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 				closeForm()
 			}
 		})
+		// Registered as the dialog is made, so Escape closes it wherever the
+		// focus was.
+		back.OverlayShortcut(0, ui.KeyEscape, dismiss)
 		back.Children(func() {
 			panel := ui.Column().Role(ui.RoleDialog).Style(s.Width(width), s.MaxWidth(s.Percent(92)),
 				s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14), s.Background(s.Palette.Background),
@@ -27,7 +30,6 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 				panel.Label(tr(label))
 			}
 			panel.OnPressOutside(dismiss)
-			back.OverlayShortcut(0, ui.KeyEscape, dismiss)
 			panel.Children(func() { body(panel, back) })
 		})
 	})

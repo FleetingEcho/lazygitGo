@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -13,19 +11,19 @@ import (
 func TestEnterInTheBranchRenameFieldRenamesTheBranch(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.workspaceTab = sectionBranches
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	if err := h.tester.Click("Rename"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("New branch name"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("renamed-by-enter")
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	found := false
 	for _, call := range calls.all() {
