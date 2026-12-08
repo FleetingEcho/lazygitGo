@@ -190,3 +190,41 @@ func TestSharedListFilterModalApplies(t *testing.T) {
 	}
 	requireClean(t, tt)
 }
+
+func TestSharedListFollowsItemsAndSelection(t *testing.T) {
+	a := newApp(fakeOpener{})
+	names := []string{"alpha", "beta", "gamma"}
+	chosen := 0
+	state := &listState{Selected: &chosen}
+	tt := widgetTester(t, a, func() {
+		appList(state, func() []string { return names }, func(name string) string { return name },
+			func(name string, _ ui.ListRow) { ui.Text(name) }).Style(mediaPaneStyle)
+		ui.Text(live(func() string { return "chosen " + names[chosen] }))
+	}, 300, 300)
+
+	if err := tt.Click("beta"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if chosen != 1 || !tt.HasText("chosen beta") {
+		t.Fatalf("a click chose %d: %q", chosen, tt.Texts())
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if chosen != 2 {
+		t.Fatalf("Down chose %d", chosen)
+	}
+	names = []string{"alpha", "beta", "gamma", "delta"}
+	chosen = 0
+	a.changed()
+	tt.Frame()
+	if !tt.HasText("delta") || !tt.HasText("chosen alpha") {
+		t.Fatalf("the list did not follow its items: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if chosen != 1 {
+		t.Fatalf("after the app chose row 0, Down chose %d", chosen)
+	}
+	requireClean(t, tt)
+}
