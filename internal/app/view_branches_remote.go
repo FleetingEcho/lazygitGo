@@ -1,6 +1,8 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -232,97 +234,368 @@ func (a *app) navigateBranchSearch(direction int) {
 // branchGroupHeader draws a group's heading, a tinted band so where each group
 // starts reads at a glance: a fold arrow, its name and how many branches match.
 // Pressing it folds the group.
-func (a *app) branchGroupHeader(theme *ui.Theme, group int, name string, count int, folded bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
+func (a *app) branchGroupHeader(group int, name string, count func() int, folded bool) {
+	arrow := chevronDownIcon
+	if folded {
+		arrow = chevronRightIcon
+	}
+	// A fixed height keeps LOCAL and REMOTE alike: only REMOTE carries the
+	// remote buttons, which would otherwise make it taller.
+	header := ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Gap(6), s.Align(s.Center), s.Padding(0, 8), s.NoShrink(true),
+		s.Background(s.Palette.Accent.Alpha(0.12)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	header.Label(tr(name)).OnClick(handler(func() { a.toggleBranchGroup(group) })).Children(func() {
+		ui.Icon(arrow).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
+		ui.Text(strings.ToUpper(tr(name))).Style(s.FontWeight(s.Bold), smallText(2), s.Grow(1))
+		ui.Badge(live(func() string { return strconv.Itoa(count()) }))
+		if group == 1 {
+			a.remoteManageButtons()
+		}
+	})
 }
 
 // remoteManageButtons are the remotes' own actions, on the REMOTE heading: add
 // one, and fetch, edit, open or remove each.
-func (a *app) remoteManageButtons(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
+func (a *app) remoteManageButtons() {
+	rowIconButton("Add remote", "Add a remote repository", stageIcon, a.openAddRemote)
+	more := navButtonBase().Label(tr("Manage remotes")).Tooltip(tr("Fetch, edit or remove a remote"))
+	more.Style(s.Padding(2), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	more.Children(func() {
+		ui.Text("⋯").Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+	})
+	services := currentServices()
+	more.PopoverMenuButton(func(m *ui.Menu) {
+		if len(a.snapshot.Remotes) == 0 {
+			m.Item(tr("No remotes")).Disabled(true)
+			return
+		}
+		for _, remote := range a.snapshot.Remotes {
+			m.Submenu(remote.Name, func(sub *ui.Menu) { a.remoteManageMenu(sub, remote, services) })
+		}
+	})
 }
 
 // remoteManageMenu is what can be done with one remote.
 func (a *app) remoteManageMenu(m *ui.Menu, remote repository.Remote, services uiServices) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
+	m.Item(tr("Fetch remote")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.beginFetchRemote(remote)
+	}))
+	m.Item(tr("Edit remote")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.openEditRemote(remote)
+	}))
+	m.Separator()
+	webURL := a.remoteWebAddress(remote)
+	m.Item(tr("Open in browser")).Disabled(webURL == "").OnClick(handler(func() {
+		a.openRemoteWebURL(services, remote)
+	}))
+	m.Item(tr("Copy web URL")).Disabled(webURL == "").OnClick(handler(func() {
+		a.copyRemoteWebURL(services, remote)
+	}))
+	m.Item(tr("Edit web URL")).OnClick(handler(func() {
+		a.openEditRemoteWebURL(remote)
+	}))
+	if len(remote.URLs) > 0 {
+		m.Item(tr("Copy URL")).OnClick(handler(func() {
+			a.notifyCopied(services, "remote URL", remote.URLs[0])
+		}))
+	}
+	m.Separator()
+	m.Item(tr("Remove remote")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.confirmRemoveRemote(remote)
+	}))
 }
 
 // branchListsPane lays out the two groups: stacked with a divider to drag
 // between them while both are open, and a folded one as just its heading.
-func (a *app) branchListsPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
+func (a *app) branchListsPane() {
+	type layout struct{ hasLocal, hasRemote, localFolded, remoteFolded bool }
+	ui.DynamicOn(live(func() layout {
+		lists := a.branchLists()
+		searching := strings.TrimSpace(a.branchSearch) != ""
+		return layout{len(lists.locals) > 0, len(lists.remotes) > 0,
+			a.branchGroupCollapsed[0] && !searching, a.branchGroupCollapsed[1] && !searching}
+	}), func(l layout) {
+		local := func() { a.localBranchGroup(l.localFolded) }
+		remote := func() { a.remoteBranchGroup(l.remoteFolded) }
+		column := s.Of(s.Grow(1), s.MinHeight(0), s.Gap(8))
+		switch {
+		case l.hasLocal && l.hasRemote && !l.localFolded && !l.remoteFolded:
+			paneSplitVerticalInCard(&a.branchLocalHeight, local, remote).Style(s.Grow(1), s.MinHeight(0))
+		case l.hasLocal && l.hasRemote:
+			ui.Column().Style(column).Children(func() {
+				local()
+				remote()
+			})
+		case l.hasLocal:
+			ui.Column().Style(column).Children(local)
+		default:
+			ui.Column().Style(column).Children(remote)
+		}
+	})
+}
+
+// branchGroupStyle sizes a group: a folded one is as tall as its heading.
+func branchGroupStyle(folded bool) s.Attr {
+	if folded {
+		return s.Of(s.Gap(6), s.NoShrink(true))
+	}
+	return s.Of(s.Gap(6), s.Grow(1), s.MinHeight(0))
 }
 
 // localBranchGroup is the local heading and list.
-func (a *app) localBranchGroup(theme *ui.Theme, lists *branchGroups, folded bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
+func (a *app) localBranchGroup(folded bool) {
+	locals := func() []repository.Branch {
+		lists := a.branchLists()
+		out := make([]repository.Branch, 0, len(lists.locals))
+		for _, index := range lists.locals {
+			if index < len(a.snapshot.Branches) {
+				out = append(out, a.snapshot.Branches[index])
+			}
+		}
+		return out
+	}
+	ui.Column().Style(branchGroupStyle(folded)).Children(func() {
+		a.branchGroupHeader(0, "Local", func() int { return len(a.branchLists().locals) }, folded)
+		if folded {
+			return
+		}
+		ui.DynamicOn(live(func() bool { return a.branchSelectionMode }), func(batch bool) {
+			a.branchList.RowHighlighted = nil
+			if batch {
+				a.branchList.RowHighlighted = func(row int) bool {
+					shown := locals()
+					return row >= 0 && row < len(shown) && a.branchSelection[shown[row].Name]
+				}
+			}
+			a.branchList.Chosen = func(row int) {
+				a.selectBranchRow(row)
+				a.resetBranchCommits()
+				a.showRenameForm = false
+			}
+			list := a.keyboardList(&a.branchList, locals, func(b repository.Branch) repository.Branch { return b }, a.localBranchRow)
+			list.Style(s.Grow(1), s.MinHeight(0))
+			if batch {
+				// Checked rows are tinted, so batch mode spaces them apart.
+				list.Style(s.Gap(4))
+			}
+			// A search or a refresh that adds or removes a group builds this
+			// list anew, which must not take the keyboard from a field in use.
+			if !ui.Current().FocusTakesText() {
+				list.AutoFocus()
+			}
+		})
+	})
+}
+
+func (a *app) localBranchRow(branch repository.Branch, row ui.ListRow) {
+	services := currentServices()
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(7, 8))
+	element.Children(func() {
+		a.branchSelectionCheckbox(func() bool { return a.branchSelection[branch.Name] }, func() {
+			a.toggleBranchForBatch(branch.Name)
+		})
+		if branch.Head {
+			// The checked-out branch's dot is green, as in the title bar; on
+			// the selected row a light ring keeps it clear of the highlight.
+			ui.Box().Label(tr("Current branch")).Style(s.Width(10), s.Height(10), s.Radius(5), s.NoShrink(true),
+				s.Background(s.Palette.Success), themed(func(t *ui.Theme) s.Attr {
+					if row.Selected() {
+						return s.Of(s.BorderWidth(2), s.BorderColor(t.AccentText.Alpha(0.85)))
+					}
+					return s.BorderWidth(0)
+				}))
+		}
+		ui.Text(branchDisplay(branch)).Style(s.Grow(1), s.SingleLine(true))
+		ahead, behind, known := aheadBehind(branch)
+		if !known {
+			return
+		}
+		// Commits to push read green and commits to pull amber, so a branch
+		// that is out of step stands out; on the chosen row the highlight's own
+		// text color keeps them legible.
+		ink := func(color s.Color) s.Attr {
+			return themed(func(t *ui.Theme) s.Attr {
+				if row.Selected() {
+					return s.TextColor(secondaryRowColor(t, row))
+				}
+				return s.TextColor(color)
+			})
+		}
+		size := ui.Untrack(ui.Current().Theme).FontSize - 1
+		if n, show := count(ahead); show {
+			aheadCountView(n, branch, ink(s.Palette.Success), size)
+		}
+		if n, show := count(behind); show {
+			behindCountView(n, branch, ink(s.Palette.Warning), size)
+		}
+	})
+	// In batch mode a click anywhere on the row checks it.
+	element.OnClick(handler(func() {
+		a.branchList.chooseRow(row.Index())
+		a.branchList.Focus()
+		if a.branchSelectionMode {
+			a.toggleBranchForBatch(branch.Name)
+		}
+	}))
+	element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseLocalBranchRow(row.Index()) })))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		a.branchRowMenu(m, row, services)
+		redraw()
+	})
 }
 
 // remoteBranchGroup is the remote heading and list.
-func (a *app) remoteBranchGroup(theme *ui.Theme, lists *branchGroups, folded bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
+func (a *app) remoteBranchGroup(folded bool) {
+	refs := func() []string {
+		lists := a.branchLists()
+		out := make([]string, len(lists.remotes))
+		for i, entry := range lists.remotes {
+			out[i] = entry.ref()
+		}
+		return out
+	}
+	entry := func(ref string) (remoteBranchEntry, bool) {
+		for _, e := range a.branchLists().remotes {
+			if e.ref() == ref {
+				return e, true
+			}
+		}
+		return remoteBranchEntry{}, false
+	}
+	ui.Column().Style(branchGroupStyle(folded)).Children(func() {
+		a.branchGroupHeader(1, "Remote", func() int { return len(a.branchLists().remotes) }, folded)
+		if folded {
+			return
+		}
+		ui.DynamicOn(live(func() bool { return a.branchSelectionMode }), func(batch bool) {
+			a.branchRemoteList.RowHighlighted = nil
+			if batch {
+				a.branchRemoteList.RowHighlighted = func(row int) bool {
+					shown := refs()
+					return row >= 0 && row < len(shown) && a.remoteBranchSelection[shown[row]]
+				}
+			}
+			a.branchRemoteList.Chosen = func(row int) {
+				a.selectBranchRemoteRow(row)
+				a.resetBranchCommits()
+				a.showRenameForm = false
+			}
+			list := a.keyboardList(&a.branchRemoteList, refs, func(ref string) string { return ref },
+				func(ref string, row ui.ListRow) {
+					services := currentServices()
+					element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(7, 8))
+					element.Children(func() {
+						a.branchSelectionCheckbox(func() bool { return a.remoteBranchSelection[ref] }, func() {
+							a.toggleRemoteBranchForBatch(ref)
+						})
+						ui.Icon(remotesIcon).Style(s.FontSize(13), themed(func(t *ui.Theme) s.Attr {
+							return s.TextColor(secondaryRowColor(t, row))
+						}))
+						ui.Text(ref).Style(s.Grow(1), s.SingleLine(true)).Tooltip(ref)
+					})
+					element.OnClick(handler(func() {
+						a.branchRemoteList.chooseRow(row.Index())
+						a.branchRemoteList.Focus()
+						if a.branchSelectionMode {
+							a.toggleRemoteBranchForBatch(ref)
+						}
+					}))
+					element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseRemoteBranchRow(row.Index()) })))
+					row.Element().PopoverMenu(func(m *ui.Menu) {
+						if e, ok := entry(ref); ok {
+							a.remoteBranchMenu(m, e, services)
+						}
+						redraw()
+					})
+				})
+			list.Style(s.Grow(1), s.MinHeight(0))
+			if batch {
+				list.Style(s.Gap(4))
+			}
+		})
+	})
 }
 
 // remoteBranchMenu is what a remote branch's row and page offer.
 func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiServices) {
 	branch := remoteLocalBranch(entry.remote, entry.branch)
-	m.Item(tr("Open in graph")).OnClick(func() {
+	m.Item(tr("Open in graph")).OnClick(handler(func() {
 		a.openBranchInGraph(entry.ref())
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Checkout")).Disabled(a.actionBusy).OnClick(func() {
+	m.Item(tr("Checkout")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmCheckoutRemoteBranch(entry.remote, entry.branch)
-	})
-	m.Item(tr("Fetch and checkout")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Fetch and checkout")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmFetchAndCheckoutRemoteBranch(entry.remote, entry.branch)
-	})
-	m.Item(tr("Fetch to local")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Fetch to local")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.beginFetchRemoteBranchToLocal(entry.remote, entry.branch)
-	})
-	m.Item(tr("Merge into current")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Merge into current")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmMergeBranch(branch)
-	})
-	m.Item(tr("Rebase onto this")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Rebase onto this")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmRebaseOntoBranch(branch)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Set as upstream")).Disabled(a.actionBusy).OnClick(func() {
+	m.Item(tr("Set as upstream")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.beginSetUpstream(entry.remote, entry.branch)
-	})
-	m.Item(tr("Fetch remote")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Fetch remote")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.beginFetchRemote(entry.remote)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Copy branch name")).OnClick(func() {
+	m.Item(tr("Copy branch name")).OnClick(handler(func() {
 		a.notifyCopied(services, "branch name", entry.ref())
-	})
-	m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.toggleRemoteBranchForBatch(entry.ref())
-	})
-	m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmDeleteRemoteBranch(entry.remote, entry.branch)
-	})
+	}))
 	if local, found := a.localCounterpart(entry); found {
 		m.Separator()
-		m.Item(tr("Delete local branch")).Disabled(a.actionBusy).OnClick(func() {
+		m.Item(tr("Delete local branch")).Disabled(a.actionBusy).OnClick(handler(func() {
 			a.confirmDeleteBranch(local)
-		})
-		m.Item(tr("Force delete local branch")).Disabled(a.actionBusy).OnClick(func() {
+		}))
+		m.Item(tr("Force delete local branch")).Disabled(a.actionBusy).OnClick(handler(func() {
 			a.confirmForceDeleteBranch(local)
-		})
-		m.Item(tr("Delete local and remote branch")).Disabled(a.actionBusy).OnClick(func() {
+		}))
+		m.Item(tr("Delete local and remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
 			a.confirmDeleteLocalAndRemote(local, entry, false)
-		})
-		m.Item(tr("Force delete local and remote branch")).Disabled(a.actionBusy).OnClick(func() {
+		}))
+		m.Item(tr("Force delete local and remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
 			a.confirmDeleteLocalAndRemote(local, entry, true)
-		})
+		}))
 	}
 }
 
 // remoteBranchPage is the right side of the page for a remote branch: what it
 // is and what can be done with it, over its commits and the chosen commit.
 func (a *app) remoteBranchPage(entry remoteBranchEntry) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
+	branch := remoteLocalBranch(entry.remote, entry.branch)
+	// The full ref, so a local branch or tag of the same name cannot be read
+	// in its place.
+	commits := repository.Branch{Name: "refs/remotes/" + entry.ref(), DisplayName: entry.ref()}
+	busy := func() bool { return a.actionBusy }
+	services := currentServices()
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(16, 16, 0, 16))).Children(func() {
+		a.branchPagePanes(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				ui.Text(entry.ref()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(entry.ref()).
+					OnPointer(onDoubleClick(func() { a.notifyCopied(services, "title", entry.ref()) }))
+				ui.Badge(tr("Remote"))
+				ui.Text(trf("On %s", entry.remote.Name)).Style(s.TextColor(s.Palette.TextMuted))
+				ui.Spacer()
+				iconButton("Rebase onto this", "Rebase onto this", rebaseIcon, busy, func() { a.confirmRebaseOntoBranch(branch) })
+				iconButton("Merge into current", "Merge into current", mergeIcon, busy, func() { a.confirmMergeBranch(branch) })
+				primaryIconButton("Checkout", "Check this branch out as a local branch", branchIcon, busy, func() {
+					a.confirmCheckoutRemoteBranch(entry.remote, entry.branch)
+				})
+			})
+		}, func() repository.Branch { return commits })
+	})
 }
 
 // shownBranchName is the name the commits on the page are read by: the full
@@ -337,8 +610,15 @@ func (a *app) shownBranchName() string {
 	return ""
 }
 
-// branchSearchField is the list's quick search with the filter button at its
-// right. It shows no count: the group headings carry the numbers.
+// branchSearchField is the list's quick search. It shows no count: the group
+// headings carry the numbers.
 func (a *app) branchSearchField(onChange func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		// The magnifier sits inside the field, as the filter dialog's do.
+		field := ui.SearchField(bindFunc(func() string { return a.branchSearch }, func(v string) {
+			a.branchSearch = v
+			onChange()
+		})).Placeholder(tr("Filter by name, upstream, or commit"))
+		a.sectionSearch[sectionBranches] = recordedField(field.Element).Label(tr("Search branches")).Style(s.Grow(1))
+	})
 }

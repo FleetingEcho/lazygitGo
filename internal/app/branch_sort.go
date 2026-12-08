@@ -1,6 +1,8 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
 )
@@ -119,5 +121,23 @@ func sortByNumberDescending[T any](rows []T, key func(T) int64) {
 
 // branchSortButton is the icon beside the branch filter that picks the order.
 func (a *app) branchSortButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/branch_sort.go
+	active := func() bool { return a.branchSortKey() != branchSortGit }
+	button := navButtonBase().Label(tr("Sort branches")).Tooltip(tr("Choose the order the branches are listed in")).Checked(liveBool(active))
+	button.Style(s.Padding(3, 5), themed(func(t *ui.Theme) s.Attr {
+		return s.Of(s.Radius(t.Radius), s.Hover(s.Background(t.SurfaceHover)))
+	}))
+	button.Children(func() {
+		ui.Icon(sortAscendingIcon).Style(s.FontSize(14), restyled(func(t *ui.Theme) s.Attr {
+			if active() {
+				return s.TextColor(t.Accent)
+			}
+			return s.TextColor(t.Text)
+		}))
+	})
+	button.PopoverMenuButton(func(m *ui.Menu) {
+		for _, choice := range branchSortChoices {
+			m.Item(tr(choice.label)).Tooltip(tr(choice.tooltip)).Checked(a.branchSortKey() == choice.key).
+				OnClick(handler(func() { a.setBranchSort(choice.key) }))
+		}
+	})
 }

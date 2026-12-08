@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	s "github.com/egoist/mygo/style"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -77,16 +78,53 @@ func (a *app) toggleRemoteBranchForBatch(ref string) {
 // branchSelectionModeButton shows or hides the checkboxes. Hiding them also
 // clears the selection, so a branch that cannot be seen is never acted on.
 func (a *app) branchSelectionModeButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/branch_selection.go
+	on := func() bool { return a.branchSelectionMode }
+	button := navButton("").Label(tr("Select multiple branches")).Tooltip(tr("Show or hide branch selection checkboxes")).
+		Disabled(liveBool(func() bool { return a.actionBusy }))
+	button.Style(s.Padding(3, 5), restyled(func(t *ui.Theme) s.Attr {
+		if on() {
+			return s.Background(t.Accent.Alpha(0.14))
+		}
+		return s.Hover(s.Background(t.SurfaceHover))
+	}))
+	button.OnClick(handler(func() {
+		if a.branchSelectionMode {
+			a.cancelBranchSelection()
+		} else {
+			a.branchSelectionMode = true
+		}
+	}))
+	button.Children(func() {
+		// While the mode is on, the button leaves it: an X says so.
+		ui.Show(live(on), func() {
+			ui.Icon(closeIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+		}, func() {
+			ui.Icon(selectCommitsIcon).Style(s.FontSize(13))
+		})
+	})
 }
 
-func (a *app) branchSelectionCheckbox(key string, selected bool, toggle func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/branch_selection.go
+func (a *app) branchSelectionCheckbox(selected func() bool, toggle func()) {
+	if !a.branchSelectionMode {
+		return
+	}
+	checked := bindFunc(selected, func(bool) { toggle() })
+	recordedInput(ui.Checkbox(checked, "")).Label(tr("Select branch for batch actions")).
+		Disabled(liveBool(func() bool { return a.actionBusy }))
 }
 
 // branchSelectionBar counts the chosen branches and offers the batch actions.
 func (a *app) branchSelectionBar() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/branch_selection.go
+	ui.Show(live(func() bool { return a.branchSelectionMode }), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(live(func() string { return trf("%d selected", a.branchSelectionCount()) })).Style(s.SingleLine(true), s.Grow(1))
+			batch := compactTextButton(navButton(tr("Batch actions")))
+			batch.PopoverMenuButton(a.branchBatchMenu)
+			batch.Disabled(liveBool(func() bool { return a.actionBusy || a.branchSelectionCount() == 0 }))
+			iconButton("Clear selection", "Exit batch selection and clear every selected branch", closeIcon,
+				func() bool { return a.actionBusy }, a.cancelBranchSelection)
+		})
+	})
 }
 
 func (a *app) branchBatchMenu(m *ui.Menu) {

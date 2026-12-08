@@ -51,3 +51,20 @@ func (a *app) dialogHeader(icon *ui.SVG, title string, subtitle func() string, c
 func mutedNote(text string) ui.Element {
 	return ui.Text(text).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 }
+
+// fieldProblem shows what is wrong with a field, while something is.
+func fieldProblem(problem func() string) {
+	ui.Show(live(func() bool { return problem() != "" }), func() {
+		ui.Text(live(problem)).Style(s.TextColor(s.Palette.Danger), smallText(1))
+	})
+}
+
+// onDoubleClick runs fn on the second press of a double click.
+func onDoubleClick(fn func()) func(ui.PointerEvent) {
+	run := handler(fn)
+	return func(event ui.PointerEvent) {
+		if event.Kind == ui.PointerPress && event.Clicks == 2 {
+			run()
+		}
+	}
+}

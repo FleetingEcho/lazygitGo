@@ -3,15 +3,13 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func commitMessageDetailHarness(t *testing.T, tab int, session repository.Session) (*harness, *repository.Commit) {
@@ -269,4 +267,93 @@ func TestCommitInformationCanBeFoldedAway(t *testing.T) {
 	}
 	h.tester.Frame()
 	h.waitFor(t, "the description back", func() bool { return h.tester.HasText("Long description line") })
+}
+
+func TestCommitDetailsDelayLoadingAndReuseReadMessages(t *testing.T) {
+	const loading = "Loading the full commit message…"
+	var reads atomic.Int32
+	release := make(chan struct{})
+	session := &commitMessageDetailSession{read: func(ctx context.Context, commit repository.Commit) (repository.CommitMessage, error) {
+		reads.Add(1)
+		if commit.Hash == "bbbbbbbb" {
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return repository.CommitMessage{}, ctx.Err()
+			}
+		}
+		return repository.CommitMessage{Description: "Body for " + commit.Hash}, nil
+	}}
+	h, selected := commitMessageDetailHarness(t, sectionHistory, session)
+	first := *selected
+	h.refresh()
+	h.waitFor(t, "first commit message", func() bool {
+		return h.tester.HasText("Body for aaaaaaaa")
+	})
+
+	selected.Hash = "bbbbbbbb"
+	h.refresh()
+	if h.tester.HasText(loading) || h.tester.HasText("Body for aaaaaaaa") {
+		t.Fatalf("new selection rendered a loading flash or the previous commit: %q", h.texts())
+	}
+	h.waitFor(t, "slow commit message loading indicator", func() bool {
+		return h.tester.HasText(loading)
+	})
+	close(release)
+	h.waitFor(t, "second commit message", func() bool {
+		return h.tester.HasText("Body for bbbbbbbb")
+	})
+
+	*selected = first
+	h.refresh()
+	if !h.tester.HasText("Body for aaaaaaaa") || h.tester.HasText(loading) || reads.Load() != 2 {
+		t.Fatalf("revisiting a commit did not render its cached message immediately: %q", h.texts())
+	}
+}
+
+func TestCommitMessageSelectionCancelsAndRejectsStaleReads(t *testing.T) {
+	started := make(chan string, 2)
+	cancelled := make(chan string, 1)
+	completed := make(chan string, 2)
+	responses := map[string]chan repository.CommitMessage{
+		"aaaaaaaa": make(chan repository.CommitMessage),
+		"bbbbbbbb": make(chan repository.CommitMessage),
+	}
+	session := &commitMessageDetailSession{read: func(ctx context.Context, commit repository.Commit) (repository.CommitMessage, error) {
+		started <- commit.Hash
+		response := responses[commit.Hash]
+		select {
+		case message := <-response:
+			completed <- commit.Hash
+			return message, nil
+		case <-ctx.Done():
+			cancelled <- commit.Hash
+		}
+		message := <-response
+		completed <- commit.Hash
+		return message, nil
+	}}
+	h, selected := commitMessageDetailHarness(t, sectionHistory, session)
+	h.refresh()
+	awaitCommitMessageSignal(t, started, "aaaaaaaa")
+
+	*selected = repository.Commit{Hash: "bbbbbbbb", ShortHash: "bbbbbbb", Subject: "Newer selection"}
+	h.refresh()
+	awaitCommitMessageSignal(t, started, "bbbbbbbb")
+	awaitCommitMessageSignal(t, cancelled, "aaaaaaaa")
+	responses["bbbbbbbb"] <- repository.CommitMessage{Summary: selected.Subject, Description: "Body of the newer selection."}
+	awaitCommitMessageSignal(t, completed, "bbbbbbbb")
+	h.waitFor(t, "the selected commit's body", func() bool {
+		return h.tester.HasText("Body of the newer selection.")
+	})
+
+	// This backend deliberately completes after cancellation. The request token
+	// must still reject its stale result instead of replacing the visible body.
+	responses["aaaaaaaa"] <- repository.CommitMessage{Summary: "Old selection", Description: "Stale body from the old selection."}
+	awaitCommitMessageSignal(t, completed, "aaaaaaaa")
+	h.updates.waitForUpdate(t)
+	h.refresh()
+	if h.tester.HasText("Stale body from the old selection.") || !h.tester.HasText("Body of the newer selection.") {
+		t.Fatalf("a cancelled read replaced the selected commit's body: %q", h.texts())
+	}
 }
