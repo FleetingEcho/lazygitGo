@@ -34,6 +34,7 @@ var i18nIdentitySourceKeys = map[string]string{
 	"feature/my-branch":                "branch example",
 	"feature/my-work":                  "branch example",
 	"Ada Lovelace <ada@example.com>":   "name and email example",
+	"release-":                         "tag name example",
 	"git@example.com:team/library.git": "repository URL example",
 	"git@example.com:team/project.git": "repository URL example",
 	"https://example.com/team/project": "repository URL example",
@@ -51,6 +52,7 @@ var i18nIdentitySourceKeys = map[string]string{
 // symbols. Dynamic expressions are not classified as translated by this gate.
 var i18nIdentityRawUIStrings = map[string]string{
 	"Ada Lovelace <ada@example.com>": "name and email example",
+	"release-":                       "tag name example",
 	"--version":                      "command-line example",
 	"-remote=auto":                   "command-line example",
 	".py=python, .pyi=python":        "file association syntax example",
