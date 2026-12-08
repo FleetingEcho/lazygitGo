@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"github.com/FleetingEcho/lazygitGo/internal/app/proc"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"runtime"
 	"strings"
@@ -444,5 +446,30 @@ func commandTitle(command string) string {
 // commandPromptModal is the one-off command line opened with :. It runs in
 // the repository root and leaves the output in the command log.
 func (a *app) commandPromptModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/custom_commands.go
+	modalOverlay(func() bool { return a.commandPromptOpen }, func() {
+		back := modalBackdrop()
+		back.Style(s.Align(s.Start), s.Padding(0, 0, 0, 96))
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		dismiss := handler(a.closeCommandPrompt)
+		back.OverlayShortcut(0, ui.KeyEscape, dismiss)
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Run a command"))
+			panel.Style(s.Width(620), s.MaxWidth(s.Percent(92)), s.Padding(14), s.Gap(8), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+			pressOnBackdrop(back, panel, dismiss)
+			panel.Children(func() {
+				ui.Text(tr("Run a command")).Style(s.FontWeight(s.Bold))
+				input := ui.TextInput(bind(&a.commandPromptText)).Placeholder(tr("git log --oneline -10")).
+					OnSubmit(handler(a.submitCommandPrompt))
+				recordedField(input.Element).Label(tr("Command")).AutoFocus()
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(tr("Runs in the repository root; output opens in the command log.")).
+						Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
+					dialogSecondaryButton(tr("Cancel")).OnClick(dismiss)
+					navPrimaryButton(tr("Run")).OnClick(handler(a.submitCommandPrompt))
+				})
+			})
+		})
+	})
 }

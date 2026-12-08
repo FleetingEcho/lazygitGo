@@ -693,6 +693,8 @@ func (d *paletteDialog) searchView(back ui.Element) {
 	input.OnSubmit(handler(d.invokeSelected))
 	field := recordedField(input.Element)
 	field.Label(tr("Search commands")).AutoFocus().Ref(&s.palette.search)
+	// The command Enter runs is logged itself.
+	field.DescribeShortcut(ui.ShortcutDescriptor{AlreadyRecorded: true}, 0, ui.KeyEnter)
 	// Given after the keyboard stop's own keys, so these come first. The
 	// field consumes Enter for submission and may use Escape for editing.
 	d.keys(func(mods ui.Modifiers, key ui.Key, run func()) { field.OnShortcut(mods, key, handler(run)) })
@@ -891,7 +893,9 @@ func (s *shell) commandPaletteRow(candidate commandCandidate, selected func() bo
 		st.Padding(8, 10), st.Height(56), st.NoShrink(true), paletteRadius(0),
 		st.Dynamic(func() st.Attr {
 			if selected() {
-				return st.Of(st.Background(st.Palette.Accent.Alpha(0.12)), st.BorderWidth(1), st.BorderColor(st.Palette.Accent.Alpha(0.55)))
+				// A selected row otherwise takes the theme's solid accent.
+				look := st.Of(st.Background(st.Palette.Accent.Alpha(0.12)), st.BorderWidth(1), st.BorderColor(st.Palette.Accent.Alpha(0.55)))
+				return st.Of(look, st.Checked(look, st.TextColor(st.Palette.Text)))
 			}
 			return st.Hover(st.Background(st.Palette.SurfaceHover))
 		}))
