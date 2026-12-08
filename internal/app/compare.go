@@ -532,9 +532,6 @@ func (a *app) compareRefInput(label, placeholder string, value *string, submit f
 				return strings.Join(a.compareRefChoices(combo.Filter(), combo.Filtering()), "\x00")
 			}), func(refs string) {
 				if refs == "" {
-					ui.Row().Style(s.Padding(7, 10)).Children(func() {
-						ui.Text(tr("No matches")).Style(s.TextColor(s.Palette.TextMuted))
-					})
 					return
 				}
 				for _, ref := range strings.Split(refs, "\x00") {
@@ -542,6 +539,7 @@ func (a *app) compareRefInput(label, placeholder string, value *string, submit f
 						Children(func() { ui.Text(ref).Style(s.SingleLine(true)).Tooltip(ref) })
 				}
 			})
+			comboEmpty(combo, tr("No matches"))
 		})
 	})
 }
@@ -837,4 +835,14 @@ func (a *app) startCompareDiff(key, from, to string, file repository.CommitFile)
 			return a.workspaceTab == sectionCompare
 		})
 	}()
+}
+
+// comboEmpty says that nothing matches. Without it a combobox with no options
+// does not open at all.
+func comboEmpty(combo *ui.ComboboxParts, text string) {
+	combo.Empty(func() {
+		ui.Row().Style(s.Padding(7, 10)).Children(func() {
+			ui.Text(text).Style(s.TextColor(s.Palette.TextMuted))
+		})
+	})
 }

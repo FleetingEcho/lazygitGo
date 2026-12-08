@@ -650,18 +650,27 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 			recordedInput(combo.Input.Element).Label(tr("Filter by author")).Style(field)
 			combo.Popup(func(panel ui.Element) {
 				panel.Style(popup)
-				type choices struct {
-					authors, err string
-					loading      bool
-				}
 				filterPopupList(ui.Untrack(window.Theme), func() {
-					ui.DynamicOn(live(func() choices {
-						return choices{strings.Join(a.filterAuthorChoices(combo.Filter(), combo.Filtering()), "\x00"),
-							a.authorsError, a.authorsLoading}
-					}), func(now choices) {
-						if now.authors == "" {
-							// The authors are read as the dialog opens; the selector
-							// says so itself, so the dialog never gains a line.
+					ui.DynamicOn(live(func() string {
+						return strings.Join(a.filterAuthorChoices(combo.Filter(), combo.Filtering()), "\x00")
+					}), func(authors string) {
+						if authors == "" {
+							return
+						}
+						for _, author := range strings.Split(authors, "\x00") {
+							option(combo, author).Children(func() {
+								ui.Text(author).Style(s.SingleLine(true)).Tooltip(author)
+							})
+						}
+					})
+					// The authors are read as the dialog opens; the selector says so
+					// itself, so the dialog never gains a line.
+					combo.Empty(func() {
+						type status struct {
+							err     string
+							loading bool
+						}
+						ui.DynamicOn(live(func() status { return status{a.authorsError, a.authorsLoading} }), func(now status) {
 							ui.Row().Style(s.Padding(7, 10), s.Gap(8), s.Align(s.Center)).Children(func() {
 								muted := s.TextColor(s.Palette.TextMuted)
 								switch {
@@ -674,13 +683,7 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 									ui.Text(tr("No authors match")).Style(muted)
 								}
 							})
-							return
-						}
-						for _, author := range strings.Split(now.authors, "\x00") {
-							option(combo, author).Children(func() {
-								ui.Text(author).Style(s.SingleLine(true)).Tooltip(author)
-							})
-						}
+						})
 					})
 				})
 			})
@@ -718,11 +721,6 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 								})
 							}
 							if now.branches == "" {
-								if now.filtered && !now.every {
-									ui.Row().Style(s.Padding(7, 10)).Children(func() {
-										ui.Text(tr("No branches match")).Style(s.TextColor(s.Palette.TextMuted))
-									})
-								}
 								return
 							}
 							for _, name := range strings.Split(now.branches, "\x00") {
@@ -731,6 +729,7 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 								})
 							}
 						})
+						comboEmpty(combo, tr("No branches match"))
 					})
 				})
 				if a.filterTarget == sectionGraph {
