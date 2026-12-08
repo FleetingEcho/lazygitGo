@@ -160,8 +160,7 @@ func rectString(r ui.Rect) string {
 func TestRegionEnterWhileTheButtonsAreRebuilt(t *testing.T) {
 	a := &app{}
 	for i := 0; i < 20; i++ {
-		// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-		a.buttons = append(a.buttons, buttonRec{handle: &ui.Handle{}, rect: ui.Rect{X: float32(i * 30), Y: 400, W: 24, H: 24}, seq: i + 1})
+		a.buttons = append(a.buttons, buttonRec{handle: &ui.Element{}, rect: ui.Rect{X: float32(i * 30), Y: 400, W: 24, H: 24}, seq: i + 1})
 	}
 	a.computeButtonRows()
 	if len(a.buttonRows) != 1 || a.buttonRows[0].last != 19 {

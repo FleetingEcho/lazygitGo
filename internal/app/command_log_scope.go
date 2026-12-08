@@ -34,8 +34,7 @@ const (
 // and completion notifications remain untouched.
 func (a *app) resetCommandLogPaging() {
 	a.commandLogLimit = commandLogPageSize
-	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	a.commandLogList = ui.ListState{}
+	a.commandLogList = listState{}
 	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	a.commandLogScroll = ui.ScrollState{}
 	a.commandLogExpanded = nil
@@ -224,87 +223,7 @@ func (a *app) commandLogVisibleEntries() []repository.CommandEntry {
 // commandLogTools presents independent sections and the search field rather
 // than hiding custom commands in a single undifferentiated Git stream.
 func (a *app) commandLogTools() {
-	user, git, keys := 0, 0, 0
-	for _, entry := range a.commandLogEntries() {
-		switch {
-		case entry.Origin != repository.CommandOriginUser:
-			git++
-		case commandLogEntrySource(entry) == "keyboard":
-			keys++
-		default:
-			user++
-		}
-	}
-	section := 0
-	if a.commandLogUser {
-		section = 1
-	}
-	if a.commandLogKeys {
-		section = 2
-	}
-	// TODO(mygo 1.0): ui.Tabs takes a signal in 1.0, not a pointer: keep section in a *ui.Signal and pass it
-	tabs := recordedInput(ui.Tabs(&section,
-		fmt.Sprintf("%s (%d)", tr("Background Git commands"), git),
-		fmt.Sprintf("%s (%d)", tr("Your commands"), user),
-		fmt.Sprintf("%s (%d)", tr("Shortcuts"), keys)))
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	if tabs.Changed() {
-		a.commandLogUser = section >= 1
-		a.commandLogKeys = section == 2
-		a.commandLogSource = ""
-		a.resetCommandLogPaging()
-	}
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.commandLogQuery in a *ui.Signal and pass it
-		search := recordedField(ui.TextInput(&a.commandLogQuery)).Label(tr("Search commands")).
-			Placeholder(tr("Command or output")).Style(s.Grow(1)).AutoFocus()
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if search.Changed() {
-			a.resetCommandLogPaging()
-		}
-		if strings.TrimSpace(a.commandLogQuery) != "" {
-			flatIconButton("Clear search", "Clear the command log search", closeIcon, 14, 4, false, func() {
-				a.commandLogQuery = ""
-				a.resetCommandLogPaging()
-			})
-		}
-	})
-	statusOptions := []commandLogFilterOption{
-		{commandLogStatusAll, tr("All statuses")},
-		{commandLogStatusSucceeded, tr("Succeeded")},
-		{commandLogStatusFailed, tr("Failed")},
-		{commandLogStatusRunning, tr("Running")},
-	}
-	sourceOptions := []commandLogFilterOption{
-		{"", tr("All sources")}, {"palette", tr("Command Palette")},
-		{"keyboard", tr("Keyboard")}, {"direct", tr("Your commands")},
-		{"background", tr("Background Git commands")},
-	}
-	timeOptions := []commandLogFilterOption{
-		{commandLogRangeHour, tr("Last hour")},
-		{commandLogRangeThreeHours, tr("Last 3 hours")},
-		{commandLogRangeDay, tr("Last 24 hours")},
-		{commandLogRangeThreeDays, tr("Last 3 days")},
-		{commandLogRangeWeek, tr("Last week")},
-		{commandLogRangeAll, tr("All time")},
-	}
-	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		a.commandLogFilterSelect("Status filter", a.commandLogStatus, commandLogStatusLabel(a.commandLogStatus), statusOptions, func(value string) {
-			a.commandLogStatus = value
-		})
-		if !a.commandLogKeys {
-			a.commandLogFilterSelect("Source filter", a.commandLogSource, commandLogSourceLabel(a.commandLogSource), sourceOptions, a.selectCommandLogSource)
-		}
-		a.commandLogFilterSelect("Time range filter", a.commandLogRange, commandLogTimeRangeLabel(a.commandLogRange), timeOptions, func(value string) {
-			a.commandLogRange = value
-		})
-		if a.commandLogFiltersActive() {
-			navButton(tr("Clear filters")).OnClick(func() {
-				a.clearCommandLogFilters()
-			})
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/command_log_scope.go
 }
 
 type commandLogFilterOption struct {
@@ -316,27 +235,7 @@ type commandLogFilterOption struct {
 // drop-down chooses among the options' words, so the current value is shown by
 // its label and a new word is turned back into the filter value it stands for.
 func (a *app) commandLogFilterSelect(name, value, fallback string, options []commandLogFilterOption, selectOption func(string)) {
-	labels := make([]string, len(options))
-	current := fallback
-	for index, option := range options {
-		labels[index] = option.label
-		if option.value == value {
-			current = option.label
-		}
-	}
-	chosen := current
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
-	recordedInput(ui.Select(&chosen, labels)).Label(tr(name)).Tooltip(tr("Choose a filter"))
-	if chosen == current {
-		return
-	}
-	for _, option := range options {
-		if option.label == chosen {
-			selectOption(option.value)
-			a.resetCommandLogPaging()
-			return
-		}
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/command_log_scope.go
 }
 
 func commandLogEntryText(entry repository.CommandEntry) string {
@@ -412,19 +311,8 @@ func nextCommandHighlightMatch(text, query string) (int, int, bool) {
 // Spans change only paint: copying the text yields exactly what the command
 // printed, with no extra newlines between highlighted fragments.
 func commandLogHighlighted(text, query string, color s.Color) ui.Element {
-	c := ui.Current()
-	theme := c.Theme()
-	spans := make([]ui.Span, 0, 4)
-	for _, part := range commandHighlightParts(text, strings.TrimSpace(query)) {
-		span := ui.Span{Text: part.text, Style: s.TextColor(color)}
-		if part.matched {
-			span.Background = s.Palette.Accent.Alpha(0.28)
-			span.Color = s.Palette.Text
-			span.Weight = 600
-		}
-		spans = append(spans, span)
-	}
-	return ui.Spans(spans).Style(s.FontSize(theme.FontSize - 1))
+	// uiport: stub. Original: git show a64f6cf:internal/app/command_log_scope.go
+	return *new(ui.Element)
 }
 
 // selectCommandLogSectionOf opens the section a record belongs to: background

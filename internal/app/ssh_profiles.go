@@ -11,7 +11,6 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
@@ -313,37 +312,7 @@ func (a *app) closeSSHProfileForm() {
 }
 
 func (a *app) submitSSHProfileForm() {
-	c := ui.Current()
-	profile, err := a.sshDraftProfile(a.ssh.profileDraft)
-	if err != nil {
-		a.ssh.profileFormError = sshProfileValidationMessage(err)
-		a.ssh.profileFormNotice = ""
-		return
-	}
-	draft := a.ssh.profileDraft
-	updated := false
-	for i := range a.settings.SSHProfiles {
-		if a.settings.SSHProfiles[i].ID == profile.ID {
-			a.settings.SSHProfiles[i] = profile
-			updated = true
-			break
-		}
-	}
-	if !updated {
-		a.settings.SSHProfiles = append(a.settings.SSHProfiles, profile)
-	}
-	persistent := a.saveSSHDraftSecrets(profile.ID, draft)
-	a.saveSettings()
-	a.selectSSHWorkspaceProfile(profile.ID)
-	a.closeSSHProfileForm()
-	a.refreshSSHBrowserOnSelection()
-	if !persistent {
-		a.ssh.workspaceError = tr("Profile saved. Its new credential is available only for this session because the system keychain is unavailable.")
-	}
-	if c != nil {
-		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
-		c.Invalidate()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/ssh_profiles.go
 }
 
 func (a *app) deleteSSHProfile(profileID string) {

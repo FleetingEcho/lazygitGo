@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"github.com/FleetingEcho/lazygitGo/internal/app/launch"
 	"io"
 	"log"
@@ -57,9 +56,6 @@ type workspaceFolderCreator interface {
 	CreateWorkspaceFolder(context.Context, string) error
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type app struct {
 	// spinnerGates time the loading indicators that wait before they appear.
@@ -136,11 +132,11 @@ type app struct {
 	keyboardCurrentGroup string
 	keybindingsScope     string
 	keyboardPrevious     []keyboardPane
-	keyboardLastList     *ui.ListState
+	keyboardLastList     *listState
 	keyboardLineAnchor   int
 	keyboardCopied       []repository.Commit
 	keyboardPanes        []keyboardPane
-	keyboardHandles      map[string]*ui.Handle
+	keyboardHandles      map[string]*ui.Element
 	keyboardFocus        string
 	keyboardOrigin       map[string]string
 	// buttons are the icon buttons the frame drew through the shared helpers,
@@ -148,13 +144,13 @@ type app struct {
 	// keyboard stop. keyboardRects are where the panes sat this frame,
 	// keyboardRectsPrev last frame; keyboardSeq numbers the build order.
 	buttons                           []buttonRec
-	buttonHandles                     []*ui.Handle
+	buttonHandles                     []*ui.Element
 	buttonSeen                        map[ui.Rect]bool
 	buttonSuppress                    int
 	clickPending                      bool
 	rootX, rootY                      float32
 	clickX, clickY                    float32
-	recentRowHandles                  map[string]*ui.Handle
+	recentRowHandles                  map[string]*ui.Element
 	lastRecorded                      int
 	homeRowStop                       int
 	buttonEnter, buttonReturn         map[int]int
@@ -172,7 +168,7 @@ type app struct {
 	keyboardRects, keyboardRectsPrev  map[string]ui.Rect
 	keyboardSection                   int
 	keyboardSectionKnown              bool
-	keyboardMoved                     map[*ui.ListState]bool
+	keyboardMoved                     map[*listState]bool
 
 	opener repositoryOpener
 	// gitAvailable is captured by background folder creation and replaceable by
@@ -188,7 +184,7 @@ type app struct {
 	window        *mygo.Window
 	// services is refreshed from the active window so keyboard-only actions
 	// can use the same clipboard and browser services as pointer actions.
-	services ui.Services
+	services uiServices
 
 	path string
 	// location is the stable local/SSH identity used by tabs and recents.
@@ -226,7 +222,7 @@ type app struct {
 	cloneGeneration   uint64
 	cancelClone       context.CancelFunc
 	pickerStacked     bool
-	pickerPathFocus   ui.Handle
+	pickerPathFocus   ui.Element
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string
@@ -377,7 +373,7 @@ type app struct {
 	lastInputPointer bool
 	// keyServices are the toolkit services of the latest frame, for keyboard
 	// commands that need the clipboard.
-	keyServices ui.Services
+	keyServices uiServices
 	// commandLogOpen shows every Git command the session ran and what it
 	// printed; commandLog is that record, nil until a repository opens.
 	// openExternalURL launches external URLs in the user's desktop browser,
@@ -415,7 +411,7 @@ type app struct {
 	// Pagination controls only how many already-recorded matches are rendered.
 	// Expansion is user-scroll driven and never performs I/O in a frame.
 	commandLogLimit     int
-	commandLogList      ui.ListState
+	commandLogList      listState
 	commandLogExpanded  map[uint64]bool
 	commandLogCollapsed map[uint64]bool
 	// commandLogScroll belongs to the document, not one command entry.
@@ -484,9 +480,9 @@ type app struct {
 	// selected indices are local to the section, and filesView keeps
 	// selectedFile, the index into changeRows every action reads, in step
 	// with whichever list the user moved.
-	mergeList       ui.ListState
-	stagedList      ui.ListState
-	fileList        ui.ListState
+	mergeList       listState
+	stagedList      listState
+	fileList        listState
 	mergeSelected   int
 	stagedSelected  int
 	changesSelected int
@@ -545,14 +541,14 @@ type app struct {
 	// navSelected is the sidebar row the active section shows, which differs
 	// from workspaceTab once sections are hidden.
 	navSelected    int
-	navList        ui.ListState
-	commitList     ui.ListState
+	navList        listState
+	commitList     listState
 	selectedCommit int
 	// History's Rebase mode reads OperationState.Steps directly. A marked
 	// base is session-local UI state and always stores Git's full commit ID.
 	rebaseModalOpen      bool
 	markedBaseCommit     repository.Commit
-	rebaseStepList       ui.ListState
+	rebaseStepList       listState
 	selectedRebaseStep   int
 	rebaseTargetRef      string
 	rebaseDraft          *repository.RebasePlan
@@ -588,7 +584,7 @@ type app struct {
 	graphHeadSeen string
 	// terminalDockHandle identifies the terminal dock's root control across
 	// frames, so the app can tell whether the dock owns the keyboard.
-	terminalDockHandle ui.Handle
+	terminalDockHandle ui.Element
 	branchVisibleCache filteredCache
 	reflogVisibleCache filteredCache
 	// The reflog filter dialog: the draft it edits, the filter in force, a
@@ -622,7 +618,7 @@ type app struct {
 	authorsLoading    bool
 	authorsError      string
 	authorsToken      uint64
-	branchList        ui.ListState
+	branchList        listState
 	branchSearch      string
 	selectedBranchRow int
 	// selectedRemoteRef is the remote branch chosen on the Branches page, as
@@ -631,7 +627,7 @@ type app struct {
 	// branchRowsCache holds the Branches list rows; branchGroupCollapsed says
 	// which group is folded: 0 the local branches, 1 the remote ones.
 	branchGroupsCache branchGroups
-	branchRemoteList  ui.ListState
+	branchRemoteList  listState
 	branchRemoteSel   int
 	branchLocalHeight float32
 	// The Branches filter (view_branch_filter.go): its dialog, the filter in
@@ -649,8 +645,8 @@ type app struct {
 	selectedBranch          int
 	// sectionSearch gives the window-wide / shortcut a stable focus target
 	// for the active panel. remoteBranchSearch is the second search in Remotes.
-	sectionSearch      [workspaceSectionCount]ui.Handle
-	remoteBranchSearch ui.Handle
+	sectionSearch      [workspaceSectionCount]ui.Element
+	remoteBranchSearch ui.Element
 
 	// Selecting a branch reads its commits without checking it out, then the
 	// files and diff of the commit chosen from them.
@@ -665,7 +661,7 @@ type app struct {
 	branchCommitsToken       uint64
 	branchFilter             repository.CommitFilter
 	branchFilterDraft        repository.CommitFilter
-	branchCommitList         ui.ListState
+	branchCommitList         listState
 	selectedBranchCommit     int
 	// branchCommitsKeep is the commit a quiet refresh keeps chosen when it
 	// reads the branch's commits again, and branchCommitFilesKeepPath the
@@ -675,7 +671,7 @@ type app struct {
 	branchCommitDetailMessage   commitMessageDetailState
 	branchCommitFiles           []repository.CommitFile
 	branchCommitFileRows        []fileTreeRow
-	branchCommitFileList        ui.ListState
+	branchCommitFileList        listState
 	selectedBranchCommitFileRow int
 	selectedBranchCommitFile    int
 	// Branch details use the same two layouts as History, with independent
@@ -703,22 +699,22 @@ type app struct {
 	performance                performanceUIState
 	branchFullscreen           bool
 	branchHeaderHeight         float32
-	remoteList                 ui.ListState
+	remoteList                 listState
 	remoteFilter               string
 	selectedRemoteRow          int
 	selectedRemote             int
-	remoteBranches             ui.ListState
+	remoteBranches             listState
 	remoteBranchFilter         string
 	selectedRemoteBranchRow    int
 	selectedRemoteBranch       int
-	stashList                  ui.ListState
+	stashList                  listState
 	savedWorkPanel             int
 	journalScroll              ui.ScrollState
 	journalReveal              string
 	journalNotice              string
-	workSnapshotList           ui.ListState
+	workSnapshotList           listState
 	selectedWorkSnapshotRow    int
-	fileRecoveryRows           ui.ListState
+	fileRecoveryRows           listState
 	stashFilter                string
 	selectedStashRow           int
 	selectedStash              int
@@ -731,23 +727,23 @@ type app struct {
 	stashDetailMessage         commitMessageDetailState
 	stashFilesLoading          bool
 	stashFilesError            string
-	stashFileList              ui.ListState
+	stashFileList              listState
 	selectedStashFileRow       int
 	selectedStashFile          int
-	tagList                    ui.ListState
+	tagList                    listState
 	tagFilter                  string
 	selectedTagRow             int
 	selectedTag                int
 	tagDetails                 tagDetailsUIState
-	worktreeList               ui.ListState
+	worktreeList               listState
 	worktreeFilter             string
 	selectedWorktreeRow        int
 	selectedWorktree           int
-	submoduleList              ui.ListState
+	submoduleList              listState
 	submoduleFilter            string
 	selectedSubmoduleRow       int
 	selectedSubmodule          int
-	reflogList                 ui.ListState
+	reflogList                 listState
 	reflogFilter               string
 	selectedReflogRow          int
 	selectedReflog             int
@@ -856,8 +852,8 @@ type app struct {
 	// label read them), and diffFullscreenFilesWidth the room the list takes,
 	// which the line beside it drags. The list can collapse into a restore
 	// rail while the selected file and its diff stay loaded.
-	diffFullscreenFileList       ui.ListState
-	diffZenFileTree              ui.ListState
+	diffFullscreenFileList       listState
+	diffZenFileTree              listState
 	diffZenTreeMemo              zenTreeMemo
 	diffFullscreenFile           int
 	diffFullscreenRows           []fullscreenFile
@@ -1089,10 +1085,10 @@ type app struct {
 	commitFileSearch          string
 	fullscreenFileSearch      string
 	fullscreenFileSearchOpen  bool
-	fullscreenFileSearchFocus ui.Handle
+	fullscreenFileSearchFocus ui.Element
 	commitFileSearchOpen      bool
-	commitFileSearchFocus     ui.Handle
-	commitFileList            ui.ListState
+	commitFileSearchFocus     ui.Element
+	commitFileList            listState
 	selectedCommitFileRow     int
 	selectedCommitFile        int
 	// commitFilesHeight and commitFilesWidth are the room the commit's files
@@ -1141,7 +1137,7 @@ type app struct {
 	fileHistoryPath     string
 	fileHistoryOrigin   repository.Commit
 	fileHistoryCommits  []repository.Commit
-	fileHistoryList     ui.ListState
+	fileHistoryList     listState
 	fileHistorySelected int
 	// fileHistoryRow is the selected row of the (possibly filtered) commit list;
 	// fileHistoryRows maps rows to indices of fileHistoryCommits.
@@ -1149,7 +1145,7 @@ type app struct {
 	fileHistoryRows        []int
 	fileHistorySearch      string
 	fileHistorySearchOpen  bool
-	fileHistorySearchFocus ui.Handle
+	fileHistorySearchFocus ui.Element
 	fileHistoryLoading     bool
 	fileHistoryError       string
 	fileHistoryToken       uint64
@@ -1166,8 +1162,8 @@ type app struct {
 	fileHistoryFileRows         []int
 	fileHistoryFilesSearch      string
 	fileHistoryFilesSearchOpen  bool
-	fileHistoryFilesSearchFocus ui.Handle
-	fileHistoryFileList         ui.ListState
+	fileHistoryFilesSearchFocus ui.Element
+	fileHistoryFileList         listState
 	fileHistorySelectedFile     int
 	fileHistoryFilesLoading     bool
 	fileHistoryFilesError       string
@@ -1194,431 +1190,8 @@ type app struct {
 }
 
 func newApp(opener repositoryOpener) *app {
-	settings := defaultSettings()
-	a := &app{
-		opener:                      opener,
-		gitAvailable:                gitExecutableAvailable,
-		detectGit:                   repository.DetectGit,
-		update:                      func(fn func()) { fn() },
-		repositoryWork:              newRepositoryScope(),
-		checkForUpdates:             func() {},
-		updateInfo:                  func() appUpdateInfo { return appUpdateInfo{} },
-		selectedFile:                -1,
-		review:                      newReviewUIState(),
-		fileTreeMode:                true,
-		filePaneWidth:               400,
-		navPaneWidth:                navPaneDefault,
-		selectedCommit:              -1,
-		selectedRebaseStep:          -1,
-		selectedBranchRow:           -1,
-		selectedBranch:              -1,
-		selectedBranchCommit:        -1,
-		selectedBranchCommitFileRow: -1,
-		selectedRemoteRow:           -1,
-		selectedRemote:              -1,
-		selectedRemoteBranchRow:     -1,
-		selectedRemoteBranch:        -1,
-		selectedStashRow:            -1,
-		selectedWorkSnapshotRow:     -1,
-		selectedStash:               -1,
-		selectedStashFileRow:        -1,
-		selectedTagRow:              -1,
-		selectedTag:                 -1,
-		selectedWorktreeRow:         -1,
-		selectedWorktree:            -1,
-		selectedSubmoduleRow:        -1,
-		selectedSubmodule:           -1,
-		selectedReflogRow:           -1,
-		selectedReflog:              -1,
-		selectedCommitFileRow:       -1,
-		selectedCommitFile:          -1,
-		// The whole-window diff's file list starts wide enough for a path.
-		diffFullscreenFile:       -1,
-		diffFullscreenFilesWidth: 300,
-		// Commit message and file/diff panes have independently adjustable heights.
-		commitDetailMessage: commitMessageDetailState{height: commitMessageDefaultHeight},
-		commitFilesHeight:   150,
-		commitFilesWidth:    300,
-		stashFilesHeight:    180,
-		stashFilesWidth:     300,
-		stashDetailMessage:  commitMessageDetailState{height: commitMessageDefaultHeight},
-		// Branch details keep their own message and file/diff pane sizes.
-		branchCommitDetailMessage: commitMessageDetailState{height: commitMessageDefaultHeight},
-		branchCommitFilesHeight:   110,
-		branchCommitFilesWidth:    300,
-		// Give commit metadata (subject/hash/author/time) enough horizontal room
-		// to read without cramping CJK labels or burying names in the diff stats.
-		// The splitter remains available for further manual adjustment.
-		branchCommitsWidth:  360,
-		branchCommitsHeight: 220,
-		branchHeaderHeight:  96,
-		branchLocalHeight:   260,
-		branchRemoteSel:     -1,
-		// The Graph list starts at about a third of the workspace, wider than
-		// History's list so subjects and stats read well, and leaves the rest
-		// to the commit details. Its percentage splitter stays draggable and
-		// follows window resizing.
-		graphListPercent: 36,
-		// Both changes sections show their files until a click folds them.
-		mergeExpanded:   true,
-		stagedExpanded:  true,
-		changesExpanded: true,
-		// The line between the staged side and the changes starts under the
-		// files, so neither side opens with room it does not fill.
-		changesTopAuto: true,
-		// The line under the merge changes starts under their files too.
-		mergeAuto: true,
-		// The settings modal starts at the stored values, defaults until the
-		// settings file is read.
-		settings:          settings,
-		diffWrap:          settings.DiffWrap,
-		sshSecretBackend:  mygo.Secrets,
-		sshSessionSecrets: map[string]string{},
-		// The file history drawer is wide enough for its three columns.
-		fileHistoryWidth:         80,
-		fileHistoryCommitPercent: 30,
-		fileHistoryFilePercent:   30,
-		diffOptions:              repository.DiffOptions{ContextLines: 3},
-		compare: comparisonState{
-			selected:  -1,
-			context:   "3",
-			listWidth: 280,
-		},
-	}
-	if prepared, ok := opener.(interface{ forApp(*app) repositoryOpener }); ok {
-		a.opener = prepared.forApp(a)
-	}
-	a.sshTestConnection = a.testSSHConnection
-	a.code.paneWidth = 300
-	a.code.markdownPreviewPercent = 50
-	a.code.selectedRow, a.code.selectedSource = -1, -1
-	a.code.searchSelected, a.code.searchSelectedRow = -1, -1
-	a.code.list.Selected = &a.code.selectedRow
-	a.code.list.Key = func(row int) any { return fileTreeKey(a.code.rows, row) }
-	a.code.list.Label = func(row int) string { return fileTreeLabel(a.code.rows, row) }
-	a.code.searchList.Selected = &a.code.searchSelectedRow
-	a.code.searchList.Key = func(row int) any {
-		if row < 0 || row >= len(a.code.searchRows) {
-			return row
-		}
-		item := a.code.searchRows[row]
-		if item.isFile() {
-			return "file\x00" + item.path
-		}
-		match := a.code.searchResults[item.match]
-		return fmt.Sprintf("%s\x00%d\x00%d", match.Path, match.Line, match.Column)
-	}
-	a.code.searchList.Label = func(row int) string {
-		if row < 0 || row >= len(a.code.searchRows) {
-			return ""
-		}
-		item := a.code.searchRows[row]
-		if item.isFile() {
-			return item.path
-		}
-		match := a.code.searchResults[item.match]
-		return fmt.Sprintf("%s:%d: %s", match.Path, match.Line, match.Text)
-	}
-	a.compare.list.Selected = &a.compare.selectedRow
-	a.compare.list.Key = func(row int) any {
-		return fileTreeKey(a.compare.fileRows, row)
-	}
-	a.compare.list.Label = func(row int) string {
-		return fileTreeLabel(a.compare.fileRows, row)
-	}
-	a.navList.Selected = &a.navSelected
-	a.navList.Key = func(row int) any {
-		if section, ok := a.navRow(row); ok {
-			return workspaceSectionIDs[section]
-		}
-		return row
-	}
-	a.navList.Label = func(row int) string {
-		if section, ok := a.navRow(row); ok {
-			return tr(workspaceSections[section])
-		}
-		return ""
-	}
-	a.changeRequests.selected = -1
-	a.changeRequests.list.Selected = &a.changeRequests.selected
-	a.changeRequests.list.Key = func(row int) any {
-		if row < 0 || row >= len(a.changeRequests.items) {
-			return row
-		}
-		item := a.changeRequests.items[row]
-		return fmt.Sprintf("%s:%d", item.Provider, item.Number)
-	}
-	a.changeRequests.list.Label = func(row int) string {
-		if row < 0 || row >= len(a.changeRequests.items) {
-			return ""
-		}
-		item := a.changeRequests.items[row]
-		return fmt.Sprintf("#%d %s", item.Number, item.Title)
-	}
-	a.fileList.Selected = &a.changesSelected
-	a.stagedList.Selected = &a.stagedSelected
-	a.mergeList.Selected = &a.mergeSelected
-	a.fileList.Key = func(row int) any { return changeKey(a.changesRows, row) }
-	a.stagedList.Key = func(row int) any { return changeKey(a.stagedRows, row) }
-	a.mergeList.Key = func(row int) any { return changeKey(a.mergeRows, row) }
-	a.fileList.Label = func(row int) string { return changeLabel(a.changesRows, row) }
-	a.stagedList.Label = func(row int) string { return changeLabel(a.stagedRows, row) }
-	a.mergeList.Label = func(row int) string { return changeLabel(a.mergeRows, row) }
-	a.commitList.Selected = &a.selectedCommit
-	a.rebaseStepList.Selected = &a.selectedRebaseStep
-	a.rebaseStepList.Key = func(row int) any {
-		steps := a.visibleRebaseSteps()
-		if row < 0 || row >= len(steps) {
-			return row
-		}
-		step := steps[row]
-		return fmt.Sprintf("%s\x00%s\x00%s\x00%d", step.Action, step.Hash, step.UpdateRef, row)
-	}
-	a.rebaseStepList.Label = func(row int) string {
-		steps := a.visibleRebaseSteps()
-		if row < 0 || row >= len(steps) {
-			return ""
-		}
-		return rebaseStepLabel(steps[row])
-	}
-	a.commitList.EndReached = func(int) { a.requestMoreCommits() }
-	a.commitList.Key = func(row int) any {
-		commits := a.visibleCommits()
-		if row < 0 || row >= len(commits) {
-			return row
-		}
-		return a.commitRowKey(commits, row)
-	}
-	a.commitList.Label = func(row int) string {
-		commits := a.visibleCommits()
-		if row < 0 || row >= len(commits) {
-			return ""
-		}
-		return commits[row].Subject
-	}
-	a.branchList.Selected = &a.selectedBranchRow
-	a.branchList.Key = func(row int) any {
-		branch, ok := a.branchAt(row)
-		if !ok {
-			return row
-		}
-		return branch.Name
-	}
-	a.branchList.Label = func(row int) string {
-		branch, ok := a.branchAt(row)
-		if !ok {
-			return ""
-		}
-		return branchDisplay(branch)
-	}
-	a.branchRemoteList.Selected = &a.branchRemoteSel
-	a.branchRemoteList.Key = func(row int) any {
-		entry, ok := a.branchRemoteAt(row)
-		if !ok {
-			return row
-		}
-		return entry.ref()
-	}
-	a.branchRemoteList.Label = func(row int) string {
-		entry, _ := a.branchRemoteAt(row)
-		return entry.ref()
-	}
-	a.branchCommitList.Selected = &a.selectedBranchCommit
-	a.branchCommitList.EndReached = func(int) {
-		if entry, ok := a.chosenTrackingBranch(); ok {
-			a.requestMoreBranchCommits("refs/remotes/" + entry.ref())
-			return
-		}
-		if a.selectedBranch >= 0 && a.selectedBranch < len(a.snapshot.Branches) {
-			a.requestMoreBranchCommits(a.snapshot.Branches[a.selectedBranch].Name)
-		}
-	}
-	a.branchCommitList.Key = func(row int) any { return a.commitRowKey(a.branchCommits, row) }
-	a.branchCommitList.Label = func(row int) string { return a.branchCommits[row].Subject }
-	a.branchCommitFileList.Selected = &a.selectedBranchCommitFileRow
-	a.branchCommitFileList.Key = func(row int) any { return fileTreeKey(a.branchCommitFileRows, row) }
-	a.branchCommitFileList.Label = func(row int) string { return fileTreeLabel(a.branchCommitFileRows, row) }
-	a.remoteList.Selected = &a.selectedRemoteRow
-	a.remoteList.Key = func(row int) any {
-		remote, ok := a.remoteAt(row)
-		if !ok {
-			return row
-		}
-		return remote.Name
-	}
-	a.remoteList.Label = func(row int) string {
-		remote, ok := a.remoteAt(row)
-		if !ok {
-			return ""
-		}
-		return remote.Name
-	}
-	a.remoteBranches.Selected = &a.selectedRemoteBranchRow
-	a.remoteBranches.Key = func(row int) any {
-		if a.selectedRemote < 0 || a.selectedRemote >= len(a.snapshot.Remotes) {
-			return ""
-		}
-		branch, ok := a.remoteBranchAt(row)
-		if !ok {
-			return row
-		}
-		return struct {
-			Remote string
-			Branch string
-		}{a.snapshot.Remotes[a.selectedRemote].Name, branch.Name}
-	}
-	a.remoteBranches.Label = func(row int) string {
-		branch, ok := a.remoteBranchAt(row)
-		if !ok {
-			return ""
-		}
-		return branch.Name
-	}
-	a.workSnapshotList.Selected = &a.selectedWorkSnapshotRow
-	a.workSnapshotList.Key = func(row int) any {
-		if row >= 0 && row < len(a.snapshot.WorkSnapshots) {
-			return a.snapshot.WorkSnapshots[row].ID
-		}
-		return row
-	}
-	a.workSnapshotList.Label = func(row int) string {
-		if row >= 0 && row < len(a.snapshot.WorkSnapshots) {
-			return a.snapshot.WorkSnapshots[row].Name
-		}
-		return ""
-	}
-	a.stashList.Selected = &a.selectedStashRow
-	a.stashList.Key = func(row int) any {
-		stash, ok := a.stashAt(row)
-		if !ok {
-			return row
-		}
-		return stash.Hash
-	}
-	a.stashList.Label = func(row int) string {
-		stash, ok := a.stashAt(row)
-		if !ok {
-			return ""
-		}
-		return stash.Name
-	}
-	a.initWorktreeChangesList()
-	a.stashFileList.Selected = &a.selectedStashFileRow
-	a.stashFileList.Key = func(row int) any { return fileTreeKey(a.stashFileRows, row) }
-	a.stashFileList.Label = func(row int) string { return fileTreeLabel(a.stashFileRows, row) }
-	a.tagList.Selected = &a.selectedTagRow
-	a.tagList.Key = func(row int) any {
-		tag, ok := a.tagAt(row)
-		if !ok {
-			return row
-		}
-		return tag.Name
-	}
-	a.tagList.Label = func(row int) string {
-		tag, ok := a.tagAt(row)
-		if !ok {
-			return ""
-		}
-		return tag.Name
-	}
-	a.worktreeList.Selected = &a.selectedWorktreeRow
-	a.worktreeList.Key = func(row int) any {
-		worktree, ok := sourceRow(a.visibleWorktrees(), a.snapshot.Worktrees, row)
-		if !ok {
-			return row
-		}
-		return worktree.Path
-	}
-	a.worktreeList.Label = func(row int) string {
-		worktree, ok := sourceRow(a.visibleWorktrees(), a.snapshot.Worktrees, row)
-		if !ok {
-			return ""
-		}
-		return worktree.Name
-	}
-	a.submoduleList.Selected = &a.selectedSubmoduleRow
-	a.submoduleList.Key = func(row int) any {
-		submodule, ok := sourceRow(a.visibleSubmodules(), a.snapshot.Submodules, row)
-		if !ok {
-			return row
-		}
-		return submodule.Path
-	}
-	a.submoduleList.Label = func(row int) string {
-		submodule, ok := sourceRow(a.visibleSubmodules(), a.snapshot.Submodules, row)
-		if !ok {
-			return ""
-		}
-		return submodule.Name
-	}
-	a.reflogList.Selected = &a.selectedReflogRow
-	a.reflogList.EndReached = func(int) { a.requestMoreReflog() }
-	a.reflogList.Key = func(row int) any {
-		rows := a.visibleReflog()
-		_, ok := sourceRow(rows, a.snapshot.Reflog, row)
-		if !ok {
-			return row
-		}
-		// Source rows move whenever a new reflog record is prepended.
-		// Identity therefore uses content plus its duplicate occurrence.
-		return reflogRowIdentity(a.snapshot.Reflog, rows[row])
-	}
-	a.reflogList.Label = func(row int) string {
-		entry, ok := sourceRow(a.visibleReflog(), a.snapshot.Reflog, row)
-		if !ok {
-			return ""
-		}
-		return entry.Subject
-	}
-	a.commitFileList.Selected = &a.selectedCommitFileRow
-	a.commitFileList.Key = func(row int) any { return fileTreeKey(a.commitFileRows, row) }
-	a.commitFileList.Label = func(row int) string { return fileTreeLabel(a.commitFileRows, row) }
-	a.diffFullscreenFileList.Selected = &a.diffFullscreenFile
-	a.diffFullscreenFileList.Key = func(row int) any {
-		if row < 0 || row >= len(a.diffFullscreenRows) {
-			return ""
-		}
-		return a.diffFullscreenRows[row].id
-	}
-	a.diffFullscreenFileList.Label = func(row int) string {
-		if row < 0 || row >= len(a.diffFullscreenRows) {
-			return ""
-		}
-		return a.diffFullscreenRows[row].label
-	}
-	a.fileHistoryList.Selected = &a.fileHistoryRow
-	// The drawer reloads while its lists still draw, so a row can outlive the
-	// data it named for one frame; those callbacks must not index past it.
-	a.fileHistoryList.Key = func(row int) any {
-		if row < 0 || row >= len(a.fileHistoryRows) || a.fileHistoryRows[row] >= len(a.fileHistoryCommits) {
-			return row
-		}
-		return a.fileHistoryCommits[a.fileHistoryRows[row]].Hash
-	}
-	a.fileHistoryList.Label = func(row int) string {
-		if row < 0 || row >= len(a.fileHistoryRows) || a.fileHistoryRows[row] >= len(a.fileHistoryCommits) {
-			return ""
-		}
-		return a.fileHistoryCommits[a.fileHistoryRows[row]].Subject
-	}
-	a.fileHistoryFileList.Selected = &a.fileHistoryFileRow
-	a.fileHistoryFileList.Key = func(row int) any {
-		if row < 0 || row >= len(a.fileHistoryFileRows) || a.fileHistoryFileRows[row] >= len(a.fileHistoryFiles) {
-			return row
-		}
-		file := a.fileHistoryFiles[a.fileHistoryFileRows[row]]
-		return file.Path + "\x00" + file.Status
-	}
-	a.fileHistoryFileList.Label = func(row int) string {
-		if row < 0 || row >= len(a.fileHistoryFileRows) || a.fileHistoryFileRows[row] >= len(a.fileHistoryFiles) {
-			return ""
-		}
-		return a.fileHistoryFiles[a.fileHistoryFileRows[row]].Path
-	}
-	a.updateChanged = func(fn func() bool) {
-		a.update(func() { fn() })
-	}
-	return a
+	// uiport: stub. Original: git show a64f6cf:internal/app/main.go
+	return *new(*app)
 }
 
 // launchPath is the repository a launch from the terminal opens: the first

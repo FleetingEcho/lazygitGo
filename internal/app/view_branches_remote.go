@@ -1,10 +1,8 @@
 package app
 
 import (
-	"strconv"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -235,251 +233,38 @@ func (a *app) navigateBranchSearch(direction int) {
 // starts reads at a glance: a fold arrow, its name and how many branches match.
 // Pressing it folds the group.
 func (a *app) branchGroupHeader(theme *ui.Theme, group int, name string, count int, folded bool) {
-	arrow := chevronDownIcon
-	if folded {
-		arrow = chevronRightIcon
-	}
-	// A fixed height keeps LOCAL and REMOTE alike: only REMOTE carries the
-	// remote buttons, which would otherwise make it taller.
-	// TODO(mygo 1.0): .Background(theme.Accent.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Radius(theme.Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	header := ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Gap(6), s.Align(s.Center), s.Padding(0, 8), s.NoShrink(true), s.Background(theme.Accent.Alpha(0.12)), s.Radius(theme.Radius)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(theme.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(arrow).Style(s.FontSize(12), s.TextColor(theme.Accent))
-		// TODO(mygo 1.0): .FontSize(theme.FontSize - 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(strings.ToUpper(tr(name))).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-2), s.Grow(1))
-		ui.Badge(strconv.Itoa(count))
-		if group == 1 {
-			a.remoteManageButtons(theme)
-		}
-	})
-	header.Label(tr(name)).OnClick(func() { a.toggleBranchGroup(group) })
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
 }
 
 // remoteManageButtons are the remotes' own actions, on the REMOTE heading: add
 // one, and fetch, edit, open or remove each.
 func (a *app) remoteManageButtons(theme *ui.Theme) {
-	c := ui.Current()
-	rowIconButton("Add remote", "Add a remote repository", stageIcon, a.openAddRemote)
-	// TODO(mygo 1.0): .Radius(theme.Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	more := navButtonBase().Style(s.Padding(2), s.Radius(theme.Radius))
-	more.Label(tr("Manage remotes")).Tooltip(tr("Fetch, edit or remove a remote"))
-	more.Children(func() {
-		// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text("⋯").Style(s.FontSize(14), s.TextColor(theme.TextMuted))
-	})
-	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	services := c.Services()
-	more.PopoverMenuButton(func(m *ui.Menu) {
-		if len(a.snapshot.Remotes) == 0 {
-			m.Item(tr("No remotes")).Disabled(true)
-			return
-		}
-		for _, remote := range a.snapshot.Remotes {
-			remote := remote
-			m.Submenu(remote.Name, func(sub *ui.Menu) { a.remoteManageMenu(sub, remote, services) })
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // remoteManageMenu is what can be done with one remote.
-func (a *app) remoteManageMenu(m *ui.Menu, remote repository.Remote, services ui.Services) {
-	m.Item(tr("Fetch remote")).Disabled(a.actionBusy).OnClick(func() {
-		a.beginFetchRemote(remote)
-	})
-	m.Item(tr("Edit remote")).Disabled(a.actionBusy).OnClick(func() {
-		a.openEditRemote(remote)
-	})
-	m.Separator()
-	webURL := a.remoteWebAddress(remote)
-	m.Item(tr("Open in browser")).Disabled(webURL == "").OnClick(func() {
-		a.openRemoteWebURL(services, remote)
-	})
-	m.Item(tr("Copy web URL")).Disabled(webURL == "").OnClick(func() {
-		a.copyRemoteWebURL(services, remote)
-	})
-	m.Item(tr("Edit web URL")).OnClick(func() {
-		a.openEditRemoteWebURL(remote)
-	})
-	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-	if len(remote.URLs) > 0 && m.Item(tr("Copy URL")).Chosen() {
-		a.notifyCopied(services, "remote URL", remote.URLs[0])
-	}
-	m.Separator()
-	m.Item(tr("Remove remote")).Disabled(a.actionBusy).OnClick(func() {
-		a.confirmRemoveRemote(remote)
-	})
+func (a *app) remoteManageMenu(m *ui.Menu, remote repository.Remote, services uiServices) {
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
 }
 
 // branchListsPane lays out the two groups: stacked with a divider to drag
 // between them while both are open, and a folded one as just its heading.
 func (a *app) branchListsPane(theme *ui.Theme) {
-	lists := a.branchLists()
-	searching := strings.TrimSpace(a.branchSearch) != ""
-	localFolded := a.branchGroupCollapsed[0] && !searching
-	remoteFolded := a.branchGroupCollapsed[1] && !searching
-	hasLocal, hasRemote := len(lists.locals) > 0, len(lists.remotes) > 0
-	local := func() { a.localBranchGroup(theme, lists, localFolded) }
-	remote := func() { a.remoteBranchGroup(theme, lists, remoteFolded) }
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	switch {
-	case hasLocal && hasRemote && !localFolded && !remoteFolded:
-		paneSplitVerticalInCard(&a.branchLocalHeight, local, remote).Style(s.Width(s.Fill), s.Height(s.Fill))
-	case hasLocal && hasRemote:
-		ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
-			local()
-			remote()
-		})
-	case hasLocal:
-		ui.Column().Style(s.Grow(1), s.Gap(8)).Children(local)
-	default:
-		ui.Column().Style(s.Grow(1), s.Gap(8)).Children(remote)
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
 }
 
 // localBranchGroup is the local heading and list.
 func (a *app) localBranchGroup(theme *ui.Theme, lists *branchGroups, folded bool) {
-	c := ui.Current()
-	column := ui.Column().Style(s.Gap(6))
-	if folded {
-		// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
-		column.Shrink(0)
-	} else {
-		// TODO(mygo 1.0): .MinHeight is an attribute now: put s.MinHeight(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
-		column.Grow(1).MinHeight(0)
-	}
-	column.Children(func() {
-		a.branchGroupHeader(theme, 0, "Local", len(lists.locals), folded)
-		if folded {
-			return
-		}
-		a.branchList.RowHighlighted = nil
-		gap := float32(0)
-		if a.branchSelectionMode {
-			// Checked rows are tinted, so batch mode spaces them apart.
-			gap = 4
-			a.branchList.RowHighlighted = func(row int) bool {
-				return row >= 0 && row < len(lists.locals) && a.branchSelection[a.snapshot.Branches[lists.locals[row]].Name]
-			}
-		}
-		list := a.keyboardList(&a.branchList, len(lists.locals)).Style(s.Gap(gap), s.Grow(1))
-		// A search or a refresh that adds or removes a group builds this list
-		// anew, which must not take the keyboard from a field being typed in.
-		if !c.FocusTakesText() {
-			list.AutoFocus()
-		}
-		// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-		list.Rows(func(row ui.ListRow) {
-			branch := a.snapshot.Branches[lists.locals[row.Index]]
-			services := row.Context.Services()
-			rowElement := ui.Row(row.Context).Style(s.Gap(8), s.Padding(7, 8)).Children(func() {
-				a.branchSelectionCheckbox(row.Context, "local:"+branch.Name, a.branchSelection[branch.Name], func() {
-					a.toggleBranchForBatch(branch.Name)
-				})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if branch.Head {
-					// The checked-out branch's dot is green, as in the title bar; on
-					// the selected row a light ring keeps it clear of the highlight.
-					// TODO(mygo 1.0): .Background(theme.Success) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					dot := ui.Box(row.Context).Style(s.Width(10), s.Height(10), s.Radius(5), s.NoShrink(true), s.Background(theme.Success))
-					if row.Selected() {
-						// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-						dot.Border(2, theme.AccentText.Alpha(0.85))
-					}
-					dot.Label(tr("Current branch"))
-				}
-				ui.Text(row.Context, branchDisplay(branch)).Style(s.Grow(1), s.SingleLine(true))
-				ahead, behind, known := aheadBehind(branch)
-				if known {
-					// Commits to push read green and commits to pull amber, so a
-					// branch that is out of step stands out in the list. On the chosen
-					// row the highlight's own text color keeps them legible.
-					aheadColor, behindColor := theme.Success, theme.Warning
-					if row.Selected() {
-						aheadColor, behindColor = secondaryRowColor(theme, row), secondaryRowColor(theme, row)
-					}
-					if n, show := count(ahead); show {
-						aheadCountView(row.Context, n, branch, aheadColor, theme.FontSize-1)
-					}
-					if n, show := count(behind); show {
-						behindCountView(row.Context, n, branch, behindColor, theme.FontSize-1)
-					}
-				}
-			})
-			// In batch mode a click anywhere on the row checks it.
-			// TODO(mygo 1.0): RowClicked() is gone: use the collection's OnActivate or a row's OnClick
-			// TODO(mygo 1.0): RowDoubleClicked is gone: the collection's .OnActivate(func(item T) { … }) runs on a double click and on Enter
-			if a.branchSelectionMode && (rowElement.RowClicked() || rowElement.RowDoubleClicked()) {
-				a.toggleBranchForBatch(branch.Name)
-			}
-			rowElement.ObserveInput(a.rightClickChooses(func() { a.chooseLocalBranchRow(row.Index) })).
-				PopoverMenu(func(m *ui.Menu) { a.branchRowMenu(m, row, services) })
-		})
-		if a.keyboardListChanged(&a.branchList, list) {
-			a.selectBranchRow(a.selectedBranchRow)
-			a.resetBranchCommits()
-			a.showRenameForm = false
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
 }
 
 // remoteBranchGroup is the remote heading and list.
 func (a *app) remoteBranchGroup(theme *ui.Theme, lists *branchGroups, folded bool) {
-	column := ui.Column().Style(s.Gap(6))
-	if folded {
-		// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
-		column.Shrink(0)
-	} else {
-		// TODO(mygo 1.0): .MinHeight is an attribute now: put s.MinHeight(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
-		column.Grow(1).MinHeight(0)
-	}
-	column.Children(func() {
-		a.branchGroupHeader(theme, 1, "Remote", len(lists.remotes), folded)
-		if folded {
-			return
-		}
-		a.branchRemoteList.RowHighlighted = nil
-		gap := float32(0)
-		if a.branchSelectionMode {
-			gap = 4
-			a.branchRemoteList.RowHighlighted = func(row int) bool {
-				return row >= 0 && row < len(lists.remotes) && a.remoteBranchSelection[lists.remotes[row].ref()]
-			}
-		}
-		// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-		list := a.keyboardList(&a.branchRemoteList, len(lists.remotes)).Style(s.Gap(gap), s.Grow(1)).Rows(func(row ui.ListRow) {
-			entry := lists.remotes[row.Index]
-			rowElement := ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(7, 8)).Children(func() {
-				a.branchSelectionCheckbox(row.Context, "remote:"+entry.ref(), a.remoteBranchSelection[entry.ref()], func() {
-					a.toggleRemoteBranchForBatch(entry.ref())
-				})
-				ui.Icon(row.Context, remotesIcon).Style(s.FontSize(13), s.TextColor(secondaryRowColor(theme, row)))
-				ui.Text(row.Context, entry.ref()).Style(s.Grow(1), s.SingleLine(true)).Tooltip(entry.ref())
-			})
-			// TODO(mygo 1.0): RowClicked() is gone: use the collection's OnActivate or a row's OnClick
-			// TODO(mygo 1.0): RowDoubleClicked is gone: the collection's .OnActivate(func(item T) { … }) runs on a double click and on Enter
-			if a.branchSelectionMode && (rowElement.RowClicked() || rowElement.RowDoubleClicked()) {
-				a.toggleRemoteBranchForBatch(entry.ref())
-			}
-			rowElement.ObserveInput(a.rightClickChooses(func() { a.chooseRemoteBranchRow(row.Index) })).
-				PopoverMenu(func(m *ui.Menu) {
-					a.remoteBranchMenu(m, entry, row.Context.Services())
-				})
-		})
-		if a.keyboardListChanged(&a.branchRemoteList, list) {
-			a.selectBranchRemoteRow(a.branchRemoteSel)
-			a.resetBranchCommits()
-			a.showRenameForm = false
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // remoteBranchMenu is what a remote branch's row and page offer.
-func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services ui.Services) {
+func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiServices) {
 	branch := remoteLocalBranch(entry.remote, entry.branch)
 	m.Item(tr("Open in graph")).OnClick(func() {
 		a.openBranchInGraph(entry.ref())
@@ -537,50 +322,7 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services ui.
 // remoteBranchPage is the right side of the page for a remote branch: what it
 // is and what can be done with it, over its commits and the chosen commit.
 func (a *app) remoteBranchPage(entry remoteBranchEntry) {
-	c := ui.Current()
-	branch := remoteLocalBranch(entry.remote, entry.branch)
-	// The full ref, so a local branch or tag of the same name cannot be read
-	// in its place.
-	commits := repository.Branch{Name: "refs/remotes/" + entry.ref(), DisplayName: entry.ref()}
-	islandCard(ui.Column().Style(s.Grow(1), s.Padding(16, 16, 0, 16))).Children(func() {
-		paneSplitVerticalInCard(&a.branchHeaderHeight, func() {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Label(tr("Branch summary")).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 8, 0)).Children(func() {
-					// The name, what it is and the actions share a row, wrapping when
-					// the pane is narrow, rather than taking a row each.
-					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-						title := ui.Text(entry.ref()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(entry.ref())
-						// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-						if title.DoubleClicked() {
-							// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-							a.notifyCopied(c.Services(), "title", entry.ref())
-						}
-						ui.Badge(tr("Remote"))
-						ui.Text(trf("On %s", entry.remote.Name)).Style(s.TextColor(s.Palette.TextMuted))
-						ui.Spacer().Style(s.Grow(1))
-						iconButton("Rebase onto this", "Rebase onto this", rebaseIcon, a.actionBusy, func() {
-							a.confirmRebaseOntoBranch(branch)
-						})
-						iconButton("Merge into current", "Merge into current", mergeIcon, a.actionBusy, func() {
-							a.confirmMergeBranch(branch)
-						})
-						primaryIconButton("Checkout", "Check this branch out as a local branch", branchIcon, a.actionBusy, func() {
-							a.confirmCheckoutRemoteBranch(entry.remote, entry.branch)
-						})
-					})
-				})
-			})
-		}, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10, 0, 0, 0)).Children(func() {
-				collapsiblePaneSplitInCard(&a.branchCommitsWidth, &a.branchCommitsCollapsed,
-					"Expand commit list", func() {
-						a.branchCommitsView(commits)
-					}, func() {
-						a.branchCommitDetailView(commits)
-					})
-			})
-		}).Style(s.Width(s.Fill), s.Height(s.Fill))
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
 }
 
 // shownBranchName is the name the commits on the page are read by: the full
@@ -598,15 +340,5 @@ func (a *app) shownBranchName() string {
 // branchSearchField is the list's quick search with the filter button at its
 // right. It shows no count: the group headings carry the numbers.
 func (a *app) branchSearchField(onChange func()) {
-	query := &a.branchSearch
-	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-		// The magnifier sits inside the field, as the filter dialog's do.
-		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-		input := recordedField(ui.SearchField(query)).Bind(&a.sectionSearch[sectionBranches]).
-			Label(tr("Search branches")).Placeholder(tr("Filter by name, upstream, or commit")).Style(s.Grow(1))
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if input.Changed() {
-			onChange()
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
 }

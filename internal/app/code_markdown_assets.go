@@ -11,13 +11,11 @@ import (
 	"net/http"
 	neturl "net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
 	"github.com/egoist/mygo/ui/richtext"
@@ -74,10 +72,9 @@ func newMarkdownImages() *markdownImages {
 	}
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // pump takes the pictures that arrived, starts the loads the document newly
 // asks for, and paints its attachments. It reports whether it changed them.
-func (s *markdownImages) pump(services ui.Services, doc *mdeditor.Document, base string) {
+func (s *markdownImages) pump(services uiServices, doc *mdeditor.Document, base string) {
 	arrived := false
 	for drained := false; !drained; {
 		select {
@@ -108,23 +105,8 @@ func (s *markdownImages) pump(services ui.Services, doc *mdeditor.Document, base
 	}
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-func (s *markdownImages) request(services ui.Services, key markdownImageKey) {
-	if key.url == "" || s.state[key] != 0 {
-		return
-	}
-	s.state[key] = markdownImageLoading
-	done := s.done
-	go func() {
-		data, err := fetchMarkdownImage(key.base, key.url)
-		var image ui.ImageSource
-		if err == nil {
-			image, err = ui.DecodeImage(data)
-		}
-		done <- markdownLoadedImage{key: key, image: image, err: err}
-		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
-		services.Invalidate()
-	}()
+func (s *markdownImages) request(services uiServices, key markdownImageKey) {
+	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown_assets.go
 }
 
 // paint gives every picture-less attachment its picture or a placeholder,
@@ -166,54 +148,7 @@ func (s *markdownImages) paint(doc *mdeditor.Document, base string) {
 // markdownPlaceholder draws an image that is not loaded, or cannot be, as a
 // labeled box of the size the document gives it.
 func markdownPlaceholder(at *richtext.Attachment, failed bool) {
-	label := at.Name
-	if label == "" {
-		label = path.Base(at.URL)
-	}
-	// A box made before keeps the size the document asked for.
-	size, ok := at.Data.(markdownPlaceholderSize)
-	if !ok {
-		size = markdownPlaceholderSize{w: at.Width, h: at.Height}
-	}
-	at.Width, at.Height = size.w, size.h
-	size.failed = failed
-	at.Data = size
-	badge := strings.Contains(at.URL, "img.shields.io")
-	switch {
-	case at.Width > 0 && at.Height > 0:
-	case badge:
-		at.Width, at.Height = float32(16+7*len([]rune(label))), 20
-	case at.Sized:
-	case at.Width > 0:
-		at.Height = at.Width
-	default:
-		at.Width, at.Height = 640, 360
-	}
-	at.Draw = func(p *ui.Painter, r ui.Rect) {
-		radius := min(r.H/2, 8)
-		p.Clip(r, radius, func() {
-			fill := style.Hex("#30363d")
-			if failed && !badge {
-				fill = style.Hex("#3d2b2e")
-			}
-			p.Fill(r, fill, radius)
-			size := float32(14)
-			if badge {
-				size = 11
-			}
-			text := ui.ShapeText(label, style.Of(style.FontSize(size), style.FontWeight(600)), max(r.W-16, 1))
-			tw, th := text.Size()
-			top := r.Y + (r.H-th)/2
-			if failed && !badge && r.H >= 56 {
-				// Says why the box is empty, under the name.
-				note := ui.ShapeText(tr("Image not found or unreadable"), style.FontSize(12), max(r.W-16, 1))
-				nw, nh := note.Size()
-				top = r.Y + (r.H-th-nh-4)/2
-				p.TextLayout(note, r.X+(r.W-nw)/2, top+th+4, style.Hex("#ffb4a9"))
-			}
-			p.TextLayout(text, r.X+(r.W-tw)/2, top, style.RGB(255, 255, 255))
-		})
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown_assets.go
 }
 
 // fetchMarkdownImage reads an image from the web or from a file, relative to

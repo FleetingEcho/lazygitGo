@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
 
@@ -593,285 +591,29 @@ func (a *app) exportCustomPatch() {
 }
 
 func (a *app) customPatchBar() {
-	c := ui.Current()
-	if len(a.customPatch.entries) == 0 || !a.customPatchActive() {
-		return
-	}
-	theme := c.Theme()
-	// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.08)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(s.Palette.Accent.Alpha(0.3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(7, 9), s.Background(s.Palette.
-		Accent.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(s.Palette.
-		Accent.Alpha(0.3)), s.Radius(theme.Radius)).Children(func() {
-		ui.Icon(selectLinesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-		ui.Text(trf("Custom Patch · %d files", len(a.customPatch.entries))).Style(s.Grow(1))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if a.customPatch.pending > 0 {
-			ui.Spinner().Label(tr("Adding to Custom Patch"))
-		}
-		navButton(tr("Review")).Tooltip(tr("Review Custom Patch (B)")).Disabled(a.customPatch.pending > 0).OnClick(func() {
-			a.openCustomPatchBuilder()
-		})
-		navButton(tr("Clear")).Tooltip(tr("Clear every Custom Patch selection without changing the repository")).OnClick(func() {
-			a.clearCustomPatch()
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchSelectionControls() {
-	c := ui.Current()
-	if !a.customPatchLineSelectionAvailable() {
-		return
-	}
-	theme := c.Theme()
-	selections := a.currentCustomPatchSelections()
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if a.lineSelectMode {
-			ui.Icon(selectLinesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			ui.Text(tr("Selecting Custom Patch lines")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
-		} else {
-			iconButton("Select lines for Custom Patch", "Click line numbers to choose changed lines for Custom Patch",
-				selectLinesIcon, false, a.startLineSelection)
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if len(selections) > 0 {
-			navPrimaryButton(tr("Add selected lines")).Tooltip(tr("Add the selected changed lines to Custom Patch (Space)")).OnClick(func() {
-				a.addCustomPatchSelectedLines()
-			})
-		} else {
-			ui.Text(tr("Click changed line numbers to select them")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.Grow(1))
-		}
-		navButton(tr("Add hunk")).Tooltip(tr("Add the current diff hunk to Custom Patch (A)")).OnClick(func() {
-			a.addCustomPatchCurrentHunk()
-		})
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if a.lineSelectMode && navButton(tr("Cancel")).Clicked() {
-			a.stopLineSelection()
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchModal() {
-	c := ui.Current()
-	if !a.customPatch.open {
-		return
-	}
-	theme := c.Theme()
-	ui.Overlay(func() {
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(s.Width(900), s.Height(690), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14), s.Background(s.Palette.
-				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius+4)).Role(ui.RoleDialog).Label(tr("Custom Patch Builder")).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
-						ui.Icon(selectLinesIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-					})
-					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-						ui.Text(tr("Custom Patch Builder")).Style(s.FontSize(18), s.FontWeight(s.Bold))
-						ui.Text(tr("Collect changes from commits, then apply or export one patch.")).
-							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-					})
-					iconButton("Close Custom Patch Builder", "Escape", closeIcon, a.actionBusy, a.closeCustomPatchBuilder)
-				})
-				ui.Divider()
-				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-					if a.customPatch.previewOpen {
-						a.customPatchPreviewBody()
-					} else {
-						a.customPatchEntriesBody()
-					}
-				})
-				ui.Divider()
-				if a.customPatch.previewOpen {
-					a.customPatchPreviewFooter()
-				} else {
-					a.customPatchEntriesFooter()
-				}
-			})
-			if !a.settings.DisableShortcuts {
-				back.OverlayShortcut(0, ui.KeyF1, func() {
-					a.openKeybindings()
-				})
-				if !c.FocusTakesText() && back.OverlayShortcut(ui.Shift, ui.KeySlash) {
-					a.openCurrentKeybindings()
-				}
-			}
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				if a.customPatch.previewOpen {
-					a.backToCustomPatchBuilder()
-				} else {
-					a.closeCustomPatchBuilder()
-				}
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchEntriesBody() {
-	c := ui.Current()
-	theme := c.Theme()
-	ui.Column().Style(s.Width(s.Fill), s.Gap(9)).Children(func() {
-		ui.Text(tr("Selections keep their original commit patches. The same path cannot be collected from different commits.")).
-			Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for i, entry := range a.customPatch.entries {
-			index := i
-			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			c.Key("custom-patch:" + customPatchEntryKey(entry))
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(9), s.Background(s.Palette.
-				Surface), s.Radius(theme.Radius)).Children(func() {
-				ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
-					ui.Text(entry.file.Path).Style(s.FontWeight(s.Bold)).Tooltip(entry.file.Path)
-					detail := entry.commit.ShortHash + " " + entry.commit.Subject
-					if entry.file.PreviousPath != "" && entry.file.PreviousPath != entry.file.Path {
-						detail = entry.file.PreviousPath + " → " + entry.file.Path + " · " + detail
-					}
-					ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true)).Tooltip(detail)
-				})
-				if entry.whole {
-					ui.Badge(tr("Whole file"))
-				} else {
-					ui.Badge(tr("Partial"))
-				}
-				iconButton("Remove from Custom Patch", "Remove this file selection", trashIcon, a.actionBusy, func() {
-					a.removeCustomPatchEntry(index)
-				})
-			})
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchEntriesFooter() {
-	c := ui.Current()
-	theme := c.Theme()
-	ui.Column().Style(s.Width(s.Fill), s.Gap(9)).Children(func() {
-		// Direct application and history rewriting are deliberately separate
-		// groups: target/reverse/three-way never alter a history request.
-		ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
-			ui.Text(tr("Direct Apply")).Style(s.FontWeight(s.Bold))
-			target := a.customPatch.target
-			// TODO(mygo 1.0): this handler changes a.customPatch.target, a.customPatch.threeWay, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			navButton(tr("Target") + ": " + patchTargetLabel(target)).Tooltip(tr("Choose the working tree, index, or both for the next checked Apply")).Disabled(a.actionBusy).OnClick(func() {
-				a.customPatch.target = (target + 1) % 3
-				if a.customPatch.target != repository.PatchBoth {
-					a.customPatch.threeWay = false
-				}
-			})
-			direction := tr("Forward")
-			if a.customPatch.reverse {
-				direction = tr("Reverse")
-			}
-			// TODO(mygo 1.0): this handler changes a.customPatch.reverse, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			navButton(tr("Direction") + ": " + direction).Tooltip(tr("Apply the approved patch forward or in reverse")).Disabled(a.actionBusy).OnClick(func() {
-				a.customPatch.reverse = !a.customPatch.reverse
-			})
-			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.customPatch.threeWay in a *ui.Signal and pass it
-			recordedInput(ui.Checkbox(&a.customPatch.threeWay, tr("Three-way"))).
-				Tooltip(tr("Use Git's three-way merge; requires index and working tree")).Disabled(a.actionBusy || a.customPatch.target != repository.PatchBoth)
-			ui.Text(tr("The next Preview binds these exact options; changing them requires a new Preview.")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2))
-		})
-		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			ui.Text(tr("History commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
-			ui.Text(tr("Single-source changes only; preview the patch and destination before rewriting.")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2))
-			button := navButton(tr("History actions"))
-			button.PopoverMenuButton(func(m *ui.Menu) { a.customPatchHistoryMenu(m) })
-			button.Disabled(a.actionBusy || len(a.customPatch.entries) == 0)
-		})
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-			navButton(tr("Clear Builder")).Disabled(a.actionBusy).OnClick(func() {
-				a.clearCustomPatch()
-			})
-			navButton(tr("Send to worktree")).Disabled(a.actionBusy || len(a.customPatch.entries) == 0 || len(courierDestinations(a.snapshot)) == 0).OnClick(func() {
-				a.beginCustomPatchCourier()
-			})
-			navPrimaryButton(tr("Preview Custom Patch")).Disabled(a.actionBusy || len(a.customPatch.entries) == 0).OnClick(func() {
-				a.beginCustomPatchPreview()
-			})
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchPreviewBody() {
-	c := ui.Current()
-	theme := c.Theme()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.customPatch.previewLoad {
-		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(30)).Children(func() {
-			ui.Spinner().Label(tr("Checking Custom Patch"))
-			ui.Text(tr("Checking Custom Patch without changing the repository…")).Style(s.FontWeight(s.Bold))
-		})
-		return
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.customPatch.previewError != "" {
-		ui.Column().Style(s.Gap(8)).Children(func() {
-			ui.Text(tr("Could not preview Custom Patch")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
-			ui.Text(a.customPatch.previewError).Selectable()
-		})
-		return
-	}
-	preview := a.customPatch.preview
-	if preview == nil {
-		return
-	}
-	statusColor := s.Palette.Success
-	status := tr("Custom Patch applies cleanly")
-	if !preview.Clean {
-		statusColor = s.Palette.Danger
-		status = tr("Custom Patch cannot be applied")
-	}
-	direction := tr("Forward")
-	if preview.Reverse {
-		direction = tr("Reverse")
-	}
-	options := tr("Target") + ": " + patchTargetLabel(preview.Target) + " · " + tr("Direction") + ": " + direction
-	if preview.ThreeWay {
-		options += " · " + tr("Three-way")
-	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-		// TODO(mygo 1.0): .Background(statusColor.Alpha(0.1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Border(statusColor.Alpha(0.45)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Column().Style(s.Gap(5), s.Padding(10), s.Background(statusColor.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(statusColor.Alpha(0.45)), s.Radius(theme.Radius)).Children(func() {
-			ui.Text(status).Style(s.FontWeight(s.Bold), s.TextColor(statusColor))
-			ui.Text(options).Style(s.FontWeight(s.Bold))
-			ui.Text(trf("%d files · +%d · −%d", len(preview.Files), preview.Additions, preview.Deletions)).
-				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if preview.Diagnostic != "" {
-			ui.Text(preview.Diagnostic).Selectable().Style(s.TextColor(s.Palette.Danger))
-		}
-		ui.Text(tr("Patch text")).Style(s.FontWeight(s.Bold))
-		ui.Text(preview.Text).Selectable().Style(s.FontSize(theme.FontSize - 1))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if preview.TextTruncated {
-			ui.Text(tr("Patch text is truncated here; Apply and Export still use the complete patch.")).
-				Style(s.TextColor(s.Palette.TextMuted))
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchPreviewFooter() {
-	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-		dialogSecondaryButton(tr("Back to Builder")).Disabled(a.actionBusy).OnClick(func() {
-			a.backToCustomPatchBuilder()
-		})
-		navButton(tr("Send to worktree")).Disabled(a.actionBusy || a.customPatch.previewLoad || a.customPatch.preview == nil || len(courierDestinations(a.snapshot)) == 0).OnClick(func() {
-			a.beginCustomPatchPreviewCourier()
-		})
-		navButton(tr("Export .patch")).Disabled(a.actionBusy || a.customPatch.previewLoad || a.customPatch.preview == nil).OnClick(func() {
-			a.exportCustomPatch()
-		})
-		if a.customPatch.preview != nil && a.customPatch.preview.Clean {
-			navPrimaryButton(tr("Apply Custom Patch")).Disabled(a.actionBusy || a.customPatch.previewLoad).OnClick(func() {
-				a.beginCustomPatchApply()
-			})
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
 }

@@ -23,18 +23,8 @@ const islandGap float32 = 5
 // Grow leaves the margins their room, and the column's stretch gives the
 // width the same way.
 func islandCard(pane ui.Element) ui.Element {
-	c := ui.Current()
-	theme := c.Theme()
-	// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return pane.Background(s.Palette.Background).
-		Border(1, s.Palette.Border).
-		Radius(theme.Radius+4).
-		Shadow(0, 3, 8, 0, islandShadow(theme)).
-		Margin(islandGap / 2)
+	// uiport: stub. Original: git show a64f6cf:internal/app/island.go
+	return *new(ui.Element)
 }
 
 // islandShadow is the shadow under an island: heavier in a dark theme,

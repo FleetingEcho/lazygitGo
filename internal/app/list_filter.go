@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -199,20 +198,12 @@ func (s *listFilterState) summary(spec listFilterSpec) string {
 // listFilterButton is the filter button of a list's heading; it is lit while a
 // filter is in force.
 func (a *app) listFilterButton(state *listFilterState, spec listFilterSpec) {
-	commitFilterButton(spec.tooltip, state.applied.active(), func() {
-		state.draft = state.applied.clone()
-		state.open = true
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
 }
 
 // listFilterChip shows what the filter in force narrows to, under the heading.
 func (a *app) listFilterChip(state *listFilterState, spec listFilterSpec) {
-	if !state.applied.active() {
-		return
-	}
-	ui.Row().Style(style.Align(style.Center)).Children(func() {
-		ui.Badge(state.summary(spec))
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
 }
 
 func (a *app) applyListFilter(state *listFilterState, spec listFilterSpec) {
@@ -234,180 +225,11 @@ func (a *app) clearListFilter(state *listFilterState, spec listFilterSpec) {
 
 // listFilterModal is the dialog of one list filter, over the page it filters.
 func (a *app) listFilterModal(state *listFilterState, spec listFilterSpec) {
-	c := ui.Current()
-	if !state.open {
-		return
-	}
-	theme := c.Theme()
-	if state.draft.Texts == nil {
-		state.draft.Texts = map[string]string{}
-	}
-	if state.draft.Choices == nil {
-		state.draft.Choices = map[string]map[string]bool{}
-	}
-	closeDialog := func() { state.open = false }
-	ui.Overlay(func() {
-		back := ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center), style.Background(style.RGBA(0, 0, 0, 0.35))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(style.Width(560), style.MaxWidth(style.Percent(92)), style.MaxHeight(style.Percent(94)), style.Padding(22), style.Gap(16), style.Background(style.Palette.
-				Background), style.BorderWidth(1), style.BorderColor(style.Palette.
-				Border), style.Radius(theme.Radius+4)).
-				Role(ui.RoleDialog).Label(tr(spec.title)).
-				Children(func() {
-					ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
-						// TODO(mygo 1.0): .Background(style.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Box().Style(style.Width(34), style.Height(34), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.
-							Accent.Alpha(0.14))).Children(func() {
-							ui.Icon(filterIcon).Style(style.FontSize(18), style.TextColor(style.Palette.Accent))
-						})
-						ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
-							ui.Text(tr(spec.title)).Style(style.FontSize(19), style.FontWeight(style.Bold))
-							ui.Text(tr(spec.subtitle)).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1))
-						})
-						iconButton("Close filter", "Escape", closeIcon, false, closeDialog)
-					})
-					ui.Divider()
-					ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
-						a.listFilterBody(state, spec)
-					})
-					ui.Divider()
-					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
-						ui.Spacer().Style(style.Grow(1))
-						dialogSecondaryButton(tr("Clear")).OnClick(func() {
-							a.clearListFilter(state, spec)
-						})
-						navPrimaryButton(tr("Apply filter")).OnClick(func() {
-							a.applyListFilter(state, spec)
-						})
-					})
-				})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				closeDialog()
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
 }
 
 func (a *app) listFilterBody(state *listFilterState, spec listFilterSpec) {
-	c := ui.Current()
-	theme := c.Theme()
-	draft := &state.draft
-	label := func(icon *ui.SVG, text string) {
-		ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-			if icon != nil {
-				ui.Icon(icon).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
-			}
-			ui.Text(tr(text)).Style(style.FontWeight(style.Bold), style.FontSize(theme.FontSize-1))
-		})
-	}
-	textField := func(field listFilterField, half bool) {
-		value := draft.Texts[field.key]
-		col := ui.Column().Style(style.Gap(8))
-		if half {
-			// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Basis is an attribute now: put s.Basis(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
-			col.Grow(1).Basis(0).MinWidth(0)
-		} else {
-			// TODO(mygo 1.0): .FillWidth is an attribute now: put s.Width(s.Fill) in the element's Style, given a signal or a function of the state
-			col.FillWidth()
-		}
-		col.Children(func() {
-			label(field.icon, field.label)
-			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
-			input := recordedField(ui.TextInput(&value)).Label(tr(field.label)).Placeholder(tr(field.placeholder)).Style(style.Width(style.Fill))
-			// TODO(mygo 1.0): this handler changes draft.Texts[field.key], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			input.OnSubmit(func() {
-				draft.Texts[field.key] = value
-				a.applyListFilter(state, spec)
-			})
-		})
-		draft.Texts[field.key] = value
-	}
-	const columns = 4
-	ui.Column().Style(style.Width(style.Fill), style.Gap(18), style.Padding(0, 6, 0, 0)).Children(func() {
-		fields := spec.fields
-		for index := 0; index < len(fields); index++ {
-			field := fields[index]
-			switch field.kind {
-			case listFilterText:
-				if field.half && index+1 < len(fields) && fields[index+1].kind == listFilterText && fields[index+1].half {
-					next := fields[index+1]
-					ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
-						textField(field, true)
-						textField(next, true)
-					})
-					index++
-					continue
-				}
-				textField(field, false)
-			case listFilterChoice:
-				options := field.options()
-				if len(options) == 0 {
-					continue
-				}
-				ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
-						label(field.icon, field.label)
-						ui.Spacer().Style(style.Grow(1))
-						navButtonBase().Style(style.Padding(2, 6)).Label(tr("Any")).OnClick(func() {
-							draft.Choices[field.key] = map[string]bool{}
-						}).Children(func() {
-							ui.Text(tr("Any")).Style(style.TextColor(style.Palette.Accent), style.FontSize(theme.FontSize-1))
-						})
-					})
-					if draft.Choices[field.key] == nil {
-						draft.Choices[field.key] = map[string]bool{}
-					}
-					for start := 0; start < len(options); start += columns {
-						ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-							for _, option := range options[start:min(start+columns, len(options))] {
-								on := draft.Choices[field.key][option]
-								name := option
-								if !field.raw {
-									name = tr(option)
-								}
-								count := 0
-								if field.count != nil {
-									count = field.count(option)
-								}
-								ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-									// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
-									recordedInput(ui.Checkbox(&on, fmt.Sprintf("%s (%d)", name, count))).
-										Disabled(count == 0 && !on)
-								})
-								draft.Choices[field.key][option] = on
-							}
-						})
-					}
-				})
-			case listFilterTime:
-				ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
-						label(historyIcon, field.label)
-						ui.Spacer().Style(style.Grow(1))
-						for _, preset := range []struct {
-							label string
-							days  int
-						}{{"Today", 0}, {"7 days", 7}, {"30 days", 30}} {
-							// TODO(mygo 1.0): this handler changes draft.Since, draft.Until, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-							navButton(tr(preset.label)).Style(style.Padding(3, 9)).OnClick(func() {
-								now := time.Now()
-								start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-								draft.Since = start.AddDate(0, 0, -preset.days)
-								draft.Until = time.Time{}
-							})
-						}
-					})
-					commitFilterTimeBound(tr("From"), &draft.Since)
-					commitFilterTimeBound(tr("To"), &draft.Until)
-				})
-			}
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
 }
 
 // listFilterPage names one page's filter for the shell and the repository reset.
@@ -426,11 +248,7 @@ func (a *app) listFilterPages() []listFilterPage {
 }
 
 func (a *app) listFilterModals() {
-	for _, page := range a.listFilterPages() {
-		if page.state.open {
-			a.listFilterModal(page.state, page.spec())
-		}
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
 }
 
 func (a *app) resetListFilters() {

@@ -154,8 +154,6 @@ type shutdownPreparation struct {
 	callbacks []func(bool)
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 type codeState struct {
 	changeMarks          changeMarks
 	shutdown             shutdownPreparation
@@ -188,7 +186,7 @@ type codeState struct {
 	recoveryInputValid   bool
 	recoveryWrites       *codeRecoveryWriteCoordinator
 	paneWidth            float32
-	list                 ui.ListState
+	list                 listState
 	files                []string
 	paletteFiles         paletteFileMatches
 	paletteHistoryFiles  paletteFileMatches
@@ -243,8 +241,8 @@ type codeState struct {
 	forward []codeNavigationLocation
 
 	sidebar              int
-	searchFocus          ui.Handle
-	searchList           ui.ListState
+	searchFocus          ui.Element
+	searchList           listState
 	searchSelected       int
 	searchSelectedRow    int
 	searchRows           []codeSearchRow
@@ -255,7 +253,7 @@ type codeState struct {
 	searchReplaceOpen    bool
 	searchReplaceQuery   string
 	searchPreserveCase   bool
-	searchReplaceFocus   ui.Handle
+	searchReplaceFocus   ui.Element
 	searchReplaceRunning bool
 	searchReplaceStatus  string
 	// searchReplaceUndo is what the last Replace All changed on disk, so it can

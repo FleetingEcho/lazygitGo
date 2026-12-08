@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -27,15 +26,8 @@ func (a *app) selectedCommitsForBatch() []repository.Commit {
 // detail cursor, clicks or keyboard behavior. Batch rows get visible breathing
 // room; ordinary history keeps its original compact layout.
 func (a *app) commitListElement(commits []repository.Commit) ui.Element {
-	a.commitList.RowHighlighted = nil
-	gap := float32(0)
-	if a.commitSelectionMode {
-		a.commitList.RowHighlighted = func(row int) bool {
-			return row >= 0 && row < len(commits) && a.commitSelection[commits[row].Hash]
-		}
-		gap = 4
-	}
-	return a.keyboardList(&a.commitList, len(commits)).Style(style.Gap(gap))
+	// uiport: stub. Original: git show a64f6cf:internal/app/commit_selection.go
+	return *new(ui.Element)
 }
 
 // cancelCommitSelection leaves batch mode and discards every checked commit;
@@ -49,47 +41,11 @@ func (a *app) cancelCommitSelection() {
 // selection is wanted. Leaving the mode also clears its selection, so hidden
 // commits can never be acted on accidentally.
 func (a *app) commitSelectionModeButton() {
-	button := navButton("").Style(style.Padding(3, 5))
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.Label(tr("Select multiple commits")).Tooltip(tr("Show or hide commit selection checkboxes")).Disabled(a.actionBusy).Clicked()
-	button.Children(func() {
-		// While the mode is on, the button leaves it: an X says so.
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if a.commitSelectionMode {
-			ui.Icon(closeIcon).Style(style.FontSize(13), style.TextColor(style.Palette.Accent))
-			return
-		}
-		ui.Icon(selectCommitsIcon).Style(style.FontSize(13))
-	})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if a.commitSelectionMode {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(style.Palette.Accent.Alpha(0.14))
-	} else if button.Hovered() {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(style.Palette.SurfaceHover)
-	}
-	if clicked {
-		if a.commitSelectionMode {
-			a.cancelCommitSelection()
-		} else {
-			a.commitSelectionMode = true
-		}
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/commit_selection.go
 }
 
 func (a *app) commitSelectionCheckbox(commit repository.Commit) {
-	c := ui.Current()
-	if !a.commitSelectionMode {
-		return
-	}
-	selected := a.commitSelection[commit.Hash]
-	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	c.Key("batch:" + commit.Hash)
-	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep selected in a *ui.Signal and pass it
-	recordedInput(ui.Checkbox(&selected, "")).Label(tr("Select commit for batch actions")).Disabled(a.actionBusy).OnClick(func() {
-		a.toggleCommitForBatch(commit)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/commit_selection.go
 }
 
 // toggleCommitForBatch also enters selection mode for the context menu and
@@ -103,25 +59,10 @@ func (a *app) toggleCommitForBatch(commit repository.Commit) {
 }
 
 func (a *app) commitSelectionBar() {
-	c := ui.Current()
-	if !a.commitSelectionMode {
-		return
-	}
-	selected := a.selectedCommitsForBatch()
-	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-		ui.Text(trf("%d selected", len(selected))).Style(style.SingleLine(true), style.Grow(1))
-		batch := compactTextButton(navButton(tr("Batch actions")))
-		batch.PopoverMenuButton(func(m *ui.Menu) {
-			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-			a.commitBatchMenu(m, c.Services())
-		})
-		batch.Disabled(a.actionBusy || len(selected) == 0)
-		iconButton("Clear selection", "Exit batch selection and clear every selected commit", closeIcon, a.actionBusy, a.cancelCommitSelection)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/commit_selection.go
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-func (a *app) commitBatchMenu(m *ui.Menu, services ui.Services) {
+func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 	selected := a.selectedCommitsForBatch()
 	if len(selected) == 0 {
 		return

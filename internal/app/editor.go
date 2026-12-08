@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -421,44 +420,17 @@ func codeEditorRemoteRelativePath(root, name string) (string, bool) {
 // editorLaunchButton opens the path immediately with the configured command.
 // Editor selection belongs in Settings, not in the launch action.
 func (a *app) editorLaunchButton(label, tooltip, path string, line int) {
-	button := compactIconButton(navButton(""))
-	button.Label(tr(label))
-	button.Children(func() {
-		ui.Icon(fileCodeIcon).Style(s.FontSize(14))
-	})
-	richTooltip(button, richTip{Title: tr(tooltip), Body: tr("Configure your editor in Settings → Editor.")})
-	button.OnClick(func() {
-		a.launchEditor(path, line)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/editor.go
 }
 
 // editorButton opens the repository in the chosen editor, where its files are
 // edited before they are staged here.
 func (a *app) editorButton() {
-	if a.snapshot.Root == "" || a.location.IsRemote() && effectiveEditorCommand(a.settings.EditorCommand) != builtInEditorCommand {
-		return
-	}
-	a.editorLaunchButton("Open in editor", "Open this repository in your editor", a.snapshot.Root, 0)
+	// uiport: stub. Original: git show a64f6cf:internal/app/editor.go
 }
 
 func (a *app) repositoryExternalEditorButton() {
-	c := ui.Current()
-	if a.snapshot.Root == "" || a.location.IsRemote() {
-		return
-	}
-	theme := c.Theme()
-	button := navButtonBase().Style(s.Padding(4), s.Radius(theme.Radius)).
-		Label(tr("Open repository in external editor")).
-		Tooltip(tr("Open this repository in VS Code, Zed, or another editor"))
-	button.Children(func() {
-		ui.Icon(externalLinkIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
-	})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if button.Hovered() {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(s.Palette.SurfaceHover)
-	}
-	button.PopoverMenuButton(a.repositoryExternalEditorMenu)
+	// uiport: stub. Original: git show a64f6cf:internal/app/editor.go
 }
 
 // repositoryExternalEditorMenu offers direct workspace launches independently
@@ -493,12 +465,5 @@ func (a *app) repositoryExternalEditorMenu(m *ui.Menu) {
 // fileEditorButton opens the selected file in the chosen editor, from the
 // working tree, so hand edits beside the diff land in the same file.
 func (a *app) fileEditorButton(file repository.File) {
-	if a.location.IsRemote() && effectiveEditorCommand(a.settings.EditorCommand) != builtInEditorCommand {
-		return
-	}
-	path := a.workingFilePath(file.Path)
-	if path == "" {
-		return
-	}
-	a.editorLaunchButton("Open file in editor", "Open this file in your editor", path, 0)
+	// uiport: stub. Original: git show a64f6cf:internal/app/editor.go
 }
