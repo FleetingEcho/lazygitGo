@@ -1576,6 +1576,9 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 	}
 	pill.Tooltip(t.tooltip())
 	s.tabKeyboard(pill, t)
+	if tabMiddleClicked(c, pill, s.canClose(t)) {
+		s.request(func() { s.closeTab(t) })
+	}
 	s.onElementShortcut(pill, 0, ui.KeyEnter, shortcut("tabs/activate-enter", "Enter", tr("Open the chosen item")), func() { s.request(func() { s.activateTab(t) }) })
 	s.onElementShortcut(pill, 0, ui.KeySpace, shortcut("tabs/activate-space", "Space", tr("Open the chosen item")), func() { s.request(func() { s.activateTab(t) }) })
 	services := c.Services()
@@ -1871,7 +1874,7 @@ func (s *shell) windowCloseView(c *ui.Context) {
 	button := navButtonBase(c).Size(windowControlSize, tabPillHeight).
 		Radius(pillRadius(theme)).Center()
 	tip := "Close"
-	if trayReady {
+	if hideOnCloseEnabled() {
 		tip = "Minimize to the tray"
 	}
 	button.Label(tr("Close window")).Tooltip(tr(tip))

@@ -921,6 +921,7 @@ func (a *app) terminalPaneView(c *ui.Context) {
 func (a *app) terminalTabsView(c *ui.Context) {
 	theme := c.Theme()
 	activeGroup := a.activeTerminalGroup()
+	var closeGroup uint64
 	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(3).Label(tr("Terminal tabs")).Children(func() {
 		for _, group := range a.terminalGroups() {
 			session := a.terminalGroupSession(group)
@@ -929,6 +930,9 @@ func (a *app) terminalTabsView(c *ui.Context) {
 			}
 			c.Key(fmt.Sprintf("terminal-group-%d", group))
 			tab := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(2).Padding(1, 3).Radius(theme.Radius)
+			if tabMiddleClicked(c, tab, true) {
+				closeGroup = group
+			}
 			if group == activeGroup || tab.Hovered() {
 				tab.Background(theme.SurfaceHover)
 			}
@@ -957,11 +961,14 @@ func (a *app) terminalTabsView(c *ui.Context) {
 				})
 				closeLabel := fmt.Sprintf("%s %d", tr("Close terminal tab"), group)
 				flatIconButton(c, closeLabel, closeLabel, closeIcon, 12, 2, false, func() {
-					a.requestCloseTerminalGroup(group)
+					closeGroup = group
 				})
 			})
 		}
 	})
+	if closeGroup != 0 {
+		a.requestCloseTerminalGroup(closeGroup)
+	}
 }
 
 func (a *app) terminalGroupMenu(m *ui.Menu, group uint64) {
@@ -990,6 +997,7 @@ func (a *app) terminalSessionView(c *ui.Context, index int) {
 	number := terminalSessionNumber(&session)
 	title := terminalSessionLabel(&session)
 	card := islandCard(c, ui.Column(c).Grow(1).Gap(6).Padding(6, 10)).Label(title)
+	closeSession := false
 	if dragged, ok := ui.Drop[terminalTabDrag](card); ok {
 		a.term.pendingMoveID = dragged.id
 		a.term.pendingMoveTarget = index
@@ -1007,6 +1015,7 @@ func (a *app) terminalSessionView(c *ui.Context, index int) {
 				tab := ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(2).Padding(2, 4).Radius(theme.Radius).
 					Drag(terminalTabDrag{id: session.id})
 				tab.Label(tr("Select terminal") + fmt.Sprintf(" %d", number)).Tooltip(tr("Drag to reorder terminals"))
+				closeSession = tabMiddleClicked(c, tab, true)
 				if index == a.term.active || tab.Hovered() {
 					tab.Background(theme.SurfaceHover)
 				}
@@ -1039,7 +1048,7 @@ func (a *app) terminalSessionView(c *ui.Context, index int) {
 					})
 					closeLabel := fmt.Sprintf("%s %d", tr("Close terminal"), number)
 					flatIconButton(c, closeLabel, closeLabel, closeIcon, 13, 4, false, func() {
-						a.requestCloseTerminalAt(index)
+						closeSession = true
 					})
 				})
 			})
@@ -1056,6 +1065,9 @@ func (a *app) terminalSessionView(c *ui.Context, index int) {
 		a.terminalSearchView(c, session.id)
 		a.terminalSessionContent(c, index, &session)
 	})
+	if closeSession {
+		a.requestCloseTerminalAt(index)
+	}
 }
 
 func (a *app) terminalSessionMenu(m *ui.Menu, id uint64) {

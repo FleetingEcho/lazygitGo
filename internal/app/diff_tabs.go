@@ -389,10 +389,11 @@ func (a *app) drawDiffTabStripWith(c *ui.Context, trailing func()) {
 				tabs.List.Gap(2).Padding(1, 4, 5, 4).Background(theme.Background).Children(func() {
 					for index, t := range st.tabs {
 						label, staged, pinned := t.label, t.staged, t.pinned
-						c.Key("diff-tab:" + label)
+						c.Key([2]string{src.scope, label})
 						tab := tabs.Tab(index).Gap(6).Padding(2, 8).Radius(theme.Radius).
 							Label(tr("Diff tab") + " " + label)
 						barTab(tab)
+						middleClose := tabMiddleClicked(c, tab, true)
 						if index == shown {
 							tab.Background(theme.Surface)
 						} else if tab.Hovered() {
@@ -423,7 +424,7 @@ func (a *app) drawDiffTabStripWith(c *ui.Context, trailing func()) {
 							closeButton.Children(func() {
 								ui.Icon(c, closeIcon).FontSize(11).TextColor(theme.TextMuted)
 							})
-							if closeButton.Clicked() {
+							if closeButton.Clicked() || middleClose {
 								a.queueDiffTab(func() { a.closeDiffTab(src, "one", label, staged) })
 							}
 						})
