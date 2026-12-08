@@ -1218,6 +1218,8 @@ func (a *app) notifyHostingAccessChanged() {
 func (a *app) reloadChangeRequestsAfterAccessChange() {
 	search, filters := a.changeRequests.search, a.changeRequests.filters
 	a.resetChangeRequests()
+	// Another configuration may answer differently, for this repository or not.
+	a.changeRequests.cache = changeRequestCache{}
 	if a.session == nil {
 		return
 	}

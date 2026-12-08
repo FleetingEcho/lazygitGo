@@ -745,7 +745,7 @@ func (a *app) setWorkspaceTab(tab int) {
 		a.prepareCockpit()
 	}
 	if tab == sectionPullRequests && !a.changeRequests.loaded && !a.changeRequests.loading {
-		a.refreshChangeRequests()
+		a.showChangeRequests()
 	}
 	a.syncNavSelection()
 	a.showCommitForm = false
