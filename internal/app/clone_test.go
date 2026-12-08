@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -53,7 +51,7 @@ func cloneTestApp(t *testing.T, opener repositoryOpener) *harness {
 	a := newApp(opener)
 	h := &harness{app: a, updates: newUpdates(), tester: ui.NewTester(a.view, 1280, 800)}
 	a.update = h.updates.update
-	h.tester.Frame()
+	h.refresh()
 	return h
 }
 
@@ -65,7 +63,7 @@ func TestCloneFormSuccessUsesExistingOpenPipeline(t *testing.T) {
 	}
 	h := cloneTestApp(t, opener)
 	h.tester.Click("Clone repository")
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.cloneOpen {
 		t.Fatal("Home entry did not open the clone form")
 	}
@@ -141,7 +139,7 @@ func TestCloneFailureReturnsEditableSanitizedForm(t *testing.T) {
 	h.app.beginClone()
 	<-opener.started
 	h.waitFor(t, "the failed clone form", func() bool { return h.app.cloneOpen })
-	h.tester.Frame()
+	h.refresh()
 	if h.app.state != stateEmpty || h.app.cloneError == "" {
 		t.Fatalf("failure state = %v error=%q", h.app.state, h.app.cloneError)
 	}
@@ -160,7 +158,7 @@ func TestCloneFailureReturnsEditableSanitizedForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Key(0, ui.KeyC)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.cloneOpen {
 		t.Fatal("C inside the clone URL input closed or replaced the form")
 	}
@@ -170,7 +168,7 @@ func TestCloneRequiredFieldsAndInlineValidation(t *testing.T) {
 	opener := &cloneTestOpener{started: make(chan cloneAttempt, 1)}
 	h := cloneTestApp(t, opener)
 	h.app.openCloneForm()
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Remote repository URL *") || !h.tester.HasText("Destination folder *") {
 		t.Fatalf("required fields are not identified: %q", h.tester.Texts())
 	}
@@ -179,19 +177,19 @@ func TestCloneRequiredFieldsAndInlineValidation(t *testing.T) {
 	}
 
 	h.app.beginClone()
-	h.tester.Frame()
+	h.refresh()
 	for _, want := range []string{"Remote repository URL is required.", "Destination folder is required."} {
 		if !h.tester.HasText(want) {
 			t.Errorf("required-field error %q is not visible: %q", want, h.tester.Texts())
 		}
 	}
 	for _, label := range []string{"Remote repository URL", "Destination folder"} {
-		info, ok := h.tester.Access(label)
+		info, ok := h.tester.AccessNamed(label)
 		if !ok || !info.Invalid || !strings.Contains(info.Description, "required") {
 			t.Errorf("%s does not expose its invalid state and error: %+v, %v", label, info, ok)
 		}
 	}
-	if info, _ := h.tester.Access("Branch (optional)"); info.Invalid {
+	if info, _ := h.tester.AccessNamed("Branch (optional)"); info.Invalid {
 		t.Fatal("empty optional branch was marked invalid")
 	}
 
@@ -199,7 +197,7 @@ func TestCloneRequiredFieldsAndInlineValidation(t *testing.T) {
 	h.app.cloneDestination = "/tmp/bad\npath"
 	h.app.cloneBranch = "bad\nbranch"
 	h.app.beginClone()
-	h.tester.Frame()
+	h.refresh()
 	if !strings.Contains(h.app.cloneURLError, "credentials") || strings.Contains(h.app.cloneURLError, "secret") {
 		t.Fatalf("URL validation is missing or unsafe: %q", h.app.cloneURLError)
 	}
@@ -216,7 +214,7 @@ func TestCloneRequiredFieldsAndInlineValidation(t *testing.T) {
 	h.app.cloneDestination = filepath.Join(t.TempDir(), "project")
 	h.app.cloneBranch = "topic"
 	h.app.cloneFieldChanged()
-	h.tester.Frame()
+	h.refresh()
 	if h.app.cloneURLError != "" || h.app.cloneDestinationError != "" || h.app.cloneBranchError != "" {
 		t.Fatalf("corrected fields retained errors: %q / %q / %q", h.app.cloneURLError, h.app.cloneDestinationError, h.app.cloneBranchError)
 	}
@@ -235,7 +233,7 @@ func TestCloneCancelRejectsLateResultAndDoesNotOpen(t *testing.T) {
 	<-opener.started
 	h.waitFor(t, "the in-flight clone", func() bool { return h.app.cloneProgress.Known })
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.state != stateEmpty || h.app.cloneOpen || h.app.cancelClone != nil {
 		t.Fatalf("Escape did not cancel: state=%v open=%v", h.app.state, h.app.cloneOpen)
 	}
@@ -244,9 +242,9 @@ func TestCloneCancelRejectsLateResultAndDoesNotOpen(t *testing.T) {
 	opener.release <- nil
 	for len(h.updates.done) > 0 {
 		h.updates.waitForUpdate(t)
-		h.tester.Frame()
+		h.refresh()
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.state != stateEmpty || h.app.path != "" || h.app.cloneProgress.Known {
 		t.Fatalf("late clone result installed state: state=%v path=%q progress=%+v",
 			h.app.state, h.app.path, h.app.cloneProgress)
@@ -296,25 +294,30 @@ func TestCloneNativeParentChoiceDerivesNameAndRejectsStaleChoice(t *testing.T) {
 func TestCloneHotkeyOnlyOnHomeOutsideTextInputsAndHelp(t *testing.T) {
 	a := newApp(fakeOpener{})
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	// The repository path starts focused, so an ordinary C belongs to it.
 	tt.Key(0, ui.KeyC)
+	redraw()
 	tt.Frame()
 	if a.cloneOpen {
 		t.Fatal("C opened clone form while repository path accepted text")
 	}
-	tt.ClickAt(10, 790) // focus no text control, still Home
+	tt.ClickAt(ui.Point{X: 10, Y: 790}) // focus no text control, still Home
 	tt.Key(0, ui.KeyC)
+	redraw()
 	tt.Frame()
 	if !a.cloneOpen {
 		t.Fatal("C did not open the clone form on Home outside text input")
 	}
 	tt.Key(0, ui.KeyEscape)
+	redraw()
 	tt.Frame()
 	if a.cloneOpen {
 		t.Fatal("Escape did not close the clone form")
 	}
 	tt.Key(ui.Shift, ui.KeySlash)
+	redraw()
 	tt.Frame()
 	text := strings.Join(tt.Texts(), " ")
 	for _, want := range []string{"Home", "C", "Clone a remote repository", "Cancel cloning"} {
@@ -359,14 +362,14 @@ func TestCloneFormPassesSpeedOptionsToGit(t *testing.T) {
 	}
 	h := cloneTestApp(t, opener)
 	h.app.openCloneForm()
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Clone mode") || h.tester.HasText("Commits to fetch") {
 		t.Fatal("clone form should show the mode and hide the depth until Shallow is chosen")
 	}
 	h.app.cloneURL, h.app.cloneDestination, h.app.cloneBranch = options.URL, options.Destination, options.Branch
 	h.app.cloneModeChoice = tr(cloneModeLabels[repository.CloneShallow])
 	h.app.cloneDepth = "0"
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Commits to fetch") {
 		t.Fatal("Shallow mode did not show the depth field")
 	}
