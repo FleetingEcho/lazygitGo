@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 func TestLanguageServerContentModifiedDoesNotPoisonServerStatus(t *testing.T) {

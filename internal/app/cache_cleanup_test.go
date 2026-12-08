@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // syncCacheCleanup runs reclamation synchronously for deterministic tests.

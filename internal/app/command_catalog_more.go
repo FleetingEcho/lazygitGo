@@ -3,7 +3,7 @@ package app
 import (
 	"slices"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // This file puts the newer toolbar buttons and menu items in the palette. Each

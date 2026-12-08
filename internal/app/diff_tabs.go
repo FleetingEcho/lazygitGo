@@ -4,7 +4,8 @@ import (
 	"path"
 	"slices"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // Diff tabs keep the files of a commit (or of the working tree) open beside one
@@ -308,6 +309,7 @@ func (a *app) runDiffTabPending() {
 // double-clicked, as double-clicking the tab does. The first click of the
 // double click already chose the file, so its tab exists.
 func (a *app) pinDiffTabOnDoubleClick(row ui.Element, path string) {
+	// TODO(mygo 1.0): RowDoubleClicked is gone: the collection's .OnActivate(func(item T) { … }) runs on a double click and on Enter
 	if row.RowDoubleClicked() {
 		a.queueDiffTab(func() { a.diffTabs.setPinned(path, true) })
 	}
@@ -347,22 +349,23 @@ func (a *app) diffTabsVisible() bool {
 
 // diffTabStrip is the strip in a pane. While the diff is shown over the whole
 // window, the strip in front (zen mode's) is the one that exists.
-func (a *app) diffTabStrip(c *ui.Context) { a.diffTabStripWith(c, nil) }
+func (a *app) diffTabStrip() { a.diffTabStripWith(nil) }
 
 // diffTabStripWith adds a control at the strip's right end, where a pane puts
 // its expand button rather than spend a row of its own on it.
-func (a *app) diffTabStripWith(c *ui.Context, trailing func()) {
+func (a *app) diffTabStripWith(trailing func()) {
 	if a.diffFullscreen {
 		return
 	}
-	a.drawDiffTabStripWith(c, trailing)
+	a.drawDiffTabStripWith(trailing)
 }
 
 // drawDiffTabStrip draws the open files above a diff. It draws nothing for a
 // page with no files.
-func (a *app) drawDiffTabStrip(c *ui.Context) { a.drawDiffTabStripWith(c, nil) }
+func (a *app) drawDiffTabStrip() { a.drawDiffTabStripWith(nil) }
 
-func (a *app) drawDiffTabStripWith(c *ui.Context, trailing func()) {
+func (a *app) drawDiffTabStripWith(trailing func()) {
+	c := ui.Current()
 	src, ok := a.diffFileSource()
 	if !ok || src.count == 0 {
 		return
@@ -378,30 +381,43 @@ func (a *app) drawDiffTabStripWith(c *ui.Context, trailing func()) {
 	active := max(st.index(current), 0)
 	shown := active
 	names := diffTabNames(st.tabs)
+	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	services := c.Services()
 	// The tabs and the line under them are one unit: a pane that spaces its
 	// children apart must not put its own gap between them.
-	ui.Column(c).FillWidth().Gap(0).Role(ui.RoleGroup).Label(tr("Open diffs")).Children(func() {
-		a.keyboardBar(c, "tabs", ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6), func() {
-			ui.ScrollHorizontal(c).Grow(1).Children(func() {
-				tabs := ui.TabsBase(c, &active, len(st.tabs))
+	ui.Column().Style(style.Width(style.Fill), style.Gap(0)).Role(ui.RoleGroup).Label(tr("Open diffs")).Children(func() {
+		a.keyboardBar("tabs", ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)), func() {
+			ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1)).Children(func() {
+				// TODO(mygo 1.0): ui.TabsBase takes a signal in 1.0, not a pointer: keep active in a *ui.Signal and pass it
+				tabs := ui.TabsBase(&active)
 				// Room under the tabs: the line below the strip is not to touch them.
-				tabs.List.Gap(2).Padding(1, 4, 5, 4).Background(theme.Background).Children(func() {
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+				tabs.List.Gap(2).Padding(1, 4, 5, 4).Background(style.Palette.Background).Children(func() {
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for index, t := range st.tabs {
 						label, staged, pinned := t.label, t.staged, t.pinned
+						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 						c.Key("diff-tab:" + label)
-						tab := tabs.Tab(index).Gap(6).Padding(2, 8).Radius(theme.Radius).
+						// TODO(mygo 1.0): .Tab() takes no index in 1.0: the first call makes tab 0, the next tab 1, so call it in their order (it was index)
+						// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+						// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+						// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+						tab := tabs.Tab().Gap(6).Padding(2, 8).Radius(theme.Radius).
 							Label(tr("Diff tab") + " " + label)
 						barTab(tab)
 						if index == shown {
-							tab.Background(theme.Surface)
+							tab.Background(style.Palette.Surface)
 						} else if tab.Hovered() {
-							tab.Background(theme.SurfaceHover)
+							tab.Background(style.Palette.SurfaceHover)
 						}
 						tab.Drag(diffTabDrag{label: label})
+						// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
 						if dragged, over := ui.DragOver[diffTabDrag](tab); over && dragged.label != label {
-							tab.Border(2, theme.Accent)
+							tab.Border(2, style.Palette.Accent)
 						}
+						// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
 						if dragged, dropped := ui.Drop[diffTabDrag](tab); dropped {
 							from := dragged.label
 							a.queueDiffTab(func() { st.move(from, label) })
@@ -411,27 +427,28 @@ func (a *app) drawDiffTabStripWith(c *ui.Context, trailing func()) {
 						}
 						tab.PopoverMenu(func(m *ui.Menu) { a.diffTabMenu(m, label, pinned, services) })
 						tab.Children(func() {
-							fileTypeMark(c, label, 12, false)
-							title := ui.Text(c, names[index]).SingleLine().MaxWidth(180)
+							fileTypeMark(label, 12, false)
+							title := ui.Text(names[index]).Style(style.SingleLine(true), style.MaxWidth(180))
 							if !pinned {
+								// TODO(mygo 1.0): .Italic is an attribute now: put s.Italic(true) in the element's Style, given a signal or a function of the state
 								title.Italic()
 							}
 							if pinned {
-								ui.Icon(c, pinIcon).FontSize(10).TextColor(theme.TextMuted)
+								ui.Icon(pinIcon).Style(style.FontSize(10), style.TextColor(style.Palette.TextMuted))
 							}
-							closeButton := compactIconButton(navButtonBase(c)).Label(tr("Close") + " " + label).Tooltip(tr("Close tab"))
+							closeButton := compactIconButton(navButtonBase()).Label(tr("Close") + " " + label).Tooltip(tr("Close tab"))
 							closeButton.Children(func() {
-								ui.Icon(c, closeIcon).FontSize(11).TextColor(theme.TextMuted)
+								ui.Icon(closeIcon).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 							})
-							if closeButton.Clicked() {
+							closeButton.OnClick(func() {
 								a.queueDiffTab(func() { a.closeDiffTab(src, "one", label, staged) })
-							}
+							})
 						})
 						hint := "Preview tab. Double-click to keep it open."
 						if pinned {
 							hint = "Pinned tab. It stays open until you close it."
 						}
-						richTooltip(c, tab, richTip{
+						richTooltip(tab, richTip{
 							Title: names[index], Body: tr(hint), Mono: []string{label}, Font: a.settings.BufferFont,
 						})
 					}
@@ -441,7 +458,7 @@ func (a *app) drawDiffTabStripWith(c *ui.Context, trailing func()) {
 				trailing()
 			}
 		})
-		ui.Box(c).Height(1).Background(theme.Border)
+		ui.Box().Style(style.Height(1), style.Background(style.Palette.Border))
 	})
 	if active != shown && active >= 0 && active < len(st.tabs) {
 		// A tab was clicked: show its file.
@@ -484,6 +501,7 @@ func (a *app) closeDiffTab(src diffFileSource, kind, label string, staged bool) 
 	}
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 func (a *app) diffTabMenu(m *ui.Menu, label string, pinned bool, services ui.Services) {
 	st := &a.diffTabs
 	src, _ := a.diffFileSource()
@@ -493,24 +511,24 @@ func (a *app) diffTabMenu(m *ui.Menu, label string, pinned bool, services ui.Ser
 	if pinned {
 		pin = "Unpin tab"
 	}
-	if m.Item(tr(pin)).Chosen() {
+	m.Item(tr(pin)).OnClick(func() {
 		a.queueDiffTab(func() { st.setPinned(label, !pinned) })
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Close Tab")).Chosen() {
+	m.Item(tr("Close Tab")).OnClick(func() {
 		a.queueDiffTab(func() { a.closeDiffTab(src, "one", label, staged) })
-	}
-	if m.Item(tr("Close Other Tabs")).Disabled(len(st.tabs) <= 1).Chosen() {
+	})
+	m.Item(tr("Close Other Tabs")).Disabled(len(st.tabs) <= 1).OnClick(func() {
 		a.queueDiffTab(func() { a.closeDiffTab(src, "others", label, staged) })
-	}
-	if m.Item(tr("Close Tabs to the Right")).Disabled(index < 0 || index >= len(st.tabs)-1).Chosen() {
+	})
+	m.Item(tr("Close Tabs to the Right")).Disabled(index < 0 || index >= len(st.tabs)-1).OnClick(func() {
 		a.queueDiffTab(func() { a.closeDiffTab(src, "right", label, staged) })
-	}
-	if m.Item(tr("Close All Tabs")).Chosen() {
+	})
+	m.Item(tr("Close All Tabs")).OnClick(func() {
 		a.queueDiffTab(func() { a.closeDiffTab(src, "all", label, staged) })
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Copy relative path")).Chosen() {
+	m.Item(tr("Copy relative path")).OnClick(func() {
 		a.notifyCopied(services, "relative path", label)
-	}
+	})
 }

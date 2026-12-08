@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -176,6 +177,7 @@ func (t *tab) tooltip() string {
 	return path
 }
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // shell is the window around the tabs: it owns the frame, the shared
 // preferences, and the strip that switches pages. Closing a tab shuts its app
 // down; the settings and the history keep their home in the shell.
@@ -245,7 +247,7 @@ type shell struct {
 	// open state; tabColorCustom carries the ColorWell's live value.
 	tabColorTab    *tab
 	tabColorOpen   bool
-	tabColorCustom ui.Color
+	tabColorCustom style.Color
 
 	// tabsSaved is what the open-tabs file last held, so a frame writes only
 	// when the tabs changed.
@@ -474,12 +476,13 @@ func (s *shell) updateAppChanged(a *app, fn func() bool) {
 }
 
 // view draws the window: the title bar, then the active tab's page.
-func (s *shell) view(c *ui.Context) {
+func (s *shell) view() {
 	// A menu or a shortcut asks for its change while a frame reads the tabs:
 	// what landed after the last pass is applied before this one builds, and
 	// what lands while it builds is applied once it is done. Either way the
 	// frame is never reading a slice that changes under it.
-	defer s.recoverView(c)
+	c := ui.Current()
+	defer s.recoverView()
 	defer s.applyPending()
 	s.applyPending()
 	if s.authorAvatars != nil {
@@ -488,9 +491,9 @@ func (s *shell) view(c *ui.Context) {
 	// CornerRadius only rounds native frameless windows on macOS and Windows.
 	// Clear the root instead, then clip the app surface on every platform;
 	// keeping the native hidden-title-bar frame preserves its resize edges.
-	c.Root().Background(ui.Transparent)
+	c.Root().Style(style.Background(style.Transparent))
 	if s.crash != "" {
-		s.crashView(c)
+		s.crashView()
 		return
 	}
 
@@ -503,36 +506,37 @@ func (s *shell) view(c *ui.Context) {
 	quitOnClose = s.settings.QuitOnClose
 	c.SetTheme(themeForSettingsCached(s.settings, systemDark))
 	s.refreshTitle()
-	s.registerShortcuts(c)
+	s.registerShortcuts()
 
 	// The page starts below the title bar and its divider, and the
 	// notifications start below that, on the page's own top edge.
 	chrome := max(float32(titleBarHeight), c.TitleBar().Height) + 1
-	ui.Column(c).Fill().Radius(windowCornerRadius).Clip().Background(c.Theme().Background).Children(func() {
-		s.titleBarView(c)
-		ui.Divider(c)
-		ui.Column(c).Grow(1).FillWidth().Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(windowCornerRadius), style.Overflow(style.Clip), style.Background(style.Palette.Background)).Children(func() {
+		s.titleBarView()
+		ui.Divider()
+		ui.Column().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
 			if a := s.activeApp(); a != nil {
-				a.frame(c, systemDark, chrome)
+				a.frame(systemDark, chrome)
 				s.refreshNativeHelpEnabled()
 			}
 		})
 	})
 	// Shell overlays are installed after page content, so they cover the full
 	// window while existing app safety modals retain opening priority.
-	s.commandPaletteView(c)
-	s.activityCenterView(c)
-	s.packageUpdateView(c)
+	s.commandPaletteView()
+	s.activityCenterView()
+	s.packageUpdateView()
 
 	// The page settles its own theme through the shared context. Clear the
 	// root last so neither that call nor the shell's replaces the transparent
 	// corner cutouts with the palette's window-sized background.
-	c.Root().Background(ui.Transparent)
+	c.Root().Style(style.Background(style.Transparent))
 }
 
 // recoverView contains a fault in the chrome, as the app contains one in a
 // page: the safe screen draws on the next pass.
-func (s *shell) recoverView(c *ui.Context) {
+func (s *shell) recoverView() {
+	c := ui.Current()
 	r := recover()
 	if r == nil || s.crash != "" {
 		return
@@ -542,28 +546,28 @@ func (s *shell) recoverView(c *ui.Context) {
 		a.commandLog.Note("Unexpected window chrome failure: " + s.crash)
 	}
 	if c != nil {
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 	}
 }
 
 // crashView keeps the window useful when its chrome failed: the message, and
 // a way to try the frame again.
-func (s *shell) crashView(c *ui.Context) {
-	theme := c.Theme()
-	ui.Column(c).Fill().Center().Gap(14).Padding(28).Radius(windowCornerRadius).Clip().
-		Background(c.Theme().Background).Children(func() {
-		ui.Box(c).Size(52, 52).Radius(14).Center().
-			Background(theme.Danger.Alpha(0.14)).Children(func() {
-			ui.Icon(c, conflictIcon).FontSize(26).TextColor(theme.Danger)
+func (s *shell) crashView() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(14), style.Padding(28), style.Radius(windowCornerRadius), style.Overflow(style.Clip), style.Background(style.Palette.
+		Background)).Children(func() {
+		// TODO(mygo 1.0): .Background(style.Palette.Danger.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(52), style.Height(52), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.
+			Danger.Alpha(0.14))).Children(func() {
+			ui.Icon(conflictIcon).Style(style.FontSize(26), style.TextColor(style.Palette.Danger))
 		})
-		ui.Text(c, tr("This window hit an unexpected problem")).FontSize(21).Bold().
-			TextAlign(ui.Center)
-		ui.Text(c, s.crash).TextColor(theme.Danger).TextAlign(ui.Center).
-			MaxWidth(560).Selectable()
-		ui.Row(c).Gap(8).Children(func() {
-			if navPrimaryButton(c, tr("Try again")).Clicked() {
+		ui.Text(tr("This window hit an unexpected problem")).Style(style.FontSize(21), style.FontWeight(style.Bold), style.TextAlign(style.Center))
+		ui.Text(s.crash).Style(style.TextColor(style.Palette.Danger), style.TextAlign(style.Center), style.MaxWidth(560)).Selectable()
+		ui.Row().Style(style.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): this handler changes s.crash, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			navPrimaryButton(tr("Try again")).OnClick(func() {
 				s.crash = ""
-			}
+			})
 		})
 	})
 }
@@ -1347,52 +1351,57 @@ func (s *shell) notifyTabLimit(a *app) {
 
 // registerShortcuts installs the chrome's keys. They stand aside while a
 // page's dialog owns the keyboard, and while every shortcut is switched off.
-func (s *shell) registerShortcuts(c *ui.Context) {
+func (s *shell) registerShortcuts() {
 	if s.settings.DisableShortcuts || s.palette.open || s.activity.open {
 		return
 	}
 	if a := s.activeApp(); a != nil && a.modalOpen() {
 		return
 	}
-	s.onShortcut(c, ui.Cmd|ui.Shift, ui.KeyP, shortcut("commands/palette", cmdShortcutChord()+"+Shift+P", tr("Open Command Palette")), func() { s.openCommandPalette(c) })
-	s.onShortcut(c, ui.Cmd, ui.KeyP, shortcut("commands/find-file", cmdShortcutChord()+"+P", tr("Search files")), func() { s.openCommandPaletteWithQuery(c, "/") })
-	s.onShortcut(c, ui.Cmd|ui.Shift, ui.KeyA, shortcut("activity/open", cmdShortcutChord()+"+Shift+A", tr("Open Activity Center")), func() { s.openActivityCenter() })
-	s.onShortcut(c, ui.Cmd, ui.KeyT, shortcut("tabs/new-home", cmdShortcutChord()+"+T", tr("Open a new tab or the picker")), func() { s.request(s.showHome) })
-	s.onShortcut(c, ui.Cmd, ui.KeyW, shortcut("tabs/close-active", cmdShortcutChord()+"+W", tr("Close the active tab")), func() {
+	s.onShortcut(ui.Cmd|ui.Shift, ui.KeyP, shortcut("commands/palette", cmdShortcutChord()+"+Shift+P", tr("Open Command Palette")), func() { s.openCommandPalette() })
+	s.onShortcut(ui.Cmd, ui.KeyP, shortcut("commands/find-file", cmdShortcutChord()+"+P", tr("Search files")), func() { s.openCommandPaletteWithQuery("/") })
+	s.onShortcut(ui.Cmd|ui.Shift, ui.KeyA, shortcut("activity/open", cmdShortcutChord()+"+Shift+A", tr("Open Activity Center")), func() { s.openActivityCenter() })
+	s.onShortcut(ui.Cmd, ui.KeyT, shortcut("tabs/new-home", cmdShortcutChord()+"+T", tr("Open a new tab or the picker")), func() { s.request(s.showHome) })
+	s.onShortcut(ui.Cmd, ui.KeyW, shortcut("tabs/close-active", cmdShortcutChord()+"+W", tr("Close the active tab")), func() {
 		s.request(func() {
 			if t := s.activeTab(); t != nil {
 				s.closeTab(t)
 			}
 		})
 	})
-	s.onShortcut(c, ui.Ctrl, ui.KeyTab, shortcut("tabs/cycle-next", "Ctrl+Tab", tr("Switch to the next tab")), func() { s.request(func() { s.cycleTab(1) }) })
-	s.onShortcut(c, ui.Ctrl|ui.Shift, ui.KeyTab, shortcut("tabs/cycle-previous", "Ctrl+Shift+Tab", tr("Switch to the previous tab")), func() { s.request(func() { s.cycleTab(-1) }) })
+	s.onShortcut(ui.Ctrl, ui.KeyTab, shortcut("tabs/cycle-next", "Ctrl+Tab", tr("Switch to the next tab")), func() { s.request(func() { s.cycleTab(1) }) })
+	s.onShortcut(ui.Ctrl|ui.Shift, ui.KeyTab, shortcut("tabs/cycle-previous", "Ctrl+Shift+Tab", tr("Switch to the previous tab")), func() { s.request(func() { s.cycleTab(-1) }) })
 }
 
 // titleBarView draws the window's own title bar: the brand, the tabs, +, and
 // the window controls. The bar drags the window wherever no control does. On
 // macOS the system keeps its traffic lights on the left, so the bar starts
 // clear of them and draws no controls of its own.
-func (s *shell) titleBarView(c *ui.Context) {
+func (s *shell) titleBarView() {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.TitleBar() returns a ui.Reader[ui.TitleBar] in 1.0: read it with Get in a binding to follow it
 	bar := c.TitleBar()
 	height := max(float32(titleBarHeight), bar.Height)
-	ui.Row(c).FillWidth().Height(height).AlignItems(ui.Center).
-		Padding(0, 10).Gap(8).DragWindow().Children(func() {
+	// TODO(mygo 1.0): .Height(height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(style.Width(style.Fill), style.Height(height), style.Align(style.Center), style.Padding(0, 10), style.Gap(8)).DragWindow().Children(func() {
 		reserved := titleBarReserved
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if systemWindowControls {
 			// The bar's 10 of padding is already inside the room the
 			// traffic lights take, so the spacer adds what is left.
-			ui.Box(c).Width(max(bar.Left-10, 0))
+			// TODO(mygo 1.0): .Width(max(bar.Left-10, 0)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(max(bar.Left-10, 0)))
 			reserved = titleBarReserved - windowControlsRoom + bar.Left
 		}
-		s.appMarkView(c)
+		s.appMarkView()
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		width, _ := c.Size()
-		s.tabStripView(c, width-reserved)
-		s.plusView(c)
-		ui.Box(c).Grow(1)
-		s.updaterView(c)
+		s.tabStripView(width - reserved)
+		s.plusView()
+		ui.Box().Style(style.Grow(1))
+		s.updaterView()
 		if !systemWindowControls {
-			s.windowControlsView(c)
+			s.windowControlsView()
 		}
 	})
 }
@@ -1401,7 +1410,8 @@ func (s *shell) titleBarView(c *ui.Context) {
 // a release it gains an accent face and a dot over the icon's top-right corner,
 // so the update is visible without interrupting the user's work; clicking opens
 // the updater's release notes and install flow.
-func (s *shell) updaterView(c *ui.Context) {
+func (s *shell) updaterView() {
+	c := ui.Current()
 	theme := c.Theme()
 	version := strings.TrimSpace(s.availableUpdate)
 	label := tr("Check for updates")
@@ -1410,71 +1420,80 @@ func (s *shell) updaterView(c *ui.Context) {
 		label = tr("Update available")
 		tooltip = trf("Update %s is available — click to install", version)
 	}
-	button := navButtonBase(c).Height(tabPillHeight).Padding(5).
-		Radius(pillRadius(theme)).Label(label).Tooltip(tooltip)
+	// TODO(mygo 1.0): .Radius(pillRadius(theme)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	button := navButtonBase().Style(style.Height(tabPillHeight), style.Padding(5), style.Radius(pillRadius(theme))).Label(label).Tooltip(tooltip)
 	button.Children(func() {
-		color := theme.TextMuted
+		color := style.Palette.TextMuted
 		if version != "" {
-			color = theme.Accent
+			color = style.Palette.Accent
 		}
-		ui.Box(c).Size(18, 18).Children(func() {
-			ui.Icon(c, updateIcon).FontSize(15).TextColor(color)
+		ui.Box().Style(style.Width(18), style.Height(18)).Children(func() {
+			ui.Icon(updateIcon).Style(style.FontSize(15), style.TextColor(color))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if version != "" {
-				ui.Box(c).Absolute().Right(0).Top(0).Size(7, 7).Radius(4).Background(theme.Danger)
+				ui.Box().Style(style.Position(style.Absolute), style.Right(0), style.Top(0), style.Width(7), style.Height(7), style.Radius(4), style.Background(style.Palette.Danger))
 			}
 		})
 	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if version != "" {
-		button.Background(theme.Accent.Alpha(0.14))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.Accent.Alpha(0.14))
 	} else if button.Hovered() {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.SurfaceHover)
 	}
-	if button.Clicked() {
+	button.OnClick(func() {
 		s.checkForUpdates()
-	}
+	})
 }
 
 // appMarkView is the brand on the left: a quiet way back to the picker.
-func (s *shell) appMarkView(c *ui.Context) {
+func (s *shell) appMarkView() {
+	c := ui.Current()
 	theme := c.Theme()
-	button := navButtonBase(c).Size(28, tabPillHeight).Radius(pillRadius(theme)).Center()
+	// TODO(mygo 1.0): .Radius(pillRadius(theme)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	button := navButtonBase().Style(style.Width(28), style.Height(tabPillHeight), style.Radius(pillRadius(theme)), style.Align(style.Center), style.Justify(style.Center))
 	button.Label(tr("lazygitGo home")).Tooltip(tr("lazygitGo — open the repository picker"))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := button.Hovered()
 	button.Children(func() {
-		appLogo(c, 22)
+		appLogo(22)
 	})
 	if hovered {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.SurfaceHover)
 	} else {
-		button.Background(theme.Accent.Alpha(0.12))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.Accent.Alpha(0.12))
 	}
-	if button.Clicked() {
+	button.OnClick(func() {
 		s.request(s.showHome)
-	}
+	})
 }
 
 // plusView opens another repository: the picker, or the one the window already
 // shows. It dims once the cap leaves no room for another page.
-func (s *shell) plusView(c *ui.Context) {
+func (s *shell) plusView() {
 	if !s.hasHome() && s.repositoryCount() >= maxRepositoryTabs {
-		flatIconButton(c, "New tab", "New tab — up to 10 repositories", plusIcon,
+		flatIconButton("New tab", "New tab — up to 10 repositories", plusIcon,
 			15, 6, true, nil)
 		return
 	}
-	flatIconButton(c, "New tab", "New tab (Ctrl+T) — choose a repository", plusIcon,
+	flatIconButton("New tab", "New tab (Ctrl+T) — choose a repository", plusIcon,
 		15, 6, false, func() { s.request(s.showHome) })
 }
 
 // tabStripView lays the pills out across the room the bar leaves them. Pinned
 // pills keep a fixed width; the others share the rest, so ten tabs still fit.
-func (s *shell) tabStripView(c *ui.Context, available float32) {
+func (s *shell) tabStripView(available float32) {
 	widths := s.tabWidths(available)
-	ui.Row(c).AlignItems(ui.Center).Gap(tabStripGap).Children(func() {
+	ui.Row().Style(style.Align(style.Center), style.Gap(tabStripGap)).Children(func() {
 		for i := range widths {
 			if i >= len(s.tabs) {
 				break
 			}
-			s.tabView(c, i, widths[i])
+			s.tabView(i, widths[i])
 		}
 	})
 }
@@ -1532,7 +1551,8 @@ func pillRadius(theme *ui.Theme) float32 {
 
 // tabView is one pill: its name and the close control on the page the pointer
 // is on. A right click opens the tab's menu.
-func (s *shell) tabView(c *ui.Context, i int, width float32) {
+func (s *shell) tabView(i int, width float32) {
+	c := ui.Current()
 	theme := c.Theme()
 	t := s.tabs[i]
 	active := i == s.active
@@ -1542,10 +1562,12 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 	if narrow {
 		gap, pad = 3, 4
 	}
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	c.Key(t)
-	pill := ui.Row(c).Height(tabPillHeight).Width(width).AlignItems(ui.Center).
-		Gap(gap).Padding(0, pad).Radius(pillRadius(theme)).
+	// TODO(mygo 1.0): .Radius(pillRadius(theme)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	pill := ui.Row().Style(style.Height(tabPillHeight), style.Width(width), style.Align(style.Center), style.Gap(gap), style.Padding(0, pad), style.Radius(pillRadius(theme))).
 		Role(ui.RoleTab).Checked(active).Label(t.title()).Focusable().FocusRing(true)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := pill.Hovered()
 	// A remembered tab background belongs to the repository, not the session:
 	// the pill keeps it through every start until the user resets it.
@@ -1553,40 +1575,54 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 	switch {
 	case active:
 		if hasTabColor {
-			pill.Background(tabColor).Border(1, tabColor.Mix(ui.Hex("#000000"), 0.25))
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			pill.Background(tabColor).Border(1, tabColor.Mix(style.Hex("#000000"), 0.25))
 		} else {
 			// The open tab is tinted with the accent so it stands out from the
 			// quiet outlines of the others.
-			pill.Background(theme.Accent.Alpha(0.2)).Border(1, theme.Accent.Alpha(0.55))
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			pill.Background(style.Palette.Accent.Alpha(0.2)).Border(1, style.Palette.Accent.Alpha(0.55))
 		}
 	case hovered:
 		if hasTabColor {
-			pill.Background(tabColor.Mix(ui.Hex("#ffffff"), 0.18)).Border(1, tabColor.Mix(ui.Hex("#000000"), 0.2))
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			pill.Background(tabColor.Mix(style.Hex("#ffffff"), 0.18)).Border(1, tabColor.Mix(style.Hex("#000000"), 0.2))
 		} else {
-			pill.Background(theme.SurfaceHover.Alpha(0.6)).Border(1, theme.Border.Alpha(0.8))
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			pill.Background(style.Palette.SurfaceHover.Alpha(0.6)).Border(1, style.Palette.Border.Alpha(0.8))
 		}
 	default:
 		if hasTabColor {
-			pill.Background(tabColor.Alpha(0.5)).Border(1, tabColor.Mix(ui.Hex("#000000"), 0.2).Alpha(0.4))
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			pill.Background(tabColor.Alpha(0.5)).Border(1, tabColor.Mix(style.Hex("#000000"), 0.2).Alpha(0.4))
 		} else {
 			// A quiet outline, lighter than the active tab's, so every tab
 			// reads as a tab rather than loose text.
-			pill.Background(ui.Transparent).Border(1, theme.Border.Alpha(0.5))
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			pill.Background(style.Transparent).Border(1, style.Palette.Border.Alpha(0.5))
 		}
 	}
 	pill.Tooltip(t.tooltip())
 	s.tabKeyboard(pill, t)
 	s.onElementShortcut(pill, 0, ui.KeyEnter, shortcut("tabs/activate-enter", "Enter", tr("Open the chosen item")), func() { s.request(func() { s.activateTab(t) }) })
 	s.onElementShortcut(pill, 0, ui.KeySpace, shortcut("tabs/activate-space", "Space", tr("Open the chosen item")), func() { s.request(func() { s.activateTab(t) }) })
+	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	services := c.Services()
 	closeClicked := false
-	foreground := theme.TextMuted
-	linked := theme.Accent
+	foreground := style.Palette.TextMuted
+	linked := style.Palette.Accent
 	if hasTabColor {
 		foreground = accentText(tabColor)
 		linked = accentText(tabColor)
 	}
 	pill.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.pinned {
 			icon := pinIcon
 			if t.linkedWorktree() {
@@ -1595,20 +1631,22 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 			if t.isOverview() {
 				icon = overviewIcon
 			}
-			ui.Icon(c, icon).FontSize(11).TextColor(foreground)
+			ui.Icon(icon).Style(style.FontSize(11), style.TextColor(foreground))
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.linkedWorktree() && !narrow {
-			ui.Icon(c, worktreesIcon).FontSize(12).TextColor(linked)
+			ui.Icon(worktreesIcon).Style(style.FontSize(12), style.TextColor(linked))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.isOverview() && !narrow {
-			ui.Icon(c, overviewIcon).FontSize(12).TextColor(linked)
+			ui.Icon(overviewIcon).Style(style.FontSize(12), style.TextColor(linked))
 		}
 		showClose := (active || hovered) && s.canClose(t) && !tiny
 		if showClose && narrow {
 			// The close control takes the room the title would have, so a
 			// crowded strip can still put away the page on screen.
-			closeClicked = s.tabCloseButton(c, t, foreground)
+			closeClicked = s.tabCloseButton(t, foreground)
 			return
 		}
 		if tiny {
@@ -1616,37 +1654,46 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 			// title or a control.
 			return
 		}
-		color := theme.TextMuted
+		color := style.Palette.TextMuted
 		if active {
-			color = theme.Text
+			color = style.Palette.Text
 		}
 		if hasTabColor {
 			color = accentText(tabColor)
 		}
-		title := ui.Text(c, t.title()).Grow(1).SingleLine().TextColor(color)
+		title := ui.Text(t.title()).Style(style.Grow(1), style.SingleLine(true), style.TextColor(color))
 		if active {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			title.Bold()
 		}
 		if showClose {
-			closeClicked = s.tabCloseButton(c, t, foreground)
+			closeClicked = s.tabCloseButton(t, foreground)
 		}
 	})
 	// Dragging a pill onto another moves it there. The payload names the tab
 	// itself, not its position, so a drop still lands right if the strip changed.
 	pill.Drag(tabDrag{tab: t})
+	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, over := ui.DragOver[tabDrag](pill); over && dragged.tab != t && dragged.tab.pinned == t.pinned {
-		pill.Border(2, theme.Accent)
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		pill.Border(2, style.Palette.Accent)
 	}
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if dragged, dropped := ui.Drop[tabDrag](pill); dropped {
 		source := dragged.tab
 		s.request(func() { s.moveTab(source, t) })
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if pill.Clicked() && !closeClicked {
 		s.request(func() { s.activateTab(t) })
 	}
 	pill.PopoverMenu(func(m *ui.Menu) { s.tabMenu(m, t, services) })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if s.tabColorTab == t {
-		panel := ui.Popover(c, pill, &s.tabColorOpen, func() { s.tabColorPanel(c, t) })
+		// TODO(mygo 1.0): ui.Popover takes a signal in 1.0, not a pointer: keep s.tabColorOpen in a *ui.Signal and pass it
+		panel := ui.Popover(pill, &s.tabColorOpen, func() { s.tabColorPanel(t) })
 		if panel.Dismissed() {
 			s.tabColorTab = nil
 		}
@@ -1654,16 +1701,19 @@ func (s *shell) tabView(c *ui.Context, i int, width float32) {
 }
 
 // tabCloseButton closes one page from its pill, without also switching to it.
-func (s *shell) tabCloseButton(c *ui.Context, t *tab, foreground ui.Color) bool {
-	button := navButtonBase(c).Size(16, 16).Radius(4).Center()
+func (s *shell) tabCloseButton(t *tab, foreground style.Color) bool {
+	button := navButtonBase().Style(style.Width(16), style.Height(16), style.Radius(4), style.Align(style.Center), style.Justify(style.Center))
 	button.Label(tr("Close tab") + " " + t.title()).Tooltip(tr("Close tab"))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := button.Hovered()
 	button.Children(func() {
-		ui.Icon(c, closeIcon).FontSize(10).TextColor(foreground)
+		ui.Icon(closeIcon).Style(style.FontSize(10), style.TextColor(foreground))
 	})
 	if hovered {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		button.Background(foreground.Alpha(0.22))
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if !button.Clicked() {
 		return false
 	}
@@ -1704,42 +1754,44 @@ func (s *shell) spreadRecentName(source *app, path, name string) {
 	}
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // tabMenu is Chrome's tab menu in the app's own look: pin, close, close the
 // neighbours, close all, then the repository's path.
 func (s *shell) tabMenu(m *ui.Menu, t *tab, services ui.Services) {
 	if t.repository() || t.isOverview() {
-		if m.Item(tr("Rename tab")).Chosen() {
+		m.Item(tr("Rename tab")).OnClick(func() {
 			s.request(func() { s.renameTab(t) })
-		}
-		if m.Item(tr("Tab color")).Chosen() {
-			s.request(func() { s.tabColorTab = t; s.tabColorOpen = true; s.tabColorCustom = ui.Color{} })
-		}
+		})
+		m.Item(tr("Tab color")).OnClick(func() {
+			s.request(func() { s.tabColorTab = t; s.tabColorOpen = true; s.tabColorCustom = style.Color{} })
+		})
 		m.Separator()
 		label := "Pin tab"
 		if t.pinned {
 			label = "Unpin tab"
 		}
-		if m.Item(tr(label)).Chosen() {
+		m.Item(tr(label)).OnClick(func() {
 			s.request(func() { s.togglePin(t) })
-		}
+		})
 		m.Separator()
 	}
 	closeEnabled := s.canClose(t)
-	if m.Item(tr("Close tab")).Disabled(!closeEnabled).Chosen() {
+	m.Item(tr("Close tab")).Disabled(!closeEnabled).OnClick(func() {
 		s.request(func() { s.closeTab(t) })
-	}
-	if m.Item(tr("Close other tabs")).Disabled(!s.hasOtherClosable(t)).Chosen() {
+	})
+	m.Item(tr("Close other tabs")).Disabled(!s.hasOtherClosable(t)).OnClick(func() {
 		s.request(func() { s.closeOthers(t) })
-	}
-	if m.Item(tr("Close tabs to the right")).Disabled(!s.hasClosableRight(t)).Chosen() {
+	})
+	m.Item(tr("Close tabs to the right")).Disabled(!s.hasClosableRight(t)).OnClick(func() {
 		s.request(func() { s.closeRight(t) })
-	}
+	})
+	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 	if len(s.tabs) > 1 && m.Item(tr("Close all tabs")).Chosen() {
 		s.request(s.closeAll)
 	}
 	if t.repository() {
 		m.Separator()
-		if m.Item(tr("Copy repository path")).Chosen() {
+		m.Item(tr("Copy repository path")).OnClick(func() {
 			// The confirmation belongs on the page in front, which may not be
 			// the tab the menu was opened on.
 			toast := s.activeApp()
@@ -1747,7 +1799,7 @@ func (s *shell) tabMenu(m *ui.Menu, t *tab, services ui.Services) {
 				toast = t.app
 			}
 			toast.notifyCopied(services, "repository path", t.path())
-		}
+		})
 	}
 }
 
@@ -1755,57 +1807,67 @@ func (s *shell) tabMenu(m *ui.Menu, t *tab, services ui.Services) {
 // swatches, a well for a custom color, and the way back to the theme. The
 // chosen color is written to the repository's remembered history entry, so it
 // follows the repository into every future opening.
-func (s *shell) tabColorPanel(c *ui.Context, t *tab) {
+func (s *shell) tabColorPanel(t *tab) {
+	c := ui.Current()
 	theme := c.Theme()
 	hex, has := t.tabColorHex()
-	ui.Column(c).Gap(10).Padding(12).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tr("Tab color")).Bold()
-			ui.Spacer(c).Grow(1)
+	ui.Column().Style(style.Gap(10), style.Padding(12)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Text(tr("Tab color")).Style(style.FontWeight(style.Bold))
+			ui.Spacer().Style(style.Grow(1))
 			if has {
-				if navButton(c, tr("Reset tab color")).Clicked() {
+				// TODO(mygo 1.0): this handler changes s.tabColorOpen, s.tabColorTab, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				navButton(tr("Reset tab color")).OnClick(func() {
 					t.clearTabColor()
 					s.tabColorOpen = false
 					s.tabColorTab = nil
-				}
+				})
 			}
 		})
-		ui.Row(c).Gap(6).Wrap().Children(func() {
+		ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, name := range accentNames {
 				color := accentChoices[name]
 				chosen := has && hex == formatCustomAccent(color)
-				swatch := navButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
+				swatch := navButtonBase().Style(style.Width(26), style.Height(26), style.Radius(theme.Radius+4), style.Align(style.Center), style.Justify(style.Center))
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				swatch.Label(tr(name)).Tooltip(tr(name)).Background(color)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				switch {
 				case chosen:
-					swatch.Border(2, theme.Text)
+					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+					swatch.Border(2, style.Palette.Text)
 				case swatch.Hovered():
-					swatch.Border(2, theme.Text.Alpha(0.5))
+					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+					swatch.Border(2, style.Palette.Text.Alpha(0.5))
 				}
 				swatch.Children(func() {
 					if chosen {
-						ui.Icon(c, commitIcon).FontSize(14).TextColor(accentText(color))
+						// TODO(mygo 1.0): .TextColor(accentText(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Icon(commitIcon).Style(style.FontSize(14), style.TextColor(accentText(color)))
 					}
 				})
-				if swatch.Clicked() {
+				swatch.OnClick(func() {
 					// A swatch is a finished choice: apply it and put the palette away.
 					t.setTabColor(formatCustomAccent(color))
 					s.tabColorOpen = false
 					s.tabColorTab = nil
-				}
+				})
 			}
-			if s.tabColorCustom == (ui.Color{}) {
+			if s.tabColorCustom == (style.Color{}) {
 				if chosenColor, ok := parseCustomAccent(hex); ok {
 					s.tabColorCustom = chosenColor
 				} else {
-					s.tabColorCustom = ui.RGB(64, 105, 225)
+					s.tabColorCustom = style.RGB(64, 105, 225)
 				}
 			}
-			well := recordedInput(ui.ColorWell(c, &s.tabColorCustom)).Label(tr("Custom tab color")).
+			// TODO(mygo 1.0): ui.ColorWell takes a signal in 1.0, not a pointer: keep s.tabColorCustom in a *ui.Signal and pass it
+			well := recordedInput(ui.ColorWell(&s.tabColorCustom)).Label(tr("Custom tab color")).
 				Tooltip(tr("Choose a custom tab color"))
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			if well.Changed() {
 				t.setTabColor(formatCustomAccent(
-					ui.RGB(s.tabColorCustom.R, s.tabColorCustom.G, s.tabColorCustom.B)))
+					style.RGB(s.tabColorCustom.R, s.tabColorCustom.G, s.tabColorCustom.B)))
 			}
 		})
 	})
@@ -1813,9 +1875,9 @@ func (s *shell) tabColorPanel(c *ui.Context, t *tab) {
 
 // windowControlsView draws minimize, maximize or restore, full screen, and
 // close, since the system's are hidden.
-func (s *shell) windowControlsView(c *ui.Context) {
-	ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
-		s.windowControlView(c, "Minimize window", "Minimize", minimizeIcon,
+func (s *shell) windowControlsView() {
+	ui.Row().Style(style.Align(style.Center), style.Gap(2)).Children(func() {
+		s.windowControlView("Minimize window", "Minimize", minimizeIcon,
 			false, func() {
 				if s.window != nil {
 					s.window.Minimize()
@@ -1825,7 +1887,7 @@ func (s *shell) windowControlsView(c *ui.Context) {
 		if s.isMaximized() {
 			icon, tip = restoreIcon, "Restore"
 		}
-		s.windowControlView(c, "Maximize window", tip, icon, true, func() {
+		s.windowControlView("Maximize window", tip, icon, true, func() {
 			if s.window != nil {
 				s.window.ToggleMaximize()
 			}
@@ -1834,58 +1896,65 @@ func (s *shell) windowControlsView(c *ui.Context) {
 		if s.isFullScreen() {
 			icon, tip = exitFullscreenIcon, "Exit full screen"
 		}
-		s.windowControlView(c, "Full screen", tip, icon, false, func() {
+		s.windowControlView("Full screen", tip, icon, false, func() {
 			if s.window != nil {
 				s.window.ToggleFullScreen()
 			}
 		})
-		s.windowCloseView(c)
+		s.windowCloseView()
 	})
 }
 
 // windowControlView is one window control, with the maximize one telling
 // Windows where its snap layouts belong.
-func (s *shell) windowControlView(c *ui.Context, label, tip string, icon *ui.SVG, maximize bool, run func()) {
+func (s *shell) windowControlView(label, tip string, icon *ui.SVG, maximize bool, run func()) {
+	c := ui.Current()
 	theme := c.Theme()
-	button := navButtonBase(c).Size(windowControlSize, tabPillHeight).
-		Radius(pillRadius(theme)).Center()
+	// TODO(mygo 1.0): .Radius(pillRadius(theme)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	button := navButtonBase().Style(style.Width(windowControlSize), style.Height(tabPillHeight), style.Radius(pillRadius(theme)), style.Align(style.Center), style.Justify(style.Center))
 	button.Label(tr(label)).Tooltip(tr(tip))
 	if maximize && s.window != nil {
 		button.MaximizeButton()
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := button.Hovered()
 	button.Children(func() {
-		ui.Icon(c, icon).FontSize(13).TextColor(theme.TextMuted)
+		ui.Icon(icon).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
 	})
 	if hovered {
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.SurfaceHover)
 	}
-	if button.Clicked() {
+	button.OnClick(func() {
 		run()
-	}
+	})
 }
 
 // windowCloseView is the close control, red on hover as every window's is.
-func (s *shell) windowCloseView(c *ui.Context) {
+func (s *shell) windowCloseView() {
+	c := ui.Current()
 	theme := c.Theme()
-	button := navButtonBase(c).Size(windowControlSize, tabPillHeight).
-		Radius(pillRadius(theme)).Center()
+	// TODO(mygo 1.0): .Radius(pillRadius(theme)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	button := navButtonBase().Style(style.Width(windowControlSize), style.Height(tabPillHeight), style.Radius(pillRadius(theme)), style.Align(style.Center), style.Justify(style.Center))
 	tip := "Close"
 	if trayReady {
 		tip = "Minimize to the tray"
 	}
 	button.Label(tr("Close window")).Tooltip(tr(tip))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := button.Hovered()
 	button.Children(func() {
-		color := theme.TextMuted
+		color := style.Palette.TextMuted
 		if hovered {
-			color = theme.Danger
+			color = style.Palette.Danger
 		}
-		ui.Icon(c, closeIcon).FontSize(13).TextColor(color)
+		ui.Icon(closeIcon).Style(style.FontSize(13), style.TextColor(color))
 	})
 	if hovered {
-		button.Background(theme.Danger.Alpha(0.16))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(style.Palette.Danger.Alpha(0.16))
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if button.Clicked() && s.window != nil {
 		s.window.Close()
 	}
@@ -1939,10 +2008,10 @@ func (t *tab) tabColorHex() (string, bool) {
 	return t.app.recentTabColorHex(t.path())
 }
 
-func (t *tab) tabColor() (ui.Color, bool) {
+func (t *tab) tabColor() (style.Color, bool) {
 	hex, ok := t.tabColorHex()
 	if !ok {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	return parseCustomAccent(hex)
 }
@@ -2077,7 +2146,10 @@ func (s *shell) startResourceMonitor() {
 						// Draw the bar again only when the digits on it changed.
 						if cpu, mb := int(snapshot.CPUPercent+0.5), int(snapshot.RSSBytes>>20); cpu != shownCPU || mb != shownMB {
 							shownCPU, shownMB = cpu, mb
-							mygo.RunOnMain(func() { s.window.Invalidate() })
+							mygo.RunOnMain(func() {
+								// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
+								s.window.Invalidate()
+							})
 						}
 						// Go keeps memory it no longer needs for a long time; give
 						// it back when a lot is idle, so a spike does not linger.

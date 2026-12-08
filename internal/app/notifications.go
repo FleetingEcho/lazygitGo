@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -256,6 +257,7 @@ func safeError(err error) string {
 	return repository.RedactSecrets(err.Error())
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // notifyCopied writes text to the clipboard and says so, so a copy is never
 // silent: what was copied is named, and the value itself shows for the ones
 // that are hard to see (a hash, a branch name).
@@ -276,7 +278,8 @@ func shorten(text string, limit int) string {
 
 // flushToasts turns the notifications actions queued into MyGo toasts, at the
 // end of the build pass that has a context to add them with.
-func (a *app) flushToasts(c *ui.Context) {
+func (a *app) flushToasts() {
+	c := ui.Current()
 	for _, pending := range a.pendingToasts {
 		// Every notification goes away after the same short time, whatever
 		// asked for longer. The toolkit stops the clock while the pointer is
@@ -314,76 +317,92 @@ func (a *app) flushToasts(c *ui.Context) {
 // close control and the action the notification offers, such as opening the
 // command log after a failure. The newest sits highest, where a new one
 // always shows in the same place, clear of the work the eye was reading.
-func (a *app) toastViewport(c *ui.Context, topInset float32) {
+func (a *app) toastViewport(topInset float32) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
+	ui.ToastViewportBase(func(viewport ui.Element, toasts []ui.Toast) {
+		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		viewport.Padding(topInset+16, 16, 16, 16).
-			AlignItems(ui.End).Justify(ui.Start).Gap(8)
+			AlignItems(s.End).Justify(s.Start).Gap(8)
 		for i := len(toasts) - 1; i >= 0; i-- {
 			toast := toasts[i]
-			parts := ui.ToastBase(c, toast)
+			// TODO(mygo 1.0): ui.ToastBase is gone: ToastViewportBase's toast function gets each toast's ToastParts, and c.AddToast adds one
+			parts := ui.ToastBase(toast)
 			icon, color := toastLook(theme, toast.Type)
-			parts.Root.Row().AlignItems(ui.Start).Gap(10).Padding(10, 12).
+			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .MaxWidth is an attribute now: put s.MaxWidth(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Row is an attribute now: put s.Direction(s.Horizontal) in the element's Style, given a signal or a function of the state
+			parts.Root.Row().AlignItems(s.Start).Gap(10).Padding(10, 12).
 				Radius(theme.Radius+2).MaxWidth(400).
-				Background(theme.Surface).Border(1, color.Alpha(0.55)).
-				Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.22))
+				Background(s.Palette.Surface).Border(1, color.Alpha(0.55)).
+				Shadow(0, 8, 24, 0, s.RGBA(0, 0, 0, 0.22))
 			parts.Root.Children(func() {
-				ui.Icon(c, icon).FontSize(15).TextColor(color).Padding(1, 0)
-				ui.Column(c).Gap(3).Grow(1).Children(func() {
-					ui.Text(c, toast.Title).Bold()
+				// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(icon).Style(s.FontSize(15), s.TextColor(color), s.Padding(1, 0))
+				ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
+					ui.Text(toast.Title).Style(s.FontWeight(s.Bold))
 					if toast.Description != "" {
-						ui.Text(c, toast.Description).TextColor(theme.TextMuted).
-							FontSize(theme.FontSize - 1).MaxWidth(320)
+						ui.Text(toast.Description).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.MaxWidth(320))
 					}
 					extraActions, _ := toast.Data.([]appToastAction)
 					if toast.Action != "" || len(extraActions) > 0 {
-						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 							if toast.Action != "" {
-								action := navButtonBase(c).Label(toast.Action).Padding(2, 0).Gap(4).
-									AlignSelf(ui.Start)
+								action := navButtonBase().Label(toast.Action).Style(s.Padding(2, 0), s.Gap(4), s.AlignSelf(s.Start))
+								// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 								action.TextColor(color)
 								action.Children(func() {
-									ui.Text(c, toast.Action).FontSize(theme.FontSize - 1).Bold()
+									ui.Text(toast.Action).Style(s.FontSize(theme.FontSize-1), s.FontWeight(s.Bold))
 								})
-								if action.Clicked() {
+								action.OnClick(func() {
 									if toast.OnAction != nil {
 										toast.OnAction()
 									}
 									c.CloseToast(toast.ID)
-								}
+								})
 							}
 							if actions, ok := toast.Data.([]appToastAction); ok {
 								for _, extra := range actions {
-									action := navButtonBase(c).Label(extra.label).Padding(2, 0).AlignSelf(ui.Start)
+									action := navButtonBase().Label(extra.label).Style(s.Padding(2, 0), s.AlignSelf(s.Start))
+									// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 									action.TextColor(color)
 									action.Children(func() {
-										ui.Text(c, extra.label).FontSize(theme.FontSize - 1).Bold()
+										ui.Text(extra.label).Style(s.FontSize(theme.FontSize-1), s.FontWeight(s.Bold))
 									})
-									if action.Clicked() {
+									action.OnClick(func() {
 										if extra.onAction != nil {
 											extra.onAction()
 										}
 										c.CloseToast(toast.ID)
-									}
+									})
 								}
 							}
 						})
 					}
 				})
-				dismiss := navButtonBase(c).Label(tr("Dismiss notification")).Padding(2)
+				dismiss := navButtonBase().Label(tr("Dismiss notification")).Style(s.Padding(2))
 				dismiss.Children(func() {
-					ui.Icon(c, closeIcon).FontSize(12).TextColor(theme.TextMuted)
+					ui.Icon(closeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
-				if dismiss.Clicked() {
+				dismiss.OnClick(func() {
 					c.CloseToast(toast.ID)
-				}
+				})
 			})
 		}
 	})
 }
 
 // toastLook picks the icon and color a notification's kind shows with.
-func toastLook(theme *ui.Theme, kind string) (*ui.SVG, ui.Color) {
+func toastLook(theme *ui.Theme, kind string) (*ui.SVG, s.Color) {
 	switch kind {
 	case "error":
 		return conflictIcon, theme.Danger

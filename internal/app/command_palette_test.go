@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -543,8 +543,8 @@ func TestCommandPaletteFilePathPansOnlyWhenTruncatedAndHovered(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := newShell(nil)
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				s.commandPaletteRow(c, commandCandidate{
+			tt := ui.NewTesterWith(func() {
+				s.commandPaletteRow(commandCandidate{
 					ID: commandID("files/open/" + test.path), Label: test.path,
 					Detail: "Open in the Editor", Group: commandGroupNavigation, Enabled: true,
 				}, true, false, false, func() {})

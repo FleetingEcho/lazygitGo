@@ -21,7 +21,8 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type avatarRoundTripper func(*http.Request) (*http.Response, error)
@@ -369,11 +370,11 @@ func TestAuthorAvatarLoadsWithoutChangingLayoutOrShowingErrors(t *testing.T) {
 	a.authorAvatars = store
 	a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{base + "/team/repo.git"}}}
 	commit := repository.Commit{AuthorName: "Ada Lovelace", AuthorEmail: "ada@example.com"}
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Background(c.Theme().Background).Children(func() {
-			ui.Row(c).Gap(12).Children(func() {
+	tester := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Background(style.Palette.Background)).Children(func() {
+			ui.Row().Style(style.Gap(12)).Children(func() {
 				for _, size := range []float32{18, 24, 36} {
-					a.authorAvatar(c, commit, size)
+					a.authorAvatar(commit, size)
 				}
 			})
 		})
@@ -430,7 +431,7 @@ func TestAuthorAvatarFetchFailuresNeverCreateNotifications(t *testing.T) {
 	a.authorAvatars = store
 	a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"https://code.internal/team/repo.git"}}}
 	commit := repository.Commit{AuthorName: "Ada", AuthorEmail: "ada@example.com"}
-	tester := ui.NewTester(func(c *ui.Context) { a.authorAvatar(c, commit, 36) }, 100, 100)
+	tester := ui.NewTester(func() { a.authorAvatar(commit, 36) }, 100, 100)
 	source, _ := avatarSourceFor("https://code.internal/team/repo", commit)
 	if waitAvatar(t, store, source) != nil {
 		t.Fatal("failed avatar returned a bitmap")
@@ -604,10 +605,10 @@ func TestCachedAvatarsLeaveTheUIIdle(t *testing.T) {
 	a.authorAvatars = store
 	a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{source.origin + "/team/repo.git"}}}
 	builds := 0
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
 		builds++
 		store.beginFrame(true)
-		a.authorAvatar(c, repository.Commit{AuthorName: "Ada", AuthorEmail: source.email}, 36)
+		a.authorAvatar(repository.Commit{AuthorName: "Ada", AuthorEmail: source.email}, 36)
 	}, 100, 100)
 	before := requests.Load()
 	for range 20 {

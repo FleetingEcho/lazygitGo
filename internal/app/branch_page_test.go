@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -38,9 +39,9 @@ func TestBranchHeaderOmitsMaximizeButKeepsRename(t *testing.T) {
 func TestBranchHistoryLoadingIsCentered(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.branchCommitsLoading = true
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			a.branchCommitsView(c, repository.Branch{Name: "main", Head: true})
+	tester := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			a.branchCommitsView(repository.Branch{Name: "main", Head: true})
 		})
 	}, 400, 420)
 	tester.Frame()

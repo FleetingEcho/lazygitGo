@@ -5,7 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -80,7 +81,7 @@ func (a *app) editedTheme() *namedCustomTheme {
 // useCustomTheme saves the edited theme if it is still a draft and makes it
 // the window's theme. A separately chosen accent would paint over the custom
 // accent, so it is cleared.
-func (a *app) useCustomTheme(c *ui.Context) {
+func (a *app) useCustomTheme() {
 	state := &a.settingsUI
 	if state.themeEditorIndex < 0 {
 		name := strings.TrimSpace(state.themeEditorName)
@@ -98,7 +99,7 @@ func (a *app) useCustomTheme(c *ui.Context) {
 	state.themeEditorNameErr = ""
 	a.settings.Theme = customThemeValue(a.editedTheme().Name)
 	a.settings.Accent = ""
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
 // themeNameProblem says why name cannot name the theme at index (-1 for a
@@ -171,7 +172,8 @@ func (a *app) confirmDeleteCustomTheme(name string) {
 	})
 }
 
-func (a *app) themeEditorModal(c *ui.Context) {
+func (a *app) themeEditorModal() {
+	c := ui.Current()
 	if !a.settingsUI.themeEditorOpen {
 		return
 	}
@@ -179,93 +181,95 @@ func (a *app) themeEditorModal(c *ui.Context) {
 		draft.customThemeSetting = customThemeFromTheme(c.Theme())
 	}
 	theme := c.Theme()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			ui.Column(c).Width(940).Height(660).MaxWidthPercent(94).MaxHeightPercent(92).
-				Padding(22).Gap(16).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius+10).
-				Shadow(0, 24, 64, 0, ui.RGBA(0, 0, 0, 0.3)).Clip().
+			ui.Column().Style(s.Width(940), s.Height(660), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+10), s.Shadow(s.BoxShadow{X: 0, Y: 24, Blur: 64, Spread: 0, Color: s.RGBA(0, 0, 0, 0.3)}), s.Overflow(s.Clip)).
 				Role(ui.RoleDialog).Label(tr("Customize theme")).
 				Children(func() {
-					a.themeEditorHeader(c)
-					mode := recordedInput(ui.Segmented(c, &a.settingsUI.themeEditorMode, tr("Visual"), tr("JSON"))).
-						AlignSelf(ui.Start).Label(tr("Theme editing mode"))
+					a.themeEditorHeader()
+					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep a.settingsUI.themeEditorMode in a *ui.Signal and pass it
+					mode := recordedInput(ui.Segmented(&a.settingsUI.themeEditorMode, tr("Visual"), tr("JSON"))).
+						Style(s.AlignSelf(s.Start)).Label(tr("Theme editing mode"))
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					if mode.Changed() && a.settingsUI.themeEditorMode == themeEditorJSONMode {
 						a.seedThemeJSON()
 					}
-					ui.Row(c).Grow(1).MinHeight(0).FillWidth().Gap(18).Children(func() {
+					ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(18)).Children(func() {
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if a.settingsUI.themeEditorMode == themeEditorJSONMode {
-							a.themeEditorJSONView(c)
+							a.themeEditorJSONView()
 						} else {
-							ui.Scroll(c).Grow(1).MinHeight(0).FillHeight().Children(func() {
-								ui.Column(c).FillWidth().Gap(14).Padding(2, 10, 8, 2).Children(func() {
-									a.themeEditorBase(c)
-									a.themeEditorFields(c)
+							ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Height(s.Fill)).Children(func() {
+								ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(2, 10, 8, 2)).Children(func() {
+									a.themeEditorBase()
+									a.themeEditorFields()
 								})
 							})
 						}
-						ui.Box(c).Width(1).Background(theme.Border)
-						a.themeEditorPreview(c)
+						ui.Box().Style(s.Width(1), s.Background(s.Palette.Border))
+						a.themeEditorPreview()
 					})
-					ui.Divider(c)
-					a.themeEditorFooter(c)
+					ui.Divider()
+					a.themeEditorFooter()
 				})
-			if back.OverlayShortcut(0, ui.KeyEscape) {
+			back.OverlayShortcut(0, ui.KeyEscape, func() {
 				a.closeThemeEditor()
-			}
+			})
 		})
 	})
 }
 
-func (a *app) themeEditorHeader(c *ui.Context) {
+func (a *app) themeEditorHeader() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-		ui.Box(c).Size(38, 38).Radius(theme.Radius + 4).Center().
-			Background(theme.Accent.Alpha(0.12)).Children(func() {
-			ui.Icon(c, themeIcon).FontSize(19).TextColor(theme.Accent)
+	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+		// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(38), s.Height(38), s.Radius(theme.Radius+4), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+			Accent.Alpha(0.12))).Children(func() {
+			ui.Icon(themeIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 		})
-		ui.Column(c).Gap(2).Grow(1).Children(func() {
-			ui.Text(c, tr("Customize theme")).FontSize(21).Bold()
+		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+			ui.Text(tr("Customize theme")).Style(s.FontSize(21), s.FontWeight(s.Bold))
 			hint := "Pick any color. Every change applies to the whole window and is saved automatically."
 			if a.settingsUI.themeEditorMode == themeEditorJSONMode {
 				hint = "Apply JSON to preview it. Save theme to use it in the window."
 			}
-			ui.Text(c, tr(hint)).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+			ui.Text(tr(hint)).
+				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 		})
-		iconButton(c, "Close theme editor", "Escape", closeIcon, false, a.closeThemeEditor)
+		iconButton("Close theme editor", "Escape", closeIcon, false, a.closeThemeEditor)
 	})
 }
 
 // themeEditorBase groups theme selection, creation and palette actions. The
 // selector is for saved themes only; entering text never switches a theme.
-func (a *app) themeEditorBase(c *ui.Context) {
+func (a *app) themeEditorBase() {
+	c := ui.Current()
 	theme := c.Theme()
-	islandCard(c, ui.Column(c).FillWidth().Gap(12).Padding(14)).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, tr("Your themes")).Bold()
-				ui.Text(c, tr("Each custom theme is saved under its own name")).
-					TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+	islandCard(ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(14))).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(tr("Your themes")).Style(s.FontWeight(s.Bold))
+				ui.Text(tr("Each custom theme is saved under its own name")).
+					Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 			})
-			a.themeEditorNewThemeButton(c)
+			a.themeEditorNewThemeButton()
 		})
-		ui.Divider(c)
-		a.themeEditorNamePicker(c)
-		ui.Divider(c)
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tr("Colors")).TextColor(theme.TextMuted).
-				FontSize(theme.FontSize - 1).Grow(1)
-			copyFrom := navButton(c, "").Label(tr("Copy colors from a built-in theme")).
-				Tooltip(tr("Replace your colors with a built-in palette")).Gap(6)
+		ui.Divider()
+		a.themeEditorNamePicker()
+		ui.Divider()
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(tr("Colors")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
+			copyFrom := navButton("").Label(tr("Copy colors from a built-in theme")).
+				Tooltip(tr("Replace your colors with a built-in palette")).Style(s.Gap(6))
 			copyFrom.Children(func() {
-				ui.Icon(c, themeIcon).FontSize(14)
-				ui.Text(c, tr("Copy from"))
+				ui.Icon(themeIcon).Style(s.FontSize(14))
+				ui.Text(tr("Copy from"))
 			})
 			copyFrom.PopoverMenuButton(func(m *ui.Menu) {
 				light, dark := themeNamesByBrightness()
@@ -276,11 +280,11 @@ func (a *app) themeEditorBase(c *ui.Context) {
 					group := group
 					m.Submenu(tr(group.label), func(sub *ui.Menu) {
 						for _, name := range group.names {
-							if sub.Item(name).Chosen() {
+							sub.Item(name).OnClick(func() {
 								source := themeForSettings(appSettings{Theme: name}, theme.Dark)
 								a.editedTheme().customThemeSetting = customThemeFromTheme(source)
-								a.useCustomTheme(c)
-							}
+								a.useCustomTheme()
+							})
 						}
 					})
 				}
@@ -289,7 +293,8 @@ func (a *app) themeEditorBase(c *ui.Context) {
 	})
 }
 
-func (a *app) themeEditorFields(c *ui.Context) {
+func (a *app) themeEditorFields() {
+	c := ui.Current()
 	theme := c.Theme()
 	resolved := buildCustomTheme(a.editedTheme().customThemeSetting)
 	lastGroup := ""
@@ -299,9 +304,9 @@ func (a *app) themeEditorFields(c *ui.Context) {
 			return
 		}
 		title, indices := lastGroup, groupBody
-		settingsChoiceCard(c, title, "", func() {
+		settingsChoiceCard(title, "", func() {
 			for _, i := range indices {
-				a.themeEditorRow(c, i, resolved)
+				a.themeEditorRow(i, resolved)
 			}
 		})
 	}
@@ -313,50 +318,56 @@ func (a *app) themeEditorFields(c *ui.Context) {
 		groupBody = append(groupBody, i)
 	}
 	flush()
-	ui.Text(c, tr("Shades marked Auto follow the colors above them until you set them yourself.")).
-		TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+	ui.Text(tr("Shades marked Auto follow the colors above them until you set them yourself.")).
+		Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 }
 
 // themeEditorRow is one color: its name, its hex value, the color well that
 // opens the picker, and the way back to Auto for a derived shade.
-func (a *app) themeEditorRow(c *ui.Context, index int, resolved *ui.Theme) {
+func (a *app) themeEditorRow(index int, resolved *ui.Theme) {
+	c := ui.Current()
 	theme := c.Theme()
 	field := themeColorFields[index]
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	c.Key("theme-color:" + field.key)
 	current := themeFieldColor(resolved, field.key)
-	current = ui.RGB(current.R, current.G, current.B)
+	current = s.RGB(current.R, current.G, current.B)
 	if a.settingsUI.themeEditorColors[index] != current {
 		a.settingsUI.themeEditorColors[index] = current
 	}
 	_, set := a.editedTheme().Colors[field.key]
-	ui.Row(c).AlignItems(ui.Center).Gap(12).MinHeight(44).Children(func() {
-		ui.Column(c).Gap(2).Grow(1).Children(func() {
-			ui.Text(c, tr(field.label)).Bold()
-			ui.Text(c, tr(field.hint)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.MinHeight(44)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+			ui.Text(tr(field.label)).Style(s.FontWeight(s.Bold))
+			ui.Text(tr(field.hint)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if field.derived && !set {
-			ui.Badge(c, tr("Auto"))
+			ui.Badge(tr("Auto"))
 		}
-		ui.Text(c, formatCustomAccent(current)).TextColor(theme.TextMuted).Selectable()
+		ui.Text(formatCustomAccent(current)).Style(s.TextColor(s.Palette.TextMuted)).Selectable()
+		// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 		services := c.Services()
 		hex := formatCustomAccent(current)
-		flatIconButton(c, "Copy color", "Copy the hex value", copyIcon, 14, 5, false,
+		flatIconButton("Copy color", "Copy the hex value", copyIcon, 14, 5, false,
 			func() { a.notifyCopied(services, "color", hex) })
-		well := recordedInput(ui.ColorWell(c, &a.settingsUI.themeEditorColors[index])).
+		// TODO(mygo 1.0): ui.ColorWell takes a signal in 1.0, not a pointer: keep a.settingsUI.themeEditorColors[index] in a *ui.Signal and pass it
+		well := recordedInput(ui.ColorWell(&a.settingsUI.themeEditorColors[index])).
 			Label(trf("%s color", tr(field.label))).Tooltip(tr("Choose a color"))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if well.Changed() {
 			picked := a.settingsUI.themeEditorColors[index]
 			edited := a.editedTheme()
 			if edited.Colors == nil {
 				edited.Colors = map[string]string{}
 			}
-			edited.Colors[field.key] = formatCustomAccent(ui.RGB(picked.R, picked.G, picked.B))
-			a.useCustomTheme(c)
+			edited.Colors[field.key] = formatCustomAccent(s.RGB(picked.R, picked.G, picked.B))
+			a.useCustomTheme()
 		}
 		if field.derived && set {
-			flatIconButton(c, "Auto", "Follow the colors above again", revertIcon, 15, 6, false, func() {
+			flatIconButton("Auto", "Follow the colors above again", revertIcon, 15, 6, false, func() {
 				delete(a.editedTheme().Colors, field.key)
-				a.useCustomTheme(c)
+				a.useCustomTheme()
 			})
 		}
 	})
@@ -364,74 +375,89 @@ func (a *app) themeEditorRow(c *ui.Context, index int, resolved *ui.Theme) {
 
 // themeEditorPreview is a small sample of the window drawn with the palette
 // being edited, so a color can be judged without closing the dialog.
-func (a *app) themeEditorPreview(c *ui.Context) {
+func (a *app) themeEditorPreview() {
+	c := ui.Current()
 	palette := a.editedTheme().customThemeSetting
 	if preview := a.settingsUI.themeEditorJSON.preview; a.settingsUI.themeEditorMode == themeEditorJSONMode && preview != nil {
 		palette = preview.customThemeSetting
 	}
 	t := buildCustomTheme(palette)
-	ui.Column(c).Width(290).FillHeight().Gap(10).Padding(14).
-		Background(t.Background).Border(1, t.Border).Radius(frameTheme(c).Radius + 6).Children(func() {
-		ui.Text(c, tr("Preview")).Bold().TextColor(t.TextMuted).FontSize(c.Theme().FontSize - 2)
-		ui.Column(c).FillWidth().Gap(8).Padding(12).
-			Background(t.Surface).Border(1, t.Border).Radius(frameTheme(c).Radius + 4).Children(func() {
-			ui.Text(c, tr("Commit message")).Bold().TextColor(t.Text)
-			ui.Text(c, tr("Muted text")).TextColor(t.TextMuted).FontSize(c.Theme().FontSize - 1)
-			ui.Row(c).Gap(6).Children(func() {
+	// TODO(mygo 1.0): .Background(t.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(frameTheme().Radius + 6) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Width(290), s.Height(s.Fill), s.Gap(10), s.Padding(14), s.Background(t.Background), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(frameTheme().Radius+6)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(tr("Preview")).Style(s.FontWeight(s.Bold), s.TextColor(t.TextMuted), s.FontSize(c.Theme().FontSize-2))
+		// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Radius(frameTheme().Radius + 4) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(frameTheme().Radius+4)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("Commit message")).Style(s.FontWeight(s.Bold), s.TextColor(t.Text))
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("Muted text")).Style(s.TextColor(t.TextMuted), s.FontSize(c.Theme().FontSize-1))
+			ui.Row().Style(s.Gap(6)).Children(func() {
 				primary := tr("Primary")
 				if currentLanguage != defaultLanguage {
 					primary = tr("Primary theme button")
 				}
-				previewPill(c, primary, t.Accent, t.AccentText, t.Accent)
-				previewPill(c, tr("Hover"), t.AccentHover, t.AccentText, t.AccentHover)
-				previewPill(c, tr("Pressed"), t.AccentPressed, t.AccentText, t.AccentPressed)
+				previewPill(primary, t.Accent, t.AccentText, t.Accent)
+				previewPill(tr("Hover"), t.AccentHover, t.AccentText, t.AccentHover)
+				previewPill(tr("Pressed"), t.AccentPressed, t.AccentText, t.AccentPressed)
 			})
 		})
-		ui.Column(c).FillWidth().Gap(2).Children(func() {
-			previewRow(c, t, tr("Selected row"), t.Selection, t.Text)
-			previewRow(c, t, tr("Surface hover"), t.SurfaceHover, t.Text)
-			previewRow(c, t, tr("Surface pressed"), t.SurfacePressed, t.Text)
-			previewRow(c, t, tr("Plain row"), t.Background, t.TextMuted)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			previewRow(t, tr("Selected row"), t.Selection, t.Text)
+			previewRow(t, tr("Surface hover"), t.SurfaceHover, t.Text)
+			previewRow(t, tr("Surface pressed"), t.SurfacePressed, t.Text)
+			previewRow(t, tr("Plain row"), t.Background, t.TextMuted)
 		})
-		ui.Row(c).Gap(6).Children(func() {
-			previewPill(c, "+12", t.Success.Alpha(0.18), t.Success, t.Success)
+		ui.Row().Style(s.Gap(6)).Children(func() {
+			previewPill("+12", t.Success.Alpha(0.18), t.Success, t.Success)
 			// The letter is Git's own status mark, the one the Changes list shows.
-			previewPill(c, changeStatusLetter(changeRow{file: repository.File{Status: " M"}}), t.Warning.Alpha(0.18), t.Warning, t.Warning)
-			previewPill(c, "−4", t.Danger.Alpha(0.18), t.Danger, t.Danger)
+			previewPill(changeStatusLetter(changeRow{file: repository.File{Status: " M"}}), t.Warning.Alpha(0.18), t.Warning, t.Warning)
+			previewPill("−4", t.Danger.Alpha(0.18), t.Danger, t.Danger)
 		})
 	})
 }
 
 // frameTheme is the frame's theme, as a short alias for the preview's metrics.
-func frameTheme(c *ui.Context) *ui.Theme { return c.Theme() }
+func frameTheme() *ui.Theme { c := ui.Current(); return c.Theme() }
 
-func previewPill(c *ui.Context, label string, fill, text, border ui.Color) {
-	ui.Box(c).Padding(3, 9).Radius(frameTheme(c).Radius).Background(fill).Border(1, border.Alpha(0.5)).Children(func() {
-		ui.Text(c, label).TextColor(text).FontSize(frameTheme(c).FontSize - 1).SingleLine()
+func previewPill(label string, fill, text, border s.Color) {
+	// TODO(mygo 1.0): .Radius(frameTheme().Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(border.Alpha(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Padding(3, 9), s.Radius(frameTheme().Radius), s.Background(fill), s.BorderWidth(1), s.BorderColor(border.Alpha(0.5))).Children(func() {
+		// TODO(mygo 1.0): .FontSize(frameTheme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(s.TextColor(text), s.FontSize(frameTheme().FontSize-1), s.SingleLine(true))
 	})
 }
 
-func previewRow(c *ui.Context, t *ui.Theme, label string, fill, text ui.Color) {
-	ui.Box(c).FillWidth().Padding(6, 10).Radius(frameTheme(c).Radius).Background(fill).Children(func() {
-		ui.Text(c, label).TextColor(text).SingleLine()
+func previewRow(t *ui.Theme, label string, fill, text s.Color) {
+	// TODO(mygo 1.0): .Radius(frameTheme().Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(s.Fill), s.Padding(6, 10), s.Radius(frameTheme().Radius), s.Background(fill)).Children(func() {
+		ui.Text(label).Style(s.TextColor(text), s.SingleLine(true))
 	})
 }
 
-func (a *app) themeEditorFooter(c *ui.Context) {
+func (a *app) themeEditorFooter() {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		previous := a.settingsUI.themeEditorPrevious
 		if a.settingsUI.themeEditorMode == themeEditorVisual && a.settingsUI.themeEditorCreated && previous != "" {
-			flatIconButton(c, "Discard and go back", trf("Remove this theme and switch back to %s", previous), backIcon, 17, 8, false, func() {
+			flatIconButton("Discard and go back", trf("Remove this theme and switch back to %s", previous), backIcon, 17, 8, false, func() {
 				a.removeCustomTheme(a.settingsUI.themeEditorIndex, previous)
-				a.settingsChanged(c)
+				a.settingsChanged()
 				a.closeThemeEditor()
 			})
 		}
-		ui.Text(c, tr("Your custom themes are remembered the next time you open the app")).
-			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
-		if navPrimaryButton(c, tr("Done")).Clicked() {
+		ui.Text(tr("Your custom themes are remembered the next time you open the app")).
+			Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
+		navPrimaryButton(tr("Done")).OnClick(func() {
 			a.closeThemeEditor()
-		}
+		})
 	})
 }

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 type codeSearchReplaceOpenDocument struct {

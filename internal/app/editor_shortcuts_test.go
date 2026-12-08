@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 func TestEditorShortcutDefaultsIncludePreferredAlternatives(t *testing.T) {
@@ -227,8 +227,8 @@ func TestCustomEditorShortcutsWorkThroughNativeEditorInput(t *testing.T) {
 	}
 	state := &editor.State{Buffer: editor.NewBuffer("one\ntwo\nthree\n")}
 	a.applyCodeEditorPreferences(state)
-	tester := ui.NewTester(func(c *ui.Context) {
-		editor.View(c, state).Fill().AutoFocus()
+	tester := ui.NewTester(func() {
+		editor.View(state).Fill().AutoFocus()
 	}, 600, 400)
 	tester.Frame()
 	state.Select(0, 0)
@@ -268,8 +268,8 @@ func TestCustomEditorShortcutsLeaveUnmodifiedNativeCommandsAlone(t *testing.T) {
 	buffer.SetLanguage(editor.LanguageFor("main.go"))
 	state := &editor.State{Buffer: buffer}
 	a.applyCodeEditorPreferences(state)
-	tester := ui.NewTester(func(c *ui.Context) {
-		editor.View(c, state).Fill().AutoFocus()
+	tester := ui.NewTester(func() {
+		editor.View(state).Fill().AutoFocus()
 	}, 600, 400)
 	tester.Frame()
 	state.Select(0, 0)
@@ -301,8 +301,8 @@ func TestPreferredEditorBindingsWorkWithoutConfiguration(t *testing.T) {
 			a := &app{}
 			state := &editor.State{Buffer: editor.NewBuffer("one\ntwo\nthree\n")}
 			a.applyCodeEditorPreferences(state)
-			tester := ui.NewTester(func(c *ui.Context) {
-				editor.View(c, state).Fill().AutoFocus()
+			tester := ui.NewTester(func() {
+				editor.View(state).Fill().AutoFocus()
 			}, 600, 400)
 			tester.Frame()
 			state.Select(test.start, test.start)

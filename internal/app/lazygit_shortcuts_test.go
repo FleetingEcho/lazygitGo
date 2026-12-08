@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 func selectFeatureForShortcut(t *testing.T, h *harness) {

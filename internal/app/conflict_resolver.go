@@ -3,8 +3,9 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // The conflict resolver is the merge tool's view of a conflicted file: the
@@ -34,13 +35,13 @@ func (a *app) toggleConflictResolver() {
 }
 
 // conflictResolverButton is the header toggle: filled while the resolver shows.
-func (a *app) conflictResolverButton(c *ui.Context) {
+func (a *app) conflictResolverButton() {
 	label, tooltip := "Resolver view", "Resolve conflicts beside the stage you choose, with buttons on every conflict"
 	if a.conflictResolverActive() {
 		label, tooltip = "Markers editor", "Show the plain file with its conflict markers"
 	}
 	// Filled with the accent while the resolver shows, as the layout toggle is.
-	renderActionControl(c, actionControl{
+	renderActionControl(actionControl{
 		label: label, tooltip: tooltip, icon: diffSplitIcon, primary: a.conflictResolverActive(),
 		disabled: a.conflictState == nil || a.conflictView == nil, run: a.toggleConflictResolver,
 	}, false)
@@ -132,10 +133,13 @@ func (a *app) conflictResolverOldText() (title, text string) {
 }
 
 // conflictResolverPane draws the resolver for the open conflict.
-func (a *app) conflictResolverPane(c *ui.Context, theme *ui.Theme) {
+func (a *app) conflictResolverPane(theme *ui.Theme) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.conflictSaveError != "" {
-		ui.Text(c, trf("Could not save the file: %s", a.conflictSaveError)).
-			TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+		// TODO(mygo 1.0): .TextColor(theme.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(trf("Could not save the file: %s", a.conflictSaveError)).
+			Style(s.TextColor(theme.Danger), s.FontSize(theme.FontSize-1))
 	}
 	state := a.conflictResolver
 	if state == nil {
@@ -168,26 +172,33 @@ func (a *app) conflictResolverPane(c *ui.Context, theme *ui.Theme) {
 	for i, region := range regions {
 		state.LineActions = append(state.LineActions, editor.DiffLineAction{Side: editor.DiffNew, Line: region.start, Key: i})
 	}
-	state.RenderLineActions = func(c *ui.Context, bar ui.Element, action editor.DiffLineAction) {
-		a.conflictResolverActions(c, theme, bar, action.Key.(int), regions)
+	state.RenderLineActions = func(bar ui.Element, action editor.DiffLineAction) {
+		a.conflictResolverActions(theme, bar, action.Key.(int), regions)
 	}
 	if a.conflictScrollTo >= 0 && state.ViewportHeight() > 0 {
 		state.SetScrollY(state.LineTop(editor.DiffNew, a.conflictScrollTo))
 		a.conflictScrollTo = -1
 	}
 
-	ui.Column(c).Grow(1).Gap(2).Children(func() {
-		ui.Row(c).Gap(8).Padding(0, theme.Space(1)).Children(func() {
-			ui.Text(c, tr(title)).Bold().TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine()
-			ui.Spacer(c).Grow(1)
-			ui.Text(c, tr("Result (Working Tree)")).Bold().TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine()
+	ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+		// TODO(mygo 1.0): .Padding(theme.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(s.Gap(8), s.Padding(0, theme.Space(1))).Children(func() {
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
+			ui.Spacer().Style(s.Grow(1))
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("Result (Working Tree)")).Style(s.FontWeight(s.Bold), s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
 		})
-		a.keyboardPane(c, "conflict-editor", editor.DiffView(c, state).Grow(1)).Label(tr("Conflict resolver"))
+		a.keyboardPane("conflict-editor", editor.DiffView(state).Grow(1)).Label(tr("Conflict resolver"))
 	})
 }
 
 // conflictResolverActions builds the pills on a conflict's <<<<<<< line.
-func (a *app) conflictResolverActions(c *ui.Context, theme *ui.Theme, bar ui.Element, index int, regions []conflictRegion) {
+func (a *app) conflictResolverActions(theme *ui.Theme, bar ui.Element, index int, regions []conflictRegion) {
+	c := ui.Current()
+	// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 	bar.Gap(theme.Space(1))
 	disabled := a.actionBusy
 	type pick struct {
@@ -201,18 +212,27 @@ func (a *app) conflictResolverActions(c *ui.Context, theme *ui.Theme, bar ui.Ele
 	picks = append(picks, pick{"Take Incoming", conflictIncoming}, pick{"Both", conflictBoth})
 	bar.Children(func() {
 		// Which conflict this is, as the toolbar counts them; not a button.
-		badge := ui.Badge(c, trf("Hunk %d / %d", index+1, len(regions))).Label(trf("Conflict %d of %d", index+1, len(regions)))
+		badge := ui.Badge(trf("Hunk %d / %d", index+1, len(regions))).Label(trf("Conflict %d of %d", index+1, len(regions)))
 		if index == a.conflictState.selected {
-			badge.Background(theme.Danger).TextColor(ui.Hex("#ffffff"))
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			badge.Background(theme.Danger).TextColor(s.Hex("#ffffff"))
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, p := range picks {
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 			c.Key(fmt.Sprint("resolve ", index, " ", p.side))
-			button := navButtonBase(c).
-				Padding(0, theme.Space(1.5)).Radius(999).Background(theme.Surface).Border(1, theme.Accent).
-				Label(tr(p.label)).Tooltip(tr(p.label)).Disabled(disabled).Cursor(ui.CursorPointer)
+			// TODO(mygo 1.0): .Padding(theme.Space(1.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Background(theme.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Border(theme.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			button := navButtonBase().
+				Style(s.Padding(0, theme.Space(1.5)), s.Radius(999), s.Background(theme.Surface), s.BorderWidth(1), s.BorderColor(theme.Accent), s.Cursor(s.CursorPointer)).Label(tr(p.label)).Tooltip(tr(p.label)).Disabled(disabled)
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			clicked := button.Clicked()
 			button.Children(func() {
-				ui.Text(c, tr(p.label)).FontSize(max(11, theme.FontSize-3)).TextColor(theme.Accent).SingleLine()
+				// TODO(mygo 1.0): .FontSize(max(11, theme.FontSize-3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .TextColor(theme.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(tr(p.label)).Style(s.FontSize(max(11, theme.FontSize-3)), s.TextColor(theme.Accent), s.SingleLine(true))
 			})
 			if clicked {
 				a.conflictState.selected = index
@@ -297,7 +317,7 @@ func (a *app) conflictLeftTabs() bool {
 // conflictSidesDiff shows a whole-file conflict as the resolver does: the
 // version chosen on the left against what the working tree holds, read-only,
 // since the buttons above resolve the file as a whole.
-func (a *app) conflictSidesDiff(c *ui.Context, theme *ui.Theme) {
+func (a *app) conflictSidesDiff(theme *ui.Theme) {
 	sides := a.conflictSides
 	state := a.conflictResolver
 	if state == nil {
@@ -321,12 +341,17 @@ func (a *app) conflictSidesDiff(c *ui.Context, theme *ui.Theme) {
 	state.KeepScrollbars = true
 	state.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
 	state.LineHeight = float32(a.settings.BufferLineHeight)
-	ui.Column(c).Grow(1).Gap(2).Children(func() {
-		ui.Row(c).Gap(8).Padding(0, theme.Space(1)).Children(func() {
-			ui.Text(c, tr(title)).Bold().TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine()
-			ui.Spacer(c).Grow(1)
-			ui.Text(c, tr("Result (Working Tree)")).Bold().TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine()
+	ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+		// TODO(mygo 1.0): .Padding(theme.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(s.Gap(8), s.Padding(0, theme.Space(1))).Children(func() {
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
+			ui.Spacer().Style(s.Grow(1))
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("Result (Working Tree)")).Style(s.FontWeight(s.Bold), s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
 		})
-		a.keyboardPane(c, "conflict-sides", editor.DiffView(c, state).Grow(1)).Label(tr("Conflict resolver"))
+		a.keyboardPane("conflict-sides", editor.DiffView(state).Grow(1)).Label(tr("Conflict resolver"))
 	})
 }

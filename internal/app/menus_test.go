@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -158,7 +158,7 @@ func (h *harness) waitFor(t *testing.T, what string, cond func() bool) {
 
 func TestHarnessWaitForAllowsWorkAfterUnrelatedUpdates(t *testing.T) {
 	h := &harness{
-		tester:  ui.NewTester(func(*ui.Context) {}, 100, 100),
+		tester:  ui.NewTester(func() {}, 100, 100),
 		updates: newUpdates(),
 	}
 	ready := false

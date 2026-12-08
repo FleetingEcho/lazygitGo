@@ -11,7 +11,8 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // maxHomeBackgroundSize keeps a picked photograph bounded before its much
@@ -228,7 +229,7 @@ func (a *app) syncHomeBackground() {
 // homePanel is a launcher panel's fill. While a Home image is on screen the
 // fill is thinned by the panel-opacity setting so the picture shows through;
 // without an image the theme's solid color is kept.
-func (a *app) homePanel(fill ui.Color) ui.Color {
+func (a *app) homePanel(fill s.Color) s.Color {
 	if a.settings.HomeBackgroundDisabled || a.settingsUI.homeBackground == nil ||
 		a.settingsUI.homeBackgroundPath == "" || a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
 		return fill
@@ -239,14 +240,13 @@ func (a *app) homePanel(fill ui.Color) ui.Color {
 // homeBackgroundView paints below the launcher's normal-flow siblings. The
 // translucent image lets the theme's solid background preserve text contrast
 // without hiding the picture.
-func (a *app) homeBackgroundView(c *ui.Context) {
+func (a *app) homeBackgroundView() {
 	if a.settings.HomeBackgroundDisabled || a.settingsUI.homeBackground == nil || a.settingsUI.homeBackgroundPath == "" ||
 		a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
 		return
 	}
-	ui.Image(c, a.settingsUI.homeBackground).
-		Absolute().Left(0).Top(0).Right(0).Bottom(0).
-		Fit(ui.Cover).Opacity(float32(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))).
-		ZIndex(-1).PassThrough().
+	// TODO(mygo 1.0): .Opacity(float32(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Image(a.settingsUI.homeBackground).
+		Fit(ui.Cover).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Opacity(float32(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))), s.ZIndex(-1)).PassThrough(true).
 		Role(ui.RoleImage).Label(tr("Home background"))
 }

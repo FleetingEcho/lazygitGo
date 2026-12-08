@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // A side-by-side diff needs room for two code columns. Below this width each

@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -291,46 +292,57 @@ func (a *app) syncFileEdit(file repository.File) {
 // fileEditPane draws the selected file as an editor. Its text is written to
 // the working tree as the user types, so the diff the pane returns to shows
 // the change without a save step.
-func (a *app) fileEditPane(c *ui.Context, theme *ui.Theme) {
+func (a *app) fileEditPane(theme *ui.Theme) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.fileEditLoading {
-		ui.Row(c).Grow(1).Center().Gap(8).Children(func() {
-			ui.Spinner(c).Label(tr("Loading file"))
-			ui.Text(c, tr("Loading file…")).TextColor(theme.TextMuted)
+		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+			ui.Spinner().Label(tr("Loading file"))
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("Loading file…")).Style(s.TextColor(theme.TextMuted))
 		})
 		return
 	}
 	if a.fileEditBinary {
-		binaryFileView(c, a.fileEditKey, a.fileEditPreview, func() {
-			if navButton(c, tr("Close")).Clicked() {
+		binaryFileView(a.fileEditKey, a.fileEditPreview, func() {
+			navButton(tr("Close")).OnClick(func() {
 				a.closeFileEdit()
-			}
+			})
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.fileEditError != "" {
-		ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
-			ui.Text(c, tr("The file could not be read.")).Bold()
-			ui.Text(c, a.fileEditError).TextColor(theme.TextMuted).TextAlign(ui.Center)
-			if navButton(c, tr("Try again")).Clicked() {
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(tr("The file could not be read.")).Style(s.FontWeight(s.Bold))
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.fileEditError).Style(s.TextColor(theme.TextMuted), s.TextAlign(s.Center))
+			navButton(tr("Try again")).OnClick(func() {
 				a.requestFileEdit()
-			}
+			})
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.fileEditState == nil {
-		ui.Column(c).Grow(1).Center().Children(func() {
-			ui.Text(c, tr("No textual file")).TextColor(theme.TextMuted)
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("No textual file")).Style(s.TextColor(theme.TextMuted))
 		})
 		return
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.fileEditSaveError != "" {
-			ui.Text(c, trf("Could not save the file: %s", a.fileEditSaveError)).
-				TextColor(theme.Danger).FontSize(theme.FontSize - 1).Grow(1)
+			// TODO(mygo 1.0): .TextColor(theme.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(trf("Could not save the file: %s", a.fileEditSaveError)).
+				Style(s.TextColor(theme.Danger), s.FontSize(theme.FontSize-1), s.Grow(1))
 		} else {
-			ui.Text(c, tr("Changes are saved to the file as you type.")).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("Changes are saved to the file as you type.")).
+				Style(s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
 		}
 	})
-	a.keyboardPane(c, "file-editor", editor.View(c, a.fileEditState).Grow(1))
+	a.keyboardPane("file-editor", editor.View(a.fileEditState).Grow(1))
 }

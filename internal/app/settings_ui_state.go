@@ -1,9 +1,13 @@
 package app
 
-import "github.com/egoist/mygo/legacy/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// settingsUIState owns transient Settings controls and the decoded Home
+	// background. Persisted appSettings and settingsLoaded remain separate.
+)
 
-// settingsUIState owns transient Settings controls and the decoded Home
-// background. Persisted appSettings and settingsLoaded remain separate.
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 type settingsUIState struct {
 	open                      bool
 	page                      int
@@ -28,7 +32,7 @@ type settingsUIState struct {
 	customCommandFormError    string
 
 	searchExcludedDirectoryDraft string
-	customAccent                 ui.Color
+	customAccent                 style.Color
 
 	// The theme editor is its own dialog over the window (and over Settings).
 	themeEditorOpen bool
@@ -43,7 +47,7 @@ type settingsUIState struct {
 	themeEditorNameInput ui.Handle
 	themeEditorRenaming  bool
 	themeEditorStart     string
-	themeEditorColors    [themeColorCount]ui.Color
+	themeEditorColors    [themeColorCount]style.Color
 	themeEditorMode      int
 	themeEditorJSON      themeJSONDraft
 

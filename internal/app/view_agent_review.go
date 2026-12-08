@@ -5,44 +5,47 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 )
 
-func (a *app) agentReviewView(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) agentReviewView() {
 	review := &a.agents.review
-	ui.Column(c).Grow(1).Gap(10).Padding(12).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			if navButton(c, tr("Back to tasks")).Clicked() {
+	ui.Column().Style(s.Grow(1), s.Gap(10), s.Padding(12)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+			if navButton(tr("Back to tasks")).Clicked() {
 				a.closeAgentReview()
 				return
 			}
-			ui.Text(c, review.title).FontSize(18).Bold().Grow(1).SingleLine().Tooltip(review.title)
+			ui.Text(review.title).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true)).Tooltip(review.title)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if current, total := agentBatchReviewCounts(a.agents.batch, review.taskID); current > 0 {
-				ui.Badge(c, trf("Review %d of %d", current, total))
-				flatIconButton(c, "Next review", "Finish inspecting this task and open the next selected review; no readiness is inferred", continueIcon, 14, 4, false, a.advanceAgentBatchReview)
+				ui.Badge(trf("Review %d of %d", current, total))
+				flatIconButton("Next review", "Finish inspecting this task and open the next selected review; no readiness is inferred", continueIcon, 14, 4, false, a.advanceAgentBatchReview)
 			}
 			_, canAccept := a.agentAcceptEligibility()
-			if navButton(c, tr("Accept commits")).Disabled(!canAccept).Clicked() {
+			navButton(tr("Accept commits")).Disabled(!canAccept).OnClick(func() {
 				a.confirmAcceptAgentCommits()
-			}
-			if navButton(c, tr("Merge branch")).Disabled(!canAccept).Clicked() {
+			})
+			navButton(tr("Merge branch")).Disabled(!canAccept).OnClick(func() {
 				a.confirmMergeAgentTask()
-			}
-			if navButton(c, tr("Refresh review")).Disabled(review.loading).Clicked() {
+			})
+			navButton(tr("Refresh review")).Disabled(review.loading).OnClick(func() {
 				a.reloadAgentReview()
-			}
+			})
 		})
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Textf(c, tr("Base: %s"), agentShortHash(review.base)).TextColor(theme.TextMuted).Selectable()
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Textf(tr("Base: %s"), agentShortHash(review.base)).Style(s.TextColor(s.Palette.TextMuted)).Selectable()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if review.head != "" {
-				ui.Textf(c, tr("Captured HEAD: %s"), agentShortHash(review.head)).TextColor(theme.TextMuted).Selectable()
+				ui.Textf(tr("Captured HEAD: %s"), agentShortHash(review.head)).Style(s.TextColor(s.Palette.TextMuted)).Selectable()
 			}
-			ui.Text(c, review.worktree).TextColor(theme.TextMuted).SingleLine().Tooltip(review.worktree).Grow(1)
+			ui.Text(review.worktree).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1)).Tooltip(review.worktree)
 		})
-		ui.Row(c).Gap(6).Children(func() {
+		ui.Row().Style(s.Gap(6)).Children(func() {
 			for _, choice := range []struct {
 				mode  agentReviewMode
 				label string
@@ -51,49 +54,50 @@ func (a *app) agentReviewView(c *ui.Context) {
 				{agentReviewCommits, "Commit range"},
 				{agentReviewDirty, "Dirty only"},
 			} {
-				button := navButton(c, tr(choice.label))
+				button := navButton(tr(choice.label))
 				if review.mode == choice.mode {
-					button = navPrimaryButton(c, tr(choice.label))
+					button = navPrimaryButton(tr(choice.label))
 				}
-				if button.Disabled(review.loading).Clicked() {
+				button.Disabled(review.loading).OnClick(func() {
 					a.setAgentReviewMode(choice.mode)
-				}
+				})
 			}
 		})
-		ui.Text(c, tr("Final files compares the fixed base directly with commits, staged and unstaged edits, and untracked files as one net result.")).TextColor(theme.TextMuted)
+		ui.Text(tr("Final files compares the fixed base directly with commits, staged and unstaged edits, and untracked files as one net result.")).Style(s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(review.dirtyFiles) > 0 {
-			ui.Text(c, tr("Accept is available after the agent commits its remaining staged, unstaged, and untracked output.")).TextColor(theme.Warning)
+			ui.Text(tr("Accept is available after the agent commits its remaining staged, unstaged, and untracked output.")).Style(s.TextColor(s.Palette.Warning))
 		}
-		a.agentReviewExecution(c)
-		a.agentCheckpointControls(c)
+		a.agentReviewExecution()
+		a.agentCheckpointControls()
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case review.loading:
-			loadingPane(c, "Loading agent review", "Loading agent review…")
+			loadingPane("Loading agent review", "Loading agent review…")
 			return
 		case review.err != "":
-			ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
-				ui.Text(c, review.err).TextColor(theme.Danger).Selectable()
-				if navButton(c, tr("Try again")).Clicked() {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(review.err).Style(s.TextColor(s.Palette.Danger)).Selectable()
+				navButton(tr("Try again")).OnClick(func() {
 					a.reloadAgentReview()
-				}
+				})
 			})
 			return
 		}
-		a.collapsibleContentPaneSplit(c, &review.listWidth, &a.workspacePaneCollapsed[sectionAgents],
+		a.collapsibleContentPaneSplit(&review.listWidth, &a.workspacePaneCollapsed[sectionAgents],
 			"Expand review list", func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(7).Padding(10)).Children(func() {
-					a.agentReviewList(c)
+				islandCard(ui.Column().Style(s.Grow(1), s.Gap(7), s.Padding(10))).Children(func() {
+					a.agentReviewList()
 				})
 			}, func() {
-				islandCard(c, ui.Column(c).Grow(1).Gap(8).Padding(12)).Children(func() {
-					a.agentReviewDiff(c)
+				islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
+					a.agentReviewDiff()
 				})
 			})
 	})
 }
 
-func (a *app) agentReviewExecution(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) agentReviewExecution() {
 	review := &a.agents.review
 	task, ok := a.agentReviewTask()
 	if !ok {
@@ -101,27 +105,30 @@ func (a *app) agentReviewExecution(c *ui.Context) {
 	}
 	busy := a.agents.mutating[task.ID]
 	testRunning := task.LastTest != nil && task.LastTest.Status == agentwork.TestStatusRunning
-	ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-		ui.TextArea(c, &review.feedback).Label(tr("Reviewer feedback")).Lines(2, 3).
-			Placeholder(tr("Describe what the agent should change")).Grow(1)
-		ui.Column(c).Gap(8).Children(func() {
-			if navButton(c, tr("Run tests")).Disabled(busy || testRunning || task.Profile.TestCommand == "").Clicked() {
+	ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep review.feedback in a *ui.Signal and pass it
+		ui.TextArea(&review.feedback).Lines(2, 3).
+			Placeholder(tr("Describe what the agent should change")).Label(tr("Reviewer feedback")).
+			Style(s.Grow(1))
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			navButton(tr("Run tests")).Disabled(busy || testRunning || task.Profile.TestCommand == "").OnClick(func() {
 				a.runAgentTests(task.ID)
-			}
+			})
 			canRevise := task.Status == agentwork.StatusReadyForReview && strings.TrimSpace(review.feedback) != "" && task.Profile.ResumeCommand != ""
-			if navButton(c, tr("Request changes")).Disabled(busy || !canRevise).Clicked() {
+			navButton(tr("Request changes")).Disabled(busy || !canRevise).OnClick(func() {
 				a.requestAgentChanges(review.feedback)
-			}
+			})
 		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if task.LastTest != nil {
 		result := task.LastTest
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Textf(c, tr("Last test: %s"), tr(agentTestStatusLabel(result.Status))).Bold()
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Textf(tr("Last test: %s"), tr(agentTestStatusLabel(result.Status))).Style(s.FontWeight(s.Bold))
 			if result.ExitCode != nil {
-				ui.Textf(c, tr("Exit code: %d"), *result.ExitCode).TextColor(theme.TextMuted)
+				ui.Textf(tr("Exit code: %d"), *result.ExitCode).Style(s.TextColor(s.Palette.TextMuted))
 			}
-			ui.Text(c, result.Command).TextColor(theme.TextMuted).SingleLine().Tooltip(result.Command).Grow(1)
+			ui.Text(result.Command).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1)).Tooltip(result.Command)
 		})
 	}
 }
@@ -139,8 +146,7 @@ func agentTestStatusLabel(status agentwork.TestStatus) string {
 	}
 }
 
-func (a *app) agentCheckpointControls(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) agentCheckpointControls() {
 	review := &a.agents.review
 	task, ok := a.agentReviewTask()
 	if !ok {
@@ -154,13 +160,15 @@ func (a *app) agentCheckpointControls(c *ui.Context) {
 	if _, selected := a.selectedAgentCheckpoint(task); !selected && len(ids) > 0 {
 		review.checkpointID = ids[len(ids)-1]
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(ids) > 0 {
-			recordedInput(ui.Select(c, &review.checkpointID, ids)).Label(tr("Task checkpoint")).Grow(1)
+			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep review.checkpointID in a *ui.Signal and pass it
+			recordedInput(ui.Select(&review.checkpointID, ids)).Label(tr("Task checkpoint")).Style(s.Grow(1))
 		} else {
-			ui.Text(c, tr("No task checkpoints yet.")).TextColor(theme.TextMuted).Grow(1)
+			ui.Text(tr("No task checkpoints yet.")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		}
-		if navButton(c, tr("Create checkpoint")).Disabled(busy).Clicked() {
+		navButton(tr("Create checkpoint")).Disabled(busy).OnClick(func() {
 			a.createAgentCheckpoint(task.ID, "Manual review checkpoint", func(err error) {
 				if err != nil || !review.open || review.taskID != task.ID {
 					return
@@ -169,20 +177,21 @@ func (a *app) agentCheckpointControls(c *ui.Context) {
 					review.checkpointID = current.Checkpoints[len(current.Checkpoints)-1].ID
 				}
 			})
-		}
+		})
 		_, canRestore := a.selectedAgentCheckpoint(task)
-		if navButton(c, tr("Restore checkpoint")).Disabled(busy || !canRestore).Clicked() {
+		navButton(tr("Restore checkpoint")).Disabled(busy || !canRestore).OnClick(func() {
 			a.confirmRestoreAgentCheckpoint(task, review.checkpointID)
-		}
+		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if checkpoint, found := a.selectedAgentCheckpoint(task); found {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, checkpoint.Reason).Bold().Grow(1).SingleLine().Tooltip(checkpoint.Reason)
-			ui.Textf(c, tr("Captured HEAD: %s"), agentShortHash(checkpoint.HeadCommit)).TextColor(theme.TextMuted)
-			ui.Text(c, checkpoint.CreatedAt.Local().Format("2006-01-02 15:04")).TextColor(theme.TextMuted)
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(checkpoint.Reason).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true)).Tooltip(checkpoint.Reason)
+			ui.Textf(tr("Captured HEAD: %s"), agentShortHash(checkpoint.HeadCommit)).Style(s.TextColor(s.Palette.TextMuted))
+			ui.Text(checkpoint.CreatedAt.Local().Format("2006-01-02 15:04")).Style(s.TextColor(s.Palette.TextMuted))
 		})
 	}
-	ui.Text(c, tr("Checkpoints preserve staged, unstaged, and untracked WIP. Restore requires the captured HEAD and saves the current WIP first.")).TextColor(theme.TextMuted)
+	ui.Text(tr("Checkpoints preserve staged, unstaged, and untracked WIP. Restore requires the captured HEAD and saves the current WIP first.")).Style(s.TextColor(s.Palette.TextMuted))
 }
 
 func (a *app) confirmRestoreAgentCheckpoint(task agentwork.Task, checkpointID string) {
@@ -201,7 +210,8 @@ func (a *app) confirmRestoreAgentCheckpoint(task agentwork.Task, checkpointID st
 	})
 }
 
-func (a *app) agentReviewList(c *ui.Context) {
+func (a *app) agentReviewList() {
+	c := ui.Current()
 	theme := c.Theme()
 	review := &a.agents.review
 	title := tr("Final files")
@@ -213,14 +223,15 @@ func (a *app) agentReviewList(c *ui.Context) {
 		title = tr("Uncommitted files")
 		count = len(review.dirtyFiles)
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-		ui.Text(c, title).Bold().Grow(1)
-		ui.Badge(c, strconv.Itoa(count))
-		paneCollapseButton(c, &a.workspacePaneCollapsed[sectionAgents], "Collapse review list")
+	ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+		ui.Text(title).Style(s.FontWeight(s.Bold), s.Grow(1))
+		ui.Badge(strconv.Itoa(count))
+		paneCollapseButton(&a.workspacePaneCollapsed[sectionAgents], "Collapse review list")
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if count == 0 {
-		ui.Column(c).Grow(1).Center().Children(func() {
-			ui.Text(c, tr("Nothing to show in this view")).TextColor(theme.TextMuted)
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text(tr("Nothing to show in this view")).Style(s.TextColor(s.Palette.TextMuted))
 		})
 		return
 	}
@@ -236,12 +247,14 @@ func (a *app) agentReviewList(c *ui.Context) {
 		file := review.finalFiles[index]
 		return file.Path + "\x00" + file.PreviousPath
 	}
-	list := a.keyboardList(c, &review.list, count).Grow(1).Rows(func(row ui.ListRow) {
+	// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
+	list := a.keyboardList(&review.list, count).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if review.mode == agentReviewCommits {
 			commit := review.commits[row.Index]
-			ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(7, 8).Children(func() {
-				ui.Text(row.Context, commit.Subject).Grow(1).SingleLine().Tooltip(commit.Subject)
-				ui.Text(row.Context, commit.ShortHash).TextColor(secondaryRowColor(theme, row))
+			ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(7, 8)).Children(func() {
+				ui.Text(row.Context, commit.Subject).Style(s.Grow(1), s.SingleLine(true)).Tooltip(commit.Subject)
+				ui.Text(row.Context, commit.ShortHash).Style(s.TextColor(secondaryRowColor(theme, row)))
 			}).OnClick(func() { a.selectAgentReviewRow(row.Index) })
 			return
 		}
@@ -256,11 +269,11 @@ func (a *app) agentReviewList(c *ui.Context) {
 			path, status = file.Path, file.Status
 			added, deleted = file.LinesAdded, file.LinesDeleted
 		}
-		ui.Row(row.Context).Gap(8).AlignItems(ui.Center).Padding(7, 8).Children(func() {
+		ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(7, 8)).Children(func() {
 			fileTypeMark(row.Context, path, 13, row.Selected())
-			ui.Text(row.Context, path).Grow(1).SingleLine().Tooltip(path)
+			ui.Text(row.Context, path).Style(s.Grow(1), s.SingleLine(true)).Tooltip(path)
 			fileDiffStatCounts(row.Context, path, added, deleted, row.Selected())
-			statusSlot(row.Context, statusLetter(status), rowStatusColor(theme, row, theme.Warning))
+			statusSlot(row.Context, statusLetter(status), rowStatusColor(theme, row, s.Palette.Warning))
 		}).OnClick(func() { a.selectAgentReviewRow(row.Index) })
 	})
 	if a.keyboardListChanged(&review.list, list) {
@@ -268,26 +281,26 @@ func (a *app) agentReviewList(c *ui.Context) {
 	}
 }
 
-func (a *app) agentReviewDiff(c *ui.Context) {
-	theme := c.Theme()
+func (a *app) agentReviewDiff() {
 	review := &a.agents.review
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if review.mode == agentReviewCommits {
 		commit, ok := a.selectedAgentReviewCommit()
 		if !ok {
-			a.emptyRegion(c, "empty-agent-commit", tr("Select a commit to inspect its files"), ui.Column(c).Grow(1).Center()).Children(func() {
-				ui.Text(c, tr("Select a commit to inspect its files")).TextColor(theme.TextMuted)
+			a.emptyRegion("empty-agent-commit", tr("Select a commit to inspect its files"), ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+				ui.Text(tr("Select a commit to inspect its files")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 			return
 		}
-		ui.Text(c, commit.Subject).Bold().Selectable()
-		ui.Text(c, commit.Hash).TextColor(theme.TextMuted).Selectable()
+		ui.Text(commit.Subject).Style(s.FontWeight(s.Bold)).Selectable()
+		ui.Text(commit.Hash).Style(s.TextColor(s.Palette.TextMuted)).Selectable()
 		if review.commitFiles == nil {
 			a.requestAgentReviewCommitFiles()
-			loadingPane(c, "Loading commit files", "Loading commit files…")
+			loadingPane("Loading commit files", "Loading commit files…")
 			return
 		}
 		if len(review.commitFiles) == 0 {
-			ui.Text(c, tr("This commit has no changed files")).TextColor(theme.TextMuted)
+			ui.Text(tr("This commit has no changed files")).Style(s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		paths := make([]string, len(review.commitFiles))
@@ -295,37 +308,40 @@ func (a *app) agentReviewDiff(c *ui.Context) {
 			paths[index] = file.Path
 		}
 		before := review.selectedCommitFile
-		recordedInput(ui.Select(c, &review.selectedCommitFile, paths)).Label(tr("Commit file"))
+		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep review.selectedCommitFile in a *ui.Signal and pass it
+		recordedInput(ui.Select(&review.selectedCommitFile, paths)).Label(tr("Commit file"))
 		if before != review.selectedCommitFile {
 			a.clearAgentReviewDiff()
 		}
 	}
 	path := a.agentReviewFileLabel()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if path == "" {
-			ui.Text(c, tr("Select a file to see its diff.")).TextColor(theme.TextMuted).Grow(1)
+			ui.Text(tr("Select a file to see its diff.")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		} else {
-			ui.Text(c, path).Bold().Grow(1).SingleLine().Tooltip(path)
+			ui.Text(path).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true)).Tooltip(path)
 		}
-		if navButton(c, tr("Send file to worktree")).Disabled(review.diffPatch == "" || review.diffLoading || a.actionBusy).Clicked() {
+		navButton(tr("Send file to worktree")).Disabled(review.diffPatch == "" || review.diffLoading || a.actionBusy).OnClick(func() {
 			a.sendAgentReviewFile()
-		}
-		a.diffViewOptions(c)
+		})
+		a.diffViewOptions()
 	})
 	if path == "" {
 		return
 	}
 	a.requestAgentReviewDiff()
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case review.diffLoading:
-		loadingPane(c, "Loading diff", "Loading diff…")
+		loadingPane("Loading diff", "Loading diff…")
 	case review.diffError != "":
-		ui.Text(c, review.diffError).TextColor(theme.Danger).Selectable()
+		ui.Text(review.diffError).Style(s.TextColor(s.Palette.Danger)).Selectable()
 	case review.diffState != nil:
-		a.keyboardDiffViewer(c, review.diffState)
+		a.keyboardDiffViewer(review.diffState)
 	default:
-		ui.Column(c).Grow(1).Center().Children(func() {
-			ui.Text(c, tr("No textual diff")).TextColor(theme.TextMuted)
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text(tr("No textual diff")).Style(s.TextColor(s.Palette.TextMuted))
 		})
 	}
 }

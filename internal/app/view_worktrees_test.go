@@ -2,7 +2,7 @@ package app
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"strings"
 	"testing"

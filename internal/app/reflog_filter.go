@@ -5,7 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -209,7 +210,7 @@ func (a *app) applyReflogFilter() {
 	a.reflogFilterSeq++
 	a.reflogFilterOpen = false
 	a.selectReflogRow(0)
-	a.reflogList.ScrollTo(0, ui.Start)
+	a.reflogList.ScrollTo(0, style.Start)
 }
 
 func (a *app) clearReflogFilter() {
@@ -218,11 +219,12 @@ func (a *app) clearReflogFilter() {
 	a.reflogFilterSeq++
 	a.reflogFilterOpen = false
 	a.selectReflogRow(0)
-	a.reflogList.ScrollTo(0, ui.Start)
+	a.reflogList.ScrollTo(0, style.Start)
 }
 
 // reflogFilterModal is the reflog's filter dialog, over the page it filters.
-func (a *app) reflogFilterModal(c *ui.Context) {
+func (a *app) reflogFilterModal() {
+	c := ui.Current()
 	if !a.reflogFilterOpen {
 		return
 	}
@@ -235,45 +237,45 @@ func (a *app) reflogFilterModal(c *ui.Context) {
 	for _, entry := range a.snapshot.Reflog {
 		counts[reflogOperation(entry.Subject)]++
 	}
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center), style.Background(style.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(580).MaxWidthPercent(92).MaxHeightPercent(94).
-				Padding(22).Gap(16).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(style.Width(580), style.MaxWidth(style.Percent(92)), style.MaxHeight(style.Percent(94)), style.Padding(22), style.Gap(16), style.Background(style.Palette.
+				Background), style.BorderWidth(1), style.BorderColor(style.Palette.
+				Border), style.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Filter reflog")).
 				Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-						ui.Box(c).Size(34, 34).Radius(9).Center().
-							Background(theme.Accent.Alpha(0.14)).Children(func() {
-							ui.Icon(c, filterIcon).FontSize(18).TextColor(theme.Accent)
+					ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): .Background(style.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(style.Width(34), style.Height(34), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.
+							Accent.Alpha(0.14))).Children(func() {
+							ui.Icon(filterIcon).Style(style.FontSize(18), style.TextColor(style.Palette.Accent))
 						})
-						ui.Column(c).Gap(2).Grow(1).Children(func() {
-							ui.Text(c, tr("Filter reflog")).FontSize(19).Bold()
-							ui.Text(c, tr("Narrow the reference movements by operation, text, author, hash and time.")).
-								TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+						ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
+							ui.Text(tr("Filter reflog")).Style(style.FontSize(19), style.FontWeight(style.Bold))
+							ui.Text(tr("Narrow the reference movements by operation, text, author, hash and time.")).
+								Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1))
 						})
-						iconButton(c, "Close filter", "Escape", closeIcon, false, a.closeReflogFilter)
+						iconButton("Close filter", "Escape", closeIcon, false, a.closeReflogFilter)
 					})
-					ui.Divider(c)
-					ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-						a.reflogFilterBody(c, draft, counts)
+					ui.Divider()
+					ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+						a.reflogFilterBody(draft, counts)
 					})
-					ui.Divider(c)
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Spacer(c).Grow(1)
-						if dialogSecondaryButton(c, tr("Clear")).Clicked() {
+					ui.Divider()
+					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Spacer().Style(style.Grow(1))
+						dialogSecondaryButton(tr("Clear")).OnClick(func() {
 							a.clearReflogFilter()
-						}
-						if navPrimaryButton(c, tr("Apply filter")).Clicked() {
+						})
+						navPrimaryButton(tr("Apply filter")).OnClick(func() {
 							a.applyReflogFilter()
-						}
+						})
 					})
 				})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.closeReflogFilter()
 			}
@@ -283,34 +285,37 @@ func (a *app) reflogFilterModal(c *ui.Context) {
 
 // reflogFilterBody lays the fields out in sections of one label over one
 // control, on a grid: operations four to a row, author and hash side by side.
-func (a *app) reflogFilterBody(c *ui.Context, draft *reflogFilter, counts map[string]int) {
+func (a *app) reflogFilterBody(draft *reflogFilter, counts map[string]int) {
+	c := ui.Current()
 	theme := c.Theme()
 	label := func(icon *ui.SVG, text string) {
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
 			if icon != nil {
-				ui.Icon(c, icon).FontSize(13).TextColor(theme.TextMuted)
+				ui.Icon(icon).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
 			}
-			ui.Text(c, tr(text)).Bold().FontSize(theme.FontSize - 1)
+			ui.Text(tr(text)).Style(style.FontWeight(style.Bold), style.FontSize(theme.FontSize-1))
 		})
 	}
 	const columns = 4
-	ui.Column(c).FillWidth().Gap(18).Padding(0, 6, 0, 0).Children(func() {
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(18), style.Padding(0, 6, 0, 0)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 				label(nil, "Operation")
-				ui.Spacer(c).Grow(1)
-				navButtonBase(c).Padding(2, 6).Label(tr("Any operation")).OnClick(func() {
+				ui.Spacer().Style(style.Grow(1))
+				navButtonBase().Style(style.Padding(2, 6)).Label(tr("Any operation")).OnClick(func() {
 					draft.Kinds = map[string]bool{}
 				}).Children(func() {
-					ui.Text(c, tr("Any operation")).TextColor(theme.Accent).FontSize(theme.FontSize - 1)
+					ui.Text(tr("Any operation")).Style(style.TextColor(style.Palette.Accent), style.FontSize(theme.FontSize-1))
 				})
 			})
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for start := 0; start < len(reflogOperations); start += columns {
-				ui.Row(c).FillWidth().Gap(8).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 					for _, kind := range reflogOperations[start:min(start+columns, len(reflogOperations))] {
 						on := draft.Kinds[kind]
-						ui.Row(c).Grow(1).MinWidth(0).Children(func() {
-							recordedInput(ui.Checkbox(c, &on, fmt.Sprintf("%s (%d)", tr(kind), counts[kind]))).
+						ui.Row().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+							// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+							recordedInput(ui.Checkbox(&on, fmt.Sprintf("%s (%d)", tr(kind), counts[kind]))).
 								Disabled(counts[kind] == 0 && !on)
 						})
 						if on != draft.Kinds[kind] {
@@ -320,68 +325,85 @@ func (a *app) reflogFilterBody(c *ui.Context, draft *reflogFilter, counts map[st
 				})
 			}
 		})
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 			label(nil, "Message or branch")
-			field := recordedField(ui.SearchField(c, &draft.Text)).
+			// TODO(mygo 1.0): ui.SearchField takes a signal in 1.0, not a pointer: keep draft.Text in a *ui.Signal and pass it
+			field := recordedField(ui.SearchField(&draft.Text)).
 				Placeholder(tr("Words in the entry, such as a branch name")).
 				Label(tr("Words in the entry, such as a branch name"))
-			if field.Submitted() {
+			field.OnSubmit(func() {
 				a.applyReflogFilter()
-			}
+			})
 		})
-		ui.Row(c).FillWidth().Gap(12).Children(func() {
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(8).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(8)).Children(func() {
 				label(personIcon, "Author")
-				combo := ui.ComboboxBase(c, &draft.Author)
+				// TODO(mygo 1.0): ui.ComboboxBase takes a signal in 1.0, not a pointer: keep draft.Author in a *ui.Signal and pass it
+				combo := ui.ComboboxBase(&draft.Author)
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .FillWidth is an attribute now: put s.Width(s.Fill) in the element's Style, given a signal or a function of the state
 				combo.Input.FillWidth().Padding(7, 10).
-					Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).
+					Background(style.Palette.Surface).Border(1, style.Palette.Border).Radius(theme.Radius).
 					Label(tr("Filter by author")).Placeholder(tr("Any author"))
 				combo.Popup(func(panel ui.Element) {
-					panel.Padding(4).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius)
+					// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+					panel.Padding(4).Background(style.Palette.Surface).Border(1, style.Palette.Border).Radius(theme.Radius)
 					choices := a.filterAuthorChoices(draft.Author, combo.Filtering())
-					filterPopupList(c, theme, func() {
+					filterPopupList(theme, func() {
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if len(choices) == 0 {
-							ui.Row(c).Padding(7, 10).Children(func() {
-								ui.Text(c, tr("No authors match")).TextColor(theme.TextMuted)
+							ui.Row().Style(style.Padding(7, 10)).Children(func() {
+								ui.Text(tr("No authors match")).Style(style.TextColor(style.Palette.TextMuted))
 							})
 							return
 						}
+						// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						for _, author := range choices {
+							// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 							item := combo.Item(author).Padding(7, 10)
 							if item.Highlighted() {
-								item.Background(theme.SurfaceHover)
+								item.Background(style.Palette.SurfaceHover)
 							}
-							item.Children(func() { ui.Text(c, author).SingleLine().Tooltip(author) })
+							item.Children(func() { ui.Text(author).Style(style.SingleLine(true)).Tooltip(author) })
 						}
 					})
 				})
+				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 				if author, ok := combo.Chosen(); ok {
 					draft.Author = author
 				}
 			})
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(8).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(8)).Children(func() {
 				label(nil, "Commit hash")
-				recordedField(ui.TextInput(c, &draft.Hash)).Label(tr("Commit hash")).Placeholder(tr("Any part of a hash")).FillWidth()
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep draft.Hash in a *ui.Signal and pass it
+				recordedField(ui.TextInput(&draft.Hash)).Label(tr("Commit hash")).Placeholder(tr("Any part of a hash")).Style(style.Width(style.Fill))
 			})
 		})
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
 				label(historyIcon, "Time range")
-				ui.Spacer(c).Grow(1)
+				ui.Spacer().Style(style.Grow(1))
 				for _, preset := range []struct {
 					label string
 					days  int
 				}{{"Today", 0}, {"7 days", 7}, {"30 days", 30}} {
-					if navButton(c, tr(preset.label)).Padding(3, 9).Clicked() {
+					// TODO(mygo 1.0): this handler changes draft.Since, draft.Until, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					navButton(tr(preset.label)).Style(style.Padding(3, 9)).OnClick(func() {
 						now := time.Now()
 						start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 						draft.Since = start.AddDate(0, 0, -preset.days)
 						draft.Until = time.Time{}
-					}
+					})
 				}
 			})
-			commitFilterTimeBound(c, tr("From"), &draft.Since)
-			commitFilterTimeBound(c, tr("To"), &draft.Until)
+			commitFilterTimeBound(tr("From"), &draft.Since)
+			commitFilterTimeBound(tr("To"), &draft.Until)
 		})
 	})
 }

@@ -4,7 +4,8 @@ import (
 	"path"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // changeMarks is what the Code tree highlights: every uncommitted file by its
@@ -41,10 +42,10 @@ func (a *app) codeChangeMarks() *changeMarks {
 }
 
 // folderColor is the name color of a folder with changes below it.
-func (m *changeMarks) folderColor(theme *ui.Theme, folder string) (ui.Color, bool) {
+func (m *changeMarks) folderColor(theme *ui.Theme, folder string) (s.Color, bool) {
 	conflicted, changed := m.folders[folder]
 	if !changed {
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	if conflicted {
 		return theme.Danger, true

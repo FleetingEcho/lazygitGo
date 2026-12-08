@@ -3,15 +3,16 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestFullscreenDetailsVerticalSplitUsesCompactSpacing(t *testing.T) {
 	height := float32(50)
-	tester := ui.NewTester(func(c *ui.Context) {
-		paneSplitVerticalReserve(c, &height, 0, 2,
-			func() { ui.Box(c).Fill().Label("First details pane") },
-			func() { ui.Box(c).Fill().Label("Second details pane") }).Fill()
+	tester := ui.NewTester(func() {
+		paneSplitVerticalReserve(&height, 0, 2,
+			func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("First details pane") },
+			func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("Second details pane") }).Style(s.Width(s.Fill), s.Height(s.Fill))
 	}, 240, 240)
 	tester.Frame()
 	first, firstOK := tester.Find("First details pane")

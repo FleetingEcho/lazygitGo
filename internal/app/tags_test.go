@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 type tagActionsSession struct{ fakeSession }

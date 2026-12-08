@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/egoist/mygo/legacy/ui"
 )
 
 const goLanguageServerID = "go"
@@ -176,7 +174,7 @@ func (a *app) loadAdditionalLanguageServerDrafts() {
 	}
 }
 
-func (a *app) storeAdditionalLanguageServerDraft(c *ui.Context, id string) {
+func (a *app) storeAdditionalLanguageServerDraft(id string) {
 	profile, ok := a.customLanguageServerProfileByID(id)
 	draft := a.lsp.drafts[id]
 	if !ok || profile.ID == goLanguageServerID || draft == nil || a.lsp.installing[id] || a.lsp.uninstalling[id] {
@@ -197,7 +195,7 @@ func (a *app) storeAdditionalLanguageServerDraft(c *ui.Context, id string) {
 	} else {
 		a.settings.LanguageServers[id] = server
 	}
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
 func (a *app) invalidateLanguageServerTest() {
@@ -227,7 +225,7 @@ func editLanguageServerLaunch(server languageServerSettings, path string, argume
 	return server
 }
 
-func (a *app) storeGoLanguageServerDraft(c *ui.Context) {
+func (a *app) storeGoLanguageServerDraft() {
 	if a.lsp.installing[goLanguageServerID] || a.lsp.uninstalling[goLanguageServerID] {
 		return
 	}
@@ -249,7 +247,7 @@ func (a *app) storeGoLanguageServerDraft(c *ui.Context) {
 	if len(a.settings.LanguageServers) == 0 {
 		a.settings.LanguageServers = nil
 	}
-	a.settingsChanged(c)
+	a.settingsChanged()
 }
 
 func (a *app) goLanguageServerSettings() languageServerSettings {

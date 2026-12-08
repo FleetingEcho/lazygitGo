@@ -8,7 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -145,7 +146,8 @@ func (a *app) beginBackupBranch() {
 
 // backupBranchModal asks for the name of the backup of one branch. The branch
 // is copied where it stands: nothing is checked out.
-func (a *app) backupBranchModal(c *ui.Context) {
+func (a *app) backupBranchModal() {
+	c := ui.Current()
 	if !a.showBackupForm {
 		return
 	}
@@ -157,60 +159,63 @@ func (a *app) backupBranchModal(c *ui.Context) {
 		placeholder = tr("feature/my-branch")
 	}
 	problem := backupNameProblem(a.backupName, a.snapshot.Branches)
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(500).MaxWidthPercent(92).
-				Padding(22).Gap(16).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(500), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(title).
 				Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-						ui.Box(c).Size(34, 34).Radius(9).Center().
-							Background(theme.Accent.Alpha(0.14)).Children(func() {
-							ui.Icon(c, branchIcon).FontSize(18).TextColor(theme.Accent)
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+							Accent.Alpha(0.14))).Children(func() {
+							ui.Icon(branchIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 						})
-						ui.Column(c).Gap(2).Grow(1).Children(func() {
-							ui.Text(c, title).FontSize(17).Bold()
-							ui.Text(c, subtitle).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(subtitle).
-								TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+						ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+							ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold))
+							ui.Text(subtitle).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.TextColor(s.Palette.
+								TextMuted), s.FontSize(theme.FontSize-1)).Tooltip(subtitle)
+
 						})
-						iconButton(c, "Close backup form", "Escape", closeIcon, false,
+						iconButton("Close backup form", "Escape", closeIcon, false,
 							func() { a.showBackupForm = false })
 					})
-					ui.Column(c).Gap(4).Children(func() {
-						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-							ui.Text(c, field).TextColor(theme.TextMuted).
-								FontSize(theme.FontSize - 1)
-							a.backupInfoBadge(c)
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+							ui.Text(field).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+							a.backupInfoBadge()
 						})
-						input := recordedField(ui.TextInput(c, &a.backupName)).
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.backupName in a *ui.Signal and pass it
+						input := recordedField(ui.TextInput(&a.backupName)).
 							Label(field).
 							Placeholder(placeholder).
 							AutoFocus()
-						if input.Submitted() {
+						input.OnSubmit(func() {
 							a.beginBackupBranch()
-						}
+						})
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if problem != "" {
-							ui.Text(c, problem).TextColor(theme.Danger).FontSize(theme.FontSize - 1)
+							ui.Text(problem).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1))
 						}
 					})
-					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Box(c).Grow(1)
-						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+						ui.Box().Style(s.Grow(1))
+						// TODO(mygo 1.0): this handler changes a.showBackupForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						dialogSecondaryButton(tr("Cancel")).OnClick(func() {
 							a.showBackupForm = false
-						}
-						if navPrimaryButton(c, action).
+						})
+						navPrimaryButton(action).
 							Disabled(a.actionBusy || strings.TrimSpace(a.backupName) == "" || problem != "").
-							Clicked() {
-							a.beginBackupBranch()
-						}
+							OnClick(func() {
+								a.beginBackupBranch()
+							})
 					})
 				})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				a.showBackupForm = false
 			}
@@ -219,52 +224,57 @@ func (a *app) backupBranchModal(c *ui.Context) {
 }
 
 // backupStashedModal tells the user a copy of their changes is in a stash, and where.
-func (a *app) backupStashedModal(c *ui.Context) {
+func (a *app) backupStashedModal() {
+	c := ui.Current()
 	notice := a.backupStashed
 	if !notice.open {
 		return
 	}
 	theme := c.Theme()
 	close := func() { a.backupStashed = backupStashNotice{} }
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(500).MaxWidthPercent(92).
-				Padding(22).Gap(16).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(500), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Changes saved to a stash"))
 			panel.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Box(c).Size(34, 34).Radius(9).Center().
-						Background(theme.Accent.Alpha(0.14)).Children(func() {
-						ui.Icon(c, branchIcon).FontSize(18).TextColor(theme.Accent)
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+						Accent.Alpha(0.14))).Children(func() {
+						ui.Icon(branchIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					})
-					ui.Column(c).Gap(2).Grow(1).Children(func() {
-						ui.Text(c, tr("Changes saved to a stash")).FontSize(17).Bold()
-						ui.Text(c, trf("%s was backed up to %s.", notice.branch, notice.backup)).
-							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+						ui.Text(tr("Changes saved to a stash")).Style(s.FontSize(17), s.FontWeight(s.Bold))
+						ui.Text(trf("%s was backed up to %s.", notice.branch, notice.backup)).
+							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 					})
 				})
-				ui.Text(c, trf("A copy of the changes on %s was saved in a stash. Your working tree is untouched. You will find the copy on the Stash page as:", notice.branch)).
-					TextColor(theme.TextMuted)
-				ui.Box(c).Padding(4, 8).Radius(theme.Radius).
-					Background(theme.Accent.Alpha(0.12)).Border(1, theme.Accent.Alpha(0.3)).Children(func() {
-					ui.Text(c, notice.name).Font(a.settings.BufferFont)
+				ui.Text(trf("A copy of the changes on %s was saved in a stash. Your working tree is untouched. You will find the copy on the Stash page as:", notice.branch)).
+					Style(s.TextColor(s.Palette.TextMuted))
+				// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Border(s.Palette.Accent.Alpha(0.3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(s.Padding(4, 8), s.Radius(theme.Radius), s.Background(s.Palette.
+					Accent.Alpha(0.12)), s.BorderWidth(1), s.BorderColor(s.Palette.
+					Accent.Alpha(0.3))).Children(func() {
+					// TODO(mygo 1.0): .Font(a.settings.BufferFont) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(notice.name).Style(s.Font(a.settings.BufferFont))
 				})
-				ui.Row(c).AlignItems(ui.Center).Gap(12).Justify(ui.End).Children(func() {
-					if dialogSecondaryButton(c, tr("Close")).Clicked() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Justify(s.End)).Children(func() {
+					dialogSecondaryButton(tr("Close")).OnClick(func() {
 						close()
-					}
-					if navPrimaryButton(c, tr("Open Stash")).Clicked() {
+					})
+					navPrimaryButton(tr("Open Stash")).OnClick(func() {
 						close()
 						a.setWorkspaceTab(sectionStash)
-					}
+					})
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				close()
 			}
@@ -302,12 +312,12 @@ func (a *app) selectStashNamed(name string) bool {
 
 // backupInfoBadge holds what the dialog used to spell out under its field: it
 // opens on hover instead of taking room.
-func (a *app) backupInfoBadge(c *ui.Context) {
-	theme := c.Theme()
-	badge := ui.Box(c).Size(18, 18).Radius(9).Center().Background(theme.Accent.Alpha(0.10)).
+func (a *app) backupInfoBadge() {
+	// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.10)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	badge := ui.Box().Style(s.Width(18), s.Height(18), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.10))).
 		Role(ui.RoleImage).Label(tr("About this backup"))
 	badge.Children(func() {
-		ui.Icon(c, infoIcon).FontSize(12).TextColor(theme.Accent)
+		ui.Icon(infoIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
 	})
 	body := tr("The branch is copied where it stands. Nothing is checked out and you stay on your current branch.")
 	title := tr("About this backup")
@@ -318,5 +328,5 @@ func (a *app) backupInfoBadge(c *ui.Context) {
 	if a.backupStashesChanges(a.backupSource) {
 		body += "\n" + tr("The uncommitted changes on this branch are also copied to a stash. Your working tree stays as it is.")
 	}
-	richTooltip(c, badge, richTip{Title: title, Body: body})
+	richTooltip(badge, richTip{Title: title, Body: body})
 }

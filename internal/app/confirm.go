@@ -3,7 +3,8 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // confirmRequest is a question an operation asks before it runs:
@@ -92,7 +93,8 @@ func (a *app) acceptConfirm() {
 
 // confirmModal draws the pending question over the window. Escape and a
 // press outside cancel it; Enter or the named button runs the action.
-func (a *app) confirmModal(c *ui.Context) {
+func (a *app) confirmModal() {
+	c := ui.Current()
 	if a.confirm == nil {
 		return
 	}
@@ -100,16 +102,15 @@ func (a *app) confirmModal(c *ui.Context) {
 	theme := c.Theme()
 	icon, color := confirmIcon(theme, request.destructive)
 	if request.warning {
-		icon, color = conflictIcon, theme.Warning
+		icon, color = conflictIcon, s.Palette.Warning
 	}
-	ui.Overlay(c, func() {
+	ui.Overlay(func() {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key("confirm-modal")
 		// A modal-scoped command claims Enter before the focused button,
 		// including Cancel, can consume it as that button's click.
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		if request.input == nil {
 			a.onElementShortcut(back, 0, ui.KeyEnter, shortcut("confirmation/accept", "Enter", request.confirmLabel), a.acceptConfirm)
 		} else {
@@ -121,57 +122,66 @@ func (a *app) confirmModal(c *ui.Context) {
 			if request.input != nil {
 				width = 560
 			}
-			panel := ui.Column(c).Width(width).MaxWidthPercent(92).
-				Padding(22).Gap(14).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(14), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(request.title).
 				Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-						ui.Box(c).Size(34, 34).Radius(9).Center().
-							Background(color.Alpha(0.14)).Children(func() {
-							ui.Icon(c, icon).FontSize(18).TextColor(color)
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						// TODO(mygo 1.0): .Background(color.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.Background(color.Alpha(0.14))).Children(func() {
+							// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
 						})
-						ui.Text(c, request.title).FontSize(17).Bold().Grow(1)
+						ui.Text(request.title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
 					})
-					ui.Text(c, request.message).FontSize(15)
+					ui.Text(request.message).Style(s.FontSize(15))
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if request.input != nil {
-						ui.TextArea(c, request.input).Label(tr(request.inputLabel)).Lines(3, 9).FillWidth()
+						ui.TextArea(request.input).Lines(3, 9).Label(tr(request.inputLabel)).Style(s.Width(s.Fill))
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(request.badges) > 0 {
-						ui.Row(c).Gap(6).Wrap().Children(func() {
+						ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 							for _, badge := range request.badges {
 								full := badge.label + ": " + badge.value
-								ui.Badge(c, full).SingleLine().MaxWidth(420).MinWidth(0).
+								ui.Badge(full).Style(s.SingleLine(true), s.MaxWidth(420), s.MinWidth(0)).
 									Label(full).Tooltip(full)
 							}
 						})
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if request.detail != "" {
-						ui.Text(c, request.detail).TextColor(theme.TextMuted)
+						ui.Text(request.detail).Style(s.TextColor(s.Palette.TextMuted))
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if request.disabled {
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Spinner(c).TextColor(theme.Warning).Label(tr("Working"))
-							ui.Text(c, tr("Checking stacked branches…")).TextColor(theme.TextMuted)
+						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+							ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
+							ui.Text(tr("Checking stacked branches…")).Style(s.TextColor(s.Palette.TextMuted))
 						})
 					}
-					ui.Row(c).Justify(ui.End).Gap(8).Padding(4, 0).Children(func() {
-						if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+					ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Padding(4, 0)).Children(func() {
+						dialogSecondaryButton(tr("Cancel")).OnClick(func() {
 							a.cancelConfirm()
-						}
-						if request.alternativeLabel != "" && dialogSecondaryButton(c, request.alternativeLabel).Clicked() {
+						})
+						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+						if request.alternativeLabel != "" && dialogSecondaryButton(request.alternativeLabel).Clicked() {
 							a.confirm = nil
 							request.alternative()
 						}
-						button := navPrimaryButton(c, request.confirmLabel).Disabled(request.disabled)
+						button := navPrimaryButton(request.confirmLabel).Disabled(request.disabled)
 						if request.destructive {
-							button.Background(theme.Danger).TextColor(accentText(theme.Danger))
+							// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+							button.Background(s.Palette.Danger).TextColor(accentText(s.Palette.Danger))
 						}
-						if button.Clicked() {
+						button.OnClick(func() {
 							a.acceptConfirm()
-						}
+						})
 					})
 				})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("confirmation/cancel-overlay", "Escape", tr("Cancel")), nil) {
 				a.cancelConfirm()
 			}
@@ -181,7 +191,7 @@ func (a *app) confirmModal(c *ui.Context) {
 
 // confirmIcon picks the warning triangle for a destructive question and a
 // question mark for one that only changes history.
-func confirmIcon(theme *ui.Theme, destructive bool) (*ui.SVG, ui.Color) {
+func confirmIcon(theme *ui.Theme, destructive bool) (*ui.SVG, s.Color) {
 	if destructive {
 		return conflictIcon, theme.Danger
 	}

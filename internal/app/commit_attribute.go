@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -162,7 +163,8 @@ func (a *app) confirmResetCommitAuthor(commit repository.Commit) {
 	})
 }
 
-func (a *app) commitAttributeModal(c *ui.Context) {
+func (a *app) commitAttributeModal() {
+	c := ui.Current()
 	theme := c.Theme()
 	state := &a.commitAttribute
 	title, label, button, note := tr("Change Author"), tr("Author"), tr("Change author"),
@@ -175,50 +177,51 @@ func (a *app) commitAttributeModal(c *ui.Context) {
 		title, label, button, note = tr("Add Co-author"), tr("Co-author"), tr("Add co-author"),
 			tr("Adds a Co-authored-by line to the end of the message. An older commit and every later one get new hashes.")
 	}
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(480).MaxWidthPercent(92).
-				Padding(20).Gap(12).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(480), s.MaxWidth(s.Percent(92)), s.Padding(20), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Icon(c, editIcon).FontSize(18).TextColor(theme.Accent)
-					ui.Column(c).Gap(1).Grow(1).Children(func() {
-						ui.Text(c, title).FontSize(17).Bold()
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Icon(editIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+					ui.Column().Style(s.Gap(1), s.Grow(1)).Children(func() {
+						ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold))
 						subtitle := state.commit.ShortHash + " · " + state.commit.Subject
 						if len(state.batch) > 0 {
 							subtitle = trf("%d selected commits", len(state.batch))
 						}
-						ui.Text(c, subtitle).
-							TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine()
+						ui.Text(subtitle).
+							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
 					})
-					iconButton(c, "Close the form", "Escape", closeIcon, a.actionBusy, a.closeCommitAttributeForm)
+					iconButton("Close the form", "Escape", closeIcon, a.actionBusy, a.closeCommitAttributeForm)
 				})
-				field := recordedField(ui.TextInput(c, &state.value)).Label(label).
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.value in a *ui.Signal and pass it
+				field := recordedField(ui.TextInput(&state.value)).Label(label).
 					Placeholder(map[bool]string{false: "Ada Lovelace <ada@example.com>", true: "release-"}[state.mode == commitAttributeTagPrefix]).AutoFocus().Disabled(a.actionBusy)
-				if field.Submitted() {
+				field.OnSubmit(func() {
 					a.beginCommitAttribute()
-				}
+				})
 				problem := a.commitAttributeProblem()
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if problem != "" {
-					ui.Text(c, problem).TextColor(theme.Danger)
+					ui.Text(problem).Style(s.TextColor(s.Palette.Danger))
 				}
-				ui.Text(c, note).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+				ui.Text(note).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
 						a.closeCommitAttributeForm()
-					}
+					})
 					invalid := strings.TrimSpace(state.value) == "" || problem != ""
-					if navPrimaryButton(c, button).Disabled(a.actionBusy || invalid).Clicked() {
+					navPrimaryButton(button).Disabled(a.actionBusy || invalid).OnClick(func() {
 						a.beginCommitAttribute()
-					}
+					})
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if !a.actionBusy && (panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape)) {
 				a.closeCommitAttributeForm()
 			}
