@@ -479,6 +479,7 @@ func (s *shell) updateAppChanged(a *app, fn func() bool) {
 // view draws the window: the title bar, then the active tab's page.
 func (s *shell) view() {
 	window := ui.Current()
+	newUI()
 	s.attachUI()
 	// CornerRadius only rounds native frameless windows on macOS and Windows.
 	// Clear the root instead, then clip the app surface on every platform;
