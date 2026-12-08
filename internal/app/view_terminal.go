@@ -527,6 +527,9 @@ func (a *app) startTerminalAt(index int) {
 				return a.terminalVisible()
 			}
 			current.pane = pane
+			// Before the first frame draws it, not after in another.
+			current.fixedDark = false
+			a.applyTerminalScheme(current)
 			if !remote && len(current.command) == 0 {
 				a.trackTerminalShell(sessionID, attempt, generation, pane)
 			}
@@ -1164,8 +1167,8 @@ func (a *app) typeLineInNewTerminal(line string) {
 	session.pendingInput = line
 }
 
-// terminalFixedDarkTheme is the scheme the terminal keeps when it is set to
-// stay dark: a soft charcoal page and light gray text over the usual palette.
+// terminalFixedDarkTheme is the scheme the terminal has unless it is set to
+// follow the app's theme: a soft charcoal page and light gray text over the usual palette.
 var terminalFixedDarkTheme = func() *terminal.Theme {
 	th := terminal.DarkTheme()
 	th.Background = ui.Hex("#1e1e1e")
@@ -1176,13 +1179,14 @@ var terminalFixedDarkTheme = func() *terminal.Theme {
 // applyTerminalScheme gives the session's terminal the fixed dark scheme, or
 // hands it back to the window's theme, when the setting changed.
 func (a *app) applyTerminalScheme(session *terminalSessionState) {
-	if session == nil || session.pane == nil || session.fixedDark == a.settings.TerminalAlwaysDark {
+	dark := !a.settings.TerminalFollowTheme
+	if session == nil || session.pane == nil || session.fixedDark == dark {
 		return
 	}
-	if a.settings.TerminalAlwaysDark {
+	if dark {
 		session.pane.SetTheme(terminalFixedDarkTheme, terminalFixedDarkTheme)
 	} else {
 		session.pane.SetTheme(nil, nil)
 	}
-	session.fixedDark = a.settings.TerminalAlwaysDark
+	session.fixedDark = dark
 }

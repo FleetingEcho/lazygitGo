@@ -102,11 +102,11 @@ func TestSettingsSearchMatchesTermsAndCatalogPages(t *testing.T) {
 	}
 }
 
-func TestSettingsSearchFindsTheAlwaysDarkTerminalSwitch(t *testing.T) {
+func TestSettingsSearchFindsTheTerminalThemeSwitch(t *testing.T) {
 	for _, option := range settingsSearchMatches("dark terminal") {
-		if option.label == "Always use a dark terminal" && option.page == settingsPageWorkspace {
+		if option.label == "Terminal follows the app theme" && option.page == settingsPageWorkspace {
 			return
 		}
 	}
-	t.Fatal("searching settings for \"dark terminal\" does not find the Always use a dark terminal switch")
+	t.Fatal("searching settings for \"dark terminal\" does not find the Terminal follows the app theme switch")
 }

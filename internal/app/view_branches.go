@@ -672,6 +672,7 @@ func (a *app) branchFullscreenView(c *ui.Context, topInset float32) {
 			Padding(islandGap / 2).Background(islandBackdrop(c.Theme())).Modal()
 		modalEnterGrow(c, panel)
 		a.registerTerminalModalShortcuts(panel)
+		a.registerPaletteModalShortcuts(panel)
 		if !a.settings.DisableShortcuts {
 			panel.OnShortcut(0, ui.KeyF6, func() { a.cycleKeyboardPane(c, 1) })
 			panel.OnShortcut(ui.Shift, ui.KeyF6, func() { a.cycleKeyboardPane(c, -1) })
