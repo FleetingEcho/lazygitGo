@@ -882,8 +882,9 @@ const commitHeaderRoomyWidth = float32(330)
 
 // headerHasRoom reports whether row, once laid out, is at least need wide. Until
 // it has been measured it says yes. Read it in a binding, which follows the size.
-func (a *app) headerHasRoom(row ui.Element, need float32) bool {
-	width := row.Size().Get().Width
+// size is the row's own reader, taken once as the row is made.
+func (a *app) headerHasRoom(size ui.Reader[ui.Size], need float32) bool {
+	width := size.Get().Width
 	return width <= 0 || width >= need
 }
 
