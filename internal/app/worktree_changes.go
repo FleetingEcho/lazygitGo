@@ -186,13 +186,16 @@ func (a *app) requestWorktreeFileDiff(commit repository.Commit, file repository.
 	state.diffError = ""
 	layout, wrap := a.diffLayout(), a.diffWrap
 	options := a.diffOptions
+	whole := a.diffWholeFile
 	go func() {
 		defer a.recoverBackground()
-		diff, err := requireHistorySession(session).CommitFileDiff(ctx, commit, file, options)
+		diff, used, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
+			return requireHistorySession(session).CommitFileDiff(ctx, commit, file, options)
+		})
 		var diffState *editor.DiffState
 		var media *mediaReview
 		if err == nil {
-			diffState, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, options)
+			diffState, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, used)
 			if err == nil && diffState == nil && isMediaPath(file.Path) {
 				media, err = loadMediaReview(ctx, session, repository.MediaRequest{
 					Source: repository.MediaCommit, Commit: commit, CommitFile: file,
@@ -213,6 +216,7 @@ func (a *app) requestWorktreeFileDiff(commit repository.Commit, file repository.
 				state.diffError = safeError(err)
 				return a.workspaceTab == sectionWorktrees
 			}
+			a.showWholeFileResult(diffState, used, tooLarge)
 			state.diffPatch = diff.Patch
 			state.diffState = diffState
 			state.diffMedia = media

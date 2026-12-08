@@ -1136,13 +1136,16 @@ func (a *app) requestBranchCommitFileDiff(commit repository.Commit, file reposit
 
 	layout, wrap := a.diffLayout(), a.diffWrap
 	options := a.diffOptions
+	whole := a.diffWholeFile
 	go func() {
 		defer a.recoverBackground()
-		diff, err := requireHistorySession(session).CommitFileDiff(ctx, commit, file, options)
+		diff, used, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
+			return requireHistorySession(session).CommitFileDiff(ctx, commit, file, options)
+		})
 		var state *editor.DiffState
 		var media *mediaReview
 		if err == nil {
-			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, options)
+			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, used)
 			if err == nil && state == nil && isMediaPath(file.Path) {
 				media, err = loadMediaReview(ctx, session, repository.MediaRequest{
 					Source: repository.MediaCommit, Commit: commit, CommitFile: file,
@@ -1168,6 +1171,7 @@ func (a *app) requestBranchCommitFileDiff(commit repository.Commit, file reposit
 				a.branchCommitDiffError = safeError(err)
 				return a.workspaceTab == sectionBranches
 			}
+			a.showWholeFileResult(state, used, tooLarge)
 			a.branchCommitDiffPatch = diff.Patch
 			a.noteFileLines(commit.Hash, &a.branchCommitFiles, file.Path, diff.Patch)
 			a.branchCommitDiffState = state
