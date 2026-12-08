@@ -4,7 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // fileVisual is how a changed file shows its type in a row: the letters of
@@ -14,37 +15,37 @@ import (
 type fileVisual struct {
 	icon  *ui.SVG
 	label string
-	color ui.Color
+	color s.Color
 }
 
 // The colors of the file types. One place, so a language keeps its color
 // wherever a file is listed.
 var (
-	jsColor      = ui.Hex("#d4b106")
-	tsColor      = ui.Hex("#3f87c4")
-	pyColor      = ui.Hex("#3f7fbf")
-	goColor      = ui.Hex("#22a2b8")
-	rustColor    = ui.Hex("#c47a3d")
-	javaColor    = ui.Hex("#b5563f")
-	rubyColor    = ui.Hex("#c43d3d")
-	phpColor     = ui.Hex("#6f63b8")
-	cColor       = ui.Hex("#6f86c9")
-	csharpColor  = ui.Hex("#5c9e5c")
-	swiftColor   = ui.Hex("#d1662f")
-	kotlinColor  = ui.Hex("#8a6fd1")
-	luaColor     = ui.Hex("#4156a3")
-	dartColor    = ui.Hex("#2f9bb3")
-	shellColor   = ui.Hex("#4f9e5a")
-	htmlColor    = ui.Hex("#d1662f")
-	cssColor     = ui.Hex("#3f87c4")
-	scssColor    = ui.Hex("#c25b8f")
-	dataColor    = ui.Hex("#b99a2e")
-	docColor     = ui.Hex("#4f8fc4")
-	imageColor   = ui.Hex("#9b6fc4")
-	archiveColor = ui.Hex("#b8862e")
-	dbColor      = ui.Hex("#3f9e86")
-	lockColor    = ui.Hex("#b8862e")
-	plainColor   = ui.Hex("#8b93a7")
+	jsColor      = s.Hex("#d4b106")
+	tsColor      = s.Hex("#3f87c4")
+	pyColor      = s.Hex("#3f7fbf")
+	goColor      = s.Hex("#22a2b8")
+	rustColor    = s.Hex("#c47a3d")
+	javaColor    = s.Hex("#b5563f")
+	rubyColor    = s.Hex("#c43d3d")
+	phpColor     = s.Hex("#6f63b8")
+	cColor       = s.Hex("#6f86c9")
+	csharpColor  = s.Hex("#5c9e5c")
+	swiftColor   = s.Hex("#d1662f")
+	kotlinColor  = s.Hex("#8a6fd1")
+	luaColor     = s.Hex("#4156a3")
+	dartColor    = s.Hex("#2f9bb3")
+	shellColor   = s.Hex("#4f9e5a")
+	htmlColor    = s.Hex("#d1662f")
+	cssColor     = s.Hex("#3f87c4")
+	scssColor    = s.Hex("#c25b8f")
+	dataColor    = s.Hex("#b99a2e")
+	docColor     = s.Hex("#4f8fc4")
+	imageColor   = s.Hex("#9b6fc4")
+	archiveColor = s.Hex("#b8862e")
+	dbColor      = s.Hex("#3f9e86")
+	lockColor    = s.Hex("#b8862e")
+	plainColor   = s.Hex("#8b93a7")
 )
 
 // fileVisualsByExt maps a lowercase extension to the badge or glyph of that
@@ -188,24 +189,29 @@ func fileVisualFor(path string) fileVisual {
 // On a chosen row the mark takes the text color of the selection, as the path
 // does, so it stays legible on the accent fill rather than carrying a color
 // meant for the surface behind it.
-func fileTypeMark(c *ui.Context, path string, size float32, selected bool) {
+func fileTypeMark(path string, size float32, selected bool) {
 	visual := fileVisualFor(path)
 	color := visual.color
 	if selected {
-		color = c.Theme().AccentText
+		color = s.Palette.AccentText
 	}
-	slot := ui.Box(c).Size(size+4, size).Center()
+	slot := ui.Box().Style(s.Width(size+4), s.Height(size), s.Align(s.Center), s.Justify(s.Center))
 	// The chip's tint belongs to the surface behind it, so a chosen row shows
 	// the letters alone in the selection's text color, and a glyph never takes
 	// a chip at all.
 	if !selected && visual.label != "" {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 		slot = slot.Radius(3).Background(visual.color.Alpha(0.16))
 	}
 	slot.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if visual.label == "" {
-			ui.Icon(c, visual.icon).FontSize(size).TextColor(color)
+			// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(visual.icon).Style(s.FontSize(size), s.TextColor(color))
 			return
 		}
-		ui.Text(c, visual.label).FontSize(size * 0.58).Bold().TextColor(color)
+		// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(visual.label).Style(s.FontSize(size*0.58), s.FontWeight(s.Bold), s.TextColor(color))
 	})
 }

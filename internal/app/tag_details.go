@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -271,18 +272,21 @@ func (a *app) tagRelationText(detail repository.TagDetails) string {
 	}
 }
 
-func (a *app) tagRelationCard(c *ui.Context, detail repository.TagDetails) {
+func (a *app) tagRelationCard(detail repository.TagDetails) {
+	c := ui.Current()
 	theme := c.Theme()
-	color := theme.Accent
+	color := s.Palette.Accent
 	if detail.Relation == repository.TagRelationDiverged || detail.Relation == repository.TagRelationUnrelated {
-		color = theme.Warning
+		color = s.Palette.Warning
 	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(8, 10).
-		Radius(theme.Radius).Background(color.Alpha(0.08)).Border(1, color.Alpha(0.30)).Children(func() {
-		ui.Icon(c, mergeIcon).FontSize(14).TextColor(color).Shrink(0)
-		ui.Text(c, a.tagRelationText(detail)).TextColor(color).Grow(1)
+	// TODO(mygo 1.0): .Background(color.Alpha(0.08)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(color.Alpha(0.30)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(8, 10), s.Radius(theme.Radius), s.Background(color.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(color.Alpha(0.30))).Children(func() {
+		ui.Icon(mergeIcon).Style(s.FontSize(14), s.TextColor(color), s.NoShrink(true))
+		ui.Text(a.tagRelationText(detail)).Style(s.TextColor(color), s.Grow(1))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if dirty := tagDirtySummary(a.snapshot.Files); dirty != "" {
-			ui.Badge(c, dirty).Tooltip(tr("Uncommitted working-tree changes will be preserved unless Git reports they would be overwritten."))
+			ui.Badge(dirty).Tooltip(tr("Uncommitted working-tree changes will be preserved unless Git reports they would be overwritten."))
 		}
 	})
 }
@@ -294,17 +298,16 @@ func tagTypeLabel(detail repository.TagDetails) string {
 	return tr("Lightweight tag")
 }
 
-func (a *app) tagMetadata(c *ui.Context, detail repository.TagDetails) {
-	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-		ui.Badge(c, tagTypeLabel(detail))
+func (a *app) tagMetadata(detail repository.TagDetails) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		ui.Badge(tagTypeLabel(detail))
 		if detail.Annotated && (detail.TaggerName != "" || detail.TaggerEmail != "") {
 			tagger := strings.TrimSpace(detail.TaggerName + " <" + detail.TaggerEmail + ">")
 			tagger = strings.ReplaceAll(tagger, " <>", "")
-			ui.Text(c, tagger).TextColor(theme.TextMuted).SingleLine().Tooltip(tagger)
+			ui.Text(tagger).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(tagger)
 		}
 		if detail.TaggedAt > 0 {
-			ui.Text(c, relTime(detail.TaggedAt)).TextColor(theme.TextMuted).SingleLine()
+			ui.Text(relTime(detail.TaggedAt)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		}
 	})
 }

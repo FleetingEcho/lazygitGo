@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 const codeRecoveryVersion = 2

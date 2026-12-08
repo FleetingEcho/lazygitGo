@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -487,8 +488,8 @@ func TestCommitCountBadgeTooltipExplainsHowToSeeMore(t *testing.T) {
 		{"everything is loaded", false, "commits shown.", "Scroll down"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Row(c).Padding(20).Children(func() { commitCountBadge(c, 50, test.more) })
+			tt := ui.NewTester(func() {
+				ui.Row().Style(s.Padding(20)).Children(func() { commitCountBadge(50, test.more) })
 			}, 700, 120)
 			tt.Frame()
 			badge, ok := tt.Find("50")
@@ -520,8 +521,8 @@ func TestCommitCountBadgeTooltipExplainsHowToSeeMore(t *testing.T) {
 func TestCommitFilterButtonShowsWhetherAFilterIsApplied(t *testing.T) {
 	for _, active := range []bool{false, true} {
 		active := active
-		tt := ui.NewTester(func(c *ui.Context) {
-			commitFilterButton(c, "Search and filter the commit list", active, func() {})
+		tt := ui.NewTester(func() {
+			commitFilterButton("Search and filter the commit list", active, func() {})
 		}, 200, 60)
 		tt.Frame()
 		info, ok := tt.AccessByRole(ui.RoleButton, "Filter commits")
@@ -551,10 +552,11 @@ func TestReflogCountTooltipExplainsHowToSeeMore(t *testing.T) {
 			a := newApp(fakeOpener{})
 			a.reflogMore = test.more
 			var query string
+			// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 			var handle ui.Handle
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Row(c).Padding(20).Children(func() {
-					listSearchFieldTip(c, &handle, &query, "Search reflog", "Filter by operation, hash, or author",
+			tt := ui.NewTester(func() {
+				ui.Row().Style(s.Padding(20)).Children(func() {
+					listSearchFieldTip(&handle, &query, "Search reflog", "Filter by operation, hash, or author",
 						a.reflogCountTooltip(50), 50, 50, func() {})
 				})
 			}, 900, 120)

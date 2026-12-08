@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -75,9 +75,9 @@ func TestCommitFormSubmitUsesVerifiedActionMetadata(t *testing.T) {
 	h.app.attachRepositoryCommandLog(repository.NewCommandLog())
 	h.app.showCommitForm = true
 	h.app.workspaceTab = sectionChanges
-	h.tester = ui.NewTester(func(c *ui.Context) {
-		h.app.installShortcutObserver(c)
-		h.app.commitFormModal(c)
+	h.tester = ui.NewTester(func() {
+		h.app.installShortcutObserver()
+		h.app.commitFormModal()
 	}, 900, 640)
 	if err := h.tester.Click("Summary"); err != nil {
 		t.Fatalf("focus commit summary: %v; texts=%q", err, h.tester.Texts())

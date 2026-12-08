@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // The SSH settings page combines direct labels, translating helpers, and form

@@ -13,7 +13,8 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
@@ -106,6 +107,7 @@ type overviewSetup struct {
 	err       string
 }
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // overviewState is the Overview tab's page state.
 type overviewState struct {
 	config         overviewConfig
@@ -143,7 +145,7 @@ type overviewState struct {
 	// seenBefore is when this Overview was last opened; newer commits get a dot.
 	seenBefore int64
 	// colors gives each followed repository its own color in this Overview.
-	colors map[string]ui.Color
+	colors map[string]s.Color
 	// sidebarW is the repository list's width, dragged at the divider.
 	sidebarW float32
 	// colorFor names the repository whose color panel is open, "" while none is;
@@ -151,7 +153,7 @@ type overviewState struct {
 	// well's live value.
 	colorFor    string
 	colorOpen   bool
-	colorCustom ui.Color
+	colorCustom s.Color
 }
 
 // cur is the Overview on show, nil when the user has none yet.
@@ -528,7 +530,7 @@ func (o *overviewState) visibleCommits() []overviewCommit {
 
 // overviewRepoColor gives a repository the same color every time, so its pill
 // is recognisable down a long timeline.
-func overviewRepoColor(path string) ui.Color {
+func overviewRepoColor(path string) s.Color {
 	return overviewHashColor(path)
 }
 
@@ -536,14 +538,14 @@ func overviewRepoColor(path string) ui.Color {
 // preferred color, and one that would repeat another's takes the next free one,
 // so no two repeat until there are more repositories than colors. The result is
 // the same every time for the same set, and cached until the set changes.
-func (o *overviewState) repoColor(path string) ui.Color {
+func (o *overviewState) repoColor(path string) s.Color {
 	repos := o.followed()
 	if color, ok := o.colors[path]; ok && len(o.colors) == len(repos) {
 		return color
 	}
 	names := accentNames
 	used := make(map[int]bool, len(repos))
-	colors := make(map[string]ui.Color, len(repos))
+	colors := make(map[string]s.Color, len(repos))
 	for _, repo := range repos {
 		// A color the user chose is theirs: it takes no slot from the others.
 		if chosen, ok := parseCustomAccent(repo.Color); ok {
@@ -566,7 +568,7 @@ func (o *overviewState) repoColor(path string) ui.Color {
 	return overviewRepoColor(path)
 }
 
-func overviewHashColor(value string) ui.Color {
+func overviewHashColor(value string) s.Color {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(strings.ToLower(value)))
 	names := accentNames
@@ -935,33 +937,34 @@ func (a *app) addOverviewDraftPath(path string) {
 
 // ---- Page ------------------------------------------------------------------
 
-func (a *app) overviewView(c *ui.Context) {
+func (a *app) overviewView() {
+	c := ui.Current()
 	o := a.overview
 	theme := c.Theme()
 	// The same floating islands the repository page uses: a header bar, then
 	// the content card, on the window's backdrop.
-	ui.Box(c).Fill().Background(islandBackdrop(theme)).Children(func() {
-		ui.Column(c).Fill().Padding(islandGap / 2).Children(func() {
-			a.overviewHeader(c, o)
+	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(islandBackdrop(theme))).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap/2)).Children(func() {
+			a.overviewHeader(o)
 			// Two island cards with a draggable divider between them, as the
 			// repository page's lists and details have.
 			o.sidebarW = min(max(o.sidebarW, overviewSidebarMinWidth), overviewSidebarMaxWidth)
-			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
-				paneSplit(c, &o.sidebarW, func() {
-					islandCard(c, ui.Column(c).Grow(1).MinWidth(0).Clip()).Children(func() {
-						a.overviewSidebar(c, o)
+			ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+				paneSplit(&o.sidebarW, func() {
+					islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip))).Children(func() {
+						a.overviewSidebar(o)
 					})
 				}, func() {
-					islandCard(c, ui.Column(c).Grow(1).MinWidth(0).Clip()).Children(func() {
-						a.overviewMain(c, o)
+					islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip))).Children(func() {
+						a.overviewMain(o)
 					})
-				}).Fill()
+				}).Style(s.Width(s.Fill), s.Height(s.Fill))
 			})
 		})
 	})
-	a.overviewSetupModal(c, o)
-	a.overviewRenameModal(c, o)
-	a.overviewPeriodModal(c, o)
+	a.overviewSetupModal(o)
+	a.overviewRenameModal(o)
+	a.overviewPeriodModal(o)
 }
 
 // overviewHeader is the repository page's bar, adapted: the Overview's own name
@@ -969,33 +972,34 @@ func (a *app) overviewView(c *ui.Context) {
 // and only the controls that mean something here on the right — refresh, the
 // repository set, the theme and settings. Fetch, pull, push and the editor
 // belong to one repository, so they are left out.
-func (a *app) overviewHeader(c *ui.Context, o *overviewState) {
+func (a *app) overviewHeader(o *overviewState) {
+	c := ui.Current()
 	theme := c.Theme()
-	header := islandCard(c, ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(6, 14)).Label(tr("Overview header"))
+	header := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(6, 14))).Label(tr("Overview header"))
 	header.Children(func() {
-		a.overviewTitle(c, o)
+		a.overviewTitle(o)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if def := o.cur(); def != nil {
-			ui.Text(c, a.overviewSubtitle(o)).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).
-				SingleLine().MinWidth(0)
+			ui.Text(a.overviewSubtitle(o)).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
 		}
-		ui.Row(c).Grow(1).Justify(ui.End).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(func() {
 			if o.cur() != nil {
-				a.overviewRangeControl(c, o)
-				toolbarSeparator(c)
-				iconButton(c, "Refresh overview", "Read the repositories again (does not fetch)", refreshIcon,
+				a.overviewRangeControl(o)
+				toolbarSeparator()
+				iconButton("Refresh overview", "Read the repositories again (does not fetch)", refreshIcon,
 					len(o.followed()) == 0, a.reloadOverview)
-				iconButton(c, "Edit overview", "Rename this Overview or change its repositories", folderIcon,
+				iconButton("Edit overview", "Rename this Overview or change its repositories", folderIcon,
 					false, a.openOverviewSetup)
 			}
 			themeSettings := a.anyHeaderActionVisible("theme", "settings")
 			if themeSettings && o.cur() != nil {
-				toolbarSeparator(c)
+				toolbarSeparator()
 			}
 			if a.headerActionVisible("theme") {
-				a.themeButton(c)
+				a.themeButton()
 			}
 			if a.headerActionVisible("settings") {
-				iconButton(c, "Settings", "Settings (Ctrl+,)", settingsIcon, false, a.openSettings)
+				iconButton("Settings", "Settings (Ctrl+,)", settingsIcon, false, a.openSettings)
 			}
 		})
 	})
@@ -1003,14 +1007,13 @@ func (a *app) overviewHeader(c *ui.Context, o *overviewState) {
 
 // overviewTitle is the Overview's name in the bar. Switching, creating and
 // deleting Overviews happen from the home page's Overview entry.
-func (a *app) overviewTitle(c *ui.Context, o *overviewState) {
-	theme := c.Theme()
+func (a *app) overviewTitle(o *overviewState) {
 	name := tr("Overview")
 	if def := o.cur(); def != nil {
 		name = def.Name
 	}
-	ui.Icon(c, overviewIcon).FontSize(16).TextColor(theme.Accent)
-	ui.Text(c, name).FontSize(16).Bold().SingleLine().MaxWidth(280).Tooltip(name)
+	ui.Icon(overviewIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
+	ui.Text(name).Style(s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(true), s.MaxWidth(280)).Tooltip(name)
 }
 
 func (a *app) overviewSubtitle(o *overviewState) string {
@@ -1033,20 +1036,20 @@ func (a *app) overviewSubtitle(o *overviewState) string {
 
 // overviewSidebar lists the followed repositories with how each read went. A
 // click narrows the timeline to one of them.
-func (a *app) overviewSidebar(c *ui.Context, o *overviewState) {
+func (a *app) overviewSidebar(o *overviewState) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Grow(1).Padding(12, 10).Gap(4).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(0, 6, 0, 8).Gap(6).Children(func() {
-			ui.Text(c, tr("Repositories")).Bold().TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).
-				Grow(1).MinWidth(0).SingleLine()
-			flatIconButton(c, "Choose repositories", "Choose which repositories the Overview follows",
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Padding(12, 10), s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 6, 0, 8), s.Gap(6)).Children(func() {
+			ui.Text(tr("Repositories")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			flatIconButton("Choose repositories", "Choose which repositories the Overview follows",
 				plusIcon, 14, 5, false, a.openOverviewSetup)
 		})
-		ui.Scroll(c).Grow(1).FillWidth().Label(tr("Followed repositories")).Children(func() {
-			ui.Column(c).FillWidth().Gap(2).Children(func() {
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Label(tr("Followed repositories")).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 				total := len(o.commits)
 				filter := o.activeRepoFilter()
-				a.overviewSidebarRow(c, "", tr("All repositories"), "", theme.Accent, filter == "",
+				a.overviewSidebarRow("", tr("All repositories"), "", s.Palette.Accent, filter == "",
 					strconvCount(total), "", func() { o.filter = ""; o.resetTimeline() })
 				for _, repo := range o.followed() {
 					repo := repo
@@ -1073,7 +1076,7 @@ func (a *app) overviewSidebar(c *ui.Context, o *overviewState) {
 					if branch != "" {
 						branch += overviewSyncLabel(o.sync[repo.Path])
 					}
-					a.overviewSidebarRow(c, repo.Path, repo.displayName(), branch, o.repoColor(repo.Path),
+					a.overviewSidebarRow(repo.Path, repo.displayName(), branch, o.repoColor(repo.Path),
 						filter == repo.Path, badge, problem, func() {
 							if o.filter == repo.Path {
 								o.filter = ""
@@ -1096,43 +1099,48 @@ func overviewCount(label string, n int) string {
 	return label + " ×" + strconv.Itoa(n)
 }
 
-func (a *app) overviewSidebarRow(c *ui.Context, key, name, branch string, color ui.Color, selected bool, badge, problem string, run func()) {
+func (a *app) overviewSidebarRow(key, name, branch string, color s.Color, selected bool, badge, problem string, run func()) {
+	c := ui.Current()
 	theme := c.Theme()
-	item := ui.Row(c).Key("overview-repo:" + key).FillWidth().AlignItems(ui.Center).Radius(theme.Radius)
+	item := ui.Row().Key("overview-repo:"+key).Style(s.Width(s.Fill), s.Align(s.Center), s.Radius(theme.Radius))
 	if key != "" {
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		item.Padding(0, 6, 0, 0)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case selected:
-		item.Background(theme.Accent.Alpha(0.12))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		item.Background(s.Palette.Accent.Alpha(0.12))
 	case item.Hovered():
-		item.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		item.Background(s.Palette.SurfaceHover)
 	}
 	item.Children(func() {
 		tip := overviewRowTooltip(key, name, problem)
 		if branch != "" {
 			tip += "\n" + branch
 		}
-		row := navButtonBase(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Justify(ui.Start).
-			Gap(8).Padding(7, 8).Radius(theme.Radius).Label(name).Tooltip(tip).
+		row := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Start), s.Gap(8), s.Padding(7, 8), s.Radius(theme.Radius)).Label(name).Tooltip(tip).
 			Disabled(a.overview.searching()).OnClick(run)
 		row.Children(func() {
-			ui.Box(c).Size(8, 8).Shrink(0).Radius(4).Background(color)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				text := ui.Text(c, name).SingleLine()
+			ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(4), s.Background(color))
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				text := ui.Text(name).Style(s.SingleLine(true))
 				if selected {
+					// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 					text.Bold()
 				}
 				if branch != "" {
-					ui.Text(c, branch).SingleLine().FontSize(theme.FontSize - 2).TextColor(theme.TextMuted)
+					ui.Text(branch).Style(s.SingleLine(true), s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted))
 				}
 			})
 			if badge != "" {
-				tone := theme.TextMuted
+				tone := s.Palette.TextMuted
 				if problem != "" {
-					tone = theme.Danger
+					tone = s.Palette.Danger
 				}
-				ui.Text(c, badge).FontSize(theme.FontSize - 1).TextColor(tone)
+				ui.Text(badge).Style(s.FontSize(theme.FontSize-1), s.TextColor(tone))
 			}
 		})
 	})
@@ -1142,22 +1150,26 @@ func (a *app) overviewSidebarRow(c *ui.Context, key, name, branch string, color 
 	// Rename, color and removal live in the row's context menu, so the row stays
 	// a clean target for filtering the timeline.
 	item.PopoverMenu(func(m *ui.Menu) {
-		if m.Item(tr("Rename")).Disabled(a.overview.searching()).Chosen() {
+		// TODO(mygo 1.0): this handler changes a.overview.rename, a.overview.renameErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		m.Item(tr("Rename")).Disabled(a.overview.searching()).OnClick(func() {
 			a.overview.rename = overviewRepo{Path: key, Name: name}
 			a.overview.renameErr = ""
-		}
-		if m.Item(tr("Change color")).Chosen() {
+		})
+		// TODO(mygo 1.0): this handler changes a.overview.colorFor, a.overview.colorOpen, a.overview.colorCustom, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		m.Item(tr("Change color")).OnClick(func() {
 			a.overview.colorFor = key
 			a.overview.colorOpen = true
-			a.overview.colorCustom = ui.Color{}
-		}
+			a.overview.colorCustom = s.Color{}
+		})
 		m.Separator()
-		if m.Item(tr("Remove from Overview")).Danger().Disabled(a.confirm != nil).Chosen() {
+		m.Item(tr("Remove from Overview")).Danger().Disabled(a.confirm != nil).OnClick(func() {
 			a.confirmRemoveOverviewRepo(key, name)
-		}
+		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if o := a.overview; o != nil && o.colorFor == key {
-		panel := ui.Popover(c, item, &o.colorOpen, func() { a.overviewColorPanel(c, o, key) })
+		// TODO(mygo 1.0): ui.Popover takes a signal in 1.0, not a pointer: keep o.colorOpen in a *ui.Signal and pass it
+		panel := ui.Popover(item, &o.colorOpen, func() { a.overviewColorPanel(o, key) })
 		if panel.Dismissed() {
 			o.colorFor = ""
 		}
@@ -1167,7 +1179,8 @@ func (a *app) overviewSidebarRow(c *ui.Context, key, name, branch string, color 
 // overviewColorPanel is the color picker a repository offers: the accent
 // swatches, a well for any color, and the way back to the automatic one. A
 // choice is saved with the Overview and shows at once.
-func (a *app) overviewColorPanel(c *ui.Context, o *overviewState, path string) {
+func (a *app) overviewColorPanel(o *overviewState, path string) {
+	c := ui.Current()
 	theme := c.Theme()
 	current := ""
 	if def := o.cur(); def != nil {
@@ -1177,54 +1190,63 @@ func (a *app) overviewColorPanel(c *ui.Context, o *overviewState, path string) {
 			}
 		}
 	}
-	ui.Column(c).Gap(10).Padding(12).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tr("Repository color")).Bold()
-			ui.Spacer(c).Grow(1)
+	ui.Column().Style(s.Gap(10), s.Padding(12)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(tr("Repository color")).Style(s.FontWeight(s.Bold))
+			ui.Spacer().Style(s.Grow(1))
 			if current != "" {
-				if navButton(c, tr("Use automatic color")).Clicked() {
+				// TODO(mygo 1.0): this handler changes o.colorOpen, o.colorFor, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				navButton(tr("Use automatic color")).OnClick(func() {
 					a.setOverviewRepoColor(o, path, "")
 					o.colorOpen = false
 					o.colorFor = ""
-				}
+				})
 			}
 		})
-		ui.Row(c).Gap(6).Wrap().Children(func() {
+		ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, name := range accentNames {
 				color := accentChoices[name]
 				chosen := current != "" && current == formatCustomAccent(color)
-				swatch := navButtonBase(c).Size(26, 26).Radius(theme.Radius + 4).Center()
+				swatch := navButtonBase().Style(s.Width(26), s.Height(26), s.Radius(theme.Radius+4), s.Align(s.Center), s.Justify(s.Center))
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				swatch.Label(tr(name)).Tooltip(tr(name)).Background(color)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				switch {
 				case chosen:
-					swatch.Border(2, theme.Text)
+					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+					swatch.Border(2, s.Palette.Text)
 				case swatch.Hovered():
-					swatch.Border(2, theme.Text.Alpha(0.5))
+					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+					swatch.Border(2, s.Palette.Text.Alpha(0.5))
 				}
 				swatch.Children(func() {
 					if chosen {
-						ui.Icon(c, commitIcon).FontSize(14).TextColor(accentText(color))
+						// TODO(mygo 1.0): .TextColor(accentText(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Icon(commitIcon).Style(s.FontSize(14), s.TextColor(accentText(color)))
 					}
 				})
-				if swatch.Clicked() {
+				swatch.OnClick(func() {
 					// A swatch is a finished choice: apply it and put the panel away.
 					a.setOverviewRepoColor(o, path, formatCustomAccent(color))
 					o.colorOpen = false
 					o.colorFor = ""
-				}
+				})
 			}
-			if o.colorCustom == (ui.Color{}) {
+			if o.colorCustom == (s.Color{}) {
 				if chosen, ok := parseCustomAccent(current); ok {
 					o.colorCustom = chosen
 				} else {
 					o.colorCustom = o.repoColor(path)
 				}
 			}
-			well := recordedInput(ui.ColorWell(c, &o.colorCustom)).Label(tr("Custom color")).
+			// TODO(mygo 1.0): ui.ColorWell takes a signal in 1.0, not a pointer: keep o.colorCustom in a *ui.Signal and pass it
+			well := recordedInput(ui.ColorWell(&o.colorCustom)).Label(tr("Custom color")).
 				Tooltip(tr("Choose a custom color"))
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			if well.Changed() {
 				a.setOverviewRepoColor(o, path, formatCustomAccent(
-					ui.RGB(o.colorCustom.R, o.colorCustom.G, o.colorCustom.B)))
+					s.RGB(o.colorCustom.R, o.colorCustom.G, o.colorCustom.B)))
 			}
 		})
 	})
@@ -1319,109 +1341,120 @@ func overviewRowTooltip(path, name, problem string) string {
 	return path
 }
 
-func (a *app) overviewMain(c *ui.Context, o *overviewState) {
-	theme := c.Theme()
-	ui.Column(c).Grow(1).FillWidth().MinWidth(0).Children(func() {
+func (a *app) overviewMain(o *overviewState) {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 		if o.cur() == nil || len(o.followed()) == 0 {
-			a.overviewEmpty(c, o, "folder")
+			a.overviewEmpty(o, "folder")
 			return
 		}
-		a.overviewToolbar(c, o)
+		a.overviewToolbar(o)
 		rows := o.visibleCommits()
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case o.searchTimer != nil || (len(rows) == 0 && (o.anyLoading() || o.canLoadMore())):
 			label := "Reading repositories…"
 			if o.searching() {
 				label = "Searching commits…"
 			}
-			ui.Row(c).Grow(1).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Spinner(c).Label(tr(label))
-				ui.Text(c, tr(label)).TextColor(theme.TextMuted)
+			ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Gap(10)).Children(func() {
+				ui.Spinner().Label(tr(label))
+				ui.Text(tr(label)).Style(s.TextColor(s.Palette.TextMuted))
 			})
 			a.readOverviewPages(o, false)
 		case len(rows) == 0:
-			a.overviewEmpty(c, o, "quiet")
+			a.overviewEmpty(o, "quiet")
 		default:
-			a.overviewTimeline(c, o, rows)
+			a.overviewTimeline(o, rows)
 		}
 	})
 }
 
-func (a *app) overviewToolbar(c *ui.Context, o *overviewState) {
+func (a *app) overviewToolbar(o *overviewState) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Gap(8).Padding(12, 20, 4).Children(func() {
-		bar := ui.Row(c).FillWidth().Height(40).AlignItems(ui.Center).Gap(8).
-			Padding(3, 10).Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius + 2)
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Padding(12, 20, 4).Children(func() {
+		bar := ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Align(s.Center), s.Gap(8), s.Padding(3, 10), s.Background(s.Palette.
+			Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+			Border), s.Radius(theme.Radius+2))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if bar.Hovered() {
-			bar.Border(1, theme.Accent.Alpha(0.5))
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			bar.Border(1, s.Palette.Accent.Alpha(0.5))
 		}
 		bar.Children(func() {
-			ui.Icon(c, searchIcon).FontSize(15).TextColor(theme.TextMuted)
-			recordedField(ui.TextInputBase(c, &o.query)).Label(tr("Search commits")).
+			ui.Icon(searchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+			// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep o.query in a *ui.Signal and pass it
+			recordedField(ui.TextInputBase(&o.query)).Label(tr("Search commits")).
 				Placeholder(tr("Search message, hash or repository — by:name filters the author")).
-				Height(32).Grow(1).OnChange(func() { a.overviewSearchChanged(o) })
+				Style(s.Height(32), s.Grow(1)).OnChange(func() { a.overviewSearchChanged(o) })
 			if fresh := o.newCommitCount(); fresh > 0 {
-				flatIconButton(c, "Mark all as read", trf("Mark the %d new commits as read", fresh), markReviewedIcon, 15, 4, false,
+				flatIconButton("Mark all as read", trf("Mark the %d new commits as read", fresh), markReviewedIcon, 15, 4, false,
 					func() { a.markOverviewRead(o) })
 			}
-			flatToggleIconButton(c, "Only my commits", "Only my commits (by:@me, each repository's own git identity)",
+			flatToggleIconButton("Only my commits", "Only my commits (by:@me, each repository's own git identity)",
 				overviewMineIcon, 15, 4, overviewQueryIsMine(o.query), func() {
 					o.query = overviewToggleMine(o.query)
 					a.overviewSearchChanged(o)
 				})
-			flatToggleIconButton(c, "Unpushed commits", "Only commits that are not on the remote yet (is:unpushed)",
+			flatToggleIconButton("Unpushed commits", "Only commits that are not on the remote yet (is:unpushed)",
 				overviewUnpushedIcon, 15, 4, overviewQueryIsUnpushed(o.query), func() {
 					o.query = overviewToggleUnpushed(o.query)
 					a.overviewSearchChanged(o)
 				})
-			flatIconButton(c, "Export commits", "Save the loaded commits as a Markdown or CSV file", overviewExportIcon, 15, 4,
+			flatIconButton("Export commits", "Save the loaded commits as a Markdown or CSV file", overviewExportIcon, 15, 4,
 				len(o.commits) == 0, func() { a.exportOverview(o) })
 			if strings.TrimSpace(o.query) != "" {
-				iconButton(c, "Clear search", "Clear search", closeIcon, false, func() {
+				iconButton("Clear search", "Clear search", closeIcon, false, func() {
 					o.query = ""
 					a.overviewSearchChanged(o)
 				})
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if failed := o.failures(); failed > 0 {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(6, 10).
-				Background(theme.Danger.Alpha(0.1)).Border(1, theme.Danger.Alpha(0.35)).Radius(theme.Radius).
+			// TODO(mygo 1.0): .Background(s.Palette.Danger.Alpha(0.1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Border(s.Palette.Danger.Alpha(0.35)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(6, 10), s.Background(s.Palette.
+				Danger.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Danger.Alpha(0.35)), s.Radius(theme.Radius)).
 				Children(func() {
-					ui.Icon(c, conflictIcon).FontSize(14).TextColor(theme.Danger)
-					ui.Text(c, trf("%d repositories could not be read — hover them in the list for the reason", failed)).
-						FontSize(theme.FontSize - 1).Grow(1).SingleLine()
+					ui.Icon(conflictIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
+					ui.Text(trf("%d repositories could not be read — hover them in the list for the reason", failed)).
+						Style(s.FontSize(theme.FontSize-1), s.Grow(1), s.SingleLine(true))
 				})
 		}
 	})
 }
 
-func (a *app) overviewEmpty(c *ui.Context, o *overviewState, kind string) {
-	theme := c.Theme()
-	ui.Column(c).Grow(1).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(10).Padding(24).Children(func() {
+func (a *app) overviewEmpty(o *overviewState, kind string) {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
 		switch kind {
 		case "folder":
-			ui.Box(c).Size(56, 56).Radius(16).Center().Background(theme.Accent.Alpha(0.12)).Children(func() {
-				ui.Icon(c, overviewIcon).FontSize(28).TextColor(theme.Accent)
+			// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(56), s.Height(56), s.Radius(16), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.12))).Children(func() {
+				ui.Icon(overviewIcon).Style(s.FontSize(28), s.TextColor(s.Palette.Accent))
 			})
-			ui.Text(c, tr("Follow your repositories in one place")).FontSize(18).Bold()
-			iconTextButton(c, "Choose repositories", "Choose which repositories the Overview follows", folderIcon, true,
+			ui.Text(tr("Follow your repositories in one place")).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			iconTextButton("Choose repositories", "Choose which repositories the Overview follows", folderIcon, true,
 				a.openOverviewSetup)
 		default:
-			ui.Icon(c, historyIcon).FontSize(30).TextColor(theme.TextMuted)
+			ui.Icon(historyIcon).Style(s.FontSize(30), s.TextColor(s.Palette.TextMuted))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if strings.TrimSpace(o.query) != "" || o.filter != "" {
-				ui.Text(c, tr("No commits match")).FontSize(16).Bold()
-				ui.Text(c, tr("Try a different search, or show all repositories.")).TextColor(theme.TextMuted)
-				iconTextButton(c, "Clear filters", "Show every repository and clear the search", closeIcon, false, func() {
+				ui.Text(tr("No commits match")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+				ui.Text(tr("Try a different search, or show all repositories.")).Style(s.TextColor(s.Palette.TextMuted))
+				iconTextButton("Clear filters", "Show every repository and clear the search", closeIcon, false, func() {
 					o.query, o.filter = "", ""
 					o.resetTimeline()
 					a.overviewSearchChanged(o)
 				})
 				return
 			}
-			ui.Text(c, tr("No commits in the selected period")).FontSize(16).Bold()
-			ui.Text(c, tr("Nothing was committed in these repositories in that time.")).TextColor(theme.TextMuted)
+			ui.Text(tr("No commits in the selected period")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+			ui.Text(tr("Nothing was committed in these repositories in that time.")).Style(s.TextColor(s.Palette.TextMuted))
 			if o.period == nil && o.rangeIdx < len(overviewRanges)-1 {
-				iconTextButton(c, "Look further back", "Show a longer time range", historyIcon, false, func() {
+				iconTextButton("Look further back", "Show a longer time range", historyIcon, false, func() {
 					o.rangeIdx++
 					a.saveOverviewRange()
 					a.reloadOverview()
@@ -1432,7 +1465,8 @@ func (a *app) overviewEmpty(c *ui.Context, o *overviewState, kind string) {
 }
 
 // overviewTimeline draws the rows newest first, under a heading per day.
-func (a *app) overviewTimeline(c *ui.Context, o *overviewState, rows []overviewCommit) {
+func (a *app) overviewTimeline(o *overviewState, rows []overviewCommit) {
+	c := ui.Current()
 	theme := c.Theme()
 	now := time.Now()
 	limit := min(len(rows), o.shown)
@@ -1444,34 +1478,40 @@ func (a *app) overviewTimeline(c *ui.Context, o *overviewState, rows []overviewC
 	for _, row := range rows {
 		counts[time.Unix(row.Commit.UnixTimestamp, 0).Format(time.DateOnly)]++
 	}
-	ui.Scroll(c).Grow(1).FillWidth().TrackScroll(&o.scroll).Label(tr("Recent commits")).Children(func() {
-		ui.Column(c).FillWidth().Padding(4, 20, 24).Gap(4).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).TrackScroll(&o.scroll).Label(tr("Recent commits")).Children(func() {
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Padding(4, 20, 24).Children(func() {
 			var day string
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i := 0; i < limit; i++ {
 				row := rows[i]
 				made := time.Unix(row.Commit.UnixTimestamp, 0).Local()
 				key := made.Format(time.DateOnly)
 				if key != day {
 					day = key
+					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 					c.Key("overview-day:" + key)
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(14, 4, 6).Children(func() {
-						ui.Text(c, overviewDayLabel(made, now)).Bold().FontSize(theme.FontSize - 1)
-						ui.Text(c, contributorCountLabel(counts[key])).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted)
+					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Padding(14, 4, 6).Children(func() {
+						ui.Text(overviewDayLabel(made, now)).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-1))
+						ui.Text(contributorCountLabel(counts[key])).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted))
 					})
 				}
-				a.overviewRow(c, o, row, names[row.Repo], made)
+				a.overviewRow(o, row, names[row.Repo], made)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if limit == len(rows) && o.anyLoading() {
-				ui.Row(c).FillWidth().Justify(ui.Center).Padding(12).Children(func() {
-					ui.Spinner(c).Label(tr("Reading repositories…"))
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(12)).Children(func() {
+					ui.Spinner().Label(tr("Reading repositories…"))
 				})
 			}
 		})
 	})
-	if bounds := o.scroll.Bounds(c); bounds.H > 0 && o.scroll.Y+96 >= o.scroll.MaxY {
+	if bounds := o.scroll.Bounds(); bounds.H > 0 && o.scroll.Y+96 >= o.scroll.MaxY {
 		switch {
 		case limit < len(rows):
 			o.shown += overviewPageRows
+			// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 			c.Invalidate()
 		case o.canLoadMore() && !o.anyLoading():
 			a.readOverviewPages(o, false)
@@ -1480,78 +1520,91 @@ func (a *app) overviewTimeline(c *ui.Context, o *overviewState, rows []overviewC
 	}
 }
 
-func (a *app) overviewRow(c *ui.Context, o *overviewState, row overviewCommit, name string, made time.Time) {
+func (a *app) overviewRow(o *overviewState, row overviewCommit, name string, made time.Time) {
 	detail := o.detail
 	expanded := detail != nil && detail.row.Repo == row.Repo && detail.row.Commit.Hash == row.Commit.Hash
-	ui.Column(c).Key("overview-commit:" + row.Repo + ":" + row.Commit.Hash).FillWidth().Children(func() {
-		a.overviewCommitHeading(c, o, row, name, made, expanded)
+	ui.Column().Key("overview-commit:" + row.Repo + ":" + row.Commit.Hash).Style(s.Width(s.Fill)).Children(func() {
+		a.overviewCommitHeading(o, row, name, made, expanded)
 		if expanded {
-			a.overviewCommitPreview(c, o, detail, made)
+			a.overviewCommitPreview(o, detail, made)
 		}
 	})
 }
 
-func (a *app) overviewCommitHeading(c *ui.Context, o *overviewState, row overviewCommit, name string, made time.Time, expanded bool) {
+func (a *app) overviewCommitHeading(o *overviewState, row overviewCommit, name string, made time.Time, expanded bool) {
+	c := ui.Current()
 	theme := c.Theme()
 	commit := row.Commit
 	color := o.repoColor(row.Repo)
-	line := navButtonBase(c).FillWidth().AlignItems(ui.Center).Justify(ui.Start).
-		Gap(12).Padding(8, 10).Radius(theme.Radius)
+	line := navButtonBase().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.Padding(8, 10), s.Radius(theme.Radius))
 	line.Label(name + " " + commit.ShortHash + " " + commit.Subject).
 		Expanded(expanded).Tooltip(commit.Subject).OnClick(func() { a.toggleOverviewCommit(row) })
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := line.Hovered()
 	// At rest a row wears a faint wash and hairline, so on a white card the
 	// rows read as a list of items rather than loose text.
-	line.Background(overviewRowResting(theme)).Border(1, theme.Border.Alpha(0.25))
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	line.Background(overviewRowResting(theme)).Border(1, s.Palette.Border.Alpha(0.25))
 	if hovered || expanded {
-		line.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		line.Background(s.Palette.SurfaceHover)
 	}
 	line.Children(func() {
-		ui.Box(c).Size(8, 8).Radius(4).Background(color)
-		ui.Text(c, made.Format("15:04")).Width(40).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).SingleLine()
-		ui.Row(c).Width(132).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).MaxWidth(132).Padding(2, 8).Radius(theme.Radius).
-				Background(color.Alpha(0.16)).Children(func() {
-				ui.Text(c, name).FontSize(theme.FontSize - 1).SingleLine().TextColor(theme.Text)
+		// TODO(mygo 1.0): .Background(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(color))
+		ui.Text(made.Format("15:04")).Style(s.Width(40), s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.Row().Style(s.Width(132), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .Background(color.Alpha(0.16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.MaxWidth(132), s.Padding(2, 8), s.Radius(theme.Radius), s.Background(color.Alpha(0.16))).Children(func() {
+				ui.Text(name).Style(s.FontSize(theme.FontSize-1), s.SingleLine(true), s.TextColor(s.Palette.Text))
 			})
 		})
-		ui.Text(c, commit.ShortHash).Width(64).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).SingleLine()
+		ui.Text(commit.ShortHash).Style(s.Width(64), s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if o.seenBefore > 0 && commit.UnixTimestamp > o.seenBefore {
-			ui.Row(c).Padding(0, 6).Shrink(0).Radius(theme.Radius).Background(theme.Accent.Alpha(0.18)).
+			// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.18)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Padding(0, 6), s.NoShrink(true), s.Radius(theme.Radius), s.Background(s.Palette.Accent.Alpha(0.18))).
 				Tooltip(tr("New since you last opened this Overview")).Children(func() {
-				ui.Text(c, tr("New")).FontSize(theme.FontSize - 3).Bold().TextColor(theme.Accent).SingleLine()
+				ui.Text(tr("New")).Style(s.FontSize(theme.FontSize-3), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.SingleLine(true))
 			})
 		}
-		ui.Text(c, commit.Subject).Grow(1).MinWidth(0).SingleLine()
+		ui.Text(commit.Subject).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if shared := o.mrCounts[row.MR]; row.MR != "" && shared > 1 {
-			ui.Row(c).Padding(1, 6).Radius(theme.Radius).Background(theme.Accent.Alpha(0.14)).
+			// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Padding(1, 6), s.Radius(theme.Radius), s.Background(s.Palette.Accent.Alpha(0.14))).
 				Tooltip(trf("Merge request %s has %d commits here", row.MR, shared)).Children(func() {
-				ui.Text(c, overviewCount(row.MR, shared)).FontSize(theme.FontSize - 2).TextColor(theme.Accent).SingleLine()
+				ui.Text(overviewCount(row.MR, shared)).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.Accent), s.SingleLine(true))
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if linked := len(o.issueRepos[row.Issue]); row.Issue != "" && linked > 1 {
-			ui.Row(c).Padding(1, 6).Radius(theme.Radius).Background(theme.Accent.Alpha(0.14)).
+			// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Padding(1, 6), s.Radius(theme.Radius), s.Background(s.Palette.Accent.Alpha(0.14))).
 				Tooltip(trf("Issue %s appears in %d repositories", row.Issue, linked)).Children(func() {
-				ui.Text(c, trf("%d repos", linked)).FontSize(theme.FontSize - 2).TextColor(theme.Accent).SingleLine()
+				ui.Text(trf("%d repos", linked)).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.Accent), s.SingleLine(true))
 			})
 		}
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Box(c).Size(20, 20).Radius(10).Center().
-				Background(overviewHashColor(commit.AuthorEmail + commit.AuthorName).Alpha(0.22)).Children(func() {
-				ui.Text(c, overviewInitial(commit.AuthorName, commit.AuthorEmail)).FontSize(theme.FontSize - 3).Bold()
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			// TODO(mygo 1.0): .Background(overviewHashColor(commit.AuthorEmail + commit.AuthorName).Alpha(0.22)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(20), s.Height(20), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.Background(overviewHashColor(commit.AuthorEmail+commit.AuthorName).Alpha(0.22))).Children(func() {
+				ui.Text(overviewInitial(commit.AuthorName, commit.AuthorEmail)).Style(s.FontSize(theme.FontSize-3), s.FontWeight(s.Bold))
 			})
-			ui.Text(c, authorLabel(commit.AuthorName, commit.AuthorEmail)).MaxWidth(120).
-				FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).SingleLine()
+			ui.Text(authorLabel(commit.AuthorName, commit.AuthorEmail)).Style(s.MaxWidth(120), s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.
+				TextMuted), s.SingleLine(true))
 		})
 		glyph := chevronRightIcon
 		if expanded {
 			glyph = chevronDownIcon
 		}
-		icon := ui.Icon(c, glyph).FontSize(13)
+		icon := ui.Icon(glyph).Style(s.FontSize(13))
 		if hovered || expanded {
-			icon.TextColor(theme.Text)
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			icon.TextColor(s.Palette.Text)
 		} else {
-			icon.TextColor(theme.TextMuted.Alpha(0.4))
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			icon.TextColor(s.Palette.TextMuted.Alpha(0.4))
 		}
 	})
 }
@@ -1596,34 +1649,38 @@ func (a *app) saveOverviewRepoName(o *overviewState) {
 	}
 }
 
-func (a *app) overviewRenameModal(c *ui.Context, o *overviewState) {
+func (a *app) overviewRenameModal(o *overviewState) {
+	c := ui.Current()
 	if o.rename.Path == "" {
 		return
 	}
 	theme := c.Theme()
 	save := func() { a.saveOverviewRepoName(o) }
 	closeModal := func() { o.rename = overviewRepo{} }
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().
-			Background(ui.RGBA(0, 0, 0, 0.45)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.45))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(420).MaxWidthPercent(94).Padding(18).Gap(12).
-				Background(theme.Background).Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(420), s.MaxWidth(s.Percent(94)), s.Padding(18), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Rename repository"))
 			panel.Children(func() {
-				ui.Text(c, tr("Rename repository")).FontSize(16).Bold()
-				recordedField(ui.TextInput(c, &o.rename.Name)).Label(tr("Repository name")).AutoFocus().
+				ui.Text(tr("Rename repository")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep o.rename.Name in a *ui.Signal and pass it
+				recordedField(ui.TextInput(&o.rename.Name)).Label(tr("Repository name")).AutoFocus().
 					Placeholder(repoName(o.rename.Path)).OnSubmit(save)
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if o.renameErr != "" {
-					ui.Text(c, o.renameErr).TextColor(theme.Danger)
+					ui.Text(o.renameErr).Style(s.TextColor(s.Palette.Danger))
 				}
-				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					dialogSecondaryButton(c, tr("Cancel")).OnClick(closeModal)
-					navPrimaryButton(c, tr("Save")).OnClick(save)
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					dialogSecondaryButton(tr("Cancel")).OnClick(closeModal)
+					navPrimaryButton(tr("Save")).OnClick(save)
 				})
 			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				closeModal()
 			}
@@ -1633,105 +1690,115 @@ func (a *app) overviewRenameModal(c *ui.Context, o *overviewState) {
 
 // ---- Setup dialog ----------------------------------------------------------
 
-func (a *app) overviewSetupModal(c *ui.Context, o *overviewState) {
+func (a *app) overviewSetupModal(o *overviewState) {
+	c := ui.Current()
 	if o == nil || !o.setup.open {
 		return
 	}
 	theme := c.Theme()
 	setup := &o.setup
 	local, remote := a.followableRecents()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(640).Height(580).MaxWidthPercent(94).MaxHeightPercent(92).
-				Padding(22).Gap(14).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius+10).
-				Shadow(0, 24, 64, 0, ui.RGBA(0, 0, 0, 0.3)).Clip().
+			panel := ui.Column().Style(s.Width(640), s.Height(580), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+10), s.Shadow(s.BoxShadow{X: 0, Y: 24, Blur: 64, Spread: 0, Color: s.RGBA(0, 0, 0, 0.3)}), s.Overflow(s.Clip)).
 				Role(ui.RoleDialog).Label(tr("Choose repositories")).
 				Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Box(c).Size(38, 38).Radius(theme.Radius + 4).Center().
-							Background(theme.Accent.Alpha(0.12)).Children(func() {
-							ui.Icon(c, overviewIcon).FontSize(19).TextColor(theme.Accent)
+					ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+						// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(38), s.Height(38), s.Radius(theme.Radius+4), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.
+							Accent.Alpha(0.12))).Children(func() {
+							ui.Icon(overviewIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 						})
-						ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+						ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 							title := tr("Edit overview")
 							if setup.isNew {
 								title = tr("New overview")
 							}
-							ui.Text(c, title).FontSize(21).Bold()
-							ui.Text(c, tr("The Overview reads these for recent commits. Nothing is changed or fetched.")).
-								TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+							ui.Text(title).Style(s.FontSize(21), s.FontWeight(s.Bold))
+							ui.Text(tr("The Overview reads these for recent commits. Nothing is changed or fetched.")).
+								Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 						})
-						iconButton(c, "Close", "Close (Esc)", closeIcon, false, a.closeOverviewSetup)
+						iconButton("Close", "Close (Esc)", closeIcon, false, a.closeOverviewSetup)
 					})
-					ui.Column(c).FillWidth().Gap(4).Children(func() {
-						ui.Text(c, tr("Name")).Bold().TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
-						field := ui.Row(c).FillWidth().Height(38).AlignItems(ui.Center).Padding(3, 12).
-							Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius + 2)
+					ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+						ui.Text(tr("Name")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+						field := ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Align(s.Center), s.Padding(3, 12), s.Background(s.Palette.
+							Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+							Border), s.Radius(theme.Radius+2))
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						if field.Hovered() {
-							field.Border(1, theme.Accent.Alpha(0.5))
+							// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+							field.Border(1, s.Palette.Accent.Alpha(0.5))
 						}
 						field.Children(func() {
-							name := recordedField(ui.TextInputBase(c, &setup.name)).Label(tr("Overview name")).
-								Placeholder(tr("For example: Backend services")).Height(30).Grow(1)
+							// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep setup.name in a *ui.Signal and pass it
+							name := recordedField(ui.TextInputBase(&setup.name)).Label(tr("Overview name")).
+								Placeholder(tr("For example: Backend services")).Style(s.Height(30), s.Grow(1))
 							if setup.isNew {
 								name.AutoFocus()
 							}
+							// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 							if name.Submitted() && o.selectedCount() > 0 {
 								a.applyOverviewSetup()
 							}
 						})
 					})
-					ui.Scroll(c).Grow(1).FillWidth().Label(tr("Repositories to follow")).Children(func() {
+					ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Label(tr("Repositories to follow")).Children(func() {
 						// Keep the rows clear of the floating scroll bar.
-						ui.Column(c).FillWidth().Gap(6).Padding(0, scrollbarGutter(theme)+8, 0, 0).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(0, scrollbarGutter(theme)+8, 0, 0)).Children(func() {
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if setup.resolving {
-								ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-									ui.Spinner(c)
-									ui.Text(c, tr("Reading repositories…")).TextColor(theme.TextMuted)
+								ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+									ui.Spinner()
+									ui.Text(tr("Reading repositories…")).Style(s.TextColor(s.Palette.TextMuted))
 								})
 								return
 							}
-							a.overviewSetupRecents(c, o, local, remote)
-							a.overviewSetupCustom(c, o)
+							a.overviewSetupRecents(o, local, remote)
+							a.overviewSetupCustom(o)
 						})
 					})
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if setup.err != "" {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(8, 10).
-							Background(theme.Danger.Alpha(0.1)).Border(1, theme.Danger.Alpha(0.4)).Radius(theme.Radius).
+						// TODO(mygo 1.0): .Background(s.Palette.Danger.Alpha(0.1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						// TODO(mygo 1.0): .Border(s.Palette.Danger.Alpha(0.4)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(8, 10), s.Background(s.Palette.
+							Danger.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.
+							Danger.Alpha(0.4)), s.Radius(theme.Radius)).
 							Children(func() {
-								ui.Icon(c, conflictIcon).FontSize(14).TextColor(theme.Danger)
-								ui.Text(c, setup.err).Grow(1).FontSize(theme.FontSize - 1)
+								ui.Icon(conflictIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
+								ui.Text(setup.err).Style(s.Grow(1), s.FontSize(theme.FontSize-1))
 							})
 					}
-					ui.Divider(c)
-					ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-						iconTextButtonState(c, "Add folder", "Add a repository that is not in the recent list", initRepoIcon,
+					ui.Divider()
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						iconTextButtonState("Add folder", "Add a repository that is not in the recent list", initRepoIcon,
 							false, setup.checking || setup.resolving, a.addOverviewFolder)
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if setup.checking {
-							ui.Spinner(c).Label(tr("Checking folder…"))
+							ui.Spinner().Label(tr("Checking folder…"))
 						}
-						ui.Text(c, trf("%d selected", o.selectedCount())).TextColor(theme.TextMuted).Grow(1).
-							Padding(0, 0, 0, 6)
-						if dialogSecondaryButton(c, tr("Cancel")).Label(tr("Cancel")).Clicked() {
+						ui.Text(trf("%d selected", o.selectedCount())).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Padding(0, 0, 0, 6))
+						dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel")).OnClick(func() {
 							a.closeOverviewSetup()
-						}
+						})
 						confirmLabel := tr("Save")
 						if setup.isNew {
 							confirmLabel = tr("Create")
 						}
-						confirm := navPrimaryButton(c, confirmLabel).Label(confirmLabel).
+						confirm := navPrimaryButton(confirmLabel).Label(confirmLabel).
 							Tooltip(tr("Read the selected repositories")).Disabled(setup.resolving || o.selectedCount() == 0)
-						if confirm.Clicked() {
+						confirm.OnClick(func() {
 							a.applyOverviewSetup()
-						}
+						})
 					})
 				})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || a.onOverlayShortcut(back, 0, ui.KeyEscape,
 				shortcut("overview/setup-close", "Escape", tr("Close")), nil) {
 				a.closeOverviewSetup()
@@ -1740,7 +1807,8 @@ func (a *app) overviewSetupModal(c *ui.Context, o *overviewState) {
 	})
 }
 
-func (a *app) overviewSetupRecents(c *ui.Context, o *overviewState, local, remote []recentRepository) {
+func (a *app) overviewSetupRecents(o *overviewState, local, remote []recentRepository) {
+	c := ui.Current()
 	theme := c.Theme()
 	setup := &o.setup
 	// One checkbox over the rows' own, in the same column: ticked when every
@@ -1752,10 +1820,11 @@ func (a *app) overviewSetupRecents(c *ui.Context, o *overviewState, local, remot
 		}
 	}
 	all := len(local) > 0 && selected == len(local)
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(0, 10).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(0, 10)).Children(func() {
 		value := all
-		recordedInput(ui.Checkbox(c, &value, "")).Label(tr("Select all recent repositories")).Disabled(len(local) == 0)
-		ui.Text(c, tr("Recent repositories")).Bold().TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
+		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
+		recordedInput(ui.Checkbox(&value, "")).Label(tr("Select all recent repositories")).Disabled(len(local) == 0)
+		ui.Text(tr("Recent repositories")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
 		if value != all {
 			if value {
 				for _, repo := range local {
@@ -1767,39 +1836,44 @@ func (a *app) overviewSetupRecents(c *ui.Context, o *overviewState, local, remot
 		}
 	})
 	if len(local) == 0 {
-		ui.Text(c, tr("No recent repositories yet. Use Add folder… to pick one.")).TextColor(theme.TextMuted)
+		ui.Text(tr("No recent repositories yet. Use Add folder… to pick one.")).Style(s.TextColor(s.Palette.TextMuted))
 	}
 	for _, repo := range local {
 		repo := repo
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key("overview-setup:" + repo.Path)
 		checked := setup.selected[repo.Path]
 		name := setup.names[repo.Path]
 		if name == "" {
 			name = repo.displayName()
 		}
-		row := navButtonBase(c).FillWidth().AlignItems(ui.Center).Justify(ui.Start).Gap(10).
-			Padding(8, 10).Radius(theme.Radius)
+		row := navButtonBase().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.Padding(8, 10), s.Radius(theme.Radius))
 		row.Label(name).Tooltip(repo.Path)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		switch {
 		case checked:
-			row.Background(theme.Accent.Alpha(0.08))
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			row.Background(s.Palette.Accent.Alpha(0.08))
 		case row.Hovered():
-			row.Background(theme.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			row.Background(s.Palette.SurfaceHover)
 		}
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		clicked := row.Clicked()
 		row.Children(func() {
 			value := checked
-			recordedInput(ui.Checkbox(c, &value, "")).Label(tr("Follow") + " " + name)
-			ui.Box(c).Size(8, 8).Radius(4).Background(overviewRepoColor(repo.Path))
-			ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, name).Bold().SingleLine()
-				ui.Text(c, repo.Path).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine()
+			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
+			recordedInput(ui.Checkbox(&value, "")).Label(tr("Follow") + " " + name)
+			// TODO(mygo 1.0): .Background(overviewRepoColor(repo.Path)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(overviewRepoColor(repo.Path)))
+			ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+				ui.Text(repo.Path).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 			if repo.Branch != "" {
-				ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
-					ui.Icon(c, branchIcon).FontSize(12).TextColor(theme.TextMuted)
-					ui.Text(c, repo.Branch).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).
-						MaxWidth(120).SingleLine()
+				ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+					ui.Icon(branchIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.Text(repo.Branch).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted), s.MaxWidth(120), s.SingleLine(true))
 				})
 			}
 			if value != checked {
@@ -1811,30 +1885,36 @@ func (a *app) overviewSetupRecents(c *ui.Context, o *overviewState, local, remot
 		}
 	}
 	if len(remote) > 0 {
-		ui.Text(c, trf("%d SSH workspaces are not supported by the Overview yet", len(remote))).
-			FontSize(theme.FontSize-2).TextColor(theme.TextMuted).Padding(4, 2)
+		ui.Text(trf("%d SSH workspaces are not supported by the Overview yet", len(remote))).
+			Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted), s.Padding(4, 2))
 	}
 }
 
-func (a *app) overviewSetupCustom(c *ui.Context, o *overviewState) {
+func (a *app) overviewSetupCustom(o *overviewState) {
+	c := ui.Current()
 	theme := c.Theme()
 	setup := &o.setup
 	if len(setup.custom) == 0 {
 		return
 	}
-	ui.Text(c, tr("Added folders")).Bold().TextColor(theme.TextMuted).FontSize(theme.FontSize-1).
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	ui.Text(tr("Added folders")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1)).
 		Padding(10, 0, 0)
 	remove := ""
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, path := range setup.custom {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key("overview-custom:" + path)
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(8, 10).
-			Background(theme.Surface).Border(1, theme.Border).Radius(theme.Radius).Children(func() {
-			ui.Box(c).Size(8, 8).Radius(4).Background(overviewRepoColor(path))
-			ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, repoName(path)).Bold().SingleLine()
-				ui.Text(c, path).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine()
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(8, 10), s.Background(s.Palette.
+			Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+			Border), s.Radius(theme.Radius)).Children(func() {
+			// TODO(mygo 1.0): .Background(overviewRepoColor(path)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(overviewRepoColor(path)))
+			ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(repoName(path)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+				ui.Text(path).Style(s.FontSize(theme.FontSize-2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
-			iconButton(c, "Remove "+repoName(path), "Stop following this folder", closeIcon, false,
+			iconButton("Remove "+repoName(path), "Stop following this folder", closeIcon, false,
 				func() { remove = path })
 		})
 	}
@@ -1859,9 +1939,9 @@ var (
 
 // overviewRowResting is the fill of a commit row that is neither hovered nor
 // open: a step off the card's own color in either theme.
-func overviewRowResting(theme *ui.Theme) ui.Color {
+func overviewRowResting(theme *ui.Theme) s.Color {
 	if theme.Dark {
-		return theme.Background.Mix(ui.RGBA(1, 1, 1, 1), 0.02)
+		return theme.Background.Mix(s.RGBA(1, 1, 1, 1), 0.02)
 	}
 	return theme.Background.Mix(black, 0.012)
 }

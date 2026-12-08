@@ -3,7 +3,8 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -110,71 +111,83 @@ func (a *app) clearChangesFileFilters() {
 // changesFilterPopover keeps quick filters beside the file search, without a
 // modal. A status choice closes the menu; checkboxes remain open so they can
 // be combined without reopening it.
-func (a *app) changesFilterPopover(c *ui.Context) {
-	anchor := flatToggleIconButton(c, "File filters", "Show file filters", filterIcon, 14, 5,
+func (a *app) changesFilterPopover() {
+	c := ui.Current()
+	anchor := flatToggleIconButton("File filters", "Show file filters", filterIcon, 14, 5,
 		a.changesFileFiltersActive(), func() {
 			a.changesFiltersOpen = !a.changesFiltersOpen
 		})
 	anchor.HasPopup(ui.PopupDialog).Expanded(a.changesFiltersOpen)
-	ui.Popover(c, anchor, &a.changesFiltersOpen, func() {
-		ui.Column(c).Width(268).Gap(10).Padding(10).
+	// TODO(mygo 1.0): ui.Popover takes a signal in 1.0, not a pointer: keep a.changesFiltersOpen in a *ui.Signal and pass it
+	ui.Popover(anchor, &a.changesFiltersOpen, func() {
+		ui.Column().Style(s.Width(268), s.Gap(10), s.Padding(10)).
 			Role(ui.RoleDialog).Label(tr("File filters")).Children(func() {
-			ui.Text(c, tr("File filters")).Bold().FontSize(c.Theme().FontSize + 1)
+			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize + 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("File filters")).Style(s.FontWeight(s.Bold), s.FontSize(c.Theme().FontSize+1))
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, filter := range changesStatusFilters() {
 				filter := filter
 				label := tr(filter.label())
 				active := a.fileStatusFilter == filter
-				button := navButtonBase(c).FillWidth().Gap(8).Padding(5, 7).Radius(c.Theme().Radius).
+				// TODO(mygo 1.0): .Radius(c.Theme().Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				button := navButtonBase().Style(s.Width(s.Fill), s.Gap(8), s.Padding(5, 7), s.Radius(c.Theme().Radius)).
 					Label(label).Role(ui.RoleRadio).Checked(active)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if active {
-					button.Background(c.Theme().Accent.Alpha(0.11))
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					button.Background(s.Palette.Accent.Alpha(0.11))
 				} else if button.Hovered() {
-					button.Background(c.Theme().SurfaceHover)
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					button.Background(s.Palette.SurfaceHover)
 				}
 				button.Children(func() {
-					glyph, color := "○", c.Theme().TextMuted
+					glyph, color := "○", s.Palette.TextMuted
 					if active {
-						glyph, color = "●", c.Theme().Accent
+						glyph, color = "●", s.Palette.Accent
 					}
-					ui.Text(c, glyph).FontSize(12).TextColor(color)
-					ui.Text(c, label).Grow(1)
+					ui.Text(glyph).Style(s.FontSize(12), s.TextColor(color))
+					ui.Text(label).Style(s.Grow(1))
 				})
-				if button.Clicked() {
+				button.OnClick(func() {
 					a.selectChangesStatusFilter(filter)
-				}
+				})
 			}
-			ui.Divider(c)
-			ignored := recordedInput(ui.Checkbox(c, &a.ignoreUntracked, tr("Ignore untracked files"))).
+			ui.Divider()
+			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.ignoreUntracked in a *ui.Signal and pass it
+			ignored := recordedInput(ui.Checkbox(&a.ignoreUntracked, tr("Ignore untracked files"))).
 				Tooltip(tr("Leave untracked files out of the changes"))
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			if ignored.Changed() {
 				a.changesFilterStateChanged()
 			}
-			reviewed := recordedInput(ui.Checkbox(c, &a.review.filter, tr("Unreviewed"))).
+			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.review.filter in a *ui.Signal and pass it
+			reviewed := recordedInput(ui.Checkbox(&a.review.filter, tr("Unreviewed"))).
 				Tooltip(tr("Show only files whose current content still needs review"))
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			if reviewed.Changed() {
 				a.changesFilterStateChanged()
 			}
-			ui.Row(c).Justify(ui.End).Children(func() {
-				clear := compactTextButton(navButton(c, tr("Clear filters"))).
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				clear := compactTextButton(navButton(tr("Clear filters"))).
 					Disabled(!a.changesFileFiltersActive())
-				if clear.Clicked() {
+				clear.OnClick(func() {
 					a.clearChangesFileFilters()
-				}
+				})
 			})
 		})
 	})
 }
 
-func (a *app) emptyChangesFilterResult(c *ui.Context) {
+func (a *app) emptyChangesFilterResult() {
 	message := tr("No files match the current filters")
 	if strings.TrimSpace(a.fileSearch) != "" {
 		message = tr("No files match your search or filters")
 	}
-	a.changesEmptyPane(c, ui.Column(c).Grow(1).Center().Gap(10).Padding(18)).Children(func() {
-		ui.Icon(c, filterIcon).FontSize(24).TextColor(c.Theme().TextMuted)
-		ui.Text(c, message).TextAlign(ui.Center).Bold()
-		if navButton(c, tr("Clear filters")).Clicked() {
+	a.changesEmptyPane(ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(18))).Children(func() {
+		ui.Icon(filterIcon).Style(s.FontSize(24), s.TextColor(s.Palette.TextMuted))
+		ui.Text(message).Style(s.TextAlign(s.Center), s.FontWeight(s.Bold))
+		navButton(tr("Clear filters")).OnClick(func() {
 			a.clearChangesFileFilters()
-		}
+		})
 	})
 }

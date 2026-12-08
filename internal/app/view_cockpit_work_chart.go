@@ -4,13 +4,14 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type cockpitWorkPart struct {
 	count int
 	label string
-	color ui.Color
+	color s.Color
 }
 
 // The Working tree card is narrow below cockpitWorkNarrowWidth: the total then
@@ -24,17 +25,18 @@ const (
 
 // cockpitWorkChart shows how many changed files stand in each state, as bars or
 // as a pie with its legend. A state with nothing in it is drawn quiet.
-func cockpitWorkChart(c *ui.Context, parts []cockpitWorkPart, total int, pie bool) {
+func cockpitWorkChart(parts []cockpitWorkPart, total int, pie bool) {
+	c := ui.Current()
 	theme := c.Theme()
-	quiet := func(part cockpitWorkPart) (dot, text ui.Color) {
+	quiet := func(part cockpitWorkPart) (dot, text s.Color) {
 		if part.count == 0 {
-			return theme.TextMuted.Alpha(0.35), theme.TextMuted.Alpha(0.7)
+			return s.Palette.TextMuted.Alpha(0.35), s.Palette.TextMuted.Alpha(0.7)
 		}
-		return part.color, theme.Text
+		return part.color, s.Palette.Text
 	}
 	if pie {
-		ui.Row(c).Grow(1).Width(0).MinWidth(0).AlignItems(ui.Stretch).Gap(12).Children(func() {
-			ui.Box(c).Width(0).Grow(1).MinWidth(cockpitWorkPieMinWidth).MinHeight(cockpitWorkPieMinSize).Label(tr("Working tree")).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Row().Style(s.Grow(1), s.Width(0), s.MinWidth(0), s.Align(s.Stretch), s.Gap(12)).Children(func() {
+			ui.Box().Style(s.Width(0), s.Grow(1), s.MinWidth(cockpitWorkPieMinWidth), s.MinHeight(cockpitWorkPieMinSize)).Label(tr("Working tree")).Draw(func(p *ui.Painter, r ui.Rect) {
 				cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
 				outer := float64(min(r.W, r.H))/2 - 4
 				angle := 0.0
@@ -49,14 +51,18 @@ func cockpitWorkChart(c *ui.Context, parts []cockpitWorkPart, total int, pie boo
 				}
 			})
 			// A long legend gives way before the pie does: its names are cut short.
-			ui.Column(c).Gap(6).Justify(ui.Center).MinWidth(0).Padding(0, 8, 0, 0).Children(func() {
+			ui.Column().Style(s.Gap(6), s.Justify(s.Center), s.MinWidth(0), s.Padding(0, 8, 0, 0)).Children(func() {
 				for index, part := range parts {
+					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 					c.Key(fmt.Sprintf("work-part:%d", index))
 					dot, text := quiet(part)
-					ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Box(c).Width(8).Height(8).Radius(4).Background(dot).Shrink(0)
-						ui.Text(c, part.label).FontSize(theme.FontSize - 1).TextColor(text).SingleLine().MinWidth(0)
-						ui.Text(c, fmt.Sprintf("%d", part.count)).FontSize(theme.FontSize - 1).Bold().TextColor(text).SingleLine().Shrink(0)
+					ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+						// TODO(mygo 1.0): .Background(dot) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(dot), s.NoShrink(true))
+						// TODO(mygo 1.0): .TextColor(text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(part.label).Style(s.FontSize(theme.FontSize-1), s.TextColor(text), s.SingleLine(true), s.MinWidth(0))
+						// TODO(mygo 1.0): .TextColor(text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Textf("%d", part.count).Style(s.FontSize(theme.FontSize-1), s.FontWeight(s.Bold), s.TextColor(text), s.SingleLine(true), s.NoShrink(true))
 					})
 				}
 			})
@@ -69,16 +75,18 @@ func cockpitWorkChart(c *ui.Context, parts []cockpitWorkPart, total int, pie boo
 	for _, part := range parts {
 		most = max(most, part.count)
 	}
-	ui.Column(c).Grow(1).Width(0).MinWidth(0).Justify(ui.SpaceEvenly).Gap(4).Padding(0, 10).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Width(0), s.MinWidth(0), s.Justify(s.SpaceEvenly), s.Gap(4), s.Padding(0, 10)).Children(func() {
 		for index, part := range parts {
 			c.Key(fmt.Sprintf("work-part:%d", index))
 			dot, text := quiet(part)
-			ui.Row(c).FillWidth().MinWidth(0).Grow(1).MinHeight(26).MaxHeight(64).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Text(c, part.label).FontSize(theme.FontSize - 1).TextColor(text).SingleLine().Width(84).Shrink(0)
-				ui.Box(c).Width(0).Grow(1).MinWidth(0).FillHeight().Label(part.label).Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(26), s.MaxHeight(64), s.Align(s.Center), s.Gap(10)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(part.label).Style(s.FontSize(theme.FontSize-1), s.TextColor(text), s.SingleLine(true), s.Width(84), s.NoShrink(true))
+				ui.Box().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Label(part.label).Draw(func(p *ui.Painter, r ui.Rect) {
 					number := fmt.Sprintf("%d", part.count)
 					size := theme.FontSize - 1
-					numberWidth, numberHeight := p.MeasureText(0, ui.Span{Text: number, Size: size})
+					// TODO(mygo 1.0): MeasureText is gone: lay the text out with ui.ShapeText (p.ShapeText in a Draw), or its spans with ui.ShapeRichText, and read its Width and Height
+					numberWidth, numberHeight := p.MeasureText(0, ui.Span{Text: number, Style: s.FontSize(size)})
 					thickness := min(r.H*0.6, 26)
 					length := float32(3)
 					if part.count > 0 {

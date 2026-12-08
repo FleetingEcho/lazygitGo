@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -45,7 +46,8 @@ func (a *app) changedFileNavigation(direction int) {
 // changedFileAndHunkNavigationControls shares one toolbar row with hunk
 // actions. In particular, conflict help must not take another row and squeeze
 // the existing conflict editor at narrow widths.
-func (a *app) changedFileAndHunkNavigationControls(c *ui.Context) {
+func (a *app) changedFileAndHunkNavigationControls() {
+	c := ui.Current()
 	if !a.selectionToolsAvailable() {
 		// A conflicted file has no hunks to stage: the git index holds no
 		// merged content to split, so the file resolves as a whole. With
@@ -53,7 +55,8 @@ func (a *app) changedFileAndHunkNavigationControls(c *ui.Context) {
 		a.hunkMode = false
 		return
 	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		windowWidth, _ := c.Size()
 		narrow := windowWidth < 1000
 		// A compact labels menu sits at the selection group's trailing edge.
@@ -62,24 +65,25 @@ func (a *app) changedFileAndHunkNavigationControls(c *ui.Context) {
 		leadingFileNavigation := narrow && a.hunkMode &&
 			normalizeConflictActionStyle(a.settings.ConflictActionStyle) != conflictActionStyleIcons
 		if leadingFileNavigation {
-			a.changedFileNavigationControls(c)
+			a.changedFileNavigationControls()
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.hunkMode {
 			// The selection tools sit in one bordered group, so what belongs to
 			// choosing changes reads apart from the file navigation beside it.
-			selectionToolGroup(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-				a.hunkModeButton(c)
-				a.hunkActionControls(c)
+			selectionToolGroup().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
+				a.hunkModeButton()
+				a.hunkActionControls()
 			})
 		} else {
-			a.hunkModeButton(c)
-			ui.Row(c).Grow(1).MinWidth(0)
+			a.hunkModeButton()
+			ui.Row().Style(s.Grow(1), s.MinWidth(0))
 		}
 		if !leadingFileNavigation {
 			if !narrow {
-				toolbarSeparator(c)
+				toolbarSeparator()
 			}
-			a.changedFileNavigationControls(c)
+			a.changedFileNavigationControls()
 		}
 	})
 }
@@ -87,7 +91,8 @@ func (a *app) changedFileAndHunkNavigationControls(c *ui.Context) {
 // selectionModeButton is the one way into choosing changes, whether by hunk
 // or by line: it shows the hunk actions and the line-selection row, which stay
 // hidden otherwise so the diff toolbar is a single quiet row of icons.
-func (a *app) hunkModeButton(c *ui.Context) {
+func (a *app) hunkModeButton() {
+	c := ui.Current()
 	theme := c.Theme()
 	active := a.hunkMode || a.lineSelectMode
 	label, tooltip := "Select changes", "Choose changes to stage or discard: click line numbers to pick lines, or use the hunk actions ([ and ] move between hunks)"
@@ -98,44 +103,54 @@ func (a *app) hunkModeButton(c *ui.Context) {
 	if active {
 		visible = "Done"
 	}
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	windowWidth, _ := c.Size()
 	narrow := windowWidth < 1000
-	button := navButtonBase(c).Height(26).Padding(0, 8).AlignItems(ui.Center).Gap(6).Radius(theme.Radius).
-		Border(1, theme.Border).Label(tr(label)).Tooltip(tr(tooltip)).Selected(active)
+	button := navButtonBase().Style(s.Height(26), s.Padding(0, 8), s.Align(s.Center), s.Gap(6), s.Radius(theme.Radius), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border)).Label(tr(label)).Tooltip(tr(tooltip)).Selected(active)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case active:
-		button.Background(theme.Accent.Alpha(0.18)).Border(1, theme.Accent.Alpha(0.6))
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.Accent.Alpha(0.18)).Border(1, s.Palette.Accent.Alpha(0.6))
 	case button.Hovered():
-		button.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.SurfaceHover)
 	}
 	button.Children(func() {
-		color := theme.TextMuted
+		color := s.Palette.TextMuted
 		if active {
-			color = theme.Accent
+			color = s.Palette.Accent
 		}
-		ui.Icon(c, hunkModeIcon).FontSize(15).TextColor(color)
+		ui.Icon(hunkModeIcon).Style(s.FontSize(15), s.TextColor(color))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !narrow {
-			ui.Text(c, tr(visible)).FontSize(theme.FontSize - 1).TextColor(color).SingleLine()
+			ui.Text(tr(visible)).Style(s.FontSize(theme.FontSize-1), s.TextColor(color), s.SingleLine(true))
 		}
 	})
-	if button.Clicked() {
+	button.OnClick(func() {
 		a.toggleSelectionMode()
-	}
+	})
 }
 
 // changedFileNavigationControls stays available while the newly chosen diff
 // loads, so repeated next/previous actions never depend on network-speed work.
-func (a *app) changedFileNavigationControls(c *ui.Context) {
-	ui.Row(c).Justify(ui.End).AlignItems(ui.Center).Gap(2).Children(func() {
+func (a *app) changedFileNavigationControls() {
+	c := ui.Current()
+	ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.Gap(2)).Children(func() {
 		// The same chevrons move between hunks; this label says these move
 		// between files.
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if width, _ := c.Size(); width >= 1000 {
-			ui.Text(c, tr("File")).TextColor(c.Theme().TextMuted).FontSize(c.Theme().FontSize-2).Margin(0, 4, 0, 0)
+			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr("File")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(c.Theme().FontSize-2), s.Margin(0, 4, 0, 0))
 		}
-		flatIconButton(c, "Previous changed file", "Go to the previous changed file (Alt+K)", chevronUpIcon, 14, 4, false, func() {
+		flatIconButton("Previous changed file", "Go to the previous changed file (Alt+K)", chevronUpIcon, 14, 4, false, func() {
 			a.changedFileNavigation(-1)
 		})
-		flatIconButton(c, "Next changed file", "Go to the next changed file (Alt+J)", chevronDownIcon, 14, 4, false, func() {
+		flatIconButton("Next changed file", "Go to the next changed file (Alt+J)", chevronDownIcon, 14, 4, false, func() {
 			a.changedFileNavigation(1)
 		})
 	})
@@ -321,14 +336,15 @@ func navigateDiffHunk(state *editor.DiffState, direction int) {
 // hunkActionControls is the one-click hunk workflow for the focused Changes
 // diff. It shares conflictActionToolbar with conflict Hunk/Apply actions;
 // wrapping and narrow-window grouping keep labels reachable without squeezing text.
-func (a *app) hunkActionControls(c *ui.Context) {
+func (a *app) hunkActionControls() {
+	c := ui.Current()
 	status, mutationReason := a.hunkMutationAvailability()
 	disabled := mutationReason != ""
 	theme := c.Theme()
-	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(5)
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(5))
 	// The hunk-mode button shares this toolbar row; count its room so the
 	// compact layout still starts at the same pane width as before it existed.
-	paneWidth := a.measuredActionGroupWidth(c, row)
+	paneWidth := a.measuredActionGroupWidth(row)
 	if paneWidth > 0 {
 		paneWidth += 30
 	}
@@ -337,16 +353,18 @@ func (a *app) hunkActionControls(c *ui.Context) {
 		(paneWidth <= 0 || paneWidth < conflictCompactPaneWidth)
 	// A wide toolbar keeps the hunk position beside its previous/next buttons; a
 	// narrow one lets the position give way so the actions never clip.
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	windowWidth, _ := c.Size()
 	narrowToolbar := windowWidth < 1000
 	row.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if mutationReason != "" {
-			ui.Text(c, tr(mutationReason)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2).
-				SingleLine().Width(0).Grow(1).Tooltip(tr(mutationReason))
+			ui.Text(tr(mutationReason)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true), s.Width(0), s.Grow(1)).Tooltip(tr(mutationReason))
 		} else {
-			position := ui.Text(c, trf("Hunk %d/%d", status.hunk+1, status.count)).TextColor(theme.TextMuted).
-				FontSize(theme.FontSize - 2).SingleLine()
+			position := ui.Text(trf("Hunk %d/%d", status.hunk+1, status.count)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true))
 			if narrowToolbar {
+				// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
 				position.Width(0).Grow(1)
 			}
 		}
@@ -372,32 +390,37 @@ func (a *app) hunkActionControls(c *ui.Context) {
 			actionControl{label: "Next hunk", shortcut: a.keyText("diff/Go to the next diff hunk", "]"), description: "Go to the next diff hunk", icon: chevronDownIcon,
 				disabled: nextReason != "", disabledReason: nextReason, run: func() { navigateDiffHunk(a.diffState, 1) }},
 		)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if compactLabels {
-			renderActionControl(c, actionControl{
+			renderActionControl(actionControl{
 				label: "Diff hunk actions", visibleLabel: "More", icon: moreIcon,
 				description: "Show this action group with labels and unavailable reasons", menu: actions,
 			}, true)
 		} else if narrowToolbar {
 			// One wrapping group keeps every action reachable in a narrow pane.
-			a.conflictActionToolbar(c, "Diff hunk actions", actions)
+			a.conflictActionToolbar("Diff hunk actions", actions)
 		} else {
 			// Moving between hunks sits beside the "Hunk n/m" position it changes;
 			// the actions that change the hunk follow, set off by a divider.
 			split := len(actions) - 2
-			a.conflictActionToolbar(c, "Diff hunk navigation", actions[split:])
-			toolbarSeparator(c)
-			a.conflictActionToolbar(c, "Diff hunk actions", actions[:split])
-			ui.Spacer(c).Grow(1)
+			a.conflictActionToolbar("Diff hunk navigation", actions[split:])
+			toolbarSeparator()
+			a.conflictActionToolbar("Diff hunk actions", actions[:split])
+			ui.Spacer().Style(s.Grow(1))
 		}
 	})
 }
 
 // selectionToolGroup is the bordered, softly tinted frame around the tools for
 // choosing changes: the hunk actions and the line-selection row.
-func selectionToolGroup(c *ui.Context) ui.Element {
+func selectionToolGroup() ui.Element {
+	c := ui.Current()
 	theme := c.Theme()
-	return ui.Row(c).Padding(3, 6).Radius(theme.Radius+2).
-		Border(1, theme.Accent.Alpha(0.35)).Background(theme.Accent.Alpha(0.05))
+	// TODO(mygo 1.0): .Border(s.Palette.Accent.Alpha(0.35)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.05)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	return ui.Row().Style(s.Padding(3, 6), s.Radius(theme.Radius+2), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Accent.Alpha(0.35)), s.Background(s.Palette.
+		Accent.Alpha(0.05)))
 }
 
 // selectionToolsAvailable says the chosen file can be staged or discarded by

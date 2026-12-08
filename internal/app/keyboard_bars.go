@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // Rows of buttons are keyboard stops of their own. Every icon button a page
@@ -18,6 +18,7 @@ import (
 // on to the row beside it. No page has to say which of its buttons belong
 // together.
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // buttonRec is one recorded button.
 type buttonRec struct {
 	handle *ui.Handle
@@ -62,20 +63,20 @@ func barMember(button ui.Element) {
 
 // keyboardBar draws a row of buttons. Rows are found from the buttons
 // themselves, so this only builds the row.
-func (a *app) keyboardBar(c *ui.Context, id string, row ui.Element, body func()) {
+func (a *app) keyboardBar(id string, row ui.Element, body func()) {
 	row.Children(body)
 }
 
 // navButton, navPrimaryButton and navButtonBase are the page's button
 // constructors: every button built through them is a keyboard stop, so no page
 // has to remember to register its buttons.
-func navButton(c *ui.Context, label string) ui.Element { return recordedButton(ui.Button(c, label)) }
+func navButton(label string) ui.Element { return recordedButton(ui.Button(label)) }
 
-func navPrimaryButton(c *ui.Context, label string) ui.Element {
-	return recordedButton(ui.PrimaryButton(c, label))
+func navPrimaryButton(label string) ui.Element {
+	return recordedButton(ui.PrimaryButton(label))
 }
 
-func navButtonBase(c *ui.Context) ui.Element { return recordedButton(ui.ButtonBase(c)) }
+func navButtonBase() ui.Element { return recordedButton(ui.ButtonBase()) }
 
 func recordedButton(button ui.Element) ui.Element {
 	barMember(button)
@@ -145,9 +146,11 @@ func (a *app) recordButtonKind(el ui.Element, kind buttonKind) {
 	}
 	i := len(a.buttons)
 	for len(a.buttonHandles) <= i {
+		// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 		a.buttonHandles = append(a.buttonHandles, &ui.Handle{})
 	}
 	handle := a.buttonHandles[i]
+	// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
 	el.Bind(handle)
 	a.keyboardSeq++
 	a.buttons = append(a.buttons, buttonRec{handle: handle, rect: el.LayoutBounds(), seq: a.keyboardSeq, kind: kind})
@@ -169,7 +172,7 @@ func (a *app) ringKeyboardFocus(el ui.Element, kind buttonKind) {
 	// strip or a scroll area around the button would cut off.
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		t := p.Theme()
-		p.Stroke(r, t.Focus, t.Radius, 2)
+		p.Border(r, t.Focus, 2, t.Radius)
 	})
 }
 
@@ -404,11 +407,11 @@ func unionRect(a, b ui.Rect) ui.Rect {
 
 // settleButtonFocus runs at the end of a frame: it puts the focus on the button
 // a move asked for, and steps over one that could not take it.
-func (a *app) settleButtonFocus(c *ui.Context) bool {
+func (a *app) settleButtonFocus() bool {
 	if rest, ok := strings.CutPrefix(a.keyboardFocus, "btn:"); ok {
 		a.keyboardFocus = ""
 		if i, err := strconv.Atoi(rest); err == nil && i >= 0 && i < len(a.buttons) {
-			a.buttons[i].handle.Focus(c)
+			a.buttons[i].handle.Focus()
 			return true
 		}
 		return false
@@ -422,7 +425,7 @@ func (a *app) settleButtonFocus(c *ui.Context) bool {
 		return false
 	}
 	i := a.buttonVerify
-	if a.buttons[i].handle.FocusWithin(c) {
+	if a.buttons[i].handle.FocusWithin() {
 		a.buttonVerify = -1
 		return false
 	}
@@ -520,22 +523,23 @@ func (a *app) registerInputKeys(el ui.Element, i, row int) {
 // focusNearestToClick runs after a click that left no stop focused (a click on
 // plain space): the stop nearest to the click takes the focus, so Tab and
 // Shift+Tab go on from there rather than from the start of the page.
-func (a *app) focusNearestToClick(c *ui.Context) {
+func (a *app) focusNearestToClick() {
 	// A press on text the user can select leaves the focus on it: moved to a
 	// stop nearby, Copy would no longer be the selection's. A press that opened
 	// a menu or a popover leaves the focus in it, as it took it: moved to a
 	// stop nearby, the menu's keys would go to that stop, and so would the
 	// keys typed after Escape closed it.
+	c := ui.Current()
 	if c.FocusTakesText() || c.FocusSelectsText() || c.FocusInOverlay() || a.keyboardFocus != "" || a.modalOpen() {
 		return
 	}
 	for _, p := range a.visibleKeyboardPanes() {
-		if p.handle.FocusWithin(c) {
+		if p.handle.FocusWithin() {
 			return
 		}
 	}
 	for _, b := range a.buttons {
-		if b.handle.FocusWithin(c) {
+		if b.handle.FocusWithin() {
 			return
 		}
 	}

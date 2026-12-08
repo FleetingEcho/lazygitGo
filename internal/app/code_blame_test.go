@@ -12,8 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -461,7 +462,7 @@ func TestCodeBlameFullGutterGroupsRangesAndKeepsActiveLine(t *testing.T) {
 		annotations[1].Date != "Feb 3,2026" || annotations[1].Text != "Grace • Second change" {
 		t.Fatalf("blame ranges were not grouped by commit: %#v", annotations)
 	}
-	if annotations[0].Border == (ui.Color{}) || annotations[1].Border == (ui.Color{}) ||
+	if annotations[0].Border == (style.Color{}) || annotations[1].Border == (style.Color{}) ||
 		annotations[0].Border == annotations[1].Border {
 		t.Fatalf("neighbouring blame ranges need their own border colors: %#v", annotations)
 	}
@@ -1031,12 +1032,14 @@ func TestCodeBlameCardFitsSmallWindowsAndLargeFonts(t *testing.T) {
 			for i := 0; i < 30; i++ {
 				a.codeBlameHover.files = append(a.codeBlameHover.files, repository.CommitFile{Path: fmt.Sprintf("server/very-long-folder-name/config-%02d.go", i), LinesAdded: i, LinesDeleted: 1})
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
+				c := ui.Current()
 				theme := *c.Theme()
 				theme.FontSize = size.font
-				ui.Themed(c, &theme).Fill().Children(func() {
-					ui.Column(c).Fill().Padding(12).Background(c.Theme().Background).Children(func() {
-						ui.Column(c).Padding(8).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(10).Children(func() { a.codeBlameDetailsCard(c) })
+				// TODO(mygo 1.0): ui.Themed takes a signal in 1.0, not a pointer: keep theme in a *ui.Signal and pass it
+				ui.Themed(&theme).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Background(style.Palette.Background)).Children(func() {
+						ui.Column().Style(style.Padding(8), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(10)).Children(func() { a.codeBlameDetailsCard() })
 					})
 				})
 			}, size.width, size.height)
@@ -1082,9 +1085,9 @@ func TestCodeBlameFileListHasFixedHeightAndScrollsIndependently(t *testing.T) {
 	}
 	a.codeBlameHover.files[0].LinesAdded = 1100
 	a.codeBlameHover.files[0].LinesDeleted = 10
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Background(c.Theme().Background).Children(func() {
-			ui.Column(c).Padding(8).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(10).Children(func() { a.codeBlameDetailsCard(c) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Background(style.Palette.Background)).Children(func() {
+			ui.Column().Style(style.Padding(8), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(10)).Children(func() { a.codeBlameDetailsCard() })
 		})
 	}, 720, 780)
 	list, ok := tt.Find("Changed files")
@@ -1129,9 +1132,9 @@ func TestCodeBlameCardFitsExpandedContentWithinWindow(t *testing.T) {
 		filesLoaded: true, infoExpanded: true,
 		files: []repository.CommitFile{{Path: "server/server.go", LinesAdded: 1100, LinesDeleted: 10}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Background(c.Theme().Background).Children(func() {
-			ui.Column(c).Padding(8).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(10).Children(func() { a.codeBlameDetailsCard(c) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Background(style.Palette.Background)).Children(func() {
+			ui.Column().Style(style.Padding(8), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(10)).Children(func() { a.codeBlameDetailsCard() })
 		})
 	}, 720, 1000)
 	card, ok := tt.Find("Commit details")

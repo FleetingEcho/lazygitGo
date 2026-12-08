@@ -5,7 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -16,33 +17,33 @@ const commandLogTimestampLayout = "2006-01-02 15:04:05"
 
 // commandLogModal is a read-only projection of one repository's canonical
 // session logger. Its page size never controls command recording or output.
-func (a *app) commandLogModal(c *ui.Context) {
+func (a *app) commandLogModal() {
+	c := ui.Current()
 	if !a.commandLogOpen {
 		return
 	}
 	theme := c.Theme()
 	entries := a.commandLogVisibleEntries()
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(940).MaxWidthPercent(94).HeightPercent(92).MaxHeightPercent(92).
-				Padding(20).Gap(12).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(s.Width(940), s.MaxWidth(s.Percent(94)), s.Height(s.Percent(92)), s.MaxHeight(s.Percent(92)), s.Padding(20), s.Gap(12), s.Background(s.Palette.
+				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Border), s.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Command log")).
 				Children(func() {
-					a.commandLogHeader(c, len(entries), entries)
-					ui.Divider(c)
-					a.commandLogTools(c)
-					a.commandLogBody(c, entries)
-					ui.Divider(c)
-					a.commandLogFooter(c, entries)
+					a.commandLogHeader(len(entries), entries)
+					ui.Divider()
+					a.commandLogTools()
+					a.commandLogBody(entries)
+					ui.Divider()
+					a.commandLogFooter(entries)
 				})
 			// A question asked from here (Clear) sits above the log: its clicks
 			// and its Escape are the question's, not a way out of the log.
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if a.confirm == nil && (panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape)) {
 				a.closeCommandLog()
 			}
@@ -59,32 +60,34 @@ func (a *app) commandLogEntries() []repository.CommandEntry {
 	return a.commandLog.Entries()
 }
 
-func (a *app) commandLogHeader(c *ui.Context, count int, entries []repository.CommandEntry) {
+func (a *app) commandLogHeader(count int, entries []repository.CommandEntry) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-		ui.Icon(c, logIcon).FontSize(20).TextColor(theme.Accent)
-		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, tr("Command log")).FontSize(19).Bold()
-			ui.Text(c, tr("Git, hosting and custom commands run in this workspace, with what they printed.")).
-				TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Icon(logIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Accent))
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(tr("Command log")).Style(s.FontSize(19), s.FontWeight(s.Bold))
+			ui.Text(tr("Git, hosting and custom commands run in this workspace, with what they printed.")).
+				Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
 		})
-		ui.Badge(c, fmt.Sprintf("%d", count)).Label(tr("Matching commands"))
-		iconButton(c, "Copy log", "Copy every command and its output", copyIcon, len(entries) == 0, func() {
+		ui.Badge(fmt.Sprintf("%d", count)).Label(tr("Matching commands"))
+		iconButton("Copy log", "Copy every command and its output", copyIcon, len(entries) == 0, func() {
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			c.Services().WriteClipboard(formatCommandLog(entries))
 			a.notify("success", "Copied command log", trf("%d commands", len(entries)))
 		})
-		iconButton(c, "Clear log", "Clear the command log", trashIcon, len(entries) == 0, func() {
+		iconButton("Clear log", "Clear the command log", trashIcon, len(entries) == 0, func() {
 			a.confirmClearCommandLog(len(entries))
 		})
-		iconButton(c, "Close command log", "Escape", closeIcon, false, a.closeCommandLog)
+		iconButton("Close command log", "Escape", closeIcon, false, a.closeCommandLog)
 	})
 }
 
 // commandLogBody virtualizes visible rows and reveals one exact command ID.
 // EndReached is supplied by MyGo only after user scrolling, not initial layout
 // or programmatic failure navigation. Expanding a page is in-memory UI work.
-func (a *app) commandLogBody(c *ui.Context, entries []repository.CommandEntry) {
-	theme := c.Theme()
+func (a *app) commandLogBody(entries []repository.CommandEntry) {
+	c := ui.Current()
 	reveal := a.commandLogReveal
 	a.commandLogReveal = nil
 	if len(entries) == 0 {
@@ -112,11 +115,12 @@ func (a *app) commandLogBody(c *ui.Context, entries []repository.CommandEntry) {
 			message = tr("No commands match your search.")
 			hint = tr("Try a different search, status, source or time range.")
 		}
-		ui.Column(c).Grow(1).Center().Gap(8).Padding(30).Children(func() {
-			ui.Icon(c, logIcon).FontSize(26).TextColor(theme.TextMuted)
-			ui.Text(c, message).Bold()
-			ui.Text(c, hint).TextColor(theme.TextMuted).TextAlign(ui.Center).MaxWidth(360)
-			if filteredEmpty && navButton(c, tr("Clear filters")).Clicked() {
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(30)).Children(func() {
+			ui.Icon(logIcon).Style(s.FontSize(26), s.TextColor(s.Palette.TextMuted))
+			ui.Text(message).Style(s.FontWeight(s.Bold))
+			ui.Text(hint).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.MaxWidth(360))
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			if filteredEmpty && navButton(tr("Clear filters")).Clicked() {
 				a.clearCommandLogFilters()
 			}
 		})
@@ -163,15 +167,18 @@ func (a *app) commandLogBody(c *ui.Context, entries []repository.CommandEntry) {
 			return
 		}
 		a.commandLogLimit = min(a.commandLogLimit+commandLogPageSize, len(entries))
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 	}
-	list := ui.List(c, &a.commandLogList, limit).
-		Grow(1).FillWidth().KeepScrollbars(true).TrackScroll(&a.commandLogScroll).
+	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+	list := ui.List(&a.commandLogList, limit).
+		Style(s.Grow(1), s.Width(s.Fill)).KeepScrollbars(true).TrackScroll(&a.commandLogScroll).
 		Label(tr("Command history"))
+	// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
 	list.Rows(func(row ui.ListRow) {
 		index := len(entries) - 1 - row.Index
 		entry := entries[index]
-		ui.Column(row.Context).FillWidth().Children(func() {
+		ui.Column(row.Context).Style(s.Width(s.Fill)).Children(func() {
 			a.commandLogEntry(row.Context, entry, reveal != nil && entry.ID() == reveal.id)
 			ui.Divider(row.Context)
 		})
@@ -182,15 +189,14 @@ func (a *app) commandLogBody(c *ui.Context, entries []repository.CommandEntry) {
 	}
 }
 
-func commandLogEntryStatusStyle(c *ui.Context, entry repository.CommandEntry) (string, ui.Color, *ui.SVG) {
-	theme := c.Theme()
+func commandLogEntryStatusStyle(entry repository.CommandEntry) (string, s.Color, *ui.SVG) {
 	switch commandLogEntryStatus(entry) {
 	case commandLogStatusFailed:
-		return tr("Failed"), theme.Danger, conflictIcon
+		return tr("Failed"), s.Palette.Danger, conflictIcon
 	case commandLogStatusRunning:
-		return tr("Running"), theme.Warning, refreshIcon
+		return tr("Running"), s.Palette.Warning, refreshIcon
 	default:
-		return tr("Succeeded"), theme.Success, commandSuccessIcon
+		return tr("Succeeded"), s.Palette.Success, commandSuccessIcon
 	}
 }
 
@@ -210,59 +216,65 @@ func (a *app) commandLogEntrySourceText(entry repository.CommandEntry) string {
 	return commandLogSourceLabel(commandLogEntrySource(entry)) + " · " + tr("Session") + " · " + repositoryName
 }
 
-func (a *app) commandLogEntry(c *ui.Context, entry repository.CommandEntry, reveal ...bool) {
+func (a *app) commandLogEntry(entry repository.CommandEntry, reveal ...bool) {
+	c := ui.Current()
 	theme := c.Theme()
-	status, statusColor, statusIcon := commandLogEntryStatusStyle(c, entry)
-	container := ui.Column(c).FillWidth().Gap(4).Padding(8, 6).Selectable().
+	status, statusColor, statusIcon := commandLogEntryStatusStyle(entry)
+	container := ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(8, 6)).Selectable().
 		Role(ui.RoleRegion).Label(commandLogEntryText(entry))
 	if entry.Failed {
-		container = container.Background(theme.Danger.Alpha(0.14)).
-			Border(1, theme.Danger.Alpha(0.55)).Radius(theme.Radius - 1)
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		container = container.Background(s.Palette.Danger.Alpha(0.14)).
+			Border(1, s.Palette.Danger.Alpha(0.55)).Radius(theme.Radius - 1)
 	}
 	if len(reveal) > 0 && reveal[0] {
-		container = container.Border(2, theme.Accent)
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		container = container.Border(2, s.Palette.Accent)
 	}
 	container.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(10).MinWidth(0).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.MinWidth(0)).Children(func() {
 			// The adjacent badge owns the accessible status name; announcing
 			// the same status again for this decorative icon would be redundant.
-			ui.Icon(c, statusIcon).FontSize(16).TextColor(statusColor).Tooltip(status)
-			ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
+			// TODO(mygo 1.0): .TextColor(statusColor) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(statusIcon).Style(s.FontSize(16), s.TextColor(statusColor)).Tooltip(status)
+			ui.Column().Style(s.Gap(4), s.Grow(1), s.MinWidth(0)).Children(func() {
 				// A long command wraps onto more lines rather than being cut off,
 				// so all of it can be read and selected.
-				commandLogHighlighted(c, commandLogEntryText(entry), a.commandLogQuery, theme.Text).
-					MinWidth(0)
+				commandLogHighlighted(commandLogEntryText(entry), a.commandLogQuery, s.Palette.Text).
+					Style(s.MinWidth(0))
 			})
-			ui.Badge(c, status).Background(statusColor.Alpha(0.14)).TextColor(statusColor).
-				FontSize(theme.FontSize - 2).Tooltip(tr("Command status"))
+			// TODO(mygo 1.0): .Background(statusColor.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .TextColor(statusColor) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Badge(status).Style(s.Background(statusColor.Alpha(0.14)), s.TextColor(statusColor), s.FontSize(theme.FontSize-2)).Tooltip(tr("Command status"))
 			// Only a command that took a noticeable time shows how long: it is
 			// what tells a slow repository from a slow command.
 			if entry.Duration >= time.Second {
-				ui.Text(c, commandLogDuration(entry.Duration)).TextColor(theme.Warning).
-					FontSize(theme.FontSize - 1).Tooltip(tr("How long the command ran"))
+				ui.Text(commandLogDuration(entry.Duration)).Style(s.TextColor(s.Palette.Warning), s.FontSize(theme.FontSize-1)).Tooltip(tr("How long the command ran"))
 			}
 			if !entry.At.IsZero() {
 				absolute := entry.At.Local().Format(commandLogTimestampLayout)
-				ui.Text(c, entry.At.Local().Format("15:04")).TextColor(theme.TextMuted).
-					FontSize(theme.FontSize - 1).Tooltip(absolute).Label(absolute)
+				ui.Text(entry.At.Local().Format("15:04")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1)).Tooltip(absolute).Label(absolute)
 			}
-			a.commandLogEntryMenu(c, entry)
+			a.commandLogEntryMenu(entry)
 		})
-		ui.Row(c).Padding(0, 26).FillWidth().Children(func() {
-			ui.Text(c, a.commandLogEntrySourceText(entry)).TextColor(theme.TextMuted).
-				FontSize(theme.FontSize - 2).SingleLine().Ellipsis("…").
+		ui.Row().Style(s.Padding(0, 26), s.Width(s.Fill)).Children(func() {
+			ui.Text(a.commandLogEntrySourceText(entry)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true), s.Ellipsis("…")).
 				Tooltip(commandLogSourceLabel(commandLogEntrySource(entry)) + " · " + tr("Session"))
 		})
 		expanded := a.commandLogOutputExpanded(entry)
 		output := strings.TrimRight(entry.Output, "\n")
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if output != "" && expanded {
 			// The indent is padding of a row, not a margin of the box: a full-width
 			// box with a left margin ran past the dialog's right edge.
-			ui.Row(c).FillWidth().MinWidth(0).Padding(4, 0, 0, 26).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Padding(7, 9).Radius(theme.Radius-1).
-					Background(theme.Surface).Border(1, theme.Border).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(4, 0, 0, 26)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(7, 9), s.Radius(theme.Radius-1), s.Background(s.Palette.
+					Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+					Border)).Children(func() {
 					for line := range strings.SplitSeq(output, "\n") {
-						commandLogHighlighted(c, line, a.commandLogQuery, theme.TextMuted).MinWidth(0)
+						commandLogHighlighted(line, a.commandLogQuery, s.Palette.TextMuted).Style(s.MinWidth(0))
 					}
 				})
 			})
@@ -282,12 +294,16 @@ func (a *app) commandLogOutputExpanded(entry repository.CommandEntry) bool {
 	return strings.TrimSpace(a.commandLogQuery) != ""
 }
 
-func (a *app) commandLogEntryMenu(c *ui.Context, entry repository.CommandEntry) {
+func (a *app) commandLogEntryMenu(entry repository.CommandEntry) {
+	c := ui.Current()
 	hasOutput := strings.TrimSpace(entry.Output) != ""
-	button := navButtonBase(c).Padding(4).Radius(c.Theme().Radius).
+	// TODO(mygo 1.0): .Radius(c.Theme().Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	button := navButtonBase().Style(s.Padding(4), s.Radius(c.Theme().Radius)).
 		Label(tr("Command actions")).Tooltip(tr("Copy or inspect this command"))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if button.Hovered() {
-		button.Background(c.Theme().SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button.Background(s.Palette.SurfaceHover)
 	}
 	button.PopoverMenuButton(func(menu *ui.Menu) {
 		if hasOutput {
@@ -295,7 +311,8 @@ func (a *app) commandLogEntryMenu(c *ui.Context, entry repository.CommandEntry) 
 			if a.commandLogOutputExpanded(entry) {
 				label = tr("Hide output")
 			}
-			if menu.Item(label).Chosen() {
+			// TODO(mygo 1.0): this handler changes a.commandLogCollapsed, a.commandLogCollapsed[entry.ID()], a.commandLogExpanded, a.commandLogExpanded[entry.ID()], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			menu.Item(label).OnClick(func() {
 				if a.commandLogCollapsed == nil {
 					a.commandLogCollapsed = make(map[uint64]bool)
 				}
@@ -308,41 +325,44 @@ func (a *app) commandLogEntryMenu(c *ui.Context, entry repository.CommandEntry) 
 					}
 					a.commandLogExpanded[entry.ID()] = true
 				}
-			}
+			})
 		}
-		if menu.Item(tr("Copy command")).Chosen() {
+		menu.Item(tr("Copy command")).OnClick(func() {
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			c.Services().WriteClipboard(commandLogEntryText(entry))
-		}
+		})
+		// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 		if hasOutput && menu.Item(tr("Copy output")).Chosen() {
 			c.Services().WriteClipboard(entry.Output)
 		}
 	})
 	button.Children(func() {
-		ui.Icon(c, moreIcon).FontSize(13).TextColor(c.Theme().TextMuted)
+		ui.Icon(moreIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
-func (a *app) commandLogFooter(c *ui.Context, entries []repository.CommandEntry) {
+func (a *app) commandLogFooter(entries []repository.CommandEntry) {
+	c := ui.Current()
 	theme := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 		shown := min(a.commandLogLimit, len(entries))
 		count := commandCount(len(entries))
 		if shown < len(entries) {
 			count = trf("Showing %d of %d commands", shown, len(entries))
 		}
-		ui.Text(c, count).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+		ui.Text(count).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if shown < len(entries) {
-			ui.Text(c, tr("Scroll down to load more")).TextColor(theme.TextMuted).
-				FontSize(theme.FontSize - 1).Grow(1)
+			ui.Text(tr("Scroll down to load more")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
 		} else {
-			ui.Box(c).Grow(1)
+			ui.Box().Style(s.Grow(1))
 		}
-		if dialogSecondaryButton(c, tr("Cancel")).Clicked() {
+		dialogSecondaryButton(tr("Cancel")).OnClick(func() {
 			a.closeCommandLog()
-		}
-		if navPrimaryButton(c, tr("Done")).Clicked() {
+		})
+		navPrimaryButton(tr("Done")).OnClick(func() {
 			a.closeCommandLog()
-		}
+		})
 	})
 }
 

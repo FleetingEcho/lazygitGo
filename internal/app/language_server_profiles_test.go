@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui/editor"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 func TestEveryManagedLanguageServerHasAVerifiableDownloadSource(t *testing.T) {

@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/legacy/ui/editor"
+import "github.com/egoist/mygo/ui/editor"
 
 // startRemoteConflictWrite serializes an SSH conflict save behind the stamped
 // file version read by requestConflictFile. It only captures immutable data for

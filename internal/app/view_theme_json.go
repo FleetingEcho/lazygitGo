@@ -7,7 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -66,7 +67,7 @@ func (a *app) validateThemeJSON(text string) (namedCustomTheme, string) {
 	return theme, ""
 }
 
-func (a *app) applyThemeJSON(c *ui.Context, save bool) {
+func (a *app) applyThemeJSON(save bool) {
 	draft := &a.settingsUI.themeEditorJSON
 	theme, problem := a.validateThemeJSON(draft.text)
 	draft.problem = problem
@@ -80,30 +81,32 @@ func (a *app) applyThemeJSON(c *ui.Context, save bool) {
 	*a.editedTheme() = theme
 	a.settingsUI.themeEditorName = theme.Name
 	a.settingsUI.themeEditorNameErr = ""
-	a.useCustomTheme(c)
+	a.useCustomTheme()
 	*draft = themeJSONDraft{}
 	a.seedThemeJSON()
 }
 
-func (a *app) themeEditorJSONView(c *ui.Context) {
+func (a *app) themeEditorJSONView() {
 	draft := &a.settingsUI.themeEditorJSON
 	if draft.source == "" {
 		a.seedThemeJSON()
 	}
-	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).FillHeight().Gap(8).Children(func() {
-		a.themeEditorNamePicker(c)
-		field := ui.TextArea(c, &draft.text).Label(tr("Theme JSON")).Font("monospace").
-			FillWidth().Grow(1).MinHeight(0)
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Height(s.Fill), s.Gap(8)).Children(func() {
+		a.themeEditorNamePicker()
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep draft.text in a *ui.Signal and pass it
+		field := ui.TextArea(&draft.text).Label(tr("Theme JSON")).Style(s.Font("monospace"), s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if field.Changed() {
 			draft.problem = ""
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if draft.problem != "" {
-			ui.Text(c, draft.problem).TextColor(c.Theme().Danger)
+			ui.Text(draft.problem).Style(s.TextColor(s.Palette.Danger))
 		}
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			navButton(c, tr("Apply")).OnClick(func() { a.applyThemeJSON(c, false) })
-			navPrimaryButton(c, tr("Save theme")).OnClick(func() { a.applyThemeJSON(c, true) })
-			navButton(c, tr("Discard")).Disabled(draft.text == draft.source && draft.preview == nil).OnClick(func() {
+		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+			navButton(tr("Apply")).OnClick(func() { a.applyThemeJSON(false) })
+			navPrimaryButton(tr("Save theme")).OnClick(func() { a.applyThemeJSON(true) })
+			navButton(tr("Discard")).Disabled(draft.text == draft.source && draft.preview == nil).OnClick(func() {
 				*draft = themeJSONDraft{}
 				a.seedThemeJSON()
 			})

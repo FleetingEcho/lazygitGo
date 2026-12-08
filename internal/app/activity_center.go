@@ -6,7 +6,8 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // The Activity Center is the one place that lists what has happened across
@@ -17,6 +18,8 @@ import (
 
 const activityCenterResultLimit = 200
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type activityCenterState struct {
 	open    bool
 	query   string
@@ -151,7 +154,7 @@ func (s *shell) openActivityItem(item activityItem) {
 	s.closeActivityCenter(false)
 }
 
-func activitySeverityGlyph(theme *ui.Theme, severity activitySeverity) (*ui.SVG, ui.Color) {
+func activitySeverityGlyph(theme *ui.Theme, severity activitySeverity) (*ui.SVG, style.Color) {
 	switch severity {
 	case activitySeverityError:
 		return conflictIcon, theme.Danger
@@ -178,7 +181,8 @@ func activityTimeLabel(at, now time.Time) string {
 	return i18n.DateTimeLabel(at, currentLanguage)
 }
 
-func (s *shell) activityCenterView(c *ui.Context) {
+func (s *shell) activityCenterView() {
+	c := ui.Current()
 	if !s.activity.open {
 		return
 	}
@@ -229,59 +233,63 @@ func (s *shell) activityCenterView(c *ui.Context) {
 		return ""
 	}
 	chip := func(label string, active bool, toggle func()) {
-		button := navButtonBase(c).Padding(3, 10).Radius(999).Border(1, theme.Border).
+		button := navButtonBase().Style(style.Padding(3, 10), style.Radius(999), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).
 			Label(label).Selected(active)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		switch {
 		case active:
-			button.Background(theme.Accent.Alpha(0.18)).Border(1, theme.Accent.Alpha(0.6))
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			button.Background(style.Palette.Accent.Alpha(0.18)).Border(1, style.Palette.Accent.Alpha(0.6))
 		case button.Hovered():
-			button.Background(theme.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			button.Background(style.Palette.SurfaceHover)
 		}
 		button.Children(func() {
-			color := theme.TextMuted
+			color := style.Palette.TextMuted
 			if active {
-				color = theme.Accent
+				color = style.Palette.Accent
 			}
-			ui.Text(c, label).FontSize(theme.FontSize - 1).TextColor(color).SingleLine()
+			ui.Text(label).Style(style.FontSize(theme.FontSize-1), style.TextColor(color), style.SingleLine(true))
 		})
-		if button.Clicked() {
+		// TODO(mygo 1.0): this handler changes s.activity.selected, s.activity.reveal, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		button.OnClick(func() {
 			toggle()
 			s.activity.selected = 0
 			s.activity.reveal = true
-		}
+		})
 	}
 
-	ui.Overlay(c, func() {
-		back := ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Justify(ui.Center).AlignItems(ui.Center).
-			Background(ui.RGBA(0, 0, 0, 0.35)).Modal()
-		modalEnter(c, back)
+	ui.Overlay(func() {
+		back := ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center), style.Background(style.RGBA(0, 0, 0, 0.35))).Modal()
+		modalEnter(back)
 		back.Children(func() {
-			panel := ui.Column(c).Width(820).MaxWidthPercent(94).Height(620).MaxHeightPercent(90).
-				Padding(18).Gap(12).Background(theme.Background).
-				Border(1, theme.Border).Radius(theme.Radius + 4).
+			panel := ui.Column().Style(style.Width(820), style.MaxWidth(style.Percent(94)), style.Height(620), style.MaxHeight(style.Percent(90)), style.Padding(18), style.Gap(12), style.Background(style.Palette.
+				Background), style.BorderWidth(1), style.BorderColor(style.Palette.
+				Border), style.Radius(theme.Radius+4)).
 				Role(ui.RoleDialog).Label(tr("Activity Center"))
 			panel.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Icon(c, historyIcon).FontSize(20).TextColor(theme.Accent)
-					ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-						ui.Text(c, tr("Activity Center")).FontSize(19).Bold()
+				ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+					ui.Icon(historyIcon).Style(style.FontSize(20), style.TextColor(style.Palette.Accent))
+					ui.Column().Style(style.Gap(2), style.Grow(1), style.MinWidth(0)).Children(func() {
+						ui.Text(tr("Activity Center")).Style(style.FontSize(19), style.FontWeight(style.Bold))
 						subtitle := tr("Commands, Safety Journal, Agent tasks, transfers and notices across open repositories")
 						if contributorsView {
 							subtitle = tr("Who contributed to the active repository, how much, and what they committed")
 						}
-						ui.Text(c, subtitle).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).SingleLine()
+						ui.Text(subtitle).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1), style.SingleLine(true))
 					})
-					iconButton(c, "Close Activity Center", "Escape", closeIcon, false, func() { s.closeActivityCenter(true) })
+					iconButton("Close Activity Center", "Escape", closeIcon, false, func() { s.closeActivityCenter(true) })
 				})
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Label(tr("Activity views")).Children(func() {
+				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Label(tr("Activity views")).Children(func() {
 					chip(tr("Activity"), !contributorsView, func() { s.activity.view = activityViewFeed })
 					chip(tr("Contributors"), contributorsView, func() { s.activity.view = activityViewContributors })
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if contributorsView {
 						if a := s.activeApp(); a != nil {
-							a.contributorBranchPicker(c, 190)
+							a.contributorBranchPicker(190)
 						}
-						ui.Text(c, "·").TextColor(theme.TextMuted)
+						ui.Text("·").Style(style.TextColor(style.Palette.TextMuted))
 						nameLabel := tr("Name")
 						if currentLanguage != defaultLanguage {
 							nameLabel = tr("Contributor name")
@@ -302,12 +310,15 @@ func (s *shell) activityCenterView(c *ui.Context) {
 				if contributorsView {
 					placeholder = tr("Search contributors by name or email")
 				}
-				search := recordedField(ui.TextInput(c, &s.activity.query)).Bind(&s.activity.search).
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.activity.query in a *ui.Signal and pass it
+				// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+				search := recordedField(ui.TextInput(&s.activity.query)).Bind(&s.activity.search).
 					Label(tr("Search activity")).Placeholder(placeholder).Search().AutoFocus()
-				s.activity.search.OnShortcut(c, 0, ui.KeyEscape, func() { s.closeActivityCenter(true) })
-				s.activity.search.OnShortcut(c, 0, ui.KeyUp, func() { move(-1) })
-				s.activity.search.OnShortcut(c, 0, ui.KeyDown, func() { move(1) })
+				s.activity.search.OnShortcut(0, ui.KeyEscape, func() { s.closeActivityCenter(true) })
+				s.activity.search.OnShortcut(0, ui.KeyUp, func() { move(-1) })
+				s.activity.search.OnShortcut(0, ui.KeyDown, func() { move(1) })
 				search.OnSubmit(openSelected)
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				if search.Changed() {
 					s.activity.contributors.limit = 0
 					s.activity.contributors.selected = 0
@@ -315,8 +326,9 @@ func (s *shell) activityCenterView(c *ui.Context) {
 					s.activity.reveal = true
 					s.activity.notice = ""
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !contributorsView {
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Label(tr("Activity filters")).Children(func() {
+					ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Wrap(true)).Label(tr("Activity filters")).Children(func() {
 						chip(tr("Needs attention"), s.activity.attention, func() { s.activity.attention = !s.activity.attention })
 						for _, source := range activityCenterSources {
 							source := source
@@ -333,8 +345,9 @@ func (s *shell) activityCenterView(c *ui.Context) {
 						}
 					})
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !contributorsView && len(repositories) > 1 {
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Label(tr("Repository filter")).Children(func() {
+					ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Wrap(true)).Label(tr("Repository filter")).Children(func() {
 						chip(tr("All repositories"), s.activity.repository == "", func() { s.activity.repository = "" })
 						for _, repository := range repositories {
 							repository := repository
@@ -348,27 +361,28 @@ func (s *shell) activityCenterView(c *ui.Context) {
 						}
 					})
 				}
-				ui.Divider(c)
-				ui.Scroll(c).Grow(1).TrackScroll(&s.activity.scroll).Children(func() {
+				ui.Divider()
+				ui.ScrollView().Style(style.Grow(1)).TrackScroll(&s.activity.scroll).Children(func() {
 					if contributorsView {
-						s.contributorsList(c, theme)
+						s.contributorsList(theme)
 						return
 					}
 					if len(items) == 0 {
-						ui.Column(c).Grow(1).Center().Gap(8).Padding(24).Children(func() {
-							ui.Icon(c, historyIcon).FontSize(25).TextColor(theme.TextMuted)
-							ui.Text(c, tr("No activity matches")).Bold()
-							ui.Text(c, tr("Activity appears here as you run commands, change history, run Agent tasks and transfer files. Clear a filter to see more.")).
-								TextColor(theme.TextMuted).TextAlign(ui.Center).MaxWidth(460)
+						ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(8), style.Padding(24)).Children(func() {
+							ui.Icon(historyIcon).Style(style.FontSize(25), style.TextColor(style.Palette.TextMuted))
+							ui.Text(tr("No activity matches")).Style(style.FontWeight(style.Bold))
+							ui.Text(tr("Activity appears here as you run commands, change history, run Agent tasks and transfer files. Clear a filter to see more.")).
+								Style(style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center), style.MaxWidth(460))
 						})
 						return
 					}
 					now := time.Now()
-					ui.Column(c).FillWidth().Gap(4).Role(ui.RoleListBox).Label(tr("Activity")).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Role(ui.RoleListBox).Label(tr("Activity")).Children(func() {
 						for index, item := range items {
 							index, item := index, item
+							// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 							c.Key("activity-center:" + item.ID.String())
-							s.activityCenterRow(c, item, titleOf(item.Target.RepositoryID), now,
+							s.activityCenterRow(item, titleOf(item.Target.RepositoryID), now,
 								index == s.activity.selected, s.activity.reveal, len(repositories) > 1, func() {
 									s.activity.selected = index
 									s.openActivityItem(item)
@@ -377,13 +391,12 @@ func (s *shell) activityCenterView(c *ui.Context) {
 						s.activity.reveal = false
 					})
 				})
-				ui.Divider(c)
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Text(c, tr("↑↓ Navigate · Enter Open · Escape Close")).TextColor(theme.TextMuted).
-						FontSize(theme.FontSize - 1).Grow(1)
+				ui.Divider()
+				ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+					ui.Text(tr("↑↓ Navigate · Enter Open · Escape Close")).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1), style.Grow(1))
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if s.activity.notice != "" {
-						ui.Text(c, s.activity.notice).TextColor(theme.Warning).FontSize(theme.FontSize - 1).
-							MaxWidth(420).SingleLine().Tooltip(s.activity.notice)
+						ui.Text(s.activity.notice).Style(style.TextColor(style.Palette.Warning), style.FontSize(theme.FontSize-1), style.MaxWidth(420), style.SingleLine(true)).Tooltip(s.activity.notice)
 					} else {
 						count := activityCountLabel(len(items))
 						if contributorsView {
@@ -392,19 +405,20 @@ func (s *shell) activityCenterView(c *ui.Context) {
 								count = trf("Showing %d of %d contributors", shown, len(s.visibleContributors()))
 							}
 						}
-						ui.Text(c, count).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1)
+						ui.Text(count).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(theme.FontSize-1))
 					}
 				})
 			})
-			if back.OverlayShortcut(0, ui.KeyUp) {
+			back.OverlayShortcut(0, ui.KeyUp, func() {
 				move(-1)
-			}
-			if back.OverlayShortcut(0, ui.KeyDown) {
+			})
+			back.OverlayShortcut(0, ui.KeyDown, func() {
 				move(1)
-			}
-			if back.OverlayShortcut(0, ui.KeyEnter) {
+			})
+			back.OverlayShortcut(0, ui.KeyEnter, func() {
 				openSelected()
-			}
+			})
+			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
 				s.closeActivityCenter(true)
 			}
@@ -422,45 +436,53 @@ func activityCountLabel(count int) string {
 	return fmt.Sprintf(tr("%d items"), count)
 }
 
-func (s *shell) activityCenterRow(c *ui.Context, item activityItem, repositoryTitle string, now time.Time, selected, reveal, showRepository bool, open func()) {
+func (s *shell) activityCenterRow(item activityItem, repositoryTitle string, now time.Time, selected, reveal, showRepository bool, open func()) {
+	c := ui.Current()
 	theme := c.Theme()
 	label := item.Title + " — " + activityStateLabel(item.State)
-	row := navButtonBase(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
-		Padding(8, 10).Radius(theme.Radius).Role(ui.RoleOption).Label(label).Selected(selected)
+	row := navButtonBase().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(10), style.Padding(8, 10), style.Radius(theme.Radius)).Role(ui.RoleOption).Label(label).Selected(selected)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if selected {
-		row.Background(theme.Accent.Alpha(0.12)).Border(1, theme.Accent.Alpha(0.55))
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Background(style.Palette.Accent.Alpha(0.12)).Border(1, style.Palette.Accent.Alpha(0.55))
 		if reveal {
-			row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollNearest})
+			// TODO(mygo 1.0): ui.ScrollNearest is gone: leave ScrollIntoViewOptions' Align unset, which scrolls as little as shows the element
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{Align: ui.ScrollNearest})
 		}
 	} else if row.Hovered() {
-		row.Background(theme.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Background(style.Palette.SurfaceHover)
 	}
 	row.Children(func() {
 		glyph, color := activitySeverityGlyph(theme, item.Severity)
-		ui.Icon(c, glyph).FontSize(16).TextColor(color).Shrink(0)
-		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, item.Title).Bold().SingleLine().TextColor(theme.Text)
+		// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(glyph).Style(style.FontSize(16), style.TextColor(color), style.NoShrink(true))
+		ui.Column().Style(style.Gap(2), style.Grow(1), style.MinWidth(0)).Children(func() {
+			ui.Text(item.Title).Style(style.FontWeight(style.Bold), style.SingleLine(true), style.TextColor(style.Palette.Text))
 			if item.Description != "" {
-				ui.Text(c, item.Description).FontSize(theme.FontSize - 1).SingleLine().MinWidth(0).
-					TextColor(theme.TextMuted).Tooltip(item.Description)
+				ui.Text(item.Description).Style(style.FontSize(theme.FontSize-1), style.SingleLine(true), style.MinWidth(0), style.TextColor(style.Palette.
+					TextMuted)).Tooltip(item.Description)
 			}
 			meta := []string{activitySourceLabel(item.Source), activityPersistenceLabel(item.Persistence)}
 			if showRepository && repositoryTitle != "" {
 				meta = append([]string{repositoryTitle}, meta...)
 			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontSize - 2).SingleLine().TextColor(theme.TextMuted)
+			ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(theme.FontSize-2), style.SingleLine(true), style.TextColor(style.Palette.TextMuted))
 		})
-		ui.Column(c).Gap(2).Shrink(0).AlignItems(ui.End).Children(func() {
-			ui.Text(c, activityStateLabel(item.State)).FontSize(theme.FontSize - 2).TextColor(color).SingleLine()
+		ui.Column().Style(style.Gap(2), style.NoShrink(true), style.Align(style.End)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(activityStateLabel(item.State)).Style(style.FontSize(theme.FontSize-2), style.TextColor(color), style.SingleLine(true))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if when := activityTimeLabel(activityTimestamp(item.OccurredAt, item.UpdatedAt), now); when != "" {
-				ui.Text(c, when).FontSize(theme.FontSize - 2).TextColor(theme.TextMuted).SingleLine()
+				ui.Text(when).Style(style.FontSize(theme.FontSize-2), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			}
 		})
-		ui.Icon(c, chevronRightIcon).FontSize(12).TextColor(theme.TextMuted).Shrink(0)
+		ui.Icon(chevronRightIcon).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		open()
-	}
+	})
 }
 
 func contributorsCountLabel(count int) string {

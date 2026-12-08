@@ -2,11 +2,12 @@ package app
 
 import (
 	"context"
-	"fmt"
+
 	"slices"
 	"time"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -182,49 +183,57 @@ func operationScopeDetail(record repository.OperationRecord) string {
 }
 
 // emptyJournalState is the centered note of a list with nothing in it.
-func emptyJournalState(c *ui.Context, theme *ui.Theme, title, hint string) {
-	ui.Column(c).FillWidth().Center().Gap(8).Padding(34, 20).Children(func() {
-		ui.Icon(c, softResetIcon).FontSize(26).TextColor(theme.TextMuted)
-		ui.Text(c, tr(title)).Bold()
+func emptyJournalState(theme *ui.Theme, title, hint string) {
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(34, 20)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(softResetIcon).Style(s.FontSize(26), s.TextColor(theme.TextMuted))
+		ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
 		if hint != "" {
-			ui.Text(c, tr(hint)).TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).
-				TextAlign(ui.Center).MaxWidth(440)
+			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(tr(hint)).Style(s.TextColor(theme.TextMuted), s.FontSize(theme.FontSize-1), s.TextAlign(s.Center), s.MaxWidth(440))
 		}
 	})
 }
 
 // safetyJournalBody lists what the journal recorded as cards: a dot for what
 // the entry means, the action and when it ran, and an Undo where one is safe.
-func (a *app) safetyJournalBody(c *ui.Context) {
+func (a *app) safetyJournalBody() {
+	c := ui.Current()
 	theme := c.Theme()
 	reveal := a.journalReveal
 	a.journalReveal = ""
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.journalNotice != "" {
-		ui.Text(c, a.journalNotice).TextColor(theme.Warning).Selectable()
+		ui.Text(a.journalNotice).Style(s.TextColor(s.Palette.Warning)).Selectable()
 	}
 	if len(a.snapshot.Operations) == 0 {
 		if !a.safetyJournalEnabled() {
-			emptyJournalState(c, theme, "Nothing recorded yet", "Commit, stash, checkout, merge and similar actions are not recorded while the safety journal is off. Staging and discarding selected lines still are.")
+			emptyJournalState(theme, "Nothing recorded yet", "Commit, stash, checkout, merge and similar actions are not recorded while the safety journal is off. Staging and discarding selected lines still are.")
 			return
 		}
-		emptyJournalState(c, theme, "Nothing recorded yet",
+		emptyJournalState(theme, "Nothing recorded yet",
 			"Discards, resets, rebases, branch deletions, dropped stashes and patch applications appear here. Safe recovery is revalidated before every Undo.")
 		return
 	}
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, item := range a.snapshot.Operations {
 		record := item
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		c.Key("journal-entry:" + record.ID)
 		targeted := reveal != "" && record.ID == reveal
-		row := ui.Row(c).FillWidth().MinHeight(58).AlignItems(ui.Center).Gap(12).Padding(9, 12).
-			Background(theme.Surface).Radius(theme.Radius)
+		row := ui.Row().Style(s.Width(s.Fill), s.MinHeight(58), s.Align(s.Center), s.Gap(12), s.Padding(9, 12), s.Background(s.Palette.
+			Surface), s.Radius(theme.Radius))
 		if targeted {
-			row = row.Border(2, theme.Accent).
-				ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			row = row.Border(2, s.Palette.Accent).
+				ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
 		}
 		row.Children(func() {
-			ui.Box(c).Size(8, 8).Radius(4).Background(journalStatusColor(theme, record))
-			ui.Column(c).Gap(3).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, record.Summary).SingleLine().Ellipsis("…").Tooltip(record.Summary)
+			// TODO(mygo 1.0): .Background(journalStatusColor(theme, record)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(journalStatusColor(theme, record)))
+			ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(record.Summary).Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(record.Summary)
 				detail := time.Unix(record.CreatedAt, 0).Format("2006-01-02 15:04")
 				if scope := a.journalScopeDetail(record); scope != "" {
 					detail += " · " + scope
@@ -232,11 +241,9 @@ func (a *app) safetyJournalBody(c *ui.Context) {
 				if heads := operationHeadDetail(record); heads != "" {
 					detail += " · " + heads
 				}
-				ui.Text(c, detail).TextColor(theme.TextMuted).FontSize(theme.FontSize - 2).
-					SingleLine().Ellipsis("…").Tooltip(detail)
+				ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true), s.Ellipsis("…")).Tooltip(detail)
 				if record.Error != "" {
-					ui.Text(c, record.Error).TextColor(theme.Danger).FontSize(theme.FontSize - 2).
-						SingleLine().Ellipsis("…").Tooltip(record.Error)
+					ui.Text(record.Error).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-2), s.SingleLine(true), s.Ellipsis("…")).Tooltip(record.Error)
 				}
 			})
 			tooltip := tr("A recovery copy is also listed under Recovery & checkpoints.")
@@ -245,18 +252,18 @@ func (a *app) safetyJournalBody(c *ui.Context) {
 			} else if record.UndoStartedAt != 0 && record.AfterSnapshot != nil {
 				tooltip = tr("Both before and after recovery points remain available for review.")
 			}
-			ui.Badge(c, operationStatusLabel(record)).Tooltip(tooltip)
+			ui.Badge(operationStatusLabel(record)).Tooltip(tooltip)
 			if record.CanUndo() {
-				iconButton(c, tr("Undo")+" "+record.ID, "Recheck the repository, then undo this exact operation", undoIcon, a.actionBusy, func() {
+				iconButton(tr("Undo")+" "+record.ID, "Recheck the repository, then undo this exact operation", undoIcon, a.actionBusy, func() {
 					a.confirmUndoOperation(record)
 				})
 			}
-			iconButton(c, tr("Delete")+" "+record.ID, "Delete this safety journal entry", trashIcon,
+			iconButton(tr("Delete")+" "+record.ID, "Delete this safety journal entry", trashIcon,
 				a.actionBusy || !record.CanDelete(), func() { a.confirmDeleteOperation(record) })
 		})
 	}
-	ui.Text(c, fmt.Sprintf(tr("%d journal entries"), len(a.snapshot.Operations))).
-		TextColor(theme.TextMuted).FontSize(theme.FontSize - 2)
+	ui.Textf(tr("%d journal entries"), len(a.snapshot.Operations)).
+		Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2))
 }
 
 // journalScopeDetail is where an entry ran. The checkout's path is shown only

@@ -3,7 +3,8 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestAuthorInitial(t *testing.T) {
@@ -39,7 +40,7 @@ func TestAuthorColorFollowsTheAuthor(t *testing.T) {
 
 	// Different people spread over the palette rather than sharing one
 	// color.
-	distinct := map[ui.Color]bool{}
+	distinct := map[s.Color]bool{}
 	for _, email := range []string{
 		"ada@example.com", "alan@example.com", "grace@example.com",
 		"linus@example.com", "octocat@github.com", "torvalds@linux-foundation.org",
@@ -63,8 +64,8 @@ func TestAuthorColorWithoutAnAuthor(t *testing.T) {
 }
 
 func TestAuthorAvatarUsesNativeControl(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		drawAuthorAvatar(c, "Ada Lovelace", "ada@example.com", 24, nil)
+	tester := ui.NewTester(func() {
+		drawAuthorAvatar("Ada Lovelace", "ada@example.com", 24, nil)
 	}, 120, 80)
 	tester.Frame()
 	if _, found := tester.AccessByRole(ui.RoleImage, "Ada Lovelace"); !found {
@@ -79,8 +80,8 @@ func TestAuthorAvatarUsesNativeControl(t *testing.T) {
 }
 
 func TestAuthorAvatarKeepsUnknownAuthorFallback(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		drawAuthorAvatar(c, "", "", 24, nil)
+	tester := ui.NewTester(func() {
+		drawAuthorAvatar("", "", 24, nil)
 	}, 120, 80)
 	tester.Frame()
 	if !containsText(tester.Texts(), "?") {

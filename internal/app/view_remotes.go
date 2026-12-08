@@ -5,7 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -315,50 +316,52 @@ func (a *app) confirmDeleteSelectedRemoteBranch() {
 	}
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 func (a *app) copySelectedRemoteBranch(services ui.Services) {
 	if remote, branch, ok := a.currentRemoteBranchSelection(); ok {
 		a.notifyCopied(services, "remote branch", remote.Name+"/"+branch.Name)
 	}
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // remoteBranchRowMenu keeps every action on the branch named by its filtered
 // row. Selecting that row first also makes its detail controls agree.
 func (a *app) remoteBranchRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services, remote repository.Remote, branch repository.RemoteBranch) {
-	if m.Item(tr("Checkout as local branch")).Shortcut(a.menuKey("Remote branches", 0, ui.KeySpace)).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Checkout as local branch")).Shortcut(a.menuKey("Remote branches", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(func() {
 		a.selectRemoteBranchRow(row.Index)
 		a.openRemoteBranchCheckout(remote, branch)
-	}
-	if m.Item(tr("Checkout detached")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeySpace)).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Checkout detached")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeySpace)).Disabled(a.actionBusy).OnClick(func() {
 		a.selectRemoteBranchRow(row.Index)
 		a.confirmCheckoutRemoteBranch(remote, branch)
-	}
+	})
 	if a.snapshot.Branch != "" {
 		qualified := remoteLocalBranch(remote, branch)
 		m.Separator()
-		if m.Item(tr("Merge into current")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeyM)).Disabled(a.actionBusy).Chosen() {
+		m.Item(tr("Merge into current")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeyM)).Disabled(a.actionBusy).OnClick(func() {
 			a.selectRemoteBranchRow(row.Index)
 			a.confirmMergeBranch(qualified)
-		}
-		if m.Item(tr("Rebase current onto this")).Shortcut(a.menuKey("Remote branches", 0, ui.KeyR)).Disabled(a.actionBusy).Chosen() {
+		})
+		m.Item(tr("Rebase current onto this")).Shortcut(a.menuKey("Remote branches", 0, ui.KeyR)).Disabled(a.actionBusy).OnClick(func() {
 			a.selectRemoteBranchRow(row.Index)
 			a.confirmRebaseOntoBranch(qualified)
-		}
+		})
 		if localBranch := a.currentBranchName(); localBranch != "" {
-			if m.Item(trf("Set as upstream of %s", localBranch)).Shortcut(a.menuKey("Remote branches", 0, ui.KeyU)).Disabled(a.actionBusy).Chosen() {
+			m.Item(trf("Set as upstream of %s", localBranch)).Shortcut(a.menuKey("Remote branches", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(func() {
 				a.selectRemoteBranchRow(row.Index)
 				a.beginSetUpstream(remote, branch)
-			}
+			})
 		}
 	}
 	m.Separator()
-	if m.Item(tr("Copy full branch name")).Shortcut(a.menuKey("Remote branches", 0, ui.KeyC)).Chosen() {
+	m.Item(tr("Copy full branch name")).Shortcut(a.menuKey("Remote branches", 0, ui.KeyC)).OnClick(func() {
 		a.notifyCopied(services, "remote branch", remote.Name+"/"+branch.Name)
-	}
+	})
 	m.Separator()
-	if m.Item(tr("Delete remote branch")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeyD)).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Delete remote branch")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeyD)).Disabled(a.actionBusy).OnClick(func() {
 		a.selectRemoteBranchRow(row.Index)
 		a.confirmDeleteRemoteBranch(remote, branch)
-	}
+	})
 }
 
 func (a *app) confirmRemoveSelectedRemote() {
@@ -387,21 +390,23 @@ func (a *app) confirmRemoveRemote(remote repository.Remote) {
 	})
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // remoteRowMenu is the right-click menu for a remote row.
 func (a *app) remoteRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	remote, ok := a.remoteAt(row.Index)
 	if !ok {
 		return
 	}
-	if m.Item(tr("Fetch remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyF)).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Fetch remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyF)).Disabled(a.actionBusy).OnClick(func() {
 		a.selectRemoteRow(row.Index)
 		a.beginFetchRemote(remote)
-	}
-	if m.Item(tr("Edit remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyE)).Disabled(a.actionBusy).Chosen() {
+	})
+	m.Item(tr("Edit remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyE)).Disabled(a.actionBusy).OnClick(func() {
 		a.selectRemoteRow(row.Index)
 		a.openEditRemote(remote)
-	}
+	})
 	if len(remote.URLs) > 0 {
+		// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 		if _, ok := forkRemoteURL(remote.URLs[0], "owner"); ok &&
 			m.Item(tr("Add fork remote…")).Disabled(a.actionBusy).Chosen() {
 			a.selectRemoteRow(row.Index)
@@ -410,59 +415,65 @@ func (a *app) remoteRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
 	}
 	m.Separator()
 	webURL := a.remoteWebAddress(remote)
-	if m.Item(tr("Open in browser")).Tooltip(webURL).Shortcut(a.menuKey("Remotes", 0, ui.KeyO)).Disabled(webURL == "").Chosen() {
+	m.Item(tr("Open in browser")).Tooltip(webURL).Shortcut(a.menuKey("Remotes", 0, ui.KeyO)).Disabled(webURL == "").OnClick(func() {
 		a.selectRemoteRow(row.Index)
 		a.openRemoteWebURL(services, remote)
-	}
-	if m.Item(tr("Copy web URL")).Shortcut(a.menuKey("Remotes", 0, ui.KeyC)).Disabled(webURL == "").Chosen() {
+	})
+	m.Item(tr("Copy web URL")).Shortcut(a.menuKey("Remotes", 0, ui.KeyC)).Disabled(webURL == "").OnClick(func() {
 		a.selectRemoteRow(row.Index)
 		a.copyRemoteWebURL(services, remote)
-	}
-	if m.Item(tr("Edit web URL")).Shortcut(a.menuKey("Remotes", ui.Shift, ui.KeyO)).Chosen() {
+	})
+	m.Item(tr("Edit web URL")).Shortcut(a.menuKey("Remotes", ui.Shift, ui.KeyO)).OnClick(func() {
 		a.selectRemoteRow(row.Index)
 		a.openEditRemoteWebURL(remote)
-	}
+	})
 	m.Separator()
 	if len(remote.URLs) > 0 {
-		if m.Item(tr("Copy URL")).Chosen() {
+		m.Item(tr("Copy URL")).OnClick(func() {
 			a.notifyCopied(services, "remote URL", remote.URLs[0])
-		}
+		})
 		m.Separator()
 	}
-	if m.Item(tr("Remove remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyD)).Disabled(a.actionBusy).Chosen() {
+	m.Item(tr("Remove remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(func() {
 		a.selectRemoteRow(row.Index)
 		a.confirmRemoveRemote(remote)
-	}
+	})
 }
 
-func (a *app) remoteFormModal(c *ui.Context) {
+func (a *app) remoteFormModal() {
 	editing := a.remoteOriginalName != ""
 	title, subtitle, submit := "Add Remote", "Connect another repository with a short name.", "Add remote"
 	if editing {
 		title, subtitle, submit = "Edit Remote", "Change this remote's name or fetch URL.", "Save changes"
 	}
-	a.repositoryFormModal(c, &a.showRemoteForm, 560, title, subtitle, remotesIcon, func() {
+	a.repositoryFormModal(&a.showRemoteForm, 560, title, subtitle, remotesIcon, func() {
 		submitted := false // Enter in either field submits, as the button does.
-		ui.Column(c).Gap(10).Children(func() {
-			submitted = recordedField(ui.TextInput(c, &a.remoteName)).Label(tr("Remote name")).
+		ui.Column().Style(s.Gap(10)).Children(func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.remoteName in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
+			submitted = recordedField(ui.TextInput(&a.remoteName)).Label(tr("Remote name")).
 				Placeholder(tr("origin")).AutoFocus().Submitted() || submitted
-			submitted = recordedField(ui.TextInput(c, &a.remoteURL)).Label(tr("Remote URL")).
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.remoteURL in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
+			submitted = recordedField(ui.TextInput(&a.remoteURL)).Label(tr("Remote URL")).
 				Placeholder(tr("git@example.com:team/project.git")).Submitted() || submitted
 		})
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			if editing {
-				if dialogSecondaryButton(c, tr("Restore original")).
+				dialogSecondaryButton(tr("Restore original")).
 					Tooltip(tr("Restore the remote name and fetch URL saved in Git.")).
-					Disabled(a.actionBusy).Clicked() {
+					Disabled(a.actionBusy).OnClick(func() {
 					a.restoreRemoteEdit()
-				}
+				})
 			}
-			ui.Spacer(c)
-			if dialogSecondaryButton(c, tr("Cancel")).Disabled(a.actionBusy).Clicked() {
+			ui.Spacer()
+			// TODO(mygo 1.0): this handler changes a.showRemoteForm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
 				a.showRemoteForm = false
-			}
+			})
 			remoteInvalid := a.actionBusy || strings.TrimSpace(a.remoteName) == "" || strings.TrimSpace(a.remoteURL) == ""
-			if navPrimaryButton(c, tr(submit)).
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			if navPrimaryButton(tr(submit)).
 				Disabled(remoteInvalid).
 				Clicked() || (submitted && !remoteInvalid) {
 				if editing {

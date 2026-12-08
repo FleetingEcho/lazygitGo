@@ -5,8 +5,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
-	"github.com/egoist/mygo/legacy/ui/editor"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 func TestLineSelectionToolbarFitsNarrowPanes(t *testing.T) {
@@ -24,9 +25,9 @@ func TestLineSelectionToolbarFitsNarrowPanes(t *testing.T) {
 				if staged {
 					a.diffKind, stageLabel = "Staged", "Unstage selected lines"
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Fill().Padding(12).Background(c.Theme().Background).Children(func() {
-						a.lineSelectionControls(c, true)
+				tt := ui.NewTester(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Background(s.Palette.Background)).Children(func() {
+						a.lineSelectionControls(true)
 					})
 				}, int(width), 240)
 				tt.SetDark(true)

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/ui"
 )
 
 // shortcutDefinition supplies stable logical provenance at registration.
@@ -47,8 +47,11 @@ func (a *app) invokeShortcut(def shortcutDefinition, run func(repository.Shortcu
 // onShortcut is the ordinary Context registration with provenance. Native
 // Context, Element and window registration paths stay distinct so focus and
 // modal behavior are not changed by logging.
-func (a *app) onShortcut(c *ui.Context, mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
+func (a *app) onShortcut(mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.DescribeShortcut is not in 1.0's *ui.Context
 	c.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
+	// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 	c.OnShortcut(mods, key, func() { a.invokeShortcut(def, shortcutCallback(run)) })
 }
 
@@ -56,7 +59,8 @@ func shortcut(id, chord, label string) shortcutDefinition {
 	return shortcutDefinition{id: id, chord: chord, label: label}
 }
 
-func (a *app) installShortcutObserver(c *ui.Context) {
+func (a *app) installShortcutObserver() {
+	c := ui.Current()
 	c.ObserveShortcuts(a.onNativeShortcut)
 }
 
@@ -67,8 +71,11 @@ func cmdShortcutChord() string {
 	return "Ctrl"
 }
 
-func (a *app) onWindowShortcut(c *ui.Context, mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
+func (a *app) onWindowShortcut(mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.DescribeShortcut is not in 1.0's *ui.Context
 	c.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
+	// TODO(mygo 1.0): c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown
 	c.OnWindowShortcut(mods, key, func() { a.invokeShortcut(def, shortcutCallback(run)) })
 }
 

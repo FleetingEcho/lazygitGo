@@ -4,7 +4,8 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestCodeRepositoryRootRowsAreConsecutive(t *testing.T) {
@@ -33,9 +34,10 @@ func TestCodeRepositoryRootRowHoverHasRoundedHighlight(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.snapshot.Root = "/work/project"
 	var theme *ui.Theme
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		theme = c.Theme()
-		a.codeRepositoryRootRow(c, theme)
+		a.codeRepositoryRootRow(theme)
 	}, 300, 60)
 	tester.Frame()
 	row, ok := tester.Find("Collapse directory Repository root")
@@ -48,7 +50,7 @@ func TestCodeRepositoryRootRowHoverHasRoundedHighlight(t *testing.T) {
 	pixel := func(x, y float32) color.RGBA {
 		return color.RGBAModel.Convert(tester.Image().At(int(x), int(y))).(color.RGBA)
 	}
-	paint := func(c ui.Color) color.RGBA {
+	paint := func(c s.Color) color.RGBA {
 		return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 	}
 	x, y := row.X+2, row.Y+row.H/2

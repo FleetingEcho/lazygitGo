@@ -14,7 +14,8 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/sshintegration"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func sshBrowserTestApp(t *testing.T) (*app, chan func()) {
@@ -175,7 +176,7 @@ func TestSSHBrowserVirtualizesLargeFolder(t *testing.T) {
 		t.Fatal("large folder built an entry thousands of rows outside its viewport")
 	}
 	tester.Frame()
-	a.ssh.browser.List.ScrollTo(len(entries), ui.End)
+	a.ssh.browser.List.ScrollTo(len(entries), s.End)
 	tester.Frame()
 	if !tester.HasText("entry-4999") {
 		t.Fatal("virtualized folder cannot scroll to its last entry")

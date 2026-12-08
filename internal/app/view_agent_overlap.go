@@ -1,64 +1,70 @@
 package app
 
 import (
-	"github.com/egoist/mygo/legacy/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 const agentOverlapVisibleFindingLimit = 100
 
-func (a *app) agentOverlapModal(c *ui.Context) {
-	a.repositoryFormModal(c, &a.agents.overlap.open, 860, "Parallel change risks",
+func (a *app) agentOverlapModal() {
+	c := ui.Current()
+	a.repositoryFormModal(&a.agents.overlap.open, 860, "Parallel change risks",
 		"Base-to-final results, including committed and dirty output. Findings are review hints, not predicted merge conflicts.", fileBracesIcon, func() {
 			theme := c.Theme()
 			state := &a.agents.overlap
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.loading {
-				ui.Text(c, tr("Analyzing explicit task worktrees…")).TextColor(theme.TextMuted)
+				ui.Text(tr("Analyzing explicit task worktrees…")).Style(s.TextColor(s.Palette.TextMuted))
 				return
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(state.errors) > 0 {
-				ui.Text(c, tr("Some tasks could not be analyzed; findings below are partial.")).TextColor(theme.Warning)
-				ui.Scroll(c).MaxHeight(90).FillWidth().Children(func() {
-					ui.Column(c).Gap(4).Children(func() {
+				ui.Text(tr("Some tasks could not be analyzed; findings below are partial.")).Style(s.TextColor(s.Palette.Warning))
+				ui.ScrollView().Style(s.MaxHeight(90), s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Gap(4)).Children(func() {
 						for _, failure := range state.errors {
-							ui.Text(c, failure).TextColor(theme.Warning).Selectable()
+							ui.Text(failure).Style(s.TextColor(s.Palette.Warning)).Selectable()
 						}
 					})
 				})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(state.report.Findings) == 0 {
-				ui.Text(c, tr("No shared-path risks found in the analyzed results.")).TextColor(theme.Success)
+				ui.Text(tr("No shared-path risks found in the analyzed results.")).Style(s.TextColor(s.Palette.Success))
 			} else {
-				ui.Textf(c, tr("%d review findings"), len(state.report.Findings)).Bold()
-				ui.Scroll(c).MaxHeight(360).FillWidth().Children(func() {
-					ui.Column(c).Gap(12).Children(func() {
+				ui.Textf(tr("%d review findings"), len(state.report.Findings)).Style(s.FontWeight(s.Bold))
+				ui.ScrollView().Style(s.MaxHeight(360), s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Gap(12)).Children(func() {
 						for index, finding := range state.report.Findings {
 							if index == agentOverlapVisibleFindingLimit {
-								ui.Textf(c, tr("Showing the first %d findings; narrow the task set for a smaller report."), agentOverlapVisibleFindingLimit).TextColor(theme.TextMuted)
+								ui.Textf(tr("Showing the first %d findings; narrow the task set for a smaller report."), agentOverlapVisibleFindingLimit).Style(s.TextColor(s.Palette.TextMuted))
 								break
 							}
-							ui.Column(c).Gap(3).Children(func() {
-								ui.Text(c, agentOverlapFindingTitle(finding)).Bold().Selectable()
-								ui.Text(c, finding.Path).TextColor(theme.Accent).Selectable()
+							ui.Column().Style(s.Gap(3)).Children(func() {
+								ui.Text(agentOverlapFindingTitle(finding)).Style(s.FontWeight(s.Bold)).Selectable()
+								ui.Text(finding.Path).Style(s.TextColor(s.Palette.Accent)).Selectable()
 								if detail := agentOverlapFindingDetail(finding); detail != "" {
-									ui.Text(c, detail).FontSize(theme.FontSize - 1).TextColor(theme.TextMuted).Selectable()
+									ui.Text(detail).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted)).Selectable()
 								}
 							})
 						}
 					})
 				})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(state.report.Diagnostics) > 0 {
-				ui.Text(c, tr("Some patch details could not be interpreted.")).TextColor(theme.Warning)
-				ui.Scroll(c).MaxHeight(80).FillWidth().Children(func() {
-					ui.Column(c).Gap(3).Children(func() {
+				ui.Text(tr("Some patch details could not be interpreted.")).Style(s.TextColor(s.Palette.Warning))
+				ui.ScrollView().Style(s.MaxHeight(80), s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Gap(3)).Children(func() {
 						for _, diagnostic := range state.report.Diagnostics {
-							ui.Text(c, agentOverlapDiagnostic(diagnostic)).TextColor(theme.TextMuted).Selectable()
+							ui.Text(agentOverlapDiagnostic(diagnostic)).Style(s.TextColor(s.Palette.TextMuted)).Selectable()
 						}
 					})
 				})
 			}
-			ui.Row(c).Justify(ui.End).Children(func() {
-				navPrimaryButton(c, tr("Analyze again")).OnClick(a.beginAgentOverlapAnalysis)
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				navPrimaryButton(tr("Analyze again")).OnClick(a.beginAgentOverlapAnalysis)
 			})
 		})
 }
