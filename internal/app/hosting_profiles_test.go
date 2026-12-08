@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -25,7 +23,7 @@ func clickHostingControl(t *testing.T, tester *ui.Tester, name string) {
 	t.Helper()
 	for _, info := range tester.AccessAll() {
 		if info.Name == name && info.Focusable {
-			tester.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+			tester.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 			return
 		}
 	}
@@ -303,6 +301,7 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	if err := tester.Click("Git hosting settings"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if !a.hostingAccess.open || a.hostingAccess.editing || a.hostingAccess.repoKey != "" || !tester.HasText("No Git hosts yet") {
 		t.Fatal("Homepage did not open the global configuration list first")
@@ -310,6 +309,7 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	if err := tester.Click("Add configuration"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if !a.hostingAccess.editing || !tester.HasText("Add Git host") ||
 		!tester.HasText("Project path") || !tester.HasText("Issue link") || !tester.HasText("Description issue link") {
@@ -318,6 +318,7 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	if err := tester.Click("Close editor and return to configurations"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if !a.hostingAccess.open || a.hostingAccess.editing || !tester.HasText("Saved configurations") {
 		t.Fatal("editor close did not return to the configuration list")
@@ -325,10 +326,12 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	if err := tester.Click("Add configuration"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	// The name input auto-focuses. Focusable controls distinguish the actual
 	// inputs from the rows' static labels and Info badges.
 	tester.Type("Shared profile")
+	redraw()
 	tester.Frame()
 	for _, step := range []struct{ label, text string }{
 		{"Server address", "https://gitlab.example.com"},
@@ -339,11 +342,13 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	} {
 		clickHostingControl(t, tester, step.label)
 		tester.Type(step.text)
+		redraw()
 		tester.Frame()
 	}
 	if err := tester.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if !a.hostingAccess.open || a.hostingAccess.editing || len(a.settings.HostingAccounts) != 1 || !tester.HasText("Configuration saved") {
 		t.Fatalf("Homepage did not return to the profile list after saving: state=%+v accounts=%+v", a.hostingAccess, a.settings.HostingAccounts)
@@ -362,17 +367,20 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	}
 
 	a.openHostingAccessForRepository(nativePath("/work/recent"))
+	redraw()
 	tester.Frame()
 	if a.hostingAccess.repoKey != nativePath("/work/recent") || a.hostingAccess.editing || tester.HasText("Project path") {
 		t.Fatal("recent repository did not open its configuration list first")
 	}
 	a.selectHostingProfile(profile.ID)
+	redraw()
 	tester.Frame()
 	if !a.hostingAccess.editing || !tester.HasText("Project path") {
 		t.Fatal("recent repository edit form did not expose its independent project fields")
 	}
 	a.hostingAccess.project = "group/recent"
 	a.saveHostingAccess()
+	redraw()
 	tester.Frame()
 	if binding := a.settings.HostingBindings[nativePath("/work/recent")]; binding.ProfileID != profile.ID || binding.Project != "group/recent" {
 		t.Fatalf("recent repository binding = %+v", binding)
@@ -436,6 +444,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 		nativePath("/work/beta"):  {ProfileID: "profile-a"},
 	}
 	a.openHostingAccessForRepository(nativePath("/work/alpha"))
+	redraw()
 	tester.Frame()
 
 	list, ok := tester.Find("Git hosting list")
@@ -453,6 +462,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	if err := tester.Click("Repositories using Profile 1"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if !tester.HasText("Alpha repository") || !tester.HasText("Beta repository") {
 		t.Fatalf("repository usage popup = %q", tester.Texts())
@@ -461,19 +471,23 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 		t.Fatalf("repository list button changed the selection: %+v", binding)
 	}
 	a.hostingAccess.usageOpen = false
+	redraw()
 	tester.Frame()
 	if err := tester.Click("Repositories using Profile 2"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if !tester.HasText("No repositories use this configuration.") {
 		t.Fatal("unbound configuration did not expose its repository-list icon and empty state")
 	}
 	a.hostingAccess.usageOpen = false
+	redraw()
 	tester.Frame()
 	if err := tester.Click("Use configuration Profile 2"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if binding := a.settings.HostingBindings[nativePath("/work/alpha")]; binding.ProfileID != "profile-b" {
 		t.Fatalf("selected repository binding = %+v", binding)
@@ -484,6 +498,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	if err := tester.Click("Use configuration Profile 2"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	// Unchecking records an opt-out for the repository rather than deleting its
 	// binding, so it does not fall back to a configuration or open the PR page.
@@ -496,6 +511,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	if err := tester.Click("Use configuration Profile 1"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if binding := a.settings.HostingBindings[nativePath("/work/alpha")]; binding.ProfileID != "profile-a" {
 		t.Fatalf("replacement repository binding = %+v", binding)
@@ -504,7 +520,8 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	if !ok {
 		t.Fatal("last configuration was not built inside the scroll list")
 	}
-	tester.Scroll(list.X+list.W/2, list.Y+list.H/2, 0, 1000)
+	tester.Scroll(ui.Point{X: list.X + list.W/2, Y: list.Y + list.H/2}, 0, 1000)
+	redraw()
 	tester.Frame()
 	lastAfter, ok := tester.Find("Profile 8")
 	if !ok || lastAfter.Y >= lastBefore.Y {
@@ -524,10 +541,12 @@ func TestHostingProfileListDeleteRequiresConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openHostingAccess()
+	redraw()
 	tester.Frame()
 	if err := tester.Click("Delete configuration Delete me"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if a.confirm == nil || !a.confirm.destructive || a.confirm.confirmLabel != "Delete configuration" {
 		t.Fatalf("delete confirmation = %+v", a.confirm)
@@ -547,6 +566,7 @@ func TestHostingProfileListDeleteRequiresConfirmation(t *testing.T) {
 func TestHomepageHostingButtonAvailableWithSavedProfile(t *testing.T) {
 	a, tester, _ := recentTester(t)
 	a.settings.HostingAccounts = []hostingAccount{{Provider: hostingProviderGitHub, Name: "GitHub", URL: "https://github.example.com"}}
+	redraw()
 	tester.Frame()
 	button, ok := tester.Find("Git hosting settings")
 	if !ok || button.W <= 0 || button.H <= 0 {
@@ -568,6 +588,7 @@ func TestHostingDialogWarnsWhenNoConfigurationIsApplied(t *testing.T) {
 
 	a.settings.HostingBindings = nil
 	a.openHostingAccessForRepository(nativePath("/work/alpha"))
+	redraw()
 	tester.Frame()
 	if !tester.HasText(warning) {
 		t.Fatalf("no warning with nothing applied: %q", tester.Texts())
@@ -575,12 +596,14 @@ func TestHostingDialogWarnsWhenNoConfigurationIsApplied(t *testing.T) {
 
 	// An opt-out leaves the repository with no configuration too.
 	a.settings.HostingBindings = map[string]hostingBinding{nativePath("/work/alpha"): {Disabled: true}}
+	redraw()
 	tester.Frame()
 	if !tester.HasText(warning) {
 		t.Fatal("no warning after the configuration was switched off")
 	}
 
 	a.settings.HostingBindings = map[string]hostingBinding{nativePath("/work/alpha"): {ProfileID: "profile-a"}}
+	redraw()
 	tester.Frame()
 	if tester.HasText(warning) {
 		t.Fatal("the warning stayed with a configuration applied")
