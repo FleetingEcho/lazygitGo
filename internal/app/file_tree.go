@@ -466,6 +466,13 @@ func (a *app) fileTreeMenuItems(m *ui.Menu, scope string, paths []string) {
 }
 
 func (a *app) fileTreeDirectoryRow(c *ui.Context, scope string, item fileTreeRow, selected bool, selectRow func()) ui.Element {
+	return a.tintedDirectoryRow(c, scope, item, selected, nil, selectRow)
+}
+
+// tintedDirectoryRow is fileTreeDirectoryRow with the folder's name in tint and
+// a dot at its end. A selected row paints both in its own text color, since the
+// accent behind it would swallow the tint.
+func (a *app) tintedDirectoryRow(c *ui.Context, scope string, item fileTreeRow, selected bool, tint *ui.Color, selectRow func()) ui.Element {
 	theme := c.Theme()
 	collapsed := a.fileTreeCollapsed[fileTreeCollapseKey(scope, item.path)]
 	action := "Collapse directory"
@@ -486,7 +493,15 @@ func (a *app) fileTreeDirectoryRow(c *ui.Context, scope string, item fileTreeRow
 		}
 		treeDisclosure(c, collapsed, arrowColor)
 		ui.Icon(c, folderIcon).FontSize(13).TextColor(folderColor)
-		ui.Text(c, item.name).Grow(1).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(item.path)
+		name := ui.Text(c, item.name).Grow(1).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(item.path)
+		if tint != nil {
+			dot := theme.AccentText
+			if !selected {
+				dot = *tint
+				name.TextColor(*tint)
+			}
+			ui.Box(c).Size(7, 7).Radius(4).Shrink(0).Background(dot)
+		}
 	})
 	if row.Clicked() {
 		// The fold button consumes the pointer event before the surrounding

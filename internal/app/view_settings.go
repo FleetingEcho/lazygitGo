@@ -747,6 +747,12 @@ func (a *app) behaviorSettings(c *ui.Context) {
 				a.applySettingsChange()
 				c.Invalidate()
 			}
+			highlightChanges := !a.settings.NoHighlightChanges
+			if settingsSwitch(c, "Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &highlightChanges) {
+				a.settings.NoHighlightChanges = !highlightChanges
+				a.applySettingsChange()
+				c.Invalidate()
+			}
 			foldFolders := !a.settings.NoFoldSingleFolders
 			if settingsSwitch(c, "Fold folders that hold only one folder", "", &foldFolders) {
 				a.settings.NoFoldSingleFolders = !foldFolders
@@ -1306,6 +1312,15 @@ func (a *app) updatesSettings(c *ui.Context) {
 		}
 		ui.Text(c, text).TextColor(color)
 	})
+	settingRow(c, "Repository", "", func() {
+		ui.Link(c, projectRepositoryURL, "").OnClick(func() {
+			if a.openExternalURL != nil {
+				a.openExternalURL(projectRepositoryURL)
+				return
+			}
+			c.Services().OpenURL(projectRepositoryURL)
+		})
+	})
 }
 
 // workspaceSectionChips toggles sidebar pages directly, keeping their state
@@ -1504,12 +1519,10 @@ func (a *app) resetSettingsToDefaults() {
 }
 
 func (a *app) settingsFooter(c *ui.Context) {
-	theme := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		iconButton(c, "Reset to defaults", "Restore every setting", revertIcon,
 			a.languageServerLifecycleBusy(), a.confirmResetSettingsToDefaults)
-		ui.Text(c, tr("Changes apply immediately and are saved automatically")).
-			TextColor(theme.TextMuted).FontSize(theme.FontSize - 1).Grow(1)
+		ui.Box(c).Grow(1)
 		if navPrimaryButton(c, tr("Done")).Clicked() {
 			a.closeSettings()
 		}
