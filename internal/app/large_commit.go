@@ -136,7 +136,7 @@ func (a *app) loadAllCommitFiles(commit repository.Commit, state *largeCommitSta
 // was too big to count the lines of. Pointing at it says why and, for a commit
 // of up to repository.LoadAllCommitFilesLimit files, offers to load them all.
 func (a *app) largeCommitBadge(commit repository.Commit, files []repository.CommitFile, view commitDetailViewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/large_commit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/large_commit.go
 }
 
 // countPatchLines is the lines a file's patch adds and deletes.

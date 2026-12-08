@@ -438,3 +438,31 @@ func TestProgressiveOpenDetailsFailureKeepsCoreUsable(t *testing.T) {
 		t.Fatal("a details failure was silently presented as empty repository data")
 	}
 }
+
+type openingStatsFixture struct {
+	repository.OpeningFileStatsSession
+}
+
+func (openingStatsFixture) OpeningFileStats(_ context.Context, files []repository.File) ([]repository.File, error) {
+	return []repository.File{{Path: files[0].Path, LinesAdded: 12}}, nil
+}
+
+func TestOpeningFileStatsOnlyUpdateTheirOriginalFiles(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		files := []repository.File{{Path: "changed.txt"}}
+		uiUpdate := make(chan func() bool, 1)
+		a := &app{snapshot: repository.Snapshot{Files: files, FileStatsDeferred: true},
+			updateChanged: func(f func() bool) { uiUpdate <- f }}
+		a.loadOpeningFileStats(context.Background(), openingStatsFixture{}, files, a.generation)
+		if replace {
+			a.snapshot.Files = []repository.File{{Path: "replacement.txt"}}
+		}
+		update := <-uiUpdate
+		if published := update(); published == replace {
+			t.Fatalf("list replaced = %t, published = %t", replace, published)
+		}
+		if !replace && (a.snapshot.FileStatsDeferred || a.snapshot.Files[0].LinesAdded != 12) {
+			t.Fatal("completed line counts did not reach the opening snapshot")
+		}
+	}
+}

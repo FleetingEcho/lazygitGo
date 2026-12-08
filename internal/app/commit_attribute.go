@@ -161,5 +161,5 @@ func (a *app) confirmResetCommitAuthor(commit repository.Commit) {
 }
 
 func (a *app) commitAttributeModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_attribute.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_attribute.go
 }

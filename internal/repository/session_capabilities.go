@@ -2,6 +2,27 @@ package repository
 
 import "context"
 
+// OpeningFileStatsSession publishes the working-tree file list before its
+// optional line counts. Other snapshot callers continue to receive both.
+type OpeningFileStatsSession interface {
+	OpeningSnapshot(context.Context) (Snapshot, error)
+	OpeningFileStats(context.Context, []File) ([]File, error)
+}
+
+// WorkspaceDetailsSession reuses the visible checkout's status. Other worktrees
+// can be inspected when the user opens a view that shows their status.
+type WorkspaceDetailsSession interface {
+	WorkspaceDetails(context.Context, Snapshot, func([]Commit)) (Snapshot, error)
+}
+
+type WorktreeListSession interface {
+	ListWorktrees(context.Context) ([]Worktree, error)
+}
+
+type WorktreeStatusSession interface {
+	LoadWorktreeStatuses(context.Context, []Worktree) ([]Worktree, error)
+}
+
 // ProgressiveCommitSession publishes immutable commit metadata before optional
 // line statistics and other repository details are ready.
 type ProgressiveCommitSession interface {

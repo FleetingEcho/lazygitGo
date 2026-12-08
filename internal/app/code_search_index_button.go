@@ -12,7 +12,7 @@ var indexIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" 
 // is the answer: green for an index that is ready, amber for one that is too
 // large, the text color while there is none.
 func (a *app) codeSearchIndexButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_search_index_button.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/code_search_index_button.go
 }
 
 // startCodeSearchIndex builds the index now, or checks that the one on disk is

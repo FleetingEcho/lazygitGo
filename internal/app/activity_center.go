@@ -178,7 +178,7 @@ func activityTimeLabel(at, now time.Time) string {
 }
 
 func (s *shell) activityCenterView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/activity_center.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/activity_center.go
 }
 
 func activityCountLabel(count int) string {
@@ -192,7 +192,7 @@ func activityCountLabel(count int) string {
 }
 
 func (s *shell) activityCenterRow(item activityItem, repositoryTitle string, now time.Time, selected, reveal, showRepository bool, open func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/activity_center.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/activity_center.go
 }
 
 func contributorsCountLabel(count int) string {

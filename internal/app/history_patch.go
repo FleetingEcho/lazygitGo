@@ -89,7 +89,7 @@ func (a *app) customPatchHistoryDisabled(kind repository.HistoryPatchKind) strin
 }
 
 func (a *app) customPatchHistoryMenu(m *ui.Menu) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/history_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/history_patch.go
 }
 
 func (a *app) openCustomPatchHistoryReview(kind repository.HistoryPatchKind) {
@@ -161,7 +161,7 @@ func (a *app) beginCustomPatchHistoryApply() {
 }
 
 func (a *app) customPatchHistoryModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/history_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/history_patch.go
 }
 
 // sha256Summary is kept tiny so the UI package does not expose the journal's

@@ -59,6 +59,7 @@ func OpenSSHWorkspace(ctx context.Context, client *sshworkspace.Client, location
 	if location.Kind != workspace.SSH || !location.Valid() {
 		return nil, errors.New("open SSH workspace: location is not a valid SSH workspace")
 	}
+	client.StartPython3Probe()
 	info, err := client.Stat(location.Root)
 	if err != nil {
 		return nil, fmt.Errorf("open SSH workspace: %w", err)

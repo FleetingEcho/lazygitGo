@@ -225,7 +225,7 @@ func keyboardCommands() []keyboardCommand {
 }
 
 func (a *app) keyboardActionGroup() string {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_commands.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_commands.go
 	return *new(string)
 }
 
@@ -233,11 +233,11 @@ func (a *app) keyboardActionGroup() string {
 // global workspace shortcuts. Callers must invoke it before global keys, after
 // modal and text-input early returns so typing and dialogs remain intact.
 func (a *app) registerCustomCommandKeys() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_commands.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_commands.go
 }
 
 func (a *app) registerGitCommands() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_commands.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_commands.go
 }
 
 func (a *app) copyKeyboardCommits() {

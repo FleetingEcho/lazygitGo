@@ -336,24 +336,24 @@ func (a *app) beginClone() {
 // cloneModal is the editable preflight form. During the operation the Home
 // page switches to cloneProgressView, whose Cancel controls real cancellation.
 func (a *app) cloneModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/clone.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/clone.go
 }
 
 // cloneProgressView shows only parsed Git progress, never synthetic counts or
 // timer-based percentages. Unknown phases retain an indeterminate spinner.
 func (a *app) cloneProgressView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/clone.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/clone.go
 }
 
 // cloneSpeedOptions chooses how much history and how many files the clone
 // downloads. Each choice maps to one documented git clone option.
 func (a *app) cloneSpeedOptions() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/clone.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/clone.go
 }
 
 // cloneCancel is the clone form's Cancel button with a tooltip that names its
 // shortcut and, while cloning, what Cancel leaves behind.
 func cloneCancel(a *app, title, body, shortcut string) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/clone.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/clone.go
 	return *new(bool)
 }

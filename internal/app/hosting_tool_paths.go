@@ -93,5 +93,5 @@ func (a *app) saveHostingToolPaths() {
 }
 
 func (a *app) hostingToolPathsModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/hosting_tool_paths.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/hosting_tool_paths.go
 }

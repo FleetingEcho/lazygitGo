@@ -18,19 +18,19 @@ func (a *app) openActivityRecovery() {
 }
 
 func (a *app) recoveryModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/recovery.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/recovery.go
 }
 
 // recoveryHeader names the dialog and carries its safety journal switch and
 // close button.
 func (a *app) recoveryHeader() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/recovery.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/recovery.go
 }
 
 // recoveryBody owns automatic discard recovery and named checkpoints.
 // These refs are separate from ordinary stashes.
 func (a *app) recoveryBody() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/recovery.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/recovery.go
 }
 
 func fileRecoveryStageSummary(record repository.FileRecoveryRecord) string {
@@ -66,7 +66,7 @@ func fileRecoveryStatus(record repository.FileRecoveryRecord) (string, string) {
 // discard/checkpoint list. Every row comes from a durable manifest discovered
 // again on repository open, including interrupted two-phase restores.
 func (a *app) fileRecoveryList() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/recovery.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/recovery.go
 }
 
 func (a *app) confirmRestoreWorkSnapshot(snapshot repository.WorkSnapshot) {

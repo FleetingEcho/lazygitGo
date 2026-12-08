@@ -200,5 +200,5 @@ func (a *app) navigateActiveSearch(direction int) {
 // searchNavigationButtons is shared with Changes, whose filter row also holds
 // the untracked-files checkbox rather than using listSearchField.
 func (a *app) searchNavigationButtons(enabled bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/search_navigation.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/search_navigation.go
 }

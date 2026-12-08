@@ -80,7 +80,7 @@ func (a *app) editedTheme() *namedCustomTheme {
 // the window's theme. A separately chosen accent would paint over the custom
 // accent, so it is cleared.
 func (a *app) useCustomTheme() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }
 
 // themeNameProblem says why name cannot name the theme at index (-1 for a
@@ -154,49 +154,49 @@ func (a *app) confirmDeleteCustomTheme(name string) {
 }
 
 func (a *app) themeEditorModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }
 
 func (a *app) themeEditorHeader() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }
 
 // themeEditorBase groups theme selection, creation and palette actions. The
 // selector is for saved themes only; entering text never switches a theme.
 func (a *app) themeEditorBase() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }
 
 func (a *app) themeEditorFields() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }
 
 // themeEditorRow is one color: its name, its hex value, the color well that
 // opens the picker, and the way back to Auto for a derived shade.
 func (a *app) themeEditorRow(index int, resolved *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }
 
 // themeEditorPreview is a small sample of the window drawn with the palette
 // being edited, so a color can be judged without closing the dialog.
 func (a *app) themeEditorPreview() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }
 
 // frameTheme is the frame's theme, as a short alias for the preview's metrics.
 func frameTheme() *ui.Theme {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 	return *new(*ui.Theme)
 }
 
 func previewPill(label string, fill, text, border s.Color) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }
 
 func previewRow(t *ui.Theme, label string, fill, text s.Color) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }
 
 func (a *app) themeEditorFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_editor.go
 }

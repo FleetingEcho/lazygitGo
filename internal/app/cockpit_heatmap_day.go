@@ -89,5 +89,5 @@ func commitsInDays(commits []repository.Commit, first time.Time, days int) []rep
 // cockpitHeatDayModal draws the open day's commits; choosing one shows it in
 // History.
 func (a *app) cockpitHeatDayModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/cockpit_heatmap_day.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/cockpit_heatmap_day.go
 }

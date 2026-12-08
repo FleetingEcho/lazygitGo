@@ -476,7 +476,7 @@ func (a *app) shortcutDisabled(id string) bool {
 // setShortcutsDisabled switches the shortcuts of several actions off or on at
 // once. Ids that name no action are ignored.
 func (a *app) setShortcutsDisabled(ids []string, disabled bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keybinding_overrides.go
 }
 
 // keysOf are the keys an action answers to now.
@@ -501,23 +501,23 @@ func (a *app) stopKeyRecording() {
 // setCommandKey puts a key in one slot of an action, or empties the slot when
 // b is nil. Each action has one key; the change is kept only if the whole set still resolves.
 func (a *app) setCommandKey(ref keyCommandRef, slot int, b *boundKey) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keybinding_overrides.go
 }
 
 // resetCommandKey returns one action to its default key.
 func (a *app) resetCommandKey(ref keyCommandRef) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keybinding_overrides.go
 }
 
 // restoreCommandKeys drops every customized key.
 func (a *app) restoreCommandKeys() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keybinding_overrides.go
 }
 
 // keyCaptureEvent reads the key press a recording slot is waiting for. It
 // reports whether the event was consumed.
 func (a *app) keyCaptureEvent(ref keyCommandRef, slot int, event ui.InputEvent) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keybinding_overrides.go
 	return *new(bool)
 }
 
@@ -531,7 +531,7 @@ func (a *app) keyRefused(ref keyCommandRef, err error) {
 
 // onGlobalKey registers a window-wide action on every key it now has.
 func (a *app) onGlobalKey(id string, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keybinding_overrides.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keybinding_overrides.go
 }
 
 // macCommandAlias lists the global actions that also answer to Command on a

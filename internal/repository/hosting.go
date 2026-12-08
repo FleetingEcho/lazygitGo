@@ -46,6 +46,11 @@ var runLocalHostingCommand = func(ctx context.Context, directory, program string
 	if extra, ok := ctx.Value(hostingEnvironmentKey{}).([]string); ok && len(extra) > 0 {
 		environment = hostingCommandEnvironment(environment, extra)
 	}
+	if remotes, ok := ctx.Value(gitlabRemotesKey{}).([]string); ok {
+		if repo := gitlabRepoOverride(environment, remotes); repo != "" {
+			environment = append(environment, repo)
+		}
+	}
 	cmd.Env = withProgramDirectoryOnPath(environment, resolved)
 	output, err := cmd.CombinedOutput()
 	return string(output), err
@@ -314,6 +319,9 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 			ctx = context.WithValue(ctx, hostingEnvironmentKey{}, env)
 			secrets = hostingSecretValues(env)
 		}
+	}
+	if program == "glab" && s.sshClient == nil {
+		ctx = context.WithValue(ctx, gitlabRemotesKey{}, s.bitbucketRemoteURLs())
 	}
 	if isBitbucketTool(program) {
 		// The built-in client runs here even for an SSH workspace: there is

@@ -55,7 +55,7 @@ var buttonSink *app
 // keyboardBar draws a row of buttons. Rows are found from the buttons
 // themselves, so this only builds the row.
 func (a *app) keyboardBar(id string, row ui.Element, body func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
 }
 
 // insideListPane reports whether a button sits in the body of a list, where the
@@ -84,7 +84,7 @@ func (a *app) insideTab(r ui.Rect) bool {
 }
 
 func (a *app) recordButtonKind(el ui.Element, kind buttonKind) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
 }
 
 // ringKeyboardFocus draws the focus ring on a button the arrows or Tab moved
@@ -336,7 +336,7 @@ func unionRect(a, b ui.Rect) ui.Rect {
 // settleButtonFocus runs at the end of a frame: it puts the focus on the button
 // a move asked for, and steps over one that could not take it.
 func (a *app) settleButtonFocus() bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
 	return *new(bool)
 }
 
@@ -369,12 +369,12 @@ func (a *app) registerInputKeys(el ui.Element, i, row int) {
 // plain space): the stop nearest to the click takes the focus, so Tab and
 // Shift+Tab go on from there rather than from the start of the page.
 func (a *app) focusNearestToClick() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
 }
 
 // observeClicks makes a page's root box note where the pointer goes down, so Tab
 // can start from the place the user clicked. It changes nothing else about the box.
 func (a *app) observeClicks(root ui.Element) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/keyboard_bars.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_bars.go
 	return *new(ui.Element)
 }

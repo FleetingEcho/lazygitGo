@@ -79,7 +79,7 @@ func (a *app) requestWorktreeChanges(worktree repository.Worktree) {
 	state.diffState, state.diffMedia, state.diffError = nil, nil, ""
 	state.token++
 	token := state.token
-	if !worktreeDirty(worktree) || worktree.Missing {
+	if worktree.StatusDeferred || !worktreeDirty(worktree) || worktree.Missing {
 		state.building = false
 		return
 	}
@@ -241,5 +241,5 @@ func (a *app) worktreeChangesViewState() commitDetailViewState {
 // worktreeChangesPane fills the rest of the detail card with the worktree's
 // uncommitted files and the diff of the one chosen.
 func (a *app) worktreeChangesPane(worktree repository.Worktree) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/worktree_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/worktree_changes.go
 }

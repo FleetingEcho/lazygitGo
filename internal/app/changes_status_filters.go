@@ -107,9 +107,9 @@ func (a *app) clearChangesFileFilters() {
 // modal. A status choice closes the menu; checkboxes remain open so they can
 // be combined without reopening it.
 func (a *app) changesFilterPopover() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/changes_status_filters.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/changes_status_filters.go
 }
 
 func (a *app) emptyChangesFilterResult() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/changes_status_filters.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/changes_status_filters.go
 }

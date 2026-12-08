@@ -52,13 +52,13 @@ func (a *app) openOverviewPeriod(o *overviewState) {
 }
 
 func (a *app) overviewRangeControl(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview_period.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview_period.go
 }
 
 func (a *app) overviewPeriodModal(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview_period.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview_period.go
 }
 
 func overviewPeriodField(caption string, value *time.Time) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview_period.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview_period.go
 }

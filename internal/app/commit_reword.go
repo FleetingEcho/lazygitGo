@@ -72,5 +72,5 @@ func (a *app) rewordSelectedCommit() {
 }
 
 func (a *app) commitRewordModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_reword.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_reword.go
 }

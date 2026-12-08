@@ -98,7 +98,7 @@ func wedgePath(cx, cy, outer, inner, from, to float64) *ui.Path {
 // cockpitLanguagesCard shows what the repository's source is written in, as a
 // ring with a legend of each language's share.
 func (a *app) cockpitLanguagesCard() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit_languages.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit_languages.go
 }
 
 // formatBytes writes a size the way a person reads it: 1.4 MB.

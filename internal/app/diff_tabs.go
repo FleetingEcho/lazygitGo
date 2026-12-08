@@ -352,23 +352,23 @@ func (a *app) diffTabsVisible() bool {
 // diffTabStrip is the strip in a pane. While the diff is shown over the whole
 // window, the strip in front (zen mode's) is the one that exists.
 func (a *app) diffTabStrip() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff_tabs.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff_tabs.go
 }
 
 // diffTabStripWith adds a control at the strip's right end, where a pane puts
 // its expand button rather than spend a row of its own on it.
 func (a *app) diffTabStripWith(trailing func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff_tabs.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff_tabs.go
 }
 
 // drawDiffTabStrip draws the open files above a diff. It draws nothing for a
 // page with no files.
 func (a *app) drawDiffTabStrip() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff_tabs.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff_tabs.go
 }
 
 func (a *app) drawDiffTabStripWith(trailing func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff_tabs.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff_tabs.go
 }
 
 // closeDiffTab closes tabs; when the one on screen goes, a neighbour's file is

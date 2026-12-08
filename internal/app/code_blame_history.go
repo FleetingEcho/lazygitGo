@@ -185,5 +185,5 @@ func (a *app) restoreWorkingCodeBlame(document *codeDocument) {
 }
 
 func (a *app) codeBlameNavigation(document *codeDocument) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_blame_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/code_blame_history.go
 }

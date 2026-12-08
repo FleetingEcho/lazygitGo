@@ -94,7 +94,7 @@ func (a *app) acceptConfirm() {
 // confirmModal draws the pending question over the window. Escape and a
 // press outside cancel it; Enter or the named button runs the action.
 func (a *app) confirmModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/confirm.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/confirm.go
 }
 
 // confirmIcon picks the warning triangle for a destructive question and a

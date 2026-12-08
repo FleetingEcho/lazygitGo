@@ -109,13 +109,13 @@ func (a *app) toggleDiffMovedLines() {
 // diffMovedLinesButton is the icon beside the wrap toggle that shows or hides
 // the moved-line notes; filled while they show. They are off by default.
 func (a *app) diffMovedLinesButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // diffConnectorsButton is the icon beside the layout toggle that shows or
 // hides the bands of a side-by-side diff; filled while they show.
 func (a *app) diffConnectorsButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // toggleDiffWrap switches every diff on screen between wrapping long lines
@@ -219,14 +219,14 @@ func (a *app) liveDiffs() []*editor.DiffState {
 // filled with the accent, while the diff is split, and the unified icon on a
 // plain button otherwise. Its tooltip names the layout a click gives.
 func (a *app) diffLayoutButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // diffWrapButton is the icon above a diff that toggles wrapping, for reading
 // long lines without scrolling sideways. It sits beside the layout toggle and,
 // as that one, shows the state on and the other state in its tooltip.
 func (a *app) diffWrapButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // shownDiff is the diff a pane is showing, with what the full-window view
@@ -480,7 +480,7 @@ func (a *app) openDiffFullscreen() {
 // expandDiffButton is the icon every diff header carries to review the diff
 // full size; it is disabled while the pane shows no diff.
 func (a *app) expandDiffButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // paneMaximize remembers what maximizing the details pane folded away, so the
@@ -568,7 +568,7 @@ func (a *app) restoreMaximizedPane() {
 }
 
 func (a *app) maximizePaneButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // diffViewOptions draws the diff-wide controls on the row a pane shows above
@@ -576,7 +576,7 @@ func (a *app) maximizePaneButton() {
 // them with the diff they change, instead of the window's top bar, puts them
 // where the user looks while reading the diff.
 func (a *app) diffViewOptions() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // diffViewOptionsWith adds pane-specific controls before the ordinary diff
@@ -584,7 +584,7 @@ func (a *app) diffViewOptions() {
 // with the file/diff orientation switch; their resizable message/file panes
 // use middle dividers instead of a maximize control.
 func (a *app) diffViewOptionsWith(leading func(), includeExpand bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // compareDiffControlsActive says the diff options on screen are Compare's own:
@@ -672,11 +672,11 @@ func (a *app) reloadOrdinaryDiffs() {
 }
 
 func (a *app) diffWhitespaceButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 func (a *app) diffContextButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // fullscreenCommitDetail returns the selected commit and its existing
@@ -714,7 +714,7 @@ func (a *app) fullscreenCommitDetail() (repository.Commit, commitDetailViewState
 // Commit diffs also have a compact details card above a draggable middle
 // divider; pulling it down reveals the shared metadata/Markdown renderer.
 func (a *app) diffFullscreenView(overlayTopInset float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // fullscreenFile is one row of the whole-window diff's file list: what the row
@@ -860,14 +860,14 @@ func (a *app) fullscreenDiffFiles() []fullscreenFile {
 // reads: the pane's files on the left, the diff on the right, and a line
 // between them the user drags to give one more room than the other.
 func (a *app) diffFullscreenFilesView(theme *ui.Theme, target shownDiff, all []fullscreenFile) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // diffFullscreenDiff is the body of the whole-window diff: the file, the
 // spinner of a read still running, why the read failed, or the word that there
 // is no text.
 func (a *app) diffFullscreenDiff(theme *ui.Theme, target shownDiff) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 func (a *app) closeDiffFullscreen() {
@@ -891,13 +891,13 @@ func (a *app) openDiffZen() {
 // diffZenButton floats at the top right of an in-pane diff, above its content
 // and clear of its scrollbar, so one click enters zen mode.
 func (a *app) diffZenButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // diffZenView is the zen modal: a large panel with the diff alone and the X
 // that closes it at its top right.
 func (a *app) diffZenView(theme *ui.Theme, target shownDiff, ok bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // diffEditorTheme tunes what a changed line is tinted with under the high
@@ -908,14 +908,14 @@ func (a *app) diffZenView(theme *ui.Theme, target shownDiff, ok bool) {
 // colors are vivid enough to be heavy, so the light one takes them halfway to
 // the ground. Other themes keep the defaults.
 func (a *app) diffEditorTheme() *editor.Theme {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 	return *new(*editor.Theme)
 }
 
 // diffZenFilesToggle is the icon at the left of zen mode's tab strip that opens
 // and closes the list of the page's files beside the diff.
 func (a *app) diffZenFilesToggle() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // zenTreeMemo keeps the tree rows of the file list beside a diff while the
@@ -950,12 +950,12 @@ func (m *zenTreeMemo) get(a *app, scope string, paths []string) []fileTreeRow {
 // folder tree the Commit files pane draws; choosing a file shows its diff, as
 // choosing its tab does.
 func (a *app) diffZenFileList(theme *ui.Theme, src diffFileSource) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }
 
 // zenTabStrip is the open-files strip of a pane with the zen icon at its right
 // end. The icon stands in for the one that floats over the diff, which then
 // stays out of the diff's corner.
 func (a *app) zenTabStrip() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff.go
 }

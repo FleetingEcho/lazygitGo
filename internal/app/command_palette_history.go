@@ -311,13 +311,13 @@ func (s *shell) togglePaletteHistory(open bool) {
 }
 
 func (s *shell) paletteHistoryView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette_history.go
 }
 
 // paletteHistoryLimitSelect chooses how many of the newest entries Recent keeps.
 // Choosing a smaller size removes the older entries at once.
 func (s *shell) paletteHistoryLimitSelect() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette_history.go
 }
 
 func paletteHistoryText(entry paletteHistoryEntry) string {
@@ -347,7 +347,7 @@ func (s *shell) activatePaletteHistoryRow(entry paletteHistoryEntry) {
 }
 
 func (s *shell) paletteHistoryRow(row ui.ListRow, entry paletteHistoryEntry) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette_history.go
 }
 
 func paletteHistoryWorkspace(a *app) string {

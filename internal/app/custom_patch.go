@@ -591,29 +591,29 @@ func (a *app) exportCustomPatch() {
 }
 
 func (a *app) customPatchBar() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchSelectionControls() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchEntriesBody() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchEntriesFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchPreviewBody() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
 }
 
 func (a *app) customPatchPreviewFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/custom_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
 }
