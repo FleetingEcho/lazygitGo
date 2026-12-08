@@ -94,7 +94,89 @@ func (a *app) acceptConfirm() {
 // confirmModal draws the pending question over the window. Escape and a
 // press outside cancel it; Enter or the named button runs the action.
 func (a *app) confirmModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/confirm.go
+	ui.DynamicOn(func() *confirmRequest { trackUI(); return a.confirm }, func(request *confirmRequest) {
+		if request != nil {
+			ui.Overlay(func() { a.confirmDialog(request) })
+		}
+	})
+}
+
+func (a *app) confirmDialog(request *confirmRequest) {
+	theme := ui.Untrack(ui.Current().Theme)
+	icon, color := confirmIcon(theme, request.destructive)
+	if request.warning {
+		icon, color = conflictIcon, theme.Warning
+	}
+	muted := s.TextColor(s.Palette.TextMuted)
+	// A modal-scoped command claims Enter before the focused button,
+	// including Cancel, can consume it as that button's click.
+	back := modalBackdrop()
+	modalEnter(back)
+	if request.input == nil {
+		a.onElementShortcut(back, 0, ui.KeyEnter, shortcut("confirmation/accept", "Enter", request.confirmLabel), a.acceptConfirm)
+	} else {
+		a.onElementShortcut(back, ui.Cmd, ui.KeyEnter, shortcut("confirmation/accept-input", cmdShortcutChord()+"+Enter", request.confirmLabel), a.acceptConfirm)
+	}
+	a.registerTerminalModalShortcuts(back)
+	a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("confirmation/cancel-overlay", "Escape", tr("Cancel")), a.cancelConfirm)
+	back.Children(func() {
+		width := float32(470)
+		if request.input != nil {
+			width = 560
+		}
+		panel := ui.Column().Role(ui.RoleDialog).Label(request.title).
+			Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(14),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+		panel.OnPressOutside(handler(a.cancelConfirm))
+		panel.Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+				ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+					s.Background(color.Alpha(0.14))).Children(func() {
+					ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
+				})
+				ui.Text(request.title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
+			})
+			ui.Text(live(func() string { return request.message })).Style(s.FontSize(15))
+			if request.input != nil {
+				ui.TextArea(bind(request.input)).Label(tr(request.inputLabel)).Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(200))
+			}
+			ui.DynamicOn(func() int { trackUI(); return len(request.badges) }, func(n int) {
+				if n == 0 {
+					return
+				}
+				ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+					for _, badge := range request.badges {
+						full := badge.label + ": " + badge.value
+						ui.Badge(full).Style(s.SingleLine(true), s.MaxWidth(420), s.MinWidth(0)).
+							Label(full).Tooltip(full)
+					}
+				})
+			})
+			ui.Text(live(func() string { return request.detail })).Style(muted).
+				Hidden(liveBool(func() bool { return request.detail == "" }))
+			ui.Show(liveBool(func() bool { return request.disabled }), func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
+					ui.Text(tr("Checking stacked branches…")).Style(muted)
+				})
+			})
+			ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Padding(4, 0)).Children(func() {
+				dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.cancelConfirm))
+				if request.alternativeLabel != "" {
+					dialogSecondaryButton(request.alternativeLabel).OnClick(handler(func() {
+						a.confirm = nil
+						request.alternative()
+					}))
+				}
+				button := navPrimaryButton(request.confirmLabel).
+					Disabled(liveBool(func() bool { return request.disabled })).OnClick(handler(a.acceptConfirm))
+				if request.destructive {
+					button.Style(s.Background(s.Palette.Danger), s.TextColor(accentText(theme.Danger)))
+				}
+			})
+		})
+	})
 }
 
 // confirmIcon picks the warning triangle for a destructive question and a

@@ -2,8 +2,12 @@ package app
 
 import (
 	"context"
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // pathOpener opens a repository rooted at the folder it was asked for, so a
@@ -53,3 +57,79 @@ func (s *shell) tabTitles() string {
 	}
 	return strings.Join(titles, ", ")
 }
+
+// legacyWorkflowPreferences documents the settings carried by interaction
+// fixtures written before Overview. Fresh-profile behavior is tested explicitly.
+func legacyWorkflowPreferences(settings appSettings) appSettings {
+	settings.OpenRepositoriesOnOverview = false
+	settings.SectionOrder = append([]string(nil), workspaceSectionIDs...)
+	return settings
+}
+
+// newShellTester builds a tabbed window on the picker, with its updates run on
+// the test goroutine as MyGo runs them on the UI loop.
+func newShellTester(t *testing.T, snapshot repository.Snapshot) (*shell, *ui.Tester, *updates) {
+	t.Helper()
+	s := newShell(pathOpener{snapshot: snapshot})
+	s.settings = legacyWorkflowPreferences(s.settings)
+	s.pathUserData = t.TempDir()
+	updated := newUpdates()
+	s.update = updated.update
+	s.invalidate = redraw
+	s.start("")
+	tt := ui.NewTester(s.view, 1280, 800)
+	redraw()
+	tt.Frame()
+	if a := s.activeApp(); a != nil && a.historyLoading {
+		updated.waitForUpdate(t)
+	}
+	return s, tt, updated
+}
+
+// openShellRepo opens path from the active page and waits for the read to
+// land, as a click on a card would.
+func openShellRepo(t *testing.T, s *shell, tt *ui.Tester, updated *updates, path string) {
+	t.Helper()
+	a := s.activeApp()
+	a.path = path
+	a.beginOpen()
+	for range 12 {
+		if a.state == stateReady && len(updated.done) == 0 {
+			break
+		}
+		updated.waitForUpdate(t)
+		redraw()
+		redraw()
+		tt.Frame()
+	}
+	redraw()
+	tt.Frame()
+	if a.state != stateReady {
+		t.Fatalf("the repository did not open: state=%v err=%q", a.state, a.errMessage)
+	}
+}
+
+// A fresh window opens on the picker: one page, the tab chrome, and the
+// window's own controls, since the system's are hidden.
+// drawnWindowControls makes the window draw its own controls for the test, as
+// it does everywhere but macOS, where the system's traffic lights stand in
+// for them (TestShellMakesRoomForMacOSWindowControls).
+func drawnWindowControls(t *testing.T) {
+	t.Helper()
+	was := systemWindowControls
+	systemWindowControls = false
+	t.Cleanup(func() { systemWindowControls = was })
+}
+
+// fixedSessionOpener opens the session it holds.
+type fixedSessionOpener struct{ session repository.Session }
+
+func (o fixedSessionOpener) Open(context.Context, string) (repository.Session, error) {
+	return o.session, nil
+}
+
+func (fixedSessionOpener) Init(context.Context, string) error { return nil }
+
+// pickerPorted gates what the tests read from the picker, which batch A makes.
+// TODO(uiport batch A): remove it and its checks' conditions.
+const pickerPorted = false

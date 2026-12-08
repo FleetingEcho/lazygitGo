@@ -7,7 +7,7 @@ import "github.com/egoist/mygo/ui"
 // pills (Enter or Space opens the one focused), and Down goes back to the page
 // button Up left.
 
-// tabHandle is the focus handle of tab t's pill.
+// tabHandle is the element of tab t's pill.
 func (s *shell) tabHandle(t *tab) *ui.Element {
 	if s.tabFocus == nil {
 		s.tabFocus = map[*tab]*ui.Element{}
@@ -27,13 +27,44 @@ func (s *shell) focusTabPill(a *app, button int) {
 		return
 	}
 	s.tabReturn, s.tabReturnApp = button, a
-	s.tabRing = true
 	s.tabHandle(t).Focus()
-	s.invalidate()
 }
 
-// tabKeyboard binds a pill to its handle, rings it while the keyboard put the
-// focus there, and gives it the strip's arrows.
+// tabKeyboard notes a pill's element and gives it the strip's arrows.
 func (s *shell) tabKeyboard(pill ui.Element, t *tab) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/shell_tab_keyboard.go
+	handle := s.tabHandle(t)
+	*handle = pill
+	ui.OnCleanup(func() {
+		if *handle == pill {
+			delete(s.tabFocus, t)
+		}
+	})
+	move := func(delta int) func() {
+		return func() {
+			at := s.indexOf(t)
+			if at < 0 || len(s.tabs) == 0 {
+				return
+			}
+			s.tabHandle(s.tabs[(at+delta+len(s.tabs))%len(s.tabs)]).Focus()
+		}
+	}
+	s.onElementShortcut(pill, 0, ui.KeyLeft, shortcut("tabs/focus-previous", "Left", tr("Move to the previous tab")), move(-1))
+	s.onElementShortcut(pill, 0, ui.KeyRight, shortcut("tabs/focus-next", "Right", tr("Move to the next tab")), move(1))
+	s.onElementShortcut(pill, 0, ui.KeyDown, shortcut("tabs/back-to-page", "Down", tr("Move down into the page")), func() {
+		a := s.activeApp()
+		if a == nil {
+			return
+		}
+		a.layoutKeys()
+		// The button Up left, unless Enter opened another tab meanwhile.
+		if a == s.tabReturnApp && s.tabReturn >= 0 && a.focusButton(s.tabReturn, 0) {
+			return
+		}
+		a.keyboardFocusVisible = true
+		if a == s.tabReturnApp && s.tabReturn < 0 && a.chromeReturnPane != "" {
+			a.focusPane(a.chromeReturnPane)
+		} else if pane := a.primaryKeyboardPane(); pane != "" {
+			a.focusPane(pane)
+		}
+	})
 }

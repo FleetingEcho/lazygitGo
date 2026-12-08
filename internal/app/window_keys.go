@@ -42,14 +42,13 @@ func addWindowKeys(rank int, invoke func(shortcutDefinition, func()), read func(
 	if windowKeyRevision == nil {
 		windowKeyRevision = ui.NewSignal(0).OwnedWrite()
 	}
-	revision := windowKeyRevision
 	table := &windowKeyTable{rank: rank, window: ui.Current(), read: read, invoke: invoke}
 	windowKeyTables = append(windowKeyTables, table)
 	slices.SortStableFunc(windowKeyTables, func(a, b *windowKeyTable) int { return cmp.Compare(a.rank, b.rank) })
-	revision.Set(revision.Peek() + 1)
+	windowKeyRevision.Set(windowKeyRevision.Peek() + 1)
 	ui.OnCleanup(func() {
 		windowKeyTables = slices.DeleteFunc(windowKeyTables, func(t *windowKeyTable) bool { return t == table })
-		revision.Set(revision.Peek() + 1)
+		windowKeyRevision.Set(windowKeyRevision.Peek() + 1)
 	})
 }
 
