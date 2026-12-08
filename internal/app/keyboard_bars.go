@@ -54,9 +54,10 @@ type buttonRow struct {
 var buttonSink *app
 
 // keyboardBar draws a row of buttons. Rows are found from the buttons
-// themselves, so this only builds the row.
+// themselves; the bar is a group of its own among them.
 func (a *app) keyboardBar(id string, row ui.Element, body func()) {
-	row.Children(body)
+	// Read together, so what sits at the two ends of the bar stays one row.
+	recordGroup(row).Children(body)
 }
 
 // insideListPane reports whether a button sits in the body of a list, where the

@@ -598,8 +598,19 @@ func (a *app) afterKeyboardFrame() {
 	}
 	a.keyboardCurrentGroup = a.keyboardActionGroup()
 	current := a.focusedKeyboardPane()
-	if current != "" {
+	switch {
+	case current != "":
 		a.keyboardLastPane = current
+		if handle := a.keyboardHandles[current]; handle != nil {
+			a.keyboardLastPaneElement = *handle
+		}
+	case a.keyboardFocus == "" && a.keyboardLastPaneElement != (ui.Element{}) && !a.keyboardLastPaneElement.Valid():
+		// The focused pane was made anew, as a diff is once an action reads
+		// it again: the new one takes the focus when it is there.
+		a.keyboardLastPaneElement = ui.Element{}
+		if !a.focusButtonHad && !a.clickPending && !a.textFocused() && strings.HasSuffix(a.keyboardLastPane, "diff") {
+			a.keyboardFocus = a.keyboardLastPane
+		}
 	}
 	if !paneModal && (!a.keyboardSectionKnown || a.keyboardSection != a.workspaceTab) {
 		a.keyboardSectionKnown = true

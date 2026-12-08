@@ -279,6 +279,11 @@ func readingOrder(items []*layoutItem) []*layoutItem {
 	}
 	out := slices.Clone(items)
 	slices.SortStableFunc(out, func(x, y *layoutItem) int {
+		// Controls of one line, whose heights differ by a hair, read from
+		// left to right.
+		if abs32((x.rect.Y+x.rect.H/2)-(y.rect.Y+y.rect.H/2)) < min(x.rect.H, y.rect.H)/2 {
+			return cmp.Compare(x.rect.X, y.rect.X)
+		}
 		return cmp.Or(cmp.Compare(x.rect.Y, y.rect.Y), cmp.Compare(x.rect.X, y.rect.X))
 	})
 	return out
@@ -449,3 +454,5 @@ func recordedChoice(e ui.Element, selected *int, n int) ui.Element {
 	}
 	return e
 }
+
+func abs32(v float32) float32 { return max(v, -v) }
