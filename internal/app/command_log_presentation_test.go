@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -43,8 +41,11 @@ func TestCommandLogIncludesDatesAndHighlightsFailedRows(t *testing.T) {
 	tester := ui.NewTester(func() {
 		c := ui.Current()
 		c.SetTheme(theme)
-		a.commandLogBody(entries)
+		for _, entry := range entries {
+			a.commandLogEntry(entry)
+		}
 	}, 1100, 640)
+	redraw()
 	tester.Frame()
 	for _, want := range []string{"2026-11-20 14:03:02", "2026-11-20 13:03:02", "Failed", "Succeeded", "fatal: lease rejected"} {
 		if !tester.HasText(want) {
@@ -79,7 +80,7 @@ func TestStatusIslandWorkingStateIsHighContrast(t *testing.T) {
 			h := menuTestApp(t)
 			h.app.actionBusy = test.action
 			h.app.customCommandRunning = test.customJob
-			h.tester.Frame()
+			h.refresh()
 			if !h.tester.HasText("Working…") {
 				t.Fatal("working indicator is missing from the status island")
 			}
