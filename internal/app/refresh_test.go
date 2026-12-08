@@ -80,24 +80,6 @@ func (s *panickingSession) Snapshot(context.Context) (repository.Snapshot, error
 	return s.fakeSession.snapshot, nil
 }
 
-// newLiveShell builds the tabbed window on a repository that can change.
-func newLiveShell(t *testing.T, opener repositoryOpener) (*shell, *ui.Tester, *updates) {
-	t.Helper()
-	s := newShell(opener)
-	s.settings = legacyWorkflowPreferences(s.settings)
-	s.pathUserData = t.TempDir()
-	updated := newUpdates()
-	s.update = updated.update
-	s.invalidate = func() {}
-	s.start("")
-	tt := ui.NewTester(s.view, 1280, 800)
-	tt.Frame()
-	if a := s.activeApp(); a != nil && a.historyLoading {
-		updated.waitForUpdate(t)
-	}
-	return s, tt, updated
-}
-
 // readyTab adds a settled page reading through session, whose snapshot it
 // already holds, so a test can count or break the reads a refresh asks for.
 func readyTab(s *shell, root string, session repository.Session) *tab {

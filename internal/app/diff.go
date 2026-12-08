@@ -992,11 +992,14 @@ func (a *app) diffFullscreenHeader(showCommitDetails, expanded bool) {
 				commit, _, _ := a.fullscreenCommitDetail()
 				return commit.Hash
 			}, func(string) {
-				commit, state, ok := a.fullscreenCommitDetail()
+				_, state, ok := a.fullscreenCommitDetail()
 				if !ok {
 					return
 				}
-				a.commitDetailMetadataBody(&commit, state, lazyScroll(&a.diffFullscreenMessageScroll))
+				a.commitDetailMetadataBody(func() (repository.Commit, bool) {
+					commit, _, ok := a.fullscreenCommitDetail()
+					return commit, ok
+				}, state, lazyScroll(&a.diffFullscreenMessageScroll))
 			})
 		})
 	})
@@ -1258,14 +1261,8 @@ func (a *app) diffFullscreenFilesView() {
 					a.fullscreenFileFinderButton()
 					paneCollapseButton(&a.diffFullscreenFilesCollapsed, "Collapse changed files")
 				})
-				ui.Dynamic(func() {
-					trackUI()
-					matches, total := len(matching()), len(a.fullscreenDiffFiles())
-					ui.Untrack(func() struct{} {
-						a.fullscreenFileFinderRow(matches, total)
-						return struct{}{}
-					})
-				})
+				a.fullscreenFileFinderRow(func() int { return len(matching()) },
+					func() int { return len(a.fullscreenDiffFiles()) })
 				ui.Show(liveBool(func() bool { return len(matching()) == 0 && len(a.fullscreenDiffFiles()) > 0 }), func() {
 					listSearchEmpty("No files match this filter")
 				}, func() {
@@ -1609,14 +1606,7 @@ func (a *app) diffZenFileList() {
 			a.fullscreenFileFinderButton()
 			a.fileTreeModeButton()
 		})
-		ui.Dynamic(func() {
-			trackUI()
-			now := list()
-			ui.Untrack(func() struct{} {
-				a.fullscreenFileFinderRow(len(now.paths), now.total)
-				return struct{}{}
-			})
-		})
+		a.fullscreenFileFinderRow(func() int { return len(list().paths) }, func() int { return list().total })
 		// Only the rows in view are built: a commit of hundreds of files would
 		// otherwise lay out every row.
 		key := func(row zenRow) string {

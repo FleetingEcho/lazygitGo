@@ -573,17 +573,189 @@ func (a *app) filterAuthorChoices(typed string, filtering bool) []string {
 // The popup panel keeps room for about a dozen options, and moving the
 // highlight with the arrows scrolls the option into view.
 func filterPopupList(theme *ui.Theme, build func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
+	ui.ScrollView().Style(s.MaxHeight(theme.Space(70))).Children(build)
 }
 
 // commitFilterModal is the filter dialog, over the page it filters.
 func (a *app) commitFilterModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
+	modalOverlay(func() bool { return a.filterOpen }, func() {
+		target := a.filterTarget
+		draft := a.commitFilterDraft()
+		title := "Filter commits"
+		subtitle := "Narrow the History list by message, hash, author and branch."
+		switch target {
+		case sectionBranches:
+			subtitle = "Narrow this branch's commits by message, hash and author."
+		case sectionGraph:
+			subtitle = "Narrow the graph by message, hash, author and branch."
+		}
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(a.closeCommitFilter))
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title)).Style(s.Width(560), s.MaxWidth(s.Percent(92)),
+				s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(16), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+			panel.OnPressOutside(handler(a.closeCommitFilter))
+			panel.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
+						ui.Icon(filterIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+					})
+					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+						ui.Text(tr(title)).Style(s.FontSize(19), s.FontWeight(s.Bold))
+						ui.Text(tr(subtitle)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+					})
+					iconButton("Close filter", "Escape", closeIcon, nil, a.closeCommitFilter)
+				})
+				ui.Divider()
+				a.commitFilterBody(draft)
+				ui.Divider()
+				a.commitFilterFooter()
+			})
+		})
+	})
 }
 
 // commitFilterBody is the fields the filter is made of.
 func (a *app) commitFilterBody(draft *repository.CommitFilter) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
+	heading := s.Of(s.FontWeight(s.Bold), smallText(1))
+	titled := func(icon *ui.SVG, title string) {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr(title)).Style(heading)
+		})
+	}
+	field := s.Of(s.Grow(1), s.Padding(7, 10), s.Background(s.Palette.Surface), s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	popup := s.Of(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	option := func(combo *ui.ComboboxParts, value string) ui.Element {
+		return combo.Item(value).Style(s.Padding(7, 10), s.Checked(s.Background(s.Palette.SurfaceHover)))
+	}
+	window := ui.Current()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Text(tr("Message or hash")).Style(heading)
+			input := ui.SearchField(bind(&draft.Query)).Placeholder(tr("Search messages or commit hashes"))
+			input.OnSubmit(handler(a.applyCommitFilter))
+			recordedField(input.Element).Label(tr("Search messages or commit hashes")).AutoFocus()
+		})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			titled(personIcon, "Author")
+			combo := ui.ComboboxBase(bind(&draft.Author))
+			combo.Input.Placeholder(tr("Any author"))
+			recordedInput(combo.Input.Element).Label(tr("Filter by author")).Style(field)
+			combo.Popup(func(panel ui.Element) {
+				panel.Style(popup)
+				type choices struct {
+					authors, err string
+					loading      bool
+				}
+				filterPopupList(ui.Untrack(window.Theme), func() {
+					ui.DynamicOn(live(func() choices {
+						return choices{strings.Join(a.filterAuthorChoices(combo.Filter(), combo.Filtering()), "\x00"),
+							a.authorsError, a.authorsLoading}
+					}), func(now choices) {
+						if now.authors == "" {
+							// The authors are read as the dialog opens; the selector
+							// says so itself, so the dialog never gains a line.
+							ui.Row().Style(s.Padding(7, 10), s.Gap(8), s.Align(s.Center)).Children(func() {
+								muted := s.TextColor(s.Palette.TextMuted)
+								switch {
+								case now.loading:
+									ui.Spinner().Label(tr("Loading…"))
+									ui.Text(tr("Loading…")).Style(muted)
+								case now.err != "":
+									ui.Text(trf("Authors could not be read: %s", now.err)).Style(s.TextColor(s.Palette.Danger))
+								default:
+									ui.Text(tr("No authors match")).Style(muted)
+								}
+							})
+							return
+						}
+						for _, author := range strings.Split(now.authors, "\x00") {
+							option(combo, author).Children(func() {
+								ui.Text(author).Style(s.SingleLine(true)).Tooltip(author)
+							})
+						}
+					})
+				})
+			})
+		})
+		// A branch's commit list is already one branch, so only History
+		// chooses which branch to read.
+		if !a.filterTargetBranches() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				titled(branchIcon, "Branch")
+				// Typing finds the branch among local and remote ones alike: a
+				// repository can have thousands, which a plain list could not hold.
+				text := bind(&draft.Branch)
+				combo := ui.ComboboxBase(text)
+				combo.Input.Placeholder(tr("All branches"))
+				recordedInput(combo.Input.Element).Label(tr("Filter by branch")).Style(field)
+				combo.Popup(func(panel ui.Element) {
+					panel.Style(popup)
+					type choices struct {
+						branches string
+						every    bool
+						filtered bool
+					}
+					filterPopupList(ui.Untrack(window.Theme), func() {
+						ui.DynamicOn(live(func() choices {
+							filtering := combo.Filtering()
+							return choices{strings.Join(a.filterBranchChoices(combo.Filter(), filtering), "\x00"),
+								!filtering || strings.Contains("all branches", strings.ToLower(strings.TrimSpace(combo.Filter()))),
+								filtering}
+						}), func(now choices) {
+							// Every branch, local and remote, is the first choice and in
+							// bold. It stands for the empty branch of the filter.
+							if now.every {
+								option(combo, allBranchesChoice).OnClick(func() { text.Set("") }).Children(func() {
+									ui.Text(tr("All branches")).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+								})
+							}
+							if now.branches == "" {
+								if now.filtered && !now.every {
+									ui.Row().Style(s.Padding(7, 10)).Children(func() {
+										ui.Text(tr("No branches match")).Style(s.TextColor(s.Palette.TextMuted))
+									})
+								}
+								return
+							}
+							for _, name := range strings.Split(now.branches, "\x00") {
+								option(combo, name).Children(func() {
+									ui.Text(a.filterBranchChoiceLabel(name)).Style(s.SingleLine(true)).Tooltip(name)
+								})
+							}
+						})
+					})
+				})
+				if a.filterTarget == sectionGraph {
+					ui.Watch(live(func() bool { return strings.TrimSpace(draft.Branch) != "" }), func(narrowed, _ bool) {
+						if narrowed && draft.IncludeInternalRefs {
+							draft.IncludeInternalRefs = false
+							redraw()
+						}
+					})
+					ui.Show(live(func() bool { return strings.TrimSpace(draft.Branch) == "" }), func() {
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+							recordedInput(ui.Checkbox(bind(&draft.IncludeInternalRefs), tr("Include internal recovery refs"))).Style(s.Grow(1))
+							tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/lazygitgo recovery and safety commits; the graph becomes denser and may load more slowly.")
+							info := navButtonBase().Label(tr("About internal recovery refs")).Tooltip(tooltip)
+							info.Style(s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center),
+								s.Hover(s.Background(s.Palette.SurfaceHover)))
+							info.Children(func() { ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted)) })
+						})
+					})
+				}
+			})
+		}
+		a.commitFilterTimeRange(draft)
+		a.commitFilterStatus(draft)
+	})
 }
 
 // commitFilterTimeLayout is how a chosen minute is written in the summary.
@@ -592,7 +764,14 @@ const commitFilterTimeLayout = "2006-01-02 15:04"
 // commitFilterTimeRange is the filter's time window: a start and an end, one
 // line each, with a date and a time of day to the minute. Either can stay open.
 func (a *app) commitFilterTimeRange(draft *repository.CommitFilter) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(historyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("Time range")).Style(s.FontWeight(s.Bold), smallText(1))
+		})
+		commitFilterTimeBound(tr("From"), &draft.Since)
+		commitFilterTimeBound(tr("To"), &draft.Until)
+	})
 }
 
 // commitFilterTimeBound edits one end of the window on a single line. An open
@@ -600,7 +779,26 @@ func (a *app) commitFilterTimeRange(draft *repository.CommitFilter) {
 // clicked; a set end shows its date and time pickers and a button that opens
 // it again.
 func commitFilterTimeBound(caption string, value *time.Time) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(caption).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Width(44))
+		ui.DynamicOn(live(func() bool { return value.IsZero() }), func(open bool) {
+			if open {
+				field := navButtonBase().Label(trf("Set %s time", caption)).Tooltip(tr("Choose a date and time")).
+					OnClick(handler(func() { *value = commitFilterMinute(time.Now()) }))
+				field.Style(s.Grow(1), s.Padding(7, 10), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
+					s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+				field.Children(func() {
+					ui.Icon(historyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("Any time")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
+				})
+				return
+			}
+			chosen := bind(value)
+			recordedInput(ui.DateInput(chosen)).Label(trf("%s date", caption)).Style(s.Grow(3))
+			recordedInput(ui.TimeInput(chosen)).Label(trf("%s time", caption)).Style(s.Grow(2))
+			iconButton(trf("Clear %s time", caption), "Leave this end open", closeIcon, nil, func() { *value = time.Time{} })
+		})
+	})
 }
 
 // commitFilterTimeSummary writes the window for the chip beside the list's
@@ -630,23 +828,55 @@ func branchFilterLabel(branches []repository.Branch, name string) string {
 	return name
 }
 
-// branchFilterOptions builds the branch choices of the filter: every branch,
-// then the local branches. It is generic in the branch list type so the
-// option element it returns matches the select's own value type.
-func (a *app) branchFilterOptions(selects ui.SelectParts[string], theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
-}
-
 // commitFilterStatus says what the filter is doing: reading authors or
 // commits, why it failed, or how many commits match once the fields equal the
 // filter that is applied.
 func (a *app) commitFilterStatus(draft *repository.CommitFilter) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
+	// Only what needs saying is said: that something is being read, or why it
+	// failed. How many commits match is already in the list.
+	type status struct {
+		text   string
+		failed bool
+	}
+	ui.DynamicOn(live(func() status {
+		query := a.commitQueryFor(a.filterTarget)
+		switch {
+		case a.filterTargetBranches():
+		case query.loading:
+			return status{tr("Searching commits…"), false}
+		case query.err != "":
+			return status{query.err, true}
+		}
+		return status{}
+	}), func(now status) {
+		if now.text == "" {
+			return
+		}
+		color := s.Palette.TextMuted
+		if now.failed {
+			color = s.Palette.Danger
+		}
+		ui.Text(now.text).Style(s.TextColor(color), smallText(1))
+	})
 }
 
 // commitFilterFooter is the modal's actions: clear, refresh, and search.
 func (a *app) commitFilterFooter() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_commit_filter.go
+	searching := func() bool {
+		if a.filterTargetBranches() {
+			return a.branchCommitsLoading
+		}
+		return a.commitQueryFor(a.filterTarget).loading
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		if a.filterTarget == sectionHistory && a.historyChangesAvailable() {
+			navButton(tr(historyChangesLabel)).OnClick(handler(func() { a.openHistoryChanges(nil) }))
+		}
+		ui.Spacer().Style(s.Grow(1))
+		iconButton("Clear filters", "Show every commit again", closeIcon, nil, func() { a.clearCommitFilter(a.filterTarget) })
+		iconButton("Refresh filters", "Read the authors and matching commits again", refreshIcon, searching, a.refreshCommitFilter)
+		primaryIconButton("Search commits", "Apply the filter", searchIcon, searching, a.applyCommitFilter)
+	})
 }
 
 // branchFilterActive reports whether the Branches page's commit list is
