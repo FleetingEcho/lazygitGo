@@ -1283,7 +1283,6 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 		s.Padding(6, 8, 6, float32(8+16*item.tree.depth)))
 	hover := ui.NewSignal(false)
 	element.OnHover(func(in bool) { hover.Set(in) })
-	a.pinDiffTabOnDoubleClick(element, file.Path)
 	guides.decorate(element, item.tree, row).Children(func() {
 		fileTypeMark(file.Path, 13, row.Selected)
 		ui.Text(item.tree.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
@@ -1300,7 +1299,7 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 			return s.TextColor(window.Theme().Warning)
 		}))
 	})
-	element.ObserveInput(a.rightClickChooses(handler(func() {
+	a.pinDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(func() {
 		state.fileList.Choose(row.Index())
 		choose()
 	})))

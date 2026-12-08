@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -34,7 +32,7 @@ func TestReflogChineseLabelsAndSearch(t *testing.T) {
 			query := ""
 			// Exercise the actual Chinese input binding too, not just the catalog.
 			ui.NewTester(func() {
-				listSearchField(&handle, &query, "Search reflog", "Filter by operation, hash, or author", 20, 20, func() {})
+				listSearchField(&handle, &query, "Search reflog", "Filter by operation, hash, or author", func() (int, int) { return 20, 20 }, func() {})
 			}, 340, 120)
 		})
 	}

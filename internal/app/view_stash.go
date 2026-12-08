@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	s "github.com/egoist/mygo/style"
 	"os"
 	"strings"
 	"time"
@@ -173,13 +174,48 @@ func (a *app) stashFormDescription() string {
 // the confirmation: its button saves the changes, and Escape or a press
 // outside closes it.
 func (a *app) stashFormModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_stash.go
+	closeForm := func() { a.showStashForm = false }
+	a.actionDialog(func() bool { return a.showStashForm && a.confirm == nil }, 480, "Stash Changes", closeForm,
+		func(_, _ ui.Element) {
+			a.dialogHeader(stashIcon, tr("Stash Changes"), func() string { return tr(a.stashFormDescription()) },
+				"Close stash form", closeForm)
+			input := ui.TextInput(bind(&a.stashMessage)).Placeholder(tr("Optional — a timestamped message is used"))
+			input.OnSubmit(handler(a.beginStashChanges))
+			recordedField(input.Element).Label(tr("Stash message")).AutoFocus()
+			ui.Show(live(func() bool { return a.stashPatch == "" }), func() {
+				recordedInput(ui.Checkbox(bind(&a.stashIncludeUntracked), tr("Include untracked")))
+			})
+			mutedNote(tr("Leave the message empty for a timestamped name."))
+			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+				busy := liveBool(func() bool { return a.actionBusy })
+				dialogSecondaryButton(tr("Cancel")).Disabled(busy).OnClick(handler(closeForm))
+				navPrimaryButton(tr("Stash changes")).Disabled(busy).OnClick(handler(a.beginStashChanges))
+			})
+		})
 }
 
 // stashRenameModal asks for the new name of the chosen saved work, as the
 // stash form does for a new one.
 func (a *app) stashRenameModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_stash.go
+	closeForm := func() { a.showStashRenameForm = false }
+	a.actionDialog(func() bool { return a.showStashRenameForm && a.confirm == nil }, 480, "Rename stash", closeForm,
+		func(_, _ ui.Element) {
+			a.dialogHeader(editIcon, tr("Rename stash"), func() string { return "" }, "Close rename form", closeForm)
+			ready := func() bool { return !a.actionBusy && strings.TrimSpace(a.stashRename) != "" }
+			submit := handler(func() {
+				if ready() {
+					a.beginRenameStash()
+				}
+			})
+			input := ui.TextInput(bind(&a.stashRename))
+			input.OnSubmit(submit)
+			recordedField(input.Element).Label(tr("New stash name")).AutoFocus()
+			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
+					OnClick(handler(closeForm))
+				navPrimaryButton(tr("Rename")).Disabled(liveBool(func() bool { return !ready() })).OnClick(submit)
+			})
+		})
 }
 
 func (a *app) beginRenameStash() {
@@ -496,11 +532,184 @@ func (a *app) syncStashRow() {
 
 // stashRowMenu is the right-click menu for a saved-work row.
 func (a *app) stashRowMenu(m *ui.Menu, row ui.ListRow) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_stash.go
+	stash, ok := a.stashAt(row.Index())
+	if !ok {
+		return
+	}
+	m.Item(tr("Apply to working tree")).Shortcut(a.menuKey("Stash", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectStashRow(row.Index())
+		a.applyStash(stash)
+	}))
+	m.Item(tr("Pop (apply and drop)")).Shortcut(a.menuKey("Stash", 0, ui.KeyG)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectStashRow(row.Index())
+		a.confirmStashMutationFor(stash, true)
+	}))
+	m.Item(tr("Download patch")).Disabled(a.session == nil).OnClick(handler(func() {
+		a.downloadStashPatch(stash)
+	}))
+	m.Separator()
+	m.Item(tr("Rename")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectStashRow(row.Index())
+		a.stashRename = stash.Name
+		a.showStashRenameForm = true
+	}))
+	m.Item(tr("Drop")).Shortcut(a.menuKey("Stash", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.selectStashRow(row.Index())
+		a.confirmStashMutationFor(stash, false)
+	}))
 }
 
 func (a *app) stashView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_stash.go
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if a.pendingStashSelect != "" && a.selectStashNamed(a.pendingStashSelect) {
+			a.pendingStashSelect = ""
+			redraw()
+		}
+	})
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionStash],
+			"Expand list pane", a.stashListPane, a.stashDetailPane)
+	})
+}
+
+func (a *app) stashListPane() {
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).
+		Role(ui.RoleRegion).Label(tr("Saved work")).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+			ui.Icon(stashIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+			ui.Text(tr("Saved work")).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true), s.MinWidth(0))
+			listRefreshButton(a.repositoryRefresh("Refresh stashes", "Read the stashes again (F5)"))
+			rowIconButton("Recovery & checkpoints", "Recovery & checkpoints", softResetIcon, func() {
+				a.showRecoveryModal = true
+			})
+			rowIconButton("Stash changes", "Save the working tree away", stashIcon, a.openStashForm)
+			a.listFilterButton(&a.stashFilterState, a.stashFilterSpec())
+			paneCollapseButton(&a.workspacePaneCollapsed[sectionStash], "Collapse list pane")
+		})
+		a.listFilterChip(&a.stashFilterState, a.stashFilterSpec())
+		ui.Show(live(func() bool { return len(a.snapshot.Stashes) == 0 }), func() {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("No stashes")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		}, func() {
+			listSearchField(&a.sectionSearch[sectionStash], &a.stashFilter,
+				"Search saved work", "Filter by message, hash, or stash name",
+				func() (int, int) { return len(a.visibleStashes()), len(a.snapshot.Stashes) },
+				func() { a.selectStashRow(0) })
+			ui.Watch(uiRevision().Get, func(_, _ int) {
+				row, source := a.selectedStashRow, a.selectedStash
+				normalizeFilteredRow(a.visibleStashes(), &a.selectedStashRow, &a.selectedStash)
+				if row != a.selectedStashRow || source != a.selectedStash {
+					redraw()
+				}
+			})
+			ui.Show(live(func() bool { return len(a.visibleStashes()) == 0 }), func() {
+				listSearchEmpty("No stashes match this search")
+			}, func() {
+				a.stashList.Chosen = a.selectStashRow
+				list := a.keyboardList(&a.stashList, func() []repository.Stash {
+					rows := a.visibleStashes()
+					stashes := make([]repository.Stash, 0, len(rows))
+					for _, source := range rows {
+						stashes = append(stashes, a.snapshot.Stashes[source])
+					}
+					return stashes
+				}, func(stash repository.Stash) repository.Stash { return stash }, a.stashListRow)
+				list.Style(s.Grow(1), s.MinHeight(0))
+			})
+		})
+	})
+}
+
+// stashListRow is a History commit row: avatar, subject, then the hash, author
+// and age. Its actions show on the pointer's row, or the chosen one, so the
+// subject keeps its room at rest.
+func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
+	choose := func() {
+		if a.selectedStashRow != row.Index() {
+			a.selectStashRow(row.Index())
+		}
+	}
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
+		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
+	}))
+	hover := ui.NewSignal(false)
+	element.OnHover(func(in bool) { hover.Set(in) })
+	element.Children(func() {
+		a.authorAvatar(stashCommit(stash), 18)
+		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
+		detail := func(text string) ui.Element {
+			return ui.Text(text).Style(secondary, s.SingleLine(true), s.MinWidth(0))
+		}
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(stash.Name).Style(s.SingleLine(true)).Tooltip(stash.Name)
+			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+				detail(fmt.Sprintf("stash@{%d}", stash.Index))
+				if stash.AuthorName != "" {
+					detail(stash.AuthorName).Tooltip(stash.AuthorName)
+				}
+				if rel := relTime(stash.UnixTimestamp); rel != "" {
+					detail(rel).Tooltip(rel)
+				} else if stash.Recency != "" {
+					detail(stash.Recency)
+				}
+			})
+		})
+		ui.Show(func() bool { return hover.Get() || row.Selected() }, func() {
+			rowIconButton("Apply "+stash.Name, "Apply this saved work to the working tree", cherryPickIcon, func() {
+				a.selectStashRow(row.Index())
+				a.applyStash(stash)
+			})
+			rowIconButton("Discard "+stash.Name, "Discard this saved work", undoIcon, func() {
+				a.selectStashRow(row.Index())
+				a.confirmStashMutationFor(stash, false)
+			})
+		})
+	})
+	element.ObserveInput(a.rightClickChooses(handler(choose)))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		a.stashRowMenu(m, row)
+		redraw()
+	})
+}
+
+func (a *app) stashDetailPane() {
+	chosen := func() (repository.Stash, bool) {
+		if a.selectedStash < 0 || a.selectedStash >= len(a.snapshot.Stashes) {
+			return repository.Stash{}, false
+		}
+		return a.snapshot.Stashes[a.selectedStash], true
+	}
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).Children(func() {
+		// The saved work is a commit, so it reads as one: the same title, hash,
+		// author, message, and files with their diff.
+		a.commitDetailBody(func() (repository.Commit, bool) {
+			stash, ok := chosen()
+			if !ok {
+				return repository.Commit{}, false
+			}
+			return stashCommit(stash), true
+		}, "Select saved work", func(repository.Commit) {
+			busy := func() bool { return a.actionBusy }
+			iconButton("Rename", "Rename this saved work", editIcon, busy, func() {
+				if stash, ok := chosen(); ok {
+					a.showStashRenameForm = true
+					a.stashRename = stash.Name
+				}
+			})
+			iconButton("Apply", "Apply this saved work and keep it", cherryPickIcon, busy, func() {
+				if stash, ok := chosen(); ok {
+					a.applyStash(stash)
+				}
+			})
+			iconButton("Pop", "Apply this saved work and remove it", arrowUpIcon, busy, func() {
+				a.confirmStashMutation(true)
+			})
+			iconButton("Drop", "Discard this saved work", undoIcon, busy, func() {
+				a.confirmStashMutation(false)
+			})
+		}, a.stashDetailViewState())
+	})
 }
 
 // stashCommit presents saved work as the commit Git stores it as, so it can be

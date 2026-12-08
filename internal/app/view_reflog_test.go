@@ -49,6 +49,6 @@ func reflogHarness(t *testing.T) (*harness, *callRecorder) {
 	}
 	h.app.selectedReflog = 0
 	h.app.workspaceTab = sectionReflog
-	h.tester.Frame()
+	h.refresh()
 	return h, calls
 }
