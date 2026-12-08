@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -163,7 +161,7 @@ func TestSSHProfilePersistenceContainsNoSecrets(t *testing.T) {
 		AuthMode: sshAuthPassword, DefaultRoot: "/srv/git/project",
 		Password: password, Passphrase: passphrase,
 	}
-	a.submitSSHProfileForm(nil)
+	a.submitSSHProfileForm()
 	if len(a.settings.SSHProfiles) != 1 {
 		t.Fatalf("saved profiles = %+v", a.settings.SSHProfiles)
 	}
@@ -266,6 +264,7 @@ func TestHomeHasVisibleSSHWorkspaceEntryAndInlineProfileForm(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.settingsLoaded = true
 	tester := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tester.Frame()
 	if !tester.HasText("Open SSH") {
 		t.Fatalf("Home has no SSH workspace entry: %q", tester.Texts())
@@ -273,6 +272,7 @@ func TestHomeHasVisibleSSHWorkspaceEntryAndInlineProfileForm(t *testing.T) {
 	if err := tester.Click("Open SSH"); err != nil {
 		t.Fatalf("open SSH workspace picker: %v", err)
 	}
+	redraw()
 	tester.Frame()
 	if !a.ssh.workspaceOpen || !a.ssh.profileFormOpen {
 		t.Fatalf("empty Home picker did not open its inline profile form: open=%v form=%v", a.ssh.workspaceOpen, a.ssh.profileFormOpen)
@@ -289,10 +289,12 @@ func TestSettingsRailOpensSSHProfileForm(t *testing.T) {
 	a.settingsLoaded = true
 	a.openSettings()
 	tester := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tester.Frame()
 	if err := tester.Click("SSH profiles settings"); err != nil {
 		t.Fatalf("open SSH profile settings: %v", err)
 	}
+	redraw()
 	tester.Frame()
 	if !tester.HasText("No SSH profiles yet") {
 		t.Fatalf("SSH profile page is not visible: %q", tester.Texts())
@@ -300,6 +302,7 @@ func TestSettingsRailOpensSSHProfileForm(t *testing.T) {
 	if err := tester.Click("Add SSH profile"); err != nil {
 		t.Fatalf("open Add SSH profile form: %v", err)
 	}
+	redraw()
 	tester.Frame()
 	if !a.ssh.profileFormOpen {
 		t.Fatal("Add did not open the SSH profile form")

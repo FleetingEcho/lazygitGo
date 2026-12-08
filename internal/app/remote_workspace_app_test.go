@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -8,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui/editor"
 
@@ -47,14 +46,12 @@ func TestRemoteCodeSaveAwaitsPendingNewerBuffer(t *testing.T) {
 		closeResult = ok
 		closed = true
 	})
-	h.waitFor(t, "the first remote save", func() bool {
-		select {
-		case <-firstStarted:
-			return true
-		default:
-			return false
-		}
-	})
+	// The write starting posts no update, so wait for it directly.
+	select {
+	case <-firstStarted:
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for the first remote save")
+	}
 	state.Insert("second-edit\n")
 	h.app.saveRemoteCodeDocumentWithClient(client, document, nil)
 	// The second request deliberately fails if it is written. Replace its

@@ -1,21 +1,12 @@
-//go:build uiport
-
 package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 	"testing"
-	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/FleetingEcho/lazygitGo/internal/sshintegration"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
-	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -35,6 +26,7 @@ func TestSSHBrowserOpenInitializesOnlyWithOptIn(t *testing.T) {
 		t.Fatal("plain folder opened or initialized without permission")
 	}
 	tester := ui.NewTester(a.view, 1280, 900)
+	redraw()
 	tester.Frame()
 	if !tester.HasText("This folder is not a Git repository") || !tester.HasText("Allow creating a Git repository") {
 		t.Fatalf("missing plain-folder choices: %v", tester.Texts())
@@ -45,10 +37,12 @@ func TestSSHBrowserOpenInitializesOnlyWithOptIn(t *testing.T) {
 	if err := tester.Click("Allow creating a Git repository"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if err := tester.Click("Open selected SSH workspace"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if a.confirm != nil {
 		t.Fatal("Open unexpectedly required a second confirmation")
@@ -72,12 +66,15 @@ func TestSSHBrowserVirtualizesLargeFolder(t *testing.T) {
 	a.ssh.workspaceRoot = "/large"
 	a.ssh.browser.Listing = sshFolderListing{Root: "/large", Entries: entries}
 	tester := ui.NewTester(a.view, 1280, 900)
+	redraw()
 	tester.Frame()
 	if tester.HasText("entry-4999") {
 		t.Fatal("large folder built an entry thousands of rows outside its viewport")
 	}
+	redraw()
 	tester.Frame()
 	a.ssh.browser.List.ScrollTo(len(entries), s.End)
+	redraw()
 	tester.Frame()
 	if !tester.HasText("entry-4999") {
 		t.Fatal("virtualized folder cannot scroll to its last entry")
@@ -91,11 +88,13 @@ func TestSSHBrowserFolderButtons(t *testing.T) {
 		return sshFolderListing{Root: root, Entries: []os.FileInfo{remoteTestFileInfo{name: "project", mode: os.ModeDir}, remoteTestFileInfo{name: "notes.txt"}}}, nil
 	}
 	tester := ui.NewTester(a.view, 1280, 900)
+	redraw()
 	tester.Frame()
 	if err := tester.Click("Browse remote folder"); err != nil {
 		t.Fatal(err)
 	}
 	applySSHBrowserUpdate(t, updates)
+	redraw()
 	tester.Frame()
 	if !tester.HasText("notes.txt") {
 		t.Fatal("file entries missing")
@@ -104,6 +103,7 @@ func TestSSHBrowserFolderButtons(t *testing.T) {
 		t.Fatal(err)
 	}
 	applySSHBrowserUpdate(t, updates)
+	redraw()
 	tester.Frame()
 	if a.ssh.workspaceRoot != "/home/git/project" {
 		t.Fatalf("child path=%q", a.ssh.workspaceRoot)
@@ -118,6 +118,7 @@ func TestSSHBrowserFolderButtons(t *testing.T) {
 		t.Fatal(err)
 	}
 	applySSHBrowserUpdate(t, updates)
+	redraw()
 	tester.Frame()
 	if a.ssh.workspaceRoot != "/home/git" {
 		t.Fatalf("parent path=%q", a.ssh.workspaceRoot)
@@ -139,13 +140,16 @@ func TestSSHBrowserEditedPathRefreshesAndWarns(t *testing.T) {
 		return sshFolderListing{Root: root}, nil
 	}
 	tester := ui.NewTester(a.view, 1280, 900)
+	redraw()
 	tester.Frame()
 	if err := tester.Click("SSH workspace remote folder"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Type("/project")
+	redraw()
 	tester.Frame()
 	applySSHBrowserUpdate(t, updates)
+	redraw()
 	tester.Frame()
 	if a.ssh.browser.Listing.Root != "/project" || a.ssh.workspaceRoot != "/project" {
 		t.Fatalf("typed path and listing disagree: path=%q listing=%q", a.ssh.workspaceRoot, a.ssh.browser.Listing.Root)
@@ -159,6 +163,7 @@ func TestSSHBrowserEditedPathRefreshesAndWarns(t *testing.T) {
 		t.Fatal("old listing remained under an edited path")
 	}
 	applySSHBrowserUpdate(t, updates)
+	redraw()
 	tester.Frame()
 	if !tester.HasText("Remote folder does not exist.") || a.ssh.browser.Listing.Root != "" {
 		t.Fatalf("missing path has no warning: %v", tester.Texts())
@@ -184,6 +189,7 @@ func TestSSHBrowserContextMenuCreatesInDisplayedFolder(t *testing.T) {
 				return sshFolderListing{Root: root, Entries: []os.FileInfo{remoteTestFileInfo{name: name}}}, nil
 			}
 			tester := ui.NewTester(a.view, 1280, 900)
+			redraw()
 			tester.Frame()
 			target := "Browse remote folder project"
 			if directory {
@@ -192,6 +198,7 @@ func TestSSHBrowserContextMenuCreatesInDisplayedFolder(t *testing.T) {
 			if err := tester.RightClick(target); err != nil {
 				t.Fatal(err)
 			}
+			redraw()
 			tester.Frame()
 			menuLabel := "New File"
 			if directory {
@@ -200,6 +207,7 @@ func TestSSHBrowserContextMenuCreatesInDisplayedFolder(t *testing.T) {
 			if err := tester.Click(menuLabel); err != nil {
 				t.Fatal(err)
 			}
+			redraw()
 			tester.Frame()
 			if !a.ssh.workspaceOpen || !a.ssh.browser.CreateOpen {
 				t.Fatal("context menu did not open the creation form")
@@ -208,12 +216,15 @@ func TestSSHBrowserContextMenuCreatesInDisplayedFolder(t *testing.T) {
 				saveScreenshot(t, dir, fmt.Sprintf("ssh-browser-create-%v", directory), tester)
 			}
 			tester.Type("new entry")
+			redraw()
 			tester.Frame()
 			if err := tester.Click("Create remote entry"); err != nil {
 				t.Fatal(err)
 			}
+			redraw()
 			tester.Frame()
 			applySSHBrowserUpdate(t, updates)
+			redraw()
 			tester.Frame()
 			if createdRoot != "/home/git" || createdName != "new entry" || createdDirectory != directory {
 				t.Fatalf("created %q/%q directory=%v", createdRoot, createdName, createdDirectory)
@@ -239,10 +250,12 @@ func TestSSHBrowserLoadsSelectedProfileImmediately(t *testing.T) {
 		t.Fatal("picker connected before selection")
 	}
 	tester := ui.NewTester(a.view, 1280, 900)
+	redraw()
 	tester.Frame()
 	if err := tester.Click("Use SSH profile Server"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	applySSHBrowserUpdate(t, updates)
 	if a.ssh.workspaceRoot != "/home/git" || a.ssh.browser.Listing.Root != a.ssh.workspaceRoot {
@@ -253,6 +266,7 @@ func TestSSHBrowserLoadsSelectedProfileImmediately(t *testing.T) {
 func TestSSHBrowserListRemainsVisibleWhileLoadingAndOnError(t *testing.T) {
 	a, updates := sshBrowserTestApp(t)
 	tester := ui.NewTester(a.view, 1280, 900)
+	redraw()
 	tester.Frame()
 	initial, ok := tester.Find("Remote folder contents")
 	if !ok || initial.H < 180 {
@@ -267,6 +281,7 @@ func TestSSHBrowserListRemainsVisibleWhileLoadingAndOnError(t *testing.T) {
 		return sshFolderListing{Root: root}, nil
 	}
 	a.loadSSHFolder("/next", false, false)
+	redraw()
 	tester.Frame()
 	loading, ok := tester.Find("Remote folder contents")
 	if !ok || loading.H != initial.H || !tester.HasText("Loading remote folder…") {
@@ -277,6 +292,7 @@ func TestSSHBrowserListRemainsVisibleWhileLoadingAndOnError(t *testing.T) {
 	}
 	close(release)
 	applySSHBrowserUpdate(t, updates)
+	redraw()
 	tester.Frame()
 	loaded, _ := tester.Find("Remote folder contents")
 	if loaded.H != initial.H {
@@ -284,6 +300,7 @@ func TestSSHBrowserListRemainsVisibleWhileLoadingAndOnError(t *testing.T) {
 	}
 	a.loadSSHFolder("/missing", false, false)
 	applySSHBrowserUpdate(t, updates)
+	redraw()
 	tester.Frame()
 	failed, ok := tester.Find("Remote folder contents")
 	if !ok || failed.H != initial.H || !tester.HasText("Remote folder does not exist.") {
@@ -302,6 +319,7 @@ func TestSSHBrowserOpeningNeverSelectsAProfile(t *testing.T) {
 	a.openSSHWorkspacePicker()
 	tester := ui.NewTester(a.view, 1280, 900)
 	for i := 0; i < 3; i++ {
+		redraw()
 		tester.Frame()
 	}
 	if a.ssh.workspaceProfileID != "" || a.ssh.workspaceResolving || a.ssh.workspaceRoot != "/home" {

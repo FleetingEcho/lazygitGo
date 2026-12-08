@@ -1224,3 +1224,18 @@ var (
 	smallIconStyle   = s.Of(s.Width(28), s.Height(24), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
 	smallTextStyle   = s.Of(s.Height(24), s.Padding(1, 6), s.Align(s.Center), s.Justify(s.Center))
 )
+
+// pressOnBackdrop runs dismiss for a press on a dialog's backdrop. Unlike
+// OnPressOutside on the panel, a press in a context menu opened from inside the
+// dialog is not one: such a menu is drawn above the window, attached to
+// nothing.
+func pressOnBackdrop(back, panel ui.Element, dismiss func()) {
+	inPanel := false
+	panel.OnPressInside(func() { inPanel = true })
+	back.OnPressInside(func() {
+		if !inPanel {
+			dismiss()
+		}
+		inPanel = false
+	})
+}
