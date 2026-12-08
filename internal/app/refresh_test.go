@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -9,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -237,6 +234,7 @@ func TestAQuietRefreshShowsChangesMadeByAnotherApp(t *testing.T) {
 	s.activeApp().workspaceTab = sectionChanges
 	openShellRepo(t, s, tt, updated, "/work/repo")
 	a := s.activeApp()
+	redraw()
 	tt.Frame()
 
 	opener.set(repository.Snapshot{
@@ -254,6 +252,7 @@ func TestAQuietRefreshShowsChangesMadeByAnotherApp(t *testing.T) {
 	}
 	a.requestQuietRefresh()
 	drainRefresh(t, updated, 1)
+	redraw()
 	tt.Frame()
 	if !repaint {
 		t.Fatal("a changed repository did not request a frame")
@@ -284,6 +283,7 @@ func TestAQuietRefreshKeepsTheChosenFile(t *testing.T) {
 	s.activeApp().workspaceTab = sectionChanges
 	openShellRepo(t, s, tt, updated, "/work/repo")
 	a := s.activeApp()
+	redraw()
 	tt.Frame()
 
 	a.selectedFile = changeRowIndex(a.changeRows, "c.txt", false)
@@ -362,6 +362,7 @@ func TestAQuietRefreshStandsAsideWhileTheUserIsBusy(t *testing.T) {
 	s.activeApp().workspaceTab = sectionChanges
 	openShellRepo(t, s, tt, updated, "/work/repo")
 	a := s.activeApp()
+	redraw()
 	tt.Frame()
 
 	cases := []struct {
@@ -743,6 +744,7 @@ func TestAQuietRefreshLeavesAnUnchangedRepositoryAlone(t *testing.T) {
 	s.activeApp().workspaceTab = sectionChanges
 	openShellRepo(t, s, tt, updated, "/work/repo")
 	a := s.activeApp()
+	redraw()
 	tt.Frame()
 
 	repaint := true
@@ -767,6 +769,7 @@ func TestShowingTheWindowRefreshesEveryPage(t *testing.T) {
 	var first, second int32
 	readyCountingTab(s, "/work/first", &first)
 	readyCountingTab(s, "/work/second", &second)
+	redraw()
 	tt.Frame()
 
 	s.handleWindowHidden()
@@ -789,6 +792,7 @@ func TestTheAutoRefreshTimerFollowsWindowFocus(t *testing.T) {
 	tab := readyCountingTab(s, "/work/repo", &hits)
 	s.activate(s.indexOf(tab))
 	drainRefresh(t, updated, 1) // the page coming in reads once
+	redraw()
 	tt.Frame()
 
 	// Visible and focused: the timer reads.
@@ -846,8 +850,10 @@ func TestSwitchingPagesRefreshesThePageComingIn(t *testing.T) {
 	drainRefresh(t, updated, 1)
 	atomic.StoreInt32(&first, 0)
 	atomic.StoreInt32(&second, 0)
+	redraw()
 	tt.Frame()
 
+	redraw()
 	tt.Frame()
 	s.activate(2)
 	drainRefresh(t, updated, 1)

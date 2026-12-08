@@ -643,7 +643,13 @@ func (a *app) fileDetailsView() {
 	})
 	// Follow the file choice outside of rendering. The read is deduplicated
 	// by requestFileDiff, and its publication invalidates the detail bindings.
-	ui.Watch(selected, func(current, _ choice) {
+	// A diff dropped with the choice unchanged, as leaving the editor drops
+	// it, is read again too.
+	type wanted struct {
+		choice
+		unread bool
+	}
+	ui.Watch(live(func() wanted { return wanted{selected(), a.diffKey == "" && !a.fileEditing} }), func(current, _ wanted) {
 		a.syncFileEdit(current.change.diffFile())
 		if !a.fileEditing {
 			a.requestFileDiff()
@@ -899,7 +905,9 @@ func (a *app) conflictPane() {
 			a.conflictReviewPane()
 		default:
 			a.conflictSaveStatus()
-			a.keyboardPane("conflict-editor", editor.View(current.view).Style(s.Grow(1))).Label(tr("Conflict content"))
+			marked := editor.View(current.view).Style(s.Grow(1))
+			a.keyboardPane("conflict-editor", marked).Label(tr("Conflict content"))
+			a.takeConflictUndoKey(marked)
 			type markers struct {
 				theme                   *ui.Theme
 				selected, count, scroll int
@@ -915,6 +923,24 @@ func (a *app) conflictPane() {
 				}
 			})
 		}
+	})
+}
+
+// takeConflictUndoKey hands the platform's undo to the hunk resolutions while
+// the marker editor has the focus but no typed text of its own to undo. A
+// window shortcut cannot do it: the editor takes the key first.
+func (a *app) takeConflictUndoKey(view ui.Element) {
+	view.OnKey(func(key ui.KeyEvent) bool {
+		state := a.conflictState
+		if key.Mods != ui.Cmd || key.Key != ui.KeyZ || state == nil || len(state.undo) == 0 ||
+			a.conflictView == nil || a.conflictView.Buffer == nil || a.conflictView.Buffer.Modified() {
+			return false
+		}
+		handler(func() {
+			a.invokeShortcut(shortcut("conflicts/undo-command", cmdShortcutChord()+"+Z", tr("Undo the last conflict resolution")),
+				shortcutCallback(a.confirmUndoConflictResolution))
+		})()
+		return true
 	})
 }
 

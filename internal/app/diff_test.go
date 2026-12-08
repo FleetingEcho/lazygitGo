@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -21,6 +19,7 @@ func TestDiffWhitespaceButtonRendersOnce(t *testing.T) {
 			a := newApp(fakeOpener{})
 			a.diffOptions.IgnoreWhitespace = ignore
 			tester := ui.NewTester(func() { a.diffWhitespaceButton() }, 300, 80)
+			redraw()
 			tester.Frame()
 			labels := 0
 			for _, text := range tester.Texts() {
@@ -42,6 +41,7 @@ func TestDiffContextButtonKeepsOnlyItsCountVisible(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.diffOptions.ContextLines = 10
 	tester := ui.NewTester(func() { a.diffContextButton() }, 300, 80)
+	redraw()
 	tester.Frame()
 	if _, found := tester.Find("Change diff context lines"); !found {
 		t.Fatalf("context control lost its accessible label: %q", tester.Texts())
@@ -68,7 +68,7 @@ func TestDiffWrapTogglesEveryDiff(t *testing.T) {
 	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.diffWrap || h.app.settings.DiffWrap {
 		t.Fatalf("the icon did not turn wrapping off: app=%v stored=%v",
 			h.app.diffWrap, h.app.settings.DiffWrap)
@@ -88,7 +88,7 @@ func TestDiffWrapTogglesEveryDiff(t *testing.T) {
 	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.diffWrap || !h.app.settings.DiffWrap || !h.app.diffState.Wrap {
 		t.Fatalf("the second click did not turn wrapping on: app=%v stored=%v state=%v",
 			h.app.diffWrap, h.app.settings.DiffWrap, h.app.diffState.Wrap)
@@ -110,10 +110,11 @@ func TestDiffWrapClickImmediatelyRebuildsAnAlreadyDrawnDiff(t *testing.T) {
 	a.diffState = state
 	tester := ui.NewTester(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			editor.DiffView(state).FillWidth().Height(110)
+			editor.DiffView(state).Style(s.Width(s.Fill), s.Height(110))
 			a.diffWrapButton()
 		})
 	}, 280, 160)
+	redraw()
 	tester.Frame()
 	before := append([]byte(nil), tester.Image().Pix[:tester.Image().Stride*110]...)
 
@@ -175,7 +176,7 @@ func TestWholeWindowDiffSwitchesFiles(t *testing.T) {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.diffFullscreen {
 		t.Fatal("the restored maximize icon did not open the whole-window diff")
 	}
@@ -198,8 +199,8 @@ func TestWholeWindowDiffSwitchesFiles(t *testing.T) {
 	rowCenter := func(i int) float32 {
 		return heading.Y + heading.H + 8 + float32(i)*rowHeight + rowHeight/2
 	}
-	h.tester.ClickAt(heading.X+60, rowCenter(1))
-	h.tester.Frame()
+	h.tester.ClickAt(ui.Point{X: heading.X + 60, Y: rowCenter(1)})
+	h.refresh()
 	h.waitFor(t, "the second file's diff", func() bool {
 		return h.app.commitDiffPath == "two.txt" && h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
@@ -227,7 +228,7 @@ func TestWholeWindowDiffDetailsExpandBelowHeader(t *testing.T) {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	if h.app.diffFullscreenDetailsHeight != diffFullscreenDetailsMinHeight {
 		t.Fatalf("fullscreen details opened at %v, want the compact %v DIP",
 			h.app.diffFullscreenDetailsHeight, diffFullscreenDetailsMinHeight)
@@ -252,7 +253,7 @@ func TestWholeWindowDiffDetailsExpandBelowHeader(t *testing.T) {
 
 	h.press(t, ui.KeyEscape)
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	if h.app.diffFullscreenDetailsHeight != diffFullscreenDetailsMinHeight {
 		t.Fatalf("reopening retained %v DIP instead of the compact details height", h.app.diffFullscreenDetailsHeight)
 	}
@@ -267,10 +268,10 @@ func TestWholeWindowDiffDividerUsesUserChosenHeight(t *testing.T) {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{W: 1280}, 0, 160)
-	h.tester.Frame()
+	h.refresh()
 	first := h.app.diffFullscreenDetailsHeight
 	if first <= diffFullscreenDetailsMinHeight {
 		t.Fatalf("the user could not expand the compact details card: %v", first)
@@ -280,13 +281,13 @@ func TestWholeWindowDiffDividerUsesUserChosenHeight(t *testing.T) {
 	}
 
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{W: 1280}, 0, 160)
-	h.tester.Frame()
+	h.refresh()
 	chosen := h.app.diffFullscreenDetailsHeight
 	if chosen <= first {
 		t.Fatalf("the user could not keep resizing beyond complete content: before=%v after=%v", first, chosen)
 	}
 	for range 3 {
-		h.tester.Frame()
+		h.refresh()
 		if h.app.diffFullscreenDetailsHeight != chosen {
 			t.Fatalf("the settled divider changed the user's height without further input: chosen=%v after=%v", chosen, h.app.diffFullscreenDetailsHeight)
 		}
@@ -299,7 +300,7 @@ func TestWholeWindowDiffKeepsTwoHundredDIPForDiff(t *testing.T) {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{W: 1280}, 0, 10000)
 	diff, found := h.tester.Find("Diff")
 	if !found || diff.H < 199 {
@@ -314,10 +315,10 @@ func TestWholeWindowDiffLongDetailsShowTheWholeMessage(t *testing.T) {
 	})
 	h.app.commitDetailMessage.message.Description = strings.Repeat("A long release note paragraph.\n\n", 80)
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{W: 1280}, 0, 10000)
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if h.app.diffFullscreenDetailsHeight <= diffFullscreenDetailsMinHeight {
 		t.Fatal("a long body was collapsed to the compact header instead of using available space")
 	}
@@ -328,9 +329,9 @@ func TestWholeWindowDiffLongDetailsShowTheWholeMessage(t *testing.T) {
 		t.Fatalf("a long body was held to %v DIP, the narrow pane's cap of %v",
 			h.app.diffFullscreenMessageHeight, commitDescriptionMaxAutoHeight)
 	}
-	if h.app.diffFullscreenMessageScroll.MaxY > 0 {
+	if h.app.diffFullscreenMessageScroll.MaxY() > 0 {
 		t.Fatalf("the maximized message still scrolls inside itself: maxY=%v",
-			h.app.diffFullscreenMessageScroll.MaxY)
+			h.app.diffFullscreenMessageScroll.MaxY())
 	}
 }
 
@@ -340,7 +341,7 @@ func TestWholeWindowDiffDetailsUseBranchCommit(t *testing.T) {
 		return h.app.branchCommitDiffState != nil && !h.app.branchCommitDiffLoading
 	})
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{W: 1280}, 0, 160)
 	if details, found := h.tester.Find("Commit details"); !found || details.H <= 0 {
 		t.Fatalf("branch commit details did not expand above the fullscreen diff: %+v", details)
@@ -360,14 +361,14 @@ func TestWholeWindowDiffFileListCollapsesAndRestores(t *testing.T) {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 
 	width := h.app.diffFullscreenFilesWidth
 	diff := h.app.commitDiffState
 	if err := h.tester.Click("Collapse changed files"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.diffFullscreenFilesCollapsed {
 		t.Fatal("the collapse control did not hide the whole-window file list")
 	}
@@ -380,12 +381,12 @@ func TestWholeWindowDiffFileListCollapsesAndRestores(t *testing.T) {
 
 	// A narrow frame must not move the restore action off screen or reload
 	// the diff, and restoring must use the width from before the collapse.
-	h.tester.SetSize(720, 800)
-	h.tester.Frame()
+	h.tester.Resize(720, 800)
+	h.refresh()
 	if err := h.tester.Click("Expand changed files"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.diffFullscreenFilesCollapsed || !h.tester.HasText("Changed files") {
 		t.Fatal("the restore rail did not bring the file list back")
 	}
@@ -406,7 +407,7 @@ func TestWholeWindowDiffResizesItsFileList(t *testing.T) {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading
 	})
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 
 	before := h.app.diffFullscreenFilesWidth
 	heading, ok := h.tester.Find("Changed files")
@@ -437,14 +438,14 @@ func TestMaximizePanelFoldsAndRestoresTheSidePanes(t *testing.T) {
 	if err := h.tester.Click("Maximize panel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.paneMax.on || !h.app.navPaneCollapsed {
 		t.Fatalf("maximize did not fold the sidebar: %+v nav=%v", h.app.paneMax, h.app.navPaneCollapsed)
 	}
 	if err := h.tester.Click("Restore panel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.paneMax.on || h.app.navPaneCollapsed != before {
 		t.Fatalf("restore did not bring the panes back: %+v nav=%v", h.app.paneMax, h.app.navPaneCollapsed)
 	}
@@ -455,7 +456,7 @@ func TestMaximizePanelFoldsAndRestoresTheSidePanes(t *testing.T) {
 func TestChangedFilesOfAHugeCommitShowNoZeroCounts(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("+0") && !h.tester.HasText("+1") && !h.tester.HasText("+2") {
 		t.Log("the fixture has no counted lines to compare with")
 	}
@@ -463,7 +464,7 @@ func TestChangedFilesOfAHugeCommitShowNoZeroCounts(t *testing.T) {
 		h.app.commitFiles[i].LinesAdded, h.app.commitFiles[i].LinesDeleted = 0, 0
 		h.app.commitFiles[i].LinesSkipped = true
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("+0") || h.tester.HasText("−0") {
 		t.Fatalf("lines that were not counted are shown as zeros: %q", h.texts())
 	}
@@ -484,14 +485,15 @@ func TestACommitRowWithUncountedLinesExplainsItself(t *testing.T) {
 			a.commitDiffStatBlocks(counted)
 		})
 	}, 400, 200)
+	redraw()
 	tester.Frame()
-	if _, found := tester.Access("The lines of aaaaaaa are not counted"); !found {
+	if _, found := tester.AccessNamed("The lines of aaaaaaa are not counted"); !found {
 		t.Fatal("an uncounted commit row does not say so")
 	}
-	if _, found := tester.Access("Diff statistics for aaaaaaa: 0 additions, 0 deletions"); found {
+	if _, found := tester.AccessNamed("Diff statistics for aaaaaaa: 0 additions, 0 deletions"); found {
 		t.Fatal("an uncounted commit row still claims zero additions and deletions")
 	}
-	if _, found := tester.Access("Diff statistics for bbbbbbb: 3 additions, 1 deletions"); !found {
+	if _, found := tester.AccessNamed("Diff statistics for bbbbbbb: 3 additions, 1 deletions"); !found {
 		t.Fatal("a counted commit row lost its statistics")
 	}
 }

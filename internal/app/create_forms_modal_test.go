@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -26,11 +24,11 @@ func TestRepositoryCreationFormsAreModal(t *testing.T) {
 			h := menuTestApp(t)
 			h.app.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
 			h.app.workspaceTab = tc.section
-			h.tester.Frame()
+			h.refresh()
 			if err := h.tester.Click(tc.open); err != nil {
 				t.Fatalf("open form: %v", err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if !tc.shown(h.app) {
 				t.Fatal("the plus button opened no form")
 			}
@@ -41,14 +39,14 @@ func TestRepositoryCreationFormsAreModal(t *testing.T) {
 			}
 			// This click is intentionally intercepted by the modal; MyGo's named
 			// click validation rejects a covered target before delivering it.
-			h.tester.ClickAt(changes.X+changes.W/2, changes.Y+changes.H/2)
-			h.tester.Frame()
+			h.tester.ClickAt(ui.Point{X: changes.X + changes.W/2, Y: changes.Y + changes.H/2})
+			h.refresh()
 			if h.app.workspaceTab != tc.section {
 				t.Fatalf("background navigation changed section to %d", h.app.workspaceTab)
 			}
 
 			h.tester.Key(0, ui.KeyEscape)
-			h.tester.Frame()
+			h.refresh()
 			if tc.shown(h.app) {
 				t.Fatal("Escape left the form open")
 			}

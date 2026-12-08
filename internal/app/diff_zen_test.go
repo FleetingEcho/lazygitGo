@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -14,20 +12,20 @@ func TestDiffMiddleClickClosesPinnedTabAndLastZenPreview(t *testing.T) {
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
 	src, _ := h.app.diffFileSource()
 	src.choose(src.indexOf("one.txt", true))
-	h.tester.Frame()
+	h.refresh()
 	h.app.diffTabs.setPinned("one.txt", true)
 	src.choose(src.indexOf("two.txt", false))
-	h.tester.Frame()
+	h.refresh()
 	middleClickTab(t, h.tester, "Diff tab one.txt")
 	if _, visible := h.tester.Find("Diff tab one.txt"); visible {
-		t.Fatalf("closed diff tab still visible after release (frame pending: %v)", h.tester.FramePending())
+		t.Fatalf("closed diff tab still visible after release (frame pending: %v)", h.tester.FrameRequested())
 	}
 	src, _ = h.app.diffFileSource()
 	if path, _ := src.currentLabel(); path != "two.txt" || len(h.app.diffTabs.tabs) != 1 || h.app.diffTabs.index("one.txt") >= 0 {
 		t.Fatalf("closing the inactive pinned diff left %v, showing %q", h.app.diffTabs.tabs, path)
 	}
 	h.app.openDiffZen()
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.diffZen {
 		t.Fatal("zen diff did not open")
 	}
@@ -48,7 +46,7 @@ func TestZenButtonOpensTheDiffAloneAndEscapeCloses(t *testing.T) {
 	if err := h.tester.Click("Zen mode"); err != nil {
 		t.Fatalf("the diff has no zen button: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.diffZen || !h.app.diffFullscreen {
 		t.Fatalf("zen = %v fullscreen = %v", h.app.diffZen, h.app.diffFullscreen)
 	}
@@ -69,16 +67,16 @@ func TestZenXClosesAndTheExpandButtonStillOpensTheWholeWindowDiff(t *testing.T) 
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
 	h.app.openDiffZen()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Close zen mode"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.diffZen || h.app.diffFullscreen {
 		t.Fatal("the X left zen mode open")
 	}
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.diffFullscreen || h.app.diffZen {
 		t.Fatalf("expand opened fullscreen=%v zen=%v, want a plain full-window diff", h.app.diffFullscreen, h.app.diffZen)
 	}
@@ -93,7 +91,7 @@ func TestZenModeFillsTheWholeWindow(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
 	h.app.openDiffZen()
-	h.tester.Frame()
+	h.refresh()
 	zen, found := h.tester.AccessByRole(ui.RoleDialog, "Zen mode")
 	if !found {
 		t.Fatal("zen mode is not open")
@@ -108,7 +106,7 @@ func TestZenModeFillsTheWholeWindow(t *testing.T) {
 func TestDiffTabsKeepASmallGapFromTheLineBelowThem(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
-	h.tester.Frame()
+	h.refresh()
 	var tab, strip *ui.AccessInfo
 	for _, info := range h.tester.AccessAll() {
 		info := info
@@ -133,19 +131,19 @@ func TestZenFilesToggleOpensTheFileListOnTheLeft(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
 	h.app.openDiffZen()
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if err := h.tester.Click("Show files"); err != nil {
 		t.Fatalf("zen mode has no files toggle: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.diffZenFiles {
 		t.Fatal("the toggle did not open the list")
 	}
 	if err := h.tester.Click("Hide files"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.diffZenFiles {
 		t.Fatal("the toggle did not close the list")
 	}
@@ -158,8 +156,8 @@ func TestZenStillDrawsTheDiffBesideTheFileList(t *testing.T) {
 	h.app.openDiffZen()
 	for _, open := range []bool{false, true} {
 		h.app.diffZenFiles = open
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		if !containsText(h.texts(), "Close zen mode") || len(h.texts()) < 8 {
 			t.Fatalf("zen mode drew too little with the list open=%v: %q", open, h.texts())
 		}
@@ -177,7 +175,7 @@ func TestZenModeLeavesTheMacOSTrafficLightsTheirRoom(t *testing.T) {
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
 	h.tester.SetTitleBar(ui.TitleBar{Height: 40, Left: 72})
 	h.app.openDiffZen()
-	h.tester.Frame()
+	h.refresh()
 	for _, label := range []string{"Show files", "Close zen mode"} {
 		control, found := h.tester.Find(label)
 		if !found {

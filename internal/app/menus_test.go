@@ -1,14 +1,10 @@
-//go:build uiport
-
 package app
 
 import (
-	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -132,7 +128,7 @@ func TestSectionShortcuts(t *testing.T) {
 	// sidebar rather than reassigning any existing shortcut.
 	h.app.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
 	h.app.applySettingsChange()
-	h.tester.Frame()
+	h.refresh()
 	for tab, key := range sectionKeys {
 		h.press(t, key)
 		if h.app.workspaceTab != tab {
@@ -215,20 +211,20 @@ func TestCommitWithDescriptionRequiresStagedFiles(t *testing.T) {
 	if err := h.tester.Click("More actions"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	item, ok := h.tester.Access("Commit with a description")
+	h.refresh()
+	item, ok := h.tester.AccessNamed("Commit with a description")
 	if !ok || !item.Disabled {
 		t.Fatalf("description commit is enabled without staged files: %+v, found=%v", item, ok)
 	}
 	h.press(t, ui.KeyEscape)
 
 	h.app.snapshot.Files = []repository.File{{Path: "changed.txt", Status: "M ", Staged: true, Tracked: true}}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("More actions"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	item, ok = h.tester.Access("Commit with a description")
+	h.refresh()
+	item, ok = h.tester.AccessNamed("Commit with a description")
 	if !ok || item.Disabled {
 		t.Fatalf("description commit is disabled with staged files: %+v, found=%v", item, ok)
 	}
@@ -243,7 +239,7 @@ func TestShortcutsAreSilentWhileAFormIsOpen(t *testing.T) {
 	if err := h.tester.Click("⋯"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.chooseMenuItem(t, "Commit with a description")
 	if !h.app.showCommitForm {
 		t.Fatal("the commit form did not open")
@@ -258,7 +254,7 @@ func TestShortcutsAreSilentWhileAFormIsOpen(t *testing.T) {
 	// Letters typed into the form reach it rather than the section's shortcuts.
 	h.tester.Click("Summary")
 	h.tester.Type("hello")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.commitSummary != "hello" {
 		t.Fatalf("the form took %q, want %q", h.app.commitSummary, "hello")
 	}
@@ -318,9 +314,12 @@ func TestBranchMenuSyncsAndForcesCheckout(t *testing.T) {
 	h.chooseMenuItem(t, "Fast-forward")
 	h.confirmAttentionForTest(t)
 	h.waitFor(t, "the fast-forward", func() bool { return calls.has("fast-forward:main") })
+	// Menu items stay disabled until the action finishes.
+	h.waitFor(t, "the action to finish", func() bool { return !h.app.actionBusy })
 
 	// Another branch can be checked out over the work in the way, once the
 	// confirmation says what it discards.
+	h.waitFor(t, "the action to finish", func() bool { return !h.app.actionBusy })
 	h.rightClick(t, "feature")
 	h.chooseMenuItem(t, "Force checkout")
 	if h.app.confirm == nil {
@@ -331,6 +330,7 @@ func TestBranchMenuSyncsAndForcesCheckout(t *testing.T) {
 
 	// Rebase asks too, because it rewrites the current branch's commits.
 	h.app.confirm = nil
+	h.waitFor(t, "the action to finish", func() bool { return !h.app.actionBusy })
 	h.rightClick(t, "feature")
 	h.chooseMenuItem(t, "Rebase current onto this")
 	if h.app.confirm == nil {

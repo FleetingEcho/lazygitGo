@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -32,7 +30,7 @@ func walkWithKeys(h *harness, steps int) map[string]bool {
 	// A button that cannot take the focus is stepped over a frame at a time.
 	frames := func() {
 		for i := 0; i < 8; i++ {
-			h.tester.Frame()
+			h.refresh()
 		}
 	}
 	seen := map[string]bool{}
@@ -78,7 +76,7 @@ func TestKeyboardEveryButtonOfChangesIsReachable(t *testing.T) {
 	h, _ := changesTestApp(t, nil)
 	h.app.keyboardFocus = "sidebar"
 	for i := 0; i < 6; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	want := reachableControls(h, h.app)
 	seen := walkWithKeys(h, 40)
@@ -100,7 +98,7 @@ func TestKeyboardEveryButtonOfHistoryIsReachable(t *testing.T) {
 	h.waitFor(t, "history details", func() bool { return len(h.app.commitFiles) > 0 })
 	h.app.keyboardFocus = "sidebar"
 	for i := 0; i < 6; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	want := reachableControls(h, h.app)
 	seen := walkWithKeys(h, 60)
@@ -128,7 +126,7 @@ func TestKeyboardEveryButtonOfEveryPageIsReachable(t *testing.T) {
 			h.app.workspaceTab = section
 			h.app.keyboardFocus = "sidebar"
 			for i := 0; i < 8; i++ {
-				h.tester.Frame()
+				h.refresh()
 			}
 			want := reachableControls(h, h.app)
 			seen := walkWithKeys(h, 80)
@@ -152,7 +150,7 @@ func TestKeyboardFieldUpDownAndTabLeaveIt(t *testing.T) {
 	h, _ := changesTestApp(t, nil)
 	frames := func() {
 		for i := 0; i < 8; i++ {
-			h.tester.Frame()
+			h.refresh()
 		}
 	}
 	h.app.keyboardFocus = "changes"
@@ -181,7 +179,7 @@ func TestKeyboardTabStartsWhereTheUserClickedOnAPage(t *testing.T) {
 	h, _ := changesTestApp(t, nil)
 	frames := func() {
 		for i := 0; i < 8; i++ {
-			h.tester.Frame()
+			h.refresh()
 		}
 	}
 	frames()
@@ -192,7 +190,7 @@ func TestKeyboardTabStartsWhereTheUserClickedOnAPage(t *testing.T) {
 		t.Skip("the page layout is not as expected")
 	}
 	// A click on the plain space just under the search field.
-	h.tester.ClickAt(files.X+4, files.Y+files.H+10)
+	h.tester.ClickAt(ui.Point{X: files.X + 4, Y: files.Y + files.H + 10})
 	frames()
 	h.tester.Key(0, ui.KeyTab)
 	frames()

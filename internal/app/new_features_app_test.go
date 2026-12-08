@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -24,10 +22,10 @@ func TestNewFeatureSurfacesRenderInEveryLanguage(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "zh-Hant", "ja", "es", "fr"} {
 		h.app.settings.Language = language
 		h.app.settingsUI.open = false
-		h.tester.Frame()
+		h.refresh()
 
 		h.app.openSettingsSection(settingsPageCommands)
-		h.tester.Frame()
+		h.refresh()
 		label := tr("Custom commands")
 		if !strings.Contains(strings.Join(h.texts(), " "), label) {
 			t.Errorf("%s Commands settings did not use the localized heading %q", language, label)
@@ -46,7 +44,7 @@ func TestCommandMenusShareTheBottomIsland(t *testing.T) {
 	}
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
-	h.tester.Frame()
+	h.refresh()
 	if _, ok := h.tester.Find("Commands"); ok {
 		t.Fatal("the bottom island still has a separate Commands menu")
 	}
@@ -68,7 +66,7 @@ func TestCommandMenusShareTheBottomIsland(t *testing.T) {
 	if err := h.tester.Click("Git hosting settings"); err != nil {
 		t.Fatalf("open Git hosting menu: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.hostingAccess.open || !h.tester.HasText("Saved configurations") {
 		t.Fatal("the status bar did not open the Git hosting settings dialog")
 	}
@@ -80,14 +78,14 @@ func TestCommandMenusShareTheBottomIsland(t *testing.T) {
 	if err := h.tester.Click("Set gh/glab path"); err != nil {
 		t.Fatalf("choose Set gh/glab path: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.hostingToolPaths.open {
 		t.Fatal("Git hosting settings did not open the gh/glab path dialog")
 	}
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.hostingToolPaths.open || !h.app.hostingAccess.open || !h.tester.HasText("Saved configurations") {
 		t.Fatal("closing the gh/glab path dialog did not return to Git hosting settings")
 	}
@@ -122,9 +120,9 @@ func TestCustomCtrlSPrecedesCodeSaveAndDoesNotSave(t *testing.T) {
 	h.app.settings.CustomCommands = []customCommandSetting{{
 		Name: "custom save key", Command: "touch custom-ctrl-s", Key: binding, Contexts: []string{"everywhere"},
 	}}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyS)
-	h.tester.Frame()
+	h.refresh()
 	marker := filepath.Join(h.app.snapshot.Root, "custom-ctrl-s")
 	h.waitFor(t, "custom Ctrl+S", func() bool {
 		_, err := os.Stat(marker)

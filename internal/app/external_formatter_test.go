@@ -1,11 +1,10 @@
-//go:build uiport
-
 package app
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/egoist/mygo/ui"
 	"io"
 	"os"
 	"path/filepath"
@@ -202,8 +201,8 @@ func TestFormatSelectionContextMenuEnablementAndExternalReplacement(t *testing.T
 	openMenu := func() {
 		// Right-click inside the first-line selection. MyGo intentionally
 		// collapses a selection when the secondary click lands elsewhere.
-		h.tester.RightClickAt(bounds.X+80, bounds.Y+10)
-		h.tester.Frame()
+		h.tester.RightClickAt(ui.Point{X: bounds.X + 80, Y: bounds.Y + 10})
+		h.refresh()
 	}
 	openMenu()
 	if err := h.tester.ChooseMenuItem("Format Selection"); err == nil || !strings.Contains(err.Error(), "disabled") {
@@ -213,7 +212,7 @@ func TestFormatSelectionContextMenuEnablementAndExternalReplacement(t *testing.T
 	start, end := strings.Index(original, selected), strings.Index(original, selected)+len(selected)
 	other := strings.Index(original, "var other=2")
 	document.state.SetSelections(editor.Selection{Anchor: start, Head: end}, editor.Selection{Anchor: other, Head: other + 3})
-	h.tester.Frame()
+	h.refresh()
 	openMenu()
 	if got := len(document.state.Selections()); got != 2 {
 		t.Fatalf("the menu pointer changed the multiple-selection fixture: %d selections", got)
@@ -223,7 +222,7 @@ func TestFormatSelectionContextMenuEnablementAndExternalReplacement(t *testing.T
 	}
 	h.tester.CloseMenu()
 	document.state.Select(start, end)
-	h.tester.Frame()
+	h.refresh()
 	openMenu()
 	menu := h.tester.Menu()
 	if selections := document.state.Selections(); len(selections) != 1 || selections[0].Empty() {
