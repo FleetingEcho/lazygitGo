@@ -11,7 +11,9 @@ import (
 func TestChangesHeaderTitleTogglesFileList(t *testing.T) {
 	a := newApp(nil)
 	tt := ui.NewTester(func() {
-		a.changeHeaderRow("Changes", folderIcon, func() int { return 66 }, a.changesExpanded, changeSectionChanges)
+		ui.DynamicOn(live(func() bool { return a.changesExpanded }), func(open bool) {
+			a.changeHeaderRow("Changes", folderIcon, func() int { return 66 }, open, changeSectionChanges)
+		})
 	}, 330, 100)
 	redraw()
 	tt.Frame()
@@ -133,7 +135,7 @@ func TestMergeAndStagedHaveADividerWhileChangesIsFolded(t *testing.T) {
 	base.app.changesExpanded = false
 	base.app.stagedExpanded = true
 	for range 3 {
-		base.tester.Frame()
+		base.refresh()
 	}
 	if count(h.texts()) <= count(base.texts()) {
 		t.Fatalf("no divider between Merge Changes and Staged Changes (%d vs %d without the conflict)", count(h.texts()), count(base.texts()))
