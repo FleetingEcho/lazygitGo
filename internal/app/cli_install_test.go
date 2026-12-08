@@ -242,8 +242,9 @@ func TestHomeTerminalCardInstallsTheCommand(t *testing.T) {
 	if _, open := tt.Find("Reinstall the lazygitGo terminal command"); !open {
 		t.Fatal("the terminal card closed the moment the pointer left it")
 	}
+	// The grace is measured on the wall clock and waited for on the window's.
 	time.Sleep(terminalCardGrace + 50*time.Millisecond)
-	updated.waitForUpdate(t)
+	tt.Advance(terminalCardGrace + 50*time.Millisecond)
 	frames()
 	if _, open := tt.Find("Reinstall the lazygitGo terminal command"); open || s.activeApp().terminalCard {
 		t.Fatal("the terminal card stayed after the pointer left it")

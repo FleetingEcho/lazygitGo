@@ -21,7 +21,9 @@ func TestShortcutChangeNotificationStacksTitleAndDescription(t *testing.T) {
 	}
 	h.refresh()
 
-	title, found := h.tester.Find("Keyboard shortcuts disabled")
+	// The notification as a whole carries the title as its name too.
+	heading, found := h.tester.AccessByRole(ui.RoleText, "Keyboard shortcuts disabled")
+	title := heading.Bounds
 	if !found {
 		t.Fatalf("shortcut-change notification title is missing: %q", h.texts())
 	}
