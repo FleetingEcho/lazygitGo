@@ -5,10 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/FleetingEcho/lazygitGo/internal/forge"
 )
 
 var (

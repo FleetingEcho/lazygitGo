@@ -6,9 +6,8 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestBinaryImageChangeShowsBeforeAfterAndFullscreen(t *testing.T) {

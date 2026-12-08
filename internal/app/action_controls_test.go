@@ -1,12 +1,12 @@
 package app
 
 import (
-	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/egoist/mygo/ui"
 )
 

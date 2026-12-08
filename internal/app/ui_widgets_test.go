@@ -228,3 +228,26 @@ func TestSharedListFollowsItemsAndSelection(t *testing.T) {
 	}
 	requireClean(t, tt)
 }
+
+func TestSharedDelayedSpinnerAppearsAfterItsDelay(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	previous := spinnerClock
+	spinnerClock = func() time.Time { return now }
+	t.Cleanup(func() { spinnerClock = previous })
+
+	a := newApp(fakeOpener{})
+	tt := widgetTester(t, a, func() {
+		a.delayedSpinner("test", func() bool { return true }, "Reading")
+	}, 200, 100)
+
+	if _, found := tt.AccessNamed("Reading"); found {
+		t.Fatal("the spinner showed before its delay")
+	}
+	now = now.Add(spinnerDelay)
+	a.changed()
+	tt.Frame()
+	if _, found := tt.AccessNamed("Reading"); !found {
+		t.Fatalf("the spinner did not show after its delay: %q", tt.Texts())
+	}
+	requireClean(t, tt)
+}

@@ -2,15 +2,14 @@ package app
 
 import (
 	"fmt"
-	s "github.com/egoist/mygo/style"
 	"net/url"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // The list filters of Tags, Stash, Worktrees and Submodules share one dialog,
