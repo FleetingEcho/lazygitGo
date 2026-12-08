@@ -296,13 +296,16 @@ func (s *diffTabsState) close(kind, label string) {
 	s.tabs = kept
 }
 
-// pinDiffTabOnDoubleClick pins a file's tab when its row in a file list is
-// double-clicked, as double-clicking the tab does. The first click of the
-// double click already chose the file, so its tab exists once the strip has
-// followed the choice.
-func (a *app) pinDiffTabOnDoubleClick(row ui.Element, path string) {
-	row.OnPointer(func(event ui.PointerEvent) {
-		if event.Kind != ui.PointerPress || event.Clicks != 2 {
+// pinDiffTabOnDoubleClick pins the file's diff tab when its row is double
+// clicked. It only observes the input: a pointer handler would take the press
+// from the list, which then could not choose the row. An element observes with
+// one function, so what else the row watches for comes in also.
+func (a *app) pinDiffTabOnDoubleClick(row ui.Element, path string, also ...func(ui.InputEvent)) {
+	row.ObserveInput(func(event ui.InputEvent) {
+		for _, observe := range also {
+			observe(event)
+		}
+		if event.Kind != ui.InputPointerDown || event.Button != 0 || event.Clicks != 2 {
 			return
 		}
 		if src, ok := a.diffFileSource(); ok {

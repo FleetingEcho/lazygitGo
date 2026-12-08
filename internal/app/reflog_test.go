@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import "testing"
@@ -9,7 +7,7 @@ import "testing"
 func TestReflogEntryShowsCommitDetails(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.workspaceTab = sectionReflog
-	h.tester.Frame()
+	h.refresh()
 
 	h.waitFor(t, "the reflog commit files", func() bool {
 		return calls.has("commit-files:c2c2c2c2") && len(h.app.commitFiles) > 0
