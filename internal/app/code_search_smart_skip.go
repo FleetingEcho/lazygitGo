@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // Searching and indexing spend most of their time on folders nobody searches:

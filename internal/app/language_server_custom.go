@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // customLanguageServerDefinition is the part of a user-defined server that

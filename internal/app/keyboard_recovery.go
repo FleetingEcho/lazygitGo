@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // registerPaneRecoveryKeys lets Right and Left work when the focus sits on
 // nothing that uses them: after a click on blank space, or on the toolbar or

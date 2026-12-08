@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 func glyphInkCenter(tester *ui.Tester, bounds ui.Rect, want ui.Color) (float32, float32, bool) {

@@ -14,7 +14,7 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/sshintegration"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 func sshBrowserTestApp(t *testing.T) (*app, chan func()) {

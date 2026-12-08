@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // confirmRequest is a question an operation asks before it runs:

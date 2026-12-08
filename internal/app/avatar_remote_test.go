@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 type avatarRoundTripper func(*http.Request) (*http.Response, error)

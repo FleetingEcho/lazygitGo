@@ -6,8 +6,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/egoist/mygo/plugins/terminal"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/plugins/terminal"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // newTerminal is a seam so tests can drive the pane without a real shell.

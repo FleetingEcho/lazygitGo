@@ -18,8 +18,8 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/editor"
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/term"

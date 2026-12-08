@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // The one rule every arrow follows between regions.

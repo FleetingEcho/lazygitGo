@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui/editor"
 )
 
 func TestParseLanguageServerSignatureHelp(t *testing.T) {

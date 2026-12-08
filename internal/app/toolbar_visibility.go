@@ -3,7 +3,7 @@ package app
 import (
 	"slices"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // toolbarAction describes one optional global action. IDs are persisted;

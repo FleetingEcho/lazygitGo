@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // sshHostKeyModal is shown only for a previously unknown key. Changed keys are
 // rejected by the transport and never reach this acceptance flow.

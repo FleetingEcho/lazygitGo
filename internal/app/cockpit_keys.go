@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // cockpitCardSection is the page a card leads to when the user presses Enter on

@@ -5,7 +5,7 @@ import (
 	"os"
 	"path"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 func (a *app) sshProfileSettings(c *ui.Context) {

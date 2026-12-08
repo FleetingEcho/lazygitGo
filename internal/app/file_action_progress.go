@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // fileMutationPhase distinguishes an accepted mutation from its read-only
 // preparation. In particular, checking an existing recovery record is not

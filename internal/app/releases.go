@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/plugins/updater"
-	updaternative "github.com/egoist/mygo/plugins/updater/native"
+	"github.com/egoist/mygo/legacy/plugins/updater"
+	updaternative "github.com/egoist/mygo/legacy/plugins/updater/native"
 )
 
 const projectRepositoryURL = "https://github.com/FleetingEcho/lazygitGo"

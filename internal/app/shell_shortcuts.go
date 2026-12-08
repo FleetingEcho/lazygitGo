@@ -2,7 +2,7 @@ package app
 
 import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // shortcutApp resolves at invocation time, not when a tab was built. Global

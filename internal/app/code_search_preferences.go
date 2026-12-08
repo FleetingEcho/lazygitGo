@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // canonicalZoektRepositoryRoot identifies one local workspace when it exists

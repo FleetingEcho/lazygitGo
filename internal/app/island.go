@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // The interface as islands: every pane is a rounded card floating a gap
 // off its neighbours over the window's darker backdrop, the way VS Code

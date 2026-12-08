@@ -4,7 +4,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // reachableControls are the visible, enabled buttons of the page the last frame
