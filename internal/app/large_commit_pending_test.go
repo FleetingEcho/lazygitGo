@@ -22,7 +22,7 @@ func TestInfoBadgeOffersToCountALargeCommitsLinesOnlyUpToFiveThousandFiles(t *te
 		t.Fatal(err)
 	}
 	h.waitFor(t, "the count of files", func() bool { return h.app.largeCommitFor(h.app.commitFilesHash).counted })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("This commit changes 1200 files. The diff is too big to calculate, so their lines are not shown.") {
 		t.Fatalf("the badge does not explain itself: %q", h.texts())
 	}
@@ -43,7 +43,7 @@ func TestNoButtonIsEverOfferedForMoreThanFiveThousandFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitFor(t, "the count of files", func() bool { return h.app.largeCommitFor(h.app.commitFilesHash).counted })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("This commit changes 100000 files. The diff is too big to calculate, so their lines are not shown.") {
 		t.Fatalf("the badge does not explain itself: %q", h.texts())
 	}
@@ -68,7 +68,7 @@ func TestAHugeCommitsFileListIsWholeAndQuick(t *testing.T) {
 	}
 	start := time.Now()
 	for i := 0; i < 3; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if per := time.Since(start) / 3; per > 750*time.Millisecond {
 		t.Fatalf("a frame of a 100000-file list takes %v", per)
@@ -96,8 +96,8 @@ func TestOpeningFilesOfAHugeCommitCountsTheirLinesAndKeepsATotal(t *testing.T) {
 	if !h.app.commitFiles[2].LinesSkipped {
 		t.Fatal("a file that was not opened lost its not-counted mark")
 	}
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if !h.tester.HasText("+4") || !h.tester.HasText("−3") {
 		t.Fatalf("the running total is not shown beside the badge: %q", h.texts())
 	}

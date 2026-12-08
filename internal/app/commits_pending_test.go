@@ -103,7 +103,7 @@ func TestCurrentBranchCommitRowMenuRewordsTheSelectedCommit(t *testing.T) {
 	if err := h.tester.Click("Reword commit"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatal("rewording asked for a second confirmation after the form")
 	}
@@ -135,7 +135,7 @@ func TestOtherBranchCommitRowMenuCreatesATagAtTheSelectedCommit(t *testing.T) {
 	if err := h.tester.Click("Create tag"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatal("tag creation asked for a second confirmation after its form")
 	}
@@ -156,7 +156,7 @@ func TestOtherBranchCommitRowMenuCreatesABranchAtTheSelectedCommit(t *testing.T)
 	if err := h.tester.Click("Create and checkout"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || calls.has("branch:from-here:c1c1c1c1") {
 		t.Fatal("branch creation did not wait for confirmation")
 	}
@@ -175,7 +175,7 @@ func TestOtherBranchCommitRowMenuCreatesABranchAtTheSelectedCommit(t *testing.T)
 // in particular, browsing another branch cannot reset the checked-out branch.
 func TestOtherBranchCommitDetailOmitsHistoryEditIcons(t *testing.T) {
 	h, _ := branchCommitHarness(t, true)
-	h.tester.Frame()
+	h.refresh()
 	for _, label := range []string{
 		"Reword this commit", "Soft reset to this commit",
 		"Mixed reset to this commit", "Hard reset to this commit",
@@ -200,7 +200,7 @@ func TestDiffExpandsToTheWholeWindow(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.diffFullscreen {
 		t.Fatal("the expand icon did not open the full-window diff")
 	}
@@ -227,7 +227,7 @@ func TestCheckoutCommitWithUncommittedChangesWarnsFirst(t *testing.T) {
 		t.Fatalf("confirmation = %#v, want the uncommitted-changes warning", h.app.confirm)
 	}
 	h.app.acceptConfirm()
-	h.tester.Frame()
+	h.refresh()
 	if h.app.workspaceTab != sectionChanges {
 		t.Fatalf("Show changes opened tab %v, want Changes", h.app.workspaceTab)
 	}
