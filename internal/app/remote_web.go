@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -371,5 +373,27 @@ func (a *app) moveRemoteWebURLOverride(oldName, newName string) {
 }
 
 func (a *app) remoteWebURLFormModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/remote_web.go
+	a.repositoryFormModal(&a.showRemoteWebURLForm, 600, "Edit web URL",
+		"Use the repository page for any hosting provider.", externalLinkIcon, func() {
+			ui.Column().Style(s.Gap(10)).Children(func() {
+				address := ui.TextInput(bind(&a.remoteWebURL)).Placeholder(tr("https://example.com/team/project"))
+				recordedField(address.Element).Label(tr("Remote web URL")).AutoFocus()
+				mutedNote(tr("Only HTTP(S) addresses without credentials are allowed."))
+				mutedNote(trf("Remote: %s", a.remoteWebOriginalName))
+				fieldProblem(func() string { return a.remoteWebURLError })
+			})
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				dialogSecondaryButton(tr("Restore automatic")).
+					Tooltip(tr("Remove the saved override and derive the web URL from the Git remote.")).
+					Disabled(liveBool(func() bool {
+						_, saved := a.settings.RemoteWebURLs[a.remoteWebRepositoryKey()][a.remoteWebOriginalName]
+						return !saved
+					})).OnClick(handler(a.restoreRemoteWebURLOverride))
+				ui.Spacer()
+				dialogSecondaryButton(tr("Cancel")).OnClick(handler(func() { a.showRemoteWebURLForm = false }))
+				navPrimaryButton(tr("Save web URL")).Disabled(liveBool(func() bool {
+					return strings.TrimSpace(a.remoteWebURL) == ""
+				})).OnClick(handler(a.saveRemoteWebURLEdit))
+			})
+		})
 }
