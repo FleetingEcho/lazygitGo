@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"os"
 	"slices"
@@ -938,7 +939,36 @@ func (a *app) addOverviewDraftPath(path string) {
 // ---- Page ------------------------------------------------------------------
 
 func (a *app) overviewView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	// The same floating islands the repository page uses: a header bar, then
+	// the content card, on the window's backdrop. Another Overview chosen is
+	// another state, and the page is made anew for it.
+	ui.DynamicOn(live(func() *overviewState { return a.overview }), func(o *overviewState) {
+		if o == nil {
+			return
+		}
+		ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) })).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap/2)).Children(func() {
+				a.overviewHeader(o)
+				// Two island cards with a draggable divider between them, as the
+				// repository page's lists and details have.
+				o.sidebarW = min(max(o.sidebarW, overviewSidebarMinWidth), overviewSidebarMaxWidth)
+				ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+					paneSplit(&o.sidebarW, func() {
+						islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip))).Children(func() {
+							a.overviewSidebar(o)
+						})
+					}, func() {
+						islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip))).Children(func() {
+							a.overviewMain(o)
+						})
+					}).Style(s.Width(s.Fill), s.Height(s.Fill))
+				})
+			})
+		})
+		a.overviewSetupModal(o)
+		a.overviewRenameModal(o)
+		a.overviewPeriodModal(o)
+	})
 }
 
 // overviewHeader is the repository page's bar, adapted: the Overview's own name
@@ -947,13 +977,51 @@ func (a *app) overviewView() {
 // repository set, the theme and settings. Fetch, pull, push and the editor
 // belong to one repository, so they are left out.
 func (a *app) overviewHeader(o *overviewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	header := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(6, 14), s.NoShrink(true))).Label(tr("Overview header"))
+	header.Children(func() {
+		a.overviewTitle(o)
+		ui.Show(live(func() bool { return o.cur() != nil }), func() {
+			ui.Text(live(func() string { return a.overviewSubtitle(o) })).
+				Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
+		})
+		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(func() {
+			type controls struct{ open, themeButton, settings bool }
+			ui.DynamicOn(live(func() controls {
+				return controls{o.cur() != nil, a.headerActionVisible("theme"), a.headerActionVisible("settings")}
+			}), func(now controls) {
+				if now.open {
+					a.overviewRangeControl(o)
+					toolbarSeparator()
+					iconButton("Refresh overview", "Read the repositories again (does not fetch)", refreshIcon,
+						func() bool { return len(o.followed()) == 0 }, a.reloadOverview)
+					iconButton("Edit overview", "Rename this Overview or change its repositories", folderIcon,
+						nil, a.openOverviewSetup)
+				}
+				if a.anyHeaderActionVisible("theme", "settings") && now.open {
+					toolbarSeparator()
+				}
+				if now.themeButton {
+					a.themeButton()
+				}
+				if now.settings {
+					iconButton("Settings", "Settings (Ctrl+,)", settingsIcon, nil, a.openSettings)
+				}
+			})
+		})
+	})
 }
 
 // overviewTitle is the Overview's name in the bar. Switching, creating and
 // deleting Overviews happen from the home page's Overview entry.
 func (a *app) overviewTitle(o *overviewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	name := live(func() string {
+		if def := o.cur(); def != nil {
+			return def.Name
+		}
+		return tr("Overview")
+	})
+	ui.Icon(overviewIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
+	ui.Text(name).Tooltip(name).Style(s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(true), s.MaxWidth(280))
 }
 
 func (a *app) overviewSubtitle(o *overviewState) string {
@@ -977,7 +1045,72 @@ func (a *app) overviewSubtitle(o *overviewState) string {
 // overviewSidebar lists the followed repositories with how each read went. A
 // click narrows the timeline to one of them.
 func (a *app) overviewSidebar(o *overviewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(12, 10), s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 6, 0, 8), s.Gap(6)).Children(func() {
+			ui.Text(tr("Repositories")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), smallText(1),
+				s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			flatIconButton("Choose repositories", "Choose which repositories the Overview follows",
+				plusIcon, 14, 5, nil, a.openOverviewSetup)
+		})
+		ui.ScrollView().Label(tr("Followed repositories")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+				a.overviewSidebarRow("", func() overviewSideRow {
+					return overviewSideRow{
+						name: tr("All repositories"), badge: strconvCount(len(o.commits)),
+						selected: o.activeRepoFilter() == "", searching: o.searching(),
+					}
+				}, nil, func() { o.filter = ""; o.resetTimeline() })
+				ui.For(func() []overviewRepo { trackUI(); return o.followed() }, func(r overviewRepo) string { return r.Path }, func(repo overviewRepo) {
+					path := repo.Path
+					a.overviewSidebarRow(path, func() overviewSideRow { return a.overviewSideRowOf(o, path) },
+						func() s.Color { return o.repoColor(path) }, func() {
+							if o.filter == path {
+								o.filter = ""
+							} else {
+								o.filter = path
+							}
+							o.resetTimeline()
+						})
+				})
+			})
+		})
+	})
+}
+
+// overviewSideRow is what a row of the repository list shows.
+type overviewSideRow struct {
+	name, branch, badge, problem string
+	selected, searching          bool
+}
+
+func (a *app) overviewSideRowOf(o *overviewState, path string) overviewSideRow {
+	row := overviewSideRow{selected: o.activeRepoFilter() == path, searching: o.searching()}
+	for _, repo := range o.followed() {
+		if repo.Path == path {
+			row.name = repo.displayName()
+		}
+	}
+	if state := o.repos[path]; state != nil {
+		row.branch = state.branch
+		if row.branch == "" && state.revision != "" {
+			row.branch = tr("Detached HEAD")
+		}
+		switch {
+		case state.loading || o.searchTimer != nil:
+			row.badge = "…"
+		case state.err != "":
+			row.problem, row.badge = state.err, "!"
+		default:
+			row.badge = strconvCount(state.count)
+			if state.more {
+				row.badge += "+"
+			}
+		}
+	}
+	if row.branch != "" {
+		row.branch += overviewSyncLabel(o.sync[path])
+	}
+	return row
 }
 
 func strconvCount(n int) string {
@@ -988,15 +1121,156 @@ func overviewCount(label string, n int) string {
 	return label + " ×" + strconv.Itoa(n)
 }
 
-func (a *app) overviewSidebarRow(key, name, branch string, color s.Color, selected bool, badge, problem string, run func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+func (a *app) overviewSidebarRow(key string, view func() overviewSideRow, color func() s.Color, run func()) {
+	selected := func() bool { trackUI(); return view().selected }
+	item := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+		s.Dynamic(func() s.Attr {
+			if selected() {
+				return s.Background(s.Palette.Accent.Alpha(0.12))
+			}
+			return s.Hover(s.Background(s.Palette.SurfaceHover))
+		}))
+	if key != "" {
+		item.Style(s.Padding(0, 6, 0, 0))
+	}
+	item.Children(func() {
+		name := live(func() string { return view().name })
+		row := navButtonBase().Label(name).Disabled(live(func() bool { return view().searching })).
+			Tooltip(live(func() string {
+				now := view()
+				tip := overviewRowTooltip(key, now.name, now.problem)
+				if now.branch != "" {
+					tip += "\n" + now.branch
+				}
+				return tip
+			})).OnClick(handler(run))
+		row.Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Start), s.Gap(8), s.Padding(7, 8),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+		row.Children(func() {
+			ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(4), s.Dynamic(func() s.Attr {
+				trackUI()
+				if color == nil {
+					return s.Background(s.Palette.Accent)
+				}
+				return s.Background(color())
+			}))
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(name).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
+					if selected() {
+						return s.FontWeight(s.Bold)
+					}
+					return s.Attr{}
+				}))
+				ui.Show(live(func() bool { return view().branch != "" }), func() {
+					ui.Text(live(func() string { return view().branch })).
+						Style(s.SingleLine(true), smallText(2), s.TextColor(s.Palette.TextMuted))
+				})
+			})
+			ui.Show(live(func() bool { return view().badge != "" }), func() {
+				ui.Text(live(func() string { return view().badge })).Style(smallText(1), s.Dynamic(func() s.Attr {
+					trackUI()
+					if view().problem != "" {
+						return s.TextColor(s.Palette.Danger)
+					}
+					return s.TextColor(s.Palette.TextMuted)
+				}))
+			})
+		})
+	})
+	if key == "" {
+		return
+	}
+	// Rename, color and removal live in the row's context menu, so the row stays
+	// a clean target for filtering the timeline.
+	item.PopoverMenu(func(m *ui.Menu) {
+		o := a.overview
+		m.Item(tr("Rename")).Disabled(o.searching()).OnClick(handler(func() {
+			o.rename = overviewRepo{Path: key, Name: view().name}
+			o.renameErr = ""
+		}))
+		m.Item(tr("Change color")).OnClick(handler(func() {
+			o.colorFor = key
+			o.colorOpen = true
+			o.colorCustom = s.Color{}
+		}))
+		m.Separator()
+		m.Item(tr("Remove from Overview")).Danger().Disabled(a.confirm != nil).OnClick(handler(func() {
+			a.confirmRemoveOverviewRepo(key, view().name)
+		}))
+	})
+	open := bindFunc(func() bool {
+		return a.overview != nil && a.overview.colorFor == key && a.overview.colorOpen
+	}, func(shown bool) {
+		a.overview.colorOpen = shown
+		if !shown {
+			a.overview.colorFor = ""
+		}
+	})
+	ui.Popover(item, open, func(ui.Element) { a.overviewColorPanel(a.overview, key) })
 }
 
 // overviewColorPanel is the color picker a repository offers: the accent
 // swatches, a well for any color, and the way back to the automatic one. A
 // choice is saved with the Overview and shows at once.
 func (a *app) overviewColorPanel(o *overviewState, path string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	current := func() string {
+		if def := o.cur(); def != nil {
+			for _, repo := range def.Repos {
+				if repo.Path == path {
+					return repo.Color
+				}
+			}
+		}
+		return ""
+	}
+	choose := func(color string) {
+		a.setOverviewRepoColor(o, path, color)
+		o.colorOpen = false
+		o.colorFor = ""
+	}
+	ui.Column().Style(s.Gap(10), s.Padding(12)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(tr("Repository color")).Style(s.FontWeight(s.Bold))
+			ui.Spacer().Style(s.Grow(1))
+			ui.Show(live(func() bool { return current() != "" }), func() {
+				navButton(tr("Use automatic color")).OnClick(handler(func() { choose("") }))
+			})
+		})
+		ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+			for _, name := range accentNames {
+				color := accentChoices[name]
+				chosen := func() bool { trackUI(); return current() != "" && current() == formatCustomAccent(color) }
+				// A swatch is a finished choice: apply it and put the panel away.
+				swatch := navButtonBase().Label(tr(name)).Tooltip(tr(name)).
+					OnClick(handler(func() { choose(formatCustomAccent(color)) }))
+				swatch.Style(s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.Background(color),
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }),
+					s.Hover(s.BorderWidth(2), s.BorderColor(s.Palette.Text.Alpha(0.5))),
+					s.Dynamic(func() s.Attr {
+						if chosen() {
+							return s.Of(s.BorderWidth(2), s.BorderColor(s.Palette.Text))
+						}
+						return s.Attr{}
+					}))
+				swatch.Children(func() {
+					ui.Show(chosen, func() { ui.Icon(commitIcon).Style(s.FontSize(14), s.TextColor(accentText(color))) })
+				})
+			}
+			well := bindFunc(func() s.Color {
+				if o.colorCustom != (s.Color{}) {
+					return o.colorCustom
+				}
+				if chosen, ok := parseCustomAccent(current()); ok {
+					return chosen
+				}
+				return o.repoColor(path)
+			}, func(color s.Color) {
+				o.colorCustom = color
+				a.setOverviewRepoColor(o, path, formatCustomAccent(s.RGB(color.R, color.G, color.B)))
+			})
+			recordedInput(ui.ColorWell(well)).Label(tr("Custom color")).Tooltip(tr("Choose a custom color"))
+		})
+	})
 }
 
 // setOverviewRepoColor saves the color of one followed repository with its
@@ -1089,28 +1363,311 @@ func overviewRowTooltip(path, name, problem string) string {
 }
 
 func (a *app) overviewMain(o *overviewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+		ui.Show(live(func() bool { return o.cur() == nil || len(o.followed()) == 0 }), func() {
+			a.overviewEmpty(o, "folder")
+		}, func() {
+			a.overviewToolbar(o)
+			type body struct {
+				kind                string
+				searching, filtered bool
+				further             bool
+			}
+			ui.DynamicOn(live(func() body {
+				rows := o.visibleCommits()
+				switch {
+				case o.searchTimer != nil || (len(rows) == 0 && (o.anyLoading() || o.canLoadMore())):
+					return body{kind: "loading", searching: o.searching()}
+				case len(rows) == 0:
+					return body{kind: "quiet", filtered: strings.TrimSpace(o.query) != "" || o.filter != "",
+						further: o.period == nil && o.rangeIdx < len(overviewRanges)-1}
+				}
+				return body{kind: "timeline"}
+			}), func(now body) {
+				switch now.kind {
+				case "loading":
+					label := "Reading repositories…"
+					if now.searching {
+						label = "Searching commits…"
+					}
+					ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Gap(10)).Children(func() {
+						ui.Spinner().Label(tr(label))
+						ui.Text(tr(label)).Style(s.TextColor(s.Palette.TextMuted))
+					})
+					// A filtered repository may have its commits in a page not read yet.
+					read := func() {
+						if o.anyLoading() {
+							return
+						}
+						a.readOverviewPages(o, false)
+						if o.anyLoading() {
+							redraw()
+						}
+					}
+					read()
+					ui.Watch(uiRevision().Get, func(_, _ int) { read() })
+				case "quiet":
+					a.overviewEmpty(o, "quiet")
+				default:
+					a.overviewTimeline(o)
+				}
+			})
+		})
+	})
 }
 
 func (a *app) overviewToolbar(o *overviewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	changed := func() { a.overviewSearchChanged(o) }
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12, 20, 4), s.NoShrink(true)).Children(func() {
+		bar := ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Align(s.Center), s.Gap(8), s.Padding(3, 10),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }), s.Hover(s.BorderColor(s.Palette.Accent.Alpha(0.5))))
+		bar.Children(func() {
+			ui.Icon(searchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+			input := ui.TextInputBase(bind(&o.query)).
+				Placeholder(tr("Search message, hash or repository — by:name filters the author")).
+				OnChange(handler(changed))
+			recordedField(input.Element).Label(tr("Search commits")).Style(s.Height(32), s.Grow(1))
+			ui.Show(live(func() bool { return o.newCommitCount() > 0 }), func() {
+				flatIconButton("Mark all as read", "Mark all as read", markReviewedIcon, 15, 4, nil,
+					func() { a.markOverviewRead(o) }).
+					Tooltip(live(func() string { return trf("Mark the %d new commits as read", o.newCommitCount()) }))
+			})
+			flatToggleIconButton("Only my commits", "Only my commits (by:@me, each repository's own git identity)",
+				overviewMineIcon, 15, 4, func() bool { return overviewQueryIsMine(o.query) }, func() {
+					o.query = overviewToggleMine(o.query)
+					changed()
+				})
+			flatToggleIconButton("Unpushed commits", "Only commits that are not on the remote yet (is:unpushed)",
+				overviewUnpushedIcon, 15, 4, func() bool { return overviewQueryIsUnpushed(o.query) }, func() {
+					o.query = overviewToggleUnpushed(o.query)
+					changed()
+				})
+			flatIconButton("Export commits", "Save the loaded commits as a Markdown or CSV file", overviewExportIcon, 15, 4,
+				func() bool { return len(o.commits) == 0 }, func() { a.exportOverview(o) })
+			ui.Show(live(func() bool { return strings.TrimSpace(o.query) != "" }), func() {
+				iconButton("Clear search", "Clear search", closeIcon, nil, func() {
+					o.query = ""
+					changed()
+				})
+			})
+		})
+		ui.Show(live(func() bool { return o.failures() > 0 }), func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(6, 10), s.Background(s.Palette.Danger.Alpha(0.1)),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.35)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).
+				Children(func() {
+					ui.Icon(conflictIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
+					ui.Text(live(func() string {
+						return trf("%d repositories could not be read — hover them in the list for the reason", o.failures())
+					})).Style(smallText(1), s.Grow(1), s.SingleLine(true))
+				})
+		})
+	})
 }
 
 func (a *app) overviewEmpty(o *overviewState, kind string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
+		switch kind {
+		case "folder":
+			ui.Box().Style(s.Width(56), s.Height(56), s.Radius(16), s.Align(s.Center), s.Justify(s.Center),
+				s.Background(s.Palette.Accent.Alpha(0.12))).Children(func() {
+				ui.Icon(overviewIcon).Style(s.FontSize(28), s.TextColor(s.Palette.Accent))
+			})
+			ui.Text(tr("Follow your repositories in one place")).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			iconTextButton("Choose repositories", "Choose which repositories the Overview follows", folderIcon, true,
+				a.openOverviewSetup)
+		default:
+			ui.Icon(historyIcon).Style(s.FontSize(30), s.TextColor(s.Palette.TextMuted))
+			if strings.TrimSpace(o.query) != "" || o.filter != "" {
+				ui.Text(tr("No commits match")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+				ui.Text(tr("Try a different search, or show all repositories.")).Style(s.TextColor(s.Palette.TextMuted))
+				iconTextButton("Clear filters", "Show every repository and clear the search", closeIcon, false, func() {
+					o.query, o.filter = "", ""
+					o.resetTimeline()
+					a.overviewSearchChanged(o)
+				})
+				return
+			}
+			ui.Text(tr("No commits in the selected period")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+			ui.Text(tr("Nothing was committed in these repositories in that time.")).Style(s.TextColor(s.Palette.TextMuted))
+			if o.period == nil && o.rangeIdx < len(overviewRanges)-1 {
+				iconTextButton("Look further back", "Show a longer time range", historyIcon, false, func() {
+					o.rangeIdx++
+					a.saveOverviewRange()
+					a.reloadOverview()
+				})
+			}
+		}
+	})
 }
 
 // overviewTimeline draws the rows newest first, under a heading per day.
-func (a *app) overviewTimeline(o *overviewState, rows []overviewCommit) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+func (a *app) overviewTimeline(o *overviewState) {
+	// item is a day's heading, or a commit under it.
+	type item struct {
+		key     string
+		heading bool
+		made    time.Time
+		count   int
+		row     overviewCommit
+	}
+	items := func() []item {
+		trackUI()
+		rows := o.visibleCommits()
+		counts := make(map[string]int)
+		for _, row := range rows {
+			counts[time.Unix(row.Commit.UnixTimestamp, 0).Local().Format(time.DateOnly)]++
+		}
+		var out []item
+		day := ""
+		for _, row := range rows[:min(len(rows), o.shown)] {
+			made := time.Unix(row.Commit.UnixTimestamp, 0).Local()
+			if key := made.Format(time.DateOnly); key != day {
+				day = key
+				out = append(out, item{key: fmt.Sprintf("day:%s:%d", key, counts[key]), heading: true, made: made, count: counts[key]})
+			}
+			out = append(out, item{key: row.Repo + ":" + row.Commit.Hash, row: row, made: made})
+		}
+		return out
+	}
+	scroll := lazyScroll(&o.scroll)
+	view := ui.ScrollView().TrackScroll(scroll).Label(tr("Recent commits")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
+	var content ui.Element
+	view.Children(func() {
+		content = ui.Column().Style(s.Width(s.Fill), s.Padding(4, 20, 24), s.Gap(4), s.NoShrink(true))
+		content.Children(func() {
+			ui.For(items, func(i item) string { return i.key }, func(i item) {
+				if !i.heading {
+					a.overviewRow(o, i.row, i.made)
+					return
+				}
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(14, 4, 6)).Children(func() {
+					ui.Text(overviewDayLabel(i.made, time.Now())).Style(s.FontWeight(s.Bold), smallText(1))
+					ui.Text(contributorCountLabel(i.count)).Style(smallText(2), s.TextColor(s.Palette.TextMuted))
+				})
+			})
+			ui.Show(live(func() bool { return o.shown >= len(o.visibleCommits()) && o.anyLoading() }), func() {
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(12)).Children(func() {
+					ui.Spinner().Label(tr("Reading repositories…"))
+				})
+			})
+		})
+	})
+	// Near the end, more rows are shown, then more are read. It is asked after
+	// each frame, when the list has been laid out.
+	ui.AfterFrame(func() {
+		port, all := view.Bounds(), content.Bounds()
+		if port.H <= 0 || all.Y+all.H > port.Y+port.H+96 {
+			return
+		}
+		switch {
+		case o.shown < len(o.visibleCommits()):
+			o.shown += overviewPageRows
+			redraw()
+		case o.canLoadMore() && !o.anyLoading():
+			a.readOverviewPages(o, false)
+			redraw()
+		}
+	})
 }
 
-func (a *app) overviewRow(o *overviewState, row overviewCommit, name string, made time.Time) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+func (a *app) overviewRow(o *overviewState, row overviewCommit, made time.Time) {
+	type shape struct {
+		expanded, loading, fresh bool
+		name, body, err          string
+		files, shared, linked    int
+		color                    s.Color
+	}
+	detail := func() *overviewCommitDetail {
+		d := o.detail
+		if d == nil || d.row.Repo != row.Repo || d.row.Commit.Hash != row.Commit.Hash {
+			return nil
+		}
+		return d
+	}
+	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+		ui.DynamicOn(live(func() shape {
+			now := shape{color: o.repoColor(row.Repo), fresh: o.seenBefore > 0 && row.Commit.UnixTimestamp > o.seenBefore}
+			for _, repo := range o.followed() {
+				if repo.Path == row.Repo {
+					now.name = repo.displayName()
+				}
+			}
+			if row.MR != "" {
+				now.shared = o.mrCounts[row.MR]
+			}
+			if row.Issue != "" {
+				now.linked = len(o.issueRepos[row.Issue])
+			}
+			if d := detail(); d != nil {
+				now.expanded, now.loading, now.body, now.err, now.files = true, d.loading, d.body, d.err, len(d.files)
+			}
+			return now
+		}), func(now shape) {
+			a.overviewCommitHeading(o, row, now.name, made, now.expanded)
+			if now.expanded {
+				a.overviewCommitPreview(o, detail(), made)
+			}
+		})
+	})
 }
 
 func (a *app) overviewCommitHeading(o *overviewState, row overviewCommit, name string, made time.Time, expanded bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	commit := row.Commit
+	color := o.repoColor(row.Repo)
+	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	line := navButtonBase().Label(name + " " + commit.ShortHash + " " + commit.Subject).
+		Expanded(expanded).Tooltip(commit.Subject).OnClick(handler(func() { a.toggleOverviewCommit(row) }))
+	// At rest a row wears a faint wash and hairline, so on a white card the
+	// rows read as a list of items rather than loose text.
+	line.Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.Padding(8, 10), rounded,
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.25)), themed(func(t *ui.Theme) s.Attr {
+			if expanded {
+				return s.Background(t.SurfaceHover)
+			}
+			return s.Of(s.Background(overviewRowResting(t)), s.Hover(s.Background(t.SurfaceHover)))
+		}))
+	chip := func(text, tip string) {
+		ui.Row().Tooltip(tip).Style(s.Padding(1, 6), rounded, s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
+			ui.Text(text).Style(smallText(2), s.TextColor(s.Palette.Accent), s.SingleLine(true))
+		})
+	}
+	line.Children(func() {
+		muted := s.Of(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true), s.Background(color))
+		ui.Text(made.Format("15:04")).Style(muted, s.Width(40))
+		ui.Row().Style(s.Width(132), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.MaxWidth(132), s.Padding(2, 8), rounded, s.Background(color.Alpha(0.16))).Children(func() {
+				ui.Text(name).Style(smallText(1), s.SingleLine(true))
+			})
+		})
+		ui.Text(commit.ShortHash).Style(muted, s.Width(64))
+		if o.seenBefore > 0 && commit.UnixTimestamp > o.seenBefore {
+			ui.Row().Tooltip(tr("New since you last opened this Overview")).
+				Style(s.Padding(0, 6), s.NoShrink(true), rounded, s.Background(s.Palette.Accent.Alpha(0.18))).Children(func() {
+				ui.Text(tr("New")).Style(smallText(3), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.SingleLine(true))
+			})
+		}
+		ui.Text(commit.Subject).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+		if shared := o.mrCounts[row.MR]; row.MR != "" && shared > 1 {
+			chip(overviewCount(row.MR, shared), trf("Merge request %s has %d commits here", row.MR, shared))
+		}
+		if linked := len(o.issueRepos[row.Issue]); row.Issue != "" && linked > 1 {
+			chip(trf("%d repos", linked), trf("Issue %s appears in %d repositories", row.Issue, linked))
+		}
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Box().Style(s.Width(20), s.Height(20), s.Radius(10), s.Align(s.Center), s.Justify(s.Center),
+				s.Background(overviewHashColor(commit.AuthorEmail+commit.AuthorName).Alpha(0.22))).Children(func() {
+				ui.Text(overviewInitial(commit.AuthorName, commit.AuthorEmail)).Style(smallText(3), s.FontWeight(s.Bold))
+			})
+			ui.Text(authorLabel(commit.AuthorName, commit.AuthorEmail)).Style(muted, s.MaxWidth(120))
+		})
+		glyph, tone := chevronRightIcon, s.Palette.TextMuted.Alpha(0.4)
+		if expanded {
+			glyph, tone = chevronDownIcon, s.Palette.Text
+		}
+		ui.Icon(glyph).Style(s.FontSize(13), s.TextColor(tone))
+	})
 }
 
 func (a *app) saveOverviewRepoName(o *overviewState) {
@@ -1154,21 +1711,212 @@ func (a *app) saveOverviewRepoName(o *overviewState) {
 }
 
 func (a *app) overviewRenameModal(o *overviewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	closeModal := func() { o.rename = overviewRepo{} }
+	save := func() { a.saveOverviewRepoName(o) }
+	modalOverlay(func() bool { return o.rename.Path != "" }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(closeModal))
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Rename repository"))
+			panel.Style(s.Width(420), s.MaxWidth(s.Percent(94)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+			panel.OnPressOutside(handler(closeModal))
+			panel.Children(func() {
+				ui.Text(tr("Rename repository")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+				input := ui.TextInput(bind(&o.rename.Name)).Placeholder(repoName(o.rename.Path)).OnSubmit(handler(save))
+				recordedField(input.Element).Label(tr("Repository name")).AutoFocus()
+				ui.Show(live(func() bool { return o.renameErr != "" }), func() {
+					ui.Text(live(func() string { return o.renameErr })).Style(s.TextColor(s.Palette.Danger))
+				})
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeModal))
+					navPrimaryButton(tr("Save")).OnClick(handler(save))
+				})
+			})
+		})
+	})
 }
 
 // ---- Setup dialog ----------------------------------------------------------
 
 func (a *app) overviewSetupModal(o *overviewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	setup := &o.setup
+	modalOverlay(func() bool { return setup.open }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("overview/setup-close", "Escape", tr("Close")), a.closeOverviewSetup)
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Choose repositories"))
+			panel.Style(s.Width(640), s.Height(580), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
+				s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 10) }))
+			panel.OnPressOutside(handler(a.closeOverviewSetup))
+			panel.Children(func() { a.overviewSetupForm(o) })
+		})
+	})
+}
+
+func (a *app) overviewSetupForm(o *overviewState) {
+	setup := &o.setup
+	isNew := setup.isNew
+	title, confirmLabel := tr("Edit overview"), tr("Save")
+	if isNew {
+		title, confirmLabel = tr("New overview"), tr("Create")
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+		ui.Box().Style(s.Width(38), s.Height(38), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.12)),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
+			ui.Icon(overviewIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
+		})
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(title).Style(s.FontSize(21), s.FontWeight(s.Bold))
+			ui.Text(tr("The Overview reads these for recent commits. Nothing is changed or fetched.")).
+				Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+		iconButton("Close", "Close (Esc)", closeIcon, nil, a.closeOverviewSetup)
+	})
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		ui.Text(tr("Name")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), smallText(1))
+		field := ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Align(s.Center), s.Padding(3, 12), s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }),
+			s.Hover(s.BorderColor(s.Palette.Accent.Alpha(0.5))))
+		field.Children(func() {
+			input := ui.TextInputBase(bind(&setup.name)).Placeholder(tr("For example: Backend services")).
+				OnSubmit(handler(func() {
+					if o.selectedCount() > 0 {
+						a.applyOverviewSetup()
+					}
+				}))
+			name := recordedField(input.Element).Label(tr("Overview name")).Style(s.Height(30), s.Grow(1))
+			if isNew {
+				name.AutoFocus()
+			}
+		})
+	})
+	ui.ScrollView().Label(tr("Repositories to follow")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+		// Keep the rows clear of the floating scroll bar.
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6), themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t)+8, 0, 0) })).Children(func() {
+			ui.Show(live(func() bool { return setup.resolving }), func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Spinner()
+					ui.Text(tr("Reading repositories…")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+			}, func() {
+				local, remote := a.followableRecents()
+				a.overviewSetupRecents(o, local, remote)
+				a.overviewSetupCustom(o)
+			})
+		})
+	})
+	ui.Show(live(func() bool { return setup.err != "" }), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(8, 10), s.Background(s.Palette.Danger.Alpha(0.1)),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.4)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).
+			Children(func() {
+				ui.Icon(conflictIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
+				ui.Text(live(func() string { return setup.err })).Style(s.Grow(1), smallText(1))
+			})
+	})
+	ui.Divider()
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		iconTextButtonState("Add folder", "Add a repository that is not in the recent list", initRepoIcon,
+			false, func() bool { return setup.checking || setup.resolving }, a.addOverviewFolder)
+		ui.Show(live(func() bool { return setup.checking }), func() { ui.Spinner().Label(tr("Checking folder…")) })
+		ui.Text(live(func() string { return trf("%d selected", o.selectedCount()) })).
+			Style(s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Padding(0, 0, 0, 6))
+		dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel")).OnClick(handler(a.closeOverviewSetup))
+		navPrimaryButton(confirmLabel).Label(confirmLabel).Tooltip(tr("Read the selected repositories")).
+			Disabled(live(func() bool { return setup.resolving || o.selectedCount() == 0 })).
+			OnClick(handler(a.applyOverviewSetup))
+	})
 }
 
 func (a *app) overviewSetupRecents(o *overviewState, local, remote []recentRepository) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	setup := &o.setup
+	// One checkbox over the rows' own, in the same column: ticked when every
+	// recent repository is followed, and a click ticks or clears them all.
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(0, 10)).Children(func() {
+		all := bindFunc(func() bool {
+			for _, repo := range local {
+				if !setup.selected[repo.Path] {
+					return false
+				}
+			}
+			return len(local) > 0
+		}, func(on bool) {
+			if !on {
+				setup.selected = map[string]bool{}
+				return
+			}
+			for _, repo := range local {
+				setup.selected[repo.Path] = true
+			}
+		})
+		recordedInput(ui.Checkbox(all, "")).Label(tr("Select all recent repositories")).Disabled(len(local) == 0)
+		ui.Text(tr("Recent repositories")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
+	})
+	if len(local) == 0 {
+		ui.Text(tr("No recent repositories yet. Use Add folder… to pick one.")).Style(s.TextColor(s.Palette.TextMuted))
+	}
+	for _, repo := range local {
+		path := repo.Path
+		checked := func() bool { trackUI(); return setup.selected[path] }
+		name := setup.names[path]
+		if name == "" {
+			name = repo.displayName()
+		}
+		row := navButtonBase().Label(name).Tooltip(path).OnClick(handler(func() { setup.selected[path] = !setup.selected[path] }))
+		row.Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.Padding(8, 10), s.NoShrink(true),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Dynamic(func() s.Attr {
+				if checked() {
+					return s.Background(s.Palette.Accent.Alpha(0.08))
+				}
+				return s.Hover(s.Background(s.Palette.SurfaceHover))
+			}))
+		row.Children(func() {
+			value := bindFunc(func() bool { return setup.selected[path] }, func(on bool) { setup.selected[path] = on })
+			recordedInput(ui.Checkbox(value, "")).Label(tr("Follow") + " " + name)
+			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(overviewRepoColor(path)))
+			ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+				ui.Text(path).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			})
+			if repo.Branch != "" {
+				ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+					ui.Icon(branchIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.Text(repo.Branch).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.MaxWidth(120), s.SingleLine(true))
+				})
+			}
+		})
+	}
+	if len(remote) > 0 {
+		ui.Text(trf("%d SSH workspaces are not supported by the Overview yet", len(remote))).
+			Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.Padding(4, 2))
+	}
 }
 
 func (a *app) overviewSetupCustom(o *overviewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
+	setup := &o.setup
+	ui.Show(live(func() bool { return len(setup.custom) > 0 }), func() {
+		ui.Text(tr("Added folders")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), smallText(1), s.Padding(10, 0, 0))
+		ui.For(func() []string { trackUI(); return slices.Clone(setup.custom) }, func(path string) string { return path }, func(path string) {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(8, 10), s.NoShrink(true),
+				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(overviewRepoColor(path)))
+				ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+					ui.Text(repoName(path)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+					ui.Text(path).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				})
+				iconButton("Remove "+repoName(path), "Stop following this folder", closeIcon, nil, func() {
+					setup.custom = slices.DeleteFunc(slices.Clone(setup.custom), func(other string) bool { return other == path })
+				})
+			})
+		})
+	})
 }
 
 // Icons that say what the search-bar buttons do: a person marked as "me", a
