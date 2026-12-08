@@ -1,9 +1,12 @@
 package app
 
 import (
+	"fmt"
 	"path"
 	"slices"
+	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,9 +33,6 @@ type diffTabsState struct {
 	// different one starts from no tabs.
 	scope string
 	tabs  []diffTab
-	// pending are changes a menu or a click asked for while the strip was
-	// being drawn; they run once it has been.
-	pending []func()
 }
 
 // diffFileSource is the list of files the page in front reads, cheaply: the
@@ -296,29 +296,22 @@ func (s *diffTabsState) close(kind, label string) {
 	s.tabs = kept
 }
 
-func (a *app) runDiffTabPending() {
-	pending := a.diffTabs.pending
-	a.diffTabs.pending = nil
-	for _, run := range pending {
-		run()
-	}
-}
-
 // pinDiffTabOnDoubleClick pins a file's tab when its row in a file list is
 // double-clicked, as double-clicking the tab does. The first click of the
-// double click already chose the file, so its tab exists.
+// double click already chose the file, so its tab exists once the strip has
+// followed the choice.
 func (a *app) pinDiffTabOnDoubleClick(row ui.Element, path string) {
 	row.OnPointer(func(event ui.PointerEvent) {
 		if event.Kind != ui.PointerPress || event.Clicks != 2 {
 			return
 		}
-		a.queueDiffTab(func() { a.diffTabs.setPinned(path, true) })
-		a.changed()
+		if src, ok := a.diffFileSource(); ok {
+			a.diffTabs.sync(src)
+		}
+		a.diffTabs.setPinned(path, true)
+		redraw()
 	})
 }
-
-// queueDiffTab runs a change once the strip is not being drawn.
-func (a *app) queueDiffTab(run func()) { a.diffTabs.pending = append(a.diffTabs.pending, run) }
 
 // diffTabNames gives each tab its file name, with the folder added where two
 // open tabs share a name.
@@ -351,24 +344,147 @@ func (a *app) diffTabsVisible() bool {
 
 // diffTabStrip is the strip in a pane. While the diff is shown over the whole
 // window, the strip in front (zen mode's) is the one that exists.
-func (a *app) diffTabStrip() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/diff_tabs.go
-}
+func (a *app) diffTabStrip() { a.diffTabStripWith(nil) }
 
 // diffTabStripWith adds a control at the strip's right end, where a pane puts
-// its expand button rather than spend a row of its own on it.
+// its expand button rather than spend a row of its own on it. The strip shows
+// and hides itself: make it once above the diff.
 func (a *app) diffTabStripWith(trailing func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/diff_tabs.go
+	ui.Show(liveBool(func() bool { return !a.diffFullscreen }), func() {
+		a.drawDiffTabStripWith(trailing)
+	})
 }
 
 // drawDiffTabStrip draws the open files above a diff. It draws nothing for a
 // page with no files.
-func (a *app) drawDiffTabStrip() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/diff_tabs.go
+func (a *app) drawDiffTabStrip() { a.drawDiffTabStripWith(nil) }
+
+// shownDiffTabs follows the page's files and returns what the strip shows, as
+// one comparable value: "" when it shows nothing.
+func (a *app) shownDiffTabs() string {
+	src, ok := a.diffFileSource()
+	if !ok || src.count == 0 {
+		return ""
+	}
+	st := &a.diffTabs
+	st.sync(src)
+	if len(st.tabs) == 0 {
+		return ""
+	}
+	var shown strings.Builder
+	shown.WriteString(src.scope)
+	for _, tab := range st.tabs {
+		fmt.Fprintf(&shown, "\x00%s\x00%t%t", tab.label, tab.staged, tab.pinned)
+	}
+	return shown.String()
 }
 
 func (a *app) drawDiffTabStripWith(trailing func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/diff_tabs.go
+	ui.DynamicOn(func() string { trackUI(); return a.shownDiffTabs() }, func(shown string) {
+		if shown != "" {
+			a.diffTabStripBody(trailing)
+		}
+	})
+}
+
+// diffTabStripBody makes the strip of the tabs there are now.
+func (a *app) diffTabStripBody(trailing func()) {
+	st := &a.diffTabs
+	tabs := slices.Clone(st.tabs)
+	names := diffTabNames(tabs)
+	// The tabs and the line under them are one unit: a pane that spaces its
+	// children apart must not put its own gap between them.
+	ui.Column().Style(s.Width(s.Fill), s.Gap(0), s.NoShrink(true)).Role(ui.RoleGroup).Label(tr("Open diffs")).Children(func() {
+		a.keyboardBar("tabs", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)), func() {
+			ui.ScrollView().Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0)).Children(func() {
+				selected := bindFunc(func() int {
+					src, ok := a.diffFileSource()
+					if !ok {
+						return 0
+					}
+					current, _ := src.currentLabel()
+					return max(st.index(current), 0)
+				}, func(index int) {
+					// A tab was clicked: show its file.
+					src, ok := a.diffFileSource()
+					if !ok || index < 0 || index >= len(tabs) {
+						return
+					}
+					if i := src.indexOf(tabs[index].label, tabs[index].staged); i >= 0 {
+						src.choose(i)
+					}
+				})
+				parts := ui.TabsBase(selected)
+				// Room under the tabs: the line below the strip is not to touch them.
+				parts.List.Style(s.Direction(s.Horizontal), s.Gap(2), s.Padding(1, 4, 5, 4), s.Background(s.Palette.Background))
+				parts.List.Children(func() {
+					for index, tab := range tabs {
+						a.diffTabView(parts.Tab(), index, selected, tab, names[index])
+					}
+				})
+			})
+			if trailing != nil {
+				trailing()
+			}
+		})
+		ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
+	})
+}
+
+func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], shown diffTab, name string) {
+	label, staged, pinned := shown.label, shown.staged, shown.pinned
+	closeTab := func() {
+		if src, ok := a.diffFileSource(); ok {
+			a.closeDiffTab(src, "one", label, staged)
+		}
+	}
+	over := ui.NewSignal(false)
+	tab.Label(tr("Diff tab") + " " + label)
+	tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true), s.Gap(6), s.Padding(2, 8),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+		s.Dynamic(func() s.Attr {
+			var face s.Attr
+			if selected.Get() == index {
+				face = s.Background(s.Palette.Surface)
+			} else {
+				face = s.Hover(s.Background(s.Palette.SurfaceHover))
+			}
+			if over.Get() {
+				return s.Of(face, s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+			}
+			return face
+		}))
+	barTab(tab)
+	tab.Drag(diffTabDrag{label: label})
+	tab.OnDragOver(func(dragged diffTabDrag, is bool) { over.Set(is && dragged.label != label) })
+	tab.OnDrop(func(dragged diffTabDrag, _ ui.Point) {
+		a.diffTabs.move(dragged.label, label)
+		redraw()
+	})
+	a.pinDiffTabOnDoubleClick(tab, label)
+	services := currentServices()
+	tab.PopoverMenu(func(m *ui.Menu) { a.diffTabMenu(m, label, pinned, services) })
+	hint := "Preview tab. Double-click to keep it open."
+	if pinned {
+		hint = "Pinned tab. It stays open until you close it."
+	}
+	richTooltip(tab, richTip{Title: name, Body: tr(hint), Mono: []string{label}, Font: a.settings.BufferFont})
+	tab.Children(func() {
+		fileTypeMark(label, 12, nil)
+		title := ui.Text(name).Style(s.SingleLine(true), s.MaxWidth(180))
+		if !pinned {
+			title.Style(s.Italic(true))
+		}
+		if pinned {
+			ui.Icon(pinIcon).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+		}
+		closeButton := compactIconButton(navButtonBase()).Label(tr("Close") + " " + label).Tooltip(tr("Close tab")).
+			OnClick(handler(closeTab))
+		closeButton.Children(func() {
+			ui.Icon(closeIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		})
+		onMiddleClick(nil, closeTab, tab, closeButton)
+	})
 }
 
 // closeDiffTab closes tabs; when the one on screen goes, a neighbour's file is
@@ -409,24 +525,24 @@ func (a *app) diffTabMenu(m *ui.Menu, label string, pinned bool, services uiServ
 	if pinned {
 		pin = "Unpin tab"
 	}
-	m.Item(tr(pin)).OnClick(func() {
-		a.queueDiffTab(func() { st.setPinned(label, !pinned) })
-	})
+	m.Item(tr(pin)).OnClick(handler(func() {
+		st.setPinned(label, !pinned)
+	}))
 	m.Separator()
-	m.Item(tr("Close Tab")).OnClick(func() {
-		a.queueDiffTab(func() { a.closeDiffTab(src, "one", label, staged) })
-	})
-	m.Item(tr("Close Other Tabs")).Disabled(len(st.tabs) <= 1).OnClick(func() {
-		a.queueDiffTab(func() { a.closeDiffTab(src, "others", label, staged) })
-	})
-	m.Item(tr("Close Tabs to the Right")).Disabled(index < 0 || index >= len(st.tabs)-1).OnClick(func() {
-		a.queueDiffTab(func() { a.closeDiffTab(src, "right", label, staged) })
-	})
-	m.Item(tr("Close All Tabs")).OnClick(func() {
-		a.queueDiffTab(func() { a.closeDiffTab(src, "all", label, staged) })
-	})
+	m.Item(tr("Close Tab")).OnClick(handler(func() {
+		a.closeDiffTab(src, "one", label, staged)
+	}))
+	m.Item(tr("Close Other Tabs")).Disabled(len(st.tabs) <= 1).OnClick(handler(func() {
+		a.closeDiffTab(src, "others", label, staged)
+	}))
+	m.Item(tr("Close Tabs to the Right")).Disabled(index < 0 || index >= len(st.tabs)-1).OnClick(handler(func() {
+		a.closeDiffTab(src, "right", label, staged)
+	}))
+	m.Item(tr("Close All Tabs")).OnClick(handler(func() {
+		a.closeDiffTab(src, "all", label, staged)
+	}))
 	m.Separator()
-	m.Item(tr("Copy relative path")).OnClick(func() {
+	m.Item(tr("Copy relative path")).OnClick(handler(func() {
 		a.notifyCopied(services, "relative path", label)
-	})
+	}))
 }

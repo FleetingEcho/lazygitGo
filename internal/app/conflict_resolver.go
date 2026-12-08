@@ -1,6 +1,9 @@
 package app
 
 import (
+	"fmt"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -33,7 +36,17 @@ func (a *app) toggleConflictResolver() {
 
 // conflictResolverButton is the header toggle: filled while the resolver shows.
 func (a *app) conflictResolverButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/conflict_resolver.go
+	type view struct{ active, ready bool }
+	ui.DynamicOn(live(func() view {
+		return view{a.conflictResolverActive(), a.conflictState != nil && a.conflictView != nil}
+	}), func(current view) {
+		label, tip := "Resolver view", "Resolve conflicts beside the stage you choose, with buttons on every conflict"
+		if current.active {
+			label, tip = "Markers editor", "Show the plain file with its conflict markers"
+		}
+		renderActionControl(actionControl{label: label, tooltip: tip, icon: diffSplitIcon, primary: current.active,
+			disabled: !current.ready, run: a.toggleConflictResolver}, false)
+	})
 }
 
 // conflictResolverRegions finds the conflicts in the Result buffer as it is
@@ -122,13 +135,75 @@ func (a *app) conflictResolverOldText() (title, text string) {
 }
 
 // conflictResolverPane draws the resolver for the open conflict.
-func (a *app) conflictResolverPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/conflict_resolver.go
+func (a *app) conflictResolverPane() {
+	a.conflictSaveStatus()
+	state, title := a.conflictResolverState(a.conflictState.path, a.conflictView.Buffer, true)
+	buffer := state.New
+	updateLines := func() {
+		regions := conflictResolverRegions(buffer, a.conflictState.markerSize)
+		state.LineActions = state.LineActions[:0]
+		for index, region := range regions {
+			state.LineActions = append(state.LineActions, editor.DiffLineAction{
+				Side: editor.DiffNew, Line: region.start, Key: index,
+			})
+		}
+		state.RenderLineActions = func(bar ui.Element, action editor.DiffLineAction) {
+			a.conflictResolverActions(bar, action.Key.(int), regions)
+		}
+	}
+	updateLines()
+	applied := buffer.Version()
+	ui.AfterFrame(func() {
+		if version := buffer.Version(); version != applied {
+			applied = version
+			updateLines()
+			state.Refresh()
+		}
+		if a.conflictScrollTo >= 0 && state.ViewportHeight() > 0 {
+			state.SetScrollY(state.LineTop(editor.DiffNew, a.conflictScrollTo))
+			a.conflictScrollTo = -1
+		}
+	})
+	a.conflictResolverColumns(state, title, "conflict-editor")
 }
 
 // conflictResolverActions builds the pills on a conflict's <<<<<<< line.
-func (a *app) conflictResolverActions(theme *ui.Theme, bar ui.Element, index int, regions []conflictRegion) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/conflict_resolver.go
+func (a *app) conflictResolverActions(bar ui.Element, index int, regions []conflictRegion) {
+	bar.Style(themed(func(theme *ui.Theme) s.Attr { return s.Gap(theme.Space(1)) }))
+	type pick struct {
+		label string
+		side  conflictSide
+	}
+	picks := []pick{{"Keep HEAD", conflictCurrent}}
+	if index < len(regions) && regions[index].hasBase() {
+		picks = append(picks, pick{"Keep Base", conflictBase})
+	}
+	picks = append(picks, pick{"Take Incoming", conflictIncoming}, pick{"Both", conflictBoth})
+	bar.Children(func() {
+		ui.Badge(trf("Hunk %d / %d", index+1, len(regions))).Label(trf("Conflict %d of %d", index+1, len(regions))).
+			Style(s.Dynamic(func() s.Attr {
+				trackUI()
+				if a.conflictState != nil && index == a.conflictState.selected {
+					return s.Of(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
+				}
+				return s.Attr{}
+			}))
+		for _, choice := range picks {
+			label := tr(choice.label)
+			navButtonBase().Key(fmt.Sprint("resolve ", index, " ", choice.side)).Label(label).Tooltip(label).
+				Disabled(live(func() bool { return a.actionBusy })).
+				Style(s.Radius(999), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
+					s.Cursor(s.CursorPointer), themed(func(t *ui.Theme) s.Attr { return s.Padding(0, t.Space(1.5)) })).
+				OnClick(handler(func() {
+					if a.conflictState != nil && a.resolveRegionInBuffer(index, choice.side) {
+						a.conflictResolver.Focus()
+					}
+				})).Children(func() {
+				ui.Text(label).Style(s.TextColor(s.Palette.Accent), s.SingleLine(true),
+					themed(func(t *ui.Theme) s.Attr { return s.FontSize(max(11, t.FontSize-3)) }))
+			})
+		}
+	})
 }
 
 // resolveAllInBuffer keeps one side of every conflict left in the Result as a
@@ -205,6 +280,46 @@ func (a *app) conflictLeftTabs() bool {
 // conflictSidesDiff shows a whole-file conflict as the resolver does: the
 // version chosen on the left against what the working tree holds, read-only,
 // since the buttons above resolve the file as a whole.
-func (a *app) conflictSidesDiff(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/conflict_resolver.go
+func (a *app) conflictSidesDiff() {
+	sides := a.conflictSides
+	state, title := a.conflictResolverState(sides.file.Path, sides.viewState().Buffer, false)
+	state.RenderLineActions, state.LineActions = nil, nil
+	a.conflictResolverColumns(state, title, "conflict-sides")
+}
+
+func (a *app) conflictResolverState(path string, result *editor.Buffer, editable bool) (*editor.DiffState, string) {
+	state := a.conflictResolver
+	if state == nil {
+		state = &editor.DiffState{Inline: editor.DiffInlineWordAlt, Indicators: editor.DiffNoIndicators}
+		a.conflictResolver = state
+	}
+	title, text := a.conflictResolverOldText()
+	if state.Old == nil || a.conflictResolverOldTitle != title || a.conflictResolverOldValue != text || a.conflictResolverPath != path {
+		state.Old = editor.NewBuffer(text)
+		state.Old.SetLanguage(editor.LanguageFor(path))
+		a.conflictResolverOldTitle, a.conflictResolverOldValue, a.conflictResolverPath = title, text, path
+	}
+	state.New = result
+	state.Layout = editor.DiffSplit
+	state.Editable = editable
+	state.Connectors = diffConnectors.Load()
+	state.ExpandUnchanged = true
+	state.Wrap = a.diffWrap
+	state.KeepScrollbars = true
+	state.ScrollPastEnd = editable
+	state.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
+	state.LineHeight = float32(a.settings.BufferLineHeight)
+	return state, title
+}
+
+func (a *app) conflictResolverColumns(state *editor.DiffState, title, pane string) {
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(2)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Padding(0, 8)).Children(func() {
+			text := s.Of(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true))
+			ui.Text(tr(title)).Style(text)
+			ui.Spacer()
+			ui.Text(tr("Result (Working Tree)")).Style(text)
+		})
+		a.keyboardPane(pane, editor.DiffView(state).Style(s.Grow(1))).Label(tr("Conflict resolver"))
+	})
 }

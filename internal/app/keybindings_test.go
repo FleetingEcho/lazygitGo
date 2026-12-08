@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -193,7 +191,7 @@ func TestShortcutsCanBeSwitchedOffOneByOneAndInBulk(t *testing.T) {
 	if len(keys) != 1 {
 		t.Fatalf("the command log has keys %v", keys)
 	}
-	h.app.setShortcutsDisabled(nil, []string{"global/command-log", "global/settings", "no/such/action"}, true)
+	h.app.setShortcutsDisabled([]string{"global/command-log", "global/settings", "no/such/action"}, true)
 	if got := h.app.settings.DisabledKeys; len(got) != 2 {
 		t.Fatalf("disabled = %v, want the two real actions", got)
 	}
@@ -210,7 +208,7 @@ func TestShortcutsCanBeSwitchedOffOneByOneAndInBulk(t *testing.T) {
 	if h.app.commandLogOpen {
 		t.Fatal("a switched-off shortcut still fired")
 	}
-	h.app.setShortcutsDisabled(nil, []string{"global/command-log"}, false)
+	h.app.setShortcutsDisabled([]string{"global/command-log"}, false)
 	h.tester.Frame()
 	h.tester.Key(keys[0].mods, keys[0].key)
 	h.tester.Frame()
@@ -223,10 +221,12 @@ func TestShortcutsCanBeSwitchedOffOneByOneAndInBulk(t *testing.T) {
 // Disable selected, then Enable selected.
 func TestShortcutListBulkSwitch(t *testing.T) {
 	h := menuTestApp(t)
-	h.app.openKeybindings()
-	h.tester.Frame()
-	h.app.keyEdit.editing = true
-	h.tester.Frame()
+	if err := h.tester.Click("Keyboard shortcuts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.tester.Click("Customize keys"); err != nil {
+		t.Fatal(err)
+	}
 	for _, step := range []struct {
 		button string
 		off    bool

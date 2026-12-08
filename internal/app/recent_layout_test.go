@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -47,14 +45,14 @@ func TestHomeLayoutSwitchKeepsRecentRowsAndFilter(t *testing.T) {
 		t.Fatalf("switching back lost the layout or filter: stacked=%v filter=%q", a.pickerStacked, a.recentFilter)
 	}
 
-	tt.SetSize(720, 800)
+	tt.Resize(720, 800)
 	tt.Frame()
 	browse, browseOK = tt.Find("Browse folder")
 	second, secondOK = tt.Find("Open /work/second")
 	if !browseOK || !secondOK || second.Y <= browse.Y+browse.H || a.pickerStacked {
 		t.Fatalf("narrow window must stack without changing the layout preference: browse=%+v second=%+v", browse, second)
 	}
-	tt.SetSize(1280, 800)
+	tt.Resize(1280, 800)
 	tt.Frame()
 	second, secondOK = tt.Find("Open /work/second")
 	if !secondOK || second.H != recentSplitRowHeight {
@@ -68,6 +66,7 @@ func TestHomeRecentSelectionUsesThemeText(t *testing.T) {
 			a, tt, _ := recentTester(t, recentRepository{Path: "/work/project", Name: "Sample project"})
 			if !dark {
 				a.settings.Theme = "System"
+				a.changed()
 			}
 			tt.SetDark(dark)
 			tt.Frame()
@@ -86,7 +85,8 @@ func TestHomeRecentPanelFillsRemainingSpaceWithAnyResultCount(t *testing.T) {
 				recentRepository{Path: "/work/second", EditorOnly: true},
 			)
 			a.pickerStacked = stacked
-			tt.SetSize(1024, 940)
+			a.changed()
+			tt.Resize(1024, 940)
 			tt.Frame()
 
 			// The list's footer reports how many cards it shows.
@@ -99,6 +99,7 @@ func TestHomeRecentPanelFillsRemainingSpaceWithAnyResultCount(t *testing.T) {
 			for _, step := range []struct{ query, count string }{{"second", "1 folder"}, {"no matches", "0 folders"}} {
 				query := step.query
 				a.recentFilter = query
+				a.changed()
 				tt.Frame()
 				filtered, ok := tt.Find(step.count)
 				if !ok || filtered.Y != footer.Y {
@@ -118,7 +119,8 @@ func TestHomeRecentScrollLeavesTableHeadersAndFooterInPlace(t *testing.T) {
 		t.Run(fmt.Sprintf("stacked=%t", stacked), func(t *testing.T) {
 			a, tt, _ := recentTester(t, repositories...)
 			a.pickerStacked = stacked
-			tt.SetSize(1024, 940)
+			a.changed()
+			tt.Resize(1024, 940)
 			tt.Frame()
 			row, rowOK := tt.Find("Open /work/repository-01")
 			header, headerOK := tt.Find("Folder")
@@ -126,7 +128,7 @@ func TestHomeRecentScrollLeavesTableHeadersAndFooterInPlace(t *testing.T) {
 			if !rowOK || !headerOK || !footerOK || header.Y >= row.Y || row.Y >= footer.Y {
 				t.Fatalf("missing table header, first row or footer: header=%+v row=%+v footer=%+v", header, row, footer)
 			}
-			tt.Wheel(row.X+row.W/2, row.Y+row.H/2, 0, 1000)
+			tt.Scroll(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}, 0, 1000)
 			tt.Advance(time.Second)
 			tt.Frame()
 			last, lastOK := tt.Find("Open /work/repository-12")
@@ -149,6 +151,7 @@ func TestHomeRecentArrowKeysRevealSelection(t *testing.T) {
 		t.Run(fmt.Sprintf("stacked=%t", stacked), func(t *testing.T) {
 			a, tt, _ := recentTester(t, repositories...)
 			a.pickerStacked = stacked
+			a.changed()
 			tt.Frame()
 			if !tt.Focused("Folder path") {
 				t.Fatal("the path field should still receive typing by default")
@@ -237,11 +240,13 @@ func TestHomeLayoutsScreenshot(t *testing.T) {
 			a.openOverviewTab = func(string, overviewIntent) {}
 			a.pickerStacked = tc.stacked
 			if tc.editor {
+				a.recentFilter = "/home"
 			}
 			if tc.empty {
 				a.recentRepositories = nil
 			}
-			tt.SetSize(1024, 940)
+			a.changed()
+			tt.Resize(1024, 940)
 			tt.SetDark(true)
 			tt.Frame()
 			saveScreenshot(t, dir, tc.name, tt)

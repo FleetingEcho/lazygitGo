@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -35,6 +33,7 @@ func TestGuidedOperationUsesLiveProgressAndCanHide(t *testing.T) {
 	a := guidedOperationTestApp()
 	tt := ui.NewTester(a.operationContextView, 640, 760)
 	tt.Frame()
+	tt.Frame()
 
 	for _, want := range []string{
 		"Guided conflict resolution", "Step 2 of 5", "File: src/conflict.txt", "Hunk 2 of 2",
@@ -69,6 +68,8 @@ func TestGuidedOperationUsesLiveProgressAndCanHide(t *testing.T) {
 	// Removing the actual markers advances the derived onboarding stage. No
 	// separate tutorial counter or Git progress state is involved.
 	a.conflictState.adoptText("resolved\n")
+	redraw()
+	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("Mark resolved: Current") {
 		t.Fatalf("the real Result state did not advance to Mark resolved: %q", tt.Texts())
@@ -81,12 +82,14 @@ func TestGuidedOperationUsesLiveProgressAndCanHide(t *testing.T) {
 		t.Fatalf("hide guided onboarding: %v", err)
 	}
 	tt.Frame()
+	tt.Frame()
 	if tt.HasText("Guided conflict resolution") || !tt.HasText("Show guide") {
 		t.Fatalf("Hide guide did not leave a compact restore point: %q", tt.Texts())
 	}
 	if err := tt.Click("Show guide"); err != nil {
 		t.Fatalf("show guided onboarding again: %v", err)
 	}
+	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("Guided conflict resolution") {
 		t.Fatal("Show guide did not restore the instruction panel")
@@ -97,11 +100,14 @@ func TestGuidedOperationFollowsStagedAndContinueState(t *testing.T) {
 	a := guidedOperationTestApp()
 	tt := ui.NewTester(a.operationContextView, 640, 760)
 	tt.Frame()
+	tt.Frame()
 
 	staged := repository.File{Path: "src/conflict.txt", Status: "M ", Staged: true}
 	a.snapshot.Files = []repository.File{staged}
 	a.changeRows = []changeRow{{file: staged, staged: true}}
 	a.conflictState = nil
+	redraw()
+	tt.Frame()
 	tt.Frame()
 	for _, want := range []string{"Review staged: Current", "Continue: Available", "Mark resolved: Earlier", "No conflicts left to resolve"} {
 		if !tt.HasText(want) {
@@ -112,6 +118,8 @@ func TestGuidedOperationFollowsStagedAndContinueState(t *testing.T) {
 	a.snapshot.Files = nil
 	a.changeRows = nil
 	a.selectedFile = -1
+	redraw()
+	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("Continue: Current") {
 		t.Fatalf("an operation without remaining work did not reach Continue: %q", tt.Texts())
@@ -143,6 +151,7 @@ func TestGuidedOperationRecoveryUsesDurableRecord(t *testing.T) {
 			}
 			tt := ui.NewTester(a.operationContextView, 640, 760)
 			tt.Frame()
+			tt.Frame()
 			if !tt.HasText("Made a mistake here? Restore unresolved returns the saved unresolved file and Git stages.") {
 				t.Fatal("the fixed recovery explanation is missing")
 			}
@@ -166,6 +175,7 @@ func TestGuidedOperationRecoveryUsesDurableRecord(t *testing.T) {
 				t.Fatalf("activate %s recovery: %v", test.status, err)
 			}
 			tt.Frame()
+			tt.Frame()
 			if a.confirm == nil || a.confirm.title != test.wantConfirmation {
 				t.Fatalf("recovery used the wrong existing confirmation: %#v", a.confirm)
 			}
@@ -185,8 +195,9 @@ func TestGuidedOperationFitsNarrowPanesAndThemes(t *testing.T) {
 				}
 				record.Initial.Index.Stage2.Present = true
 				a.snapshot.FileRecoveries = []repository.FileRecoveryRecord{record}
-				tt := ui.NewTester(a.operationContextView, width, 1200)
+				tt := ui.NewTester(a.operationContextView, float32(width), 1200)
 				tt.SetDark(dark)
+				tt.Frame()
 				tt.Frame()
 				contextText := "refs/heads/a-very-long-guided-topic-name"
 				if width < 360 {
@@ -243,8 +254,9 @@ func TestOperationContextRespondsToItsPaneWidth(t *testing.T) {
 			}
 			tt := ui.NewTester(func() {
 				a.operationContextView()
-			}, test.width, 220)
+			}, float32(test.width), 220)
 			tt.SetDark(false)
+			tt.Frame()
 			tt.Frame()
 
 			count, found := tt.Find("2 files with conflicts")
