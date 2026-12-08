@@ -132,7 +132,7 @@ func (a *app) selectedWorktreeValue() (repository.Worktree, bool) {
 	if a.selectedWorktree < 0 || a.selectedWorktree >= len(a.snapshot.Worktrees) {
 		return repository.Worktree{}, false
 	}
-	return a.snapshot.Worktrees[a.selectedWorktree], true
+	return a.displayedWorktrees()[a.selectedWorktree], true
 }
 
 func (a *app) openSelectedWorktreeInEditor() {
@@ -193,7 +193,7 @@ func (a *app) openWorktreeSystemTerminal(worktree repository.Worktree) {
 
 func (a *app) compareSelectedWorktree() {
 	worktree, ok := a.selectedWorktreeValue()
-	if !ok || strings.TrimSpace(worktree.Head) == "" {
+	if !ok || worktree.StatusDeferred || strings.TrimSpace(worktree.Head) == "" {
 		return
 	}
 	dirty := worktree.Staged+worktree.Modified+worktree.Untracked > 0
@@ -498,15 +498,16 @@ func (a *app) beginMoveWorktree() {
 }
 
 func (a *app) visibleWorktrees() []int {
-	rows := filteredSourceRows(len(a.snapshot.Worktrees), a.worktreeFilter, func(source int) string {
-		worktree := a.snapshot.Worktrees[source]
+	worktrees := a.displayedWorktrees()
+	rows := filteredSourceRows(len(worktrees), a.worktreeFilter, func(source int) string {
+		worktree := worktrees[source]
 		return strings.Join([]string{worktree.Name, worktree.Path, worktree.Branch, worktree.Head}, "\x00")
 	})
 	if !a.worktreeFilterState.applied.active() {
 		return rows
 	}
 	return slicesKeep(rows, func(source int) bool {
-		return worktreePasses(a.snapshot.Worktrees[source], a.worktreeFilterState.applied)
+		return worktreePasses(worktrees[source], a.worktreeFilterState.applied)
 	})
 }
 
@@ -520,7 +521,7 @@ func (a *app) syncWorktreeRow() {
 
 // worktreeRowMenu is the right-click menu for a linked-worktree row.
 func (a *app) worktreeRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) {
-	worktree, ok := sourceRow(a.visibleWorktrees(), a.snapshot.Worktrees, row.Index)
+	worktree, ok := sourceRow(a.visibleWorktrees(), a.displayedWorktrees(), row.Index)
 	if !ok {
 		return
 	}
@@ -564,7 +565,7 @@ func (a *app) worktreeRowMenu(m *ui.Menu, row ui.ListRow, services ui.Services) 
 	}
 	if !worktree.Missing {
 		m.Separator()
-		if m.Item(tr("Compare with current worktree")).Disabled(a.actionBusy).Chosen() {
+		if m.Item(tr("Compare with current worktree")).Disabled(a.actionBusy || worktree.StatusDeferred).Chosen() {
 			a.selectWorktreeRow(row.Index)
 			a.compareSelectedWorktree()
 		}
@@ -745,6 +746,8 @@ func (a *app) worktreePruneFormModal(c *ui.Context) {
 }
 
 func (a *app) worktreesView(c *ui.Context) {
+	a.requestWorktreeStatuses("", false)
+	worktrees := a.displayedWorktrees()
 	theme := c.Theme()
 	ui.Column(c).Grow(1).Children(func() {
 		a.collapsibleContentPaneSplit(c, &a.filePaneWidth, &a.workspacePaneCollapsed[sectionWorktrees],
@@ -774,11 +777,19 @@ func (a *app) worktreesView(c *ui.Context) {
 						len(visible), len(a.snapshot.Worktrees), func() { a.selectWorktreeRow(0) })
 					visible = a.visibleWorktrees()
 					if len(visible) == 0 {
+						if a.worktreeFilterState.applied.requiresWorktreeStatus() {
+							for _, w := range worktrees {
+								if w.StatusDeferred {
+									listSearchEmpty(c, a.deferredWorktreeStatusLabel())
+									return
+								}
+							}
+						}
 						listSearchEmpty(c, "No worktrees match this search")
 						return
 					}
 					list := a.keyboardList(c, &a.worktreeList, len(visible)).Grow(1).Gap(4).Rows(func(row ui.ListRow) {
-						worktree, _ := sourceRow(visible, a.snapshot.Worktrees, row.Index)
+						worktree, _ := sourceRow(visible, worktrees, row.Index)
 						services := row.Context.Services()
 						a.worktreeRow(row, worktree).ObserveInput(a.rightClickChooses(func() {
 							if a.selectedWorktreeRow != row.Index {
@@ -799,7 +810,7 @@ func (a *app) worktreesView(c *ui.Context) {
 						})
 						return
 					}
-					a.worktreeDetail(c, a.snapshot.Worktrees[a.selectedWorktree])
+					a.worktreeDetail(c, worktrees[a.selectedWorktree])
 				})
 			})
 	})
@@ -851,6 +862,10 @@ func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Eleme
 			}
 			if worktree.Prunable {
 				ui.Badge(rc, tr("Stale"))
+			}
+			if worktree.StatusDeferred {
+				ui.Badge(rc, a.deferredWorktreeStatusLabel())
+				return
 			}
 			if dirty := worktree.Staged + worktree.Modified + worktree.Untracked; dirty > 0 {
 				ui.Badge(rc, trf("%d changes", dirty))
@@ -922,7 +937,7 @@ func (a *app) worktreeDetail(c *ui.Context, worktree repository.Worktree) {
 		iconButton(c, "Open worktree in editor", "Open this worktree in your editor", editIcon, a.actionBusy || worktree.Missing, a.openSelectedWorktreeInEditor)
 		iconButton(c, "Open worktree terminal", "Open a terminal in this worktree", terminalIcon, a.actionBusy || worktree.Missing, a.openSelectedWorktreeTerminal)
 		if !worktree.Current {
-			iconButton(c, "Compare worktree", "Compare the current worktree with this worktree, including its uncommitted changes", compareIcon, a.actionBusy || worktree.Head == "", a.compareSelectedWorktree)
+			iconButton(c, "Compare worktree", "Compare the current worktree with this worktree, including its uncommitted changes", compareIcon, a.actionBusy || worktree.StatusDeferred || worktree.Head == "", a.compareSelectedWorktree)
 		}
 		if !worktree.Current && !worktree.Main && !worktree.Missing {
 			iconButton(c, "Move worktree", "Move this worktree to another path", moveWorktreeIcon, a.actionBusy, a.openSelectedWorktreeMoveForm)
@@ -997,6 +1012,8 @@ func (a *app) worktreeDetail(c *ui.Context, worktree repository.Worktree) {
 	})
 	// The branch line above is about the worktree; the changes below are what is
 	// in it. A rule between them says where one stops and the other starts.
-	ui.Divider(c)
-	a.worktreeChangesPane(c, worktree)
+	if !worktree.Missing {
+		ui.Divider(c)
+		a.worktreeChangesPane(c, worktree)
+	}
 }
