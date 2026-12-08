@@ -591,6 +591,7 @@ type app struct {
 	// counter that tells the cache the filter changed, and the rows it left.
 	reflogFilterOpen bool
 	worktreeChanges  worktreeChangesState
+	worktreeStatuses *worktreeStatusRead
 	// diffThemeFor and diffTheme keep the softened diff colors between frames, so
 	// the viewers see one theme rather than a new one each time.
 	diffThemeFor string

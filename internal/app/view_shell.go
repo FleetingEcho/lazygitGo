@@ -730,6 +730,9 @@ func (a *app) setWorkspaceTab(tab int) {
 		return
 	}
 	previous := a.workspaceTab
+	if tab != previous && (previous == sectionWorktrees || previous == sectionAgents) {
+		a.clearWorktreeStatuses()
+	}
 	// History may show a filtered list while the Graph shows every commit,
 	// so the same index names different commits in the two sections. Carry
 	// the chosen commit across by hash rather than by position.

@@ -52,6 +52,16 @@ func TestOpenRepository(t *testing.T) {
 		t.Errorf("untracked line stats = +%d -%d, want +1 -0",
 			snapshot.Files[0].LinesAdded, snapshot.Files[0].LinesDeleted)
 	}
+	reader := session.(OpeningFileStatsSession)
+	opening, err := reader.OpeningSnapshot(context.Background())
+	if err != nil || !opening.FileStatsDeferred || len(opening.Files) != 1 || opening.Files[0].LinesAdded != 0 {
+		t.Fatalf("opening file list = %+v, deferred = %t, err = %v", opening.Files, opening.FileStatsDeferred, err)
+	}
+	filled, err := reader.OpeningFileStats(context.Background(), opening.Files)
+	if err != nil || !slices.Equal(filled, snapshot.Files) || opening.Files[0].LinesAdded != 0 {
+		t.Fatalf("background counts = %+v, original files = %+v, err = %v", filled, opening.Files, err)
+	}
+
 }
 
 func TestUntrackedLineStatisticsHandleTextEmptyAndBinaryFiles(t *testing.T) {
@@ -367,7 +377,7 @@ func TestSnapshotIgnoresUnavailableOptionalFilters(t *testing.T) {
 	if _, err := session.Snapshot(context.Background()); err != nil {
 		t.Fatalf("an optional custom filter blocked repository opening: %v", err)
 	}
-	files, err := session.(*gitSession).remoteStatusFiles(gitCommands.GetStatusFileOptions{Background: true})
+	files, err := session.(*gitSession).statusFiles(gitCommands.GetStatusFileOptions{Background: true})
 	if err != nil {
 		t.Fatalf("the status command itself was blocked by a custom filter: %v", err)
 	}
@@ -3592,6 +3602,10 @@ func TestSnapshotQuietReusesUnchangedDetails(t *testing.T) {
 	}
 	if len(fourth.Files) == 0 {
 		t.Fatal("a working-tree change is missing from the quiet snapshot")
+	}
+	if len(third.Worktrees) != 1 || third.Worktrees[0].Modified != 0 ||
+		len(fourth.Worktrees) != 1 || !fourth.Worktrees[0].Current || fourth.Worktrees[0].Modified != 1 {
+		t.Fatalf("quiet refresh did not update just the new worktree row: before=%+v after=%+v", third.Worktrees, fourth.Worktrees)
 	}
 }
 
