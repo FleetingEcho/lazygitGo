@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -19,11 +17,11 @@ func TestCacheRefreshBelongsToGroupHeader(t *testing.T) {
 	h.app.cacheUsage.indexBytes = 3 << 20
 	h.app.cacheUsage.avatarBytes = 1 << 20
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Cache settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	refresh, found := h.tester.Find("Refresh cache size")
 	if !found {
@@ -94,8 +92,8 @@ func TestCacheRefreshBelongsToGroupHeader(t *testing.T) {
 		t.Fatalf("refresh changed the wrong cache values: %+v", h.app.cacheUsage)
 	}
 
-	h.tester.SetSize(720, 720)
-	h.tester.Frame()
+	h.tester.Resize(720, 720)
+	h.refresh()
 	if _, found := h.tester.Find("Refresh cache size"); !found {
 		t.Fatal("header refresh is clipped by the narrower settings layout")
 	}
@@ -110,7 +108,7 @@ func TestCacheRefreshBelongsToGroupHeader(t *testing.T) {
 		t.Fatal("the header icon does not open the repository cache manager")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.cacheRepositories.open {
 		t.Fatal("closing the manager after a header-icon click failed")
 	}
@@ -125,18 +123,18 @@ func TestCacheIndexLimitSelector(t *testing.T) {
 	h.app.pathUserData = t.TempDir()
 	h.app.cacheUsage.loaded = true
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Cache settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if got := codeSearchIndexSourceBytesLimit(); got != 10<<30 {
 		t.Fatalf("the default limit is %d, want 10 GiB", got)
 	}
 	if _, ok := h.tester.Find("Index size limit"); !ok {
 		t.Fatal("the index size limit row is missing")
 	}
-	h.app.applyIndexLimitChoice(nil, "2 GiB")
+	h.app.applyIndexLimitChoice("2 GiB")
 	if h.app.settings.CodeSearchIndexLimitGiB != 2 || codeSearchIndexSourceBytesLimit() != 2<<30 {
 		t.Fatalf("the choice was not applied: setting %d, limit %d", h.app.settings.CodeSearchIndexLimitGiB, codeSearchIndexSourceBytesLimit())
 	}

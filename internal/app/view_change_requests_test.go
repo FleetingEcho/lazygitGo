@@ -177,7 +177,7 @@ func assertBitbucketReviewRenders(t *testing.T, tool string, responses map[strin
 	}
 	assertText := func(labels ...string) {
 		t.Helper()
-		h.tester.Frame()
+		h.refresh()
 		for _, label := range labels {
 			if !h.tester.HasText(label) {
 				t.Errorf("Pull Request missing %q in %q", label, h.texts())
