@@ -225,19 +225,119 @@ func keyboardCommands() []keyboardCommand {
 }
 
 func (a *app) keyboardActionGroup() string {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_commands.go
-	return *new(string)
+	switch a.focusedKeyboardPane() {
+	case "toolbar", "status", "sidebar":
+		return ""
+	case "diff", "history-diff", "branch-diff", "stash-diff", "file-history-diff", "comparison-diff":
+		return "Diff review"
+	case "commit-files", "branch-files", "stash-files", "comparison-files", "file-history-files", "file-history", "branch-commits":
+		return "Historical files"
+
+	case "remote-branches":
+		return "Remote branches"
+	}
+	switch a.workspaceTab {
+	case sectionChanges:
+		return "Changes"
+	case sectionHistory, sectionGraph:
+		return "History and graph"
+	case sectionBranches:
+		return "Branches"
+	case sectionStash:
+		return "Stash"
+	case sectionTags:
+		return "Tags"
+	case sectionWorktrees:
+		return "Worktrees"
+	case sectionAgents:
+		return "Agent tasks"
+	case sectionSubmodules:
+		return "Submodules"
+	case sectionReflog:
+		return "Reflog"
+	}
+	return ""
 }
 
 // registerCustomCommandKeys gives user bindings first refusal across all
 // global workspace shortcuts. Callers must invoke it before global keys, after
 // modal and text-input early returns so typing and dialogs remain intact.
-func (a *app) registerCustomCommandKeys() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_commands.go
+func (a *app) registerCustomCommandKeys(bind keyBinder) {
+	if a.textFocused() || a.state != stateReady || a.editorOnlyWorkspace() || a.terminalVisible() || a.fileEditing {
+		return
+	}
+	if a.workspaceTab == sectionChanges && a.conflictState != nil && a.conflictStageTab == 3 {
+		return
+	}
+	group := a.keyboardActionGroup()
+	for _, command := range a.settings.CustomCommands {
+		if !customCommandInContext(command, group) {
+			continue
+		}
+		mods, key, ok := parseCustomCommandKey(command.Key)
+		if !ok {
+			continue
+		}
+		command := command
+		bind(mods, key, customShortcutDefinition(command), func() {
+			a.runCustomCommandByMenu(command)
+		})
+	}
 }
 
-func (a *app) registerGitCommands() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/keyboard_commands.go
+func (a *app) registerGitCommands(bind keyBinder) {
+	if a.textFocused() || a.editorOnlyWorkspace() || a.keyEdit.recording != "" {
+		return
+	}
+	group := a.keyboardActionGroup()
+	changesDiff := a.workspaceTab == sectionChanges && group == "Diff review" && a.focusedKeyboardPane() == "diff" && a.diffState != nil
+	inScope := func(command keyboardCommand) bool {
+		return command.group == group || (changesDiff && command.opensChangesCommitForm())
+	}
+	a.keyServices = currentServices()
+	// The blame view is a read-only report on one file. While it is open the
+	// keys that act on the chosen file (Space to stage, D to discard, I to
+	// ignore, and the rest of the Changes commands) must not fire through it,
+	// so a key pressed over the report does nothing to the working tree.
+	blameOpen := a.blameState != nil || a.blameLoading
+	if blameOpen {
+		bind(0, ui.KeyEscape, shortcutDefinition{
+			id: "git/Changes/Close blame", chord: "Esc", label: tr("Close blame"),
+		}, a.closeBlame)
+	}
+	keys := a.keyResolution()
+	commands, refs := keyboardCommands(), keyCommandRefs()
+	// An action of the focused scope takes a key before an Everywhere action
+	// on the same key: a selected tag's Push tag keeps its P over global push.
+	scoped := map[boundKey]bool{}
+	for i, command := range commands {
+		if inScope(command) && command.group != "Everywhere" {
+			for _, b := range keys.byID[refs[i].id] {
+				scoped[b] = true
+			}
+		}
+	}
+	for i, command := range commands {
+		if blameOpen && command.group == "Changes" {
+			continue
+		}
+		if command.group != "Everywhere" && !inScope(command) {
+			continue
+		}
+		command, ref := command, refs[i]
+		for _, b := range keys.byID[ref.id] {
+			if command.group == "Everywhere" && scoped[b] {
+				continue
+			}
+			definition := shortcutDefinition{
+				id:    "git/" + command.group + "/" + command.label,
+				chord: keyDefinitionChord(ref, b), label: tr(command.label),
+			}
+			bind(b.mods, b.key, definition, func() {
+				command.run(a)
+			})
+		}
+	}
 }
 
 func (a *app) copyKeyboardCommits() {
