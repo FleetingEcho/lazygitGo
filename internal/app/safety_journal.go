@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"fmt"
+	s "github.com/egoist/mygo/style"
 
 	"slices"
 	"time"
@@ -182,14 +184,83 @@ func operationScopeDetail(record repository.OperationRecord) string {
 }
 
 // emptyJournalState is the centered note of a list with nothing in it.
-func emptyJournalState(theme *ui.Theme, title, hint string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/safety_journal.go
+func emptyJournalState(title, hint string) {
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(34, 20), s.NoShrink(true)).Children(func() {
+		ui.Icon(softResetIcon).Style(s.FontSize(26), s.TextColor(s.Palette.TextMuted))
+		ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
+		if hint != "" {
+			ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.TextAlign(s.Center), s.MaxWidth(440))
+		}
+	})
 }
 
 // safetyJournalBody lists what the journal recorded as cards: a dot for what
 // the entry means, the action and when it ran, and an Undo where one is safe.
 func (a *app) safetyJournalBody() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/safety_journal.go
+	ui.DynamicOn(live(func() string { return a.journalNotice }), func(notice string) {
+		if notice != "" {
+			ui.Text(notice).Selectable().Style(s.TextColor(s.Palette.Warning))
+		}
+	})
+	ui.DynamicOn(live(func() string {
+		return fmt.Sprintf("%t %q %+v", a.safetyJournalEnabled(), a.journalReveal, a.snapshot.Operations)
+	}), func(string) {
+		reveal := a.journalReveal
+		a.journalReveal = ""
+		if len(a.snapshot.Operations) == 0 {
+			hint := "Discards, resets, rebases, branch deletions, dropped stashes and patch applications appear here. Safe recovery is revalidated before every Undo."
+			if !a.safetyJournalEnabled() {
+				hint = "Commit, stash, checkout, merge and similar actions are not recorded while the safety journal is off. Staging and discarding selected lines still are."
+			}
+			emptyJournalState("Nothing recorded yet", hint)
+			return
+		}
+		window := ui.Current()
+		for _, record := range a.snapshot.Operations {
+			a.safetyJournalRow(record, reveal != "" && record.ID == reveal, window)
+		}
+		ui.Text(fmt.Sprintf(tr("%d journal entries"), len(a.snapshot.Operations))).
+			Style(s.TextColor(s.Palette.TextMuted), smallText(2))
+	})
+}
+
+func (a *app) safetyJournalRow(record repository.OperationRecord, targeted bool, window *ui.Context) {
+	row := ui.Row().Style(s.Width(s.Fill), s.MinHeight(58), s.Align(s.Center), s.Gap(12), s.Padding(9, 12), s.NoShrink(true),
+		s.Background(s.Palette.Surface), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	if targeted {
+		row.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
+	}
+	row.Children(func() {
+		ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(journalStatusColor(ui.Untrack(window.Theme), record)))
+		ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(record.Summary).Style(s.SingleLine(true)).Tooltip(record.Summary)
+			detail := time.Unix(record.CreatedAt, 0).Format("2006-01-02 15:04")
+			if scope := a.journalScopeDetail(record); scope != "" {
+				detail += " · " + scope
+			}
+			if heads := operationHeadDetail(record); heads != "" {
+				detail += " · " + heads
+			}
+			ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true)).Tooltip(detail)
+			if record.Error != "" {
+				ui.Text(record.Error).Style(s.TextColor(s.Palette.Danger), smallText(2), s.SingleLine(true)).Tooltip(record.Error)
+			}
+		})
+		tooltip := tr("A recovery copy is also listed under Recovery & checkpoints.")
+		if record.Snapshot == nil {
+			tooltip = operationStatusLabel(record)
+		} else if record.UndoStartedAt != 0 && record.AfterSnapshot != nil {
+			tooltip = tr("Both before and after recovery points remain available for review.")
+		}
+		ui.Badge(operationStatusLabel(record)).Tooltip(tooltip)
+		if record.CanUndo() {
+			iconButton(tr("Undo")+" "+record.ID, "Recheck the repository, then undo this exact operation", undoIcon,
+				func() bool { return a.actionBusy }, func() { a.confirmUndoOperation(record) })
+		}
+		iconButton(tr("Delete")+" "+record.ID, "Delete this safety journal entry", trashIcon,
+			func() bool { return a.actionBusy || !record.CanDelete() }, func() { a.confirmDeleteOperation(record) })
+	})
 }
 
 // journalScopeDetail is where an entry ran. The checkout's path is shown only
