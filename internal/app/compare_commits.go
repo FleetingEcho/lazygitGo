@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"fmt"
+	s "github.com/egoist/mygo/style"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -343,35 +345,237 @@ func (a *app) compareCommitDetailViewState() commitDetailViewState {
 // compareModeTabs chooses what the refs mean. Changing it re-reads an applied
 // comparison at once.
 func (a *app) compareModeTabs() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
+	modes := [...]struct{ label, tooltip string }{
+		compareModeBranch: {"Branch changes", "Compare the common ancestor with the To ref to see what changed on that side since the refs diverged."},
+		compareModeExact:  {"Exact difference", "Compare the current contents of the From and To refs, including changes made on either side."},
+	}
+	tabs := ui.TabsBase(bindFunc(func() int { return int(a.compare.mode) }, func(index int) {
+		a.compare.mode = index
+		a.refreshAppliedCompare()
+	}))
+	recordedInput(tabs.List)
+	window := ui.Current()
+	tabs.List.Label(tr("Compare as")).Style(s.Direction(s.Horizontal), themed(func(t *ui.Theme) s.Attr { return s.Gap(t.Space(1)) }))
+	tabs.List.Children(func() {
+		for index, mode := range modes {
+			tab := tabs.Tab().Tooltip(tr(mode.tooltip))
+			tab.Style(themed(func(t *ui.Theme) s.Attr { return s.Padding(t.Space(2), t.Space(3)) }),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.TextColor(s.Palette.TextMuted),
+				s.Hover(s.TextColor(s.Palette.Text)),
+				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Bold)))
+			tab.Draw(func(p *ui.Painter, r ui.Rect) {
+				if int(a.compare.mode) != index {
+					return
+				}
+				theme := ui.Untrack(window.Theme)
+				inset, height := theme.Space(1.5), theme.Space(0.5)
+				p.Fill(ui.Rect{X: r.X + inset, Y: r.Y + r.H - height, W: r.W - 2*inset, H: height}, theme.Accent, height/2)
+			})
+			ui.Watch(live(func() int { return int(a.compare.mode) }), func(_, _ int) { tab.Repaint() })
+			tab.Children(func() { ui.Text(tr(mode.label)).Style(s.SingleLine(true)) })
+		}
+	})
 }
 
 // compareSummary is the one-line account of the comparison: where the two
 // diverged, and what the files changed in total.
 func (a *app) compareSummary() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
+	type shown struct {
+		from, to, base        string
+		loaded                bool
+		files, added, deleted int
+	}
+	ui.DynamicOn(live(func() shown {
+		now := shown{from: shortCompareRef(a.compare.appliedFrom), to: shortCompareRef(a.compare.appliedTo),
+			files: len(a.compare.files), loaded: a.compare.commits.loaded, base: a.compare.commits.comparison.MergeBase}
+		for _, file := range a.compare.files {
+			now.added += file.LinesAdded
+			now.deleted += file.LinesDeleted
+		}
+		return now
+	}), func(now shown) {
+		window := ui.Current()
+		muted := ui.Untrack(window.Theme).TextMuted
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			if now.loaded {
+				if now.base != "" {
+					cockpitChipTip(trf("merge base %s", now.base[:min(len(now.base), 8)]),
+						trf("The latest commit %s and %s have in common", now.from, now.to)+"\n"+now.base, muted, nil)
+				} else {
+					cockpitChipTip(tr("no common history"),
+						tr("These refs share no commits; Branch changes compares them directly."), muted, nil)
+				}
+			}
+			cockpitChip(trf("%d files changed", now.files), muted, nil)
+			if now.added+now.deleted > 0 {
+				ui.Text("+"+groupedNumber(now.added)).Style(s.TextColor(s.Palette.Success), smallText(1))
+				ui.Text("−"+groupedNumber(now.deleted)).Style(s.TextColor(s.Palette.Danger), smallText(1))
+			}
+		})
+	})
 }
 
 // compareResultTabs is one row of tabs for the whole result: the commits only
 // the second ref has, those only the first has, and the changed files.
 func (a *app) compareResultTabs() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
+	count := func(n int, more bool) string {
+		if more {
+			return fmt.Sprintf("%d+", n)
+		}
+		return fmt.Sprintf("%d", n)
+	}
+	ui.DynamicOn(live(func() [3]string {
+		if !a.compareCommitsAvailable() {
+			return [3]string{}
+		}
+		found := a.compare.commits.comparison
+		from, to := shortCompareRef(a.compare.appliedFrom), shortCompareRef(a.compare.appliedTo)
+		return [3]string{
+			trf("Only in %s", to) + " · " + count(len(found.Ahead), found.AheadMore),
+			trf("Only in %s", from) + " · " + count(len(found.Behind), found.BehindMore),
+			tr("Files") + " · " + count(len(a.compare.files), false),
+		}
+	}), func(labels [3]string) {
+		if labels[0] == "" {
+			return
+		}
+		tab := bindFunc(func() int { return int(a.compare.tab) }, func(index int) {
+			a.compare.tab = index
+			a.chooseCompareTab()
+		})
+		recordedInput(ui.Tabs(tab, labels[:]...).Element).Label(tr("Comparison results"))
+	})
 }
 
 // compareCommitsView is the commit tabs: the commits on one side of the
 // comparison, and the shared detail of the chosen one.
-func (a *app) compareCommitsView(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
+func (a *app) compareCommitsView() {
+	center := s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))
+	collapsiblePaneSplitNested(&a.compare.listWidth, &a.workspacePaneCollapsed[sectionCompare],
+		"Expand list pane", func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(0, comparePaneDividerInset/4, 0, 0)).Children(func() {
+				islandCard(ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(a.compareCommitList)
+			})
+		}, func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(0, 0, 0, comparePaneDividerInset/4)).Children(func() {
+				islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).Children(func() {
+					// The detail is shown once: here, or in the full-size view,
+					// so its lists and scroll positions stay unambiguous.
+					ui.Show(live(func() bool { return a.compare.detailMax }), func() {
+						ui.Column().Style(center).Children(func() {
+							ui.Text(tr("Shown in the full-size view.")).Style(s.TextColor(s.Palette.TextMuted))
+						})
+					}, a.compareCommitDetail)
+				})
+			})
+		})
+	a.compareDetailModal()
+}
+
+// compareCommitDetail is the chosen commit of a comparison.
+func (a *app) compareCommitDetail() {
+	a.commitDetailBody(a.compareCommitsSelected, "Select a commit to see its files and diff.",
+		func(commit repository.Commit) { a.commitActionIconsWithHistory(commit, false) },
+		a.compareCommitDetailViewState())
 }
 
 // compareDetailModal is the chosen commit's detail at the size of the window,
 // with a button to close it. It closes by itself when the commit goes away.
-func (a *app) compareDetailModal(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
+func (a *app) compareDetailModal() {
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if _, ok := a.compareCommitsSelected(); !ok && a.compare.detailMax {
+			a.compare.detailMax = false
+			redraw()
+		}
+	})
+	modalOverlay(func() bool { return a.compare.detailMax }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(func() { a.compare.detailMax = false }))
+		back.Children(func() {
+			ui.Column().Role(ui.RoleDialog).Label(tr("Commit")).Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)),
+				s.Padding(16), s.Gap(10), s.Background(s.Palette.Background)).Children(a.compareCommitDetail)
+		})
+	})
 }
 
-func (a *app) compareCommitList(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
+func (a *app) compareCommitList() {
+	state := &a.compare.commits
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Icon(commitIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+		ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
+		commitCountBadge(func() (int, bool) { return len(a.compareCommitsShown()), a.compareCommitsMore() })
+		paneCollapseButton(&a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
+	})
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if shown := a.compareCommitsShown(); len(shown) > 0 && (state.selected < 0 || state.selected >= len(shown)) {
+			state.selected = 0
+			redraw()
+		}
+	})
+	state.list.Selected = &state.selected
+	state.list.Key = func(index int) any { return a.compareCommitsShown()[index].Hash }
+	state.list.Label = func(index int) string { return a.compareCommitsShown()[index].Subject }
+	ui.Show(live(func() bool { return len(a.compareCommitsShown()) == 0 }), func() {
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text(live(func() string {
+				ref := shortCompareRef(a.compare.appliedTo)
+				if a.compare.tab == compareTabBehind {
+					ref = shortCompareRef(a.compare.appliedFrom)
+				}
+				return trf("No commits only in %s.", ref)
+			})).Style(s.TextColor(s.Palette.TextMuted))
+		})
+	}, func() {
+		list := a.keyboardList(&state.list, a.compareCommitsShown,
+			func(commit repository.Commit) string { return commit.Hash }, a.compareCommitRow)
+		list.Style(s.Grow(1), s.MinHeight(0))
+	})
+	ui.Show(live(a.compareCommitsMore), func() {
+		ui.Text(trf("Showing the newest %d commits.", repository.CompareCommitsLimit)).
+			Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+	})
+}
+
+func (a *app) compareCommitRow(commit repository.Commit, row ui.ListRow) {
+	services := currentServices()
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
+		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
+	}))
+	hover := ui.NewSignal(false)
+	element.OnHover(func(in bool) { hover.Set(in) })
+	element.Children(func() {
+		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
+		detail := func(text string) ui.Element {
+			return ui.Text(text).Style(secondary, s.SingleLine(true), s.MinWidth(0))
+		}
+		a.authorAvatar(commit, 18)
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(commit.Subject).Style(s.SingleLine(true)).Tooltip(commit.Subject)
+			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+				detail(commit.ShortHash)
+				detail(commit.AuthorName).Tooltip(commit.AuthorName)
+				if commit.UnixTimestamp != 0 {
+					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
+						Style(secondary, s.SingleLine(true), s.MinWidth(0))
+				}
+			})
+		})
+		ui.Show(func() bool { return hover.Get() && a.sectionVisible(sectionHistory) }, func() {
+			button := ui.ButtonBase().Style(s.Padding(3), s.NoShrink(true)).
+				Label(tr("Open in History")).Tooltip(tr("Open this commit in History")).
+				OnClick(handler(func() { a.showCommitInHistory(commit.Hash) }))
+			button.Children(func() {
+				ui.Icon(historyIcon).Style(secondary, themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
+			})
+		})
+	})
+	element.ObserveInput(a.rightClickChooses(handler(func() { a.compare.commits.selected = row.Index() })))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		a.commitRowMenuWithHistory(m, commit, services, false)
+		redraw()
+	})
 }
 
 // compareShownDiff is the diff on screen in the Compare section, for the
@@ -409,5 +613,16 @@ func (a *app) compareShownDiff() (shownDiff, bool) {
 // compareDetailMaxButton opens the commit detail in the full-size modal, or
 // closes it from inside. It stands in for the pane maximize button, which the Compare page has no use for.
 func (a *app) compareDetailMaxButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
+	ui.DynamicOn(live(func() bool { return a.compare.detailMax }), func(maximized bool) {
+		if maximized {
+			// In the modal the same spot, on the title's line, closes it.
+			iconButton("Close", "Escape", closeIcon, nil, func() { a.compare.detailMax = false })
+			return
+		}
+		button := navButtonBase().Label(tr("Maximize")).Tooltip(tr("Show this commit in a full-size view"))
+		button.Style(s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+		button.Children(func() { ui.Icon(expandIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted)) })
+		button.OnClick(handler(func() { a.compare.detailMax = true }))
+	})
 }
