@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	s "github.com/egoist/mygo/style"
 	"net/url"
 	"sort"
 	"strings"
@@ -198,12 +199,19 @@ func (s *listFilterState) summary(spec listFilterSpec) string {
 // listFilterButton is the filter button of a list's heading; it is lit while a
 // filter is in force.
 func (a *app) listFilterButton(state *listFilterState, spec listFilterSpec) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
+	commitFilterButton(spec.tooltip, func() bool { return state.applied.active() }, func() {
+		state.draft = state.applied.clone()
+		state.open = true
+	})
 }
 
 // listFilterChip shows what the filter in force narrows to, under the heading.
 func (a *app) listFilterChip(state *listFilterState, spec listFilterSpec) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
+	ui.Show(live(func() bool { return state.applied.active() }), func() {
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			ui.Badge(live(func() string { return state.summary(spec) }))
+		})
+	})
 }
 
 func (a *app) applyListFilter(state *listFilterState, spec listFilterSpec) {
@@ -223,13 +231,164 @@ func (a *app) clearListFilter(state *listFilterState, spec listFilterSpec) {
 	}
 }
 
-// listFilterModal is the dialog of one list filter, over the page it filters.
-func (a *app) listFilterModal(state *listFilterState, spec listFilterSpec) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
+// listFilterModal shows a list's filter dialog while state.open.
+func (a *app) listFilterModal(state *listFilterState, spec func() listFilterSpec) {
+	closeDialog := func() { state.open = false }
+	modalOverlay(func() bool { return state.open }, func() {
+		if state.draft.Texts == nil {
+			state.draft.Texts = map[string]string{}
+		}
+		if state.draft.Choices == nil {
+			state.draft.Choices = map[string]map[string]bool{}
+		}
+		// The options and their counts are those of the time it opens.
+		spec := ui.Untrack(spec)
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(closeDialog))
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr(spec.title))
+			panel.Style(s.Width(560), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(16),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+			panel.OnPressOutside(handler(closeDialog))
+			panel.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
+						ui.Icon(filterIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+					})
+					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+						ui.Text(tr(spec.title)).Style(s.FontSize(19), s.FontWeight(s.Bold))
+						ui.Text(tr(spec.subtitle)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+					})
+					iconButton("Close filter", "Escape", closeIcon, nil, closeDialog)
+				})
+				ui.Divider()
+				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+					a.listFilterBody(state, spec)
+				})
+				ui.Divider()
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Spacer().Style(s.Grow(1))
+					dialogSecondaryButton(tr("Clear")).OnClick(handler(func() { a.clearListFilter(state, spec) }))
+					navPrimaryButton(tr("Apply filter")).OnClick(handler(func() { a.applyListFilter(state, spec) }))
+				})
+			})
+		})
+	})
 }
 
 func (a *app) listFilterBody(state *listFilterState, spec listFilterSpec) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
+	label := func(icon *ui.SVG, text string) {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			if icon != nil {
+				ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			}
+			ui.Text(tr(text)).Style(s.FontWeight(s.Bold), smallText(1))
+		})
+	}
+	textField := func(field listFilterField, half bool) {
+		col := ui.Column().Style(s.Gap(8))
+		if half {
+			col.Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+		} else {
+			col.Style(s.Width(s.Fill))
+		}
+		col.Children(func() {
+			label(field.icon, field.label)
+			value := bindFunc(func() string { return state.draft.Texts[field.key] }, func(v string) {
+				state.draft.Texts[field.key] = v
+			})
+			input := ui.TextInput(value).Placeholder(tr(field.placeholder)).OnSubmit(handler(func() {
+				a.applyListFilter(state, spec)
+			}))
+			recordedField(input.Element).Label(tr(field.label)).Style(s.Width(s.Fill))
+		})
+	}
+	const columns = 4
+	ui.Column().Style(s.Width(s.Fill), s.Gap(18), s.Padding(0, 6, 0, 0)).Children(func() {
+		fields := spec.fields
+		for index := 0; index < len(fields); index++ {
+			field := fields[index]
+			switch field.kind {
+			case listFilterText:
+				if field.half && index+1 < len(fields) && fields[index+1].kind == listFilterText && fields[index+1].half {
+					next := fields[index+1]
+					ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+						textField(field, true)
+						textField(next, true)
+					})
+					index++
+					continue
+				}
+				textField(field, false)
+			case listFilterChoice:
+				options := field.options()
+				if len(options) == 0 {
+					continue
+				}
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+						label(field.icon, field.label)
+						ui.Spacer().Style(s.Grow(1))
+						any := navButtonBase().Label(tr("Any")).Style(s.Padding(2, 6))
+						any.OnClick(handler(func() { state.draft.Choices[field.key] = map[string]bool{} }))
+						any.Children(func() {
+							ui.Text(tr("Any")).Style(s.TextColor(s.Palette.Accent), smallText(1))
+						})
+					})
+					for start := 0; start < len(options); start += columns {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+							for _, option := range options[start:min(start+columns, len(options))] {
+								name := option
+								if !field.raw {
+									name = tr(option)
+								}
+								count := 0
+								if field.count != nil {
+									count = field.count(option)
+								}
+								on := func() bool { return state.draft.Choices[field.key][option] }
+								checked := bindFunc(on, func(v bool) {
+									if state.draft.Choices[field.key] == nil {
+										state.draft.Choices[field.key] = map[string]bool{}
+									}
+									state.draft.Choices[field.key][option] = v
+								})
+								ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+									recordedInput(ui.Checkbox(checked, fmt.Sprintf("%s (%d)", name, count))).
+										Disabled(liveBool(func() bool { return count == 0 && !on() }))
+								})
+							}
+						})
+					}
+				})
+			case listFilterTime:
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+						label(historyIcon, field.label)
+						ui.Spacer().Style(s.Grow(1))
+						for _, preset := range []struct {
+							label string
+							days  int
+						}{{"Today", 0}, {"7 days", 7}, {"30 days", 30}} {
+							button := navButton(tr(preset.label)).Style(s.Padding(3, 9))
+							button.OnClick(handler(func() {
+								now := time.Now()
+								start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+								state.draft.Since = start.AddDate(0, 0, -preset.days)
+								state.draft.Until = time.Time{}
+							}))
+						}
+					})
+					commitFilterTimeBound(tr("From"), &state.draft.Since)
+					commitFilterTimeBound(tr("To"), &state.draft.Until)
+				})
+			}
+		}
+	})
 }
 
 // listFilterPage names one page's filter for the shell and the repository reset.
@@ -248,7 +407,9 @@ func (a *app) listFilterPages() []listFilterPage {
 }
 
 func (a *app) listFilterModals() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/list_filter.go
+	for _, page := range a.listFilterPages() {
+		a.listFilterModal(page.state, page.spec)
+	}
 }
 
 func (a *app) resetListFilters() {

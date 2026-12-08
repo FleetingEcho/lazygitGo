@@ -1,26 +1,66 @@
 package app
 
 import (
+	"fmt"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"math"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// commitDiffStatBlocks keeps a fixed six-square footprint for every commit.
-// Mixed changes always show both colors, even for a very small minority.
+// commitDiffStatBlocks draws a commit row's change statistics, which arrive as
+// they are read.
 func (a *app) commitDiffStatBlocks(commit repository.Commit) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diffstat.go
+	if commit.IsInternalRecovery() {
+		// These are topology/archival nodes, not ordinary user commits. In
+		// particular, workspace metadata can contain the full index, worktree and
+		// pinned objects; asking Git for its line totals can take seconds and
+		// hundreds of megabytes. Keep the row explicit without entering the
+		// progressive statistics queue.
+		ui.Badge(tr("Recovery"))
+		return
+	}
+	type stat struct {
+		added, deleted int
+		ready, skipped bool
+	}
+	ui.DynamicOn(live(func() stat {
+		added, deleted, ready := a.commitLineCounts(commit)
+		return stat{added, deleted, ready, ready && a.commitStatsSkipped(commit)}
+	}), func(found stat) {
+		size := max(float32(6), ui.Untrack(func() float32 { return ui.Current().Theme().FontSize })/2)
+		switch {
+		case !found.ready:
+			pendingDiffStatBlocks(commit.ShortHash, size)
+		case found.skipped:
+			skippedDiffStatBlocks(commit.ShortHash, size)
+		default:
+			commitDiffStatBlocksSized(commit.ShortHash, found.added, found.deleted, size)
+		}
+	})
 }
 
 // skippedDiffStatBlocks is the six squares of a commit whose lines were not
 // counted: all neutral, with a tooltip that says why, never a count of zero.
 func skippedDiffStatBlocks(hash string, size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diffstat.go
+	label := trf("The lines of %s are not counted", hash)
+	row := ui.Row().Label(label).Description(label).Style(diffStatRow)
+	row.Children(func() {
+		for i := 0; i < 6; i++ {
+			diffStatBlock(size, s.Background(s.Palette.TextMuted.Alpha(0.35)))
+		}
+	})
+	skippedLinesTooltip(row)
 }
 
 // skippedLinesTooltip says why a commit shows no line counts.
 func skippedLinesTooltip(anchor ui.Element) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diffstat.go
+	richTooltip(anchor, richTip{
+		Title: tr("Lines not counted"),
+		Body:  trf("This commit changes more than %d files, so its added and deleted lines are not counted.", repository.LargeCommitFileLimit),
+	})
 }
 
 // commitFileDiffStat is the figure at the end of a commit's changed-file row:
@@ -28,17 +68,57 @@ func skippedLinesTooltip(anchor ui.Element) {
 // count them, a dash that explains itself. A selected row is highlighted, so
 // its count text is drawn strong.
 func commitFileDiffStat(file repository.CommitFile, strong bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diffstat.go
+	if !file.LinesSkipped {
+		fileDiffStatCounts(file.Path, file.LinesAdded, file.LinesDeleted, strong)
+		return
+	}
+	label := trf("The lines of %s are not counted", file.Path)
+	dash := ui.Row().Label(label).Style(s.NoShrink(true), s.Align(s.Center))
+	dash.Children(func() {
+		ui.Text("—").Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+	})
+	skippedLinesTooltip(dash)
 }
 
 // commitDiffStatBlocksSized is commitDiffStatBlocks with squares of the given
 // size, for places where they are the main figure.
 func commitDiffStatBlocksSized(hash string, added, deleted int, size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diffstat.go
+	green := 0
+	switch {
+	case added > 0 && deleted > 0:
+		green = min(5, max(1, int(math.Round(6*float64(added)/(float64(added)+float64(deleted))))))
+	case added > 0:
+		green = 6
+	}
+	label := trf("Diff statistics for %s: %d additions, %d deletions", hash, added, deleted)
+	row := ui.Row().Label(label).Description(label).Style(diffStatRow)
+	row.Children(func() {
+		for i := 0; i < 6; i++ {
+			color := s.Palette.Danger
+			if added == 0 && deleted == 0 {
+				color = s.Palette.TextMuted.Alpha(0.35)
+			} else if i < green {
+				color = s.Palette.Success
+			}
+			block := diffStatBlock(size, s.Background(color)).Description(label)
+			commitDiffStatTooltip(block, added, deleted)
+		}
+	})
+	commitDiffStatTooltip(row, added, deleted)
 }
 
 func commitDiffStatTooltip(anchor ui.Element, added, deleted int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diffstat.go
+	ui.TooltipBase(anchor, "+"+groupedNumber(added)+" −"+groupedNumber(deleted), func(tip ui.Element) {
+		tip.Style(s.Padding(6, 9), s.Radius(5), s.Background(s.Palette.Surface), s.BorderWidth(1),
+			s.BorderColor(s.Palette.Border), s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2)}),
+			s.Margin(0, 0, 6, 0))
+		tip.Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text("+"+groupedNumber(added)).Style(s.TextColor(s.Palette.Success), s.SingleLine(true))
+				ui.Text("−"+groupedNumber(deleted)).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true))
+			})
+		})
+	})
 }
 
 // fileDiffStatCounts shows the exact number of added and deleted lines on a
@@ -47,14 +127,42 @@ func commitDiffStatTooltip(anchor ui.Element, added, deleted int) {
 // loader has no textual line count. A selected row carries a highlight
 // background, so its text is drawn strong (bold) and stays clear over it.
 func fileDiffStatCounts(path string, added, deleted int, strong bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diffstat.go
+	label := trf("Diff statistics for %s: %d additions, %d deletions", path, added, deleted)
+	ui.Row().Label(label).Tooltip(label).Style(s.Gap(6), s.NoShrink(true), s.Align(s.Center)).Children(func() {
+		additions := ui.Text(fmt.Sprintf("+%d", added)).Style(s.TextColor(s.Palette.Success), smallText(1))
+		deletions := ui.Text(fmt.Sprintf("−%d", deleted)).Style(s.TextColor(s.Palette.Danger), smallText(1))
+		if strong {
+			additions.Style(s.FontWeight(s.Bold))
+			deletions.Style(s.FontWeight(s.Bold))
+		}
+	})
 }
 
-// pendingDiffStatBlocks is the diff statistic's six squares while the counts are
-// still being read: the same squares, lit one after another, so the row says
-// they are loading instead of showing a commit that changed nothing. Each frame
-// schedules the next while it is drawn, so the animation stops by itself once
-// the row is no longer shown.
+// pendingDiffStatBlocks runs a light along six blocks while the statistics are
+// read. It animates by repainting itself.
 func pendingDiffStatBlocks(hash string, size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diffstat.go
+	const count = 6
+	const step = 130 * time.Millisecond
+	label := trf("Reading the diff statistics of %s", hash)
+	ui.Row().Label(label).Description(label).Style(diffStatRow).Children(func() {
+		for i := 0; i < count; i++ {
+			diffStatBlock(size, s.Attr{}).Draw(func(p *ui.Painter, r ui.Rect) {
+				alpha := float32(0.25)
+				switch int(p.Now().UnixMilli()/step.Milliseconds())%(count+2) - i {
+				case 0:
+					alpha = 1
+				case 1:
+					alpha = 0.6
+				}
+				p.Fill(r, p.Theme().TextMuted.Alpha(0.2+0.6*alpha), 1)
+				p.RepaintAfter(step)
+			})
+		}
+	})
 }
+
+func diffStatBlock(size float32, color s.Attr) ui.Element {
+	return ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Radius(1), color)
+}
+
+var diffStatRow = s.Of(s.Gap(2), s.NoShrink(true), s.Align(s.Center))

@@ -2,6 +2,7 @@ package app
 
 import (
 	_ "embed"
+	s "github.com/egoist/mygo/style"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -21,5 +22,14 @@ var (
 // appLogo draws the application icon at size DIPs, or the single-color mark if
 // the image cannot be decoded.
 func appLogo(size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/app_logo.go
+	appLogoOnce.Do(func() {
+		if bitmap, err := ui.DecodeBitmap(appLogoPNG); err == nil {
+			appLogoBitmap = bitmap
+		}
+	})
+	if appLogoBitmap == nil {
+		ui.Icon(appIcon).Style(s.FontSize(size*0.55), s.TextColor(s.Palette.Accent))
+		return
+	}
+	ui.Image(appLogoBitmap).Fit(ui.Contain).Label(appName).Style(s.Width(size), s.Height(size))
 }

@@ -752,12 +752,6 @@ func (a *app) beginStageFile(file repository.File, stage bool) {
 	})
 }
 
-// iconButton is a compact panel button showing an icon, with an accessible
-// label and the same Tooltip in enabled and disabled states.
-func iconButton(label, tooltip string, icon *ui.SVG, disabled bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
-}
-
 // rowIconButton is the small flat icon button of a file row. Its padding and
 // glyph are sized to fit the row's line, so revealing it on hover does not
 // change the row's height.
@@ -767,10 +761,6 @@ func rowIconButtonHeight(theme *ui.Theme) float32 {
 }
 
 const rowIconButtonPadding = 2
-
-func rowIconButton(label, tooltip string, icon *ui.SVG, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_changes.go
-}
 
 // changeRowStatsMinWidth is how wide a Changes row must be to keep its +/-
 // counts while the pointer is elsewhere.

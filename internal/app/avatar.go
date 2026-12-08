@@ -2,6 +2,7 @@ package app
 
 import (
 	"hash/fnv"
+	"net/url"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -66,14 +67,42 @@ func (a *app) authorAvatarBitmap(commit repository.Commit, invalidate func()) *u
 	return nil
 }
 
-// authorAvatar shows a cached hosting photo when available, and keeps the
-// generated initial while a lookup is pending or unavailable.
+// authorAvatar draws the commit author's photo, or initial while there is none
+// yet; the photo takes its place as it arrives.
 func (a *app) authorAvatar(commit repository.Commit, size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/avatar.go
+	redrawn := a.avatarRedraw()
+	ui.DynamicOn(live(func() *ui.Bitmap { return a.authorAvatarBitmap(commit, redrawn) }), func(bitmap *ui.Bitmap) {
+		drawAuthorAvatar(commit.AuthorName, commit.AuthorEmail, size, bitmap)
+	})
 }
 
 func drawAuthorAvatar(name, email string, size float32, bitmap *ui.Bitmap) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/avatar.go
+	initial := authorInitial(name, email)
+	round := s.Of(s.Width(size), s.Height(size), s.Radius(size/2), s.Align(s.Center), s.Justify(s.Center),
+		s.NoShrink(true), s.Overflow(s.Clip))
+	if bitmap == nil && initial == "?" {
+		// The native initials intentionally produce no glyph for punctuation.
+		// Preserve our visible unknown-author fallback for that one case.
+		ui.Row().Label(authorLabel(name, email)).Style(round, s.Background(avatarColor(name, email))).Children(func() {
+			ui.Text("?").Style(s.FontWeight(s.Bold), s.FontSize(size*0.5), s.TextColor(avatarTextColor))
+		})
+		return
+	}
+	// Native Avatar owns the circular crop and photo path. Passing the
+	// established initial/palette preserves lazygitGo's identity across themes
+	// and its readable, single-letter presentation for ordinary authors.
+	if bitmap != nil {
+		// The native Avatar keeps its own radius and photo size, so any other
+		// size turns the circle into a rounded square. A photo covers the whole
+		// circle, so it also gets no palette fill, which would only show as a
+		// colored fringe on the anti-aliased edge.
+		ui.Row().Label(authorLabel(name, email)).Style(round).Children(func() {
+			ui.Image(bitmap).Fit(ui.Cover).Style(s.Width(size), s.Height(size))
+		})
+		return
+	}
+	ui.Avatar(initial, nil).Label(authorLabel(name, email)).
+		Style(s.Width(size), s.Height(size), s.Radius(size/2), s.Background(avatarColor(name, email)))
 }
 
 // authorInitial is the letter the avatar shows: the first letter of the
@@ -125,9 +154,37 @@ func authorLabel(name, email string) string {
 	return strings.TrimSpace(email)
 }
 
-// urlAvatar shows a person's photo from an address the hosting server already
-// gave (a request's author, a comment's writer), with the same cache and
-// initial fallback as commit authors. rawURL may be empty.
+// urlAvatar draws the photo at rawURL, as a hosting site gives for a person.
 func (a *app) urlAvatar(name, rawURL string, size float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/avatar.go
+	var source avatarSource
+	if parsed, err := url.Parse(rawURL); err == nil && parsed.Host != "" && a.authorAvatars != nil {
+		origin := parsed.Scheme + "://" + strings.ToLower(parsed.Host)
+		if direct := normalizeAvatarURL(origin, rawURL); direct != "" {
+			source = avatarSource{origin: origin, direct: direct}
+		}
+	}
+	redrawn := a.avatarRedraw()
+	ui.DynamicOn(live(func() *ui.Bitmap {
+		if source.direct == "" || a.authorAvatars == nil {
+			return nil
+		}
+		return a.authorAvatars.lookup(source, redrawn)
+	}), func(bitmap *ui.Bitmap) {
+		drawAuthorAvatar(name, "", size, bitmap)
+	})
+}
+
+// avatarRedraw is what the avatar store calls, from a worker, as a photo shown
+// by this view arrives.
+func (a *app) avatarRedraw() func() {
+	store, services := a.authorAvatars, currentServices()
+	if store != nil {
+		store.showing()
+	}
+	return func() {
+		services.Post(func() {
+			store.shown()
+			redraw()
+		})
+	}
 }

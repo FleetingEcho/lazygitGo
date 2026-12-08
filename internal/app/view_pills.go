@@ -18,10 +18,18 @@ var (
 	issueIcon         = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.5v4"/><circle cx="8" cy="11.5" r=".75" fill="currentColor" stroke="none"/></svg>`))
 )
 
-// pill is a rounded, tinted badge: the color names the meaning (green open,
-// blue merged, red closed), with an optional glyph in front of the text.
+// pill is a tinted rounded mark. color may be a palette token or a colour.
 func pill(text string, color s.Color, icon *ui.SVG) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Padding(0, 7), s.NoShrink(true), s.Radius(9),
+		themed(func(t *ui.Theme) s.Attr {
+			c := t.Resolve(color)
+			return s.Of(s.Background(c.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.5)))
+		})).Children(func() {
+		if icon != nil {
+			ui.Icon(icon).Style(s.FontSize(11), s.TextColor(color))
+		}
+		ui.Text(text).Style(s.FontWeight(s.Bold), s.SingleLine(true), smallText(2), s.TextColor(color))
+	})
 }
 
 func requestStateIcon(state forge.State) *ui.SVG {
@@ -36,7 +44,7 @@ func requestStateIcon(state forge.State) *ui.SVG {
 
 // requestStatePill is the Open / Merged / Closed badge with its glyph.
 func (a *app) requestStatePill(item forge.ChangeRequest) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
+	pill(requestStateLabel(item), a.requestStateColor(item.State), requestStateIcon(item.State))
 }
 
 // labelColor gives a label the same theme color every time it is drawn.
@@ -50,7 +58,29 @@ func labelColor(theme *ui.Theme, name string) s.Color {
 // labelPill draws a label as GitLab does: "scope::value" is a solid scope
 // beside a tinted value, any other label a single tinted pill.
 func labelPill(name string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
+	colored := func(attr func(color s.Color) s.Attr) s.Attr {
+		return themed(func(t *ui.Theme) s.Attr { return attr(labelColor(t, name)) })
+	}
+	scope, value, scoped := strings.Cut(name, "::")
+	text := s.Of(s.FontWeight(s.Bold), smallText(2), s.SingleLine(true))
+	if !scoped || scope == "" || value == "" {
+		// A plain label is one solid pill.
+		ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.Padding(1, 8),
+			colored(func(c s.Color) s.Attr { return s.Background(c) })).Children(func() {
+			ui.Text(name).Style(text, s.TextColor(s.Palette.AccentText))
+		})
+		return
+	}
+	// A scoped label is a tinted scope beside a plain value, in one outline.
+	ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.Overflow(s.Clip), s.BorderWidth(1),
+		colored(func(c s.Color) s.Attr { return s.BorderColor(c.Alpha(0.6)) })).Children(func() {
+		ui.Box().Style(s.Padding(1, 7), colored(func(c s.Color) s.Attr { return s.Background(c.Alpha(0.22)) })).Children(func() {
+			ui.Text(scope).Style(text, s.TextColor(s.Palette.Text))
+		})
+		ui.Box().Style(s.Padding(1, 7), s.Background(s.Palette.Surface)).Children(func() {
+			ui.Text(value).Style(text, s.TextColor(s.Palette.Text))
+		})
+	})
 }
 
 // decisionLabel is the wording shown for a review or merge status.
@@ -200,12 +230,40 @@ func requestSectionURL(item forge.ChangeRequest, section string) string {
 // branchChip is a branch name in a tinted, monospace chip. Clicking opens the
 // branch on the hosting site; the button beside it copies the name.
 func (a *app) branchChip(item forge.ChangeRequest, name string, source bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
+	blue := s.Palette.Accent
+	target := requestBranchURL(item, name, source)
+	chip := navButtonBase().Label(trf("Open branch %s", name)).Tooltip(tr("Open branch in browser")).
+		Disabled(liveBool(func() bool { return target == "" || a.openExternalURL == nil }))
+	chip.Style(s.Align(s.Center), s.Padding(0, 7), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(blue.Alpha(0.35)),
+		s.Background(blue.Alpha(0.14)), s.Hover(s.Background(blue.Alpha(0.26))),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	chip.OnClick(handler(func() {
+		if target != "" && a.openExternalURL != nil {
+			a.openExternalURL(target)
+		}
+	}))
+	chip.Children(func() {
+		ui.Text(name).Style(s.SingleLine(true), smallText(2), s.TextColor(blue),
+			restyled(func(*ui.Theme) s.Attr { return s.Font(a.settings.BufferFont) }))
+	})
+	services := currentServices()
+	flatIconButton("Copy branch name", "Copy branch name", copyIcon, 11, 2, nil, func() {
+		a.notifyCopied(services, "branch name", name)
+	})
 }
 
 func decisionColor(text string) s.Color {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
-	return *new(s.Color)
+	lower := strings.ToLower(text)
+	switch {
+	case strings.Contains(lower, "not approved"), strings.Contains(lower, "required"), strings.Contains(lower, "changes"),
+		strings.Contains(lower, "blocked"), strings.Contains(lower, "discussions"), strings.Contains(lower, "checking"):
+		return s.Palette.Warning
+	case strings.Contains(lower, "conflict"), strings.Contains(lower, "failed"), strings.Contains(lower, "cannot"):
+		return s.Palette.Danger
+	case strings.Contains(lower, "approved"), strings.Contains(lower, "mergeable"):
+		return s.Palette.Success
+	}
+	return s.Palette.TextMuted
 }
 
 // relativeTime says how long ago t was, as "2 days ago".
@@ -237,18 +295,62 @@ func relativeTime(t time.Time) string {
 
 // monoChip is a branch name in a small tinted, monospace chip.
 func (a *app) monoChip(name string, color s.Color) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
-	return *new(ui.Element)
+	return ui.Row().Style(s.Align(s.Center), s.Padding(0, 6), s.Shrink(1), s.MinWidth(0), tintedChip(color, 0.14, 0.35),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+		ui.Text(name).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0), smallText(3), s.TextColor(color),
+			restyled(func(*ui.Theme) s.Attr { return s.Font(a.settings.BufferFont) }))
+	})
 }
 
 // branchBadge is a branch (or worktree) name as a rounded, tinted badge with the
 // branch glyph, in the theme's accent (success for a worktree).
 func (a *app) branchBadge(name string, worktree bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
+	color := s.Palette.Accent
+	if worktree {
+		color = s.Palette.Success
+	}
+	badgePill(branchIcon, name, name, color)
 }
 
 // noGitBadge marks a recent folder that is not a Git repository, in the muted
 // look of the branch badge it stands in for.
 func (a *app) noGitBadge() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_pills.go
+	// The branch badge sits in a row that keeps it as wide as its content;
+	// this one needs the same wrapper or it stretches across the card.
+	ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+		badgePill(diskIcon, tr("Local"), tr("Not a Git repository. Open it and use the Git button to initialize one."), s.Palette.TextMuted)
+	})
+}
+
+// smallText is the font size delta below the theme's.
+func smallText(delta float32) s.Attr {
+	return themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - delta) })
+}
+
+func (a *app) requestStateColor(state forge.State) s.Color {
+	switch state {
+	case forge.StateMerged:
+		return s.Palette.Accent
+	case forge.StateClosed:
+		return s.Palette.Danger
+	}
+	return s.Palette.Success
+}
+
+// tintedChip is the outline and tint a chip takes from a colour or a token.
+func tintedChip(color s.Color, fill, border float32) s.Attr {
+	return themed(func(t *ui.Theme) s.Attr {
+		c := t.Resolve(color)
+		return s.Of(s.Background(c.Alpha(fill)), s.BorderWidth(1), s.BorderColor(c.Alpha(border)))
+	})
+}
+
+func badgePill(icon *ui.SVG, text, tooltip string, color s.Color) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(0, 8), s.MinWidth(0), s.MaxWidth(300), s.Shrink(1), s.Radius(9),
+		tintedChip(color, 0.07, 0.25)).Tooltip(tooltip).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(11), s.NoShrink(true),
+			themed(func(t *ui.Theme) s.Attr { return s.TextColor(t.Resolve(color).Alpha(0.75)) }))
+		ui.Text(text).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), smallText(2),
+			themed(func(t *ui.Theme) s.Attr { return s.TextColor(t.Resolve(color).Alpha(0.9)) }))
+	})
 }

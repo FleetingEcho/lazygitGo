@@ -496,3 +496,21 @@ func writeAvatarFile(path string, data []byte) {
 		_ = os.Remove(image.path)
 	}
 }
+
+// showing marks the store's photos as on screen, so one arriving asks for a
+// redraw.
+func (s *authorAvatarStore) showing() {
+	s.mu.Lock()
+	s.visible = true
+	s.mu.Unlock()
+}
+
+// shown lets the next arrival ask for a redraw, once the last one's is running.
+func (s *authorAvatarStore) shown() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.repaintPending = false
+	s.mu.Unlock()
+}
