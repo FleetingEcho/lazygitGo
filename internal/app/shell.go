@@ -778,9 +778,9 @@ func (s *shell) startAutoRefresh() {
 			case <-stop:
 				return
 			case <-ticker.C:
-				// A tick starts an asynchronous read; it changes no pixels by
-				// itself, so it must not repaint the whole window either.
-				mygo.RunOnMain(s.autoRefreshTick)
+				// A tick starts an asynchronous read and sets no signal by
+				// itself: what changes shows when the read lands.
+				s.postMain(s.autoRefreshTick)
 			}
 		}
 	}()
