@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -83,7 +81,7 @@ func stackSyncUIHarness(t *testing.T, session *stackSyncTestSession) *harness {
 	h := menuTestApp(t)
 	h.app.workspaceTab = sectionBranches
 	h.app.session = session
-	h.tester.Frame()
+	h.refresh()
 	return h
 }
 
@@ -95,7 +93,7 @@ func TestStackSyncPreviewProvidesFreshSourceAndShowsBranchActions(t *testing.T) 
 		t.Fatal(err)
 	}
 	h.waitFor(t, "stack sync preview", func() bool { return h.app.stackSync.plan != nil && !h.app.stackSync.loading })
-	h.tester.Frame()
+	h.refresh()
 	for _, text := range []string{
 		"Sync stack", "feature/stack", "CAS update-ref → 2222222222", "ff",
 		"another worktree will be skipped", "review this live operation warning",
@@ -143,7 +141,7 @@ func TestStackSyncRejectsOldPlanAndProvidesReplacement(t *testing.T) {
 		provides, _ := session.counts()
 		return provides == 2 && h.app.stackSync.plan != nil && h.app.stackSync.plan.SourceID == "new-source" && !h.app.actionBusy
 	})
-	h.tester.Frame()
+	h.refresh()
 	_, applied := session.counts()
 	if len(applied) != 1 || applied[0] != "old-source" {
 		t.Fatalf("old plan was retried or a new plan applied without review: %#v", applied)
@@ -178,7 +176,7 @@ func TestStackSyncShowsUpdateRefsAndIndependentRemoteResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitFor(t, "remote results", func() bool { return h.app.stackSync.result != nil && !h.app.actionBusy })
-	h.tester.Frame()
+	h.refresh()
 	for _, text := range []string{
 		"Stack sync finished with 1 publication failure", "Driven by actual rebase TODO: update-ref refs/heads/feature/stack",
 		"origin", "Published · feature/stack → origin/feature/stack · 2222222222",
