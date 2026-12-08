@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -23,6 +21,7 @@ func TestCommandLogModalHeightDoesNotDependOnContent(t *testing.T) {
 	tester := ui.NewTester(a.view, 800, 600)
 	a.openCommandLog()
 	a.commandLogUser = false
+	redraw()
 	tester.Frame()
 	populated, ok := tester.Find("Done")
 	if !ok {
@@ -31,6 +30,7 @@ func TestCommandLogModalHeightDoesNotDependOnContent(t *testing.T) {
 
 	// An empty user section must not collapse the modal to a small card.
 	a.commandLogUser = true
+	redraw()
 	tester.Frame()
 	empty, ok := tester.Find("Done")
 	if !ok {
@@ -42,6 +42,7 @@ func TestCommandLogModalHeightDoesNotDependOnContent(t *testing.T) {
 
 	a.commandLogUser = false
 	a.commandLogQuery = "no-results"
+	redraw()
 	tester.Frame()
 	filtered, ok := tester.Find("Done")
 	if !ok {
