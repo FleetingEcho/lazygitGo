@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -19,10 +17,10 @@ func TestCodeMarkdownFollowsTheFileWhenItChangesOnDisk(t *testing.T) {
 	root := useRealCodeWorkspace(t, h, map[string]string{"plan.md": edited})
 	document := openRealCodeDocument(t, h, "plan.md")
 	h.tester.Click("Toggle Markdown preview")
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Click("Edit Markdown preview")
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if !strings.Contains(document.markdown.doc.Rich().Text().String(), "added by an edit") {
 		t.Fatalf("the preview does not show the file: %q", document.markdown.doc.Rich().Text().String())
 	}
@@ -35,8 +33,8 @@ func TestCodeMarkdownFollowsTheFileWhenItChangesOnDisk(t *testing.T) {
 	h.waitFor(t, "the editor to read the file again", func() bool {
 		return document.state.Buffer.String() == original
 	})
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if got := document.markdown.doc.Rich().Text().String(); strings.Contains(got, "added by an edit") {
 		t.Fatalf("the Notion preview still shows the discarded text: %q", got)
 	}
@@ -51,8 +49,8 @@ func TestCodeMarkdownFollowsTheFileWhenItChangesOnDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.app.refreshCleanCodeDocuments()
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if got := document.state.Buffer.String(); got != typed {
 		t.Fatalf("unsaved edits were replaced by the disk:\n%q\nwant\n%q", got, typed)
 	}
@@ -65,24 +63,24 @@ func TestCodeMarkdownPreviewOpensItsSettings(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"plan.md": "# Plan\n\n![one](assets/one.png)\n"})
 	openRealCodeDocument(t, h, "plan.md")
 	h.tester.Click("Toggle Markdown preview")
-	h.tester.Frame()
+	h.refresh()
 	for _, editing := range []bool{false, true} {
 		if editing {
 			h.tester.Click("Edit Markdown preview")
-			h.tester.Frame()
+			h.refresh()
 		}
 		if err := h.tester.Click("Markdown preview settings"); err != nil {
 			t.Fatalf("editing=%v: no settings button: %v", editing, err)
 		}
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		if _, ok := h.tester.Find("Images in this document (1)"); !ok {
 			t.Fatalf("editing=%v: the settings did not open: %q", editing, h.tester.Texts())
 		}
 		if err := h.tester.Click("Done"); err != nil {
 			t.Fatalf("editing=%v: %v", editing, err)
 		}
-		h.tester.Frame()
+		h.refresh()
 	}
 }
 
@@ -93,9 +91,9 @@ func TestCodeMarkdownImageFolderIsShownInFullAndKeptRelative(t *testing.T) {
 	root := useRealCodeWorkspace(t, h, map[string]string{"docs/a.md": "# A\n", "notes/b.md": "# B\n"})
 	first := openRealCodeDocument(t, h, "docs/a.md")
 	h.tester.Click("Toggle Markdown preview")
-	h.tester.Frame()
+	h.refresh()
 	second := openRealCodeDocument(t, h, "notes/b.md")
-	h.tester.Frame()
+	h.refresh()
 	folder := func(document *codeDocument) string {
 		settings, _ := document.markdown.doc.ImageSettings()
 		return settings.Folder

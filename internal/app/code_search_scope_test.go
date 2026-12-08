@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -42,7 +40,7 @@ func TestCodeDeepWorkspaceShowsFiles(t *testing.T) {
 	if !h.app.openCodeWorkspaceFolder("example/server/src/web_new") {
 		t.Fatal("the reported workspace folder was rejected")
 	}
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.code.visiblePaths) != 2 || len(h.app.code.rows) == 0 {
 		t.Fatalf("the opened workspace is empty: paths=%q rows=%+v files=%q",
 			h.app.code.visiblePaths, h.app.code.rows, h.app.code.files)
@@ -96,7 +94,7 @@ func TestCodeBrowseSearchFolderRejectsOutsideAndLateAnswers(t *testing.T) {
 	h.app.code.searchFolder = "current"
 	h.app.code.searchFolderSelectionSeq++
 	answer <- []string{root}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchFolder != "current" {
 		t.Fatalf("late folder answer changed the scope to %q", h.app.code.searchFolder)
 	}
@@ -137,6 +135,6 @@ func TestScopedCodeSearchFindsGitIgnoredBuildOutput(t *testing.T) {
 	checkResults("web/.build/static/output.js", "web/source.js")
 
 	h.app.settings.SearchExcludedDirectories = []string{".build"}
-	h.app.searchExclusionsChanged(nil)
+	h.app.searchExclusionsChanged()
 	checkResults("web/build/output.js", "web/source.js")
 }

@@ -61,6 +61,7 @@ func (u *uiState) changed() {
 // on makes an event handler of fn that shows what it changed.
 func (u *uiState) on(fn func()) func() {
 	return func() {
+		writeBindings()
 		fn()
 		u.changed()
 	}
@@ -72,6 +73,7 @@ func handler(run func()) func() {
 		return nil
 	}
 	return func() {
+		writeBindings()
 		run()
 		redraw()
 	}
@@ -127,15 +129,48 @@ func bind[T comparable](p *T) *ui.Signal[T] {
 // user's edits alone.
 func bindFunc[T comparable](get func() T, set func(T)) *ui.Signal[T] {
 	signal := ui.NewSignal(ui.Untrack(get))
-	// follow keeps the app's own writes from being taken for the user's.
-	ui.Watch(func() T { trackUI(); return get() }, func(v, _ T) { signal.Set(v) })
-	ui.Watch(signal.Get, func(v, _ T) {
-		if get() != v {
-			set(v)
+	// seen is what the field and the signal last agreed on, which tells the
+	// user's edits from the app's own writes.
+	seen := signal.Peek()
+	push := func() bool {
+		v := signal.Peek()
+		if v == seen {
+			return false
+		}
+		seen = v
+		if get() == v {
+			return false
+		}
+		set(v)
+		return true
+	}
+	ui.Watch(func() T { trackUI(); return get() }, func(v, _ T) {
+		seen = v
+		signal.Set(v)
+	})
+	ui.Watch(signal.Get, func(T, T) {
+		if push() {
 			redraw()
 		}
 	})
+	bindingCount++
+	id := bindingCount
+	pendingBindings[id] = push
+	ui.OnCleanup(func() { delete(pendingBindings, id) })
 	return signal
+}
+
+// The watches of a signal run after the input's handlers, so a handler first
+// writes what the user typed into the fields it is about to read.
+var (
+	pendingBindings = map[int]func() bool{}
+	bindingCount    int
+)
+
+func writeBindings() {
+	for _, push := range pendingBindings {
+		push()
+	}
 }
 
 // lazyScroll is the scroll state kept in a field, made on its first use. Call

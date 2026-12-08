@@ -1,9 +1,8 @@
-//go:build uiport
-
 package app
 
 import (
 	"errors"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -47,7 +46,7 @@ func TestEditorButtonOpensTheRepositoryWithTheChosenEditor(t *testing.T) {
 	if err := h.tester.Click("Open in editor"); err != nil {
 		t.Fatalf("the header has no editor button: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	for _, unwanted := range []string{"VS Code", "Zed", "Neovim", "Custom command"} {
 		if slices.Contains(h.texts(), unwanted) {
 			t.Fatalf("clicking the launch action opened an editor chooser: %q", h.texts())
@@ -62,9 +61,9 @@ func TestEditorButtonOpensTheRepositoryWithTheChosenEditor(t *testing.T) {
 		t.Fatalf("launching changed the setting to %q, want Zed's command", got)
 	}
 	button, _ := h.tester.Find("Open in editor")
-	h.tester.Move(0, 0)
-	h.tester.Frame()
-	h.tester.Move(button.X+button.W/2, button.Y+button.H/2)
+	h.tester.MoveTo(ui.Point{X: 0, Y: 0})
+	h.refresh()
+	h.tester.MoveTo(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
 	h.tester.Advance(time.Second)
 	if !h.tester.HasText("Open this repository in your editor") || !h.tester.HasText("Configure your editor in Settings → Editor.") {
 		t.Fatal("the editor tooltip does not explain where to configure the editor")
@@ -81,7 +80,7 @@ func TestEditorButtonOpensBuiltInCodeByDefault(t *testing.T) {
 	if err := h.tester.Click("Open in editor"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.workspaceTab != sectionCode {
 		t.Fatalf("the header editor button opened section %d, want Code", h.app.workspaceTab)
 	}
@@ -106,12 +105,12 @@ func TestCodeExternalEditorMenuOpensRepositoryWithoutChangingDefault(t *testing.
 			opened := stubEditor(t, nil)
 			h.app.settings.EditorCommand = builtInEditorCommand
 			h.app.setWorkspaceTab(sectionCode)
-			h.tester.Frame()
+			h.refresh()
 
 			if err := h.tester.Click("Open repository in external editor"); err != nil {
 				t.Fatalf("the Editor header has no external-editor menu: %v", err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			h.requireMenuLabels(t, "VS Code", "Zed", "Customize editor")
 			h.chooseMenuItem(t, test.name)
 
@@ -135,12 +134,12 @@ func TestCodeExternalEditorMenuOpensWorkspaceFolder(t *testing.T) {
 	if !h.app.openCodeWorkspaceFolder("example/server/src/web_new") {
 		t.Fatal("the workspace folder was rejected")
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Open repository in external editor"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.chooseMenuItem(t, "VS Code")
 
 	wantPath := filepath.Join("/work/project", "example", "server", "src", "web_new")
@@ -158,12 +157,12 @@ func TestCodeExternalEditorMenuCustomizesEditorSettings(t *testing.T) {
 	stubCodeWorkspace(t, nil)
 	opened := stubEditor(t, nil)
 	h.app.setWorkspaceTab(sectionCode)
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Open repository in external editor"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.chooseMenuItem(t, "Customize editor")
 
 	if !h.app.settingsUI.open || h.app.settingsUI.page != settingsPageEditor || !h.tester.HasText("Built-in Code or an external program") {
@@ -181,26 +180,26 @@ func TestSettingsAddCustomEditorToExternalMenu(t *testing.T) {
 	opened := stubEditor(t, nil)
 	h.app.settingsUI.page = settingsPageEditor
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Add custom editor"); err != nil {
 		t.Fatalf("the presets have no add-editor action: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Custom editor name"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Type("Fleet")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Custom editor command line"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Type("fleet --project {{filename}}")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Add editor"); err != nil {
 		t.Fatalf("the custom editor cannot be saved: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	editor := editorPreset{Name: "Fleet", Command: "fleet --project {{filename}}"}
 	if got := h.app.settings.ExternalEditors; !slices.Equal(got, []editorPreset{editor}) {
@@ -213,11 +212,11 @@ func TestSettingsAddCustomEditorToExternalMenu(t *testing.T) {
 
 	h.app.closeSettings()
 	h.app.setWorkspaceTab(sectionCode)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Open repository in external editor"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.requireMenuLabels(t, "VS Code", "Zed", "Fleet", "Customize editor")
 	h.chooseMenuItem(t, "Fleet")
 
@@ -321,7 +320,7 @@ func TestFilePaneEditorButtonOpensAndRevealsTheFileInBuiltInCode(t *testing.T) {
 	if err := h.tester.Click("Open file in editor"); err != nil {
 		t.Fatalf("the file pane has no editor button: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	document := waitForCodeDocument(t, h, "internal/app/changed.txt")
 
 	if len(*opened) != 0 {
@@ -346,7 +345,7 @@ func TestGitFileMenuOpensTheCurrentFileInBuiltInCode(t *testing.T) {
 	h.app.settings.EditorCommand = vsCodeEditorCommand
 	opened := stubEditor(t, nil)
 	h.app.setWorkspaceTab(sectionChanges)
-	h.tester.Frame()
+	h.refresh()
 
 	h.rightClick(t, "one.txt")
 	h.requireMenuLabels(t, "Open in built-in editor")
@@ -362,7 +361,7 @@ func TestGitFileMenuRejectsDeletedFilesWithoutChangingTheWorkspace(t *testing.T)
 	h := menuTestApp(t)
 	root := useRealCodeWorkspace(t, h, map[string]string{"one.txt": "temporary\n"})
 	h.app.setWorkspaceTab(sectionChanges)
-	h.tester.Frame()
+	h.refresh()
 	h.rightClick(t, "one.txt")
 	if err := os.Remove(filepath.Join(root, "one.txt")); err != nil {
 		t.Fatal(err)
@@ -383,7 +382,7 @@ func TestGitFileBuiltInOpenRejectsAnotherRepository(t *testing.T) {
 	h.app.setWorkspaceTab(sectionChanges)
 	h.app.snapshot.Root = filepath.Join(root, "another-repository")
 	h.app.openGitFileInBuiltInEditor(root, "one.txt")
-	h.tester.Frame()
+	h.refresh()
 
 	if h.app.workspaceTab != sectionChanges || h.app.code.active != "" {
 		t.Fatalf("another repository changed the workspace: tab=%d active=%q", h.app.workspaceTab, h.app.code.active)
@@ -428,7 +427,7 @@ func TestGitFileBuiltInOpenRejectsNonRegularAndOutsidePaths(t *testing.T) {
 // overflow menu last on the left-aligned controls row.
 func TestFileActionsMenuComesLast(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
-	h.tester.Frame()
+	h.refresh()
 
 	more, ok := h.tester.Find("File actions")
 	if !ok {
@@ -458,7 +457,7 @@ func TestMissingEditorSaysHowToInstallIt(t *testing.T) {
 	if err := h.tester.Click("Open in editor"); err != nil {
 		t.Fatalf("the header has no editor button: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 
 	texts := h.texts()
@@ -517,11 +516,11 @@ func TestEditorConfigurationLivesInSettings(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.app.settings.EditorCommand = vsCodeEditorCommand
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Editor settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settingsUI.page != settingsPageEditor || !h.tester.HasText("Editor command") {
 		t.Fatal("the Editor settings page does not show its command")
 	}
@@ -532,16 +531,16 @@ func TestEditorConfigurationLivesInSettings(t *testing.T) {
 func TestSettingsPresetsFillTheEditorCommand(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Editor settings"); err != nil {
 		t.Fatalf("open Editor settings: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Neovim"); err != nil {
 		t.Fatalf("the settings offer no Neovim preset: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if got, want := h.app.settings.EditorCommand, editorPresets[3].Command; got != want {
 		t.Fatalf("the preset stored %q, want %q", got, want)
 	}
@@ -552,7 +551,7 @@ func TestSettingsPresetsFillTheEditorCommand(t *testing.T) {
 func TestEditorButtonIsHiddenWithoutARepository(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.closeRepository()
-	h.tester.Frame()
+	h.refresh()
 	if _, ok := h.tester.Find("Open in editor"); ok {
 		t.Fatal("the picker offers an editor button")
 	}

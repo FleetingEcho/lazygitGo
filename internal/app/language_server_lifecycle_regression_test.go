@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -229,8 +227,8 @@ func TestManagedUninstallRejectsConfigurationChangesWhileBusy(t *testing.T) {
 	draft.Path = "/external/ruff"
 	draft.Arguments = "server"
 	draft.Enabled = true
-	h.app.storeAdditionalLanguageServerDraft(nil, "ruff")
-	h.app.toggleLanguageServerProfile(nil, mustLanguageServerProfile(t, "ruff"), true)
+	h.app.storeAdditionalLanguageServerDraft("ruff")
+	h.app.toggleLanguageServerProfile(mustLanguageServerProfile(t, "ruff"), true)
 	h.app.resetSettingsToDefaults()
 	if got := h.app.settings.LanguageServers["ruff"]; !reflect.DeepEqual(got, server) {
 		t.Fatalf("configuration changed during managed removal: got %#v, want %#v", got, server)
@@ -403,7 +401,7 @@ func TestUnexpectedLanguageServerExitRestartsOnceAcrossRepeatedFrames(t *testing
 				return server != nil && server.connection == second
 			})
 			for range 4 {
-				h.tester.Frame()
+				h.refresh()
 			}
 			if got := len(connections); got != 0 {
 				t.Fatalf("recovery was not debounced: %d extra connections", got)
@@ -420,7 +418,7 @@ func TestUnexpectedLanguageServerExitRestartsOnceAcrossRepeatedFrames(t *testing
 				return server != nil && server.connection == nil && server.error != ""
 			})
 			for range 4 {
-				h.tester.Frame()
+				h.refresh()
 			}
 			if got := len(connections); got != 0 {
 				t.Fatalf("one-shot recovery started %d additional replacements", got)
@@ -456,11 +454,11 @@ func TestNeoCMakePullDiagnosticsRejectStaleResponses(t *testing.T) {
 	h.waitFor(t, "the initial NeoCMake diagnostic pull", func() bool { return len(pulls) == 1 })
 	stale := <-pulls
 	document.state.Insert("PROJECT(lazygitGo)\n")
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the changed NeoCMake diagnostic pull", func() bool { return len(pulls) == 1 })
 	current := <-pulls
 	stale.answer(json.RawMessage(`{"kind":"full","items":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":5}},"severity":1,"message":"stale diagnostic"}]}`), nil)
-	h.tester.Frame()
+	h.refresh()
 	if got := document.state.Diagnostics(); len(got) != 0 {
 		t.Fatalf("stale initial diagnostic pull was applied after an edit: %#v", got)
 	}
@@ -475,11 +473,11 @@ func TestNeoCMakePullDiagnosticsRejectStaleResponses(t *testing.T) {
 	})
 
 	document.state.Insert("project(lazygitGo)\n")
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the next NeoCMake diagnostic pull", func() bool { return len(pulls) == 1 })
 	latest := <-pulls
 	current.answer(json.RawMessage(`{"kind":"full","items":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":5}},"severity":1,"message":"old response"}]}`), nil)
-	h.tester.Frame()
+	h.refresh()
 	if got := document.state.Diagnostics(); len(got) != 1 || got[0].Message != "command name should be lowercased" {
 		t.Fatalf("stale pull diagnostics replaced the current version: %#v", got)
 	}

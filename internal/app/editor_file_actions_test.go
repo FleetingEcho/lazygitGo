@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -97,7 +95,7 @@ func waitForCodeFileOperation(t *testing.T, h *harness) {
 	h.waitFor(t, "the Editor file operation and refreshed file index", func() bool {
 		return !h.app.code.fileOperationBusy && h.app.code.filesLoaded && !h.app.code.filesLoading
 	})
-	h.tester.Frame()
+	h.refresh()
 }
 
 func openRealCodeDocument(t *testing.T, h *harness, name string) *codeDocument {
@@ -117,7 +115,7 @@ func TestCodeTabMenuClosesTabsAndCopiesPaths(t *testing.T) {
 	for _, name := range []string{"main.go", "src/one.go", "src/two.go", "src/last.go"} {
 		openRealCodeDocument(t, h, name)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	h.rightClick(t, "Editor tab src/two.go")
 	h.requireMenuLabels(t, "Close Tab", "Close Other Tabs", "Close Tabs to the Right", "Close All Tabs", "Copy path", "Copy relative path")
@@ -142,7 +140,7 @@ func TestCodeTabMenuClosesTabsAndCopiesPaths(t *testing.T) {
 		t.Fatalf("Close Tabs to the Right left %q", got)
 	}
 
-	for _, name := range []string{"src/one.go", "src/two.go", "src/last.go"} {
+	for _, name := range []string{"src/two.go", "src/one.go", "src/last.go"} {
 		openRealCodeDocument(t, h, name)
 	}
 	h.rightClick(t, "Editor tab src/two.go")
@@ -207,7 +205,7 @@ func TestCodeExplorerMenuCreatesRenamesDeletesAndCopies(t *testing.T) {
 	})
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 
 	h.rightClick(t, "Open source/old.txt")
 	h.requireMenuLabels(t, "New File", "New Folder", "Open in explorer", "View File History", "Rename", "Delete", "Copy path", "Copy relative path")
@@ -231,7 +229,7 @@ func TestCodeExplorerMenuCreatesRenamesDeletesAndCopies(t *testing.T) {
 		return h.app.fileHistoryOpen && h.app.fileHistoryPath == "source/old.txt"
 	})
 	h.app.fileHistoryOpen = false
-	h.tester.Frame()
+	h.refresh()
 
 	// A folder's New Folder action creates inside that folder, and the explicit
 	// empty-directory row survives the next Git-file-index refresh.
@@ -260,7 +258,7 @@ func TestCodeExplorerMenuCreatesRenamesDeletesAndCopies(t *testing.T) {
 
 	// The toolbar uses the selected directory, not whichever document is open.
 	h.app.selectCodeTreePath("source", true)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("More actions"); err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +383,7 @@ func TestCodeFolderSearchUsesLiteralScopeAndRetainsRename(t *testing.T) {
 	})
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 	h.app.code.searchQuery = "needle"
 
 	h.rightClick(t, "Collapse directory "+folder)
@@ -403,11 +401,11 @@ func TestCodeFolderSearchUsesLiteralScopeAndRetainsRename(t *testing.T) {
 
 	// The visible scope is editable, so a deep folder can be changed without
 	// turning a literal folder name into an include glob.
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Change workspace folder"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("rolesXabc")
 	h.tester.Key(0, ui.KeyEnter)
@@ -424,7 +422,7 @@ func TestCodeOpenFolderWorkspaceStaysInFilesAndReturnsToRoot(t *testing.T) {
 	})
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 
 	filesToken := h.app.code.filesToken
 	h.rightClick(t, "Collapse directory nested/deep")
@@ -449,7 +447,7 @@ func TestCodeOpenFolderWorkspaceStaysInFilesAndReturnsToRoot(t *testing.T) {
 	if err := h.tester.Click("Open entire repository"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.sidebar != codeSidebarFiles || h.app.code.searchFolder != "" {
 		t.Fatalf("root workspace sidebar=%v folder=%q", h.app.code.sidebar, h.app.code.searchFolder)
 	}
@@ -507,7 +505,7 @@ func TestCodeExplorerContextSearchUsesLiteralFolderAndFileScopes(t *testing.T) {
 			useRealCodeWorkspace(t, h, test.files)
 			h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 			h.app.syncCodeTree()
-			h.tester.Frame()
+			h.refresh()
 			h.app.code.searchQuery = "needle"
 
 			h.rightClick(t, test.rowLabel)
@@ -546,11 +544,11 @@ func TestCodeExplorerDragMovesFileAndPreservesOpenDocument(t *testing.T) {
 	})
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 
 	document := openRealCodeDocument(t, h, "source/note.txt")
 	document.state.Insert("// edited before drag\n")
-	h.tester.Frame()
+	h.refresh()
 
 	source, ok := h.tester.Find("Open source/note.txt")
 	if !ok {
@@ -560,11 +558,11 @@ func TestCodeExplorerDragMovesFileAndPreservesOpenDocument(t *testing.T) {
 	if !ok {
 		t.Fatal("the destination folder row is missing")
 	}
-	h.tester.Press(source.X+source.W/2, source.Y+source.H/2)
-	h.tester.Move(target.X+target.W/2, target.Y+target.H/2)
-	h.tester.Frame()
-	h.tester.Release(target.X+target.W/2, target.Y+target.H/2)
-	h.tester.Frame()
+	h.tester.Press(ui.Point{X: source.X + source.W/2, Y: source.Y + source.H/2}, 0)
+	h.tester.MoveTo(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
+	h.refresh()
+	h.tester.Release(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
+	h.refresh()
 	h.waitFor(t, "the dragged file", func() bool {
 		_, err := os.Stat(filepath.Join(root, "destination", "note.txt"))
 		return err == nil && !h.app.code.fileOperationBusy && h.app.code.filesLoaded
@@ -631,15 +629,15 @@ func TestCodeExplorerRowsDoNotShowPathTooltips(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"nested/tooltip.txt": "content\n"})
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 
 	row, found := h.tester.Find("Open nested/tooltip.txt")
 	if !found {
 		t.Fatal("the explorer file row is missing")
 	}
-	h.tester.Move(row.X+row.W/2, row.Y+row.H/2)
+	h.tester.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	h.tester.Advance(700 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	for _, text := range h.tester.Texts() {
 		if text == "nested/tooltip.txt" {
 			t.Fatalf("hovering an explorer file still shows its redundant path tooltip: %q", h.texts())
@@ -688,7 +686,7 @@ func TestCodeDeleteDiscardsWithoutRecreatingLateEdits(t *testing.T) {
 	document.state.Insert("edited while deleting\n")
 	h.app.completeCodeFileOperation(codeFileDelete, "source/note.txt", "source/note.txt", false)
 	h.app.code.fileOperationBusy = false
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.documents["source/note.txt"] != nil || len(h.app.code.tabs) != 0 {
 		t.Fatal("the deleted document stayed open")
 	}
@@ -713,7 +711,7 @@ func TestChangesDiscardOfEditorCreatedFileClosesTabAndRefreshesTree(t *testing.T
 	h.app.confirmDiscardFile(repository.File{Path: "created.txt", Unstaged: true})
 	h.app.acceptConfirm()
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.actionError != "" {
 		t.Fatalf("the discard action failed: %s", h.app.actionError)
 	}
@@ -721,7 +719,7 @@ func TestChangesDiscardOfEditorCreatedFileClosesTabAndRefreshesTree(t *testing.T
 		return !h.app.actionBusy && h.app.code.filesLoaded && !h.app.code.filesLoading && h.app.actionError == "" &&
 			h.app.code.documents["created.txt"] == nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.documents["created.txt"] != nil || len(h.app.code.tabs) != 0 {
 		t.Fatal("the deleted Editor document or tab stayed open")
 	}
@@ -774,7 +772,7 @@ func TestCodeOperationInvalidatesStaleFileIndex(t *testing.T) {
 	waitForCodeFileOperation(t, h)
 	close(releaseFirst)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	assertCodeFileMissing(t, root, "source/old.txt")
 	if got := strings.Join(h.app.code.files, ","); got != "source/new.txt" {
 		t.Fatalf("a stale file-index read replaced the new paths with %q", got)
@@ -808,7 +806,7 @@ func TestCodeMoveRejectsAReadFromTheOldPath(t *testing.T) {
 	})
 	close(releaseOldRead)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	document := h.app.code.documents["source/new.txt"]
 	if document == nil || document.state.Buffer.String() != "current\n" {
 		t.Fatalf("the old-path read replaced the renamed buffer: %+v", document)
@@ -845,7 +843,7 @@ func TestCodeRepositoryRootCreatesAndAcceptsDrops(t *testing.T) {
 	root := useRealCodeWorkspace(t, h, map[string]string{"source/note.txt": "note\n"})
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 
 	openRealCodeDocument(t, h, "source/note.txt")
 	h.rightClick(t, "Repository root")
@@ -866,11 +864,11 @@ func TestCodeRepositoryRootCreatesAndAcceptsDrops(t *testing.T) {
 	if !ok {
 		t.Fatal("the repository-root drop target is missing")
 	}
-	h.tester.Press(source.X+source.W/2, source.Y+source.H/2)
-	h.tester.Move(target.X+target.W/2, target.Y+target.H/2)
-	h.tester.Frame()
-	h.tester.Release(target.X+target.W/2, target.Y+target.H/2)
-	h.tester.Frame()
+	h.tester.Press(ui.Point{X: source.X + source.W/2, Y: source.Y + source.H/2}, 0)
+	h.tester.MoveTo(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
+	h.refresh()
+	h.tester.Release(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
+	h.refresh()
 	waitForCodeFileOperation(t, h)
 	assertCodeFileMissing(t, root, "source/note.txt")
 	assertCodeFileContent(t, root, "note.txt", "note\n")
@@ -891,7 +889,7 @@ func TestCodeNestedWorkspaceRootCreatesAndAcceptsDrops(t *testing.T) {
 	}
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 
 	h.rightClick(t, "Workspace root nested/deep")
 	h.chooseMenuItem(t, "New File")
@@ -899,7 +897,7 @@ func TestCodeNestedWorkspaceRootCreatesAndAcceptsDrops(t *testing.T) {
 		t.Fatalf("workspace-root New File targets %q", got)
 	}
 	h.app.closeCodeFileForm()
-	h.tester.Frame()
+	h.refresh()
 
 	source, ok := h.tester.Find("Open nested/deep/sub/note.txt")
 	if !ok {
@@ -909,11 +907,11 @@ func TestCodeNestedWorkspaceRootCreatesAndAcceptsDrops(t *testing.T) {
 	if !ok {
 		t.Fatal("the nested workspace drop target is missing")
 	}
-	h.tester.Press(source.X+source.W/2, source.Y+source.H/2)
-	h.tester.Move(target.X+target.W/2, target.Y+target.H/2)
-	h.tester.Frame()
-	h.tester.Release(target.X+target.W/2, target.Y+target.H/2)
-	h.tester.Frame()
+	h.tester.Press(ui.Point{X: source.X + source.W/2, Y: source.Y + source.H/2}, 0)
+	h.tester.MoveTo(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
+	h.refresh()
+	h.tester.Release(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
+	h.refresh()
 	waitForCodeFileOperation(t, h)
 	assertCodeFileMissing(t, root, "nested/deep/sub/note.txt")
 	assertCodeFileContent(t, root, "nested/deep/note.txt", "note\n")
@@ -953,7 +951,7 @@ func TestCodeExplorerBlankAreaMenuCreatesAtTheWorkspaceRoot(t *testing.T) {
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
 	h.app.selectCodeTreePath("source/old.txt", false)
-	h.tester.Frame()
+	h.refresh()
 
 	last, found := h.tester.Find("Open source/old.txt")
 	if !found {
@@ -964,8 +962,8 @@ func TestCodeExplorerBlankAreaMenuCreatesAtTheWorkspaceRoot(t *testing.T) {
 	if height := float32(h.tester.Image().Bounds().Dy()); below >= height-40 {
 		t.Fatalf("the window leaves no blank area below the rows: %v of %v", below, height)
 	}
-	h.tester.RightClickAt(x, below)
-	h.tester.Frame()
+	h.tester.RightClickAt(ui.Point{X: x, Y: below})
+	h.refresh()
 	h.settle(t)
 	h.requireMenuLabels(t, "New File", "New Folder", "Collapse all directories", "Reload", "Copy path")
 	h.chooseMenuItem(t, "New File")
@@ -979,11 +977,11 @@ func TestCodeExplorerBlankAreaMenuCreatesAtTheWorkspaceRoot(t *testing.T) {
 		t.Fatalf("New File did not create root.txt at the workspace root: %v", err)
 	}
 
-	h.tester.RightClickAt(x, below)
-	h.tester.Frame()
+	h.tester.RightClickAt(ui.Point{X: x, Y: below})
+	h.refresh()
 	h.settle(t)
 	h.chooseMenuItem(t, "Collapse all directories")
-	h.tester.Frame()
+	h.refresh()
 	if _, shown := h.tester.Find("Open source/old.txt"); shown {
 		t.Fatal("Collapse all directories left source/ open")
 	}
@@ -999,7 +997,7 @@ func TestKeyboardUpReachesTheEditorSidebarButtons(t *testing.T) {
 	h.app.syncCodeTree()
 	frames := func() {
 		for i := 0; i < 6; i++ {
-			h.tester.Frame()
+			h.refresh()
 		}
 	}
 	frames()
@@ -1007,7 +1005,7 @@ func TestKeyboardUpReachesTheEditorSidebarButtons(t *testing.T) {
 	if !found {
 		t.Fatal("the explorer does not show a.txt")
 	}
-	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	frames()
 	header := []string{"Change workspace folder", "Open repository in external editor", "Refresh files", "Collapse file explorer", "More actions"}
 	onHeader := func() bool {

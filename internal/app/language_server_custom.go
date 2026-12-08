@@ -158,9 +158,69 @@ func customLanguageServerID(name string, existing map[string]languageServerSetti
 }
 
 func (a *app) saveCustomLanguageServer() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_custom.go
+	form := &a.lsp.customForm
+	if !form.Open {
+		return
+	}
+	name := strings.TrimSpace(form.Name)
+	path := strings.TrimSpace(form.Path)
+	extensions, err := parseCustomLanguageServerExtensions(form.Extensions)
+	downloadURL := strings.TrimSpace(form.DownloadURL)
+	switch {
+	case name == "":
+		form.Error = tr("Enter a language server name.")
+	case path == "":
+		form.Error = tr("Enter at least one executable.")
+	case err != nil:
+		form.Error = err.Error()
+	case !validCustomLanguageServerDownload(downloadURL):
+		form.Error = tr("Download URL must be a valid HTTPS address.")
+	default:
+		id := form.ID
+		if id == "" {
+			id = customLanguageServerID(name, a.settings.LanguageServers)
+		}
+		if server := a.lsp.additional[id]; server != nil {
+			a.stopManagedLanguageServer(server)
+			delete(a.lsp.additional, id)
+		}
+		if a.settings.LanguageServers == nil {
+			a.settings.LanguageServers = make(map[string]languageServerSettings)
+		}
+		a.settings.LanguageServers[id] = languageServerSettings{
+			Disabled: !form.Enabled, Path: path, Arguments: languageServerArguments(form.Arguments),
+			Formatter: a.settings.LanguageServers[id].Formatter, ProbeArguments: languageServerArguments(form.Probe),
+			Custom: &customLanguageServerDefinition{
+				Name: name, Description: strings.TrimSpace(form.Description), DownloadURL: downloadURL, Extensions: extensions,
+			},
+		}
+		form.Open = false
+		a.loadGoLanguageServerDraft()
+		a.lsp.catalogSelected = id
+		// A custom extension may not occur in any built-in profile. Install the
+		// editor callbacks on already-open documents as well as future loads.
+		for _, document := range a.code.documents {
+			a.configureGoLanguageDocument(document)
+			// Language-server setup replaces OnHover; keep blame and its
+			// preserved language hover installed around the new callback.
+			a.configureCodeBlame(document)
+		}
+		a.settingsChanged()
+	}
 }
 
 func (a *app) removeCustomLanguageServer(id string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_custom.go
+	if a.settings.LanguageServers[id].Custom == nil {
+		return
+	}
+	if server := a.lsp.additional[id]; server != nil {
+		a.stopManagedLanguageServer(server)
+		delete(a.lsp.additional, id)
+	}
+	delete(a.settings.LanguageServers, id)
+	delete(a.lsp.drafts, id)
+	if a.lsp.catalogSelected == id {
+		a.lsp.catalogSelected = ""
+	}
+	a.settingsChanged()
 }

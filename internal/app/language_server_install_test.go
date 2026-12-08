@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -7,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -285,11 +284,11 @@ func TestLanguageServerCatalogUsesCompactActionsSearchAndScroll(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.settingsUI.page = settingsPageLSP
 	h.app.openSettings()
-	h.tester.Frame()
-	h.tester.Scroll(700, 480, 0, 1800)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+	h.refresh()
 	h.app.lsp.catalogQuery = "TypeScript"
-	h.tester.Frame()
+	h.refresh()
 
 	download, downloadOK := h.tester.Find("Download TypeScript Language Server")
 	configure, configureOK := h.tester.Find("Configure TypeScript Language Server")
@@ -310,12 +309,12 @@ func TestLanguageServerCatalogUsesCompactActionsSearchAndScroll(t *testing.T) {
 	}
 
 	h.app.lsp.catalogQuery = ""
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Search language servers"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Type("python")
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("ty") || !h.tester.HasText("BasedPyright") || !h.tester.HasText("Ruff") || h.tester.HasText("TypeScript Language Server") {
 		t.Fatalf("catalog search did not filter its scrollable results: %q", h.texts())
 	}
@@ -375,16 +374,16 @@ func TestLanguageServerEnableRequiresAnExecutable(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.settingsUI.page = settingsPageLSP
 	h.app.openSettings()
-	h.tester.Frame()
-	h.tester.Scroll(700, 480, 0, 1800)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+	h.refresh()
 	h.app.lsp.catalogQuery = "Oxlint"
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Enable Oxc / Oxlint"); err != nil {
 		t.Fatalf("the Oxlint enable switch is missing: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, configured := h.app.settings.LanguageServers["oxlint"]; configured {
 		t.Fatal("Oxlint was enabled without an installed executable")
 	}
@@ -401,11 +400,11 @@ func TestLanguageServerCatalogAddsAndTogglesCustomTy(t *testing.T) {
 	h.app.pathUserData = t.TempDir()
 	h.app.settingsUI.page = settingsPageLSP
 	h.app.openSettings()
-	h.tester.Frame()
-	h.tester.Scroll(700, 480, 0, 1800)
-	h.tester.Frame()
-	h.tester.Scroll(700, 480, 0, -300)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, -300)
+	h.refresh()
 	if err := h.tester.Click("Add custom language server"); err != nil {
 		t.Fatalf("add custom server: %v; texts=%q", err, h.texts())
 	}
@@ -418,19 +417,19 @@ func TestLanguageServerCatalogAddsAndTogglesCustomTy(t *testing.T) {
 		{"Custom server download URL", "https://pypi.org/project/ty/"},
 	}
 	for _, field := range fields {
-		h.tester.Frame()
+		h.refresh()
 		if bounds, found := h.tester.Find(field.label); !found || bounds.W <= 0 || bounds.H <= 0 {
-			h.tester.Scroll(700, 480, 0, 180)
-			h.tester.Frame()
+			h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 180)
+			h.refresh()
 		}
 		if err := h.tester.Click(field.label); err != nil {
 			t.Fatalf("focus %s: %v; texts=%q", field.label, err, h.texts())
 		}
 		h.tester.Type(field.value)
 	}
-	h.tester.Frame()
-	h.tester.Scroll(700, 480, 0, 600)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 600)
+	h.refresh()
 	if err := h.tester.Click("Save custom language server"); err != nil {
 		t.Fatalf("save custom ty: %v; texts=%q", err, h.texts())
 	}
@@ -455,7 +454,7 @@ func TestLanguageServerCatalogAddsAndTogglesCustomTy(t *testing.T) {
 	}
 
 	h.app.lsp.catalogSelected = ""
-	h.tester.Frame()
+	h.refresh()
 	results, found := h.tester.Find("Language server results")
 	if !found {
 		t.Fatal("language server results are missing")
@@ -465,8 +464,8 @@ func TestLanguageServerCatalogAddsAndTogglesCustomTy(t *testing.T) {
 			disable.Y >= results.Y && disable.Y+disable.H <= results.Y+results.H {
 			break
 		}
-		h.tester.Scroll(results.X+results.W/2, results.Y+results.H/2, 0, 600)
-		h.tester.Frame()
+		h.tester.Scroll(ui.Point{X: results.X + results.W/2, Y: results.Y + results.H/2}, 0, 600)
+		h.refresh()
 	}
 	if !h.tester.HasText("My ty") || !h.tester.HasText("CUSTOM — User defined") || !h.tester.HasText("Open download source: My ty") {
 		t.Fatalf("custom ty card or source is missing: %q", h.texts())
@@ -481,7 +480,7 @@ func TestLanguageServerCatalogAddsAndTogglesCustomTy(t *testing.T) {
 	if got := configuredLanguageServerProfiles(h.app.settings.LanguageServers, "src/main.py"); len(got) != 0 {
 		t.Fatalf("disabled custom ty still matches Python: %#v", got)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Enable My ty"); err != nil {
 		t.Fatal(err)
 	}
@@ -517,11 +516,11 @@ func TestDefaultLanguageServerCardSwitchPrecedesInstallAction(t *testing.T) {
 	h.app.pathUserData = t.TempDir()
 	h.app.settingsUI.page = settingsPageLSP
 	h.app.openSettings()
-	h.tester.Frame()
-	h.tester.Scroll(700, 480, 0, 1800)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+	h.refresh()
 	h.app.lsp.catalogQuery = "TypeScript"
-	h.tester.Frame()
+	h.refresh()
 	toggle, toggleOK := h.tester.Find("Disable TypeScript Language Server")
 	update, updateOK := h.tester.Find("Update TypeScript Language Server")
 	if !toggleOK || !updateOK || toggle.X+toggle.W > update.X {
@@ -533,7 +532,7 @@ func TestDefaultLanguageServerCardSwitchPrecedesInstallAction(t *testing.T) {
 	if !loadAppSettings(h.app.pathUserData).LanguageServers["typescript"].Disabled {
 		t.Fatal("card switch did not save the TypeScript opt-out")
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Enable TypeScript Language Server"); err != nil {
 		t.Fatal(err)
 	}

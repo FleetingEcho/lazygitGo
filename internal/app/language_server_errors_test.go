@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -31,7 +29,7 @@ func TestLanguageServerContentModifiedDoesNotPoisonServerStatus(t *testing.T) {
 			h.app.openCodeFile(path, 0)
 			document := waitForCodeDocument(t, h, path)
 			h.waitFor(t, "the language server", func() bool { return len(connection.snapshot()) > 0 })
-			h.tester.Frame()
+			h.refresh()
 			document.state.Select(9, 9)
 
 			serverError := func() string {
