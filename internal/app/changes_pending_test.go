@@ -1,7 +1,3 @@
-//go:build uiport
-
-// Tests of changes_test.go that wait for views not ported yet.
-
 package app
 
 import (
@@ -17,12 +13,14 @@ func TestChangesHeaderTitleTogglesFileList(t *testing.T) {
 	tt := ui.NewTester(func() {
 		a.changeHeaderRow("Changes", folderIcon, func() int { return 66 }, a.changesExpanded, changeSectionChanges)
 	}, 330, 100)
+	redraw()
 	tt.Frame()
 	title, ok := tt.Find("Changes")
 	if !ok {
 		t.Fatal("the Changes header is missing")
 	}
 	tt.ClickAt(ui.Point{X: title.X + title.W/2, Y: title.Y + title.H/2})
+	redraw()
 	tt.Frame()
 	if a.changesExpanded {
 		t.Fatal("clicking the Changes title did not hide the file list")
@@ -30,6 +28,7 @@ func TestChangesHeaderTitleTogglesFileList(t *testing.T) {
 	if err := tt.Click("Expand Changes"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !a.changesExpanded {
 		t.Fatal("the header did not restore the file list")

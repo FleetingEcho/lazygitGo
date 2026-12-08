@@ -1,7 +1,3 @@
-//go:build uiport
-
-// Tests of commit_detail_layout_test.go that wait for views not ported yet.
-
 package app
 
 import (
@@ -41,6 +37,7 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	tt := ui.NewTester(func() {
 		a.commitDetailBody(chosenCommit(&commit), "Select a commit", nil, a.historyCommitDetailViewState())
 	}, 800, 600)
+	redraw()
 	tt.Frame()
 	bounds, ok := tt.Find(tr("Diff"))
 	if !ok {
@@ -54,6 +51,7 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	}
 
 	commit = second
+	redraw()
 	tt.Frame()
 	nextABARead(t, session, "files", 1)
 	if !tt.HasText("old.go") || tt.HasText(tr("Loading commit details…")) {
@@ -66,6 +64,7 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	later := time.Now().Add(spinnerDelay + time.Second)
 	spinnerClock = func() time.Time { return later }
 	t.Cleanup(func() { spinnerClock = time.Now })
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find(tr("Loading commit details")); !ok {
 		t.Fatal("the retained commit files do not show their load in progress")
@@ -74,6 +73,7 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 
 	session.fileResults(1) <- []repository.CommitFile{{Path: "next.go"}}
 	awaitPerformancePublication(t, updates, repainted)
+	redraw()
 	tt.Frame()
 	nextABARead(t, session, "diff", 1)
 	if tt.HasText(tr("Loading diff…")) {
@@ -84,13 +84,16 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	// Move away and back before the first read finishes. Its canceled result
 	// cannot stand in for a new read of the same commit and file.
 	commit = first
+	redraw()
 	tt.Frame()
 	nextABARead(t, session, "files", 2)
 	commit = second
+	redraw()
 	tt.Frame()
 	nextABARead(t, session, "files", 3)
 	session.fileResults(3) <- []repository.CommitFile{{Path: "next.go"}}
 	awaitPerformancePublication(t, updates, repainted)
+	redraw()
 	tt.Frame()
 	nextABARead(t, session, "diff", 2)
 	session.diffResults(1) <- repository.Diff{NewText: "canceled changes\n", Kind: "Commit"}
@@ -101,6 +104,7 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 
 	session.diffResults(2) <- repository.Diff{NewText: "next changes\n", Kind: "Commit"}
 	awaitPerformancePublication(t, updates, repainted)
+	redraw()
 	tt.Frame()
 	if a.commitDiffState == nil || a.commitDiffState.New.String() != "next changes\n" || tt.HasText(tr("Loading diff…")) {
 		t.Fatal("the finished diff did not replace the retained content")
@@ -126,6 +130,7 @@ func TestCommitDetailsSplitLeavesSpaceBetweenPanes(t *testing.T) {
 					},
 				).Style(s.Width(s.Fill), s.Height(s.Fill))
 			}, 240, 200)
+			redraw()
 			tt.Frame()
 			first, firstOK := tt.Find("First commit details pane")
 			second, secondOK := tt.Find("Second commit details pane")
@@ -223,6 +228,7 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 					})
 				}, float32(width), 500)
 				tt.SetDark(true)
+				redraw()
 				tt.Frame()
 				labels := []string{"Toggle whitespace-only diff changes", "Change diff context lines",
 					"Toggle diff layout", "Toggle diff line wrapping", "Save diff"}

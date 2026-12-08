@@ -1,7 +1,3 @@
-//go:build uiport
-
-// Tests of commit_filter_test.go that wait for views not ported yet.
-
 package app
 
 import (
@@ -17,6 +13,7 @@ func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
 	a.filterTarget = sectionGraph
 	draft := repository.CommitFilter{}
 	tt := ui.NewTester(func() { a.commitFilterBody(&draft) }, 600, 820)
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Include internal recovery refs") {
 		t.Fatal("the Graph filter has no internal-ref option")
@@ -28,6 +25,7 @@ func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
 	tooltip := "Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/lazygitgo recovery and safety commits; the graph becomes denser and may load more slowly."
 	tt.MoveTo(ui.Point{X: info.X + info.W/2, Y: info.Y + info.H/2})
 	tt.Advance(650 * time.Millisecond)
+	redraw()
 	tt.Frame()
 	if !tt.HasText(tooltip) {
 		t.Fatalf("the internal-ref information button did not explain on/off behavior: %q", tt.Texts())
@@ -35,6 +33,7 @@ func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
 	if err := tt.Click("Include internal recovery refs"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !draft.IncludeInternalRefs || !commitFilterNarrows(draft) {
 		t.Fatalf("internal refs did not shape the filter: %+v", draft)
@@ -49,6 +48,7 @@ func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
 	}
 
 	draft.Branch = "main"
+	redraw()
 	tt.Frame()
 	if draft.IncludeInternalRefs {
 		t.Fatal("choosing a branch left internal refs selected")
