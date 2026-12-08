@@ -434,3 +434,12 @@ func (h *harness) hasNamed(name string) bool {
 	_, ok := h.tester.AccessNamed(name)
 	return ok
 }
+
+func requireRect(t *testing.T, tester *ui.Tester, label string) ui.Rect {
+	t.Helper()
+	r, ok := tester.Find(label)
+	if !ok {
+		t.Fatalf("missing %q: %q", label, tester.Texts())
+	}
+	return r
+}

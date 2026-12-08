@@ -2,6 +2,8 @@ package app
 
 import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
@@ -185,5 +187,21 @@ func (a *app) restoreWorkingCodeBlame(document *codeDocument) {
 }
 
 func (a *app) codeBlameNavigation(document *codeDocument) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/code_blame_history.go
+	ui.DynamicOn(live(func() string {
+		if document == nil {
+			return ""
+		}
+		return document.blameRevision
+	}), func(revision string) {
+		if revision == "" {
+			return
+		}
+		button := compactIconButton(navButtonBase()).Label(tr("Newer blame")).Tooltip(tr("Return to the newer version"))
+		button.Style(themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+			s.Background(s.Palette.Accent.Alpha(0.20)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.55)),
+			s.Hover(s.Background(s.Palette.Accent.Alpha(0.32))))
+		button.Children(func() { ui.Icon(backIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent)) })
+		button.OnClick(handler(func() { a.openNewerCodeBlame(document) }))
+		ui.Badge(shortBlameHash(revision)).Tooltip(currentCodeBlamePath(document) + " @ " + revision)
+	})
 }
