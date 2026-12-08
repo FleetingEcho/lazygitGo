@@ -125,7 +125,7 @@ type overviewState struct {
 	searchTimer    *time.Timer
 	filter         string
 	shown          int
-	scroll         ui.ScrollState
+	scroll         *ui.ScrollState
 	loaded         time.Time
 	started        bool
 	setup          overviewSetup
@@ -298,7 +298,8 @@ func (a *app) reloadOverview() {
 }
 
 func (o *overviewState) resetTimeline() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	o.shown = overviewPageRows
+	scrollToTop(o.scroll)
 }
 
 func (o *overviewState) canLoadMore() bool {

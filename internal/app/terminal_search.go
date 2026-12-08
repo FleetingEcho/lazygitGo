@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/plugins/terminal"
 )
 
 // openTerminalSearch reveals and focuses only the active shell's find bar.
@@ -47,7 +48,12 @@ func (a *app) closeTerminalSearch(id uint64) {
 }
 
 func (a *app) endTerminalSearch(session *terminalSessionState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/terminal_search.go
+	if session.pane != nil {
+		session.pane.EndSearch()
+	}
+	session.searchOpen = false
+	session.searchText = ""
+	session.searchStatus = terminal.SearchStatus{}
 }
 
 func (a *app) navigateTerminalSearch(direction int) {

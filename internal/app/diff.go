@@ -132,19 +132,42 @@ func (a *app) toggleDiffWrap() {
 // selectedBufferFont leaves the family empty for System, so MyGo uses the
 // platform's monospaced family. Size and line spacing stay independent of the
 // interface theme's font size and layout spacing.
-func selectedBufferFont(family string, fontSize float64) ui.Font {
+func selectedBufferFont(family string, fontSize float64) editor.Font {
 	family = strings.TrimSpace(family)
 	if family == "System" {
 		family = ""
 	}
-	return ui.Font{Family: family, Size: float32(fontSize)}
+	return editor.Font{Family: family, Size: float32(fontSize)}
 }
 
 // applyBufferFonts updates buffers already on screen as well as those a later
 // pane chooses. New states loaded in the background receive the same setting
 // on the frame that publishes them.
 func (a *app) applyBufferFonts() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	font := selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
+	lineHeight := float32(a.settings.BufferLineHeight)
+	for _, state := range a.liveDiffs() {
+		if state != nil {
+			state.Font = font
+			state.LineHeight = lineHeight
+		}
+	}
+	states := []*editor.State{a.fileEditState, a.conflictView, a.blameState}
+	states = append(states, a.conflictStageViews[:]...)
+	for _, document := range a.code.documents {
+		if document != nil {
+			states = append(states, document.state)
+		}
+	}
+	if a.conflictSides != nil {
+		states = append(states, a.conflictSides.view)
+	}
+	for _, state := range states {
+		if state != nil {
+			state.Font = font
+			state.LineHeight = lineHeight
+		}
+	}
 }
 
 // applyDiffOptions gives every diff the app already holds the current layout
@@ -450,8 +473,8 @@ func (a *app) openDiffFullscreen() {
 	}
 	a.diffFullscreenDetailsHeight = diffFullscreenDetailsMinHeight
 	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	a.diffFullscreenDetailsScroll = ui.ScrollState{}
-	a.diffFullscreenMessageScroll = ui.ScrollState{}
+	scrollToTop(a.diffFullscreenDetailsScroll)
+	scrollToTop(a.diffFullscreenMessageScroll)
 	a.diffFullscreenMessageHeight = 0
 	a.diffFullscreen = true
 }

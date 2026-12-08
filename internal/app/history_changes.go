@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -30,7 +32,7 @@ type historyChangesState struct {
 	token        uint64
 	showFilters  bool
 	filterDraft  repository.HistoryChangeQuery
-	scroll       ui.ScrollState
+	scroll       *ui.ScrollState
 }
 
 func historyChangesCommandState(ctx commandContext) commandState {
@@ -137,7 +139,54 @@ func (a *app) startHistoryChanges() {
 }
 
 func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/history_changes.go
+	session, ok := a.session.(repository.HistoryChangeSession)
+	if !ok {
+		return
+	}
+	search := &a.historyChanges
+	search.token++
+	token := search.token
+	query := search.applied
+	query.Ref = strings.TrimSpace(query.Ref)
+	if !query.Until.IsZero() {
+		query.Until = query.Until.Truncate(time.Minute).Add(time.Minute - time.Second)
+	}
+	search.page = repository.HistoryChangePage{}
+	search.started, search.loading = true, true
+	search.err, search.stopped = "", ""
+	scrollToTop(search.scroll)
+	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), 15*time.Second)
+	search.cancel = cancel
+
+	publish := func(page repository.HistoryChangePage, finished bool, err error) {
+		a.updateChanged(func() bool {
+			if search.token != token {
+				return false
+			}
+			search.page = page
+			if finished {
+				search.loading = false
+				search.cancel = nil
+				switch {
+				case errors.Is(err, context.Canceled):
+					search.stopped = "Search stopped. Results are partial."
+				case errors.Is(err, context.DeadlineExceeded):
+					search.stopped = "Search timed out. Results are partial."
+				case err != nil:
+					search.err = safeError(err)
+				}
+			}
+			return search.open
+		})
+	}
+	go func() {
+		defer a.recoverBackground()
+		defer cancel()
+		page, err := session.SearchHistoryChanges(ctx, query, cursor, func(progress repository.HistoryChangePage) {
+			publish(progress, false, nil)
+		})
+		publish(page, true, err)
+	}()
 }
 
 func (a *app) historyChangesModal() {
