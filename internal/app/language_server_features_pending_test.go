@@ -44,7 +44,8 @@ func TestGoLanguageServerHoverScrollsAndHighlightsCode(t *testing.T) {
 	if !found {
 		t.Fatal("the hover details editor is not visible")
 	}
-	h.tester.Scroll(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2}, 0, 120)
+	// The editor is as tall as its text: its top is what the card shows.
+	h.tester.Scroll(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + 10}, 0, 120)
 	h.refresh()
 	if document.hoverScroll.Y() <= 0 {
 		t.Fatalf("the hover ignored scrolling: Y = %v", document.hoverScroll.Y())
