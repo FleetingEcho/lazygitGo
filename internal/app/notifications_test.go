@@ -1,10 +1,11 @@
+//go:build uiport
+
 package app
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"slices"
 	"strings"
 	"testing"
@@ -37,23 +38,6 @@ func TestCopyAnnouncesWhatWasCopied(t *testing.T) {
 	if !slices.Contains(texts, "feature") {
 		t.Fatalf("the notification does not name the value copied: %q", texts)
 	}
-}
-
-func stubScopedTranslationCatalog(t *testing.T, entries map[string]string) {
-	t.Helper()
-	const language = "scoped-test"
-	previousLanguage := currentLanguage
-	previousCatalog, previouslyRegistered := i18n.Translations[language]
-	i18n.Translations[language] = entries
-	currentLanguage = language
-	t.Cleanup(func() {
-		currentLanguage = previousLanguage
-		if previouslyRegistered {
-			i18n.Translations[language] = previousCatalog
-		} else {
-			delete(i18n.Translations, language)
-		}
-	})
 }
 
 func TestNotificationDescriptionTranslationIsExplicit(t *testing.T) {

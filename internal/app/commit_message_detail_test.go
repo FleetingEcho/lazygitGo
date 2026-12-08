@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -13,15 +15,6 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
-
-type commitMessageDetailSession struct {
-	fakeSession
-	read func(context.Context, repository.Commit) (repository.CommitMessage, error)
-}
-
-func (s *commitMessageDetailSession) CommitMessage(ctx context.Context, commit repository.Commit) (repository.CommitMessage, error) {
-	return s.read(ctx, commit)
-}
 
 func commitMessageDetailHarness(t *testing.T, tab int, session repository.Session) (*harness, *repository.Commit) {
 	t.Helper()

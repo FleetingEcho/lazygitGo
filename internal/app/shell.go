@@ -181,6 +181,8 @@ func (t *tab) tooltip() string {
 // preferences, and the strip that switches pages. Closing a tab shuts its app
 // down; the settings and the history keep their home in the shell.
 type shell struct {
+	uiState
+
 	nativeHelpItem *mygo.MenuItem
 	window         *mygo.Window
 	opener         repositoryOpener
