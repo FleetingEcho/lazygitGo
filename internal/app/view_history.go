@@ -355,19 +355,22 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 
 	layout, wrap := a.diffLayout(), a.diffWrap
 	options := a.diffOptions
+	whole := a.diffWholeFile
 	customPatchSelection := isCommitSection(a.workspaceTab)
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		diff, err := requireHistorySession(session).CommitFileDiff(ctx, commit, file, options)
+		diff, used, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
+			return requireHistorySession(session).CommitFileDiff(ctx, commit, file, options)
+		})
 		if err == nil && ctx.Err() != nil {
 			err = ctx.Err()
 		}
 		var state *editor.DiffState
 		var media *mediaReview
 		if err == nil {
-			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, options)
-			if err == nil && state != nil && customPatchSelection {
+			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, used)
+			if err == nil && state != nil && customPatchSelection && used.ContextLines != wholeFileContextLines {
 				state.LineSelection = true
 				state.OnLineSelection = func(clicked editor.DiffLineRange) {
 					a.extendLineSelection(state, clicked)
@@ -402,6 +405,7 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 				a.commitDiffError = safeError(err)
 				return a.commitDetailsVisible()
 			}
+			a.showWholeFileResult(state, used, tooLarge)
 			a.commitDiffPatch = diff.Patch
 			a.noteFileLines(commit.Hash, &a.commitFiles, file.Path, diff.Patch)
 			a.commitDiffState = state
