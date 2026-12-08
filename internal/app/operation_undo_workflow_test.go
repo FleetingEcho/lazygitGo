@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -69,7 +67,7 @@ func TestRealAppUndoCommitThroughSafetyJournal(t *testing.T) {
 		defer deadline.Stop()
 		for {
 			h.updates.flushPending()
-			h.tester.Frame()
+			h.refresh()
 			if ready() {
 				return
 			}
@@ -90,7 +88,7 @@ func TestRealAppUndoCommitThroughSafetyJournal(t *testing.T) {
 		t.Fatalf("C did not open the real commit form: %q", h.texts())
 	}
 	h.tester.Type("Undo from the safety journal")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Commit"); err != nil {
 		t.Fatalf("submit the real commit: %v; texts=%q", err, h.texts())
 	}
@@ -132,16 +130,16 @@ func TestRealAppUndoCommitThroughSafetyJournal(t *testing.T) {
 	}
 
 	h.app.setWorkspaceTab(sectionStash)
-	h.tester.Frame()
+	h.refresh()
 	openRecoveryForTest(t, h)
 	if err := h.tester.Click("Safety Journal"); err != nil {
 		t.Fatalf("open Safety Journal: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Undo " + record.ID); err != nil {
 		t.Fatalf("choose journal Undo: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.message != "Undo "+record.Summary+"?" {
 		t.Fatalf("Undo did not open its exact confirmation: %#v; texts=%q", h.app.confirm, h.texts())
 	}
@@ -202,11 +200,11 @@ func TestRealAppCtrlZAfterAbortRestoresConflictWithSafetyJournalOff(t *testing.T
 	h.waitFor(t, "active merge operation", func() bool {
 		return h.app.snapshot.OperationState != nil && h.app.snapshot.OperationState.Type == repository.OperationTypeMerge
 	})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Abort"); err != nil {
 		t.Fatalf("open Abort confirmation: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Abort"); err != nil {
 		t.Fatalf("confirm Abort: %v; texts=%q", err, h.texts())
 	}
@@ -230,7 +228,7 @@ func TestRealAppCtrlZAfterAbortRestoresConflictWithSafetyJournalOff(t *testing.T
 
 	h.tester.Key(ui.Ctrl, ui.KeyZ)
 	h.waitFor(t, "Ctrl+Z confirmation", func() bool { return h.app.confirm != nil })
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.message != "Undo Abort merge?" {
 		t.Fatalf("Ctrl+Z selected reflog replay instead of Abort recovery: %#v", h.app.confirm)
 	}
@@ -262,11 +260,11 @@ func TestRealAppEmptyChangesHintsCtrlZAfterAbortAndExpires(t *testing.T) {
 	h.waitFor(t, "active merge operation", func() bool {
 		return h.app.snapshot.OperationState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Abort"); err != nil {
 		t.Fatalf("open Abort confirmation: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Abort"); err != nil {
 		t.Fatalf("confirm Abort: %v; texts=%q", err, h.texts())
 	}
@@ -274,7 +272,7 @@ func TestRealAppEmptyChangesHintsCtrlZAfterAbortAndExpires(t *testing.T) {
 		if h.app.actionBusy || h.app.snapshot.OperationState != nil || len(h.app.snapshot.Files) != 0 {
 			return false
 		}
-		h.tester.Frame()
+		h.refresh()
 		return slices.Contains(h.texts(), "Undo Abort merge") && slices.Contains(h.texts(), "Ctrl+Z")
 	})
 
@@ -289,8 +287,8 @@ func TestRealAppEmptyChangesHintsCtrlZAfterAbortAndExpires(t *testing.T) {
 	for i, record := range h.app.snapshot.Operations {
 		h.app.snapshot.Operations[i].FinishedAt = record.FinishedAt - int64(undoHintWindow.Seconds()) - 5
 	}
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if slices.Contains(h.texts(), "Undo Abort merge") {
 		t.Fatalf("the hint outlived its minute: %q", h.texts())
 	}

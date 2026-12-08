@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -26,10 +24,12 @@ func TestLocalizedSSHProfileSettings(t *testing.T) {
 			a.settings.Language = choice.Code
 			a.openSettings()
 			tester := ui.NewTester(a.view, 1440, 960)
+			redraw()
 			tester.Frame()
 			if err := tester.Click(tr("SSH profiles")); err != nil {
 				t.Fatalf("open translated SSH profile settings: %v", err)
 			}
+			redraw()
 			tester.Frame()
 			assertLocalizedTexts(t, tester, choice.Code,
 				"SSH profiles",
@@ -42,6 +42,7 @@ func TestLocalizedSSHProfileSettings(t *testing.T) {
 			if err := tester.Click(tr("Add SSH profile")); err != nil {
 				t.Fatalf("open translated SSH profile form: %v", err)
 			}
+			redraw()
 			tester.Frame()
 			assertLocalizedTexts(t, tester, choice.Code,
 				"Add SSH profile",
@@ -67,11 +68,13 @@ func TestLocalizedSSHProfileSettings(t *testing.T) {
 			if err := tester.Click(tr("Password")); err != nil {
 				t.Fatalf("open translated SSH authentication choices: %v", err)
 			}
+			redraw()
 			tester.Frame()
 			assertLocalizedTexts(t, tester, choice.Code, "SSH agent", "Private key", "Password")
 			if err := tester.Click(tr("Private key")); err != nil {
 				t.Fatalf("choose translated private-key authentication: %v", err)
 			}
+			redraw()
 			tester.Frame()
 			if got := a.ssh.profileDraft.AuthMode; got != sshAuthKey {
 				t.Fatalf("localized authentication choice stored %q, want %q", got, sshAuthKey)

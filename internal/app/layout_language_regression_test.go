@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -18,6 +16,7 @@ func TestDiffViewOptionsKeepSpaceBetweenControls(t *testing.T) {
 
 	a := newApp(fakeOpener{})
 	tester := ui.NewTester(func() { a.diffViewOptions() }, 800, 100)
+	redraw()
 	tester.Frame()
 	labels := []string{
 		"Toggle whitespace-only diff changes",
@@ -53,7 +52,7 @@ func TestBranchSearchGeometryDoesNotDependOnLanguage(t *testing.T) {
 			h := menuTestApp(t)
 			h.app.settings.Language = language
 			h.app.workspaceTab = sectionBranches
-			h.tester.Frame()
+			h.refresh()
 			field, ok := h.tester.Find(tr("Search branches"))
 			if !ok {
 				t.Fatalf("the branch search field is missing: %q", h.texts())

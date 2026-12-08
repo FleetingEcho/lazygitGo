@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -20,6 +18,7 @@ func homeKeyboardHarness(t *testing.T) (*ui.Tester, *app) {
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
 	for i := 0; i < 8; i++ {
+		redraw()
 		tt.Frame()
 	}
 	return tt, a
@@ -33,6 +32,7 @@ func TestKeyboardHomeArrowsBetweenLauncherAndRecent(t *testing.T) {
 	press := func(mods ui.Modifiers, key ui.Key) {
 		tt.Key(mods, key)
 		for i := 0; i < 8; i++ {
+			redraw()
 			tt.Frame()
 		}
 	}
@@ -95,6 +95,7 @@ func TestKeyboardHomeTabTreatsRecentListAsOneStop(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		tt.Key(0, ui.KeyTab)
 		for j := 0; j < 4; j++ {
+			redraw()
 			tt.Frame()
 		}
 		for _, p := range []string{"/w/one", "/w/two", "/w/three", "/w/four"} {
@@ -117,6 +118,7 @@ func TestKeyboardHomeEnterOnMoreActionsOpensMenuNotRepository(t *testing.T) {
 	press := func(key ui.Key) {
 		tt.Key(0, key)
 		for i := 0; i < 8; i++ {
+			redraw()
 			tt.Frame()
 		}
 	}
@@ -145,6 +147,7 @@ func TestKeyboardTabStartsWhereTheUserClicked(t *testing.T) {
 	tt, _ := homeKeyboardHarness(t)
 	frames := func() {
 		for i := 0; i < 8; i++ {
+			redraw()
 			tt.Frame()
 		}
 	}
@@ -152,7 +155,7 @@ func TestKeyboardTabStartsWhereTheUserClicked(t *testing.T) {
 	if !ok {
 		t.Skip("the heading is not on screen")
 	}
-	tt.ClickAt(title.X+title.W/2, title.Y+title.H/2)
+	tt.ClickAt(ui.Point{X: title.X + title.W/2, Y: title.Y + title.H/2})
 	frames()
 	tt.Key(0, ui.KeyTab)
 	frames()

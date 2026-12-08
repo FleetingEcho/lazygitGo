@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -32,7 +30,7 @@ func TestSelectionAndPaletteScreenshots(t *testing.T) {
 		mode := mode
 		t.Run("select-changes-"+mode.name, func(t *testing.T) {
 			h, _ := twoHunkChangesApp(t, unstagedTrackedFile())
-			h.tester.SetSize(1280, 800)
+			h.tester.Resize(1280, 800)
 			h.tester.SetDark(mode.dark)
 			h.app.hunkMode = false
 			h.app.stopLineSelection()
@@ -48,8 +46,9 @@ func TestSelectionAndPaletteScreenshots(t *testing.T) {
 	makeShell := func(dark bool, w, hgt int) (*shell, *ui.Tester) {
 		s, tt, _, _ := newShellShot(t, dark, defaultTheme)
 		s.activeApp().workspaceTab = sectionOverview
-		tt.SetSize(w, hgt)
+		tt.Resize(float32(w), float32(hgt))
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		redraw()
 		tt.Frame()
 		return s, tt
 	}
@@ -57,7 +56,7 @@ func TestSelectionAndPaletteScreenshots(t *testing.T) {
 		s, tt := makeShell(true, 1280, 800)
 		a := s.activeApp()
 		a.commandLog = repository.NewCommandLog()
-		s.openCommandPalette(nil)
+		s.openCommandPalette()
 		saveScreenshot(t, dir, "palette-empty-dark", tt)
 		s.palette.query = "undo"
 		saveScreenshot(t, dir, "palette-search-dark", tt)
@@ -66,6 +65,7 @@ func TestSelectionAndPaletteScreenshots(t *testing.T) {
 		s.palette.query = "!echo hello; sleep 1; echo done"
 		a.snapshot.Root = t.TempDir()
 		s.invokeCommand("commands/run-line")
+		redraw()
 		tt.Frame()
 		time.Sleep(300 * time.Millisecond)
 		saveScreenshot(t, dir, "palette-shell-running-dark", tt)

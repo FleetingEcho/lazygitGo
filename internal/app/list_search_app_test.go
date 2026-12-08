@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -53,11 +51,11 @@ func TestSlashSearchSelectsTheMatchingSourceItem(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			h := listSearchFixture(t)
 			h.app.workspaceTab = test.section
-			h.tester.Frame()
+			h.refresh()
 			h.tester.Key(0, ui.KeySlash)
-			h.tester.Frame()
+			h.refresh()
 			h.tester.Type(test.query)
-			h.tester.Frame()
+			h.refresh()
 			if got := test.selected(h.app); got != 1 {
 				t.Fatalf("filtered source selection = %d, want the second item; texts %q", got, h.texts())
 			}
@@ -76,12 +74,12 @@ func TestFilteredStashMenuUsesTheSourceStash(t *testing.T) {
 	}
 	h.app.selectedStashRow, h.app.selectedStash = 0, 0
 	h.app.workspaceTab = sectionStash
-	h.tester.Frame()
+	h.refresh()
 
 	h.tester.Key(0, ui.KeySlash)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("release")
-	h.tester.Frame()
+	h.refresh()
 	h.rightClick(t, "release preparation")
 	if err := h.tester.Click("Apply to working tree"); err != nil {
 		t.Fatal(err)
@@ -96,11 +94,11 @@ func TestFilteredStashMenuUsesTheSourceStash(t *testing.T) {
 func TestListSearchCanBeEmptiedAndCleared(t *testing.T) {
 	h := listSearchFixture(t)
 	h.app.workspaceTab = sectionBranches
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeySlash)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("does-not-exist")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.selectedBranch != -1 || h.app.selectedBranchRow != -1 {
 		t.Fatalf("an empty search retained hidden selection source=%d row=%d",
 			h.app.selectedBranch, h.app.selectedBranchRow)
@@ -111,7 +109,7 @@ func TestListSearchCanBeEmptiedAndCleared(t *testing.T) {
 	if err := h.tester.Click("Clear"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.branchSearch != "" || h.app.selectedBranch != 0 || h.app.selectedBranchRow != 0 {
 		t.Fatalf("clear restored query=%q source=%d row=%d", h.app.branchSearch,
 			h.app.selectedBranch, h.app.selectedBranchRow)
@@ -121,7 +119,7 @@ func TestListSearchCanBeEmptiedAndCleared(t *testing.T) {
 func TestSlashSearchesChangesAndOpensStructuredCommitFilters(t *testing.T) {
 	h := menuTestApp(t)
 	h.tester.Key(0, ui.KeySlash)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("two.txt")
 	if h.app.fileSearch != "two.txt" {
 		t.Fatalf("Changes search = %q, want typed path", h.app.fileSearch)
@@ -129,13 +127,13 @@ func TestSlashSearchesChangesAndOpensStructuredCommitFilters(t *testing.T) {
 
 	for _, section := range []int{sectionHistory, sectionGraph} {
 		h.app.workspaceTab = section
-		h.tester.Frame()
+		h.refresh()
 		h.tester.Key(0, ui.KeySlash)
-		h.tester.Frame()
+		h.refresh()
 		if !h.app.filterOpen || h.app.filterTarget != section {
 			t.Fatalf("section %d search did not open its structured filter", section)
 		}
 		h.app.filterOpen = false
-		h.tester.Frame()
+		h.refresh()
 	}
 }

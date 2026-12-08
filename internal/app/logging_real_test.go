@@ -1,10 +1,7 @@
-//go:build uiport
-
 package app
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -12,8 +9,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func waitCommandComplete(t *testing.T, a *app, tester *ui.Tester, updated *updates, command string) {
@@ -25,6 +20,7 @@ func waitCommandComplete(t *testing.T, a *app, tester *ui.Tester, updated *updat
 			}
 		}
 		updated.waitForUpdate(t)
+		redraw()
 		tester.Frame()
 	}
 	t.Fatal("command did not complete")
@@ -102,6 +98,7 @@ func TestRunningCommandAppearsInOpenLogBeforeCompletion(t *testing.T) {
 	}
 	defer os.WriteFile(release, []byte("done"), 0o644)
 	updated.waitForUpdate(t)
+	redraw()
 	tester.Frame()
 	if !tester.HasText("$ " + command) {
 		t.Fatalf("running command is absent from the open log: %q", tester.Texts())
@@ -113,6 +110,7 @@ func TestRunningCommandAppearsInOpenLogBeforeCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitCommandComplete(t, a, tester, updated, command)
+	redraw()
 	tester.Frame()
 	if commandLogRowShowsStatus(tester, command, "Running") || !commandLogRowShowsStatus(tester, command, "Succeeded") {
 		t.Fatalf("exact command was not visibly marked successful after completion: %q", tester.Texts())

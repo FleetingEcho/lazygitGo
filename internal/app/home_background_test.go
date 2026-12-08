@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -59,6 +57,7 @@ func backgroundSettingsTester(t *testing.T) (*app, *ui.Tester, *updates) {
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
 	a.openSettings()
+	redraw()
 	tt.Frame()
 	return a, tt, updated
 }
@@ -126,6 +125,7 @@ func TestHomeBackgroundUploadPreviewsAndPersists(t *testing.T) {
 		t.Fatalf("choose a background: %v", err)
 	}
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	if a.settings.HomeBackgroundPath != path || a.settingsUI.homeBackgroundPath != path || a.settingsUI.homeBackground == nil {
 		t.Fatalf("the picked image was not installed: setting=%q cache=%q bitmap=%v",
@@ -151,6 +151,7 @@ func TestHomeBackgroundUploadPreviewsAndPersists(t *testing.T) {
 	// Close Settings and verify the same cached bitmap is visible on Home,
 	// while the ordinary repository controls remain interactive.
 	a.closeSettings()
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Home background"); !ok {
 		t.Fatalf("Home does not render the selected image: %q", tt.Texts())
@@ -173,16 +174,19 @@ func TestHomeBackgroundOpacityControlPersistsAndChangesRendering(t *testing.T) {
 	a.settingsUI.homeBackgroundPath = path
 	a.settingsUI.homeBackground = bitmap
 	a.closeSettings()
+	redraw()
 	tt.Frame()
 	before := append([]byte(nil), tt.Image().Pix...)
 
 	a.settings.HomeBackgroundOpacity = 0.9
+	redraw()
 	tt.Frame()
 	if bytes.Equal(before, tt.Image().Pix) {
 		t.Fatal("changing opacity did not change the rendered Home image")
 	}
 
 	a.openSettings()
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Background opacity") {
 		t.Fatalf("Settings does not offer opacity: %q", tt.Texts())
@@ -194,12 +198,15 @@ func TestHomeBackgroundOpacityControlPersistsAndChangesRendering(t *testing.T) {
 	// The Appearance page is taller than the window, so the slider starts
 	// clipped out of view; scroll it in before clicking it.
 	for i := 0; i < 12 && slider.W == 0; i++ {
-		tt.Scroll(800, 300, 0, 160)
+		tt.Scroll(ui.Point{X: 800, Y: 300}, 0, 160)
+		redraw()
 		tt.Frame()
 		slider, _ = tt.Find("Home image opacity")
 	}
-	tt.ClickAt(slider.X+slider.W*0.75, slider.Y+slider.H/2)
+	tt.ClickAt(ui.Point{X: slider.X + slider.W*0.75, Y: slider.Y + slider.H/2})
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if got := a.settings.HomeBackgroundOpacity; got < 0.7 || got > 0.8 {
 		t.Fatalf("slider set opacity to %v, want about 0.75", got)
@@ -221,12 +228,15 @@ func TestHomeBackgroundCanBeDisabledWithoutRemovingImage(t *testing.T) {
 	a.settings.HomeBackgroundOpacity = 0.37
 	a.settingsUI.homeBackgroundPath = path
 	a.settingsUI.homeBackground = bitmap
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("Enable Home background"); err != nil {
 		t.Fatalf("disable the background: %v", err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if !a.settings.HomeBackgroundDisabled {
 		t.Fatal("the background toggle did not disable the image")
@@ -243,19 +253,24 @@ func TestHomeBackgroundCanBeDisabledWithoutRemovingImage(t *testing.T) {
 		t.Fatal("disabling the image removed its Settings preview")
 	}
 	a.closeSettings()
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Home background"); ok {
 		t.Fatal("Home still renders a disabled background")
 	}
 
 	a.openSettings()
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Enable Home background"); err != nil {
 		t.Fatalf("re-enable the background: %v", err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	a.closeSettings()
+	redraw()
 	tt.Frame()
 	if a.settings.HomeBackgroundDisabled || loadAppSettings(a.pathUserData).HomeBackgroundDisabled {
 		t.Fatal("the background did not stay re-enabled")
@@ -288,12 +303,14 @@ func TestHomeBackgroundRejectsDisguisedNonImageAndKeepsPrevious(t *testing.T) {
 		return []string{invalid}, nil
 	}
 	t.Cleanup(func() { chooseHomeBackgroundPath = restore })
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("Choose image"); err != nil {
 		t.Fatal(err)
 	}
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	if a.settings.HomeBackgroundPath != oldPath || a.settingsUI.homeBackgroundPath != oldPath || a.settingsUI.homeBackground != oldBitmap {
 		t.Fatal("an invalid replacement discarded the previous valid background")
@@ -394,10 +411,12 @@ func TestRemoveHomeBackgroundClearsPreviewRenderingAndStore(t *testing.T) {
 	a.settings.HomeBackgroundPath = path
 	a.settingsUI.homeBackgroundPath = path
 	a.settingsUI.homeBackground = bitmap
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Remove"); err != nil {
 		t.Fatalf("remove the background: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	if a.settings.HomeBackgroundPath != "" || a.settingsUI.homeBackground != nil || a.settingsUI.homeBackgroundPath != "" {
 		t.Fatal("removal left background state behind")
@@ -409,6 +428,7 @@ func TestRemoveHomeBackgroundClearsPreviewRenderingAndStore(t *testing.T) {
 		t.Fatal("removal left the Settings preview visible")
 	}
 	a.closeSettings()
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Home background"); ok {
 		t.Fatal("removal left the Home image visible")
@@ -426,6 +446,7 @@ func TestHomeBackgroundPreviewKeepsActionsToTheRight(t *testing.T) {
 	a.settings.HomeBackgroundPath = path
 	a.settingsUI.homeBackgroundPath = path
 	a.settingsUI.homeBackground = bitmap
+	redraw()
 	tt.Frame()
 
 	preview, found := tt.Find("Home background preview")
@@ -451,11 +472,13 @@ func TestResetSettingsRemovesHomeBackground(t *testing.T) {
 	a.settings.HomeBackgroundPath = path
 	a.settingsUI.homeBackgroundPath = path
 	a.settingsUI.homeBackground = bitmap
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Reset to defaults"); err != nil {
 		t.Fatal(err)
 	}
 	a.acceptConfirm()
+	redraw()
 	tt.Frame()
 	if a.settings.HomeBackgroundPath != "" || a.settingsUI.homeBackground != nil {
 		t.Fatal("resetting Settings left the Home background behind")
@@ -628,6 +651,7 @@ func TestResetSettingsRejectsAnInflightHomeBackgroundSelection(t *testing.T) {
 	a.acceptConfirm()
 	close(release)
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	if a.settings.HomeBackgroundPath != "" || a.settingsUI.homeBackground != nil || a.settingsUI.homeBackgroundPath != "" {
 		t.Fatal("an in-flight selection restored a background after Settings was reset")
@@ -644,6 +668,7 @@ func TestHomeBackgroundValidationDescriptionIsTranslated(t *testing.T) {
 	a, tt, updated := backgroundSettingsTester(t)
 	a.settings.Language = "zh-Hans"
 	currentLanguage = "zh-Hans"
+	redraw()
 	tt.Frame()
 	invalid := filepath.Join(t.TempDir(), "invalid.png")
 	if err := os.WriteFile(invalid, []byte("not an image"), 0o644); err != nil {
@@ -659,6 +684,7 @@ func TestHomeBackgroundValidationDescriptionIsTranslated(t *testing.T) {
 		t.Fatalf("choose an invalid background: %v", err)
 	}
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	for _, want := range []string{"无法设置主页背景", "请选择有效的 PNG、JPEG、GIF、WebP 或 BMP 图片"} {
 		if !slices.Contains(tt.Texts(), want) {

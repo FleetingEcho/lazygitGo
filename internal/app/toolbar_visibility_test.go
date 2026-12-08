@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -54,7 +52,7 @@ func TestToolbarVisibilitySettingsToggleIndependently(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
 	h.app.openSettingsSection(settingsPageWorkspace)
-	h.tester.Frame()
+	h.refresh()
 
 	for _, group := range []struct {
 		actions []toolbarAction
@@ -75,19 +73,19 @@ func TestToolbarVisibilitySettingsToggleIndependently(t *testing.T) {
 	if err := h.tester.Click("Show Pull in header"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	h.tester.Scroll(700, 480, 0, 500)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 500)
+	h.refresh()
 	if err := h.tester.Click("Show Activity & recovery in status bar"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Equal(h.app.settings.HiddenHeaderActions, []string{"pull"}) ||
 		!slices.Equal(h.app.settings.HiddenStatusActions, []string{"activity"}) {
 		t.Fatalf("independent choices = header %v, status %v", h.app.settings.HiddenHeaderActions, h.app.settings.HiddenStatusActions)
 	}
 	h.app.closeSettings()
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.AccessByRole(ui.RoleButton, "Pull"); found {
 		t.Fatal("hidden Pull remains in the header")
 	}
@@ -119,7 +117,7 @@ func TestEveryToolbarActionCanBeHidden(t *testing.T) {
 	headerY, statusY := headerButton.Y, statusButton.Y
 	h.app.pathUserData = t.TempDir()
 	h.app.openSettingsSection(settingsPageWorkspace)
-	h.tester.Frame()
+	h.refresh()
 	for _, group := range []struct {
 		actions []toolbarAction
 		format  string
@@ -128,14 +126,14 @@ func TestEveryToolbarActionCanBeHidden(t *testing.T) {
 		{statusToolbarActions, "Show %s in status bar"},
 	} {
 		if group.format == "Show %s in status bar" {
-			h.tester.Scroll(700, 480, 0, 500)
-			h.tester.Frame()
+			h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 500)
+			h.refresh()
 		}
 		for _, action := range group.actions {
 			if err := h.tester.Click(trf(group.format, action.label)); err != nil {
 				t.Fatalf("hide %s: %v", action.id, err)
 			}
-			h.tester.Frame()
+			h.refresh()
 		}
 	}
 	if len(h.app.settings.HiddenHeaderActions) != len(headerToolbarActions) ||
@@ -143,7 +141,7 @@ func TestEveryToolbarActionCanBeHidden(t *testing.T) {
 		t.Fatalf("could not hide every action: header=%v status=%v", h.app.settings.HiddenHeaderActions, h.app.settings.HiddenStatusActions)
 	}
 	h.app.closeSettings()
-	h.tester.Frame()
+	h.refresh()
 	for _, action := range headerToolbarActions {
 		if button, found := h.tester.Find(action.label); found && button.Y == headerY {
 			t.Errorf("hidden header action %s still has a button", action.id)

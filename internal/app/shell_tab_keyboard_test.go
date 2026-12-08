@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -26,6 +24,7 @@ func TestKeyboardUpClimbsToTheToolbarAndTheTabStrip(t *testing.T) {
 	a.fileTreeMode = true
 	frames := func() {
 		for i := 0; i < 6; i++ {
+			redraw()
 			redraw()
 			tt.Frame()
 		}
@@ -93,6 +92,7 @@ func TestKeyboardFocusSurvivesTheButtonEnterRedraws(t *testing.T) {
 	a.workspaceTab = sectionChanges
 	frames := func() {
 		for i := 0; i < 8; i++ {
+			redraw()
 			redraw()
 			tt.Frame()
 		}
@@ -191,6 +191,7 @@ func TestKeyboardDownFromTheToolbarEntersThePage(t *testing.T) {
 	frames := func() {
 		for i := 0; i < 8; i++ {
 			redraw()
+			redraw()
 			tt.Frame()
 		}
 	}
@@ -261,6 +262,7 @@ func TestKeyboardUpClimbsFromTheOverviewCards(t *testing.T) {
 	tt.Resize(1400, 1800)
 	frames := func() {
 		for i := 0; i < 8; i++ {
+			redraw()
 			redraw()
 			tt.Frame()
 		}

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -17,7 +15,7 @@ import (
 func settleTerminalSearch(t *testing.T, h *harness, index int, want int) {
 	t.Helper()
 	for range 12 {
-		h.tester.Frame()
+		h.refresh()
 		h.settle(t)
 		if h.app.term.sessions[index].pane.SearchStatus().Total == want {
 			return
@@ -31,7 +29,7 @@ func settleTerminalSearch(t *testing.T, h *harness, index int, want int) {
 func TestTerminalSearchButtonsLiveInEachCardHeader(t *testing.T) {
 	h, peers, _ := monitoredTerminalTestApp(t)
 	splitMonitoredTerminal(t, h, peers, false)
-	h.tester.Frame()
+	h.refresh()
 
 	actions, actionsFound := h.tester.Find("Terminal actions")
 	for _, number := range []int{1, 2} {
@@ -48,11 +46,11 @@ func TestTerminalSearchButtonsLiveInEachCardHeader(t *testing.T) {
 	if err := h.tester.Click("Focus terminal 1"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Search terminal 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.active != 1 || h.app.term.sessions[0].searchOpen || !h.app.term.sessions[1].searchOpen {
 		t.Fatalf("the second card's search button targeted the wrong shell: %+v", h.app.term.sessions)
 	}
@@ -71,9 +69,9 @@ func TestTerminalSearchIsIndependentAndKeyboardDriven(t *testing.T) {
 	if err := h.tester.Click("Focus terminal 1"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Ctrl, ui.KeyF)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.term.sessions[0].searchOpen || h.app.term.sessions[1].searchOpen {
 		t.Fatalf("Ctrl+F did not open only the active terminal's search: %+v", h.app.term.sessions)
 	}
@@ -89,7 +87,7 @@ func TestTerminalSearchIsIndependentAndKeyboardDriven(t *testing.T) {
 		t.Fatalf("F3 selected match %d, want the older second match", got)
 	}
 	h.tester.Key(ui.Shift, ui.KeyF3)
-	h.tester.Frame()
+	h.refresh()
 	if got := h.app.term.sessions[0].pane.SearchStatus().Selected; got != 1 {
 		t.Fatalf("Shift+F3 selected match %d, want the first match", got)
 	}
@@ -97,9 +95,9 @@ func TestTerminalSearchIsIndependentAndKeyboardDriven(t *testing.T) {
 	if err := h.tester.Click("Focus terminal 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Ctrl, ui.KeyF)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("second")
 	settleTerminalSearch(t, h, 1, 1)
 	if got := h.app.term.sessions[0].pane.SearchStatus(); got.Text != "needle" || got.Total != 2 {
@@ -108,7 +106,7 @@ func TestTerminalSearchIsIndependentAndKeyboardDriven(t *testing.T) {
 
 	// Escape closes only the active find bar and clears only its highlights.
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.sessions[1].searchOpen || h.app.term.sessions[1].searchText != "" ||
 		h.app.term.sessions[1].pane.SearchStatus().Text != "" {
 		t.Fatalf("Escape did not close the second terminal's search: %+v", h.app.term.sessions[1])
@@ -155,7 +153,7 @@ func TestTerminalOpenLinkUsesEditorForRepositoryFilesAndLeavesURLsAlone(t *testi
 	// test removes it, which Windows refuses.
 	h.app.settings.LanguageServers = map[string]languageServerSettings{"go": {Disabled: true}}
 	h.app.openTerminal()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the terminal", func() bool {
 		return len(h.app.term.sessions) > 0 && h.app.term.sessions[0].pane != nil
 	})

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -13,7 +11,7 @@ func (h *harness) openFileActions(t *testing.T) {
 	if err := h.tester.Click("File actions"); err != nil {
 		t.Fatalf("open the file actions menu: %v; texts %q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 }
 
 func (h *harness) menuHasItem(label string) bool {
@@ -31,7 +29,7 @@ func prepareBlameWorkspace(t *testing.T, h *harness, files map[string]string) {
 	t.Helper()
 	useRealCodeWorkspace(t, h, files)
 	h.app.setWorkspaceTab(sectionChanges)
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 }
 
@@ -89,7 +87,7 @@ func TestBlameIsOfferedOnlyForFilesThatExist(t *testing.T) {
 	})
 	t.Run("deleted", func(t *testing.T) {
 		h, _ := changesTestApp(t, []repository.File{{Path: "gone.txt", Status: " D", Unstaged: true, Tracked: true, Deleted: true}})
-		h.tester.Frame()
+		h.refresh()
 		h.openFileActions(t)
 		if h.menuHasItem("Blame") {
 			t.Fatalf("a deleted file offers Blame: %q", h.texts())

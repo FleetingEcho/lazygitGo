@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -17,7 +15,7 @@ func selectFeatureForShortcut(t *testing.T, h *harness) {
 	if err := h.tester.Click("feature"); err != nil {
 		t.Fatalf("select feature: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 }
 
 func selectSecondCommitInHistory(t *testing.T, h *harness) {
@@ -31,14 +29,14 @@ func selectSecondCommitInHistory(t *testing.T, h *harness) {
 	if err := h.tester.Click("Second commit"); err != nil {
 		t.Fatalf("select commit from History: %v; texts=%q", err, h.tester.Texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 }
 
 func pressShortcutWithModifiers(t *testing.T, h *harness, mods ui.Modifiers, key ui.Key) {
 	t.Helper()
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(mods, key)
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 }
 
@@ -47,7 +45,7 @@ func TestLazyGitStyleWorkflowShortcuts(t *testing.T) {
 		h, _ := menuTestAppWithCalls(t)
 		selectSecondCommitInHistory(t, h)
 		pressShortcutWithModifiers(t, h, ui.Shift, ui.KeyT)
-		h.tester.Frame()
+		h.refresh()
 		if !h.app.showCommitTagForm {
 			t.Fatal("T did not open a tag form for the selected commit")
 		}
@@ -104,7 +102,7 @@ func TestLazyGitStyleWorkflowShortcuts(t *testing.T) {
 		for i := range h.app.snapshot.Files {
 			h.app.snapshot.Files[i].Staged = false
 		}
-		h.tester.Frame()
+		h.refresh()
 		h.press(t, ui.KeyA)
 		h.waitFor(t, "staging all after the index is clear", func() bool {
 			return calls.has("stage-all") && !h.app.actionBusy && !h.app.refreshBusy

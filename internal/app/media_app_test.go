@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -40,7 +38,7 @@ func TestBinaryImageChangeShowsBeforeAfterAndFullscreen(t *testing.T) {
 		}
 	}
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	if !a.diffFullscreen || !h.tester.HasText("Before") || !h.tester.HasText("After") {
 		t.Fatal("fullscreen did not retain the media comparison")
 	}

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -28,6 +26,7 @@ func TestPackageUpdateOpensInstallDialog(t *testing.T) {
 	s.packageUpdate.restart = func() { restarted = true }
 	watchPackageUpdates(s, func(context.Context) (*packageRelease, error) { return &release, nil })
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	if _, found := tt.Find("Software update"); found {
 		t.Fatal("the background check opened a dialog")
@@ -39,11 +38,13 @@ func TestPackageUpdateOpensInstallDialog(t *testing.T) {
 		t.Fatalf("no install dialog: %v", tt.Texts())
 	}
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Download and install"); err != nil {
 		t.Fatal(err)
 	}
 	updated.waitForPending(t, 2)
+	redraw()
 	tt.Frame()
 	if got := <-installed; got != release {
 		t.Fatalf("installer received %+v, want %+v", got, release)

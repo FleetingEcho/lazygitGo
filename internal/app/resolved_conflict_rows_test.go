@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -44,7 +42,7 @@ func TestRealAppUseCurrentLeavesMergeChangesAndNothingIsLost(t *testing.T) {
 	h.waitFor(t, "Use current finished", func() bool {
 		return !h.app.actionBusy && h.app.actionError == "" && !hasConflictedFiles(h.app.snapshot.Files)
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	// The status no longer lists the path, and the list does not either: a
 	// resolved file leaves Merge Changes.
@@ -109,7 +107,7 @@ func TestRealAppMarkResolvedKeepsBytesStagesAndStaysUndoable(t *testing.T) {
 	h.waitFor(t, "Mark resolved finished", func() bool {
 		return !h.app.actionBusy && h.app.actionError == "" && !hasConflictedFiles(h.app.snapshot.Files)
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	if got := readRecoveryFile(t, dir, path); !bytes.Equal(got, originalFile) {
 		t.Fatalf("Mark resolved rewrote the file: %q", got)
@@ -150,7 +148,7 @@ func TestRealAppUseIncomingStagesAndLeavesMergeChanges(t *testing.T) {
 	h.waitFor(t, "Use incoming finished", func() bool {
 		return !h.app.actionBusy && h.app.actionError == "" && !hasConflictedFiles(h.app.snapshot.Files)
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	if got := readRecoveryFile(t, dir, path); !bytes.Equal(got, []byte("incoming\n")) {
 		t.Fatalf("Use incoming wrote %q", got)

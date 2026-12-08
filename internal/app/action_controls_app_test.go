@@ -1,15 +1,10 @@
-//go:build uiport
-
 package app
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 )
@@ -33,7 +28,7 @@ func TestConflictActionStyleAcrossViewportsAndThemes(t *testing.T) {
 					h.app.settings.ConflictActionStyle = style
 					h.tester.SetDark(dark)
 					h.waitFor(t, "the styled conflict", func() bool { return h.app.conflictState != nil })
-					h.tester.Frame()
+					h.refresh()
 
 					action, actionVisible := matrixAction(t, h, "Use current", "Conflict apply actions", style, viewport.width, viewport.height)
 					if actionVisible && !strings.Contains(action.Description, "Keep the current side's hunk") {
@@ -64,14 +59,14 @@ func TestChangesHunkActionStyleAcrossViewportsAndThemes(t *testing.T) {
 					h, _ := twoHunkChangesApp(t, unstagedTrackedFile())
 					h.app.settings.Theme = "System"
 					h.app.settings.ConflictActionStyle = style
-					h.tester.SetSize(viewport.width, viewport.height)
+					h.tester.Resize(float32(viewport.width), float32(viewport.height))
 					h.tester.SetDark(dark)
-					h.tester.Frame()
-					h.tester.Frame()
+					h.refresh()
+					h.refresh()
 					h.waitFor(t, "the resized diff", func() bool {
 						return h.app.diffState != nil && !h.app.diffLoading && h.app.cancelDiff == nil
 					})
-					h.tester.Frame()
+					h.refresh()
 
 					action, actionVisible := matrixAction(t, h, "Stage hunk", "Diff hunk actions", style, viewport.width, viewport.height)
 					if actionVisible && !strings.Contains(action.Description, "leaving other hunks unstaged") {
@@ -126,12 +121,12 @@ func TestSettingsActionStyleIsImmediatePersistentAndModalSafe(t *testing.T) {
 				h.tester.SetDark(dark)
 				h.waitFor(t, "the Settings conflict fixture", func() bool { return h.app.conflictState != nil })
 				h.app.openSettingsSection(settingsPageBehavior)
-				h.tester.Frame()
+				h.refresh()
 
 				if err := h.tester.Click(targetLabel); err != nil {
 					t.Fatalf("choose %s: %v; texts=%q", targetLabel, err, h.texts())
 				}
-				h.tester.Frame()
+				h.refresh()
 				if h.app.settings.ConflictActionStyle != target {
 					t.Fatalf("immediate action style = %q, want %q", h.app.settings.ConflictActionStyle, target)
 				}
@@ -145,8 +140,8 @@ func TestSettingsActionStyleIsImmediatePersistentAndModalSafe(t *testing.T) {
 				if err := h.tester.Click("Done"); err != nil {
 					t.Fatalf("close Settings: %v", err)
 				}
-				h.tester.Frame()
-				h.tester.Frame()
+				h.refresh()
+				h.refresh()
 				if h.app.settingsUI.open {
 					t.Fatal("Settings stayed open")
 				}
@@ -158,23 +153,23 @@ func TestSettingsActionStyleIsImmediatePersistentAndModalSafe(t *testing.T) {
 				// Reopening rebuilds the modal with current state. Selecting the
 				// other segment and returning again must not touch a stale element.
 				h.app.openSettingsSection(settingsPageBehavior)
-				h.tester.Frame()
+				h.refresh()
 				if selected, ok := h.tester.AccessByRole(ui.RoleRadio, targetLabel); !ok || !selected.Checked {
 					t.Fatalf("reopened %s radio is stale: %+v, found=%v", targetLabel, selected, ok)
 				}
 				if err := h.tester.Click(otherLabel); err != nil {
 					t.Fatalf("switch back to %s: %v", otherLabel, err)
 				}
-				h.tester.Frame()
+				h.refresh()
 				if err := h.tester.Click("Done"); err != nil {
 					t.Fatalf("close rebuilt Settings: %v", err)
 				}
-				h.tester.Frame()
-				h.tester.Frame()
+				h.refresh()
+				h.refresh()
 				action := actionPresentationSize(t, h, "Use current", initial, 960, 640)
 				bounds := action.Bounds
-				h.tester.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
-				h.tester.Frame()
+				h.tester.ClickAt(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
+				h.refresh()
 				if got := h.app.conflictState.text(); got != "ours\n" {
 					t.Fatalf("returned conflict action wrote %q, want ours", got)
 				}
@@ -192,6 +187,7 @@ func TestContextHelpExplainsConflictActionsWithoutInventedShortcuts(t *testing.T
 	a.conflictStageTab = 3
 	a.openCurrentKeybindings()
 	tester := ui.NewTester(a.keybindingsModal, 960, 640)
+	redraw()
 	tester.Frame()
 	for _, text := range []string{
 		"Undo resolution restores Result to before the last hunk pick. It does not change the index or Git operation history; Undo can also reverse Restore initial conflict.",
@@ -239,6 +235,7 @@ func TestContextHelpExplainsOrdinaryHunkTargets(t *testing.T) {
 	a.workspaceTab = sectionChanges
 	a.openCurrentKeybindings()
 	tester := ui.NewTester(a.keybindingsModal, 960, 640)
+	redraw()
 	tester.Frame()
 	for _, text := range []string{
 		"Stage hunk applies only the current hunk to the index. Unstage hunk reverses only that index hunk and leaves its content in the working tree.",

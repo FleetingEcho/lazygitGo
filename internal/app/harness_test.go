@@ -56,6 +56,22 @@ func (h *harness) refresh() {
 		h.app.changed()
 	}
 	h.tester.Frame()
+	h.finishFrames()
+}
+
+// finishFrames runs the frames the last one asked for, as a window would: a layout
+// that follows its measured size is only right a frame later. The count is
+// bounded because an animation asks for frames for as long as it runs.
+func (h *harness) finishFrames() { finishFrames(h.tester) }
+
+// finishFrames is harness.finishFrames for a test that drives its own tester.
+func finishFrames(tt *ui.Tester) {
+	for range 3 {
+		if !tt.FrameRequested() {
+			return
+		}
+		tt.Frame()
+	}
 }
 
 // press presses a key and settles the frame it changed.

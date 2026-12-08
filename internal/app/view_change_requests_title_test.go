@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -31,6 +29,7 @@ func TestChangeRequestTitleIssueNumbersAreLinks(t *testing.T) {
 	for range 2 {
 		tester.Key(0, ui.KeyTab)
 		tester.Key(0, ui.KeyEnter)
+		redraw()
 		tester.Frame()
 	}
 	// A click at the number opens it too.
@@ -38,7 +37,8 @@ func TestChangeRequestTitleIssueNumbersAreLinks(t *testing.T) {
 	if !ok {
 		t.Fatalf("the title is not shown whole: %q", tester.Texts())
 	}
-	tester.ClickAt(line.X+45, line.Y+line.H/2)
+	tester.ClickAt(ui.Point{X: line.X + 45, Y: line.Y + line.H/2})
+	redraw()
 	tester.Frame()
 	want := []string{"https://github.com/team/project/issues/12345", "https://github.com/team/project/issues/678"}
 	if len(opened) != 3 || opened[0] != want[0] || opened[1] != want[1] || opened[2] != want[0] {
@@ -70,15 +70,15 @@ func TestChangeRequestTextCanBeCopied(t *testing.T) {
 	}}
 	h.app.setWorkspaceTab(sectionPullRequests)
 	h.waitFor(t, "the review", func() bool { return h.app.changeRequests.detail != nil })
-	h.tester.Frame()
+	h.refresh()
 	copied := func(from ui.Rect, x, y float32) string {
 		h.tester.SetClipboard("")
-		h.tester.Press(from.X+1, y)
-		h.tester.Move(from.X+30, y)
-		h.tester.Move(x, y)
-		h.tester.Release(x, y)
-		h.tester.Frame()
-		h.tester.Frame()
+		h.tester.Press(ui.Point{X: from.X + 1, Y: y}, 0)
+		h.tester.MoveTo(ui.Point{X: from.X + 30, Y: y})
+		h.tester.MoveTo(ui.Point{X: x, Y: y})
+		h.tester.Release(ui.Point{X: x, Y: y})
+		h.refresh()
+		h.refresh()
 		h.tester.Key(ui.Cmd, ui.KeyC)
 		return h.tester.Clipboard()
 	}

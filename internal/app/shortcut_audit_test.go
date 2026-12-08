@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -17,7 +15,7 @@ func TestShortcutAuditDoesNotFireWhileBuildingViews(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.attachRepositoryCommandLog(repository.NewCommandLog())
 	for range 4 {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if h.tester.HasText("Open the chosen item") {
 		t.Fatal("a submit acknowledgement appeared without user input")
@@ -40,12 +38,12 @@ func TestNativeListShortcutIsRecordedOnce(t *testing.T) {
 	// the list, which is not the list's own key.
 	h.app.snapshot.Files = append([]repository.File{{Path: "a-first.txt", Status: "M ", Staged: true, Tracked: true}}, h.app.snapshot.Files...)
 	h.app.selectedFile = -1
-	h.tester.Frame()
+	h.refresh()
 	h.app.selectedFile = 0
-	h.tester.Frame()
+	h.refresh()
 	h.app.attachRepositoryCommandLog(repository.NewCommandLog())
 	h.tester.Key(0, ui.KeyDown)
-	h.tester.Frame()
+	h.refresh()
 	entries := h.app.commandLogEntries()
 	seen := []repository.ShortcutInvocation{}
 	for _, entry := range entries {
@@ -60,7 +58,7 @@ func TestNativeListShortcutIsRecordedOnce(t *testing.T) {
 		t.Fatalf("native shortcut lost its provenance: %+v", seen[0])
 	}
 	h.tester.Key(0, ui.KeyDown)
-	h.tester.Frame()
+	h.refresh()
 	count := 0
 	for _, entry := range h.app.commandLogEntries() {
 		if entry.Shortcut != nil {
@@ -85,9 +83,9 @@ func TestCommitFormSubmitUsesVerifiedActionMetadata(t *testing.T) {
 		t.Fatalf("focus commit summary: %v; texts=%q", err, h.tester.Texts())
 	}
 	h.app.commitSummary = "verify keyboard submit"
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the form submission", func() bool { return calls.has("commit:verify keyboard submit") })
 	var invocation *repository.ShortcutInvocation
 	for _, entry := range h.app.commandLogEntries() {
@@ -123,7 +121,7 @@ func TestCustomShortcutRecordsItsCommandAndAcknowledgement(t *testing.T) {
 	}
 
 	openUserCommandLogForTest(t, h.app, h.tester)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("F5") {
 		t.Fatalf("Command Log does not name the shortcut: %q", h.texts())
 	}
@@ -151,7 +149,7 @@ func TestBuiltInShortcutLogsGlobalRefresh(t *testing.T) {
 	h.app.attachRepositoryCommandLog(repository.NewCommandLog())
 	h.press(t, ui.KeyF5)
 	openShortcutLogForTest(t, h.app, h.tester)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("F5") || !h.tester.HasText("Refresh the repository") {
 		t.Fatalf("the global refresh key was not recorded: %q", h.texts())
 	}
@@ -161,12 +159,12 @@ func TestShortcutNotificationPreferenceDoesNotSilenceAuditOrResults(t *testing.T
 	h, _ := menuTestAppWithCalls(t)
 	h.app.attachRepositoryCommandLog(repository.NewCommandLog())
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Behavior"); err != nil {
 		t.Fatalf("open Behavior settings: %v", err)
 	}
-	h.tester.Frame()
-	control, ok := h.tester.Access("Shortcut notifications")
+	h.refresh()
+	control, ok := h.tester.AccessNamed("Shortcut notifications")
 	if !ok {
 		t.Fatal("Settings has no shortcut-notification preference")
 	}
@@ -176,14 +174,14 @@ func TestShortcutNotificationPreferenceDoesNotSilenceAuditOrResults(t *testing.T
 	if err := h.tester.Click("Shortcut notifications"); err != nil {
 		t.Fatalf("enable shortcut notifications: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settings.DisableShortcutToasts {
 		t.Fatal("the notification preference did not persist into app settings")
 	}
 	if !h.app.settings.ShortcutToastsConfigured {
 		t.Fatal("the toggle did not mark the preference configured")
 	}
-	control, ok = h.tester.Access("Shortcut notifications")
+	control, ok = h.tester.AccessNamed("Shortcut notifications")
 	if !ok || !control.Checked {
 		t.Fatalf("the notification switch did not turn on: %+v", control)
 	}
@@ -203,12 +201,12 @@ func TestShortcutNotificationPreferenceDoesNotSilenceAuditOrResults(t *testing.T
 	}
 
 	openUserCommandLogForTest(t, h.app, h.tester)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("F5") || !h.tester.HasText("logged even when quiet") {
 		t.Fatalf("opting out hid the shortcut audit: %q", h.texts())
 	}
 	h.app.notify("error", "Operation result remains visible", "ordinary notification")
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Operation result remains visible") {
 		t.Fatal("the shortcut preference suppressed an operation-level notification")
 	}

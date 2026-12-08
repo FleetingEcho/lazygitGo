@@ -1,10 +1,7 @@
-//go:build uiport
-
 package app
 
 import (
 	"image/color"
-	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -52,7 +49,7 @@ func TestPaneTogglesStayAtTheTopRightAndRestoreAtTheZeroEdge(t *testing.T) {
 	if err := h.tester.Click("Collapse workspace sidebar"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	restore, ok := h.tester.Find("Expand workspace sidebar")
 	if !ok {
 		t.Fatal("the collapsed workspace sidebar has no restore control")
@@ -77,7 +74,7 @@ func TestWorkspacePanelsCollapseAndRestore(t *testing.T) {
 	if err := h.tester.Click("Collapse workspace sidebar"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.navPaneCollapsed || !h.tester.HasText("Expand workspace sidebar") {
 		t.Fatalf("the workspace sidebar did not collapse: %q", h.texts())
 	}
@@ -92,7 +89,7 @@ func TestWorkspacePanelsCollapseAndRestore(t *testing.T) {
 	if err := h.tester.Click("Collapse file list"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.filePaneCollapsed || !h.tester.HasText("Expand file list") {
 		t.Fatalf("the file list did not collapse: %q", h.texts())
 	}
@@ -103,20 +100,20 @@ func TestWorkspacePanelsCollapseAndRestore(t *testing.T) {
 	if err := h.tester.Click("Expand file list"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.filePaneCollapsed || !h.tester.HasText("Collapse file list") {
 		t.Fatalf("the file list did not return: %q", h.texts())
 	}
 	if err := h.tester.Click("Expand workspace sidebar"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.navPaneCollapsed || !h.tester.HasText("Collapse workspace sidebar") {
 		t.Fatalf("the workspace sidebar did not return: %q", h.texts())
 	}
 	// An extra pass catches controls that accidentally kept an expired build
 	// element while disappearing and returning.
-	h.tester.Frame()
+	h.refresh()
 }
 
 func TestEveryDetailPageCollapsesAndRestoresItsListPane(t *testing.T) {
@@ -139,14 +136,14 @@ func TestEveryDetailPageCollapsesAndRestoresItsListPane(t *testing.T) {
 		t.Run(page.name, func(t *testing.T) {
 			h := menuTestApp(t)
 			h.app.workspaceTab = page.section
-			h.tester.Frame()
+			h.refresh()
 			if !h.tester.HasText(page.title) {
 				t.Fatalf("the %s list did not render: %q", page.name, h.texts())
 			}
 			if err := h.tester.Click("Collapse list pane"); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if !h.app.workspacePaneCollapsed[page.section] || !h.tester.HasText("Expand list pane") {
 				t.Fatalf("the %s list did not collapse: %q", page.name, h.texts())
 			}
@@ -157,12 +154,12 @@ func TestEveryDetailPageCollapsesAndRestoresItsListPane(t *testing.T) {
 			if err := h.tester.Click("Expand list pane"); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if h.app.workspacePaneCollapsed[page.section] || !h.tester.HasText(page.title) {
 				t.Fatalf("the %s list did not return: %q", page.name, h.texts())
 			}
 			// Catch stale elements after the list disappears and returns.
-			h.tester.Frame()
+			h.refresh()
 		})
 	}
 }
@@ -170,23 +167,23 @@ func TestEveryDetailPageCollapsesAndRestoresItsListPane(t *testing.T) {
 func TestBranchesCommitListCollapsesAndRestores(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.workspaceTab = sectionBranches
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Collapse commit list"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.branchCommitsCollapsed || !h.tester.HasText("Expand commit list") {
 		t.Fatalf("the branch commits did not collapse: %q", h.texts())
 	}
 	if err := h.tester.Click("Expand commit list"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.branchCommitsCollapsed || !h.tester.HasText("Collapse commit list") {
 		t.Fatalf("the branch commits did not return: %q", h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 }
 
 // Nested collapsed panes all own one slim rail. The parent's padding already
@@ -198,7 +195,7 @@ func TestNestedCollapsedPanesUseIdenticalRails(t *testing.T) {
 	h.app.navPaneCollapsed = true
 	h.app.workspacePaneCollapsed[sectionBranches] = true
 	h.app.branchCommitsCollapsed = true
-	h.tester.Frame()
+	h.refresh()
 
 	labels := []string{"Expand workspace sidebar", "Expand list pane", "Expand commit list"}
 	controls := make([]ui.Rect, len(labels))
@@ -247,20 +244,20 @@ func TestNestedCollapsedPanesUseIdenticalRails(t *testing.T) {
 func TestDetailPagesRememberCollapseStateIndependently(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.workspaceTab = sectionHistory
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Collapse list pane"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	h.app.workspaceTab = sectionGraph
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Commit graph") || !h.tester.HasText("Collapse list pane") {
 		t.Fatalf("collapsing History also hid Graph's list: %q", h.texts())
 	}
 
 	h.app.workspaceTab = sectionHistory
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Expand list pane") || h.tester.HasText("Commits") {
 		t.Fatalf("History forgot that its list was collapsed: %q", h.texts())
 	}

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -28,12 +26,12 @@ func TestRealAppCtrlZUndoesAStageFromTheKeyboard(t *testing.T) {
 					t.Fatalf("choose %s: %v", path, err)
 				}
 				h.settle(t)
-				h.tester.Frame()
+				h.refresh()
 				h.waitFor(t, path+" chosen", func() bool {
 					change, ok := h.app.selectedChange()
 					return ok && change.file.Path == path
 				})
-				h.tester.Frame()
+				h.refresh()
 			}
 			if err := h.tester.Click("Stage " + path); err != nil {
 				t.Fatalf("Stage: %v; texts=%q", err, h.texts())
@@ -56,7 +54,7 @@ func TestRealAppCtrlZUndoesAStageFromTheKeyboard(t *testing.T) {
 			if h.app.confirm == nil || h.app.confirm.message != trf("Undo %s?", "Stage "+path) {
 				t.Fatalf("Ctrl+Z dialog = %#v, want it to name %q", h.app.confirm, "Stage "+path)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if err := h.tester.Click("Undo"); err != nil {
 				t.Fatalf("confirm Undo: %v; texts=%q", err, h.texts())
 			}
@@ -78,7 +76,7 @@ func TestRealAppCtrlZUndoesAStageFromTheKeyboard(t *testing.T) {
 				t.Fatalf("Ctrl+Z changed the file: %q", got)
 			}
 			// A second Ctrl+Z must not offer the same change again.
-			h.tester.Frame()
+			h.refresh()
 			if record, ok := h.app.latestUndoableRecord(); ok && record.Summary == "Stage "+path {
 				t.Fatalf("the undone stage is still offered: %#v", record)
 			}
@@ -106,7 +104,7 @@ func TestRealAppCtrlZPutsAResolvedConflictBack(t *testing.T) {
 	if h.app.confirm == nil || h.app.confirm.message != path {
 		t.Fatalf("Ctrl+Z after Use current = %#v, want the file's restore dialog", h.app.confirm)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Restore unresolved"); err != nil {
 		t.Fatalf("confirm: %v; texts=%q", err, h.texts())
 	}
@@ -136,18 +134,18 @@ func TestRealAppCtrlZBringsBackADiscardedFile(t *testing.T) {
 					t.Fatal(err)
 				}
 				h.settle(t)
-				h.tester.Frame()
+				h.refresh()
 				h.waitFor(t, path+" chosen", func() bool {
 					change, ok := h.app.selectedChange()
 					return ok && change.file.Path == path
 				})
-				h.tester.Frame()
+				h.refresh()
 			}
 			if err := h.tester.Click("Discard " + path); err != nil {
 				t.Fatalf("Discard: %v; texts=%q", err, h.texts())
 			}
 			h.waitFor(t, "discard confirmation", func() bool { return h.app.confirm != nil })
-			h.tester.Frame()
+			h.refresh()
 			if err := h.tester.Click("Discard"); err != nil {
 				t.Fatalf("confirm Discard: %v", err)
 			}
@@ -172,7 +170,7 @@ func TestRealAppCtrlZBringsBackADiscardedFile(t *testing.T) {
 			if h.app.confirm == nil || h.app.confirm.message != want {
 				t.Fatalf("Ctrl+Z dialog = %#v, want %q", h.app.confirm, want)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if err := h.tester.Click("Undo"); err != nil {
 				t.Fatalf("confirm Undo: %v", err)
 			}
@@ -201,7 +199,7 @@ func TestStageNoticeOffersUndoThatOpensTheCtrlZDialog(t *testing.T) {
 	}
 	label := tr("Undo") + " (Ctrl+Z)"
 	h.waitFor(t, "the Staged notice with its Undo button", func() bool {
-		h.tester.Frame()
+		h.refresh()
 		return slices.Contains(h.texts(), trf("Staged %s", "a.txt")) && slices.Contains(h.texts(), label)
 	})
 	if err := h.tester.Click(label); err != nil {

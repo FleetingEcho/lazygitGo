@@ -119,6 +119,10 @@ func (a *app) focusButton(i, dir int) bool {
 }
 
 func (a *app) tryButton(j int) bool {
+	// The rows are of the last layout, which may have had more buttons.
+	if j < 0 || j >= len(a.buttons) {
+		return false
+	}
 	handle := a.buttons[j].handle
 	if handle == nil {
 		return false

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -74,7 +72,7 @@ func TestSavingACommitDiffWritesItsOwnPatch(t *testing.T) {
 	h.settle(t)
 
 	a.workspaceTab = sectionHistory
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	h.waitFor(t, "the commit's diff", func() bool {
 		return a.commitDiffState != nil && a.commitDiffPatch != ""

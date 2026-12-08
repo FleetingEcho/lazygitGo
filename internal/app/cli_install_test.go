@@ -1,9 +1,8 @@
-//go:build uiport
-
 package app
 
 import (
 	"errors"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -185,9 +184,10 @@ func TestHomeTerminalCardInstallsTheCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, tt, updated := newShellTester(t, repository.Snapshot{Root: "/work/project"})
-	tt.SetSize(1400, 800)
+	tt.Resize(1400, 800)
 	frames := func() {
 		for i := 0; i < 4; i++ {
+			redraw()
 			tt.Frame()
 		}
 	}
@@ -199,14 +199,14 @@ func TestHomeTerminalCardInstallsTheCommand(t *testing.T) {
 	if _, open := tt.Find("Install the lazygitGo terminal command"); open {
 		t.Fatal("the terminal card shows before the pointer is on its hint")
 	}
-	tt.Move(hint.X+hint.W/2, hint.Y+hint.H/2)
+	tt.MoveTo(ui.Point{X: hint.X + hint.W/2, Y: hint.Y + hint.H/2})
 	frames()
 	button, ok := tt.Find("Install the lazygitGo terminal command")
 	if !ok {
 		t.Fatalf("hovering the hint shows no install button: %q", tt.Texts())
 	}
 	// Across to the card's button: the card stays.
-	tt.Move(button.X+button.W/2, button.Y+button.H/2)
+	tt.MoveTo(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
 	frames()
 	if err := tt.Click("Install the lazygitGo terminal command"); err != nil {
 		t.Fatal(err)
@@ -237,7 +237,7 @@ func TestHomeTerminalCardInstallsTheCommand(t *testing.T) {
 		t.Fatalf("reinstalling left the command linking to %q (%v), want %q", target, err, launcher)
 	}
 	// Away from the hint and the card, it closes after a moment.
-	tt.Move(5, 5)
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
 	frames()
 	if _, open := tt.Find("Reinstall the lazygitGo terminal command"); !open {
 		t.Fatal("the terminal card closed the moment the pointer left it")

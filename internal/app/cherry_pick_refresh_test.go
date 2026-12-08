@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -40,10 +38,12 @@ func TestCherryPickedCommitAppearsInRefreshedCurrentBranchHistory(t *testing.T) 
 	before := strings.TrimSpace(runGitIn(t, root, "rev-parse", "HEAD"))
 
 	a.setWorkspaceTab(sectionHistory)
+	redraw()
 	tester.Frame()
 	a.confirmCommitActionFor(repository.Commit{
 		Hash: sourceHash, ShortHash: sourceHash[:7], Subject: "feature to cherry-pick",
 	}, false)
+	redraw()
 	tester.Frame()
 	if a.confirm == nil {
 		t.Fatal("cherry-pick did not open its confirmation")
@@ -51,6 +51,7 @@ func TestCherryPickedCommitAppearsInRefreshedCurrentBranchHistory(t *testing.T) 
 	a.confirm.run()
 	for a.actionBusy || a.historyFilter.loading {
 		updated.waitForUpdate(t)
+		redraw()
 		tester.Frame()
 	}
 	if a.actionError != "" {
