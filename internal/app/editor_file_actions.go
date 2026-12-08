@@ -84,6 +84,7 @@ func (a *app) queueCodeTabClose(kind codeTabCloseKind, path string) {
 	}
 	a.code.pendingTabClose = kind
 	a.code.pendingTabClosePath = path
+	a.applyPendingCodeActions()
 }
 
 func (a *app) codeTabMenu(m *ui.Menu, path string, index int, services uiServices) {

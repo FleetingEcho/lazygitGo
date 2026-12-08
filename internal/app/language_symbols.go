@@ -1,11 +1,13 @@
 package app
 
 import (
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
 
-	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -291,29 +293,267 @@ func languageSymbolGlyph(symbol languageServerDocumentSymbol) string {
 	}
 }
 
-func languageSymbolColor(symbol languageServerDocumentSymbol) style.Color {
+func languageSymbolColor(symbol languageServerDocumentSymbol) s.Color {
 	switch {
 	case languageSymbolFilterMatches(symbol, languageSymbolFilterFunctions):
-		return style.Hex("#b18ae8")
+		return s.Hex("#b18ae8")
 	case languageSymbolFilterMatches(symbol, languageSymbolFilterTypes):
-		return style.Hex("#bb91e8")
+		return s.Hex("#bb91e8")
 	case languageSymbolFilterMatches(symbol, languageSymbolFilterConstants):
-		return style.Hex("#32b995")
+		return s.Hex("#32b995")
 	default:
-		return style.Hex("#8baee8")
+		return s.Hex("#8baee8")
 	}
 }
 
 func (a *app) languageSymbolDialogView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/language_symbols.go
+	document := a.code.languageDocument
+	state := &a.code.languageSymbols
+	dismiss := handler(a.closeCodeLanguageDialog)
+	back := modalBackdrop()
+	modalEnter(back)
+	a.registerTerminalModalShortcuts(back)
+	back.OverlayShortcut(0, ui.KeyEscape, dismiss)
+	back.Children(func() {
+		panel := ui.Column().Role(ui.RoleDialog).Label(tr("Outline")).Style(s.Width(576), s.MaxWidth(s.Percent(92)),
+			s.MaxHeight(s.Percent(88)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background), s.Overflow(s.Clip),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 5) }))
+		panel.OnPressOutside(dismiss)
+		panel.Children(func() { a.languageSymbolPanel(document, state) })
+	})
+}
+
+func (a *app) languageSymbolPanel(document *codeDocument, state *languageSymbolsViewState) {
+	muted := s.TextColor(s.Palette.TextMuted)
+	symbols := func() []languageServerDocumentSymbol {
+		if document == nil {
+			return nil
+		}
+		return document.symbols
+	}
+	visible := func() []languageSymbolRow {
+		return languageSymbolVisibleRows(symbols(), state.query, state.filter, state.sort, state.collapsed)
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Box().Style(s.Width(32), s.Height(32), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Surface)).Children(func() {
+			ui.Icon(fileBracesIcon).Style(s.FontSize(17), muted)
+		})
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(tr("Outline")).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			if document != nil {
+				ui.Text(trf("Symbols in %s", document.path)).Style(muted, smallText(1), s.SingleLine(true), s.Ellipsis("…")).Tooltip(document.path)
+			}
+		})
+		iconButton("Close outline", "Escape", closeIcon, nil, a.closeCodeLanguageDialog)
+	})
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Padding(4, 8), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+		ui.Icon(searchIcon).Style(s.FontSize(14), muted)
+		input := ui.TextInputBase(bind(&state.query))
+		input.Placeholder(tr("Search document symbols"))
+		input.OnTextKey(func(key ui.TextKey) bool {
+			if document == nil || (key.Key != ui.KeyDown && (key.Key != ui.KeyEnter || key.Mods != 0)) {
+				return false
+			}
+			rows := visible()
+			if len(rows) == 0 {
+				return false
+			}
+			selected := state.selected
+			if selected < 0 || selected >= len(rows) || key.Key == ui.KeyDown {
+				selected = 0
+			}
+			if key.Key == ui.KeyEnter {
+				a.openLanguageSymbol(document, document.symbols[rows[selected].source])
+			} else {
+				state.selected = selected
+				state.list.Choose(selected)
+				state.list.Focus()
+			}
+			redraw()
+			return true
+		})
+		state.searchFocus = recordedField(input.Element).Label(tr("Search document symbols")).AutoFocus().Style(s.Grow(1), s.MinWidth(0))
+		ui.Show(live(func() bool { return state.query != "" }), func() {
+			flatIconButton("Clear symbol search", "Clear symbol search", closeIcon, 11, 3, nil, func() {
+				state.query = ""
+				state.searchFocus.Focus()
+			})
+		})
+	})
+	a.languageSymbolsFilterButtons()
+	a.languageSymbolsToolbar()
+	type shape struct {
+		empty, loading, narrowed bool
+		failed                   string
+		rows                     int
+	}
+	ui.DynamicOn(live(func() shape {
+		rows := len(visible())
+		out := shape{empty: rows == 0, rows: min(rows, languageSymbolMaxRows)}
+		if out.empty {
+			out.failed = a.code.languageError
+			out.loading = document != nil && document.symbolsLoading
+			out.narrowed = strings.TrimSpace(state.query) != "" || state.filter != languageSymbolFilterAll
+		}
+		return out
+	}), func(current shape) {
+		if current.empty {
+			ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(24)).Children(func() {
+				switch {
+				case current.failed != "":
+					ui.Icon(conflictIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Danger))
+					ui.Text(current.failed).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
+				case current.loading:
+					ui.Spinner().Label(tr("Loading document symbols"))
+					ui.Text(tr("Loading document symbols…")).Style(muted)
+				default:
+					title, detail := tr("No document symbols found"), tr("This document has no navigable symbols")
+					if current.narrowed {
+						title, detail = tr("No matching symbols"), tr("Try another search or symbol type")
+					}
+					ui.Icon(searchIcon).Style(s.FontSize(20), muted)
+					ui.Text(title).Style(s.FontWeight(s.Bold))
+					ui.Text(detail).Style(muted, s.TextAlign(s.Center))
+				}
+			})
+			return
+		}
+		a.languageSymbolList(document, state, visible, current.rows)
+	})
+	ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
+	ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+		ui.Icon(fileBracesIcon).Style(s.FontSize(12), muted)
+		ui.Text(live(func() string { return trf("%d symbols", len(symbols())) })).Style(muted, smallText(1), s.Grow(1))
+		ui.Text(tr("Enter to open")).Style(muted, smallText(1))
+	})
+}
+
+func (a *app) languageSymbolList(document *codeDocument, state *languageSymbolsViewState, visible func() []languageSymbolRow, count int) {
+	symbols := document.symbols
+	active := languageSymbolActiveSource(document)
+	reveal := func() {
+		if !state.reveal {
+			return
+		}
+		state.selected = 0
+		for index, row := range visible() {
+			if row.source == active {
+				state.selected = index
+				break
+			}
+		}
+		state.list.ScrollIntoView(state.selected)
+		state.reveal = false
+	}
+	reveal()
+	ui.Watch(uiRevision().Get, func(_, _ int) { reveal() })
+	row := func(index int) (languageSymbolRow, bool) {
+		rows := ui.Untrack(visible)
+		if index < 0 || index >= len(rows) {
+			return languageSymbolRow{}, false
+		}
+		return rows[index], true
+	}
+	state.list.Selected = &state.selected
+	state.list.Label = func(index int) string {
+		if shown, ok := row(index); ok {
+			return languageSymbolAccessibleLabel(document, symbols[shown.source])
+		}
+		return ""
+	}
+	state.list.RowHighlighted = func(index int) bool {
+		shown, ok := row(index)
+		return ok && shown.source == active
+	}
+	type entry struct {
+		row               languageSymbolRow
+		collapsed, narrow bool
+	}
+	list := appList(&state.list, func() []entry {
+		rows := visible()
+		out := make([]entry, len(rows))
+		narrow := strings.TrimSpace(state.query) != "" || state.filter != languageSymbolFilterAll
+		for index, shown := range rows {
+			out[index] = entry{shown, state.collapsed[shown.source] && !narrow, narrow}
+		}
+		return out
+	}, func(e entry) entry { return e }, func(e entry, r ui.ListRow) {
+		a.languageSymbolRow(r, document, symbols, e.row, e.collapsed, e.narrow)
+	})
+	list.OnActivate(func(e entry) {
+		handler(func() { a.openLanguageSymbol(document, symbols[e.row.source]) })()
+	})
+	height := float32(count) * languageSymbolRowHeight
+	if available := ui.Untrack(ui.Current().Size().Get).Height; available > 0 {
+		height = min(height, max(languageSymbolRowHeight*2, available-310))
+	}
+	list.Element.Style(s.Width(s.Fill), s.Height(height)).Label(tr("Document symbols"))
 }
 
 func (a *app) languageSymbolsFilterButtons() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/language_symbols.go
+	state := &a.code.languageSymbols
+	count := func(filter int) int {
+		if document := a.code.languageDocument; document != nil {
+			return languageSymbolFilterCounts(document.symbols)[filter]
+		}
+		return 0
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+		for filter, label := range []string{"", "Types", "Functions", "Variables", "Constants"} {
+			if filter == languageSymbolFilterAll {
+				continue
+			}
+			active := live(func() bool { return state.filter == filter })
+			button := navButtonBase().Style(s.Height(30), s.Gap(5), s.Align(s.Center), s.Padding(3, 9), s.Radius(5), s.BorderWidth(1)).
+				Label(live(func() string { return trf("%s symbols (%d)", tr(label), count(filter)) })).Checked(active)
+			button.Style(s.Dynamic(func() s.Attr {
+				if active() {
+					return s.Of(s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Accent.Alpha(0.09)))
+				}
+				return s.Of(s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface), s.Hover(s.Background(s.Palette.SurfaceHover)))
+			}))
+			button.Children(func() {
+				ui.Text(tr(label)).Style(smallText(1), s.Dynamic(func() s.Attr {
+					if active() {
+						return s.TextColor(s.Palette.Accent)
+					}
+					return s.TextColor(s.Palette.Text)
+				}))
+				ui.Text(live(func() string { return fmt.Sprint(count(filter)) })).Style(smallText(2),
+					s.TextColor(s.Palette.TextMuted), s.Padding(1, 4), s.Radius(3), s.Background(s.Palette.TextMuted.Alpha(0.10)))
+			})
+			button.OnClick(handler(func() {
+				if state.filter == filter {
+					state.filter = languageSymbolFilterAll
+				} else {
+					state.filter = filter
+				}
+				state.onFilterChanged()
+			}))
+		}
+	})
 }
 
 func (a *app) languageSymbolsToolbar() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/language_symbols.go
+	state := &a.code.languageSymbols
+	ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+		orders := []string{tr("By kind"), tr("By name"), tr("By position")}
+		chosen := bindFunc(func() string { return orders[min(max(state.sort, 0), len(orders)-1)] }, func(name string) {
+			state.sort = max(0, slices.Index(orders, name))
+		})
+		recordedInput(ui.Select(chosen, orders)).Label(tr("Sort document symbols")).Tooltip(tr("Sort document symbols"))
+		ui.Spacer()
+		flatIconButton("Expand all symbols", "Expand all symbols", expandIcon, 13, 4, nil, func() { state.collapsed = nil })
+		flatIconButton("Collapse all symbols", "Collapse all symbols", shrinkIcon, 13, 4, nil, func() {
+			var symbols []languageServerDocumentSymbol
+			if document := a.code.languageDocument; document != nil {
+				symbols = document.symbols
+			}
+			state.collapseAll(symbols)
+		})
+	})
 }
 
 func languageSymbolAccessibleLabel(document *codeDocument, symbol languageServerDocumentSymbol) string {
@@ -324,8 +564,51 @@ func languageSymbolAccessibleLabel(document *codeDocument, symbol languageServer
 	return trf("Go to %s, %s:%d", symbol.Name, path, symbol.SelectionRange.Start.Line+1)
 }
 
-func (a *app) languageSymbolRow(row ui.ListRow, document *codeDocument, symbols []languageServerDocumentSymbol, visible languageSymbolRow) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/language_symbols.go
+func (a *app) languageSymbolRow(row ui.ListRow, document *codeDocument, symbols []languageServerDocumentSymbol, visible languageSymbolRow, collapsed, narrowed bool) {
+	symbol := symbols[visible.source]
+	ink := func(plain s.Color) s.Attr {
+		return s.Dynamic(func() s.Attr {
+			if row.Selected() {
+				return s.TextColor(s.Palette.AccentText)
+			}
+			return s.TextColor(plain)
+		})
+	}
+	theme := ui.Untrack(ui.Current().Theme)
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(1), s.Padding(0, 5, 0, float32(5+visible.depth*15))).Children(func() {
+		if visible.hasChildren {
+			icon, action := chevronDownIcon, "Collapse %s"
+			if collapsed {
+				icon, action = chevronRightIcon, "Expand %s"
+			}
+			button := navButtonBase().Style(s.Width(18), s.Height(languageSymbolRowHeight-2)).
+				Label(trf(action, symbol.Name)).Tooltip(trf(action, symbol.Name))
+			button.Children(func() { ui.Icon(icon).Style(s.FontSize(12), ink(theme.TextMuted)) })
+			button.OnClick(handler(func() {
+				if a.code.languageSymbols.collapsed == nil {
+					a.code.languageSymbols.collapsed = make(map[int]bool)
+				}
+				a.code.languageSymbols.collapsed[visible.source] = !a.code.languageSymbols.collapsed[visible.source]
+			}))
+		} else {
+			ui.Box().Style(s.Width(18), s.Height(languageSymbolRowHeight-2))
+		}
+		button := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Height(languageSymbolRowHeight-2), s.Gap(7), s.Align(s.Center), s.Padding(0, 5)).
+			Label(languageSymbolAccessibleLabel(document, symbol)).Tooltip(fmt.Sprintf("%s:%d", document.path, symbol.SelectionRange.Start.Line+1))
+		button.Children(func() {
+			ui.Text(languageSymbolGlyph(symbol)).Style(s.Width(16), s.TextAlign(s.Center), smallText(1), s.FontWeight(s.Bold), s.TextColor(languageSymbolColor(symbol)))
+			name := theme.Text
+			if narrowed && !visible.matches {
+				name = theme.TextMuted
+			}
+			ui.Text(symbol.Name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), ink(name)).Tooltip(symbol.Name)
+			color := languageSymbolColor(symbol)
+			ui.Text(languageSymbolBadge(symbol)).Style(s.MaxWidth(82), s.Padding(1, 4), s.Radius(3), smallText(2),
+				s.SingleLine(true), s.Ellipsis("…"), ink(color), s.Background(color.Alpha(0.11)))
+			ui.Textf("%d", symbol.SelectionRange.Start.Line+1).Style(s.Width(32), s.TextAlign(s.End), smallText(1), ink(theme.TextMuted))
+		})
+		button.OnClick(handler(func() { a.openLanguageSymbol(document, symbol) }))
+	})
 }
 
 func (s *languageSymbolsViewState) onFilterChanged() {

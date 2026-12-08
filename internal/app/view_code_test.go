@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -76,11 +74,11 @@ func stubCodeWorkspace(t *testing.T, files map[string]string) map[string]string 
 func openCodePageForTest(t *testing.T, h *harness, fileCount int) {
 	t.Helper()
 	h.app.setWorkspaceTab(sectionCode)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the Code file index", func() bool {
 		return h.app.code.filesLoaded && !h.app.code.filesLoading && len(h.app.code.files) == fileCount
 	})
-	h.tester.Frame()
+	h.refresh()
 }
 
 func waitForCodeDocument(t *testing.T, h *harness, path string) *codeDocument {
@@ -89,7 +87,7 @@ func waitForCodeDocument(t *testing.T, h *harness, path string) *codeDocument {
 		document := h.app.code.documents[path]
 		return document != nil && !document.loading && document.state != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	return h.app.code.documents[path]
 }
 
@@ -111,14 +109,14 @@ func TestCodeDocumentKeepsItsEditorWhileLoading(t *testing.T) {
 	if document == nil || document.state == nil || document.state.Buffer == nil {
 		t.Fatal("opening a file did not create its editor synchronously")
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, ok := h.tester.Find(tr("Code editor")); !ok || h.tester.HasText(tr("Loading file…")) {
 		t.Fatalf("the file read replaced the editor with a loading pane: %q", h.texts())
 	}
 	<-started
 	close(release)
 	h.waitFor(t, "the file contents", func() bool { return !document.loading })
-	h.tester.Frame()
+	h.refresh()
 	if h.app.activeCodeDocument().state != document.state || document.state.Buffer.String() != "package main\n" {
 		t.Fatalf("the read did not fill the same editor: state=%p text=%q", document.state, document.state.Buffer.String())
 	}
@@ -161,8 +159,8 @@ func TestCodePageOpensFiltersAndClosesPersistentTabs(t *testing.T) {
 		t.Fatalf("quick open selected %q with tabs %q", h.app.code.active, h.app.code.tabs)
 	}
 	document.state.Insert("/* kept */\n")
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if h.app.code.preview != "" {
 		t.Fatalf("editing left %q as a temporary preview tab", h.app.code.preview)
 	}
@@ -180,7 +178,7 @@ func TestCodePageOpensFiltersAndClosesPersistentTabs(t *testing.T) {
 		t.Fatalf("opening a second file lost the tabs: %q", h.app.code.tabs)
 	}
 	h.app.openCodeFile(document.path, 0)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.documents[document.path] != document || h.app.activeCodeDocument().state != document.state {
 		t.Fatal("switching tabs replaced the document's persistent editor state")
 	}
@@ -189,7 +187,7 @@ func TestCodePageOpensFiltersAndClosesPersistentTabs(t *testing.T) {
 	}
 
 	h.app.closeCodeFile(document.path)
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.code.tabs) != 1 || h.app.activeCodeDocument() != mainDocument {
 		t.Fatalf("closing a tab chose the wrong remaining document: %+v", h.app.code)
 	}
@@ -217,7 +215,7 @@ func TestCodePreviewTabIsReusedUntilDoubleClicked(t *testing.T) {
 		t.Fatalf("second preview did not replace the first: tabs=%q documents=%v", h.app.code.tabs, h.app.code.documents)
 	}
 	h.app.openCodeFile("first.go", 0)
-	h.tester.Frame()
+	h.refresh()
 	if current := h.app.activeCodeDocument(); current != first || current.state != first.state || first.loading {
 		t.Fatalf("revisit root=%q path=%q current=%p first=%p cached=%p loading=%v loaded=%v tab=%q", h.app.snapshot.Root, current.path, current, first, h.app.code.documents["first.go"], first.loading, first.loaded, h.app.code.tabs)
 	}
@@ -225,9 +223,7 @@ func TestCodePreviewTabIsReusedUntilDoubleClicked(t *testing.T) {
 	waitForCodeDocument(t, h, "second.go")
 
 	// A second quick click on the same row is its double-click and pins it.
-	if err := h.tester.Click("Open second.go"); err != nil {
-		t.Fatal(err)
-	}
+	doubleClickAt(t, h.tester, "Open second.go")
 	if h.app.code.preview != "" {
 		t.Fatalf("double-click left %q as the preview tab", h.app.code.preview)
 	}
@@ -240,12 +236,7 @@ func TestCodePreviewTabIsReusedUntilDoubleClicked(t *testing.T) {
 	}
 
 	// The preview tab itself can also be double-clicked to keep it open.
-	if err := h.tester.Click("Editor tab third.go"); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.tester.Click("Editor tab third.go"); err != nil {
-		t.Fatal(err)
-	}
+	doubleClickAt(t, h.tester, "Editor tab third.go")
 	if h.app.code.preview != "" {
 		t.Fatalf("double-clicking the tab left %q as the preview", h.app.code.preview)
 	}
@@ -283,7 +274,7 @@ func TestCodeWorkspaceSearchOpensTheMatchedLine(t *testing.T) {
 	h.waitFor(t, "workspace results", func() bool {
 		return !h.app.code.searchRunning && len(h.app.code.searchResults) == 2
 	})
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchSelected != 0 {
 		t.Fatalf("the first result is not selected: %d", h.app.code.searchSelected)
 	}
@@ -293,14 +284,14 @@ func TestCodeWorkspaceSearchOpensTheMatchedLine(t *testing.T) {
 	if err := h.tester.Click("Collapse file results internal/app/edit.go"); err != nil {
 		t.Fatalf("collapse a file group: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if got := len(h.app.code.searchRows); got != 3 {
 		t.Fatalf("collapsing one file left %d rows, want 3", got)
 	}
 	if err := h.tester.Click("Expand file results internal/app/edit.go"); err != nil {
 		t.Fatalf("expand a file group: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	h.press(t, ui.KeyF3)
 	waitForCodeDocument(t, h, "main.go")
@@ -336,7 +327,7 @@ func TestCodeWorkspaceSearchSelectsTheRequestedRepeatedMatch(t *testing.T) {
 	h.waitFor(t, "both same-line matches", func() bool {
 		return !h.app.code.searchRunning && len(h.app.code.searchResults) == 2
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Open source.txt:1:12: needle and needle"); err != nil {
 		t.Fatalf("click the second same-line match: %v; texts=%q", err, h.texts())
@@ -371,7 +362,7 @@ func TestCodeSearchEmptyStateShowsHelpfulGuidance(t *testing.T) {
 		t.Fatal("the workspace folder was rejected")
 	}
 	h.app.code.sidebar = codeSidebarSearch
-	h.tester.Frame()
+	h.refresh()
 
 	for _, text := range []string{
 		"Search your workspace",
@@ -418,7 +409,7 @@ func TestCodeSearchBackendStaysInternalAndSurfacesNoBadges(t *testing.T) {
 	h.app.code.searchQuery = "needle"
 	h.app.beginCodeSearch()
 	h.waitFor(t, "the ripgrep search", func() bool { return !h.app.code.searchRunning })
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchBackend != workspaceSearchBackendRipgrep {
 		t.Fatalf("search backend = %v, want ripgrep", h.app.code.searchBackend)
 	}
@@ -430,7 +421,7 @@ func TestCodeSearchBackendStaysInternalAndSurfacesNoBadges(t *testing.T) {
 		t.Fatal("a new search retained the previous search's backend")
 	}
 	h.waitFor(t, "the native fallback search", func() bool { return !h.app.code.searchRunning })
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchBackend != workspaceSearchBackendGo {
 		t.Fatalf("fallback backend = %v, want Go", h.app.code.searchBackend)
 	}
@@ -438,7 +429,7 @@ func TestCodeSearchBackendStaysInternalAndSurfacesNoBadges(t *testing.T) {
 
 	h.app.code.searchQuery = ""
 	h.app.beginCodeSearch()
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchBackend != workspaceSearchBackendNone {
 		t.Fatal("clearing the query retained the backend state")
 	}
@@ -462,10 +453,10 @@ func TestCodeSearchDebouncesTypingAndClearsOptionsWhenEmptied(t *testing.T) {
 	})
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	h.tester.Type("wrong")
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("needle")
-	h.tester.Frame()
+	h.refresh()
 	if len(timers) != 2 || len(delays) != 2 || delays[0] != codeSearchDebounceDelay || delays[1] != codeSearchDebounceDelay {
 		t.Fatalf("debounce scheduling = %d timers with delays %v", len(timers), delays)
 	}
@@ -504,7 +495,7 @@ func TestCodeSearchDebouncesTypingAndClearsOptionsWhenEmptied(t *testing.T) {
 	}
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Key(0, ui.KeyBackspace)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchQuery != "" || h.app.code.searchSubmitted != "" || h.app.code.searchRunning || len(h.app.code.searchResults) != 0 {
 		t.Fatal("clearing the query did not immediately clear the submitted search")
 	}
@@ -518,7 +509,7 @@ func TestCodeSearchHidesBackendsAndExposesVSCodeReplaceControls(t *testing.T) {
 	h := menuTestApp(t)
 	useRealCodeWorkspace(t, h, map[string]string{"match.txt": "Needle needle\n"})
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyF)
-	h.tester.Frame()
+	h.refresh()
 	for _, implementationDetail := range []string{"Use ripgrep", "Build index", "Update index", "Delete search index", "500 at a time", "Zoekt"} {
 		if _, found := h.tester.Find(implementationDetail); found || h.tester.HasText(implementationDetail) {
 			t.Fatalf("search exposes implementation detail %q: %q", implementationDetail, h.texts())
@@ -529,7 +520,7 @@ func TestCodeSearchHidesBackendsAndExposesVSCodeReplaceControls(t *testing.T) {
 	}
 	h.app.code.searchFiltersOpen = true
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyH)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.code.searchReplaceOpen {
 		t.Fatal("the replace shortcut did not expand replacement")
 	}
@@ -579,14 +570,14 @@ func TestCodeSearchIconButtonsExplanatoryTooltips(t *testing.T) {
 	h.app.beginCodeSearch()
 	h.waitFor(t, "the search before tooltip checks", func() bool { return !h.app.code.searchRunning })
 	h.app.focusCodeReplace()
-	h.tester.Frame()
+	h.refresh()
 
 	assertTooltip := func(t *testing.T, label, tooltip string) {
 		t.Helper()
 		// Removing the previous hover also hides its tooltip, making the
 		// before/after comparison specific to this control.
-		h.tester.Move(0, 0)
-		h.tester.Frame()
+		h.tester.MoveTo(ui.Point{X: 0, Y: 0})
+		h.refresh()
 		target, found := h.tester.Find(label)
 		if !found {
 			t.Fatalf("missing search control %q", label)
@@ -601,9 +592,9 @@ func TestCodeSearchIconButtonsExplanatoryTooltips(t *testing.T) {
 			return count
 		}
 		before := countTip()
-		h.tester.Move(target.X+target.W/2, target.Y+target.H/2)
+		h.tester.MoveTo(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
 		h.tester.Advance(650 * time.Millisecond)
-		h.tester.Frame()
+		h.refresh()
 		if after := countTip(); after <= before {
 			t.Fatalf("%q did not reveal tooltip %q: %q", label, tooltip, h.texts())
 		}
@@ -631,13 +622,13 @@ func TestCodeSearchIconButtonsExplanatoryTooltips(t *testing.T) {
 		// disables Replace All until the query is submitted again.
 		h.tester.Click("Search in files")
 		h.tester.Type(" later edit")
-		h.tester.Frame()
+		h.refresh()
 		if h.app.code.searchQuery == h.app.code.searchSubmitted {
 			t.Fatal("the test did not put Replace All into its disabled state")
 		}
 		assertTooltip(t, "Replace All", "Replace all matches in the selected files")
 		_ = h.tester.Click("Replace All")
-		h.tester.Frame()
+		h.refresh()
 		if h.app.confirm != nil || h.app.code.searchReplaceRunning {
 			t.Fatal("showing the disabled tooltip enabled replacement")
 		}
@@ -790,7 +781,7 @@ func TestCodeSearchCompletionKeepsResultsAndClearCancels(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the completing search did not start")
 	}
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.code.searchResults) != codeSearchPageSize || !h.app.code.searchLoadingMore || !h.tester.HasText("500+ matches in 500+ files") {
 		t.Fatal("completing the search discarded the visible results")
 	}
@@ -807,7 +798,7 @@ func TestCodeSearchCompletionKeepsResultsAndClearCancels(t *testing.T) {
 		t.Fatal("clearing the query did not cancel the next-page search")
 	}
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchRunning || h.app.code.searchLoadingMore || h.app.code.searchHasMore || len(h.app.code.searchResults) != 0 {
 		t.Fatalf("the cancelled reload left search state behind: running=%v loadingMore=%v hasMore=%v results=%d",
 			h.app.code.searchRunning, h.app.code.searchLoadingMore, h.app.code.searchHasMore, len(h.app.code.searchResults))
@@ -851,7 +842,7 @@ func TestCodeSearchEditingCancelsActiveWorkAndStartsLatestQuery(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"fresh.txt": "fresh\n"})
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	h.tester.Type("old")
-	h.tester.Frame()
+	h.refresh()
 	timers[0]()
 	h.updates.waitForUpdate(t)
 	waitSignal(started, "old", "starting")
@@ -874,14 +865,14 @@ func TestCodeSearchEditingCancelsActiveWorkAndStartsLatestQuery(t *testing.T) {
 	}
 
 	h.tester.Type("old-again")
-	h.tester.Frame()
+	h.refresh()
 	timers[1]()
 	h.updates.waitForUpdate(t)
 	waitSignal(started, "old-again", "starting")
 	repaint = true
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("fresh")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchRunning || len(timers) != 3 {
 		t.Fatalf("replacement text did not immediately stop the old search and schedule the new one: running=%v timers=%d",
 			h.app.code.searchRunning, len(timers))
@@ -937,7 +928,7 @@ func TestCodeSearchClearCancelsNativeFileScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if len(readPaths) != 1 {
 		t.Fatalf("clearing the query allowed the native scan to read %d files", len(readPaths))
 	}
@@ -959,7 +950,7 @@ func TestCodeSearchOptionButtonsResubmitWithImmutableOptions(t *testing.T) {
 	h.waitFor(t, "the initial case-insensitive search", func() bool {
 		return !h.app.code.searchRunning && len(h.app.code.searchResults) == 3
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("3 matches in 2 files") {
 		t.Fatalf("search summary does not include its distinct file count: %q", h.texts())
 	}
@@ -992,13 +983,13 @@ func TestCodeSearchOptionButtonsResubmitWithImmutableOptions(t *testing.T) {
 	spans := codeSearchMatchHighlightSpans("before ra_playbook after", workspaceSearchOptions{
 		Query: "ra_(playbook|p)", RegularExpr: true, CaseSensitive: true,
 	}, theme)
-	if len(spans) != 3 || spans[1].Text != "ra_playbook" || spans[1].Background.A == 0 {
+	if len(spans) != 3 || spans[1].Text != "ra_playbook" || spanPlain(spans[1]) {
 		t.Fatalf("variable-length regex highlighting = %+v", spans)
 	}
 	repeated := codeSearchMatchHighlightSpansAt("needle and needle", workspaceSearchOptions{
 		Query: "needle", CaseSensitive: true,
 	}, theme, len("needle and "))
-	if len(repeated) != 2 || repeated[0].Text != "needle and " || repeated[1].Text != "needle" || repeated[1].Background.A == 0 {
+	if len(repeated) != 2 || repeated[0].Text != "needle and " || repeated[1].Text != "needle" || spanPlain(repeated[1]) {
 		t.Fatalf("the second same-line occurrence is not highlighted independently: %+v", repeated)
 	}
 }
@@ -1057,20 +1048,20 @@ func TestCodeSearchCompactScopeAndDisclosedFilters(t *testing.T) {
 	// Enter explicitly runs the query; typing retains its debounced automatic
 	// search, so no separate find button is needed.
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the initial repository search", func() bool {
 		return !h.app.code.searchRunning && len(h.app.code.searchResults) == 3
 	})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Change workspace folder"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Workspace folder"); !found || !h.app.code.workspaceFormOpen {
 		t.Fatal("clicking the workspace path did not open its editor dialog")
 	}
 	h.tester.Type("nested/deep/")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchFolder != "" || len(h.app.code.searchResults) != 3 {
 		t.Fatalf("an unsubmitted folder draft changed the workspace: folder=%q results=%d",
 			h.app.code.searchFolder, len(h.app.code.searchResults))
@@ -1099,22 +1090,22 @@ func TestCodeSearchCompactScopeAndDisclosedFilters(t *testing.T) {
 			t.Fatalf("the Explorer still shows an ancestor or outside path: %+v", row)
 		}
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Change workspace folder"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Key(0, ui.KeyBackspace)
 	h.tester.Key(0, ui.KeyEnter)
 	h.waitFor(t, "the restored repository search", func() bool {
 		return !h.app.code.searchRunning && len(h.app.code.searchResults) == 3
 	})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("File filters"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Files to include"); !found {
 		t.Fatal("the filter disclosure did not reveal Files to include")
 	}
@@ -1123,10 +1114,10 @@ func TestCodeSearchCompactScopeAndDisclosedFilters(t *testing.T) {
 	}
 
 	h.tester.Click("Change workspace folder")
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("../outside")
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.searchRunning || h.app.code.searchError == "" || h.app.code.searchFolder != "" || len(h.app.code.searchResults) != 3 {
 		t.Fatalf("an outside-folder draft was not rejected: running=%v error=%q folder=%q results=%d",
 			h.app.code.searchRunning, h.app.code.searchError, h.app.code.searchFolder, len(h.app.code.searchResults))
@@ -1135,7 +1126,7 @@ func TestCodeSearchCompactScopeAndDisclosedFilters(t *testing.T) {
 		t.Fatal("the workspace dialog did not preserve and explain the invalid draft")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.workspaceFormOpen || h.app.code.searchFolderDraft != h.app.code.searchFolder {
 		t.Fatal("Escape did not close the dialog and restore the committed workspace")
 	}
@@ -1220,17 +1211,17 @@ func TestCodeClearingFileFilterRevealsTheOpenDocument(t *testing.T) {
 		h.app.fileTreeCollapsed[fileTreeCollapseKey(codeFileTreeScope, directory)] = true
 	}
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 
 	h.tester.Key(ui.Cmd, ui.KeyP)
 	h.tester.Type("CM_VERSION")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.appliedFilter != "CM_VERSION" || h.app.selectedCodePath() != "CM_VERSION" {
 		t.Fatalf("filter did not select its visible file: filter=%q selected=%q", h.app.code.appliedFilter, h.app.selectedCodePath())
 	}
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Key(0, ui.KeyBackspace)
-	h.tester.Frame()
+	h.refresh()
 
 	if h.app.code.filter != "" || h.app.code.appliedFilter != "" {
 		t.Fatalf("clear left filter=%q applied=%q", h.app.code.filter, h.app.code.appliedFilter)
@@ -1247,7 +1238,7 @@ func TestCodeClearingFileFilterRevealsTheOpenDocument(t *testing.T) {
 		h.app.code.rows[h.app.code.selectedRow].path != document.path {
 		t.Fatal("the open document is not the selected row that paints the active background")
 	}
-	access, ok := h.tester.Access("Open nested/deep/edge.tsx")
+	access, ok := h.tester.AccessNamed("Open nested/deep/edge.tsx")
 	if !ok || access.Offscreen {
 		t.Fatalf("the selected open document was not revealed: ok=%v access=%+v", ok, access)
 	}
@@ -1266,7 +1257,7 @@ func TestCodeMarkdownPreviewSplitsAndTracksUnsavedEdits(t *testing.T) {
 	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
 		t.Fatalf("Markdown has no preview toggle: %v; texts=%q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if field, ok := h.tester.AccessByRole(ui.RoleTextField, "Markdown preview"); !ok || !field.ReadOnly {
 		t.Fatal("the side-by-side preview must be read-only until editing is chosen")
 	}
@@ -1283,7 +1274,7 @@ func TestCodeMarkdownPreviewSplitsAndTracksUnsavedEdits(t *testing.T) {
 	if err := h.tester.Click("Edit Markdown preview"); err != nil {
 		t.Fatalf("the preview has no edit toggle: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Code editor"); found {
 		t.Fatal("the source stayed visible while editing in the preview")
 	}
@@ -1304,7 +1295,7 @@ func TestCodeMarkdownPreviewSplitsAndTracksUnsavedEdits(t *testing.T) {
 	}
 
 	document.state.Buffer.Set("# Updated\n\nUnsaved **rendered edit**.\n")
-	h.tester.Frame()
+	h.refresh()
 	if field, ok := h.tester.AccessByRole(ui.RoleTextField, "Markdown preview"); !ok ||
 		!strings.Contains(field.Value, "Unsaved rendered edit.") || !document.state.Buffer.Modified() {
 		t.Fatalf("the preview did not track the unsaved buffer: modified=%v texts=%q",
@@ -1337,14 +1328,14 @@ func TestCodeMarkdownPreviewSplitsAndTracksUnsavedEdits(t *testing.T) {
 		t.Fatalf("the normal save missed the visual edit: saved=%q err=%v modified=%v", data, err, document.state.Buffer.Modified())
 	}
 	document.readOnly = true
-	h.tester.Frame()
+	h.refresh()
 	if field, ok := h.tester.AccessByRole(ui.RoleTextField, "Markdown preview"); !ok || !field.ReadOnly {
 		t.Fatal("the visual editor must respect read-only files")
 	}
 	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Markdown preview"); found {
 		t.Fatal("the preview remained visible after its toggle was switched off")
 	}
@@ -1364,7 +1355,7 @@ func TestCodeMarkdownPreviewExportsUnsavedSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	document.state.Buffer.Set("# Guide\n\nUnsaved __text__.\n\n\n")
-	h.tester.Frame()
+	h.refresh()
 	choose := func(label string) {
 		t.Helper()
 		if err := h.tester.Click(label); err != nil {
@@ -1382,7 +1373,7 @@ func TestCodeMarkdownPreviewExportsUnsavedSource(t *testing.T) {
 	}
 
 	document.readOnly = true
-	h.tester.Frame()
+	h.refresh()
 	dialog := &saveDialog{path: filepath.Join(t.TempDir(), "export.md"), done: make(chan struct{})}
 	stubSaveDialog(t, dialog)
 	choose("Download Markdown")
@@ -1411,14 +1402,14 @@ func TestCodeMarkdownPreviewStaysOnForEveryMarkdownFile(t *testing.T) {
 	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	openRealCodeDocument(t, h, "main.go")
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Markdown preview"); found {
 		t.Fatal("a non-Markdown file shows the Markdown preview")
 	}
 	openRealCodeDocument(t, h, "two.md")
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Markdown preview"); !found {
 		t.Fatal("the preview did not stay on for the next Markdown file")
 	}
@@ -1445,7 +1436,7 @@ func TestCodeLanguageServersUseAnIconWithAHoverStatusList(t *testing.T) {
 			profile: profile, connection: newFakeLanguageServerConnection(), documents: make(map[string]uint64),
 		}
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	if h.tester.HasText("TypeScript Language Server") || h.tester.HasText("VS Code CSS Language Server") {
 		t.Fatalf("language-server names still occupy the editor toolbar: %q", h.texts())
@@ -1454,15 +1445,15 @@ func TestCodeLanguageServersUseAnIconWithAHoverStatusList(t *testing.T) {
 	if !ok {
 		t.Fatalf("the compact language-server status button is missing: %q", h.texts())
 	}
-	h.tester.Move(button.X+button.W/2, button.Y+button.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
+	h.refresh()
 	for _, label := range []string{"TypeScript Language Server", "VS Code CSS Language Server", "Running"} {
 		if !h.tester.HasText(label) {
 			t.Errorf("the hover panel does not show %q: %q", label, h.texts())
 		}
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("TypeScript Language Server") || h.app.code.languageServersOpen {
 		t.Fatal("Escape did not close the language-server status panel")
 	}
@@ -1483,13 +1474,13 @@ func TestCodeLanguageServerShowsAnalysisProgressBesideTheIcon(t *testing.T) {
 	}
 	h.app.settings.LanguageServers["rust"] = languageServerSettings{}
 	h.app.lsp.additional["rust"] = server
-	h.tester.Frame()
+	h.refresh()
 
 	notify := func(method, params string) {
 		t.Helper()
 		h.app.handleManagedLanguageServerNotification(server, 7, method, json.RawMessage(params))
 		h.updates.waitForUpdate(t)
-		h.tester.Frame()
+		h.refresh()
 	}
 	notify("$/progress", `{"token":"rust-analyzer","value":{"kind":"begin","title":"Roots Scanned"}}`)
 	if !h.tester.HasText("Analyzing…") {
@@ -1586,14 +1577,14 @@ func TestCodeLanguageServerOffersDownloadInsteadOfErrorWhenMissing(t *testing.T)
 	profile, _ := languageServerProfileByID("tailwind")
 	h.app.settings.LanguageServers["tailwind"] = languageServerSettings{}
 	h.app.lsp.additional["tailwind"] = &managedLanguageServer{profile: profile, missing: true}
-	h.tester.Frame()
+	h.refresh()
 
 	button, found := h.tester.Find("Language servers")
 	if !found {
 		t.Fatal("the missing language server has no status button")
 	}
-	h.tester.Move(button.X+button.W/2, button.Y+button.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
+	h.refresh()
 	_, hasError := h.tester.Find("Error")
 	if !h.tester.HasText("Download required") || hasError {
 		t.Fatalf("missing language server is not presented as downloadable: %q", h.texts())
@@ -1609,7 +1600,7 @@ func TestCodeSearchHighlightSpansMarkTheMatchedSourceText(t *testing.T) {
 	if len(spans) != 3 || spans[0].Text != "before " || spans[1].Text != "Needle" || spans[2].Text != " after" {
 		t.Fatalf("unexpected highlighted spans: %+v", spans)
 	}
-	if spans[1].Background.A == 0 {
+	if spanPlain(spans[1]) {
 		t.Fatal("the matched text has no background highlight")
 	}
 
@@ -1619,7 +1610,7 @@ func TestCodeSearchHighlightSpansMarkTheMatchedSourceText(t *testing.T) {
 	if len(spans) != 3 || spans[1].Text != "ſ" {
 		t.Fatalf("Unicode case folding highlighted the wrong bytes: %+v", spans)
 	}
-	if spans = codeSearchHighlightSpans("Needle", "needle", true, theme); len(spans) != 1 || spans[0].Background.A != 0 {
+	if spans = codeSearchHighlightSpans("Needle", "needle", true, theme); len(spans) != 1 || !spanPlain(spans[0]) {
 		t.Fatalf("a case-sensitive mismatch was highlighted: %+v", spans)
 	}
 }
@@ -1686,9 +1677,9 @@ func TestCodePageRetainsDocumentsAcrossSectionsAndRejectsStaleReads(t *testing.T
 	h.app.openCodeFile("main.go", 0)
 	document := waitForCodeDocument(t, h, "main.go")
 	h.app.setWorkspaceTab(sectionChanges)
-	h.tester.Frame()
+	h.refresh()
 	h.app.setWorkspaceTab(sectionCode)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.code.documents["main.go"] != document || h.app.activeCodeDocument() != document {
 		t.Fatal("switching workspace sections discarded the Code document")
 	}
@@ -1758,13 +1749,13 @@ func TestCodeLargeTreeIsReusedAcrossStableFrames(t *testing.T) {
 	}
 	h.app.setAllFileTreeDirectories(codeFileTreeScope, h.app.code.files, false)
 	h.app.syncCodeTree()
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.code.rows) != 1551 {
 		t.Fatalf("expanded tree has %d rows", len(h.app.code.rows))
 	}
 	rows := h.app.code.rows
 	for range 3 {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if len(h.app.code.rows) != len(rows) || &h.app.code.rows[0] != &rows[0] {
 		t.Fatal("stable frames rebuilt and re-sorted the large explorer tree")
@@ -1773,20 +1764,20 @@ func TestCodeLargeTreeIsReusedAcrossStableFrames(t *testing.T) {
 	if err := h.tester.Click("Collapse directory src"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.code.rows) != 1 || h.app.code.rows[0].path != "src" {
 		t.Fatalf("folding did not rebuild the large tree: %+v", h.app.code.rows)
 	}
 	if err := h.tester.Click("Expand directory src"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.code.rows) != 1551 {
 		t.Fatalf("expanding restored %d rows, want 1,551", len(h.app.code.rows))
 	}
 	rows = h.app.code.rows
 	h.app.code.filter = "dir49/file029"
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.code.rows) != 1 || h.app.code.rows[0].path != "src/dir49/file029.go" {
 		t.Fatalf("Quick open did not show the fzf-ranked file directly: %+v", h.app.code.rows)
 	}
@@ -1810,7 +1801,7 @@ func TestCodePageRetainsTwentyIndependentTabBuffers(t *testing.T) {
 		documents[name] = waitForCodeDocument(t, h, name)
 		documents[name].state.Insert(fmt.Sprintf("// independent buffer %02d\n", index))
 	}
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.code.tabs) != 20 || len(h.app.code.documents) != 20 {
 		t.Fatalf("20 open files produced tabs=%d documents=%d", len(h.app.code.tabs), len(h.app.code.documents))
 	}
@@ -1825,7 +1816,7 @@ func TestCodePageRetainsTwentyIndependentTabBuffers(t *testing.T) {
 		}
 	}
 	h.app.openCodeFile("src/file07.go", 0)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.activeCodeDocument() != documents["src/file07.go"] {
 		t.Fatal("switching among 20 tabs did not retain the selected document")
 	}
@@ -1857,7 +1848,7 @@ func TestCodePageReportsBinaryAndUnreadableFiles(t *testing.T) {
 		document := h.app.code.documents["picture.png"]
 		return document != nil && !document.loading && document.imagePreview != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("9 × 6") || !h.tester.HasText("This file is binary and cannot be edited here.") {
 		t.Fatalf("the image preview is missing its dimensions or read-only explanation: %q", h.texts())
 	}
@@ -1867,7 +1858,7 @@ func TestCodePageReportsBinaryAndUnreadableFiles(t *testing.T) {
 		document := h.app.code.documents["blob.bin"]
 		return document != nil && !document.loading && document.binary
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("This file is binary") {
 		t.Fatalf("the binary file has no explanation: %q", h.texts())
 	}
@@ -1879,7 +1870,7 @@ func TestCodePageReportsBinaryAndUnreadableFiles(t *testing.T) {
 		document := h.app.code.documents["broken.go"]
 		return document != nil && !document.loading && document.loadError != ""
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("The file could not be read.") || !h.tester.HasText("permission denied") {
 		t.Fatalf("the read error is not shown: %q", h.texts())
 	}
@@ -1896,14 +1887,14 @@ func TestCodeMarkdownEditingCarriesToNextMarkdownFiles(t *testing.T) {
 	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Edit Markdown preview"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	openRealCodeDocument(t, h, "two.md")
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Code editor"); found {
 		t.Fatal("the next Markdown file did not open straight into the full-width editor")
 	}
@@ -1913,12 +1904,12 @@ func TestCodeMarkdownEditingCarriesToNextMarkdownFiles(t *testing.T) {
 	if err := h.tester.Click("Back to the side-by-side preview"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Code editor"); !found {
 		t.Fatal("back did not restore the source")
 	}
 	openRealCodeDocument(t, h, "one.md")
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Code editor"); !found {
 		t.Fatal("leaving the editor did not carry to the other Markdown files")
 	}
@@ -1934,16 +1925,16 @@ func TestCodeMarkdownEditorDoesNotSlideWhenTheFileChanges(t *testing.T) {
 	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Edit Markdown preview"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	paneCollapseDuration = 200 * time.Millisecond
 	t.Cleanup(func() { paneCollapseDuration = 0 })
 	openRealCodeDocument(t, h, "two.md")
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Code editor"); found {
 		t.Fatal("the source slid back in when the file changed")
 	}
@@ -1996,13 +1987,13 @@ func testCodeMarkdownDroppedFiles(t *testing.T, settings *mdeditor.ImageSettings
 	root := useRealCodeWorkspace(t, h, map[string]string{"docs/guide.md": "# Guide\n\nText.\n"})
 	document := openRealCodeDocument(t, h, "docs/guide.md")
 	h.tester.Click("Toggle Markdown preview")
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Click("Edit Markdown preview")
-	h.tester.Frame()
+	h.refresh()
 	// The caret is where the user last clicked: below the text, which is where
 	// a drop ends up with the caret in an empty paragraph under what it adds.
 	h.tester.Click("Markdown preview")
-	h.tester.Frame()
+	h.refresh()
 
 	outside := t.TempDir()
 	var png8 bytes.Buffer
@@ -2021,13 +2012,13 @@ func testCodeMarkdownDroppedFiles(t *testing.T, settings *mdeditor.ImageSettings
 	if !ok {
 		t.Fatal("the Markdown preview is not shown")
 	}
-	if !h.tester.DropFiles(preview.X+preview.W/2, preview.Y+preview.H/2, picture, note) {
+	if !h.tester.DropFiles(ui.Point{X: preview.X + preview.W/2, Y: preview.Y + preview.H/2}, picture, note) {
 		t.Fatal("the preview did not take the dropped files")
 	}
 	settle := func() {
 		for range 30 {
 			time.Sleep(20 * time.Millisecond)
-			h.tester.Frame()
+			h.refresh()
 		}
 	}
 	settle()
@@ -2041,8 +2032,8 @@ func testCodeMarkdownDroppedFiles(t *testing.T, settings *mdeditor.ImageSettings
 	for len(h.updates.done) > 0 {
 		h.updates.waitForUpdate(t)
 	}
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if said := h.tester.HasText("Files added"); said != copied {
 		t.Errorf("announced the copy = %v, want %v: %q", said, copied, h.tester.Texts())
 	}

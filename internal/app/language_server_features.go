@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	s "github.com/egoist/mygo/style"
 	"net/url"
 	"path/filepath"
 	"runtime"
@@ -292,7 +293,33 @@ func showLanguageServerHover(document *codeDocument, start, end int, content str
 }
 
 func renderGoLanguageHover(panel ui.Element, hover *editor.HoverCard, document *codeDocument) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_features.go
+	theme := ui.Untrack(ui.Current().Theme)
+	codeTheme := hover.Theme()
+	panel.Style(s.Padding(theme.Space(2)), s.MaxWidth(theme.Space(120))).Selectable()
+	panel.Children(func() {
+		scroll := ui.ScrollView().Style(s.MaxHeight(theme.Space(60)))
+		scroll.TrackScroll(lazyScroll(&document.hoverScroll))
+		scroll.Children(func() {
+			ui.Column().Style(s.Gap(theme.Space(1.5))).Children(func() {
+				for _, diagnostic := range hover.Diagnostics() {
+					ui.Row().Style(s.Gap(theme.Space(1.5))).Children(func() {
+						ui.Box().Style(s.Width(3), s.Radius(1.5), s.Background(codeTheme.SeverityColor(diagnostic.Severity)), s.AlignSelf(s.Stretch))
+						message := diagnostic.Message
+						if diagnostic.Source != "" {
+							message += " (" + diagnostic.Source + ")"
+						}
+						ui.Text(message).Style(smallText(1), s.Shrink(1))
+					})
+				}
+				if state := document.hoverState; state != nil && state.Buffer != nil && state.Buffer.String() == hover.Text() {
+					editor.View(state).Style(s.Width(theme.Space(110)))
+				} else if text := hover.Text(); text != "" {
+					ui.Text(text).Style(s.Font(hover.Font().Family), s.FontSize(hover.Font().Size), s.TextColor(codeTheme.Text))
+				}
+				hover.Content()
+			})
+		})
+	})
 }
 
 func parseLanguageServerHover(raw json.RawMessage) (string, *languageServerRange, bool) {

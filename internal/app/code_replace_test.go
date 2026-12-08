@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -174,12 +172,12 @@ func TestCodeSearchReplaceAllConfirmationIsRequiredAndCancellable(t *testing.T) 
 	root := useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle needle\n"})
 	prepareCodeSearchReplacement(t, h, "needle", "changed")
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyH)
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Replace All"); err != nil {
 		t.Fatalf("open Replace All confirmation: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	request := h.app.confirm
 	if request == nil {
 		t.Fatal("Replace All wrote without its confirmation")
@@ -197,7 +195,7 @@ func TestCodeSearchReplaceAllConfirmationIsRequiredAndCancellable(t *testing.T) 
 
 	// Escape cancels the modal without starting any disk work.
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil || h.app.code.searchReplaceRunning {
 		t.Fatal("cancelling the confirmation did not abandon replacement")
 	}
@@ -208,9 +206,9 @@ func TestCodeSearchReplaceAllConfirmationIsRequiredAndCancellable(t *testing.T) 
 	if err := h.tester.Click("Replace All"); err != nil {
 		t.Fatalf("reopen Replace All confirmation: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "confirmed replacement", func() bool {
 		return !h.app.code.searchReplaceRunning && h.app.code.searchReplaceStatus == "2 replacements in 1 files"
 	})

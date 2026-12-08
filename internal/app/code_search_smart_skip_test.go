@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -113,7 +111,7 @@ func TestChangingExcludedFoldersRerunsSearchAndRebuildsTheIndex(t *testing.T) {
 	h.app.code.searchIndex.status = codeSearchIndexReady
 
 	h.app.settings.SearchExcludedDirectories = append(h.app.settings.SearchExcludedDirectories, "docs")
-	h.app.searchExclusionsChanged(nil)
+	h.app.searchExclusionsChanged()
 
 	if !slices.Contains(h.app.code.searchSubmittedOptions.ExcludedDirectories, "docs") {
 		t.Fatalf("the open search still uses the old exclusions: %v", h.app.code.searchSubmittedOptions.ExcludedDirectories)

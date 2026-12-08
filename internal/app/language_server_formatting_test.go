@@ -1,9 +1,8 @@
-//go:build uiport
-
 package app
 
 import (
 	"encoding/json"
+	"github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
 	"testing"
@@ -38,7 +37,7 @@ func TestFormatDocumentContextMenuAppliesOneUndoableEdit(t *testing.T) {
 	if !found {
 		t.Fatal("the code editor is not visible")
 	}
-	h.tester.RightClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+	h.tester.RightClickAt(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 	if menu := h.tester.Menu(); !slices.Contains(menu, "Format Document") {
 		t.Fatalf("the editor context menu lacks Format Document: %q", menu)
 	}
@@ -46,7 +45,7 @@ func TestFormatDocumentContextMenuAppliesOneUndoableEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	var params struct {
 		TextDocument languageServerTextDocument `json:"textDocument"`
 		Options      struct {
