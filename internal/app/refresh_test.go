@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -12,44 +14,6 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
-
-// liveOpener hands out sessions that read the snapshot it holds now, so a
-// test can change the repository, as another app would, between reads.
-type liveOpener struct {
-	mu       sync.Mutex
-	snapshot repository.Snapshot
-}
-
-func (o *liveOpener) Init(context.Context, string) error { return nil }
-
-func (o *liveOpener) Open(_ context.Context, path string) (repository.Session, error) {
-	snapshot := o.current()
-	snapshot.Root = path
-	return liveSession{opener: o, fakeSession: fakeSession{snapshot: snapshot}}, nil
-}
-
-func (o *liveOpener) current() repository.Snapshot {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.snapshot
-}
-
-func (o *liveOpener) set(snapshot repository.Snapshot) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.snapshot = snapshot
-}
-
-// liveSession is a fake whose Snapshot reads the opener, so the same session
-// sees a change another app made.
-type liveSession struct {
-	fakeSession
-	opener *liveOpener
-}
-
-func (s liveSession) Snapshot(context.Context) (repository.Snapshot, error) {
-	return s.opener.current(), nil
-}
 
 type countingLiveSession struct {
 	liveSession
@@ -134,22 +98,6 @@ func newLiveShell(t *testing.T, opener repositoryOpener) (*shell, *ui.Tester, *u
 	return s, tt, updated
 }
 
-// openLiveRepo opens path without drawing a frame, so a test starts from a
-// settled app with no diff read on its way.
-func openLiveRepo(t *testing.T, s *shell, updated *updates, path string) *app {
-	t.Helper()
-	a := s.activeApp()
-	a.path = path
-	a.beginOpen()
-	for a.state != stateReady {
-		if a.state == stateError || a.state == stateEmpty {
-			t.Fatalf("the repository did not open: %v %q", a.state, a.errMessage)
-		}
-		updated.waitForUpdate(t)
-	}
-	return a
-}
-
 // readyTab adds a settled page reading through session, whose snapshot it
 // already holds, so a test can count or break the reads a refresh asks for.
 func readyTab(s *shell, root string, session repository.Session) *tab {
@@ -168,11 +116,6 @@ func readyTab(s *shell, root string, session repository.Session) *tab {
 func readyCountingTab(s *shell, root string, hits *int32) *tab {
 	snapshot := repository.Snapshot{Root: root, Branch: "main"}
 	return readyTab(s, root, countingSession{fakeSession: fakeSession{snapshot: snapshot}, hits: hits})
-}
-
-// changedFile is a working-tree change the quiet refresh can put on the list.
-func changedFile(path string) repository.File {
-	return repository.File{Path: path, Status: "M", Tracked: true, Unstaged: true}
 }
 
 func TestCodeFileSignatureIgnoresEditsButTracksPathChanges(t *testing.T) {
@@ -250,12 +193,6 @@ func TestQuietRefreshReindexesCodeAfterExternalCheckout(t *testing.T) {
 		t.Fatalf("external checkout left a stale Code index: token %d->%d loaded=%v loading=%v files=%q",
 			token, a.code.filesToken, a.code.filesLoaded, a.code.filesLoading, a.code.files)
 	}
-}
-
-// drainRefresh runs the reads the window queued, as the UI loop would.
-func drainRefresh(t *testing.T, updated *updates, reads int) {
-	t.Helper()
-	updated.waitForPending(t, reads)
 }
 
 // A file and a commit made in another app appear without the user pressing

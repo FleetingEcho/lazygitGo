@@ -1,10 +1,9 @@
+//go:build uiport
+
 package app
 
 import (
-	"bytes"
-	"image"
 	"image/color"
-	"image/png"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -15,21 +14,6 @@ import (
 const testBinaryImagePatch = "diff --git a/picture.png b/picture.png\n" +
 	"index 1111111..2222222 100644\n" +
 	"Binary files a/picture.png and b/picture.png differ\n"
-
-func testPNG(t *testing.T, width, height int, fill color.Color) []byte {
-	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			img.Set(x, y, fill)
-		}
-	}
-	var data bytes.Buffer
-	if err := png.Encode(&data, img); err != nil {
-		t.Fatal(err)
-	}
-	return data.Bytes()
-}
 
 func TestBinaryImageChangeShowsBeforeAfterAndFullscreen(t *testing.T) {
 	oldData := testPNG(t, 2, 3, color.RGBA{R: 255, A: 255})

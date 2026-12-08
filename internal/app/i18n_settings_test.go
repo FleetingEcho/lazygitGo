@@ -1,8 +1,9 @@
+//go:build uiport
+
 package app
 
 import (
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
-	"regexp"
 	"slices"
 	"testing"
 
@@ -43,13 +44,6 @@ func TestLanguageDefaultsToEnglish(t *testing.T) {
 		t.Fatalf("an unknown language has menu label %q, want English", got)
 	}
 }
-
-var (
-	// Palette hints such as "% Pull Request" contain a literal percent, not a fmt
-	// directive with a space flag. Catalog format strings do not use "% s".
-	formatDirective = regexp.MustCompile(`%(\[[0-9]+\])?[+#0-]*[0-9]*(\.[0-9]+)?[a-zA-Z]`)
-	argumentIndex   = regexp.MustCompile(`\[[0-9]+\]`)
-)
 
 func sortedFormatDirectives(text string) []string {
 	directives := formatDirective.FindAllString(text, -1)

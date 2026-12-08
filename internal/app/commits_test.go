@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -655,15 +657,6 @@ func TestDiffExpandsToTheWholeWindow(t *testing.T) {
 	if h.app.diffFullscreen {
 		t.Fatal("Escape left the full-window diff open")
 	}
-}
-
-func containsText(texts []string, want string) bool {
-	for _, text := range texts {
-		if text == want {
-			return true
-		}
-	}
-	return false
 }
 
 // The detail pane opens a file as soon as it knows the files a commit

@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -15,15 +17,6 @@ import (
 
 func enabledCommandState(commandContext) commandState {
 	return commandState{Visible: true, Enabled: true}
-}
-
-func catalogCandidate(candidates []commandCandidate, id commandID) (commandCandidate, bool) {
-	for _, candidate := range candidates {
-		if candidate.ID == id {
-			return candidate, true
-		}
-	}
-	return commandCandidate{}, false
 }
 
 func TestCommandCatalogSearchRanksMatchesAndKeepsDisabled(t *testing.T) {

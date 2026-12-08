@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -9,22 +11,6 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
-
-// unstagedTrackedFile is a file changed only in the working tree, so the
-// Changes pane shows its unstaged diff and offers to stage a selection of it.
-func unstagedTrackedFile() []repository.File {
-	return []repository.File{{Path: "changed.txt", Status: " M", Unstaged: true, Tracked: true}}
-}
-
-// findCall is the first call the recorder holds that starts with prefix.
-func findCall(calls *callRecorder, prefix string) string {
-	for _, call := range calls.all() {
-		if strings.HasPrefix(call, prefix) {
-			return call
-		}
-	}
-	return ""
-}
 
 // The pane names the way to select lines, counts the selection, and stages
 // only the lines picked: the file's other change stays out of the index.

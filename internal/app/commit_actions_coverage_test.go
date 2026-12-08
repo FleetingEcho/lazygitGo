@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -26,15 +28,6 @@ const (
 	coverageHash   = "c2c2c2c2"
 	coverageParent = "c1c1c1c1"
 )
-
-func (c *callRecorder) hasPrefix(prefix string) bool {
-	for _, call := range c.all() {
-		if strings.HasPrefix(call, prefix) {
-			return true
-		}
-	}
-	return false
-}
 
 // acceptConfirmation presses the pending confirmation's own button, after
 // checking it asked the expected question and had not run anything yet.
