@@ -52,9 +52,8 @@ func (h *harness) settle(t *testing.T) {
 
 // refresh shows state a test or an update changed directly.
 func (h *harness) refresh() {
-	if h.app != nil {
-		h.app.changed()
-	}
+	// redraw also reaches a view a test made without the app's root.
+	redraw()
 	h.tester.Frame()
 	h.finishFrames()
 }

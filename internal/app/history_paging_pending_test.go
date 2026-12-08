@@ -41,14 +41,22 @@ func TestHistoryEndReachedLoadsTheNextPage(t *testing.T) {
 			if !ok {
 				t.Fatal("the first commit is missing from the list")
 			}
-			tester.Scroll(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}, 0, 10000)
+			// A wheel sends many events: the jump brings the end in view and
+			// the next one finds the list there.
+			wheelToEnd := func() {
+				for range 2 {
+					tester.Scroll(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}, 0, 10000)
+					tester.Frame()
+				}
+			}
+			wheelToEnd()
 			updated.waitForUpdate(t)
 			if got := len(a.snapshot.Commits); got != 2*page {
 				t.Fatalf("end reached loaded %d commits, want %d", got, 2*page)
 			}
 			redraw()
 			tester.Frame()
-			tester.Scroll(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}, 0, 10000)
+			wheelToEnd()
 			updated.waitForUpdate(t)
 			if got := len(a.snapshot.Commits); got != 2*page+1 || a.commitsMore {
 				t.Fatalf("last page left %d commits and more=%v", got, a.commitsMore)
