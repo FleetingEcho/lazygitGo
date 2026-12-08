@@ -26,6 +26,8 @@ func TestModalActionColorsFollowTheTheme(t *testing.T) {
 			}, 800, 500)
 			assertFill := func(label string, want s.Color) {
 				t.Helper()
+				redraw()
+				tt.Frame()
 				got := buttonInk(t, tt, label, 0.08, 0.5)
 				want = want.SRGB()
 				if colorChannelDelta(got.R, want.R) > 2 || colorChannelDelta(got.G, want.G) > 2 || colorChannelDelta(got.B, want.B) > 2 {

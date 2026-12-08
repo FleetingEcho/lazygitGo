@@ -413,10 +413,18 @@ func (a *app) filesView() {
 			empty, filtered                 bool
 			hasMerge, hasStaged, hasChanges bool
 			mergeOpen, stagedOpen, workOpen bool
+			// undo names the change the empty list offers to take back,
+			// whose record can arrive after the list is empty.
+			undo string
 		}
 		ui.DynamicOn(live(func() layout {
 			rows := a.changeSectionsOf(a.changeRows)
+			undo := ""
+			if record, ok := a.latestUndoableRecord(); ok && len(a.snapshot.Files) == 0 {
+				undo = fmt.Sprintf("%s\x00%d", record.Summary, record.FinishedAt)
+			}
 			return layout{
+				undo:     undo,
 				empty:    len(a.snapshot.Files) == 0,
 				filtered: rows.mergeCount+rows.stagedCount+rows.changesCount == 0,
 				hasMerge: rows.mergeBase >= 0, hasStaged: len(rows.staged) > 0, hasChanges: len(rows.changes) > 0,
