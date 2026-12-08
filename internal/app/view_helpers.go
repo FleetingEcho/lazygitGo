@@ -6,11 +6,10 @@ import (
 	"strings"
 	"time"
 
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // timeNow is a seam so relative-time formatting is testable.

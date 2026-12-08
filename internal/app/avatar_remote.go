@@ -19,10 +19,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/draw"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 const (

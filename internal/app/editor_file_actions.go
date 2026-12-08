@@ -8,12 +8,11 @@ import (
 	"path"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
 // codeExplorerDrag stays repository-relative and carries no row index. Virtual

@@ -6,10 +6,9 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // buildDiffState turns a diff into the editor's viewer state, laid out the
