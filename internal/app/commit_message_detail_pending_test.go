@@ -31,13 +31,13 @@ func TestCommitDetailsDelayLoadingAndReuseReadMessages(t *testing.T) {
 	}}
 	h, selected := commitMessageDetailHarness(t, sectionHistory, session)
 	first := *selected
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "first commit message", func() bool {
 		return h.tester.HasText("Body for aaaaaaaa")
 	})
 
 	selected.Hash = "bbbbbbbb"
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText(loading) || h.tester.HasText("Body for aaaaaaaa") {
 		t.Fatalf("new selection rendered a loading flash or the previous commit: %q", h.texts())
 	}
@@ -50,7 +50,7 @@ func TestCommitDetailsDelayLoadingAndReuseReadMessages(t *testing.T) {
 	})
 
 	*selected = first
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Body for aaaaaaaa") || h.tester.HasText(loading) || reads.Load() != 2 {
 		t.Fatalf("revisiting a commit did not render its cached message immediately: %q", h.texts())
 	}
@@ -61,10 +61,10 @@ func TestCommitMessageDividerUsesUserChosenHeight(t *testing.T) {
 		return repository.CommitMessage{Summary: commit.Subject, Description: "A short body."}, nil
 	}}
 	h, _ := commitMessageDetailHarness(t, sectionHistory, session)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the short body", func() bool { return h.tester.HasText("A short body.") })
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	before, found := h.tester.Find("Commit message")
 	if !found {
 		t.Fatal("the short commit body is missing")
@@ -88,7 +88,7 @@ func TestCommitMessageDividerUsesUserChosenHeight(t *testing.T) {
 		t.Fatalf("the user could not enlarge an already-complete body: before=%v after=%v", height, chosen)
 	}
 	for range 3 {
-		h.tester.Frame()
+		h.refresh()
 		if h.app.commitDetailMessage.height != chosen {
 			t.Fatalf("the outer divider changed the user's height without further dragging: chosen=%v after=%v", chosen, h.app.commitDetailMessage.height)
 		}
@@ -118,11 +118,11 @@ func TestCommitMessageSelectionCancelsAndRejectsStaleReads(t *testing.T) {
 		return message, nil
 	}}
 	h, selected := commitMessageDetailHarness(t, sectionHistory, session)
-	h.tester.Frame()
+	h.refresh()
 	awaitCommitMessageSignal(t, started, "aaaaaaaa")
 
 	*selected = repository.Commit{Hash: "bbbbbbbb", ShortHash: "bbbbbbb", Subject: "Newer selection"}
-	h.tester.Frame()
+	h.refresh()
 	awaitCommitMessageSignal(t, started, "bbbbbbbb")
 	awaitCommitMessageSignal(t, cancelled, "aaaaaaaa")
 	responses["bbbbbbbb"] <- repository.CommitMessage{Summary: selected.Subject, Description: "Body of the newer selection."}
@@ -136,7 +136,7 @@ func TestCommitMessageSelectionCancelsAndRejectsStaleReads(t *testing.T) {
 	responses["aaaaaaaa"] <- repository.CommitMessage{Summary: "Old selection", Description: "Stale body from the old selection."}
 	awaitCommitMessageSignal(t, completed, "aaaaaaaa")
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("Stale body from the old selection.") || !h.tester.HasText("Body of the newer selection.") {
 		t.Fatalf("a cancelled read replaced the selected commit's body: %q", h.texts())
 	}
