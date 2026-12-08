@@ -158,9 +158,9 @@ type appSettings struct {
 	// percent of its room, chosen with the slider in its status bar; unset,
 	// the editor's default width.
 	MarkdownContentWidth float32 `json:"markdownContentWidth,omitempty"`
-	// TerminalAlwaysDark keeps the integrated terminal on a fixed dark scheme
-	// when a light theme is chosen, instead of following the theme.
-	TerminalAlwaysDark bool `json:"terminalAlwaysDark,omitempty"`
+	// TerminalFollowTheme colors the integrated terminal by the app's theme,
+	// instead of the fixed dark scheme it has otherwise.
+	TerminalFollowTheme bool `json:"terminalFollowTheme,omitempty"`
 	// EditorKeyBindings replaces a command's default keyboard shortcuts
 	// when its ID is present. An empty slice explicitly unassigns it.
 	EditorKeyBindings map[string][]string `json:"editorKeyBindings,omitempty"`

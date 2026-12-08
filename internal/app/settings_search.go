@@ -129,7 +129,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageWorkspace, "Header toolbar", "Repository, editor, and application actions"},
 	{settingsPageWorkspace, "Status bar", "Command, pull request, terminal, and help actions"},
 	{settingsPageWorkspace, "Default terminal position", "Where new terminal docks open"},
-	{settingsPageWorkspace, "Always use a dark terminal", "Keep the terminal dark when you switch to a light theme"},
+	{settingsPageWorkspace, "Terminal follows the app theme", "Use the colors of the app theme instead of the dark terminal"},
 	{settingsPageWorkspace, "Repository start", "Choose the first page for newly opened repositories"},
 	{settingsPageWorkspace, "Start page", "The first page of a repository you open"},
 

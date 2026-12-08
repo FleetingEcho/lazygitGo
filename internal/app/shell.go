@@ -423,6 +423,7 @@ func (s *shell) newTab(path string) *tab {
 	a.showActivityCenter = func() { s.openActivityCenter() }
 	a.showContributors = func() { s.openActivityCenterView(activityViewContributors) }
 	a.showCommandPalette = func() { s.openCommandPalette(nil) }
+	a.showFileSearch = func() { s.openCommandPaletteWithQuery(nil, "/") }
 	a.recordHistorySearch = func(query repository.HistoryChangeQuery) {
 		s.recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryCode, Text: query.Text, CodeQuery: &query})
 	}
@@ -502,6 +503,9 @@ func (s *shell) view(c *ui.Context) {
 	currentLanguage = normalizeLanguage(s.settings.Language)
 	quitOnClose = s.settings.QuitOnClose
 	c.SetTheme(themeForSettingsCached(s.settings, systemDark))
+	if lang := hanTextLanguage(currentLanguage); lang != "" {
+		c.Root().Lang(lang)
+	}
 	s.refreshTitle()
 	s.registerShortcuts(c)
 
@@ -1351,11 +1355,15 @@ func (s *shell) registerShortcuts(c *ui.Context) {
 	if s.settings.DisableShortcuts || s.palette.open || s.activity.open {
 		return
 	}
+	// The palette and the file search open over what is part of a page, such as
+	// a line selection, as their toolbar button does.
+	if a := s.activeApp(); a == nil || !a.paletteBlocked() {
+		s.onShortcut(c, ui.Cmd|ui.Shift, ui.KeyP, shortcut("commands/palette", cmdShortcutChord()+"+Shift+P", tr("Open Command Palette")), func() { s.openCommandPalette(c) })
+		s.onShortcut(c, ui.Cmd, ui.KeyP, shortcut("commands/find-file", cmdShortcutChord()+"+P", tr("Search files")), func() { s.openCommandPaletteWithQuery(c, "/") })
+	}
 	if a := s.activeApp(); a != nil && a.modalOpen() {
 		return
 	}
-	s.onShortcut(c, ui.Cmd|ui.Shift, ui.KeyP, shortcut("commands/palette", cmdShortcutChord()+"+Shift+P", tr("Open Command Palette")), func() { s.openCommandPalette(c) })
-	s.onShortcut(c, ui.Cmd, ui.KeyP, shortcut("commands/find-file", cmdShortcutChord()+"+P", tr("Search files")), func() { s.openCommandPaletteWithQuery(c, "/") })
 	s.onShortcut(c, ui.Cmd|ui.Shift, ui.KeyA, shortcut("activity/open", cmdShortcutChord()+"+Shift+A", tr("Open Activity Center")), func() { s.openActivityCenter() })
 	s.onShortcut(c, ui.Cmd, ui.KeyT, shortcut("tabs/new-home", cmdShortcutChord()+"+T", tr("Open a new tab or the picker")), func() { s.request(s.showHome) })
 	s.onShortcut(c, ui.Cmd, ui.KeyW, shortcut("tabs/close-active", cmdShortcutChord()+"+W", tr("Close the active tab")), func() {
