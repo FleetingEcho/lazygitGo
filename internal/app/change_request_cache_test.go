@@ -119,11 +119,24 @@ func TestPullRequestSearchesArePinnedAndReapplied(t *testing.T) {
 		t.Fatal("a search read moments ago was read again")
 	}
 
-	if err := h.tester.Click("Searches"); err != nil {
+	// The dialog lists the searches; choosing one fills the box and runs it.
+	if err := h.tester.Click("Recent searches"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.tester.ChooseMenuItem("Clear search history"); err != nil {
-		t.Fatal(err, h.tester.Menu())
+	h.tester.Frame()
+	if err := h.tester.Click("Author: octo"); err != nil {
+		t.Fatalf("%v %q", err, h.texts())
+	}
+	if h.app.changeRequests.historyOpen || h.app.changeRequests.search != "" || h.app.changeRequests.filters.Author != "octo" {
+		t.Fatalf("choosing a recent search: open %v, %q %+v", h.app.changeRequests.historyOpen, h.app.changeRequests.search, h.app.changeRequests.filters)
+	}
+	h.waitFor(t, "the chosen search", func() bool { return !h.app.changeRequests.loading })
+	if err := h.tester.Click("Recent searches"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if err := h.tester.Click("Clear search history"); err != nil {
+		t.Fatal(err)
 	}
 	h.tester.Frame()
 	if searches = h.app.requestSearches(); len(searches) != 1 || !searches[0].Pinned {
