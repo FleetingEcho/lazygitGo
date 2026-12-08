@@ -17,7 +17,7 @@ func TestCommitBlocksStayVisibleAcrossRowStates(t *testing.T) {
 		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
 			h, _ := historyHarness(t)
 			h.app.workspaceTab = section
-			h.tester.Frame()
+			h.refresh()
 			h.settle(t)
 			commits := h.app.visibleCommits()
 			commits[0].LinesAdded = 3870
