@@ -542,7 +542,6 @@ func (a *app) openDiffFullscreen() {
 	a.diffFullscreenDetailsHeight = diffFullscreenDetailsMinHeight
 	scrollToTop(a.diffFullscreenDetailsScroll)
 	scrollToTop(a.diffFullscreenMessageScroll)
-	a.diffFullscreenMessageHeight = 0
 	a.diffFullscreen = true
 }
 

@@ -826,7 +826,6 @@ type app struct {
 	commitDetailsNarrow         map[*float32]bool
 	diffFullscreenDetailsScroll *ui.ScrollState
 	diffFullscreenMessageScroll *ui.ScrollState
-	diffFullscreenMessageHeight float32
 	// The whole-window diff lists the files of the pane it reads, so another
 	// file can be read without leaving it. diffFullscreenFile is the row
 	// chosen, diffFullscreenRows the rows the frame built (the list's key and
