@@ -92,10 +92,6 @@ func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
 	return *new(ui.Element)
 }
 
-func pickerKeyHint(key string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
-}
-
 func (a *app) pickerLauncher(split, empty bool) {
 	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
 }
