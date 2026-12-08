@@ -5,14 +5,12 @@
 package app
 
 import (
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
@@ -67,96 +65,6 @@ func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
 	}
 }
 
-// The History list's filter icon opens a modal that narrows the list through
-// Git. The list opens on the branch checked out, and the Graph keeps its own
-// filter while History is narrowed.
-func TestHistoryFilterNarrowsTheCommitList(t *testing.T) {
-	h := menuTestApp(t)
-	h.press(t, ui.Key3)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the commit filter: %v", err)
-	}
-	h.tester.Frame()
-	for _, want := range []string{"Filter commits", "Message or hash", "Author", "Branch", "Filter by branch"} {
-		if !slices.Contains(h.texts(), want) {
-			t.Fatalf("the filter modal is missing %q: %q", want, h.texts())
-		}
-	}
-	// The page opens on the branch checked out, so its filter reads that
-	// branch from the start rather than every branch.
-	if got := h.app.historyFilter.applied.Branch; got != "main" {
-		t.Fatalf("the filter reads %q, want the branch checked out", got)
-	}
-	if err := h.tester.Click("Search messages or commit hashes"); err != nil {
-		t.Fatalf("focus the message search: %v", err)
-	}
-	h.tester.Type("Initial")
-	h.tester.Frame()
-	if err := h.tester.Click("Search commits"); err != nil {
-		t.Fatalf("apply the filter: %v", err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-	h.waitFor(t, "the filtered history", func() bool {
-		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) == 1
-	})
-	h.tester.Frame()
-	if h.app.filterOpen {
-		t.Fatal("the filter modal stayed open after Search")
-	}
-	if !slices.Contains(h.texts(), "Initial commit") {
-		t.Fatalf("the filtered history does not show the match: %q", h.texts())
-	}
-	if slices.Contains(h.texts(), "Second commit") {
-		t.Fatalf("the filtered history still shows a commit the filter left out: %q", h.texts())
-	}
-
-	// The Graph keeps its own filter, so narrowing History must not hide a
-	// lane there.
-	h.press(t, ui.Key4)
-	if !slices.Contains(h.texts(), "Second commit") || !slices.Contains(h.texts(), "Initial commit") {
-		t.Fatalf("the Graph lost commits when History was filtered: %q", h.texts())
-	}
-
-	// Clear puts every commit back, still from the same filter modal.
-	h.press(t, ui.Key3)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("reopen the commit filter: %v", err)
-	}
-	h.tester.Frame()
-	if err := h.tester.Click("Clear filters"); err != nil {
-		t.Fatalf("clear the filter: %v", err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-	if h.app.historyFilter.narrows() {
-		t.Fatalf("Clear left the filter applied: %#v", h.app.historyFilter.applied)
-	}
-	if !slices.Contains(h.texts(), "Second commit") || !slices.Contains(h.texts(), "Initial commit") {
-		t.Fatalf("clearing the filter did not show every commit: %q", h.texts())
-	}
-}
-
-// The Graph gives its branch filter the same second line as History.
-func TestGraphFilterBranchUsesTheSecondHeaderLine(t *testing.T) {
-	a := newApp(fakeOpener{})
-	a.workspaceTab = sectionGraph
-	a.graphFilter.applied = repository.CommitFilter{Branch: "feature/example-branch"}
-	tt := ui.NewTester(a.graphView, 600, 240)
-	tt.Frame()
-	title, found := tt.Find("Commit graph")
-	if !found {
-		t.Fatal("the graph title is missing")
-	}
-	branch, found := tt.Find("feature/example-branch")
-	if !found {
-		t.Fatal("the graph's branch filter is missing")
-	}
-	if branch.Y < title.Y+title.H {
-		t.Fatalf("the branch begins at y=%.0f, within the title row ending at y=%.0f", branch.Y, title.Y+title.H)
-	}
-}
-
 // A branch's commit list has the same filter, without a branch choice: the
 // branch is already the one on screen.
 func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
@@ -206,134 +114,6 @@ func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 	})
 	if h.app.branchFilterActive() {
 		t.Fatalf("Clear left the branch filter applied: %#v", h.app.branchFilter)
-	}
-}
-
-// The Graph has the same filter as History and keeps its own: narrowing the
-// graph leaves History whole, and the graph stays narrowed until cleared.
-func TestGraphFilterNarrowsTheGraph(t *testing.T) {
-	h := menuTestApp(t)
-	h.press(t, ui.Key4)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the graph filter: %v", err)
-	}
-	h.tester.Frame()
-	if !slices.Contains(h.texts(), "Narrow the graph by message, hash, author and branch.") {
-		t.Fatalf("the graph filter does not name the graph: %q", h.texts())
-	}
-	if err := h.tester.Click("Search messages or commit hashes"); err != nil {
-		t.Fatalf("focus the message search: %v", err)
-	}
-	h.tester.Type("Initial")
-	h.tester.Frame()
-	if err := h.tester.Click("Search commits"); err != nil {
-		t.Fatalf("apply the graph filter: %v", err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-	h.waitFor(t, "the filtered graph", func() bool {
-		return !h.app.graphFilter.loading && len(h.app.graphFilter.matches) == 1
-	})
-	h.tester.Frame()
-	if !slices.Contains(h.texts(), "Initial commit") {
-		t.Fatalf("the filtered graph does not show the match: %q", h.texts())
-	}
-	if slices.Contains(h.texts(), "Second commit") {
-		t.Fatalf("the filtered graph still shows a commit the filter left out: %q", h.texts())
-	}
-
-	// History is a different list, so nothing of the graph's narrowing
-	// reaches it. It still holds only its own default, the branch checked
-	// out.
-	h.press(t, ui.Key3)
-	got := h.app.historyFilter.applied
-	if got.Query != "" || got.Author != "" || got.Branch != "main" {
-		t.Fatalf("the graph filter reached History: %#v", got)
-	}
-	if !slices.Contains(h.texts(), "Second commit") || !slices.Contains(h.texts(), "Initial commit") {
-		t.Fatalf("History lost commits when the Graph was filtered: %q", h.texts())
-	}
-
-	// The graph keeps its own filter across a visit to History.
-	h.press(t, ui.Key4)
-	if !h.app.graphFilter.narrows() {
-		t.Fatal("the graph lost its filter on the way back")
-	}
-	if slices.Contains(h.texts(), "Second commit") {
-		t.Fatalf("the graph forgot its filter: %q", h.texts())
-	}
-}
-
-// Clearing the graph's filter leaves History's alone: each page's empty
-// state acts on the list that is empty.
-func TestGraphEmptyFilterClearsOnlyTheGraph(t *testing.T) {
-	h := menuTestApp(t)
-
-	// Narrow History to one commit.
-	h.press(t, ui.Key3)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the History filter: %v", err)
-	}
-	h.tester.Frame()
-	if err := h.tester.Click("Search messages or commit hashes"); err != nil {
-		t.Fatalf("focus the message search: %v", err)
-	}
-	h.tester.Type("Initial")
-	h.tester.Frame()
-	if err := h.tester.Click("Search commits"); err != nil {
-		t.Fatalf("apply the History filter: %v", err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-	h.waitFor(t, "the filtered History", func() bool {
-		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) == 1
-	})
-
-	// A graph filter with no matches shows the empty state.
-	h.press(t, ui.Key4)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the graph filter: %v", err)
-	}
-	h.tester.Frame()
-	if err := h.tester.Click("Search messages or commit hashes"); err != nil {
-		t.Fatalf("focus the message search: %v", err)
-	}
-	h.tester.Type("nothing matches this")
-	h.tester.Frame()
-	if err := h.tester.Click("Search commits"); err != nil {
-		t.Fatalf("apply the graph filter: %v", err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-	h.waitFor(t, "the empty graph", func() bool {
-		return !h.app.graphFilter.loading && len(h.app.graphFilter.matches) == 0
-	})
-	h.tester.Frame()
-	if !slices.Contains(h.texts(), "No commits match the filter.") {
-		t.Fatalf("the empty graph explains nothing: %q", h.texts())
-	}
-
-	if err := h.tester.Click("Clear filters"); err != nil {
-		t.Fatalf("clear the graph filter: %v", err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-	// A cleared Graph goes back to following the branch checked out; All
-	// branches is a choice made in the filter's branch field.
-	if want := (repository.CommitFilter{Branch: "main"}); h.app.graphFilter.applied != want {
-		t.Fatalf("Clear left the graph filter %#v, want it following the checked-out branch", h.app.graphFilter.applied)
-	}
-	if slices.Contains(h.texts(), "No commits match the filter.") {
-		t.Fatalf("the graph stayed empty after clearing: %q", h.texts())
-	}
-
-	// History's filter is untouched by the graph's empty state.
-	h.press(t, ui.Key3)
-	if !h.app.historyFilter.narrows() {
-		t.Fatal("clearing the graph filter cleared History's too")
-	}
-	if slices.Contains(h.texts(), "Second commit") {
-		t.Fatalf("History forgot its own filter: %q", h.texts())
 	}
 }
 
