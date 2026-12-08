@@ -43,10 +43,9 @@ type settingsUIState struct {
 	themeEditorCreated   bool
 	themeEditorName      string
 	themeEditorNameErr   string
-	themeEditorNameInput ui.Element
+	themeEditorNameFocus focusRequest
 	themeEditorRenaming  bool
 	themeEditorStart     string
-	themeEditorColors    [themeColorCount]style.Color
 	themeEditorMode      int
 	themeEditorJSON      themeJSONDraft
 
