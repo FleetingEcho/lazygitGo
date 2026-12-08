@@ -118,13 +118,23 @@ func TestOperationControlsDriveConfirmedFingerprint(t *testing.T) {
 			}
 			h.app.confirm.run()
 			h.tester.Frame()
-			h.settle(t)
 			want := "drive:" + string(action) + ":approved-operation"
+			waitForCall(t, h, calls, want)
 			if !calls.has(want) {
 				t.Fatalf("session calls = %q, want %q (confirmation %#v)", calls.all(), want, h.app.confirm)
 			}
 		})
 	}
+}
+
+// waitForCall runs updates until the session records call. The driver runs on
+// its own goroutine, which settle does not wait for while the app stays ready.
+func waitForCall(t *testing.T, h *harness, calls *callRecorder, call string) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !calls.has(call) && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		h.updates.flushPending()
+	}
+	h.settle(t)
 }
 
 func TestGuidedStyleKeepsExistingOperationDrivers(t *testing.T) {
@@ -156,8 +166,8 @@ func TestGuidedStyleKeepsExistingOperationDrivers(t *testing.T) {
 				h.app.confirm.run()
 			}
 			h.tester.Frame()
-			h.settle(t)
 			want := "drive:" + string(test.action) + ":approved-operation"
+			waitForCall(t, h, calls, want)
 			if !calls.has(want) {
 				t.Fatalf("guided %s bypassed the fingerprint driver: %q", test.action, calls.all())
 			}

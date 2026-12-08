@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"fmt"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"strings"
 	"time"
 
@@ -136,7 +139,82 @@ func (a *app) loadAllCommitFiles(commit repository.Commit, state *largeCommitSta
 // was too big to count the lines of. Pointing at it says why and, for a commit
 // of up to repository.LoadAllCommitFilesLimit files, offers to load them all.
 func (a *app) largeCommitBadge(commit repository.Commit, files []repository.CommitFile, view commitDetailViewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/large_commit.go
+	if len(files) == 0 {
+		return
+	}
+	state := a.largeCommitFor(commit.Hash)
+	if !state.seen {
+		state.seen, state.skipped = true, files[0].LinesSkipped
+	}
+	if !state.skipped {
+		return
+	}
+	ui.Watch(uiRevision().Get, func(_, _ int) { a.countLargeCommit(commit, state) })
+	badge := navButtonBase().Label(tr("Lines not counted")).HasPopup(ui.PopupDialog).
+		Expanded(liveBool(func() bool { return state.open }))
+	badge.Style(s.Padding(2), themed(func(t *ui.Theme) s.Attr { return s.Of(s.Radius(t.Radius), s.Hover(s.Background(t.SurfaceHover))) }))
+	badge.Children(func() { ui.Icon(infoIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Warning)) })
+	// What the files opened so far added and deleted, in total.
+	ui.Show(live(func() bool { return state.opened > 0 }), func() {
+		ui.Row().Style(s.Gap(5), s.Align(s.Center), s.NoShrink(true)).
+			Tooltip(live(func() string { return trf("Lines of the %d files opened so far", state.opened) })).
+			Children(func() {
+				ui.Text(live(func() string { return fmt.Sprintf("+%d", state.addedLines) })).Style(s.TextColor(s.Palette.Success), smallText(1))
+				ui.Text(live(func() string { return fmt.Sprintf("−%d", state.deletedLines) })).Style(s.TextColor(s.Palette.Danger), smallText(1))
+			})
+	})
+	badge.OnHover(func(in bool) {
+		if in && !state.open {
+			state.open = true
+			redraw()
+		}
+	})
+	badge.OnClick(handler(func() { state.open = !state.open }))
+	ui.Popover(badge, bind(&state.open), func(panel ui.Element) {
+		panel.Role(ui.RoleDialog).Label(tr("Lines not counted")).Style(s.Width(340), s.Gap(8), s.Padding(12))
+		muted := s.TextColor(s.Palette.TextMuted)
+		ui.Text(tr("Lines not counted")).Style(s.FontWeight(s.Bold), smallText(-1))
+		type counted struct {
+			total, opened, added, deleted   int
+			counting, loading, canLoad, all bool
+			err                             string
+		}
+		ui.DynamicOn(live(func() counted {
+			return counted{state.total, state.opened, state.addedLines, state.deletedLines,
+				state.counting, state.loading, a.canLoadAllFiles(state), state.counted, state.err}
+		}), func(now counted) {
+			switch {
+			case now.total > 0:
+				ui.Text(trf("This commit changes %d files. The diff is too big to calculate, so their lines are not shown.", now.total)).Style(muted)
+			case now.counting:
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Spinner().Label(tr("Counting files"))
+					ui.Text(tr("Counting files…")).Style(muted)
+				})
+			default:
+				ui.Text(trf("This commit changes %d files. The diff is too big to calculate, so their lines are not shown.", len(files))).Style(muted)
+			}
+			ui.Text(tr("Open a file to see its lines: they are counted as you go.")).Style(muted, smallText(1))
+			if now.opened > 0 {
+				ui.Text(trf("%d files opened so far: +%d −%d", now.opened, now.added, now.deleted)).Style(s.FontWeight(s.Bold), smallText(1))
+			}
+			switch {
+			case now.canLoad && now.loading:
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Spinner().Label(tr("Loading changed files"))
+					ui.Text(tr("Loading changed files…")).Style(muted)
+				})
+			case now.canLoad:
+				navPrimaryButton(trf("Count the lines of all %d files", now.total)).
+					OnClick(handler(func() { a.loadAllCommitFiles(commit, state, view) }))
+			case now.all && now.total > repository.LoadAllCommitFilesLimit:
+				ui.Text(trf("Lines are never counted for a commit of more than %d files.", repository.LoadAllCommitFilesLimit)).Style(muted, smallText(1))
+			}
+			if now.err != "" {
+				ui.Text(now.err).Style(s.TextColor(s.Palette.Danger))
+			}
+		})
+	})
 }
 
 // countPatchLines is the lines a file's patch adds and deletes.
