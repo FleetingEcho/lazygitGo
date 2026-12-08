@@ -146,11 +146,11 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	webURL := a.commitWebURL(commit)
 	item(m, tr("Open on remote"), webURL == "", func() { a.openWebPage(services, webURL) }).Tooltip(webURL)
 	if a.workspaceTab == sectionHistory || a.workspaceTab == sectionGraph {
-		label, target := "Show in Graph", sectionGraph
+		reveal, target := "Show in Graph", sectionGraph
 		if a.workspaceTab == sectionGraph {
-			label, target = "Show in History", sectionHistory
+			reveal, target = "Show in History", sectionHistory
 		}
-		item(m, tr(label), !a.sectionVisible(target), func() { a.showCommitInOtherView(commit) })
+		item(m, tr(reveal), !a.sectionVisible(target), func() { a.showCommitInOtherView(commit) })
 	}
 	item(m, tr("Show in Branches"), a.session == nil || !a.sectionVisible(sectionBranches), func() { a.showCommitInBranches(commit) })
 	m.Separator()

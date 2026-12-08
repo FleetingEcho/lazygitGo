@@ -1017,11 +1017,11 @@ func (s *shell) commandPaletteRow(candidate commandCandidate, selected func() bo
 				}
 				if pinnable && s.palette.target == nil {
 					slot(func() {
-						label, tooltip := "Pin command", "Keep this command at the top of the list"
+						name, tooltip := "Pin command", "Keep this command at the top of the list"
 						if candidate.Pinned {
-							label, tooltip = "Unpin command", "Remove this command from the pinned ones"
+							name, tooltip = "Unpin command", "Remove this command from the pinned ones"
 						}
-						flatToggleIconButton(label, tooltip, pinIcon, 14, 4, func() bool { return candidate.Pinned },
+						flatToggleIconButton(name, tooltip, pinIcon, 14, 4, func() bool { return candidate.Pinned },
 							func() { s.togglePinnedCommand(candidate.ID) })
 					})
 				}
