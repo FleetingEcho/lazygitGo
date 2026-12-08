@@ -154,6 +154,7 @@ type shutdownPreparation struct {
 }
 
 type codeState struct {
+	changeMarks          changeMarks
 	shutdown             shutdownPreparation
 	languageEditSeq      uint64
 	languageEditRunning  bool
