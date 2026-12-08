@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -165,10 +163,10 @@ func TestCommitActionsScreenshots(t *testing.T) {
 	s, tt, _, _ := newShellShot(t, true, defaultTheme)
 	a := s.activeApp()
 	a.workspaceTab = sectionHistory
-	tt.SetSize(1280, 900)
+	tt.Resize(1280, 900)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
 	if len(a.snapshot.Commits) == 0 {
 		t.Skip("the screenshot fixture has no commits")
 	}

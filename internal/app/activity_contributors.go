@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"fmt"
+	st "github.com/egoist/mygo/style"
 	"sort"
 	"strings"
 	"time"
@@ -285,16 +287,149 @@ func contributorCountLabel(count int) string {
 }
 
 // contributorsList draws the contributor view inside the center's scroll area.
-func (s *shell) contributorsList(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/activity_contributors.go
+func (s *shell) contributorsList() {
+	state := &s.activity.contributors
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if list := s.shownContributors(); state.selected >= len(list) && state.selected != 0 {
+			state.selected = max(len(list)-1, 0)
+			redraw()
+		}
+	})
+	ui.DynamicOn(live(func() string {
+		return fmt.Sprintf("%t %t %q %d %d %d %d %q %t %q %d %d %q", state.unavailable, state.loading, state.err,
+			state.selected, len(s.visibleContributors()), len(s.shownContributors()), state.sortBy, state.expanded,
+			state.commitsLoading, state.commitsErr, len(state.commits), state.token, s.activity.query)
+	}), func(string) {
+		message := func(title, detail string) {
+			ui.Column().Style(st.Grow(1), st.Align(st.Center), st.Justify(st.Center), st.Gap(8), st.Padding(24)).Children(func() {
+				ui.Icon(personIcon).Style(st.FontSize(25), st.TextColor(st.Palette.TextMuted))
+				ui.Text(title).Style(st.FontWeight(st.Bold))
+				if detail != "" {
+					ui.Text(detail).Style(st.TextColor(st.Palette.TextMuted), st.TextAlign(st.Center), st.MaxWidth(460))
+				}
+			})
+		}
+		all, list := s.visibleContributors(), s.shownContributors()
+		switch {
+		case state.unavailable:
+			message(tr("Contributors are not available here"), tr("Open a Git repository in the active tab to see who contributed."))
+			return
+		case state.loading:
+			message(tr("Reading the history…"), "")
+			return
+		case state.err != "":
+			message(tr("Could not read the contributors"), state.err)
+			return
+		case len(list) == 0:
+			message(tr("No contributors match"), tr("Clear the search to see everyone."))
+			return
+		}
+		top := 1
+		for _, contributor := range state.list {
+			top = max(top, contributor.Commits)
+		}
+		reveal := s.activity.reveal
+		s.activity.reveal = false
+		ui.Column().Role(ui.RoleList).Label(tr("Contributors")).Style(st.Width(st.Fill), st.Gap(4)).Children(func() {
+			for index, contributor := range list {
+				expanded := state.expanded == contributorKey(contributor)
+				s.contributorRow(contributor, top, index == state.selected, expanded, reveal, func() {
+					state.selected = index
+					s.toggleContributor(contributor)
+				})
+				if expanded {
+					s.contributorCommits(contributor)
+				}
+			}
+			if len(all) > len(list) {
+				navButton(trf("Show %d more", min(contributorPageSize, len(all)-len(list)))).
+					Tooltip(trf("%d of %d contributors are shown", len(list), len(all))).
+					OnClick(handler(func() { state.limit = len(list) + contributorPageSize }))
+			}
+		})
+	})
 }
 
-func (s *shell) contributorRow(theme *ui.Theme, contributor repository.Contributor, top int, selected, expanded bool, toggle func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/activity_contributors.go
+func (s *shell) contributorRow(contributor repository.Contributor, top int, selected, expanded, reveal bool, toggle func()) {
+	label := authorLabel(contributor.Name, contributor.Email) + " — " + contributorCountLabel(contributor.Commits)
+	row := activityOptionRow(label, selected, reveal)
+	muted := st.TextColor(st.Palette.TextMuted)
+	row.Children(func() {
+		drawAuthorAvatar(contributor.Name, contributor.Email, 28, nil)
+		ui.Column().Style(st.Gap(2), st.Grow(1), st.MinWidth(0)).Children(func() {
+			ui.Text(authorLabel(contributor.Name, contributor.Email)).Style(st.FontWeight(st.Bold), st.SingleLine(true))
+			if contributor.Email != "" && contributor.Name != "" {
+				ui.Text(contributor.Email).Style(smallText(1), st.SingleLine(true), st.MinWidth(0), muted)
+			}
+			// A bar against the top contributor, so the spread reads at a glance.
+			ui.Box().Style(st.Height(3), st.Width(float32(max(4, 200*contributor.Commits/top))), st.Radius(2),
+				st.Background(st.Palette.Accent.Alpha(0.55)))
+		})
+		ui.Column().Style(st.Gap(2), st.NoShrink(true), st.Align(st.End)).Children(func() {
+			ui.Text(contributorCountLabel(contributor.Commits)).Style(smallText(1), st.SingleLine(true))
+			if last := contributorDate(contributor.LastCommit); last != "" {
+				ui.Text(trf("Last commit %s", last)).Style(smallText(2), st.SingleLine(true), muted)
+			}
+		})
+		icon := chevronRightIcon
+		if expanded {
+			icon = chevronDownIcon
+		}
+		ui.Icon(icon).Style(st.FontSize(12), muted, st.NoShrink(true))
+	})
+	row.OnClick(handler(toggle))
 }
 
 // contributorCommits is the expanded part of a contributor's row: their
 // recent commits, and the ways to go on from them.
-func (s *shell) contributorCommits(theme *ui.Theme, contributor repository.Contributor) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/activity_contributors.go
+func (s *shell) contributorCommits(contributor repository.Contributor) {
+	state := &s.activity.contributors
+	small := smallText(1)
+	muted := st.TextColor(st.Palette.TextMuted)
+	ui.Column().Style(st.Width(st.Fill), st.Gap(2), st.Padding(0, 0, 6, 38), st.NoShrink(true)).Children(func() {
+		ui.Row().Style(st.Align(st.Center), st.Gap(8), st.Padding(2, 0)).Children(func() {
+			ui.Text(trf("Recent commits by %s", authorLabel(contributor.Name, contributor.Email))).
+				Style(small, muted, st.Grow(1), st.SingleLine(true), st.MinWidth(0))
+			author := contributorAuthorFilter(contributor)
+			navButton(tr("Show in History")).Label(tr("Show this author's commits in History")).
+				Tooltip(tr("Narrow History to this author")).OnClick(handler(func() {
+				a := state.app
+				s.closeActivityCenter(false)
+				if a != nil {
+					a.filterHistoryByAuthor(author, state.branch)
+				}
+			}))
+			navButton(tr("Search in palette")).Label(tr("Search this author's commits in the palette")).
+				Tooltip(tr("Search every commit by this author in the command palette")).OnClick(handler(func() {
+				name := authorLabel(contributor.Name, contributor.Email)
+				s.closeActivityCenter(false)
+				s.openCommandPalette()
+				if s.palette.open {
+					s.palette.query = "#by:" + quoteSearchWord(name) + " "
+				}
+			}))
+		})
+		switch {
+		case state.commitsLoading:
+			ui.Text(tr("Reading their commits…")).Style(small, muted)
+		case state.commitsErr != "":
+			ui.Text(state.commitsErr).Style(small, st.TextColor(st.Palette.Danger))
+		case len(state.commits) == 0:
+			ui.Text(tr("No commits found")).Style(small, muted)
+		}
+		for _, commit := range state.commits {
+			item := navButtonBase().Role(ui.RoleListItem).Label(commit.ShortHash + " " + commit.Subject)
+			item.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.MinWidth(0), st.Align(st.Center), st.Gap(8),
+				st.Padding(5, 8), themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius) }),
+				st.Hover(st.Background(st.Palette.SurfaceHover)))
+			item.Children(func() {
+				ui.Text(commit.ShortHash).Style(small, st.TextColor(st.Palette.Accent), st.SingleLine(true), st.NoShrink(true))
+				ui.Text(commit.Subject).Style(st.SingleLine(true), st.Grow(1), st.MinWidth(0))
+				if commit.UnixTimestamp > 0 {
+					ui.Text(contributorDate(commit.UnixTimestamp)).Style(smallText(2), st.SingleLine(true), muted, st.NoShrink(true))
+				}
+			})
+			item.OnClick(handler(func() { s.openContributorCommit(commit) }))
+		}
+	})
 }

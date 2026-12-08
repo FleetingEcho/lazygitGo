@@ -1,12 +1,18 @@
 package app
 
 import (
+	"bytes"
+	"context"
 	"fmt"
+	"image"
+	"image/color"
 	"image/png"
 	"math"
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -443,3 +449,635 @@ func requireRect(t *testing.T, tester *ui.Tester, label string) ui.Rect {
 	}
 	return r
 }
+
+// newShellShot builds the tabbed window on the fixture repository, with more
+// pages beside it so the strip shows the shapes it has: a pinned page, the
+// picker, and the tasks that are open.
+func newShellShot(t *testing.T, dark bool, theme string) (*shell, *ui.Tester, *updates, *tab) {
+	t.Helper()
+	s := newShell(screenshotOpener{snapshot: screenshotSnapshot()})
+	s.settings = legacyWorkflowPreferences(defaultSettings())
+	s.settings.Theme = theme
+	s.pathUserData = t.TempDir()
+	updated := newUpdates()
+	s.update = updated.update
+	s.invalidate = func() {}
+	tt := ui.NewTester(s.view, 1280, 800)
+	tt.SetDark(dark)
+	s.start("/work/project")
+	s.activeApp().workspaceTab = sectionChanges
+	s.activeApp().changed()
+	settleShot(t, tt, updated, func() bool {
+		a := s.activeApp()
+		return a != nil && a.state == stateReady &&
+			(a.diffState != nil || a.diffError != "")
+	})
+	project := s.tabs[0]
+
+	home := s.newTab("")
+	pinned := s.newTab("/work/design-docs")
+	pinned.pinned = true
+	pinned.app.state = stateReady
+	pinned.app.snapshot = repository.Snapshot{Root: "/work/design-docs", Branch: "main"}
+	api := s.newTab("/work/api-server")
+	api.app.state = stateReady
+	api.app.path = "/work/api-server"
+	api.app.snapshot = repository.Snapshot{
+		Root: "/work/api-server", Branch: "release/2.4",
+		Files: []repository.File{{Path: "main.go", Status: " M", Unstaged: true}},
+	}
+	// Pinned pages come first, as togglePin leaves them.
+	s.tabs = []*tab{pinned, home, project, api}
+	s.activate(s.indexOf(project))
+	tt.Frame()
+	return s, tt, updated, home
+}
+
+// settleShot runs the reads a screenshot state starts until they land, so the
+// shot shows the detail they fill in rather than a spinner.
+func settleShot(t *testing.T, tt *ui.Tester, updated *updates, cond func() bool) {
+	t.Helper()
+	for range 10 {
+		redraw()
+		tt.Frame()
+		if cond() && len(updated.done) == 0 {
+			break
+		}
+		updated.waitForUpdate(t)
+	}
+	redraw()
+	tt.Frame()
+}
+
+type screenshotOpener struct {
+	snapshot repository.Snapshot
+}
+
+func (o screenshotOpener) Open(context.Context, string) (repository.Session, error) {
+	return screenshotSession{snapshot: o.snapshot}, nil
+}
+
+type screenshotSession struct {
+	fakeSession
+	snapshot repository.Snapshot
+}
+
+func (s screenshotSession) Snapshot(context.Context) (repository.Snapshot, error) {
+	return s.snapshot, nil
+}
+
+func (s screenshotSession) TagDetails(ctx context.Context, name string) (repository.TagDetails, error) {
+	return fakeSession{snapshot: s.snapshot}.TagDetails(ctx, name)
+}
+
+func (s screenshotSession) MergeTag(context.Context, string, string, string) error { return nil }
+
+func (s screenshotSession) ReviewedFiles(context.Context, []repository.File) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}
+
+func (s screenshotSession) SetFileReviewed(context.Context, repository.File, bool) error {
+	return nil
+}
+
+func (s screenshotSession) ConflictStages(context.Context, repository.File) (repository.ConflictStages, error) {
+	return repository.ConflictStages{}, nil
+}
+
+func (s screenshotSession) Media(context.Context, repository.MediaRequest) (repository.MediaPair, error) {
+	return repository.MediaPair{
+		Old: repository.MediaBlob{Present: true, Data: screenshotMediaPNG(240, 140, color.RGBA{R: 44, G: 105, B: 170, A: 255})},
+		New: repository.MediaBlob{Present: true, Data: screenshotMediaPNG(240, 140, color.RGBA{R: 76, G: 160, B: 112, A: 255})},
+	}, nil
+}
+
+func (s screenshotSession) Diff(_ context.Context, file repository.File, options repository.DiffOptions) (repository.Diff, error) {
+	if file.Path == "picture.png" {
+		return repository.Diff{Patch: testBinaryImagePatch, Kind: "Unstaged"}, nil
+	}
+	if !file.Tracked {
+		// A file git does not know is shown as the patch that adds it.
+		return repository.Diff{Patch: screenshotNewFilePatch, Kind: "Untracked"}, nil
+	}
+	return repository.Diff{Patch: screenshotPatch, Kind: "Staged"}, nil
+}
+
+func (s screenshotSession) CompareFiles(context.Context, string, string, repository.DiffOptions) ([]repository.CommitFile, error) {
+	return []repository.CommitFile{{Path: "changed.txt", Status: "M", LinesAdded: 2, LinesDeleted: 1}}, nil
+}
+
+func (s screenshotSession) CompareDiff(context.Context, string, string, repository.DiffOptions) (repository.Diff, error) {
+	return repository.Diff{Patch: screenshotPatch, Kind: "Compare"}, nil
+}
+
+func (s screenshotSession) CompareFileDiff(context.Context, string, string, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
+	return repository.Diff{Patch: screenshotPatch, Kind: "Compare"}, nil
+}
+
+func (s screenshotSession) Stage(context.Context, repository.File) error { return nil }
+
+func (s screenshotSession) Unstage(context.Context, repository.File) error { return nil }
+
+func (s screenshotSession) ApplyCachedPatch(context.Context, string, bool) error { return nil }
+
+func (s screenshotSession) ApplyWorkingTreePatch(context.Context, string, bool) error {
+	return nil
+}
+
+func (s screenshotSession) PreviewPatch(_ context.Context, path string) (repository.PatchPreview, error) {
+	return repository.PatchPreview{Path: path, Clean: true}, nil
+}
+
+func (s screenshotSession) PreviewPatchRequest(_ context.Context, request repository.PatchRequest) (repository.PatchPreview, error) {
+	return repository.PatchPreview{Text: request.Text, Target: request.Target, Reverse: request.Reverse, ThreeWay: request.ThreeWay, Clean: true}, nil
+}
+
+func (s screenshotSession) ApplyPatch(context.Context, repository.PatchPreview) error { return nil }
+
+func (s screenshotSession) DiscardFiles(context.Context, []repository.File) error { return nil }
+
+func (s screenshotSession) WorkSnapshots(context.Context) ([]repository.WorkSnapshot, error) {
+	return nil, nil
+}
+
+func (s screenshotSession) CreateCheckpoint(context.Context, string) (repository.WorkSnapshot, error) {
+	return repository.WorkSnapshot{}, nil
+}
+
+func (s screenshotSession) RestoreWorkSnapshot(context.Context, repository.WorkSnapshot) error {
+	return nil
+}
+
+func (s screenshotSession) DeleteWorkSnapshot(context.Context, repository.WorkSnapshot) error {
+	return nil
+}
+
+func (s screenshotSession) Operations(context.Context) ([]repository.OperationRecord, error) {
+	return nil, nil
+}
+
+func (s screenshotSession) DeleteOperation(context.Context, string) error { return nil }
+
+func (s screenshotSession) UndoOperation(context.Context, string) error { return nil }
+
+func (s screenshotSession) StageAll(context.Context) error { return nil }
+
+func (s screenshotSession) UnstageAll(context.Context) error { return nil }
+
+func (s screenshotSession) StageFiles(context.Context, []repository.File) error { return nil }
+
+func (s screenshotSession) UnstageFiles(context.Context, []repository.File) error { return nil }
+
+func (s screenshotSession) Commit(context.Context, string, string, bool) error { return nil }
+
+func (s screenshotSession) CommitWithoutHooks(context.Context, string, string) error { return nil }
+
+func (s screenshotSession) Undo(context.Context) error { return nil }
+
+func (s screenshotSession) Redo(context.Context) error { return nil }
+
+func (s screenshotSession) UndoExpected(context.Context, string) error { return nil }
+
+func (s screenshotSession) RedoExpected(context.Context, string) error { return nil }
+
+func (s screenshotSession) CommitMessage(_ context.Context, commit repository.Commit) (repository.CommitMessage, error) {
+	return repository.CommitMessage{Summary: commit.Subject}, nil
+}
+
+func (s screenshotSession) RewordCommit(context.Context, repository.Commit, string, string) error {
+	return nil
+}
+
+func (s screenshotSession) SetCommitAuthor(context.Context, repository.Commit, string) error {
+	return nil
+}
+
+func (s screenshotSession) ResetCommitAuthor(context.Context, repository.Commit) error { return nil }
+
+func (s screenshotSession) AddCommitCoAuthor(context.Context, repository.Commit, string) error {
+	return nil
+}
+
+func (s screenshotSession) DropCommit(context.Context, repository.Commit) error { return nil }
+
+func (s screenshotSession) MoveCommit(context.Context, repository.Commit, repository.CommitMove) error {
+	return nil
+}
+
+func (s screenshotSession) CombineCommit(context.Context, repository.Commit, repository.CombineMode) error {
+	return nil
+}
+
+func (s screenshotSession) AmendCommit(context.Context, repository.Commit) error { return nil }
+
+func (s screenshotSession) CreateFixupCommit(context.Context, repository.Commit) error {
+	return nil
+}
+
+func (s screenshotSession) ApplyFixupCommits(context.Context, repository.Commit) error {
+	return nil
+}
+
+func (s screenshotSession) Discard(context.Context, repository.File) error { return nil }
+
+func (s screenshotSession) IgnoreFile(context.Context, repository.File) error { return nil }
+
+func (s screenshotSession) ExcludeFile(context.Context, repository.File) error { return nil }
+
+func (s screenshotSession) CheckoutBranch(context.Context, string) error { return nil }
+
+func (s screenshotSession) CreateBranch(context.Context, string, string) error { return nil }
+
+func (s screenshotSession) DeleteBranch(context.Context, string, bool) error { return nil }
+
+func (s screenshotSession) RenameBranch(context.Context, string, string) error { return nil }
+
+func (s screenshotSession) MergeBranch(context.Context, string) error { return nil }
+
+func (s screenshotSession) Fetch(context.Context) error { return nil }
+
+func (s screenshotSession) FetchRemote(context.Context, string) error { return nil }
+
+func (s screenshotSession) Pull(context.Context) error { return nil }
+
+func (s screenshotSession) PullWithStrategy(context.Context, repository.PullStrategy) error {
+	return nil
+}
+
+func (s screenshotSession) Push(context.Context) error { return nil }
+
+func (s screenshotSession) PullBranch(context.Context, string) error { return nil }
+
+func (s screenshotSession) FastForwardBranch(context.Context, string) error { return nil }
+
+func (s screenshotSession) RebaseOntoBranch(context.Context, string) error { return nil }
+
+func (s screenshotSession) ForceCheckoutBranch(context.Context, string) error { return nil }
+
+func (s screenshotSession) SetUpstream(context.Context, string, string, string) error {
+	return nil
+}
+
+func (s screenshotSession) UnsetUpstream(context.Context, string) error { return nil }
+
+func (s screenshotSession) CommandLog() *repository.CommandLog { return nil }
+
+func (s screenshotSession) AddRemote(context.Context, string, string) error { return nil }
+
+func (s screenshotSession) UpdateRemote(context.Context, string, string, string) error {
+	return nil
+}
+
+func (s screenshotSession) RemoveRemote(context.Context, string) error { return nil }
+
+func (s screenshotSession) CheckoutRemoteBranch(context.Context, string, string, string) error {
+	return nil
+}
+
+func (s screenshotSession) DeleteRemoteBranch(context.Context, string, string) error {
+	return nil
+}
+
+func (s screenshotSession) StashChanges(context.Context, string, bool) error { return nil }
+
+func (s screenshotSession) StashSelectedFiles(context.Context, string, []repository.File, bool) error {
+	return nil
+}
+
+func (s screenshotSession) StashPatch(context.Context, string, string, string, string) error {
+	return nil
+}
+
+func (s screenshotSession) StashKeepingIndex(context.Context, string) error { return nil }
+
+func (s screenshotSession) StashUnstagedChanges(context.Context, string) error { return nil }
+
+func (s screenshotSession) StashStagedChanges(context.Context, string) error {
+	return nil
+}
+
+func (s screenshotSession) ApplyStash(context.Context, int, bool) error { return nil }
+
+func (s screenshotSession) RenameStash(context.Context, int, string) error { return nil }
+
+func (s screenshotSession) DropStash(context.Context, int) error { return nil }
+
+func (s screenshotSession) StashFiles(context.Context, int) ([]repository.CommitFile, error) {
+	return []repository.CommitFile{
+		{Path: "internal/repository/session.go", Status: "M"},
+		{Path: "docs/saved-work.md", Status: "A"},
+	}, nil
+}
+
+func (s screenshotSession) StashFileDiff(context.Context, int, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
+	return repository.Diff{Patch: screenshotPatch, Kind: "Stash"}, nil
+}
+
+func (s screenshotSession) ApplyStashFile(context.Context, int, repository.CommitFile) error {
+	return nil
+}
+
+func (s screenshotSession) DiscardStashFile(context.Context, int, repository.CommitFile, string) error {
+	return nil
+}
+
+func (s screenshotSession) CreateTag(context.Context, string, string, string, bool) error {
+	return nil
+}
+
+func (s screenshotSession) DeleteTag(context.Context, string) error { return nil }
+
+func (s screenshotSession) PushTag(context.Context, string, string) error { return nil }
+
+func (s screenshotSession) CherryPickCommit(context.Context, repository.Commit) error {
+	return nil
+}
+
+func (s screenshotSession) RevertCommit(context.Context, repository.Commit) error { return nil }
+
+func (s screenshotSession) CheckoutCommit(context.Context, repository.Commit) error { return nil }
+
+func (s screenshotSession) UndoLatestCommit(context.Context, string, repository.Commit, repository.ResetMode) error {
+	return nil
+}
+
+func (s screenshotSession) ResetToCommit(context.Context, repository.Commit, repository.ResetMode) error {
+	return nil
+}
+
+func (s screenshotSession) ResolveConflict(context.Context, repository.File, bool) error {
+	return nil
+}
+
+func (s screenshotSession) ContinueOperation(context.Context) error { return nil }
+
+func (s screenshotSession) AbortOperation(context.Context) error { return nil }
+
+func (s screenshotSession) CreateWorktree(context.Context, repository.WorktreeCreateOptions) error {
+	return nil
+}
+
+func (s screenshotSession) ResolveCommit(context.Context, string) (string, error) {
+	return "0123456789abcdef0123456789abcdef01234567", nil
+}
+
+func (s screenshotSession) CommitRange(context.Context, string, string, int, int) ([]repository.Commit, error) {
+	return nil, nil
+}
+
+func (s screenshotSession) FinalFiles(context.Context, string, repository.DiffOptions) ([]repository.CommitFile, error) {
+	return nil, nil
+}
+
+func (s screenshotSession) FinalFileDiff(context.Context, string, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
+	return repository.Diff{}, nil
+}
+
+func (s screenshotSession) DeleteWorktree(context.Context, string, bool) error { return nil }
+
+func (s screenshotSession) MoveWorktree(context.Context, string, string, bool) error {
+	return nil
+}
+
+func (s screenshotSession) FetchWorktree(context.Context, string) error { return nil }
+
+func (s screenshotSession) PullWorktree(context.Context, string) error { return nil }
+
+func (s screenshotSession) LockWorktree(context.Context, string, string) error { return nil }
+
+func (s screenshotSession) UnlockWorktree(context.Context, string) error { return nil }
+
+func (s screenshotSession) PreviewPruneWorktrees(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+
+func (s screenshotSession) PruneWorktrees(context.Context, string) error { return nil }
+
+func (s screenshotSession) RepairWorktrees(context.Context, []string) error { return nil }
+
+func (s screenshotSession) AddSubmodule(context.Context, string, string, string) error {
+	return nil
+}
+
+func (s screenshotSession) UpdateSubmodule(context.Context, string) error { return nil }
+
+func (s screenshotSession) DeleteSubmodule(context.Context, string) error { return nil }
+
+func (s screenshotSession) BlameWorkingTreeFile(ctx context.Context, path string) ([]repository.BlameLine, error) {
+	return requireHistorySession(s).BlameFile(ctx, repository.File{Path: path, Tracked: true})
+}
+
+func (s screenshotSession) BlameFile(context.Context, repository.File) ([]repository.BlameLine, error) {
+	return []repository.BlameLine{
+		{Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", Author: "Ada Lovelace", Date: "2026-01-01", Text: "package main"},
+		{Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", Author: "Ada Lovelace", Date: "2026-01-01", Text: ""},
+		{Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", Author: "Ada Lovelace", Date: "2026-01-01", Text: "import \"fmt\""},
+		{Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", Author: "Ada Lovelace", Date: "2026-01-01", Text: ""},
+		{Hash: "b2c3d4e5f60718293a4b5c6d7e8f901234567890", Author: "Alan Turing", Date: "2025-11-02", Text: "func main() {"},
+		{Hash: "b2c3d4e5f60718293a4b5c6d7e8f901234567890", Author: "Alan Turing", Date: "2025-11-02", Text: "\tfmt.Println(\"Hello, lazygitGo\")"},
+		{Hash: "b2c3d4e5f60718293a4b5c6d7e8f901234567890", Author: "Alan Turing", Date: "2025-11-02", Text: "}"},
+	}, nil
+}
+
+func (s screenshotSession) CommitFiles(context.Context, repository.Commit) ([]repository.CommitFile, error) {
+	return []repository.CommitFile{
+		{Path: "internal/repository/session.go", Status: "M", LinesAdded: 100, LinesDeleted: 10},
+		{Path: "main.go", Status: "M", LinesAdded: 8, LinesDeleted: 30},
+		{Path: "docs/notes.md", Status: "A", LinesAdded: 24},
+	}, nil
+}
+
+func (s screenshotSession) CommitFilesWithoutStats(ctx context.Context, commit repository.Commit) ([]repository.CommitFile, error) {
+	return s.CommitFiles(ctx, commit)
+}
+
+func (s screenshotSession) RestoreCommitFile(context.Context, repository.Commit, repository.CommitFile) error {
+	return nil
+}
+
+func (s screenshotSession) CommitFileDiff(context.Context, repository.Commit, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
+	return repository.Diff{Patch: screenshotPatch, Kind: "Commit"}, nil
+}
+
+func (s screenshotSession) WorkingTreeFilePatch(context.Context, repository.File) (string, error) {
+	return fakeWorkingTreePatch, nil
+}
+
+func (s screenshotSession) CommitFilePatch(context.Context, repository.Commit, repository.CommitFile) (string, error) {
+	return screenshotPatch, nil
+}
+
+func (s screenshotSession) PreviewPatchText(_ context.Context, text string) (repository.PatchPreview, error) {
+	return repository.PatchPreview{Text: text, Clean: true}, nil
+}
+
+func (s screenshotSession) BranchCommits(context.Context, string, int) ([]repository.Commit, error) {
+	return s.snapshot.Commits, nil
+}
+
+func (s screenshotSession) SearchCommits(_ context.Context, filter repository.CommitFilter) ([]repository.Commit, error) {
+	query := strings.ToLower(strings.TrimSpace(filter.Query))
+	author := strings.ToLower(strings.TrimSpace(filter.Author))
+	commits := make([]repository.Commit, 0, len(s.snapshot.Commits))
+	for _, commit := range s.snapshot.Commits {
+		if query != "" &&
+			!strings.Contains(strings.ToLower(commit.Subject), query) &&
+			!strings.Contains(strings.ToLower(commit.Hash), query) &&
+			!strings.Contains(strings.ToLower(commit.ShortHash), query) {
+			continue
+		}
+		if author != "" && !strings.Contains(strings.ToLower(commit.AuthorName), author) {
+			continue
+		}
+		commits = append(commits, commit)
+		if filter.Limit > 0 && len(commits) == filter.Limit {
+			break
+		}
+	}
+	return commits, nil
+}
+
+func (s screenshotSession) Authors(context.Context) ([]string, error) {
+	seen := make(map[string]struct{})
+	authors := make([]string, 0, 4)
+	for _, commit := range s.snapshot.Commits {
+		if commit.AuthorName == "" {
+			continue
+		}
+		if _, ok := seen[commit.AuthorName]; ok {
+			continue
+		}
+		seen[commit.AuthorName] = struct{}{}
+		authors = append(authors, commit.AuthorName)
+	}
+	sort.Strings(authors)
+	return authors, nil
+}
+
+func (s screenshotSession) FileCommits(_ context.Context, path string, limit, skip int) ([]repository.Commit, error) {
+	commits := s.snapshot.Commits
+	if skip >= len(commits) {
+		return nil, nil
+	}
+	commits = commits[skip:]
+	if limit > 0 && limit < len(commits) {
+		commits = commits[:limit]
+	}
+	return commits, nil
+}
+
+func (s screenshotSession) FileCommitsIncluding(ctx context.Context, path, _ string, limit, skip int) ([]repository.Commit, error) {
+	return s.FileCommits(ctx, path, limit, skip)
+}
+
+func (s screenshotSession) RecentCommits(_ context.Context, limit, skip int) ([]repository.Commit, error) {
+	commits := s.snapshot.Commits
+	if skip >= len(commits) {
+		return nil, nil
+	}
+	commits = commits[skip:]
+	if limit > 0 && limit < len(commits) {
+		commits = commits[:limit]
+	}
+	return commits, nil
+}
+
+func (s screenshotSession) ForcePushWithLease(context.Context) error { return nil }
+
+func (s screenshotSession) CherryPickCommits(context.Context, []repository.Commit) error { return nil }
+
+func (s screenshotSession) EditCommitRange(context.Context, []repository.Commit, repository.CommitRangeAction) error {
+	return nil
+}
+
+func screenshotSnapshot() repository.Snapshot {
+	return repository.Snapshot{
+		Root:   "/work/project",
+		Branch: "main",
+		Files: []repository.File{
+			{Path: "internal/repository/session.go", Status: "M ", Staged: true, Tracked: true, LinesAdded: 12, LinesDeleted: 3},
+			{Path: "main.go", Status: "MM", Staged: true, Unstaged: true, Tracked: true, LinesAdded: 40, LinesDeleted: 9},
+			{Path: "ui/appevents.go", Status: " M", Unstaged: true, Tracked: true, LinesAdded: 5},
+			{Path: "docs/notes.md", Status: "??", Unstaged: true, Added: true},
+			{Path: "old.go", PreviousPath: "new.go", Status: "R ", Staged: true, Tracked: true},
+		},
+		Commits: []repository.Commit{
+			{Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", ShortHash: "a1b2c3d", Subject: "Add native file diffs and staging", AuthorName: "Ada Lovelace", AuthorEmail: "ada@example.com", UnixTimestamp: 1_700_000_000, Tags: []string{"v0.2.0"}, Parents: []string{"b2c3d4e5f60718293a4b5c6d7e8f901234567890", "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3"}},
+			{Hash: "b2c3d4e5f60718293a4b5c6d7e8f901234567890", ShortHash: "b2c3d4e", Subject: "Build the working tree on Lazygit commands", AuthorName: "Alan Turing", AuthorEmail: "alan@example.com", UnixTimestamp: 1_699_999_000, Parents: []string{"c3d4e5f60718293a4b5c6d7e8f90123456789012"}},
+			{Hash: "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3", ShortHash: "d4e5f6a", Subject: "Draw the graph in native lanes", AuthorName: "Grace Hopper", AuthorEmail: "grace@example.com", UnixTimestamp: 1_699_998_500, Parents: []string{"c3d4e5f60718293a4b5c6d7e8f90123456789012"}},
+			{Hash: "c3d4e5f60718293a4b5c6d7e8f90123456789012", ShortHash: "c3d4e5f", Subject: "Establish the native desktop foundation", AuthorName: "Ada Lovelace", AuthorEmail: "ada@example.com", UnixTimestamp: 1_699_998_000},
+		},
+		Branches: []repository.Branch{
+			{Name: "main", DisplayName: "main", Head: true, Subject: "Add native file diffs and staging", UpstreamRemote: "origin", UpstreamBranch: "main", Ahead: "2", Behind: "0"},
+			{Name: "feature/menus", DisplayName: "feature/menus", Subject: "Context menus"},
+			{Name: "fix/stale-diff", DisplayName: "fix/stale-diff", Subject: "Cancel stale diff loads"},
+		},
+		Remotes: []repository.Remote{
+			{Name: "origin", URLs: []string{"git@example.com:team/project.git"}, Branches: []repository.RemoteBranch{{Name: "main", RemoteName: "origin"}, {Name: "feature/menus", RemoteName: "origin"}, {Name: "fix/stale-diff", RemoteName: "origin"}}},
+			{Name: "upstream", URLs: []string{"git@example.com:org/project.git"}},
+		},
+		Stashes: []repository.Stash{
+			{Index: 0, Name: "WIP: native stash", Hash: "d4e5f607", Recency: "2m"},
+			{Index: 1, Name: "On main: experiment", Hash: "e5f60718", Recency: "3h"},
+		},
+		Tags: []repository.Tag{
+			{Name: "v0.2.0", Message: "Native file diffs"},
+			{Name: "v0.1.0", Message: "First native release"},
+		},
+		Worktrees: []repository.Worktree{
+			{Name: "project", Path: "/work/project", Branch: "main", Current: true, Main: true},
+			{Name: "menus", Path: "/work/menus", Branch: "feature/menus"},
+		},
+		Submodules: []repository.Submodule{
+			{Name: "library", Path: "vendor/library", URL: "git@example.com:team/library.git"},
+		},
+		Reflog: []repository.Commit{
+			{Hash: "a1b2c3d4", ShortHash: "a1b2c3d", Subject: "checkout: moving from feature/menus to main", UnixTimestamp: 1_700_000_000},
+			{Hash: "b2c3d4e5", ShortHash: "b2c3d4e", Subject: "commit: Native history", UnixTimestamp: 1_699_999_000},
+		},
+	}
+}
+
+func (screenshotOpener) Init(context.Context, string) error { return nil }
+
+func screenshotMediaPNG(width, height int, fill color.Color) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			img.Set(x, y, fill)
+		}
+	}
+	var data bytes.Buffer
+	if err := png.Encode(&data, img); err != nil {
+		panic(err)
+	}
+	return data.Bytes()
+}
+
+// screenshotNewFilePatch is what git shows for a file it does not know: the
+// patch that adds it.
+const screenshotNewFilePatch = `diff --git a/docs/notes.md b/docs/notes.md
+new file mode 100644
+index 0000000..1b2c3d4
+--- /dev/null
++++ b/docs/notes.md
+@@ -0,0 +1,6 @@
++# Notes
++
++What the window does, and why.
++
++The diff of a new file is its content, all of it added.
++Each line of it can be staged on its own.
+`
+
+const screenshotPatch = `diff --git a/one.txt b/one.txt
+index 3b18e51..9de77ba 100644
+--- a/one.txt
++++ b/one.txt
+@@ -1,3 +1,4 @@
+ first line
+-second line
++second line, changed
+ third line
++fourth line
+`

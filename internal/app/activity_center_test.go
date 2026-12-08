@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -28,8 +26,9 @@ func activityCenterShell(t *testing.T) (*shell, *ui.Tester, *updates) {
 	a.commandLog.Record("git push --dry-run", "remote: authentication failed", true)
 	a.commandLog.Record("git status", "clean", false)
 	a.recordActivityNotice(activitySeverityInfo, "Workspace restored", "Pinned tabs were restored.", activityTarget{})
-	tt.SetSize(1280, 800)
+	tt.Resize(1280, 800)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	redraw()
 	tt.Frame()
 	return s, tt, updated
 }
@@ -48,6 +47,7 @@ func hasRow(tt *ui.Tester, prefix string) bool {
 func TestActivityCenterListsFiltersAndOpens(t *testing.T) {
 	s, tt, _ := activityCenterShell(t)
 	s.openActivityCenter()
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Activity Center") {
 		t.Fatal("the Activity Center did not open")
@@ -62,6 +62,7 @@ func TestActivityCenterListsFiltersAndOpens(t *testing.T) {
 	if err := tt.Click("Needs attention"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !hasRow(tt, "git push --dry-run") || hasRow(tt, "git status") || hasRow(tt, "Workspace restored") {
 		t.Fatalf("attention filter kept the wrong rows: %q", tt.Texts())
@@ -69,12 +70,14 @@ func TestActivityCenterListsFiltersAndOpens(t *testing.T) {
 	if err := tt.Click("Needs attention"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 
 	// A source chip narrows to that source.
 	if err := tt.Click("Notices"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !hasRow(tt, "Workspace restored") || hasRow(tt, "git status") {
 		t.Fatalf("source filter kept the wrong rows: %q", tt.Texts())
@@ -82,13 +85,16 @@ func TestActivityCenterListsFiltersAndOpens(t *testing.T) {
 	if err := tt.Click("Notices"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 
 	// Opening a command row goes to the command log and leaves the center.
 	if err := tt.Click("git push --dry-run — Failed"); err != nil {
 		t.Fatalf("open the failed command: %v", err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if s.activity.open {
 		t.Fatal("the Activity Center stayed open after opening a row")
@@ -101,16 +107,18 @@ func TestActivityCenterListsFiltersAndOpens(t *testing.T) {
 func TestActivityCenterKeyboardAndShortcutGuards(t *testing.T) {
 	s, tt, _ := activityCenterShell(t)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyA)
+	redraw()
 	tt.Frame()
 	if !s.activity.open {
 		t.Fatal("the shortcut did not open the Activity Center")
 	}
 	// The palette must not open over it.
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
 	if s.palette.open {
 		t.Fatal("the command palette opened over the Activity Center")
 	}
 	tt.Key(0, ui.KeyEscape)
+	redraw()
 	tt.Frame()
 	if s.activity.open {
 		t.Fatal("Escape did not close the Activity Center")
@@ -238,6 +246,7 @@ func TestContributorsViewRendersAndIsInThePalette(t *testing.T) {
 	if err := tt.Click("Alice Example — 12 commits"); err != nil {
 		t.Fatalf("expand the contributor: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	if s.activity.contributors.expanded != "alice@example.com" {
 		t.Fatalf("expanded = %q", s.activity.contributors.expanded)
@@ -262,7 +271,7 @@ func TestOverviewScreenshots(t *testing.T) {
 		a.session = overviewShowcaseSession()
 		a.workspaceTab = sectionOverview
 		a.prepareCockpit()
-		tt.SetSize(size.w, size.h)
+		tt.Resize(float32(size.w), float32(size.h))
 		// A working tree with changes in each state, so the card has something
 		// to show. The session refreshes the snapshot, so set it on every poll.
 		now := time.Now()
@@ -289,6 +298,7 @@ func TestOverviewScreenshots(t *testing.T) {
 		})
 		a.snapshot.Files = changes
 		a.snapshot.Commits = commits
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "overview-"+size.name+"-dark", tt)
 	}
