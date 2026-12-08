@@ -62,6 +62,56 @@ func (a *app) exportDiff() {
 	go a.writePatch(opts, shown.patch)
 }
 
+// saveCommitFileDiff saves one file's change in commit, whatever file the
+// pane shows and however it shows it.
+func (a *app) saveCommitFileDiff(commit repository.Commit, file repository.CommitFile) {
+	session := a.session
+	if session == nil {
+		return
+	}
+	a.saveFileDiff(file.Path, func(ctx context.Context) (string, error) {
+		return requireHistorySession(session).CommitFilePatch(ctx, commit, file)
+	})
+}
+
+type stashFilePatchSession interface {
+	StashFilePatch(context.Context, int, repository.CommitFile) (string, error)
+}
+
+// saveStashFileDiff is saveCommitFileDiff for a file of saved work.
+func (a *app) saveStashFileDiff(stash repository.Stash, file repository.CommitFile) {
+	patcher, ok := a.session.(stashFilePatchSession)
+	if !ok {
+		return
+	}
+	a.saveFileDiff(file.Path, func(ctx context.Context) (string, error) {
+		return patcher.StashFilePatch(ctx, stash.Index, file)
+	})
+}
+
+// saveFileDiff reads a file's patch and then asks where to save it.
+func (a *app) saveFileDiff(path string, read func(context.Context) (string, error)) {
+	opts := mygo.SaveDialogOptions{
+		Parent:      a.window,
+		Title:       tr("Save diff"),
+		DefaultPath: a.patchDialogDefaultPath(diffFileName(shownDiff{path: path})),
+		ButtonLabel: tr("Save"),
+		Filters: []mygo.FileFilter{
+			{Name: tr("Patch files"), Extensions: []string{"patch", "diff"}},
+		},
+	}
+	ctx := a.repositoryWork.Context()
+	go func() {
+		defer a.recoverBackground()
+		patch, err := read(ctx)
+		if err != nil {
+			a.update(func() { a.notify("error", "Could not save the diff", safeError(err)) })
+			return
+		}
+		a.writePatch(opts, patch)
+	}()
+}
+
 // exportCompareDiffButton downloads Git's complete comparison, not a patch
 // assembled from the file viewer. It stays independent of the selected file.
 func (a *app) exportCompareDiffButton() {

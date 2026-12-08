@@ -327,6 +327,9 @@ type Diff struct {
 	OldText string
 	NewText string
 	Kind    string
+	// Whole is Patch's changes with the whole file around them, for a viewer
+	// that expands the unchanged lines; "" when it has none to expand.
+	Whole string
 }
 
 // DiffOptions is an immutable snapshot of the choices a read-only comparison
@@ -2906,17 +2909,38 @@ func (s *gitSession) StashFileDiff(ctx context.Context, index int, file CommitFi
 	if err != nil {
 		return Diff{}, fmt.Errorf("load stash file diff: %w", err)
 	}
-	ref := fmt.Sprintf("refs/stash@{%d}", index)
-	paths := []string{file.Path}
-	if file.PreviousPath != "" && file.PreviousPath != file.Path {
-		paths = append(paths, file.PreviousPath)
+	patch, err := s.stashFileText(index, file, optionArgs)
+	if err != nil {
+		return Diff{}, fmt.Errorf("load stash file diff: %w", err)
 	}
+	return Diff{Patch: patch, Kind: "Stash"}, nil
+}
+
+// StashFilePatch reads one saved file's change as a patch git apply accepts,
+// as CommitFilePatch does for a commit's.
+func (s *gitSession) StashFilePatch(ctx context.Context, index int, file CommitFile) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	patch, err := s.stashFileText(index, file, []string{
+		"--no-textconv", "--binary", "--full-index", "--unified=3",
+		fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
+	})
+	if err != nil {
+		return "", fmt.Errorf("load stash file patch: %w", err)
+	}
+	return patch, nil
+}
+
+func (s *gitSession) stashFileText(index int, file CommitFile, optionArgs []string) (string, error) {
+	ref := fmt.Sprintf("refs/stash@{%d}", index)
+	paths := stashFileNames(file)
 	diffArgs := append([]string{"git", "diff", "--no-color", "--no-ext-diff"}, optionArgs...)
 	diffArgs = append(diffArgs, ref+"^1", ref, "--")
 	diffArgs = append(diffArgs, paths...)
 	patch, err := s.cmd.New(diffArgs).RunWithOutput()
 	if err != nil {
-		return Diff{}, fmt.Errorf("load stash file diff: %w", err)
+		return "", err
 	}
 	// Untracked files ride in the stash's third parent rather than in the
 	// commit the stash points at, so the tree-to-tree diff above leaves them
@@ -2930,11 +2954,11 @@ func (s *gitSession) StashFileDiff(ctx context.Context, index int, file CommitFi
 			untrackedArgs = append(untrackedArgs, paths...)
 			patch, err = s.cmd.New(untrackedArgs).RunWithOutput()
 			if err != nil {
-				return Diff{}, fmt.Errorf("load stash file diff: %w", err)
+				return "", err
 			}
 		}
 	}
-	return Diff{Patch: patch, Kind: "Stash"}, nil
+	return patch, nil
 }
 
 // stashFileNames lists the paths a saved file touches: a rename carries its

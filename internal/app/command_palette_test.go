@@ -184,6 +184,31 @@ func TestCommandPaletteShortcutsOpenOverPageStates(t *testing.T) {
 	}
 }
 
+func TestCommandPaletteShortcutsIgnoreDisableShortcuts(t *testing.T) {
+	for name, enter := range map[string]func(*app){
+		"ordinary page":  func(*app) {},
+		"maximized diff": func(a *app) { a.diffFullscreen = true },
+	} {
+		for _, test := range []struct {
+			mods  ui.Modifiers
+			query string
+		}{{ui.Cmd | ui.Shift, ""}, {ui.Cmd, "/"}} {
+			s, tt, a := readyPaletteShell(t)
+			s.settings.DisableShortcuts = true
+			a.settings.DisableShortcuts = true
+			enter(a)
+			redraw()
+			tt.Frame()
+			tt.Key(test.mods, ui.KeyP)
+			redraw()
+			tt.Frame()
+			if !s.palette.open || s.palette.query != test.query {
+				t.Errorf("%s: palette open=%v query=%q with modifiers %v while shortcuts are disabled; want open, %q", name, s.palette.open, s.palette.query, test.mods, test.query)
+			}
+		}
+	}
+}
+
 func TestCommandPaletteOmitsShortcutPreferences(t *testing.T) {
 	s, tt, _ := readyPaletteShell(t)
 	s.openCommandPalette()

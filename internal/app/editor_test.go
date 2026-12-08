@@ -498,17 +498,19 @@ func TestEditorFindsVSCodeOutsideTheMacOSGUIPath(t *testing.T) {
 	if err := runEditorTemplate(vsCodeEditorCommand, "/work/project/one.txt", 0); err != nil {
 		t.Fatalf("an installed VS Code app did not open when its command was outside the GUI PATH: %v", err)
 	}
+	const want = "--wait\n/work/project/one.txt\n"
+	var got string
 	for range 100 {
 		arguments, err := os.ReadFile(argumentsFile)
 		if err == nil {
-			if got, want := string(arguments), "--wait\n/work/project/one.txt\n"; got != want {
-				t.Fatalf("VS Code received %q, want %q", got, want)
+			got = string(arguments)
+			if got == want {
+				return
 			}
-			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("the VS Code fallback did not pass on the file arguments")
+	t.Fatalf("VS Code received %q, want %q", got, want)
 }
 
 // The editor command remains reachable through the Editor settings page.

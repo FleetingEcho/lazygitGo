@@ -243,6 +243,9 @@ func (a *app) countListedChangeRequests(query forge.Query) {
 // changeRequestTabLabel is a state tab's name, with its number when known.
 func (a *app) changeRequestTabLabel(state forge.StateFilter, name string) string {
 	if count, ok := a.changeRequests.counts[state]; ok {
+		if count == forge.CountOver10000 {
+			return name + " (10k+)"
+		}
 		return name + " (" + strconv.Itoa(count) + ")"
 	}
 	return name

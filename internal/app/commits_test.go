@@ -380,7 +380,7 @@ func TestTheCommitDiffFollowsTheCommitChosen(t *testing.T) {
 	// The fixture's two commits changed the same paths, so what moves is the
 	// commit, not the file.
 	h.app.selectedCommit = 1
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the older commit's diff", func() bool {
 		return h.app.commitDiffHash == "c1c1c1c1" && !h.app.commitDiffLoading &&
 			h.app.commitDiffState != nil
@@ -401,7 +401,7 @@ func TestTheCommitFilesAndDiffShareTheirHeight(t *testing.T) {
 	// The files stack above the diff only in the top/bottom layout; the
 	// default left/right layout separates them side by side instead.
 	h.app.commitDetailsLayout = commitDetailsTopBottom
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
 	h.waitFor(t, "the first file's diff", func() bool {
 		return h.app.commitDiffState != nil && !h.app.commitDiffLoading

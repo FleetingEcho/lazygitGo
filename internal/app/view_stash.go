@@ -502,6 +502,7 @@ func (a *app) stashFileMenu(m *ui.Menu, stash repository.Stash, file repository.
 	m.Item(tr("Discard this file")).Shortcut(a.menuKey("Historical files", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(func() {
 		a.confirmDiscardStashFile(stash, file)
 	})
+	m.Item(tr("Download this file's diff")).OnClick(handler(func() { a.saveStashFileDiff(stash, file) }))
 	m.Separator()
 	a.commitFileMenu(m, nil, file, services)
 }

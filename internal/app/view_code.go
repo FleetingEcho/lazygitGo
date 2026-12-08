@@ -228,7 +228,7 @@ func (a *app) codeFileTree(filtered bool) {
 				if entry.tinted {
 					tint = &entry.tint
 				}
-				directory := a.tintedDirectoryRow(codeFileTreeScope, item, ui.Untrack(row.Selected), tint, func() {
+				directory := a.tintedDirectoryRow(codeFileTreeScope, item, row.Selected, tint, func() {
 					choose()
 					// The row folds its directory after this; the tree is rebuilt
 					// once, on the change that follows.

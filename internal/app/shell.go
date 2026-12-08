@@ -496,6 +496,7 @@ func (s *shell) view() {
 	chrome := max(float32(titleBarHeight), ui.Untrack(window.TitleBar().Get).Height) + 1
 	toastViewport(chrome)
 	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) { s.followState() })
+	drawn := ""
 	ui.DynamicOn(func() string {
 		trackUI()
 		if a := s.activeApp(); a != nil {
@@ -503,7 +504,9 @@ func (s *shell) view() {
 		}
 		return normalizeLanguage(s.settings.Language)
 	}, func(language string) {
-		currentLanguage = language
+		modalsRebuilding = drawn != "" && drawn != language
+		defer func() { modalsRebuilding = false }()
+		drawn, currentLanguage = language, language
 		s.chromeView(chrome)
 	})
 }
@@ -1382,17 +1385,21 @@ func (s *shell) registerShortcuts() {
 	addWindowKeys(shellKeysRank, func(def shortcutDefinition, run func()) { s.shortcutHandler(def, run)() }, s.chromeKeys)
 }
 
-// chromeKeys is the chrome's table of window shortcuts. They stand aside while
-// a page's dialog owns the keyboard, and while every shortcut is switched off.
+// chromeKeys is the chrome's table of window shortcuts. Ordinary keys stand
+// aside while their preference is off; discovery commands stay available.
 func (s *shell) chromeKeys(bind keyBinder) {
-	if s.settings.DisableShortcuts || s.palette.open || s.activity.open {
+	if s.palette.open || s.activity.open {
 		return
 	}
 	// The palette and the file search open over what is part of a page, such as
-	// a line selection, as their toolbar button does.
+	// a line selection, as their toolbar button does. These discovery commands
+	// remain reachable even while ordinary shortcuts are disabled.
 	if a := s.activeApp(); a == nil || !a.paletteBlocked() {
 		bind(ui.Cmd|ui.Shift, ui.KeyP, shortcut("commands/palette", cmdShortcutChord()+"+Shift+P", tr("Open Command Palette")), s.openCommandPalette)
 		bind(ui.Cmd, ui.KeyP, shortcut("commands/find-file", cmdShortcutChord()+"+P", tr("Search files")), func() { s.openCommandPaletteWithQuery("/") })
+	}
+	if s.settings.DisableShortcuts {
+		return
 	}
 	if a := s.activeApp(); a != nil && a.modalOpen() {
 		return
