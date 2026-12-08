@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,7 +73,27 @@ func (a *app) beginExportPatches() {
 }
 
 func (a *app) exportPatchFormModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/mailbox_patch.go
+	closeForm := func() { a.showExportPatchForm = false }
+	a.actionDialog(func() bool { return a.confirm == nil && a.showExportPatchForm }, 580, "Export patches", closeForm, func(_, _ ui.Element) {
+		a.dialogHeader(downloadIcon, tr("Export mailbox patches"), func() string {
+			return trf("%d commit%s, oldest first", len(a.exportPatchCommits), pluralS(len(a.exportPatchCommits)))
+		}, "Close patch export", closeForm)
+		ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+			folder := ui.TextInput(bind(&a.exportPatchDir)).Placeholder(tr("Local output folder"))
+			recordedField(folder.Element).Label(tr("Target folder")).Style(s.Grow(1))
+			navButton(tr("Browse")).OnClick(handler(a.chooseExportPatchFolder))
+		})
+		mutedNote(tr("Creates a format-patch .patch file per commit and leaves existing files untouched."))
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).OnClick(handler(func() {
+				a.showExportPatchForm = false
+				a.exportPatchCommits = nil
+			}))
+			navPrimaryButton(tr("Export patches")).Disabled(liveBool(func() bool {
+				return a.actionBusy || strings.TrimSpace(a.exportPatchDir) == ""
+			})).OnClick(handler(a.beginExportPatches))
+		})
+	})
 }
 
 // beginMailboxPatchImport picks a mailbox-format series produced by tools
@@ -134,5 +156,6 @@ func (a *app) confirmMailboxPatchImport(name string, content []byte) {
 // mailboxPatchToolbarButton exposes mailbox import from Changes, next to
 // the ordinary .patch/.diff workflow.
 func (a *app) mailboxPatchToolbarButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/mailbox_patch.go
+	flatIconButton("Apply mailbox patch", "Apply mailbox patches with a three-way fallback", patchImportIcon, 15, 5,
+		func() bool { return a.actionBusy }, a.beginMailboxPatchImport)
 }
