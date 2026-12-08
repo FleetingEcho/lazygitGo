@@ -108,6 +108,13 @@ type changeRequestsUIState struct {
 	fileSearchOpen bool
 	// waitingDetails marks a load postponed until the repository's remotes are known.
 	waitingDetails bool
+	// cache keeps recent answers; it outlives a reset, as its keys name the
+	// repository. shownKey is the cache key of the list on screen.
+	cache    changeRequestCache
+	shownKey string
+	// counts are the matches per state tab for the search countsKey names.
+	counts    map[forge.StateFilter]int
+	countsKey string
 }
 
 // requestDiffCacheSize bounds how many earlier files keep their viewer.
@@ -139,6 +146,8 @@ func (a *app) resetChangeRequests() {
 		a.changeRequests.workContext, a.changeRequests.cancelWork = nil, nil
 	}
 	a.changeRequests.waitingDetails = false
+	a.changeRequests.shownKey = ""
+	a.changeRequests.counts, a.changeRequests.countsKey = nil, ""
 	a.changeRequests.provider = ""
 	a.changeRequests.newURL, a.changeRequests.issuesURL = "", ""
 	a.changeRequests.page, a.changeRequests.more = 0, false
@@ -285,6 +294,10 @@ func (a *app) loadMoreChangeRequests() {
 			}
 			cr.page = query.Page
 			cr.more = len(items) >= changeRequestPage
+			if listing, ok := cr.cache.lists[cr.shownKey]; ok {
+				a.storeChangeRequestListing(listing.at)
+				a.countListedChangeRequests(query)
+			}
 			return true
 		})
 	}()
@@ -308,7 +321,16 @@ func (a *app) failChangeRequests(err error) {
 	a.notifyError(err)
 }
 
+// refreshChangeRequests reads the list from the provider again, whatever is
+// cached.
 func (a *app) refreshChangeRequests() {
+	if a.session != nil && !a.changeRequests.loading {
+		a.forgetChangeRequests()
+	}
+	a.loadChangeRequests()
+}
+
+func (a *app) loadChangeRequests() {
 	if a.session == nil {
 		return
 	}
@@ -344,6 +366,7 @@ func (a *app) refreshChangeRequests() {
 	client := forge.NewCLIClient(runner)
 	ctx := a.changeRequestWorkContext()
 	query := a.changeRequestQuery()
+	key := a.changeRequestListKey(query)
 	a.changeRequests.loading = true
 	a.changeRequests.err = ""
 	a.resetChangeRequestDetail()
@@ -393,6 +416,9 @@ func (a *app) refreshChangeRequests() {
 			if address := issuesURL(items); address != "" {
 				a.changeRequests.issuesURL = address
 			}
+			a.changeRequests.shownKey = key
+			a.storeChangeRequestListing(time.Now())
+			a.loadChangeRequestCounts(query)
 			if len(items) == 0 {
 				a.changeRequests.selected = -1
 			} else if a.changeRequests.selected < 0 || a.changeRequests.selected >= len(items) {
@@ -467,6 +493,7 @@ var changeRequestFilters = []struct {
 
 // chooseChangeRequestFilter switches the list tab and asks the provider for it.
 func (a *app) chooseChangeRequestFilter() {
+	a.rememberChangeRequestSelection()
 	a.changeRequests.loading = false // drops the answer still on its way for the old tab
 	a.changeRequests.items = nil
 	a.changeRequests.selected = -1
@@ -477,7 +504,7 @@ func (a *app) chooseChangeRequestFilter() {
 	// The next list starts from its top, not where the last one was scrolled.
 	a.changeRequests.list.ScrollTo(0, ui.Start)
 	a.resetChangeRequestDetail()
-	a.refreshChangeRequests()
+	a.showChangeRequests()
 }
 
 // changeRequestErrorMessage turns "cannot tell the provider" into what to do
@@ -517,7 +544,15 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 	generation := a.generation
 	client := forge.NewCLIClient(runner)
 	ctx := a.changeRequestWorkContext()
+	cacheKey := a.changeRequestCacheScope() + key
 	a.changeRequests.detailFor = key
+	a.changeRequests.detailErr = ""
+	if entry, ok := a.changeRequests.cache.details[cacheKey]; ok && !force && cacheFresh(entry.at) && entry.updated.Equal(item.UpdatedAt) {
+		cached := entry.detail
+		a.changeRequests.detail = &cached
+		a.changeRequests.detailLoading = false
+		return
+	}
 	a.changeRequests.detail = nil
 	a.changeRequests.detailLoading = true
 	a.changeRequests.detailErr = ""
@@ -534,6 +569,9 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 				return true
 			}
 			a.changeRequests.detail = &detail
+			putBounded(&a.changeRequests.cache.details, cacheKey,
+				changeRequestDetailEntry{detail: detail, updated: item.UpdatedAt, at: time.Now()},
+				func(e changeRequestDetailEntry) time.Time { return e.at })
 			return true
 		})
 	}()
@@ -988,7 +1026,7 @@ func (a *app) changeRequestsView(c *ui.Context) {
 				}
 				labels := make([]string, len(changeRequestFilters))
 				for i, entry := range changeRequestFilters {
-					labels[i] = tr(entry.label)
+					labels[i] = a.changeRequestTabLabel(entry.filter, tr(entry.label))
 				}
 				filterTabs := recordedInput(ui.Tabs(c, &a.changeRequests.filter, labels...)).Label(tr("Request state"))
 				if filterTabs.Changed() {
@@ -998,13 +1036,16 @@ func (a *app) changeRequestsView(c *ui.Context) {
 					recordedField(ui.SearchField(c.Key("request-search"), &a.changeRequests.search)).
 						Label(tr("Search pull requests")).
 						Placeholder(tr("Search title or description, or @user for an author, then press Enter")).Grow(1).
-						OnSubmit(a.chooseChangeRequestFilter)
+						OnSubmit(a.searchChangeRequests)
 					// Emptying the box (backspace or the clear button) drops the
 					// search at once, without waiting for Enter.
 					if strings.TrimSpace(a.changeRequests.search) == "" && a.changeRequests.searchApplied != "" {
 						a.chooseChangeRequestFilter()
 					}
+					recordedInput(ui.PopoverMenuButton(c, tr("Searches"), a.requestSearchMenu)).
+						Tooltip(tr("Pinned and recent searches"))
 				})
+				a.requestSearchBadges(c)
 				if a.changeRequests.loading && len(a.changeRequests.items) == 0 {
 					loadingPane(c, "Fetching", "Fetching…")
 					return
@@ -2703,7 +2744,7 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services ui.Services) 
 			choose()
 			a.changeRequests.filters.Author = item.Author
 			a.changeRequests.filterDraft = a.changeRequests.filters
-			a.chooseChangeRequestFilter()
+			a.searchChangeRequests()
 		}
 	}
 }

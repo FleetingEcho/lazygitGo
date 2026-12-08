@@ -170,7 +170,7 @@ func (a *app) applyChangeRequestFilters() {
 	}
 	a.changeRequests.filters = v
 	a.changeRequests.filterOpen = false
-	a.chooseChangeRequestFilter()
+	a.searchChangeRequests()
 }
 
 func (a *app) clearChangeRequestFilters() {
