@@ -463,31 +463,438 @@ func (a *app) loadFileHistoryDiff(commit repository.Commit, file repository.Comm
 // the files of the chosen commit, and the diff of the chosen file. Its outward
 // edge and both inner dividers drag.
 func (a *app) fileHistoryDrawer(overlayTopInset float32) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
+	modalOverlay(func() bool { return a.fileHistoryOpen }, func() {
+		back := ui.Row().Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(overlayTopInset), s.Right(0), s.Bottom(0),
+			s.Background(s.RGBA(0, 0, 0, 0.3)))
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(a.closeFileHistory))
+		// The drawer's share of the width, and the dimmed page it leaves on
+		// the left for the divider to move.
+		width := func() float32 {
+			if a.fileHistoryWidth < 30 {
+				return 80
+			}
+			return min(a.fileHistoryWidth, 96)
+		}
+		a.fileHistoryWidth = width()
+		size := back.Size()
+		back.Children(func() {
+			// Click-away area, drawer, and an invisible handle on the drawer's
+			// left edge: no line or grip is drawn, only the resize cursor.
+			ui.Box().Tooltip(tr("Close the file history")).OnClick(handler(a.closeFileHistory)).
+				Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0),
+					restyled(func(*ui.Theme) s.Attr { return s.Width(s.Percent(100 - width())) }))
+			ui.Column().Role(ui.RoleDialog).Label(tr("File history")).
+				Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0), s.Padding(islandGap/2), s.Gap(0),
+					restyled(func(t *ui.Theme) s.Attr {
+						return s.Of(s.Width(s.Percent(width())), s.Background(islandBackdrop(t)))
+					})).
+				Children(a.fileHistoryPanel)
+			handle := ui.Box().Label(tr("Drag to resize")).
+				Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Width(10), s.Translate(-5, 0), s.Cursor(s.CursorResizeEW),
+					restyled(func(*ui.Theme) s.Attr { return s.Left(s.Percent(100 - width())) }))
+			var from, start float32
+			dragging := false
+			handle.OnPointer(func(event ui.PointerEvent) {
+				switch event.Kind {
+				case ui.PointerPress:
+					dragging, from, start = event.Button == 0, width(), event.Window.X
+				case ui.PointerMove:
+					if total := ui.Untrack(size.Get).Width; dragging && total > 0 {
+						a.fileHistoryWidth = min(max(from-(event.Window.X-start)*100/total, 30), 96)
+						redraw()
+					}
+				case ui.PointerRelease, ui.PointerCancel:
+					dragging = false
+				}
+			})
+		})
+	})
 }
 
 // fileHistoryPanel is the drawer's contents: its header, then the three
 // columns.
 func (a *app) fileHistoryPanel() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
+	islandCard(ui.Column().Style(s.Gap(5), s.Padding(10, 12), s.NoShrink(true))).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			iconButton("Close file history", "Escape", chevronLeftIcon, nil, a.closeFileHistory)
+			ui.Icon(historyIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
+			ui.Text(tr("File history")).Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1))
+			ui.DynamicOn(live(func() string {
+				n := len(a.fileHistoryCommits)
+				switch {
+				case n == 0:
+					return ""
+				case a.fileHistoryMore:
+					return trf("%d+ commits", n)
+				}
+				return trf("%d commits", n)
+			}), func(label string) {
+				if label != "" {
+					ui.Badge(label)
+				}
+			})
+			iconButton("Close file history", "Escape", closeIcon, nil, a.closeFileHistory)
+		})
+		services := currentServices()
+		ui.DynamicOn(live(func() string { return a.fileHistoryPath }), func(path string) {
+			ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+				fileTypeMark(path, 13, func() bool { return false })
+				ui.Text(path).Selectable().Tooltip(path).
+					Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
+				flatIconButton("Copy file path", "Copy the file path", copyIcon, 14, 3, nil,
+					func() { a.notifyCopied(services, "relative path", path) })
+			})
+		})
+	})
+	collapsiblePaneSplitPercent(&a.fileHistoryCommitPercent, &a.fileHistoryCommitsCollapsed,
+		"Expand file history commits", a.fileHistoryCommitsView, func() {
+			collapsiblePaneSplitPercent(&a.fileHistoryFilePercent, &a.fileHistoryFilesCollapsed,
+				"Expand changed files", a.fileHistoryFilesView, a.fileHistoryDiffView)
+		})
 }
 
 // fileHistoryCommitsView is the first column: the commits that changed the
 // file, newest first.
 func (a *app) fileHistoryCommitsView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
+	visible := func() []repository.Commit {
+		rows := a.fileHistoryVisibleCommits()
+		a.fileHistoryRows = rows
+		commits := make([]repository.Commit, 0, len(rows))
+		for _, source := range rows {
+			commits = append(commits, a.fileHistoryCommits[source])
+		}
+		return commits
+	}
+	muted := s.TextColor(s.Palette.TextMuted)
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(commitIcon).Style(s.FontSize(13), muted)
+			ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
+			a.fileHistoryFinderButton()
+			paneCollapseButton(&a.fileHistoryCommitsCollapsed, "Collapse file history commits")
+		})
+		ui.Watch(uiRevision().Get, func(_, _ int) {
+			a.fileHistoryRows = a.fileHistoryVisibleCommits()
+			row, source := a.fileHistoryRow, a.fileHistorySelected
+			a.syncFileHistoryRow()
+			if row != a.fileHistoryRow || source != a.fileHistorySelected {
+				redraw()
+			}
+		})
+		a.fileHistoryFinderRow(func() int { return len(a.fileHistoryVisibleCommits()) },
+			func() int { return len(a.fileHistoryCommits) })
+		type shown struct {
+			loading, none, filtered bool
+			err                     string
+		}
+		ui.DynamicOn(live(func() shown {
+			return shown{a.fileHistoryLoading && len(a.fileHistoryCommits) == 0, len(a.fileHistoryCommits) == 0,
+				len(a.fileHistoryVisibleCommits()) == 0, a.fileHistoryError}
+		}), func(now shown) {
+			switch {
+			case now.loading:
+				loadingPane("Loading file history", "Reading the file's history…")
+			case now.err != "":
+				ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
+					ui.Text(now.err).Style(s.TextColor(s.Palette.Danger))
+					navButton(tr("Try again")).OnClick(handler(func() {
+						a.openFileHistoryFrom(a.fileHistoryPath, a.fileHistoryOrigin)
+					}))
+				})
+			case now.none:
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(tr("No commits changed this file.")).Style(muted)
+				})
+			case now.filtered:
+				listSearchEmpty("No commits match this filter")
+			default:
+				a.fileHistoryList.Chosen = a.chooseFileHistoryRow
+				// Scrolling to the last commit reads the page below it, so the
+				// history pages in as the list is scrolled rather than ending
+				// at the first read.
+				a.fileHistoryList.EndReached = func(int) { a.loadMoreFileHistory() }
+				list := a.keyboardList(&a.fileHistoryList, visible,
+					func(commit repository.Commit) string { return commit.Hash }, a.fileHistoryCommitRow)
+				list.Style(s.Grow(1), s.MinHeight(0))
+				a.fileHistoryFooter()
+			}
+		})
+	})
+}
+
+// chooseFileHistoryRow shows the files of the commit on row.
+func (a *app) chooseFileHistoryRow(row int) {
+	if row < 0 || row >= len(a.fileHistoryRows) || a.fileHistoryRows[row] >= len(a.fileHistoryCommits) {
+		return
+	}
+	a.fileHistorySelected = a.fileHistoryRows[row]
+	a.fileHistoryRow = row
+	a.loadFileHistoryCommit(a.fileHistoryCommits[a.fileHistorySelected], false)
+}
+
+func (a *app) fileHistoryCommitRow(commit repository.Commit, row ui.ListRow) {
+	services := currentServices()
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
+		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
+	}))
+	hover := ui.NewSignal(false)
+	element.OnHover(func(in bool) { hover.Set(in) })
+	element.Children(func() {
+		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
+		a.authorAvatar(commit, 18)
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(commit.Subject).Style(s.SingleLine(true))
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Text(commit.ShortHash).Style(secondary)
+				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.MinWidth(0))
+				if commit.UnixTimestamp != 0 {
+					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true))
+				}
+			})
+		})
+		ui.Show(func() bool { return hover.Get() && a.sectionVisible(sectionHistory) }, func() {
+			button := ui.ButtonBase().Style(s.Padding(3), s.NoShrink(true)).
+				Label(tr("Open in History")).Tooltip(tr("Open this commit in History")).
+				OnClick(handler(func() { a.openFileHistoryCommitInHistory(commit.Hash) }))
+			button.Children(func() {
+				ui.Icon(historyIcon).Style(secondary, themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
+			})
+		})
+	})
+	element.ObserveInput(a.rightClickChooses(handler(func() {
+		if a.fileHistoryRow != row.Index() {
+			a.chooseFileHistoryRow(row.Index())
+		}
+	})))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		a.commitRowMenu(m, commit, services)
+		redraw()
+	})
+}
+
+// fileHistoryFooter says that older commits are on their way, or could not be
+// read.
+func (a *app) fileHistoryFooter() {
+	type footer struct {
+		loading bool
+		err     string
+	}
+	ui.DynamicOn(live(func() footer {
+		return footer{a.fileHistoryLoading || a.fileHistoryLoadingMore, a.fileHistoryMoreError}
+	}), func(now footer) {
+		switch {
+		case now.loading:
+			// Over the list, so reading a page does not move it.
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),
+				s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Row().PassThrough(true).Style(s.MaxWidth(s.Percent(94)), s.Padding(5, 8), s.Gap(8), s.Align(s.Center),
+					s.Background(s.Palette.Background), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+					ui.Spinner().Label(tr("Loading older commits"))
+					mutedNote(tr("Loading older commits…"))
+				})
+			})
+		case now.err != "":
+			ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(tr("Could not load older commits.")).Style(s.TextColor(s.Palette.Danger), smallText(1), s.Grow(1))
+					navButton(tr("Retry")).OnClick(handler(func() {
+						a.fileHistoryMoreError = ""
+						a.loadMoreFileHistory()
+					}))
+				})
+				ui.Text(now.err).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true)).Tooltip(now.err)
+			})
+		}
+	})
 }
 
 // fileHistoryFilesView is the second column: the files the chosen commit
 // changed.
 func (a *app) fileHistoryFilesView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
+	selected := func() (repository.Commit, bool) {
+		if a.fileHistorySelected < 0 || a.fileHistorySelected >= len(a.fileHistoryCommits) {
+			return repository.Commit{}, false
+		}
+		return a.fileHistoryCommits[a.fileHistorySelected], true
+	}
+	visible := func() []repository.CommitFile {
+		rows := a.fileHistoryVisibleFiles()
+		a.fileHistoryFileRows = rows
+		files := make([]repository.CommitFile, 0, len(rows))
+		for _, source := range rows {
+			files = append(files, a.fileHistoryFiles[source])
+		}
+		return files
+	}
+	muted := s.TextColor(s.Palette.TextMuted)
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(folderIcon).Style(s.FontSize(13), muted)
+			ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true), s.MinWidth(0))
+			ui.DynamicOn(live(func() string { commit, _ := selected(); return commit.ShortHash }), func(hash string) {
+				if hash != "" {
+					ui.Badge(hash)
+				}
+			})
+			a.fileHistoryFilesFinderButton()
+			paneCollapseButton(&a.fileHistoryFilesCollapsed, "Collapse changed files")
+		})
+		ui.Watch(uiRevision().Get, func(_, _ int) {
+			a.fileHistoryFileRows = a.fileHistoryVisibleFiles()
+			row, source := a.fileHistoryFileRow, a.fileHistorySelectedFile
+			a.syncFileHistoryFileRow()
+			if row != a.fileHistoryFileRow || source != a.fileHistorySelectedFile {
+				redraw()
+			}
+		})
+		a.fileHistoryFilesFinderRow(func() int { return len(a.fileHistoryVisibleFiles()) },
+			func() int { return len(a.fileHistoryFiles) })
+		type shown struct {
+			loading, none, filtered bool
+			err                     string
+		}
+		ui.DynamicOn(live(func() shown {
+			_, ok := selected()
+			return shown{a.fileHistoryFilesLoading, len(a.fileHistoryFiles) == 0 || !ok,
+				len(a.fileHistoryVisibleFiles()) == 0, a.fileHistoryFilesError}
+		}), func(now shown) {
+			switch {
+			case now.loading:
+				loadingPane("Loading commit files", "Reading the commit's files…")
+			case now.err != "":
+				ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
+					ui.Text(now.err).Style(s.TextColor(s.Palette.Danger))
+					navButton(tr("Try again")).OnClick(handler(func() {
+						if commit, ok := selected(); ok {
+							a.loadFileHistoryCommit(commit, true)
+						}
+					}))
+				})
+			case now.none:
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(tr("Choose a commit to see its files.")).Style(muted)
+				})
+			case now.filtered:
+				listSearchEmpty("No files match this filter")
+			default:
+				a.fileHistoryFileList.Chosen = a.chooseFileHistoryFileRow
+				list := a.keyboardList(&a.fileHistoryFileList, visible,
+					func(file repository.CommitFile) repository.CommitFile { return file }, a.fileHistoryFileListRow)
+				list.Style(s.Grow(1), s.MinHeight(0))
+			}
+		})
+	})
+}
+
+// chooseFileHistoryFileRow shows the diff of the file on row.
+func (a *app) chooseFileHistoryFileRow(row int) {
+	// A menu action on an earlier row (View file changes…) reloads the drawer
+	// and empties the list while its rows are still there.
+	if row < 0 || row >= len(a.fileHistoryFileRows) || a.fileHistoryFileRows[row] >= len(a.fileHistoryFiles) ||
+		a.fileHistorySelected < 0 || a.fileHistorySelected >= len(a.fileHistoryCommits) {
+		return
+	}
+	a.fileHistorySelectedFile = a.fileHistoryFileRows[row]
+	a.fileHistoryFileRow = row
+	a.loadFileHistoryDiff(a.fileHistoryCommits[a.fileHistorySelected], a.fileHistoryFiles[a.fileHistorySelectedFile], false)
+}
+
+func (a *app) fileHistoryFileListRow(file repository.CommitFile, row ui.ListRow) {
+	services := currentServices()
+	window := ui.Current()
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(6, 8))
+	element.Children(func() {
+		fileTypeMark(file.Path, 13, row.Selected)
+		ui.Text(file.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
+		if file.PreviousPath != "" {
+			ui.Text("← "+file.PreviousPath).Style(smallText(1), s.SingleLine(true), themed(func(t *ui.Theme) s.Attr {
+				return s.TextColor(secondaryRowColor(t, row))
+			}))
+		}
+		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {
+			if row.Selected() {
+				return s.TextColor(s.Palette.AccentText)
+			}
+			return s.TextColor(diffFileStyle(window.Theme(), file.Status))
+		}))
+	})
+	a.pinDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(func() {
+		if a.fileHistoryFileRow != row.Index() {
+			a.chooseFileHistoryFileRow(row.Index())
+		}
+	})))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		a.chooseFileHistoryFileRow(row.Index())
+		if a.fileHistorySelected >= 0 && a.fileHistorySelected < len(a.fileHistoryCommits) {
+			commit := a.fileHistoryCommits[a.fileHistorySelected]
+			a.commitFileMenu(m, &commit, file, services)
+		}
+		redraw()
+	})
 }
 
 // fileHistoryDiffView is the third column: the diff of the chosen file in the
 // chosen commit.
 func (a *app) fileHistoryDiffView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(diffUnifiedIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("File diff")).Style(s.FontWeight(s.Bold))
+			ui.DynamicOn(live(func() string {
+				if a.diffTabsVisible() {
+					return ""
+				}
+				return a.fileHistoryDiffPath
+			}), func(path string) {
+				if path != "" {
+					ui.Text(path).Tooltip(path).
+						Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+				}
+			})
+		})
+		a.diffTabStrip()
+		ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(a.diffViewOptions)
+		type shown struct {
+			loading bool
+			err     string
+			diff    *editor.DiffState
+			media   *mediaReview
+			path    string
+		}
+		ui.DynamicOn(live(func() shown {
+			now := shown{loading: a.fileHistoryDiffLoading, err: a.fileHistoryDiffError, diff: a.fileHistoryDiffState}
+			if now.diff == nil {
+				now.media, now.path = a.fileHistoryDiffMedia, a.fileHistoryDiffPath
+			}
+			return now
+		}), func(now shown) {
+			switch {
+			case now.loading:
+				loadingPane("Loading file diff", "Reading the file's diff…")
+			case now.err != "":
+				ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
+					ui.Text(now.err).Style(s.TextColor(s.Palette.Danger))
+					navButton(tr("Try again")).OnClick(handler(func() {
+						if a.fileHistorySelected >= 0 && a.fileHistorySelected < len(a.fileHistoryCommits) &&
+							a.fileHistorySelectedFile >= 0 && a.fileHistorySelectedFile < len(a.fileHistoryFiles) {
+							a.loadFileHistoryDiff(a.fileHistoryCommits[a.fileHistorySelected],
+								a.fileHistoryFiles[a.fileHistorySelectedFile], true)
+						}
+					}))
+				})
+			case now.diff != nil:
+				a.keyboardDiffViewer(now.diff)
+			case now.media != nil:
+				mediaReviewView(now.media, now.path)
+			default:
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(tr("Choose a file to see its diff.")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+			}
+		})
+	})
 }
 
 // fileHistorySubtitle names the commit whose file the drawer is showing, for
