@@ -2,6 +2,9 @@ package app
 
 import (
 	"errors"
+	"fmt"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -93,5 +96,58 @@ func (a *app) saveHostingToolPaths() {
 }
 
 func (a *app) hostingToolPathsModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/hosting_tool_paths.go
+	state := &a.hostingToolPaths
+	a.repositoryFormModal(&state.open, 600, "gh and glab paths", "", folderIcon, func() {
+		a.refreshHostingToolPathChecks()
+		// The checks follow what is typed.
+		ui.Watch(uiRevision().Get, func(_, _ int) { a.refreshHostingToolPathChecks() })
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			input := ui.TextInput(bind(&state.value)).Placeholder(tr(`"/opt/Git Tools/gh", /usr/local/bin/glab`))
+			recordedField(input.Element).Label(tr("gh and glab paths")).AutoFocus()
+			ui.DynamicOn(live(func() string {
+				var key strings.Builder
+				fmt.Fprint(&key, state.parseErr != nil, state.resolved)
+				for _, entry := range state.entries {
+					fmt.Fprint(&key, "|", entry.path, entry.err, entry.found)
+				}
+				return key.String()
+			}), func(string) { a.hostingToolPathChecks() })
+		})
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			cacheInfoBadge("gh and glab paths", "Enter executable or folder paths separated by commas. Use double quotes around paths containing commas. SSH workspaces use gh and glab on the remote machine.")
+			ui.Spacer()
+			dialogSecondaryButton(tr("Cancel")).OnClick(handler(func() { state.open = false }))
+			navPrimaryButton(tr("Save and reload")).OnClick(handler(a.saveHostingToolPaths))
+		})
+	})
+}
+
+func (a *app) hostingToolPathChecks() {
+	state := &a.hostingToolPaths
+	if state.parseErr != nil {
+		ui.Text(tr("Wrap each quoted path in a pair of double quotes.")).Style(smallText(1), s.TextColor(s.Palette.Danger))
+	}
+	for _, entry := range state.entries {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			if entry.err != nil {
+				ui.Icon(closeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+				ui.Text(entry.path+" · "+hostingToolPathProblem(entry.err)).Tooltip(entry.path).
+					Style(smallText(1), s.TextColor(s.Palette.Danger), s.SingleLine(true))
+				return
+			}
+			ui.Icon(commandSuccessIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
+			ui.Text(entry.path+" · "+strings.Join(entry.found, ", ")).Tooltip(entry.path).
+				Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		})
+	}
+	for index, program := range []string{"gh", "glab"} {
+		where := state.resolved[index]
+		if where == "" {
+			ui.Text(program+": "+tr("not found")).Style(smallText(1), s.TextColor(s.Palette.Warning))
+			continue
+		}
+		ui.Row().Children(func() {
+			a.monoChip(program+": "+where, s.Palette.Success).Tooltip(where).Style(s.MinHeight(18))
+		})
+	}
 }
