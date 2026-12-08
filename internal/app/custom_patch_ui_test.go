@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -59,7 +57,7 @@ func TestCustomPatchCollectsPreviewsExportsAndApplies(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.app.openCustomPatchBuilder()
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Custom Patch Builder") || !h.tester.HasText("one.txt") || !h.tester.HasText("two.txt") {
 		t.Fatalf("builder does not list its files: %q", h.tester.Texts())
 	}
@@ -71,7 +69,7 @@ func TestCustomPatchCollectsPreviewsExportsAndApplies(t *testing.T) {
 		t.Fatalf("combined source is incomplete: %q", expected)
 	}
 
-	h.tester.Frame()
+	h.refresh()
 	destination := filepath.Join(t.TempDir(), "custom.patch")
 	dialog := &saveDialog{path: destination, done: make(chan struct{})}
 	stubSaveDialog(t, dialog)
@@ -191,7 +189,7 @@ func TestClearCustomPatchRejectsInFlightAddition(t *testing.T) {
 	h.app.clearCustomPatch()
 	close(release)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.customPatch.entries) != 0 || h.app.customPatch.pending != 0 {
 		t.Fatalf("cleared basket accepted a late addition: entries=%+v pending=%d", h.app.customPatch.entries, h.app.customPatch.pending)
 	}
@@ -207,7 +205,7 @@ func TestCustomPatchConstructionErrorOpensVisiblePreview(t *testing.T) {
 	if !h.app.customPatch.previewOpen || h.app.customPatch.previewLoad || h.app.customPatch.previewError == "" {
 		t.Fatalf("construction error was hidden: %+v", h.app.customPatch)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText(h.app.customPatch.previewError) {
 		t.Fatalf("construction error is not visible: %q", h.tester.Texts())
 	}
@@ -216,9 +214,9 @@ func TestCustomPatchConstructionErrorOpensVisiblePreview(t *testing.T) {
 func TestCustomPatchHistoryHotkeysAndLineSelectionDoNotStage(t *testing.T) {
 	h, calls, _ := customPatchHistoryHarness(t)
 	h.app.customPatch.entries = []customPatchEntry{customPatchTestEntry("1234567890abcdef", "changed.txt")}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Shift, ui.KeyB)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.customPatch.open {
 		t.Fatal("B did not open Custom Patch Builder")
 	}
