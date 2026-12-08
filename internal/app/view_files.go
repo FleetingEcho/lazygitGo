@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -251,6 +252,9 @@ func (a *app) extendLineSelection(state *editor.DiffState, clicked editor.DiffLi
 	state.SetSelectedLines(clicked, true)
 	if len(a.lineSelectRanges) == 1 {
 		state.SetSelectedLines(a.lineSelectRanges[0], true)
+		state.SetExtraSelectedLines(nil)
+	} else {
+		state.SetExtraSelectedLines(a.lineSelectRanges)
 	}
 }
 
@@ -258,13 +262,85 @@ func (a *app) extendLineSelection(state *editor.DiffState, clicked editor.DiffLi
 // lines: how many are picked and the action when there are some, the way into
 // the click-to-extend mode, and the way back out of it.
 func (a *app) lineSelectionControls(withHint bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+	type selection struct {
+		count        int
+		summary      string
+		hunks, multi bool
+	}
+	ui.DynamicOn(live(func() selection {
+		count, _ := a.selectedLineCount()
+		return selection{count, selectedLinesSummary(a.currentLineSelections()), a.hunkMode, a.lineSelectMode}
+	}), func(current selection) {
+		if !current.hunks && !current.multi && current.count == 0 {
+			return
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(3, 8), cockpitRadius(2),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.35)),
+			s.Background(s.Palette.Accent.Alpha(0.05))).Children(func() {
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+				label := tr("Select lines to stage")
+				if current.multi {
+					label = tr("Selecting multiple lines")
+				}
+				ui.Icon(selectLinesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true)).
+					Label(label).Tooltip(label)
+				textStyle := s.Of(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true))
+				if current.count > 0 {
+					ui.Text(selectedLinesLabel(current.count)).Style(textStyle, s.NoShrink(true)).Tooltip(current.summary)
+					if current.summary != "" {
+						ui.Text("("+current.summary+")").Style(textStyle, s.MinWidth(0)).Tooltip(current.summary)
+					}
+					a.diffLineButton()
+				} else if withHint {
+					var hint string
+					switch {
+					case current.hunks && current.multi:
+						hint = tr("Click line numbers to pick lines (Shift-click for a range), or use the hunk actions above.")
+					case current.hunks:
+						hint = tr("Click line numbers to pick lines, or use the hunk actions above.")
+					case current.multi:
+						hint = tr("Click line numbers to pick lines (Shift-click for a range).")
+					default:
+						hint = tr("Click line numbers to pick lines.")
+					}
+					ui.Text(hint).Style(textStyle, s.Width(0), s.Grow(1)).Tooltip(hint)
+				}
+			})
+			if current.multi {
+				iconButton("Cancel", "Leave the selection alone and stop choosing lines", closeIcon, nil, func() {
+					a.stopLineSelection()
+					a.hunkMode = false
+				}).Style(s.Width(22), s.Height(22), s.Padding(3))
+			}
+		})
+	})
 }
 
 // diffLineButton offers staging/unstaging and stashing for exactly the lines
 // selected in the pane. Stashing belongs only to the working-tree side.
 func (a *app) diffLineButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+	compact := s.Of(s.Height(22), s.Padding(2, 7), smallText(2), s.NoShrink(true),
+		s.Align(s.Center), s.Justify(s.Center))
+	busy := live(func() bool { return a.actionBusy })
+	staged := live(func() bool { return a.diffKind == "Staged" })
+	ui.DynamicOn(staged, func(staged bool) {
+		label, caption := tr("Stage selected lines"), tr("Stage")
+		tooltip := tr("Stage only the selected lines, leaving the rest of the file in the working tree")
+		if staged {
+			label, caption = tr("Unstage selected lines"), tr("Unstage")
+			tooltip = tr("Take only the selected lines out of the index, leaving them in the working tree")
+		}
+		navPrimaryButton(caption).Style(compact).Label(label).Tooltip(tooltip).Disabled(busy).OnClick(handler(a.beginLineAction))
+		if !staged {
+			navButton(tr("Stash")).Style(compact).Label(tr("Stash selected lines")).
+				Tooltip(tr("Save only the selected lines in a stash")).Disabled(busy).OnClick(handler(a.openLineStash))
+			navButton(tr("Discard")).Style(compact).Label(tr("Discard selected lines")).
+				Tooltip(tr("Remove only the selected lines from the working tree after confirmation")).Disabled(busy).
+				OnClick(handler(a.confirmDiscardSelectedLines))
+		}
+	})
+	navButton(tr("Copy")).Style(compact).Label(tr("Copy selected lines")).
+		Tooltip(tr("Copy the selected lines as a patch")).OnClick(handler(a.copySelectedLines))
 }
 
 // confirmDiscardSelectedLines removes just the selected lines' working-tree
@@ -466,7 +542,38 @@ func (a *app) confirmDiscardAllChanges() {
 // right-click menu. Actions run on the clicked row, whether or not it is
 // selected, and every file offers both of its paths to copy.
 func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+	if index < 0 || index >= len(a.changeRows) || !a.changeRows[index].isFile() {
+		return
+	}
+	change := a.changeRows[index]
+	file, root := change.file, a.snapshot.Root
+	m.Item(tr("Open in built-in editor")).OnClick(handler(func() { a.openGitFileInBuiltInEditor(root, file.Path) }))
+	if file.Tracked && !file.Deleted {
+		m.Item(tr("Blame in built-in editor")).OnClick(handler(func() { a.openGitFileBlameInBuiltInEditor(root, file.Path) }))
+	}
+	m.Separator()
+
+	reviewed := a.review.files[file.Path]
+	review := tr("Mark reviewed")
+	if reviewed {
+		review = tr("Mark unreviewed")
+	}
+	m.Item(review).Shortcut(a.menuKey("Changes", 0, ui.KeyR)).Disabled(a.actionBusy).
+		OnClick(handler(func() { a.setFileReviewed(file, !reviewed) }))
+	m.Separator()
+	if file.HasMergeConflicts {
+		a.conflictedFileMenu(m, file)
+	} else {
+		m.Item(tr("Send file to worktree")).Disabled(a.actionBusy || len(courierDestinations(a.snapshot)) == 0).
+			OnClick(handler(func() { a.beginWorkingTreeCourier(file, nil, trf("File · %s", file.Path)) }))
+		m.Separator()
+		a.workingTreeFileMenu(m, file, !change.staged, change.staged, func() { a.confirmDiscardFile(file) })
+	}
+	m.Separator()
+	m.Item(tr("Find file histories")).Disabled(a.actionBusy || a.session == nil).
+		OnClick(handler(func() { a.findFileHistories(file.Path) }))
+	m.Separator()
+	a.copyPathItems(m, services, file.Path)
 }
 
 // copyPathItems adds the two ways to copy a file's path: the relative one Git
@@ -493,48 +600,387 @@ func (a *app) repositoryPath(path string) string {
 // description, opened from the commit box's maximize button or the More menu.
 // It shares the box's summary, so what was typed there carries over and back.
 func (a *app) commitFormModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+	ui.Show(live(func() bool { return a.workspaceTab == sectionChanges }), func() {
+		a.repositoryFormModalWith(&a.showCommitForm, 680, "Create commit", "A summary line and an optional description.",
+			commitIcon, func() {
+				a.commitTypeChips()
+				summary := ui.TextInput(bind(&a.commitSummary)).Placeholder(tr("Describe the change"))
+				recordedInput(summary.Element).Label(tr("Summary")).AutoFocus().
+					DescribeShortcut(ui.ShortcutDescriptor{ID: "changes/commit-staged", Label: tr("Commit the staged changes")}, 0, ui.KeyEnter)
+				summary.OnSubmit(handler(func() {
+					if a.canCommit() {
+						a.beginCommit()
+					}
+				}))
+				a.commitSummaryCounter()
+				ui.TextArea(bind(&a.commitBody)).Placeholder(tr("Optional details")).Label(tr("Description")).Style(s.Height(240))
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(tr("Esc closes this form")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+					ui.Spacer()
+					dialogSecondaryButton(tr("Cancel")).Disabled(live(func() bool { return a.actionBusy })).
+						OnClick(handler(func() { a.showCommitForm = false }))
+					navPrimaryButton(tr("Commit")).Disabled(live(func() bool { return !a.canCommit() })).
+						OnClick(handler(a.beginCommit))
+				})
+			}, func(back ui.Element) {
+				back.OverlayShortcut(ui.Ctrl, ui.KeyEnter, handler(func() {
+					if !a.settings.DisableShortcuts && a.canCommit() {
+						a.beginCommit()
+					}
+				}))
+			})
+	})
 }
 
 func (a *app) fileDetailsView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+	type choice struct {
+		change changeRow
+		valid  bool
+	}
+	selected := live(func() choice {
+		change, ok := a.selectedChange()
+		return choice{change, ok}
+	})
+	// Follow the file choice outside of rendering. The read is deduplicated
+	// by requestFileDiff, and its publication invalidates the detail bindings.
+	ui.Watch(selected, func(current, _ choice) {
+		a.syncFileEdit(current.change.diffFile())
+		if !a.fileEditing {
+			a.requestFileDiff()
+			a.followBlame()
+		}
+	})
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).
+		Label(tr("File details")).Children(func() {
+		ui.DynamicOn(selected, func(current choice) {
+			if !current.valid {
+				a.emptyRegion("empty-file-details", tr("Select a changed file"),
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+					ui.Text(tr("Select a changed file")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+				return
+			}
+			a.changedFileHeader(current.change.file)
+			a.changedFileBody(current.change.file)
+		})
+	})
+}
+
+func (a *app) changedFileHeader(file repository.File) {
+	editing := live(func() bool { return a.fileEditing })
+	tabbed := live(a.diffTabsVisible)
+	expand := func() { ui.Show(func() bool { return !editing() }, a.expandDiffButton) }
+	a.diffTabStripWith(expand)
+	ui.Show(func() bool { return !tabbed() || file.PreviousPath != "" }, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Show(func() bool { return !tabbed() }, func() { fileTypeMark(file.Path, 18, nil) })
+			ui.Column().Style(s.MinWidth(0), s.Gap(2), s.Grow(1)).Children(func() {
+				ui.Show(func() bool { return !tabbed() }, func() {
+					ui.Text(file.Path).Style(s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(file.Path)
+				})
+				if file.PreviousPath != "" {
+					ui.Text(trf("Renamed from %s", file.PreviousPath)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				}
+			})
+			ui.Show(func() bool { return !tabbed() }, expand)
+		})
+	})
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		ui.Show(editing, func() {
+			iconButton("Done", "Close the editor and return to the diff", commitIcon, nil, a.closeFileEdit)
+		}, func() {
+			if !file.Deleted || file.HasMergeConflicts {
+				a.fileEditorButton(file)
+			}
+			if file.HasMergeConflicts {
+				a.conflictReviewButton()
+				ui.Show(live(func() bool { return a.conflictReview }), a.diffLayoutButton, a.conflictResolverButton)
+				a.diffWrapButton()
+				a.exportDiffButton()
+			} else {
+				a.diffViewOptionsWith(nil, false)
+			}
+			a.fileActionsMenu(file)
+		})
+	})
+	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Text(file.Status).Style(s.Width(30), s.FontWeight(s.Bold),
+			themed(func(t *ui.Theme) s.Attr { return s.TextColor(statusColor(t, file)) }))
+		if file.HasMergeConflicts {
+			ui.Badge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
+		} else {
+			if file.Staged {
+				ui.Badge(tr("Staged"))
+			}
+			if file.Unstaged {
+				ui.Badge(tr("Unstaged"))
+			}
+		}
+		if file.LinesAdded > 0 || file.LinesDeleted > 0 {
+			fileDiffStatCounts(file.Path, file.LinesAdded, file.LinesDeleted, false)
+		}
+	})
+	if file.HasMergeConflicts {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(7, 9),
+			s.Background(s.Palette.Danger.Alpha(0.12)), cockpitRadius(0)).Children(func() {
+			ui.Icon(conflictIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
+			ui.Text(tr(conflictExplanation(file))).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
+		})
+	}
+}
+
+func (a *app) changedFileBody(file repository.File) {
+	type pane struct {
+		editing, blameLoading, diffLoading, uncommitted bool
+		blameError, diffError                           string
+		blame                                           *editor.State
+		diff                                            *editor.DiffState
+		media                                           *mediaReview
+	}
+	ui.DynamicOn(live(func() pane {
+		return pane{a.fileEditing, a.blameLoading, a.diffLoading, a.blameNewFile, a.blameError,
+			a.diffError, a.blameState, a.diffState, a.diffMedia}
+	}), func(current pane) {
+		if current.editing {
+			a.fileEditPane()
+			return
+		}
+		a.changedFileAndHunkNavigationControls()
+		switch {
+		case file.HasMergeConflicts:
+			a.conflictPane()
+		case current.blameLoading:
+			loadingPane("Loading blame", "Loading blame…")
+		case current.blame != nil:
+			a.changedFileBlame(current.blame, current.uncommitted)
+		case current.diffLoading:
+			loadingPane("Loading diff", "Loading diff…")
+		case current.diffError != "":
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(current.diffError).Style(s.TextColor(s.Palette.Danger))
+			})
+		default:
+			if current.blameError != "" {
+				ui.Text(current.blameError).Style(s.TextColor(s.Palette.Danger))
+			}
+			if current.diff == nil {
+				noTextualDiffOrMedia(current.media, file.Path)
+				return
+			}
+			ui.Show(live(a.lineSelectionAvailable), func() { a.lineSelectionControls(true) })
+			a.keyboardDiffViewer(current.diff)
+		}
+	})
+}
+
+func (a *app) changedFileBlame(state *editor.State, uncommitted bool) {
+	ui.Row().Style(s.Align(s.Center)).Children(func() {
+		title := tr("Blame at HEAD")
+		if uncommitted {
+			title = tr("Blame · new file, not committed yet")
+		}
+		ui.Text(title).Style(s.FontWeight(s.Bold), s.Grow(1))
+		iconButton("Close blame", "Close blame", closeIcon, nil, a.closeBlame)
+	})
+	pane := a.keyboardPane("blame", editor.View(state).Style(s.Grow(1))).Label(tr("Blame"))
+	a.onElementShortcut(pane, 0, ui.KeyEscape, shortcutDefinition{
+		id: "git/Changes/Close blame", chord: "Esc", label: tr("Close blame"),
+	}, a.closeBlame)
 }
 
 // fileActionsMenu puts the file-wide actions behind the detail header's ⋯
 // button, at the end of the row: staging, blaming and discarding change the
 // file whole, while the icons beside it change only what the pane shows.
-func (a *app) fileActionsMenu(theme *ui.Theme, file repository.File) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+func (a *app) fileActionsMenu(file repository.File) {
+	services := currentServices()
+	more := navButtonBase().Style(s.Padding(5), cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover))).
+		Label(tr("File actions")).Tooltip(tr("File actions"))
+	more.Children(func() {
+		ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+	})
+	more.PopoverMenuButton(func(menu *ui.Menu) {
+		if file.HasMergeConflicts {
+			a.conflictedFileMenu(menu, file)
+			menu.Separator()
+			a.copyPathItems(menu, services, file.Path)
+			return
+		}
+		a.workingTreeFileMenu(menu, file, file.Unstaged, file.Staged, a.confirmDiscardSelected)
+	})
+}
+
+func (a *app) conflictedFileMenu(menu *ui.Menu, file repository.File) {
+	menu.Item(tr("Keep HEAD")).Disabled(a.actionBusy).OnClick(handler(func() { a.resolveConflictFile(file, true) }))
+	menu.Item(tr("Take Incoming")).Disabled(a.actionBusy).OnClick(handler(func() { a.resolveConflictFile(file, false) }))
+	menu.Separator()
+	menu.Item(tr("Mark resolved (stage as is)")).Disabled(a.actionBusy).OnClick(handler(func() { a.beginStageFile(file, true) }))
+}
+
+func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, unstage bool, discard func()) {
+	if stage {
+		menu.Item(tr("Stage")).Shortcut(a.menuKey("Changes", 0, ui.KeySpace)).Disabled(a.actionBusy).
+			OnClick(handler(func() { a.beginStageFile(file, true) }))
+	}
+	if unstage {
+		menu.Item(tr("Unstage")).Shortcut(a.menuKey("Changes", 0, ui.KeySpace)).Disabled(a.actionBusy).
+			OnClick(handler(func() { a.beginStageFile(file, false) }))
+	}
+	if !file.Deleted {
+		menu.Item(tr("Blame")).Shortcut(a.menuKey("Changes", 0, ui.KeyB)).Disabled(a.actionBusy).
+			OnClick(handler(a.beginBlame))
+	}
+	menu.Separator()
+	if !file.Tracked && !file.Staged {
+		menu.Item(tr("Add to .gitignore")).Shortcut(a.menuKey("Changes", 0, ui.KeyI)).Disabled(a.actionBusy).
+			OnClick(handler(func() { a.ignoreFile(file, false) }))
+		menu.Item(tr("Add to .git/info/exclude")).Shortcut(a.menuKey("Changes", ui.Shift, ui.KeyI)).Disabled(a.actionBusy).
+			OnClick(handler(func() { a.ignoreFile(file, true) }))
+		menu.Separator()
+	}
+	menu.Item(tr("Stash selected file")).Disabled(a.actionBusy).OnClick(handler(func() { a.openSelectedFileStash(file) }))
+	menu.Item(tr("Discard changes")).Shortcut(a.menuKey("Changes", 0, ui.KeyD)).Disabled(a.actionBusy).
+		OnClick(handler(discard))
 }
 
 // conflictPane resolves a conflicted file in place. The toolbar keeps one hunk
 // of the current conflict, writes the file and walks the conflicts that are
 // left; the editor shows the whole file with its markers tinted, scrolls to the
 // conflict the toolbar acts on, and takes hand edits that are written as typed.
-func (a *app) conflictPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+func (a *app) conflictPane() {
+	window := ui.Current()
+	type content struct {
+		loading, resolver, whole, compare, guided bool
+		stage                                     int
+		err                                       string
+		state                                     *conflictState
+		view                                      *editor.State
+		sides                                     *conflictSides
+	}
+	ui.DynamicOn(live(func() content {
+		return content{loading: a.diffLoading, resolver: a.conflictResolverActive(), whole: a.conflictLeftTabs(),
+			compare: a.conflictReview, guided: normalizeConflictActionStyle(a.settings.ConflictActionStyle) == conflictActionStyleGuided,
+			stage: a.conflictStageTab, err: a.diffError, state: a.conflictState, view: a.conflictView, sides: a.conflictSides}
+	}), func(current content) {
+		switch {
+		case current.loading:
+			loadingPane("Loading conflict", "Loading conflict…")
+			return
+		case current.err != "":
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+				ui.Icon(conflictIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Danger))
+				ui.Text(tr("The conflicted file could not be read.")).Style(s.FontWeight(s.Bold))
+				ui.Text(current.err).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+				navButton(tr("Try again")).OnClick(handler(a.beginDiff))
+			})
+			return
+		}
+		if current.sides != nil || current.state != nil && current.view != nil {
+			a.conflictToolbar()
+		} else {
+			a.conflictStageSelector()
+		}
+		if current.guided {
+			a.guidedConflictStageGuide()
+		}
+		switch {
+		case current.resolver:
+			a.conflictResolverPane()
+		case current.sides != nil && current.whole:
+			a.conflictSidesPane()
+		case a.conflictStagePane():
+		case current.sides != nil:
+			a.conflictSidesPane()
+		case current.state == nil || current.view == nil:
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("No textual conflict")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		case current.compare:
+			a.conflictSaveStatus()
+			a.conflictReviewPane()
+		default:
+			a.conflictSaveStatus()
+			a.keyboardPane("conflict-editor", editor.View(current.view).Style(s.Grow(1))).Label(tr("Conflict content"))
+			type markers struct {
+				theme                   *ui.Theme
+				selected, count, scroll int
+				version                 uint64
+			}
+			ui.Watch(live(func() markers {
+				return markers{window.Theme(), current.state.selected, len(current.state.regions), a.conflictScrollTo, current.view.Buffer.Version()}
+			}), func(state, _ markers) {
+				current.view.LineBackgrounds = current.state.lineBackgrounds(state.theme)
+				if state.scroll >= 0 {
+					current.view.ScrollTo(state.scroll)
+					a.conflictScrollTo = -1
+				}
+			})
+		}
+	})
+}
+
+func (a *app) conflictSaveStatus() {
+	ui.DynamicOn(live(func() string { return a.conflictSaveError }), func(err string) {
+		if err != "" {
+			ui.Text(trf("Could not save the file: %s", err)).Style(s.TextColor(s.Palette.Danger), smallText(1))
+		}
+	})
 }
 
 // conflictReviewPane shows the two sides of the conflict as a diff, laid out
 // the way every diff is and with the same controls above it. The conflict is
 // still resolved by the toolbar; this is the view that shows what each side
 // changes.
-func (a *app) conflictReviewPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+func (a *app) conflictReviewPane() {
+	ui.DynamicOn(live(func() *editor.DiffState { return a.conflictDiffState }), func(state *editor.DiffState) {
+		if state == nil {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("No textual diff")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+			return
+		}
+		a.keyboardDiffViewer(state)
+	})
 }
 
 // conflictReviewButton switches the conflicted file between editing its
 // markers and reviewing the two sides of its merge as a diff.
 func (a *app) conflictReviewButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+	ui.DynamicOn(live(func() bool { return a.conflictReview }), func(review bool) {
+		label, tip, icon := "Review both sides", "Compare the current and incoming versions of this file", diffSplitIcon
+		if review {
+			label, tip, icon = "Show conflict markers", "Show the file with its conflict markers", conflictIcon
+		}
+		iconButton(label, tip, icon, live(func() bool { return a.conflictState == nil && a.conflictSides == nil }), func() {
+			a.conflictReview = !a.conflictReview
+			if a.conflictReview {
+				a.refreshConflictDiff()
+			}
+		})
+	})
 }
 
 // conflictSidesPane shows a conflict Git wrote without markers: one side
 // deleted the file, so Git kept the other side in the working tree. It names
 // the side that has no version and shows the one that was kept, and its
 // buttons resolve the whole file rather than one hunk.
-func (a *app) conflictSidesPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+func (a *app) conflictSidesPane() {
+	sides := a.conflictSides
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(6)).Children(func() {
+		if note := conflictSidesNote(sides.file.Status, !sides.current); note != "" {
+			ui.Text(tr(note)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		}
+		switch {
+		case a.conflictLeftTabs():
+			a.conflictSidesDiff()
+		case a.conflictReview:
+			a.conflictReviewPane()
+		case sides.content != "":
+			view := sides.viewState()
+			view.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
+			view.LineHeight = float32(a.settings.BufferLineHeight)
+			a.keyboardPane("conflict-sides", editor.View(view).Style(s.Grow(1)))
+		}
+	})
 }
 
 // conflictSuccessBadgeText chooses a label color with enough contrast over
@@ -545,15 +991,66 @@ func conflictSuccessBadgeText(theme *ui.Theme) s.Color {
 
 // conflictToolbarGroup builds one titled action group shared by inline and
 // whole-file conflicts, so Deleted can never fall back to a different toolbar.
-func conflictToolbarGroup(theme *ui.Theme, label string, content func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+func conflictToolbarGroup(label string, content func()) {
+	ui.Column().Style(s.NoShrink(true), s.Gap(5)).Label(tr(label) + " group").Children(func() {
+		ui.Text(tr(label)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(content)
+	})
 }
 
 // conflictSidesToolbar resolves a conflict that has no textual hunks. Its
 // status badge describes a whole-file resolution; Use both and initial-hunk
 // Restore would have no meaning, so they do not consume slots here.
-func (a *app) conflictSidesToolbar(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+func (a *app) conflictSidesToolbar() {
+	sides := a.conflictSides
+	row, compact, tiny := a.conflictToolbarRow()
+	row.Children(func() {
+		type presentation struct {
+			compact, tiny, left, busy bool
+			tab                       int
+			style                     string
+		}
+		ui.DynamicOn(live(func() presentation {
+			return presentation{compact(), tiny(), a.conflictLeftTabs(), a.actionBusy, a.conflictStageTab,
+				string(a.settings.ConflictActionStyle)}
+		}), func(layout presentation) {
+			a.smallToolbarActions = true
+			defer func() { a.smallToolbarActions = false }()
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+				reason := a.conflictMutationReason()
+				applyActions := []actionControl{
+					{label: "Use current", description: "Resolve with the current side", icon: useCurrentIcon,
+						disabled: reason != "", disabledReason: reason, run: func() { a.resolveConflictFile(sides.file, true) }},
+					{label: "Use incoming", description: "Resolve with the incoming side", icon: useIncomingIcon,
+						disabled: reason != "", disabledReason: reason, run: func() { a.resolveConflictFile(sides.file, false) }},
+				}
+				if a.conflictLeftTabs() {
+					applyActions[0].visibleLabel, applyActions[0].textOnly = "Keep HEAD", true
+					applyActions[1].visibleLabel, applyActions[1].textOnly = "Take Incoming", true
+				}
+				markResolved := a.markResolvedAction()
+				badge := func() {
+					ui.Badge(tr(conflictStatusLabel(sides.file.Status))).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
+				}
+				if layout.compact {
+					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Label(tr("Hunk") + " group").Children(func() {
+						ui.Text(tr("Hunk")).Style(s.SingleLine(true))
+						badge()
+					})
+					a.conflictCompactActionGroup("View", diffSplitIcon, a.conflictCompactViewActions(), nil, !layout.tiny)
+					a.conflictCompactApplyGroup(applyActions, layout.tiny)
+					ui.Spacer()
+					a.conflictActionButton(markResolved)
+					return
+				}
+				conflictToolbarGroup("Hunk", badge)
+				conflictToolbarGroup(a.conflictViewGroupLabel(), a.conflictStageSelector)
+				conflictToolbarGroup("Resolve", func() { a.conflictActionToolbar("Whole-file conflict actions", applyActions) })
+				ui.Spacer()
+				conflictToolbarGroup("Action", func() { a.conflictActionButton(markResolved) })
+			})
+		})
+	})
 }
 
 // conflictCompactViewActions is the Popover form of the same stage selector
@@ -579,8 +1076,97 @@ func (a *app) conflictCompactViewActions() []actionControl {
 // selected, the hunk to keep from it, the undo of the last pick, and the way
 // to mark the file resolved once its markers are gone. The file's own
 // controls, editing and the review, sit beside its name.
-func (a *app) conflictToolbar(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_files.go
+func (a *app) conflictToolbar() {
+	if a.conflictSides != nil {
+		a.conflictSidesToolbar()
+		return
+	}
+	state := a.conflictState
+	row, compact, tiny := a.conflictToolbarRow()
+	row.Children(func() {
+		type presentation struct {
+			compact, tiny, left, busy bool
+			tab                       int
+			style                     string
+			selected, regions, undo   int
+			canUndo                   bool
+		}
+		ui.DynamicOn(live(func() presentation {
+			return presentation{compact(), tiny(), a.conflictLeftTabs(), a.actionBusy, a.conflictStageTab,
+				string(a.settings.ConflictActionStyle), state.selected, len(state.regions), len(state.undo), a.conflictResolverCanUndo()}
+		}), func(layout presentation) {
+			a.smallToolbarActions = true
+			defer func() { a.smallToolbarActions = false }()
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+				count := len(state.regions)
+				region, hasRegion := state.current()
+				var navigation []actionControl
+				if count > 0 {
+					navigation = []actionControl{
+						{label: "Previous conflict", shortcut: "Shift+F7", description: "Select the conflict above", icon: chevronUpIcon,
+							disabled: state.selected == 0, disabledReason: "Already at the first conflict.", run: func() { a.moveConflictSelection(-1) }},
+						{label: "Next conflict", shortcut: "F7", description: "Select the conflict below", icon: chevronDownIcon,
+							disabled: state.selected == count-1, disabledReason: "Already at the last conflict.", run: func() { a.moveConflictSelection(1) }},
+					}
+				}
+				apply := a.inlineConflictApplyActions(state, region, hasRegion)
+				resolver := a.conflictResolverActive()
+				resolveLabel := "Resolve"
+				if resolver && count > 0 {
+					resolveLabel = trf("Resolve hunk %d / %d", state.selected+1, count)
+				}
+				mark := a.markResolvedAction()
+				badge := func() {
+					if count == 0 {
+						ui.Row().Style(s.Padding(0, 6), s.Radius(999), s.Background(s.Palette.Success), s.NoShrink(true)).Children(func() {
+							ui.Text(tr("No conflict markers")).Style(smallText(2), s.SingleLine(true), themed(func(t *ui.Theme) s.Attr {
+								return s.TextColor(conflictSuccessBadgeText(t))
+							}))
+						})
+					} else {
+						label := trf("Conflict %d of %d", state.selected+1, count)
+						ui.Badge(trf("%d / %d", state.selected+1, count)).Label(label).Tooltip(label).
+							Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
+					}
+				}
+				action := func() {
+					a.conflictActionButton(mark)
+					if resolver {
+						a.conflictActionButtonWithLabels(a.conflictResetAction(state), false)
+					}
+				}
+				if layout.compact {
+					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Label(tr("Hunk") + " group").Children(func() {
+						if count == 0 {
+							ui.Text(tr("Hunk")).Style(s.SingleLine(true))
+						} else {
+							renderActionControl(actionControl{label: "Hunk", visibleLabel: "Hunk", icon: historyIcon, small: true,
+								description: "Show this action group with labels and unavailable reasons", menu: navigation}, !layout.tiny)
+						}
+						badge()
+					})
+					a.conflictCompactActionGroup("View", diffSplitIcon, a.conflictCompactViewActions(), nil, !layout.tiny)
+					if len(state.undo) == 0 && !resolver {
+						apply = append(slices.Clone(apply), a.conflictRevertAction(state))
+					}
+					a.conflictCompactApplyGroup(apply, layout.tiny)
+					ui.Spacer()
+					action()
+					return
+				}
+				conflictToolbarGroup("Hunk", func() {
+					badge()
+					if count > 0 {
+						a.conflictActionToolbar("Conflict navigation", navigation)
+					}
+				})
+				conflictToolbarGroup(a.conflictViewGroupLabel(), a.conflictStageSelector)
+				conflictToolbarGroup(resolveLabel, func() { a.conflictActionToolbar("Conflict apply actions", apply) })
+				ui.Spacer()
+				conflictToolbarGroup("Action", action)
+			})
+		})
+	})
 }
 
 // selectedLinesSummary names the picked lines by number, 1-based, as

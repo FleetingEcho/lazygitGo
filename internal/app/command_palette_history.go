@@ -8,10 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/style"
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -303,7 +304,7 @@ func (s *shell) togglePaletteHistory(open bool) {
 	h.open, h.clear, h.multi, h.selected = open, false, false, nil
 	if open {
 		h.filter, h.cursor, h.focusList = "", 0, true
-		h.list.ScrollTo(0, style.Start)
+		h.list.ScrollTo(0, st.Start)
 		s.rememberPaletteQuery(s.activeApp(), s.palette.query)
 	} else {
 		s.palette.revealSelection = true
@@ -311,13 +312,212 @@ func (s *shell) togglePaletteHistory(open bool) {
 }
 
 func (s *shell) paletteHistoryView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette_history.go
+	h := &s.palette.history
+	ui.Row().Style(st.Gap(8), st.Align(st.Center), st.Wrap(true)).Children(func() {
+		input := ui.TextInput(bind(&h.filter)).Placeholder(tr("Find in history"))
+		field := recordedField(input.Element)
+		field.Label(tr("Find in history")).Style(st.Grow(1), st.MinWidth(100))
+		field.OnShortcut(0, ui.KeyDown, handler(func() {
+			h.focusList = true
+			h.cursor = 0
+		}))
+	})
+	ui.DynamicOn(live(func() bool { return h.multi }), s.paletteHistoryToolbar)
+	ui.Show(liveBool(func() bool { return h.err != "" }), func() {
+		ui.Text(live(func() string { return h.err })).Style(st.TextColor(st.Palette.Danger))
+	})
+	ui.Divider()
+	ui.DynamicOn(live(func() bool { return len(h.visibleEntries()) == 0 }), func(empty bool) {
+		if empty {
+			ui.Column().Style(st.Grow(1), st.Align(st.Center), st.Justify(st.Center)).Children(func() {
+				ui.Text(tr("No history entries")).Style(st.TextColor(st.Palette.TextMuted))
+			})
+			return
+		}
+		s.paletteHistoryList()
+	})
+	ui.Show(liveBool(func() bool { return h.clear }), func() {
+		ui.Divider()
+		ui.Row().Style(st.Gap(8), st.Align(st.Center), st.Wrap(true)).Children(func() {
+			ui.Text(tr("Clear all command palette history?")).Style(st.Grow(1))
+			dialogSecondaryButton(tr("Cancel")).OnClick(handler(func() { h.clear = false }))
+			iconTextButton("Confirm clear history", "Confirm clear history", trashIcon, true, func() { s.deletePaletteHistory(true) })
+		})
+	})
+}
+
+// paletteHistoryHeader names the view, says whether it is recording and leaves
+// it.
+func (s *shell) paletteHistoryHeader() {
+	h := &s.palette.history
+	ui.Row().Style(st.Align(st.Center), st.Gap(10)).Children(func() {
+		iconButton("Back to Command Palette", "Back to Command Palette", backIcon, nil, func() { s.togglePaletteHistory(false) })
+		ui.Icon(searchIcon).Style(st.FontSize(20), st.TextColor(st.Palette.Accent))
+		ui.Column().Style(st.Gap(2), st.Grow(1), st.MinWidth(0)).Children(func() {
+			ui.Text(tr("Recent")).Style(st.FontSize(19), st.FontWeight(st.Bold))
+		})
+		// The badge names what the history is doing now, in the place the
+		// workspace badge holds elsewhere, so a click on the switch is answered
+		// where the eye already is.
+		recording := bindFunc(func() bool { return !h.Paused }, func(on bool) {
+			h.Paused = !on
+			h.err = safeError(h.save())
+		})
+		ui.DynamicOn(live(func() bool { return h.Paused }), func(paused bool) {
+			status, tip := tr("Recording"), tr("New searches and commands are saved to Recent")
+			if paused {
+				status, tip = tr("Not recording"), tr("New searches and commands are not saved to Recent")
+			}
+			ui.Badge(status).Tooltip(tip)
+		})
+		recordedInput(ui.Switch(recording, "")).Label(tr("Record history")).Tooltip(live(func() string {
+			if h.Paused {
+				return tr("New searches and commands are not saved to Recent")
+			}
+			return tr("New searches and commands are saved to Recent")
+		})).Disabled(liveBool(func() bool { return h.loadFailed }))
+		iconButton("Back to Command Palette", "Escape", closeIcon, nil, func() { s.togglePaletteHistory(false) })
+	})
+}
+
+// paletteHistoryToolbar is the row above the list: the selection's controls
+// while entries are being chosen, else the list's.
+func (s *shell) paletteHistoryToolbar(multi bool) {
+	h := &s.palette.history
+	toolbar := ui.Row().Style(st.Align(st.Center), st.Gap(6))
+	if multi {
+		// The rows' checkboxes sit inside their buttons' padding; start this
+		// one at the same edge so the column of boxes lines up.
+		toolbar.Style(st.Padding(0, 0, 0, 10))
+	}
+	toolbar.Children(func() {
+		if multi {
+			// In selection mode the sort and count give way to the one control
+			// that matters first: choose every entry the search leaves showing.
+			all := func() bool {
+				shown := h.visibleEntries()
+				return len(shown) > 0 && !slices.ContainsFunc(shown, func(e paletteHistoryEntry) bool { return !h.selected[e.ID] })
+			}
+			// The same checkbox the rows wear, so one box above the list
+			// chooses every row the search leaves showing.
+			checked := bindFunc(all, func(on bool) {
+				if !on {
+					for _, entry := range h.visibleEntries() {
+						delete(h.selected, entry.ID)
+					}
+					return
+				}
+				if h.selected == nil {
+					h.selected = map[uint64]bool{}
+				}
+				for _, entry := range h.visibleEntries() {
+					h.selected[entry.ID] = true
+				}
+			})
+			recordedInput(ui.Checkbox(checked, "")).Label(live(func() string {
+				if all() {
+					return tr("Deselect all")
+				}
+				return tr("Select all")
+			})).Tooltip(live(func() string {
+				if all() {
+					return tr("Clear the selection of the entries shown")
+				}
+				return tr("Select every entry shown")
+			})).Disabled(liveBool(func() bool { return h.loadFailed || len(h.visibleEntries()) == 0 }))
+			ui.Text(live(func() string { return trf("%d selected", len(h.selected)) })).Style(st.TextColor(st.Palette.TextMuted))
+		} else {
+			selectButton := compactIconButton(navButtonBase()).Label(tr("Select history entries")).Tooltip(tr("Select history entries")).
+				Disabled(liveBool(func() bool { return len(h.Entries) == 0 || h.clear }))
+			selectButton.Style(paletteRadius(0), st.Background(st.Palette.Surface))
+			selectButton.OnClick(handler(func() {
+				h.multi = true
+				h.selected = nil
+				h.focusList = true
+			})).Children(func() { ui.Icon(selectCommitsIcon).Style(st.FontSize(14)) })
+			ui.Text(tr("Newest first")).Style(st.TextColor(st.Palette.TextMuted))
+			ui.Badge(live(func() string { return trf("%d items", len(h.Entries)) })).Tooltip(tr("Entries saved in Recent"))
+		}
+		ui.Spacer()
+		if multi {
+			iconButton("Delete selected", "Delete selected", trashIcon,
+				func() bool { return len(h.selected) == 0 || h.loadFailed }, func() { s.deletePaletteHistory(false) })
+			iconButton("Exit selection mode", "Exit selection mode", closeIcon, nil, func() {
+				h.multi, h.selected, h.focusList = false, nil, true
+			})
+			return
+		}
+		s.paletteHistoryLimitSelect()
+		iconButton("Clear history", "Clear history", clearHistoryIcon,
+			func() bool { return len(h.Entries) == 0 || h.loadFailed || h.clear }, func() { h.clear = true })
+	})
+}
+
+func (s *shell) paletteHistoryList() {
+	h := &s.palette.history
+	h.list.Selected = &h.cursor
+	h.list.Key = nil
+	h.list.RowHighlighted = func(int) bool { return false }
+	var list *ui.ListElement[paletteHistoryEntry, uint64]
+	list = appList(&h.list, h.visibleEntries,
+		func(entry paletteHistoryEntry) uint64 { return entry.ID },
+		func(entry paletteHistoryEntry, row ui.ListRow) {
+			s.paletteHistoryRow(row, entry, func() bool { return list.FocusWithin() })
+		})
+	list.Label(tr("Recent")).Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0))
+	list.OnActivate(func(entry paletteHistoryEntry) {
+		if !h.clear {
+			s.activatePaletteHistoryRow(entry)
+			redraw()
+		}
+	})
+	if h.focusList {
+		h.focusList = false
+		list.Element.AutoFocus()
+	}
+	// The cursor stays on a row that shows, and takes the keyboard when asked.
+	ui.Watch(func() int { trackUI(); return len(h.visibleEntries()) }, func(n, _ int) {
+		if cursor := min(max(h.cursor, 0), max(n-1, 0)); cursor != h.cursor {
+			h.cursor = cursor
+			redraw()
+		}
+	})
+	ui.Watch(func() bool { trackUI(); return h.focusList }, func(asked, _ bool) {
+		if asked {
+			h.focusList = false
+			list.Focus()
+		}
+	})
 }
 
 // paletteHistoryLimitSelect chooses how many of the newest entries Recent keeps.
 // Choosing a smaller size removes the older entries at once.
 func (s *shell) paletteHistoryLimitSelect() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette_history.go
+	h := &s.palette.history
+	labels := make([]string, len(paletteHistoryLimits))
+	for index, limit := range paletteHistoryLimits {
+		labels[index] = strconv.Itoa(limit)
+	}
+	chosen := bindFunc(func() string { return strconv.Itoa(h.limit()) }, func(value string) {
+		index := slices.Index(labels, value)
+		if index < 0 {
+			return
+		}
+		before, beforeLimit := h.Entries, h.Limit
+		h.Limit = paletteHistoryLimits[index]
+		h.trim()
+		if err := h.save(); err != nil {
+			h.Entries, h.Limit = before, beforeLimit
+			h.err = safeError(err)
+			return
+		}
+		h.err = ""
+		s.syncPaletteHistoryRecents()
+		s.savePaletteState()
+	})
+	recordedInput(ui.Select(chosen, labels)).Label(tr("Entries to keep")).
+		Tooltip(live(func() string { return trf("Keep latest %d", h.limit()) })).
+		Style(st.Width(76), st.Height(26)).Disabled(liveBool(func() bool { return h.loadFailed }))
 }
 
 func paletteHistoryText(entry paletteHistoryEntry) string {
@@ -346,8 +546,58 @@ func (s *shell) activatePaletteHistoryRow(entry paletteHistoryEntry) {
 	s.recallPaletteHistory(entry)
 }
 
-func (s *shell) paletteHistoryRow(row ui.ListRow, entry paletteHistoryEntry) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette_history.go
+func (s *shell) paletteHistoryRow(row ui.ListRow, entry paletteHistoryEntry, listFocused func() bool) {
+	h := &s.palette.history
+	text := paletteHistoryText(entry)
+	selected := liveBool(func() bool { return h.selected[entry.ID] })
+	button := navButtonBase().Label(text).Disabled(liveBool(func() bool { return h.clear }))
+	button.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.Align(st.Center), st.Gap(10), st.Padding(7, 9),
+		st.Height(54), st.Margin(0, 0, 4, 0), paletteRadius(0), st.Dynamic(func() st.Attr {
+			if row.Selected() && listFocused() {
+				return st.Of(st.Background(st.Palette.Accent.Alpha(0.16)), st.BorderWidth(1), st.BorderColor(st.Palette.Accent.Alpha(0.45)))
+			}
+			if selected() {
+				return st.Background(st.Palette.SurfaceHover)
+			}
+			return st.Hover(st.Background(st.Palette.SurfaceHover))
+		}))
+	activate := handler(func() {
+		h.list.Choose(row.Index())
+		s.activatePaletteHistoryRow(entry)
+	})
+	button.OnClick(activate).Children(func() {
+		ui.DynamicOn(live(func() bool { return h.multi }), func(multi bool) {
+			if multi {
+				checked := bindFunc(func() bool { return h.selected[entry.ID] }, func(bool) { activate() })
+				recordedInput(ui.Checkbox(checked, "")).Label(tr("Select history entries") + " " + text)
+				return
+			}
+			glyph := searchIcon
+			switch entry.Kind {
+			case paletteHistoryShell:
+				glyph = terminalIcon
+			case paletteHistoryCommand:
+				glyph = commandIcon
+			}
+			ui.Icon(glyph).Style(st.FontSize(15), st.TextColor(st.Palette.TextMuted))
+		})
+		ui.Column().Style(st.Grow(1), st.MinWidth(0), st.Gap(2)).Children(func() {
+			ui.Text(text).Style(st.SingleLine(true)).Tooltip(text)
+			detail := entry.Workspace
+			if path, ok := strings.CutPrefix(string(entry.Command), "files/open/"); ok {
+				detail = path
+			}
+			if detail != "" {
+				ui.Text(detail).Style(st.TextColor(st.Palette.TextMuted), st.SingleLine(true)).Tooltip(detail)
+			}
+		})
+		if !entry.At.IsZero() {
+			ui.Text(live(func() string { return relTime(entry.At.Unix()) })).Style(st.TextColor(st.Palette.TextMuted), st.SingleLine(true))
+		}
+		ui.Show(liveBool(func() bool { return !h.multi }), func() {
+			ui.Icon(chevronRightIcon).Style(st.FontSize(13), st.TextColor(st.Palette.TextMuted))
+		})
+	})
 }
 
 func paletteHistoryWorkspace(a *app) string {

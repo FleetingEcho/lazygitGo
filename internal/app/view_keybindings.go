@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -188,15 +189,93 @@ func (a *app) closeKeybindings() {
 // to, grouped by where they act, a field to narrow them, and the switch that
 // turns every shortcut off for users who would rather click.
 func (a *app) keybindingsModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	modalOverlay(func() bool { return a.keybindingsOpen }, func() {
+		window := ui.Current()
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		closeModal := func() {
+			if a.keyEdit.idle() {
+				a.closeKeybindings()
+			}
+		}
+		a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("keybindings/modal-close", "Escape", tr("Close a dialog or cancel the current step")), closeModal)
+		register := func(id, label string, run func()) {
+			for _, chord := range a.keysOf(id) {
+				a.onOverlayShortcut(back, chord.mods, chord.key, shortcut(id, boundKeyLabel(chord), tr(label)), func() {
+					if !a.settings.DisableShortcuts && !window.FocusTakesText() && a.keyEdit.idle() {
+						run()
+					}
+				})
+			}
+		}
+		register("global/shortcuts-page", "Show shortcuts for the current page", a.openCurrentKeybindings)
+		register("global/shortcuts-all", "Open the complete shortcut list", a.openKeybindings)
+		back.Children(func() {
+			ui.Column().Role(ui.RoleDialog).Label(tr("Keyboard shortcuts")).Style(s.Width(760), s.MaxWidth(s.Percent(94)),
+				s.MaxHeight(s.Percent(96)), s.Padding(22), s.Gap(14), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4)).OnPressOutside(handler(closeModal)).Children(func() {
+				a.keybindingsHeader()
+				ui.Divider()
+				a.keybindingsFilterField()
+				ui.Divider()
+				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(a.keybindingsBody)
+				ui.Divider()
+				a.keybindingsFooter()
+			})
+		})
+	})
 }
 
 func (a *app) keybindingsHeader() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Icon(keyboardIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Accent))
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(tr("Keyboard shortcuts")).Style(s.FontSize(19), s.FontWeight(s.Bold))
+			ui.Text(live(func() string {
+				if a.keybindingsCurrentOnly && a.state == stateReady && a.workspaceTab >= 0 && a.workspaceTab < len(workspaceSections) {
+					return trf("Shortcuts for %s and the actions available everywhere.", tr(workspaceSections[a.workspaceTab]))
+				}
+				return tr("Every action has a key. Type below to find the one you want.")
+			})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+		a.keyEditToggle()
+		iconButton("Close keyboard shortcuts", "Escape", closeIcon, nil, a.closeKeybindings)
+	})
 }
 
 func (a *app) keybindingsFilterField() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+		byKey := live(func() bool { return a.keyEdit.searchByKey })
+		ui.Show(byKey, a.keySearchRecorder, func() {
+			input := ui.TextInput(bind(&a.keybindingFilter)).Placeholder(tr("Type to filter shortcuts"))
+			recordedField(input.Element).Label(tr("Filter shortcuts")).Style(s.Grow(1), s.MinWidth(0))
+		})
+		flatToggleIconButton("Find a shortcut by pressing it", "Find a shortcut by pressing it", keyboardIcon, 16, 6,
+			byKey, func() {
+				a.keyEdit.searchByKey = !a.keyEdit.searchByKey
+				a.keyEdit.searchChord = ""
+			})
+	})
+	ui.Show(live(func() bool { return a.keyEdit.editing }), func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("Click a key to change it; the new key works at once. Backspace clears it, Escape cancels, and a key already in use is refused.")).
+				Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+		a.keybindingsBulkBar()
+	})
+	ui.DynamicOn(live(func() string {
+		if issue := a.keyResolution().issue; issue != nil {
+			return issue.Error()
+		}
+		return ""
+	}), func(issue string) {
+		if issue != "" {
+			ui.Text(trf("Some stored shortcuts were ignored: %s", issue)).Style(s.TextColor(s.Palette.Warning), smallText(1))
+		}
+	})
 }
 
 // visibleKeyBindingGroups keeps ? focused on the current page. Navigation and
@@ -294,7 +373,52 @@ func (a *app) visibleKeyBindingGroups() []keyBindingGroup {
 // keybindingsBody draws the groups that still have a matching shortcut, and a
 // quiet line when the filter matches nothing.
 func (a *app) keybindingsBody() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	type filteredGroup struct {
+		title    string
+		icon     *ui.SVG
+		bindings []keyBinding
+	}
+	ui.Dynamic(func() {
+		trackUI()
+		filter := strings.ToLower(strings.TrimSpace(a.keybindingFilter))
+		var groups []filteredGroup
+		for _, group := range a.visibleKeyBindingGroups() {
+			matches := matchingKeyBindings(group, filter)
+			if a.keyEdit.searchByKey && a.keyEdit.searchChord != "" {
+				pressed := make([]keyBinding, 0, len(matches))
+				for _, binding := range matches {
+					if bindingHasChord(binding.keys, a.keyEdit.searchChord) {
+						pressed = append(pressed, binding)
+					}
+				}
+				matches = pressed
+			}
+			if len(matches) > 0 {
+				groups = append(groups, filteredGroup{group.title, group.icon, matches})
+			}
+		}
+		ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(14)).Children(func() {
+			if len(groups) == 0 {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(24)).Children(func() {
+					ui.Icon(searchIcon).Style(s.FontSize(24), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("No shortcut matches ") + strings.TrimSpace(a.keybindingFilter)).Style(s.TextColor(s.Palette.TextMuted))
+				})
+				return
+			}
+			for _, group := range groups {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+						ui.Icon(group.icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+						ui.Text(tr(group.title)).Style(s.FontWeight(s.Bold), s.Grow(1))
+						ui.Badge(strconv.Itoa(len(group.bindings)))
+					})
+					for _, binding := range group.bindings {
+						a.keyBindingRow(binding)
+					}
+				})
+			}
+		})
+	})
 }
 
 func (a *app) inlineConflictResultActive() bool {
@@ -356,18 +480,116 @@ func matchingKeyBindings(group keyBindingGroup, filter string) []keyBinding {
 
 // keyBindingRow is one shortcut: its keys in a chip, then what they do.
 func (a *app) keyBindingRow(binding keyBinding) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	if ref, ok := keyCommandRefByID(binding.id); ok && a.keyEdit.editing {
+		a.keyBindingEditRow(ref, binding)
+		return
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Padding(4, 6)).Children(func() {
+		if a.keyEdit.editing {
+			ui.Box().Style(s.Width(keySwitchColumns), s.MinWidth(keySwitchColumns), s.Height(28))
+		}
+		if binding.keys == "" {
+			ui.Icon(questionIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+			ui.Text(tr(binding.label)).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
+			return
+		}
+		fixed := a.keyEdit.editing && binding.id == ""
+		chip := ui.Box().Style(s.Width(150), s.Padding(3, 8), cockpitRadius(-1), s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+		if fixed {
+			chip.Tooltip(tr("This key is built in and cannot be changed yet"))
+		}
+		chip.Children(func() {
+			if fixed {
+				keyChipTextColor(binding.keys, s.Palette.TextMuted)
+			} else {
+				keyChipText(binding.keys)
+			}
+		})
+		if a.keyEdit.editing {
+			ui.Box().Style(s.Width(56), s.MinWidth(56), s.Height(28))
+		}
+		ui.Text(tr(binding.label)).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
+	})
 }
 
 func (a *app) keybindingsFooter() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		a.hotkeysSwitch()
+		ui.Spacer()
+		ui.Show(live(func() bool { return a.keyEdit.editing }), func() {
+			navButton("").Style(s.Gap(6)).Label(tr("Restore all defaults")).
+				Tooltip(tr("Remove every customized key and use the defaults again")).
+				Disabled(live(func() bool { return len(a.settings.KeyBindings) == 0 })).OnClick(handler(a.restoreCommandKeys)).
+				Children(func() {
+					ui.Icon(revertIcon).Style(s.FontSize(14))
+					ui.Text(tr("Restore defaults"))
+				})
+		})
+		navPrimaryButton(tr("Done")).OnClick(handler(a.closeKeybindings))
+	})
 }
 
 // keyBindingEditRow is one customizable action while the dialog is in its
 // customizing mode. The key to record sits where the chip does, so the
 // descriptions stay in one column; the small buttons follow the description.
 func (a *app) keyBindingEditRow(ref keyCommandRef, binding keyBinding) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	bound := a.keysOf(ref.id)
+	refused := a.keyEdit.errID == ref.id && a.keyEdit.err != ""
+	ui.Column().Key("key-edit:"+ref.id).Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(2, 6)).Children(func() {
+			selected := bindFunc(func() bool { return a.keyEdit.selected[ref.id] }, func(on bool) {
+				if on {
+					if a.keyEdit.selected == nil {
+						a.keyEdit.selected = map[string]bool{}
+					}
+					a.keyEdit.selected[ref.id] = true
+				} else {
+					delete(a.keyEdit.selected, ref.id)
+				}
+			})
+			recordedInput(ui.Checkbox(selected, "")).Label(trf("Select %s", tr(ref.label))).Tooltip(tr("Select for a bulk change"))
+			enabled := bindFunc(func() bool { return !a.shortcutDisabled(ref.id) }, func(on bool) {
+				a.setShortcutsDisabled([]string{ref.id}, !on)
+			})
+			recordedInput(ui.Switch(enabled, "")).Label(trf("Enable %s", tr(ref.label))).Tooltip(tr("Turn this shortcut on or off"))
+			if a.keyEdit.recording == ref.id {
+				a.keySlotRecorder(ref, 0, refused)
+			} else {
+				text := tr("Not set")
+				if len(bound) > 0 {
+					text = keyDefinitionChord(ref, bound[0])
+				}
+				border := s.Palette.Border
+				if refused {
+					border = s.Palette.Danger
+				}
+				navButtonBase().Label(trf("Record shortcut for %s", tr(ref.label))).Tooltip(tr("Click, then press a shortcut")).
+					Style(s.Width(keySlotWidth), s.MinWidth(keySlotWidth), s.Height(30), s.Gap(6), s.Padding(3, 8),
+						cockpitRadius(-1), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(border),
+						s.Hover(s.Background(s.Palette.SurfaceHover))).OnClick(handler(func() {
+					a.beginKeyRecording(ref, 0)
+				})).Children(func() {
+					ui.Icon(keyboardIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					keyChipText(text).Style(s.Ellipsis("…"), s.Grow(1))
+				})
+			}
+			keyActionCell(func() {
+				flatIconButton(trf("Clear %s shortcut", tr(ref.label)), "Remove this key so the action has none", trashIcon, 13, 4,
+					func() bool { return len(bound) == 0 }, func() { a.setCommandKey(ref, 0, nil) })
+			})
+			keyActionCell(func() {
+				if _, customized := a.settings.KeyBindings[ref.id]; customized {
+					flatIconButton(trf("Reset %s shortcuts", tr(ref.label)), "Restore this action's default shortcuts", revertIcon, 13, 4,
+						nil, func() { a.resetCommandKey(ref) })
+				}
+			})
+			ui.Text(tr(binding.label)).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+		})
+		if refused {
+			ui.Text(a.keyEdit.err).Style(s.TextColor(s.Palette.Danger), smallText(1), s.Padding(0, 6, 4))
+		}
+	})
 }
 
 // keySwitchColumns is the room the select box and the on/off switch take at
@@ -378,39 +600,114 @@ const keySwitchColumns = 70
 const keySlotWidth = 150
 
 func (a *app) keySlotRecorder(ref keyCommandRef, slot int, refused bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	border := s.Palette.Accent
+	if refused {
+		border = s.Palette.Danger
+	}
+	input := navButtonBase().Style(s.Width(keySlotWidth), s.MinWidth(keySlotWidth), s.Height(30), s.Gap(5),
+		s.Padding(2, 7), s.BorderWidth(1), s.BorderColor(border), cockpitRadius(0), s.Background(border.Alpha(0.09))).
+		AutoFocus().Label(trf("Record shortcut for %s", tr(ref.label))).Tooltip(tr("Escape cancels; Backspace clears this shortcut"))
+	input.Children(func() {
+		ui.Icon(keyboardIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
+		ui.Text(tr("Press a shortcut")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"))
+	})
+	input.OnKey(func(event ui.KeyEvent) bool {
+		taken := a.keyCaptureEvent(ref, slot, ui.InputEvent{
+			Kind: ui.InputKeyDown, Key: event.Key, Code: event.Code, Physical: event.Physical, Mods: event.Mods, Repeat: event.Repeat,
+		})
+		redraw()
+		return taken
+	})
 }
 
 // keyChipText draws a key in its chip. A single letter is easy to misread at
 // the usual size, so it is drawn larger, and a capital (Shift and the letter)
 // in bold, so p and P cannot be mistaken for each other.
 func keyChipText(text string) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
-	return *new(ui.Element)
+	return keyChipTextColor(text, s.Palette.Accent)
 }
 
 func keyChipTextColor(text string, color s.Color) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
-	return *new(ui.Element)
+	letter := len(text) == 1 && (text[0] >= 'a' && text[0] <= 'z' || text[0] >= 'A' && text[0] <= 'Z')
+	element := ui.Text(text).Style(s.SingleLine(true), s.TextColor(color), smallText(1))
+	if letter {
+		element.Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize + 1) }))
+		if text[0] <= 'Z' {
+			element.Style(s.FontWeight(s.Bold))
+		}
+	}
+	return element
 }
 
 // keyActionCell gives a row's small buttons a fixed width, so the key boxes of
 // rows with and without them line up.
 func keyActionCell(content func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	ui.Row().Style(s.Width(28), s.MinWidth(28), s.Height(28), s.Justify(s.Center), s.Align(s.Center)).Children(content)
 }
 
 // keyEditToggle is the header button that turns customizing on and off, so a
 // key is never changed by an accidental click while reading the list.
 func (a *app) keyEditToggle() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	editing := live(func() bool { return a.keyEdit.editing })
+	label := func() string {
+		if editing() {
+			return tr("Finish customizing")
+		}
+		return tr("Customize keys")
+	}
+	navButtonBase().Label(label).Tooltip(label).Checked(editing).Style(s.Padding(6), cockpitRadius(0),
+		s.Hover(s.Background(s.Palette.SurfaceHover)), s.Checked(s.Background(s.Palette.Accent.Alpha(0.18)))).
+		OnClick(handler(func() {
+			a.keyEdit.editing = !a.keyEdit.editing
+			a.stopKeyRecording()
+		})).Children(func() {
+		ui.Icon(editIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
+	})
 }
 
 // keySearchRecorder is the filter while it waits for a key press: the keys
 // pressed become the filter, so a shortcut can be found by its keys and not
 // only by its words.
 func (a *app) keySearchRecorder() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	input := navButtonBase().Style(s.Height(32), s.Gap(6), s.Padding(3, 10), s.Grow(1), s.MinWidth(0),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Accent), cockpitRadius(0), s.Background(s.Palette.Accent.Alpha(0.09))).
+		AutoFocus().Label(tr("Find a shortcut by pressing it")).Tooltip(tr("Escape stops searching by key; Backspace clears the keys"))
+	input.Children(func() {
+		ui.Icon(keyboardIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+		ui.Text(live(func() string {
+			if a.keyEdit.searchLabel == "" {
+				return tr("Press the shortcut you are looking for")
+			}
+			return a.keyEdit.searchLabel
+		})).Style(s.TextColor(func() s.Color {
+			trackUI()
+			if a.keyEdit.searchLabel != "" {
+				return s.Palette.Accent
+			}
+			return s.Palette.TextMuted
+		}), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1))
+	})
+	input.OnKey(func(event ui.KeyEvent) bool {
+		key := event.Key
+		if key == ui.KeyUnknown {
+			key = event.Physical
+		}
+		switch {
+		case event.Repeat || key == ui.KeyUnknown:
+			return true
+		case key == ui.KeyEscape && event.Mods == 0:
+			a.keyEdit.searchByKey, a.keyEdit.searchChord, a.keyEdit.searchLabel = false, "", ""
+		case key == ui.KeyBackspace && event.Mods == 0:
+			a.keyEdit.searchChord, a.keyEdit.searchLabel = "", ""
+		case key == ui.KeyTab && event.Mods == 0:
+			return false
+		default:
+			label := boundKeyLabel(boundKey{event.Mods, key})
+			a.keyEdit.searchChord, a.keyEdit.searchLabel = normalizeChord(label), label
+		}
+		redraw()
+		return true
+	})
 }
 
 // normalizeChord puts a key's spelling in one form, so the keys pressed can be
@@ -463,5 +760,63 @@ func (a *app) visibleShortcutIDs() []string {
 // keybindingsBulkBar switches several shortcuts on or off at once: tick rows
 // (or take every row the filter leaves), then enable or disable the ticked.
 func (a *app) keybindingsBulkBar() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_keybindings.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		count := live(func() int { return len(a.keyEdit.selected) })
+		ui.Text(func() string { return trf("%d selected", count()) }).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		allShown := func(shown []string) bool {
+			if len(shown) == 0 {
+				return false
+			}
+			for _, id := range shown {
+				if !a.keyEdit.selected[id] {
+					return false
+				}
+			}
+			return true
+		}
+		shown := live(a.visibleShortcutIDs)
+		navButtonBase().Disabled(func() bool { return len(shown()) == 0 }).
+			Tooltip(func() string {
+				if allShown(shown()) {
+					return tr("Untick every shortcut the filter shows")
+				}
+				return tr("Tick every shortcut the filter shows")
+			}).OnClick(handler(func() {
+			ids := a.visibleShortcutIDs()
+			if allShown(ids) {
+				for _, id := range ids {
+					delete(a.keyEdit.selected, id)
+				}
+				return
+			}
+			if a.keyEdit.selected == nil {
+				a.keyEdit.selected = map[string]bool{}
+			}
+			for _, id := range ids {
+				a.keyEdit.selected[id] = true
+			}
+		})).Children(func() {
+			ui.Text(func() string {
+				if allShown(shown()) {
+					return tr("Unselect all")
+				}
+				return tr("Select all shown")
+			})
+		})
+		empty := func() bool { return count() == 0 }
+		navButton(tr("Clear selection")).Disabled(empty).OnClick(handler(func() { a.keyEdit.selected = nil }))
+		for _, label := range []string{"Enable selected", "Disable selected"} {
+			navButton(tr(label)).Disabled(empty).OnClick(handler(func() {
+				chosen := make([]string, 0, len(a.keyEdit.selected))
+				for id := range a.keyEdit.selected {
+					chosen = append(chosen, id)
+				}
+				a.setShortcutsDisabled(chosen, label == "Disable selected")
+			}))
+		}
+		ui.Show(live(func() bool { return len(a.settings.DisabledKeys) > 0 }), func() {
+			ui.Text(live(func() string { return trf("%d shortcuts are off", len(a.settings.DisabledKeys)) })).
+				Style(s.TextColor(s.Palette.Warning), smallText(1))
+		})
+	})
 }

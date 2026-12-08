@@ -653,7 +653,33 @@ func (a *app) refreshConflictDiff() {
 // conflictStageSelector exposes Git's three immutable index stages alongside
 // the working-tree Result. Every tab stays in the same file-resolution pane.
 func (a *app) conflictStageSelector() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/conflict.go
+	left := a.conflictLeftTabs()
+	tabs := []string{"Base", "Current", "Incoming", "Result"}
+	if left {
+		tabs = []string{"Base", "HEAD", "Incoming"}
+	}
+	ui.Row().Style(style.Align(style.Center), style.Gap(6), style.NoShrink(true)).Children(func() {
+		for tab, name := range tabs {
+			active := live(func() bool {
+				index := a.conflictStageTab
+				if left && index == 3 {
+					index = 1
+				}
+				return index == tab
+			})
+			label := tr(name)
+			button := navButton(label)
+			if a.smallToolbarActions {
+				smallTextButton(button)
+			} else {
+				compactTextButton(button)
+			}
+			button.Label(label).Tooltip(tr(conflictStageTooltip(tab))).Checked(active).
+				Style(style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText),
+					style.BorderColor(style.Palette.Accent))).
+				OnClick(handler(func() { a.conflictStageTab = tab }))
+		}
+	})
 }
 
 func conflictStageTooltip(tab int) string {
@@ -671,9 +697,38 @@ func conflictStageTooltip(tab int) string {
 
 // conflictStagePane draws a read-only stage and reports whether it handled the
 // pane. Result returns false so the existing editable resolver can draw it.
-func (a *app) conflictStagePane(theme *ui.Theme) bool {
-	// uiport: stub. Original: git show 6290ff7:internal/app/conflict.go
-	return *new(bool)
+func (a *app) conflictStagePane() bool {
+	index := a.conflictStageTab
+	if index < 0 || index > 2 {
+		return false
+	}
+	stage := [3]repository.ConflictStage{a.conflictStages.Base, a.conflictStages.Current, a.conflictStages.Incoming}[index]
+	if !stage.Present {
+		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
+			ui.Text(tr("No version at this stage")).Style(style.FontWeight(style.Bold))
+			ui.Text(tr("This side deleted the file, or never added it.")).Style(style.TextColor(style.Palette.TextMuted), smallText(1))
+		})
+		return true
+	}
+	view := a.conflictStageViews[index]
+	if view == nil {
+		view = &editor.State{
+			Font:       selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize),
+			LineHeight: float32(a.settings.BufferLineHeight), LineNumbers: editor.LineNumbersOn, ReadOnly: true,
+			Buffer: editor.NewBuffer(stage.Content),
+		}
+		path := ""
+		if a.conflictState != nil {
+			path = a.conflictState.path
+		} else if a.conflictSides != nil {
+			path = a.conflictSides.file.Path
+		}
+		view.Buffer.SetLanguage(editor.LanguageFor(path))
+		a.conflictStageViews[index] = view
+	}
+	view.SoftWrap = a.diffWrap
+	a.keyboardPane("conflict-stage", editor.View(view).Style(style.Grow(1))).Label(tr("Immutable merge stage"))
+	return true
 }
 
 // conflictSides is a conflict Git wrote without markers: one side deleted the

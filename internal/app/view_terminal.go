@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/plugins/terminal"
@@ -131,14 +133,8 @@ type terminalState struct {
 	// Top-level custom names belong to the group, not whichever split is
 	// selected. A split's name never implicitly renames its parent tab.
 	groupNames map[uint64]string
-	// Group selection is deferred so a tab is never replaced halfway through
-	// the build that owns its terminal handles.
-	pendingGroup uint64
-	// A drop is applied before the next build, never while its cards are
-	// being constructed: moving a session midway through a build would bind
-	// that terminal's persistent handle to two views in the same frame.
-	pendingMoveID     uint64
-	pendingMoveTarget int
+	// mounts tracks the view each shell was last given (mountTerminal).
+	mounts map[*terminal.Terminal]*terminalViewMount
 	// renameID and renameGroup identify the split or top-level tab in the
 	// app-owned rename modal. Stable identities keep reordering and shell-title
 	// callbacks out of the form.
@@ -352,8 +348,20 @@ func (a *app) terminalVisible() bool { return a.term.panelOpen }
 // must stay out of the way except the global terminal toggle and the
 // terminal's search.
 func (a *app) terminalFocused() bool {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
-	return *new(bool)
+	return a.term.panelOpen && a.terminalDockHandle.Valid() && a.terminalDockHandle.FocusWithin()
+}
+
+// terminalTakesKey runs a window shortcut pressed while a shell has the focus.
+// The terminal gets keys before the window's shortcuts, so the ones that still
+// hold there (the dock's toggle, its search, the tabs) are taken here and the
+// shell never sees them.
+func (a *app) terminalTakesKey(mods ui.Modifiers, key ui.Key) bool {
+	pressed := boundKey{mods, key}
+	if a.keyWindow == nil || !slices.Contains(boundWindowKeys(a.keyWindow), pressed) {
+		return false
+	}
+	runWindowKey(a.keyWindow, pressed)
+	return true
 }
 
 func (a *app) hideTerminalView() { a.leaveTerminal() }
@@ -422,6 +430,7 @@ func (a *app) startTerminalAt(index int) {
 			Command: command,
 			Dir:     dir,
 			Env:     environment,
+			OnKey:   a.terminalTakesKey,
 			OnSearch: func(status terminal.SearchStatus) {
 				a.updateChanged(func() bool {
 					_, current := a.terminalSessionByID(sessionID)
@@ -443,6 +452,7 @@ func (a *app) startTerminalAt(index int) {
 						return false
 					}
 					a.openCodeFile(relative, line)
+					a.changed()
 					return true
 				}
 				path, line, ok := terminalFileLink(dir, link)
@@ -450,6 +460,7 @@ func (a *app) startTerminalAt(index int) {
 					return false
 				}
 				a.launchEditor(path, line)
+				a.changed()
 				return true
 			},
 			OnTitle: func(title string) {
@@ -648,6 +659,7 @@ func (a *app) removeTerminalSession(index int) {
 		activeID = active.id
 	}
 	if session.pane != nil {
+		delete(a.term.mounts, session.pane)
 		_ = session.pane.Close()
 	}
 	if a.term.renameID == session.id {
@@ -805,9 +817,6 @@ func (a *app) resetTerminal() {
 // remains, so the next one starts from a clean dock.
 func (a *app) clearTerminalGroups() {
 	a.term.active = 0
-	a.term.pendingMoveID = 0
-	a.term.pendingMoveTarget = 0
-	a.term.pendingGroup = 0
 	a.term.layout = nil
 	a.term.layouts = nil
 	a.term.activeSessions = nil
@@ -816,7 +825,19 @@ func (a *app) clearTerminalGroups() {
 
 // terminalButton toggles the terminal dock from the status bar.
 func (a *app) terminalButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
+	ui.DynamicOn(live(func() bool { return a.term.panelOpen }), func(open bool) {
+		var button ui.Element
+		if open {
+			button = compactIconButton(navPrimaryButton(""))
+		} else {
+			button = compactIconButton(navButton(""))
+		}
+		button.Label(tr("Toggle terminal")).OnClick(handler(a.toggleTerminalPanel))
+		button.Children(func() {
+			ui.Icon(terminalIcon).Style(s.FontSize(14))
+		})
+		richTooltip(button, richTip{Title: tr("Terminal"), Shortcut: "Ctrl+`"})
+	})
 }
 
 func terminalDockName(dock string) string {
@@ -835,19 +856,121 @@ func terminalDockName(dock string) string {
 // terminalDockButton moves the existing dock rather than opening another
 // terminal. Its icon always depicts the current workspace edge.
 func (a *app) terminalDockButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
+	button := navButtonBase().Style(s.Padding(5), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+		s.Hover(s.Background(s.Palette.SurfaceHover))).
+		Label(tr("Terminal position")).Tooltip(tr("Choose terminal dock position"))
+	button.PopoverMenuButton(func(m *ui.Menu) {
+		for _, dock := range terminalDockChoices {
+			m.Item(terminalDockName(dock)).Radio(a.terminalDock() == dock).OnClick(handler(func() {
+				a.setTerminalDock(dock)
+			}))
+		}
+	})
+	button.Children(func() {
+		ui.DynamicOn(live(a.terminalDock), func(dock string) {
+			ui.Icon(terminalDockIcon(dock)).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+		})
+	})
 }
 
 // terminalPaneView keeps page-wide actions separate from each shell's island.
 // Every card owns its title, drag handle, search, rename and immediate-close buttons.
 func (a *app) terminalPaneView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
+	ui.Watch(func() bool { trackUI(); return a.settings.TerminalFollowTheme }, func(bool, bool) {
+		for i := range a.term.sessions {
+			a.applyTerminalScheme(&a.term.sessions[i])
+		}
+	})
+	pane := ui.Column().Style(s.Grow(1), s.Gap(0), s.MinWidth(0), s.MinHeight(0)).Label(tr("Terminal pane")).
+		Ref(&a.terminalDockHandle)
+	pane.Children(func() {
+		toolbar := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(4, 8))).Label(tr("Terminal actions"))
+		toolbar.Children(func() {
+			a.terminalTabsView()
+			noShell := func() bool {
+				active := a.activeTerminal()
+				return active == nil || active.pane == nil
+			}
+			flatIconButton("New terminal tab", "Open an independent terminal in a new tab", plusIcon, 15, 5, nil, a.newTerminalTab)
+			flatIconButton("Split terminal right", "Open another independent terminal to the right", splitIcon, 15, 5, noShell, a.splitTerminalRight)
+			flatIconButton("Split terminal below", "Open another independent terminal below", splitBelowIcon, 15, 5, noShell, a.splitTerminalBelow)
+			flatIconButton("Search terminal", "Search terminal scrollback", searchIcon, 15, 5, noShell, a.openTerminalSearch)
+			toolbarSeparator()
+			a.terminalDockButton()
+			ui.DynamicOn(live(func() bool { return a.term.panelMaximized }), func(maximized bool) {
+				label, icon := "Maximize terminal", expandIcon
+				if maximized {
+					label, icon = "Restore terminal size", shrinkIcon
+				}
+				flatIconButton(label, label, icon, 15, 5, nil, a.toggleTerminalMaximized)
+			})
+			// Hide never closes a terminal: all processes and their scrollback
+			// stay in app state for the next time the pane opens.
+			flatIconButton("Hide terminal", "Keep terminal processes running", chevronDownIcon, 15, 5, nil, a.hideTerminalView)
+			ui.DynamicOn(live(func() bool { return a.terminalSessionCount() > 1 }), func(several bool) {
+				label := "Close terminal"
+				if several {
+					label = "Close all terminals"
+				}
+				flatIconButton(label, label, closeIcon, 15, 5, nil, a.requestCloseAllTerminals)
+			})
+		})
+		a.terminalSessionsView()
+	})
 }
 
 // terminalTabsView puts top-level selection, renaming and closing in the main
 // toolbar. Group names are independent; defaults use the selected shell.
 func (a *app) terminalTabsView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
+	row := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(3)).Label(tr("Terminal tabs"))
+	row.Children(func() {
+		ui.For(live(a.terminalGroups), func(group uint64) uint64 { return group }, a.terminalTabView)
+	})
+}
+
+func (a *app) terminalTabView(group uint64) {
+	if a.terminalGroupSession(group) == nil {
+		return
+	}
+	radius := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	closeGroup := func() { a.requestCloseTerminalGroup(group) }
+	tab := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(2), s.Padding(1, 3), radius,
+		s.Hover(s.Background(s.Palette.SurfaceHover)), s.Dynamic(func() s.Attr {
+			trackUI()
+			if group == a.activeTerminalGroup() {
+				return s.Background(s.Palette.SurfaceHover)
+			}
+			return s.Attr{}
+		}))
+	tab.Children(func() {
+		button := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5), s.Padding(3, 5), radius).
+			Label(fmt.Sprintf("%s %d", tr("Terminal tab"), group)).Tooltip(tr("Switch terminal tabs")).
+			OnClick(handler(func() { a.selectTerminalGroup(group) }))
+		button.PopoverMenu(func(m *ui.Menu) { a.terminalGroupMenu(m, group) })
+		button.Children(func() {
+			ui.Icon(terminalIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Text(live(func() string {
+				if session := a.terminalGroupSession(group); session != nil {
+					return a.terminalGroupLabel(group, session)
+				}
+				return ""
+			})).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Text(live(func() string {
+				if session := a.terminalGroupSession(group); session != nil {
+					return terminalSessionDetail(session)
+				}
+				return ""
+			})).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+			ui.Show(liveBool(func() bool { return a.terminalGroupSize(group) > 1 }), func() {
+				ui.Badge(live(func() string { return fmt.Sprintf("%d", a.terminalGroupSize(group)) }))
+			})
+		})
+		renameLabel := fmt.Sprintf("%s %d", tr("Rename tab"), group)
+		rename := flatIconButton(renameLabel, renameLabel, editIcon, 12, 2, nil, func() { a.openTerminalGroupRename(group) })
+		closeLabel := fmt.Sprintf("%s %d", tr("Close terminal tab"), group)
+		closer := flatIconButton(closeLabel, closeLabel, closeIcon, 12, 2, nil, closeGroup)
+		onMiddleClick(nil, closeGroup, tab, button, rename, closer)
+	})
 }
 
 func (a *app) terminalGroupMenu(m *ui.Menu, group uint64) {
@@ -855,37 +978,230 @@ func (a *app) terminalGroupMenu(m *ui.Menu, group uint64) {
 	if session == nil {
 		return
 	}
-	m.Item(tr("Rename tab")).OnClick(func() {
+	m.Item(tr("Rename tab")).OnClick(handler(func() {
 		a.openTerminalGroupRename(group)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Close terminal tab")).OnClick(func() {
+	m.Item(tr("Close terminal tab")).OnClick(handler(func() {
 		a.requestCloseTerminalGroup(group)
+	}))
+}
+
+// requestCloseTerminalByID is requestCloseTerminalAt for a view, which keeps a
+// shell by its identity: a drag or a close moves the positions.
+func (a *app) requestCloseTerminalByID(id uint64) {
+	if index, _ := a.terminalSessionByID(id); index >= 0 {
+		a.requestCloseTerminalAt(index)
+	}
+}
+
+// terminalSessionView builds one shell's card. A drag over another shell's
+// card shows where the dragged one would go in place of that shell.
+func (a *app) terminalSessionView(id uint64) {
+	targeted := ui.NewSignal(false)
+	card := islandCard(ui.Column().Style(s.Grow(1), s.Gap(6), s.Padding(6, 10), s.MinWidth(0), s.MinHeight(0))).
+		Label(live(func() string {
+			if _, session := a.terminalSessionByID(id); session != nil {
+				return terminalSessionLabel(session)
+			}
+			return ""
+		}))
+	card.OnDrop(func(dragged terminalTabDrag, _ ui.Point) {
+		targeted.Set(false)
+		if index, _ := a.terminalSessionByID(id); index >= 0 {
+			a.moveTerminalTab(dragged.id, index)
+			redraw()
+		}
+	})
+	card.OnDragOver(func(dragged terminalTabDrag, over bool) { targeted.Set(over && dragged.id != id) })
+	card.Style(s.Dynamic(func() s.Attr {
+		if targeted.Get() {
+			return s.BorderColor(s.Palette.Accent)
+		}
+		return s.Attr{}
+	}))
+	card.Children(func() {
+		// The toolbar tab already names a lone shell (and the maximized dock names
+		// all of them), so only a split keeps a header, to tell its panes apart.
+		ui.Show(liveBool(func() bool {
+			_, session := a.terminalSessionByID(id)
+			return session != nil && !a.term.panelMaximized && a.terminalGroupSize(session.groupID) > 1
+		}), func() { a.terminalSessionHeader(id) })
+		ui.Show(targeted.Get, func() {
+			target := ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Margin(2),
+				s.Background(s.Palette.Accent.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Label(tr("Move terminal here"))
+			target.Children(func() {
+				ui.Icon(terminalIcon).Style(s.FontSize(22), s.TextColor(s.Palette.Accent))
+				ui.Text(tr("Move terminal here")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
+			})
+		}, func() {
+			a.terminalSearchView(id)
+			a.terminalSessionContent(id)
+		})
 	})
 }
 
-// terminalSessionView builds one card from a stable snapshot. Drops queue a
-// move for the next build instead of changing which shell this card renders.
-func (a *app) terminalSessionView(index int) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
+// terminalSessionHeader names one pane of a split: it is dragged to reorder
+// the panes and carries that shell's own actions.
+func (a *app) terminalSessionHeader(id uint64) {
+	number := id
+	radius := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	closeSession := func() { a.requestCloseTerminalByID(id) }
+	text := func(of func(*terminalSessionState) string) func() string {
+		return live(func() string {
+			if _, session := a.terminalSessionByID(id); session != nil {
+				return of(session)
+			}
+			return ""
+		})
+	}
+	ui.Row().Style(s.Align(s.Center)).Children(func() {
+		tab := ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(2), s.Padding(2, 4), radius,
+			s.Hover(s.Background(s.Palette.SurfaceHover)), s.Dynamic(func() s.Attr {
+				trackUI()
+				if index, _ := a.terminalSessionByID(id); index == a.term.active {
+					return s.Background(s.Palette.SurfaceHover)
+				}
+				return s.Attr{}
+			})).Drag(terminalTabDrag{id: id})
+		tab.Label(tr("Select terminal") + fmt.Sprintf(" %d", number)).Tooltip(tr("Drag to reorder terminals"))
+		tab.Children(func() {
+			button := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Padding(2), radius).
+				Label(tr("Focus terminal") + fmt.Sprintf(" %d", number)).
+				OnClick(handler(func() {
+					index, _ := a.terminalSessionByID(id)
+					if index < 0 {
+						return
+					}
+					a.term.active = index
+					// Put the keyboard back in this shell, not on the
+					// button, so the app's shortcuts stay out of the way.
+					if handle := a.keyboardHandles[fmt.Sprintf("terminal-%d", id)]; handle != nil {
+						handle.Focus()
+					}
+				}))
+			button.PopoverMenu(func(m *ui.Menu) { a.terminalSessionMenu(m, id) })
+			button.Children(func() {
+				ui.Icon(terminalIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+				ui.Text(text(terminalSessionLabel)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+				ui.Text(text(terminalSessionDetail)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
+			})
+			searchLabel := fmt.Sprintf("%s %d", tr("Search terminal"), number)
+			search := flatIconButton(searchLabel, "Search terminal scrollback", searchIcon, 13, 4, func() bool {
+				_, session := a.terminalSessionByID(id)
+				return session == nil || session.pane == nil
+			}, func() { a.openTerminalSearchByID(id) })
+			renameLabel := fmt.Sprintf("%s %d", tr("Rename terminal"), number)
+			rename := flatIconButton(renameLabel, renameLabel, editIcon, 13, 4, nil, func() { a.openTerminalRename(id) })
+			closeLabel := fmt.Sprintf("%s %d", tr("Close terminal"), number)
+			closer := flatIconButton(closeLabel, closeLabel, closeIcon, 13, 4, nil, closeSession)
+			onMiddleClick(nil, closeSession, tab, button, search, rename, closer)
+		})
+	})
 }
 
 func (a *app) terminalSessionMenu(m *ui.Menu, id uint64) {
-	index, session := a.terminalSessionByID(id)
-	if session == nil {
+	if _, session := a.terminalSessionByID(id); session == nil {
 		return
 	}
-	m.Item(tr("Rename terminal")).OnClick(func() {
+	m.Item(tr("Rename terminal")).OnClick(handler(func() {
 		a.openTerminalRename(id)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Close terminal")).OnClick(func() {
-		a.requestCloseTerminalAt(index)
+	m.Item(tr("Close terminal")).OnClick(handler(func() {
+		a.requestCloseTerminalByID(id)
+	}))
+}
+
+// terminalSessionContent is the shell itself, or what stands in for it while
+// it starts or after it failed to.
+func (a *app) terminalSessionContent(id uint64) {
+	type content struct {
+		err     string
+		loading bool
+		pane    *terminal.Terminal
+	}
+	ui.DynamicOn(func() content {
+		trackUI()
+		if _, session := a.terminalSessionByID(id); session != nil {
+			return content{session.err, session.loading, session.pane}
+		}
+		return content{}
+	}, func(shown content) {
+		switch {
+		case shown.err != "":
+			ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(shown.err).Style(s.TextColor(s.Palette.Danger))
+				navButton(tr("Try again")).OnClick(handler(func() {
+					if index, _ := a.terminalSessionByID(id); index >= 0 {
+						a.term.active = index
+						a.startTerminalAt(index)
+					}
+				}))
+			})
+		case shown.loading:
+			loadingPane("Starting the shell", "Starting the shell…")
+		case shown.pane != nil:
+			box := ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind != ui.InputPointerDown && ev.Kind != ui.InputKeyDown {
+					return
+				}
+				if index, _ := a.terminalSessionByID(id); index >= 0 && index != a.term.active {
+					a.term.active = index
+					redraw()
+				}
+			})
+			box.Children(func() { a.mountTerminal(id, shown.pane) })
+		}
 	})
 }
 
-func (a *app) terminalSessionContent(index int, session *terminalSessionState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
+// terminalViewMount is the latest view made of a shell's terminal.
+type terminalViewMount struct {
+	serial  int
+	remount func()
+}
+
+// mountTerminal shows a shell's terminal. A terminal has one view at a time,
+// and a part of the window made anew is made before the old one goes, whose
+// cleanup then stops the new view repainting on output. When an older view
+// goes after a newer one was made, the newer one is made again, alone.
+func (a *app) mountTerminal(id uint64, pane *terminal.Terminal) {
+	window := ui.Current()
+	if a.term.mounts == nil {
+		a.term.mounts = map[*terminal.Terminal]*terminalViewMount{}
+	}
+	mount := a.term.mounts[pane]
+	if mount == nil {
+		mount = &terminalViewMount{}
+		a.term.mounts[pane] = mount
+	}
+	if _, session := a.terminalSessionByID(id); session != nil {
+		a.applyTerminalScheme(session)
+	}
+	shown := ui.NewSignal(true)
+	ui.Show(shown.Get, func() {
+		mount.serial++
+		serial := mount.serial
+		mount.remount = func() {
+			shown.Set(false)
+			ui.Flush()
+			shown.Set(true)
+		}
+		view := terminal.View(pane).Style(s.Grow(1))
+		// A find bar opening above the shell owns the initial focus; giving
+		// the terminal AutoFocus in that same frame would steal it back.
+		if index, session := a.terminalSessionByID(id); session != nil && index == a.term.active && !session.searchOpen {
+			view.AutoFocus()
+		}
+		a.keyboardPane(fmt.Sprintf("terminal-%d", id), view)
+		ui.OnCleanup(func() {
+			if mount.serial != serial {
+				window.Post(func() { mount.remount() })
+			}
+		})
+	})
 }
 
 // runLineInTerminal types a command line into the integrated terminal and runs

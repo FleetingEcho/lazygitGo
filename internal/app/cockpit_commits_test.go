@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -36,7 +34,8 @@ func TestCockpitCommitHistoryUsesSnapshotAndPreservesActivityCard(t *testing.T) 
 	session.snapshot = h.app.snapshot
 	h.app.session = session
 	h.app.setWorkspaceTab(sectionOverview)
-	h.tester.SetSize(1280, 2400)
+	h.app.changed()
+	h.tester.Resize(1280, 2400)
 	h.tester.Frame()
 	h.tester.Frame()
 
@@ -67,9 +66,13 @@ func TestCockpitCommitHistoryUsesSnapshotAndPreservesActivityCard(t *testing.T) 
 	}
 
 	h.app.setWorkspaceTab(sectionOverview)
+	h.app.changed()
+	h.tester.Frame()
 	h.tester.Frame()
 	if err := h.tester.Click("Fix session timeout handling"); err != nil {
-		t.Fatal(err)
+		row, _ := h.tester.Find("Fix session timeout handling")
+		card, _ := h.tester.Find("Commit history")
+		t.Fatalf("%v (row %v, card %v)", err, row, card)
 	}
 	h.tester.Frame()
 	h.waitFor(t, "the selected commit in History", func() bool {
@@ -81,7 +84,7 @@ func TestCockpitCommitHistoryUsesSnapshotAndPreservesActivityCard(t *testing.T) 
 func TestCockpitCommitHistoryKeepsLongSubjectsInsideCard(t *testing.T) {
 	for _, width := range []int{320, 480, 720} {
 		t.Run(fmt.Sprintf("width-%d", width), func(t *testing.T) {
-			render := func(subject string) (*image.RGBA, ui.AccessInfo, ui.Rect) {
+			render := func(subject string) (*image.RGBA, ui.Rect, ui.Rect) {
 				a := newApp(nil)
 				a.snapshot.Branch = "main"
 				a.snapshot.Commits = []repository.Commit{{
@@ -91,14 +94,13 @@ func TestCockpitCommitHistoryKeepsLongSubjectsInsideCard(t *testing.T) {
 				}}
 				tester := ui.NewTester(func() {
 					ui.Row().Style(s.Width(s.Fill)).Children(func() {
-						// TODO(mygo 1.0): .Width(float32(width)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Column().Style(s.Width(float32(width))).Children(func() {
-							a.cockpitCommitHistoryCard(cockpitSummary{})
+							a.cockpitCommitHistoryCard()
 						})
 					})
-				}, width+160, 140)
+				}, float32(width+160), 140)
 				tester.Frame()
-				card, ok := tester.Access("Commit history")
+				card, ok := tester.Find("Commit history")
 				if !ok {
 					t.Fatal("Commit history card is missing")
 				}
@@ -111,7 +113,7 @@ func TestCockpitCommitHistoryKeepsLongSubjectsInsideCard(t *testing.T) {
 			const subject = "Increment build number to 8467 for commit: 7a5ba6017da0b71ed50bcb1e069f991e3bda6337"
 			longImage, card, text := render(subject)
 			shortImage, _, _ := render("Increment build number")
-			if right, limit := text.X+text.W, card.Bounds.X+card.Bounds.W; right > limit+0.5 {
+			if right, limit := text.X+text.W, card.X+card.W; right > limit+0.5 {
 				t.Fatalf("commit subject layout overflows the card: right=%.1f card right=%.1f", right, limit)
 			}
 
@@ -120,7 +122,7 @@ func TestCockpitCommitHistoryKeepsLongSubjectsInsideCard(t *testing.T) {
 			// region to the right of the card.
 			scaleX := float32(longImage.Bounds().Dx()) / float32(width+160)
 			scaleY := float32(longImage.Bounds().Dy()) / float32(140)
-			left := int((card.Bounds.X + card.Bounds.W + 4) * scaleX)
+			left := int((card.X + card.W + 4) * scaleX)
 			top := max(0, int(text.Y*scaleY)-1)
 			bottom := min(longImage.Bounds().Dy(), int((text.Y+text.H)*scaleY)+1)
 			for y := top; y < bottom; y++ {

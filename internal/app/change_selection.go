@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -38,7 +39,15 @@ func (a *app) selectedChangeFiles() []repository.File {
 // changeSelectionCheckbox is the check at the start of a file row while the
 // mode is on.
 func (a *app) changeSelectionCheckbox(path string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/change_selection.go
+	ui.Show(live(func() bool { return a.changeSelectionMode }), func() {
+		checked := bindFunc(func() bool { return a.changeSelection[path] }, func(value bool) {
+			if a.changeSelection[path] != value {
+				a.toggleChangeForBatch(path)
+			}
+		})
+		recordedInput(ui.Checkbox(checked, "")).Label(tr("Select file for batch actions")).
+			Disabled(live(func() bool { return a.actionBusy }))
+	})
 }
 
 // toggleChangeForBatch checks or unchecks one file of the batch.
@@ -52,7 +61,36 @@ func (a *app) toggleChangeForBatch(path string) {
 // changeSelectionControls are the header's button that turns the mode on and,
 // while it is on, the count and the menu of actions.
 func (a *app) changeSelectionControls(roomy bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/change_selection.go
+	on := live(func() bool { return a.changeSelectionMode })
+	navButton("").Label(tr("Select multiple files")).Tooltip(tr("Show or hide file selection checkboxes")).Checked(on).
+		Disabled(live(func() bool { return a.actionBusy })).Style(s.Padding(3, 5),
+		s.Checked(s.Background(s.Palette.Accent.Alpha(0.14))), s.Hover(s.Background(s.Palette.SurfaceHover))).
+		OnClick(handler(func() {
+			if a.changeSelectionMode {
+				a.cancelChangeSelection()
+			} else {
+				a.changeSelectionMode = true
+			}
+		})).Children(func() {
+		ui.Icon(func() *ui.SVG {
+			if on() {
+				return closeIcon
+			}
+			return selectCommitsIcon
+		}).Style(s.FontSize(13))
+	})
+	ui.Show(on, func() {
+		count := func() int { return len(a.selectedChangeFiles()) }
+		label := live(func() string { return trf("%d selected", count()) })
+		if roomy {
+			ui.Text(label).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+		}
+		batch := compactTextButton(navButton(tr("Batch actions")))
+		if !roomy {
+			batch.Tooltip(label)
+		}
+		batch.Disabled(live(func() bool { return a.actionBusy || count() == 0 })).PopoverMenuButton(a.changeBatchMenu)
+	})
 }
 
 func (a *app) changeBatchMenu(m *ui.Menu) {

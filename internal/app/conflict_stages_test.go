@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -36,6 +34,7 @@ func TestThreeWayConflictTabsKeepStagesImmutable(t *testing.T) {
 	openFixture(t, h.tester)
 	h.settle(t)
 	h.waitFor(t, "the three-way conflict", func() bool { return a.conflictState != nil })
+	h.tester.Frame()
 	if a.conflictStageTab != 3 || a.conflictView.ReadOnly {
 		t.Fatal("Result is not the initial editable tab")
 	}
@@ -48,7 +47,11 @@ func TestThreeWayConflictTabsKeepStagesImmutable(t *testing.T) {
 		{"Base", 0, "base\n"}, {"Current", 1, "current\n"}, {"Incoming", 2, "incoming\n"},
 	} {
 		if err := h.tester.Click(test.label); err != nil {
-			t.Fatal(err)
+			bounds, _ := h.tester.Find(test.label)
+			toolbar, _ := h.tester.Find("Conflict toolbar")
+			view, _ := h.tester.Find("View group")
+			apply, _ := h.tester.Find("Use current")
+			t.Fatalf("%v (button %v; toolbar %v; group %v; apply %v)", err, bounds, toolbar, view, apply)
 		}
 		h.tester.Frame()
 		view := a.conflictStageViews[test.tab]
@@ -96,6 +99,7 @@ func TestThreeWayConflictMissingStageExplainsDeletion(t *testing.T) {
 	openFixture(t, h.tester)
 	h.settle(t)
 	h.waitFor(t, "the delete/modify conflict", func() bool { return a.conflictSides != nil })
+	h.tester.Frame()
 	if err := h.tester.Click("Current"); err != nil {
 		t.Fatal(err)
 	}
