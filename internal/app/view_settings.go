@@ -8,12 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// settingsChanged stores a change and asks for the frame that shows it with
-// the new theme or metrics.
-func (a *app) settingsChanged() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
-}
-
 const (
 	settingsPageAppearance = iota
 	settingsPageTypography
@@ -111,27 +105,6 @@ func (a *app) settingsHeader() {
 
 // settingsGroup titles a block of related settings.
 func settingsGroup(icon *ui.SVG, title, hint string, actions ...func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
-}
-
-// settingsSwitchControl renders a switch and its label without a wrapping
-// row, so related preferences can also share a row without changing layout.
-func settingsSwitchControl(label, tooltip string, value *bool) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
-	return *new(bool)
-}
-
-// settingsSwitch keeps every boolean preference in the same compact form:
-// the switch itself first, then its readable label. Returning Changed lets
-// callers preserve their existing persistence or confirmation behavior.
-func settingsSwitch(label, tooltip string, value *bool) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
-	return *new(bool)
-}
-
-// settingRow is one labelled control, with its label and hint on the left and
-// the control on the right.
-func settingRow(label, hint string, control func()) {
 	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
 }
 

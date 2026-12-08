@@ -1,6 +1,9 @@
 package app
 
 import (
+	"fmt"
+	s "github.com/egoist/mygo/style"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -86,23 +89,45 @@ func normalizeFilteredRow(rows []int, selectedRow, selectedSource *int) {
 
 // listSearchField is the common quick-search row: a slash-focusable native
 // search field and a visible/total count. SearchField keeps its magnifier and
-// clear action inside the input; onChange starts the list at its first match
-// and closes any inline action whose subject may have moved.
+// clear action inside the input; onChange starts the list at its first match.
+// counts is read again after every change.
 func listSearchField(handle *ui.Element, query *string,
-	label, placeholder string, matches, total int, onChange func(),
+	label, placeholder string, counts func() (matches, total int), onChange func(),
 ) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_list_search.go
+	listSearchFieldTip(handle, query, label, placeholder, nil, counts, onChange)
 }
 
 // listSearchFieldTip is listSearchField with a tooltip on the count, for a list
 // whose number is how far it has loaded and not how many entries there are: the
 // tooltip says how to reach the rest.
 func listSearchFieldTip(handle *ui.Element, query *string,
-	label, placeholder, countTip string, matches, total int, onChange func(),
+	label, placeholder string, countTip func() string, counts func() (matches, total int), onChange func(),
 ) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_list_search.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		value := bindFunc(func() string { return *query }, func(v string) {
+			*query = v
+			if onChange != nil {
+				onChange()
+			}
+		})
+		input := ui.SearchField(value).Placeholder(tr(placeholder))
+		recordedField(input.Element).Ref(handle).Label(tr(label)).Style(s.Grow(1))
+		badge := ui.Badge(live(func() string {
+			matches, total := counts()
+			if strings.TrimSpace(*query) == "" {
+				return strconv.Itoa(total)
+			}
+			return fmt.Sprintf("%d / %d", matches, total)
+		}))
+		if countTip != nil {
+			badge.Tooltip(live(countTip))
+		}
+	})
 }
 
 func listSearchEmpty(message string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_list_search.go
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+		ui.Icon(searchIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
+		ui.Text(tr(message)).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+	})
 }
