@@ -2,10 +2,11 @@ package app
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/ui"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/style"
+	s "github.com/egoist/mygo/style"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -21,29 +22,29 @@ var reflogOperations = []string{
 
 // reflogOperation names the operation a reflog subject records.
 func reflogOperation(subject string) string {
-	s := strings.ToLower(strings.TrimSpace(subject))
+	text := strings.ToLower(strings.TrimSpace(subject))
 	switch {
-	case strings.HasPrefix(s, "commit (amend)"):
+	case strings.HasPrefix(text, "commit (amend)"):
 		return "Amend"
-	case strings.HasPrefix(s, "commit (merge)"), strings.HasPrefix(s, "merge"):
+	case strings.HasPrefix(text, "commit (merge)"), strings.HasPrefix(text, "merge"):
 		return "Merge"
-	case strings.HasPrefix(s, "commit"):
+	case strings.HasPrefix(text, "commit"):
 		return "Commit"
-	case strings.HasPrefix(s, "checkout"):
+	case strings.HasPrefix(text, "checkout"):
 		return "Checkout"
-	case strings.HasPrefix(s, "reset"):
+	case strings.HasPrefix(text, "reset"):
 		return "Reset"
-	case strings.HasPrefix(s, "rebase"):
+	case strings.HasPrefix(text, "rebase"):
 		return "Rebase"
-	case strings.HasPrefix(s, "pull"):
+	case strings.HasPrefix(text, "pull"):
 		return "Pull"
-	case strings.HasPrefix(s, "cherry-pick"):
+	case strings.HasPrefix(text, "cherry-pick"):
 		return "Cherry-pick"
-	case strings.HasPrefix(s, "revert"):
+	case strings.HasPrefix(text, "revert"):
 		return "Revert"
-	case strings.HasPrefix(s, "branch"):
+	case strings.HasPrefix(text, "branch"):
 		return "Branch"
-	case strings.HasPrefix(s, "clone"):
+	case strings.HasPrefix(text, "clone"):
 		return "Clone"
 	}
 	return "Other"
@@ -209,7 +210,7 @@ func (a *app) applyReflogFilter() {
 	a.reflogFilterSeq++
 	a.reflogFilterOpen = false
 	a.selectReflogRow(0)
-	a.reflogList.ScrollTo(0, style.Start)
+	a.reflogList.ScrollTo(0, s.Start)
 }
 
 func (a *app) clearReflogFilter() {
@@ -218,16 +219,138 @@ func (a *app) clearReflogFilter() {
 	a.reflogFilterSeq++
 	a.reflogFilterOpen = false
 	a.selectReflogRow(0)
-	a.reflogList.ScrollTo(0, style.Start)
+	a.reflogList.ScrollTo(0, s.Start)
 }
 
 // reflogFilterModal is the reflog's filter dialog, over the page it filters.
 func (a *app) reflogFilterModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/reflog_filter.go
+	a.actionDialog(func() bool { return a.reflogFilterOpen }, 580, "Filter reflog", a.closeReflogFilter,
+		func(_, _ ui.Element) {
+			draft := &a.reflogFilterDraft
+			if draft.Kinds == nil {
+				draft.Kinds = map[string]bool{}
+			}
+			a.dialogHeader(filterIcon, tr("Filter reflog"), func() string {
+				return tr("Narrow the reference movements by operation, text, author, hash and time.")
+			}, "Close filter", a.closeReflogFilter)
+			ui.Divider()
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+				a.reflogFilterBody(draft, func() map[string]int {
+					counts := map[string]int{}
+					for _, entry := range a.snapshot.Reflog {
+						counts[reflogOperation(entry.Subject)]++
+					}
+					return counts
+				})
+			})
+			ui.Divider()
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Spacer()
+				dialogSecondaryButton(tr("Clear")).OnClick(handler(a.clearReflogFilter))
+				navPrimaryButton(tr("Apply filter")).OnClick(handler(a.applyReflogFilter))
+			})
+		})
 }
 
 // reflogFilterBody lays the fields out in sections of one label over one
 // control, on a grid: operations four to a row, author and hash side by side.
-func (a *app) reflogFilterBody(draft *reflogFilter, counts map[string]int) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/reflog_filter.go
+func (a *app) reflogFilterBody(draft *reflogFilter, counts func() map[string]int) {
+	label := func(icon *ui.SVG, text string) {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			if icon != nil {
+				ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			}
+			ui.Text(tr(text)).Style(s.FontWeight(s.Bold), smallText(1))
+		})
+	}
+	field := s.Of(s.Grow(1), s.Padding(7, 10), s.Background(s.Palette.Surface), s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	popup := s.Of(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	window := ui.Current()
+	const columns = 4
+	ui.Column().Style(s.Width(s.Fill), s.Gap(18), s.Padding(0, 6, 0, 0)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				label(nil, "Operation")
+				ui.Spacer()
+				any := navButtonBase().Style(s.Padding(2, 6)).Label(tr("Any operation")).
+					OnClick(handler(func() { draft.Kinds = map[string]bool{} }))
+				any.Children(func() {
+					ui.Text(tr("Any operation")).Style(s.TextColor(s.Palette.Accent), smallText(1))
+				})
+			})
+			for start := 0; start < len(reflogOperations); start += columns {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					for _, kind := range reflogOperations[start:min(start+columns, len(reflogOperations))] {
+						ui.Row().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+							on := bindFunc(func() bool { return draft.Kinds[kind] }, func(v bool) { draft.Kinds[kind] = v })
+							ui.DynamicOn(live(func() int { return counts()[kind] }), func(count int) {
+								recordedInput(ui.Checkbox(on, fmt.Sprintf("%s (%d)", tr(kind), count))).
+									Disabled(liveBool(func() bool { return count == 0 && !draft.Kinds[kind] }))
+							})
+						})
+					}
+				})
+			}
+		})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			label(nil, "Message or branch")
+			input := ui.SearchField(bind(&draft.Text)).Placeholder(tr("Words in the entry, such as a branch name"))
+			input.OnSubmit(handler(a.applyReflogFilter))
+			recordedField(input.Element).Label(tr("Words in the entry, such as a branch name"))
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+			column := s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(8))
+			ui.Column().Style(column).Children(func() {
+				label(personIcon, "Author")
+				combo := ui.ComboboxBase(bind(&draft.Author))
+				combo.Input.Placeholder(tr("Any author"))
+				recordedInput(combo.Input.Element).Label(tr("Filter by author")).Style(field)
+				combo.Popup(func(panel ui.Element) {
+					panel.Style(popup)
+					filterPopupList(ui.Untrack(window.Theme), func() {
+						ui.DynamicOn(live(func() string {
+							return strings.Join(a.filterAuthorChoices(combo.Filter(), combo.Filtering()), "\x00")
+						}), func(authors string) {
+							if authors == "" {
+								ui.Row().Style(s.Padding(7, 10)).Children(func() {
+									ui.Text(tr("No authors match")).Style(s.TextColor(s.Palette.TextMuted))
+								})
+								return
+							}
+							for _, author := range strings.Split(authors, "\x00") {
+								combo.Item(author).Style(s.Padding(7, 10), s.Checked(s.Background(s.Palette.SurfaceHover))).
+									Children(func() { ui.Text(author).Style(s.SingleLine(true)).Tooltip(author) })
+							}
+						})
+					})
+				})
+			})
+			ui.Column().Style(column).Children(func() {
+				label(nil, "Commit hash")
+				input := ui.TextInput(bind(&draft.Hash)).Placeholder(tr("Any part of a hash"))
+				recordedField(input.Element).Label(tr("Commit hash")).Style(s.Width(s.Fill))
+			})
+		})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+				label(historyIcon, "Time range")
+				ui.Spacer()
+				for _, preset := range []struct {
+					label string
+					days  int
+				}{{"Today", 0}, {"7 days", 7}, {"30 days", 30}} {
+					navButton(tr(preset.label)).Style(s.Padding(3, 9)).OnClick(handler(func() {
+						now := time.Now()
+						start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+						draft.Since = start.AddDate(0, 0, -preset.days)
+						draft.Until = time.Time{}
+					}))
+				}
+			})
+			commitFilterTimeBound(tr("From"), &draft.Since)
+			commitFilterTimeBound(tr("To"), &draft.Until)
+		})
+	})
 }

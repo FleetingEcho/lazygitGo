@@ -129,7 +129,7 @@ func TestStashRowsOfferApplyAndDiscard(t *testing.T) {
 	if !ok {
 		t.Fatalf("the stash row is missing: %q", h.texts())
 	}
-	h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+	h.tester.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	h.refresh()
 	if err := h.tester.Click("Apply WIP: native stash"); err != nil {
 		t.Fatalf("apply from the row icon: %v", err)
@@ -140,7 +140,7 @@ func TestStashRowsOfferApplyAndDiscard(t *testing.T) {
 
 	// Discard is destructive: the row icon asks before it drops anything,
 	// and Escape leaves the saved work alone.
-	h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+	h.tester.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	h.refresh()
 	if err := h.tester.Click("Discard WIP: native stash"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
@@ -158,7 +158,7 @@ func TestStashRowsOfferApplyAndDiscard(t *testing.T) {
 	}
 
 	// The dialog's own button is the only thing that runs the drop.
-	h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+	h.tester.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	h.refresh()
 	if err := h.tester.Click("Discard WIP: native stash"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
@@ -235,7 +235,7 @@ func TestStashFileRowsOfferApplyAndDiscard(t *testing.T) {
 	if !ok {
 		t.Fatalf("the file row is missing: %q", h.texts())
 	}
-	h.tester.MoveTo(ui.Point{X: one.X+one.W/2, Y: one.Y+one.H/2})
+	h.tester.MoveTo(ui.Point{X: one.X + one.W/2, Y: one.Y + one.H/2})
 	h.refresh()
 	if err := h.tester.Click("Apply one.txt"); err != nil {
 		t.Fatalf("apply from the row icon: %v", err)
@@ -254,7 +254,7 @@ func TestStashFileRowsOfferApplyAndDiscard(t *testing.T) {
 	if !ok {
 		t.Fatalf("the file row is missing: %q", h.texts())
 	}
-	h.tester.MoveTo(ui.Point{X: one.X+one.W/2, Y: one.Y+one.H/2})
+	h.tester.MoveTo(ui.Point{X: one.X + one.W/2, Y: one.Y + one.H/2})
 	h.refresh()
 	if err := h.tester.Click("Discard one.txt"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
@@ -276,7 +276,7 @@ func TestStashFileRowsOfferApplyAndDiscard(t *testing.T) {
 
 	// The dialog's button runs the rewrite, passing the stash's name so the
 	// rewritten entry keeps it.
-	h.tester.MoveTo(ui.Point{X: one.X+one.W/2, Y: one.Y+one.H/2})
+	h.tester.MoveTo(ui.Point{X: one.X + one.W/2, Y: one.Y + one.H/2})
 	h.refresh()
 	if err := h.tester.Click("Discard one.txt"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
