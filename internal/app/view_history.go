@@ -1,9 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -74,7 +79,6 @@ func (a *app) confirmAbortOperation() {
 	})
 }
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // commitMessageDetailState is the lazily read, read-only message of the
 // selected commit. Its generation rejects an A-B-A completion even when a
 // backend returns a result after its context has been cancelled.
@@ -113,7 +117,6 @@ func (s *commitMessageDetailState) resetSelection() {
 	s.showLoading = false
 	s.reserveHeight = false
 	s.error = ""
-	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	scrollToTop(s.scroll)
 }
 
@@ -450,46 +453,257 @@ func (a *app) requestMoreCommits() {
 }
 
 // commitListFooter says whether older commits remain, and reports the read of
-// them, under the commit list History and the Graph share.
-func (a *app) commitListFooter() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
-}
-
-// filteredCommitFooter says whether more matches remain below a narrowed
-// commit list, and reports the read of them. The list is History's or the
-// Graph's, whichever the user is on.
-func (a *app) filteredCommitFooter(theme *ui.Theme, target int, query *commitQuery) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+// them, under the commit list History and the Graph share. target names the
+// page whose list it is under.
+func (a *app) commitListFooter(target int) {
+	type footer struct {
+		narrowed, loading, more bool
+		err                     string
+	}
+	ui.DynamicOn(live(func() footer {
+		if query := a.commitQueryFor(target); query.narrows() {
+			return footer{true, query.loading, query.more, query.err}
+		}
+		return footer{false, a.commitsLoading, a.commitsMore, a.commitsError}
+	}), func(state footer) {
+		loading, failed, end := "Loading older commits", "Could not load older commits.", "Beginning of history"
+		retry := func() {
+			a.commitsError = ""
+			a.requestMoreCommits()
+		}
+		if state.narrowed {
+			loading, failed, end = "Loading older matches", "Could not load older matches.", "Every matching commit is shown"
+			retry = func() {
+				a.commitQueryFor(target).err = ""
+				a.requestMoreFilteredCommits(target)
+			}
+		}
+		muted := s.Of(s.TextColor(s.Palette.TextMuted), smallText(1))
+		switch {
+		case state.loading:
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Spinner().Label(tr(loading))
+				ui.Text(tr(loading + "…")).Style(muted)
+			})
+		case state.err != "":
+			ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(tr(failed)).Style(s.TextColor(s.Palette.Danger), smallText(1), s.Grow(1))
+					navButton(tr("Retry")).OnClick(handler(retry))
+				})
+				ui.Text(state.err).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true)).Tooltip(state.err)
+			})
+		case !state.more:
+			ui.Text(tr(end)).Style(muted)
+		}
+	})
 }
 
 func (a *app) historyView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		// History opens on the branch checked out, and follows a checkout
+		// while it holds that default.
+		a.keepCommitFilterDefault(sectionHistory)
+	})
+	a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionHistory],
+		"Expand list pane", a.historyListPane, a.commitDetailPane)
+}
+
+func (a *app) historyListPane() {
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
+		a.historyListHeader()
+		a.commitSelectionBar()
+		ui.Show(live(func() bool { return len(a.visibleCommits()) > 0 }), func() {
+			ui.DynamicOn(live(func() string { return a.historyFilter.err }), func(err string) {
+				if err != "" {
+					ui.Text(err).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(err)
+				}
+			})
+			a.commitListElement(a.historyRow)
+			a.commitListFooter(sectionHistory)
+		}, func() {
+			a.commitEmptyView(sectionHistory)
+		})
+	})
+}
+
+// historyRow is one commit of the History list. It is made once for its
+// commit; the marks that change without it are bound.
+func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
+	marked := live(func() bool { return a.markedBaseCommit.Hash != "" && a.markedBaseCommit.Hash == commit.Hash })
+	secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), restyled(func(t *ui.Theme) s.Attr {
+		padding := s.Padding(7, 8+scrollbarGutter(t), 7, 8)
+		if marked() {
+			return s.Of(padding, s.Background(t.Warning.Alpha(0.12)), s.BorderWidth(1),
+				s.BorderColor(t.Warning.Alpha(0.55)), s.Radius(t.Radius))
+		}
+		return padding
+	}))
+	element.Children(func() {
+		a.commitSelectionCheckbox(commit)
+		a.authorAvatar(commit, 18)
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(commit.Subject).Style(s.SingleLine(true))
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true))
+				ui.Show(marked, func() { ui.Badge(tr("Rebase base")) })
+				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true))
+				if relTime(commit.UnixTimestamp) != "" {
+					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true))
+				}
+			})
+		})
+		a.commitDiffStatBlocks(commit)
+	})
+	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
+		a.commitRowMenu(m, commit, services)
+	})
+}
+
+// commitRowInput gives a commit row its batch click and its context menu. A
+// right click chooses the row first, so the highlight and the menu agree.
+func (a *app) commitRowInput(element ui.Element, commit repository.Commit, row ui.ListRow, menu func(*ui.Menu, uiServices)) {
+	choose := func() { a.commitList.chooseRow(row.Index()) }
+	services := currentServices()
+	element.OnClick(handler(func() {
+		choose()
+		a.commitList.Focus()
+		if a.commitSelectionMode {
+			a.toggleCommitForBatch(commit)
+		}
+	}))
+	element.ObserveInput(a.rightClickChooses(handler(choose)))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		choose()
+		menu(m, services)
+		redraw()
+	})
 }
 
 // historyListHeader keeps the title, match count and controls on the first
 // line. The applied filter, including a long branch name, gets the second.
 func (a *app) historyListHeader() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	filtered := func() bool { return a.historyFilter.narrows() }
+	ui.Column().Style(s.Gap(6)).Children(func() {
+		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
+		roomy := func() bool {
+			need := commitHeaderRoomyWidth
+			if filtered() {
+				need += 32 // the button that clears the filter is one more
+			}
+			return a.headerHasRoom(header, need)
+		}
+		header.Children(func() {
+			paneTitle(historyIcon, "Commits")
+			type status struct{ filtered, loading, failed bool }
+			ui.DynamicOn(live(func() status {
+				return status{filtered(), a.historyFilter.loading, a.historyFilter.err != ""}
+			}), func(state status) {
+				switch {
+				case !state.filtered:
+				case state.loading:
+					ui.Spinner().Label(tr("Searching commits"))
+				case !state.failed:
+					commitCountBadge(func() (int, bool) { return len(a.historyFilter.matches), a.historyFilter.more })
+				}
+			})
+			ui.Spacer().Style(s.Grow(1))
+			a.commitRefreshButton()
+			ui.Show(live(roomy), func() {
+				commitHeaderButton("Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
+			})
+			ui.Show(live(func() bool { return roomy() || a.commitSelectionMode }), a.commitSelectionModeButton)
+			ui.Show(live(func() bool { return roomy() && a.historyChangesAvailable() }), func() {
+				commitHeaderButton(historyChangesLabel, "Find text added or removed in commit history", fileCodeIcon, func() {
+					a.openHistoryChanges(nil)
+				})
+			})
+			commitFilterButton("Search and filter the commit list", filtered, func() { a.openCommitFilter(sectionHistory) })
+			ui.Show(live(filtered), func() {
+				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionHistory) })
+			})
+			paneCollapseButton(&a.workspacePaneCollapsed[sectionHistory], "Collapse list pane")
+		})
+		ui.DynamicOn(live(func() string {
+			if filtered() {
+				return commitFilterSummary(a.historyFilter.applied)
+			}
+			return ""
+		}), func(summary string) {
+			if summary != "" {
+				ui.Row().Children(func() { ui.Badge(summary) })
+			}
+		})
+		// Clearing the filter drops the default of the checked-out branch:
+		// the list is every branch's commits, and the page says so.
+		ui.Show(live(func() bool {
+			return !filtered() && !a.historyFilter.defaulted && !a.historyFilter.pending && a.snapshot.Branch != ""
+		}), func() {
+			ui.Row().Children(func() {
+				ui.Badge(tr("All branches")).Tooltip(tr("Showing the commits of every branch. Filter by branch to narrow the list."))
+			})
+		})
+	})
 }
 
 // commitEmptyView explains an empty commit list: a filter with no matches, a
 // read still running, a failed read, or a repository without commits. target
 // names the page, History or the Graph, so the clear and retry controls act on
 // the filter that emptied it.
-func (a *app) commitEmptyView(theme *ui.Theme, target int) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+func (a *app) commitEmptyView(target int) {
+	type empty struct {
+		reading, filtered, loading bool
+		err                        string
+	}
+	ui.DynamicOn(live(func() empty {
+		query := a.commitQueryFor(target)
+		return empty{a.repositoryDetailsLoading, query.narrows(), query.loading, query.err}
+	}), func(state empty) {
+		centered := func() ui.Element {
+			return ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(24))
+		}
+		muted := s.Of(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+		title := s.Of(s.FontWeight(s.Bold), s.TextAlign(s.Center))
+		switch {
+		case state.reading:
+			// A progressive core has no commits until its deferred history
+			// lands. That is a loading state, not an empty repository.
+			loadingPane("Loading commits", "Reading the branch's history…")
+		case state.filtered && state.loading:
+			loadingPane("Searching commits", "Searching commits…")
+		case state.filtered && state.err != "":
+			centered().Children(func() {
+				ui.Icon(filterIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Danger))
+				ui.Text(tr("The filter could not read the commits.")).Style(title)
+				ui.Text(state.err).Style(muted)
+				navPrimaryButton(tr("Try again")).OnClick(handler(func() {
+					a.commitQueryFor(target).err = ""
+					a.runCommitFilter(target, "")
+				}))
+			})
+		case state.filtered:
+			centered().Children(func() {
+				ui.Icon(filterIcon).Style(s.FontSize(24), s.TextColor(s.Palette.TextMuted))
+				ui.Text(tr("No commits match the filter.")).Style(title)
+				ui.Text(tr("Clear the filter to see every commit again.")).Style(muted)
+				navButton(tr("Clear filters")).OnClick(handler(func() { a.clearCommitFilter(target) }))
+			})
+		default:
+			centered().Children(func() {
+				ui.Text(tr("No commits yet")).Style(muted)
+			})
+		}
+	})
 }
 
 // commitDetailPane is the chosen History or Graph commit. The card itself is
 // also used by Reflog, whose entries name commits but offer different actions.
 func (a *app) commitDetailPane() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	a.commitDetailCard(a.selectedVisibleCommit, "Select a commit", a.commitActionIcons)
 }
 
-// commitDetailCard renders one commit's metadata, changed files, and selected
-// file diff. Keeping the data source outside the card lets History, Graph and
-// Reflog share the useful detail view without making their list selections
-// alias one another.
+// selectCommitFileRow chooses a row of the commit's file list.
 func (a *app) selectCommitFileRow(row int) {
 	selectFileTreeRow(a.commitFileRows, row, &a.selectedCommitFileRow, &a.selectedCommitFile)
 	if a.selectedCommitFile >= 0 {
@@ -527,7 +741,38 @@ const (
 // side-by-side and stacked panes. The two icons stay visible together so the
 // current choice is clear without opening a menu.
 func (a *app) commitDetailsLayoutControl() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	track := ui.Row().Role(ui.RoleGroup).Label(tr("Commit details layout")).
+		Style(s.Align(s.Center), s.Padding(2), s.Gap(2), s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	track.Children(func() {
+		for i, option := range []struct {
+			label string
+			icon  *ui.SVG
+		}{
+			{"Switch layout (Left/Right)", splitIcon},
+			{"Switch layout (Top/Bottom)", diffUnifiedIcon},
+		} {
+			chosen := liveBool(func() bool { return a.commitDetailsLayout == i })
+			segment := navButtonBase().Label(tr(option.label)).Tooltip(tr(option.label)).Checked(chosen)
+			segment.Style(s.Width(26), s.Height(22), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
+				restyled(func(t *ui.Theme) s.Attr {
+					radius := s.Of(s.Radius(max(t.Radius-2, 0)), s.BorderWidth(1))
+					if chosen() {
+						return s.Of(radius, s.Background(t.Accent.Alpha(0.14)), s.TextColor(t.Accent), s.BorderColor(t.Accent.Alpha(0.55)))
+					}
+					return s.Of(radius, s.BorderColor(t.Border.Alpha(0)), s.Hover(s.Background(t.SurfaceHover)))
+				}))
+			segment.OnClick(handler(func() {
+				if a.commitDetailsLayout == i {
+					return
+				}
+				a.commitDetailsLayout = i
+				a.settings.CommitDetailsLayout = i
+				a.saveSettings()
+			}))
+			segment.Children(func() { ui.Icon(option.icon).Style(s.FontSize(14)) })
+		}
+	})
 }
 
 // commitDetailsSplit keeps independent divider positions for the two layouts,
@@ -535,16 +780,68 @@ func (a *app) commitDetailsLayoutControl() {
 // leaves half the visual gap beside the divider, keeping the draggable line
 // centered in open space instead of pressed against either pane's content.
 func (a *app) commitDetailsSplit(first, second func()) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
-	return *new(ui.Element)
+	return a.commitDetailsSplitWith(&a.commitFilesWidth, &a.commitFilesHeight,
+		&a.commitFilesCollapsed, first, second)
 }
 
 // commitDetailsSplitWith shares the layout while keeping each data source's
 // divider and collapse state independent.
 func (a *app) commitDetailsSplitWith(width, height *float32, collapsed *bool,
 	first, second func()) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
-	return *new(ui.Element)
+	host := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
+	size := host.Size()
+	// A pane too narrow for the files beside the diff stacks them instead, so
+	// the file list keeps its search and collapse controls whatever layout is
+	// chosen.
+	ui.Watch(func() float32 { return size.Get().Width }, func(w, _ float32) {
+		if w <= 0 {
+			return
+		}
+		if a.commitDetailsNarrow == nil {
+			a.commitDetailsNarrow = map[*float32]bool{}
+		}
+		// A hysteresis band keeps the layout from flipping at the threshold.
+		narrow := a.commitDetailsNarrow[width]
+		switch {
+		case w < commitDetailsMinSideBySide:
+			narrow = true
+		case w > commitDetailsMinSideBySide+40:
+			narrow = false
+		}
+		if narrow != a.commitDetailsNarrow[width] {
+			a.commitDetailsNarrow[width] = narrow
+			redraw()
+		}
+	})
+	host.Children(func() {
+		ui.DynamicOn(live(func() bool {
+			return a.commitDetailsLayout == commitDetailsTopBottom || a.commitDetailsNarrow[width]
+		}), func(vertical bool) {
+			const inset = commitDetailsPaneGap / 2
+			pane := func(before bool, content func()) func() {
+				var padding s.Attr
+				switch {
+				case vertical && before:
+					padding = s.Padding(0, 0, inset, 0)
+				case vertical:
+					padding = s.Padding(inset, 0, 0, 0)
+				case before:
+					padding = s.Padding(0, inset, 0, 0)
+				default:
+					padding = s.Padding(0, 0, 0, inset)
+				}
+				return func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), padding).Children(content)
+				}
+			}
+			if vertical {
+				collapsiblePaneSplitVertical(height, collapsed, "Expand changed files", pane(true, first), pane(false, second))
+				return
+			}
+			collapsiblePaneSplitNested(width, collapsed, "Expand changed files", pane(true, first), pane(false, second))
+		})
+	})
+	return host
 }
 
 // commitDetailsMinSideBySide is the narrowest pane that still holds a file list
@@ -602,62 +899,493 @@ func (a *app) historyCommitDetailViewState() commitDetailViewState {
 	}
 }
 
-func (a *app) commitDetailCard(commit *repository.Commit, emptyLabel string,
+// commitDetailCard shows the commit chosen reports, with the History page's
+// reads and selections.
+func (a *app) commitDetailCard(chosen func() (repository.Commit, bool), emptyLabel string,
 	actionIcons func(repository.Commit)) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).Children(func() {
+		a.commitDetailBody(chosen, emptyLabel, actionIcons, a.historyCommitDetailViewState())
+	})
 }
 
 const commitMessageDefaultHeight = float32(120)
 
 // commitMessageBody shows the message read-only. When a body is present,
 // commitDetailBody places this view above a draggable middle divider.
-func (a *app) commitMessageBody(commit repository.Commit, state commitDetailViewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
-}
-
-// commitMessageBodyWithScrollState accepts a distinct widget state when the
-// normal details and fullscreen details are mounted together. A nil state
-// keeps scrolling in the element's own identity instead of sharing a Handle.
-func (a *app) commitMessageBodyWithScrollState(commit repository.Commit, state commitDetailViewState, scrollState *ui.ScrollState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+func (a *app) commitMessageBody(commit func() (repository.Commit, bool), state commitDetailViewState) {
+	a.commitDescriptionView(commit, state, lazyScroll(&state.message.scroll))
 }
 
 // commitDetailBody is the one presentation used by History, Graph, Reflog,
 // and Branches. Data loading and commit actions remain specific to the caller.
-func (a *app) commitDetailBody(commit *repository.Commit, emptyLabel string,
+func (a *app) commitDetailBody(chosen func() (repository.Commit, bool), emptyLabel string,
 	actionIcons func(repository.Commit), state commitDetailViewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	a.commitDetailBodyWithOptions(chosen, emptyLabel, actionIcons, state, false, nil)
 }
 
 // commitDetailMetadataBody reuses the commit metadata and Markdown body
 // without duplicating the files/diff that the fullscreen diff already owns.
-func (a *app) commitDetailMetadataBody(commit *repository.Commit, state commitDetailViewState, scrollState *ui.ScrollState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+func (a *app) commitDetailMetadataBody(chosen func() (repository.Commit, bool), state commitDetailViewState, scrollState *ui.ScrollState) {
+	a.commitDetailBodyWithOptions(chosen, "Select a commit", nil, state, true, scrollState)
+}
+
+// requestCommitDetailReads starts the reads the shown commit still lacks. Each
+// request skips what it already holds, so it is safe after every change; it
+// reports whether one changed what the pane shows.
+func (a *app) requestCommitDetailReads(commit repository.Commit, state commitDetailViewState, metadataOnly bool) bool {
+	before := commitDetailReadState(state)
+	folded := !metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata()
+	if !folded {
+		state.requestMessage(commit)
+	}
+	if !metadataOnly && !commit.IsInternalRecoveryMetadata() {
+		state.requestDetails(commit)
+		files := *state.files
+		if files != nil {
+			*state.fileRows = a.syncCommitFileRows(state, files)
+			normalizeFileTreeRow(*state.fileRows, state.selectedFileRow, state.selectedFile)
+			if at := *state.selectedFile; at >= 0 && at < len(files) && !*state.filesLoading && *state.filesError == "" {
+				state.requestDiff(commit, files[at])
+			}
+		}
+	}
+	return before != commitDetailReadState(state)
+}
+
+type commitDetailRead struct {
+	message, files, diff               string
+	messageLoading, filesLoading, load bool
+	rows, row, file                    int
+}
+
+func commitDetailReadState(state commitDetailViewState) commitDetailRead {
+	return commitDetailRead{
+		message: state.message.hash, files: *state.filesHash, diff: *state.diffPath,
+		messageLoading: state.message.loading, filesLoading: *state.filesLoading, load: *state.diffLoading,
+		rows: len(*state.fileRows), row: *state.selectedFileRow, file: *state.selectedFile,
+	}
 }
 
 // commitDetailBodyWithOptions optionally restricts the shared renderer to
 // metadata and message content for the expandable full-window detail pane.
-func (a *app) commitDetailBodyWithOptions(commit *repository.Commit, emptyLabel string,
+// chosen is read again after every change.
+func (a *app) commitDetailBodyWithOptions(chosen func() (repository.Commit, bool), emptyLabel string,
 	actionIcons func(repository.Commit), state commitDetailViewState, metadataOnly bool, scrollState *ui.ScrollState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if commit, ok := chosen(); ok && a.requestCommitDetailReads(commit, state, metadataOnly) {
+			redraw()
+		}
+	})
+	ui.Show(live(func() bool { _, ok := chosen(); return ok }), func() {
+		a.commitDetailHeader(chosen, actionIcons, state, metadataOnly)
+		type shape struct{ folded, internal, described bool }
+		ui.DynamicOn(live(func() shape {
+			commit, _ := chosen()
+			internal := commit.IsInternalRecoveryMetadata()
+			folded := !metadataOnly && a.settings.CommitInfoCollapsed && !internal
+			return shape{folded, internal,
+				!folded && (state.message.reserveHeight || state.message.message.Description != "")}
+		}), func(now shape) {
+			switch {
+			case metadataOnly:
+				a.commitDescriptionView(chosen, state, scrollState)
+			case now.folded:
+				a.commitFilesAndDiff(chosen, state)
+			case now.internal:
+				a.commitMessageBody(chosen, state)
+				internalRecoveryMetadataNotice()
+			case now.described:
+				a.commitDescriptionSplit(chosen, state, func() { a.commitFilesAndDiff(chosen, state) })
+			default:
+				a.commitMessageBody(chosen, state)
+				a.commitFilesAndDiff(chosen, state)
+			}
+		})
+	}, func() {
+		a.emptyRegion("empty-commit-details", tr(emptyLabel),
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+			ui.Text(tr(emptyLabel)).Style(s.TextColor(s.Palette.TextMuted))
+		})
+	})
 }
+
+// commitDetailHeader is the title, actions and metadata of the shown commit.
+// It is made anew for another commit; the files and diff below are not.
+func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), actionIcons func(repository.Commit),
+	state commitDetailViewState, metadataOnly bool) {
+	type identity struct {
+		hash, subject, tags, coAuthors string
+		folded                         bool
+		tab                            int
+	}
+	coAuthorsOf := func(commit repository.Commit) []coAuthor {
+		// The Co-authored-by lines are known once the message is read.
+		if m := state.message; m.hash == commit.Hash && !m.loading && m.error == "" {
+			return commitCoAuthors(m.message.Description)
+		}
+		return nil
+	}
+	ui.DynamicOn(live(func() identity {
+		commit, _ := chosen()
+		labels := make([]string, 0, 2)
+		for _, other := range coAuthorsOf(commit) {
+			labels = append(labels, other.label())
+		}
+		return identity{commit.Hash, commit.Subject, strings.Join(commit.Tags, ", "), strings.Join(labels, "\n"),
+			!metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata(), a.workspaceTab}
+	}), func(shown identity) {
+		commit, ok := ui.Untrack(func() commitChoice {
+			commit, ok := chosen()
+			return commitChoice{commit, ok}
+		}).split()
+		if !ok {
+			return
+		}
+		services := currentServices()
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			title := ui.Text(commit.Subject).Tooltip(commit.Subject).
+				Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+			// The title is text worth taking: a double click copies it.
+			title.OnPointer(func(event ui.PointerEvent) {
+				if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
+					a.notifyCopied(services, "title", commit.Subject)
+					redraw()
+				}
+			})
+			if !metadataOnly {
+				if shown.tab == sectionCompare {
+					a.compareDetailMaxButton()
+				} else {
+					a.expandDiffButton()
+				}
+			}
+		})
+		if actionIcons != nil {
+			a.keyboardBar("actions", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.Wrap(true)),
+				func() { actionIcons(commit) })
+		}
+		if !metadataOnly {
+			a.diffViewOptionsWith(a.commitDetailsLayoutControl, false)
+			a.customPatchBar()
+		}
+		copyLabel := "Copy commit hash"
+		if shown.tab == sectionReflog {
+			copyLabel = "Copy reflog commit hash"
+		}
+		// The author, the time and the description can be folded away, so the
+		// files and the diff below get the room; the choice is kept between runs.
+		if metadataOnly {
+			a.commitHashRow(commit, copyLabel)
+		} else {
+			a.commitHashRowWith(commit, copyLabel, a.commitInfoToggle)
+		}
+		if shown.folded {
+			return
+		}
+		muted := s.TextColor(s.Palette.TextMuted)
+		if commit.AuthorName != "" || commit.AuthorEmail != "" {
+			person := func(avatar repository.Commit, label, tooltip string) {
+				ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(8)).Children(func() {
+					a.authorAvatar(avatar, 24)
+					ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(tooltip)
+				})
+			}
+			// The co-authors follow the author, on the same line while they fit.
+			coAuthors := ui.Untrack(func() []coAuthor { return coAuthorsOf(commit) })
+			ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+				switch {
+				case commit.AuthorName == "":
+					person(commit, commit.AuthorEmail, commit.AuthorEmail)
+				case commit.AuthorEmail == "":
+					person(commit, commit.AuthorName, commit.AuthorName)
+				default:
+					who := fmt.Sprintf("%s <%s>", commit.AuthorName, commit.AuthorEmail)
+					person(commit, who, who)
+				}
+				for _, other := range coAuthors {
+					person(repository.Commit{Hash: commit.Hash, AuthorName: other.Name, AuthorEmail: other.Email},
+						other.label(), trf("Co-author: %s", other.label()))
+				}
+			})
+		}
+		if relTime(commit.UnixTimestamp) != "" {
+			ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(muted)
+		}
+		if len(commit.Tags) > 0 {
+			ui.Text(trf("Tags: %s", shown.tags)).Style(muted)
+		}
+	})
+}
+
+type commitChoice struct {
+	commit repository.Commit
+	ok     bool
+}
+
+func (c commitChoice) split() (repository.Commit, bool) { return c.commit, c.ok }
 
 // commitFilesAndDiff is the changed files of a commit beside the diff of the one
 // chosen, on the sash the user drags. The commit details and the Worktrees page
-// both draw their changes with it.
-func (a *app) commitFilesAndDiff(commit *repository.Commit, state commitDetailViewState) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+// both draw their changes with it. The caller starts the reads.
+func (a *app) commitFilesAndDiff(chosen func() (repository.Commit, bool), state commitDetailViewState) {
+	commit := func() repository.Commit {
+		commit, _ := chosen()
+		return commit
+	}
+	type shape struct {
+		waiting, unread, empty bool
+		err                    string
+		commit                 string
+	}
+	ui.DynamicOn(live(func() shape {
+		files := *state.files
+		now := shape{
+			waiting: *state.filesLoading && files == nil,
+			unread:  files == nil,
+			empty:   files != nil && len(files) == 0 && !*state.filesLoading && *state.filesError == "",
+			err:     *state.filesError,
+		}
+		if now.empty {
+			now.commit = commit().Hash
+		}
+		return now
+	}), func(now shape) {
+		if now.waiting {
+			a.delayedLoadingPane("commit-files-pane", "Loading commit details", "Loading commit details…")
+			return
+		}
+		if now.err != "" {
+			ui.Text(now.err).Style(s.TextColor(s.Palette.Danger))
+		}
+		if now.unread {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				navButton(tr("Load changed files")).OnClick(handler(func() {
+					// Drop the failed read's key so this click reads it again.
+					*state.filesHash = ""
+					state.requestDetails(commit())
+				}))
+			})
+			return
+		}
+		if now.empty {
+			// Once an empty result is final, a zero-row file list and its
+			// divider have nothing to offer. The explanation takes the pane.
+			emptyCommitNotice(ui.Untrack(commit))
+			return
+		}
+		a.commitDetailsSplitWith(state.filesWidth, state.filesHeight, state.filesCollapsed,
+			func() { a.commitFileColumn(commit, state) },
+			func() { a.commitDiffColumn(commit, state) })
+	})
+}
+
+// commitFileColumn is the changed files of the commit, as a tree or a list.
+func (a *app) commitFileColumn(commit func() repository.Commit, state commitDetailViewState) {
+	files := func() []repository.CommitFile { return *state.files }
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(6)).Children(func() {
+		a.keyboardBar("files", ui.Row().Style(s.Align(s.Center), s.Gap(7)), func() {
+			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+			ui.Text(tr(cmp.Or(state.filesTitle, "Commit files"))).Style(s.FontWeight(s.Bold), s.Grow(1))
+			ui.Badge(live(func() string { return strconv.Itoa(len(files())) }))
+			ui.DynamicOn(live(func() string { return commit().Hash }), func(string) {
+				a.largeCommitBadge(ui.Untrack(commit), ui.Untrack(files), state)
+			})
+			a.commitFileFinderButton()
+			a.fileTreeModeButton()
+			a.delayedSpinner("commit-files-header", func() bool { return *state.filesLoading }, "Loading commit details")
+			paneCollapseButton(state.filesCollapsed, "Collapse changed files").Style(s.Margin(0, 8, 0, 0))
+		})
+		a.commitFileFinderRow(files)
+		ui.Show(live(func() bool { return len(*state.fileRows) == 0 && a.commitFileFinderQuery() != "" }), func() {
+			listSearchEmpty("No files match this filter")
+		}, func() {
+			var guides treeGuideLayout
+			var guidesFor []fileTreeRow
+			guidesOf := func() treeGuideLayout {
+				rows := *state.fileRows
+				if guides == nil || len(rows) != len(guidesFor) || len(rows) > 0 && &rows[0] != &guidesFor[0] {
+					guides, guidesFor = treeGuideGroups(rows), rows
+				}
+				return guides
+			}
+			state.fileList.Chosen = state.selectFileRow
+			list := a.keyboardList(state.fileList,
+				func() []commitFileRow { return commitFileRows(commit().Hash, files(), *state.fileRows) },
+				commitFileRow.key,
+				func(item commitFileRow, row ui.ListRow) { a.commitFileListRow(item, row, commit, state, guidesOf()) })
+			list.Style(s.Grow(1), s.MinHeight(0))
+			// A programmatic choice has no list input for MyGo to reveal.
+			ui.Watch(live(func() int { return *state.selectedFileRow }), func(row, _ int) {
+				if row >= 0 {
+					state.fileList.ScrollIntoView(row)
+				}
+			})
+		})
+	})
+}
+
+// commitFileRow is one row of a commit's file list: a folder, or a file with
+// what its row shows.
+type commitFileRow struct {
+	commit string
+	tree   fileTreeRow
+	file   repository.CommitFile
+}
+
+type commitFileKey struct {
+	commit, name string
+	directory    bool
+	file         repository.CommitFile
+}
+
+func (r commitFileRow) key() commitFileKey {
+	if r.tree.isDirectory() {
+		return commitFileKey{commit: r.commit, name: r.tree.path, directory: true}
+	}
+	return commitFileKey{commit: r.commit, name: r.tree.name, file: r.file}
+}
+
+func commitFileRows(hash string, files []repository.CommitFile, rows []fileTreeRow) []commitFileRow {
+	items := make([]commitFileRow, 0, len(rows))
+	for _, row := range rows {
+		item := commitFileRow{commit: hash, tree: row}
+		if !row.isDirectory() {
+			if row.source < 0 || row.source >= len(files) {
+				continue
+			}
+			item.file = files[row.source]
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
+func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func() repository.Commit,
+	state commitDetailViewState, guides treeGuideLayout) {
+	choose := func() {
+		state.selectFileRow(row.Index())
+	}
+	if item.tree.isDirectory() {
+		ui.DynamicOn(row.Selected, func(selected bool) {
+			directory := a.fileTreeDirectoryRow(state.scope, item.tree, selected, func() {
+				state.fileList.Choose(row.Index())
+				choose()
+			})
+			guides.decorate(directory, item.tree, row)
+		})
+		return
+	}
+	file := item.file
+	window := ui.Current()
+	services := currentServices()
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
+		s.Padding(6, 8, 6, float32(8+16*item.tree.depth)))
+	hover := ui.NewSignal(false)
+	element.OnHover(func(in bool) { hover.Set(in) })
+	a.pinDiffTabOnDoubleClick(element, file.Path)
+	guides.decorate(element, item.tree, row).Children(func() {
+		fileTypeMark(file.Path, 13, row.Selected)
+		ui.Text(item.tree.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
+		if state.fileActions != nil {
+			ui.Show(func() bool { return hover.Get() || row.Selected() }, func() {
+				state.fileActions(commit(), file)
+			})
+		}
+		ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
+		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {
+			if row.Selected() {
+				return s.TextColor(s.Palette.AccentText)
+			}
+			return s.TextColor(window.Theme().Warning)
+		}))
+	})
+	element.ObserveInput(a.rightClickChooses(handler(func() {
+		state.fileList.Choose(row.Index())
+		choose()
+	})))
+	row.Element().PopoverMenu(func(m *ui.Menu) {
+		current := commit()
+		if state.fileMenu != nil {
+			state.fileMenu(m, current, file, services)
+			return
+		}
+		a.commitFileMenu(m, &current, file, services)
+	})
+}
+
+// commitDiffColumn shows the diff of the chosen file.
+func (a *app) commitDiffColumn(commit func() repository.Commit, state commitDetailViewState) {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+		a.zenTabStrip()
+		type shown struct {
+			loading, empty bool
+			err, path      string
+			diff           *editor.DiffState
+			media          *mediaReview
+			commit         string
+		}
+		ui.DynamicOn(live(func() shown {
+			hasDiff := *state.diffState != nil || *state.diffMedia != nil
+			now := shown{
+				loading: (*state.filesLoading || *state.diffLoading) && !hasDiff,
+				err:     *state.diffError,
+				diff:    *state.diffState,
+				media:   *state.diffMedia,
+				empty:   len(*state.files) == 0 && !*state.filesLoading && *state.filesError == "",
+			}
+			if now.diff == nil {
+				now.path = *state.diffPath
+				now.commit = commit().Hash
+			}
+			return now
+		}), func(now shown) {
+			switch {
+			case now.loading:
+				a.delayedLoadingPane("commit-diff-pane", "Loading diff", "Loading diff…")
+			case now.err != "":
+				ui.Text(now.err).Style(s.TextColor(s.Palette.Danger))
+			case now.diff != nil:
+				a.keyboardDiffViewer(now.diff)
+			case now.empty:
+				emptyCommitNotice(ui.Untrack(commit))
+			default:
+				noTextualDiffOrMedia(now.media, now.path)
+			}
+		})
+	})
 }
 
 // emptyCommitNotice says why a commit lists no files. A merge is compared with
 // its first parent, so one whose result equals it kept nothing from the other
 // parents; that is a finding about the merge, not a failed read.
 func emptyCommitNotice(commit repository.Commit) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	title, detail := tr("This commit changes no files"), ""
+	if commit.RecoveryPoint {
+		title = tr("Recovery snapshot")
+		detail = tr("This recovery snapshot has no changes against its first parent. Its saved index, untracked files, and recovery metadata are retained in the other parents. Nothing failed to load.")
+	} else if commit.IsInternalRecoveryHelper() {
+		title = tr("Internal recovery structure")
+		detail = tr("This helper commit has no changes against its first parent. Nothing failed to load.")
+	} else if len(commit.Parents) > 1 {
+		title = tr("No changes against the first parent")
+		detail = trf("This merge produced the same files as its first parent (%s), so nothing from the other parent changed the result. Its other parents differ from it, but those changes were not kept.",
+			shortParentHash(commit.Parents[0]))
+	}
+	commitNotice(title, detail)
+}
+
+func commitNotice(title, detail string) {
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Padding(16)).Children(func() {
+		ui.Text(title).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
+		if detail != "" {
+			ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), smallText(1))
+		}
+	})
 }
 
 func internalRecoveryMetadataNotice() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	commitNotice(tr("Internal recovery structure"),
+		tr("This commit stores the app's recovery archive. Its raw tree is intentionally not diffed because it can contain the full index, worktree, and pinned objects."))
 }
 
 func shortParentHash(hash string) string {
@@ -667,5 +1395,36 @@ func shortParentHash(hash string) string {
 // commitInfoToggle folds or unfolds the author, time and description of the
 // commit shown in the detail pane.
 func (a *app) commitInfoToggle() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
+	folded := liveBool(func() bool { return a.settings.CommitInfoCollapsed })
+	words := func() (string, string) {
+		if folded() {
+			return tr("Show commit information"), tr("Show the author, time and description")
+		}
+		return tr("Hide commit information"), tr("Hide the author, time and description to give the files and diff more room")
+	}
+	button := navButtonBase().Label(func() string { label, _ := words(); return label }).
+		Tooltip(func() string { _, tooltip := words(); return tooltip })
+	barMember(button)
+	// Folded, the button shows it, as the diff options show what is on, so
+	// the hidden information is not mistaken for missing.
+	button.Style(s.Padding(3), s.NoShrink(true), restyled(func(t *ui.Theme) s.Attr {
+		if folded() {
+			return s.Of(s.Radius(t.Radius), s.Background(t.Accent.Alpha(0.22)), s.BorderWidth(1),
+				s.BorderColor(t.Accent.Alpha(0.55)), s.TextColor(t.Accent), s.Hover(s.Background(t.Accent.Alpha(0.32))))
+		}
+		return s.Of(s.Radius(t.Radius), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
+	}))
+	button.OnClick(handler(func() {
+		a.settings.CommitInfoCollapsed = !a.settings.CommitInfoCollapsed
+		a.applySettingsChange()
+	}))
+	button.Children(func() {
+		ui.DynamicOn(folded, func(collapsed bool) {
+			icon := chevronUpIcon
+			if collapsed {
+				icon = chevronDownIcon
+			}
+			ui.Icon(icon).Style(s.FontSize(14))
+		})
+	})
 }

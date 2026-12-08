@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"sort"
 	"strings"
 
@@ -591,11 +593,53 @@ func (a *app) exportCustomPatch() {
 }
 
 func (a *app) customPatchBar() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
+	ui.Show(live(func() bool { return len(a.customPatch.entries) > 0 && a.customPatchActive() }), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(7, 9),
+			s.Background(s.Palette.Accent.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.3)),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+			ui.Icon(selectLinesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+			ui.Text(live(func() string { return trf("Custom Patch · %d files", len(a.customPatch.entries)) })).Style(s.Grow(1))
+			ui.Show(live(func() bool { return a.customPatch.pending > 0 }), func() {
+				ui.Spinner().Label(tr("Adding to Custom Patch"))
+			})
+			navButton(tr("Review")).Tooltip(tr("Review Custom Patch (B)")).
+				Disabled(liveBool(func() bool { return a.customPatch.pending > 0 })).
+				OnClick(handler(a.openCustomPatchBuilder))
+			navButton(tr("Clear")).Tooltip(tr("Clear every Custom Patch selection without changing the repository")).
+				OnClick(handler(a.clearCustomPatch))
+		})
+	})
 }
 
 func (a *app) customPatchSelectionControls() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
+	ui.Show(live(a.customPatchLineSelectionAvailable), func() {
+		type controls struct{ selecting, chosen bool }
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
+			ui.DynamicOn(live(func() controls {
+				return controls{a.lineSelectMode, len(a.currentCustomPatchSelections()) > 0}
+			}), func(now controls) {
+				if now.selecting {
+					ui.Icon(selectLinesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+					ui.Text(tr("Selecting Custom Patch lines")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
+				} else {
+					iconButton("Select lines for Custom Patch", "Click line numbers to choose changed lines for Custom Patch",
+						selectLinesIcon, nil, a.startLineSelection)
+				}
+				if now.chosen {
+					navPrimaryButton(tr("Add selected lines")).Tooltip(tr("Add the selected changed lines to Custom Patch (Space)")).
+						OnClick(handler(a.addCustomPatchSelectedLines))
+				} else {
+					ui.Text(tr("Click changed line numbers to select them")).
+						Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.Grow(1))
+				}
+				navButton(tr("Add hunk")).Tooltip(tr("Add the current diff hunk to Custom Patch (A)")).
+					OnClick(handler(a.addCustomPatchCurrentHunk))
+				if now.selecting {
+					navButton(tr("Cancel")).OnClick(handler(a.stopLineSelection))
+				}
+			})
+		})
+	})
 }
 
 func (a *app) customPatchModal() {

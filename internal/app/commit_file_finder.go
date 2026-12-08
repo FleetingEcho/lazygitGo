@@ -1,6 +1,8 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -50,13 +52,16 @@ func (a *app) syncCommitFileRows(state commitDetailViewState, files []repository
 
 // commitFileFinderButton is the header icon that opens or closes the finder.
 func (a *app) commitFileFinderButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
+	finderButton(&a.commitFileSearchOpen, &a.commitFileSearch, &a.commitFileSearchFocus, "Find a file", "Search the changed files by path", "Close file finder", "Close the file search and show every file")
 }
 
 // commitFileFinderRow is the search field under the header while the finder is
 // open, with the match count and a clear action. Escape closes it.
-func (a *app) commitFileFinderRow(files []repository.CommitFile) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
+func (a *app) commitFileFinderRow(files func() []repository.CommitFile) {
+	finderRow(&a.commitFileSearchOpen, &a.commitFileSearch, &a.commitFileSearchFocus, "Find a file", "Clear file search", "Show every file", func() (int, int) {
+		all := files()
+		return a.commitFileMatchCount(all), len(all)
+	})
 }
 
 // commitFileMatchCount is the number of files the filter keeps.
@@ -81,11 +86,11 @@ func (a *app) closeFullscreenFileFinder() {
 
 // fullscreenFileFinderButton is the search icon of the whole-window file list.
 func (a *app) fullscreenFileFinderButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
+	finderButton(&a.fullscreenFileSearchOpen, &a.fullscreenFileSearch, &a.fullscreenFileSearchFocus, "Find a file", "Search the changed files by path", "Close file finder", "Close the file search and show every file")
 }
 
-func (a *app) fullscreenFileFinderRow(matches, total int) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
+func (a *app) fullscreenFileFinderRow(matches, total func() int) {
+	finderRow(&a.fullscreenFileSearchOpen, &a.fullscreenFileSearch, &a.fullscreenFileSearchFocus, "Find a file", "Clear file search", "Show every file", func() (int, int) { return matches(), total() })
 }
 
 // fileHistoryVisibleCommits maps the commit list's rows to the commits the
@@ -114,11 +119,11 @@ func (a *app) syncFileHistoryRow() {
 }
 
 func (a *app) fileHistoryFinderButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
+	finderButton(&a.fileHistorySearchOpen, &a.fileHistorySearch, &a.fileHistorySearchFocus, "Find a commit", "Search the commits by message, author or hash", "Close commit finder", "Close the commit search and show every commit")
 }
 
-func (a *app) fileHistoryFinderRow(matches, total int) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
+func (a *app) fileHistoryFinderRow(matches, total func() int) {
+	finderRow(&a.fileHistorySearchOpen, &a.fileHistorySearch, &a.fileHistorySearchFocus, "Find a commit", "Clear commit search", "Show every commit", func() (int, int) { return matches(), total() })
 }
 
 // fileHistoryVisibleFiles maps the file column's rows to the files the finder keeps.
@@ -143,9 +148,75 @@ func (a *app) syncFileHistoryFileRow() {
 }
 
 func (a *app) fileHistoryFilesFinderButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
+	finderButton(&a.fileHistoryFilesSearchOpen, &a.fileHistoryFilesSearch, &a.fileHistoryFilesSearchFocus, "Find a file", "Search the changed files by path", "Close file finder", "Close the file search and show every file")
 }
 
-func (a *app) fileHistoryFilesFinderRow(matches, total int) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_file_finder.go
+func (a *app) fileHistoryFilesFinderRow(matches, total func() int) {
+	finderRow(&a.fileHistoryFilesSearchOpen, &a.fileHistoryFilesSearch, &a.fileHistoryFilesSearchFocus, "Find a file", "Clear file search", "Show every file", func() (int, int) { return matches(), total() })
+}
+
+// finderButton is a header icon that opens or closes a list's finder.
+func finderButton(open *bool, query *string, field *ui.Element, label, tooltip, closeLabel, closeTooltip string) {
+	on := liveBool(func() bool { return *open })
+	button := compactIconButton(navButton("")).Checked(on).
+		Label(func() string {
+			if on() {
+				return tr(closeLabel)
+			}
+			return tr(label)
+		}).
+		Tooltip(func() string {
+			if on() {
+				return tr(closeTooltip)
+			}
+			return tr(tooltip)
+		})
+	button.Style(restyled(func(t *ui.Theme) s.Attr {
+		if on() {
+			return s.Of(s.Background(t.Accent.Alpha(0.14)), s.TextColor(t.Accent))
+		}
+		return s.TextColor(t.Text)
+	}))
+	button.OnClick(handler(func() {
+		*open = !*open
+		if !*open {
+			*query = ""
+		}
+	}))
+	button.Children(func() { ui.Icon(searchIcon).Style(s.FontSize(14)) })
+}
+
+// finderRow is the search field under a header while the finder is open, with
+// the match count and a clear action. Escape closes it.
+func finderRow(open *bool, query *string, focus *ui.Element, label, clearLabel, clearTooltip string, counts func() (matches, total int)) {
+	ui.Show(live(func() bool { return *open }), func() {
+		row := ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Padding(4, 8), s.Margin(0, 8, 0, 0),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+		row.Children(func() {
+			ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+			input := ui.TextInputBase(bind(query)).Placeholder(tr(label))
+			field := recordedField(input.Element).Label(tr(label)).AutoFocus()
+			field.Style(s.Grow(1), s.MinWidth(0))
+			*focus = field
+			field.OnKey(func(key ui.KeyEvent) bool {
+				if key.Key != ui.KeyEscape || key.Mods != 0 {
+					return false
+				}
+				*open, *query = false, ""
+				redraw()
+				return true
+			})
+			ui.Show(live(func() bool { return strings.TrimSpace(*query) != "" }), func() {
+				ui.Text(live(func() string {
+					matches, total := counts()
+					return trf("%d / %d", matches, total)
+				})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+				flatIconButton(clearLabel, clearTooltip, closeIcon, 11, 3, nil, func() {
+					*query = ""
+					field.Focus()
+				})
+			})
+		})
+	})
 }

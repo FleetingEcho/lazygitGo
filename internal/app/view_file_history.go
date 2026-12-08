@@ -19,7 +19,27 @@ const fileHistoryPage = 100
 // commitFileMenu adds the actions of a changed file to m: read or restore its
 // history, and copy either of its paths.
 func (a *app) commitFileMenu(m *ui.Menu, commit *repository.Commit, file repository.CommitFile, services uiServices) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_file_history.go
+	root := a.snapshot.Root
+	m.Item(tr("Open in built-in editor")).OnClick(handler(func() { a.openGitFileInBuiltInEditor(root, file.Path) }))
+	m.Item(tr("Blame")).OnClick(handler(func() { a.openGitFileBlameInBuiltInEditor(root, file.Path) }))
+	m.Separator()
+	m.Item(tr("View file changes")).OnClick(handler(func() {
+		if commit == nil {
+			a.openFileHistory(file.Path)
+		} else {
+			a.openFileHistoryFrom(file.Path, *commit)
+		}
+	}))
+	if commit != nil && a.customPatchActive() {
+		m.Item(tr("Add file to Custom Patch")).Shortcut(a.menuKey("Historical files", ui.Ctrl, ui.KeyB)).
+			Disabled(a.actionBusy || a.session == nil).OnClick(handler(func() { a.beginAddCustomPatchFile(*commit, file, nil) }))
+	}
+	if commit != nil {
+		m.Item(tr("Restore this historical file")).Shortcut(a.menuKey("Historical files", ui.Shift, ui.KeyR)).
+			Disabled(a.actionBusy || a.session == nil).OnClick(handler(func() { a.confirmRestoreCommitFile(*commit, file) }))
+	}
+	m.Separator()
+	a.copyPathItems(m, services, file.Path)
 }
 
 // findFileHistories opens the drawer only when Git has commits for path. A

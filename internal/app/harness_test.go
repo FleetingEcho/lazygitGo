@@ -1,7 +1,9 @@
 package app
 
 import (
+	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -220,17 +222,37 @@ func (h *harness) menuOffers(label string) bool {
 // chooseMenuPath chooses label from the open menu, through its submenu when the
 // commit menu groups it in one.
 func chooseMenuPath(t *ui.Tester, label string) error {
+	group, grouped := commitMenuGroups[label]
+	if t.SystemMenu() == nil {
+		// A menu drawn in the window: click its item, opening its group first.
+		if !clickDrawnItem(t, label) && !(grouped && clickDrawnItem(t, group) && clickDrawnItem(t, label)) {
+			return fmt.Errorf("ui: no drawn menu item %q: %q", label, t.Texts())
+		}
+		return nil
+	}
 	if err := t.ChooseMenuItem(label); err == nil {
 		return nil
-	} else if group, grouped := commitMenuGroups[label]; grouped {
-		if groupErr := t.ChooseMenuItem(group, label); groupErr == nil {
-			return nil
-		} else {
-			return groupErr
-		}
+	} else if grouped {
+		return t.ChooseMenuItem(group, label)
 	} else {
 		return err
 	}
+}
+
+// clickDrawnItem clicks the enabled item named label of a menu drawn in the
+// window, and reports whether one shows.
+func clickDrawnItem(t *ui.Tester, label string) bool {
+	for _, info := range t.AccessAll() {
+		switch info.Role {
+		case ui.RoleMenuItem, ui.RoleMenuItemCheckBox, ui.RoleMenuItemRadio:
+			if info.Name == label && info.Bounds.W > 0 && !info.Disabled {
+				t.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
+				t.Frame()
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // chooseMenuItem chooses the item from the open menu itself, rather than a
@@ -320,4 +342,66 @@ func (h *harness) confirmAttentionForTest(t *testing.T) {
 	if err := h.tester.Click("Continue"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// chosenCommit reports the commit a test's detail view shows, read again after
+// every change as the pages' own choosers are.
+func chosenCommit(commit *repository.Commit) func() (repository.Commit, bool) {
+	return func() (repository.Commit, bool) { return *commit, true }
+}
+
+// dragTo moves the pointer by dy from (x, y) with the button held, one frame
+// per move, then releases it.
+func dragTo(t *testing.T, tester *ui.Tester, x, y, dx, dy float32) {
+	t.Helper()
+	tester.Press(ui.Point{X: x, Y: y}, 0)
+	tester.MoveTo(ui.Point{X: x + dx, Y: y + dy})
+	tester.Frame()
+	tester.Release(ui.Point{X: x + dx, Y: y + dy})
+	tester.Frame()
+}
+
+// dragVerticalPaneGrip uses the visible, accessible sash in the measured
+// pane. Header text bounds and independently rounded list geometry make a
+// synthetic edge point miss the native splitter at different font metrics.
+func dragVerticalPaneGrip(t *testing.T, tester *ui.Tester, pane ui.Rect, dividerY, deltaY float32) {
+	t.Helper()
+	closest := math.Inf(1)
+	var grip ui.Rect
+	found := false
+	for _, info := range tester.AccessAll() {
+		bounds := info.Bounds
+		if info.Name != tr("Drag to resize") || info.Offscreen || bounds.W <= bounds.H ||
+			bounds.X+bounds.W/2 < pane.X || bounds.X+bounds.W/2 > pane.X+pane.W {
+			continue
+		}
+		distance := math.Abs(float64(bounds.Y + bounds.H/2 - dividerY))
+		if distance < closest {
+			closest = distance
+			grip = bounds
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no vertical pane grip for %+v at Y=%v", pane, dividerY)
+	}
+	dragTo(t, tester, grip.X+grip.W/2, grip.Y+grip.H/2, 0, deltaY)
+}
+
+// newLiveShell builds the tabbed window on a repository that can change.
+func newLiveShell(t *testing.T, opener repositoryOpener) (*shell, *ui.Tester, *updates) {
+	t.Helper()
+	s := newShell(opener)
+	s.settings = legacyWorkflowPreferences(s.settings)
+	s.pathUserData = t.TempDir()
+	updated := newUpdates()
+	s.update = updated.update
+	s.invalidate = func() {}
+	s.start("")
+	tt := ui.NewTester(s.view, 1280, 800)
+	tt.Frame()
+	if a := s.activeApp(); a != nil && a.historyLoading {
+		updated.waitForUpdate(t)
+	}
+	return s, tt, updated
 }

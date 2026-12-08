@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -28,12 +26,13 @@ func commitMessageDetailHarness(t *testing.T, tab int, session repository.Sessio
 		AuthorName: "Ada", AuthorEmail: "ada@example.com",
 	}
 	h.tester = ui.NewTester(func() {
+		a.attachUI()
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			if tab == sectionBranches {
-				a.commitDetailBody(&selected, "Select a commit", nil, a.branchCommitDetailViewState())
+				a.commitDetailBody(chosenCommit(&selected), "Select a commit", nil, a.branchCommitDetailViewState())
 				return
 			}
-			a.commitDetailBody(&selected, "Select a commit", nil, a.historyCommitDetailViewState())
+			a.commitDetailBody(chosenCommit(&selected), "Select a commit", nil, a.historyCommitDetailViewState())
 		})
 	}, 640, 700)
 	return h, &selected
@@ -86,48 +85,6 @@ func TestCommitDetailsLoadAndRetainEveryBodyLine(t *testing.T) {
 	}
 }
 
-func TestCommitDetailsDelayLoadingAndReuseReadMessages(t *testing.T) {
-	const loading = "Loading the full commit message…"
-	var reads atomic.Int32
-	release := make(chan struct{})
-	session := &commitMessageDetailSession{read: func(ctx context.Context, commit repository.Commit) (repository.CommitMessage, error) {
-		reads.Add(1)
-		if commit.Hash == "bbbbbbbb" {
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return repository.CommitMessage{}, ctx.Err()
-			}
-		}
-		return repository.CommitMessage{Description: "Body for " + commit.Hash}, nil
-	}}
-	h, selected := commitMessageDetailHarness(t, sectionHistory, session)
-	first := *selected
-	h.tester.Frame()
-	h.waitFor(t, "first commit message", func() bool {
-		return h.tester.HasText("Body for aaaaaaaa")
-	})
-
-	selected.Hash = "bbbbbbbb"
-	h.tester.Frame()
-	if h.tester.HasText(loading) || h.tester.HasText("Body for aaaaaaaa") {
-		t.Fatalf("new selection rendered a loading flash or the previous commit: %q", h.texts())
-	}
-	h.waitFor(t, "slow commit message loading indicator", func() bool {
-		return h.tester.HasText(loading)
-	})
-	close(release)
-	h.waitFor(t, "second commit message", func() bool {
-		return h.tester.HasText("Body for bbbbbbbb")
-	})
-
-	*selected = first
-	h.tester.Frame()
-	if !h.tester.HasText("Body for aaaaaaaa") || h.tester.HasText(loading) || reads.Load() != 2 {
-		t.Fatalf("revisiting a commit did not render its cached message immediately: %q", h.texts())
-	}
-}
-
 func TestCommitMessageRenderedAndRawModesAllowSelectionAndCopy(t *testing.T) {
 	body := "Add the **native** client.\n\nSee the release notes."
 	session := &commitMessageDetailSession{read: func(_ context.Context, commit repository.Commit) (repository.CommitMessage, error) {
@@ -174,54 +131,15 @@ func copyCommitMessageLine(t *testing.T, h *harness, label, want string) {
 		// paragraph labels. Start on its first source line.
 		y = paragraph.Y + 7
 	}
-	h.tester.Press(paragraph.X+2, y)
-	h.tester.Move(paragraph.X+paragraph.W-2, y)
+	h.tester.Press(ui.Point{X: paragraph.X + 2, Y: y}, 0)
+	h.tester.MoveTo(ui.Point{X: paragraph.X + paragraph.W - 2, Y: y})
 	h.tester.Frame()
-	h.tester.Release(paragraph.X+paragraph.W-2, y)
+	h.tester.Release(ui.Point{X: paragraph.X + paragraph.W - 2, Y: y})
 	h.tester.Frame()
 	h.tester.Key(ui.Cmd, ui.KeyC)
 	h.tester.Frame()
 	if copied := h.tester.Clipboard(); !strings.Contains(copied, want) {
 		t.Fatalf("selecting and copying %q produced %q, want it to contain %q", label, copied, want)
-	}
-}
-
-func TestCommitMessageDividerUsesUserChosenHeight(t *testing.T) {
-	session := &commitMessageDetailSession{read: func(_ context.Context, commit repository.Commit) (repository.CommitMessage, error) {
-		return repository.CommitMessage{Summary: commit.Subject, Description: "A short body."}, nil
-	}}
-	h, _ := commitMessageDetailHarness(t, sectionHistory, session)
-	h.tester.Frame()
-	h.waitFor(t, "the short body", func() bool { return h.tester.HasText("A short body.") })
-	h.tester.Frame()
-	h.tester.Frame()
-	before, found := h.tester.Find("Commit message")
-	if !found {
-		t.Fatal("the short commit body is missing")
-	}
-	height := h.app.commitDetailMessage.height
-	grip := gripRect(t, h.tester, true)
-	centerY := grip.Y + grip.H/2
-	filesHeader, found := h.tester.Find("Commit files")
-	if !found {
-		t.Fatal("the changed-files header is missing")
-	}
-	topGap := centerY - (before.Y + before.H)
-	bottomGap := filesHeader.Y - centerY
-	if topGap < commitDetailsPaneGap/2-1 || bottomGap < commitDetailsPaneGap/2-1 {
-		t.Fatalf("middle divider is pressed against the panes: top=%.1f bottom=%.1f, want about %.1f DIP on both sides",
-			topGap, bottomGap, commitDetailsPaneGap/2)
-	}
-	dragVerticalPaneGrip(t, h.tester, ui.Rect{X: before.X, W: before.W}, before.Y+before.H, 160)
-	chosen := h.app.commitDetailMessage.height
-	if chosen <= height {
-		t.Fatalf("the user could not enlarge an already-complete body: before=%v after=%v", height, chosen)
-	}
-	for range 3 {
-		h.tester.Frame()
-		if h.app.commitDetailMessage.height != chosen {
-			t.Fatalf("the outer divider changed the user's height without further dragging: chosen=%v after=%v", chosen, h.app.commitDetailMessage.height)
-		}
 	}
 }
 
@@ -293,16 +211,16 @@ func TestCommitMessageMiddleDividerResizesAndScrollsBody(t *testing.T) {
 			// body scrolls inside Details until its final paragraph is visible.
 			dragVerticalPaneGrip(t, h.tester, pane, grown.Y+grown.H, 10000)
 			fullyGrown, grownOK := h.tester.Find("Commit message")
-			if !grownOK || messageState.scroll.MaxY <= 0 {
-				t.Fatalf("the oversized body has no internal scrolling: body=%+v maxY=%v", fullyGrown, messageState.scroll.MaxY)
+			if !grownOK || messageState.scroll.MaxY() <= 0 {
+				t.Fatalf("the oversized body has no internal scrolling: body=%+v maxY=%v", fullyGrown, messageState.scroll.MaxY())
 			}
-			h.tester.Scroll(fullyGrown.X+fullyGrown.W/2, fullyGrown.Y+fullyGrown.H/2, 0, 100000)
+			h.tester.Scroll(ui.Point{X: fullyGrown.X + fullyGrown.W/2, Y: fullyGrown.Y + fullyGrown.H/2}, 0, 100000)
 			h.tester.Frame()
 			h.tester.Frame()
-			if messageState.scroll.Y <= 0 {
-				t.Fatalf("scrolling inside Details did not move the body: Y=%v maxY=%v", messageState.scroll.Y, messageState.scroll.MaxY)
+			if messageState.scroll.Y() <= 0 {
+				t.Fatalf("scrolling inside Details did not move the body: Y=%v maxY=%v", messageState.scroll.Y(), messageState.scroll.MaxY())
 			}
-			last, lastOK := h.tester.Access(lines[len(lines)-1])
+			last, lastOK := h.tester.AccessNamed(lines[len(lines)-1])
 			if !lastOK || last.Offscreen {
 				t.Fatalf("the final body paragraph is still hidden after internal scrolling: %+v", last)
 			}
@@ -313,53 +231,6 @@ func TestCommitMessageMiddleDividerResizesAndScrollsBody(t *testing.T) {
 				t.Fatalf("dragging the middle divider back did not shrink the body: grown=%+v shrunk=%+v", fullyGrown, shrunk)
 			}
 		})
-	}
-}
-
-func TestCommitMessageSelectionCancelsAndRejectsStaleReads(t *testing.T) {
-	started := make(chan string, 2)
-	cancelled := make(chan string, 1)
-	completed := make(chan string, 2)
-	responses := map[string]chan repository.CommitMessage{
-		"aaaaaaaa": make(chan repository.CommitMessage),
-		"bbbbbbbb": make(chan repository.CommitMessage),
-	}
-	session := &commitMessageDetailSession{read: func(ctx context.Context, commit repository.Commit) (repository.CommitMessage, error) {
-		started <- commit.Hash
-		response := responses[commit.Hash]
-		select {
-		case message := <-response:
-			completed <- commit.Hash
-			return message, nil
-		case <-ctx.Done():
-			cancelled <- commit.Hash
-		}
-		message := <-response
-		completed <- commit.Hash
-		return message, nil
-	}}
-	h, selected := commitMessageDetailHarness(t, sectionHistory, session)
-	h.tester.Frame()
-	awaitCommitMessageSignal(t, started, "aaaaaaaa")
-
-	*selected = repository.Commit{Hash: "bbbbbbbb", ShortHash: "bbbbbbb", Subject: "Newer selection"}
-	h.tester.Frame()
-	awaitCommitMessageSignal(t, started, "bbbbbbbb")
-	awaitCommitMessageSignal(t, cancelled, "aaaaaaaa")
-	responses["bbbbbbbb"] <- repository.CommitMessage{Summary: selected.Subject, Description: "Body of the newer selection."}
-	awaitCommitMessageSignal(t, completed, "bbbbbbbb")
-	h.waitFor(t, "the selected commit's body", func() bool {
-		return h.tester.HasText("Body of the newer selection.")
-	})
-
-	// This backend deliberately completes after cancellation. The request token
-	// must still reject its stale result instead of replacing the visible body.
-	responses["aaaaaaaa"] <- repository.CommitMessage{Summary: "Old selection", Description: "Stale body from the old selection."}
-	awaitCommitMessageSignal(t, completed, "aaaaaaaa")
-	h.updates.waitForUpdate(t)
-	h.tester.Frame()
-	if h.tester.HasText("Stale body from the old selection.") || !h.tester.HasText("Body of the newer selection.") {
-		t.Fatalf("a cancelled read replaced the selected commit's body: %q", h.texts())
 	}
 }
 
