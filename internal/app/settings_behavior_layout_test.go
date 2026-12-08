@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -12,6 +10,7 @@ import (
 func TestBehaviorHotkeySwitchesUseSeparateLeftToRightRows(t *testing.T) {
 	a := newApp(fakeOpener{})
 	tester := ui.NewTester(a.hotkeysSwitch, 700, 240)
+	redraw()
 	tester.Frame()
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 		saveScreenshot(t, dir, "settings-behavior-hotkeys", tester)

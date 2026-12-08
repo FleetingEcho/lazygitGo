@@ -216,7 +216,7 @@ func (a *app) commandLogHistory(revealed *uint64) {
 			ui.Divider()
 		})
 	})
-	list.Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Label(tr("Command history"))
+	list.Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Label(tr("Command history")).TrackScroll(lazyScroll(&a.commandLogScroll))
 }
 
 func commandLogEntryStatusStyle(entry repository.CommandEntry) (string, s.Color, *ui.SVG) {
