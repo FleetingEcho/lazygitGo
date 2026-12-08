@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -39,7 +37,7 @@ func TestModalActionColorsFollowTheTheme(t *testing.T) {
 			assertFill("Continue", theme.Accent)
 			assertFill("Cancel", theme.Background)
 			cancel, _ := tt.Find("Cancel")
-			tt.Move(cancel.X+cancel.W/2, cancel.Y+cancel.H/2)
+			tt.MoveTo(ui.Point{X: cancel.X + cancel.W/2, Y: cancel.Y + cancel.H/2})
 			assertFill("Cancel", theme.SurfaceHover)
 			if err := tt.Click("Cancel"); err != nil {
 				t.Fatal(err)
@@ -47,7 +45,7 @@ func TestModalActionColorsFollowTheTheme(t *testing.T) {
 			if a.confirm != nil || accepted {
 				t.Fatal("Cancel did not dismiss the confirmation")
 			}
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			a.askConfirm(confirmRequest{title: "Discard Changes", message: "file.txt", confirmLabel: "Discard", destructive: true})
 			assertFill("Discard", theme.Danger)
 			a.cancelConfirm()
@@ -121,7 +119,7 @@ func TestOperationTextButtonsLiveInChangesCard(t *testing.T) {
 		},
 	}
 	h.app.workspaceTab = sectionChanges
-	h.tester.Frame()
+	h.refresh()
 	header := requireRect(t, h.tester, "Repository header")
 	card := requireRect(t, h.tester, "Operation context")
 	// A merge is finished from the commit box, so the card offers only Abort.
@@ -186,14 +184,14 @@ func TestAttentionOperationsRequireConfirmationAndCancel(t *testing.T) {
 			if h.app.confirm.detail == "" {
 				t.Fatal("confirmation does not explain consequences")
 			}
-			h.tester.Frame()
-			h.tester.Frame()
+			h.refresh()
+			h.refresh()
 			if h.app.actionBusy || len(calls.all()) != before {
 				t.Fatal("operation ran before confirmation")
 			}
 			h.tester.Key(0, ui.KeyEscape)
-			h.tester.Frame()
-			h.tester.Frame()
+			h.refresh()
+			h.refresh()
 			if h.app.confirm != nil || h.app.actionBusy || len(calls.all()) != before {
 				t.Fatal("cancel did not leave repository untouched")
 			}

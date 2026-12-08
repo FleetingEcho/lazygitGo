@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -17,7 +15,7 @@ func TestCollapsingAPaneSlidesWithoutJumping(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.waitFor(t, "the commit's files", func() bool { return len(h.app.commitFiles) > 0 })
 	for range 2 {
-		h.tester.Frame()
+		h.refresh()
 	}
 	detailsX := func() float32 {
 		r, ok := h.tester.Find("Commit files")
@@ -32,13 +30,13 @@ func TestCollapsingAPaneSlidesWithoutJumping(t *testing.T) {
 	}
 	var xs []float32
 	for range 12 {
-		h.tester.Frame()
+		h.refresh()
 		xs = append(xs, detailsX())
 		h.tester.Advance(20 * time.Millisecond)
 	}
 	h.tester.Advance(time.Second)
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	end := detailsX()
 	xs = append(xs, end)
 	if !(end < start-100) {
@@ -62,12 +60,12 @@ func TestCollapsingAPaneSlidesWithoutJumping(t *testing.T) {
 	}
 	xs = xs[:0]
 	for range 12 {
-		h.tester.Frame()
+		h.refresh()
 		xs = append(xs, detailsX())
 		h.tester.Advance(20 * time.Millisecond)
 	}
 	h.tester.Advance(time.Second)
-	h.tester.Frame()
+	h.refresh()
 	xs = append(xs, detailsX())
 	for i := 1; i < len(xs); i++ {
 		if xs[i] < xs[i-1]-0.5 || xs[i]-xs[i-1] > 150 {

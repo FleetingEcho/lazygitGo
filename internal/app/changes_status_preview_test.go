@@ -1,8 +1,7 @@
-//go:build uiport
-
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"os"
 	"testing"
 )
@@ -16,13 +15,13 @@ func TestScreenshotChangesStatusFilters(t *testing.T) {
 	h.app.review.files = map[string]bool{"one.txt": true}
 	h.tester.SetDark(true)
 	openChangesFilterPopover(t, h)
-	h.tester.Frame()
-	h.tester.Move(0, 0)
+	h.refresh()
+	h.tester.MoveTo(ui.Point{X: 0, Y: 0})
 	saveScreenshot(t, directory, "changes-file-filters-dark", h.tester)
 
 	if err := h.tester.Click("Show only staged files"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	saveScreenshot(t, directory, "changes-staged-filter-dark", h.tester)
 }

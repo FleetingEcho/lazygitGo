@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -425,14 +423,14 @@ func TestCacheConfirmationCancelKeepsSettingsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.app.openSettingsSection(settingsPageCache)
-	h.tester.Frame()
+	h.refresh()
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Clear cache"); err != nil {
 		t.Fatal(err)
 	}
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || !h.app.settingsUI.open {
 		t.Fatalf("cache confirmation was not opened above Settings: confirm=%+v settings=%v", h.app.confirm, h.app.settingsUI.open)
 	}
@@ -440,7 +438,7 @@ func TestCacheConfirmationCancelKeepsSettingsOpen(t *testing.T) {
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatalf("Cancel left the cache confirmation open: %+v", h.app.confirm)
 	}
@@ -452,12 +450,12 @@ func TestCacheConfirmationCancelKeepsSettingsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("could not reopen the cache confirmation for Escape testing")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatalf("Escape left the cache confirmation open: %+v", h.app.confirm)
 	}
@@ -511,13 +509,13 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 	writeSized(filepath.Join(h.app.pathCache, avatarCacheDirName, "author.png"), 1<<20)
 
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Cache settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settingsUI.page != settingsPageCache {
 		t.Fatalf("Cache rail selected settings page %d", h.app.settingsUI.page)
 	}
@@ -530,7 +528,7 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 		}
 	}
 	for _, label := range []string{"Total cache information", "Zoekt search indexes information", "Cached avatars information"} {
-		if _, found := h.tester.Access(label); !found {
+		if _, found := h.tester.AccessNamed(label); !found {
 			t.Errorf("cache row %q is missing its hover-info badge", label)
 		}
 	}
@@ -551,7 +549,7 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 		t.Fatal("manual refresh cleared the displayed measurements instead of keeping the old digits")
 	}
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 	for _, text := range []string{"6.0 MiB", "5.0 MiB", "1.0 MiB"} {
 		if !h.tester.HasText(text) {
 			t.Errorf("refreshed cache page misses %q; texts=%v", text, h.tester.Texts())
@@ -573,7 +571,7 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 	h.app.acceptConfirm()
 	h.updates.runPending() // clear completion; it starts a fresh usage scan
 	h.updates.runPending() // refreshed usage result
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Total cache") || !h.tester.HasText("0 B") {
 		t.Fatalf("cleared cache page did not refresh its sizes: %v", h.tester.Texts())
 	}

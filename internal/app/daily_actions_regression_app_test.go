@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -103,7 +101,7 @@ func TestRestoreSelectedHistoricalFileWaitsForConfirmationAndUsesSelection(t *te
 		}
 	}
 
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Restore file"); err != nil {
 		t.Fatalf("confirm historical restore: %v", err)
 	}

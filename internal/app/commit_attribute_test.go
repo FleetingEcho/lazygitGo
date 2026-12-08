@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -12,24 +10,24 @@ func TestChangeAuthorFormPrefillsValidatesAndRuns(t *testing.T) {
 	h, calls := historyHarness(t)
 	h.rightClick(t, "Second commit")
 	h.chooseMenuItem(t, "Change author…")
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.commitAttribute.open || h.app.commitAttribute.commit.Hash != "c2c2c2c2" {
 		t.Fatal("the menu opened no author form for the chosen commit")
 	}
 
 	h.app.commitAttribute.value = "not an identity"
-	h.tester.Frame()
+	h.refresh()
 	if h.app.commitAttributeProblem() == "" {
 		t.Fatal("a name without an email was accepted")
 	}
 	h.app.beginCommitAttribute()
-	h.tester.Frame()
+	h.refresh()
 	if calls.has("set-author:c2c2c2c2:not an identity") {
 		t.Fatal("an invalid identity reached the session")
 	}
 
 	h.app.commitAttribute.value = " Ada Lovelace <ada@example.com> "
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Change author"); err != nil {
 		t.Fatal(err)
 	}
@@ -43,12 +41,12 @@ func TestAddCoAuthorFormStartsEmptyAndRuns(t *testing.T) {
 	h, calls := historyHarness(t)
 	h.rightClick(t, "Second commit")
 	h.chooseMenuItem(t, "Add co-author…")
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.commitAttribute.open || h.app.commitAttribute.value != "" {
 		t.Fatalf("co-author form open=%v value=%q, want an empty open form", h.app.commitAttribute.open, h.app.commitAttribute.value)
 	}
 	h.app.commitAttribute.value = "Grace Hopper <grace@example.com>"
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Add co-author"); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +59,7 @@ func TestResetAuthorAsksFirstAndEscapeClosesTheAuthorForm(t *testing.T) {
 	h, calls := historyHarness(t)
 	h.rightClick(t, "Second commit")
 	h.chooseMenuItem(t, "Reset author to me")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || calls.has("reset-author:c2c2c2c2") {
 		t.Fatal("resetting the author must ask before it rewrites anything")
 	}
@@ -69,10 +67,12 @@ func TestResetAuthorAsksFirstAndEscapeClosesTheAuthorForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitFor(t, "the author reset", func() bool { return calls.has("reset-author:c2c2c2c2") })
+	// Menu items stay disabled until the action finishes.
+	h.waitFor(t, "the action to finish", func() bool { return !h.app.actionBusy })
 
 	h.rightClick(t, "Second commit")
 	h.chooseMenuItem(t, "Change author…")
-	h.tester.Frame()
+	h.refresh()
 	h.press(t, ui.KeyEscape)
 	if h.app.commitAttribute.open {
 		t.Fatal("Escape left the author form open")

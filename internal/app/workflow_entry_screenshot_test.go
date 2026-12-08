@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -30,8 +28,9 @@ func TestWorkflowEntryScreenshots(t *testing.T) {
 	makeShell := func(dark bool, theme string, width, height int) (*shell, *ui.Tester) {
 		s, tt, _, _ := newShellShot(t, dark, theme)
 		s.activeApp().workspaceTab = sectionOverview
-		tt.SetSize(width, height)
+		tt.Resize(float32(width), float32(height))
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		redraw()
 		tt.Frame()
 		return s, tt
 	}
@@ -61,13 +60,13 @@ func TestWorkflowEntryScreenshots(t *testing.T) {
 
 	t.Run("command-palette-dark", func(t *testing.T) {
 		s, tt := makeShell(true, defaultTheme, 1280, 800)
-		s.openCommandPalette(nil)
+		s.openCommandPalette()
 		s.palette.query = "push"
 		saveScreenshot(t, dir, "command-palette-dark", tt)
 	})
 	t.Run("command-palette-disabled-narrow-light", func(t *testing.T) {
 		s, tt := makeShell(false, defaultTheme, 720, 800)
-		s.openCommandPalette(nil)
+		s.openCommandPalette()
 		s.palette.query = "Continue the interrupted"
 		saveScreenshot(t, dir, "command-palette-disabled-narrow-light", tt)
 	})

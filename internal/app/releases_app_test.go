@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -15,11 +13,11 @@ func TestUpdateSettingsShowsStatus(t *testing.T) {
 		return appUpdateInfo{Enabled: true, LastCheck: time.Unix(timeNow(), 0)}
 	}
 	h.tester.Key(ui.Ctrl, ui.KeyComma)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Updates settings"); err != nil {
 		t.Fatalf("open Updates settings: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	if !h.tester.HasText(currentAppVersion()) {
 		t.Fatalf("the settings do not show the running version: %v", h.texts())
@@ -35,11 +33,11 @@ func TestUpdateSettingsAdvertisesAvailableVersion(t *testing.T) {
 		return appUpdateInfo{Enabled: true, AvailableVersion: "1.1.0"}
 	}
 	h.tester.Key(ui.Ctrl, ui.KeyComma)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Updates settings"); err != nil {
 		t.Fatalf("open Updates settings: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	if !h.tester.HasText("Version 1.1.0 is available") {
 		t.Fatalf("the settings do not advertise the update: %v", h.texts())

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -46,7 +44,7 @@ func TestKeyboardStagesConsecutiveHunksReviewsAndCommits(t *testing.T) {
 	h.waitFor(t, "three unstaged hunks", func() bool { return a.diffState != nil && len(a.diffState.Hunks()) == 3 })
 	press := func(key ui.Key) {
 		h.tester.Key(0, key)
-		h.tester.Frame()
+		h.refresh()
 	}
 	press(ui.KeyEnter)
 	if !h.tester.Focused("Diff") {
@@ -57,7 +55,7 @@ func TestKeyboardStagesConsecutiveHunksReviewsAndCommits(t *testing.T) {
 	h.waitFor(t, "first staged hunk and reloaded diff", func() bool {
 		return !a.actionBusy && a.diffState != nil && len(a.diffState.Hunks()) == 2
 	})
-	h.tester.Frame()
+	h.refresh()
 	if hunk, _ := a.diffState.CurrentHunk(); !h.tester.Focused("Diff") || hunk != 1 {
 		t.Fatalf("after staging the middle hunk, diff focus = %v, current hunk = %d", h.tester.Focused("Diff"), hunk)
 	}
@@ -67,16 +65,16 @@ func TestKeyboardStagesConsecutiveHunksReviewsAndCommits(t *testing.T) {
 	})
 	press(ui.KeyTab)
 	h.waitFor(t, "staged diff", func() bool { return a.diffKind == "Staged" && a.diffState != nil })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Diff") || len(a.diffState.Hunks()) != 2 {
 		t.Fatal("Tab did not keep focus on the two staged hunks")
 	}
 	press(ui.KeyTab)
 	h.waitFor(t, "unstaged diff", func() bool { return a.diffKind == "Unstaged" && a.diffState != nil })
-	h.tester.Frame()
+	h.refresh()
 	press(ui.KeyTab)
 	h.waitFor(t, "return to staged diff", func() bool { return a.diffKind == "Staged" && a.diffState != nil })
-	h.tester.Frame()
+	h.refresh()
 	press(ui.KeyC)
 	if !h.tester.Focused("Summary") {
 		t.Fatal("c did not open and focus the commit summary from the diff")
@@ -105,21 +103,21 @@ func TestKeyboardLaunchOpensRecentRepositoryWithoutMouse(t *testing.T) {
 	h := &harness{app: a, updates: newUpdates()}
 	a.update = h.updates.update
 	h.tester = ui.NewTester(a.view, 1280, 800)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Folder path") {
 		t.Fatal("launch does not focus repository path")
 	}
 	for i := 0; i < 40 && !h.tester.Focused("Open /w/project"); i++ {
 		h.tester.Key(0, ui.KeyTab)
-		h.tester.Frame()
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
+		h.refresh()
 	}
 	if !h.tester.Focused("Open /w/project") {
 		t.Fatal("Tab never reaches recent repository Open action")
 	}
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "recent repository open", func() bool { return a.state == stateReady })
 	if a.snapshot.Root != "/w/project" {
 		t.Fatal("keyboard opened the wrong repository")
@@ -129,27 +127,27 @@ func TestKeyboardLaunchOpensRecentRepositoryWithoutMouse(t *testing.T) {
 func TestKeyboardF6CyclesVisiblePanelsBothDirections(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.waitFor(t, "diff", func() bool { return h.app.diffState != nil })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Changes") {
 		t.Fatal("workspace did not focus its file list")
 	}
 	h.tester.Key(0, ui.KeyF6)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Diff") {
 		t.Fatalf("F6 did not move from file list to diff: %v", h.texts())
 	}
 	h.tester.Key(ui.Shift, ui.KeyF6)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Changes") {
 		t.Fatal("Shift+F6 did not return to files")
 	}
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Diff") {
 		t.Fatal("Enter did not focus diff")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Changes") {
 		t.Fatal("Escape did not return to files")
 	}
@@ -158,18 +156,18 @@ func TestKeyboardF6CyclesVisiblePanelsBothDirections(t *testing.T) {
 func TestKeyboardPaneOutlineFollowsInputModality(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.waitFor(t, "diff", func() bool { return h.app.diffState != nil })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Changes") || h.app.keyboardFocusVisible {
 		t.Fatal("automatic initial focus drew a keyboard pane outline")
 	}
 
 	h.tester.Key(0, ui.KeyF6)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Diff") || !h.app.keyboardFocusVisible {
 		t.Fatal("F6 did not show the outline of its keyboard-focused pane")
 	}
 	h.tester.Key(ui.Shift, ui.KeyF6)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Changes") || !h.app.keyboardFocusVisible {
 		t.Fatal("Shift+F6 did not keep the keyboard pane outline visible")
 	}
@@ -177,12 +175,12 @@ func TestKeyboardPaneOutlineFollowsInputModality(t *testing.T) {
 	if err := h.tester.Click("changed.txt"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Changes") || h.app.keyboardFocusVisible {
 		t.Fatal("pointer selection left a keyboard outline on the file pane")
 	}
 	h.tester.Key(0, ui.KeyJ)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Changes") || !h.app.keyboardFocusVisible {
 		t.Fatal("using the list from the keyboard did not restore its outline")
 	}
@@ -191,48 +189,50 @@ func TestKeyboardPaneOutlineFollowsInputModality(t *testing.T) {
 func TestKeyboardJKMovesSelectedFileAndUsesItsMenu(t *testing.T) {
 	h, calls := changesTestApp(t, []repository.File{{Path: "first.txt", Status: " M", Tracked: true, Unstaged: true}, {Path: "second.txt", Status: " M", Tracked: true, Unstaged: true}})
 	h.tester.Key(0, ui.KeyJ)
-	h.tester.Frame()
+	h.refresh()
 	selected, ok := h.app.selectedChange()
 	if !ok || selected.file.Path != "second.txt" {
 		t.Fatalf("j selected wrong file: %+v", selected)
 	}
 	h.tester.Key(ui.Shift, ui.KeyF10)
-	h.tester.Frame()
+	h.refresh()
 	h.requireMenuLabels(t, "Stage", "Discard changes")
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeySpace)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "stage selected file", func() bool { return calls.has("stage:second.txt") })
 }
 
 func TestKeyboardScopeProtectsFilePanelFromCommitDrop(t *testing.T) {
 	h, calls := historyHarness(t)
 	h.app.selectedCommit = 0
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "commit files", func() bool { return len(h.app.commitFiles) > 0 })
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Commit files") {
 		t.Fatal("Enter did not focus commit files")
 	}
 	h.tester.Key(0, ui.KeyD)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil || calls.has("drop:c2c2c2c2") {
 		t.Fatal("d in commit files attempted to drop the commit")
 	}
 	h.tester.Key(ui.Shift, ui.KeyF10)
-	h.tester.Frame()
+	h.refresh()
 	h.requireMenuLabels(t, "Copy relative path")
 }
 
 func TestKeyboardTextInputKeepsLetters(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	h.app.focusActiveSearch()
-	h.tester.Frame()
-	h.tester.TypeKey(0, ui.KeyP, "p")
-	h.tester.TypeKey(0, ui.KeyJ, "j")
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Key(0, ui.KeyP)
+	h.tester.Type("p")
+	h.tester.Key(0, ui.KeyJ)
+	h.tester.Type("j")
+	h.refresh()
 	if h.app.fileSearch != "pj" || h.app.confirm != nil {
 		t.Fatalf("letters triggered operations instead of typing: %q", h.app.fileSearch)
 	}
@@ -241,28 +241,28 @@ func TestKeyboardTextInputKeepsLetters(t *testing.T) {
 func TestKeyboardLazygitPullPushAndCopyPaste(t *testing.T) {
 	h, calls := historyHarness(t)
 	h.app.selectedCommit = 0
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyP)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.title != "Pull" {
 		t.Fatal("p did not ask to pull")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Shift, ui.KeyP)
 	h.waitFor(t, "push confirmation", func() bool { return h.app.confirm != nil })
 	if h.app.confirm == nil || h.app.confirm.title != "Push" {
 		t.Fatal("P did not ask to push")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Shift, ui.KeyC)
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.keyboardCopied) != 1 {
 		t.Fatal("C did not copy selected commit")
 	}
 	h.tester.Key(ui.Shift, ui.KeyV)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || !strings.Contains(h.app.confirm.message, "Cherry-pick") {
 		t.Fatal("V did not ask to cherry-pick copied commits")
 	}
@@ -275,17 +275,17 @@ func TestKeyboardDiffSelectionStagesOnlySelectedLines(t *testing.T) {
 	h, calls := changesTestApp(t, unstagedTrackedFile())
 	h.waitFor(t, "diff", func() bool { return h.app.diffState != nil })
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyV)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Shift, ui.KeyDown)
-	h.tester.Frame()
+	h.refresh()
 	selected, ok := h.app.diffState.SelectedLines()
 	if !ok || selected.End < 1 {
 		t.Fatalf("keyboard did not extend line selection: %+v %v", selected, ok)
 	}
 	h.tester.Key(0, ui.KeySpace)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "partial stage", func() bool { return findCall(calls, "apply-patch:false:") != "" })
 	patch := findCall(calls, "apply-patch:false:")
 	if !strings.Contains(patch, "+TWO") || strings.Contains(patch, "FOUR") {
@@ -297,21 +297,21 @@ func TestKeyboardFullscreenPaneTraversalAndReturn(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.waitFor(t, "diff", func() bool { return h.app.diffState != nil })
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	for i := 0; i < 3 && !h.tester.Focused("Diff"); i++ {
 		h.tester.Key(0, ui.KeyF6)
-		h.tester.Frame()
+		h.refresh()
 	}
 	if !h.tester.Focused("Diff") || h.app.crash != "" {
 		t.Fatalf("fullscreen diff cannot be focused: %s", h.app.crash)
 	}
 	h.tester.Key(ui.Shift, ui.KeyF6)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Changed files") {
 		t.Fatal("fullscreen pane traversal escaped into background sidebar")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.diffFullscreen {
 		t.Fatal("Escape did not close fullscreen review")
 	}
@@ -322,14 +322,14 @@ func TestKeyboardComposeAndCommitWithoutMouse(t *testing.T) {
 		t.Run(map[bool]string{true: "CtrlEnter", false: "Enter"}[mods != 0], func(t *testing.T) {
 			h, calls := menuTestAppWithCalls(t)
 			h.tester.Key(0, ui.KeyC)
-			h.tester.Frame()
+			h.refresh()
 			if !h.tester.Focused("Summary") {
 				t.Fatal("commit form did not focus the summary")
 			}
 			h.tester.Type("keyboard commit")
-			h.tester.Frame()
+			h.refresh()
 			h.tester.Key(mods, ui.KeyEnter)
-			h.tester.Frame()
+			h.refresh()
 			h.waitFor(t, "commit", func() bool { return calls.has("commit:keyboard commit") })
 		})
 	}
@@ -338,11 +338,14 @@ func TestKeyboardComposeAndCommitWithoutMouse(t *testing.T) {
 func TestKeyboardTextInputKeepsDigitsAndQuestionMark(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	h.app.focusActiveSearch()
-	h.tester.Frame()
-	h.tester.TypeKey(0, ui.Key3, "3")
-	h.tester.TypeKey(ui.Shift, ui.KeySlash, "?")
-	h.tester.TypeKey(0, ui.KeySlash, "/")
-	h.tester.Frame()
+	h.refresh()
+	h.tester.Key(0, ui.Key3)
+	h.tester.Type("3")
+	h.tester.Key(ui.Shift, ui.KeySlash)
+	h.tester.Type("?")
+	h.tester.Key(0, ui.KeySlash)
+	h.tester.Type("/")
+	h.refresh()
 	if h.app.workspaceTab != sectionChanges || h.app.keybindingsOpen || h.app.fileSearch != "3?/" {
 		t.Fatalf("text keys triggered commands: section=%d help=%v text=%q", h.app.workspaceTab, h.app.keybindingsOpen, h.app.fileSearch)
 	}
@@ -380,15 +383,18 @@ func TestKeyboardCanFocusAndActivateRepositoryTabs(t *testing.T) {
 	home := s.activeTab()
 	readyShellTab(s, "/work/keyboard-project")
 	s.active = 1
+	redraw()
 	tt.Frame()
 	for i := 0; i < 80 && !tt.Focused("Home"); i++ {
 		tt.Key(0, ui.KeyTab)
+		redraw()
 		tt.Frame()
 	}
 	if !tt.Focused("Home") {
 		t.Fatal("Tab did not reach the Home repository tab")
 	}
 	tt.Key(0, ui.KeyEnter)
+	redraw()
 	tt.Frame()
 	if s.activeTab() != home {
 		t.Fatal("Enter did not activate the focused repository tab")
@@ -408,7 +414,7 @@ func TestKeyboardTabLeavesLargeGraphForRightPanels(t *testing.T) {
 	h.app.workspaceTab = sectionGraph
 	h.app.graphFilter = commitQuery{}
 	h.app.selectedCommit = 1
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "graph details", func() bool { return h.app.commitDiffState != nil })
 	if !h.tester.Focused("Commits") {
 		t.Fatal("graph list is not focused")
@@ -418,7 +424,7 @@ func TestKeyboardTabLeavesLargeGraphForRightPanels(t *testing.T) {
 	tabTo := func(label string, mods ui.Modifiers) bool {
 		for i := 0; i < 10; i++ {
 			h.tester.Key(mods, ui.KeyTab)
-			h.tester.Frame()
+			h.refresh()
 			if h.tester.Focused(label) {
 				return true
 			}
@@ -426,7 +432,7 @@ func TestKeyboardTabLeavesLargeGraphForRightPanels(t *testing.T) {
 		return false
 	}
 	h.tester.Key(0, ui.KeyTab)
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.Focused("Commits") {
 		t.Fatal("Tab stayed in graph rows instead of moving to the right-hand panel")
 	}
@@ -450,20 +456,20 @@ func TestKeyboardTabLeavesLargeGraphForRightPanels(t *testing.T) {
 func TestKeyboardTabLeavesListRowCheckbox(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.selectedCommit = 0
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "history details", func() bool { return len(h.app.commitFiles) > 0 })
 	if err := h.tester.Click("Select multiple commits"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Select commit for batch actions"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	reached := false
 	for i := 0; i < 10 && !reached; i++ {
 		h.tester.Key(0, ui.KeyTab)
-		h.tester.Frame()
+		h.refresh()
 		reached = h.tester.Focused("Commit files")
 	}
 	if !reached {
@@ -482,20 +488,20 @@ func TestKeyboardConfirmationEscapeCancelsAndEnterContinues(t *testing.T) {
 				destructive:  true,
 				run:          func() { runs++ },
 			})
-			h.tester.Frame()
+			h.refresh()
 			if !h.tester.Focused("Cancel") {
 				t.Fatal("confirmation did not start safely focused on Cancel")
 			}
 			if focusProceed {
 				h.tester.Key(0, ui.KeyTab)
-				h.tester.Frame()
+				h.refresh()
 				if !h.tester.Focused("Proceed") {
 					t.Fatal("could not focus Proceed")
 				}
 			}
 
 			h.tester.Key(0, ui.KeyEscape)
-			h.tester.Frame()
+			h.refresh()
 			if h.app.confirm != nil || runs != 0 {
 				t.Fatalf("Escape must cancel without running: open=%v runs=%d", h.app.confirm != nil, runs)
 			}
@@ -506,9 +512,9 @@ func TestKeyboardConfirmationEscapeCancelsAndEnterContinues(t *testing.T) {
 				destructive:  true,
 				run:          func() { runs++ },
 			})
-			h.tester.Frame()
+			h.refresh()
 			h.tester.Key(0, ui.KeyEnter)
-			h.tester.Frame()
+			h.refresh()
 			if h.app.confirm != nil || runs != 1 {
 				t.Fatalf("Enter must continue exactly once: open=%v runs=%d", h.app.confirm != nil, runs)
 			}
@@ -519,31 +525,31 @@ func TestKeyboardConfirmationEscapeCancelsAndEnterContinues(t *testing.T) {
 func TestKeyboardTabStillTraversesToolbarAndConfirmationControls(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.keyboardFocus = "toolbar"
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyTab)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Fetch") {
 		t.Fatal("Tab no longer enters toolbar controls")
 	}
 	// The toolbar is one stop of Tab; the arrows walk along its buttons.
 	h.tester.Key(0, ui.KeyRight)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Pull") {
 		t.Fatal("Right did not move along the toolbar controls")
 	}
 	h.app.askConfirm(confirmRequest{title: "Review", confirmLabel: "Proceed"})
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Cancel") {
 		t.Fatal("confirmation did not focus Cancel")
 	}
 
 	h.tester.Key(0, ui.KeyTab)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Proceed") {
 		t.Fatalf("Tab escaped the confirmation instead of focusing Proceed: cancel=%v proceed=%v pending=%q modal=%v", h.tester.Focused("Cancel"), h.tester.Focused("Proceed"), h.app.keyboardFocus, h.app.confirm != nil)
 	}
 	h.tester.Key(ui.Shift, ui.KeyTab)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.Focused("Cancel") {
 		t.Fatal("Shift+Tab escaped the confirmation")
 	}
@@ -556,16 +562,20 @@ func TestEscapeClosesAnOpenMenuBeforeGoingBack(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{})
 	readyShellTab(s, "/work/one")
 	s.active = len(s.tabs) - 1
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Theme"); err != nil {
 		t.Fatalf("%v %q", err, tt.Texts())
 	}
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Customize theme"); !ok {
 		t.Fatalf("theme menu not open: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Customize theme"); ok {
 		t.Fatal("Escape left the theme menu open")
@@ -578,14 +588,14 @@ func TestEscapeClosesAnOpenMenuBeforeGoingBack(t *testing.T) {
 // was typed after Escape closed the menu went to the stop, not the editor.
 func TestClickThatOpensAMenuLeavesTheFocusInIt(t *testing.T) {
 	h := menuTestApp(t)
-	h.tester.Frame()
+	h.refresh()
 	r, ok := h.tester.Find("Theme")
 	if !ok {
 		t.Fatalf("no Theme button: %q", h.tester.Texts())
 	}
-	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	for range 4 {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if _, ok := h.tester.Find("Customize theme"); !ok {
 		t.Fatal("the Theme menu did not open")

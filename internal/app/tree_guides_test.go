@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -183,36 +181,45 @@ func newTreeGuideFixture(paths []string, selected, width, listHeight int) *treeG
 	windowHeight := treeGuideTestListY + listHeight + 40
 	f.tester = ui.NewTesterWith(func() {
 		f.rows = buildFileTreeRows(paths, true, f.app.fileTreeCollapsed, "test")
-		guides := treeGuideGroups(f.rows)
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-			// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-			ui.List(&f.list, len(f.rows)).Style(s.Position(s.Absolute), s.Left(treeGuideTestListX), s.Top(treeGuideTestListY), s.Width(float32(width-2*treeGuideTestListX)), s.Height(float32(listHeight))).
-				Rows(func(row ui.ListRow) {
-					item := f.rows[row.Index]
+			type guideRow struct {
+				fileTreeRow
+				index  int
+				folded bool
+			}
+			items := func() []guideRow {
+				trackUI()
+				f.rows = buildFileTreeRows(paths, true, f.app.fileTreeCollapsed, "test")
+				out := make([]guideRow, len(f.rows))
+				for i, row := range f.rows {
+					out[i] = guideRow{row, i, f.app.fileTreeCollapsed[fileTreeCollapseKey("test", row.path)]}
+				}
+				return out
+			}
+			list := appList(&f.list, items, func(r guideRow) string { return fmt.Sprint(r.index, r.path, r.folded) },
+				func(r guideRow, row ui.ListRow) {
+					item := r.fileTreeRow
 					var element ui.Element
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if item.isDirectory() {
-						element = f.app.fileTreeDirectoryRow(row.Context, "test", item, row.Selected(), func() {
-							f.selected = row.Index
+						element = f.app.fileTreeDirectoryRow("test", item, ui.Untrack(row.Selected), func() {
+							f.selected = row.Index()
 						})
 					} else {
-						// TODO(mygo 1.0): .Padding(float32(8 + treeIndentStep*item.depth)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						fileRow := ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 8, 6, float32(8+treeIndentStep*item.depth))).Label("file " + item.path)
-						fileRow.Children(func() {
-							fileTypeMark(row.Context, item.path, 13, row.Selected())
-							// TODO(mygo 1.0): .TextColor(secondaryRowColor(row.Context.Theme(), row)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-							ui.Text(row.Context, item.name).Style(s.TextColor(secondaryRowColor(row.Context.Theme(), row)), s.SingleLine(true))
+						element = ui.Row().Style(s.Gap(8), s.Align(s.Center),
+							s.Padding(6, 8, 6, float32(8+treeIndentStep*item.depth))).Label("file " + item.path)
+						element.Children(func() {
+							fileTypeMark(item.path, 13, row.Selected)
+							ui.Text(item.name).Style(rowStatusColor(row, s.Palette.TextMuted), s.SingleLine(true))
 						})
-						element = fileRow
 					}
 					// Deliberately vary adjacent row heights: normalized intervals
 					// must meet at the same absolute Y, not assume a fixed 64 DIP stroke.
-					// TODO(mygo 1.0): .Height(float32(20 + 4*(row.Index%3))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					guides.decorate(element, item, row).Style(s.Height(float32(20 + 4*(row.Index%3))))
+					treeGuideGroups(f.rows).decorate(element, item, row).Style(s.Height(float32(20 + 4*(r.index%3))))
 				})
+			list.Style(s.Position(s.Absolute), s.Left(treeGuideTestListX), s.Top(treeGuideTestListY),
+				s.Width(float32(width-2*treeGuideTestListX)), s.Height(float32(listHeight)))
 		})
-	}, width, windowHeight, ui.TesterOptions{Dark: true})
+	}, float32(width), float32(windowHeight), ui.TesterOptions{Dark: true})
 	return f
 }
 
@@ -448,7 +455,7 @@ func TestTreeGuideRenderingSurvivesVirtualizationAndClipsToList(t *testing.T) {
 		}
 	}
 
-	f.tester.SetSize(300, 210)
+	f.tester.Resize(300, 210)
 	img = f.tester.Image()
 	for y := bottom; y < img.Bounds().Dy(); y++ {
 		if got := img.RGBAAt(rail, y); treeGuidePixelDistance(got, img.RGBAAt(0, 0)) != 0 {
