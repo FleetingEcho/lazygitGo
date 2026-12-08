@@ -601,20 +601,6 @@ func settleShot(t *testing.T, tt *ui.Tester, updated *updates, cond func() bool)
 	tt.Frame()
 }
 
-func saveScreenshot(t *testing.T, dir, name string, tt *ui.Tester) {
-	t.Helper()
-	tt.Frame()
-	path := filepath.Join(dir, name+".png")
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := png.Encode(f, tt.Image()); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestScreenshot(t *testing.T) {
 	dir := os.Getenv("MYGO_SHOTS")
 	if dir == "" {
