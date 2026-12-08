@@ -1,11 +1,13 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/style"
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -39,7 +41,6 @@ func (r paletteShellRun) entry() (repository.CommandEntry, bool) {
 	return r.app.commandLog.Entry(r.entryID)
 }
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type commandPaletteState struct {
 	history      paletteHistoryState
 	open         bool
@@ -78,11 +79,56 @@ func (s *shell) commandContext() commandContext {
 // openCommandPalette opens only over ordinary application content. Existing
 // safety forms and confirmations always keep the top-most interaction scope.
 func (s *shell) openCommandPalette() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	s.openCommandPaletteWithQuery("")
 }
 
 func (s *shell) openCommandPaletteWithQuery(query string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	if s == nil || s.palette.open || s.activity.open {
+		return
+	}
+	// The Home picker has no workspace to search, so the palette stays closed.
+	if t := s.activeTab(); t != nil && !t.repository() {
+		return
+	}
+	a := s.activeApp()
+	if a != nil && a.paletteBlocked() {
+		// Say why nothing opened, rather than ignoring the click or the key.
+		a.notifyTranslated("info", tr("Command Palette is unavailable"),
+			trf("Close %s first, then open the Command Palette again.", a.paletteBlockReason()))
+		return
+	}
+	s.palette.open = true
+	if entry, ok := s.palette.shellRun.entry(); !ok || !entry.Running {
+		// Output left over from an earlier command is not shown again.
+		s.palette.shellRun = paletteShellRun{}
+	}
+	s.loadPaletteState()
+	s.loadPaletteHistory(a)
+	if !s.palette.history.loadFailed {
+		s.syncPaletteHistoryRecents()
+	}
+	s.palette.history.open, s.palette.history.clear = false, false
+	s.palette.history.lastQuery = ""
+	s.palette.target = nil
+	s.palette.historyPos = -1
+	s.palette.actionIndex = 0
+	s.palette.query = query
+	if query == "/" {
+		s.palette.filesChangedOnly = false
+	}
+	s.palette.selected = 0
+	s.palette.notice = ""
+	s.palette.revealSelection = true
+	scrollToTop(s.palette.scroll)
+	s.palette.restore = focusRestoreTarget{}
+	if a != nil {
+		pane := a.keyboardLastPane
+		if a.keyWindow != nil {
+			pane = a.focusedKeyboardPane()
+		}
+		s.palette.restore = focusRestoreTarget{app: a, pane: pane}
+	}
+	s.invalidate()
 }
 
 func (s *shell) closeCommandPalette(restore bool) {
@@ -336,7 +382,7 @@ func commandPaletteSection(candidate commandCandidate) string {
 
 // commandLabelSpans bolds the matched characters of a label. Offsets that do
 // not fall on rune boundaries are ignored rather than splitting a character.
-func commandLabelSpans(label string, ranges []textRange, color, matched style.Color) []ui.Span {
+func commandLabelSpans(label string, ranges []textRange, color, matched st.Color) []ui.Span {
 	spans := make([]ui.Span, 0, 2*len(ranges)+1)
 	position := 0
 	for _, r := range ranges {
@@ -345,13 +391,13 @@ func commandLabelSpans(label string, ranges []textRange, color, matched style.Co
 			continue
 		}
 		if r.Start > position {
-			spans = append(spans, ui.Span{Text: label[position:r.Start], Style: style.Of(style.TextColor(color), style.FontWeight(600))})
+			spans = append(spans, ui.Span{Text: label[position:r.Start], Style: st.Of(st.TextColor(color), st.FontWeight(600))})
 		}
-		spans = append(spans, ui.Span{Text: label[r.Start:r.End], Style: style.Of(style.TextColor(matched), style.FontWeight(800))})
+		spans = append(spans, ui.Span{Text: label[r.Start:r.End], Style: st.Of(st.TextColor(matched), st.FontWeight(800))})
 		position = r.End
 	}
 	if position < len(label) {
-		spans = append(spans, ui.Span{Text: label[position:], Style: style.Of(style.TextColor(color), style.FontWeight(600))})
+		spans = append(spans, ui.Span{Text: label[position:], Style: st.Of(st.TextColor(color), st.FontWeight(600))})
 	}
 	return spans
 }
@@ -392,15 +438,641 @@ func commandIconSVG(icon commandKind) *ui.SVG {
 }
 
 func (s *shell) commandPaletteView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	modalOverlay(func() bool { return s.palette.open }, s.commandPaletteDialog)
 }
 
-func (s *shell) commandPaletteRow(candidate commandCandidate, selected, reveal, pinnable bool, invoke func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+// paletteDialog is what the open palette's view keeps: the candidates of the
+// state as last changed, and the row the pointer is on.
+type paletteDialog struct {
+	shell      *shell
+	hovered    *ui.Signal[commandID]
+	revision   int
+	read       bool
+	candidates []commandCandidate
 }
 
-func paletteFilePathLabel(hovered bool, spans []ui.Span) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+// results lists the candidates once for each change of state.
+func (d *paletteDialog) results() []commandCandidate {
+	revision := uiRevision().Get()
+	if !d.read || d.revision != revision {
+		d.read, d.revision = true, revision
+		d.candidates = nil
+		if !d.shell.palette.history.open && d.shell.palette.open {
+			d.candidates = d.shell.commandPaletteCandidates()
+		}
+	}
+	return d.candidates
+}
+
+// follow is the palette's upkeep after a change of state: the commit search
+// behind the query, and a chosen row that is still one of the results.
+func (d *paletteDialog) follow() {
+	s := d.shell
+	if !s.palette.open {
+		return
+	}
+	if run := s.palette.shellRun; run.app != nil {
+		run.app.paletteOutputVisible.Store(s.paletteShowsShellOutput())
+	}
+	if s.palette.history.open {
+		return
+	}
+	key, loading := s.palette.commitSearch.key, s.palette.commitSearch.loading
+	s.ensureCommitSearch(s.activeApp())
+	if key != s.palette.commitSearch.key || loading != s.palette.commitSearch.loading {
+		redraw()
+		return
+	}
+	candidates := d.results()
+	selected := min(max(s.palette.selected, 0), max(len(candidates)-1, 0))
+	changed := selected != s.palette.selected
+	s.palette.selected = selected
+	top := commandID("")
+	if len(candidates) > 0 {
+		top = candidates[0].ID
+	}
+	if top != s.palette.topID {
+		s.palette.topID = top
+		if selected == 0 {
+			// File and commit results come in after typing and can re-rank: the
+			// best match stays in view without the list being scrolled by hand.
+			scrollToTop(s.palette.scroll)
+		}
+	}
+	if changed {
+		redraw()
+	}
+}
+
+// mode is the mode character of the query, 'a' while a commit's actions are
+// listed.
+func (s *shell) paletteListMode() byte {
+	if s.palette.target != nil {
+		return 'a'
+	}
+	mode, _ := commandQueryMode(s.palette.query)
+	return mode
+}
+
+// paletteBack steps back out of a commit's actions, or of the history's
+// states, before it closes the palette.
+func (s *shell) paletteBack() {
+	if s.palette.history.open {
+		switch {
+		case s.palette.history.clear:
+			s.palette.history.clear = false
+		case s.palette.history.multi:
+			s.palette.history.multi = false
+			s.palette.history.selected = nil
+		default:
+			s.togglePaletteHistory(false)
+		}
+		return
+	}
+	if s.palette.target != nil {
+		s.closeCommitActions()
+		return
+	}
+	s.closeCommandPalette(true)
+}
+
+func (d *paletteDialog) jump(delta int) {
+	s, candidates := d.shell, d.results()
+	if len(candidates) == 0 {
+		return
+	}
+	s.palette.selected = min(max(s.palette.selected+delta, 0), len(candidates)-1)
+	s.palette.actionIndex = 0
+	s.palette.revealSelection = true
+	s.palette.notice = ""
+}
+
+func (d *paletteDialog) move(delta int) {
+	s, candidates := d.shell, d.results()
+	if s.paletteListMode() == '!' && len(s.palette.shellHistory) > 0 {
+		// Up and Down move between the rows. They walk the shell history
+		// only while one of its lines is shown, or from the first row of
+		// an empty line.
+		_, typed := commandQueryMode(s.palette.query)
+		if s.palette.historyPos >= 0 || (strings.TrimSpace(typed) == "" && delta < 0 && s.palette.selected == 0) {
+			s.recallShellLine(-delta)
+			return
+		}
+	}
+	if len(candidates) == 0 {
+		return
+	}
+	s.palette.actionIndex = 0
+	s.palette.selected = (s.palette.selected + delta + len(candidates)) % len(candidates)
+	s.palette.revealSelection = true
+	s.palette.notice = ""
+}
+
+// chosen is the candidate the keys act on.
+func (d *paletteDialog) chosen() (commandCandidate, bool) {
+	candidates, selected := d.results(), d.shell.palette.selected
+	if selected < 0 || selected >= len(candidates) {
+		return commandCandidate{}, false
+	}
+	return candidates[selected], true
+}
+
+func (d *paletteDialog) invokeSelected() {
+	candidate, ok := d.chosen()
+	if !ok || d.shell.paletteShowsShellOutput() {
+		return
+	}
+	d.shell.invokeCommandAction(candidate.ID, d.shell.palette.actionIndex)
+}
+
+func (d *paletteDialog) cycleAction() {
+	candidate, ok := d.chosen()
+	if !ok {
+		return
+	}
+	if count := len(candidate.ActionLabels); count > 0 {
+		d.shell.palette.actionIndex = (d.shell.palette.actionIndex + 1) % (count + 1)
+	}
+}
+
+func (d *paletteDialog) pinSelected() {
+	if candidate, ok := d.chosen(); ok {
+		d.shell.togglePinnedCommand(candidate.ID)
+	}
+}
+
+// keys are the keys of the result list, on the field and anywhere else in the
+// dialog.
+func (d *paletteDialog) keys(bind func(mods ui.Modifiers, key ui.Key, run func())) {
+	bind(0, ui.KeyUp, func() { d.move(-1) })
+	bind(0, ui.KeyDown, func() { d.move(1) })
+	bind(0, ui.KeyPageUp, func() { d.jump(-8) })
+	bind(0, ui.KeyPageDown, func() { d.jump(8) })
+	bind(0, ui.KeyTab, d.cycleAction)
+	bind(ui.Ctrl, ui.KeyB, d.pinSelected)
+	bind(0, ui.KeyEscape, d.shell.paletteBack)
+}
+
+// paletteRadius is the theme's corner, plus delta.
+func paletteRadius(delta float32) st.Attr {
+	return themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + delta) })
+}
+
+func (s *shell) commandPaletteDialog() {
+	d := &paletteDialog{shell: s, hovered: ui.NewSignal(commandID(""))}
+	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) { d.follow() })
+	back := modalBackdrop()
+	modalEnter(back)
+	back.Children(func() {
+		panel := ui.Column().Role(ui.RoleDialog).Label(tr("Command Palette")).
+			Style(st.Width(720), st.MaxWidth(st.Percent(94)), st.Height(570), st.MaxHeight(st.Percent(88)),
+				st.Padding(18), st.Gap(12), st.Background(st.Palette.Background),
+				st.BorderWidth(1), st.BorderColor(st.Palette.Border), paletteRadius(4))
+		panel.OnPressOutside(handler(func() { s.closeCommandPalette(true) }))
+		panel.Children(func() {
+			ui.DynamicOn(live(func() bool { return s.palette.history.open }), func(history bool) {
+				if history {
+					s.paletteHistoryHeader()
+					s.paletteHistoryView()
+					back.OverlayShortcut(0, ui.KeyEscape, handler(s.paletteBack))
+					return
+				}
+				d.searchView(back)
+			})
+		})
+	})
+}
+
+func (d *paletteDialog) header() {
+	s := d.shell
+	ui.Row().Style(st.Align(st.Center), st.Gap(10)).Children(func() {
+		ui.Icon(searchIcon).Style(st.FontSize(20), st.TextColor(st.Palette.Accent))
+		ui.Column().Style(st.Gap(2), st.Grow(1), st.MinWidth(0)).Children(func() {
+			ui.Text(live(func() string { return paletteTitle(s.palette.query, s.palette.target != nil) })).
+				Style(st.FontSize(19), st.FontWeight(st.Bold))
+			ui.Text(live(func() string {
+				if target := s.palette.target; target != nil {
+					return trf("Actions for %s — %s", target.commit.ShortHash, target.commit.Subject)
+				}
+				return tr("Search navigation and actions for the current workspace") + " · " + cmdShortcutChord() + "+Shift+P"
+			})).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.SingleLine(true))
+		})
+		recent := compactTextButton(navButtonBase()).Label(tr("Recent")).
+			Style(st.Gap(5), paletteRadius(0), st.Background(st.Palette.Surface))
+		recent.OnClick(handler(func() { s.togglePaletteHistory(true) }))
+		recent.Children(func() {
+			ui.Icon(historyIcon).Style(st.FontSize(13), st.TextColor(st.Palette.TextMuted))
+			ui.Text(tr("Recent")).Style(st.SingleLine(true))
+		})
+		iconButton("Close Command Palette", "Escape", closeIcon, nil, func() { s.closeCommandPalette(true) })
+	})
+}
+
+// queryEdited is what follows the user's typing.
+func (s *shell) paletteQueryEdited() {
+	if entry, ok := s.palette.shellRun.entry(); ok && !entry.Running {
+		// Typing again brings the result list back.
+		s.palette.shellRun = paletteShellRun{}
+	}
+	s.palette.historyPos = -1
+	s.palette.actionIndex = 0
+	s.palette.selected = 0
+	scrollToTop(s.palette.scroll)
+	s.palette.revealSelection = true
+	s.palette.notice = ""
+}
+
+func (d *paletteDialog) searchView(back ui.Element) {
+	s := d.shell
+	d.header()
+	query := bindFunc(func() string { return s.palette.query }, func(v string) {
+		s.palette.query = v
+		s.paletteQueryEdited()
+	})
+	input := ui.TextInput(query).Placeholder(live(func() string { return searchPlaceholder(s.palette.target != nil) })).Search()
+	input.OnSubmit(handler(d.invokeSelected))
+	field := recordedField(input.Element)
+	field.Label(tr("Search commands")).AutoFocus().Ref(&s.palette.search)
+	// Given after the keyboard stop's own keys, so these come first. The
+	// field consumes Enter for submission and may use Escape for editing.
+	d.keys(func(mods ui.Modifiers, key ui.Key, run func()) { field.OnShortcut(mods, key, handler(run)) })
+	// The same keys while the focus is on a button of the dialog.
+	d.keys(func(mods ui.Modifiers, key ui.Key, run func()) { back.OverlayShortcut(mods, key, handler(run)) })
+	back.OverlayShortcut(0, ui.KeyEnter, handler(d.invokeSelected))
+
+	ui.DynamicOn(live(s.paletteShowsShellOutput), func(output bool) {
+		if output {
+			s.paletteShellOutput()
+			return
+		}
+		d.listView()
+	})
+	ui.Divider()
+	d.footer()
+}
+
+type paletteHead struct {
+	mode                      byte
+	hints, query, changedOnly bool
+}
+
+// paletteItem is one row of the result list. shows is everything the row says,
+// so that it is made anew when that changes.
+type paletteItem struct {
+	index   int
+	id      commandID
+	section string
+	shows   string
+}
+
+// items are the rows of the result list.
+func (d *paletteDialog) items() []paletteItem {
+	s, candidates := d.shell, d.results()
+	mode := s.paletteListMode()
+	sectioned := mode == 0 && strings.TrimSpace(s.palette.query) == ""
+	pinnable, targeted := mode == 0 || mode == '>', s.palette.target != nil
+	items := make([]paletteItem, len(candidates))
+	previous := ""
+	for index, c := range candidates {
+		item := paletteItem{index: index, id: c.ID}
+		if section := commandPaletteSection(c); sectioned && section != "" && section != previous {
+			previous, item.section = section, section
+		}
+		item.shows = fmt.Sprint(c.Label, "\x00", c.Detail, "\x00", c.Badges, c.CustomIndex, c.Group, "\x00",
+			s.paletteChord(c), c.Icon, c.Enabled, "\x00", c.DisabledReason, "\x00", c.MatchRanges, c.Pinned,
+			c.ActionLabels, pinnable, targeted)
+		items[index] = item
+	}
+	return items
+}
+
+func (d *paletteDialog) listView() {
+	s := d.shell
+	head := func() paletteHead {
+		mode := s.paletteListMode()
+		query := strings.TrimSpace(s.palette.query) != ""
+		return paletteHead{mode: mode, hints: !query && mode != 'a', query: query,
+			changedOnly: mode == '/' && s.palette.filesChangedOnly}
+	}
+	ui.DynamicOn(live(head), func(h paletteHead) {
+		ui.Row().Style(st.Align(st.Center), st.Gap(8)).Children(func() {
+			headerLabel := "Commands"
+			if h.mode == 'a' {
+				headerLabel = "Actions"
+			}
+			if h.hints {
+				paletteModeToggle(&s.palette.hintsOpen, tr(headerLabel))
+			} else {
+				ui.Text(tr(headerLabel)).Style(st.FontWeight(st.Bold), st.Grow(1))
+			}
+			if h.mode == '/' {
+				// On: only the changed files. Off: any file, opened in the Editor.
+				tooltip := "Off: searching every file, which opens in the Editor. Turn on to list only the changed files."
+				if h.changedOnly {
+					tooltip = "On: listing only the changed files. Turn off to search every file in the Editor."
+				}
+				flatToggleIconButton("Changed files only", tooltip, switchIcon, 18, 3,
+					func() bool { return s.palette.filesChangedOnly }, func() {
+						s.palette.filesChangedOnly = !s.palette.filesChangedOnly
+						s.palette.selected = 0
+						s.palette.revealSelection = true
+					})
+			}
+			if h.query {
+				if label := commandModeLabel(h.mode); label != "" {
+					ui.Text(tr(label)).Style(st.TextColor(st.Palette.TextMuted), smallText(1))
+				}
+				ui.Badge(live(func() string { return fmt.Sprintf("%d", len(d.results())) }))
+			}
+		})
+		if h.hints {
+			ui.Show(liveBool(func() bool { return s.palette.hintsOpen }), paletteModeGrid)
+		}
+	})
+	ui.Divider()
+	scroll := ui.ScrollView().Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0)).TrackScroll(lazyScroll(&s.palette.scroll))
+	scroll.Children(func() {
+		ui.Show(live(func() bool { return len(d.results()) == 0 }), func() {
+			ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.Align(st.Center), st.Justify(st.Center), st.Gap(8), st.Padding(24)).Children(func() {
+				ui.Icon(searchIcon).Style(st.FontSize(25), st.TextColor(st.Palette.TextMuted))
+				ui.Text(tr("No commands match your search")).Style(st.FontWeight(st.Bold))
+				ui.Text(tr("Try an English command name, a translated label, a keyword or a shortcut")).
+					Style(st.TextColor(st.Palette.TextMuted), st.TextAlign(st.Center), st.MaxWidth(420))
+			})
+		}, func() {
+			ui.Column().Role(ui.RoleListBox).Label(tr("Available commands")).
+				Style(st.Width(st.Fill), st.Gap(4), st.NoShrink(true)).Children(func() {
+				ui.For(live(d.items), func(item paletteItem) commandID { return item.id }, d.row)
+			})
+		})
+	})
+}
+
+// row is one result, under its section's name when it starts one.
+func (d *paletteDialog) row(item paletteItem) {
+	s := d.shell
+	candidates := ui.Untrack(d.results)
+	if item.index >= len(candidates) || candidates[item.index].ID != item.id {
+		return
+	}
+	candidate := candidates[item.index]
+	if item.section != "" {
+		section := item.section
+		if section == "Pinned" && currentLanguage != defaultLanguage {
+			section = "Pinned commands section"
+		}
+		ui.Text(tr(section)).Style(st.FontWeight(st.Bold), smallText(2), st.TextColor(st.Palette.TextMuted), st.Padding(6, 10, 0, 10))
+	}
+	mode := s.paletteListMode()
+	s.commandPaletteRow(candidate, func() bool { return s.palette.selected == item.index }, d.hovered,
+		mode == 0 || mode == '>', func() {
+			s.palette.selected = item.index
+			s.invokeCommand(candidate.ID)
+		})
+}
+
+func (d *paletteDialog) footer() {
+	s := d.shell
+	ui.Row().Style(st.Align(st.Center), st.Gap(10)).Children(func() {
+		ui.Text(live(func() string {
+			if s.paletteListMode() == 'a' {
+				return tr("↑↓ Navigate · Enter Run · Escape Back")
+			}
+			return tr("↑↓ Navigate · PgUp/PgDn Jump · Tab Actions · Enter Run · Ctrl+B Pin · Escape Close")
+		})).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.Grow(1), st.MinWidth(0))
+		type status struct {
+			notice bool
+			text   string
+		}
+		read := func() status {
+			if s.palette.notice != "" {
+				return status{true, s.palette.notice}
+			}
+			if search := s.palette.commitSearch; s.paletteCommitText() != "" {
+				if search.loading {
+					return status{text: tr("Searching Git…")}
+				}
+				if search.err != "" {
+					return status{text: search.err}
+				}
+			}
+			mode := s.paletteListMode()
+			if mode == 0 || mode == '>' {
+				return status{text: trf("%d commands", len(d.results()))}
+			}
+			return status{text: trf("%d results", len(d.results()))}
+		}
+		ui.DynamicOn(live(read), func(v status) {
+			text := ui.Text(v.text).Style(smallText(1), st.SingleLine(true))
+			if v.notice {
+				text.Style(st.TextColor(st.Palette.Warning), st.MaxWidth(360)).Tooltip(v.text)
+			} else {
+				text.Style(st.TextColor(st.Palette.TextMuted))
+			}
+		})
+	})
+}
+
+// commandPaletteRow draws one result. hovered holds the command the pointer is
+// on, which outlasts a row made anew under it.
+func (s *shell) commandPaletteRow(candidate commandCandidate, selected func() bool, hovered *ui.Signal[commandID], pinnable bool, invoke func()) {
+	window := ui.Current()
+	if hovered == nil {
+		hovered = ui.NewSignal(commandID(""))
+	}
+	selected = liveBool(selected)
+	over := func() bool { return hovered.Get() == candidate.ID }
+	label := candidate.Label
+	if !candidate.Enabled && candidate.DisabledReason != "" {
+		label += " — " + candidate.DisabledReason
+	}
+	row := navButtonBase().Role(ui.RoleOption).Label(label).Selected(selected)
+	row.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.MinWidth(0), st.Align(st.Center), st.Gap(10),
+		st.Padding(8, 10), st.Height(56), st.NoShrink(true), paletteRadius(0),
+		st.Dynamic(func() st.Attr {
+			if selected() {
+				return st.Of(st.Background(st.Palette.Accent.Alpha(0.12)), st.BorderWidth(1), st.BorderColor(st.Palette.Accent.Alpha(0.55)))
+			}
+			return st.Hover(st.Background(st.Palette.SurfaceHover))
+		}))
+	row.OnHover(func(in bool) {
+		if in {
+			hovered.Set(candidate.ID)
+		} else if hovered.Peek() == candidate.ID {
+			hovered.Set("")
+		}
+	})
+	filePath := strings.HasPrefix(string(candidate.ID), "files/open/") ||
+		strings.HasPrefix(string(candidate.ID), "files/select/")
+	reduceMotion := ui.Untrack(func() bool { return window.Preferences().ReduceMotion })
+	if candidate.Group == commandGroupCustom && candidate.Detail != "" {
+		// The whole command, which the row may have cut short.
+		richTooltip(row, richTip{Title: candidate.Label, Mono: []string{candidate.Detail}})
+	} else if filePath && reduceMotion {
+		row.Tooltip(candidate.Label)
+	}
+	ui.Watch(selected, func(chosen, _ bool) {
+		if chosen {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	})
+	if candidate.Enabled {
+		row.OnClick(handler(invoke))
+	}
+	row.Children(func() {
+		glyph := candidate.Glyph
+		if glyph == nil {
+			glyph = commandIconSVG(candidate.Icon)
+		}
+		ui.Icon(glyph).Style(st.FontSize(16), st.NoShrink(true), st.Dynamic(func() st.Attr {
+			if selected() {
+				return st.TextColor(st.Palette.Accent)
+			}
+			return st.TextColor(st.Palette.TextMuted)
+		}))
+		ui.Column().Style(st.Gap(2), st.Grow(1), st.MinWidth(0)).Children(func() {
+			labelColor := st.Palette.Text
+			if !candidate.Enabled {
+				labelColor = st.Palette.TextMuted
+			}
+			spans := commandLabelSpans(candidate.Label, candidate.MatchRanges, labelColor, st.Palette.Accent)
+			switch {
+			case filePath:
+				paletteFilePathLabel(over, spans)
+			case len(candidate.MatchRanges) > 0 && len(spans) > 0:
+				ui.Spans(spans).Style(st.SingleLine(true))
+			default:
+				ui.Text(candidate.Label).Style(st.FontWeight(st.Bold), st.SingleLine(true), st.TextColor(labelColor))
+			}
+			detail := candidate.Detail
+			if !candidate.Enabled && candidate.DisabledReason != "" {
+				detail = candidate.DisabledReason
+			}
+			if detail != "" || len(candidate.Badges) > 0 {
+				ui.Row().Style(st.Width(st.Fill), st.MinWidth(0), st.Align(st.Center), st.Gap(8)).Children(func() {
+					if detail != "" {
+						// The detail takes the room left of the badges, which keep
+						// their own width and sit at the end of the line.
+						color := st.Palette.TextMuted
+						if !candidate.Enabled {
+							color = st.Palette.Warning
+						}
+						ui.Text(detail).Style(smallText(1), st.SingleLine(true), st.Width(0), st.Grow(1), st.MinWidth(0), st.TextColor(color))
+					}
+					for _, badge := range candidate.Badges {
+						color := st.Palette.Accent
+						if badge.Muted {
+							color = st.Palette.TextMuted
+						}
+						ui.Text(badge.Text).Style(smallText(2), st.TextColor(color), st.SingleLine(true),
+							st.Padding(1, 8), st.Radius(999), st.Background(color.Alpha(0.16)), st.NoShrink(true))
+					}
+				})
+			}
+		})
+		ui.Column().Style(st.Gap(2), st.NoShrink(true), st.Align(st.End)).Children(func() {
+			// 0 is no hint; 1 offers the actions; n+2 names the n-th.
+			hint := func() int {
+				if !selected() || len(candidate.ActionLabels) == 0 {
+					return 0
+				}
+				if index := s.palette.actionIndex; index > 0 && index <= len(candidate.ActionLabels) {
+					return index + 1
+				}
+				return 1
+			}
+			ui.DynamicOn(hint, func(n int) {
+				if n == 0 {
+					return
+				}
+				text := tr("Tab: more actions")
+				if n > 1 {
+					text = tr("Enter: ") + candidate.ActionLabels[n-2]
+				}
+				ui.Text(text).Style(smallText(2), st.TextColor(st.Palette.Warning), st.SingleLine(true))
+			})
+			groupLabel := tr(candidate.Group.label())
+			if s.palette.target != nil {
+				groupLabel = ""
+			}
+			if candidate.Pinned {
+				groupLabel = "★ " + groupLabel
+			}
+			// The pin and edit buttons share the line with the group name and show
+			// only while the pointer is over the row; their room is kept so the
+			// row never changes height.
+			ui.Row().Style(st.Gap(2), st.Align(st.Center)).Children(func() {
+				slot := func(button func()) {
+					ui.DynamicOn(over, func(shown bool) {
+						if shown {
+							button()
+							return
+						}
+						ui.Box().Style(st.Width(22), st.Height(22))
+					})
+				}
+				if pinnable && s.palette.target == nil {
+					slot(func() {
+						label, tooltip := "Pin command", "Keep this command at the top of the list"
+						if candidate.Pinned {
+							label, tooltip = "Unpin command", "Remove this command from the pinned ones"
+						}
+						flatToggleIconButton(label, tooltip, pinIcon, 14, 4, func() bool { return candidate.Pinned },
+							func() { s.togglePinnedCommand(candidate.ID) })
+					})
+				}
+				if candidate.CustomIndex > 0 {
+					slot(func() {
+						index := candidate.CustomIndex - 1
+						flatIconButton("Edit command", "Edit this command", editIcon, 14, 4,
+							func() bool { return s.activeApp() == nil }, func() {
+								a := s.activeApp()
+								s.closeCommandPalette(false)
+								a.openSettingsSection(settingsPageCommands)
+								a.openCustomCommandForm(index)
+							})
+					})
+				}
+				ui.Text(groupLabel).Style(smallText(2), st.TextColor(st.Palette.TextMuted), st.SingleLine(true))
+			})
+			// Every row has the same height, so the action hint takes the
+			// chord's line while it shows.
+			if chord := s.paletteChord(candidate); chord != "" {
+				ui.Text(chord).Style(smallText(2), st.TextColor(st.Palette.Accent), st.SingleLine(true)).
+					Hidden(func() bool { return hint() > 0 })
+			}
+		})
+	})
+}
+
+// paletteFilePathLabel is a file's path, which pans to its end while the
+// pointer is on its row and it does not fit.
+func paletteFilePathLabel(hovered func() bool, spans []ui.Span) {
+	window := ui.Current()
+	viewport := ui.Row().Style(st.Width(st.Fill), st.MinWidth(0), st.Overflow(st.Clip))
+	viewport.Children(func() {
+		label := ui.Spans(spans).Style(st.SingleLine(true), st.MinWidth(0))
+		label.Style(st.Dynamic(func() st.Attr {
+			if !hovered() || window.Preferences().ReduceMotion {
+				return st.Attr{}
+			}
+			available := viewport.Bounds().W
+			width := ui.ShapeRichText(spans, st.FontSize(window.Theme().FontSize), 0).Width
+			distance := width - available
+			if available <= 0 || distance <= 1 {
+				return st.Attr{}
+			}
+			const pixelsPerSecond = 55
+			return st.Of(st.Width(width+1), st.NoShrink(true), st.Translate(-distance, 0), ui.Animate(&ui.Transition{
+				Animation: ui.Animation{
+					Duration: time.Duration(float64(distance) / pixelsPerSecond * float64(time.Second)),
+					Ease:     ui.Linear,
+					Delay:    350 * time.Millisecond,
+				},
+				Pose: true,
+			}))
+		}))
+	})
 }
 
 func commandModeLabel(mode byte) string {
@@ -440,7 +1112,98 @@ func (s *shell) paletteShowsShellOutput() bool {
 }
 
 func (s *shell) paletteShellOutput() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	type shown struct {
+		ok, running, failed, cancelled bool
+		app                            *app
+		line, command, output          string
+	}
+	read := func() shown {
+		run := s.palette.shellRun
+		if !run.active() {
+			return shown{}
+		}
+		entry, ok := run.entry()
+		if !ok {
+			return shown{}
+		}
+		return shown{ok: true, running: entry.Running, failed: entry.Failed, cancelled: run.cancelled,
+			app: run.app, line: run.line, command: entry.Command, output: entry.Output}
+	}
+	services := currentServices()
+	ui.DynamicOn(live(read), func(v shown) {
+		if !v.ok {
+			return
+		}
+		ui.Divider()
+		// The output takes the room the result list had: that list is out of the
+		// way while a command's output is shown.
+		ui.Column().Style(st.Width(st.Fill), st.Grow(1), st.Gap(6), st.MinHeight(0)).Children(func() {
+			ui.Row().Style(st.Align(st.Center), st.Gap(8)).Children(func() {
+				status := func(label string, color st.Color) {
+					ui.Text(tr(label)).Style(st.FontWeight(st.Bold), st.TextColor(color))
+				}
+				switch {
+				case v.running:
+					ui.Spinner().Style(st.TextColor(st.Palette.Warning)).Label(tr("Working"))
+					status("Running", st.Palette.Warning)
+				case v.cancelled:
+					status("Cancelled", st.Palette.Warning)
+				case v.failed:
+					status("Failed", st.Palette.Danger)
+				default:
+					status("Succeeded", st.Palette.Success)
+				}
+				ui.Text(v.command).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.SingleLine(true), st.Grow(1), st.MinWidth(0))
+				if v.running {
+					flatIconButton("Cancel command", "Stop the running command", closeIcon, 15, 5, nil, func() {
+						s.palette.shellRun.cancelled = true
+						v.app.cancelCustomCommand()
+					})
+					return
+				}
+				flatIconButton("Copy output", "Copy everything the command printed", copyIcon, 15, 5, nil, func() {
+					services.WriteClipboard(v.output)
+					v.app.notify("success", tr("Copied output"), shorten(v.command, 80))
+				})
+				if v.line != "" {
+					flatIconButton("Run again", "Run this command line again", refreshIcon, 15, 5,
+						func() bool { return v.app.customCommandRunning || v.app.actionBusy }, func() {
+							if id := v.app.startCustomCommand(v.line, commandTitle(v.line)); id != 0 {
+								s.palette.shellRun = paletteShellRun{app: v.app, entryID: id, line: v.line}
+							}
+						})
+					flatIconButton("Run in terminal", "Run this command line in the integrated terminal, where it can ask for input", terminalIcon, 15, 5, nil, func() {
+						s.palette.shellRun = paletteShellRun{}
+						s.closeCommandPalette(false)
+						v.app.runLineInTerminal(v.line)
+					})
+					flatIconButton("Save as command", "Keep this command line in your custom commands", plusIcon, 15, 5, nil, func() {
+						s.palette.shellRun = paletteShellRun{}
+						s.closeCommandPalette(false)
+						v.app.saveShellLineAsCustomCommand(v.line)
+					})
+				}
+				flatIconButton("Dismiss", "Clear this output", closeIcon, 15, 5, nil, func() {
+					s.palette.shellRun = paletteShellRun{}
+				})
+			})
+			ui.ScrollView().Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0)).Children(func() {
+				output := strings.TrimRight(v.output, "\n")
+				switch {
+				case output != "":
+					ui.Text(output).Style(smallText(1), st.TextColor(st.Palette.Text))
+					if len(v.output) >= repository.CommandOutputLimit {
+						ui.Text(tr("Output is cut off after 16 KB.")).Style(smallText(2), st.TextColor(st.Palette.Warning))
+					}
+				case v.running:
+					ui.Text(tr("Waiting for output… Output appears when the command finishes. You can close this window; the command keeps running until it ends or you cancel it.")).
+						Style(st.TextColor(st.Palette.TextMuted), smallText(1))
+				default:
+					ui.Text(tr("The command printed nothing.")).Style(st.TextColor(st.Palette.TextMuted), smallText(1))
+				}
+			})
+		})
+	})
 }
 
 // trimCommandUses keeps the usage table small: past 200 commands the least
@@ -517,17 +1280,33 @@ func paletteTitle(query string, actions bool) string {
 // paletteFilterTable lays a mode's filter words out for its tooltip: the word
 // stands out from what it filters.
 func paletteFilterTable(rows [][2]string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	ui.Column().Style(st.Gap(3)).Children(func() {
+		for _, row := range rows {
+			ui.Row().Style(st.Gap(10), st.Align(st.Center)).Children(func() {
+				ui.Text(row[0]).Style(st.FontWeight(st.Bold), st.TextColor(st.Palette.Accent), st.Width(138), st.SingleLine(true))
+				ui.Text(tr(row[1])).Style(st.TextColor(st.Palette.TextMuted), st.SingleLine(true))
+			})
+		}
+	})
 }
 
 // paletteRequestFilters is the filter words of the % mode.
 func paletteRequestFilters() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	ui.Text(tr("To search the host, pick “Search the host for …” and add filters as words:")).Style(st.FontWeight(st.Bold))
+	paletteFilterTable([][2]string{
+		{"@user  author:", "Author"}, {"assignee:", "Assignee"}, {"reviewer:", "Reviewer"},
+		{"source:  target:", "Branches"}, {"label:", "Label"},
+		{"after:  before:", "Dates, YYYY-MM-DD"}, {"draft:yes  draft:no", "Drafts"},
+	})
+	ui.Text(tr("Other words search titles and descriptions.")).Style(st.TextColor(st.Palette.TextMuted))
 }
 
 // paletteCommitFilters is the filter words of the # mode.
 func paletteCommitFilters() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	paletteFilterTable([][2]string{
+		{"#author:", "Author"}, {"#branch:", "Branch"},
+		{"#changed:", "Commits that added or removed this code"}, {"path:  branch:", "Narrow #changed:"},
+	})
 }
 
 type paletteMode struct {
@@ -550,15 +1329,65 @@ var paletteModes = []paletteMode{
 // has its own info badge whose tooltip says what it finds and shows a query to
 // try, so the one-line hint is not all a user has to go by.
 func paletteModeToggle(open *bool, title string) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	toggle := navButtonBase().Label(tr("Search prefixes")).Tooltip(tr("Show or hide the characters that narrow the search")).
+		Expanded(liveBool(func() bool { return *open }))
+	toggle.Style(st.Direction(st.Horizontal), st.Align(st.Center), st.Grow(1), st.Gap(4), st.Padding(2, 4), paletteRadius(0))
+	toggle.OnClick(handler(func() { *open = !*open }))
+	toggle.Children(func() {
+		ui.Icon(live(func() *ui.SVG {
+			if *open {
+				return chevronDownIcon
+			}
+			return chevronRightIcon
+		})).Style(st.FontSize(14), st.TextColor(st.Palette.TextMuted))
+		ui.Text(title).Style(st.FontWeight(st.Bold), st.Grow(1))
+	})
 }
 
 func paletteModeGrid() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	half := (len(paletteModes) + 1) / 2
+	ui.Column().Style(st.Gap(6), st.Width(st.Fill)).Children(func() {
+		for start := 0; start < len(paletteModes); start += half {
+			end := min(start+half, len(paletteModes))
+			ui.Row().Style(st.Width(st.Fill), st.Gap(8)).Children(func() {
+				for _, mode := range paletteModes[start:end] {
+					paletteModeHint(mode)
+				}
+			})
+		}
+	})
 }
 
 func paletteModeHint(mode paletteMode) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
+	item := ui.Row().Style(st.Grow(1), st.Basis(0), st.Gap(5), st.Align(st.Center), st.Padding(2, 4), paletteRadius(0))
+	item.Children(func() {
+		ui.Text(mode.prefix).Style(st.FontWeight(st.Bold), st.TextColor(st.Palette.Accent))
+		ui.Text(tr(mode.label)).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.SingleLine(true))
+	})
+	ui.TooltipBase(item, tr(mode.description), func(tip ui.Element) {
+		tip.Style(st.Padding(9, 11), st.Radius(6), st.Background(st.Palette.Surface), st.BorderWidth(1), st.BorderColor(st.Palette.Border),
+			st.MaxWidth(320), st.Shadow(st.BoxShadow{Y: 2, Blur: 8, Color: st.RGBA(0, 0, 0, 0.2)}), st.Margin(0, 0, 6, 0))
+		tip.Children(func() {
+			ui.Column().Style(st.Gap(6)).Children(func() {
+				ui.Row().Style(st.Gap(7), st.Align(st.Center)).Children(func() {
+					ui.Text(mode.prefix).Style(st.FontWeight(st.Bold), st.TextColor(st.Palette.Accent))
+					ui.Text(tr(mode.label)).Style(st.FontWeight(st.Bold))
+				})
+				ui.Text(tr(mode.description)).Style(st.TextColor(st.Palette.TextMuted))
+				switch mode.prefix {
+				case "%":
+					paletteRequestFilters()
+				case "#":
+					paletteCommitFilters()
+				}
+				ui.Row().Style(st.Gap(7), st.Align(st.Center)).Children(func() {
+					ui.Text(tr("Try")).Style(st.TextColor(st.Palette.TextMuted))
+					ui.Text(mode.example).Style(st.FontWeight(st.Bold), st.TextColor(st.Palette.Accent), st.Padding(1, 6), st.Radius(4),
+						st.Background(st.Palette.Accent.Alpha(0.1)))
+				})
+			})
+		})
+	})
 }
 
 // paletteChord is the key shown beside a palette command: the one the user

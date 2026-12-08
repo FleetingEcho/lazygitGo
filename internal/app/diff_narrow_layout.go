@@ -29,22 +29,35 @@ func (a *app) fitDiffLayoutToWidth(state *editor.DiffState) {
 	}
 }
 
-// noteDiffWidth records whether the pane a diff was just drawn in is narrow.
+// noteDiffWidth records whether the pane a diff is shown in is narrow, as it
+// is laid out and resized.
 func (a *app) noteDiffWidth(state *editor.DiffState, view ui.Element) {
 	if state == nil {
 		return
 	}
-	width := view.Bounds().W
-	if width <= 0 {
-		return
-	}
-	if a.narrowDiffs == nil {
-		a.narrowDiffs = map[*editor.DiffState]bool{}
-	}
-	switch {
-	case width < diffSplitMinWidth:
-		a.narrowDiffs[state] = true
-	case width > diffSplitRegainWith:
-		delete(a.narrowDiffs, state)
-	}
+	size := view.Size()
+	ui.Watch(func() int {
+		switch width := size.Get().Width; {
+		case width <= 0:
+			return 0
+		case width < diffSplitMinWidth:
+			return -1
+		case width > diffSplitRegainWith:
+			return 1
+		}
+		return 0
+	}, func(width, _ int) {
+		switch {
+		case width < 0 && !a.narrowDiffs[state]:
+			if a.narrowDiffs == nil {
+				a.narrowDiffs = map[*editor.DiffState]bool{}
+			}
+			a.narrowDiffs[state] = true
+		case width > 0 && a.narrowDiffs[state]:
+			delete(a.narrowDiffs, state)
+		default:
+			return
+		}
+		redraw()
+	})
 }

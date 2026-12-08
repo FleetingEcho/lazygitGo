@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -291,6 +292,43 @@ func (a *app) syncFileEdit(file repository.File) {
 // fileEditPane draws the selected file as an editor. Its text is written to
 // the working tree as the user types, so the diff the pane returns to shows
 // the change without a save step.
-func (a *app) fileEditPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/edit.go
+func (a *app) fileEditPane() {
+	type pane struct {
+		loading, binary bool
+		key, err        string
+		preview         *mediaPreview
+		editor          *editor.State
+	}
+	ui.DynamicOn(live(func() pane {
+		return pane{a.fileEditLoading, a.fileEditBinary, a.fileEditKey, a.fileEditError, a.fileEditPreview, a.fileEditState}
+	}), func(view pane) {
+		switch {
+		case view.loading:
+			loadingPane("Loading file", "Loading file…")
+		case view.binary:
+			binaryFileView(view.key, view.preview, func() {
+				navButton(tr("Close")).OnClick(handler(a.closeFileEdit))
+			})
+		case view.err != "":
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(tr("The file could not be read.")).Style(s.FontWeight(s.Bold))
+				ui.Text(view.err).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+				navButton(tr("Try again")).OnClick(handler(a.requestFileEdit))
+			})
+		case view.editor == nil:
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("No textual file")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		default:
+			saveError := live(func() string { return a.fileEditSaveError })
+			ui.DynamicOn(saveError, func(err string) {
+				if err == "" {
+					ui.Text(tr("Changes are saved to the file as you type.")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+				} else {
+					ui.Text(trf("Could not save the file: %s", err)).Style(s.TextColor(s.Palette.Danger), smallText(1))
+				}
+			})
+			a.keyboardPane("file-editor", editor.View(view.editor).Style(s.Grow(1)))
+		}
+	})
 }

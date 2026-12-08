@@ -1,9 +1,13 @@
 package app
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // commitSummaryLimit is the length past which a summary line gets cut off by
@@ -70,11 +74,36 @@ func summaryLength(summary string) int {
 
 // commitTypeChips is the row of type prefixes above the summary field.
 func (a *app) commitTypeChips() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_convention.go
+	ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+		for _, kind := range commitTypes {
+			chip := settingsChoiceChip(kind.Name, tr(kind.Hint), func() bool {
+				return summaryCommitType(a.commitSummary) == kind.Name
+			})
+			chip.Children(func() { ui.Text(kind.Name).Style(s.SingleLine(true)) })
+			chip.OnClick(handler(func() { a.commitSummary = withCommitType(a.commitSummary, kind.Name) }))
+		}
+	})
 }
 
 // commitSummaryCounter shows the summary length against the usual limit, and
 // says what the summary and the description are for.
 func (a *app) commitSummaryCounter() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_convention.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		missesPattern := live(a.summaryMissesPattern)
+		ui.Show(missesPattern, func() {
+			ui.Text(tr("Doesn't match your commit format")).Style(s.TextColor(s.Palette.Warning), smallText(1))
+		}, func() {
+			ui.Text(tr("Summary says what changed; the description says why.")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+		ui.Spacer()
+		flatIconButton("Commit format check", tr("Check summaries against this repository's own pattern"), filterIcon, 13, 4,
+			nil, a.openCommitPattern)
+		length := live(func() int { return summaryLength(a.commitSummary) })
+		ui.Text(func() string { return fmt.Sprintf("%d/%d", length(), commitSummaryLimit) }).Style(smallText(1), s.Dynamic(func() s.Attr {
+			if length() > commitSummaryLimit {
+				return s.Of(s.TextColor(s.Palette.Danger), s.FontWeight(s.Bold))
+			}
+			return s.TextColor(s.Palette.TextMuted)
+		})).Tooltip(tr("Summaries over 72 characters get cut off in most Git tools"))
+	})
 }

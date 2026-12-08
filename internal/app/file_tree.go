@@ -428,32 +428,58 @@ func (a *app) fileTreeMenuItems(m *ui.Menu, scope string, paths []string) {
 	if a.fileTreeMode {
 		label = "Show files as a flat list"
 	}
-	// TODO(mygo 1.0): this handler changes a.fileTreeMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	m.Item(tr(label)).OnClick(func() {
+	m.Item(tr(label)).OnClick(handler(func() {
 		a.fileTreeMode = !a.fileTreeMode
-	})
+	}))
 	if !a.fileTreeMode {
 		return
 	}
-	m.Item(tr("Expand all directories")).OnClick(func() {
+	m.Item(tr("Expand all directories")).OnClick(handler(func() {
 		a.setAllFileTreeDirectories(scope, paths, false)
-	})
-	m.Item(tr("Collapse all directories")).OnClick(func() {
+	}))
+	m.Item(tr("Collapse all directories")).OnClick(handler(func() {
 		a.setAllFileTreeDirectories(scope, paths, true)
-	})
+	}))
 }
 
 func (a *app) fileTreeDirectoryRow(scope string, item fileTreeRow, selected bool, selectRow func()) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
-	return *new(ui.Element)
+	return a.tintedDirectoryRow(scope, item, selected, nil, selectRow)
 }
 
 // tintedDirectoryRow is fileTreeDirectoryRow with the folder's name in tint and
 // a dot at its end. A selected row paints both in its own text color, since the
 // accent behind it would swallow the tint.
 func (a *app) tintedDirectoryRow(scope string, item fileTreeRow, selected bool, tint *s.Color, selectRow func()) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
-	return *new(ui.Element)
+	collapsed := live(func() bool { return a.fileTreeCollapsed[fileTreeCollapseKey(scope, item.path)] })
+	row := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(7), s.Align(s.Center),
+		s.Padding(6, 8, 6, float32(8+treeIndentStep*item.depth))).Tooltip(item.path)
+	row.Label(func() string {
+		if collapsed() {
+			return tr("Expand directory") + " " + item.path
+		}
+		return tr("Collapse directory") + " " + item.path
+	}).OnClick(handler(func() {
+		selectRow()
+		a.toggleFileTreeDirectory(scope, item.path)
+	}))
+	row.Children(func() {
+		arrowColor, folderColor := s.Palette.TextMuted, s.Palette.Accent
+		if selected {
+			arrowColor, folderColor = s.Palette.AccentText, s.Palette.AccentText
+		}
+		ui.DynamicOn(collapsed, func(folded bool) { treeDisclosure(folded, arrowColor) })
+		ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(folderColor))
+		name := ui.Text(item.name).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(item.path)
+		if tint != nil {
+			dot := s.Palette.AccentText
+			if !selected {
+				dot = *tint
+				name.Style(s.TextColor(*tint))
+			}
+			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Background(dot))
+		}
+	})
+	return row
 }
 
 const treeIndentStep = 12
@@ -466,8 +492,11 @@ var (
 // treeDisclosure is a directory's fold triangle, drawn rather than typed so
 // that it is exactly centered in its 12 DIP cell, where the guide line runs.
 func treeDisclosure(collapsed bool, color s.Color) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
-	return *new(ui.Element)
+	icon := treeDisclosureOpen
+	if collapsed {
+		icon = treeDisclosureClosed
+	}
+	return ui.Icon(icon).Style(s.FontSize(12), s.TextColor(color), s.NoShrink(true))
 }
 
 // treeGuideOffset is where a directory's vertical guide runs: the middle of
@@ -575,8 +604,34 @@ func (groups treeGuideLayout) segments(item fileTreeRow, row int) []treeGuideSeg
 // There is one uniform-alpha stroke at any pixel, and an off-screen parent
 // is unnecessary: every built descendant carries the same extracted branch.
 func (groups treeGuideLayout) decorate(element ui.Element, item fileTreeRow, row ui.ListRow) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/file_tree.go
-	return *new(ui.Element)
+	var segments []treeGuideSegment
+	var color s.Color
+	window := ui.Current()
+	ui.Watch(row.Index, func(index, _ int) {
+		segments = groups.segments(item, index)
+		element.Repaint()
+	})
+	type appearance struct {
+		theme    *ui.Theme
+		selected bool
+	}
+	ui.Watch(func() appearance { return appearance{window.Theme(), row.Selected()} }, func(current, _ appearance) {
+		color = treeGuideColor(current.theme, current.selected)
+		element.Repaint()
+	})
+	return element.Draw(func(p *ui.Painter, r ui.Rect) {
+		for _, line := range segments {
+			if line.X1 == line.X2 {
+				height := (line.Y2 - line.Y1) * r.H
+				if line.Y1 == 0 && line.Y2 == 0.5 {
+					height++
+				}
+				p.Fill(ui.Rect{X: r.X + line.X1, Y: r.Y + line.Y1*r.H, W: 1, H: height}, color, 0)
+			} else {
+				p.Fill(ui.Rect{X: r.X + line.X1, Y: r.Y + line.Y1*r.H, W: line.X2 - line.X1, H: 1}, color, 0)
+			}
+		}
+	})
 }
 
 func treeGuideColor(theme *ui.Theme, selected bool) s.Color {

@@ -181,14 +181,11 @@ type cockpitInsights struct {
 	// heatmapLine shows the commit activity as a line over the weeks instead
 	// of a grid of days.
 	heatmapLine bool
-	// heatBranchInput is the text of the Commit activity card's own branch
-	// picker. The card's branch is its own: heatSel until the user picks one
-	// (heatChosen), the checked-out branch before that.
-	heatBranchInput   string
-	heatBranchEditing bool
-	heatSel           string
-	heatSelLabel      string
-	heatChosen        bool
+	// The Commit activity card's branch is its own: heatSel until the user
+	// picks one (heatChosen), the checked-out branch before that.
+	heatSel      string
+	heatSelLabel string
+	heatChosen   bool
 	// day is the list of one day's commits, opened from the grid.
 	day heatDayDetail
 	// lineFirst..lineLast is the zoomed window of weeks on the line view.

@@ -1,11 +1,14 @@
 package app
 
 import (
+	"fmt"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	// terminalLayoutNode is either a shell leaf or a local split. Splitting turns
-	// only the active leaf into a node, retaining every other leaf and boundary.
 )
 
+// terminalLayoutNode is either a shell leaf or a local split. Splitting turns
+// only the active leaf into a node, retaining every other leaf and boundary.
 type terminalLayoutNode struct {
 	sessionID uint64
 	below     bool
@@ -90,12 +93,52 @@ func (a *app) orderTerminalLayoutLeaves() {
 
 // terminalSessionsView renders the persistent local split tree. Each new
 // horizontal or vertical split subdivides the active card and nothing else.
+// The tree is made again only when its shape or its shells change.
 func (a *app) terminalSessionsView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/terminal_layout.go
+	ui.DynamicOn(func() string {
+		trackUI()
+		return terminalLayoutShape(a.term.layout)
+	}, func(string) {
+		a.terminalLayoutNodeView(a.term.layout, 0)
+	})
+}
+
+// terminalLayoutShape names a tree's nodes, directions and shells, and not the
+// sizes of its splits, which move without making anything anew.
+func terminalLayoutShape(n *terminalLayoutNode) string {
+	if n == nil {
+		return ""
+	}
+	if n.sessionID != 0 {
+		return fmt.Sprintf("%p:%d", n, n.sessionID)
+	}
+	return fmt.Sprintf("%p%t(%s,%s)", n, n.below, terminalLayoutShape(n.first), terminalLayoutShape(n.second))
 }
 
 func (a *app) terminalLayoutNodeView(layout *terminalLayoutNode, node int) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/terminal_layout.go
+	if layout == nil {
+		return
+	}
+	if layout.sessionID != 0 {
+		if _, session := a.terminalSessionByID(layout.sessionID); session != nil {
+			a.terminalSessionView(layout.sessionID)
+		}
+		return
+	}
+	if layout.first == nil {
+		a.terminalLayoutNodeView(layout.second, node)
+		return
+	}
+	if layout.second == nil {
+		a.terminalLayoutNodeView(layout.first, node)
+		return
+	}
+	if layout.percent <= 0 || layout.percent >= 100 {
+		layout.percent = 50
+	}
+	first := func() { a.terminalLayoutNodeView(layout.first, node*2+1) }
+	second := func() { a.terminalLayoutNodeView(layout.second, node*2+2) }
+	terminalSplitWithGrip(&layout.percent, layout.below, 50, node, first, second)
 }
 
 // terminalSplitWithGrip keeps MyGo's accessible splitter and percentages, but
@@ -104,6 +147,126 @@ func (a *app) terminalLayoutNodeView(layout *terminalLayoutNode, node int) {
 // The transparent grip retains its pointer area while nothing is painted.
 func terminalSplitWithGrip(value *float32, vertical bool, reset float32,
 	node int, first, second func()) ui.Element {
-	// uiport: stub. Original: git show 6290ff7:internal/app/terminal_layout.go
-	return *new(ui.Element)
+	host := ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
+	if vertical {
+		host.Style(s.Width(s.Fill))
+	} else {
+		host.Style(s.Height(s.Fill))
+	}
+	host.Children(func() {
+		size := bind(value)
+		var splitter *ui.SplitElement
+		if vertical {
+			splitter = ui.SplitVerticalPercent(size, first, second)
+		} else {
+			splitter = ui.SplitPercent(size, first, second)
+		}
+		splitter.Reset(reset).Style(s.Width(s.Fill), s.Height(s.Fill))
+
+		room := host.Size()
+		total := func() float32 {
+			if vertical {
+				return room.Get().Height
+			}
+			return room.Get().Width
+		}
+		// shown is where the divider sits, as the split places it.
+		shown := func() float32 {
+			v, total := min(max(size.Get(), 0), 100), total()
+			if total > 1 {
+				v = v * (total - 1) / 100
+			}
+			if total > 0 {
+				v = min(max(v, paneMinSize), max(total-1-paneMinSize, paneMinSize))
+			}
+			return v
+		}
+		hovered, held := ui.NewSignal(false), ui.NewSignal(false)
+		lit := func() bool { return hovered.Get() || held.Get() }
+		backdrop := themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) })
+		// Keep the native divider clear of the rounded island corners.
+		mask := func(place func(at float32) s.Attr) ui.Element {
+			return ui.Box().PassThrough(true).Style(s.Position(s.Absolute), backdrop,
+				s.Dynamic(func() s.Attr { return place(shown()) }))
+		}
+		mask(func(at float32) s.Attr {
+			if vertical {
+				return s.Of(s.Top(at), s.Left(0), s.Width(paneResizeLineInset), s.Height(1))
+			}
+			return s.Of(s.Left(at), s.Top(0), s.Height(paneResizeLineInset), s.Width(1))
+		})
+		mask(func(at float32) s.Attr {
+			if vertical {
+				return s.Of(s.Top(at), s.Right(0), s.Width(paneResizeLineInset), s.Height(1))
+			}
+			return s.Of(s.Left(at), s.Bottom(0), s.Height(paneResizeLineInset), s.Width(1))
+		})
+		mask(func(at float32) s.Attr {
+			if vertical {
+				return s.Of(s.Top(at), s.Left(paneResizeLineInset), s.Right(paneResizeLineInset), s.Height(1))
+			}
+			return s.Of(s.Left(at), s.Top(paneResizeLineInset), s.Bottom(paneResizeLineInset), s.Width(1))
+		}).Style(s.Dynamic(func() s.Attr {
+			if lit() {
+				return s.Opacity(0)
+			}
+			return s.Attr{}
+		}))
+
+		grip := ui.Box().Label(trf("%s %d", tr("Resize terminal split"), node+1)).Tooltip(tr("Drag to resize"))
+		grip.Style(s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Dynamic(func() s.Attr {
+				at := shown() - paneResizeGripWidth/2
+				if vertical {
+					return s.Of(s.Left(s.Percent(50)), s.Top(at), s.Width(paneResizeGripLength), s.Height(paneResizeGripWidth),
+						s.Translate(-paneResizeGripLength/2, 0), s.Cursor(s.CursorResizeNS))
+				}
+				return s.Of(s.Left(at), s.Top(s.Percent(50)), s.Width(paneResizeGripWidth), s.Height(paneResizeGripLength),
+					s.Translate(0, -paneResizeGripLength/2), s.Cursor(s.CursorResizeEW))
+			}), s.Dynamic(func() s.Attr {
+				if lit() {
+					return s.Background(s.Palette.SurfaceHover)
+				}
+				return s.Opacity(0)
+			}))
+		grip.OnHover(func(in bool) { hovered.Set(in) })
+		var from, start float32
+		grip.OnPointer(func(event ui.PointerEvent) {
+			along := event.Window.X
+			if vertical {
+				along = event.Window.Y
+			}
+			switch event.Kind {
+			case ui.PointerPress:
+				if event.Button != 0 {
+					return
+				}
+				if event.Clicks > 1 {
+					size.Set(reset)
+					return
+				}
+				from, start = ui.Untrack(shown), along
+				held.Set(true)
+			case ui.PointerMove:
+				if !held.Peek() || along == start {
+					return
+				}
+				total := ui.Untrack(total)
+				if total <= 1 {
+					return
+				}
+				next := min(max(from+along-start, paneMinSize), max(total-1-paneMinSize, paneMinSize))
+				size.Set(next * 100 / (total - 1))
+			case ui.PointerRelease, ui.PointerCancel:
+				held.Set(false)
+			}
+		})
+		grip.Children(func() {
+			icon := ui.Icon(moreIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+			if !vertical {
+				icon.Style(s.Rotate(90))
+			}
+		})
+	})
+	return host
 }

@@ -1,7 +1,11 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type changesStatusFilter uint8
@@ -107,9 +111,64 @@ func (a *app) clearChangesFileFilters() {
 // modal. A status choice closes the menu; checkboxes remain open so they can
 // be combined without reopening it.
 func (a *app) changesFilterPopover() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/changes_status_filters.go
+	open := bind(&a.changesFiltersOpen)
+	anchor := flatToggleIconButton("File filters", "Show file filters", filterIcon, 14, 5, a.changesFileFiltersActive,
+		func() { open.Set(!open.Peek()) })
+	anchor.HasPopup(ui.PopupDialog).Expanded(open)
+	ui.Popover(anchor, open, func(panel ui.Element) {
+		panel.Role(ui.RoleDialog).Label(tr("File filters")).Style(s.Width(268), s.Gap(10), s.Padding(10)).Children(func() {
+			ui.Text(tr("File filters")).Style(s.FontWeight(s.Bold))
+			for _, filter := range changesStatusFilters() {
+				label := tr(filter.label())
+				active := live(func() bool { return a.fileStatusFilter == filter })
+				navButtonBase().Label(label).Role(ui.RoleRadio).Checked(active).Style(s.Width(s.Fill), s.Align(s.Center),
+					s.Gap(8), s.Padding(5, 7), cockpitRadius(0),
+					s.Hover(s.Background(s.Palette.SurfaceHover)), s.Checked(s.Background(s.Palette.Accent.Alpha(0.11)))).
+					OnClick(handler(func() { a.selectChangesStatusFilter(filter) })).Children(func() {
+					ui.Text(func() string {
+						if active() {
+							return "●"
+						}
+						return "○"
+					}).Style(s.FontSize(12), s.TextColor(func() s.Color {
+						if active() {
+							return s.Palette.Accent
+						}
+						return s.Palette.TextMuted
+					}))
+					ui.Text(label).Style(s.Grow(1))
+				})
+			}
+			ui.Divider()
+			ignore := bindFunc(func() bool { return a.ignoreUntracked }, func(value bool) {
+				a.ignoreUntracked = value
+				a.changesFilterStateChanged()
+			})
+			review := bindFunc(func() bool { return a.review.filter }, func(value bool) {
+				a.review.filter = value
+				a.changesFilterStateChanged()
+			})
+			recordedInput(ui.Checkbox(ignore, tr("Ignore untracked files"))).
+				Tooltip(tr("Leave untracked files out of the changes"))
+			recordedInput(ui.Checkbox(review, tr("Unreviewed"))).
+				Tooltip(tr("Show only files whose current content still needs review"))
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				compactTextButton(navButton(tr("Clear filters"))).Disabled(live(func() bool { return !a.changesFileFiltersActive() })).
+					OnClick(handler(a.clearChangesFileFilters))
+			})
+		})
+	})
 }
 
 func (a *app) emptyChangesFilterResult() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/changes_status_filters.go
+	a.changesEmptyPane(ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(18))).Children(func() {
+		ui.Icon(filterIcon).Style(s.FontSize(24), s.TextColor(s.Palette.TextMuted))
+		ui.Text(live(func() string {
+			if strings.TrimSpace(a.fileSearch) != "" {
+				return tr("No files match your search or filters")
+			}
+			return tr("No files match the current filters")
+		})).Style(s.TextAlign(s.Center), s.FontWeight(s.Bold))
+		navButton(tr("Clear filters")).OnClick(handler(a.clearChangesFileFilters))
+	})
 }
