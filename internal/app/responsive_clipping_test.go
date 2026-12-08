@@ -12,15 +12,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-func requireRect(t *testing.T, tester *ui.Tester, label string) ui.Rect {
-	t.Helper()
-	r, ok := tester.Find(label)
-	if !ok {
-		t.Fatalf("missing %q: %q", label, tester.Texts())
-	}
-	return r
-}
-
 func requireRectInside(t *testing.T, label string, child, parent ui.Rect) {
 	t.Helper()
 	const tolerance = float32(1.01)
