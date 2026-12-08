@@ -643,21 +643,210 @@ func (a *app) customPatchSelectionControls() {
 }
 
 func (a *app) customPatchModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
+	dismiss := func() {
+		if a.customPatch.previewOpen {
+			a.backToCustomPatchBuilder()
+		} else {
+			a.closeCustomPatchBuilder()
+		}
+	}
+	shown := func() bool { return a.confirm == nil && a.customPatch.open && !a.customPatch.history.open }
+	a.actionDialog(shown, 900, "Custom Patch Builder", dismiss, func(panel, back ui.Element) {
+		panel.Style(s.Height(690))
+		back.OverlayShortcut(0, ui.KeyF1, handler(func() {
+			if !a.settings.DisableShortcuts {
+				a.openKeybindings()
+			}
+		}))
+		window := ui.Current()
+		back.OverlayShortcut(ui.Shift, ui.KeySlash, handler(func() {
+			if !a.settings.DisableShortcuts && !window.FocusTakesText() {
+				a.openCurrentKeybindings()
+			}
+		}))
+		a.dialogHeader(selectLinesIcon, tr("Custom Patch Builder"), func() string {
+			return tr("Collect changes from commits, then apply or export one patch.")
+		}, "Close Custom Patch Builder", a.closeCustomPatchBuilder)
+		ui.Divider()
+		preview := live(func() bool { return a.customPatch.previewOpen })
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.Show(preview, a.customPatchPreviewBody, a.customPatchEntriesBody)
+		})
+		ui.Divider()
+		ui.Show(preview, a.customPatchPreviewFooter, a.customPatchEntriesFooter)
+	})
 }
 
 func (a *app) customPatchEntriesBody() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
+	ui.Column().Style(s.Width(s.Fill), s.Gap(9)).Children(func() {
+		mutedNote(tr("Selections keep their original commit patches. The same path cannot be collected from different commits."))
+		entry := func(key string) (int, customPatchEntry, bool) {
+			for i, e := range a.customPatch.entries {
+				if customPatchEntryKey(e) == key {
+					return i, e, true
+				}
+			}
+			return -1, customPatchEntry{}, false
+		}
+		ui.For(live(func() []string {
+			keys := make([]string, len(a.customPatch.entries))
+			for i, e := range a.customPatch.entries {
+				keys[i] = customPatchEntryKey(e)
+			}
+			return keys
+		}), func(key string) string { return key }, func(key string) {
+			_, shown, _ := entry(key)
+			detail := shown.commit.ShortHash + " " + shown.commit.Subject
+			if shown.file.PreviousPath != "" && shown.file.PreviousPath != shown.file.Path {
+				detail = shown.file.PreviousPath + " → " + shown.file.Path + " · " + detail
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(9), s.Background(s.Palette.Surface),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+				ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+					ui.Text(shown.file.Path).Style(s.FontWeight(s.Bold)).Tooltip(shown.file.Path)
+					ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true)).Tooltip(detail)
+				})
+				ui.Badge(live(func() string {
+					if _, e, ok := entry(key); ok && !e.whole {
+						return tr("Partial")
+					}
+					return tr("Whole file")
+				}))
+				iconButton("Remove from Custom Patch", "Remove this file selection", trashIcon,
+					func() bool { return a.actionBusy }, func() {
+						if index, _, ok := entry(key); ok {
+							a.removeCustomPatchEntry(index)
+						}
+					})
+			})
+		})
+	})
 }
 
 func (a *app) customPatchEntriesFooter() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
+	busy := func() bool { return a.actionBusy }
+	empty := func() bool { return a.actionBusy || len(a.customPatch.entries) == 0 }
+	ui.Column().Style(s.Width(s.Fill), s.Gap(9)).Children(func() {
+		// Direct application and history rewriting are deliberately separate
+		// groups: target/reverse/three-way never alter a history request.
+		ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
+			ui.Text(tr("Direct Apply")).Style(s.FontWeight(s.Bold))
+			navButtonBase().Style(s.Padding(5, 10)).
+				Tooltip(tr("Choose the working tree, index, or both for the next checked Apply")).
+				Disabled(liveBool(busy)).OnClick(handler(func() {
+				a.customPatch.target = (a.customPatch.target + 1) % 3
+				if a.customPatch.target != repository.PatchBoth {
+					a.customPatch.threeWay = false
+				}
+			})).Children(func() {
+				ui.Text(live(func() string { return tr("Target") + ": " + patchTargetLabel(a.customPatch.target) }))
+			})
+			navButtonBase().Style(s.Padding(5, 10)).Tooltip(tr("Apply the approved patch forward or in reverse")).
+				Disabled(liveBool(busy)).OnClick(handler(func() { a.customPatch.reverse = !a.customPatch.reverse })).
+				Children(func() {
+					ui.Text(live(func() string {
+						if a.customPatch.reverse {
+							return tr("Direction") + ": " + tr("Reverse")
+						}
+						return tr("Direction") + ": " + tr("Forward")
+					}))
+				})
+			recordedInput(ui.Checkbox(bind(&a.customPatch.threeWay), tr("Three-way"))).
+				Tooltip(tr("Use Git's three-way merge; requires index and working tree")).
+				Disabled(liveBool(func() bool { return a.actionBusy || a.customPatch.target != repository.PatchBoth }))
+			ui.Text(tr("The next Preview binds these exact options; changing them requires a new Preview.")).
+				Style(s.TextColor(s.Palette.TextMuted), smallText(2))
+		})
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Text(tr("History commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
+			ui.Text(tr("Single-source changes only; preview the patch and destination before rewriting.")).
+				Style(s.TextColor(s.Palette.TextMuted), smallText(2))
+			button := navButton(tr("History actions"))
+			button.PopoverMenuButton(a.customPatchHistoryMenu)
+			button.Disabled(liveBool(empty))
+		})
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			navButton(tr("Clear Builder")).Disabled(liveBool(busy)).OnClick(handler(a.clearCustomPatch))
+			navButton(tr("Send to worktree")).Disabled(liveBool(func() bool {
+				return empty() || len(courierDestinations(a.snapshot)) == 0
+			})).OnClick(handler(a.beginCustomPatchCourier))
+			navPrimaryButton(tr("Preview Custom Patch")).Disabled(liveBool(empty)).OnClick(handler(a.beginCustomPatchPreview))
+		})
+	})
 }
 
 func (a *app) customPatchPreviewBody() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
+	ui.DynamicOn(live(func() int {
+		switch {
+		case a.customPatch.previewLoad:
+			return 1
+		case a.customPatch.previewError != "":
+			return 2
+		case a.customPatch.preview != nil:
+			return 3
+		}
+		return 0
+	}), func(state int) {
+		switch state {
+		case 1:
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(30)).Children(func() {
+				ui.Spinner().Label(tr("Checking Custom Patch"))
+				ui.Text(tr("Checking Custom Patch without changing the repository…")).Style(s.FontWeight(s.Bold))
+			})
+		case 2:
+			ui.Column().Style(s.Gap(8)).Children(func() {
+				ui.Text(tr("Could not preview Custom Patch")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+				ui.Text(a.customPatch.previewError).Selectable()
+			})
+		case 3:
+			a.customPatchPreviewResult(*a.customPatch.preview)
+		}
+	})
+}
+
+func (a *app) customPatchPreviewResult(preview repository.PatchPreview) {
+	statusColor, status := s.Palette.Success, tr("Custom Patch applies cleanly")
+	if !preview.Clean {
+		statusColor, status = s.Palette.Danger, tr("Custom Patch cannot be applied")
+	}
+	direction := tr("Forward")
+	if preview.Reverse {
+		direction = tr("Reverse")
+	}
+	options := tr("Target") + ": " + patchTargetLabel(preview.Target) + " · " + tr("Direction") + ": " + direction
+	if preview.ThreeWay {
+		options += " · " + tr("Three-way")
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Gap(5), s.Padding(10), s.Background(statusColor.Alpha(0.1)), s.BorderWidth(1),
+			s.BorderColor(statusColor.Alpha(0.45)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+			ui.Text(status).Style(s.FontWeight(s.Bold), s.TextColor(statusColor))
+			ui.Text(options).Style(s.FontWeight(s.Bold))
+			mutedNote(trf("%d files · +%d · −%d", len(preview.Files), preview.Additions, preview.Deletions))
+		})
+		if preview.Diagnostic != "" {
+			ui.Text(preview.Diagnostic).Selectable().Style(s.TextColor(s.Palette.Danger))
+		}
+		ui.Text(tr("Patch text")).Style(s.FontWeight(s.Bold))
+		ui.Text(preview.Text).Selectable().Style(smallText(1))
+		if preview.TextTruncated {
+			ui.Text(tr("Patch text is truncated here; Apply and Export still use the complete patch.")).
+				Style(s.TextColor(s.Palette.TextMuted))
+		}
+	})
 }
 
 func (a *app) customPatchPreviewFooter() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/custom_patch.go
+	waiting := func() bool { return a.actionBusy || a.customPatch.previewLoad || a.customPatch.preview == nil }
+	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		dialogSecondaryButton(tr("Back to Builder")).Disabled(liveBool(func() bool { return a.actionBusy })).
+			OnClick(handler(a.backToCustomPatchBuilder))
+		navButton(tr("Send to worktree")).Disabled(liveBool(func() bool {
+			return waiting() || len(courierDestinations(a.snapshot)) == 0
+		})).OnClick(handler(a.beginCustomPatchPreviewCourier))
+		navButton(tr("Export .patch")).Disabled(liveBool(waiting)).OnClick(handler(a.exportCustomPatch))
+		ui.Show(live(func() bool { return a.customPatch.preview != nil && a.customPatch.preview.Clean }), func() {
+			navPrimaryButton(tr("Apply Custom Patch")).Disabled(liveBool(waiting)).OnClick(handler(a.beginCustomPatchApply))
+		})
+	})
 }

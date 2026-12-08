@@ -157,7 +157,7 @@ func commitCommands() []commitCommand {
 					return h.app.showCommitRewordForm && !h.app.commitRewordLoading
 				})
 				h.app.commitRewordSummary = "A reworded subject"
-				h.tester.Frame()
+				h.refresh()
 				h.clickAndSettle(t, "Reword commit")
 				if h.app.confirm != nil {
 					h.acceptConfirmation(t, "")
@@ -259,7 +259,7 @@ func commitCommands() []commitCommand {
 					t.Fatal("the tag form did not open")
 				}
 				h.app.commitTagName = "v9.9.9"
-				h.tester.Frame()
+				h.refresh()
 				// The form is the confirmation: its button creates the tag at once.
 				h.clickAndSettle(t, "Create tag")
 				h.waitForCall(t, calls, "tag:v9.9.9:"+coverageHash)
@@ -273,7 +273,7 @@ func commitCommands() []commitCommand {
 					t.Fatal("the branch form did not open")
 				}
 				h.app.commitBranchName = "topic/from-here"
-				h.tester.Frame()
+				h.refresh()
 				h.clickAndSettle(t, "Create and checkout")
 				confirmed("Create Branch", "branch:topic/from-here:"+coverageHash, "checkout:topic/from-here")(t, h, calls)
 			},
@@ -286,7 +286,7 @@ func commitCommands() []commitCommand {
 					t.Fatal("the bisect form did not open")
 				}
 				h.app.bisectGoodRef = coverageParent
-				h.tester.Frame()
+				h.refresh()
 				h.clickAndSettle(t, "Start bisect")
 				confirmed("Start Bisect", "bisect-start:"+coverageHash+":"+coverageParent)(t, h, calls)
 			},
@@ -346,15 +346,7 @@ func commitCommands() []commitCommand {
 
 func bisectActive(h *harness) {
 	h.app.snapshot.Bisect = &repository.BisectState{Active: true}
-	h.tester.Frame()
-}
-
-// unportedCommitCommands are the commands whose case does not pass on the
-// retained ui yet.
-var unportedCommitCommands = map[string]bool{
-	"reword": true, "export as mailbox patch": true, "create a tag": true, "create a branch": true,
-	"start bisect": true, "mark commit good during a bisect": true,
-	"mark commit bad during a bisect": true, "skip commit during a bisect": true,
+	h.refresh()
 }
 
 // Every command of a commit works from every control that starts it, on both
@@ -368,8 +360,8 @@ func TestEveryCommitCommandWorksFromEveryControl(t *testing.T) {
 			for _, control := range command.controls {
 				page, command, control := page, command, control
 				t.Run(page.name+"/"+command.name+" via "+control.kind, func(t *testing.T) {
-					if page.tab != sectionHistory || unportedCommitCommands[command.name] {
-						t.Skip("uiport: the Graph view or this command's dialog is not ported yet")
+					if page.tab != sectionHistory {
+						t.Skip("uiport: the Graph view is not ported yet")
 					}
 					h, calls := historyHarness(t)
 					if page.tab != sectionHistory {
