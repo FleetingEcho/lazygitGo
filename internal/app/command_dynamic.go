@@ -520,7 +520,7 @@ func changeRequestPaletteSpecs(a *app, rest string) []commandSpec {
 		return nil
 	}
 	if !state.loaded && !state.loading {
-		a.refreshChangeRequests()
+		a.showChangeRequests()
 	}
 	var specs []commandSpec
 	if rest != "" {
@@ -530,7 +530,7 @@ func changeRequestPaletteSpecs(a *app, rest string) []commandSpec {
 			Run: func(ctx commandContext) {
 				ctx.App.changeRequests.search = rest
 				ctx.App.setWorkspaceTab(sectionPullRequests)
-				ctx.App.chooseChangeRequestFilter()
+				ctx.App.searchChangeRequests()
 			},
 		})
 	}
