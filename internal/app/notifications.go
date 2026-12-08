@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -274,19 +275,117 @@ func shorten(text string, limit int) string {
 	return string(runes[:limit-1]) + "…"
 }
 
-// flushToasts turns the notifications actions queued into MyGo toasts, at the
-// end of the build pass that has a context to add them with.
-func (a *app) flushToasts() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/notifications.go
+// toastExtras are the actions a showing toast offers beside its first one,
+// which a ui.Toast cannot carry.
+var toastExtras = map[string][]appToastAction{}
+
+// flushToasts shows the notifications queued since the last change.
+func (a *app) flushToasts(window *ui.Context) {
+	if len(a.pendingToasts) == 0 {
+		return
+	}
+	for _, pending := range a.pendingToasts {
+		// Every notification goes away after the same short time, whatever
+		// asked for longer. The toolkit stops the clock while the pointer is
+		// on it or focus is in it, so a notification being read stays. Only
+		// a progress notification, which asks to stay until it is replaced
+		// (a negative timeout), keeps showing.
+		// A notification that asks the user to choose something (pull with
+		// merge or rebase, open Changes) keeps the longer time it asked for:
+		// three seconds is too short to read it and decide.
+		offersChoice := (len(pending.moreActions) > 0 && pending.kind != "success") || pending.kind == "error"
+		if pending.timeout >= 0 && !offersChoice {
+			pending.timeout = toastLifetime
+		}
+		a.toastSeq++
+		id := pending.id
+		if id == "" {
+			id = fmt.Sprintf("app-toast-%p-%d", a, a.toastSeq)
+		}
+		if len(pending.moreActions) > 0 {
+			toastExtras[id] = pending.moreActions
+		} else {
+			delete(toastExtras, id)
+		}
+		window.AddToast(ui.Toast{
+			ID:          id,
+			Title:       pending.title,
+			Description: pending.description,
+			Type:        pending.kind,
+			Timeout:     pending.timeout,
+			Action:      pending.action,
+			OnAction:    handler(pending.onAction),
+		})
+	}
+	a.pendingToasts = nil
 }
 
 // toastViewport gives the notifications the app's look: a card at the top
 // right, below the window's own chrome, colored by what it reports, with a
 // close control and the action the notification offers, such as opening the
 // command log after a failure. The newest sits highest, where a new one
-// always shows in the same place, clear of the work the eye was reading.
-func (a *app) toastViewport(topInset float32) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/notifications.go
+// always shows in the same place, clear of the work the eye was reading. The
+// window's root view calls it once.
+func toastViewport(topInset float32) {
+	ui.ToastViewportBase(func(viewport ui.Element) {
+		// Placed by its offsets, so that with no notification it takes no
+		// room and no clicks.
+		viewport.Style(s.Position(s.Absolute), s.Top(topInset+16), s.Right(16),
+			s.Align(s.End), s.Reverse(true), s.Gap(8))
+	}, toastCard)
+}
+
+func toastCard(toast ui.ToastParts) {
+	icon := appIcon
+	color := s.Palette.Accent
+	switch toast.Type {
+	case "error":
+		icon, color = conflictIcon, s.Palette.Danger
+	case "success":
+		icon, color = commitIcon, s.Palette.Success
+	}
+	small := themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) })
+	// The toasts are made as they come, outside any view of the app's.
+	toast.Root.Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(10), s.Padding(10, 12), s.MaxWidth(400),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(color.Alpha(0.55)),
+		s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.22)}))
+	toast.Root.Children(func() {
+		ui.Icon(icon).Style(s.FontSize(15), s.TextColor(color), s.Padding(1, 0))
+		ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
+			ui.Text(toast.Title).Style(s.FontWeight(s.Bold))
+			if toast.Description != "" {
+				ui.Text(toast.Description).Style(s.TextColor(s.Palette.TextMuted), small, s.MaxWidth(320))
+			}
+			extras := toastExtras[toast.ID]
+			if toast.Action == "" && len(extras) == 0 {
+				return
+			}
+			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+				label := func(button ui.Element, text string) {
+					button.Style(s.Padding(2, 0), s.AlignSelf(s.Start), s.TextColor(color)).Children(func() {
+						ui.Text(text).Style(small, s.FontWeight(s.Bold))
+					})
+				}
+				if toast.Action != "" {
+					label(toast.ActionButton(), toast.Action)
+				}
+				for _, extra := range extras {
+					button := toast.CloseButton().Label(extra.label)
+					button.OnClick(handler(func() {
+						if extra.onAction != nil {
+							extra.onAction()
+						}
+						toast.Dismiss()
+					}))
+					label(button, extra.label)
+				}
+			})
+		})
+		toast.CloseButton().Label(tr("Dismiss notification")).Style(s.Padding(2)).Children(func() {
+			ui.Icon(closeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		})
+	})
 }
 
 // toastLook picks the icon and color a notification's kind shows with.

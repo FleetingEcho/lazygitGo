@@ -237,9 +237,25 @@ func (a *app) homePanel(fill s.Color) s.Color {
 	return fill.Alpha(float32(normalizeHomePanelOpacity(a.settings.HomePanelOpacity)))
 }
 
-// homeBackgroundView paints below the launcher's normal-flow siblings. The
-// translucent image lets the theme's solid background preserve text contrast
-// without hiding the picture.
+// homeBackgroundView is the picture behind Home and the loading page.
 func (a *app) homeBackgroundView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/home_background.go
+	type picture struct {
+		image   *ui.Bitmap
+		opacity float64
+	}
+	ui.DynamicOn(func() picture {
+		trackUI()
+		if a.settings.HomeBackgroundDisabled || a.settingsUI.homeBackground == nil || a.settingsUI.homeBackgroundPath == "" ||
+			a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
+			return picture{}
+		}
+		return picture{a.settingsUI.homeBackground, float64(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))}
+	}, func(p picture) {
+		if p.image == nil {
+			return
+		}
+		ui.Image(p.image).Fit(ui.Cover).
+			Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Opacity(float32(p.opacity)), s.ZIndex(-1)).
+			PassThrough(true).Role(ui.RoleImage).Label(tr("Home background"))
+	})
 }

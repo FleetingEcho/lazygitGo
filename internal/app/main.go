@@ -57,7 +57,6 @@ type workspaceFolderCreator interface {
 	CreateWorkspaceFolder(context.Context, string) error
 }
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type app struct {
 	uiState
 
@@ -1731,11 +1730,16 @@ func openAppWindow(opener repositoryOpener, path string) {
 	s := newShell(opener)
 	win := mygo.NewWindow(appWindowOptions(ui.View(s.view)))
 	s.window = win
-	s.update = win.Update
-	// Unlike Update, RunOnMain does not itself request a frame. Each page's
-	// publication path can therefore skip paint for hidden or unchanged state.
-	s.postMain = mygo.RunOnMain
-	s.invalidate = win.Invalidate
+	// The views follow signals, which only the window's own updates may set:
+	// every callback runs in one, and asks the bindings to read again.
+	s.update = func(fn func()) {
+		win.Update(func() {
+			fn()
+			redraw()
+		})
+	}
+	s.postMain = func(fn func()) { win.Update(fn) }
+	s.invalidate = func() { win.Update(redraw) }
 	watchUpdater(s)
 	mainWindow = win
 	appShell = s
