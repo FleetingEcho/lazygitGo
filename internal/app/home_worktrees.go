@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	s "github.com/egoist/mygo/style"
 	"os"
 	"strings"
 
@@ -178,5 +180,77 @@ func (a *app) openHomeWorktree(worktree repository.Worktree) {
 // homeWorktreesModal opens an existing main or linked worktree without first
 // replacing Home with its source repository. Remote paths retain their profile.
 func (a *app) homeWorktreesModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/home_worktrees.go
+	state := &a.homeWorktrees
+	// A read whose list has been closed is abandoned.
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if state.cancel != nil && (!state.open || (state.dropdown && !state.menuOpen)) {
+			a.closeHomeWorktrees()
+			redraw()
+		}
+	})
+	ui.Show(live(func() bool { return !state.dropdown }), func() {
+		a.repositoryFormModal(&state.open, 720, "Open worktree",
+			"Choose a main or linked worktree to open", worktreesIcon, a.homeWorktreesBody)
+	})
+}
+
+func (a *app) homeWorktreesBody() {
+	state := &a.homeWorktrees
+	ui.Text(live(func() string { return state.source })).
+		Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(live(func() string { return state.source }))
+	type shape struct {
+		loading     bool
+		err, listed string
+	}
+	ui.DynamicOn(live(func() shape { return shape{state.loading, state.err, fmt.Sprint(state.worktrees)} }), func(now shape) {
+		switch {
+		case now.loading:
+			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(18)).Children(func() {
+				ui.Spinner().Label(tr("Opening repository"))
+				ui.Text(tr("Opening repository")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		case now.err != "":
+			ui.Text(now.err).Style(s.TextColor(s.Palette.Danger)).Selectable()
+		case len(state.worktrees) == 0:
+			ui.Text(tr("No worktrees found")).Style(s.TextColor(s.Palette.TextMuted))
+		default:
+			ui.ScrollView().Style(s.Height(300)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					for _, worktree := range state.worktrees {
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(10), s.Background(s.Palette.Surface),
+							s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).
+							Children(func() {
+								ui.Icon(worktreesIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+								ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+									ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+										name := worktree.Name
+										if strings.TrimSpace(name) == "" {
+											name = repoName(worktree.Path)
+										}
+										ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+										if worktree.Main {
+											ui.Badge(tr("Main worktree"))
+										}
+										if worktree.Branch != "" {
+											ui.Badge(worktree.Branch)
+										}
+										if worktree.Missing {
+											ui.Badge(tr("Missing"))
+										}
+									})
+									ui.Text(worktree.Path).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).
+										Tooltip(worktree.Path)
+								})
+								navPrimaryButton(tr("Open")).Label(tr("Open worktree") + " " + worktree.Path).
+									Disabled(worktree.Missing || strings.TrimSpace(worktree.Path) == "").
+									OnClick(handler(func() { a.openHomeWorktree(worktree) }))
+							})
+					}
+				})
+			})
+		}
+	})
+	ui.Row().Style(s.Justify(s.End)).Children(func() {
+		dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeHomeWorktrees))
+	})
 }

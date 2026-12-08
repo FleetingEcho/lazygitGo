@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -25,10 +23,12 @@ func TestHomeWorktreePickerDiscoversAndOpensExplicitTarget(t *testing.T) {
 		return true
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 
 	a.openHomeWorktrees("/work/project")
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	if !a.homeWorktrees.open || a.homeWorktrees.loading || !a.anyFormOpen() {
 		t.Fatalf("the worktree chooser did not finish opening: %+v", a.homeWorktrees)
@@ -45,6 +45,7 @@ func TestHomeWorktreePickerDiscoversAndOpensExplicitTarget(t *testing.T) {
 	if err := tt.Click("Open worktree /work/feature"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if opened != "/work/feature" || a.path != "/work/feature" {
 		t.Fatalf("selected worktree opened %q (path %q), want /work/feature", opened, a.path)
@@ -66,6 +67,7 @@ func TestHomeWorktreePickerDisablesMissingTargets(t *testing.T) {
 		return true
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("Open worktree /work/missing"); err != nil {
@@ -89,6 +91,7 @@ func TestRecentRepositoryWorktreeIconOpensQuickDropdown(t *testing.T) {
 		return true
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	if _, found := tt.Find("Open worktree"); found {
 		t.Fatal("worktree selection is still presented before a repository is chosen")
@@ -101,16 +104,18 @@ func TestRecentRepositoryWorktreeIconOpensQuickDropdown(t *testing.T) {
 		t.Fatalf("the icon did not use a dropdown: state=%+v texts=%v", a.homeWorktrees, tt.Texts())
 	}
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
-	if got := tt.Menu(); !slices.Contains(got, "project · Main worktree") || !slices.Contains(got, "feature · feature") {
+	if got := shownMenu(tt); !slices.Contains(got, "project · Main worktree") || !slices.Contains(got, "feature · feature") {
 		t.Fatalf("quick worktree menu = %v", got)
 	}
 	if opened != "" {
 		t.Fatalf("clicking the worktree icon opened the card's repository: %q", opened)
 	}
-	if err := tt.ChooseMenuItem("feature · feature"); err != nil {
+	if err := chooseMenuPath(tt, "feature · feature"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if opened != "/work/feature" || a.path != "/work/feature" {
 		t.Fatalf("dropdown opened %q (path %q), want the selected worktree", opened, a.path)
@@ -127,13 +132,14 @@ func TestRecentRepositoryWorktreeIconKeepsFirstCardDropdownOpen(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 380, 900)
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("Open worktree /work/project"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.homeWorktrees.menuOpen || a.homeWorktrees.source != "/work/project" {
-		t.Fatalf("first card's dropdown was replaced: state=%+v menu=%v", a.homeWorktrees, tt.Menu())
+		t.Fatalf("first card's dropdown was replaced: state=%+v menu=%v", a.homeWorktrees, shownMenu(tt))
 	}
 	// Discovery runs off the UI goroutine, so wait for its result before
 	// reading what it opened.
@@ -141,9 +147,11 @@ func TestRecentRepositoryWorktreeIconKeepsFirstCardDropdownOpen(t *testing.T) {
 	if !slices.Equal(opener.opened, []string{"/work/project"}) {
 		t.Fatalf("clicking one card discovered repositories %v", opener.opened)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
-	if got := tt.Menu(); !slices.Contains(got, "project · Main worktree") || !slices.Contains(got, "feature · feature") {
+	if got := shownMenu(tt); !slices.Contains(got, "project · Main worktree") || !slices.Contains(got, "feature · feature") {
 		t.Fatalf("first card's dropdown did not stay open with its results: %v", got)
 	}
 }
@@ -173,6 +181,7 @@ func TestRecentRepositoryWorktreeIconShowsMessageWhenNoLinkedWorktree(t *testing
 			updated := newUpdates()
 			a.update = updated.update
 			tt := ui.NewTester(a.view, 1280, 800)
+			redraw()
 			tt.Frame()
 
 			if err := tt.Click("Open worktree /work/project"); err != nil {
@@ -182,11 +191,12 @@ func TestRecentRepositoryWorktreeIconShowsMessageWhenNoLinkedWorktree(t *testing
 			if len(a.pendingToasts) != 0 {
 				t.Fatalf("an empty result escaped the dropdown as notifications: %#v", a.pendingToasts)
 			}
+			redraw()
 			tt.Frame()
 			if !a.homeWorktrees.open || !a.homeWorktrees.dropdown || !a.homeWorktrees.menuOpen {
 				t.Fatalf("the result closed its dropdown: %+v", a.homeWorktrees)
 			}
-			if got := tt.Menu(); !slices.Equal(got, []string{"No linked worktrees"}) {
+			if got := shownMenu(tt); !slices.Equal(got, []string{"No linked worktrees"}) {
 				t.Fatalf("empty worktree dropdown = %v", got)
 			}
 		})
@@ -200,6 +210,7 @@ func TestRecentRepositoryWorktreeIconExplainsMissingRepositoryInDropdown(t *test
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("Open worktree " + missing); err != nil {
@@ -209,11 +220,12 @@ func TestRecentRepositoryWorktreeIconExplainsMissingRepositoryInDropdown(t *test
 	if len(a.pendingToasts) != 0 {
 		t.Fatalf("a missing repository escaped the dropdown as notifications: %#v", a.pendingToasts)
 	}
+	redraw()
 	tt.Frame()
 	if !a.homeWorktrees.open || !a.homeWorktrees.dropdown || !a.homeWorktrees.menuOpen {
 		t.Fatalf("the missing-repository result closed its dropdown: %+v", a.homeWorktrees)
 	}
-	if got := tt.Menu(); !slices.Equal(got, []string{"Repository folder no longer exists"}) {
+	if got := shownMenu(tt); !slices.Equal(got, []string{"Repository folder no longer exists"}) {
 		t.Fatalf("missing-repository dropdown = %v", got)
 	}
 }
@@ -225,15 +237,18 @@ func TestRecentRepositoryMenuDiscoversWorktreesOnDemand(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 
 	if err := tt.RightClick("/work/project"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
-	if err := tt.ChooseMenuItem("Open worktree"); err != nil {
+	if err := chooseMenuPath(tt, "Open worktree"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !a.homeWorktrees.open || a.homeWorktrees.source != "/work/project" {
 		t.Fatalf("recent-card action opened %+v", a.homeWorktrees)
@@ -243,4 +258,18 @@ func TestRecentRepositoryMenuDiscoversWorktreesOnDemand(t *testing.T) {
 		t.Fatalf("recent-card discovery opened %v", opener.opened)
 	}
 	a.closeHomeWorktrees()
+}
+
+// shownMenu is the items of the menu on screen, drawn or the system's.
+func shownMenu(tt *ui.Tester) []string {
+	if system := tt.Menu(); system != nil {
+		return system
+	}
+	var items []string
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleMenuItem && info.Bounds.W > 0 {
+			items = append(items, info.Name)
+		}
+	}
+	return items
 }

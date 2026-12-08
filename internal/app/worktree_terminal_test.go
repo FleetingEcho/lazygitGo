@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -175,7 +173,7 @@ func TestWorktreeTerminalButtonsUseSelection(t *testing.T) {
 		return nil
 	}
 
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Open worktree terminal"); err != nil {
 		t.Fatal(err)
 	}
