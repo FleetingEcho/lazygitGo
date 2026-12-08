@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -380,13 +382,140 @@ func (a *app) beginCustomPatchPreviewCourier() {
 }
 
 func (a *app) changeCourierModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/change_courier.go
+	a.actionDialog(func() bool { return a.courier.open }, 880, "Change Courier", a.closeChangeCourier,
+		func(panel, _ ui.Element) {
+			panel.Style(s.Height(680), s.MaxWidth(s.Percent(94)), s.Gap(12))
+			panel.Focusable().AutoFocus()
+			a.dialogHeader(worktreesIcon, tr("Change Courier"), func() string {
+				return tr("Copy selected changes to another worktree without committing.")
+			}, "Close Change Courier", a.closeChangeCourier)
+			ui.DynamicOn(live(func() string { return a.courier.source }), func(source string) {
+				ui.Text(source).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(source)
+			})
+			ui.Divider()
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(a.changeCourierBody)
+			ui.Divider()
+			a.changeCourierFooter()
+		})
 }
 
 func (a *app) changeCourierBody() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/change_courier.go
+	ui.DynamicOn(live(func() string {
+		c := &a.courier
+		return fmt.Sprintf("%t %t %p %q %q %q %+v", c.sourceLoading, c.previewLoading, c.preview, c.destination,
+			c.previewError, c.destinationError, c.destinations)
+	}), func(string) {
+		muted := s.TextColor(s.Palette.TextMuted)
+		bold := s.FontWeight(s.Bold)
+		rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+		busy := func() bool { return a.actionBusy }
+		failed := func(title, detail string, tinted bool) {
+			column := ui.Column().Style(s.Gap(6))
+			if tinted {
+				column.Style(s.Padding(10), s.Background(s.Palette.Danger.Alpha(0.08)))
+			}
+			column.Children(func() {
+				ui.Text(tr(title)).Style(bold, s.TextColor(s.Palette.Danger))
+				ui.Text(detail).Selectable()
+			})
+		}
+		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+			if a.courier.sourceLoading {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(30)).Children(func() {
+					ui.Spinner().Label(tr("Freezing selected changes"))
+					ui.Text(tr("Reading a canonical patch without changing the source…")).Style(bold)
+				})
+				return
+			}
+			ui.Column().Style(s.Gap(6)).Children(func() {
+				ui.Text(tr("Destination worktree or checked-out branch")).Style(bold)
+				if len(a.courier.destinations) == 0 {
+					ui.Text(tr("No other available worktrees. Create a worktree for the destination branch first.")).Style(muted)
+					navButton(tr("Create worktree")).Disabled(liveBool(busy)).OnClick(handler(func() {
+						a.resetChangeCourier()
+						a.showWorktreeForm = true
+						a.worktreeBase = "HEAD"
+					}))
+					return
+				}
+				ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+					for _, target := range a.courier.destinations {
+						label := courierDestinationLabel(target)
+						var button ui.Element
+						if a.courier.destination == target.Path {
+							button = navPrimaryButton(label)
+						} else {
+							button = navButton(label)
+						}
+						compactTextButton(button).Label(trf("Send to %s", label)).Tooltip(target.Path).
+							Disabled(liveBool(func() bool { return a.actionBusy || a.courier.previewLoading })).
+							OnClick(handler(func() { a.beginCourierDestination(target.Path) }))
+					}
+				})
+				if a.courier.destination != "" {
+					ui.Text(a.courier.destination).Style(muted, smallText(2), s.SingleLine(true)).Tooltip(a.courier.destination)
+				}
+			})
+			switch {
+			case a.courier.previewError != "":
+				failed("Could not prepare the delivery", a.courier.previewError, true)
+				return
+			case a.courier.destinationError != "":
+				failed("Could not inspect the destination", a.courier.destinationError, false)
+				return
+			case a.courier.previewLoading:
+				ui.Row().Style(s.Gap(8), s.Padding(20)).Children(func() {
+					ui.Spinner().Label(tr("Checking destination"))
+					ui.Text(tr("Detecting conflicts without changing the destination…"))
+				})
+				return
+			}
+			preview := a.courier.preview
+			if preview == nil {
+				return
+			}
+			statusColor, status := s.Palette.Success, tr("Delivery applies cleanly")
+			detail := tr("Apply writes the destination working tree only. Nothing will be staged or committed.")
+			if !preview.Clean {
+				statusColor, status = s.Palette.Danger, tr("Destination conflicts with these changes")
+				detail = tr("Nothing was changed. Resolve the destination or choose another worktree, then preview again.")
+			}
+			ui.Column().Style(s.Gap(5), s.Padding(10), s.Background(statusColor.Alpha(0.1)), s.BorderWidth(1),
+				s.BorderColor(statusColor.Alpha(0.4)), rounded).Children(func() {
+				ui.Text(status).Style(bold, s.TextColor(statusColor))
+				ui.Text(detail)
+				ui.Text(trf("%d files · +%d · −%d", len(preview.Files), preview.Additions, preview.Deletions)).Style(muted)
+			})
+			if preview.Diagnostic != "" {
+				ui.Text(preview.Diagnostic).Selectable().Style(s.TextColor(s.Palette.Danger))
+			}
+			for _, file := range preview.Files {
+				ui.Row().Style(s.Gap(8), s.Padding(6, 8), s.Background(s.Palette.Surface)).Children(func() {
+					ui.Text(patchFileLabel(file)).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(patchFileLabel(file))
+					if file.Binary {
+						ui.Badge(tr("Binary"))
+					} else {
+						fileDiffStatCounts(file.Path, file.Additions, file.Deletions, false)
+					}
+				})
+			}
+			ui.Text(tr("Patch text")).Style(bold)
+			ui.Text(preview.Text).Selectable().Style(smallText(1))
+			if preview.TextTruncated {
+				ui.Text(tr("Patch text is truncated here; delivery still validates and uses the complete patch.")).Style(muted)
+			}
+		})
+	})
 }
 
 func (a *app) changeCourierFooter() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/change_courier.go
+	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		dialogSecondaryButton(tr("Close")).Disabled(liveBool(func() bool { return a.actionBusy })).
+			OnClick(handler(a.closeChangeCourier))
+		ui.Show(live(func() bool { return a.courier.preview != nil && a.courier.preview.Clean }), func() {
+			navPrimaryButton(tr("Send as unstaged changes")).
+				Disabled(liveBool(func() bool { return a.actionBusy || a.courier.previewLoading })).
+				OnClick(handler(a.beginCourierApply))
+		})
+	})
 }
