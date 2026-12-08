@@ -227,21 +227,27 @@ func TestSSHBrowserDefaultPathIsHome(t *testing.T) {
 	}
 }
 
-func TestSSHBrowserStartsAtHomeRegardlessOfSavedPath(t *testing.T) {
-	for _, saved := range []string{"", "~", "/root", "/custom/repository"} {
+func TestSSHBrowserUsesSelectedProfileDefault(t *testing.T) {
+	for _, saved := range []string{"~", "~/projects", "/", "/custom/repository"} {
 		t.Run(saved, func(t *testing.T) {
-			a, _ := sshBrowserTestApp(t)
+			a, updates := sshBrowserTestApp(t)
 			a.settings.SSHProfiles[0].DefaultRoot = saved
-			a.selectSSHWorkspaceProfile("server")
-			if a.ssh.workspaceRoot != "/home" {
-				t.Fatalf("saved path %q overrode /home: %q", saved, a.ssh.workspaceRoot)
-			}
-			a.ssh.workspaceRoot = "/root"
+			a.ssh.workspaceRoot = "/previous"
 			a.closeSSHWorkspacePicker()
 			a.openSSHWorkspacePicker()
-			if a.ssh.workspaceRoot != "/home" {
-				t.Fatalf("reopening retained previous path %q", a.ssh.workspaceRoot)
+			a.selectSSHWorkspaceProfile("server")
+			if a.ssh.workspaceRoot != saved {
+				t.Fatalf("selected path = %q, want %q", a.ssh.workspaceRoot, saved)
 			}
+			a.sshBrowseFolder = func(_ context.Context, _ sshworkspace.Profile, root string, _ bool) (sshFolderListing, error) {
+				if root != saved {
+					t.Errorf("empty path browsed %q, want %q", root, saved)
+				}
+				resolved, err := sshworkspace.ResolveRemotePath("/home/git", root)
+				return sshFolderListing{Root: resolved}, err
+			}
+			a.loadSSHFolder("", false, false)
+			applySSHBrowserUpdate(t, updates)
 		})
 	}
 }
