@@ -1101,7 +1101,7 @@ func (a *app) restoreChangesListFocus(current string) {
 	if a.keyboardFocus != "" || a.clickPending || a.focusButtonHad {
 		return
 	}
-	if c := a.keyWindow; c != nil && (c.FocusTakesText() || c.FocusSelectsText()) {
+	if c := a.keyWindow; c != nil && (c.FocusTakesText() || c.FocusSelectsText() || c.FocusInOverlay()) {
 		return
 	}
 	a.keyboardFocus = had
