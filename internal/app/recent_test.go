@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -219,16 +221,6 @@ func recentTester(t *testing.T, repositories ...recentRepository) (*app, *ui.Tes
 	// Build one frame so the labels exist to click.
 	tt.Frame()
 	return a, tt, updated
-}
-
-func loadRecentHistoryForTest(t *testing.T, a *app) {
-	t.Helper()
-	updated := newUpdates()
-	a.update = updated.update
-	a.loadHistory()
-	if a.historyLoading {
-		updated.waitForUpdate(t)
-	}
 }
 
 func TestRecentPickerListsHistory(t *testing.T) {

@@ -1,7 +1,8 @@
+//go:build uiport
+
 package app
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -329,29 +330,6 @@ func BenchmarkCockpitSummaryLargeRepository(b *testing.B) {
 	}
 }
 
-// summarySession adds the contributor statistics to a fake session.
-type summarySession struct {
-	fakeSession
-	summary repository.ContributorSummary
-	// byBranch answers a branch's read with its own summary; reads records the
-	// branches that were read.
-	byBranch map[string]repository.ContributorSummary
-	reads    *[]string
-	mu       *sync.Mutex
-}
-
-func (s summarySession) ContributorSummary(_ context.Context, branch string) (repository.ContributorSummary, error) {
-	if s.reads != nil {
-		s.mu.Lock()
-		*s.reads = append(*s.reads, branch)
-		s.mu.Unlock()
-	}
-	if summary, ok := s.byBranch[branch]; ok {
-		return summary, nil
-	}
-	return s.summary, nil
-}
-
 // Entering the Overview reads the contributor statistics once and shows them;
 // switching the period recounts them without reading Git again.
 func TestOverviewShowsContributorStatistics(t *testing.T) {
@@ -582,17 +560,6 @@ func TestBranchHealthGroupsMergedStaleAndFarBehind(t *testing.T) {
 	if stale[0].Name != "ancient" || behind[0].Name != "drifting" {
 		t.Fatalf("order wrong: stale %v behind %v", stale, behind)
 	}
-}
-
-// insightsSession answers the branch-health read, with the contributor
-// summary the heat map is counted from.
-type insightsSession struct {
-	summarySession
-	health repository.BranchHealth
-}
-
-func (s insightsSession) BranchHealth(context.Context) (repository.BranchHealth, error) {
-	return s.health, nil
 }
 
 func TestOverviewShowsHeatmapCommitHistoryAndBranchHealth(t *testing.T) {

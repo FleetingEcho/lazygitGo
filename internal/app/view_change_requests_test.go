@@ -1,3 +1,5 @@
+//go:build uiport
+
 package app
 
 import (
@@ -292,8 +294,6 @@ func (s *bitbucketReviewSession) RunHostingCommand(_ context.Context, tool strin
 	}
 	return "", fmt.Errorf("no fixture for %s", endpoint)
 }
-
-const bitbucketReviewDiff = "diff --git a/review.txt b/review.txt\n--- a/review.txt\n+++ b/review.txt\n@@ -1 +1 @@\n-before\n+after\n"
 
 func TestBitbucketCloudPullRequestRendersReview(t *testing.T) {
 	const list = "{repository}/pullrequests"

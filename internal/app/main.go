@@ -58,6 +58,8 @@ type workspaceFolderCreator interface {
 
 // TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type app struct {
+	uiState
+
 	// spinnerGates time the loading indicators that wait before they appear.
 	spinnerGates   map[string]*spinnerGate
 	markdownImages *markdownImages // pictures of the Markdown preview
