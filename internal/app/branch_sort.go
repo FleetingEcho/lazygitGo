@@ -140,4 +140,5 @@ func (a *app) branchSortButton() {
 				OnClick(handler(func() { a.setBranchSort(choice.key) }))
 		}
 	})
+	keepStopArrows(button)
 }

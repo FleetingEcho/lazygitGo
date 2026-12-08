@@ -767,6 +767,7 @@ func cockpitPeriodButton(period func() int, label string, choose func(int)) {
 			}))
 		}
 	})
+	keepStopArrows(button)
 	// The icon is followed by the period in words, so the card says what it shows.
 	button.Children(func() {
 		ui.Icon(historyIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
