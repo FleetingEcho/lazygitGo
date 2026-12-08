@@ -87,18 +87,9 @@ type app struct {
 	regionMemory  map[string]float32
 	regionFocused string
 	regionOverlay bool
-	// rowButtonRects are the places of the buttons buttonRows index, kept
-	// with the rows while the next frame rebuilds the buttons.
+	// rowButtonRects are the places of the buttons buttonRows index.
 	rowButtonRects []ui.Rect
-	// buttonVerticalHook, while set, is what Up and Down do on the buttons
-	// being drawn, in place of moving to the region above or below: on the
-	// actions of a list's chosen item they choose another item.
-	buttonVerticalHook func(dir float32)
-	// buttonArea is the area a button stands for as a region, where that is
-	// more than the button: a list's chosen item stands for the list. Its
-	// rows use it (computeButtonRows). homeListRect is where the Home
-	// page's list of recent repositories sat.
-	buttonArea   map[int]ui.Rect
+	// homeListRect is where the Home page's list of recent repositories sat.
 	homeListRect ui.Rect
 	// The Home page's card on opening a path from the terminal: open while
 	// the pointer is on its hint or the card, closing a moment after it
@@ -122,11 +113,9 @@ type app struct {
 	focusButtonRect ui.Rect
 	// paneMaxRefocus asks the maximize button to take the focus again once
 	// the layout it changed is drawn (maximizePaneButton).
-	paneMaxRefocus       bool
-	paneMaxRing          bool // the press came from the keyboard, so the button is ringed
-	keyboardModalWasOpen bool
-	keyboardModalReturn  string
-	keyboardLastPane     string
+	paneMaxRefocus   bool
+	paneMaxRing      bool // the press came from the keyboard, so the button is ringed
+	keyboardLastPane string
 	// keyboardHadChangesList is the Changes list that held the keyboard at
 	// the last frame, to take it back if its rows moved away with it.
 	keyboardHadChangesList string
@@ -134,7 +123,6 @@ type app struct {
 	narrowDiffs          map[*editor.DiffState]bool
 	keyboardCurrentGroup string
 	keybindingsScope     string
-	keyboardPrevious     []keyboardPane
 	keyboardLastList     *listState
 	keyboardLineAnchor   int
 	keyboardCopied       []repository.Commit
@@ -142,36 +130,23 @@ type app struct {
 	keyboardHandles      map[string]*ui.Element
 	keyboardFocus        string
 	keyboardOrigin       map[string]string
-	// buttons are the icon buttons the frame drew through the shared helpers,
-	// and buttonRows the runs of them that sit side by side; each run is one
-	// keyboard stop. keyboardRects are where the panes sat this frame,
-	// keyboardRectsPrev last frame; keyboardSeq numbers the build order.
-	buttons                           []buttonRec
-	buttonHandles                     []*ui.Element
-	buttonSeen                        map[ui.Rect]bool
-	buttonSuppress                    int
-	clickPending                      bool
-	rootX, rootY                      float32
-	clickX, clickY                    float32
-	recentRowHandles                  map[string]*ui.Element
-	lastRecorded                      int
-	homeRowStop                       int
-	buttonEnter, buttonReturn         map[int]int
-	buttonEnterPrev, buttonReturnPrev map[int]int
-	listPaneIDs                       map[string]bool
-	buttonRows                        []buttonRow
-	buttonVerify                      int
-	buttonDir                         int
-	buttonWait                        int
-	buttonSkips                       int
-	buttonStop                        bool
-	buttonVert                        int
-	buttonX                           float32
-	keyboardSeq                       int
-	keyboardRects, keyboardRectsPrev  map[string]ui.Rect
-	keyboardSection                   int
-	keyboardSectionKnown              bool
-	keyboardMoved                     map[*listState]bool
+	// The panes and stops where they sat when last read (layoutKeys): each
+	// run of buttons side by side is one keyboard stop. paneEntries are the
+	// panes the views made, and keyWindow their window.
+	paneEntries      []*paneEntry
+	keyWindow        *ui.Context
+	buttons          []buttonRec
+	buttonRows       []buttonRow
+	listPaneIDs      map[string]bool
+	keyboardRects    map[string]ui.Rect
+	clickPending     bool
+	clickX, clickY   float32
+	quietStop        ui.Element
+	recentRowHandles map[string]*ui.Element
+	// homeRowStop is the chosen recent repository's row.
+	homeRowStop          ui.Element
+	keyboardSection      int
+	keyboardSectionKnown bool
 
 	opener repositoryOpener
 	// gitAvailable is captured by background folder creation and replaceable by

@@ -19,6 +19,8 @@ type listState struct {
 	RowHighlighted func(row int) bool
 	// Label is a row's text, for type-ahead and assistive technology.
 	Label func(row int) string
+	// Chosen runs after the user chooses another row, by click or key.
+	Chosen func(row int)
 
 	// EndReached loads more rows as the user nears the end, NearEnd rows
 	// before the last.
@@ -40,6 +42,14 @@ type listState struct {
 func (l *listState) Choose(row int) {
 	if l.Selected != nil {
 		*l.Selected = row
+	}
+}
+
+// chooseRow is Choose for a key of the app's own, which the user makes.
+func (l *listState) chooseRow(row int) {
+	l.Choose(row)
+	if l.Chosen != nil {
+		l.Chosen(row)
 	}
 }
 
@@ -107,6 +117,9 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 		}, func(k K) {
 			if i := indexOf(rows(), k); i >= 0 {
 				*state.Selected = i
+				if state.Chosen != nil {
+					state.Chosen(i)
+				}
 			}
 		}))
 	}
