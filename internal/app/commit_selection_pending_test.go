@@ -17,7 +17,7 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 			h.refresh() // entering a page selects its first commit; choose the second after
 			h.app.selectedCommit = 1
 			h.tester.MoveTo(ui.Point{X: 0, Y: 0})
-			h.tester.Frame()
+			h.refresh()
 			h.tester.Frame() // the Graph paints its selection a frame late
 			topSubject := h.app.visibleCommits()[0].Subject
 			accent := commitRowBackground(t, h, "Initial commit")
@@ -27,7 +27,7 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 			h.app.commitSelectionMode = true
 			h.app.commitSelection = map[string]bool{"c1c1c1c1": true}
 			h.tester.MoveTo(ui.Point{X: 0, Y: 0})
-			h.tester.Frame()
+			h.refresh()
 			h.tester.Frame() // the Graph paints its selection a frame late
 			if h.app.selectedCommit != 0 {
 				t.Fatal("batch highlighting moved the commit-detail cursor")
@@ -47,7 +47,7 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 			if err := h.tester.Click("Select multiple commits"); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			h.tester.Frame() // the Graph paints its selection a frame late
 			if got := commitRowBackground(t, h, topSubject); got != accent {
 				t.Fatal("leaving batch mode did not restore the detail-selected row background")
@@ -66,12 +66,12 @@ func TestForcePushWithLeaseConfirmAndCancel(t *testing.T) {
 		t.Fatal("force push bypassed confirmation")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if calls.has("force-push-with-lease") {
 		t.Fatal("cancelled force push ran")
 	}
 	h.app.confirmForcePushWithLease()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Force push with lease"); err != nil {
 		t.Fatal(err)
 	}

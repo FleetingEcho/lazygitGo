@@ -46,7 +46,7 @@ func TestPartialStageRefreshesRemainingUnstagedLineCounts(t *testing.T) {
 
 	// Stage only the replacement, leaving the two added lines unstaged.
 	a.diffState.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1}, true)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Stage selected lines"); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestPartialStageRefreshesRemainingUnstagedLineCounts(t *testing.T) {
 			a.snapshot.Files[0].Staged && a.snapshot.Files[0].Unstaged
 	})
 	h.waitFor(t, "the remaining unstaged line counts", func() bool {
-		h.tester.Frame()
+		h.refresh()
 		return h.tester.HasText("Diff statistics for tracked.txt: 2 additions, 0 deletions") &&
 			h.tester.HasText("Diff statistics for tracked.txt: 1 additions, 1 deletions")
 	})

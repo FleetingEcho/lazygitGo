@@ -20,14 +20,14 @@ func TestCommitListHeaderDropsViewButtonsWhenNarrow(t *testing.T) {
 			h.app.workspaceTab = section
 			h.tester.Resize(1600, 900)
 			for i := 0; i < 6; i++ {
-				h.tester.Frame()
+				h.refresh()
 			}
 			if _, ok := h.tester.AccessNamed("Select multiple commits"); !ok {
 				t.Fatal("a wide list lost its selection button")
 			}
 			h.tester.Resize(520, 900)
 			for i := 0; i < 6; i++ {
-				h.tester.Frame()
+				h.refresh()
 			}
 			if _, ok := h.tester.AccessNamed("Select multiple commits"); ok {
 				t.Fatal("a narrow list still draws the selection button")
@@ -45,14 +45,14 @@ func TestBranchListHeaderDropsViewButtonsWhenNarrow(t *testing.T) {
 	h.app.workspaceTab = sectionBranches
 	h.tester.Resize(1600, 900)
 	for i := 0; i < 6; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if _, ok := h.tester.AccessNamed("Select multiple branches"); !ok {
 		t.Fatal("a wide list lost its selection button")
 	}
 	h.tester.Resize(520, 900)
 	for i := 0; i < 6; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if _, ok := h.tester.AccessNamed("Select multiple branches"); ok {
 		t.Fatal("a narrow list still draws the selection button")
@@ -69,14 +69,14 @@ func TestChangesHeaderInSelectionModeKeepsToTheBatchMenu(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.workspaceTab = sectionChanges
 	for i := 0; i < 4; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if _, ok := h.tester.AccessNamed("Stage all changes"); !ok {
 		t.Fatal("the Changes header lost its stage-all icon outside selection mode")
 	}
 	h.app.changeSelectionMode = true
 	for i := 0; i < 4; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if _, ok := h.tester.AccessNamed("Stage all changes"); ok {
 		t.Fatal("the stage-all icon still crowds the header in selection mode")
@@ -93,7 +93,7 @@ func TestChangesRowClickTogglesInSelectionMode(t *testing.T) {
 	h.app.workspaceTab = sectionChanges
 	h.app.changeSelectionMode = true
 	for i := 0; i < 6; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	files := h.app.snapshot.Files
 	if len(files) == 0 {
@@ -104,14 +104,14 @@ func TestChangesRowClickTogglesInSelectionMode(t *testing.T) {
 	if err := h.tester.Click(name); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.changeSelection[path] {
 		t.Fatalf("clicking the row of %s did not check it: %v", path, h.app.changeSelection)
 	}
 	if err := h.tester.Click(name); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.changeSelection[path] {
 		t.Fatal("clicking the row again did not uncheck it")
 	}
@@ -128,10 +128,10 @@ func TestChangesRightClickChoosesTheRow(t *testing.T) {
 	h.app.fileTreeMode = false
 	h.app.workspaceTab = sectionChanges
 	for i := 0; i < 8; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	h.rightClick(t, "beta.txt")
-	h.tester.Frame()
+	h.refresh()
 	got := h.app.selectedFile
 	if got < 0 || got >= len(h.app.changeRows) || h.app.changeRows[got].file.Path != "beta.txt" {
 		t.Fatalf("a right-click on beta.txt left %d chosen", got)
