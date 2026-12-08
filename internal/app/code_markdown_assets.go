@@ -11,11 +11,13 @@ import (
 	"net/http"
 	neturl "net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
 	"github.com/egoist/mygo/ui/richtext"
@@ -57,6 +59,10 @@ type markdownPlaceholderSize struct {
 // markdownImages loads the pictures of the previews' documents. Everything but
 // the fetch runs on the UI thread.
 type markdownImages struct {
+	// notify runs on the UI thread as a picture arrives; the view that pumps
+	// sets it.
+	notify func()
+
 	images map[markdownImageKey]ui.ImageSource
 	state  map[markdownImageKey]markdownLoadState
 	done   chan markdownLoadedImage
@@ -106,7 +112,20 @@ func (s *markdownImages) pump(services uiServices, doc *mdeditor.Document, base 
 }
 
 func (s *markdownImages) request(services uiServices, key markdownImageKey) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown_assets.go
+	if key.url == "" || s.state[key] != 0 {
+		return
+	}
+	s.state[key] = markdownImageLoading
+	done, notify := s.done, s.notify
+	go func() {
+		data, err := fetchMarkdownImage(key.base, key.url)
+		var image ui.ImageSource
+		if err == nil {
+			image, err = ui.DecodeImage(data)
+		}
+		done <- markdownLoadedImage{key: key, image: image, err: err}
+		services.Post(notify)
+	}()
 }
 
 // paint gives every picture-less attachment its picture or a placeholder,
@@ -148,7 +167,54 @@ func (s *markdownImages) paint(doc *mdeditor.Document, base string) {
 // markdownPlaceholder draws an image that is not loaded, or cannot be, as a
 // labeled box of the size the document gives it.
 func markdownPlaceholder(at *richtext.Attachment, failed bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/code_markdown_assets.go
+	label := at.Name
+	if label == "" {
+		label = path.Base(at.URL)
+	}
+	// A box made before keeps the size the document asked for.
+	size, ok := at.Data.(markdownPlaceholderSize)
+	if !ok {
+		size = markdownPlaceholderSize{w: at.Width, h: at.Height}
+	}
+	at.Width, at.Height = size.w, size.h
+	size.failed = failed
+	at.Data = size
+	badge := strings.Contains(at.URL, "img.shields.io")
+	switch {
+	case at.Width > 0 && at.Height > 0:
+	case badge:
+		at.Width, at.Height = float32(16+7*len([]rune(label))), 20
+	case at.Sized:
+	case at.Width > 0:
+		at.Height = at.Width
+	default:
+		at.Width, at.Height = 640, 360
+	}
+	at.Draw = func(p *ui.Painter, r ui.Rect) {
+		radius := min(r.H/2, 8)
+		p.Clip(r, radius, func() {
+			fill := style.Hex("#30363d")
+			if failed && !badge {
+				fill = style.Hex("#3d2b2e")
+			}
+			p.Fill(r, fill, radius)
+			size := float32(14)
+			if badge {
+				size = 11
+			}
+			text := p.ShapeText(label, style.Of(style.FontSize(size), style.FontWeight(600)), max(r.W-16, 1))
+			tw, th := text.Width, text.Height
+			top := r.Y + (r.H-th)/2
+			if failed && !badge && r.H >= 56 {
+				// Says why the box is empty, under the name.
+				note := p.ShapeText(tr("Image not found or unreadable"), style.FontSize(12), max(r.W-16, 1))
+				nw, nh := note.Width, note.Height
+				top = r.Y + (r.H-th-nh-4)/2
+				p.Text(note, r.X+(r.W-nw)/2, top+th+4, style.Hex("#ffb4a9"))
+			}
+			p.Text(text, r.X+(r.W-tw)/2, top, style.RGB(255, 255, 255))
+		})
+	}
 }
 
 // fetchMarkdownImage reads an image from the web or from a file, relative to

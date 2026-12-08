@@ -34,7 +34,7 @@ type cockpitCommitBranch struct {
 	loading   bool
 	err       string
 	token     uint64
-	scroll    ui.ScrollState
+	scroll    *ui.ScrollState
 }
 
 // cockpitHistoryCommits is the commits of the chosen branch: the loaded History

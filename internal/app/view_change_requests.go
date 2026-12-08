@@ -1063,8 +1063,37 @@ func requestFullPatch(file forge.ChangedFile) string {
 
 // requestDiffState builds, once per file, the viewer state for a request's file.
 func (a *app) requestDiffState(item forge.ChangeRequest, file forge.ChangedFile) *editor.DiffState {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
-	return *new(*editor.DiffState)
+	state := &a.changeRequests
+	key := fmt.Sprintf("%s|%s|%d", changeRequestKey(item), file.Path, len(file.Patch))
+	if state.diffKey == key {
+		return state.diffState
+	}
+	if state.diffKey != "" {
+		state.diffCache = append([]requestDiffEntry{{state.diffKey, state.diffState, state.diffErr}}, state.diffCache...)
+		if len(state.diffCache) > requestDiffCacheSize {
+			state.diffCache = state.diffCache[:requestDiffCacheSize]
+		}
+	}
+	for i, entry := range state.diffCache {
+		if entry.key == key {
+			state.diffCache = append(state.diffCache[:i:i], state.diffCache[i+1:]...)
+			state.diffKey, state.diffState, state.diffErr = key, entry.state, entry.err
+			return entry.state
+		}
+	}
+	state.diffKey, state.diffState, state.diffErr = key, nil, ""
+	built, err := buildDiffState(a.diffLayout(), a.diffWrap, repository.File{Path: file.Path},
+		repository.Diff{Patch: requestFullPatch(file), Kind: "Request"}, repository.DiffOptions{ContextLines: 3})
+	if err != nil {
+		state.diffErr = safeError(err)
+		return nil
+	}
+	if built != nil {
+		built.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
+		built.LineHeight = float32(a.settings.BufferLineHeight)
+	}
+	state.diffState = built
+	return built
 }
 
 func fileStatusInitial(status string) string {

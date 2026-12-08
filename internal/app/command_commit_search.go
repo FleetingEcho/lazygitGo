@@ -278,11 +278,21 @@ func (s *shell) commitSearchSpecs(a *app, text string, prefix byte) []commandSpe
 
 // openCommitActions makes the palette list every action for one commit.
 func (s *shell) openCommitActions(a *app, commit repository.Commit) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_commit_search.go
+	s.palette.target = &paletteCommitTarget{app: a, commit: commit}
+	s.palette.query = ""
+	s.palette.selected = 0
+	s.palette.actionIndex = 0
+	s.palette.notice = ""
+	s.palette.revealSelection = true
+	scrollToTop(s.palette.scroll)
 }
 
 func (s *shell) closeCommitActions() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_commit_search.go
+	s.palette.target = nil
+	s.palette.query = ""
+	s.palette.selected = 0
+	s.palette.notice = ""
+	s.palette.revealSelection = true
 }
 
 // commitHistoryEditable says the commit is in the loaded history of the
