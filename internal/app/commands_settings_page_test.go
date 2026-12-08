@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import "testing"
@@ -9,15 +7,15 @@ import "testing"
 func TestCommandsSettingsPageListsAndEmptyState(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettingsSection(settingsPageCommands)
-	h.tester.SetSize(900, 700)
-	h.tester.Frame()
+	h.tester.Resize(900, 700)
+	h.refresh()
 	if _, ok := h.tester.Find("No commands yet"); !ok {
 		t.Fatal("the empty state is missing")
 	}
 	h.app.settings.CustomCommands = []customCommandSetting{
 		{Name: "gp", Command: "git pull origin main", Key: "ctrl+g", Contexts: []string{"changes"}},
 	}
-	h.tester.Frame()
+	h.refresh()
 	for _, want := range []string{"gp", "git pull origin main", "Changes"} {
 		if _, ok := h.tester.Find(want); !ok {
 			t.Errorf("%q is missing from the command row", want)
@@ -45,8 +43,8 @@ func TestCommandFormActiveInChips(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettingsSection(settingsPageCommands)
 	h.app.openCustomCommandForm(-1)
-	h.tester.SetSize(900, 900)
-	h.tester.Frame()
+	h.tester.Resize(900, 900)
+	h.refresh()
 	if _, ok := h.tester.Find("Everywhere"); !ok {
 		t.Fatal("the Everywhere chip is missing")
 	}
@@ -54,7 +52,7 @@ func TestCommandFormActiveInChips(t *testing.T) {
 	if got := h.app.settingsUI.customCommandFormContexts; len(got) != 1 || got[0] != "changes" {
 		t.Fatalf("contexts after choosing Changes = %v", got)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.crash != "" {
 		t.Fatalf("the form crashed: %s", h.app.crash)
 	}

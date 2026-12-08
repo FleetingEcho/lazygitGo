@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -209,7 +207,7 @@ func TestSaveShellLineOpensTheCommandForm(t *testing.T) {
 	if len(h.app.settings.CustomCommands) != 0 {
 		t.Fatal("the command was saved before it was confirmed")
 	}
-	h.app.submitCustomCommandForm(nil)
+	h.app.submitCustomCommandForm()
 	if len(h.app.settings.CustomCommands) != 1 || h.app.settings.CustomCommands[0].Command != "git pull origin main" {
 		t.Fatalf("custom commands = %+v", h.app.settings.CustomCommands)
 	}
@@ -221,7 +219,7 @@ func TestSaveShellLineOpensTheCommandForm(t *testing.T) {
 	if len(h.app.customCommandFormConflicts()) != 1 {
 		t.Fatalf("the clashing name was not reported: %v", h.app.customCommandFormConflicts())
 	}
-	h.app.submitCustomCommandForm(nil)
+	h.app.submitCustomCommandForm()
 	if len(h.app.settings.CustomCommands) != 1 || h.app.settingsUI.customCommandFormError == "" {
 		t.Fatalf("a clashing name was saved: %+v", h.app.settings.CustomCommands)
 	}

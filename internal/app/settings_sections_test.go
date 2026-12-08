@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -44,7 +42,7 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 	h.app.pathUserData = t.TempDir()
 	h.app.settingsUI.page = settingsPageWorkspace
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	for section, name := range workspaceSections {
 		wantChecked := section != sectionAgents
 		if chip, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Show "+name); !ok || chip.Checked != wantChecked {
@@ -60,11 +58,11 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 		}
 		x, y := from.X+from.W/2, from.Y+from.H/2
 		tx, ty := to.X+to.W/2, to.Y+to.H/2
-		h.tester.Press(x, y)
-		h.tester.Move(x+10, y)
-		h.tester.Move(tx, ty)
-		h.tester.Release(tx, ty)
-		h.tester.Frame()
+		h.tester.Press(ui.Point{X: x, Y: y}, 0)
+		h.tester.MoveTo(ui.Point{X: x + 10, Y: y})
+		h.tester.MoveTo(ui.Point{X: tx, Y: ty})
+		h.tester.Release(ui.Point{X: tx, Y: ty})
+		h.refresh()
 	}
 
 	// Move across wrapped rows; a drag must never toggle the dragged page.
@@ -76,18 +74,18 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 		t.Fatalf("order did not persist: %v", saved.SectionOrder)
 	}
 	h.app.closeSettings()
-	h.tester.Frame()
+	h.refresh()
 	h.press(t, ui.Key1)
 	if h.app.workspaceTab != sectionTags || h.app.navSelected != 0 {
 		t.Fatalf("digit shortcut ignored order: page=%d, row=%d", h.app.workspaceTab, h.app.navSelected)
 	}
 
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Show Tags"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	drag("Tags", "Graph")
 	if h.app.sectionVisible(sectionTags) || h.app.settings.SectionOrder[4] != "tags" {
 		t.Fatalf("moving a hidden page changed its visibility or missed its target: %v", h.app.settings.SectionOrder)
@@ -95,14 +93,14 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 	if err := h.tester.Click("Show Tags"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.visibleSections()[4] != sectionTags {
 		t.Fatal("enabling the page lost its chosen position")
 	}
 
 	// The sole enabled page can still be dragged without being disabled.
 	h.app.settings.VisibleSections = []string{"tags"}
-	h.tester.Frame()
+	h.refresh()
 	drag("Tags", "Editor")
 	if h.app.settings.SectionOrder[0] != "tags" || !slices.Equal(h.app.settings.VisibleSections, []string{"tags"}) {
 		t.Fatal("dragging the sole enabled page changed visibility or failed")
@@ -131,7 +129,7 @@ func TestHiddenSectionLeavesTheSidebar(t *testing.T) {
 		"graph", "branches", "remotes", "tags", "worktrees", "submodules", "reflog",
 	}
 	h.app.applySettingsChange()
-	h.tester.Frame()
+	h.refresh()
 
 	if h.app.workspaceTab == sectionChanges || h.app.workspaceTab == sectionHistory {
 		t.Fatalf("the workspace stayed on a hidden section: %d", h.app.workspaceTab)
@@ -155,12 +153,12 @@ func TestSidebarClickMapsVisibleRows(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.settings.VisibleSections = []string{"graph", "branches", "remotes"}
 	h.app.applySettingsChange()
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Branches"); err != nil {
 		t.Fatalf("click the Branches row: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.workspaceTab != sectionBranches {
 		t.Fatalf("the sidebar row opened section %d, want Branches", h.app.workspaceTab)
 	}
@@ -175,7 +173,7 @@ func TestDigitShortcutsFollowVisibleSections(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.settings.VisibleSections = []string{"graph", "branches", "remotes"}
 	h.app.applySettingsChange()
-	h.tester.Frame()
+	h.refresh()
 
 	h.press(t, ui.Key2)
 	if h.app.workspaceTab != sectionBranches {
@@ -193,12 +191,12 @@ func TestHidingSectionsKeepsOnePane(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
 	h.app.applySettingsChange()
-	h.tester.Frame()
+	h.refresh()
 	h.app.setWorkspaceTab(sectionTags)
-	h.tester.Frame()
+	h.refresh()
 
 	h.app.setSectionVisible(sectionTags, false)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.sectionVisible(sectionTags) {
 		t.Fatal("the section stayed visible after being hidden")
 	}
@@ -211,7 +209,7 @@ func TestHidingSectionsKeepsOnePane(t *testing.T) {
 
 	h.app.settings.VisibleSections = []string{"changes"}
 	h.app.applySettingsChange()
-	h.tester.Frame()
+	h.refresh()
 	h.app.setSectionVisible(sectionChanges, false)
 	if !h.app.sectionVisible(sectionChanges) {
 		t.Fatal("the last visible section was hidden")
@@ -225,7 +223,7 @@ func TestHidingSectionsKeepsOnePane(t *testing.T) {
 func TestSettingsSectionPickerTogglesTabs(t *testing.T) {
 	h := menuTestApp(t)
 	h.tester.Key(ui.Ctrl, ui.KeyComma)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.settingsUI.open {
 		t.Fatal("the settings modal did not open")
 	}
@@ -233,14 +231,14 @@ func TestSettingsSectionPickerTogglesTabs(t *testing.T) {
 	if err := h.tester.Click("Workspace settings"); err != nil {
 		t.Fatalf("open Workspace settings: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if chip, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Show Agent tasks"); !ok || chip.Checked {
 		t.Fatal("the picker should offer Agent tasks as an unchecked option")
 	}
 	if err := h.tester.Click("Show Agent tasks"); err != nil {
 		t.Fatalf("show Agent tasks: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.sectionVisible(sectionAgents) {
 		t.Fatal("the picker did not show Agent tasks")
 	}
@@ -249,7 +247,7 @@ func TestSettingsSectionPickerTogglesTabs(t *testing.T) {
 	if err := h.tester.Click("Show Tags"); err != nil {
 		t.Fatalf("hide Tags: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.sectionVisible(sectionTags) {
 		t.Fatal("the picker did not hide Tags")
 	}
@@ -263,7 +261,7 @@ func TestSettingsSectionPickerTogglesTabs(t *testing.T) {
 	if err := h.tester.Click("Show Tags"); err != nil {
 		t.Fatalf("show Tags again: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.sectionVisible(sectionTags) {
 		t.Fatal("the picker did not show Tags again")
 	}
@@ -278,18 +276,18 @@ func TestSettingsSectionPickerTogglesTabs(t *testing.T) {
 		if err := h.tester.Click("Show " + workspaceSections[section]); err != nil {
 			t.Fatal(err)
 		}
-		h.tester.Frame()
+		h.refresh()
 	}
 	if err := h.tester.Click("Show Tags"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Equal(h.app.settings.VisibleSections, []string{"tags"}) {
 		t.Fatalf("the last enabled chip was disabled: %v", h.app.settings.VisibleSections)
 	}
 
 	h.app.closeSettings()
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.texts(), "Tags") {
 		t.Fatalf("the sidebar does not show the restored Tags section: %q", h.texts())
 	}

@@ -21,8 +21,8 @@ func settingsSwitchControl(label, tooltip string, value *ui.Signal[bool]) {
 	if tooltip == "" {
 		tooltip = label
 	}
-	recordedInput(ui.Switch(value, tr(label))).Tooltip(tr(tooltip))
-	ui.Text(tr(label)).AccessHidden(true).Style(s.SingleLine(true), smallText(1)).OnClick(func() {
+	recordedInput(ui.Switch(value, "")).Label(tr(label)).Tooltip(tr(tooltip))
+	ui.Text(tr(label)).Style(s.SingleLine(true), smallText(1)).OnClick(func() {
 		value.Set(!value.Peek())
 	})
 }

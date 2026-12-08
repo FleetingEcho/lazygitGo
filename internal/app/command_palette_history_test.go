@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -14,7 +12,7 @@ import (
 func TestPaletteHistoryPersistsSearchesCommandsAndPause(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
 	a.pathUserData = t.TempDir()
-	s.openCommandPaletteWithQuery(nil, ">open history")
+	s.openCommandPaletteWithQuery(">open history")
 	if result := s.invokeCommand("workspace/history"); !result.Accepted() {
 		t.Fatalf("open History: %+v", result)
 	}
@@ -29,15 +27,18 @@ func TestPaletteHistoryPersistsSearchesCommandsAndPause(t *testing.T) {
 		t.Fatalf("unexpected entries: %+v", entries)
 	}
 
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Recent"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Record history"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !s.palette.history.Paused {
 		t.Fatal("pause did not take effect")
@@ -57,8 +58,9 @@ func TestPaletteHistoryDeletesSelectedAndClears(t *testing.T) {
 	s.rememberShellLine("git log")
 	s.rememberShellLine("git status")
 	s.rememberShellLine("git branch")
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
 	s.togglePaletteHistory(true)
+	redraw()
 	tt.Frame()
 	if _, found := tt.Find("Select history entries git log"); found {
 		t.Fatal("multi-select checkbox was visible by default")
@@ -66,11 +68,13 @@ func TestPaletteHistoryDeletesSelectedAndClears(t *testing.T) {
 	if err := tt.Click("Select history entries"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	for _, label := range []string{"Select history entries git log", "Select history entries git status"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 	}
 	if len(s.palette.history.selected) != 2 {
@@ -79,6 +83,7 @@ func TestPaletteHistoryDeletesSelectedAndClears(t *testing.T) {
 	if err := tt.Click("Delete selected"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if rows := s.palette.history.Entries; len(rows) != 1 || rows[0].Text != "git branch" {
 		t.Fatalf("expected only git branch after deleting the selected rows: %+v", rows)
@@ -89,6 +94,7 @@ func TestPaletteHistoryDeletesSelectedAndClears(t *testing.T) {
 	if err := tt.Click("Clear history"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !s.palette.history.clear || len(s.palette.history.Entries) != 1 {
 		t.Fatal("clearing should ask for confirmation")
@@ -96,6 +102,7 @@ func TestPaletteHistoryDeletesSelectedAndClears(t *testing.T) {
 	if err := tt.Click("Confirm clear history"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	reopened := newShell(nil)
 	reopened.loadPaletteHistory(a)
@@ -109,22 +116,27 @@ func TestPaletteHistoryRerunsTheClickedAndKeyboardSelectedEntry(t *testing.T) {
 	a.pathUserData = t.TempDir()
 	s.recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryCommand, Text: "Open History", Command: "workspace/history"})
 	s.recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistorySearch, Text: "#branch:main"})
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
 	s.togglePaletteHistory(true)
+	redraw()
 	tt.Frame()
 	if err := tt.Click("#branch:main"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if s.palette.history.open || s.palette.query != "#branch:main" {
 		t.Fatalf("clicking did not run the search: query=%q", s.palette.query)
 	}
 	s.palette.history.lastQuery = s.palette.query
 	s.togglePaletteHistory(true)
+	redraw()
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
+	redraw()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
+	redraw()
 	tt.Frame()
 	if s.palette.open || a.workspaceTab != sectionHistory {
 		t.Fatalf("Enter did not run the selected command: cursor=%d workspace=%d", s.palette.history.cursor, a.workspaceTab)

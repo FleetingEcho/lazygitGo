@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -41,19 +39,19 @@ func TestClickingStatusErrorOpensAndScrollsToFailedCommand(t *testing.T) {
 		done := h.app.commandLog.Begin(fmt.Sprintf("git status %d", len(h.app.commandLog.Entries())))
 		done("", false)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click(statusErrorLine(h.app.actionError)); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.commandLogOpen {
 		t.Fatal("clicking the error text did not open the command log")
 	}
 	if !h.tester.HasText("$ " + command) {
 		t.Fatalf("targeted failed command is not visible after navigation: %q", h.texts())
 	}
-	if h.app.commandLogScroll.Y <= 0 {
-		t.Fatalf("failed command remained offscreen: scrollY=%v maxY=%v", h.app.commandLogScroll.Y, h.app.commandLogScroll.MaxY)
+	if h.app.commandLogScroll.Y() <= 0 {
+		t.Fatalf("failed command remained offscreen: scrollY=%v maxY=%v", h.app.commandLogScroll.Y(), h.app.commandLogScroll.MaxY())
 	}
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 		saveScreenshot(t, dir, "status-error-command-log", h.tester)
@@ -63,7 +61,7 @@ func TestClickingStatusErrorOpensAndScrollsToFailedCommand(t *testing.T) {
 	h.app.commandLog.Clear()
 	h.app.commandLog.Begin("git status")("", false)
 	h.app.openFailedCommand(&target)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.commandLogReveal != nil || h.tester.HasText("$ "+command) {
 		t.Fatal("an evicted or reused command ID selected a different row")
 	}

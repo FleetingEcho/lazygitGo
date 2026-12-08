@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -22,8 +20,8 @@ func TestGraphRowsAreRoomyUnlessCompactIsChosen(t *testing.T) {
 
 	h, _ := historyHarness(t)
 	h.app.workspaceTab = sectionGraph
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	subject := h.app.visibleCommits()[0].Subject
 	rowHeight := func() float32 {
 		t.Helper()
@@ -36,8 +34,8 @@ func TestGraphRowsAreRoomyUnlessCompactIsChosen(t *testing.T) {
 	roomy := rowHeight()
 
 	h.app.settings.GraphRowsCompact = true
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if compact := rowHeight(); compact >= roomy {
 		t.Fatalf("compact rows are %v tall, roomy rows %v: compact should be shorter", compact, roomy)
 	}
