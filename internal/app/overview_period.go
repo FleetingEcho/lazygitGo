@@ -3,7 +3,7 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 const overviewPeriodLayout = "2006-01-02 15:04"

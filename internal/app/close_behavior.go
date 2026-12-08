@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/legacy/ui"
 
 // closeBehaviorSetting lets the user choose what the window's close button does:
 // keep lazygitGo running in the tray, or quit. The stored flag is the quit

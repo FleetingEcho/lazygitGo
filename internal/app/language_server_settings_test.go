@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 func TestLanguageServerSettingsNormalizePathsAndArguments(t *testing.T) {

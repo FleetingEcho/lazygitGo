@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/legacy/ui"
 	mygotransfer "github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/transfer"

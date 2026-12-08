@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/editor"
 )
 
 type keyboardPane struct {

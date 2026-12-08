@@ -2,8 +2,8 @@ package app
 
 import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/editor"
 )
 
 // codeBlameSnapshot is one immutable step in blame navigation. Working-tree

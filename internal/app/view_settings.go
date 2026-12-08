@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // settingsChanged stores a change and asks for the frame that shows it with

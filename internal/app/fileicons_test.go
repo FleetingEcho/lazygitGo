@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 // A file's mark names its language when there is a short name for it, so a

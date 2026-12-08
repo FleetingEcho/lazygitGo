@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 	"golang.org/x/image/draw"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"

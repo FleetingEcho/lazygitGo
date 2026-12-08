@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/legacy/ui"
 )
 
 func TestRemoteExplorerDownloadStaysOnDirectoryRow(t *testing.T) {

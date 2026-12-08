@@ -5,8 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/legacy/ui"
+	"github.com/egoist/mygo/legacy/ui/editor"
 )
 
 func TestLineSelectionToolbarFitsNarrowPanes(t *testing.T) {

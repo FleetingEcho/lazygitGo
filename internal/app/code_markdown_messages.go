@@ -3,7 +3,7 @@ package app
 import (
 	"sync"
 
-	"github.com/egoist/mygo/ui/mdeditor"
+	"github.com/egoist/mygo/legacy/ui/mdeditor"
 )
 
 // markdownEditorMessages localizes the Markdown editor (the example's zh set); nil is English.
