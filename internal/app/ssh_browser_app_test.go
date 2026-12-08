@@ -315,6 +315,47 @@ func TestSSHBrowserListRemainsVisibleWhileLoadingAndOnError(t *testing.T) {
 	}
 }
 
+func TestSSHFolderListUsesExtraWindowHeight(t *testing.T) {
+	a, _ := sshBrowserTestApp(t)
+	a.ssh.workspaceRoot = "/home/git/projects"
+	a.ssh.browser.Listing.Root = a.ssh.workspaceRoot
+	for i := range 80 {
+		a.ssh.browser.Listing.Entries = append(a.ssh.browser.Listing.Entries, remoteTestFileInfo{
+			name: fmt.Sprintf("project-%02d", i), mode: os.ModeDir,
+		})
+	}
+	tester := ui.NewTester(a.view, 1280, 720)
+	measure := func(height float32) (ui.Rect, int) {
+		t.Helper()
+		tester.Resize(1280, height)
+		tester.Frame()
+		list, found := tester.Find("Remote folder contents")
+		open, hasOpen := tester.Find("Open selected SSH workspace")
+		if !found || !hasOpen || list.H < 180 || open.Y < list.Y+list.H || open.Y+open.H > height {
+			t.Fatalf("window height %v: list=%+v open=%+v", height, list, open)
+		}
+		if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+			saveScreenshot(t, dir, fmt.Sprintf("ssh-folder-list-%g", height), tester)
+		}
+		visible := 0
+		for _, entry := range a.ssh.browser.Listing.Entries {
+			row, ok := tester.Find("Browse remote folder " + entry.Name())
+			if ok && row.H > 0 && row.Y >= list.Y && row.Y+row.H <= list.Y+list.H {
+				visible++
+			}
+		}
+		return list, visible
+	}
+	compact, compactRows := measure(720)
+	tall, tallRows := measure(1080)
+	if compactRows == 0 || tallRows <= compactRows || tall.W != compact.W {
+		t.Fatalf("compact list=%+v (%d rows), tall list=%+v (%d rows)", compact, compactRows, tall, tallRows)
+	}
+	if smaller, rows := measure(720); smaller.H != compact.H || rows != compactRows {
+		t.Fatalf("list stayed enlarged after shrinking window: %+v (%d rows)", smaller, rows)
+	}
+}
+
 func TestSSHBrowserOpeningNeverSelectsAProfile(t *testing.T) {
 	a, updates := sshBrowserTestApp(t)
 	a.opener = appSSHRepositoryOpener{}
