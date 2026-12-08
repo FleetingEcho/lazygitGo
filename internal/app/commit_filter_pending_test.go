@@ -74,7 +74,7 @@ func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 	// The Branches page has two filter buttons: the list's own, which filters
 	// branches, and the commit list's. Open the commit list's.
 	h.app.openCommitFilter(sectionBranches)
-	h.tester.Frame()
+	h.refresh()
 	if slices.Contains(h.texts(), "All branches") {
 		t.Fatalf("the branch commit filter offers a branch choice: %q", h.texts())
 	}
@@ -85,16 +85,16 @@ func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 		t.Fatalf("focus the message search: %v", err)
 	}
 	h.tester.Type("Initial")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Search commits"); err != nil {
 		t.Fatalf("apply the branch filter: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	h.waitFor(t, "the filtered branch commits", func() bool {
 		return !h.app.branchCommitsLoading && len(h.app.branchCommits) == 1
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.branchFilterActive() {
 		t.Fatalf("the branch filter was not applied: %#v", h.app.branchFilter)
 	}
@@ -103,11 +103,11 @@ func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 	}
 
 	h.app.openCommitFilter(sectionBranches)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Clear filters"); err != nil {
 		t.Fatalf("clear the branch filter: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	h.waitFor(t, "the branch's whole history", func() bool {
 		return !h.app.branchCommitsLoading && len(h.app.branchCommits) == 2
@@ -125,7 +125,7 @@ func TestCommitFilterDialogHeightDoesNotJump(t *testing.T) {
 	h.app.openCommitFilter(sectionGraph)
 	height := func() float32 {
 		t.Helper()
-		h.tester.Frame()
+		h.refresh()
 		panel, ok := h.tester.AccessByRole(ui.RoleDialog, "Filter commits")
 		if !ok {
 			t.Fatalf("no filter dialog: %q", h.texts())
@@ -150,14 +150,14 @@ func TestAuthorSelectorShowsLoadingWhileAuthorsAreRead(t *testing.T) {
 	h.press(t, ui.Key4)
 	h.app.openCommitFilter(sectionGraph)
 	h.app.authorsLoading, h.app.authors = true, nil
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("Reading authors…") {
 		t.Fatal("the dialog still has a Reading authors line")
 	}
 	if err := h.tester.Click("Filter by author"); err != nil {
 		t.Fatalf("open the author selector: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Loading…") {
 		t.Fatalf("the author selector shows no loading state: %q", h.texts())
 	}

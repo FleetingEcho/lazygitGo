@@ -174,7 +174,7 @@ func TestCommitFilesPanelCollapsesAndRestores(t *testing.T) {
 			if err := h.tester.Click("Collapse changed files"); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if !h.app.commitFilesCollapsed || h.tester.HasText("Commit files") ||
 				!h.tester.HasText("Expand changed files") {
 				t.Fatalf("collapsed commit files left the wrong controls: %q", h.texts())
@@ -186,7 +186,7 @@ func TestCommitFilesPanelCollapsesAndRestores(t *testing.T) {
 			if err := h.tester.Click("Expand changed files"); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if h.app.commitFilesCollapsed || !h.tester.HasText("Commit files") ||
 				h.app.commitFilesWidth != width || h.app.commitFilesHeight != height {
 				t.Fatalf("restoring commit files lost its pane state: collapsed=%v width=%v height=%v",
