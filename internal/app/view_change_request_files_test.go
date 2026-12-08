@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -24,6 +22,7 @@ func TestChangeRequestFilesBuildsOnlyVisibleRows(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.changeRequestFiles(detail, false) })
 	}, 1200, 700)
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find(detail.Files[0].Path); !ok {
 		t.Fatalf("the first file %q is not listed", detail.Files[0].Path)

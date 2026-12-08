@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -28,6 +26,7 @@ func TestProgressiveOpenShowsCommitPagesBeforeDetailsFinish(t *testing.T) {
 		}
 	}
 	a.setWorkspaceTab(sectionHistory)
+	redraw()
 	tester.Frame()
 	if !a.repositoryDetailsLoading || !tester.HasText("Deferred history") {
 		t.Fatalf("History waited for the repository details: %q", tester.Texts())
@@ -40,6 +39,7 @@ func TestProgressiveOpenShowsCommitPagesBeforeDetailsFinish(t *testing.T) {
 		return a.commitDiffHash == "detail-commit" && a.commitDiffState != nil
 	})
 	a.setWorkspaceTab(sectionGraph)
+	redraw()
 	tester.Frame()
 	if !tester.HasText("Deferred history") {
 		t.Fatalf("Graph did not reuse the loaded branch page: %q", tester.Texts())
@@ -61,6 +61,7 @@ func TestProgressiveOpenShowsHistoryLoadingInsteadOfEmpty(t *testing.T) {
 			a, updated, session := progressiveOpenFixture(t, nil)
 			a.workspaceTab = target
 			tester := ui.NewTester(a.view, 1280, 800)
+			redraw()
 			tester.Frame()
 			if !tester.HasText("Reading the branch's history…") || tester.HasText("No commits yet") {
 				t.Fatalf("deferred history does not look like loading: %q", tester.Texts())
@@ -68,6 +69,7 @@ func TestProgressiveOpenShowsHistoryLoadingInsteadOfEmpty(t *testing.T) {
 
 			close(session.detailsRelease)
 			for range 8 {
+				redraw()
 				tester.Frame()
 				query := a.commitQueryFor(target)
 				if !a.repositoryDetailsLoading && !query.loading && len(query.matches) > 0 {

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -8,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -49,12 +46,12 @@ func monitoredTerminalTestApp(t *testing.T) (*harness, chan monitoredTerminalPee
 	t.Cleanup(func() { newTerminal = original })
 	h := menuTestApp(t)
 	h.app.openTerminal()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the first terminal", func() bool {
 		return len(h.app.term.sessions) > 0 && h.app.term.sessions[0].pane != nil
 	})
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	first := <-peers
 	t.Cleanup(func() { _ = first.Close() })
 	return h, peers, first
@@ -70,7 +67,7 @@ func splitMonitoredTerminal(t *testing.T, h *harness, peers chan monitoredTermin
 	if err := h.tester.Click(label); err != nil {
 		t.Fatalf("%v; terminal=%+v; texts=%q", err, h.app.term, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.terminalSessionCount() != count+1 {
 		t.Fatalf("split did not add one terminal: %+v", h.app.term)
 	}
@@ -78,7 +75,7 @@ func splitMonitoredTerminal(t *testing.T, h *harness, peers chan monitoredTermin
 	h.waitFor(t, "the split terminal", func() bool {
 		return h.app.term.sessions[index].pane != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	second := <-peers
 	t.Cleanup(func() { _ = second.Close() })
 	return second
@@ -156,7 +153,7 @@ func TestTerminalTitleRepaintsOnlyWhenSessionStateChanges(t *testing.T) {
 	t.Cleanup(func() { newTerminal = original })
 	h := menuTestApp(t)
 	h.app.openTerminal()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the titled terminal", func() bool {
 		return len(h.app.term.sessions) > 0 && h.app.term.sessions[0].pane != nil
 	})
@@ -246,7 +243,7 @@ func TestTerminalPlusCreatesIndependentTabsAndRetainsTheirSplits(t *testing.T) {
 	if err := h.tester.Click("New terminal tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the second terminal tab", func() bool {
 		return h.app.terminalSessionCount() == 2 && h.app.activeTerminal().pane != nil
 	})
@@ -256,7 +253,7 @@ func TestTerminalPlusCreatesIndependentTabsAndRetainsTheirSplits(t *testing.T) {
 	if secondPane == firstPane || h.app.activeTerminalGroup() != 2 {
 		t.Fatalf("Plus did not create an independent second tab: %+v", h.app.term)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Select terminal 1"); found {
 		t.Fatal("Plus split the first terminal instead of giving it a separate tab")
 	}
@@ -278,8 +275,8 @@ func TestTerminalPlusCreatesIndependentTabsAndRetainsTheirSplits(t *testing.T) {
 	if err := h.tester.Click("Terminal tab 1"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if h.app.activeTerminal().pane != firstPane || h.app.activeTerminalGroup() != 1 {
 		t.Fatalf("the first tab did not restore its shell: %+v", h.app.term)
 	}
@@ -289,8 +286,8 @@ func TestTerminalPlusCreatesIndependentTabsAndRetainsTheirSplits(t *testing.T) {
 	if err := h.tester.Click("Terminal tab 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if h.app.term.layout != secondLayout || h.app.activeTerminal().pane != thirdPane {
 		t.Fatal("returning to a tab replaced its split layout or active shell")
 	}
@@ -311,7 +308,7 @@ func TestTerminalClosingLastActiveSplitStaysInItsTopLevelTab(t *testing.T) {
 	if err := h.tester.Click("New terminal tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the middle terminal tab", func() bool {
 		return h.app.terminalSessionCount() == 2 && h.app.activeTerminal().pane != nil
 	})
@@ -324,7 +321,7 @@ func TestTerminalClosingLastActiveSplitStaysInItsTopLevelTab(t *testing.T) {
 	if err := h.tester.Click("New terminal tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the last terminal tab", func() bool {
 		return h.app.terminalSessionCount() == 4 && h.app.activeTerminal().pane != nil
 	})
@@ -334,15 +331,15 @@ func TestTerminalClosingLastActiveSplitStaysInItsTopLevelTab(t *testing.T) {
 	if err := h.tester.Click("Terminal tab 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if h.app.activeTerminal().pane != thirdPane {
 		t.Fatal("the middle tab did not restore its active split")
 	}
 	if err := h.tester.Click("Close terminal 3"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	active := h.app.activeTerminal()
 	if active == nil || active.groupID != 2 || active.pane != secondPane {
@@ -361,7 +358,7 @@ func TestTerminalDockStaysSharedAcrossWorkspacePages(t *testing.T) {
 	if err := h.tester.Click("New terminal tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the docked terminal tab", func() bool {
 		return h.app.terminalSessionCount() == 2 && h.app.activeTerminal().pane != nil
 	})
@@ -370,7 +367,7 @@ func TestTerminalDockStaysSharedAcrossWorkspacePages(t *testing.T) {
 	secondPane := h.app.activeTerminal().pane
 
 	h.app.setWorkspaceTab(sectionHistory)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.term.panelOpen || h.app.workspaceTab != sectionHistory ||
 		h.app.term.sessions[0].pane != firstPane || h.app.activeTerminal().pane != secondPane {
 		t.Fatalf("changing workspace pages replaced the docked sessions: %+v", h.app.term)
@@ -379,7 +376,7 @@ func TestTerminalDockStaysSharedAcrossWorkspacePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.panelOpen || h.app.workspaceTab != sectionHistory || h.app.terminalSessionCount() != 2 {
 		t.Fatal("the status icon did not hide the dock without closing its shells")
 	}
@@ -389,7 +386,7 @@ func TestTerminalDockStaysSharedAcrossWorkspacePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.term.panelOpen || h.app.terminalSessionCount() != 2 ||
 		h.app.term.sessions[0].pane != firstPane || h.app.activeTerminal().pane != secondPane {
 		t.Fatal("restoring the dock created different terminal sessions")
@@ -398,7 +395,7 @@ func TestTerminalDockStaysSharedAcrossWorkspacePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.panelOpen || h.app.terminalSessionCount() != 2 {
 		t.Fatal("hiding the dock closed its shared sessions")
 	}
@@ -414,7 +411,7 @@ func TestTerminalDockMenuMovesEditorWithoutReplacingSessions(t *testing.T) {
 	h.app.activeTerminal().searchOpen = true
 	h.app.activeTerminal().searchText = "needle"
 	h.app.setWorkspaceTab(sectionCode)
-	h.tester.Frame()
+	h.refresh()
 
 	for _, step := range []struct {
 		dock  string
@@ -428,12 +425,12 @@ func TestTerminalDockMenuMovesEditorWithoutReplacingSessions(t *testing.T) {
 		if err := h.tester.Click("Terminal position"); err != nil {
 			t.Fatalf("open %s dock menu: %v", step.dock, err)
 		}
-		h.tester.Frame()
+		h.refresh()
 		if err := h.tester.Click(step.label); err != nil {
 			t.Fatalf("choose %s dock: %v; texts=%q", step.dock, err, h.texts())
 		}
 		h.tester.Advance(250 * time.Millisecond)
-		h.tester.Frame()
+		h.refresh()
 		if got := h.app.terminalDock(); got != step.dock {
 			t.Fatalf("dock = %q, want %q", got, step.dock)
 		}
@@ -479,7 +476,7 @@ func TestTerminalDockResizeUsesTheDockAxis(t *testing.T) {
 			h, _, first := monitoredTerminalTestApp(t)
 			h.app.setTerminalDock(dock)
 			h.tester.Advance(250 * time.Millisecond)
-			h.tester.Frame()
+			h.refresh()
 			pane, found := h.tester.Find("Terminal pane")
 			if !found {
 				t.Fatal("terminal pane is missing before resizing")
@@ -498,7 +495,7 @@ func TestTerminalDockResizeUsesTheDockAxis(t *testing.T) {
 			}
 			dragTo(t, h.tester, x, y, dx, dy)
 			h.tester.Advance(250 * time.Millisecond)
-			h.tester.Frame()
+			h.refresh()
 			if h.app.term.percent <= before {
 				t.Fatalf("drag did not grow the %s dock: %.2f -> %.2f", dock, before, h.app.term.percent)
 			}
@@ -512,14 +509,14 @@ func TestTerminalTopLevelTabsShareHeaderAndCloseWithConfirmation(t *testing.T) {
 	if err := h.tester.Click("New terminal tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the second top-level tab", func() bool {
 		return h.app.terminalSessionCount() == 2 && h.app.activeTerminal().pane != nil
 	})
 	second := <-peers
 	t.Cleanup(func() { _ = second.Close() })
 	third := splitMonitoredTerminal(t, h, peers, false)
-	h.tester.Frame()
+	h.refresh()
 
 	header, headerFound := h.tester.Find("Terminal actions")
 	tabOne, oneFound := h.tester.Find("Terminal tab 1")
@@ -536,7 +533,7 @@ func TestTerminalTopLevelTabsShareHeaderAndCloseWithConfirmation(t *testing.T) {
 	if err := h.tester.Click("Close terminal tab 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.title != tr("Close terminal tab") || !h.app.confirm.destructive {
 		t.Fatalf("closing a multi-shell tab did not ask for confirmation: %+v", h.app.confirm)
 	}
@@ -549,15 +546,15 @@ func TestTerminalTopLevelTabsShareHeaderAndCloseWithConfirmation(t *testing.T) {
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Close terminal tab 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Close tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.terminalSessionCount() != 1 || h.app.activeTerminalGroup() != 1 || !h.app.term.panelOpen {
 		t.Fatalf("confirmed tab close disturbed the other top-level tab: %+v", h.app.term)
 	}
@@ -571,7 +568,7 @@ func TestTerminalSingleShellTabClosesWithoutConfirmation(t *testing.T) {
 	if err := h.tester.Click("New terminal tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the second single-shell tab", func() bool {
 		return h.app.terminalSessionCount() == 2 && h.app.activeTerminal().pane != nil
 	})
@@ -581,7 +578,7 @@ func TestTerminalSingleShellTabClosesWithoutConfirmation(t *testing.T) {
 	if err := h.tester.Click("Close terminal tab 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatalf("closing a single-shell tab unexpectedly asked for confirmation: %+v", h.app.confirm)
 	}
@@ -602,7 +599,7 @@ func TestTerminalMiddleClickClosesThePointedTabOrSplit(t *testing.T) {
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	requireTerminalRunning(t, first)
 	requireTerminalRunning(t, second)
 	middleClickTab(t, h.tester, "Focus terminal 1")
@@ -636,7 +633,7 @@ func TestTerminalTopLevelTabRenameAndContextMenu(t *testing.T) {
 	if err := h.tester.Click("New terminal tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the second tab for renaming", func() bool {
 		return h.app.terminalSessionCount() == 2 && h.app.activeTerminal().pane != nil
 	})
@@ -647,7 +644,7 @@ func TestTerminalTopLevelTabRenameAndContextMenu(t *testing.T) {
 	if err := h.tester.Click("Rename tab 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.anyFormOpen() {
 		t.Fatal("the top-level rename modal did not take ownership of text input")
 	}
@@ -655,17 +652,17 @@ func TestTerminalTopLevelTabRenameAndContextMenu(t *testing.T) {
 		t.Fatalf("rename targeted group %d/shell %d, want group %d", h.app.term.renameGroup, h.app.term.renameID, h.app.activeTerminalGroup())
 	}
 	h.app.closeTerminalRename()
-	h.tester.Frame()
+	h.refresh()
 
 	// Right-click offers both actions and does not redirect them to tab one.
 	h.rightClick(t, "Terminal tab 2")
 	h.chooseMenuItem(t, "Rename tab")
 	h.tester.Type("Database shell")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Save name"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.sessions[0].name != "" || h.app.activeTerminal().name != "" ||
 		h.app.term.groupNames[2] != "Database shell" || !h.tester.HasText("Database shell") {
 		t.Fatalf("the context-menu rename missed its tab: groups=%+v sessions=%+v", h.app.term.groupNames, h.app.term.sessions)
@@ -676,7 +673,7 @@ func TestTerminalTopLevelTabRenameAndContextMenu(t *testing.T) {
 	if h.app.confirm != nil {
 		t.Fatalf("context-menu close confirmed a single-shell tab: %+v", h.app.confirm)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.terminalSessionCount() != 1 || h.app.activeTerminal().id != firstID || h.app.term.sessions[0].name != "" {
 		t.Fatalf("context-menu close disturbed the remaining tab: %+v", h.app.term)
 	}
@@ -695,11 +692,11 @@ func TestTerminalBottomDockKeepsItsLayoutWhileShellStarts(t *testing.T) {
 	if err := h.tester.Click("Toggle terminal"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	initial, visible := h.tester.Find("Terminal pane")
 	for range 5 {
 		h.tester.Advance(16 * time.Millisecond)
-		h.tester.Frame()
+		h.refresh()
 		if current, found := h.tester.Find("Terminal pane"); found != visible || current != initial {
 			t.Errorf("terminal bounds changed during startup: before=%+v after=%+v", initial, current)
 		}
@@ -711,7 +708,7 @@ func TestTerminalBottomDockKeepsItsLayoutWhileShellStarts(t *testing.T) {
 	peer := <-peers
 	t.Cleanup(func() { _ = peer.Close() })
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	if settled, found := h.tester.Find("Terminal pane"); !visible || !found || settled != initial {
 		t.Fatalf("bottom dock should show its final layout from its first frame: initial=%+v visible=%t settled=%+v", initial, visible, settled)
 	}
@@ -720,7 +717,7 @@ func TestTerminalBottomDockKeepsItsLayoutWhileShellStarts(t *testing.T) {
 func TestTerminalRightDockReopensAtItsRestoredSize(t *testing.T) {
 	h, _, first := monitoredTerminalTestApp(t)
 	h.app.setTerminalDock(terminalDockRight)
-	h.tester.Frame()
+	h.refresh()
 	before, found := h.tester.Find("Terminal pane")
 	if !found {
 		t.Fatal("right terminal dock is missing before hiding")
@@ -734,14 +731,14 @@ func TestTerminalRightDockReopensAtItsRestoredSize(t *testing.T) {
 	if err := h.tester.Click("Hide terminal"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if _, found := h.tester.Find("Terminal pane"); found {
 		t.Fatal("hiding the terminal left its pane visible")
 	}
 	if err := h.tester.Click("Toggle terminal"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if restored, found := h.tester.Find("Terminal pane"); !found || restored != resized {
 		t.Fatalf("reopened right dock should show its terminal immediately at %+v, got %+v (visible=%t)", resized, restored, found)
 	}
@@ -757,7 +754,7 @@ func TestTerminalHideAndRestoreKeepShellDimensionsStable(t *testing.T) {
 			h, _, first := monitoredTerminalTestApp(t)
 			h.app.setTerminalDock(dock)
 			h.tester.Advance(250 * time.Millisecond)
-			h.tester.Frame()
+			h.refresh()
 			pane := h.app.term.sessions[0].pane
 			wantCols, wantRows := pane.Size()
 			if wantCols <= 1 || wantRows <= 1 {
@@ -776,7 +773,7 @@ func TestTerminalHideAndRestoreKeepShellDimensionsStable(t *testing.T) {
 				}
 				for step := 0; step < 14; step++ {
 					h.tester.Advance(20 * time.Millisecond)
-					h.tester.Frame()
+					h.refresh()
 					requireSize(fmt.Sprintf("hide cycle %d frame %d", cycle, step))
 					if _, mounted := h.tester.Find("Terminal pane"); mounted {
 						t.Fatalf("hide cycle %d frame %d left the terminal mounted", cycle, step)
@@ -784,13 +781,13 @@ func TestTerminalHideAndRestoreKeepShellDimensionsStable(t *testing.T) {
 				}
 				requireTerminalRunning(t, first)
 				h.app.openTerminal()
-				h.tester.Frame()
+				h.refresh()
 				if _, mounted := h.tester.Find("Terminal pane"); !mounted {
 					t.Fatalf("restore cycle %d did not immediately remount the terminal", cycle)
 				}
 				for step := 0; step < 14; step++ {
 					h.tester.Advance(20 * time.Millisecond)
-					h.tester.Frame()
+					h.refresh()
 					requireSize(fmt.Sprintf("restore cycle %d frame %d", cycle, step))
 				}
 				requireTerminalRunning(t, first)
@@ -804,15 +801,15 @@ func TestTerminalHideAndMaximizeDoNotScheduleUnusedAnimations(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			h, _, _ := monitoredTerminalTestApp(t)
 			h.tester.Advance(250 * time.Millisecond)
-			h.tester.Frame()
-			if h.tester.FramePending() {
+			h.refresh()
+			if h.tester.FrameRequested() {
 				t.Fatal("test did not start from a settled terminal layout")
 			}
 			if err := h.tester.Click(action); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
-			if h.tester.FramePending() {
+			h.refresh()
+			if h.tester.FrameRequested() {
 				t.Fatalf("%s scheduled an animation whose size is not rendered", action)
 			}
 		})
@@ -824,7 +821,7 @@ func TestTerminalMaximizeRestoresPanelHeightAndSessions(t *testing.T) {
 	if err := h.tester.Click("New terminal tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the maximizable terminal tab", func() bool {
 		return h.app.terminalSessionCount() == 2 && h.app.activeTerminal().pane != nil
 	})
@@ -835,7 +832,7 @@ func TestTerminalMaximizeRestoresPanelHeightAndSessions(t *testing.T) {
 	third := splitMonitoredTerminal(t, h, peers, false)
 	secondPane := h.app.activeTerminal().pane
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	resizing, found := h.tester.Find("Terminal pane")
 	if !found {
 		t.Fatal("the dock is missing before resizing")
@@ -846,7 +843,7 @@ func TestTerminalMaximizeRestoresPanelHeightAndSessions(t *testing.T) {
 		t.Fatalf("the dock divider did not resize the panel: %v%% -> %v%%", defaultPercent, h.app.term.percent)
 	}
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	restorePercent := h.app.term.percent
 	before, found := h.tester.Find("Terminal pane")
 	if !found {
@@ -859,13 +856,13 @@ func TestTerminalMaximizeRestoresPanelHeightAndSessions(t *testing.T) {
 	if err := h.tester.Click("Maximize terminal"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	maximized, found := h.tester.Find("Terminal pane")
 	if !found || !h.app.term.panelMaximized || maximized.H <= before.H*2 {
 		t.Fatalf("maximize waited for animation before replacing the other cards: before=%+v after=%+v state=%+v", before, maximized, h.app.term)
 	}
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	maximized, found = h.tester.Find("Terminal pane")
 	if !found || maximized.H <= before.H*2 {
 		t.Fatalf("maximized terminal did not retain the content area: before=%+v after=%+v", before, maximized)
@@ -883,7 +880,7 @@ func TestTerminalMaximizeRestoresPanelHeightAndSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	restored, found := h.tester.Find("Terminal pane")
 	if !found || h.app.term.panelMaximized || restored.H != before.H || h.app.term.percent != restorePercent {
 		t.Fatalf("restore did not recover the original dock height: before=%+v after=%+v state=%+v", before, restored, h.app.term)
@@ -901,7 +898,7 @@ func TestTerminalIndividualCloseNeverRequiresConfirmation(t *testing.T) {
 	if err := h.tester.Click("New terminal tab"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the second individual terminal", func() bool {
 		return h.app.terminalSessionCount() == 2 && h.app.activeTerminal().pane != nil
 	})
@@ -911,7 +908,7 @@ func TestTerminalIndividualCloseNeverRequiresConfirmation(t *testing.T) {
 	if err := h.tester.Click("Close terminal tab 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatalf("closing one exact terminal unexpectedly asked for confirmation: %+v", h.app.confirm)
 	}
@@ -924,7 +921,7 @@ func TestTerminalIndividualCloseNeverRequiresConfirmation(t *testing.T) {
 	if err := h.tester.Click("Close terminal tab 1"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil || h.app.term.panelOpen || h.app.terminalSessionCount() != 0 {
 		t.Fatalf("closing the last terminal was not immediate: confirm=%+v terminal=%+v", h.app.confirm, h.app.term)
 	}
@@ -938,7 +935,7 @@ func TestTerminalCloseAllRequiresConfirmationButIndividualSplitCloseDoesNot(t *t
 	if err := h.tester.Click("Close all terminals"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil || h.app.confirm.title != tr("Close all terminals") || !h.app.confirm.destructive {
 		t.Fatalf("close all did not open its destructive confirmation: %+v", h.app.confirm)
 	}
@@ -947,14 +944,14 @@ func TestTerminalCloseAllRequiresConfirmationButIndividualSplitCloseDoesNot(t *t
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	requireTerminalRunning(t, first)
 	requireTerminalRunning(t, second)
 
 	if err := h.tester.Click("Close terminal 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm != nil {
 		t.Fatalf("closing one exact split unexpectedly asked for confirmation: %+v", h.app.confirm)
 	}
@@ -971,11 +968,11 @@ func TestTerminalCloseAllConfirmationExitsEveryShell(t *testing.T) {
 	if err := h.tester.Click("Close all terminals"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Close all"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	requireTerminalClosed(t, first)
 	requireTerminalClosed(t, second)
 	if h.app.term.panelOpen || h.app.terminalSessionCount() != 0 || h.app.confirm != nil {
@@ -991,7 +988,7 @@ func TestTerminalSplitsSubdivideOnlyActiveCardInMixedDirections(t *testing.T) {
 	if err := h.tester.Click("Focus terminal 1"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	third := splitMonitoredTerminal(t, h, peers, true)
 	firstAfter, _ := h.tester.Find("Select terminal 1")
 	secondAfter, _ := h.tester.Find("Select terminal 2")
@@ -1009,7 +1006,7 @@ func TestTerminalSplitsSubdivideOnlyActiveCardInMixedDirections(t *testing.T) {
 	if err := h.tester.Click("Focus terminal 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	fourth := splitMonitoredTerminal(t, h, peers, false)
 	firstFinal, _ := h.tester.Find("Select terminal 1")
 	secondFinal, _ := h.tester.Find("Select terminal 2")
@@ -1034,18 +1031,18 @@ func TestTerminalSplitsSubdivideOnlyActiveCardInMixedDirections(t *testing.T) {
 	right := root.second
 	thirdTab, _ := h.tester.Find("Select terminal 3")
 	firstTab, _ := h.tester.Find("Select terminal 1")
-	h.tester.Press(thirdTab.X+30, thirdTab.Y+thirdTab.H/2)
-	h.tester.Move(firstTab.X+30, firstTab.Y+firstTab.H/2)
-	h.tester.Frame()
-	h.tester.Release(firstTab.X+30, firstTab.Y+firstTab.H/2)
-	h.tester.Frame()
+	h.tester.Press(ui.Point{X: thirdTab.X + 30, Y: thirdTab.Y + thirdTab.H/2}, 0)
+	h.tester.MoveTo(ui.Point{X: firstTab.X + 30, Y: firstTab.Y + firstTab.H/2})
+	h.refresh()
+	h.tester.Release(ui.Point{X: firstTab.X + 30, Y: firstTab.Y + firstTab.H/2})
+	h.refresh()
 	if h.app.term.layout != root || root.second != right || root.first.first.sessionID != 3 || root.first.second.sessionID != 1 {
 		t.Fatalf("drag replaced the mixed split structure: %+v", h.app.term.layout)
 	}
 	if err := h.tester.Click("Close terminal 3"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	requireTerminalClosed(t, third)
 	for _, peer := range []monitoredTerminalPeer{first, second, fourth} {
 		requireTerminalRunning(t, peer)
@@ -1075,14 +1072,14 @@ func TestTerminalSplitBelowAndDragReorderShowsTargetPlaceholder(t *testing.T) {
 		t.Fatalf("split-below tabs are not vertically separated: first=%+v second=%+v", firstTab, secondTab)
 	}
 
-	h.tester.Press(firstTab.X+30, firstTab.Y+firstTab.H/2)
-	h.tester.Move(secondTab.X+30, secondTab.Y+secondTab.H/2)
-	h.tester.Frame()
+	h.tester.Press(ui.Point{X: firstTab.X + 30, Y: firstTab.Y + firstTab.H/2}, 0)
+	h.tester.MoveTo(ui.Point{X: secondTab.X + 30, Y: secondTab.Y + secondTab.H/2})
+	h.refresh()
 	if !h.tester.HasText("Move terminal here") {
 		t.Fatalf("the drag target has no insertion placeholder: %q", h.texts())
 	}
-	h.tester.Release(secondTab.X+30, secondTab.Y+secondTab.H/2)
-	h.tester.Frame()
+	h.tester.Release(ui.Point{X: secondTab.X + 30, Y: secondTab.Y + secondTab.H/2})
+	h.refresh()
 	requireTerminalRunning(t, first)
 	requireTerminalRunning(t, second)
 	if h.app.term.sessions[0].pane != secondPane || h.app.term.sessions[1].pane != firstPane || h.app.term.active != 1 {
@@ -1105,11 +1102,11 @@ func TestTerminalDragBackDoesNotBindAShellTwice(t *testing.T) {
 		t.Fatal("the second terminal has no draggable tab")
 	}
 
-	h.tester.Press(secondTab.X+30, secondTab.Y+secondTab.H/2)
-	h.tester.Move(firstTab.X+30, firstTab.Y+firstTab.H/2)
-	h.tester.Frame()
-	h.tester.Release(firstTab.X+30, firstTab.Y+firstTab.H/2)
-	h.tester.Frame()
+	h.tester.Press(ui.Point{X: secondTab.X + 30, Y: secondTab.Y + secondTab.H/2}, 0)
+	h.tester.MoveTo(ui.Point{X: firstTab.X + 30, Y: firstTab.Y + firstTab.H/2})
+	h.refresh()
+	h.tester.Release(ui.Point{X: firstTab.X + 30, Y: firstTab.Y + firstTab.H/2})
+	h.refresh()
 	if h.tester.HasText("Handle bound to two controls in one build") || h.tester.HasText("This window hit an unexpected problem") {
 		t.Fatalf("reverse drag bound a terminal handle twice: %q", h.texts())
 	}
@@ -1148,13 +1145,13 @@ func TestTerminalTabsRenameAndContainTheirActions(t *testing.T) {
 	if err := h.tester.Click("Rename tab 1"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("Build shell")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Save name"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Build shell") {
 		t.Fatalf("the renamed terminal is not shown: %q", h.texts())
 	}
@@ -1166,7 +1163,7 @@ func TestTerminalTabsRenameAndContainTheirActions(t *testing.T) {
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.rightClick(t, "Terminal tab 1")
 	h.chooseMenuItem(t, "Close terminal tab")
 	if h.app.terminalSessionCount() != 0 || h.app.term.panelOpen {
@@ -1190,13 +1187,13 @@ func TestTerminalTopLevelAndSplitNamesAreIndependent(t *testing.T) {
 	if err := h.tester.Click("Rename terminal 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("Build output")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Save name"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if got := countLabel("Build output"); got != 2 {
 		t.Fatalf("renaming a split changed its top-level tab too (%d copies): %q", got, h.texts())
 	}
@@ -1207,13 +1204,13 @@ func TestTerminalTopLevelAndSplitNamesAreIndependent(t *testing.T) {
 	if err := h.tester.Click("Rename tab 1"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("Primary tab")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Save name"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if got := countLabel("Primary tab"); got != 1 {
 		t.Fatalf("renaming the top-level tab changed its split too (%d copies): %q", got, h.texts())
 	}
@@ -1244,7 +1241,7 @@ func TestTerminalLimitReportsAnErrorForAnotherSplit(t *testing.T) {
 	if err := h.tester.Click("Split terminal right"); err != nil {
 		t.Fatalf("the limit must explain itself rather than silently disabling the action: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Terminal limit reached") {
 		t.Fatalf("the extra split did not report its limit: %q", h.texts())
 	}
@@ -1278,11 +1275,11 @@ func TestTerminalMiddleGripResizesAndThreeCardDragKeepsShellsAlive(t *testing.T)
 	if !ok {
 		t.Fatal("the first terminal has no draggable tab")
 	}
-	h.tester.Press(thirdTab.X+30, thirdTab.Y+thirdTab.H/2)
-	h.tester.Move(firstTab.X+30, firstTab.Y+firstTab.H/2)
-	h.tester.Frame()
-	h.tester.Release(firstTab.X+30, firstTab.Y+firstTab.H/2)
-	h.tester.Frame()
+	h.tester.Press(ui.Point{X: thirdTab.X + 30, Y: thirdTab.Y + thirdTab.H/2}, 0)
+	h.tester.MoveTo(ui.Point{X: firstTab.X + 30, Y: firstTab.Y + firstTab.H/2})
+	h.refresh()
+	h.tester.Release(ui.Point{X: firstTab.X + 30, Y: firstTab.Y + firstTab.H/2})
+	h.refresh()
 	if h.tester.HasText("Handle bound to two controls in one build") || h.tester.HasText("This window hit an unexpected problem") {
 		t.Fatalf("three-card drag bound a terminal handle twice: %q", h.texts())
 	}
@@ -1306,12 +1303,12 @@ func TestTerminalSplitHideAndCloseHaveIndependentLifetimes(t *testing.T) {
 
 	h := menuTestApp(t)
 	h.app.openTerminal()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the first terminal", func() bool {
 		return len(h.app.term.sessions) > 0 && h.app.term.sessions[0].pane != nil
 	})
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	first := <-peers
 	defer first.Close()
 	firstPane := h.app.term.sessions[0].pane
@@ -1319,9 +1316,9 @@ func TestTerminalSplitHideAndCloseHaveIndependentLifetimes(t *testing.T) {
 	if err := h.tester.Click("Split terminal right"); err != nil {
 		t.Fatalf("%v; terminal=%+v; texts=%q", err, h.app.term, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the split terminal", func() bool { return h.app.term.sessions[1].pane != nil })
-	h.tester.Frame()
+	h.refresh()
 	second := <-peers
 	defer second.Close()
 	secondPane := h.app.term.sessions[1].pane
@@ -1332,7 +1329,7 @@ func TestTerminalSplitHideAndCloseHaveIndependentLifetimes(t *testing.T) {
 	if err := h.tester.Click("Hide terminal"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.panelOpen {
 		t.Fatal("Hide did not hide the terminal panel")
 	}
@@ -1342,7 +1339,7 @@ func TestTerminalSplitHideAndCloseHaveIndependentLifetimes(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.sessions[0].pane != firstPane || h.app.term.sessions[1].pane != secondPane {
 		t.Fatal("reopening replaced the hidden terminals")
 	}
@@ -1351,7 +1348,7 @@ func TestTerminalSplitHideAndCloseHaveIndependentLifetimes(t *testing.T) {
 	if err := h.tester.Click("Close terminal 2"); err != nil {
 		t.Fatalf("%v; terminal=%+v; texts=%q", err, h.app.term, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	requireTerminalClosed(t, second)
 	requireTerminalRunning(t, first)
 	if !h.app.term.panelOpen || h.app.term.active != 0 || h.app.terminalSessionCount() != 1 || h.app.term.sessions[0].pane != firstPane {
@@ -1361,7 +1358,7 @@ func TestTerminalSplitHideAndCloseHaveIndependentLifetimes(t *testing.T) {
 	if err := h.tester.Click("Close terminal"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	requireTerminalClosed(t, first)
 	if h.app.term.panelOpen || h.app.terminalSessionCount() != 0 {
 		t.Fatalf("closing the last shell left the empty panel open: %+v", h.app.term)
@@ -1382,7 +1379,7 @@ func TestTerminalWorkspaceSwitchPreservesSessionsSplitsAndSearch(t *testing.T) {
 	active.searchText = "needle"
 
 	h.app.setWorkspaceTab(sectionHistory)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.term.panelOpen || h.app.workspaceTab != sectionHistory {
 		t.Fatalf("switching workspace pages hid the shared dock: tab=%d open=%v", h.app.workspaceTab, h.app.term.panelOpen)
 	}
@@ -1390,9 +1387,9 @@ func TestTerminalWorkspaceSwitchPreservesSessionsSplitsAndSearch(t *testing.T) {
 	requireTerminalRunning(t, second)
 
 	h.app.hideTerminalView()
-	h.tester.Frame()
+	h.refresh()
 	h.app.openTerminal()
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.term.panelOpen || h.app.term.active != 1 || h.app.term.layout != layout ||
 		h.app.term.sessions[0].pane != firstPane || h.app.term.sessions[1].pane != secondPane {
 		t.Fatalf("restoring the dock replaced terminal state: %+v", h.app.term)
@@ -1419,13 +1416,13 @@ func TestTerminalHasNoWorkspacePageAndShortcutReopensDock(t *testing.T) {
 	}
 	h.app.settings.VisibleSections = normalizeVisibleSections([]string{"terminal"})
 	h.app.applySettingsChange()
-	h.tester.Frame()
+	h.refresh()
 	if slices.Contains(h.app.settings.VisibleSections, "terminal") {
 		t.Fatal("the removed Terminal page was retained in workspace settings")
 	}
 	h.app.setWorkspaceTab(sectionHistory)
 	h.tester.Key(ui.Ctrl, ui.KeyBackquote)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the docked terminal to report its error", func() bool {
 		return len(h.app.term.sessions) == 1 && h.app.term.sessions[0].err != ""
 	})
@@ -1434,12 +1431,12 @@ func TestTerminalHasNoWorkspacePageAndShortcutReopensDock(t *testing.T) {
 	}
 
 	h.tester.Key(ui.Ctrl, ui.KeyBackquote)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.panelOpen || h.app.workspaceTab != sectionHistory || h.app.terminalSessionCount() != 1 {
 		t.Fatalf("the shortcut did not hide the dock over its current page: tab=%d state=%+v", h.app.workspaceTab, h.app.term)
 	}
 	h.tester.Key(ui.Ctrl, ui.KeyBackquote)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.workspaceTab != sectionHistory || !h.app.term.panelOpen || h.app.terminalSessionCount() != 1 {
 		t.Fatalf("the shortcut did not reopen the same dock: tab=%d state=%+v", h.app.workspaceTab, h.app.term)
 	}
@@ -1462,29 +1459,29 @@ func TestClosingAStartingSplitDiscardsItsLateShell(t *testing.T) {
 
 	h := menuTestApp(t)
 	h.app.openTerminal()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the first terminal", func() bool {
 		return len(h.app.term.sessions) > 0 && h.app.term.sessions[0].pane != nil
 	})
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	first := <-peers
 	defer first.Close()
 	if err := h.tester.Click("Split terminal right"); err != nil {
 		t.Fatalf("%v; terminal=%+v; texts=%q", err, h.app.term, h.texts())
 	}
 	<-started
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Close terminal 2"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	close(release)
 	second := <-peers
 	defer second.Close()
 	h.updates.waitForUpdate(t)
 	requireTerminalClosed(t, second)
-	h.tester.Frame()
+	h.refresh()
 	requireTerminalRunning(t, first)
 	if len(h.app.term.sessions) != 1 || h.app.term.sessions[0].pane == nil || h.app.term.active != 0 {
 		t.Fatalf("the late split shell returned after Close: %+v", h.app.term)
@@ -1517,12 +1514,12 @@ func TestTerminalShortcutIsGlobalAcrossFormsAndShortcutPreference(t *testing.T) 
 			if test.open != nil {
 				test.open(h.app)
 			}
-			h.tester.Frame()
+			h.refresh()
 
 			// Shift often remains held for the physical tilde key. Accept that
 			// form as well as the literal Ctrl+backquote binding, in both forms.
 			h.tester.Key(ui.Ctrl|ui.Shift, ui.KeyBackquote)
-			h.tester.Frame()
+			h.refresh()
 			h.waitFor(t, "the terminal behind the focused mode", func() bool {
 				return len(h.app.term.sessions) == 1 && h.app.term.sessions[0].err != ""
 			})
@@ -1534,7 +1531,7 @@ func TestTerminalShortcutIsGlobalAcrossFormsAndShortcutPreference(t *testing.T) 
 			}
 
 			h.tester.Key(ui.Ctrl, ui.KeyBackquote)
-			h.tester.Frame()
+			h.refresh()
 			if h.app.term.panelOpen || h.app.workspaceTab != sectionHistory || h.app.terminalSessionCount() != 1 {
 				t.Fatal("Ctrl+` did not hide the global dock without ending its shell")
 			}
@@ -1543,7 +1540,7 @@ func TestTerminalShortcutIsGlobalAcrossFormsAndShortcutPreference(t *testing.T) 
 			}
 
 			h.tester.Key(ui.Ctrl, ui.KeyBackquote)
-			h.tester.Frame()
+			h.refresh()
 			if !h.app.term.panelOpen || h.app.workspaceTab != sectionHistory || h.app.terminalSessionCount() != 1 {
 				t.Fatal("Ctrl+` did not reopen the same global dock")
 			}
@@ -1568,18 +1565,21 @@ func TestShellTerminalShortcutTogglesRepeatedlyAfterClickingEmptyEditor(t *testi
 	s.active = len(s.tabs) - 1
 	a := tab.app
 	a.setWorkspaceTab(sectionCode)
+	redraw()
 	tt.Frame()
 	empty, found := tt.Find("Open a file from the explorer")
 	if !found {
 		t.Fatalf("the shell's empty Editor is missing: %q", tt.Texts())
 	}
-	tt.ClickAt(empty.X+empty.W/2, empty.Y+empty.H/2)
+	tt.ClickAt(ui.Point{X: empty.X + empty.W/2, Y: empty.Y + empty.H/2})
+	redraw()
 	tt.Frame()
 
 	var first monitoredTerminalPeer
 	for press := 1; press <= 20; press++ {
 		wantOpen := !a.term.panelOpen
 		tt.Key(ui.Ctrl|ui.Shift, ui.KeyBackquote)
+		redraw()
 		tt.Frame()
 		if press == 1 && !a.term.panelOpen {
 			t.Fatalf("shell Ctrl+~ did not open the terminal after the empty-Editor click: %+v", a.term)
@@ -1590,11 +1590,13 @@ func TestShellTerminalShortcutTogglesRepeatedlyAfterClickingEmptyEditor(t *testi
 					break
 				}
 				updated.waitForUpdate(t)
+				redraw()
 				tt.Frame()
 			}
 			first = <-peers
 			t.Cleanup(func() { _ = first.Close() })
 			tt.Advance(250 * time.Millisecond)
+			redraw()
 			tt.Frame()
 		}
 		if a.term.panelOpen != wantOpen {
@@ -1616,12 +1618,12 @@ func TestTerminalButtonTogglesDockWithoutChangingWorkspace(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.setWorkspaceTab(sectionHistory)
 	h.app.openTerminal()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the terminal to report its error", func() bool {
 		return h.app.term.sessions[0].err != ""
 	})
 	h.tester.Advance(250 * time.Millisecond)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.term.panelOpen || h.app.workspaceTab != sectionHistory {
 		t.Fatalf("the button changed the workspace instead of opening the dock: tab=%d open=%v", h.app.workspaceTab, h.app.term.panelOpen)
 	}
@@ -1634,7 +1636,7 @@ func TestTerminalButtonTogglesDockWithoutChangingWorkspace(t *testing.T) {
 
 	// Ctrl+backquote hides the dock over History without ending its session.
 	h.tester.Key(ui.Ctrl, ui.KeyBackquote)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.panelOpen || h.app.workspaceTab != sectionHistory || h.app.terminalSessionCount() != 1 {
 		t.Fatalf("Ctrl+` did not hide the dock over History: tab=%d open=%v sessions=%d", h.app.workspaceTab, h.app.term.panelOpen, h.app.terminalSessionCount())
 	}
@@ -1655,7 +1657,7 @@ func TestLeavingARepositoryDropsAStartingTerminal(t *testing.T) {
 	defer func() { newTerminal = original }()
 
 	h := menuTestApp(t)
-	h.tester.Frame()
+	h.refresh()
 	h.app.openTerminal()
 	<-started
 
@@ -1664,7 +1666,7 @@ func TestLeavingARepositoryDropsAStartingTerminal(t *testing.T) {
 	h.app.shutdown()
 	close(release)
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 
 	if len(h.app.term.sessions) != 0 {
 		t.Fatalf("the left repository retained terminal state: %+v", h.app.term.sessions)
@@ -1686,68 +1688,68 @@ func TestTerminalFocusSuppressesAppShortcuts(t *testing.T) {
 
 	h := menuTestApp(t)
 	h.app.setWorkspaceTab(sectionChanges)
-	h.tester.Frame()
+	h.refresh()
 	section := h.app.workspaceTab
 
 	h.tester.Key(ui.Ctrl, ui.KeyBackquote)
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the shell to start", func() bool {
 		return len(h.app.term.sessions) == 1 && h.app.term.sessions[0].pane != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Advance(time.Second)
-	h.tester.Frame()
-	h.tester.ClickAt(640, 700)
-	h.tester.Frame()
+	h.refresh()
+	h.tester.ClickAt(ui.Point{X: 640, Y: 700})
+	h.refresh()
 
 	// App shortcuts are inert while the terminal has focus.
 	h.tester.Key(0, ui.KeyF6)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.workspaceTab != section {
 		t.Fatalf("F6 switched the section to %d", h.app.workspaceTab)
 	}
 	h.tester.Key(0, ui.Key2)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.workspaceTab != section {
 		t.Fatalf("Key 2 switched the section to %d", h.app.workspaceTab)
 	}
 	h.tester.Key(ui.Ctrl, ui.KeyComma)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settingsUI.open {
 		t.Fatal("Ctrl+, opened settings while the terminal had focus")
 	}
 	h.tester.Key(0, ui.KeyF1)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.keybindingsOpen {
 		t.Fatal("F1 opened shortcuts while the terminal had focus")
 	}
 	h.tester.Key(ui.Ctrl, ui.KeyL)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.commandLogOpen {
 		t.Fatal("Ctrl+L opened the command log while the terminal had focus")
 	}
 
 	// The terminal's own search answers.
 	h.tester.Key(ui.Ctrl, ui.KeyF)
-	h.tester.Frame()
+	h.refresh()
 	if active := h.app.activeTerminal(); active == nil || !active.searchOpen {
 		t.Fatal("Ctrl+F did not open terminal search")
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if active := h.app.activeTerminal(); active == nil || active.searchOpen {
 		t.Fatal("Escape did not close terminal search")
 	}
 
 	// Ctrl+` toggles the dock off.
 	h.tester.Key(ui.Ctrl, ui.KeyBackquote)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.term.panelOpen {
 		t.Fatal("Ctrl+` did not hide the dock")
 	}
 	// App shortcuts work again once the terminal is gone.
 	h.tester.Key(ui.Ctrl, ui.KeyL)
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.commandLogOpen {
 		t.Fatal("Ctrl+L did not open the command log after the terminal was closed")
 	}

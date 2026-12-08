@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -65,8 +63,10 @@ func TestViewOpensRepository(t *testing.T) {
 	updated.waitForUpdate(t)
 	// The Changes section chooses its first file and reads its diff as it
 	// builds, so the diff arrives one frame after the repository opens.
+	redraw()
 	tt.Frame()
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 
 	for _, text := range []string{"main", "/work/project", "one.txt", "two.txt", "Staged", "File actions"} {
@@ -83,10 +83,12 @@ func TestViewOpensRepository(t *testing.T) {
 	if err := tt.Click("⋯"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Commit with a description"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Create commit") {
 		t.Fatalf("commit form not shown in texts %q", tt.Texts())
@@ -242,6 +244,7 @@ func TestViewShowsOpenError(t *testing.T) {
 	openFixture(t, tt)
 	close(release)
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 
 	if !tt.HasText("Could not open repository") || !tt.HasText("not a Git repository") {
@@ -285,8 +288,10 @@ func TestViewShowsConflictRecoveryControls(t *testing.T) {
 	openFixture(t, tt)
 	close(release)
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 	updated.waitForUpdate(t)
+	redraw()
 	tt.Frame()
 
 	for _, text := range []string{
@@ -302,14 +307,17 @@ func TestViewShowsConflictRecoveryControls(t *testing.T) {
 		if !tt.HasText("More") {
 			more = "Resolve"
 		}
+		finishFrames(tt)
 		if err := tt.Click(more); err != nil {
 			t.Fatalf("open compact Resolve actions: %v", err)
 		}
+		redraw()
 		tt.Frame()
 		if !tt.HasText("Use both") {
 			t.Fatalf("Use both is not reachable from Apply: %q", tt.Texts())
 		}
 		tt.Key(0, ui.KeyEscape)
+		redraw()
 		tt.Frame()
 	}
 }
@@ -324,10 +332,12 @@ func TestShellCardRenameReachesTheTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	redraw()
+	redraw()
 	tt.Frame()
 	if !updated.flushPending() && s.activeTab().app.historyLoading {
 		updated.waitForUpdate(t)
 	}
+	redraw()
 	redraw()
 	tt.Frame()
 
@@ -335,20 +345,25 @@ func TestShellCardRenameReachesTheTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	redraw()
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Rename"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()
+	redraw()
 	tt.Frame()
 	tt.Type("Client site")
+	redraw()
 	redraw()
 	tt.Frame()
 	if err := tt.Click("Save name"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()
+	redraw()
 	tt.Frame()
+	redraw()
 	redraw()
 	tt.Frame()
 

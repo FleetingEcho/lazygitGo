@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -11,17 +9,17 @@ import (
 
 func TestShortcutChangeNotificationStacksTitleAndDescription(t *testing.T) {
 	h := menuTestApp(t)
-	h.tester.SetSize(720, 720)
+	h.tester.Resize(720, 720)
 	h.app.openSettings()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Behavior settings"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Enable keyboard shortcuts"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	title, found := h.tester.Find("Keyboard shortcuts disabled")
 	if !found {

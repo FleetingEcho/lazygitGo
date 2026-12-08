@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -234,7 +232,7 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 	h.waitFor(t, "the conflict read", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	badge, found := h.tester.Find("1 / 1")
 	if !found {
@@ -274,12 +272,12 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 		t.Fatal("Undo should not reserve space before there is a resolution to undo")
 	}
 	currentButton, _ := h.tester.Find("Use current")
-	h.tester.Move(currentButton.X+currentButton.W/2, currentButton.Y+currentButton.H/2)
+	h.tester.MoveTo(ui.Point{X: currentButton.X + currentButton.W/2, Y: currentButton.Y + currentButton.H/2})
 	h.tester.Advance(time.Second)
 	if !h.tester.HasText("Alt+1") || !h.tester.HasText("Keep the current side's hunk") {
 		t.Fatalf("Use current icon does not show its complete tooltip: %q", h.texts())
 	}
-	h.tester.Move(0, 0)
+	h.tester.MoveTo(ui.Point{X: 0, Y: 0})
 	h.tester.Advance(2 * time.Second)
 
 	for _, text := range []string{
@@ -294,7 +292,7 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 	if err := h.tester.Click("Use incoming"); err != nil {
 		t.Fatalf("pick the incoming side: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if got, want := string(written), "first\ntheirs\nlast\n"; got != want {
 		t.Fatalf("written = %q, want %q", got, want)
 	}
@@ -319,7 +317,7 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 		t.Fatal("Undo resolution did not open its confirmation")
 	}
 	h.app.acceptConfirm()
-	h.tester.Frame()
+	h.refresh()
 	if string(written) != content {
 		t.Fatalf("undo wrote %q, want the original", written)
 	}
@@ -337,7 +335,7 @@ func TestConflictPaneResolvesTheFile(t *testing.T) {
 		t.Fatalf("mark resolved with markers left did not ask first: %#v", h.app.confirm)
 	}
 	h.app.acceptConfirm()
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	if !calls.has("stage:conflict.txt") {
 		t.Fatalf("mark resolved did not stage the file: %#v", calls.all())
@@ -357,16 +355,16 @@ func TestConflictViewSelectorRendersOneButtonPerTab(t *testing.T) {
 	})
 	for tab := range 4 {
 		h.app.conflictStageTab = tab
-		h.tester.Frame()
+		h.refresh()
 		for _, label := range []string{"Base", "Current", "Incoming", "Result"} {
 			count := 0
-			for _, text := range h.texts() {
-				if text == label {
+			for _, node := range h.tester.AccessAll() {
+				if node.Role == ui.RoleButton && node.Name == label {
 					count++
 				}
 			}
-			if count != 2 {
-				t.Errorf("tab %d renders %q %d times, want one visible text and one accessible label", tab, label, count)
+			if count != 1 {
+				t.Errorf("tab %d has %d %q buttons, want one", tab, count, label)
 			}
 		}
 	}
@@ -387,7 +385,7 @@ func TestConflictToolbarStaysFixedAcrossViewTabs(t *testing.T) {
 	h.waitFor(t, "the conflict read", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	const (
 		count = "1 / 1"
@@ -404,7 +402,7 @@ func TestConflictToolbarStaysFixedAcrossViewTabs(t *testing.T) {
 	}
 	for tab := range 4 {
 		h.app.conflictStageTab = tab
-		h.tester.Frame()
+		h.refresh()
 		for _, label := range stable {
 			rect, found := h.tester.Find(label)
 			if !found {
@@ -423,16 +421,16 @@ func TestConflictToolbarStaysFixedAcrossViewTabs(t *testing.T) {
 		if tab != 3 {
 			before := h.app.conflictState.text()
 			_ = h.tester.Click("Use current") // disabled outside Result
-			h.tester.Frame()
+			h.refresh()
 			if got := h.app.conflictState.text(); got != before || writes != 0 {
 				t.Fatalf("read-only View tab %d changed Result or wrote %d files", tab, writes)
 			}
 		}
 	}
 	h.app.conflictStageTab = 3
-	h.tester.Frame()
+	h.refresh()
 	_ = h.tester.Click("Use current")
-	h.tester.Frame()
+	h.refresh()
 	if writes != 1 {
 		t.Fatalf("returning to Result left Apply disabled; got %d writes, want 1", writes)
 	}
@@ -454,7 +452,7 @@ func TestConflictUndoAlwaysRequiresConfirmation(t *testing.T) {
 	h.app.resolveConflictSide(conflictIncoming)
 	resolved := h.app.conflictState.text()
 	initialWrites := writes.Load()
-	h.tester.Frame()
+	h.refresh()
 
 	triggers := []struct {
 		name  string
@@ -471,7 +469,7 @@ func TestConflictUndoAlwaysRequiresConfirmation(t *testing.T) {
 	for _, trigger := range triggers {
 		t.Run(trigger.name, func(t *testing.T) {
 			trigger.start()
-			h.tester.Frame()
+			h.refresh()
 			if h.app.confirm == nil || h.app.confirm.title != "Undo Conflict Resolution" {
 				t.Fatalf("undo did not open its confirmation: %#v", h.app.confirm)
 			}
@@ -479,7 +477,7 @@ func TestConflictUndoAlwaysRequiresConfirmation(t *testing.T) {
 				t.Fatal("opening confirmation already changed the conflict")
 			}
 			h.app.cancelConfirm()
-			h.tester.Frame()
+			h.refresh()
 			if h.app.conflictState.text() != resolved || writes.Load() != initialWrites {
 				t.Fatal("canceling confirmation changed the conflict")
 			}
@@ -487,7 +485,7 @@ func TestConflictUndoAlwaysRequiresConfirmation(t *testing.T) {
 	}
 
 	h.tester.Key(ui.Alt, ui.KeyZ)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("accepted undo did not show its confirmation")
 	}
@@ -538,7 +536,7 @@ func TestConflictUndoRejectsInflightResolvedRead(t *testing.T) {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
 	h.app.resolveConflictSide(conflictIncoming)
-	h.tester.Frame()
+	h.refresh()
 	resolved := h.app.conflictState.text()
 	if len(h.app.conflictState.regions) != 1 {
 		t.Fatalf("one hunk pick left %d conflicts, want 1", len(h.app.conflictState.regions))
@@ -595,7 +593,7 @@ func TestConflictPaneRestoresInitialConflict(t *testing.T) {
 		if err := h.tester.Click("Use incoming"); err != nil {
 			t.Fatalf("resolve one hunk: %v", err)
 		}
-		h.tester.Frame()
+		h.refresh()
 	}
 	resolved := "a\n2\nb\n4\n"
 	if got := h.app.conflictState.text(); got != resolved || len(h.app.conflictState.regions) != 0 {
@@ -609,7 +607,7 @@ func TestConflictPaneRestoresInitialConflict(t *testing.T) {
 		t.Fatal("Reset did not open its confirmation")
 	}
 	h.app.acceptConfirm()
-	h.tester.Frame()
+	h.refresh()
 	if got := string(written); got != content {
 		t.Fatalf("restored file = %q, want the original conflict", got)
 	}
@@ -624,7 +622,7 @@ func TestConflictPaneRestoresInitialConflict(t *testing.T) {
 		t.Fatal("Undo resolution did not open its confirmation")
 	}
 	h.app.acceptConfirm()
-	h.tester.Frame()
+	h.refresh()
 	if got := string(written); got != resolved {
 		t.Fatalf("undoing restore wrote %q, want the state before restore %q", got, resolved)
 	}
@@ -649,7 +647,7 @@ func TestConflictRestoreFailureKeepsCurrentResult(t *testing.T) {
 	if err := h.tester.Click("Use incoming"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	resolved := "first\ntheirs\nlast\n"
 	state := h.app.conflictState
 	if got := state.text(); got != resolved {
@@ -664,7 +662,7 @@ func TestConflictRestoreFailureKeepsCurrentResult(t *testing.T) {
 		t.Fatal("Reset did not open its confirmation")
 	}
 	h.app.acceptConfirm()
-	h.tester.Frame()
+	h.refresh()
 	if got := state.text(); got != resolved {
 		t.Fatalf("failed restore changed Result to %q, want %q", got, resolved)
 	}
@@ -697,13 +695,13 @@ func TestConflictShortcutUndoResolution(t *testing.T) {
 			if err := h.tester.Click("Use incoming"); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			h.tester.Key(modifiers.mod, ui.KeyZ)
 			if h.app.confirm == nil {
 				t.Fatal("undo shortcut did not open its confirmation")
 			}
 			h.app.acceptConfirm()
-			h.tester.Frame()
+			h.refresh()
 			if got := h.app.conflictState.text(); got != content {
 				t.Fatalf("undo shortcut wrote %q, want the original conflict", got)
 			}
@@ -728,7 +726,7 @@ func TestConflictPaneMovesBetweenConflicts(t *testing.T) {
 	h.waitFor(t, "the conflict read", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.texts(), "1 / 2") {
 		t.Fatalf("the toolbar starts on the wrong conflict: %q", h.texts())
 	}
@@ -736,7 +734,7 @@ func TestConflictPaneMovesBetweenConflicts(t *testing.T) {
 	if err := h.tester.Click("Next conflict"); err != nil {
 		t.Fatalf("move to the next conflict: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.texts(), "2 / 2") {
 		t.Fatalf("moving down did not select the second conflict: %q", h.texts())
 	}
@@ -747,7 +745,7 @@ func TestConflictPaneMovesBetweenConflicts(t *testing.T) {
 	if err := h.tester.Click("Previous conflict"); err != nil {
 		t.Fatalf("move to the previous conflict: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.texts(), "1 / 2") {
 		t.Fatalf("moving up did not select the first conflict: %q", h.texts())
 	}
@@ -775,26 +773,26 @@ func TestConflictKeyboardResolvesHunks(t *testing.T) {
 	h.waitFor(t, "the conflict read", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	h.tester.Key(0, ui.KeyF7)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.conflictState.selected != 1 {
 		t.Fatalf("F7 selected conflict %d, want the second", h.app.conflictState.selected)
 	}
 	h.tester.Key(ui.Shift, ui.KeyF7)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.conflictState.selected != 0 {
 		t.Fatalf("Shift+F7 selected conflict %d, want the first", h.app.conflictState.selected)
 	}
 
 	h.tester.Key(ui.Alt, ui.Key4)
-	h.tester.Frame()
+	h.refresh()
 	if got, want := written, "a\n1\n2\nb\n<<<<<<< HEAD\n3\n=======\n4\n>>>>>>> t\n"; got != want {
 		t.Fatalf("Alt+4 wrote %q, want both sides of the first hunk %q", got, want)
 	}
 	h.tester.Key(ui.Alt, ui.Key3)
-	h.tester.Frame()
+	h.refresh()
 	if got, want := written, "a\n1\n2\nb\n4\n"; got != want {
 		t.Fatalf("Alt+3 wrote %q, want the incoming second hunk %q", got, want)
 	}
@@ -807,12 +805,12 @@ func TestConflictKeyboardResolvesHunks(t *testing.T) {
 		t.Fatal("Alt+Z did not open its confirmation")
 	}
 	h.app.acceptConfirm()
-	h.tester.Frame()
+	h.refresh()
 	if got, want := written, "a\n1\n2\nb\n<<<<<<< HEAD\n3\n=======\n4\n>>>>>>> t\n"; got != want {
 		t.Fatalf("Alt+Z wrote %q, want the incoming pick undone %q", got, want)
 	}
 	h.tester.Key(ui.Alt, ui.Key1)
-	h.tester.Frame()
+	h.refresh()
 	if got, want := written, "a\n1\n2\nb\n3\n"; got != want {
 		t.Fatalf("Alt+1 wrote %q, want the current second hunk %q", got, want)
 	}
@@ -825,12 +823,12 @@ func TestContinueStaysDisabledWithUnresolvedConflicts(t *testing.T) {
 		{Path: "conflict.txt", Status: "UU", Unstaged: true, HasMergeConflicts: true},
 	})
 	h.app.snapshot.Operation = "merge"
-	h.tester.Frame()
+	h.refresh()
 
 	if err := h.tester.Click("Continue"); err != nil {
 		t.Fatalf("click disabled Continue: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if calls.has("continue") {
 		t.Fatal("Continue ran with an unresolved conflict")
 	}
@@ -851,7 +849,7 @@ func TestConflictPaneReportsAnUnreadableFile(t *testing.T) {
 	h.waitFor(t, "the failed read", func() bool {
 		return !h.app.diffLoading && h.app.diffError != ""
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.texts(), "The conflicted file could not be read.") {
 		t.Fatalf("the pane does not explain the read: %q", h.texts())
 	}
@@ -894,7 +892,7 @@ func TestConflictSidesUsesGroupedResolutionToolbar(t *testing.T) {
 	h.waitFor(t, "the modify/delete conflict", func() bool {
 		return !h.app.diffLoading && h.app.conflictSides != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	stable := []string{"Deleted by them", "Hunk", "View", "Resolve", "Mark resolved"}
 	baseline := make(map[string]ui.Rect, len(stable))
@@ -921,7 +919,7 @@ func TestConflictSidesUsesGroupedResolutionToolbar(t *testing.T) {
 	}
 	for tab := range 4 {
 		h.app.conflictStageTab = tab
-		h.tester.Frame()
+		h.refresh()
 		for _, label := range stable {
 			rect, found := h.tester.Find(label)
 			if !found {
@@ -949,7 +947,7 @@ func TestConflictSidesPaneShowsTheKeptSide(t *testing.T) {
 	h.waitFor(t, "the kept side", func() bool {
 		return !h.app.diffLoading && h.app.conflictSides != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	if h.app.conflictState != nil {
 		t.Fatal("a conflict without markers opened the marker editor")
@@ -993,7 +991,7 @@ func TestConflictSidesPaneForABothDeletedFile(t *testing.T) {
 	h.waitFor(t, "the missing file", func() bool {
 		return !h.app.diffLoading && h.app.conflictSides != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	if h.app.conflictSides.content != "" {
 		t.Fatalf("a both-deleted conflict carries %q", h.app.conflictSides.content)
@@ -1042,7 +1040,7 @@ func TestConflictReviewShowsBothSidesAsADiff(t *testing.T) {
 	h.waitFor(t, "the conflicted file", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.texts(), "Review both sides") {
 		t.Fatalf("the pane offers no review: %q", h.texts())
 	}
@@ -1050,7 +1048,7 @@ func TestConflictReviewShowsBothSidesAsADiff(t *testing.T) {
 	if err := h.tester.Click("Review both sides"); err != nil {
 		t.Fatalf("open the review: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	if !h.app.conflictReview {
 		t.Fatal("the review did not open")
@@ -1096,7 +1094,7 @@ func TestConflictReviewShowsBothSidesAsADiff(t *testing.T) {
 	if err := h.tester.Click("Show conflict markers"); err != nil {
 		t.Fatalf("return to the editor: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.conflictReview {
 		t.Fatal("the editor did not come back")
 	}
@@ -1120,7 +1118,7 @@ func TestAConflictedFileHeaderCarriesTheDiffControls(t *testing.T) {
 	h.waitFor(t, "the conflicted file", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	for _, label := range []string{
 		"Open file in editor",
@@ -1164,7 +1162,7 @@ func TestWrappingThePaneWrapsTheConflictMarkers(t *testing.T) {
 	h.waitFor(t, "the conflicted file", func() bool {
 		return !h.app.diffLoading && h.app.conflictView != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	// Wrapping is on by default.
 	if !h.app.conflictView.SoftWrap {
 		t.Fatal("the markers do not wrap by default")
@@ -1172,14 +1170,14 @@ func TestWrappingThePaneWrapsTheConflictMarkers(t *testing.T) {
 	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
 		t.Fatalf("unwrap the pane: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.conflictView.SoftWrap {
 		t.Fatal("the toggle left the markers wrapped")
 	}
 	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
 		t.Fatalf("wrap the pane: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.conflictView.SoftWrap {
 		t.Fatal("the toggle left the markers unwrapped")
 	}
@@ -1200,11 +1198,11 @@ func TestAConflictedFileMenuHoldsTheResolutionActions(t *testing.T) {
 	h.waitFor(t, "the conflicted file", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("File actions"); err != nil {
 		t.Fatalf("open the conflicted file's menu: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 
 	for _, label := range []string{
 		"Use current",
@@ -1252,13 +1250,13 @@ func TestEditingAConflictedFileWholeReturnsToItsMarkers(t *testing.T) {
 	h.waitFor(t, "the conflicted file", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	h.app.openFileEdit()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the file read", func() bool {
 		return !h.app.fileEditLoading && h.app.fileEditState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.fileEditing {
 		t.Fatal("the internal edit action did not open the editor")
 	}
@@ -1273,8 +1271,8 @@ func TestEditingAConflictedFileWholeReturnsToItsMarkers(t *testing.T) {
 
 	clickEditor(t, h, "Done")
 	h.tester.Type("X")
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	mu.Lock()
 	wrote := text
 	mu.Unlock()
@@ -1288,7 +1286,7 @@ func TestEditingAConflictedFileWholeReturnsToItsMarkers(t *testing.T) {
 	h.waitFor(t, "the conflict read again", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil && !h.app.fileEditing
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !slices.Contains(h.texts(), "Review both sides") {
 		t.Fatalf("the markers did not come back: %q", h.texts())
 	}
@@ -1320,7 +1318,7 @@ func TestAConflictedFileFitsItsControlsInTheDefaultWindow(t *testing.T) {
 	a.workspaceTab = sectionChanges
 	h := &harness{app: a, updates: newUpdates()}
 	opts := appWindowOptions(nil)
-	h.tester = ui.NewTester(a.view, opts.Width, opts.Height)
+	h.tester = ui.NewTester(a.view, float32(opts.Width), float32(opts.Height))
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)
@@ -1328,7 +1326,7 @@ func TestAConflictedFileFitsItsControlsInTheDefaultWindow(t *testing.T) {
 	h.waitFor(t, "the conflicted file", func() bool {
 		return !a.diffLoading && a.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	for _, label := range []string{
 		"Open file in editor",

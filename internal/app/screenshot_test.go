@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 // Screenshot harness: runs only when MYGO_SHOTS is set. Renders representative
@@ -10,15 +8,9 @@ package app
 // The files land under $MYGO_SHOTS/<name>.png.
 
 import (
-	"bytes"
-	"context"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -114,6 +106,7 @@ func newScreenshotHarnessFor(t *testing.T, dark bool, snapshot repository.Snapsh
 			break
 		}
 		updated.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
 	// The first frame of the Changes section asks for the chosen file's
@@ -150,7 +143,8 @@ func TestScreenshot(t *testing.T) {
 				a.commitSelection[commit.Hash] = true
 			}
 		}
-		tt.Move(0, 0)
+		tt.MoveTo(ui.Point{X: 0, Y: 0})
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool { return !a.commitFilesLoading && !a.diffLoading })
 		saveScreenshot(t, dir, "batch-commits-light", tt)
@@ -161,7 +155,8 @@ func TestScreenshot(t *testing.T) {
 		a.workspaceTab = sectionHistory
 		a.commitSelectionMode = true
 		a.commitSelection = map[string]bool{}
-		tt.Move(0, 0)
+		tt.MoveTo(ui.Point{X: 0, Y: 0})
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool { return !a.commitFilesLoading && !a.diffLoading })
 		saveScreenshot(t, dir, "batch-commits-empty-dark", tt)
@@ -171,11 +166,14 @@ func TestScreenshot(t *testing.T) {
 		a, tt, updated := newScreenshotHarness(t, true)
 		a.workspaceTab = sectionHistory
 		a.selectedCommit = 0
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool { return a.commitDiffState != nil })
 		tt.Key(0, ui.KeyF6)
+		redraw()
 		tt.Frame()
 		tt.Key(0, ui.KeyF6)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "keyboard-diff-review-dark", tt)
 	})
@@ -185,6 +183,7 @@ func TestScreenshot(t *testing.T) {
 		a.settings.Theme = "System"
 		tt := ui.NewTester(a.view, 1280, 800)
 		tt.SetDark(false)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "01-empty-light", tt)
 	})
@@ -204,6 +203,7 @@ func TestScreenshot(t *testing.T) {
 		}
 		tt := ui.NewTester(a.view, 1280, 800)
 		tt.SetDark(false)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "01a-home-populated-light", tt)
 	})
@@ -218,6 +218,7 @@ func TestScreenshot(t *testing.T) {
 		}
 		tt := ui.NewTester(a.view, 1280, 800)
 		tt.SetDark(false)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "01b-home-editor-light", tt)
 	})
@@ -227,6 +228,7 @@ func TestScreenshot(t *testing.T) {
 		a.settings.Theme = "System"
 		tt := ui.NewTester(a.view, 1280, 800)
 		tt.SetDark(true)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "01b-home-editor-dark", tt)
 	})
@@ -248,6 +250,7 @@ func TestScreenshot(t *testing.T) {
 		openCodePageForTest(t, h, 3)
 		a.openCodeFile("README.md", 0)
 		waitForCodeDocument(t, h, "README.md")
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "01c-plain-editor-dark", tt)
 	})
@@ -255,6 +258,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("changes-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.review.files["ui/appevents.go"] = true
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "02-changes-light", tt)
 	})
@@ -262,6 +266,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("changes-dark", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.review.files["ui/appevents.go"] = true
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "03-changes-dark", tt)
 	})
@@ -270,6 +275,7 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.ignoreUntracked = true
 		a.changesFiltersOpen = true
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "03b-changes-filters-dark", tt)
 	})
@@ -298,6 +304,7 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.navPaneCollapsed = true
 		a.filePaneCollapsed = true
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "55-panes-collapsed-dark", tt)
 	})
@@ -310,8 +317,9 @@ func TestScreenshot(t *testing.T) {
 		if !ok {
 			t.Fatalf("the status bar shows no repository path: %v", tt.Texts())
 		}
-		tt.ClickAt(path.X+4, path.Y+path.H/2)
-		tt.ClickAt(path.X+4, path.Y+path.H/2)
+		tt.ClickAt(ui.Point{X: path.X + 4, Y: path.Y + path.H/2})
+		tt.ClickAt(ui.Point{X: path.X + 4, Y: path.Y + path.H/2})
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "52-status-path-copied-light", tt)
 	})
@@ -320,6 +328,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("changes-tokyo-night", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.settings.Theme = defaultTheme
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "02b-changes-tokyo-night", tt)
 	})
@@ -338,6 +347,7 @@ func TestScreenshot(t *testing.T) {
 		if !selected {
 			t.Fatal("the grouped fixture has no internal/repository directory")
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "02c-directory-selection-tokyo-night", tt)
 	})
@@ -368,6 +378,7 @@ func TestScreenshot(t *testing.T) {
 		})
 		a.setAllFileTreeDirectories(codeFileTreeScope, a.code.files, false)
 		a.syncCodeTree()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "67-code-workspace-dark", tt)
 
@@ -377,6 +388,7 @@ func TestScreenshot(t *testing.T) {
 		}
 		saveScreenshot(t, dir, "68b-code-external-editor-dark", tt)
 		tt.Key(0, ui.KeyEscape)
+		redraw()
 		tt.Frame()
 
 		if err := tt.RightClick("Editor tab internal/app/code.go"); err != nil {
@@ -384,18 +396,21 @@ func TestScreenshot(t *testing.T) {
 		}
 		saveScreenshot(t, dir, "69-code-tab-menu-dark", tt)
 		tt.Key(0, ui.KeyEscape)
+		redraw()
 		tt.Frame()
 		if err := tt.RightClick("Open internal/app/code.go"); err != nil {
 			t.Fatal(err)
 		}
 		saveScreenshot(t, dir, "70-code-explorer-menu-dark", tt)
 		tt.Key(0, ui.KeyEscape)
+		redraw()
 		tt.Frame()
 
 		a.openCodeFileForm(codeFileFormNewFile, "internal/app", "")
 		a.code.fileFormName = "new_file.go"
 		saveScreenshot(t, dir, "71-code-new-file-dark", tt)
 		a.closeCodeFileForm()
+		redraw()
 		tt.Frame()
 
 		source, ok := tt.Find("Open README.md")
@@ -406,14 +421,16 @@ func TestScreenshot(t *testing.T) {
 		if !ok {
 			t.Fatal("the drag fixture has no destination folder")
 		}
-		tt.Press(source.X+source.W/2, source.Y+source.H/2)
-		tt.Move(target.X+target.W/2, target.Y+target.H/2)
+		tt.Press(ui.Point{X: source.X + source.W/2, Y: source.Y + source.H/2}, 0)
+		tt.MoveTo(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
 		saveScreenshot(t, dir, "72-code-drag-dark", tt)
 		tt.Key(0, ui.KeyEscape)
-		tt.Release(target.X+target.W/2, target.Y+target.H/2)
+		tt.Release(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
+		redraw()
 		tt.Frame()
 
 		a.openCodeWorkspaceFolder("internal/app")
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "83-code-nested-workspace-dark", tt)
 
@@ -439,20 +456,24 @@ func TestScreenshot(t *testing.T) {
 		a.stopGoLanguageServer()
 		a.lsp.goServer = newFakeLanguageServerConnection()
 		a.lsp.goDocs = make(map[string]uint64)
+		redraw()
 		tt.Frame()
 		status, ok := tt.Find("Language servers")
 		if !ok {
 			t.Fatal("the running language server has no status icon")
 		}
-		tt.Move(status.X+status.W/2, status.Y+status.H/2)
+		tt.MoveTo(ui.Point{X: status.X + status.W/2, Y: status.Y + status.H/2})
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "74-code-language-servers-dark", tt)
 		tt.Key(0, ui.KeyEscape)
+		redraw()
 		tt.Frame()
 
 		a.code.sidebar = codeSidebarFiles
 		a.code.filter = "vcgo"
 		a.syncCodeTree()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "76-code-quick-open-fzf-dark", tt)
 
@@ -461,6 +482,7 @@ func TestScreenshot(t *testing.T) {
 		a.code.filter = ""
 		a.syncCodeTree()
 		a.sectionSearch[sectionCode].Focus()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "75-code-clear-filter-dark", tt)
 	})
@@ -483,12 +505,14 @@ func TestScreenshot(t *testing.T) {
 		server := a.lsp.additional["clangd"]
 		server.missing = false
 		server.error = "External server exited"
+		redraw()
 		tt.Frame()
 		if _, ok := tt.Find("Serveurs de langage"); !ok {
 			t.Fatal("the failed external language server has no status icon")
 		}
 		a.code.languageServersOpen = true
-		tt.Move(0, 0)
+		tt.MoveTo(ui.Point{X: 0, Y: 0})
+		redraw()
 		tt.Frame()
 		if _, ok := tt.Find("Installer la version gérée clangd"); !ok {
 			t.Fatalf("the translated recovery menu has no managed-install action: %q", tt.Texts())
@@ -505,64 +529,76 @@ func TestScreenshot(t *testing.T) {
 		defer func() { newTerminal = original }()
 		a, tt, updated := newScreenshotHarness(t, false)
 		a.openTerminal()
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool { return a.term.sessions[0].pane != nil })
 		first := <-peers
 		defer first.Close()
 		tt.Advance(250 * time.Millisecond)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "66-terminal-dock-light", tt)
 		if err := tt.Click("New terminal tab"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool { return a.activeTerminal().pane != nil })
 		second := <-peers
 		defer second.Close()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "73-terminal-tabs-light", tt)
 		if err := tt.Click("Maximize terminal"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "74-terminal-maximized-light", tt)
 		tt.Advance(250 * time.Millisecond)
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Restore terminal size"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Advance(250 * time.Millisecond)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "75-terminal-restored-light", tt)
 		if err := tt.Click("Split terminal right"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool {
 			return len(a.term.sessions) == 3 && a.term.sessions[2].pane != nil
 		})
 		third := <-peers
 		defer third.Close()
+		redraw()
 		tt.Frame()
 		tab, found := tt.Find("Terminal tab 2")
 		if !found {
 			t.Fatal("the second terminal tab is missing")
 		}
-		tt.RightClickAt(tab.X+tab.W/2, tab.Y+tab.H/2)
+		tt.RightClickAt(ui.Point{X: tab.X + tab.W/2, Y: tab.Y + tab.H/2})
 		saveScreenshot(t, dir, "76-terminal-tab-menu-light", tt)
 		if !tt.HasText("Rename tab") || !tt.HasText("Close terminal tab") {
 			t.Fatalf("the terminal tab menu did not open: %q", tt.Texts())
 		}
 		tt.Key(0, ui.KeyEscape)
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Close terminal tab 2"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "77-terminal-close-tab-confirmation-light", tt)
 		if err := tt.Click("Cancel"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 	})
 
@@ -585,6 +621,7 @@ func TestScreenshot(t *testing.T) {
 			return document != nil && document.state != nil
 		})
 		a.openTerminal()
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool { return a.term.sessions[0].pane != nil })
 		peer := <-peers
@@ -593,33 +630,41 @@ func TestScreenshot(t *testing.T) {
 			if err := tt.Click("Dismiss notification"); err != nil {
 				t.Fatal(err)
 			}
+			redraw()
 			tt.Frame()
 		}
 		for _, dock := range []string{terminalDockRight, terminalDockTop, terminalDockLeft, terminalDockBottom} {
 			a.setTerminalDock(dock)
 			tt.Advance(250 * time.Millisecond)
+			redraw()
 			tt.Frame()
 			saveScreenshot(t, dir, "87-terminal-"+dock+"-editor-light", tt)
 		}
 		a.setTerminalDock(terminalDockRight)
 		tt.Advance(250 * time.Millisecond)
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Terminal position"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "88-terminal-position-menu-light", tt)
 		tt.Key(0, ui.KeyEscape)
+		redraw()
 		tt.Frame()
 		a.openSettingsSection(settingsPageWorkspace)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "89-toolbar-visibility-settings-light", tt)
-		tt.Scroll(700, 480, 0, 500)
+		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 500)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "89-terminal-position-settings-light", tt)
 		a.closeSettings()
 		a.settings.HiddenHeaderActions = []string{"pull", "push", "theme"}
 		a.settings.HiddenStatusActions = []string{"activity", "pull-requests", "keyboard-shortcuts"}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "90-toolbar-visibility-light", tt)
 		for _, action := range headerToolbarActions {
@@ -628,6 +673,7 @@ func TestScreenshot(t *testing.T) {
 		for _, action := range statusToolbarActions {
 			a.settings.HiddenStatusActions = append(a.settings.HiddenStatusActions, action.id)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "91-toolbar-all-hidden-light", tt)
 	})
@@ -641,15 +687,18 @@ func TestScreenshot(t *testing.T) {
 		defer func() { newTerminal = original }()
 		a, tt, updated := newScreenshotHarness(t, true)
 		a.openTerminal()
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool { return a.term.sessions[0].pane != nil })
 		first := <-peers
 		defer first.Close()
 		tt.Advance(250 * time.Millisecond)
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Split terminal right"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool { return a.term.sessions[1].pane != nil })
 		second := <-peers
@@ -661,57 +710,69 @@ func TestScreenshot(t *testing.T) {
 		if err := tt.Click("Search terminal 2"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		tt.Type("needle")
 		settleShot(t, tt, updated, func() bool { return a.term.sessions[1].searchStatus.Total == 1 })
 		saveScreenshot(t, dir, "64-terminal-search-dark", tt)
 		a.closeActiveTerminalSearch()
+		redraw()
 		tt.Frame()
 		grip, found := tt.Find("Resize terminal split 1")
 		if !found {
 			t.Fatal("the terminal divider grip is missing")
 		}
-		tt.Move(grip.X+grip.W/2, grip.Y+grip.H/2)
+		tt.MoveTo(ui.Point{X: grip.X + grip.W/2, Y: grip.Y + grip.H/2})
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "60-terminal-divider-hover-dark", tt)
-		tt.Move(0, 0)
+		tt.MoveTo(ui.Point{X: 0, Y: 0})
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Rename terminal 2"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "61-terminal-rename-dark", tt)
 		tt.Type("Build output")
 		if err := tt.Click("Save name"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "67-terminal-independent-names-dark", tt)
 		a.term.layout.below = true
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "59-terminal-split-below-dark", tt)
 
 		firstTab, _ := tt.Find("Select terminal 1")
 		secondTab, _ := tt.Find("Select terminal 2")
-		tt.Press(firstTab.X+30, firstTab.Y+firstTab.H/2)
-		tt.Move(secondTab.X+30, secondTab.Y+secondTab.H/2)
+		tt.Press(ui.Point{X: firstTab.X + 30, Y: firstTab.Y + firstTab.H/2}, 0)
+		tt.MoveTo(ui.Point{X: secondTab.X + 30, Y: secondTab.Y + secondTab.H/2})
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "57-terminal-drag-placeholder-dark", tt)
-		tt.Release(secondTab.X+30, secondTab.Y+secondTab.H/2)
+		tt.Release(ui.Point{X: secondTab.X + 30, Y: secondTab.Y + secondTab.H/2})
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Close all terminals"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "58-terminal-close-all-confirmation-dark", tt)
 		if err := tt.Click("Cancel"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		for index := 2; index < terminalSessionLimit; index++ {
 			if err := tt.Click("Split terminal right"); err != nil {
 				t.Fatal(err)
 			}
+			redraw()
 			tt.Frame()
 			settleShot(t, tt, updated, func() bool {
 				return len(a.term.sessions) > index && a.term.sessions[index].pane != nil
@@ -738,10 +799,12 @@ func TestScreenshot(t *testing.T) {
 			}
 		}()
 		a.openTerminal()
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool { return a.term.sessions[0].pane != nil })
 		opened = append(opened, <-peers)
 		tt.Advance(250 * time.Millisecond)
+		redraw()
 		tt.Frame()
 		split := func(label string) {
 			t.Helper()
@@ -749,22 +812,26 @@ func TestScreenshot(t *testing.T) {
 			if err := tt.Click(label); err != nil {
 				t.Fatal(err)
 			}
+			redraw()
 			tt.Frame()
 			settleShot(t, tt, updated, func() bool {
 				return a.terminalSessionCount() == count+1 && a.activeTerminal().pane != nil
 			})
 			opened = append(opened, <-peers)
+			redraw()
 			tt.Frame()
 		}
 		split("Split terminal right")
 		if err := tt.Click("Focus terminal 1"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		split("Split terminal below")
 		if err := tt.Click("Focus terminal 2"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		split("Split terminal right")
 		saveScreenshot(t, dir, "63-terminal-mixed-splits-dark", tt)
@@ -779,6 +846,7 @@ func TestScreenshot(t *testing.T) {
 			return a.diffState != nil && a.diffPatch != "" && !a.diffLoading
 		})
 		a.diffState.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 2}, true)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "36-line-selection-light", tt)
 	})
@@ -796,6 +864,7 @@ func TestScreenshot(t *testing.T) {
 			return a.diffState != nil && a.diffPatch != "" && !a.diffLoading
 		})
 		a.diffState.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 4, End: 5}, true)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "37-new-file-lines-light", tt)
 	})
@@ -810,6 +879,7 @@ func TestScreenshot(t *testing.T) {
 		if err := tt.Click("Select changes"); err != nil {
 			t.Fatalf("enter the multi-line mode: %v", err)
 		}
+		redraw()
 		tt.Frame()
 		for _, line := range []editor.DiffLineRange{
 			{Side: editor.DiffNew, Start: 1, End: 1},
@@ -818,6 +888,7 @@ func TestScreenshot(t *testing.T) {
 			// The editor sets its native range before reporting each gutter click.
 			a.diffState.SetSelectedLines(line, true)
 			a.extendLineSelection(a.diffState, line)
+			redraw()
 			tt.Frame()
 		}
 		saveScreenshot(t, dir, "40-lines-mode-light", tt)
@@ -851,6 +922,7 @@ func TestScreenshot(t *testing.T) {
 		a, tt, updated := newScreenshotHarness(t, false)
 		a.selectedBranch = 1
 		a.workspaceTab = sectionBranches
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool {
 			return !a.branchCommitsLoading && a.branchCommitDiffState != nil
@@ -864,6 +936,7 @@ func TestScreenshot(t *testing.T) {
 		a.settings.Language = "zh-Hans"
 		a.selectedBranch = 1
 		a.workspaceTab = sectionBranches
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool {
 			return !a.branchCommitsLoading && a.branchCommitDiffState != nil
@@ -878,6 +951,7 @@ func TestScreenshot(t *testing.T) {
 		a.workspaceTab = sectionBranches
 		a.openBranchForm("main")
 		a.newBranchName = "feature/login"
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "33-branch-create-modal-light", tt)
 	})
@@ -887,6 +961,7 @@ func TestScreenshot(t *testing.T) {
 		a.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
 		a.workspaceTab = sectionWorktrees
 		a.beginNewWorktree()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "54-worktree-create-modal-light", tt)
 	})
@@ -894,6 +969,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("stash-light", func(t *testing.T) {
 		a, tt, updated := newScreenshotHarness(t, false)
 		a.workspaceTab = sectionStash
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool {
 			return !a.stashFilesLoading && a.stashDiffState != nil
@@ -930,6 +1006,7 @@ func TestScreenshot(t *testing.T) {
 		a, tt, updated := newScreenshotHarness(t, true)
 		a.settings.Theme = defaultTheme
 		a.workspaceTab = sectionStash
+		redraw()
 		tt.Frame()
 		settleShot(t, tt, updated, func() bool {
 			return !a.stashFilesLoading && a.stashDiffState != nil
@@ -944,6 +1021,7 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.workspaceTab = sectionStash
 		a.openStashForm()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "34-stash-changes-modal-light", tt)
 	})
@@ -974,7 +1052,8 @@ func TestScreenshot(t *testing.T) {
 		}
 		// Aim at the visible name, not the label's center, which is beneath
 		// the change statistics drawn over the remaining row width.
-		tt.RightClickAt(file.X+8, file.Y+file.H/2)
+		tt.RightClickAt(ui.Point{X: file.X + 8, Y: file.Y + file.H/2})
+		redraw()
 		tt.Frame()
 		// The menu selects the row it acts on, whose diff then lands.
 		settleShot(t, tt, updated, func() bool {
@@ -995,7 +1074,8 @@ func TestScreenshot(t *testing.T) {
 			return len(a.fileHistoryCommits) > 0 && len(a.fileHistoryFiles) > 0 && a.fileHistoryDiffState != nil
 		})
 		saveScreenshot(t, dir, "14-file-history-light", tt)
-		tt.SetSize(720, 800)
+		tt.Resize(720, 800)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "14b-file-history-narrow-light", tt)
 	})
@@ -1014,10 +1094,12 @@ func TestScreenshot(t *testing.T) {
 		if err := tt.Click("Collapse file history commits"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Collapse changed files"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "16b-file-history-collapsed-dark", tt)
 	})
@@ -1025,6 +1107,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("settings-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "17-settings-light", tt)
 	})
@@ -1032,7 +1115,8 @@ func TestScreenshot(t *testing.T) {
 	t.Run("settings-narrow-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.openSettings()
-		tt.SetSize(720, 800)
+		tt.Resize(720, 800)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "17b-settings-narrow-light", tt)
 	})
@@ -1040,10 +1124,12 @@ func TestScreenshot(t *testing.T) {
 	t.Run("settings-language-menu-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		if err := tt.Click("English"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "60-settings-language-menu-light", tt)
 	})
@@ -1052,6 +1138,7 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.settings.Language = "fr"
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "61-settings-french-light", tt)
 	})
@@ -1060,6 +1147,7 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.settings.Theme = "Tokyo Night"
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "18-settings-dark", tt)
 	})
@@ -1069,6 +1157,7 @@ func TestScreenshot(t *testing.T) {
 			a, tt := newScreenshotApp(t, false)
 			a.settings.Theme = themeName
 			a.review.files["ui/appevents.go"] = true
+			redraw()
 			tt.Frame()
 			saveScreenshot(t, dir, "theme-"+strings.ToLower(strings.ReplaceAll(themeName, " ", "-")), tt)
 		})
@@ -1076,12 +1165,14 @@ func TestScreenshot(t *testing.T) {
 
 	t.Run("theme-menu-light-to-dark", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
-		tt.SetSize(1280, 900)
+		tt.Resize(1280, 900)
 		a.settings.Theme = "Snow"
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Theme"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "theme-menu-light-to-dark", tt)
 	})
@@ -1090,10 +1181,12 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.settings.SearchExcludedDirectories = []string{"cooked", "dist", "node_modules"}
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Editor settings"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "77-settings-search-exclusions-dark", tt)
 	})
@@ -1102,12 +1195,14 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.settingsUI.page = settingsPageEditor
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Add custom editor"); err != nil {
 			t.Fatal(err)
 		}
 		a.settingsUI.customEditorFormName = "Fleet"
 		a.settingsUI.customEditorFormCommand = "fleet --project {{filename}}"
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "78-settings-custom-editor-dark", tt)
 	})
@@ -1116,8 +1211,10 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.settingsUI.page = settingsPageEditor
 		a.openSettings()
+		redraw()
 		tt.Frame()
-		tt.Scroll(700, 480, 0, 1800)
+		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "79-settings-language-server-catalog-dark", tt)
 	})
@@ -1128,10 +1225,13 @@ func TestScreenshot(t *testing.T) {
 		a.openSettings()
 		a.lsp.catalogQuery = "gopls"
 		a.lsp.catalogSelected = goLanguageServerID
+		redraw()
 		tt.Frame()
-		tt.Scroll(700, 480, 0, 1800)
+		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+		redraw()
 		tt.Frame()
-		tt.Scroll(700, 480, 0, 300)
+		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 300)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "80-settings-go-language-server-catalog-dark", tt)
 	})
@@ -1144,8 +1244,10 @@ func TestScreenshot(t *testing.T) {
 		a.openSettings()
 		a.lsp.catalogQuery = "clangd"
 		a.lsp.catalogSelected = "clangd"
+		redraw()
 		tt.Frame()
-		tt.Scroll(700, 480, 0, 1800)
+		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "83-settings-french-language-server-catalog-light", tt)
 	})
@@ -1160,10 +1262,13 @@ func TestScreenshot(t *testing.T) {
 			Path: "ty, /opt/python/ty", Arguments: "server", Probe: "--version",
 			Extensions: ".py=python, .pyi=python", DownloadURL: "https://pypi.org/project/ty/", Enabled: true,
 		}
+		redraw()
 		tt.Frame()
-		tt.Scroll(700, 480, 0, 1800)
+		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+		redraw()
 		tt.Frame()
-		tt.Scroll(700, 480, 0, -300)
+		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, -300)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "81-settings-custom-language-server-form-dark", tt)
 
@@ -1179,8 +1284,10 @@ func TestScreenshot(t *testing.T) {
 		}
 		a.loadGoLanguageServerDraft()
 		a.lsp.catalogQuery = "ty"
+		redraw()
 		tt.Frame()
-		tt.Scroll(700, 480, 0, 1800)
+		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "82-settings-custom-language-server-card-dark", tt)
 	})
@@ -1188,20 +1295,25 @@ func TestScreenshot(t *testing.T) {
 	t.Run("settings-font-menu-dark", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Typography settings"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "65-settings-typography-groups-dark", tt)
-		tt.Scroll(700, 400, 0, 240)
+		tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 240)
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Search buffer fonts"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		tt.Key(ui.Cmd, ui.KeyA)
 		tt.Type("mono")
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "65-settings-font-menu-dark", tt)
 	})
@@ -1213,11 +1325,13 @@ func TestScreenshot(t *testing.T) {
 		a.settings.Theme = defaultTheme
 		a.settings.Accent = "#7c3aed"
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "49-settings-accent-tokyo-night", tt)
 		if err := tt.Click("Custom accent color"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "49b-settings-custom-accent-tokyo-night", tt)
 	})
@@ -1230,6 +1344,7 @@ func TestScreenshot(t *testing.T) {
 		home.app.notify("success", "Copied commit hash", "9f2c1ab4e7d8c3f0")
 		home.app.notify("error", "Git action failed",
 			"fatal: Could not read from remote repository.")
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "51-notifications-top-right-tokyo-night", tt)
 	})
@@ -1249,15 +1364,16 @@ func TestScreenshot(t *testing.T) {
 		log.BeginUserCommand("git push")(output, false)
 		a.commandLog = log
 		a.openCommandLog()
+		redraw()
 		tt.Frame()
 		first, firstOK := tt.Find("remote: OTP verification is required to access the repository.")
 		last, lastOK := tt.Find("and the repository exists.")
 		if !firstOK || !lastOK {
 			t.Fatalf("the log does not show its output: %v", tt.Texts())
 		}
-		tt.Press(first.X+first.W*0.05, first.Y+first.H*0.2)
-		tt.Move(last.X+last.W*0.62, last.Y+last.H*0.6)
-		tt.Release(last.X+last.W*0.62, last.Y+last.H*0.6)
+		tt.Press(ui.Point{X: first.X + first.W*0.05, Y: first.Y + first.H*0.2}, 0)
+		tt.MoveTo(ui.Point{X: last.X + last.W*0.62, Y: last.Y + last.H*0.6})
+		tt.Release(ui.Point{X: last.X + last.W*0.62, Y: last.Y + last.H*0.6})
 		saveScreenshot(t, dir, "50-command-log-selection-tokyo-night", tt)
 	})
 
@@ -1265,23 +1381,29 @@ func TestScreenshot(t *testing.T) {
 	t.Run("settings-sections-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Workspace settings"); err != nil {
 			t.Fatalf("open Workspace settings: %v", err)
 		}
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Show Tags"); err != nil {
 			t.Fatalf("toggle the Tags chip: %v", err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "32-settings-sections-light", tt)
 		tt.SetDark(true)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "32-settings-sections-dark", tt)
 		a.moveWorkspaceSection("tags", "code")
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "32-settings-sections-reordered", tt)
-		tt.SetSize(1000, 760)
+		tt.Resize(1000, 760)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "32-settings-sections-narrow", tt)
 	})
@@ -1291,20 +1413,24 @@ func TestScreenshot(t *testing.T) {
 	t.Run("settings-behavior-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Behavior settings"); err != nil {
 			t.Fatalf("open Behavior settings: %v", err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "55-settings-behavior-light", tt)
 		if err := tt.Click("Background fetch interval"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "55b-background-fetch-selector-light", tt)
 		if err := tt.Click("Custom fetch interval"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "55c-background-fetch-custom-light", tt)
 	})
@@ -1314,10 +1440,12 @@ func TestScreenshot(t *testing.T) {
 	t.Run("settings-updates-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Updates settings"); err != nil {
 			t.Fatalf("open Updates settings: %v", err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "57-settings-updates-light", tt)
 	})
@@ -1327,6 +1455,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("keybindings-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.openKeybindings()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "26-keybindings-light", tt)
 	})
@@ -1336,6 +1465,7 @@ func TestScreenshot(t *testing.T) {
 		a.settings.VisibleSections = append([]string(nil), workspaceSectionIDs...)
 		a.workspaceTab = sectionBranches
 		a.openCurrentKeybindings()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "26b-current-keybindings-light", tt)
 	})
@@ -1343,6 +1473,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("changes-split-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.toggleDiffLayout()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "15-changes-split-light", tt)
 	})
@@ -1352,6 +1483,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("history-actions-light", func(t *testing.T) {
 		a, tt, updated := newScreenshotHarness(t, false)
 		a.workspaceTab = sectionHistory
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Add native file diffs and staging"); err != nil {
 			t.Fatal(err)
@@ -1431,7 +1563,8 @@ func TestScreenshot(t *testing.T) {
 			return !a.fileEditLoading && a.fileEditState != nil
 		})
 		if done, ok := tt.Find("Done"); ok {
-			tt.ClickAt(done.X+done.W/2, done.Y+done.H+120)
+			tt.ClickAt(ui.Point{X: done.X + done.W/2, Y: done.Y + done.H + 120})
+			redraw()
 			tt.Frame()
 		}
 		saveScreenshot(t, dir, "54-file-edit-light", tt)
@@ -1441,6 +1574,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("diff-fullscreen-light", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.openDiffFullscreen()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "22-diff-fullscreen-light", tt)
 	})
@@ -1448,6 +1582,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("diff-fullscreen-dark", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
 		a.openDiffFullscreen()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "23-diff-fullscreen-dark", tt)
 	})
@@ -1461,11 +1596,13 @@ func TestScreenshot(t *testing.T) {
 			return a.commitDiffState != nil && !a.commitDiffLoading
 		})
 		a.openDiffFullscreen()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "41-diff-files-light", tt)
 		if err := tt.Click("Collapse changed files"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "41b-diff-files-collapsed-light", tt)
 	})
@@ -1478,6 +1615,7 @@ func TestScreenshot(t *testing.T) {
 			return a.diffState != nil && a.diffPatch != "" && !a.diffLoading
 		})
 		a.openDiffFullscreen()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "42-diff-files-tokyo-night", tt)
 	})
@@ -1498,6 +1636,7 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newBackgroundPickerShot(t)
 		saveScreenshot(t, dir, "58-picker-background-dark", tt)
 		a.openSettings()
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "59-settings-background-dark", tt)
 	})
@@ -1507,6 +1646,7 @@ func TestScreenshot(t *testing.T) {
 		a.settings.Theme = "System"
 		tt := ui.NewTester(a.view, 1280, 800)
 		tt.SetDark(false)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "12b-picker-empty-light", tt)
 	})
@@ -1521,6 +1661,7 @@ func TestScreenshot(t *testing.T) {
 		}
 		tt := ui.NewTester(a.view, 720, 900)
 		tt.SetDark(true)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "19b-picker-narrow-dark", tt)
 	})
@@ -1531,6 +1672,7 @@ func TestScreenshot(t *testing.T) {
 		a.recentFilter = "missing"
 		tt := ui.NewTester(a.view, 1280, 800)
 		tt.SetDark(false)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "38b-picker-no-search-results-light", tt)
 	})
@@ -1670,10 +1812,12 @@ func TestScreenshot(t *testing.T) {
 		}
 		a.authors = authors
 		a.authorsLoading = false
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Filter by author"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "31-history-filter-authors-light", tt)
 	})
@@ -1687,7 +1831,8 @@ func TestScreenshot(t *testing.T) {
 
 	t.Run("shell-changes-narrow-light", func(t *testing.T) {
 		_, tt, _, _ := newShellShot(t, false, "System")
-		tt.SetSize(960, 640)
+		tt.Resize(960, 640)
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "43b-shell-narrow-light", tt)
 	})
@@ -1700,6 +1845,7 @@ func TestScreenshot(t *testing.T) {
 	t.Run("shell-update-available-tokyo-night", func(t *testing.T) {
 		s, tt, _, _ := newShellShot(t, true, defaultTheme)
 		s.availableUpdate = "1.1.0"
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "63-shell-update-available-tokyo-night", tt)
 	})
@@ -1719,6 +1865,7 @@ func TestScreenshot(t *testing.T) {
 		a := s.activeApp()
 		a.navPaneCollapsed = true
 		a.workspacePaneCollapsed[sectionHistory] = true
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "44b-shell-collapsed-tokyo-night", tt)
 	})
@@ -1728,6 +1875,7 @@ func TestScreenshot(t *testing.T) {
 		a := s.activeApp()
 		a.workspaceTab = sectionHistory
 		a.filePaneCollapsed = true
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "44c-shell-history-collapsed-tokyo-night", tt)
 	})
@@ -1760,10 +1908,12 @@ func TestScreenshot(t *testing.T) {
 		if err := tt.RightClick("project"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		if err := tt.Click("Rename tab"); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "48-shell-tab-rename-tokyo-night", tt)
 	})
@@ -1799,6 +1949,7 @@ func newBackgroundPickerShot(t *testing.T) (*app, *ui.Tester) {
 	a.settingsUI.homeBackground = bitmap
 	tt := ui.NewTester(a.view, 1280, 800)
 	tt.SetDark(true)
+	redraw()
 	tt.Frame()
 	return a, tt
 }
@@ -1820,6 +1971,7 @@ func newPickerShot(t *testing.T, dark bool, errMessage string) *ui.Tester {
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
 	tt.SetDark(dark)
+	redraw()
 	tt.Frame()
 	return tt
 }

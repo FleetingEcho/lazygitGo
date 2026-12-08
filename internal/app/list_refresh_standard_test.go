@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -36,8 +34,8 @@ func TestEveryListPageStartsItsHeaderActionsWithRefresh(t *testing.T) {
 		t.Run(page.name, func(t *testing.T) {
 			h := menuTestApp(t)
 			h.app.setWorkspaceTab(page.section)
-			h.tester.Frame()
-			h.tester.Frame()
+			h.refresh()
+			h.refresh()
 
 			refresh, found := h.tester.AccessByRole(ui.RoleButton, page.refresh)
 			if !found {

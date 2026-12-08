@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -14,12 +12,12 @@ func TestChangesMenuOffersTheCleanUpCommands(t *testing.T) {
 	h.app.snapshot.Files = []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}}
 	h.app.workspaceTab = sectionChanges
 	for i := 0; i < 6; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if err := h.tester.Click("More actions"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	for _, label := range []string{"Discard unstaged changes", "Remove untracked files", "Remove untracked and ignored files"} {
 		if !h.tester.HasText(label) {
 			t.Fatalf("the menu has no %q: %q", label, h.texts())

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -61,18 +59,18 @@ func TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths(t *testing.T) {
 		{Path: "src/main.go", Status: " M", Unstaged: true, Tracked: true},
 		{Path: "src/ui/app.go", Status: "??", Unstaged: true, Added: true},
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.fileTreeMode || !h.tester.HasText("src") || !h.tester.HasText("ui") {
 		t.Fatalf("directory grouping was not enabled by default: %q", h.texts())
 	}
-	toggle, ok := h.tester.Access("Show files as a flat list")
+	toggle, ok := h.tester.AccessNamed("Show files as a flat list")
 	if !ok || !toggle.Checked {
 		t.Fatalf("the active directory-grouping toggle is not exposed as pressed: %+v, found=%v", toggle, ok)
 	}
 	if err := h.tester.Click("Collapse directory src"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	for _, row := range h.app.changeRows {
 		if row.isFile() && strings.HasPrefix(row.file.Path, "src/") {
 			t.Fatalf("collapsed directory still shows %q", row.file.Path)
@@ -84,7 +82,7 @@ func TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths(t *testing.T) {
 	if err := h.tester.Click("Show files as a flat list"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.fileTreeMode || changeRowIndex(h.app.changeRows, "src/ui/app.go", false) < 0 {
 		t.Fatalf("flat mode did not restore full paths: %+v", h.app.changeRows)
 	}
@@ -93,13 +91,13 @@ func TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths(t *testing.T) {
 func TestCommitFileTreeKeepsTheChosenDiffOnItsSourceFile(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.workspaceTab = sectionHistory
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
 	h.app.commitFiles = nestedTreeCommitFiles()
 	h.app.selectedCommitFile = 0
 	h.app.selectedCommitFileRow = -1
 	h.app.commitFilesHeight = 400
-	h.tester.Frame()
+	h.refresh()
 	if got := h.tester.HasText("src") && h.tester.HasText("ui") && h.tester.HasText("app.go"); !got {
 		t.Fatalf("commit tree is incomplete: %q", h.texts())
 	}
@@ -110,7 +108,7 @@ func TestCommitFileTreeKeepsTheChosenDiffOnItsSourceFile(t *testing.T) {
 	if err := h.tester.Click("Collapse directory src"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if got := visibleCommitTreePaths(h.app.commitFileRows); !reflect.DeepEqual(got, []string{"src", "README.md", "z.txt"}) {
 		t.Fatalf("collapsed commit rows = %v", got)
 	}
@@ -121,7 +119,7 @@ func TestCommitFileTreeKeepsTheChosenDiffOnItsSourceFile(t *testing.T) {
 	if err := h.tester.Click("Expand directory src"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.selectedCommitFile != -1 || h.app.commitDiffPath != "" || h.app.commitDiffState != nil {
 		t.Fatalf("directory retained a file diff: source=%d path=%q state=%v",
 			h.app.selectedCommitFile, h.app.commitDiffPath, h.app.commitDiffState != nil)
@@ -129,7 +127,7 @@ func TestCommitFileTreeKeepsTheChosenDiffOnItsSourceFile(t *testing.T) {
 	if err := h.tester.Click("app.go"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.selectedCommitFile != 2 || h.app.commitFiles[h.app.selectedCommitFile].Path != "src/ui/app.go" {
 		t.Fatalf("tree row targeted source file %d", h.app.selectedCommitFile)
 	}
@@ -142,17 +140,17 @@ func TestBranchAndStashFileTreesFoldDirectories(t *testing.T) {
 	t.Run("branch commit", func(t *testing.T) {
 		h := menuTestApp(t)
 		h.app.workspaceTab = sectionBranches
-		h.tester.Frame()
+		h.refresh()
 		h.waitFor(t, "the branch commit files", func() bool { return len(h.app.branchCommitFiles) > 0 })
 		h.app.branchCommitFiles = nestedTreeCommitFiles()
 		h.app.selectedBranchCommitFile = 0
 		h.app.selectedBranchCommitFileRow = -1
-		h.tester.Frame()
-		h.tester.Frame() // a narrow detail pane restacks its files on the frame after it measures
+		h.refresh()
+		h.refresh() // a narrow detail pane restacks its files on the frame after it measures
 		if err := h.tester.Click("Collapse directory src"); err != nil {
 			t.Fatal(err)
 		}
-		h.tester.Frame()
+		h.refresh()
 		if got := visibleCommitTreePaths(h.app.branchCommitFileRows); !reflect.DeepEqual(got, []string{"src", "README.md", "z.txt"}) {
 			t.Fatalf("collapsed branch commit rows = %v", got)
 		}
@@ -167,11 +165,11 @@ func TestBranchAndStashFileTreesFoldDirectories(t *testing.T) {
 		h.app.stashFiles = nestedTreeCommitFiles()
 		h.app.selectedStashFile = 0
 		h.app.selectedStashFileRow = -1
-		h.tester.Frame()
+		h.refresh()
 		if err := h.tester.Click("Collapse directory src"); err != nil {
 			t.Fatal(err)
 		}
-		h.tester.Frame()
+		h.refresh()
 		if got := visibleCommitTreePaths(h.app.stashFileRows); !reflect.DeepEqual(got, []string{"src", "README.md", "z.txt"}) {
 			t.Fatalf("collapsed stash rows = %v", got)
 		}
@@ -200,6 +198,7 @@ func TestFileTreeDirectoryRowBlankAreaTogglesFold(t *testing.T) {
 			}, false, func() { selected++ }).Style(s.Width(s.Fill))
 		})
 	}, 320, 80)
+	redraw()
 	tester.Frame()
 	text, ok := tester.Find("dir")
 	if !ok {
@@ -207,7 +206,8 @@ func TestFileTreeDirectoryRowBlankAreaTogglesFold(t *testing.T) {
 	}
 	// The right padding belongs to the directory item, outside the label's
 	// old nested button. Clicking it must fold the row as its chevron does.
-	tester.ClickAt(295, text.Y+text.H/2)
+	tester.ClickAt(ui.Point{X: 295, Y: text.Y + text.H/2})
+	redraw()
 	tester.Frame()
 	if !a.fileTreeCollapsed[fileTreeCollapseKey(codeFileTreeScope, "dir")] {
 		t.Fatal("clicking the directory row's blank area did not collapse it")

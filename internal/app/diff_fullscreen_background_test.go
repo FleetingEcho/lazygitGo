@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -59,7 +57,7 @@ func runFullscreenBackground(t *testing.T, w, h int) {
 	a := newApp(fixedSessionOpener{session: session})
 	a.workspaceTab = sectionChanges
 	hns := &harness{app: a, updates: newUpdates()}
-	hns.tester = ui.NewTester(a.view, w, h)
+	hns.tester = ui.NewTester(a.view, float32(w), float32(h))
 	a.update = hns.updates.update
 	a.path = "/work/project"
 	openFixture(t, hns.tester)

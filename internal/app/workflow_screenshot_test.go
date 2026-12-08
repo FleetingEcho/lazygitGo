@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -69,6 +67,7 @@ func TestWorkflowScreenshots(t *testing.T) {
 			a, tt, updated := newScreenshotHarness(t, true)
 			a.workspaceTab = sectionHistory
 			a.selectedCommit = 0
+			redraw()
 			tt.Frame()
 			settleShot(t, tt, updated, func() bool { return a.commitDiffState != nil })
 			commit := a.snapshot.Commits[0]
@@ -129,6 +128,7 @@ func TestCommitDetailAndToolbarScreenshots(t *testing.T) {
 			if !a.diffFullscreen {
 				t.Fatal("the diff did not open over the whole window")
 			}
+			redraw()
 			tt.Frame()
 			saveScreenshot(t, dir, "maximized-diff-"+mode, tt)
 		})
