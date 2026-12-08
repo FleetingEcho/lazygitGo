@@ -296,6 +296,71 @@ func TestShellTabCloseControlClosesThePage(t *testing.T) {
 	}
 }
 
+func tabCenter(t *testing.T, tt *ui.Tester, label string) (float32, float32) {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("missing tab control %q", label)
+	}
+	return r.X + r.W/2, r.Y + r.H/2
+}
+
+func middleClickTab(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	x, y := tabCenter(t, tt, label)
+	tt.PressButton(2, x, y)
+	tt.ReleaseButton(2, x, y)
+}
+
+func TestShellMiddleClickClosesOnlyTheTargetTab(t *testing.T) {
+	s, tt, _ := newShellTester(t, repository.Snapshot{})
+	home := s.activeTab()
+	first := readyShellTab(s, nativePath("/work/first"))
+	second := readyShellTab(s, nativePath("/work/second"))
+	overview := newSettledShellTab(s, "")
+	overview.app.overview = newOverviewState()
+	s.tabs = append(s.tabs, overview)
+	s.activateTab(first)
+	tt.Frame()
+
+	x, y := tabCenter(t, tt, "second")
+	tt.PressButton(2, x, y)
+	tt.Frame()
+	if len(s.tabs) != 4 || s.activeTab() != first {
+		t.Fatal("middle press changed the tabs before release")
+	}
+	tt.CancelPress()
+	tt.Frame()
+	tt.PressButton(2, x, y)
+	tx, ty := tabCenter(t, tt, "first")
+	tt.ReleaseButton(2, tx, ty)
+	tt.Frame()
+	if len(s.tabs) != 4 || s.activeTab() != first {
+		t.Fatal("canceled or off-tab release changed the tabs")
+	}
+	middleClickTab(t, tt, "second")
+	if _, visible := tt.Find("second"); visible {
+		t.Fatal("the closed repository tab is still visible after release")
+	}
+	if len(s.tabs) != 3 || s.indexOf(second) >= 0 || s.activeTab() != first {
+		t.Fatalf("middle click on inactive repository left %s", s.tabTitles())
+	}
+	middleClickTab(t, tt, "Overview")
+	middleClickTab(t, tt, "Home")
+	if len(s.tabs) != 1 || s.activeTab() != first || s.indexOf(overview) >= 0 || s.indexOf(home) >= 0 {
+		t.Fatalf("closing inactive Overview and Home left %s", s.tabTitles())
+	}
+	middleClickTab(t, tt, "Close tab first")
+	picker := s.activeTab()
+	if len(s.tabs) != 1 || picker == first || !picker.isHome() {
+		t.Fatalf("closing over the nested close button left %s", s.tabTitles())
+	}
+	middleClickTab(t, tt, "Home")
+	if len(s.tabs) != 1 || s.activeTab() != picker {
+		t.Fatal("middle click closed the last Home tab")
+	}
+}
+
 // The + button opens the picker, and opening a repository that already has a
 // page jumps to that page instead of adding a duplicate.
 func TestShellPlusOpensThePickerAndClaimsAnOpenRepository(t *testing.T) {
