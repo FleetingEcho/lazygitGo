@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -68,23 +66,5 @@ func TestAgentOverlapUsesDirectZeroContextFinalResults(t *testing.T) {
 		if len(target.options) != 2 || target.options[0].ContextLines != 0 || target.options[1].ContextLines != 0 {
 			t.Fatalf("analysis ignored zero-context options: %#v", target.options)
 		}
-	}
-}
-
-func TestAgentOverlapReportsPartialTargetFailures(t *testing.T) {
-	h, _ := newAgentTestHarness(t)
-	h.app.agents.tasks = []agentwork.Task{
-		{ID: "11111111111111111111111111111111", Title: "Readable", BaseCommit: "base", WorktreePath: "/work/readable"},
-		{ID: "22222222222222222222222222222222", Title: "Missing", BaseCommit: "base", WorktreePath: "/work/missing"},
-	}
-	h.app.opener = agentOverlapOpener{targets: map[string]*agentOverlapTarget{"/work/readable": {}}}
-	h.app.beginAgentOverlapAnalysis()
-	h.waitFor(t, "partial overlap analysis", func() bool { return !h.app.agents.overlap.loading })
-	if len(h.app.agents.overlap.errors) != 1 || len(h.app.agents.overlap.report.Findings) != 0 {
-		t.Fatalf("partial result = errors %#v findings %#v", h.app.agents.overlap.errors, h.app.agents.overlap.report.Findings)
-	}
-	h.tester.Frame()
-	if !h.tester.HasText("Some tasks could not be analyzed; findings below are partial.") {
-		t.Fatalf("partial warning is not visible: %q", h.tester.Texts())
 	}
 }

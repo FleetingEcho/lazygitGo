@@ -71,6 +71,7 @@ var uiFaultHook func()
 // view is a window showing this page alone, as tests build one. The app's own
 // window draws its pages inside the shell (shell.view).
 func (a *app) view() {
+	newUI()
 	a.attachUI()
 	installWindowKeys()
 	followSettings(func() *app { return a })

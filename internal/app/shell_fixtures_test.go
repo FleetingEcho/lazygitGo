@@ -74,7 +74,13 @@ func newShellTester(t *testing.T, snapshot repository.Snapshot) (*shell, *ui.Tes
 	s.settings = legacyWorkflowPreferences(s.settings)
 	s.pathUserData = t.TempDir()
 	updated := newUpdates()
-	s.update = updated.update
+	// As the window's own: run the callback, then show what it changed.
+	s.update = func(fn func()) {
+		updated.update(func() {
+			fn()
+			redraw()
+		})
+	}
 	s.invalidate = redraw
 	s.start("")
 	tt := ui.NewTester(s.view, 1280, 800)

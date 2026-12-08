@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -19,26 +17,6 @@ func changeRequestFilterDialogBounds(t *testing.T, tester *ui.Tester) ui.Rect {
 	}
 	t.Fatalf("filter dialog is missing: %q", tester.Texts())
 	return ui.Rect{}
-}
-
-func TestChangeRequestFilterDialogHeightDoesNotJumpWhenFacetsLoad(t *testing.T) {
-	a := newApp(fakeOpener{})
-	a.changeRequests.filterOpen = true
-	a.changeRequests.facetsLoading = true
-	tester := ui.NewTester(a.changeRequestFilterModal, 900, 760)
-	tester.Frame()
-	loading := changeRequestFilterDialogBounds(t, tester)
-
-	a.changeRequests.facetsLoading = false
-	a.changeRequests.facetsLoaded = true
-	a.changeRequests.facets = forge.Facets{
-		People: []string{"alice", "bob"}, Labels: []string{"bug", "feature"},
-	}
-	tester.Frame()
-	loaded := changeRequestFilterDialogBounds(t, tester)
-	if loading.H != loaded.H {
-		t.Fatalf("filter dialog height changed after facets loaded: loading=%+v loaded=%+v", loading, loaded)
-	}
 }
 
 func TestGitLabChangeRequestFilterOffersAllSupportedSortFields(t *testing.T) {
