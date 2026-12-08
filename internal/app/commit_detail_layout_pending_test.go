@@ -129,7 +129,7 @@ func TestCommitDetailsSplitLeavesSpaceBetweenPanes(t *testing.T) {
 						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface)).Label("Second commit details pane")
 					},
 				).Style(s.Width(s.Fill), s.Height(s.Fill))
-			}, 240, 200)
+			}, commitDetailsMinSideBySide+100, 200)
 			redraw()
 			tt.Frame()
 			first, firstOK := tt.Find("First commit details pane")
