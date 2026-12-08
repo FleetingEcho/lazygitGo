@@ -1,6 +1,9 @@
 package app
 
 import (
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -86,5 +89,19 @@ func requireClean(t *testing.T, tt *ui.Tester) {
 	}
 	if found := tt.OwnedWrites(); len(found) > 0 {
 		t.Errorf("signals written by a view: %v", found)
+	}
+}
+
+func saveScreenshot(t *testing.T, dir, name string, tt *ui.Tester) {
+	t.Helper()
+	tt.Frame()
+	path := filepath.Join(dir, name+".png")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, tt.Image()); err != nil {
+		t.Fatal(err)
 	}
 }
