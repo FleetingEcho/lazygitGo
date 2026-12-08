@@ -1,8 +1,6 @@
 package app
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,27 +17,6 @@ var cockpitCardSection = map[string]int{
 // leftmost card returns to the sidebar, and Enter opens the page the card is
 // about. The card draws the same focus ring the other panes do.
 func (a *app) cockpitCardKeys(id string, card ui.Element) ui.Element {
-	pane := "overview-" + id
-	e := a.keyboardPanelTabs(pane, a.keyboardPane(pane, card.Focusable()))
-	// A card is a region: the arrows go to the region that way, a card, a row
-	// of buttons or, Left from the leftmost card, the sidebar.
-	for _, move := range []struct {
-		key    ui.Key
-		name   string
-		dx, dy float32
-	}{{ui.KeyRight, "Right", 1, 0}, {ui.KeyLeft, "Left", -1, 0}, {ui.KeyDown, "Down", 0, 1}, {ui.KeyUp, "Up", 0, -1}} {
-		if !a.canRegionMove(pane, move.dx, move.dy) {
-			continue
-		}
-		a.onElementShortcut(e, 0, move.key, shortcut("overview/card-"+strings.ToLower(move.name), move.name, tr("Move between Overview cards")), func() {
-			a.regionMove(pane, move.dx, move.dy, -1)
-		})
-	}
-	if section, ok := cockpitCardSection[id]; ok && !a.settings.DisableShortcuts {
-		a.onElementSubmit(e, shortcut("overview/open-"+id, "Enter", tr("Open the page this card is about")), func() {
-			a.setWorkspaceTab(section)
-			a.keyboardGo("", a.primaryKeyboardPane())
-		})
-	}
-	return e
+	// uiport: stub. Original: git show a64f6cf:internal/app/cockpit_keys.go
+	return *new(ui.Element)
 }

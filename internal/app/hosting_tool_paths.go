@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 // hostingToolPathsUIState is the dialog where the user says where gh and glab
@@ -95,58 +93,5 @@ func (a *app) saveHostingToolPaths() {
 }
 
 func (a *app) hostingToolPathsModal() {
-	c := ui.Current()
-	state := &a.hostingToolPaths
-	if !state.open {
-		return
-	}
-	a.refreshHostingToolPathChecks()
-	theme := c.Theme()
-	a.repositoryFormModal(&state.open, 600, "gh and glab paths", "", folderIcon, func() {
-		ui.Column().Style(s.Gap(8)).Children(func() {
-			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep state.value in a *ui.Signal and pass it
-			recordedField(ui.TextInput(&state.value)).Label(tr("gh and glab paths")).
-				Placeholder(tr(`"/opt/Git Tools/gh", /usr/local/bin/glab`)).AutoFocus()
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if state.parseErr != nil {
-				ui.Text(tr("Wrap each quoted path in a pair of double quotes.")).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.Danger))
-			}
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			for _, entry := range state.entries {
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					if entry.err != nil {
-						ui.Icon(closeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
-						ui.Text(entry.path+" · "+hostingToolPathProblem(entry.err)).
-							Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(entry.path)
-						return
-					}
-					ui.Icon(commandSuccessIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
-					ui.Text(entry.path+" · "+strings.Join(entry.found, ", ")).
-						Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(entry.path)
-				})
-			}
-			for index, program := range []string{"gh", "glab"} {
-				where := state.resolved[index]
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if where == "" {
-					ui.Text(program+": "+tr("not found")).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.Warning))
-					continue
-				}
-				ui.Row().Children(func() {
-					a.monoChip(program+": "+where, s.Palette.Success).Style(s.MinHeight(18)).Tooltip(where)
-				})
-			}
-		})
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			cacheInfoBadge("gh and glab paths", "Enter executable or folder paths separated by commas. Use double quotes around paths containing commas. SSH workspaces use gh and glab on the remote machine.")
-			ui.Spacer()
-			// TODO(mygo 1.0): this handler changes state.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			dialogSecondaryButton(tr("Cancel")).OnClick(func() {
-				state.open = false
-			})
-			navPrimaryButton(tr("Save and reload")).OnClick(func() {
-				a.saveHostingToolPaths()
-			})
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/hosting_tool_paths.go
 }

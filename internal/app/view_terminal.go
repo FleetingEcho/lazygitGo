@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"strings"
 
@@ -65,7 +64,6 @@ const terminalSessionLimit = 32
 // test process together.
 const agentTerminalLimit = 6
 
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // terminalSessionState is one independent shell. Its attempt rejects startup
 // and exit callbacks after Close, including a Close while the shell starts.
 // name is the user's label; shell and directory provide its default identity,
@@ -100,7 +98,7 @@ type terminalSessionState struct {
 	searchOpen   bool
 	searchText   string
 	searchStatus terminal.SearchStatus
-	searchHandle ui.Handle
+	searchHandle ui.Element
 }
 
 // terminalTabDrag carries session identity, not its current position: a drop
@@ -354,10 +352,8 @@ func (a *app) terminalVisible() bool { return a.term.panelOpen }
 // must stay out of the way except the global terminal toggle and the
 // terminal's search.
 func (a *app) terminalFocused() bool {
-	if !a.term.panelOpen {
-		return false
-	}
-	return a.terminalDockHandle.FocusWithin()
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
+	return *new(bool)
 }
 
 func (a *app) hideTerminalView() { a.leaveTerminal() }
@@ -817,23 +813,7 @@ func (a *app) clearTerminalGroups() {
 
 // terminalButton toggles the terminal dock from the status bar.
 func (a *app) terminalButton() {
-	var button ui.Element
-	if a.term.panelOpen {
-		button = compactIconButton(navPrimaryButton(""))
-	} else {
-		button = compactIconButton(navButton(""))
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.
-		Label(tr("Toggle terminal")).
-		Clicked()
-	button.Children(func() {
-		ui.Icon(terminalIcon).Style(s.FontSize(14))
-	})
-	richTooltip(button, richTip{Title: tr("Terminal"), Shortcut: "Ctrl+`"})
-	if clicked {
-		a.toggleTerminalPanel()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
 }
 
 func terminalDockName(dock string) string {
@@ -852,129 +832,19 @@ func terminalDockName(dock string) string {
 // terminalDockButton moves the existing dock rather than opening another
 // terminal. Its icon always depicts the current workspace edge.
 func (a *app) terminalDockButton() {
-	c := ui.Current()
-	theme := c.Theme()
-	button := navButtonBase().Style(s.Padding(5), s.Radius(theme.Radius)).
-		Label(tr("Terminal position")).Tooltip(tr("Choose terminal dock position"))
-	button.PopoverMenuButton(func(m *ui.Menu) {
-		for _, dock := range terminalDockChoices {
-			dock := dock
-			m.Item(terminalDockName(dock)).Radio(a.terminalDock() == dock).OnClick(func() {
-				a.setTerminalDock(dock)
-			})
-		}
-	})
-	button.Children(func() {
-		ui.Icon(terminalDockIcon(a.terminalDock())).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
-	})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if button.Hovered() {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(s.Palette.SurfaceHover)
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
 }
 
 // terminalPaneView keeps page-wide actions separate from each shell's island.
 // Every card owns its title, drag handle, search, rename and immediate-close buttons.
 func (a *app) terminalPaneView() {
-	if a.term.pendingGroup != 0 {
-		a.selectTerminalGroup(a.term.pendingGroup)
-		a.term.pendingGroup = 0
-	}
-	if a.term.pendingMoveID != 0 {
-		a.moveTerminalTab(a.term.pendingMoveID, a.term.pendingMoveTarget)
-		a.term.pendingMoveID = 0
-		a.term.pendingMoveTarget = 0
-	}
-	// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-	ui.Column().Style(s.Grow(1), s.Gap(0)).Label(tr("Terminal pane")).Bind(&a.terminalDockHandle).Children(func() {
-		islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(4, 8))).Label(tr("Terminal actions")).Children(func() {
-			a.terminalTabsView()
-			active := a.activeTerminal()
-			splitDisabled := active == nil || active.pane == nil
-			flatIconButton("New terminal tab", "Open an independent terminal in a new tab", plusIcon, 15, 5, false, a.newTerminalTab)
-			flatIconButton("Split terminal right", "Open another independent terminal to the right", splitIcon, 15, 5, splitDisabled, a.splitTerminalRight)
-			flatIconButton("Split terminal below", "Open another independent terminal below", splitBelowIcon, 15, 5, splitDisabled, a.splitTerminalBelow)
-			flatIconButton("Search terminal", "Search terminal scrollback", searchIcon, 15, 5,
-				active == nil || active.pane == nil, func() {
-					if active := a.activeTerminal(); active != nil {
-						a.openTerminalSearchByID(active.id)
-					}
-				})
-			toolbarSeparator()
-			a.terminalDockButton()
-			maximizeLabel, maximizeButtonIcon := "Maximize terminal", expandIcon
-			if a.term.panelMaximized {
-				maximizeLabel, maximizeButtonIcon = "Restore terminal size", shrinkIcon
-			}
-			flatIconButton(maximizeLabel, maximizeLabel, maximizeButtonIcon, 15, 5, false, a.toggleTerminalMaximized)
-			// Hide never closes a terminal: all processes and their scrollback
-			// stay in app state for the next time the pane opens.
-			flatIconButton("Hide terminal", "Keep terminal processes running", chevronDownIcon, 15, 5, false, a.hideTerminalView)
-			closeLabel := "Close terminal"
-			if a.terminalSessionCount() > 1 {
-				closeLabel = "Close all terminals"
-			}
-			flatIconButton(closeLabel, closeLabel, closeIcon, 15, 5, false, a.requestCloseAllTerminals)
-		})
-		if len(a.term.sessions) > 0 {
-			a.terminalSessionsView()
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
 }
 
 // terminalTabsView puts top-level selection, renaming and closing in the main
 // toolbar. Group names are independent; defaults use the selected shell.
 func (a *app) terminalTabsView() {
-	c := ui.Current()
-	theme := c.Theme()
-	activeGroup := a.activeTerminalGroup()
-	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(3)).Label(tr("Terminal tabs")).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for _, group := range a.terminalGroups() {
-			session := a.terminalGroupSession(group)
-			if session == nil {
-				continue
-			}
-			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			c.Key(fmt.Sprintf("terminal-group-%d", group))
-			tab := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(2), s.Padding(1, 3), s.Radius(theme.Radius))
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			if group == activeGroup || tab.Hovered() {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				tab.Background(s.Palette.SurfaceHover)
-			}
-			tab.Children(func() {
-				button := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5), s.Padding(3, 5), s.Radius(theme.Radius)).
-					Label(fmt.Sprintf("%s %d", tr("Terminal tab"), group)).Tooltip(tr("Switch terminal tabs"))
-				button.PopoverMenu(func(m *ui.Menu) { a.terminalGroupMenu(m, group) })
-				button.Children(func() {
-					ui.Icon(terminalIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-					ui.Text(a.terminalGroupLabel(group, session)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-					if detail := terminalSessionDetail(session); detail != "" {
-						ui.Text(detail).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-					} else {
-						ui.Spacer().Style(s.Grow(1))
-					}
-					if count := a.terminalGroupSize(group); count > 1 {
-						ui.Badge(fmt.Sprintf("%d", count))
-					}
-				})
-				// TODO(mygo 1.0): this handler changes a.term.pendingGroup, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				button.OnClick(func() {
-					a.term.pendingGroup = group
-				})
-				renameLabel := fmt.Sprintf("%s %d", tr("Rename tab"), group)
-				flatIconButton(renameLabel, renameLabel, editIcon, 12, 2, false, func() {
-					a.openTerminalGroupRename(group)
-				})
-				closeLabel := fmt.Sprintf("%s %d", tr("Close terminal tab"), group)
-				flatIconButton(closeLabel, closeLabel, closeIcon, 12, 2, false, func() {
-					a.requestCloseTerminalGroup(group)
-				})
-			})
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
 }
 
 func (a *app) terminalGroupMenu(m *ui.Menu, group uint64) {
@@ -994,94 +864,7 @@ func (a *app) terminalGroupMenu(m *ui.Menu, group uint64) {
 // terminalSessionView builds one card from a stable snapshot. Drops queue a
 // move for the next build instead of changing which shell this card renders.
 func (a *app) terminalSessionView(index int) {
-	c := ui.Current()
-	if index < 0 || index >= len(a.term.sessions) {
-		return
-	}
-	session := a.term.sessions[index]
-	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	c.Key(fmt.Sprintf("terminal-card-%d", session.id))
-	theme := c.Theme()
-	number := terminalSessionNumber(&session)
-	title := terminalSessionLabel(&session)
-	card := islandCard(ui.Column().Style(s.Grow(1), s.Gap(6), s.Padding(6, 10))).Label(title)
-	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if dragged, ok := ui.Drop[terminalTabDrag](card); ok {
-		a.term.pendingMoveID = dragged.id
-		a.term.pendingMoveTarget = index
-	}
-	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
-	dragged, over := ui.DragOver[terminalTabDrag](card)
-	targeted := over && dragged.id != session.id
-	if targeted {
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		card.Border(1, s.Palette.Accent)
-	}
-	card.Children(func() {
-		// The toolbar tab already names a lone shell (and the maximized dock names
-		// all of them), so only a split keeps a header, to tell its panes apart.
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if !a.term.panelMaximized && a.terminalGroupSize(session.groupID) > 1 {
-			ui.Row().Style(s.Align(s.Center)).Children(func() {
-				tab := ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(2), s.Padding(2, 4), s.Radius(theme.Radius)).
-					Drag(terminalTabDrag{id: session.id})
-				tab.Label(tr("Select terminal") + fmt.Sprintf(" %d", number)).Tooltip(tr("Drag to reorder terminals"))
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				if index == a.term.active || tab.Hovered() {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					tab.Background(s.Palette.SurfaceHover)
-				}
-				tab.Children(func() {
-					button := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Padding(2), s.Radius(theme.Radius))
-					button.Label(tr("Focus terminal") + fmt.Sprintf(" %d", number))
-					button.PopoverMenu(func(m *ui.Menu) { a.terminalSessionMenu(m, session.id) })
-					button.Children(func() {
-						ui.Icon(terminalIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-						ui.Text(title).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-						if detail := terminalSessionDetail(&session); detail != "" {
-							ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
-						}
-					})
-					// TODO(mygo 1.0): this handler changes a.term.active, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-					button.OnClick(func() {
-						a.term.active = index
-						// Put the keyboard back in this shell, not on the
-						// button, so the app's shortcuts stay out of the way.
-						if handle := a.keyboardHandles[fmt.Sprintf("terminal-%d", session.id)]; handle != nil {
-							handle.Focus()
-						}
-					})
-					searchLabel := fmt.Sprintf("%s %d", tr("Search terminal"), number)
-					flatIconButton(searchLabel, "Search terminal scrollback", searchIcon, 13, 4, session.pane == nil, func() {
-						a.openTerminalSearchByID(session.id)
-					})
-					renameLabel := fmt.Sprintf("%s %d", tr("Rename terminal"), number)
-					flatIconButton(renameLabel, renameLabel, editIcon, 13, 4, false, func() {
-						a.openTerminalRename(session.id)
-					})
-					closeLabel := fmt.Sprintf("%s %d", tr("Close terminal"), number)
-					flatIconButton(closeLabel, closeLabel, closeIcon, 13, 4, false, func() {
-						a.requestCloseTerminalAt(index)
-					})
-				})
-			})
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if targeted {
-			// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.08)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Margin(2), s.Background(s.Palette.
-				Accent.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Accent), s.Radius(theme.Radius)).
-				Label(tr("Move terminal here")).Children(func() {
-				ui.Icon(terminalIcon).Style(s.FontSize(22), s.TextColor(s.Palette.Accent))
-				ui.Text(tr("Move terminal here")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
-			})
-			return
-		}
-		a.terminalSearchView(session.id)
-		a.terminalSessionContent(index, &session)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
 }
 
 func (a *app) terminalSessionMenu(m *ui.Menu, id uint64) {
@@ -1099,39 +882,7 @@ func (a *app) terminalSessionMenu(m *ui.Menu, id uint64) {
 }
 
 func (a *app) terminalSessionContent(index int, session *terminalSessionState) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if session.err != "" {
-		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-			ui.Text(session.err).Style(s.TextColor(s.Palette.Danger))
-			// TODO(mygo 1.0): this handler changes a.term.active, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			navButton(tr("Try again")).OnClick(func() {
-				a.term.active = index
-				a.startTerminalAt(index)
-			})
-		})
-		return
-	}
-	if session.loading {
-		loadingPane("Starting the shell", "Starting the shell…")
-		return
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if session.pane != nil {
-		ui.Box().Style(s.Grow(1)).ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
-				a.term.active = index
-			}
-		}).Children(func() {
-			a.applyTerminalScheme(session)
-			view := terminal.View(session.pane).Grow(1)
-			// A find bar opening above the shell owns the initial focus; giving
-			// the terminal AutoFocus in that same frame would steal it back.
-			if !session.searchOpen {
-				view = view.AutoFocus()
-			}
-			a.keyboardPane(fmt.Sprintf("terminal-%d", session.id), view)
-		})
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
 }
 
 // runLineInTerminal types a command line into the integrated terminal and runs

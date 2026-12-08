@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -257,11 +256,10 @@ func safeError(err error) string {
 	return repository.RedactSecrets(err.Error())
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // notifyCopied writes text to the clipboard and says so, so a copy is never
 // silent: what was copied is named, and the value itself shows for the ones
 // that are hard to see (a hash, a branch name).
-func (a *app) notifyCopied(services ui.Services, what, text string) {
+func (a *app) notifyCopied(services uiServices, what, text string) {
 	services.WriteClipboard(text)
 	a.notify("success", tr("Copied ")+tr(what), text)
 }
@@ -279,37 +277,7 @@ func shorten(text string, limit int) string {
 // flushToasts turns the notifications actions queued into MyGo toasts, at the
 // end of the build pass that has a context to add them with.
 func (a *app) flushToasts() {
-	c := ui.Current()
-	for _, pending := range a.pendingToasts {
-		// Every notification goes away after the same short time, whatever
-		// asked for longer. The toolkit stops the clock while the pointer is
-		// on it or focus is in it, so a notification being read stays. Only
-		// a progress notification, which asks to stay until it is replaced
-		// (a negative timeout), keeps showing.
-		// A notification that asks the user to choose something (pull with
-		// merge or rebase, open Changes) keeps the longer time it asked for:
-		// three seconds is too short to read it and decide.
-		offersChoice := (len(pending.moreActions) > 0 && pending.kind != "success") || pending.kind == "error"
-		if pending.timeout >= 0 && !offersChoice {
-			pending.timeout = toastLifetime
-		}
-		a.toastSeq++
-		id := pending.id
-		if id == "" {
-			id = fmt.Sprintf("app-toast-%d", a.toastSeq)
-		}
-		c.AddToast(ui.Toast{
-			ID:          id,
-			Title:       pending.title,
-			Description: pending.description,
-			Type:        pending.kind,
-			Timeout:     pending.timeout,
-			Action:      pending.action,
-			OnAction:    pending.onAction,
-			Data:        pending.moreActions,
-		})
-	}
-	a.pendingToasts = nil
+	// uiport: stub. Original: git show a64f6cf:internal/app/notifications.go
 }
 
 // toastViewport gives the notifications the app's look: a card at the top
@@ -318,87 +286,7 @@ func (a *app) flushToasts() {
 // command log after a failure. The newest sits highest, where a new one
 // always shows in the same place, clear of the work the eye was reading.
 func (a *app) toastViewport(topInset float32) {
-	c := ui.Current()
-	theme := c.Theme()
-	ui.ToastViewportBase(func(viewport ui.Element, toasts []ui.Toast) {
-		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		viewport.Padding(topInset+16, 16, 16, 16).
-			AlignItems(s.End).Justify(s.Start).Gap(8)
-		for i := len(toasts) - 1; i >= 0; i-- {
-			toast := toasts[i]
-			// TODO(mygo 1.0): ui.ToastBase is gone: ToastViewportBase's toast function gets each toast's ToastParts, and c.AddToast adds one
-			parts := ui.ToastBase(toast)
-			icon, color := toastLook(theme, toast.Type)
-			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .MaxWidth is an attribute now: put s.MaxWidth(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Row is an attribute now: put s.Direction(s.Horizontal) in the element's Style, given a signal or a function of the state
-			parts.Root.Row().AlignItems(s.Start).Gap(10).Padding(10, 12).
-				Radius(theme.Radius+2).MaxWidth(400).
-				Background(s.Palette.Surface).Border(1, color.Alpha(0.55)).
-				Shadow(0, 8, 24, 0, s.RGBA(0, 0, 0, 0.22))
-			parts.Root.Children(func() {
-				// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Icon(icon).Style(s.FontSize(15), s.TextColor(color), s.Padding(1, 0))
-				ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
-					ui.Text(toast.Title).Style(s.FontWeight(s.Bold))
-					if toast.Description != "" {
-						ui.Text(toast.Description).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.MaxWidth(320))
-					}
-					extraActions, _ := toast.Data.([]appToastAction)
-					if toast.Action != "" || len(extraActions) > 0 {
-						ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-							if toast.Action != "" {
-								action := navButtonBase().Label(toast.Action).Style(s.Padding(2, 0), s.Gap(4), s.AlignSelf(s.Start))
-								// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-								action.TextColor(color)
-								action.Children(func() {
-									ui.Text(toast.Action).Style(s.FontSize(theme.FontSize-1), s.FontWeight(s.Bold))
-								})
-								action.OnClick(func() {
-									if toast.OnAction != nil {
-										toast.OnAction()
-									}
-									c.CloseToast(toast.ID)
-								})
-							}
-							if actions, ok := toast.Data.([]appToastAction); ok {
-								for _, extra := range actions {
-									action := navButtonBase().Label(extra.label).Style(s.Padding(2, 0), s.AlignSelf(s.Start))
-									// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-									action.TextColor(color)
-									action.Children(func() {
-										ui.Text(extra.label).Style(s.FontSize(theme.FontSize-1), s.FontWeight(s.Bold))
-									})
-									action.OnClick(func() {
-										if extra.onAction != nil {
-											extra.onAction()
-										}
-										c.CloseToast(toast.ID)
-									})
-								}
-							}
-						})
-					}
-				})
-				dismiss := navButtonBase().Label(tr("Dismiss notification")).Style(s.Padding(2))
-				dismiss.Children(func() {
-					ui.Icon(closeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				})
-				dismiss.OnClick(func() {
-					c.CloseToast(toast.ID)
-				})
-			})
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/notifications.go
 }
 
 // toastLook picks the icon and color a notification's kind shows with.

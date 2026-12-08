@@ -7,15 +7,14 @@ import "github.com/egoist/mygo/ui"
 // pills (Enter or Space opens the one focused), and Down goes back to the page
 // button Up left.
 
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // tabHandle is the focus handle of tab t's pill.
-func (s *shell) tabHandle(t *tab) *ui.Handle {
+func (s *shell) tabHandle(t *tab) *ui.Element {
 	if s.tabFocus == nil {
-		s.tabFocus = map[*tab]*ui.Handle{}
+		s.tabFocus = map[*tab]*ui.Element{}
 	}
 	h := s.tabFocus[t]
 	if h == nil {
-		h = &ui.Handle{}
+		h = &ui.Element{}
 		s.tabFocus[t] = h
 	}
 	return h
@@ -36,49 +35,5 @@ func (s *shell) focusTabPill(a *app, button int) {
 // tabKeyboard binds a pill to its handle, rings it while the keyboard put the
 // focus there, and gives it the strip's arrows.
 func (s *shell) tabKeyboard(pill ui.Element, t *tab) {
-	// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-	pill.Bind(s.tabHandle(t))
-	pill.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown {
-			s.tabRing = false
-		}
-	})
-	if s.tabRing && pill.Focused() && !pill.FocusVisible() {
-		// Inside the edge, as the page's buttons ring (ringKeyboardFocus).
-		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			t := p.Theme()
-			p.Border(r, t.Focus, 2, pillRadius(t))
-		})
-	}
-	move := func(delta int) func() {
-		return func() {
-			at := s.indexOf(t)
-			if at < 0 || len(s.tabs) == 0 {
-				return
-			}
-			next := s.tabs[(at+delta+len(s.tabs))%len(s.tabs)]
-			s.tabRing = true
-			s.tabHandle(next).Focus()
-			s.invalidate()
-		}
-	}
-	s.onElementShortcut(pill, 0, ui.KeyLeft, shortcut("tabs/focus-previous", "Left", tr("Move to the previous tab")), move(-1))
-	s.onElementShortcut(pill, 0, ui.KeyRight, shortcut("tabs/focus-next", "Right", tr("Move to the next tab")), move(1))
-	s.onElementShortcut(pill, 0, ui.KeyDown, shortcut("tabs/back-to-page", "Down", tr("Move down into the page")), func() {
-		a := s.activeApp()
-		if a == nil {
-			return
-		}
-		// The button Up left, unless Enter opened another tab meanwhile.
-		if a == s.tabReturnApp && s.tabReturn >= 0 && s.tabReturn < len(a.buttons) {
-			a.focusButton(s.tabReturn, 0)
-		} else if a == s.tabReturnApp && s.tabReturn < 0 && a.chromeReturnPane != "" {
-			a.keyboardFocusVisible = true
-			a.keyboardFocus = a.chromeReturnPane
-		} else if pane := a.primaryKeyboardPane(); pane != "" {
-			a.keyboardFocusVisible = true
-			a.keyboardFocus = pane
-		}
-		s.invalidate()
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/shell_tab_keyboard.go
 }

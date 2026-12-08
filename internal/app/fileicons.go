@@ -190,28 +190,5 @@ func fileVisualFor(path string) fileVisual {
 // does, so it stays legible on the accent fill rather than carrying a color
 // meant for the surface behind it.
 func fileTypeMark(path string, size float32, selected bool) {
-	visual := fileVisualFor(path)
-	color := visual.color
-	if selected {
-		color = s.Palette.AccentText
-	}
-	slot := ui.Box().Style(s.Width(size+4), s.Height(size), s.Align(s.Center), s.Justify(s.Center))
-	// The chip's tint belongs to the surface behind it, so a chosen row shows
-	// the letters alone in the selection's text color, and a glyph never takes
-	// a chip at all.
-	if !selected && visual.label != "" {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-		slot = slot.Radius(3).Background(visual.color.Alpha(0.16))
-	}
-	slot.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if visual.label == "" {
-			// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Icon(visual.icon).Style(s.FontSize(size), s.TextColor(color))
-			return
-		}
-		// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(visual.label).Style(s.FontSize(size*0.58), s.FontWeight(s.Bold), s.TextColor(color))
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/fileicons.go
 }

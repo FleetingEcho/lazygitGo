@@ -16,37 +16,10 @@ import (
 // file history keeps paging in rather than stopping at a fixed count.
 const fileHistoryPage = 100
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // commitFileMenu adds the actions of a changed file to m: read or restore its
 // history, and copy either of its paths.
-func (a *app) commitFileMenu(m *ui.Menu, commit *repository.Commit, file repository.CommitFile, services ui.Services) {
-	root := a.snapshot.Root
-	m.Item(tr("Open in built-in editor")).OnClick(func() {
-		a.openGitFileInBuiltInEditor(root, file.Path)
-	})
-	m.Item(tr("Blame")).OnClick(func() {
-		a.openGitFileBlameInBuiltInEditor(root, file.Path)
-	})
-	m.Separator()
-	m.Item(tr("View file changes")).OnClick(func() {
-		if commit == nil {
-			a.openFileHistory(file.Path)
-		} else {
-			a.openFileHistoryFrom(file.Path, *commit)
-		}
-	})
-	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-	if commit != nil && a.customPatchActive() && m.Item(tr("Add file to Custom Patch")).Shortcut(a.menuKey("Historical files", ui.Ctrl, ui.KeyB)).
-		Disabled(a.actionBusy || a.session == nil).Chosen() {
-		a.beginAddCustomPatchFile(*commit, file, nil)
-	}
-	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-	if commit != nil && m.Item(tr("Restore this historical file")).Shortcut(a.menuKey("Historical files", ui.Shift, ui.KeyR)).
-		Disabled(a.actionBusy || a.session == nil).Chosen() {
-		a.confirmRestoreCommitFile(*commit, file)
-	}
-	m.Separator()
-	a.copyPathItems(m, services, file.Path)
+func (a *app) commitFileMenu(m *ui.Menu, commit *repository.Commit, file repository.CommitFile, services uiServices) {
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
 }
 
 // findFileHistories opens the drawer only when Git has commits for path. A
@@ -470,345 +443,31 @@ func (a *app) loadFileHistoryDiff(commit repository.Commit, file repository.Comm
 // the files of the chosen commit, and the diff of the chosen file. Its outward
 // edge and both inner dividers drag.
 func (a *app) fileHistoryDrawer(overlayTopInset float32) {
-	c := ui.Current()
-	if !a.fileHistoryOpen {
-		return
-	}
-	theme := c.Theme()
-	ui.Overlay(func() {
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(overlayTopInset), s.Right(0), s.Bottom(0), s.Background(s.RGBA(0, 0, 0, 0.3))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			// The drawer's share of the width, and the dimmed page it
-			// leaves on the left for the divider to move.
-			if a.fileHistoryWidth < 30 {
-				a.fileHistoryWidth = 80
-			}
-			if a.fileHistoryWidth > 96 {
-				a.fileHistoryWidth = 96
-			}
-			// Click-away area, drawer, and an invisible handle on the drawer's
-			// left edge: no line or grip is drawn, only the resize cursor.
-			// TODO(mygo 1.0): .WidthPercent(100 - a.fileHistoryWidth) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(s.Percent(100-a.fileHistoryWidth))).
-				Tooltip(tr("Close the file history")).OnClick(a.closeFileHistory)
-			// TODO(mygo 1.0): .WidthPercent(a.fileHistoryWidth) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Column().Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0), s.Width(s.Percent(a.fileHistoryWidth)), s.Padding(islandGap/2), s.Gap(0), s.Background(islandBackdrop(theme))).
-				Role(ui.RoleDialog).Label(tr("File history")).
-				Children(func() {
-					a.fileHistoryPanel()
-				})
-			// TODO(mygo 1.0): .LeftPercent(100 - a.fileHistoryWidth) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			handle := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(s.Percent(100-a.fileHistoryWidth)), s.Width(10), s.Cursor(s.CursorResizeEW)).Translate(-5, 0).Label(tr("Drag to resize"))
-			// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-			if dx, _, held := handle.Dragged(); held && dx != 0 {
-				if total := back.Bounds().W; total > 0 {
-					a.fileHistoryWidth = min(max(a.fileHistoryWidth-dx*100/total, 30), 96)
-				}
-			}
-			back.OverlayShortcut(0, ui.KeyEscape, func() {
-				a.closeFileHistory()
-			})
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
 }
 
 // fileHistoryPanel is the drawer's contents: its header, then the three
 // columns.
 func (a *app) fileHistoryPanel() {
-	c := ui.Current()
-	islandCard(ui.Column().Style(s.Gap(5), s.Padding(10, 12))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			iconButton("Close file history", "Escape", chevronLeftIcon, false, a.closeFileHistory)
-			ui.Icon(historyIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
-			ui.Text(tr("File history")).Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if n := len(a.fileHistoryCommits); n > 0 {
-				label := trf("%d commits", n)
-				if a.fileHistoryMore {
-					label = trf("%d+ commits", n)
-				}
-				ui.Badge(label)
-			}
-			iconButton("Close file history", "Escape", closeIcon, false, a.closeFileHistory)
-		})
-		// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-		services := c.Services()
-		ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-			fileTypeMark(a.fileHistoryPath, 13, false)
-			ui.Text(a.fileHistoryPath).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).
-				Tooltip(a.fileHistoryPath).Selectable()
-			path := a.fileHistoryPath
-			flatIconButton("Copy file path", "Copy the file path", copyIcon, 14, 3, false,
-				func() { a.notifyCopied(services, "relative path", path) })
-		})
-	})
-	collapsiblePaneSplitPercent(&a.fileHistoryCommitPercent, &a.fileHistoryCommitsCollapsed,
-		"Expand file history commits", func() {
-			a.fileHistoryCommitsView()
-		}, func() {
-			collapsiblePaneSplitPercent(&a.fileHistoryFilePercent, &a.fileHistoryFilesCollapsed,
-				"Expand changed files", func() {
-					a.fileHistoryFilesView()
-				}, func() {
-					a.fileHistoryDiffView()
-				})
-		})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
 }
 
 // fileHistoryCommitsView is the first column: the commits that changed the
 // file, newest first.
 func (a *app) fileHistoryCommitsView() {
-	c := ui.Current()
-	theme := c.Theme()
-	islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(10))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Icon(commitIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-			ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
-			a.fileHistoryFinderButton()
-			paneCollapseButton(&a.fileHistoryCommitsCollapsed, "Collapse file history commits")
-		})
-		visible := a.fileHistoryVisibleCommits()
-		a.fileHistoryRows = visible
-		a.syncFileHistoryRow()
-		a.fileHistoryFinderRow(len(visible), len(a.fileHistoryCommits))
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch {
-		case a.fileHistoryLoading && len(a.fileHistoryCommits) == 0:
-			loadingPane("Loading file history", "Reading the file's history…")
-		case a.fileHistoryError != "":
-			ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
-				ui.Text(a.fileHistoryError).Style(s.TextColor(s.Palette.Danger))
-				navButton(tr("Try again")).OnClick(func() {
-					a.openFileHistoryFrom(a.fileHistoryPath, a.fileHistoryOrigin)
-				})
-			})
-		case len(a.fileHistoryCommits) == 0:
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(tr("No commits changed this file.")).Style(s.TextColor(s.Palette.TextMuted))
-			})
-		case len(visible) == 0:
-			listSearchEmpty("No commits match this filter")
-		default:
-			// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-			list := a.keyboardList(&a.fileHistoryList, len(visible)).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
-				if row.Index >= len(visible) {
-					return
-				}
-				commit := a.fileHistoryCommits[visible[row.Index]]
-				services := row.Context.Services()
-				element := ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 8+scrollbarGutter(theme), 6, 8))
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				reveal := element.Hovered() && a.sectionVisible(sectionHistory)
-				element.Children(func() {
-					a.authorAvatar(row.Context, commit, 18)
-					ui.Column(row.Context).Style(s.Gap(2), s.Grow(1)).Children(func() {
-						ui.Text(row.Context, commit.Subject).Style(s.SingleLine(true))
-						ui.Row(row.Context).Style(s.Gap(8)).Children(func() {
-							ui.Text(row.Context, commit.ShortHash).Style(s.TextColor(secondaryRowColor(theme, row)))
-							ui.Text(row.Context, commit.AuthorName).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true))
-							if rel := relTime(commit.UnixTimestamp); rel != "" {
-								ui.Text(row.Context, rel).Style(s.TextColor(secondaryRowColor(theme, row)), s.SingleLine(true))
-							}
-						})
-					})
-					if reveal {
-						row.Context.Key("file-history-open-in-history")
-						ui.ButtonBase(row.Context).Style(s.Padding(3), s.NoShrink(true)).
-							Label(tr("Open in History")).Tooltip(tr("Open this commit in History")).
-							OnClick(func() { a.openFileHistoryCommitInHistory(commit.Hash) }).
-							Children(func() {
-								ui.Icon(row.Context, historyIcon).Style(s.FontSize(rowActionIconSize(theme)), s.TextColor(secondaryRowColor(theme, row)))
-							})
-					}
-				}).OnClick(func() {
-					a.fileHistorySelected = visible[row.Index]
-					a.fileHistoryRow = row.Index
-					a.loadFileHistoryCommit(commit, false)
-				}).ObserveInput(a.rightClickChooses(func() {
-					if a.fileHistoryRow != row.Index {
-						a.fileHistorySelected = visible[row.Index]
-						a.fileHistoryRow = row.Index
-						a.loadFileHistoryCommit(commit, false)
-					}
-				})).PopoverMenu(func(m *ui.Menu) {
-					a.commitRowMenu(m, commit, services)
-				})
-			})
-			if a.keyboardListChanged(&a.fileHistoryList, list) && a.fileHistoryRow >= 0 && a.fileHistoryRow < len(visible) {
-				a.fileHistorySelected = visible[a.fileHistoryRow]
-				a.loadFileHistoryCommit(a.fileHistoryCommits[a.fileHistorySelected], false)
-			}
-			// Scrolling to the last commit reads the page below it, so the
-			// history pages in as the list is scrolled rather than ending
-			// at the first read.
-			if a.fileHistoryList.AtEnd() {
-				a.loadMoreFileHistory()
-			}
-			switch {
-			case a.fileHistoryLoading || a.fileHistoryLoadingMore:
-				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center)).PassThrough(true).Children(func() {
-					ui.Row().Style(s.MaxWidth(s.Percent(94)), s.Padding(5, 8), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.
-						Background), s.Radius(theme.Radius)).PassThrough(true).Children(func() {
-						ui.Spinner().Label(tr("Loading older commits"))
-						ui.Text(tr("Loading older commits…")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-					})
-				})
-			case a.fileHistoryMoreError != "":
-				ui.Column().Style(s.Gap(2)).Children(func() {
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-						ui.Text(tr("Could not load older commits.")).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-1), s.Grow(1))
-						// TODO(mygo 1.0): this handler changes a.fileHistoryMoreError, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-						navButton(tr("Retry")).OnClick(func() {
-							a.fileHistoryMoreError = ""
-							a.loadMoreFileHistory()
-						})
-					})
-					ui.Text(a.fileHistoryMoreError).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-2), s.SingleLine(true)).Tooltip(a.fileHistoryMoreError)
-				})
-			}
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
 }
 
 // fileHistoryFilesView is the second column: the files the chosen commit
 // changed.
 func (a *app) fileHistoryFilesView() {
-	c := ui.Current()
-	theme := c.Theme()
-	islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(10))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-			ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if a.fileHistorySelected >= 0 && a.fileHistorySelected < len(a.fileHistoryCommits) {
-				ui.Badge(a.fileHistoryCommits[a.fileHistorySelected].ShortHash)
-			}
-			a.fileHistoryFilesFinderButton()
-			paneCollapseButton(&a.fileHistoryFilesCollapsed, "Collapse changed files")
-		})
-		visibleFiles := a.fileHistoryVisibleFiles()
-		a.fileHistoryFileRows = visibleFiles
-		a.syncFileHistoryFileRow()
-		a.fileHistoryFilesFinderRow(len(visibleFiles), len(a.fileHistoryFiles))
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch {
-		case a.fileHistoryFilesLoading:
-			loadingPane("Loading commit files", "Reading the commit's files…")
-		case a.fileHistoryFilesError != "":
-			ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
-				ui.Text(a.fileHistoryFilesError).Style(s.TextColor(s.Palette.Danger))
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if navButton(tr("Try again")).Clicked() && a.fileHistorySelected >= 0 && a.fileHistorySelected < len(a.fileHistoryCommits) {
-					a.loadFileHistoryCommit(a.fileHistoryCommits[a.fileHistorySelected], true)
-				}
-			})
-		case len(a.fileHistoryFiles) == 0:
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(tr("Choose a commit to see its files.")).Style(s.TextColor(s.Palette.TextMuted))
-			})
-		default:
-			if a.fileHistorySelected < 0 || a.fileHistorySelected >= len(a.fileHistoryCommits) {
-				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Text(tr("Choose a commit to see its files.")).Style(s.TextColor(s.Palette.TextMuted))
-				})
-				return
-			}
-			commit := a.fileHistoryCommits[a.fileHistorySelected]
-			if len(visibleFiles) == 0 {
-				listSearchEmpty("No files match this filter")
-				return
-			}
-			// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-			list := a.keyboardList(&a.fileHistoryFileList, len(visibleFiles)).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
-				// A menu action on an earlier row (View file changes…) reloads the
-				// drawer and empties the list while its rows are still drawing.
-				if row.Index >= len(visibleFiles) || visibleFiles[row.Index] >= len(a.fileHistoryFiles) {
-					return
-				}
-				source := visibleFiles[row.Index]
-				file := a.fileHistoryFiles[source]
-				style := diffFileStyle(theme, file.Status)
-				fileRow := ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 8))
-				a.pinDiffTabOnDoubleClick(fileRow, file.Path)
-				fileRow.Children(func() {
-					fileTypeMark(row.Context, file.Path, 13, row.Selected())
-					ui.Text(row.Context, file.Path).Style(s.Grow(1), s.SingleLine(true)).Tooltip(file.Path)
-					if file.PreviousPath != "" {
-						ui.Text(row.Context, "← "+file.PreviousPath).
-							Style(s.TextColor(secondaryRowColor(theme, row)), s.FontSize(theme.FontSize-1), s.SingleLine(true))
-					}
-					statusSlot(row.Context, statusLetter(file.Status), rowStatusColor(theme, row, style))
-				}).OnClick(func() {
-					a.fileHistorySelectedFile = source
-					a.fileHistoryFileRow = row.Index
-					a.loadFileHistoryDiff(commit, file, false)
-				}).ObserveInput(a.rightClickChooses(func() {
-					if a.fileHistoryFileRow != row.Index {
-						a.fileHistorySelectedFile = source
-						a.fileHistoryFileRow = row.Index
-						a.loadFileHistoryDiff(commit, file, false)
-					}
-				})).PopoverMenu(func(m *ui.Menu) {
-					a.fileHistorySelectedFile = source
-					a.fileHistoryFileRow = row.Index
-					a.commitFileMenu(m, &commit, file, row.Context.Services())
-				})
-			})
-			if a.keyboardListChanged(&a.fileHistoryFileList, list) && a.fileHistoryFileRow >= 0 && a.fileHistoryFileRow < len(visibleFiles) {
-				a.fileHistorySelectedFile = visibleFiles[a.fileHistoryFileRow]
-				a.loadFileHistoryDiff(commit, a.fileHistoryFiles[a.fileHistorySelectedFile], false)
-			}
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
 }
 
 // fileHistoryDiffView is the third column: the diff of the chosen file in the
 // chosen commit.
 func (a *app) fileHistoryDiffView() {
-	c := ui.Current()
-	theme := c.Theme()
-	islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(10))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Icon(diffUnifiedIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-			ui.Text(tr("File diff")).Style(s.FontWeight(s.Bold))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if a.fileHistoryDiffPath != "" && !a.diffTabsVisible() {
-				ui.Text(a.fileHistoryDiffPath).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true), s.Grow(1)).Tooltip(a.fileHistoryDiffPath)
-			}
-		})
-		a.diffTabStrip()
-		ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
-			a.diffViewOptions()
-		})
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch {
-		case a.fileHistoryDiffLoading:
-			loadingPane("Loading file diff", "Reading the file's diff…")
-		case a.fileHistoryDiffError != "":
-			ui.Column().Style(s.Grow(1), s.Gap(8)).Children(func() {
-				ui.Text(a.fileHistoryDiffError).Style(s.TextColor(s.Palette.Danger))
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if navButton(tr("Try again")).Clicked() &&
-					a.fileHistorySelected >= 0 && a.fileHistorySelected < len(a.fileHistoryCommits) &&
-					a.fileHistorySelectedFile >= 0 && a.fileHistorySelectedFile < len(a.fileHistoryFiles) {
-					a.loadFileHistoryDiff(
-						a.fileHistoryCommits[a.fileHistorySelected],
-						a.fileHistoryFiles[a.fileHistorySelectedFile], true)
-				}
-			})
-		case a.fileHistoryDiffState == nil && a.fileHistoryDiffMedia != nil:
-			mediaReviewView(a.fileHistoryDiffMedia, a.fileHistoryDiffPath)
-		case a.fileHistoryDiffState == nil:
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(tr("Choose a file to see its diff.")).Style(s.TextColor(s.Palette.TextMuted))
-			})
-		default:
-			a.keyboardDiffViewer(a.fileHistoryDiffState)
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_file_history.go
 }
 
 // fileHistorySubtitle names the commit whose file the drawer is showing, for

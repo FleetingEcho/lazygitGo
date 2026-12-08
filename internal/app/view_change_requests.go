@@ -27,8 +27,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 type changeRequestsUIState struct {
 	provider      forge.Provider
 	newURL        string
@@ -39,7 +37,7 @@ type changeRequestsUIState struct {
 	moreErr       string
 	items         []forge.ChangeRequest
 	selected      int
-	list          ui.ListState
+	list          listState
 	loading       bool
 	loaded        bool
 	err           string
@@ -98,12 +96,12 @@ type changeRequestsUIState struct {
 	filesCollapsed bool
 	diffMax        bool
 	fileQuery      string
-	fileSearch     ui.Handle
-	drawerSearch   ui.Handle
+	fileSearch     ui.Element
+	drawerSearch   ui.Element
 	// fileList and drawerFileList scroll the changed files of the tab and of
 	// the maximized drawer, which can both be built in one frame.
-	fileList       ui.ListState
-	drawerFileList ui.ListState
+	fileList       listState
+	drawerFileList listState
 	drawerWidth    float32
 	// threadFlip holds threads whose folded state differs from the default.
 	threadFlip map[string]bool
@@ -232,17 +230,7 @@ func (a *app) requestReadOnly() bool { return true }
 // requestNumberPill is the #number badge of a list row; it opens the request's
 // page in the browser.
 func (a *app) requestNumberPill(item forge.ChangeRequest, color s.Color) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if item.URL == "" || !ui.SafeToOpen(item.URL) || a.openExternalURL == nil {
-		pill(fmt.Sprintf("#%d", item.Number), color, nil)
-		return
-	}
-	button := navButtonBase().Style(s.Padding(0), s.NoShrink(true), s.Radius(9)).
-		Label(fmt.Sprintf("#%d", item.Number)).Tooltip(tr("Open this request in your browser"))
-	button.Children(func() { pill(fmt.Sprintf("#%d", item.Number), color, nil) })
-	button.OnClick(func() {
-		a.openExternalURL(item.URL)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // changeRequestPage is how many requests one read of the list returns.
@@ -842,35 +830,8 @@ var titleIssuePattern = regexp.MustCompile(`(^|[^\w&/#])(#(\d{3,}))\b`)
 // requestTitle shows a request's title with each #1234 in it a link, as in its
 // description. Without the account's template, or a number, it is plain text.
 func (a *app) requestTitle(title string) ui.Element {
-	c := ui.Current()
-	template := a.requestIssueLink()
-	var matches [][]int
-	if template != "" {
-		matches = titleIssuePattern.FindAllStringSubmatchIndex(title, -1)
-	}
-	if len(matches) == 0 {
-		return ui.Text(title)
-	}
-	text := ui.RichText(func() {})
-	text.Children(func() {
-		done := 0
-		for i, m := range matches {
-			from, to := m[4], m[5]
-			address, ok := issueAddress(template, title[m[6]:m[7]])
-			if !ok {
-				continue
-			}
-			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			c.Key(fmt.Sprintf("title-before:%d", i))
-			ui.Text(title[done:from])
-			c.Key(fmt.Sprintf("title-issue:%d", i))
-			ui.Link(title[from:to], "").Tooltip(address).OnClick(func() { a.openRequestLink(address) })
-			done = to
-		}
-		c.Key("title-rest")
-		ui.Text(title[done:])
-	})
-	return text
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	return *new(ui.Element)
 }
 
 // linkIssueNumbers turns each bare #1234 outside code into a Markdown link
@@ -926,19 +887,7 @@ func (a *app) openRequestLink(link string) {
 // requestMarkdown shows text rendered, or as the raw source when the user
 // switched the code toggle on. Links are clickable in the rendered form.
 func (a *app) requestMarkdown(key, text string) {
-	c := ui.Current()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.changeRequests.rawMarkdown {
-		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		c.Key("raw:" + key)
-		// TODO(mygo 1.0): .Font(a.settings.BufferFont) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .FontSize(float32(a.settings.BufferFontSize)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(text).Selectable().Style(s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
-		return
-	}
-	a.changeRequests.md.OnLink = a.openRequestLink
-	c.Key("md:" + key)
-	markdown.View(linkIssueNumbers(text, a.requestIssueLink()), &a.changeRequests.md)
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 func requestStateLabel(item forge.ChangeRequest) string {
@@ -955,243 +904,16 @@ func requestStateLabel(item forge.ChangeRequest) string {
 }
 
 func (a *app) requestStateColor(state forge.State) s.Color {
-	switch state {
-	case forge.StateMerged:
-		return s.Palette.Accent
-	case forge.StateClosed:
-		return s.Palette.Danger
-	}
-	return s.Palette.Success
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	return *new(s.Color)
 }
 
 func (a *app) changeRequestsView() {
-	c := ui.Current()
-	theme := c.Theme()
-	newURL, issuesURL := a.changeRequestToolbarURLs()
-	a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionPullRequests],
-		"Expand list pane", func() {
-			islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-					ui.Icon(pullRequestIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-					ui.Text(tr("Pull Request")).Style(s.FontWeight(s.Bold))
-					if len(a.changeRequests.items) > 0 {
-						changeRequestCountBadge(len(a.changeRequests.items), a.changeRequests.more)
-					}
-					ui.Spacer().Style(s.Grow(1))
-					listRefreshButton(listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
-						busy: a.changeRequests.loading, run: a.refreshChangeRequests})
-					flatIconButton("New pull request", "Open the page that creates a pull or merge request",
-						plusIcon, 14, 3, newURL == "" || a.openExternalURL == nil, func() {
-							a.openExternalURL(newURL)
-						})
-					flatIconButton("Issues", "Open this project's issues in your browser",
-						issueIcon, 14, 3, issuesURL == "" || a.openExternalURL == nil, func() {
-							a.openExternalURL(issuesURL)
-						})
-					flatIconButton("Connect host", "Set the server address and access token", settingsIcon, 14, 3,
-						false, a.openHostingAccess)
-					commitFilterButton("Filter by author, branch, label or date",
-						a.changeRequests.filters.active() > 0, a.openChangeRequestFilters)
-					paneCollapseButton(&a.workspacePaneCollapsed[sectionPullRequests], "Collapse list pane")
-				})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if project := a.changeRequestProjectLabel(); project != "" {
-					ui.Text(project).Style(s.FontSize(theme.FontSize-1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(project)
-				}
-				labels := make([]string, len(changeRequestFilters))
-				for i, entry := range changeRequestFilters {
-					labels[i] = tr(entry.label)
-				}
-				// TODO(mygo 1.0): ui.Tabs takes a signal in 1.0, not a pointer: keep a.changeRequests.filter in a *ui.Signal and pass it
-				filterTabs := recordedInput(ui.Tabs(&a.changeRequests.filter, labels...)).Label(tr("Request state"))
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				if filterTabs.Changed() {
-					a.chooseChangeRequestFilter()
-				}
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					// TODO(mygo 1.0): ui.SearchField takes a signal in 1.0, not a pointer: keep a.changeRequests.search in a *ui.Signal and pass it
-					recordedField(ui.SearchField(&a.changeRequests.search).Key("request-search")).
-						Label(tr("Search pull requests")).
-						Placeholder(tr("Search title or description, or @user for an author, then press Enter")).Style(s.Grow(1)).
-						OnSubmit(a.chooseChangeRequestFilter)
-					// Emptying the box (backspace or the clear button) drops the
-					// search at once, without waiting for Enter.
-					if strings.TrimSpace(a.changeRequests.search) == "" && a.changeRequests.searchApplied != "" {
-						a.chooseChangeRequestFilter()
-					}
-				})
-				if a.changeRequests.loading && len(a.changeRequests.items) == 0 {
-					loadingPane("Fetching", "Fetching…")
-					return
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if a.changeRequests.err != "" {
-					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
-						title := a.changeRequests.errorTitle
-						guidance := "Check your Git hosting settings, then click Refresh to try again."
-						buttonLabel := "Git hosting settings"
-						if a.hostingNotApplied() {
-							title = "Git hosting is turned off"
-							guidance = "Select a Git hosting configuration for this repository to see its pull requests."
-							buttonLabel = "Set up configuration"
-						}
-						ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
-						ui.Text(tr(guidance)).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-						navButton(tr(buttonLabel)).OnClick(func() {
-							a.openHostingAccess()
-						})
-					})
-					return
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if a.changeRequests.loaded && len(a.changeRequests.items) == 0 {
-					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						message := "Connected · No matching pull requests"
-						if changeRequestFilters[a.changeRequests.filter].filter == forge.FilterOpen &&
-							a.changeRequests.searchApplied == "" && a.changeRequests.filters.active() == 0 {
-							message = "Connected · No open pull requests"
-						}
-						ui.Text(tr(message)).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-					})
-					return
-				}
-				a.changeRequests.list.NearEnd = 2
-				a.changeRequests.list.EndReached = func(int) {
-					a.loadMoreChangeRequests()
-					// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
-					c.Invalidate()
-				}
-				// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-				list := a.keyboardList(&a.changeRequests.list, len(a.changeRequests.items)).Style(s.Grow(1), s.Gap(4)).Rows(func(row ui.ListRow) {
-					item := a.changeRequests.items[row.Index]
-					rc := row.Context
-					primary := s.Palette.Text
-					if row.Selected() {
-						primary = s.Palette.AccentText
-					}
-					services := rc.Services()
-					muted := secondaryRowColor(theme, row)
-					// The chosen row's fill reaches the card's edge: a dark outline there
-					// would read as a gap between the fill and the card.
-					cardBorder := s.Palette.Border.Alpha(0.6)
-					if row.Selected() {
-						cardBorder = s.Palette.Accent
-					}
-					// On the chosen row the accent fill is the background, so the badges
-					// take its contrast color instead of their own.
-					tone := func(own s.Color) s.Color {
-						if row.Selected() {
-							return s.Palette.AccentText
-						}
-						return own
-					}
-					// The card is the list row itself, so the chosen row's fill stops at
-					// the card's border; the gap between cards belongs to the list.
-					// TODO(mygo 1.0): .Border(cardBorder) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Row(rc).Style(s.Width(s.Fill), s.Align(s.Stretch), s.Padding(0, 10+scrollbarGutter(theme), 0, 0), s.Overflow(s.Clip), s.BorderWidth(1), s.BorderColor(cardBorder), s.Radius(theme.Radius+2)).Children(func() {
-						// On the All tab a colored bar fills the card's left edge and is
-						// clipped by its rounded corners, so there is no gap around it.
-						// The other tabs already say the state, so they have no bar. It
-						// keeps its own color on the chosen row, where a contrast color
-						// would vanish.
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-						if changeRequestFilters[a.changeRequests.filter].filter == forge.FilterAll {
-							// TODO(mygo 1.0): .Background(a.requestStateColor(rc, item.State)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-							ui.Box(rc).Style(s.Width(4), s.NoShrink(true), s.Background(a.requestStateColor(rc, item.State))).Tooltip(requestStateLabel(item))
-						}
-						ui.Row(rc).Style(s.Grow(1), s.MinWidth(0), s.Gap(9), s.Align(s.Start), s.Padding(7, 0, 7, 10)).Children(func() {
-							if item.Author != "" {
-								a.personAvatar(rc, item.Author, item.AuthorAvatar, 26)
-							}
-							ui.Column(rc).Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-								ui.Text(rc, requestListTitle(item)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.TextColor(primary)).Tooltip(item.Title)
-								ui.Row(rc).Style(s.Gap(5), s.Wrap(true), s.Align(s.Center)).Children(func() {
-									a.requestNumberPill(rc, item, tone(s.Palette.TextMuted))
-									if item.Draft {
-										pill(rc, tr("Draft"), tone(s.Palette.TextMuted), requestDraftIcon)
-									}
-									who := item.Author
-									if age := relativeTime(item.UpdatedAt); age != "" {
-										who = strings.TrimSpace(who + " · " + age)
-									}
-									// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-									if who != "" {
-										ui.Text(rc, who).Style(s.SingleLine(true), s.TextColor(muted), s.FontSize(theme.FontSize-1))
-									}
-								})
-								// Branches are badges; a long name is cut in its middle, where
-								// the part that tells branches apart usually is.
-								ui.Row(rc).Style(s.Gap(5), s.Align(s.Center)).Children(func() {
-									a.monoChip(rc, middleEllipsis(item.SourceBranch, 26), tone(s.Palette.Accent))
-									ui.Text(rc, "→").Style(s.TextColor(muted), s.FontSize(theme.FontSize-2))
-									// The usual target fades; an unusual one (a release branch) shows.
-									if isDefaultBranchName(item.TargetBranch) {
-										a.monoChip(rc, item.TargetBranch, tone(s.Palette.TextMuted))
-									} else {
-										a.monoChip(rc, item.TargetBranch, tone(s.Palette.Accent))
-									}
-								})
-							})
-						})
-					}).ObserveInput(a.rightClickChooses(func() { a.chooseChangeRequestRow(row.Index) })).
-						PopoverMenu(func(m *ui.Menu) { a.changeRequestRowMenu(m, row.Index, services) })
-				})
-				if a.keyboardListChanged(&a.changeRequests.list, list) {
-					a.loadSelectedChangeRequestDetail(false)
-				}
-				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				switch {
-				case a.changeRequests.loadingMore:
-					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Spinner().Label(tr("Fetching"))
-						ui.Text(tr("Fetching…")).Style(s.TextColor(s.Palette.TextMuted))
-					})
-				case a.changeRequests.moreErr != "":
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-						ui.Text(a.changeRequests.moreErr).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true), s.Grow(1)).
-							Tooltip(a.changeRequests.moreErr)
-						// TODO(mygo 1.0): this handler changes a.changeRequests.moreErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-						navButton(tr("Retry")).OnClick(func() {
-							a.changeRequests.moreErr = ""
-							a.loadMoreChangeRequests()
-						})
-					})
-				}
-			})
-		}, func() {
-			islandCard(ui.Column().Style(s.Grow(1), s.Gap(10), s.Padding(16))).Children(func() {
-				item, ok := a.selectedChangeRequest()
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if !ok {
-					a.emptyRegion("empty-change-request", tr("Select a pull or merge request"), ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
-						ui.Text(tr("Select a pull or merge request")).Style(s.TextColor(s.Palette.TextMuted))
-					})
-					return
-				}
-				a.changeRequestHeader(item)
-				if a.changeRequests.detailLoading {
-					loadingPane("Loading request details", "Reading files, commits and discussions.")
-					return
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if a.changeRequests.detailErr != "" {
-					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-						ui.Text(a.changeRequests.detailErr).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
-						navButton(tr("Retry")).OnClick(func() {
-							a.loadSelectedChangeRequestDetail(true)
-						})
-					})
-					return
-				}
-				if a.changeRequests.detail != nil {
-					a.changeRequestTabs(*a.changeRequests.detail)
-				}
-			})
-		})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 func changeRequestCountBadge(count int, more bool) {
-	ui.Badge(strconv.Itoa(count)).Tooltip(changeRequestCountTooltip(count, more))
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 func changeRequestCountTooltip(count int, more bool) string {
@@ -1205,56 +927,7 @@ func changeRequestCountTooltip(count int, more bool) string {
 // changeRequestHeader follows GitLab's own page: kind and number, a wrapping
 // title, a row of status badges, then who, from where, and when.
 func (a *app) changeRequestHeader(item forge.ChangeRequest) {
-	c := ui.Current()
-	approveHead := ""
-	if a.changeRequests.detail != nil {
-		approveHead = a.changeRequests.detail.HeadSHA
-	}
-	ui.Row().Style(s.Align(s.Start), s.Gap(8)).Children(func() {
-		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
-			a.underlinedLink(fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number),
-				tr("Open this request in your browser"), item.URL)
-			a.requestTitle(item.Title).Style(s.FontSize(19), s.FontWeight(s.Bold)).Selectable()
-		})
-		flatIconButton("Open in browser", "Open this request on "+changeRequestProviderName(item.Provider), externalLinkIcon, 15, 4,
-			item.URL == "" || a.openExternalURL == nil, func() { a.openExternalURL(item.URL) })
-		flatIconButton("Refresh request details", "Reload files, commits and discussions", refreshIcon, 15, 4,
-			a.changeRequests.detailLoading, func() { a.loadSelectedChangeRequestDetail(true) })
-		flatIconButton("Display options", "Choose which parts to show", settingsIcon, 15, 4,
-			false, func() { a.changeRequests.showDisplay = !a.changeRequests.showDisplay })
-		if !a.requestReadOnly() {
-			navPrimaryButton(tr("Approve")).Disabled(a.changeRequests.mutationBusy || item.State != forge.StateOpen || approveHead == "").OnClick(func() {
-				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationApprove, HeadSHA: approveHead})
-			})
-		}
-	})
-	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-		a.requestStatePill(item)
-		if item.Draft {
-			pill(tr("Draft"), s.Palette.TextMuted, requestDraftIcon)
-		}
-		for _, label := range item.Labels {
-			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			c.Key("label:" + label)
-			a.requestLabel(label)
-		}
-
-	})
-	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-		if item.Author != "" {
-			a.personAvatar(item.Author, item.AuthorAvatar, 22)
-			ui.Text(item.Author).Style(s.FontWeight(s.Bold))
-		}
-		ui.Text(tr("requested to merge")).Style(s.TextColor(s.Palette.TextMuted))
-		a.branchChip(item, item.SourceBranch, true)
-		ui.Text(tr("into")).Style(s.TextColor(s.Palette.TextMuted))
-		a.branchChip(item, item.TargetBranch, false)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if age := relativeTime(item.UpdatedAt); age != "" {
-			ui.Text(age).Style(s.TextColor(s.Palette.TextMuted)).Tooltip(requestTime(item.UpdatedAt))
-		}
-	})
-	a.changeRequestUpdateNotice(item)
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // requestNeedsUpdate reports whether the provider says the source branch has
@@ -1275,28 +948,7 @@ func requestNeedsUpdate(status string) (conflicts, needs bool) {
 // on the local repository, the same as the Branches menu, and the forge only
 // sees the push the user makes afterwards.
 func (a *app) changeRequestUpdateNotice(item forge.ChangeRequest) {
-	detail := a.changeRequests.detail
-	if detail == nil || item.State != forge.StateOpen || item.CrossRepo || item.SourceBranch == "" || item.TargetBranch == "" {
-		return
-	}
-	conflicts, needs := requestNeedsUpdate(detail.MergeStatus)
-	if !needs {
-		return
-	}
-
-	message, color := tr("This request is behind its target branch."), s.Palette.Warning
-	if conflicts {
-		message, color = tr("This request has conflicts with its target branch."), s.Palette.Danger
-	}
-	remote := a.requestRemoteName()
-	ui.Row().Style(s.Gap(10), s.Wrap(true), s.Align(s.Center)).Children(func() {
-		ui.Text(message).Style(s.TextColor(color), s.FontWeight(s.Bold))
-		navButton(tr("Update branch")).
-			Disabled(a.actionBusy || a.session == nil || remote == "").
-			Tooltip(tr("Check the branch out and rebase it onto the target branch")).OnClick(func() {
-			a.confirmUpdateRequestBranch(item, remote)
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // requestRemoteName is the remote the request's branches live on: origin when
@@ -1315,54 +967,7 @@ func (a *app) requestRemoteName() string {
 }
 
 func (a *app) changeRequestDisplayOptions() {
-	c := ui.Current()
-	if !a.changeRequests.showDisplay {
-		return
-	}
-	theme := c.Theme()
-	closeModal := func() { a.changeRequests.showDisplay = false }
-	ui.Overlay(func() {
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(s.Width(380), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12), s.Background(s.Palette.
-				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius+8)).
-				Role(ui.RoleDialog).Label(tr("Display options"))
-			panel.Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Icon(settingsIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-						ui.Text(tr("Display options")).Style(s.FontSize(18), s.FontWeight(s.Bold))
-						ui.Text(tr("Choose which parts to show")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-					})
-					iconButton("Close", "Escape", closeIcon, false, closeModal)
-				})
-				ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(4, 0)).Children(func() {
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					for _, part := range requestParts {
-						part := part
-						visible := a.requestPartVisible(part.id)
-						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-						c.Key("display:" + part.id)
-						// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep visible in a *ui.Signal and pass it
-						// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-						if recordedInput(ui.Checkbox(&visible, tr(part.label))).Changed() {
-							a.setRequestPartVisible(part.id, visible)
-						}
-					}
-				})
-				ui.Row().Style(s.Justify(s.End)).Children(func() {
-					iconTextButton("Done", "Close", commandSuccessIcon, true, closeModal)
-				})
-			})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				closeModal()
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 type requestTab struct {
@@ -1374,165 +979,22 @@ type requestTab struct {
 // changeRequestTabs is GitLab's Overview / Commits / Changes strip, each with
 // a count. Parts the user turned off leave the strip or the Overview.
 func (a *app) changeRequestTabs(detail forge.Detail) {
-	tabs := []requestTab{{id: "overview", label: tr("Overview"), count: userDiscussionCount(detail.Discussions)}}
-	if a.requestPartVisible(requestPartCommits) {
-		tabs = append(tabs, requestTab{id: requestPartCommits, label: tr("Commits"), count: len(detail.Commits)})
-	}
-	if a.requestPartVisible(requestPartChanges) {
-		tabs = append(tabs, requestTab{id: requestPartChanges, label: tr("Changes"), count: len(detail.Files)})
-	}
-	if len(detail.Checks) > 0 {
-		tabs = append(tabs, requestTab{id: requestPartChecks, label: tr("Checks"), count: len(detail.Checks)})
-	}
-	if a.changeRequests.tab >= len(tabs) {
-		a.changeRequests.tab = 0
-	}
-	// TODO(mygo 1.0): ui.TabsBase takes a signal in 1.0, not a pointer: keep a.changeRequests.tab in a *ui.Signal and pass it
-	strip := ui.TabsBase(&a.changeRequests.tab)
-	recordedInput(strip.List)
-	// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .FillWidth is an attribute now: put s.Width(s.Fill) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
-	strip.List.Gap(2).FillWidth().AlignItems(s.Center).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for i, tab := range tabs {
-			selected := i == a.changeRequests.tab
-			// TODO(mygo 1.0): .Tab() takes no index in 1.0: the first call makes tab 0, the next tab 1, so call it in their order (it was i)
-			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-			element := strip.Tab().Padding(0, 12).Radius(0)
-			element.Children(func() {
-				ui.Column().Style(s.Gap(0)).Children(func() {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Padding(8, 0)).Children(func() {
-						text := ui.Text(tab.label)
-						if selected {
-							// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-							text.Bold()
-						} else {
-							// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-							text.TextColor(s.Palette.TextMuted)
-						}
-						if tab.count > 0 {
-							ui.Badge(fmt.Sprintf("%d", tab.count))
-						}
-					})
-					line := ui.Box().Style(s.Width(s.Fill), s.Height(2))
-					if selected {
-						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						line.Background(s.Palette.Accent)
-					}
-				})
-			})
-		}
-		if detail.MergeStatus != "" {
-			ui.Box().Style(s.Grow(1))
-			pill(decisionLabel(detail.MergeStatus), decisionColor(detail.MergeStatus), nil)
-		}
-	})
-	ui.Divider()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if tabs[a.changeRequests.tab].id == requestPartChanges {
-		if a.changeRequests.mutationErr != "" {
-			ui.Text(a.changeRequests.mutationErr).Style(s.TextColor(s.Palette.Danger))
-		}
-		if a.changeRequests.diffMax {
-			// One diff state is drawn at a time: the full-window view has it now.
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-				ui.Text(tr("The changes are open in the drawer.")).Style(s.TextColor(s.Palette.TextMuted))
-				// TODO(mygo 1.0): this handler changes a.changeRequests.diffMax, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				navButton(tr("Close the changes")).OnClick(func() {
-					a.changeRequests.diffMax = false
-				})
-			})
-			return
-		}
-		a.changeRequestFiles(detail, false)
-		return
-	}
-	ui.ScrollView().Style(s.Grow(1)).Children(func() {
-		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Padding(2, 0, 12).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if a.changeRequests.mutationErr != "" {
-				ui.Text(a.changeRequests.mutationErr).Style(s.TextColor(s.Palette.Danger))
-			}
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			switch tabs[a.changeRequests.tab].id {
-			case requestPartCommits:
-				a.changeRequestCommits(detail)
-			case requestPartChecks:
-				a.changeRequestChecks(detail)
-			default:
-				ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Start)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(14)).Children(func() { a.changeRequestOverview(detail) })
-					if a.requestPartVisible(requestPartSidebar) {
-						a.changeRequestSidebar(detail)
-					}
-				})
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 func (a *app) changeRequestOverview(detail forge.Detail) {
-	c := ui.Current()
-	theme := c.Theme()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.requestPartVisible(requestPartDescription) {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius+2)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-				ui.Text(tr("Description")).Style(s.FontWeight(s.Bold), s.Grow(1))
-				label, tip := "Show raw Markdown", "Show the Markdown source"
-				if a.changeRequests.rawMarkdown {
-					label, tip = "Show rendered Markdown", "Show the rendered description"
-				}
-				flatIconButton(label, tip, rawMarkdownIcon, 15, 4, false,
-					func() { a.changeRequests.rawMarkdown = !a.changeRequests.rawMarkdown })
-			})
-			if strings.TrimSpace(detail.Description) == "" {
-				ui.Text(tr("No description provided")).Style(s.TextColor(s.Palette.TextMuted))
-			} else {
-				a.requestMarkdown("description", detail.Description)
-			}
-		})
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if !a.requestReadOnly() {
-		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		c.Key("request-comment-composer")
-		ui.Column().Style(s.Width(s.Fill), s.Gap(7), s.Padding(10), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius+2)).Children(func() {
-			// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.changeRequests.commentDraft in a *ui.Signal and pass it
-			ui.TextArea(&a.changeRequests.commentDraft).
-				Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).
-				Style(s.Height(72))
-			ui.Row().Style(s.Justify(s.End)).Children(func() {
-				navPrimaryButton(tr("Post comment")).
-					Disabled(a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.commentDraft) == "").OnClick(func() {
-					a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationComment, Body: a.changeRequests.commentDraft})
-				})
-			})
-		})
-	}
-	if a.requestPartVisible(requestPartDiscussions) {
-		a.changeRequestDiscussions(detail)
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // browserLink is a quiet text button that opens a page on the hosting site.
 func (a *app) browserLink(label, address string) {
-	iconTextButtonState(label, "Open in your browser", externalLinkIcon, false,
-		address == "" || a.openExternalURL == nil, func() { a.openExternalURL(address) })
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // underlinedLink is a short underlined word that opens a page in the browser,
 // with the full description as its tooltip.
 func (a *app) underlinedLink(label, tooltip, address string) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if address == "" || !ui.SafeToOpen(address) {
-		ui.Text(label).Style(s.TextColor(s.Palette.TextMuted))
-		return
-	}
-	recordedInput(ui.Link(label, address)).Tooltip(tooltip)
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 func sha1Hex(text string) string {
@@ -1565,123 +1027,11 @@ func requestFileURL(item forge.ChangeRequest, path string) string {
 
 // changeRequestChecks lists the CI runs of the head commit, worst first.
 func (a *app) changeRequestChecks(detail forge.Detail) {
-	c := ui.Current()
-	theme := c.Theme()
-	rank := func(check forge.Check) int {
-		switch {
-		case check.Status != "completed":
-			return 1
-		case check.Conclusion == "failure" || check.Conclusion == "timed_out" || check.Conclusion == "cancelled" || check.Conclusion == "action_required":
-			return 0
-		case check.Conclusion == "success":
-			return 3
-		}
-		return 2
-	}
-	checks := slices.Clone(detail.Checks)
-	sort.SliceStable(checks, func(i, j int) bool { return rank(checks[i]) < rank(checks[j]) })
-	failed, running := 0, 0
-	for _, check := range checks {
-		switch rank(check) {
-		case 0:
-			failed++
-		case 1:
-			running++
-		}
-	}
-	summary := trf("%d checks", len(checks))
-	switch {
-	case failed > 0:
-		summary = trf("%d failing, %d total", failed, len(checks))
-	case running > 0:
-		summary = trf("%d running, %d total", running, len(checks))
-	}
-	ui.Text(summary).Style(s.TextColor(s.Palette.TextMuted))
-	for i, check := range checks {
-		check, i := check, i
-		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		c.Key(fmt.Sprintf("check:%d:%s", i, check.Name))
-		color, label := s.Palette.TextMuted, check.Conclusion
-		switch rank(check) {
-		case 0:
-			color = s.Palette.Danger
-		case 1:
-			color, label = s.Palette.Warning, strings.ReplaceAll(check.Status, "_", " ")
-		case 3:
-			color = s.Palette.Success
-		}
-		label = strings.ReplaceAll(label, "_", " ")
-		card := navButtonBase().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Padding(7, 10), s.BorderWidth(1), s.BorderColor(s.Palette.
-			Border), s.Radius(theme.Radius)).Tooltip(tr("Open check in browser")).
-			Disabled(check.URL == "" || a.openExternalURL == nil)
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if card.Hovered() {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			card.Background(s.Palette.SurfaceHover)
-		}
-		card.Children(func() {
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-				ui.Text(check.Name).Style(s.SingleLine(true)).Tooltip(check.Name)
-				if sub := strings.TrimSpace(check.Summary); sub != "" {
-					ui.Text(sub).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true)).Tooltip(sub)
-				} else if check.App != "" {
-					ui.Text(check.App).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
-				}
-			})
-			pill(label, color, nil)
-			ui.Icon(externalLinkIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		})
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if card.Clicked() && check.URL != "" && a.openExternalURL != nil {
-			a.openExternalURL(check.URL)
-		}
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 func (a *app) changeRequestCommits(detail forge.Detail) {
-	c := ui.Current()
-	theme := c.Theme()
-	item, _ := a.selectedChangeRequest()
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, scrollbarGutter(theme), 0, 0)).Children(func() {
-		ui.Text(fmt.Sprintf("%d", len(detail.Commits))+" "+tr("Commits")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
-		a.underlinedLink(tr("All"), tr("All commits in browser"), requestSectionURL(item, "commits"))
-	})
-	if len(detail.Commits) == 0 {
-		ui.Text(tr("No commits reported")).Style(s.TextColor(s.Palette.TextMuted))
-	}
-	// The cards sit close together in their own column: the page's wide gap is
-	// for its sections, and a long history would otherwise be mostly empty space.
-	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-		for _, commit := range detail.Commits {
-			commit := commit
-			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			c.Key("review-commit:" + commit.SHA)
-			target := requestCommitURL(item, commit.SHA)
-			card := navButtonBase().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Padding(5, 10), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius)).Tooltip(tr("Open commit in browser")).
-				Disabled(target == "" || a.openExternalURL == nil)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			if card.Hovered() {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				card.Background(s.Palette.SurfaceHover)
-			}
-			card.Children(func() {
-				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
-					ui.Text(commit.Title).Style(s.SingleLine(true)).Tooltip(commit.Title)
-					ui.Text(commit.Author).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-				})
-				if len(commit.SHA) >= 8 {
-					// TODO(mygo 1.0): .Font(a.settings.BufferFont) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(commit.SHA[:8]).Style(s.TextColor(s.Palette.TextMuted), s.Font(a.settings.BufferFont), s.FontSize(theme.FontSize-1))
-				}
-				ui.Icon(externalLinkIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			})
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if card.Clicked() && target != "" && a.openExternalURL != nil {
-				a.openExternalURL(target)
-			}
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // requestFullPatch gives a provider's per-file hunks the git header the shared
@@ -1713,37 +1063,8 @@ func requestFullPatch(file forge.ChangedFile) string {
 
 // requestDiffState builds, once per file, the viewer state for a request's file.
 func (a *app) requestDiffState(item forge.ChangeRequest, file forge.ChangedFile) *editor.DiffState {
-	state := &a.changeRequests
-	key := fmt.Sprintf("%s|%s|%d", changeRequestKey(item), file.Path, len(file.Patch))
-	if state.diffKey == key {
-		return state.diffState
-	}
-	if state.diffKey != "" {
-		state.diffCache = append([]requestDiffEntry{{state.diffKey, state.diffState, state.diffErr}}, state.diffCache...)
-		if len(state.diffCache) > requestDiffCacheSize {
-			state.diffCache = state.diffCache[:requestDiffCacheSize]
-		}
-	}
-	for i, entry := range state.diffCache {
-		if entry.key == key {
-			state.diffCache = append(state.diffCache[:i:i], state.diffCache[i+1:]...)
-			state.diffKey, state.diffState, state.diffErr = key, entry.state, entry.err
-			return entry.state
-		}
-	}
-	state.diffKey, state.diffState, state.diffErr = key, nil, ""
-	built, err := buildDiffState(a.diffLayout(), a.diffWrap, repository.File{Path: file.Path},
-		repository.Diff{Patch: requestFullPatch(file), Kind: "Request"}, repository.DiffOptions{ContextLines: 3})
-	if err != nil {
-		state.diffErr = safeError(err)
-		return nil
-	}
-	if built != nil {
-		built.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
-		built.LineHeight = float32(a.settings.BufferLineHeight)
-	}
-	state.diffState = built
-	return built
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
+	return *new(*editor.DiffState)
 }
 
 func fileStatusInitial(status string) string {
@@ -1769,13 +1090,12 @@ func (a *app) requestChosenFile(detail forge.Detail) (forge.ChangedFile, int) {
 	return detail.Files[0], 0
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // changeRequestFiles is the Changes tab as History shows a commit: the files on
 // the left, the chosen file's diff beside them in the shared diff viewer, a
 // divider between them to drag, and a button to fold the file list away.
 // requestFileMenu is the right-click menu of a changed file: its path, its
 // address on the hosting site, and the site itself.
-func (a *app) requestFileMenu(m *ui.Menu, services ui.Services, item forge.ChangeRequest, file forge.ChangedFile) {
+func (a *app) requestFileMenu(m *ui.Menu, services uiServices, item forge.ChangeRequest, file forge.ChangedFile) {
 	address := requestFileURL(item, file.Path)
 	m.Item(tr("Open in browser")).Disabled(address == "" || a.openExternalURL == nil).OnClick(func() {
 		a.openExternalURL(address)
@@ -1805,283 +1125,20 @@ func (a *app) requestFileMenu(m *ui.Menu, services ui.Services, item forge.Chang
 }
 
 func (a *app) changeRequestFiles(detail forge.Detail, maximized bool) {
-	c := ui.Current()
-	theme := c.Theme()
-	item, _ := a.selectedChangeRequest()
-	if len(detail.Files) == 0 {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(8, 0)).Children(func() {
-			ui.Text(tr("No changed files reported")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
-			a.browserLink(tr("All changes in browser"), requestSectionURL(item, "changes"))
-		})
-		return
-	}
-	if a.changeRequests.filesWidth <= 0 {
-		a.changeRequests.filesWidth = 290
-	}
-	_, chosen := a.requestChosenFile(detail)
-	// A plain split: no drawn divider and no rail, only an invisible edge to
-	// drag between the files and the diff.
-	host := ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Padding(8, 0, 0, 0), s.Align(s.Stretch))
-	// open eases between 0 (folded) and 1 (shown), like the other panes; it
-	// starts at its target so a pane built folded or open does not animate.
-	open := b2f(!a.changeRequests.filesCollapsed)
-	if paneCollapseDuration > 0 {
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		open = host.Animate("files-open", open, paneCollapseDuration)
-	}
-	files := func(width float32) {
-		ui.Column().Style(s.Width(width), s.NoShrink(true), s.Gap(6), s.Padding(0, 4, 0, 0)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-				ui.Icon(folderIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
-				ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1))
-				ui.Badge(fmt.Sprintf("%d", len(detail.Files)))
-				finderOpen := a.changeRequests.fileSearchOpen
-				label, tip := "Find a file", "Search the changed files by path"
-				if finderOpen {
-					label, tip = "Close file finder", "Close the file search and show every file"
-				}
-				finder := compactIconButton(navButton("")).Label(tr(label)).Tooltip(tr(tip)).Checked(finderOpen)
-				color := s.Palette.Text
-				if finderOpen {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					finder.Background(s.Palette.Accent.Alpha(0.14))
-					color = s.Palette.Accent
-				}
-				finder.Children(func() { ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(color)) })
-				// TODO(mygo 1.0): this handler changes a.changeRequests.fileSearchOpen, a.changeRequests.fileQuery, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				finder.OnClick(func() {
-					a.changeRequests.fileSearchOpen = !finderOpen
-					if !a.changeRequests.fileSearchOpen {
-						a.changeRequests.fileQuery = ""
-					}
-				})
-				flatIconButton("Collapse changed files", "Collapse changed files", paneExpandedIcon, 15, 3, false,
-					func() { a.changeRequests.filesCollapsed = true })
-			})
-			query := strings.ToLower(strings.TrimSpace(a.changeRequests.fileQuery))
-			shown := make([]int, 0, len(detail.Files))
-			for i, entry := range detail.Files {
-				if query == "" || strings.Contains(strings.ToLower(entry.Path+"\n"+entry.PreviousPath), query) {
-					shown = append(shown, i)
-				}
-			}
-			// The tab and the drawer can both be built in the frame the drawer
-			// opens, and one handle may only bind one input per build.
-			searchHandle := &a.changeRequests.fileSearch
-			if maximized {
-				searchHandle = &a.changeRequests.drawerSearch
-			}
-			if a.changeRequests.fileSearchOpen {
-				input := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Padding(4, 8), s.Background(s.Palette.
-					Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
-					Border), s.Radius(theme.Radius))
-				var edit ui.Element
-				input.Children(func() {
-					ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
-					// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changeRequests.fileQuery in a *ui.Signal and pass it
-					// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-					edit = recordedField(ui.TextInputBase(&a.changeRequests.fileQuery)).Style(s.Grow(1), s.MinWidth(0)).Bind(searchHandle).
-						AutoFocus().Label(tr("Find a file")).Placeholder(tr("Find a file"))
-					if strings.TrimSpace(a.changeRequests.fileQuery) != "" {
-						ui.Textf("%d / %d", len(shown), len(detail.Files)).
-							Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-						flatIconButton("Clear file search", "Show every file", closeIcon, 11, 3, false,
-							func() { a.changeRequests.fileQuery = "" })
-					}
-				})
-				edit.OnTextKey(func(key ui.TextKey) bool {
-					if key.Key == ui.KeyEscape && key.Mods == 0 {
-						a.changeRequests.fileSearchOpen = false
-						a.changeRequests.fileQuery = ""
-						return true
-					}
-					return false
-				})
-			}
-			if len(shown) == 0 {
-				listSearchEmpty("No files match this filter")
-				return
-			}
-			// Only the rows in view are built: a change of hundreds of files
-			// would otherwise lay out all of them on every frame.
-			fileList := &a.changeRequests.fileList
-			if maximized {
-				fileList = &a.changeRequests.drawerFileList
-			}
-			// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-			ui.List(fileList, len(shown)).Style(s.Grow(1)).Label(tr("Changed files")).Rows(func(r ui.ListRow) {
-				c := r.Context
-				i := shown[r.Index]
-				entry := detail.Files[i]
-				button := navButtonBase(c).Style(s.Width(s.Fill), s.Gap(7), s.Padding(5, 8), s.Align(s.Center), s.Radius(theme.Radius))
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				if i == chosen {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					button.Background(s.Palette.Accent.Alpha(0.16))
-				} else if button.Hovered() {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					button.Background(s.Palette.SurfaceHover)
-				}
-				button.Children(func() {
-					pill(c, fileStatusInitial(entry.Status), fileStatusColor(theme, entry.Status), nil)
-					ui.Text(c, entry.Path).Style(s.Grow(1), s.SingleLine(true)).Tooltip(entry.Path)
-					ui.Text(c, fmt.Sprintf("+%d", entry.Additions)).Style(s.TextColor(s.Palette.Success), s.FontSize(theme.FontSize-2))
-					ui.Text(c, fmt.Sprintf("−%d", entry.Deletions)).Style(s.TextColor(s.Palette.Danger), s.FontSize(theme.FontSize-2))
-				})
-				button.PopoverMenu(func(m *ui.Menu) { a.requestFileMenu(m, c.Services(), item, entry) })
-				// TODO(mygo 1.0): this handler changes a.changeRequests.expandedFile, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				button.OnClick(func() {
-					a.changeRequests.expandedFile = entry.Path
-				})
-			})
-		})
-	}
-	const railWidth = 34
-	host.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if a.changeRequests.filesCollapsed && open <= 0 || open > 0 && open < paneRailShowsBelow {
-			// The folded file list leaves a slim rail with the way back; mid-slide
-			// the rail is drawn at the shrinking width so it never pops in.
-			width := float32(railWidth) + max(a.changeRequests.filesWidth-railWidth, 0)*open
-			// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			rail := ui.Column().Style(s.Width(width), s.NoShrink(true), s.Align(s.Center), s.Padding(8, 0), s.Overflow(s.Clip), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius+4))
-			rail.Children(func() {
-				flatIconButton("Expand changed files", "Expand changed files", paneCollapsedIcon, 15, 4, false,
-					func() { a.changeRequests.filesCollapsed = false })
-			})
-			ui.Box().Style(s.Width(8), s.NoShrink(true))
-		} else if open < 1 {
-			width := float32(railWidth) + max(a.changeRequests.filesWidth-railWidth, 0)*open
-			// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Column().Style(s.Width(width), s.NoShrink(true), s.Overflow(s.Clip)).Children(func() { files(a.changeRequests.filesWidth) })
-			ui.Box().Style(s.Width(8), s.NoShrink(true))
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if open >= 1 && !a.changeRequests.filesCollapsed {
-			files(a.changeRequests.filesWidth)
-			// A thin line, drawn in the middle of a wider edge that takes the drag.
-			edge := ui.Column().Style(s.Width(10), s.NoShrink(true), s.Align(s.Center), s.Cursor(s.CursorResizeEW)).Label(tr("Drag to resize"))
-			line := s.Palette.Border
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			if edge.Hovered() {
-				line = s.Palette.Accent
-			}
-			edge.Children(func() {
-				ui.Box().Style(s.Width(1), s.Grow(1), s.Background(line))
-			})
-			// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-			if dx, _, held := edge.Dragged(); held && dx != 0 {
-				a.changeRequests.filesWidth = min(max(a.changeRequests.filesWidth+dx, 180), 560)
-			}
-		}
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Padding(0, 0, 0, 4)).Children(func() {
-			a.requestDiffPane(detail, maximized)
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // requestDiffPane is the chosen file's header and diff, shared by the Changes
 // tab and its whole-window view.
 func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
-	c := ui.Current()
-	theme := c.Theme()
-	item, _ := a.selectedChangeRequest()
-	file, _ := a.requestChosenFile(detail)
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-		ui.Text(file.Path).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true)).Tooltip(file.Path)
-		if file.Status != "" {
-			pill(file.Status, fileStatusColor(theme, file.Status), nil)
-		}
-		a.diffLayoutButton()
-		a.diffWrapButton()
-		if !maximized {
-			iconButton("Expand diff", "Open the changes in a drawer", expandIcon, false,
-				func() { a.changeRequests.diffMax = true })
-		}
-	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if file.Patch == "" || file.Truncated {
-		note := tr("The diff is too large or not provided here.")
-		if file.Patch == "" && !file.Truncated {
-			note = tr("No text diff here (binary, renamed or empty).")
-		}
-		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-			ui.Text(note).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-			a.browserLink(tr("View in browser"), requestFileURL(item, file.Path))
-		})
-		if file.Patch == "" {
-			return
-		}
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if state := a.requestDiffState(item, file); state != nil {
-		if file.Truncated {
-			ui.Text(tr("This diff is shortened.")).Style(s.TextColor(s.Palette.Warning), s.FontSize(theme.FontSize-1))
-		}
-		editor.DiffView(state).Grow(1)
-	} else if a.changeRequests.diffErr != "" {
-		ui.Text(a.changeRequests.diffErr).Style(s.TextColor(s.Palette.Danger))
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // requestDiffFullscreen is the drawer for a request's changes, as the file
 // history has one: files and diff side by side, an outward edge to drag, and a
 // click on the dimmed page, Escape or the buttons to close it.
 func (a *app) requestDiffFullscreen(overlayTopInset float32) {
-	c := ui.Current()
-	detail := a.changeRequests.detail
-	item, hasItem := a.selectedChangeRequest()
-	if !a.changeRequests.diffMax || detail == nil || len(detail.Files) == 0 || !hasItem || a.workspaceTab != sectionPullRequests {
-		a.changeRequests.diffMax = false
-		return
-	}
-	theme := c.Theme()
-	closeDrawer := func() { a.changeRequests.diffMax = false }
-	ui.Overlay(func() {
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(overlayTopInset), s.Right(0), s.Bottom(0), s.Background(s.RGBA(0, 0, 0, 0.3))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			width := &a.changeRequests.drawerWidth
-			if *width < 30 {
-				*width = 88
-			}
-			*width = min(*width, 98)
-			// TODO(mygo 1.0): .WidthPercent(100 - *width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(s.Percent(100-*width))).
-				Tooltip(tr("Close the changes")).OnClick(closeDrawer)
-			// TODO(mygo 1.0): .WidthPercent(*width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Column().Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0), s.Width(s.Percent(*width)), s.Padding(islandGap/2), s.Gap(0), s.Background(islandBackdrop(theme))).
-				Role(ui.RoleDialog).Label(tr("Changed files")).Children(func() {
-				islandCard(ui.Column().Style(s.Gap(5), s.Padding(10, 12))).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-						iconButton("Close the changes", "Escape", chevronLeftIcon, false, closeDrawer)
-						ui.Icon(diffSplitIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
-						ui.Textf("%s #%d", changeRequestKind(item.Provider), item.Number).Style(s.FontSize(16), s.FontWeight(s.Bold))
-						a.requestTitle(item.Title).Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(item.Title)
-						ui.Badge(fmt.Sprintf("%d %s", len(detail.Files), tr("Changed files")))
-						iconButton("Close the changes", "Escape", closeIcon, false, closeDrawer)
-					})
-				})
-				islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
-					a.changeRequestFiles(*detail, true)
-				})
-			})
-			// TODO(mygo 1.0): .LeftPercent(100 - *width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			handle := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(s.Percent(100-*width)), s.Width(10), s.Cursor(s.CursorResizeEW)).Translate(-5, 0).Label(tr("Drag to resize"))
-			// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-			if dx, _, held := handle.Dragged(); held && dx != 0 {
-				if total := back.Bounds().W; total > 0 {
-					*width = min(max(*width-dx*100/total, 30), 98)
-				}
-			}
-			back.OverlayShortcut(0, ui.KeyEscape, func() {
-				closeDrawer()
-			})
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 func userDiscussionCount(discussions []forge.Discussion) int {
@@ -2103,7 +1160,7 @@ func requestTime(t time.Time) string {
 
 // avatarInitial is a round letter mark standing in for a profile picture.
 func (a *app) personAvatar(name, avatarURL string, size float32) {
-	a.urlAvatar(name, avatarURL, size)
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 var (
@@ -2137,113 +1194,17 @@ func (a *app) requestActivityEntries(detail forge.Detail) []forge.Discussion {
 // changeRequestDiscussions is GitLab's Activity: system events and discussion
 // threads on one timeline, oldest first.
 func (a *app) changeRequestDiscussions(detail forge.Detail) {
-	c := ui.Current()
-	theme := c.Theme()
-	entries := a.requestActivityEntries(detail)
-	ui.Text(tr("Activity")).Style(s.FontSize(theme.FontSize+4), s.FontWeight(s.Bold))
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if len(entries) == 0 {
-		ui.Text(tr("No discussions yet")).Style(s.TextColor(s.Palette.TextMuted))
-		return
-	}
-	// No gap between entries, so the timeline line stays unbroken.
-	ui.Column().Style(s.Width(s.Fill), s.Gap(0)).Children(func() {
-		for i, entry := range entries {
-			entry, first, last := entry, i == 0, i == len(entries)-1
-			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			c.Key("review-activity:" + entry.ID)
-			if entry.System {
-				a.activityEvent(detail, entry, first, last)
-			} else {
-				a.activityThread(detail, entry, first, last)
-			}
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // timelineRow draws one entry beside the timeline's vertical line. node is the
 // marker on the line; content fills the rest.
 func timelineRow(size float32, first, last bool, node, content func()) {
-	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
-		// Both are absolute and the marker comes last, so it is painted over
-		// the line; an opaque backing hides the line behind it.
-		// The line runs from the first marker's centre to the last's.
-		center := size / 2
-		if size < 12 {
-			center = 9.5
-		}
-		line := ui.Box().Style(s.Position(s.Absolute), s.Left(13.5), s.Width(1), s.Background(s.Palette.Border))
-		if first {
-			// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
-			line.Top(center)
-		} else {
-			// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
-			line.Top(0)
-		}
-		if last {
-			// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
-			line.Height(max(center-line0(first, center), 0))
-		} else {
-			// TODO(mygo 1.0): .Bottom is an attribute now: put s.Bottom(…) in the element's Style, given a signal or a function of the state
-			line.Bottom(0)
-		}
-		// size is the marker's width, so it can be centered on the line by hand.
-		ui.Column().Style(s.Position(s.Absolute), s.Left((28-size)/2), s.Top(0), s.Width(size)).Children(node)
-		ui.Box().Style(s.Width(28), s.NoShrink(true))
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Padding(0, 0, 14, 0)).Children(content)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 func (a *app) activityEvent(detail forge.Detail, note forge.Discussion, isFirst, last bool) {
-	c := ui.Current()
-	first, rest, _ := strings.Cut(strings.TrimSpace(htmlNoteToMarkdown(note.Body)), "\n")
-	first = strings.ReplaceAll(first, "**", "")
-	approved := strings.HasPrefix(first, "approved this merge request")
-	markerSize := float32(9)
-	if approved {
-		markerSize = 22
-	}
-	timelineRow(markerSize, isFirst, last, func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if approved {
-			ui.Box().Style(s.Width(22), s.Height(22), s.Radius(11), s.Background(s.Palette.Background), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				// TODO(mygo 1.0): .Background(s.Palette.Success.Alpha(0.2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(22), s.Height(22), s.Radius(11), s.Background(s.Palette.Success.Alpha(0.2))).PassThrough(true)
-				ui.Icon(checkCircleIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Success))
-			})
-			return
-		}
-		ui.Box().Style(s.Width(9), s.Height(9), s.Radius(5), s.Margin(5, 0, 0, 0), s.Background(s.Palette.TextMuted), s.BorderWidth(2), s.BorderColor(s.Palette.Background))
-	}, func() {
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-			ui.Text(note.Author).Style(s.FontWeight(s.Bold))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ids := activityLabelIDs.FindAllStringSubmatch(first, -1); len(ids) > 0 && activityLabelNote.MatchString(first) {
-				verb, _, _ := strings.Cut(first, " ")
-				ui.Text(verb).Style(s.TextColor(s.Palette.TextMuted))
-				for _, id := range ids {
-					number, _ := strconv.ParseInt(id[1], 10, 64)
-					name := detail.LabelNames[number]
-					if name == "" {
-						name = "~" + id[1]
-					}
-					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					c.Key("event-label:" + name)
-					a.requestLabel(name)
-				}
-				ui.Text(tr("label")).Style(s.TextColor(s.Palette.TextMuted))
-			} else {
-				ui.Text(first).Style(s.TextColor(s.Palette.TextMuted), s.MinWidth(0)).Selectable()
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if age := relativeTime(note.CreatedAt); age != "" {
-				ui.Text(age).Style(s.TextColor(s.Palette.TextMuted)).Tooltip(requestTime(note.CreatedAt))
-			}
-		})
-		if strings.TrimSpace(rest) != "" {
-			a.requestMarkdown("event:"+note.ID, rest)
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // threadOpen says whether a thread's replies are shown: resolved threads start
@@ -2257,212 +1218,19 @@ func (a *app) threadOpen(d forge.Discussion) bool {
 }
 
 func (a *app) activityThread(detail forge.Detail, d forge.Discussion, first, last bool) {
-	c := ui.Current()
-	theme := c.Theme()
-	onDiff := d.Path != ""
-	timelineRow(28, first, last, func() {
-		a.personAvatar(d.Author, d.AuthorAvatar, 28)
-	}, func() {
-		ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(theme.Radius+2), s.Overflow(s.Clip)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(10, 12)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-					ui.Text(d.Author).Style(s.FontWeight(s.Bold))
-					if onDiff {
-						where := tr("the diff")
-						if d.Outdated {
-							where = tr("an old version of the diff")
-						}
-						ui.Text(tr("started a thread on")).Style(s.TextColor(s.Palette.TextMuted))
-						ui.Text(where).Style(s.FontWeight(s.Bold))
-					}
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if age := relativeTime(d.CreatedAt); age != "" {
-						ui.Text(age).Style(s.TextColor(s.Palette.TextMuted)).Tooltip(requestTime(d.CreatedAt))
-					}
-					if d.State != "" {
-						pill(d.State, decisionColor(d.State), nil)
-					}
-				})
-				if d.Resolved {
-					line := tr("Resolved")
-					if age := relativeTime(d.ResolvedAt); age != "" {
-						line += " " + age
-					}
-					if d.ResolvedBy != "" {
-						line += " " + tr("by") + " " + d.ResolvedBy
-					}
-					ui.Text(line).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-				}
-			})
-			open := onDiff && len(d.Replies) > 0 || onDiff && d.Resolved
-			if open {
-				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				c.Key("thread-toggle:" + d.ID)
-				shown := a.threadOpen(d)
-				toggle := navButtonBase().Style(s.Width(s.Fill), s.Justify(s.Start), s.Gap(8), s.Padding(8, 12), s.Align(s.Center), s.Background(s.Palette.Surface))
-				toggle.Children(func() {
-					icon := chevronRightIcon
-					if shown {
-						icon = chevronDownIcon
-					}
-					ui.Icon(icon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-					// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					switch {
-					case shown:
-						ui.Text(tr("Collapse replies")).Style(s.TextColor(s.Palette.Accent))
-					case len(d.Replies) > 0:
-						last := d.Replies[len(d.Replies)-1]
-						noun := tr("reply")
-						if len(d.Replies) != 1 {
-							noun = tr("replies")
-						}
-						ui.Textf("%d %s", len(d.Replies), noun).Style(s.TextColor(s.Palette.Accent))
-						ui.Text(tr("Last reply by") + " " + last.Author + " " + relativeTime(last.CreatedAt)).Style(s.TextColor(s.Palette.TextMuted))
-					default:
-						ui.Text(tr("Show comment")).Style(s.TextColor(s.Palette.Accent))
-					}
-				})
-				// TODO(mygo 1.0): this handler changes a.changeRequests.threadFlip, a.changeRequests.threadFlip[d.ID], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				toggle.OnClick(func() {
-					if a.changeRequests.threadFlip == nil {
-						a.changeRequests.threadFlip = map[string]bool{}
-					}
-					a.changeRequests.threadFlip[d.ID] = !a.changeRequests.threadFlip[d.ID]
-				})
-				if !shown {
-					return
-				}
-			}
-			if onDiff {
-				a.discussionSnippet(detail, d)
-			}
-			ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 12)).Children(func() {
-				if strings.TrimSpace(d.Body) != "" {
-					a.requestMarkdown("discussion:"+d.ID, d.Body)
-				}
-				for _, reply := range d.Replies {
-					reply := reply
-					c.Key("review-reply:" + reply.ID)
-					// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Row().Style(s.Width(s.Fill), s.Gap(9), s.Padding(8, 10), s.Background(s.Palette.Surface.Alpha(0.5)), s.Radius(theme.Radius)).Children(func() {
-						a.personAvatar(reply.Author, reply.AuthorAvatar, 24)
-						ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
-							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-								ui.Text(reply.Author).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-1))
-								ui.Text(relativeTime(reply.CreatedAt)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1)).Tooltip(requestTime(reply.CreatedAt))
-							})
-							a.requestMarkdown("reply:"+reply.ID, reply.Body)
-						})
-					})
-				}
-				a.discussionActions(d)
-			})
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // discussionActions are the write controls under a thread: resolve, reply and
 // the reply box. A read-only token has none of them.
 func (a *app) discussionActions(d forge.Discussion) {
-	c := ui.Current()
-	if a.requestReadOnly() {
-		return
-	}
-	ui.Row().Style(s.Gap(7)).Children(func() {
-		if d.Resolvable {
-			label := tr("Resolve")
-			if d.Resolved {
-				label = tr("Reopen")
-			}
-			navButton(label).Disabled(a.changeRequests.mutationBusy).OnClick(func() {
-				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationResolve, Discussion: d, Resolved: !d.Resolved})
-			})
-		}
-		// TODO(mygo 1.0): this handler changes a.changeRequests.replyFor, a.changeRequests.replyDraft, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-		navButton(tr("Reply")).Disabled(a.changeRequests.mutationBusy).OnClick(func() {
-			a.changeRequests.replyFor = d.ID
-			a.changeRequests.replyDraft = ""
-		})
-	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.changeRequests.replyFor == d.ID {
-		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		c.Key("discussion-reply-composer:" + d.ID)
-		ui.Column().Style(s.Gap(6)).Children(func() {
-			// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.changeRequests.replyDraft in a *ui.Signal and pass it
-			ui.TextArea(&a.changeRequests.replyDraft).
-				Placeholder(tr("Write a reply using Markdown")).Label(tr("Reply to discussion")).
-				Style(s.Height(64)).AutoFocus()
-			ui.Row().Style(s.Justify(s.End), s.Gap(7)).Children(func() {
-				navButton(tr("Cancel")).Disabled(a.changeRequests.mutationBusy).OnClick(func() {
-					a.changeRequests.replyFor = ""
-					a.changeRequests.replyDraft = ""
-				})
-				navPrimaryButton(tr("Reply")).
-					Disabled(a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.replyDraft) == "").OnClick(func() {
-					a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationReply, Body: a.changeRequests.replyDraft, Discussion: d})
-				})
-			})
-		})
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // discussionSnippet shows the lines of the diff the thread is about: the file,
 // then a few lines of its patch ending at the commented line.
 func (a *app) discussionSnippet(detail forge.Detail, d forge.Discussion) {
-	c := ui.Current()
-	theme := c.Theme()
-	var patch string
-	for _, file := range detail.Files {
-		if file.Path == d.Path || file.PreviousPath == d.Path {
-			patch = file.Patch
-			break
-		}
-	}
-	lines := parseReviewPatch(patch)
-	target := -1
-	for i, line := range lines {
-		if d.Line > 0 && (d.OldSide && line.oldLine == d.Line && line.kind != '+' || !d.OldSide && line.newLine == d.Line && line.kind != '-') {
-			target = i
-			break
-		}
-	}
-	ui.Column().Style(s.Width(s.Fill)).Children(func() {
-		ui.Text(d.Path).Style(s.FontWeight(s.Bold), s.FontSize(theme.FontSize-1), s.Padding(8, 12), s.Background(s.Palette.Surface)).Selectable()
-		if target < 0 {
-			return
-		}
-		from := max(target-4, 0)
-		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			for i := from; i <= target; i++ {
-				line := lines[i]
-				if line.kind == '@' {
-					continue
-				}
-				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				c.Key(fmt.Sprintf("snippet:%s:%d", d.ID, i))
-				background := s.Color{}
-				switch line.kind {
-				case '+':
-					background = s.Palette.Success.Alpha(0.12)
-				case '-':
-					background = s.Palette.Danger.Alpha(0.12)
-				}
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Padding(1, 8), s.Background(background)).Children(func() {
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					for _, number := range []int{line.oldLine, line.newLine} {
-						// TODO(mygo 1.0): .Font(a.settings.BufferFont) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						// TODO(mygo 1.0): .FontSize(float32(a.settings.BufferFontSize)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text(patchLineNumber(number)).Style(s.Width(34), s.NoShrink(true), s.SingleLine(true), s.TextAlign(s.End), s.TextColor(s.Palette.
-							TextMuted), s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
-					}
-					// TODO(mygo 1.0): .Font(a.settings.BufferFont) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					// TODO(mygo 1.0): .FontSize(float32(a.settings.BufferFontSize)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(line.text).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
-				})
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 var rawMarkdownIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4M9 3 7 13"/></svg>`))
@@ -2506,65 +1274,7 @@ func parseReviewPatch(patch string) []reviewPatchLine {
 }
 
 func (a *app) changeRequestPatchView(detail forge.Detail, file forge.ChangedFile) {
-	c := ui.Current()
-	item, selected := a.selectedChangeRequest()
-	canComment := selected && detail.HeadSHA != "" && !a.requestReadOnly()
-	if item.Provider == forge.GitLab {
-		canComment = canComment && detail.BaseSHA != "" && detail.StartSHA != ""
-	}
-	ui.Column().Style(s.Padding(6), s.Background(s.Palette.Surface)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for index, line := range parseReviewPatch(file.Patch) {
-			line := line
-			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			c.Key(fmt.Sprintf("patch-line:%s:%d", file.Path, index))
-			background := s.Color{}
-			switch line.kind {
-			case '+':
-				background = s.Palette.Success.Alpha(0.10)
-			case '-':
-				background = s.Palette.Danger.Alpha(0.10)
-			}
-			button := navButtonBase().Style(s.Width(s.Fill), s.Padding(2, 5), s.Background(background)).Children(func() {
-				// TODO(mygo 1.0): .Font(a.settings.BufferFont) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): .FontSize(float32(a.settings.BufferFontSize)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Textf("%4s %4s", patchLineNumber(line.oldLine), patchLineNumber(line.newLine)).
-					Style(s.Width(74), s.NoShrink(true), s.TextColor(s.Palette.TextMuted), s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
-				// TODO(mygo 1.0): .Font(a.settings.BufferFont) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Font(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): .FontSize(float32(a.settings.BufferFontSize)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(line.text).Style(s.Grow(1), s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize))).Selectable()
-			})
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if button.Clicked() && canComment && (line.oldLine > 0 || line.newLine > 0) {
-				a.changeRequests.lineTarget = &forge.LineTarget{
-					Path: file.Path, PreviousPath: file.PreviousPath, OldLine: line.oldLine, NewLine: line.newLine,
-					BaseSHA: detail.BaseSHA, StartSHA: detail.StartSHA, HeadSHA: detail.HeadSHA,
-				}
-				a.changeRequests.lineDraft = ""
-			}
-			target := a.changeRequests.lineTarget
-			if target != nil && target.Path == file.Path && target.OldLine == line.oldLine && target.NewLine == line.newLine {
-				c.Key(fmt.Sprintf("line-comment:%s:%d:%d", file.Path, line.oldLine, line.newLine))
-				ui.Column().Style(s.Gap(6), s.Margin(3, 6, 6, 82)).Children(func() {
-					// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.changeRequests.lineDraft in a *ui.Signal and pass it
-					ui.TextArea(&a.changeRequests.lineDraft).
-						Placeholder(tr("Write a line comment using Markdown")).Label(tr("Comment on line")).
-						Style(s.Height(64)).AutoFocus()
-					ui.Row().Style(s.Justify(s.End), s.Gap(7)).Children(func() {
-						// TODO(mygo 1.0): this handler changes a.changeRequests.lineTarget, a.changeRequests.lineDraft, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-						navButton(tr("Cancel")).Disabled(a.changeRequests.mutationBusy).OnClick(func() {
-							a.changeRequests.lineTarget = nil
-							a.changeRequests.lineDraft = ""
-						})
-						navPrimaryButton(tr("Post line comment")).
-							Disabled(a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.lineDraft) == "").OnClick(func() {
-							a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationLineComment, Body: a.changeRequests.lineDraft, Line: *target})
-						})
-					})
-				})
-			}
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 func patchLineNumber(line int) string {
@@ -2628,149 +1338,13 @@ func requestColor(value string) (s.Color, bool) {
 // requestLabel draws a label in the colours the service gives it, falling back
 // to the theme's when it gave none.
 func (a *app) requestLabel(name string) {
-	c := ui.Current()
-	var style forge.LabelStyle
-	if detail := a.changeRequests.detail; detail != nil {
-		style = detail.Side.Labels[name]
-	}
-	fill, ok := requestColor(style.Color)
-	if !ok {
-		labelPill(name)
-		return
-	}
-	text, hasText := requestColor(style.TextColor)
-	if !hasText {
-		text = s.Palette.AccentText
-	}
-	size := c.Theme().FontSize - 2
-	scope, value, scoped := strings.Cut(name, "::")
-	if !scoped || scope == "" || value == "" {
-		// TODO(mygo 1.0): .Background(fill) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.Padding(1, 8), s.Background(fill)).Children(func() {
-			// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .TextColor(text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(name).Style(s.FontWeight(s.Bold), s.FontSize(size), s.SingleLine(true), s.TextColor(text))
-		})
-		return
-	}
-	// TODO(mygo 1.0): .Border(fill) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.BorderWidth(1), s.BorderColor(fill), s.Overflow(s.Clip)).Children(func() {
-		// TODO(mygo 1.0): .Background(fill) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Style(s.Padding(1, 7), s.Background(fill)).Children(func() {
-			// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .TextColor(text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(scope).Style(s.FontWeight(s.Bold), s.FontSize(size), s.SingleLine(true), s.TextColor(text))
-		})
-		ui.Box().Style(s.Padding(1, 7), s.Background(s.Palette.Surface)).Children(func() {
-			// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(value).Style(s.FontWeight(s.Bold), s.FontSize(size), s.SingleLine(true), s.TextColor(s.Palette.Text))
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // changeRequestSidebar is the column beside the Overview: assignees, reviewers
 // with their approvals, labels, milestone, time and participants.
 func (a *app) changeRequestSidebar(detail forge.Detail) {
-	c := ui.Current()
-	theme := c.Theme()
-	side := detail.Side
-	section := func(title string, body func()) {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(7), s.Padding(0, 0, 12, 0)).Children(func() {
-			ui.Text(title).Style(s.FontWeight(s.Bold))
-			body()
-		})
-	}
-	none := func() { ui.Text(tr("None")).Style(s.TextColor(s.Palette.TextMuted)) }
-	person := func(p forge.Person, trailing func()) {
-		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		c.Key("side-person:" + p.Username)
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			a.personAvatar(p.Username, p.Avatar, 24)
-			name := p.Name
-			if name == "" {
-				name = p.Username
-			}
-			ui.Text(name).Style(s.SingleLine(true), s.Grow(1)).Tooltip("@" + p.Username)
-			if trailing != nil {
-				trailing()
-			}
-		})
-	}
-	ui.Column().Style(s.Width(250), s.NoShrink(true), s.Gap(10), s.Padding(0, 18, 0, 14)).Children(func() {
-		section(tr("Assignee"), func() {
-			if len(side.Assignees) == 0 {
-				none()
-			}
-			for _, p := range side.Assignees {
-				person(p, nil)
-			}
-		})
-		ui.Divider()
-		section(fmt.Sprintf("%d %s", len(side.Reviewers), tr("Reviewers")), func() {
-			if side.ApprovalsLeft == 0 {
-				ui.Text(tr("All required approvals given")).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-			}
-			if len(side.Reviewers) == 0 {
-				none()
-			}
-			for _, r := range side.Reviewers {
-				r := r
-				person(r.Person, func() {
-					if r.Approved {
-						ui.Icon(checkCircleIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success)).Tooltip(tr("Approved"))
-					} else {
-						ui.Box().Style(s.Width(14), s.Height(14), s.Radius(7), s.BorderWidth(1), s.BorderColor(s.Palette.TextMuted)).Tooltip(tr("Not approved yet"))
-					}
-				})
-			}
-		})
-		ui.Divider()
-		section(tr("Labels"), func() {
-			item, _ := a.selectedChangeRequest()
-			if len(item.Labels) == 0 {
-				none()
-				return
-			}
-			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-				for _, label := range item.Labels {
-					c.Key("side-label:" + label)
-					a.requestLabel(label)
-				}
-			})
-		})
-		ui.Divider()
-		section(tr("Milestone"), func() {
-			if side.Milestone == "" {
-				none()
-				return
-			}
-			ui.Text(side.Milestone)
-		})
-		if side.TimeSpent != "" || side.TimeEstimate != "" {
-			ui.Divider()
-			section(tr("Time tracking"), func() {
-				if side.TimeSpent != "" {
-					ui.Text(tr("Spent") + ": " + side.TimeSpent)
-				}
-				if side.TimeEstimate != "" {
-					ui.Text(tr("Estimate") + ": " + side.TimeEstimate).Style(s.TextColor(s.Palette.TextMuted))
-				}
-			})
-		}
-		if len(side.Participants) > 0 {
-			ui.Divider()
-			section(fmt.Sprintf("%d %s", len(side.Participants), tr("Participants")), func() {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Wrap(true)).Children(func() {
-					for _, p := range side.Participants {
-						c.Key("participant:" + p.Username)
-						ui.Row().Tooltip(p.Name + " (@" + p.Username + ")").Children(func() {
-							a.personAvatar(p.Username, p.Avatar, 24)
-						})
-					}
-				})
-			})
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }
 
 // chooseChangeRequestRow makes the request on index the chosen one and reads
@@ -2782,10 +1356,9 @@ func (a *app) chooseChangeRequestRow(index int) {
 	}
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // changeRequestRowMenu is the context menu of one listed request. Everything in
 // it reads or copies; nothing changes the request on the hosting site.
-func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services ui.Services) {
+func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services uiServices) {
 	if index < 0 || index >= len(a.changeRequests.items) {
 		return
 	}

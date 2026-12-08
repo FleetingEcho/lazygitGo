@@ -5,9 +5,6 @@ import (
 	"net/url"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -60,25 +57,5 @@ func (a *app) beginAddForkRemote() {
 }
 
 func (a *app) forkRemoteModal() {
-	a.repositoryFormModal(&a.showForkRemote, 520, "Add Fork Remote",
-		"Name the account that owns the fork. The remote takes its name and this repository's address.",
-		remotesIcon, func() {
-			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.forkRemoteOwner in a *ui.Signal and pass it
-			recordedField(ui.TextInput(&a.forkRemoteOwner)).Label(tr("Fork owner")).
-				Placeholder(tr("octocat")).AutoFocus()
-			preview, ok := forkRemoteURL(a.forkRemoteBase, a.forkRemoteOwner)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ok {
-				ui.Text(preview).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0)).Tooltip(preview)
-			}
-			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-				// TODO(mygo 1.0): this handler changes a.showForkRemote, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				dialogSecondaryButton(tr("Cancel")).Disabled(a.actionBusy).OnClick(func() {
-					a.showForkRemote = false
-				})
-				navPrimaryButton(tr("Add fork remote")).Disabled(a.actionBusy || !ok).OnClick(func() {
-					a.beginAddForkRemote()
-				})
-			})
-		})
+	// uiport: stub. Original: git show a64f6cf:internal/app/remote_fork.go
 }

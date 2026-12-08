@@ -4,8 +4,6 @@ import (
 	"sort"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
@@ -101,15 +99,5 @@ func uniqueMovedCandidates(lines []movedCandidate) map[string]movedCandidate {
 // renderMovedLine uses MyGo's under-line annotation area for a compact,
 // keyboard-accessible explanation on both ends of a moved line.
 func renderMovedLine(annotation editor.DiffAnnotation) {
-	c := ui.Current()
-	pair, ok := annotation.Key.(movedLine)
-	if !ok {
-		return
-	}
-	message := trf("Moved to line %d", pair.To)
-	if annotation.Side == editor.DiffNew {
-		message = trf("Moved from line %d", pair.From)
-	}
-	// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Text("↗ "+message).Style(s.TextColor(s.Palette.Accent), s.FontSize(c.Theme().FontSize-1), s.Padding(0, 8)).Tooltip(message)
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff_moved.go
 }

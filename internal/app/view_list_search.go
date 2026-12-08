@@ -1,10 +1,8 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -86,49 +84,25 @@ func normalizeFilteredRow(rows []int, selectedRow, selectedSource *int) {
 	}
 }
 
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // listSearchField is the common quick-search row: a slash-focusable native
 // search field and a visible/total count. SearchField keeps its magnifier and
 // clear action inside the input; onChange starts the list at its first match
 // and closes any inline action whose subject may have moved.
-func listSearchField(handle *ui.Handle, query *string,
+func listSearchField(handle *ui.Element, query *string,
 	label, placeholder string, matches, total int, onChange func(),
 ) {
-	listSearchFieldTip(handle, query, label, placeholder, "", matches, total, onChange)
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_list_search.go
 }
 
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // listSearchFieldTip is listSearchField with a tooltip on the count, for a list
 // whose number is how far it has loaded and not how many entries there are: the
 // tooltip says how to reach the rest.
-func listSearchFieldTip(handle *ui.Handle, query *string,
+func listSearchFieldTip(handle *ui.Element, query *string,
 	label, placeholder, countTip string, matches, total int, onChange func(),
 ) {
-	badge := func(text string) {
-		element := ui.Badge(text)
-		if countTip != "" {
-			element.Tooltip(countTip)
-		}
-	}
-	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-		input := recordedField(ui.SearchField(query)).Bind(handle).
-			Label(tr(label)).Placeholder(tr(placeholder)).Style(s.Grow(1))
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if input.Changed() {
-			onChange()
-		}
-		if strings.TrimSpace(*query) == "" {
-			badge(fmt.Sprintf("%d", total))
-			return
-		}
-		badge(fmt.Sprintf("%d / %d", matches, total))
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_list_search.go
 }
 
 func listSearchEmpty(message string) {
-	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-		ui.Icon(searchIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
-		ui.Text(tr(message)).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/view_list_search.go
 }

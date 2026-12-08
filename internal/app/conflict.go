@@ -653,41 +653,7 @@ func (a *app) refreshConflictDiff() {
 // conflictStageSelector exposes Git's three immutable index stages alongside
 // the working-tree Result. Every tab stays in the same file-resolution pane.
 func (a *app) conflictStageSelector() {
-	c := ui.Current()
-	ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Wrap(true)).Children(func() {
-		tabs := []string{"Base", "Current", "Incoming", "Result"}
-		selectedTab := a.conflictStageTab
-		if a.conflictLeftTabs() {
-			// The tabs choose what the left side shows, as HEAD, Base or
-			// Incoming; the Result is always the right side.
-			tabs = []string{"Base", "HEAD", "Incoming"}
-			if selectedTab == 3 {
-				selectedTab = 1
-			}
-		}
-		for tab, label := range tabs {
-			tab, label := tab, tr(label)
-			// Widget constructors append immediately. Pick the visual role before
-			// constructing once; constructing Button and then PrimaryButton would
-			// draw both variants of the selected tab.
-			var button ui.Element
-			if selectedTab == tab {
-				button = navPrimaryButton(label)
-			} else {
-				button = navButton(label)
-			}
-			sized := compactTextButton(button)
-			if a.smallToolbarActions {
-				sized = smallTextButton(button)
-			}
-			// TODO(mygo 1.0): this handler changes a.conflictStageTab, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			sized.Label(label).Tooltip(tr(conflictStageTooltip(tab))).OnClick(func() {
-				a.conflictStageTab = tab
-				// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
-				c.Invalidate()
-			})
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/conflict.go
 }
 
 func conflictStageTooltip(tab int) string {
@@ -706,43 +672,8 @@ func conflictStageTooltip(tab int) string {
 // conflictStagePane draws a read-only stage and reports whether it handled the
 // pane. Result returns false so the existing editable resolver can draw it.
 func (a *app) conflictStagePane(theme *ui.Theme) bool {
-	if a.conflictStageTab == 3 {
-		return false
-	}
-	index := a.conflictStageTab
-	stage := []repository.ConflictStage{a.conflictStages.Base, a.conflictStages.Current, a.conflictStages.Incoming}[index]
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if !stage.Present {
-		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
-			ui.Text(tr("No version at this stage")).Style(style.FontWeight(style.Bold))
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(tr("This side deleted the file, or never added it.")).
-				Style(style.TextColor(theme.TextMuted), style.FontSize(theme.FontSize-1))
-		})
-		return true
-	}
-	view := a.conflictStageViews[index]
-	if view == nil {
-		view = &editor.State{
-			Font:        selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize),
-			LineHeight:  float32(a.settings.BufferLineHeight),
-			LineNumbers: editor.LineNumbersOn,
-			ReadOnly:    true,
-		}
-		view.Buffer = editor.NewBuffer(stage.Content)
-		path := ""
-		if a.conflictState != nil {
-			path = a.conflictState.path
-		} else if a.conflictSides != nil {
-			path = a.conflictSides.file.Path
-		}
-		view.Buffer.SetLanguage(editor.LanguageFor(path))
-		a.conflictStageViews[index] = view
-	}
-	view.SoftWrap = a.diffWrap
-	a.keyboardPane("conflict-stage", editor.View(view).Grow(1)).Label(tr("Immutable merge stage"))
-	return true
+	// uiport: stub. Original: git show a64f6cf:internal/app/conflict.go
+	return *new(bool)
 }
 
 // conflictSides is a conflict Git wrote without markers: one side deleted the

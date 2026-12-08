@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -39,17 +38,7 @@ func (a *app) selectedChangeFiles() []repository.File {
 // changeSelectionCheckbox is the check at the start of a file row while the
 // mode is on.
 func (a *app) changeSelectionCheckbox(path string) {
-	c := ui.Current()
-	if !a.changeSelectionMode {
-		return
-	}
-	checked := a.changeSelection[path]
-	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	c.Key("pick:" + path)
-	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
-	recordedInput(ui.Checkbox(&checked, "")).Label(tr("Select file for batch actions")).Disabled(a.actionBusy).OnClick(func() {
-		a.toggleChangeForBatch(path)
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/change_selection.go
 }
 
 // toggleChangeForBatch checks or unchecks one file of the batch.
@@ -63,46 +52,7 @@ func (a *app) toggleChangeForBatch(path string) {
 // changeSelectionControls are the header's button that turns the mode on and,
 // while it is on, the count and the menu of actions.
 func (a *app) changeSelectionControls(roomy bool) {
-	button := navButton("").Style(style.Padding(3, 5))
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.Label(tr("Select multiple files")).Tooltip(tr("Show or hide file selection checkboxes")).Disabled(a.actionBusy).Clicked()
-	button.Children(func() {
-		// While the mode is on, the button leaves it: an X says so.
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if a.changeSelectionMode {
-			ui.Icon(closeIcon).Style(style.FontSize(13), style.TextColor(style.Palette.Accent))
-			return
-		}
-		ui.Icon(selectCommitsIcon).Style(style.FontSize(13))
-	})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if a.changeSelectionMode {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(style.Palette.Accent.Alpha(0.14))
-	} else if button.Hovered() {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(style.Palette.SurfaceHover)
-	}
-	if clicked {
-		if a.changeSelectionMode {
-			a.cancelChangeSelection()
-		} else {
-			a.changeSelectionMode = true
-		}
-	}
-	if !a.changeSelectionMode {
-		return
-	}
-	selected := a.selectedChangeFiles()
-	if roomy {
-		ui.Text(trf("%d selected", len(selected))).Style(style.SingleLine(true), style.TextColor(style.Palette.TextMuted))
-	}
-	batch := compactTextButton(navButton(tr("Batch actions")))
-	if !roomy {
-		batch.Tooltip(trf("%d selected", len(selected)))
-	}
-	batch.PopoverMenuButton(func(m *ui.Menu) { a.changeBatchMenu(m) })
-	batch.Disabled(a.actionBusy || len(selected) == 0)
+	// uiport: stub. Original: git show a64f6cf:internal/app/change_selection.go
 }
 
 func (a *app) changeBatchMenu(m *ui.Menu) {

@@ -552,8 +552,7 @@ func TestReflogCountTooltipExplainsHowToSeeMore(t *testing.T) {
 			a := newApp(fakeOpener{})
 			a.reflogMore = test.more
 			var query string
-			// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-			var handle ui.Handle
+			var handle ui.Element
 			tt := ui.NewTester(func() {
 				ui.Row().Style(s.Padding(20)).Children(func() {
 					listSearchFieldTip(&handle, &query, "Search reflog", "Filter by operation, hash, or author",

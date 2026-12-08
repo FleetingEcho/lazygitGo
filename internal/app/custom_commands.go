@@ -11,9 +11,6 @@ import (
 	"sync"
 	"time"
 
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -447,42 +444,5 @@ func commandTitle(command string) string {
 // commandPromptModal is the one-off command line opened with :. It runs in
 // the repository root and leaves the output in the command log.
 func (a *app) commandPromptModal() {
-	c := ui.Current()
-	if !a.commandPromptOpen {
-		return
-	}
-	theme := c.Theme()
-	ui.Overlay(func() {
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Start), s.Background(s.RGBA(0, 0, 0, 0.35)), s.Padding(0, 0, 0, 96)).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(s.Width(620), s.MaxWidth(s.Percent(92)), s.Padding(14), s.Gap(8), s.Background(s.Palette.
-				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius+4)).
-				Role(ui.RoleDialog).Label(tr("Run a command")).Children(func() {
-				ui.Text(tr("Run a command")).Style(s.FontWeight(s.Bold))
-				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.commandPromptText in a *ui.Signal and pass it
-				input := recordedField(ui.TextInput(&a.commandPromptText)).Label(tr("Command")).
-					Placeholder(tr("git log --oneline -10")).AutoFocus()
-				input.OnSubmit(func() {
-					a.submitCommandPrompt()
-				})
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Text(tr("Runs in the repository root; output opens in the command log.")).
-						Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.Grow(1))
-					dialogSecondaryButton(tr("Cancel")).OnClick(func() {
-						a.closeCommandPrompt()
-					})
-					navPrimaryButton(tr("Run")).OnClick(func() {
-						a.submitCommandPrompt()
-					})
-				})
-			})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				a.closeCommandPrompt()
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/custom_commands.go
 }

@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
@@ -427,110 +425,5 @@ func (a *app) openLanguageSymbols(document *codeDocument) {
 }
 
 func (a *app) codeLanguageDialogView() {
-	c := ui.Current()
-	if a.code.languageDialog == codeLanguageDialogNone {
-		return
-	}
-	if a.code.languageDialog == codeLanguageDialogSymbols {
-		a.languageSymbolDialogView()
-		return
-	}
-	theme := c.Theme()
-	title, subtitle := "Rename Symbol", "Rename across the workspace"
-	if a.code.languageDialog == codeLanguageDialogActions {
-		title, subtitle = "Quick Fix", "Actions offered by the language server"
-	} else if a.code.languageDialog == codeLanguageDialogReferences {
-		title, subtitle = "References", "Locations reported by the language server"
-	} else if a.code.languageDialog == codeLanguageDialogPeek {
-		title, subtitle = "Peek Definition", a.code.languagePeekPath
-	}
-	ui.Overlay(func() {
-		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		c.Key("code-language-dialog")
-		back := ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35))).Modal()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			panel := ui.Column().Style(s.Width(560), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(82)), s.Padding(22), s.Gap(14), s.Background(s.Palette.
-				Background), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Border), s.Radius(theme.Radius+4)).
-				Role(ui.RoleDialog).Label(tr(title))
-			panel.Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Icon(editIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-						ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold))
-						ui.Text(tr(subtitle)).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1))
-					})
-					iconButton("Close language action", "Escape", closeIcon, false, a.closeCodeLanguageDialog)
-				})
-				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				switch a.code.languageDialog {
-				case codeLanguageDialogRename:
-					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.code.languageRename in a *ui.Signal and pass it
-					input := recordedField(ui.TextInput(&a.code.languageRename)).Label(tr("New symbol name")).AutoFocus()
-					input.OnSubmit(func() {
-						a.submitLanguageRename()
-					})
-					ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-						dialogSecondaryButton(tr("Cancel")).OnClick(func() {
-							a.closeCodeLanguageDialog()
-						})
-						navPrimaryButton(tr("Rename")).OnClick(func() {
-							a.submitLanguageRename()
-						})
-					})
-				case codeLanguageDialogActions:
-					if len(a.code.languageActions) == 0 && a.code.languageError == "" {
-						ui.Text(tr("No code actions available")).Style(s.TextColor(s.Palette.TextMuted))
-					}
-					ui.ScrollView().Style(s.MaxHeight(420)).Children(func() {
-						ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-							for _, action := range a.code.languageActions {
-								action := action
-								disabled := action.Disabled != nil
-								button := navButton(action.Title).Style(s.Width(s.Fill)).Disabled(disabled)
-								if disabled {
-									button.Tooltip(action.Disabled.Reason)
-								}
-								button.OnClick(func() {
-									a.applyLanguageCodeAction(action)
-								})
-							}
-						})
-					})
-				case codeLanguageDialogReferences:
-					if len(a.code.languageReferences) == 0 && a.code.languageError == "" {
-						ui.Text(tr("No references found")).Style(s.TextColor(s.Palette.TextMuted))
-					}
-					ui.ScrollView().Style(s.MaxHeight(420)).Children(func() {
-						ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-							for _, location := range a.code.languageReferences {
-								location := location
-								navButton(languageServerLocationLabel(a.snapshot.Root, location)).Style(s.Width(s.Fill)).OnClick(func() {
-									a.openLanguageReference(location)
-								})
-							}
-						})
-					})
-				case codeLanguageDialogPeek:
-					if a.code.languagePeekLoading {
-						ui.Row().Style(s.Gap(8)).Children(func() { ui.Spinner(); ui.Text(tr("Loading definition…")) })
-					} else if a.code.languagePeekState != nil {
-						a.applyCodeEditorPreferences(a.code.languagePeekState)
-						a.code.languagePeekState.ReadOnly = true
-						editor.View(a.code.languagePeekState).FillWidth().Height(420).ReadOnly(true)
-					}
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if a.code.languageError != "" {
-					ui.Text(a.code.languageError).Style(s.TextColor(s.Palette.Danger))
-				}
-			})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				a.closeCodeLanguageDialog()
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/language_server_actions.go
 }

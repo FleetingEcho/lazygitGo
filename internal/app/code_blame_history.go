@@ -2,8 +2,6 @@ package app
 
 import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
@@ -187,27 +185,5 @@ func (a *app) restoreWorkingCodeBlame(document *codeDocument) {
 }
 
 func (a *app) codeBlameNavigation(document *codeDocument) {
-	c := ui.Current()
-	if document == nil || document.blameRevision == "" {
-		return
-	}
-	theme := c.Theme()
-	// TODO(mygo 1.0): navButtonBase no longer takes a context: give the key to the element it makes with .Key
-	button := compactIconButton(navButtonBase().Style(s.Radius(theme.Radius)))
-	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	button.Label(tr("Newer blame")).Tooltip(tr("Return to the newer version")).
-		Background(s.Palette.Accent.Alpha(0.20)).Border(1, s.Palette.Accent.Alpha(0.55))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if button.Hovered() {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(s.Palette.Accent.Alpha(0.32))
-	}
-	button.Children(func() {
-		ui.Icon(backIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
-	})
-	button.OnClick(func() {
-		a.openNewerCodeBlame(document)
-	})
-	ui.Badge(shortBlameHash(document.blameRevision)).Tooltip(currentCodeBlamePath(document) + " @ " + document.blameRevision)
+	// uiport: stub. Original: git show a64f6cf:internal/app/code_blame_history.go
 }

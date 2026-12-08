@@ -6,7 +6,6 @@ import (
 	"strings"
 	"sync/atomic"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -111,43 +110,13 @@ func (a *app) toggleDiffMovedLines() {
 // diffMovedLinesButton is the icon beside the wrap toggle that shows or hides
 // the moved-line notes; filled while they show. They are off by default.
 func (a *app) diffMovedLinesButton() {
-	tooltip := "Mark lines that moved within the file (if any)"
-	var button ui.Element
-	if diffMovedLines.Load() {
-		tooltip = "Hide the moved-line notes"
-		button = compactIconButton(navPrimaryButton(""))
-	} else {
-		button = compactIconButton(navButton(""))
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.Label(tr("Toggle moved-line notes")).Tooltip(tr(tooltip)).Clicked()
-	button.Children(func() {
-		ui.Icon(diffMovedLinesIcon).Style(s.FontSize(14))
-	})
-	if clicked {
-		a.toggleDiffMovedLines()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // diffConnectorsButton is the icon beside the layout toggle that shows or
 // hides the bands of a side-by-side diff; filled while they show.
 func (a *app) diffConnectorsButton() {
-	tooltip := "Show connecting bands between the sides"
-	var button ui.Element
-	if diffConnectors.Load() {
-		tooltip = "Hide connecting bands between the sides"
-		button = compactIconButton(navPrimaryButton(""))
-	} else {
-		button = compactIconButton(navButton(""))
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.Label(tr("Toggle diff connectors")).Tooltip(tr(tooltip)).Clicked()
-	button.Children(func() {
-		ui.Icon(diffConnectorsIcon).Style(s.FontSize(14))
-	})
-	if clicked {
-		a.toggleDiffConnectors()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // toggleDiffWrap switches every diff on screen between wrapping long lines
@@ -175,30 +144,7 @@ func selectedBufferFont(family string, fontSize float64) ui.Font {
 // pane chooses. New states loaded in the background receive the same setting
 // on the frame that publishes them.
 func (a *app) applyBufferFonts() {
-	font := selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
-	lineHeight := float32(a.settings.BufferLineHeight)
-	for _, state := range a.liveDiffs() {
-		if state != nil {
-			state.Font = font
-			state.LineHeight = lineHeight
-		}
-	}
-	states := []*editor.State{a.fileEditState, a.conflictView, a.blameState}
-	states = append(states, a.conflictStageViews[:]...)
-	for _, document := range a.code.documents {
-		if document != nil {
-			states = append(states, document.state)
-		}
-	}
-	if a.conflictSides != nil {
-		states = append(states, a.conflictSides.view)
-	}
-	for _, state := range states {
-		if state != nil {
-			state.Font = font
-			state.LineHeight = lineHeight
-		}
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // applyDiffOptions gives every diff the app already holds the current layout
@@ -251,55 +197,14 @@ func (a *app) liveDiffs() []*editor.DiffState {
 // filled with the accent, while the diff is split, and the unified icon on a
 // plain button otherwise. Its tooltip names the layout a click gives.
 func (a *app) diffLayoutButton() {
-	tooltip := "Switch to side-by-side diff"
-	icon := diffUnifiedIcon
-	// One button only: the constructor appends the node, so choose the
-	// look before building it.
-	var button ui.Element
-	if a.diffSplit {
-		tooltip = "Switch to unified diff"
-		icon = diffSplitIcon
-		button = compactIconButton(navPrimaryButton(""))
-	} else {
-		button = compactIconButton(navButton(""))
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.Label(tr("Toggle diff layout")).Tooltip(tr(tooltip)).Clicked()
-	button.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(14))
-	})
-	if clicked {
-		a.toggleDiffLayout()
-	}
-	if a.diffSplit {
-		a.diffConnectorsButton()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // diffWrapButton is the icon above a diff that toggles wrapping, for reading
 // long lines without scrolling sideways. It sits beside the layout toggle and,
 // as that one, shows the state on and the other state in its tooltip.
 func (a *app) diffWrapButton() {
-	tooltip := "Long lines scroll sideways — click to wrap them"
-	icon := diffWrapIcon
-	// One button only: the constructor appends the node, so choose the
-	// look before building it.
-	var button ui.Element
-	if a.diffWrap {
-		tooltip = "Long lines are wrapped — click to scroll them sideways"
-		button = compactIconButton(navPrimaryButton(""))
-	} else {
-		button = compactIconButton(navButton(""))
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.Label(tr("Toggle diff line wrapping")).Tooltip(tr(tooltip)).Clicked()
-	button.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(14))
-	})
-	if clicked {
-		a.toggleDiffWrap()
-	}
-	a.diffMovedLinesButton()
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // shownDiff is the diff a pane is showing, with what the full-window view
@@ -554,7 +459,7 @@ func (a *app) openDiffFullscreen() {
 // expandDiffButton is the icon every diff header carries to review the diff
 // full size; it is disabled while the pane shows no diff.
 func (a *app) expandDiffButton() {
-	a.maximizePaneButton()
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // paneMaximize remembers what maximizing the details pane folded away, so the
@@ -642,31 +547,7 @@ func (a *app) restoreMaximizedPane() {
 }
 
 func (a *app) maximizePaneButton() {
-	// The layout changes around the button, so the toolkit draws it anew and
-	// the focus would be lost with the old one: after a press, by keyboard or
-	// pointer, the focus goes on to the button in its other state, where it
-	// now sits, so it stays in the panel. A click leaves it without a ring.
-	toggle := func() {
-		a.paneMaxRefocus, a.paneMaxRing = true, a.keyboardFocusVisible
-		// The click is answered here: the focus is not left to the stop
-		// nearest the spot the button moved away from.
-		a.clickPending = false
-		a.toggleMaximizePane()
-	}
-	// Read before the button runs its click: the press asks for the frame
-	// after this one, which draws the new layout.
-	refocus := a.paneMaxRefocus
-	recorded := len(a.buttons)
-	if a.paneMax.on {
-		iconButton("Restore panel", "Show the side panes again", narrowIcon, false, toggle)
-	} else {
-		iconButton("Maximize panel", "Give this panel the whole window", widenIcon, false, toggle)
-	}
-	if refocus && len(a.buttons) > recorded {
-		a.paneMaxRefocus = false
-		a.focusButton(recorded, 0)
-		a.keyboardFocusVisible = a.paneMaxRing
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // diffViewOptions draws the diff-wide controls on the row a pane shows above
@@ -674,7 +555,7 @@ func (a *app) maximizePaneButton() {
 // them with the diff they change, instead of the window's top bar, puts them
 // where the user looks while reading the diff.
 func (a *app) diffViewOptions() {
-	a.diffViewOptionsWith(nil, true)
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // diffViewOptionsWith adds pane-specific controls before the ordinary diff
@@ -682,22 +563,7 @@ func (a *app) diffViewOptions() {
 // with the file/diff orientation switch; their resizable message/file panes
 // use middle dividers instead of a maximize control.
 func (a *app) diffViewOptionsWith(leading func(), includeExpand bool) {
-	// Own the gap here rather than inheriting each pane's header spacing. Text
-	// buttons keep their natural width, so translations never collide with the
-	// fixed-width icon controls beside them.
-	a.keyboardBar("options", ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)), func() {
-		if leading != nil {
-			leading()
-		}
-		a.diffWhitespaceButton()
-		a.diffContextButton()
-		a.diffLayoutButton()
-		a.diffWrapButton()
-		a.exportDiffButton()
-		if includeExpand {
-			a.expandDiffButton()
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // compareDiffControlsActive says the diff options on screen are Compare's own:
@@ -785,51 +651,11 @@ func (a *app) reloadOrdinaryDiffs() {
 }
 
 func (a *app) diffWhitespaceButton() {
-	// A constructor appends its button, so choose the active look before
-	// building it rather than replacing a plain button with a primary one.
-	options := a.diffOptions
-	if a.compareDiffControlsActive() {
-		options = a.compare.options
-	}
-	var button ui.Element
-	if options.IgnoreWhitespace {
-		button = compactIconButton(navPrimaryButton(""))
-	} else {
-		button = compactIconButton(navButton(""))
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.Label(tr("Toggle whitespace-only diff changes")).
-		Tooltip(tr("Alt+W · Hide or show whitespace-only changes")).Clicked()
-	button.Children(func() {
-		ui.Icon(diffWhitespaceIcon).Style(s.FontSize(14))
-	})
-	if clicked {
-		a.toggleDiffWhitespace()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 func (a *app) diffContextButton() {
-	c := ui.Current()
-	options := a.diffOptions
-	if a.compareDiffControlsActive() {
-		options = a.compare.options
-	}
-	button := compactIconButton(navButton(""))
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.Label(tr("Change diff context lines")).
-		Tooltip(tr("Alt+U · Cycle through 0, 1, 3, 5, and 10 context lines")).Clicked()
-	button.Children(func() {
-		// Keep the current count visible without a long text-only button in
-		// the icon toolbar.
-		ui.Row().Style(s.Gap(3), s.Align(s.Center)).Children(func() {
-			ui.Icon(diffContextIcon).Style(s.FontSize(14))
-			// TODO(mygo 1.0): .FontSize(c.Theme().FontSize - 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Textf("%d", options.ContextLines).Style(s.FontSize(c.Theme().FontSize - 2))
-		})
-	})
-	if clicked {
-		a.cycleDiffContext()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // fullscreenCommitDetail returns the selected commit and its existing
@@ -867,134 +693,7 @@ func (a *app) fullscreenCommitDetail() (repository.Commit, commitDetailViewState
 // Commit diffs also have a compact details card above a draggable middle
 // divider; pulling it down reveals the shared metadata/Markdown renderer.
 func (a *app) diffFullscreenView(overlayTopInset float32) {
-	c := ui.Current()
-	if !a.diffFullscreen {
-		return
-	}
-	theme := c.Theme()
-	target, ok := a.activeDiff()
-	if a.diffZen {
-		a.diffZenView(theme, target, ok)
-		return
-	}
-	ui.Overlay(func() {
-		panel := ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Top(overlayTopInset), s.Right(0), s.Bottom(0), s.Padding(islandGap/2), s.Gap(0), s.Background(islandBackdrop(theme))).Modal()
-		modalEnterGrow(panel)
-		a.registerTerminalModalShortcuts(panel)
-		if !a.settings.DisableShortcuts {
-			panel.OnShortcut(0, ui.KeyF6, func() { a.cycleKeyboardPane(1) })
-			panel.OnShortcut(ui.Shift, ui.KeyF6, func() { a.cycleKeyboardPane(-1) })
-		}
-		panel.Children(func() {
-			a.headerViewWithID("fullscreen-toolbar")
-			commit, detailState, hasCommitDetails := a.fullscreenCommitDetail()
-			showCommitDetails := ok && hasCommitDetails
-			if showCommitDetails && a.diffFullscreenDetailsHeight < diffFullscreenDetailsMinHeight {
-				a.diffFullscreenDetailsHeight = diffFullscreenDetailsMinHeight
-			}
-			renderHeader := func(details func()) {
-				card := ui.Column().Style(s.Gap(10), s.Padding(10, 14))
-				if showCommitDetails {
-					// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
-					card.Grow(1)
-				}
-				islandCard(card).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(10), s.NoShrink(true)).Children(func() {
-						ui.Icon(diffSplitIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-						ui.Column().Style(s.Gap(1), s.Grow(1)).Children(func() {
-							ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-								ui.Text(target.title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(target.title)
-								if path := target.path; path != "" {
-									// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-									services := c.Services()
-									flatIconButton("Copy file path", "Copy the file path", copyIcon, 14, 3, false,
-										func() { a.notifyCopied(services, "relative path", path) })
-								}
-							})
-							if target.subtitle != "" {
-								ui.Text(target.subtitle).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(theme.FontSize-1), s.SingleLine(true))
-							}
-						})
-						if a.compareDiffControlsActive() {
-							a.compareDiffViewOptions(true)
-						} else {
-							a.diffWhitespaceButton()
-							a.diffContextButton()
-							a.diffLayoutButton()
-							a.diffWrapButton()
-							a.exportDiffButton()
-							iconButton("Restore diff view", "Restore diff view", shrinkIcon, false, a.closeDiffFullscreen)
-						}
-					})
-					if details != nil {
-						detailsScroll := ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Label(tr("Commit details"))
-						if a.diffFullscreenDetailsScroll.MaxY > 0 {
-							detailsScroll.KeepScrollbars(true)
-						}
-						detailsScroll.TrackScroll(&a.diffFullscreenDetailsScroll)
-						detailsScroll.Children(details)
-					}
-				})
-			}
-			renderDiff := func() {
-				if !ok {
-					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Text(tr("There is no diff to show.")).Style(s.TextColor(s.Palette.TextMuted))
-					})
-					return
-				}
-				files := a.fullscreenDiffFiles()
-				a.diffFullscreenRows = files
-				if len(files) == 0 {
-					a.diffFullscreenDiff(theme, target)
-					return
-				}
-				a.diffFullscreenFilesView(theme, target, files)
-			}
-			if showCommitDetails {
-				paneSplitVerticalReserve(&a.diffFullscreenDetailsHeight, diffRegionMinHeight, diffFullscreenDetailsSplitInset, func() {
-					if a.diffFullscreenDetailsHeight <= diffFullscreenDetailsMinHeight+1 {
-						renderHeader(nil)
-						return
-					}
-					renderHeader(func() {
-						a.commitDetailMetadataBody(&commit, detailState, &a.diffFullscreenMessageScroll)
-					})
-				}, renderDiff).Style(s.Grow(1))
-				return
-			}
-			renderHeader(nil)
-			// The file actions sit in an island of their own rather than on
-			// the drawer's bare backdrop, matching the island language
-			// every other pane uses.
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if a.workspaceTab == sectionChanges {
-				islandCard(ui.Column().Style(s.Padding(8, 10), s.Gap(4))).Children(func() {
-					if !a.selectionToolsAvailable() {
-						return
-					}
-					if a.hunkMode {
-						selectionToolGroup().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-							a.hunkModeButton()
-							a.hunkActionControls()
-						})
-					} else {
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
-							a.hunkModeButton()
-						})
-					}
-					if a.lineSelectionAvailable() {
-						a.syncLineSelection()
-						a.lineSelectionControls(false)
-					}
-				})
-			}
-			renderDiff()
-		})
-		panel.OverlayShortcut(0, ui.KeyEscape, func() {
-			a.closeDiffFullscreen()
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // fullscreenFile is one row of the whole-window diff's file list: what the row
@@ -1140,105 +839,14 @@ func (a *app) fullscreenDiffFiles() []fullscreenFile {
 // reads: the pane's files on the left, the diff on the right, and a line
 // between them the user drags to give one more room than the other.
 func (a *app) diffFullscreenFilesView(theme *ui.Theme, target shownDiff, all []fullscreenFile) {
-	files := all
-	if query := a.fullscreenFileFinderQuery(); query != "" {
-		files = make([]fullscreenFile, 0, len(all))
-		for _, file := range all {
-			if strings.Contains(strings.ToLower(file.label+"\n"+file.previous), strings.ToLower(query)) {
-				files = append(files, file)
-			}
-		}
-	}
-	current := -1
-	for i, file := range files {
-		if file.current {
-			current = i
-		}
-	}
-	collapsiblePaneSplit(&a.diffFullscreenFilesWidth, &a.diffFullscreenFilesCollapsed,
-		"Expand changed files", func() {
-			islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(10))).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(theme.TextMuted))
-					ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.Grow(1))
-					ui.Badge(fmt.Sprintf("%d", len(all)))
-					a.fullscreenFileFinderButton()
-					paneCollapseButton(&a.diffFullscreenFilesCollapsed, "Collapse changed files")
-				})
-				a.fullscreenFileFinderRow(len(files), len(all))
-				if len(files) == 0 && len(all) > 0 {
-					listSearchEmpty("No files match this filter")
-					return
-				}
-				// The list's choice follows the file the diff shows, so the
-				// accent marks the one being read.
-				a.diffFullscreenFile = current
-				// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-				list := a.keyboardList(&a.diffFullscreenFileList, len(files)).Style(s.Grow(1)).Rows(func(row ui.ListRow) {
-					file := files[row.Index]
-					style := diffFileStyle(theme, file.status)
-					ui.Row(row.Context).Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 8)).Children(func() {
-						fileTypeMark(row.Context, file.label, 13, row.Selected())
-						ui.Text(row.Context, file.label).Style(s.Grow(1), s.SingleLine(true)).Tooltip(file.label)
-						switch {
-						case file.staged:
-							// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-							ui.Text(row.Context, tr("Staged")).Style(s.TextColor(secondaryRowColor(theme, row)), s.FontSize(theme.FontSize-1))
-						case file.previous != "":
-							// TODO(mygo 1.0): .FontSize(theme.FontSize - 1) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-							ui.Text(row.Context, "← "+file.previous).
-								Style(s.TextColor(secondaryRowColor(theme, row)), s.FontSize(theme.FontSize-1), s.SingleLine(true))
-						}
-						statusSlot(row.Context, statusLetter(file.status), rowStatusColor(theme, row, style))
-					}).OnClick(func() {
-						a.diffFullscreenFile = row.Index
-						file.choose()
-					})
-				})
-				// The keys move the list too, and the row they land on is the
-				// file to read.
-				if a.keyboardListChanged(&a.diffFullscreenFileList, list) && a.diffFullscreenFile >= 0 && a.diffFullscreenFile < len(files) {
-					files[a.diffFullscreenFile].choose()
-				}
-			})
-		}, func() {
-			islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(10))).Children(func() {
-				a.diffFullscreenDiff(theme, target)
-			})
-		})
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // diffFullscreenDiff is the body of the whole-window diff: the file, the
 // spinner of a read still running, why the read failed, or the word that there
 // is no text.
 func (a *app) diffFullscreenDiff(theme *ui.Theme, target shownDiff) {
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	switch {
-	case target.state != nil:
-		// Scroll bars of a diff appear only while the pointer is over it, which
-		// leaves a whole-window diff of thousands of lines with no sign of its
-		// length or position. Keep them showing here.
-		target.state.KeepScrollbars = true
-		a.keyboardDiffViewerWithID(target.state, "fullscreen-diff")
-	case target.media != nil:
-		mediaReviewView(target.media, target.path)
-	case a.activeDiffLoading():
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Spinner().Label(tr("Loading diff"))
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(tr("Loading diff…")).Style(s.TextColor(theme.TextMuted))
-		})
-	case a.activeDiffError() != "":
-		// TODO(mygo 1.0): .TextColor(theme.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(a.activeDiffError()).Style(s.TextColor(theme.Danger)).Selectable()
-	default:
-		// In the middle of the pane, as the in-window view puts it.
-		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(theme.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(tr("There is no diff to show.")).Style(s.TextColor(theme.TextMuted))
-		})
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 func (a *app) closeDiffFullscreen() {
@@ -1262,88 +870,13 @@ func (a *app) openDiffZen() {
 // diffZenButton floats at the top right of an in-pane diff, above its content
 // and clear of its scrollbar, so one click enters zen mode.
 func (a *app) diffZenButton() {
-	c := ui.Current()
-	theme := c.Theme()
-	// TODO(mygo 1.0): .Background(s.Palette.Surface.Alpha(0.88)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	button := navButtonBase().Style(s.Position(s.Absolute), s.Top(6), s.Right(18), s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.Radius(theme.Radius), s.Background(s.Palette.
-		Surface.Alpha(0.88)), s.BorderWidth(1), s.BorderColor(s.Palette.
-		Border)).
-		Label(tr("Zen mode")).Tooltip(tr("Read this diff on its own in a large window"))
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	clicked := button.Clicked()
-	button.Children(func() {
-		ui.Icon(zenIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
-	})
-	if clicked {
-		a.openDiffZen()
-	}
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // diffZenView is the zen modal: a large panel with the diff alone and the X
 // that closes it at its top right.
 func (a *app) diffZenView(theme *ui.Theme, target shownDiff, ok bool) {
-	c := ui.Current()
-	ui.Overlay(func() {
-		// Zen mode takes the whole window: no margin, so no backdrop shows
-		// around the diff.
-		// TODO(mygo 1.0): .Background(theme.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		back := ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(theme.Background)).Modal()
-		modalEnterGrow(back)
-		a.registerTerminalModalShortcuts(back)
-		back.Children(func() {
-			// TODO(mygo 1.0): .Background(theme.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			panel := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(6), s.Background(theme.Background)).
-				Role(ui.RoleDialog).Label(tr("Zen mode"))
-			panel.Children(func() {
-				// The tabs name the file, so the close button rides at their right
-				// end; with no files there is no strip and the button has a row.
-				closeButton := func() {
-					iconButton("Close zen mode", "Escape", closeIcon, false, a.closeDiffFullscreen)
-				}
-				src, found := a.diffFileSource()
-				hasFiles := found && src.count > 0
-				// Zen mode covers the title bar, but on macOS AppKit still
-				// draws its traffic lights above it: the top row starts clear
-				// of them, as the title bar's own row does.
-				lights := func() {
-					if systemWindowControls {
-						// TODO(mygo 1.0): .Width(max(c.TitleBar().Left-8, 0)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Box().Style(s.Width(max(c.TitleBar().Left-8, 0)), s.NoShrink(true))
-					}
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if hasFiles {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(6), s.NoShrink(true)).Children(func() {
-						lights()
-						a.diffZenFilesToggle()
-						ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-							a.drawDiffTabStripWith(closeButton)
-						})
-					})
-				} else {
-					ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.NoShrink(true)).Children(closeButton)
-					ui.Divider()
-				}
-				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Gap(6), s.Align(s.Stretch)).Children(func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if hasFiles && a.diffZenFiles {
-						a.diffZenFileList(theme, src)
-						// TODO(mygo 1.0): .Background(theme.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(theme.Border), s.NoShrink(true))
-					}
-					ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinHeight(0), s.MinWidth(0)).Children(func() {
-						if ok {
-							a.diffFullscreenDiff(theme, target)
-						}
-					})
-				})
-			})
-			// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-			if panel.PressedOutside() || back.OverlayShortcut(0, ui.KeyEscape) {
-				a.closeDiffFullscreen()
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // diffEditorTheme tunes what a changed line is tinted with under the high
@@ -1354,59 +887,14 @@ func (a *app) diffZenView(theme *ui.Theme, target shownDiff, ok bool) {
 // colors are vivid enough to be heavy, so the light one takes them halfway to
 // the ground. Other themes keep the defaults.
 func (a *app) diffEditorTheme() *editor.Theme {
-	c := ui.Current()
-	dark := a.settings.Theme == "High Contrast"
-	theme := c.Theme()
-	highContrast := dark || a.settings.Theme == "High Contrast Light"
-	if !highContrast && theme.Dark {
-		return nil
-	}
-	key := a.settings.Theme + fmt.Sprint(s.Palette.Background)
-	if a.diffTheme != nil && a.diffThemeFor == key {
-		return a.diffTheme
-	}
-	var added, deleted, modified s.Color
-	if !highContrast {
-		// The editor tints a changed line with a small share of these colors, so
-		// the toolkit's bright light-theme greens and reds all but vanish on a
-		// pale page. Deeper hues keep the same share clearly visible.
-		added, deleted, modified = s.Hex("#118c3f"), s.Hex("#d01d33"), s.Hex("#0a6fd6")
-	} else if dark {
-		added, deleted, modified = s.Hex("#6dffa8"), s.Hex("#ff8a8a"), s.Hex("#9fe0ff")
-	} else {
-		base := editor.DefaultTheme(theme)
-		toward := func(color s.Color) s.Color {
-			mix := func(from, to uint8) uint8 { return uint8((int(from) + int(to)) / 2) }
-			return s.RGB(mix(s.Palette.Background.R, color.R), mix(s.Palette.Background.G, color.G), mix(s.Palette.Background.B, color.B))
-		}
-		added, deleted, modified = toward(base.Added), toward(base.Deleted), toward(base.Modified)
-	}
-	a.diffThemeFor = key
-	a.diffTheme = &editor.Theme{Added: added, Deleted: deleted, Modified: modified}
-	if dark {
-		// Changed lines are the page mixed with a fixed share of the change color,
-		// so on pure black they stay almost black. A page one step above black
-		// lifts every tint, connector and gutter while text keeps full contrast.
-		a.diffTheme.Background = s.Hex("#161616")
-	}
-	return a.diffTheme
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
+	return *new(*editor.Theme)
 }
 
 // diffZenFilesToggle is the icon at the left of zen mode's tab strip that opens
 // and closes the list of the page's files beside the diff.
 func (a *app) diffZenFilesToggle() {
-	label, tip, icon := "Show files", "Show the list of files on the left", paneCollapsedIcon
-	if a.diffZenFiles {
-		label, tip, icon = "Hide files", "Hide the list of files", paneExpandedIcon
-	}
-	button := paneToggle(navButtonBase()).Label(tr(label)).Tooltip(tr(tip)).Style(s.NoShrink(true), s.Margin(5, 0, 0, 0))
-	button.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
-	})
-	// TODO(mygo 1.0): this handler changes a.diffZenFiles, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	button.OnClick(func() {
-		a.diffZenFiles = !a.diffZenFiles
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // zenTreeMemo keeps the tree rows of the file list beside a diff while the
@@ -1441,113 +929,12 @@ func (m *zenTreeMemo) get(a *app, scope string, paths []string) []fileTreeRow {
 // folder tree the Commit files pane draws; choosing a file shows its diff, as
 // choosing its tab does.
 func (a *app) diffZenFileList(theme *ui.Theme, src diffFileSource) {
-	scope := "zen\x00" + src.scope
-	var paths []string
-	var origin []int
-	total := 0
-	for i := 0; i < src.count; i++ {
-		if src.label(i) != "" {
-			total++
-		}
-	}
-	// The finder narrows the list by path, as in the Commit files pane.
-	visible := filteredSourceRows(src.count, a.fullscreenFileFinderQuery(), src.label)
-	for _, i := range visible {
-		if label := src.label(i); label != "" {
-			paths = append(paths, label)
-			origin = append(origin, i)
-		}
-	}
-	rows := a.diffZenTreeMemo.get(a, scope, paths)
-	// A commit's files carry their line counts and status, as the Commit files
-	// pane shows them.
-	var files []repository.CommitFile
-	title := "Files"
-	if _, state, ok := a.fullscreenCommitDetail(); ok && state.files != nil && len(*state.files) == src.count {
-		files, title = *state.files, "Commit files"
-	}
-	ui.Column().Style(s.Width(300), s.NoShrink(true), s.Height(s.Fill), s.Gap(6), s.Padding(4, 6, 0, 2)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(theme.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(theme.Accent))
-			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.Grow(1))
-			ui.Badge(fmt.Sprintf("%d", total))
-			a.fullscreenFileFinderButton()
-			a.fileTreeModeButton()
-		})
-		a.fullscreenFileFinderRow(len(paths), total)
-		// Only the rows in view are built: a commit of hundreds of files
-		// would otherwise lay out every row on each frame of a scroll.
-		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		// TODO(mygo 1.0): .Rows is not in 1.0: see docs/ui/migration.md
-		ui.List(&a.diffZenFileTree, len(rows)).Style(s.Grow(1), s.MinHeight(0)).Label(tr(title)).Rows(func(r ui.ListRow) {
-			item := rows[r.Index]
-			c := r.Context
-			if item.isDirectory() {
-				a.fileTreeDirectoryRow(c, scope, item, false, func() {})
-				return
-			}
-			source := origin[item.source]
-			selected := source == src.current
-			// TODO(mygo 1.0): .Padding(float32(8 + treeIndentStep*item.depth)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Radius(theme.Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			row := navButtonBase(c).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(6, 8, 6, float32(8+treeIndentStep*item.depth)), s.Radius(theme.Radius)).
-				Label(item.path)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			switch {
-			case selected:
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				row.Background(theme.Accent)
-			case row.Hovered():
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				row.Background(theme.SurfaceHover)
-			}
-			row.Children(func() {
-				fileTypeMark(c, item.path, 13, selected)
-				text := ui.Text(c, item.name).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(item.path)
-				if selected {
-					// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-					text.TextColor(theme.AccentText)
-				}
-				if files != nil {
-					file := files[source]
-					commitFileDiffStat(c, file, selected)
-					color := fileStatusColor(theme, file.Status)
-					if selected {
-						color = theme.AccentText
-					}
-					statusSlot(c, statusLetter(file.Status), color)
-				}
-			})
-			row.OnClick(func() {
-				src.choose(source)
-			})
-			// As in the other file lists, a double click keeps the tab.
-			// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-			if row.DoubleClicked() {
-				path := item.path
-				a.queueDiffTab(func() { a.diffTabs.setPinned(path, true) })
-			}
-		})
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
 
 // zenTabStrip is the open-files strip of a pane with the zen icon at its right
 // end. The icon stands in for the one that floats over the diff, which then
 // stays out of the diff's corner.
 func (a *app) zenTabStrip() {
-	a.diffTabStripWith(func() {
-		a.zenInStrip = true
-
-		button := paneToggle(navButtonBase()).Style(s.NoShrink(true)).
-			Label(tr("Zen mode")).Tooltip(tr("Read this diff on its own in a large window"))
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		clicked := button.Clicked()
-		button.Children(func() {
-			ui.Icon(zenIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
-		})
-		if clicked {
-			a.openDiffZen()
-		}
-	})
+	// uiport: stub. Original: git show a64f6cf:internal/app/diff.go
 }
