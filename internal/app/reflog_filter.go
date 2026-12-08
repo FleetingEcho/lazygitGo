@@ -314,9 +314,6 @@ func (a *app) reflogFilterBody(draft *reflogFilter, counts func() map[string]int
 							return strings.Join(a.filterAuthorChoices(combo.Filter(), combo.Filtering()), "\x00")
 						}), func(authors string) {
 							if authors == "" {
-								ui.Row().Style(s.Padding(7, 10)).Children(func() {
-									ui.Text(tr("No authors match")).Style(s.TextColor(s.Palette.TextMuted))
-								})
 								return
 							}
 							for _, author := range strings.Split(authors, "\x00") {
@@ -324,6 +321,7 @@ func (a *app) reflogFilterBody(draft *reflogFilter, counts func() map[string]int
 									Children(func() { ui.Text(author).Style(s.SingleLine(true)).Tooltip(author) })
 							}
 						})
+						comboEmpty(combo, tr("No authors match"))
 					})
 				})
 			})
