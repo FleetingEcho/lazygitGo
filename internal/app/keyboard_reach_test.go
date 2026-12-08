@@ -102,7 +102,7 @@ func TestKeyboardEveryButtonOfHistoryIsReachable(t *testing.T) {
 	}
 	want := reachableControls(h, h.app)
 	seen := walkWithKeys(h, 60)
-	if !seen["Commit details layout"] {
+	if !seen["Switch layout (Left/Right)"] && !seen["Switch layout (Top/Bottom)"] {
 		t.Errorf("Tab never reaches the commit details layout switch")
 	}
 	var missing []string

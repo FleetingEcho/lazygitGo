@@ -351,7 +351,7 @@ func (a *app) branchPickerWith(spec branchPickerSpec) {
 			input.Style(s.Width(spec.width), s.Padding(3, 10), s.Background(s.Palette.Surface), s.BorderWidth(1),
 				s.BorderColor(s.Palette.Border), s.Radius(999))
 		}
-		recordedInput(input)
+		recordedField(input)
 		// The input follows what it names, unless the user is typing in it.
 		type picked struct {
 			shown   string
