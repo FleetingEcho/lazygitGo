@@ -330,9 +330,6 @@ func (a *app) branchListFilterBody(draft *branchListFilter) {
 						return strings.Join(a.filterAuthorChoices(combo.Filter(), combo.Filtering()), "\x00")
 					}), func(joined string) {
 						if joined == "" {
-							ui.Row().Style(s.Padding(7, 10)).Children(func() {
-								ui.Text(tr("No authors match")).Style(s.TextColor(s.Palette.TextMuted))
-							})
 							return
 						}
 						for _, author := range strings.Split(joined, "\x00") {
@@ -341,6 +338,7 @@ func (a *app) branchListFilterBody(draft *branchListFilter) {
 							})
 						}
 					})
+					comboEmpty(combo, tr("No authors match"))
 				})
 			})
 		})
