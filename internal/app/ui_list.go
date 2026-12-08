@@ -1,6 +1,9 @@
 package app
 
-import "github.com/egoist/mygo/style"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // listState is the app's side of one virtualized list: the chosen row and the
 // row identities the logic works with, and the way to reach the list element
@@ -65,4 +68,77 @@ func (l *listState) Focus() {
 	if l.focus != nil {
 		l.focus()
 	}
+}
+
+// appList makes a virtualized list over rows the app owns. items and what the
+// rows are chosen by are read again after every change; *state.Selected is the
+// chosen row's index, which the user's clicks and arrow keys write. A row is
+// made once for the item it shows: what changes of it without the item changing
+// must be bound (live) inside row. Call it again for each list made: the state
+// reaches the last one.
+func appList[T any, K comparable](state *listState, items func() []T, key func(T) K,
+	row func(item T, r ui.ListRow),
+) *ui.ListElement[T, K] {
+	list := ui.List(live(items), key, row)
+	rows := func() []T { return ui.Untrack(items) }
+	indexOf := func(all []T, k K) int {
+		for i := range all {
+			if key(all[i]) == k {
+				return i
+			}
+		}
+		return -1
+	}
+	if state.Key == nil {
+		state.Key = func(i int) any {
+			if all := rows(); i >= 0 && i < len(all) {
+				return key(all[i])
+			}
+			return nil
+		}
+	}
+	if state.Selected != nil {
+		list.Select(bindFunc(func() K {
+			var none K
+			if all, i := items(), *state.Selected; i >= 0 && i < len(all) {
+				return key(all[i])
+			}
+			return none
+		}, func(k K) {
+			if i := indexOf(rows(), k); i >= 0 {
+				*state.Selected = i
+			}
+		}))
+	}
+	if state.KeepOffset {
+		list.KeepOffset()
+	}
+	if highlighted := state.RowHighlighted; highlighted != nil {
+		list.RowHighlighted(func(item T) bool {
+			trackUI()
+			return highlighted(indexOf(rows(), key(item)))
+		})
+	}
+	if label := state.Label; label != nil {
+		list.RowLabel(func(item T) string {
+			if i := indexOf(rows(), key(item)); i >= 0 {
+				return label(i)
+			}
+			return ""
+		})
+	}
+	if reached := state.EndReached; reached != nil {
+		list.NearEnd(state.NearEnd).EndReached(func(last int) {
+			reached(last)
+			redraw()
+		})
+	}
+	state.visible = list.Visible
+	state.scroll = func(i int, align style.Alignment) { list.ScrollTo(i, align) }
+	state.focus = func() { list.Focus() }
+	if state.pending {
+		state.pending = false
+		list.ScrollTo(state.pendingRow, state.pendingAlign)
+	}
+	return list
 }
