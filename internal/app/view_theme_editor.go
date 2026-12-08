@@ -285,6 +285,7 @@ func (a *app) themeEditorBase() {
 					})
 				}
 			})
+			keepStopArrows(copyFrom)
 		})
 	})
 }

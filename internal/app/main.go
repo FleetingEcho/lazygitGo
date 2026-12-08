@@ -108,8 +108,9 @@ type app struct {
 	// focusButtonHad and focusButtonRect are the button that had the focus at
 	// the end of the last frame, so the focus is not lost with it when what it
 	// did takes it away (trackFocusedButton).
-	focusButtonHad  bool
-	focusButtonRect ui.Rect
+	focusButtonHad     bool
+	focusButtonElement ui.Element
+	focusButtonRect    ui.Rect
 	// paneMaxRefocus asks the maximize button to take the focus again once
 	// the layout it changed is drawn (maximizePaneButton).
 	paneMaxRefocus   bool

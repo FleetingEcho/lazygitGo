@@ -382,6 +382,7 @@ func (a *app) codeEditorActionsButton() {
 			a.openCodeFileForm(codeFileFormNewFolder, a.selectedCodeDirectory(), "")
 		}))
 	})
+	keepStopArrows(button)
 }
 
 func (a *app) codeSearchSidebar() {

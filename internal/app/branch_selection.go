@@ -120,6 +120,7 @@ func (a *app) branchSelectionBar() {
 			ui.Text(live(func() string { return trf("%d selected", a.branchSelectionCount()) })).Style(s.SingleLine(true), s.Grow(1))
 			batch := compactTextButton(navButton(tr("Batch actions")))
 			batch.PopoverMenuButton(a.branchBatchMenu)
+			keepStopArrows(batch)
 			batch.Disabled(liveBool(func() bool { return a.actionBusy || a.branchSelectionCount() == 0 }))
 			iconButton("Clear selection", "Exit batch selection and clear every selected branch", closeIcon,
 				func() bool { return a.actionBusy }, a.cancelBranchSelection)

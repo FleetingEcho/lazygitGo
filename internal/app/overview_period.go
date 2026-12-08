@@ -96,6 +96,7 @@ func (a *app) overviewRangeButtons(o *overviewState) {
 			menu.Separator()
 			menu.Item(tr("Custom period")).OnClick(handler(func() { a.openOverviewPeriod(o) }))
 		}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}})
+		keepStopArrows(dropdown)
 		dropdown.Children(func() {
 			if o.period == nil {
 				ui.Text(overviewPresetLabel(overviewRanges[o.rangeIdx])).Style(s.SingleLine(true))

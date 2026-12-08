@@ -891,13 +891,13 @@ func keyboardPaneLabel(id string) string {
 // leaving nothing on the page focused: no button is drawn where it was, so the
 // focus did not move away from it but lost its element. lost is where it was.
 func (a *app) trackFocusedButton() (vanished bool, lost ui.Rect) {
-	had, was := a.focusButtonHad, a.focusButtonRect
+	had, was, held := a.focusButtonHad, a.focusButtonRect, a.focusButtonElement
 	a.focusButtonHad = false
 	// The innermost: a button inside another, as a repository's actions in
 	// its row, is read after it.
 	for i := len(a.buttons) - 1; i >= 0; i-- {
 		if b := a.buttons[i]; b.handle.FocusWithin() {
-			a.focusButtonHad, a.focusButtonRect = true, b.rect
+			a.focusButtonHad, a.focusButtonRect, a.focusButtonElement = true, b.rect, *b.handle
 			a.rememberRegionButton(i)
 			return false, ui.Rect{}
 		}
@@ -910,6 +910,13 @@ func (a *app) trackFocusedButton() (vanished bool, lost ui.Rect) {
 	}
 	for _, b := range a.buttons {
 		if b.rect == was {
+			// A button made anew in the place of the focused one, as Restore
+			// panel is for Maximize panel, takes the focus over.
+			if !held.Valid() {
+				b.handle.FocusRing(a.keyboardFocusVisible)
+				b.handle.Focus()
+				a.focusButtonHad, a.focusButtonRect, a.focusButtonElement = true, b.rect, *b.handle
+			}
 			return false, ui.Rect{}
 		}
 	}

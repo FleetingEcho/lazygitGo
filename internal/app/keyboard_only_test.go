@@ -658,12 +658,13 @@ func TestKeyboardMovedFocusRingsTheButtonAfterAClick(t *testing.T) {
 		return out
 	}
 	ringed := band()
-	// The same button with the same focus, the pointer elsewhere, as a click
-	// would leave it: only the ring differs.
-	h.app.keyboardFocusVisible = false
+	// The same button without the focus: only the ring differs.
+	h.tester.Key(0, ui.KeyLeft)
 	frames()
-	if !h.tester.Focused("Refresh changes") {
-		t.Fatal("Refresh changes lost the focus")
+	h.tester.Key(0, ui.KeyDown)
+	frames()
+	if h.tester.Focused("Refresh changes") {
+		t.Fatal("the focus did not leave Refresh changes")
 	}
 	plain := band()
 	differ := 0

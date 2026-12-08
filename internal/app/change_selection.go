@@ -90,6 +90,7 @@ func (a *app) changeSelectionControls(roomy bool) {
 			batch.Tooltip(label)
 		}
 		batch.Disabled(live(func() bool { return a.actionBusy || count() == 0 })).PopoverMenuButton(a.changeBatchMenu)
+		keepStopArrows(batch)
 	})
 }
 

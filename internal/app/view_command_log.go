@@ -348,6 +348,7 @@ func (a *app) commandLogEntryMenu(entry repository.CommandEntry) {
 			menu.Item(tr("Copy output")).OnClick(func() { services.WriteClipboard(entry.Output) })
 		}
 	})
+	keepStopArrows(button)
 	button.Children(func() {
 		ui.Icon(moreIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})

@@ -866,6 +866,7 @@ func (a *app) terminalDockButton() {
 			}))
 		}
 	})
+	keepStopArrows(button)
 	button.Children(func() {
 		ui.DynamicOn(live(a.terminalDock), func(dock string) {
 			ui.Icon(terminalDockIcon(dock)).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
