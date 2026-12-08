@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -15,11 +13,11 @@ import (
 func TestStashChangesModalNamesTheStash(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	h.app.setWorkspaceTab(sectionStash)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatalf("open the stash form: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.showStashForm {
 		t.Fatal("the Stash changes button opened no modal")
 	}
@@ -30,7 +28,7 @@ func TestStashChangesModalNamesTheStash(t *testing.T) {
 	}
 
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.showStashForm {
 		t.Fatal("Escape did not close the stash modal")
 	}
@@ -43,19 +41,19 @@ func TestStashChangesModalNamesTheStash(t *testing.T) {
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatalf("reopen the stash form: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("work in progress")
 	if err := h.tester.Click("Include untracked"); err != nil {
 		t.Fatalf("include untracked: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.stashMessage != "work in progress" || !h.app.stashIncludeUntracked {
 		t.Fatalf("the form holds %q / %v", h.app.stashMessage, h.app.stashIncludeUntracked)
 	}
 	if err := h.tester.Click("Cancel"); err != nil {
 		t.Fatalf("cancel the stash form: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.showStashForm {
 		t.Fatal("Cancel did not close the stash modal")
 	}
@@ -68,7 +66,7 @@ func TestChangesHeaderStashesWithAMessage(t *testing.T) {
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatalf("open the stash form from Changes: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.showStashForm {
 		t.Fatal("the Changes stash button opened no modal")
 	}
@@ -76,7 +74,7 @@ func TestChangesHeaderStashesWithAMessage(t *testing.T) {
 	if err := h.tester.Click("Include untracked"); err != nil {
 		t.Fatalf("include untracked: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatalf("stash the changes: %v", err)
 	}
@@ -97,7 +95,7 @@ func TestChangesHeaderStashesWithADefaultMessage(t *testing.T) {
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatalf("open the stash form from Changes: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatalf("stash the changes: %v", err)
 	}
@@ -123,7 +121,7 @@ func TestStashFormClosesAsSoonAsTheStashStarts(t *testing.T) {
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatalf("open the stash form from Changes: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("keep my work")
 	if err := h.tester.Click("Stash changes"); err != nil {
 		t.Fatalf("stash the changes: %v", err)

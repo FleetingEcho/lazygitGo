@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -79,7 +77,7 @@ func TestStashFilesAndDiffShareTheirHeight(t *testing.T) {
 	// The files stack above the diff only in the top/bottom layout; the
 	// default left/right layout separates them side by side instead.
 	h.app.commitDetailsLayout = commitDetailsTopBottom
-	h.tester.Frame()
+	h.refresh()
 
 	_, ok := h.tester.Find("one.txt")
 	if !ok {
@@ -105,7 +103,7 @@ func TestChoosingAnotherStashReadsItsFiles(t *testing.T) {
 	h, calls := stashTestApp(t)
 	h.app.snapshot.Stashes = append(h.app.snapshot.Stashes,
 		repository.Stash{Index: 1, Name: "Older saved work", Hash: "olderhash", Recency: "1h"})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Stash"); err != nil {
 		t.Fatalf("open the Saved work section: %v", err)
 	}
@@ -131,8 +129,8 @@ func TestStashRowsOfferApplyAndDiscard(t *testing.T) {
 	if !ok {
 		t.Fatalf("the stash row is missing: %q", h.texts())
 	}
-	h.tester.Move(row.X+row.W/2, row.Y+row.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+	h.refresh()
 	if err := h.tester.Click("Apply WIP: native stash"); err != nil {
 		t.Fatalf("apply from the row icon: %v", err)
 	}
@@ -142,12 +140,12 @@ func TestStashRowsOfferApplyAndDiscard(t *testing.T) {
 
 	// Discard is destructive: the row icon asks before it drops anything,
 	// and Escape leaves the saved work alone.
-	h.tester.Move(row.X+row.W/2, row.Y+row.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+	h.refresh()
 	if err := h.tester.Click("Discard WIP: native stash"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("the row icon discarded the saved work without asking")
 	}
@@ -160,12 +158,12 @@ func TestStashRowsOfferApplyAndDiscard(t *testing.T) {
 	}
 
 	// The dialog's own button is the only thing that runs the drop.
-	h.tester.Move(row.X+row.W/2, row.Y+row.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: row.X+row.W/2, Y: row.Y+row.H/2})
+	h.refresh()
 	if err := h.tester.Click("Discard WIP: native stash"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Drop"); err != nil {
 		t.Fatalf("confirm the drop: %v", err)
 	}
@@ -194,7 +192,7 @@ func TestStashFileApplyAndDiscardAskAndRun(t *testing.T) {
 	h.waitFor(t, "the file apply", func() bool { return calls.has("stash-apply-file:0:one.txt") && !h.app.actionBusy })
 
 	h.app.confirmDiscardStashFile(stash, file)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("discarding a saved file asked nothing")
 	}
@@ -209,7 +207,7 @@ func TestStashFileApplyAndDiscardAskAndRun(t *testing.T) {
 	// The dialog's button runs the rewrite, passing the stash's name so the
 	// rewritten entry keeps it.
 	h.app.confirmDiscardStashFile(stash, file)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Discard"); err != nil {
 		t.Fatalf("confirm the file discard: %v", err)
 	}
@@ -237,8 +235,8 @@ func TestStashFileRowsOfferApplyAndDiscard(t *testing.T) {
 	if !ok {
 		t.Fatalf("the file row is missing: %q", h.texts())
 	}
-	h.tester.Move(one.X+one.W/2, one.Y+one.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: one.X+one.W/2, Y: one.Y+one.H/2})
+	h.refresh()
 	if err := h.tester.Click("Apply one.txt"); err != nil {
 		t.Fatalf("apply from the row icon: %v", err)
 	}
@@ -256,12 +254,12 @@ func TestStashFileRowsOfferApplyAndDiscard(t *testing.T) {
 	if !ok {
 		t.Fatalf("the file row is missing: %q", h.texts())
 	}
-	h.tester.Move(one.X+one.W/2, one.Y+one.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: one.X+one.W/2, Y: one.Y+one.H/2})
+	h.refresh()
 	if err := h.tester.Click("Discard one.txt"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("the file row discarded the saved work without asking")
 	}
@@ -278,12 +276,12 @@ func TestStashFileRowsOfferApplyAndDiscard(t *testing.T) {
 
 	// The dialog's button runs the rewrite, passing the stash's name so the
 	// rewritten entry keeps it.
-	h.tester.Move(one.X+one.W/2, one.Y+one.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: one.X+one.W/2, Y: one.Y+one.H/2})
+	h.refresh()
 	if err := h.tester.Click("Discard one.txt"); err != nil {
 		t.Fatalf("discard from the row icon: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Discard"); err != nil {
 		t.Fatalf("confirm the file discard: %v", err)
 	}
@@ -321,7 +319,7 @@ func TestStashFileMenuOffersApplyAndDiscard(t *testing.T) {
 	})
 	h.rightClick(t, "one.txt")
 	h.chooseMenuItem(t, "Discard this file")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.confirm == nil {
 		t.Fatal("the menu discarded the saved work without asking")
 	}
@@ -343,7 +341,7 @@ func TestStashFileMenuOffersApplyAndDiscard(t *testing.T) {
 	})
 	h.rightClick(t, "one.txt")
 	h.chooseMenuItem(t, "Discard this file")
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Discard"); err != nil {
 		t.Fatalf("confirm the file discard: %v", err)
 	}

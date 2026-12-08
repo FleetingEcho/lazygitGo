@@ -1093,7 +1093,6 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 	guides.decorate(element, item, row)
 	hover := ui.NewSignal(false)
 	element.OnHover(func(in bool) { hover.Set(in) })
-	a.pinDiffTabOnDoubleClick(element, file.Path)
 	element.Children(func() {
 		a.changeSelectionCheckbox(file.Path)
 		fileTypeMark(file.Path, 13, row.Selected)
@@ -1152,7 +1151,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 			a.toggleChangeForBatch(file.Path)
 		}
 	}))
-	element.ObserveInput(a.rightClickChooses(handler(choose)))
+	a.pinDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(choose)))
 	row.Element().PopoverMenu(func(menu *ui.Menu) {
 		_, base, _ := a.changeSectionRows(state)
 		a.fileRowMenu(menu, base+row.Index(), services)

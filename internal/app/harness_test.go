@@ -343,7 +343,7 @@ func (h *harness) confirmAttentionForTest(t *testing.T) {
 	if h.app.actionBusy {
 		t.Fatal("operation started before confirmation")
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Continue"); err != nil {
 		t.Fatal(err)
 	}
