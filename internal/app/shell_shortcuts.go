@@ -15,13 +15,20 @@ func (s *shell) shortcutApp() *app {
 	return s.activeApp()
 }
 
+// onShortcut is a window shortcut of the shell, credited to the active tab's
+// app, for as long as the component calling it lasts.
 func (s *shell) onShortcut(mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/shell_shortcuts.go
+	ui.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
+	ui.Shortcut(mods, key, s.shortcutHandler(def, run))
 }
 
 func (s *shell) onElementShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
 	e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
-	e.OnShortcut(mods, key, func() {
+	e.OnShortcut(mods, key, s.shortcutHandler(def, run))
+}
+
+func (s *shell) shortcutHandler(def shortcutDefinition, run func()) func() {
+	return handler(func() {
 		if current := s.shortcutApp(); current != nil {
 			current.invokeShortcut(def, func(_ repository.ShortcutInvocation) { run() })
 			return
