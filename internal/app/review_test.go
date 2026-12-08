@@ -92,6 +92,7 @@ func TestReviewedFileWorkflow(t *testing.T) {
 		{Path: "c.txt", Status: " M", Unstaged: true, Tracked: true},
 	})
 	h.app.review.mode = true
+	h.refresh()
 	h.waitFor(t, "initial review progress", func() bool {
 		return slices.Contains(h.texts(), "0/3 reviewed")
 	})
