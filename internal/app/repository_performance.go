@@ -1,6 +1,8 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -223,13 +225,134 @@ type performanceOption struct {
 }
 
 func (a *app) repositoryPerformanceModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/repository_performance.go
+	modalOverlay(func() bool { return a.performance.open }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		cancel := handler(a.closeRepositoryPerformance)
+		back.OverlayShortcut(0, ui.KeyEscape, cancel)
+		applying := func() bool { return a.performance.applying }
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Repository performance")).Style(
+				s.Width(640), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(20), s.Gap(12),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+			panel.OnPressOutside(cancel)
+			panel.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
+						ui.Icon(lineChartIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+					})
+					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+						ui.Text(tr("Repository performance")).Style(s.FontWeight(s.Bold), s.FontSize(17))
+						ui.Text(tr("Git settings that keep status, history and fetch fast in large repositories.")).
+							Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+					})
+					iconButton("Close repository performance", "Escape", closeIcon, applying, a.closeRepositoryPerformance)
+				})
+				a.repositoryPerformanceBody()
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(applying)).OnClick(cancel)
+					ui.DynamicOn(applying, func(running bool) {
+						label := tr("Apply")
+						if running {
+							label = tr("Applying")
+						}
+						navPrimaryButton(label).Disabled(liveBool(func() bool {
+							report := a.performance.report
+							return report == nil || a.performance.desired == report.Settings || a.performance.loading || applying()
+						})).OnClick(handler(a.applyRepositoryPerformance))
+					})
+				})
+			})
+		})
+	})
 }
 
 func (a *app) repositoryPerformanceBody() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/repository_performance.go
+	type shape struct {
+		read, loading bool
+		err           string
+		report        any
+	}
+	ui.DynamicOn(live(func() shape {
+		now := shape{read: a.performance.report != nil, loading: a.performance.loading, err: a.performance.err}
+		if report := a.performance.report; report != nil {
+			now.loading, now.report = false, *report
+		}
+		return now
+	}), func(now shape) {
+		report := a.performance.report
+		if report == nil {
+			if now.loading {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Spinner().Label(tr("Reading performance settings"))
+					ui.Text(tr("Reading performance settings…")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+			}
+			stackSyncMessageView(now.err, true)
+			return
+		}
+		summary := trf("%d tracked files · Git %s", report.TrackedFiles, report.GitVersion)
+		if report.Large() {
+			summary += " · " + tr("large repository")
+		}
+		ui.Text(summary).Style(s.TextColor(s.Palette.TextMuted), smallText(1)).Selectable()
+		options := []performanceOption{
+			{
+				label:       "File system monitor",
+				description: "Git's built-in daemon (core.fsmonitor) tells status which files changed, instead of checking every file.",
+				value:       &a.performance.desired.FSMonitor, current: report.Settings.FSMonitor,
+				available:   report.FSMonitorSupported || report.Settings.FSMonitor,
+				unavailable: "Not available: this Git has no built-in monitor (Linux, SSH workspaces or Git before 2.37).",
+			},
+			{
+				label:       "Untracked cache",
+				description: "Remembers folders without new files (core.untrackedCache), so status skips them.",
+				value:       &a.performance.desired.UntrackedCache, current: report.Settings.UntrackedCache, available: true,
+			},
+			{
+				label:       "Commit-graph",
+				description: "Writes a commit-graph with changed-path filters and keeps it current on fetch. Speeds up the graph, file history and blame.",
+				value:       &a.performance.desired.CommitGraph, current: report.Settings.CommitGraph, available: true,
+			},
+			{
+				label:       "Background maintenance",
+				description: "Registers this repository with git maintenance start: hourly prefetch and commit-graph, daily loose objects and packs. Uses your system scheduler.",
+				value:       &a.performance.desired.Maintenance, current: report.Settings.Maintenance,
+				available:   report.MaintenanceSupported || report.Settings.Maintenance,
+				unavailable: "Not available for SSH workspaces.",
+			},
+		}
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
+				for _, option := range options {
+					performanceOptionView(option, func() bool { return a.performance.loading || a.performance.applying })
+				}
+			})
+		})
+		stackSyncMessageView(now.err, true)
+	})
 }
 
-func performanceOptionView(option performanceOption, busy bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/repository_performance.go
+func performanceOptionView(option performanceOption, busy func() bool) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(10, 12), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			recordedInput(ui.Checkbox(bind(option.value), tr(option.label))).
+				Disabled(liveBool(func() bool { return busy() || !option.available }))
+			ui.Box().Style(s.Grow(1))
+			status := tr("Off")
+			if option.current {
+				status = tr("On")
+			}
+			ui.Badge(status)
+		})
+		description := option.description
+		if !option.available {
+			description = option.unavailable
+		}
+		ui.Text(tr(description)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+	})
 }

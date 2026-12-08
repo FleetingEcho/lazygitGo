@@ -1,9 +1,8 @@
-//go:build uiport
-
 package app
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -47,7 +46,7 @@ func TestRepositoryPerformanceDialogAppliesRecommendedSettings(t *testing.T) {
 	h.app.session = session
 	h.app.openRepositoryPerformance()
 	h.waitFor(t, "performance report", func() bool { return h.app.performance.report != nil })
-	h.tester.Frame()
+	h.refresh()
 	for _, text := range []string{"Repository performance", "File system monitor", "Commit-graph", "Background maintenance", "120000 tracked files · Git 2.47.0 · large repository"} {
 		if !h.tester.HasText(text) {
 			t.Fatalf("dialog is missing %q", text)
@@ -94,7 +93,8 @@ func TestRepositoryPerformanceSuggestionOnlyForLargeUnoptimizedRepositories(t *t
 			suggested := func() bool {
 				count := 0
 				for _, text := range h.tester.Texts() {
-					if text == "Large repository" {
+					// The title is also the toast's name, so count what it says.
+					if strings.Contains(text, "tracked files. Reading") {
 						count++
 					}
 				}
@@ -110,7 +110,7 @@ func TestRepositoryPerformanceSuggestionOnlyForLargeUnoptimizedRepositories(t *t
 			<-reads
 			time.Sleep(50 * time.Millisecond)
 			h.updates.flushPending()
-			h.tester.Frame()
+			h.refresh()
 			if suggested() {
 				t.Fatal("suggested performance settings that would not help")
 			}
