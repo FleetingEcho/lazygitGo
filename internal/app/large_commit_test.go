@@ -48,8 +48,8 @@ func openHugeCommit(t *testing.T, total int, shown int) (*harness, *largeCommitS
 	// The page already drew this commit with counted files: forget what it decided.
 	h.app.largeCommits = nil
 	h.app.selectedCommitFile = 0
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	return h, session
 }
 
