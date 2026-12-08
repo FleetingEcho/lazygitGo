@@ -28,7 +28,7 @@ func TestBranchCommitFilesPanelMatchesHistoryAndCollapses(t *testing.T) {
 				return h.app.branchCommitDiffState != nil && !h.app.branchCommitDiffLoading
 			})
 			h.app.commitDetailsLayout = layout
-			h.tester.Frame()
+			h.refresh()
 			for _, label := range []string{
 				"Commit files", "Collapse changed files",
 				"Switch layout (Left/Right)", "Switch layout (Top/Bottom)",

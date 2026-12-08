@@ -3,13 +3,12 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"slices"
 	"sync"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // pagedCommitSession serves a history longer than the page a snapshot
@@ -190,5 +189,61 @@ func TestHistoryPaginationPreservesScrollPosition(t *testing.T) {
 	first, last := a.commitList.Visible()
 	if first != before || last < 0 {
 		t.Fatalf("pagination moved the reader from %d to first=%d last=%d", before, first, last)
+	}
+}
+
+// History and the Graph page older commits in when their list reaches the
+// end, so a repository is not cut off at the snapshot's first page.
+func TestHistoryPagesOlderCommits(t *testing.T) {
+	page := repository.SnapshotCommitLimit
+	total := 2*page + 7
+	first := make([]repository.Commit, 0, page)
+	for i := 0; i < page; i++ {
+		first = append(first, repository.Commit{
+			Hash:      fmt.Sprintf("%040d", i),
+			ShortHash: fmt.Sprintf("%07d", i),
+			Subject:   fmt.Sprintf("Commit %d", i),
+		})
+	}
+	session := &pagedCommitSession{
+		fakeSession: fakeSession{snapshot: repository.Snapshot{
+			Root:    "/work/project",
+			Branch:  "main",
+			Commits: first,
+		}},
+		total: total,
+	}
+	a := newApp(fixedSessionOpener{session: session})
+	h := &harness{app: a, updates: newUpdates()}
+	h.tester = ui.NewTester(a.view, 1280, 800)
+	a.update = h.updates.update
+	a.path = "/work/project"
+	openFixture(t, h.tester)
+	h.settle(t)
+
+	if !a.commitsMore {
+		t.Fatal("a full snapshot page did not report more commits")
+	}
+	a.requestMoreCommits()
+	h.waitFor(t, "the second page of commits", func() bool {
+		return !a.commitsLoading && len(a.snapshot.Commits) == 2*page
+	})
+	a.requestMoreCommits()
+	h.waitFor(t, "the last page of commits", func() bool {
+		return len(a.snapshot.Commits) == total
+	})
+	if a.commitsMore {
+		t.Fatal("a short page still reported more commits")
+	}
+	want := fmt.Sprint([]int{page, 2 * page})
+	if got := fmt.Sprint(session.skipsRead()); got != want {
+		t.Fatalf("the commit list skipped %s, want %s", got, want)
+	}
+
+	// The History screen marks the end of the history once nothing is left.
+	a.workspaceTab = sectionHistory
+	h.refresh()
+	if !slices.Contains(h.texts(), "Beginning of history") {
+		t.Fatalf("the History screen does not show the end of history: %q", h.texts())
 	}
 }
