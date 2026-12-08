@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -18,6 +16,7 @@ func TestNewSSHProfileDefaultsAndContentHeight(t *testing.T) {
 		t.Fatalf("new profile defaults=%+v", draft)
 	}
 	tester := ui.NewTester(a.view, 1280, 1100)
+	redraw()
 	tester.Frame()
 	panel, ok := tester.Find("Open SSH workspace")
 	if !ok {

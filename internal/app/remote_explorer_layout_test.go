@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -18,13 +16,15 @@ func TestRemoteExplorerDownloadStaysOnDirectoryRow(t *testing.T) {
 		{source: 0, path: "linuxuser/.bashrc", name: ".bashrc", depth: 1},
 	}
 	tester := ui.NewTester(func() { ui.Column().Style(s.Width(280), s.Height(400)).Children(func() { a.codeFileExplorer() }) }, 300, 420)
+	redraw()
 	tester.Frame()
 	directory, ok := tester.Find("Collapse directory linuxuser/.ssh")
 	if !ok {
 		t.Fatalf("directory missing: %v", tester.Texts())
 	}
 	next, _ := tester.Find("Open linuxuser/.bashrc")
-	tester.Move(directory.X+directory.W/2, directory.Y+directory.H/2)
+	tester.MoveTo(ui.Point{X: directory.X + directory.W/2, Y: directory.Y + directory.H/2})
+	redraw()
 	tester.Frame()
 	download, ok := tester.Find("Download linuxuser/.ssh")
 	if !ok {
@@ -41,7 +41,8 @@ func TestRemoteExplorerDownloadStaysOnDirectoryRow(t *testing.T) {
 	if after.Y != next.Y {
 		t.Fatalf("hover moved next row: before=%+v after=%+v", next, after)
 	}
-	tester.Move(after.X+after.W/2, after.Y+after.H/2)
+	tester.MoveTo(ui.Point{X: after.X + after.W/2, Y: after.Y + after.H/2})
+	redraw()
 	tester.Frame()
 	fileDownload, ok := tester.Find("Download linuxuser/.bashrc")
 	if !ok {
@@ -54,7 +55,8 @@ func TestRemoteExplorerDownloadStaysOnDirectoryRow(t *testing.T) {
 	if file.H != next.H || file.Y != next.Y {
 		t.Fatalf("file hover changed row bounds: before=%+v after=%+v", next, file)
 	}
-	tester.Move(hovered.X+hovered.W/2, hovered.Y+hovered.H/2)
+	tester.MoveTo(ui.Point{X: hovered.X + hovered.W/2, Y: hovered.Y + hovered.H/2})
+	redraw()
 	tester.Frame()
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 		saveScreenshot(t, dir, "remote-explorer-download", tester)

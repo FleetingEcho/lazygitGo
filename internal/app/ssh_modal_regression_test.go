@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -26,6 +24,7 @@ func TestSSHHostKeyModalKeepsParentOpen(t *testing.T) {
 				prompt := &sshHostKeyPrompt{info: sshworkspace.HostKeyInfo{Address: "example.test:22", FingerprintSHA256: "SHA256:test"}, response: make(chan bool, 1)}
 				a.ssh.hostKeyPrompt = prompt
 				tester := ui.NewTester(a.view, 1280, 800)
+				redraw()
 				tester.Frame()
 				switch action {
 				case "trust":
@@ -39,6 +38,7 @@ func TestSSHHostKeyModalKeepsParentOpen(t *testing.T) {
 				case "escape":
 					tester.Key(0, ui.KeyEscape)
 				}
+				redraw()
 				tester.Frame()
 				select {
 				case accepted := <-prompt.response:
@@ -49,7 +49,9 @@ func TestSSHHostKeyModalKeepsParentOpen(t *testing.T) {
 					t.Fatal("host-key response was not delivered")
 				}
 				// The child disappears and the parent's controls return on later builds.
+				redraw()
 				tester.Frame()
+				redraw()
 				tester.Frame()
 				if a.ssh.hostKeyPrompt != nil {
 					t.Fatal("host-key dialog remained open")

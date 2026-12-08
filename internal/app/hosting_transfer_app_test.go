@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -26,10 +24,12 @@ func TestCopyAndExportUseTheClickedConfiguration(t *testing.T) {
 	a.openHostingAccess()
 	// Opened from a repository, as in use: every card is itself a button.
 	a.hostingAccess.repoKey = "repo-key"
+	redraw()
 	tester.Frame()
 	if err := tester.Click("Copy configuration Second"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if a.confirm == nil || !strings.Contains(a.confirm.message, "Second") {
 		t.Fatalf("the confirmation must name the clicked configuration: %+v", a.confirm)
@@ -38,6 +38,7 @@ func TestCopyAndExportUseTheClickedConfiguration(t *testing.T) {
 		t.Fatal("pressing Copy must not also switch the repository to that configuration")
 	}
 	a.acceptConfirm()
+	redraw()
 	tester.Frame()
 	got := tester.Clipboard()
 	if !strings.Contains(got, "gitlab.example.com") || strings.Contains(got, "github.com") || !strings.Contains(got, "glpat-second") {
@@ -57,10 +58,12 @@ func TestExportUsesTheClickedConfiguration(t *testing.T) {
 	defer func() { chooseSavePath = old }()
 	a.openHostingAccess()
 	a.hostingAccess.repoKey = "repo-key"
+	redraw()
 	tester.Frame()
 	if err := tester.Click("Export configuration Second"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if a.confirm == nil || !strings.Contains(a.confirm.message, "Second") {
 		t.Fatalf("confirmation = %+v", a.confirm)
@@ -83,19 +86,23 @@ func TestAddDialogJSONModeAddsAndAppliesAPastedConfiguration(t *testing.T) {
 	a.openHostingAccess()
 	a.hostingAccess.repoKey = "repo-key"
 	a.beginHostingProfile()
+	redraw()
 	tester.Frame()
 	if err := tester.Click("JSON"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if !a.hostingAccess.jsonMode {
 		t.Fatal("the JSON tab did not switch the dialog to JSON mode")
 	}
 	a.hostingAccess.jsonText = `{"provider":"gitlab","url":"https://gitlab.example.com","token":"glpat-pasted","name":"Pasted"}`
+	redraw()
 	tester.Frame()
 	if err := tester.Click("Apply"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if len(a.settings.HostingAccounts) != 1 || a.settings.HostingAccounts[0].Name != "Pasted" {
 		t.Fatalf("accounts = %+v", a.settings.HostingAccounts)
