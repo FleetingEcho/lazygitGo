@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"io"
 	"maps"
 	"slices"
@@ -65,9 +67,44 @@ func (a *app) validateThemeJSON(text string) (namedCustomTheme, string) {
 }
 
 func (a *app) applyThemeJSON(save bool) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_json.go
+	draft := &a.settingsUI.themeEditorJSON
+	theme, problem := a.validateThemeJSON(draft.text)
+	draft.problem = problem
+	if problem != "" {
+		return
+	}
+	if !save {
+		draft.preview = &theme
+		return
+	}
+	*a.editedTheme() = theme
+	a.settingsUI.themeEditorName = theme.Name
+	a.settingsUI.themeEditorNameErr = ""
+	a.useCustomTheme()
+	*draft = themeJSONDraft{}
+	a.seedThemeJSON()
 }
 
 func (a *app) themeEditorJSONView() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_json.go
+	draft := &a.settingsUI.themeEditorJSON
+	if draft.source == "" {
+		a.seedThemeJSON()
+	}
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Height(s.Fill), s.Gap(8)).Children(func() {
+		a.themeEditorNamePicker()
+		ui.TextArea(bind(&draft.text)).OnChange(handler(func() { draft.problem = "" })).Label(tr("Theme JSON")).
+			Style(s.Font("monospace"), s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		ui.Show(live(func() bool { return draft.problem != "" }), func() {
+			ui.Text(live(func() string { return draft.problem })).Style(s.TextColor(s.Palette.Danger))
+		})
+		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+			navButton(tr("Apply")).OnClick(handler(func() { a.applyThemeJSON(false) }))
+			navPrimaryButton(tr("Save theme")).OnClick(handler(func() { a.applyThemeJSON(true) }))
+			navButton(tr("Discard")).Disabled(live(func() bool { return draft.text == draft.source && draft.preview == nil })).
+				OnClick(handler(func() {
+					*draft = themeJSONDraft{}
+					a.seedThemeJSON()
+				}))
+		})
+	})
 }

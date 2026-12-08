@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -14,12 +12,14 @@ func TestThemeJSONValidatesPreviewsSavesAndDeletes(t *testing.T) {
 	original := a.settings.Theme
 	a.openThemeEditor()
 	tt := ui.NewTester(a.view, 1260, 840)
+	redraw()
 	tt.Frame()
 	click := func(label string) {
 		t.Helper()
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 	}
 	click("JSON")
@@ -32,6 +32,7 @@ func TestThemeJSONValidatesPreviewsSavesAndDeletes(t *testing.T) {
 		click("Theme JSON")
 		tt.Key(ui.Cmd, ui.KeyA)
 		tt.Type(text)
+		redraw()
 		tt.Frame()
 	}
 	paste(`{"name":"Terminal Glow","base":"dark","colors":{"accent":"blue"}}`)
@@ -75,12 +76,14 @@ func TestThemeJSONCanSelectAndUpdateAnExistingCustomTheme(t *testing.T) {
 	active := a.settings.Theme
 	a.openThemeEditor()
 	tt := ui.NewTester(a.view, 1260, 840)
+	redraw()
 	tt.Frame()
 	click := func(label string) {
 		t.Helper()
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 	}
 	click("JSON")
@@ -94,6 +97,7 @@ func TestThemeJSONCanSelectAndUpdateAnExistingCustomTheme(t *testing.T) {
 	click("Theme JSON")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type(`{"name":"Dawn","base":"light","colors":{"accent":"#123456"}}`)
+	redraw()
 	tt.Frame()
 	click("Save theme")
 	saved := loadAppSettings(a.pathUserData)
@@ -108,6 +112,7 @@ func TestThemeJSONCanSelectAndUpdateAnExistingCustomTheme(t *testing.T) {
 	click("Theme name")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Morning")
+	redraw()
 	tt.Frame()
 	click("Create theme")
 	saved = loadAppSettings(a.pathUserData)
@@ -131,12 +136,14 @@ func TestThemePickerRenameFocusesNameAndUpdatesExistingTheme(t *testing.T) {
 	}
 	a.openThemeEditor()
 	tt := ui.NewTester(a.view, 1260, 840)
+	redraw()
 	tt.Frame()
 	click := func(label string) {
 		t.Helper()
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
+		redraw()
 		tt.Frame()
 	}
 	if a.settingsUI.themeEditorIndex != -1 {
@@ -147,6 +154,7 @@ func TestThemePickerRenameFocusesNameAndUpdatesExistingTheme(t *testing.T) {
 	}
 	// Renaming applies to a saved theme, which the picker switches to.
 	a.editCustomTheme(0)
+	redraw()
 	tt.Frame()
 	click("Custom theme")
 	click("Dusk")
