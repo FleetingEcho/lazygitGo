@@ -136,7 +136,8 @@ func TestKeyboardHomeEnterOnMoreActionsOpensMenuNotRepository(t *testing.T) {
 	if a.state == stateLoading || a.path == "/w/one" {
 		t.Fatal("Enter on More actions opened the repository")
 	}
-	if menu := tt.Menu(); len(menu) == 0 {
+	// The menu is drawn in the window.
+	if _, open := tt.AccessByRole(ui.RoleMenuItem, "Open in editor"); !open {
 		t.Fatal("Enter on More actions did not open its menu")
 	}
 }

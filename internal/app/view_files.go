@@ -605,7 +605,7 @@ func (a *app) commitFormModal() {
 			commitIcon, func() {
 				a.commitTypeChips()
 				summary := ui.TextInput(bind(&a.commitSummary)).Placeholder(tr("Describe the change"))
-				recordedInput(summary.Element).Label(tr("Summary")).AutoFocus().
+				recordedField(summary.Element).Label(tr("Summary")).AutoFocus().
 					DescribeShortcut(ui.ShortcutDescriptor{ID: "changes/commit-staged", Label: tr("Commit the staged changes")}, 0, ui.KeyEnter)
 				summary.OnSubmit(handler(func() {
 					if a.canCommit() {
@@ -813,6 +813,7 @@ func (a *app) fileActionsMenu(file repository.File) {
 		}
 		a.workingTreeFileMenu(menu, file, file.Unstaged, file.Staged, a.confirmDiscardSelected)
 	})
+	keepStopArrows(more)
 }
 
 func (a *app) conflictedFileMenu(menu *ui.Menu, file repository.File) {

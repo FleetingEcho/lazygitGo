@@ -111,6 +111,7 @@ func (a *app) cockpitCommitBranchButton() {
 			}))
 		}
 	})
+	keepStopArrows(button)
 	button.Children(func() {
 		ui.Icon(branchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		ui.Text(live(current)).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
