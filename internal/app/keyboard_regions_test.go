@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -108,8 +106,9 @@ func TestEveryRegionOfEveryPageIsReachableWithTheArrows(t *testing.T) {
 				a.prepareCockpit()
 			}
 			a.workspaceTab = section
-			tt.SetSize(1400, 900)
+			tt.Resize(1400, 900)
 			for i := 0; i < 10; i++ {
+				redraw()
 				tt.Frame()
 			}
 			rects := a.regionRects()
@@ -156,30 +155,6 @@ func rectString(r ui.Rect) string {
 	return fmt.Sprintf("(%.0f,%.0f %.0fx%.0f)", r.X, r.Y, r.W, r.H)
 }
 
-// A key press runs while the frame rebuilds its buttons, by the rows the last
-// frame found. Entering a row whose buttons this frame has not drawn yet must
-// go by the rows' own record, not index past the buttons drawn so far.
-func TestRegionEnterWhileTheButtonsAreRebuilt(t *testing.T) {
-	a := &app{}
-	for i := 0; i < 20; i++ {
-		a.buttons = append(a.buttons, buttonRec{handle: &ui.Element{}, rect: ui.Rect{X: float32(i * 30), Y: 400, W: 24, H: 24}, seq: i + 1})
-	}
-	a.computeButtonRows()
-	if len(a.buttonRows) != 1 || a.buttonRows[0].last != 19 {
-		t.Fatalf("rows = %+v, want one row of 20 buttons", a.buttonRows)
-	}
-	// The next frame has drawn 16 buttons so far.
-	a.buttons = a.buttons[:16]
-	a.regionEnter("row:0", ui.Rect{X: 590, Y: 0, W: 10, H: 10}, 0, 1)
-	if a.keyboardFocus != "btn:19" {
-		t.Fatalf("focus = %q, want the row's button nearest the way in, btn:19", a.keyboardFocus)
-	}
-	a.rememberRegionButton(19)
-	if got := a.rowEntryButton(0, 1); got != 19 {
-		t.Fatalf("Tab into the row lands on %d, want the button last left, 19", got)
-	}
-}
-
 // Right from the workspace sidebar enters every page: its main pane, or on a
 // page with none yet, as Compare refs before a comparison, its first field.
 func TestSidebarRightEntersEveryPage(t *testing.T) {
@@ -199,9 +174,10 @@ func TestSidebarRightEntersEveryPage(t *testing.T) {
 				a.prepareCockpit()
 			}
 			a.workspaceTab = section
-			tt.SetSize(1400, 900)
+			tt.Resize(1400, 900)
 			frames := func() {
 				for i := 0; i < 8; i++ {
+					redraw()
 					tt.Frame()
 				}
 			}

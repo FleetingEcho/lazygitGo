@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (

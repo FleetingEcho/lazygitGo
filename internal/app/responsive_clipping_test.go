@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -34,7 +32,7 @@ func responsiveConflictHarness(t *testing.T, width, height int, style string, da
 	h.waitFor(t, "the conflict read", func() bool {
 		return !h.app.diffLoading && h.app.conflictState != nil
 	})
-	h.tester.Frame()
+	h.refresh()
 	return h
 }
 
@@ -80,6 +78,7 @@ func assertConflictParentGeometry(t *testing.T, tester *ui.Tester) {
 		t.Errorf("open compact View actions: %v", err)
 		return
 	}
+	redraw()
 	tester.Frame()
 	for _, item := range []string{"Base", "Current", "Incoming", "Result"} {
 		r := requireRect(t, tester, item)
@@ -94,6 +93,7 @@ func assertConflictParentGeometry(t *testing.T, tester *ui.Tester) {
 func closePopoverForTest(t *testing.T, tester *ui.Tester) {
 	t.Helper()
 	tester.Key(0, ui.KeyEscape)
+	redraw()
 	tester.Frame()
 }
 
@@ -111,13 +111,14 @@ func assertCompactApplyActions(t *testing.T, tester *ui.Tester) {
 		}
 	}
 	overflow := "More conflict actions"
-	if _, found := tester.Access(overflow); !found {
+	if _, found := tester.AccessNamed(overflow); !found {
 		overflow = "Resolve"
 	}
 	if err := tester.Click(overflow); err != nil {
 		t.Errorf("open compact Apply overflow: %v", err)
 		return
 	}
+	redraw()
 	tester.Frame()
 	items := []string{"Use base", "Use both", "Reset"}
 	if !direct {
@@ -146,8 +147,8 @@ func TestConflictControlsFitTheirActualPaneAtEveryResponsiveSize(t *testing.T) {
 				h := responsiveConflictHarness(t, 1280, 640, style, dark)
 				for _, width := range []int{1280, 960, 720, 960, 1280, 720} {
 					t.Run(fmt.Sprintf("width_%d", width), func(t *testing.T) {
-						h.tester.SetSize(width, 640)
-						h.tester.Frame()
+						h.tester.Resize(float32(width), 640)
+						h.refresh()
 						assertConflictParentGeometry(t, h.tester)
 					})
 				}
@@ -187,8 +188,8 @@ func TestActiveRebaseMovesOperationActionsOutOfHeader(t *testing.T) {
 		h.tester.SetDark(dark)
 		for _, width := range []int{1280, 960, 720, 960, 1280, 720} {
 			t.Run(fmt.Sprintf("dark_%t/width_%d", dark, width), func(t *testing.T) {
-				h.tester.SetSize(width, 640)
-				h.tester.Frame()
+				h.tester.Resize(float32(width), 640)
+				h.refresh()
 				assertHeaderControlsFit(t, h.tester,
 					"Fetch", "Pull", "Push", "Refresh", "Open in editor", "Theme", "Settings")
 				header := requireRect(t, h.tester, "Repository header")
@@ -217,8 +218,8 @@ func TestOrdinaryBranchHeaderKeepsItsIdentityAndActions(t *testing.T) {
 		h.tester.SetDark(dark)
 		for _, width := range []int{1280, 960, 720, 1280} {
 			t.Run(fmt.Sprintf("dark_%t/width_%d", dark, width), func(t *testing.T) {
-				h.tester.SetSize(width, 640)
-				h.tester.Frame()
+				h.tester.Resize(float32(width), 640)
+				h.refresh()
 				assertHeaderControlsFit(t, h.tester, "Theme", "Settings")
 				header := requireRect(t, h.tester, "Repository header")
 				for _, identity := range []string{"project", "main"} {

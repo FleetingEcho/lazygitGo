@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -19,9 +17,10 @@ func TestHomePageArrowKeys(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{Root: "/work/project"})
 	a := s.activeApp()
 	a.recentRepositories = []recentRepository{{Path: "/work/lazygitGo", Name: "lazygitGo"}, {Path: "/work/lazygit", Name: "lazygit"}}
-	tt.SetSize(1400, 800)
+	tt.Resize(1400, 800)
 	frames := func() {
 		for i := 0; i < 8; i++ {
+			redraw()
 			tt.Frame()
 		}
 	}

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -18,12 +16,12 @@ func TestLanguageSelectorTranslatesTheInterface(t *testing.T) {
 			t.Cleanup(func() { currentLanguage = i18n.DefaultLanguage })
 			h := menuTestApp(t)
 			h.tester.Key(ui.Ctrl, ui.KeyComma)
-			h.tester.Frame()
+			h.refresh()
 
 			if err := h.tester.Click("English"); err != nil {
 				t.Fatalf("open the language menu: %v", err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			for _, available := range i18n.Choices {
 				if !slices.Contains(h.texts(), available.Name) {
 					t.Fatalf("the language menu is missing %s: %q", available.Name, h.texts())
@@ -32,7 +30,7 @@ func TestLanguageSelectorTranslatesTheInterface(t *testing.T) {
 			if err := h.tester.Click(choice.Name); err != nil {
 				t.Fatalf("choose %s: %v", choice.Name, err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if got := h.app.settings.Language; got != choice.Code {
 				t.Fatalf("the language menu chose %q, want %q", got, choice.Code)
 			}
@@ -49,7 +47,7 @@ func TestLanguageSelectorTranslatesTheInterface(t *testing.T) {
 
 			// The sidebar and pane titles are translated too, not only the modal.
 			h.app.closeSettings()
-			h.tester.Frame()
+			h.refresh()
 			for _, english := range []string{"Changes", "History", "Branches", "Workspace"} {
 				want := catalog[english]
 				if !slices.Contains(h.texts(), want) {

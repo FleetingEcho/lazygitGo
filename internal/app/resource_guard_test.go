@@ -1,9 +1,8 @@
-//go:build uiport
-
 package app
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"os/exec"
 	"runtime/debug"
@@ -218,17 +217,17 @@ func TestStatusBarShowsResourceUsageAndRightClickHidesIt(t *testing.T) {
 	h := menuTestApp(t)
 	defer resourceUsage.Store(nil)
 	resourceUsage.Store(&resourceSnapshot{CPUPercent: 12.4, HaveCPU: true, RSSBytes: 480_000_000, TotalBytes: 16 << 30})
-	h.tester.Frame()
+	h.refresh()
 	want := "CPU 12% · RAM 480.0 MB"
 	if !h.tester.HasText(want) {
 		t.Fatalf("the status bar does not show %q: %q", want, h.texts())
 	}
 	h.rightClick(t, want)
 	h.requireMenuLabels(t, "Hide CPU and memory usage")
-	if err := h.tester.ChooseMenuItem("Hide CPU and memory usage"); err != nil {
+	if err := chooseMenuPath(h.tester, "Hide CPU and memory usage"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText(want) || strings.Contains(strings.Join(h.texts(), "|"), "CPU 12%") {
 		t.Fatal("the numbers are still shown after hiding them")
 	}
@@ -240,7 +239,7 @@ func TestStatusBarShowsResourceUsageAndRightClickHidesIt(t *testing.T) {
 func TestNothingIsShownBeforeTheFirstAverage(t *testing.T) {
 	h := menuTestApp(t)
 	resourceUsage.Store(nil)
-	h.tester.Frame()
+	h.refresh()
 	for _, text := range h.texts() {
 		if strings.HasPrefix(text, "CPU ") || strings.HasPrefix(text, "RAM ") {
 			t.Fatalf("a reading is shown before one was measured: %q", text)
@@ -253,12 +252,12 @@ func TestClickingTheMemoryReadoutShowsWhereTheMemoryIs(t *testing.T) {
 	h := menuTestApp(t)
 	defer resourceUsage.Store(nil)
 	resourceUsage.Store(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("CPU 3% · RAM 300.0 MB"); err != nil {
 		t.Fatal(err)
 	}
 	h.waitFor(t, "the measurement", func() bool { return h.app.memoryDetails.data != nil && !h.app.memoryDetails.loading })
-	h.tester.Frame()
+	h.refresh()
 	for _, want := range []string{"Memory details", "Held by the app", "Go heap, live data", "Go heap, freed but not yet returned",
 		"Thread stacks", "Everything else (graphics, runtime)", "This tab", "Return idle memory"} {
 		if !h.tester.HasText(want) {
@@ -280,13 +279,13 @@ func TestPointingAtTheMemoryReadoutDoesNotOpenTheDetails(t *testing.T) {
 	h := menuTestApp(t)
 	defer resourceUsage.Store(nil)
 	resourceUsage.Store(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
-	h.tester.Frame()
+	h.refresh()
 	spot, found := h.tester.Find("CPU 3% · RAM 300.0 MB")
 	if !found {
 		t.Fatalf("no readout: %q", h.texts())
 	}
-	h.tester.Move(spot.X+spot.W/2, spot.Y+spot.H/2)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: spot.X + spot.W/2, Y: spot.Y + spot.H/2})
+	h.refresh()
 	if h.app.memoryDetails.open || h.app.memoryDetails.loading {
 		t.Fatalf("pointing at the readout opened or started the memory details: %q", h.texts())
 	}
@@ -309,12 +308,12 @@ func TestMemoryPanelShowsTheIndexBuildOnlyWhileItRuns(t *testing.T) {
 	progress.advance()
 	progress.advance()
 	progress.advance()
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("CPU 3% · RAM 300.0 MB"); err != nil {
 		t.Fatal(err)
 	}
 	h.waitFor(t, "the measurement", func() bool { return h.app.memoryDetails.data != nil && !h.app.memoryDetails.loading })
-	h.tester.Frame()
+	h.refresh()
 	for _, want := range []string{"Search index build (temporary)", "Held by the build", "Files processed", "3 / 10",
 		"Shown only while the index is being built. When it finishes this memory is freed and given back to the system, and this section disappears."} {
 		if !h.tester.HasText(want) {
@@ -323,7 +322,7 @@ func TestMemoryPanelShowsTheIndexBuildOnlyWhileItRuns(t *testing.T) {
 	}
 
 	progress.end()
-	h.tester.Frame()
+	h.refresh()
 	for _, gone := range []string{"Search index build (temporary)", "Held by the build", "Files processed"} {
 		if h.tester.HasText(gone) {
 			t.Errorf("the panel still shows %q after the build ended", gone)
@@ -365,14 +364,14 @@ func TestMemoryPanelMeasuresAgainEverySecondWhileOpen(t *testing.T) {
 	defer setResourceReadoutVisible(true)
 	setResourceReadoutVisible(true)
 	resourceUsage.Store(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("CPU 3% · RAM 300.0 MB"); err != nil {
 		t.Fatal(err)
 	}
 	h.waitFor(t, "the first measurement", func() bool { return h.app.memoryDetails.data != nil && !h.app.memoryDetails.loading })
 	first := h.app.memoryDetails.data.At
 	h.waitFor(t, "the next measurement a second later", func() bool {
-		h.tester.Frame()
+		h.refresh()
 		data := h.app.memoryDetails.data
 		return data != nil && data.At.After(first)
 	})

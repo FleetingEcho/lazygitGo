@@ -1,12 +1,7 @@
-//go:build uiport
-
 package app
 
 import (
 	"testing"
-
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestHistoryRowsShowAuthorAvatars(t *testing.T) {

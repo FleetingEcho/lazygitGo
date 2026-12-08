@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -52,11 +50,13 @@ func TestRecentSearchOpensTheMatchingOriginalRepository(t *testing.T) {
 	updates := newUpdates()
 	a.update = updates.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Search recent folders"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("Beta")
+	redraw()
 	tt.Frame()
 	if len(a.visibleRecent) != 1 || a.visibleRecent[0] != 1 {
 		t.Fatalf("filtered grid = %v, want original index [1]", a.visibleRecent)
@@ -72,6 +72,7 @@ func TestRecentSearchOpensTheMatchingOriginalRepository(t *testing.T) {
 			break
 		}
 		updates.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
 	if len(opener.opened) != 1 || opener.opened[0] != nativePath("/work/second") {
@@ -85,6 +86,7 @@ func TestRecentSearchNoMatchHasAHelpfulEmptyState(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("nothing-here")
+	redraw()
 	tt.Frame()
 	if !tt.HasText("No folders match your search") || tt.HasText(nativePath("/work/project")) {
 		t.Fatalf("no-match state is missing or still shows the card: %v", tt.Texts())
@@ -102,27 +104,33 @@ func TestFilteredRecentRenameAndRemoveTargetTheOriginalCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("Beta")
+	redraw()
 	tt.Frame()
 	if err := tt.Click("More actions " + nativePath("/work/second")); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
-	if err := tt.ChooseMenuItem("Rename"); err != nil {
+	if err := chooseMenuPath(tt, "Rename"); err != nil {
 		t.Fatal(err)
 	}
 	if a.renameRecentPath != nativePath("/work/second") || !a.showRenameRecent {
 		t.Fatalf("rename targeted %q, open=%v", a.renameRecentPath, a.showRenameRecent)
 	}
 	tt.Key(0, ui.KeyEscape)
+	redraw()
 	tt.Frame()
 	if err := tt.Click("More actions " + nativePath("/work/second")); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
-	if err := tt.ChooseMenuItem("Remove from list"); err != nil {
+	if err := chooseMenuPath(tt, "Remove from list"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if len(a.recentRepositories) != 1 || a.recentRepositories[0].Path != nativePath("/work/first") {
 		t.Fatalf("remove left the wrong history: %+v", a.recentRepositories)
@@ -135,6 +143,7 @@ func TestRecentRowContextMenuHidesEntry(t *testing.T) {
 	if err := tt.RightClick(nativePath("/w/hide")); err != nil {
 		t.Fatalf("right click: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	if a.state != stateEmpty {
 		t.Fatalf("a right click must open the menu, not the repository: state=%v", a.state)
@@ -147,7 +156,9 @@ func TestRecentRowContextMenuHidesEntry(t *testing.T) {
 	}
 	// The menu defers the change to the next pass, so the frame that
 	// still holds the menu keeps its rows.
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
 	if strings.Contains(texts, nativePath("/w/hide")) {
@@ -171,6 +182,7 @@ func TestRecentRowOpensTheRepositoryOnAClick(t *testing.T) {
 			break
 		}
 		updates.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
 	if a.state != stateReady {
@@ -218,6 +230,7 @@ func TestLinkedWorktreeBadgeSurvivesRestart(t *testing.T) {
 	second.pathUserData = dir
 	loadRecentHistoryForTest(t, second)
 	tt := ui.NewTester(second.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	if len(second.recentRepositories) != 1 || !second.recentRepositories[0].Worktree {
 		t.Fatalf("linked-worktree identity was not restored: %+v", second.recentRepositories)
@@ -282,6 +295,7 @@ func TestLoadHistoryRecoversExistingWorktreeBadge(t *testing.T) {
 		t.Fatalf("existing card identities were not recovered: %+v", a.recentRepositories)
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	if _, found := tt.Find("Worktree · feature"); !found {
 		t.Fatalf("older linked-worktree card has no badge: %v", tt.Texts())
@@ -369,6 +383,7 @@ func TestOpeningMissingRecentWorktreeOnlyNotifies(t *testing.T) {
 		Path: missing, Worktree: true, WorktreeName: "deleted-worktree", LastOpened: timeNow(),
 	}}
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	a.openRecent(missing)
 	if a.state != stateEmpty || a.errMessage != "" || a.crash != "" {
@@ -382,7 +397,9 @@ func TestOpeningMissingRecentWorktreeOnlyNotifies(t *testing.T) {
 		!strings.Contains(toast.description, "Repository folder no longer exists") {
 		t.Fatalf("missing-worktree notification = %+v", toast)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Repository folder no longer exists") || tt.HasText("Could not open repository") {
 		t.Fatalf("missing-worktree result is not just a notification: %v", tt.Texts())
@@ -393,6 +410,7 @@ func TestHistoryStaysVisibleAfterAFailedOpen(t *testing.T) {
 	a, tt, _ := recentTester(t, recentRepository{Path: nativePath("/w/keep"), LastOpened: timeNow()})
 	a.state = stateError
 	a.errMessage = "not a Git repository"
+	redraw()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
 	for _, want := range []string{"Could not open repository", "not a Git repository",
@@ -414,6 +432,7 @@ func TestEnterWithAnEmptyFieldOpensTheSelectedRow(t *testing.T) {
 	updates := newUpdates()
 	a.update = updates.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	if a.path != "" {
 		t.Fatalf("the picker must start with an empty field, got %q", a.path)
@@ -426,6 +445,7 @@ func TestEnterWithAnEmptyFieldOpensTheSelectedRow(t *testing.T) {
 			break
 		}
 		updates.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
 	if a.state != stateReady {
@@ -470,6 +490,7 @@ func TestHistorySurvivesARestart(t *testing.T) {
 		t.Fatalf("history lost across a restart: %+v", second.recentRepositories)
 	}
 	tt := ui.NewTester(second.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
 	for _, want := range []string{"Recent folders", nativePath("/w/reopened")} {
@@ -491,10 +512,12 @@ func TestRecentCardNameIsRenamedFromMoreMenu(t *testing.T) {
 	if err := tt.Click("More actions " + nativePath("/w/client/project")); err != nil {
 		t.Fatalf("open the card actions: %v", err)
 	}
+	redraw()
 	tt.Frame()
-	if err := tt.ChooseMenuItem("Rename"); err != nil {
+	if err := chooseMenuPath(tt, "Rename"); err != nil {
 		t.Fatalf("open the rename modal: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	if !a.showRenameRecent {
 		t.Fatal("the More menu opened no rename modal")
@@ -508,13 +531,16 @@ func TestRecentCardNameIsRenamedFromMoreMenu(t *testing.T) {
 		}
 	}
 	tt.Type("Client site")
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Save name"); err != nil {
 		t.Fatalf("save the name: %v", err)
 	}
 	// The frame that holds the form leaves the list to the next pass, as a
 	// removal does.
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 
 	if a.showRenameRecent {
@@ -546,14 +572,18 @@ func TestRecentRenameEscapeLeavesTheNameAlone(t *testing.T) {
 	if err := tt.Click("More actions " + nativePath("/w/project")); err != nil {
 		t.Fatalf("open the card actions: %v", err)
 	}
+	redraw()
 	tt.Frame()
-	if err := tt.ChooseMenuItem("Rename"); err != nil {
+	if err := chooseMenuPath(tt, "Rename"); err != nil {
 		t.Fatalf("open the rename modal: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	tt.Type("New name")
+	redraw()
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
+	redraw()
 	tt.Frame()
 	if a.showRenameRecent {
 		t.Fatal("Escape left the rename modal open")
@@ -572,6 +602,7 @@ func TestRecentRenameClearsBackToTheFolderName(t *testing.T) {
 	if err := tt.RightClick(nativePath("/w/project")); err != nil {
 		t.Fatalf("right click: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Rename") {
 		t.Fatalf("the row menu misses Rename: %v", tt.Texts())
@@ -579,6 +610,7 @@ func TestRecentRenameClearsBackToTheFolderName(t *testing.T) {
 	if err := tt.Click("Rename"); err != nil {
 		t.Fatalf("choose Rename: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	if !a.showRenameRecent {
 		t.Fatal("Rename opened no modal")
@@ -591,7 +623,9 @@ func TestRecentRenameClearsBackToTheFolderName(t *testing.T) {
 	if err := tt.Click("Save name"); err != nil {
 		t.Fatalf("save the empty name: %v", err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if got := a.recentRepositories[0].Name; got != "" {
 		t.Fatalf("the card kept the name %q", got)
@@ -611,15 +645,20 @@ func TestRecentRenameSavesOnEnter(t *testing.T) {
 	if err := tt.Click("More actions " + nativePath("/w/project")); err != nil {
 		t.Fatalf("open the card actions: %v", err)
 	}
+	redraw()
 	tt.Frame()
-	if err := tt.ChooseMenuItem("Rename"); err != nil {
+	if err := chooseMenuPath(tt, "Rename"); err != nil {
 		t.Fatalf("open the rename modal: %v", err)
 	}
+	redraw()
 	tt.Frame()
 	tt.Type("House")
+	redraw()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if a.showRenameRecent {
 		t.Fatal("Enter left the rename modal open")

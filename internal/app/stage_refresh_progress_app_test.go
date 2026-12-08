@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -64,7 +62,7 @@ func TestMarkResolvedPublishesCoreBeforeAncillaryDetails(t *testing.T) {
 	h.waitFor(t, "the accepted stage and file-list refresh", func() bool {
 		return a.fileMutation.phase == fileMutationUpdating
 	})
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Updating file list…") || !h.tester.HasText("Working…") {
 		t.Fatalf("accepted update is not visibly busy: %q", h.texts())
 	}
@@ -84,7 +82,7 @@ func TestMarkResolvedPublishesCoreBeforeAncillaryDetails(t *testing.T) {
 	if session.fullReads != 0 {
 		t.Fatalf("mark resolved still uses the legacy full snapshot: %d calls", session.fullReads)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Staged Changes") {
 		t.Fatalf("resolved file is not present in the staged section: %q", h.texts())
 	}

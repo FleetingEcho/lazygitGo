@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -35,7 +33,7 @@ func TestFullscreenHunkRowWearsAnIsland(t *testing.T) {
 	h.waitFor(t, "diff", func() bool { return a.diffState != nil && !a.diffLoading })
 	a.openDiffFullscreen()
 	a.hunkMode = true
-	h.tester.Frame()
+	h.refresh()
 
 	theme := themeForSettings(a.settings, true)
 	backdrop := theme.Background.Mix(black, 0.5)

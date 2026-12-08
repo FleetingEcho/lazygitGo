@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -31,8 +29,9 @@ func TestLineSelectionToolbarFitsNarrowPanes(t *testing.T) {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Background(s.Palette.Background)).Children(func() {
 						a.lineSelectionControls(true)
 					})
-				}, int(width), 240)
+				}, float32(int(width)), 240)
 				tt.SetDark(true)
+				redraw()
 				tt.Frame()
 				find := func(label string) ui.Rect {
 					t.Helper()

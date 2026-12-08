@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -15,7 +13,7 @@ func TestChangesSearchButtonsWrapAndExposeAccessibleLabels(t *testing.T) {
 		{Path: "match-two.txt", Status: " M", Unstaged: true, Tracked: true},
 	})
 	h.app.fileSearch = "match"
-	h.tester.Frame()
+	h.refresh()
 
 	for _, label := range []string{"Previous file search result", "Next file search result"} {
 		if _, ok := h.tester.Find(label); !ok {

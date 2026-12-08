@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -24,9 +22,9 @@ func TestKeyboardOnlyStageAndCommit(t *testing.T) {
 		t.Fatalf("c did not open the commit form: %v", h.texts())
 	}
 	h.tester.Type("Keyboard commit")
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Ctrl, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	h.waitFor(t, "commit", func() bool { return calls.has("commit:Keyboard commit") })
 }
@@ -49,13 +47,13 @@ func TestKeyboardOnlyDigitsReachEverySection(t *testing.T) {
 // The command palette runs a catalog command from the keyboard alone.
 func TestKeyboardOnlyPaletteRunsACommand(t *testing.T) {
 	h, calls := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyP)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("stage")
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	if len(calls.all()) == 0 {
 		t.Fatalf("the palette ran nothing: %v", h.texts())
@@ -66,7 +64,7 @@ func TestKeyboardOnlyPaletteRunsACommand(t *testing.T) {
 func TestKeyboardOnlyRemappedKeyRunsAndOldKeyDoesNot(t *testing.T) {
 	h, calls := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
 	h.app.settings.KeyBindings = map[string][]string{"git/Changes/Stage or unstage all changes": {"x"}}
-	h.tester.Frame()
+	h.refresh()
 	h.press(t, ui.KeyA)
 	if calls.has("stage-all") {
 		t.Fatal("the old key still stages everything")
@@ -81,9 +79,9 @@ func TestKeyboardOnlyNextSectionReachesTheLastSection(t *testing.T) {
 	visible := h.app.visibleSections()
 	h.press(t, sectionKeys[0])
 	for range visible {
-		h.tester.Frame()
+		h.refresh()
 		h.tester.Key(ui.Alt, ui.KeyPageDown)
-		h.tester.Frame()
+		h.refresh()
 		h.settle(t)
 		if h.app.workspaceTab == visible[len(visible)-1] {
 			return
@@ -98,6 +96,7 @@ func TestKeyboardOnlyHomePageTabReachesEveryAction(t *testing.T) {
 	a.settings = defaultSettings()
 	a.recentRepositories = []recentRepository{{Path: "/w/project", LastOpened: timeNow()}}
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	want := []string{"Browse folder", "Clone repository", "Open SSH", "Keyboard shortcuts"}
 	reached := map[string]bool{}
@@ -109,8 +108,11 @@ func TestKeyboardOnlyHomePageTabReachesEveryAction(t *testing.T) {
 		}
 	}
 	frames := func() {
+		redraw()
 		tt.Frame()
+		redraw()
 		tt.Frame()
+		redraw()
 		tt.Frame()
 	}
 	// Tab goes from stop to stop, and Right walks along the row it landed on.
@@ -160,7 +162,7 @@ func TestKeyboardOnlyMenuItemFollowsRemappedKey(t *testing.T) {
 // The collapse buttons have keys: Alt+B for the list pane, Alt+N for the sidebar.
 func TestKeyboardOnlyCollapseKeys(t *testing.T) {
 	h := menuTestApp(t)
-	h.tester.Frame()
+	h.refresh()
 	for _, tc := range []struct {
 		key  ui.Key
 		flag func() bool
@@ -169,12 +171,12 @@ func TestKeyboardOnlyCollapseKeys(t *testing.T) {
 		{ui.KeyN, func() bool { return h.app.navPaneCollapsed }},
 	} {
 		h.tester.Key(ui.Alt, tc.key)
-		h.tester.Frame()
+		h.refresh()
 		if !tc.flag() {
 			t.Fatalf("Alt+%v did not collapse", tc.key)
 		}
 		h.tester.Key(ui.Alt, tc.key)
-		h.tester.Frame()
+		h.refresh()
 		if tc.flag() {
 			t.Fatalf("Alt+%v did not expand again", tc.key)
 		}
@@ -206,22 +208,22 @@ func TestKeyboardOnlySidebarRightEntersPageAndLeftReturns(t *testing.T) {
 		h := menuTestApp(t)
 		h.app.fileTreeMode = false
 		h.app.setWorkspaceTab(tab)
-		h.tester.Frame()
+		h.refresh()
 		h.app.keyboardFocus = "sidebar"
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		if !h.tester.Focused("Workspace") {
 			t.Fatalf("tab %d: the sidebar did not take the focus: %v", tab, h.texts())
 		}
 		h.tester.Key(0, ui.KeyRight)
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		if h.tester.Focused("Workspace") {
 			t.Fatalf("tab %d: Right left the focus in the sidebar", tab)
 		}
 		h.tester.Key(0, ui.KeyLeft)
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		if !h.tester.Focused("Workspace") {
 			t.Fatalf("tab %d: Left did not return to the sidebar", tab)
 		}
@@ -235,7 +237,7 @@ func TestKeyboardOnlyDigitsWorkWhileConflictResultShows(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.conflictState = &conflictState{}
 	h.app.conflictStageTab = 3
-	h.tester.Frame()
+	h.refresh()
 	before := h.app.workspaceTab
 	h.press(t, sectionKeys[0])
 	if h.app.workspaceTab == before {
@@ -253,19 +255,19 @@ func TestKeyboardOnlyRightEntersAnEmptyChangesPage(t *testing.T) {
 	} {
 		h, _ := changesTestApp(t, files)
 		h.app.fileTreeMode = false
-		h.tester.Frame()
+		h.refresh()
 		h.app.keyboardFocus = "sidebar"
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		h.tester.Key(0, ui.KeyRight)
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		if h.tester.Focused("Workspace") {
 			t.Errorf("%s: Right stayed in the sidebar", name)
 		}
 		h.tester.Key(0, ui.KeyLeft)
-		h.tester.Frame()
-		h.tester.Frame()
+		h.refresh()
+		h.refresh()
 		if !h.tester.Focused("Workspace") {
 			t.Errorf("%s: Left did not return to the sidebar", name)
 		}
@@ -277,14 +279,18 @@ func TestKeyboardOnlyFindShortcutByPressingIt(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.settings = defaultSettings()
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	a.openKeybindings()
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Find a shortcut by pressing it"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyEnter)
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Commit the staged changes") {
 		t.Fatalf("Ctrl+Enter did not find its action: %v", tt.Texts())
@@ -293,6 +299,7 @@ func TestKeyboardOnlyFindShortcutByPressingIt(t *testing.T) {
 		t.Fatal("the search kept an action that does not use the pressed keys")
 	}
 	tt.Key(0, ui.KeyEscape)
+	redraw()
 	tt.Frame()
 	if !a.keybindingsOpen || a.keyEdit.searchByKey {
 		t.Fatal("Escape should stop the key search and leave the list open")
@@ -303,8 +310,8 @@ func TestKeyboardOnlyFindShortcutByPressingIt(t *testing.T) {
 func TestKeyboardOnlyArrowsWalkListToDiffAndBack(t *testing.T) {
 	h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
 	h.app.fileTreeMode = false
-	h.tester.Frame()
-	frames := func() { h.tester.Frame(); h.tester.Frame(); h.tester.Frame() }
+	h.refresh()
+	frames := func() { h.refresh(); h.refresh(); h.refresh() }
 	h.app.keyboardFocus = "sidebar"
 	frames()
 	for _, step := range []struct {
@@ -341,8 +348,8 @@ func TestKeyboardParentFollowsWhereTheFocusCameFrom(t *testing.T) {
 func TestKeyboardOnlyOverviewCardsTakeTheArrows(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.setWorkspaceTab(sectionOverview)
-	h.tester.Frame()
-	frames := func() { h.tester.Frame(); h.tester.Frame(); h.tester.Frame() }
+	h.refresh()
+	frames := func() { h.refresh(); h.refresh(); h.refresh() }
 	card := func() string {
 		for _, title := range []string{"Contributors", "Commit activity", "Languages", "Branch health", "Commit history", "Working tree", "Collaboration", "Recent activity"} {
 			if h.tester.Focused(title) {
@@ -383,16 +390,16 @@ func TestKeyboardOnlyOverviewCardsTakeTheArrows(t *testing.T) {
 // enters the page and Left comes back.
 func TestKeyboardOnlyRightWorksAfterClickingBlankSpace(t *testing.T) {
 	h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Repository header"); err != nil {
 		t.Skip("no blank target:", err)
 	}
 	for i := 0; i < 3; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	h.tester.Key(0, ui.KeyRight)
 	for i := 0; i < 3; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if !h.tester.Focused("Changes") {
 		t.Fatalf("Right did not enter the page (pending %q)", h.app.keyboardFocus)
@@ -407,8 +414,8 @@ func TestKeyboardOnlyUpClimbsButtonRowsAndDownReturns(t *testing.T) {
 		h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
 		h.app.settings.DisableShortcuts = off
 		h.app.fileTreeMode = false
-		h.tester.Frame()
-		frames := func() { h.tester.Frame(); h.tester.Frame(); h.tester.Frame() }
+		h.refresh()
+		frames := func() { h.refresh(); h.refresh(); h.refresh() }
 		h.app.keyboardFocus = "sidebar"
 		frames()
 		for _, key := range []ui.Key{ui.KeyRight, ui.KeyRight} {
@@ -444,9 +451,9 @@ func TestKeyboardOnlyUpClimbsButtonRowsAndDownReturns(t *testing.T) {
 func TestKeyboardCommitPageRowsOfButtons(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.selectedCommit = 0
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "history details", func() bool { return len(h.app.commitFiles) > 0 })
-	frames := func() { h.tester.Frame(); h.tester.Frame(); h.tester.Frame() }
+	frames := func() { h.refresh(); h.refresh(); h.refresh() }
 	press := func(mods ui.Modifiers, key ui.Key) { h.tester.Key(mods, key); frames() }
 	h.app.keyboardFocus = "commits"
 	frames()
@@ -510,11 +517,11 @@ func TestKeyboardChangesHeaderButtonsAreReachable(t *testing.T) {
 		h, _ := changesTestApp(t, []repository.File{{Path: "a.txt", Status: " M", Tracked: true, Unstaged: true}})
 		h.app.settings.DisableShortcuts = off
 		h.app.fileTreeMode = false
-		h.tester.Frame()
+		h.refresh()
 		// A row of disabled buttons is passed over a frame at a time.
 		frames := func() {
 			for i := 0; i < 6; i++ {
-				h.tester.Frame()
+				h.refresh()
 			}
 		}
 		h.app.keyboardFocus = "changes"
@@ -586,7 +593,7 @@ func TestKeyboardUpFromTheChangesTreeNeverDropsTheFocus(t *testing.T) {
 	h.app.fileTreeMode = true
 	frames := func() {
 		for i := 0; i < 6; i++ {
-			h.tester.Frame()
+			h.refresh()
 		}
 	}
 	frames()
@@ -594,7 +601,7 @@ func TestKeyboardUpFromTheChangesTreeNeverDropsTheFocus(t *testing.T) {
 	if !found {
 		t.Fatal("the tree has no docs folder")
 	}
-	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	frames()
 	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
 		h.tester.Key(0, ui.KeyUp)
@@ -619,7 +626,7 @@ func TestKeyboardMovedFocusRingsTheButtonAfterAClick(t *testing.T) {
 	h.app.fileTreeMode = true
 	frames := func() {
 		for i := 0; i < 6; i++ {
-			h.tester.Frame()
+			h.refresh()
 		}
 	}
 	frames()
@@ -627,7 +634,7 @@ func TestKeyboardMovedFocusRingsTheButtonAfterAClick(t *testing.T) {
 	if !found {
 		t.Fatal("the tree has no docs folder")
 	}
-	h.tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	frames()
 	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
 		h.tester.Key(0, ui.KeyUp)

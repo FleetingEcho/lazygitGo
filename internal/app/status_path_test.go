@@ -1,8 +1,7 @@
-//go:build uiport
-
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"testing"
 	"time"
 )
@@ -16,9 +15,9 @@ func TestDoubleClickingTheRepositoryPathCopiesIt(t *testing.T) {
 	if !ok {
 		t.Fatalf("the status bar shows no repository path: %q", h.texts())
 	}
-	h.tester.ClickAt(path.X+4, path.Y+path.H/2)
-	h.tester.ClickAt(path.X+4, path.Y+path.H/2)
-	h.tester.Frame()
+	h.tester.ClickAt(ui.Point{X: path.X + 4, Y: path.Y + path.H/2})
+	h.tester.ClickAt(ui.Point{X: path.X + 4, Y: path.Y + path.H/2})
+	h.refresh()
 
 	if got := h.tester.Clipboard(); got != "/work/project" {
 		t.Fatalf("the double click copied %q", got)
@@ -32,7 +31,7 @@ func TestDoubleClickingTheRepositoryPathCopiesIt(t *testing.T) {
 		t.Fatalf("copied confirmation duration = %v, want 500ms", pathCopiedFor)
 	}
 	h.tester.Advance(pathCopiedFor)
-	h.tester.Frame()
+	h.refresh()
 	if _, ok := h.tester.Find("Copied"); ok {
 		t.Fatalf("the bar still says \"Copied\" after %v", pathCopiedFor)
 	}
@@ -50,8 +49,8 @@ func TestClickingTheRepositoryPathCopiesIt(t *testing.T) {
 	if !ok {
 		t.Fatalf("the status bar shows no repository path: %q", h.texts())
 	}
-	h.tester.ClickAt(path.X+4, path.Y+path.H/2)
-	h.tester.Frame()
+	h.tester.ClickAt(ui.Point{X: path.X + 4, Y: path.Y + path.H/2})
+	h.refresh()
 
 	if got := h.tester.Clipboard(); got != "/work/project" {
 		t.Fatalf("the click copied %q", got)
@@ -77,8 +76,8 @@ func TestTheRepositoryPathCopyIconCopiesIt(t *testing.T) {
 	if button.X < path.X+path.W {
 		t.Fatalf("the copy icon is at x=%v, before the path's right edge %v", button.X, path.X+path.W)
 	}
-	h.tester.ClickAt(button.X+button.W/2, button.Y+button.H/2)
-	h.tester.Frame()
+	h.tester.ClickAt(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
+	h.refresh()
 
 	if got := h.tester.Clipboard(); got != "/work/project" {
 		t.Fatalf("the copy icon copied %q", got)
