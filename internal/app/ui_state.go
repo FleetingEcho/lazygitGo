@@ -11,6 +11,15 @@ import (
 // no signals. Signals belong to the UI thread.
 var revision *ui.Signal[int]
 
+// newUI forgets the views of an earlier window: the app has one at a time, and
+// the signals and registrations below are its own. Each window's root view
+// calls it first.
+func newUI() {
+	revision, windowKeyRevision, windowKeyTables = nil, nil, nil
+	keyStops, keyGroups, buttonSink = nil, nil, nil
+	clear(toastExtras)
+}
+
 // uiState is embedded in app and shell. rev is nil until a view attaches.
 type uiState struct{ rev *ui.Signal[int] }
 
