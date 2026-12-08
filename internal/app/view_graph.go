@@ -56,12 +56,13 @@ func (a *app) graphListHeader() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
 		// A narrow list drops the buttons that only tune the view, rather than
 		// letting the row run past the pane's edge.
+		size := header.Size()
 		roomy := func() bool {
 			need := commitHeaderRoomyWidth
 			if userFiltered() {
 				need += 32 // the button that clears the filter is one more
 			}
-			return a.headerHasRoom(header, need)
+			return a.headerHasRoom(size, need)
 		}
 		header.Children(func() {
 			paneTitle(graphIcon, "Commit graph")
