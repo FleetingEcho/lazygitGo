@@ -1,6 +1,9 @@
 package app
 
 import (
+	"fmt"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
 )
@@ -139,10 +142,114 @@ func (a *app) closeRequestSearches() { a.changeRequests.historyOpen = false }
 // requestSearchModal lists the recent searches, pinned first. Choosing one
 // fills the search box and runs it.
 func (a *app) requestSearchModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/change_request_history.go
+	modalOverlay(func() bool { return a.changeRequests.historyOpen }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(a.closeRequestSearches))
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Recent searches"))
+			panel.Style(s.Width(520), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(80)), s.Padding(22), s.Gap(10),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+			panel.OnPressOutside(handler(a.closeRequestSearches))
+			panel.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Icon(historyIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+					ui.Text(tr("Recent searches")).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
+					iconButton("Close", "Escape", closeIcon, nil, a.closeRequestSearches)
+				})
+				ui.Show(live(func() bool { return len(a.requestSearches()) == 0 }), func() {
+					ui.Text(tr("No recent searches")).Style(s.TextColor(s.Palette.TextMuted), s.Padding(12, 0))
+				}, a.requestSearchList)
+			})
+		})
+	})
+}
+
+// requestSearchRowKey tells apart the rows of the recent searches, which are
+// made again when a search is pinned or unpinned.
+func requestSearchRowKey(search savedRequestSearch) string {
+	return fmt.Sprintf("%s\x00%s\x00%t", search.Search, search.label(), search.Pinned)
+}
+
+func (a *app) requestSearchList() {
+	sorted := func() []savedRequestSearch {
+		trackUI()
+		searches := slices.Clone(a.requestSearches())
+		slices.SortStableFunc(searches, func(x, y savedRequestSearch) int {
+			switch {
+			case x.Pinned == y.Pinned:
+				return 0
+			case x.Pinned:
+				return -1
+			}
+			return 1
+		})
+		return searches
+	}
+	ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			ui.For(sorted, requestSearchRowKey, func(search savedRequestSearch) {
+				label := search.label()
+				current := live(func() bool { return search.same(a.currentRequestSearch()) })
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+					entry := navButtonBase().Label(label).Checked(current).OnClick(handler(func() {
+						a.closeRequestSearches()
+						a.applyRequestSearch(search)
+					}))
+					entry.Style(s.Grow(1), s.MinWidth(0), s.Padding(8, 10), s.Checked(s.Background(s.Palette.Surface)),
+						s.Hover(s.Background(s.Palette.SurfaceHover)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+					entry.Children(func() {
+						text := label
+						if search.Pinned {
+							text = "★ " + label
+						}
+						ui.Text(text).Style(s.MaxLines(1), s.Grow(1))
+					})
+					pin := "Pin"
+					if search.Pinned {
+						pin = "Unpin"
+					}
+					iconButton(pin, pin, pinIcon, nil, func() { a.pinRequestSearch(search, !search.Pinned) })
+					iconButton("Remove search", "Remove search", closeIcon, nil, func() { a.removeRequestSearch(search) })
+				})
+			})
+		})
+	})
+	ui.Row().Style(s.Justify(s.End)).Children(func() {
+		dialogSecondaryButton(tr("Clear search history")).Disabled(live(func() bool {
+			return !slices.ContainsFunc(a.requestSearches(), func(s savedRequestSearch) bool { return !s.Pinned })
+		})).OnClick(handler(a.clearRequestSearchHistory))
+	})
 }
 
 // requestSearchBadges shows the pinned searches, each run with one click.
 func (a *app) requestSearchBadges() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/change_request_history.go
+	pinned := func() []savedRequestSearch {
+		trackUI()
+		var pinned []savedRequestSearch
+		for _, search := range a.requestSearches() {
+			if search.Pinned {
+				pinned = append(pinned, search)
+			}
+		}
+		return pinned
+	}
+	ui.Show(func() bool { return len(pinned()) > 0 }, func() {
+		ui.Row().Style(s.Gap(5), s.Wrap(true)).Children(func() {
+			ui.For(pinned, requestSearchRowKey, func(search savedRequestSearch) {
+				label := search.label()
+				badge := navButton(label).Tooltip(label).
+					Checked(live(func() bool { return search.same(a.currentRequestSearch()) })).
+					OnClick(handler(func() { a.applyRequestSearch(search) }))
+				badge.Style(s.Padding(2, 8), s.Radius(10), smallText(1),
+					s.Checked(s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.Accent)))
+				badge.PopoverMenu(func(m *ui.Menu) {
+					m.Item(tr("Unpin")).OnClick(handler(func() { a.pinRequestSearch(search, false) }))
+					m.Item(tr("Remove")).OnClick(handler(func() { a.removeRequestSearch(search) }))
+				})
+			})
+		})
+	})
 }

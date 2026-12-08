@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -24,7 +22,7 @@ func TestChangeRequestFailureUsesNotificationAndRefresh(t *testing.T) {
 	h.waitFor(t, "the pull request failure", func() bool {
 		return h.app.changeRequests.loaded && h.app.changeRequests.err != ""
 	})
-	h.tester.Frame()
+	h.refresh()
 
 	const guidance = "Check your Git hosting settings, then click Refresh to try again."
 	if !h.tester.HasText("Git action failed") || !h.tester.HasText("glab: not logged in") {
@@ -67,7 +65,7 @@ func TestEmptyGitHubPullRequestListKeepsToolbarLinks(t *testing.T) {
 	h.app.openExternalURL = func(address string) { opened = address }
 	h.app.setWorkspaceTab(sectionPullRequests)
 	h.waitFor(t, "the empty pull request list", func() bool { return h.app.changeRequests.loaded })
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Connected · No open pull requests") || !h.tester.HasText("github.com/octo/project") {
 		t.Fatalf("expected the empty state, got %q", h.texts())
 	}
@@ -124,7 +122,7 @@ func TestHostingChangeCancelsInFlightPullRequests(t *testing.T) {
 			<-session.responding
 			if disabled {
 				h.updates.flushPending()
-				h.tester.Frame()
+				h.refresh()
 				if session.lists.Load() != 1 || !h.tester.HasText("Git hosting is turned off") {
 					t.Fatalf("hosting off started a new read or showed the wrong state: %q", h.texts())
 				}
@@ -209,7 +207,7 @@ func TestPullRequestsAreNotLoadedWhenHostingIsSwitchedOff(t *testing.T) {
 		t.Fatal("the notification's action did not open the Git hosting modal")
 	}
 	h.app.closeHostingAccess()
-	h.tester.Frame()
+	h.refresh()
 
 	if len(h.app.changeRequests.items) != 0 {
 		t.Fatal("the old pull request list stayed after hosting was switched off")
