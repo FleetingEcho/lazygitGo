@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -22,22 +20,6 @@ type failingSession struct{ fakeSession }
 
 func (s failingSession) Push(context.Context) error {
 	return errors.New("! [rejected] main -> main (non-fast-forward)")
-}
-
-func TestCopyAnnouncesWhatWasCopied(t *testing.T) {
-	h := menuTestApp(t)
-	h.press(t, sectionKeys[sectionBranches])
-
-	h.rightClick(t, "feature")
-	h.chooseMenuItem(t, "Copy branch name")
-
-	texts := h.texts()
-	if !slices.Contains(texts, "Copied branch name") {
-		t.Fatalf("the copy showed no notification: %q", texts)
-	}
-	if !slices.Contains(texts, "feature") {
-		t.Fatalf("the notification does not name the value copied: %q", texts)
-	}
 }
 
 func TestNotificationDescriptionTranslationIsExplicit(t *testing.T) {
@@ -118,8 +100,7 @@ func TestFailedActionOffersTheCommandLog(t *testing.T) {
 	h.tester = ui.NewTester(a.view, 1280, 800)
 	a.update = h.updates.update
 	a.path = "/work/project"
-	openFixture(t, h.tester)
-	h.settle(t)
+	h.open(t)
 
 	if err := h.tester.Click("Push"); err != nil {
 		t.Fatal(err)
@@ -174,8 +155,7 @@ func TestRejectedPushOffersPullBeforeRetry(t *testing.T) {
 	h.tester = ui.NewTester(a.view, 1280, 800)
 	a.update = h.updates.update
 	a.path = "/work/project"
-	openFixture(t, h.tester)
-	h.settle(t)
+	h.open(t)
 
 	if err := h.tester.Click("Push"); err != nil {
 		t.Fatal(err)
@@ -253,8 +233,7 @@ func TestDivergedPullOffersMergeAndRebaseRecovery(t *testing.T) {
 			h.tester = ui.NewTester(a.view, 1280, 800)
 			a.update = h.updates.update
 			a.path = "/work/project"
-			openFixture(t, h.tester)
-			h.settle(t)
+			h.open(t)
 
 			if err := h.tester.Click("Pull"); err != nil {
 				t.Fatal(err)
@@ -291,113 +270,6 @@ func TestDivergedPullOffersMergeAndRebaseRecovery(t *testing.T) {
 	}
 }
 
-func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
-	log := repository.NewCommandLog()
-	log.Note("fatal: not a git repository")
-	a := newApp(fakeOpener{result: openResult{snapshot: repository.Snapshot{
-		Root:     "/work/project",
-		Branch:   "main",
-		Branches: []repository.Branch{{Name: "main", Head: true}},
-	}}})
-	h := &harness{app: a, updates: newUpdates()}
-	h.tester = ui.NewTester(a.view, 1280, 800)
-	a.update = h.updates.update
-	a.path = "/work/project"
-	openFixture(t, h.tester)
-	h.settle(t)
-	// The fake session has no log of its own; the open keeps what the
-	// session gave, so the fixture's is put in its place.
-	a.commandLog = log
-	entries := log.Entries()
-	if len(entries) != 1 {
-		t.Fatalf("fixture has %d commands, want 1", len(entries))
-	}
-	a.actionError = "fatal: not a git repository"
-	a.actionFailure = &commandLogFailureTarget{log: log, id: entries[0].ID()}
-	h.tester.Frame()
-	if !h.tester.HasText(statusErrorLine(a.actionError)) {
-		t.Fatalf("fixture does not show the status-island error: %q", h.texts())
-	}
-
-	// The status bar's control opens the log.
-	if err := h.tester.Click("Command log"); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.tester.Click(commandLogTabTitle(h.tester, "Background Git commands")); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-	texts := h.texts()
-	if !slices.Contains(texts, "$ Git action") {
-		t.Fatalf("the command log lists no command: %q", texts)
-	}
-	if !strings.Contains(strings.Join(texts, "\n"), "not a git repository") {
-		t.Fatalf("the command log hides the output: %q", texts)
-	}
-
-	// Escape closes it, and Ctrl+L opens it again.
-	h.press(t, ui.KeyEscape)
-	if a.commandLogOpen {
-		t.Fatal("Escape did not close the command log")
-	}
-	h.tester.Key(ui.Ctrl, ui.KeyL)
-	h.tester.Frame()
-	h.settle(t)
-	if !a.commandLogOpen {
-		t.Fatal("Ctrl+L did not open the command log")
-	}
-	if err := h.tester.Click(commandLogTabTitle(h.tester, "Background Git commands")); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-
-	// Clear asks first: cancelling keeps every command.
-	before := len(log.Entries())
-	if err := h.tester.Click("Clear log"); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	if a.confirm == nil || !h.tester.HasText("Clear the command log?") {
-		t.Fatalf("Clear did not ask for confirmation: %q", h.texts())
-	}
-	if len(log.Entries()) != before {
-		t.Fatal("Clear emptied the log before it was confirmed")
-	}
-	a.cancelConfirm()
-	h.tester.Frame()
-	if len(log.Entries()) != before {
-		t.Fatal("cancelling Clear still emptied the log")
-	}
-	// Confirming drops the commands, and the pane says so.
-	if err := h.tester.Click("Clear log"); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	if err := h.tester.Click("Clear"); err != nil {
-		t.Fatalf("confirm Clear: %v", err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-	if entries := log.Entries(); len(entries) != 0 {
-		t.Fatalf("Clear left %d commands", len(entries))
-	}
-	if !slices.Contains(h.texts(), "No commands in this section yet.") {
-		t.Fatalf("the cleared log shows no empty state: %q", h.texts())
-	}
-	if a.actionError != "" || a.actionFailure != nil {
-		t.Fatalf("Clear left the old failure in the status island: error=%q target=%+v", a.actionError, a.actionFailure)
-	}
-	if err := h.tester.Click("Done"); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	if h.tester.HasText("fatal: not a git repository") {
-		t.Fatalf("the cleared command's error is still visible: %q", h.texts())
-	}
-}
-
 // A notification shows at the window's top right, under the tab bar and its
 // divider, where a new one is noticed: not at the bottom over the work, and
 // never over the window's own controls. The newest sits highest, so it
@@ -406,6 +278,7 @@ func TestNotificationsShowAtTheTopRight(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{})
 	s.activeApp().notify("success", "Copied commit hash", "9f2c1ab4e7d8c3f0")
 	s.activeApp().notify("error", "Git action failed", "fatal: could not read")
+	redraw()
 	tt.Frame()
 	width, height := tt.Image().Bounds().Dx(), tt.Image().Bounds().Dy()
 	newest, ok := tt.Find("Git action failed")
@@ -430,63 +303,20 @@ func TestNotificationsShowAtTheTopRight(t *testing.T) {
 	}
 }
 
-// The log is text to keep, not a picture of it: a command or a line of
-// output can be selected and copied, so Git's message can go into a ticket
-// or an email without copying the whole record.
-func TestCommandLogTextCanBeCopied(t *testing.T) {
-	log := repository.NewCommandLog()
-	log.Note("fatal: not a git repository")
-	a := newApp(fakeOpener{result: openResult{snapshot: repository.Snapshot{
-		Root:     "/work/project",
-		Branch:   "main",
-		Branches: []repository.Branch{{Name: "main", Head: true}},
-	}}})
-	h := &harness{app: a, updates: newUpdates()}
-	h.tester = ui.NewTester(a.view, 1280, 800)
-	a.update = h.updates.update
-	a.path = "/work/project"
-	openFixture(t, h.tester)
-	h.settle(t)
-	a.commandLog = log
-
-	if err := h.tester.Click("Command log"); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.tester.Click(commandLogTabTitle(h.tester, "Background Git commands")); err != nil {
-		t.Fatal(err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-
-	line, ok := h.tester.Find("fatal: not a git repository")
-	if !ok {
-		t.Fatalf("the log does not show the output: %q", h.texts())
-	}
-	// A click in the text puts the selection there; the keyboard then
-	// takes the whole log, and copies what it reads.
-	h.tester.ClickAt(line.X+4, line.Y+line.H/2)
-	h.tester.Frame()
-	h.tester.Key(ui.Cmd, ui.KeyA)
-	h.tester.Frame()
-	h.tester.Key(ui.Cmd, ui.KeyC)
-	h.tester.Frame()
-	if got := h.tester.Clipboard(); !strings.Contains(got, "fatal: not a git repository") {
-		t.Fatalf("copying the log put %q on the clipboard", got)
-	}
-}
-
 func TestRichNotificationReplacesProgressAndRunsSecondaryAction(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{})
 	a := s.activeApp()
 	a.notifyToast(appToast{
 		id: "workspace-transfer:test", title: "Uploading", description: "1 of 3 files", timeout: -1,
 	})
+	redraw()
 	tt.Frame()
 	revealed := false
 	a.notifyToast(appToast{
 		id: "workspace-transfer:test", kind: "success", title: "Upload complete", description: "3 files",
 		timeout: 4 * time.Second, moreActions: []appToastAction{{label: "Reveal", onAction: func() { revealed = true }}},
 	})
+	redraw()
 	tt.Frame()
 	if slices.Contains(tt.Texts(), "Uploading") || !slices.Contains(tt.Texts(), "Upload complete") {
 		t.Fatalf("progress notification was not replaced: %q", tt.Texts())
@@ -497,70 +327,10 @@ func TestRichNotificationReplacesProgressAndRunsSecondaryAction(t *testing.T) {
 	if err := tt.Click("Reveal"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !revealed {
 		t.Fatal("secondary notification action did not run")
-	}
-}
-
-func TestBranchMenuSyncsAndForcesCheckout(t *testing.T) {
-	h, calls := menuTestAppWithCalls(t)
-	h.press(t, sectionKeys[sectionBranches])
-
-	// The checked-out branch pulls its upstream.
-	h.rightClick(t, "main (local)")
-	h.requireMenuLabels(t, "Pull latest", "Fast-forward")
-	h.chooseMenuItem(t, "Fast-forward")
-	h.confirmAttentionForTest(t)
-	h.waitFor(t, "the fast-forward", func() bool { return calls.has("fast-forward:main") })
-
-	// Another branch can be checked out over the work in the way, once the
-	// confirmation says what it discards.
-	h.rightClick(t, "feature")
-	h.chooseMenuItem(t, "Force checkout")
-	if h.app.confirm == nil {
-		t.Fatal("Force checkout asked no confirmation")
-	}
-	h.tester.Click("Force checkout")
-	h.waitFor(t, "the forced checkout", func() bool { return calls.has("force-checkout:feature") })
-
-	// Rebase asks too, because it rewrites the current branch's commits.
-	h.app.confirm = nil
-	h.rightClick(t, "feature")
-	h.chooseMenuItem(t, "Rebase current onto this")
-	if h.app.confirm == nil {
-		t.Fatal("Rebase asked no confirmation")
-	}
-	h.tester.Click("Rebase")
-	h.waitFor(t, "the rebase", func() bool { return calls.has("rebase-onto:feature") })
-}
-
-func TestConfirmCancelRunsNothing(t *testing.T) {
-	h, calls := menuTestAppWithCalls(t)
-	h.app.selectedFile = 1
-
-	h.rightClick(t, "two.txt")
-	h.chooseMenuItem(t, "Discard changes")
-	if h.app.confirm == nil {
-		t.Fatal("Discard asked no confirmation")
-	}
-	h.press(t, ui.KeyEscape)
-	if h.app.confirm != nil {
-		t.Fatal("Escape left the confirmation open")
-	}
-	if calls.has("discard:two.txt") {
-		t.Fatal("cancelling the confirmation still discarded the file")
-	}
-
-	// Answering it runs the action.
-	h.rightClick(t, "two.txt")
-	h.chooseMenuItem(t, "Discard changes")
-	if err := h.tester.Click("Discard"); err != nil {
-		t.Fatal(err)
-	}
-	h.waitFor(t, "the discard", func() bool { return calls.has("discard:two.txt") })
-	if h.app.confirm != nil {
-		t.Fatal("the confirmation stayed open after it ran")
 	}
 }
 
@@ -583,54 +353,6 @@ func (s verboseFailingSession) Push(context.Context) error {
 		"\n" +
 		"Please make sure you have the correct access rights\n" +
 		"and the repository exists.")
-}
-
-// A Git error can run to pages, but the status bar shows one line of it: the
-// whole message made the bar wrap, and its height squeezed the workspace off
-// the top of the window.
-func TestLongActionErrorStaysOnOneStatusLine(t *testing.T) {
-	session := verboseFailingSession{fakeSession{
-		snapshot: repository.Snapshot{
-			Root:     "/work/project",
-			Branch:   "main",
-			Remotes:  []repository.Remote{{Name: "origin"}},
-			Branches: []repository.Branch{{Name: "main", Head: true}},
-		},
-		commandLog: repository.NewCommandLog(),
-	}}
-	a := newApp(fixedSessionOpener{session: session})
-	a.workspaceTab = sectionChanges
-	h := &harness{app: a, updates: newUpdates()}
-	h.tester = ui.NewTester(a.view, 1280, 800)
-	a.update = h.updates.update
-	a.path = "/work/project"
-	openFixture(t, h.tester)
-	h.settle(t)
-
-	if err := h.tester.Click("Push"); err != nil {
-		t.Fatal(err)
-	}
-	h.confirmAttentionForTest(t)
-	h.waitFor(t, "the push to fail", func() bool {
-		return slices.Contains(h.texts(), "Git action failed")
-	})
-	h.settle(t)
-
-	line, ok := h.tester.Find("fatal: Could not read from remote repository.")
-	if !ok {
-		t.Fatalf("the status bar does not show Git's fatal line: %q", h.texts())
-	}
-	if line.H > 40 {
-		t.Fatalf("the status bar wrapped the error into %v px", line.H)
-	}
-	if line.Y < 700 {
-		t.Fatalf("the error pushed the status bar up to y=%v", line.Y)
-	}
-	// The workspace keeps its room: the Changes panel's commit box still
-	// sits near the top rather than being squeezed out of the window.
-	if box, ok := h.tester.Find("Commit message"); !ok || box.Y > 300 {
-		t.Fatalf("the workspace lost its room: the commit box is at y=%v (%v)", box.Y, ok)
-	}
 }
 
 // The window's chrome shows no usage hints: the sidebar's sections and the

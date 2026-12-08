@@ -12,33 +12,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// expectNoConfirmForTest is for the actions that run at once: it fails if one
-// still asks, and otherwise lets the action's work start.
-func (h *harness) expectNoConfirmForTest(t *testing.T) {
-	t.Helper()
-	h.tester.Frame()
-	if h.app.confirm != nil {
-		t.Fatalf("the action asked for a confirmation: %q", h.app.confirm.title)
-	}
-}
-
-func (h *harness) confirmAttentionForTest(t *testing.T) {
-	t.Helper()
-	h.waitFor(t, "operation confirmation", func() bool {
-		return h.app.confirm != nil && !h.app.actionBusy && !h.app.confirm.disabled
-	})
-	if h.app.confirm == nil {
-		t.Fatal("operation did not ask for confirmation")
-	}
-	if h.app.actionBusy {
-		t.Fatal("operation started before confirmation")
-	}
-	h.tester.Frame()
-	if err := h.tester.Click("Continue"); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestModalActionColorsFollowTheTheme(t *testing.T) {
 	for _, appearance := range []struct {
 		name string

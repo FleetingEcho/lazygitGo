@@ -91,14 +91,18 @@ func liveBool(fn func() bool) func() bool {
 // themed is a style that follows the window's theme, for what the palette's
 // tokens cannot say: sizes, radii and blended colours.
 func themed(attr func(theme *ui.Theme) style.Attr) style.Attr {
-	return style.Dynamic(func() style.Attr { return attr(ui.Current().Theme()) })
+	// The window is taken as the view is made: a binding may run again where
+	// none is current.
+	window := ui.Current()
+	return style.Dynamic(func() style.Attr { return attr(window.Theme()) })
 }
 
 // restyled is themed for a style that also follows the app's state.
 func restyled(attr func(theme *ui.Theme) style.Attr) style.Attr {
+	window := ui.Current()
 	return style.Dynamic(func() style.Attr {
 		trackUI()
-		return attr(ui.Current().Theme())
+		return attr(window.Theme())
 	})
 }
 
