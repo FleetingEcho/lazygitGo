@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	// richTip is the content of a tooltip that needs more than one plain sentence:
 	// a title with its shortcut as a key badge, an explanation, and identifiers such
@@ -21,8 +22,62 @@ type richTip struct {
 	Notice string
 }
 
-// richTooltip shows tip beside anchor when the pointer rests on it. It must run
-// after anchor is built, in the same frame, as TooltipBase requires.
+// richTooltip gives anchor a tooltip of several parts. The tip is made each
+// time it shows, from what tip says as the anchor is made.
 func richTooltip(anchor ui.Element, tip richTip) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/tooltip_rich.go
+	if tip.Title != "" {
+		anchor.Description(tip.Title)
+	}
+	small := themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) })
+	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	ui.TooltipBase(anchor, tip.Title, func(t ui.Element) {
+		t.Style(s.Padding(8, 10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Shadow(s.BoxShadow{Y: 2, Blur: 10, Color: s.RGBA(0, 0, 0, 0.25)}), s.Margin(0, 0, 6, 0), s.MaxWidth(440),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
+		t.Children(func() {
+			ui.Column().Style(s.Gap(6)).Children(func() {
+				if tip.Title != "" || tip.Shortcut != "" {
+					ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+						if tip.Title != "" {
+							ui.Text(tip.Title).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.Grow(1))
+						}
+						if tip.Shortcut != "" {
+							pickerKeyHint(tip.Shortcut)
+						}
+					})
+				}
+				if tip.Body != "" {
+					ui.Text(tip.Body).Style(s.TextColor(s.Palette.TextMuted), small)
+				}
+				if tip.Notice != "" {
+					ui.Row().Style(s.Align(s.Start), s.Gap(8), s.Padding(7, 9), s.Background(s.Palette.Warning.Alpha(0.14)),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.5)), rounded).Children(func() {
+						ui.Icon(softResetIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Warning), s.NoShrink(true))
+						ui.Text(tip.Notice).Style(s.TextColor(s.Palette.Text), small, s.Grow(1), s.MinWidth(0))
+					})
+				}
+				if len(tip.Mono) > 0 {
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						for _, value := range tip.Mono {
+							ui.Box().Style(s.Padding(2, 7), rounded, s.Background(s.Palette.Accent.Alpha(0.12)),
+								s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.3))).Children(func() {
+								text := ui.Text(value).Style(small, s.TextColor(s.Palette.Text))
+								if tip.Font != "" {
+									text.Style(s.Font(tip.Font))
+								}
+							})
+						}
+					})
+				}
+			})
+		})
+	})
+}
+
+// pickerKeyHint draws a key's name in a small keycap.
+func pickerKeyHint(key string) {
+	ui.Box().Style(s.Padding(1, 4), s.Align(s.Center), s.Justify(s.Center), s.Radius(4),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+		ui.Text(key).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	})
 }

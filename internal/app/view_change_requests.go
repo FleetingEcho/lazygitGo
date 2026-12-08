@@ -903,11 +903,6 @@ func requestStateLabel(item forge.ChangeRequest) string {
 	return tr("Open")
 }
 
-func (a *app) requestStateColor(state forge.State) s.Color {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
-	return *new(s.Color)
-}
-
 func (a *app) changeRequestsView() {
 	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_requests.go
 }

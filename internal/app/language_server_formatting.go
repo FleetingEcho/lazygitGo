@@ -45,38 +45,38 @@ type languageServerFormattingTarget struct {
 func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 	disabled := document == nil || document.state == nil || document.state.Buffer == nil ||
 		document.readOnly || document.state.ReadOnly || document.formatting
-	menu.Item(tr("Quick Fix")).Disabled(disabled).OnClick(func() {
+	menu.Item(tr("Quick Fix")).Disabled(disabled).OnClick(a.on(func() {
 		a.requestLanguageCodeActions(document)
-	})
-	menu.Item(tr("Rename Symbol")).Shortcut(0, ui.KeyF2).Disabled(disabled || a.location.IsRemote()).OnClick(func() {
+	}))
+	menu.Item(tr("Rename Symbol")).Shortcut(0, ui.KeyF2).Disabled(disabled || a.location.IsRemote()).OnClick(a.on(func() {
 		a.openLanguageRename(document)
-	})
-	menu.Item(tr("Find References")).Disabled(document == nil || document.state == nil).OnClick(func() {
+	}))
+	menu.Item(tr("Find References")).Disabled(document == nil || document.state == nil).OnClick(a.on(func() {
 		a.requestLanguageReferences(document)
-	})
-	menu.Item(tr("Peek Definition")).Shortcut(ui.Alt, ui.KeyF12).Disabled(document == nil || document.state == nil).OnClick(func() {
+	}))
+	menu.Item(tr("Peek Definition")).Shortcut(ui.Alt, ui.KeyF12).Disabled(document == nil || document.state == nil).OnClick(a.on(func() {
 		a.requestLanguagePeekDefinition(document)
-	})
+	}))
 	menu.Separator()
-	menu.Item(tr("Format Document")).Disabled(disabled).OnClick(func() {
+	menu.Item(tr("Format Document")).Disabled(disabled).OnClick(a.on(func() {
 		a.formatCodeDocument(document)
-	})
+	}))
 	selectionDisabled := disabled
 	if !disabled {
 		selections := document.state.Selections()
 		selectionDisabled = len(selections) != 1 || selections[0].Empty()
 	}
-	menu.Item(tr("Format Selection")).Disabled(selectionDisabled).OnClick(func() {
+	menu.Item(tr("Format Selection")).Disabled(selectionDisabled).OnClick(a.on(func() {
 		a.formatCodeSelection(document)
-	})
+	}))
 	if a.historyChangesAvailable() && document != nil && document.state != nil && document.state.Buffer != nil {
 		selection := document.state.Selection()
-		menu.Item(tr(historyChangesLabel)).Disabled(selection.Empty()).OnClick(func() {
+		menu.Item(tr(historyChangesLabel)).Disabled(selection.Empty()).OnClick(a.on(func() {
 			selected := document.state.SelectedText()
 			a.openHistoryChanges(&repository.HistoryChangeQuery{
 				Text: selected, Path: document.path, Occurrences: strings.Contains(selected, "\n"),
 			})
-		})
+		}))
 	}
 }
 

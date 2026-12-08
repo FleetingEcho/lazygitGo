@@ -1,6 +1,129 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// revision is the one signal every binding of the app reads. The app keeps its
+// state in plain mutable structs; whatever changes what is shown bumps it, and
+// the bindings run again. The first view makes it, so tests of the logic touch
+// no signals. Signals belong to the UI thread.
+var revision *ui.Signal[int]
+
+// uiState is embedded in app and shell. rev is nil until a view attaches.
+type uiState struct{ rev *ui.Signal[int] }
+
+// attachUI joins the state to the views. Views call it before they bind
+// anything of the state's; the shared widgets work without it.
+func (u *uiState) attachUI() {
+	u.rev = uiRevision()
+}
+
+func uiRevision() *ui.Signal[int] {
+	if revision == nil {
+		revision = ui.NewSignal(0)
+	}
+	return revision
+}
+
+// trackUI makes the binding, memo or effect calling it run again after a
+// change. Call it in views only.
+func trackUI() { uiRevision().Get() }
+
+// redraw shows what the app's state now says, if any view exists. The shared
+// widgets call it after their handlers.
+func redraw() {
+	if revision != nil {
+		revision.Set(revision.Peek() + 1)
+	}
+}
+
+// track is trackUI for a binding of the state's own.
+func (u *uiState) track() { trackUI() }
+
+// changed shows what the state now says. It does nothing until a view attaches.
+func (u *uiState) changed() {
+	if u != nil && u.rev != nil {
+		redraw()
+	}
+}
+
+// on makes an event handler of fn that shows what it changed.
+func (u *uiState) on(fn func()) func() {
+	return func() {
+		fn()
+		u.changed()
+	}
+}
+
+// handler is on for code without the state: run, then redraw. nil stays nil.
+func handler(run func()) func() {
+	if run == nil {
+		return nil
+	}
+	return func() {
+		run()
+		redraw()
+	}
+}
+
+// live is fn as a property binding over plain state: it runs again after every
+// change. The shared widgets wrap their func parameters in it, so callers pass
+// plain closures.
+//
+//	ui.Text(live(func() string { return a.title }))
+func live[T any](fn func() T) func() T {
+	return func() T {
+		trackUI()
+		return fn()
+	}
+}
+
+// liveBool is live for an optional condition: nil is always false.
+func liveBool(fn func() bool) func() bool {
+	return func() bool {
+		trackUI()
+		return fn != nil && fn()
+	}
+}
+
+// themed is a style that follows the window's theme, for what the palette's
+// tokens cannot say: sizes, radii and blended colours.
+func themed(attr func(theme *ui.Theme) style.Attr) style.Attr {
+	return style.Dynamic(func() style.Attr { return attr(ui.Current().Theme()) })
+}
+
+// restyled is themed for a style that also follows the app's state.
+func restyled(attr func(theme *ui.Theme) style.Attr) style.Attr {
+	return style.Dynamic(func() style.Attr {
+		trackUI()
+		return attr(ui.Current().Theme())
+	})
+}
+
+// bind is a signal over a plain field, for the widgets that take one. It
+// follows the field after a change, and writes the user's edits back and
+// redraws. Call it in a view, not in a binding or a handler.
+func bind[T comparable](p *T) *ui.Signal[T] {
+	return bindFunc(func() T { return *p }, func(v T) { *p = v })
+}
+
+// bindFunc is bind over a getter and a setter, as for a field of a value that
+// is replaced, or one whose change has work of its own. set runs for the
+// user's edits alone.
+func bindFunc[T comparable](get func() T, set func(T)) *ui.Signal[T] {
+	signal := ui.NewSignal(ui.Untrack(get))
+	// follow keeps the app's own writes from being taken for the user's.
+	ui.Watch(func() T { trackUI(); return get() }, func(v, _ T) { signal.Set(v) })
+	ui.Watch(signal.Get, func(v, _ T) {
+		if get() != v {
+			set(v)
+			redraw()
+		}
+	})
+	return signal
+}
 
 // lazyScroll is the scroll state kept in a field, made on its first use. Call
 // it where the view is made: it makes signals.
@@ -16,79 +139,6 @@ func scrollToTop(s *ui.ScrollState) {
 	if s != nil {
 		s.ScrollTo(0, 0)
 	}
-}
-
-// uiState is the bridge between the app's plain mutable structs and the
-// retained UI. The app and the shell embed it and share one revision signal:
-// every binding reads it with track, and whatever changes what is shown calls
-// changed. It is nil until a view attaches, so tests of the logic touch no
-// signals. Signals belong to the UI thread: call changed only there.
-type uiState struct{ rev *ui.Signal[int] }
-
-// attachUI gives the state the window's revision signal, making one for the
-// first view. Views call it before they bind anything.
-func (u *uiState) attachUI(shared *ui.Signal[int]) *ui.Signal[int] {
-	switch {
-	case shared != nil:
-		u.rev = shared
-	case u.rev == nil:
-		u.rev = ui.NewSignal(0)
-	}
-	return u.rev
-}
-
-// track makes the binding, memo or effect calling it run again after changed.
-func (u *uiState) track() {
-	if u != nil && u.rev != nil {
-		u.rev.Get()
-	}
-}
-
-// changed shows what the app's state now says.
-func (u *uiState) changed() {
-	if u != nil && u.rev != nil {
-		u.rev.Set(u.rev.Peek() + 1)
-	}
-}
-
-// on makes an event handler of fn that shows what it changed.
-func (u *uiState) on(fn func()) func() {
-	return func() {
-		fn()
-		u.changed()
-	}
-}
-
-// view is fn as a property binding: it reads the app's plain state again after
-// every change. Use it for text, colours and conditions:
-//
-//	ui.Text(view(&a.uiState, func() string { return a.title }))
-func view[T any](u *uiState, fn func() T) func() T {
-	return func() T {
-		u.track()
-		return fn()
-	}
-}
-
-// bind is a signal over a plain field, for the widgets that take one. It
-// follows the field after changed, and writes the user's edits back and calls
-// changed. Call it in a view, not in a binding or a handler.
-func bind[T comparable](u *uiState, p *T) *ui.Signal[T] {
-	return bindFunc(u, func() T { return *p }, func(v T) { *p = v })
-}
-
-// bindFunc is bind over a getter and a setter, as for a field of a value that
-// is replaced, or one whose change has work of its own.
-func bindFunc[T comparable](u *uiState, get func() T, set func(T)) *ui.Signal[T] {
-	signal := ui.NewSignal(ui.Untrack(get))
-	ui.Watch(func() T { u.track(); return get() }, func(v, _ T) { signal.Set(v) })
-	ui.Watch(signal.Get, func(v, _ T) {
-		if get() != v {
-			set(v)
-			u.changed()
-		}
-	})
-	return signal
 }
 
 // uiServices are the window's clipboard and browser, kept for keyboard actions
@@ -112,6 +162,9 @@ func (s uiServices) Post(fn func()) {
 		s.context.Post(fn)
 	}
 }
+
+// Redraw asks the UI thread to show new state, from any goroutine.
+func (s uiServices) Redraw() { s.Post(redraw) }
 
 func (s uiServices) OpenURL(url string) {
 	if s.context != nil {

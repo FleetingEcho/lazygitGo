@@ -177,18 +177,34 @@ func fileVisualFor(path string) fileVisual {
 	return fileVisual{icon: fileIcon, color: plainColor}
 }
 
-// fileTypeMark draws a file's type where a row leads: a small badge with the
-// language's letters, or the glyph of a family that has no such name. The
-// badge is tinted from its own color so it reads as one mark rather than as
-// part of the path.
-//
-// Every mark takes the same width, the badge's, with the glyph centered in it,
-// so the paths of a list start at one edge whether their rows lead with
-// letters or a glyph.
-//
-// On a chosen row the mark takes the text color of the selection, as the path
-// does, so it stays legible on the accent fill rather than carrying a color
-// meant for the surface behind it.
-func fileTypeMark(path string, size float32, selected bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/fileicons.go
+// fileTypeMark draws the mark of path's file type. selected reports whether it
+// sits on a chosen row; nil never does, and a list row passes row.Selected.
+func fileTypeMark(path string, size float32, selected func() bool) {
+	visual := fileVisualFor(path)
+	chosen := func() bool { return selected != nil && selected() }
+	color := s.Dynamic(func() s.Attr {
+		if chosen() {
+			return s.TextColor(s.Palette.AccentText)
+		}
+		return s.TextColor(visual.color)
+	})
+	slot := ui.Box().Style(s.Width(size+4), s.Height(size), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
+	// The chip's tint belongs to the surface behind it, so a chosen row shows
+	// the letters alone in the selection's text color, and a glyph never takes
+	// a chip at all.
+	if visual.label != "" {
+		slot.Style(s.Dynamic(func() s.Attr {
+			if chosen() {
+				return s.Attr{}
+			}
+			return s.Of(s.Radius(3), s.Background(visual.color.Alpha(0.16)))
+		}))
+	}
+	slot.Children(func() {
+		if visual.label == "" {
+			ui.Icon(visual.icon).Style(s.FontSize(size), color)
+			return
+		}
+		ui.Text(visual.label).Style(s.FontSize(size*0.58), s.FontWeight(s.Bold), color)
+	})
 }
