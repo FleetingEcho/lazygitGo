@@ -16,39 +16,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// changesTestApp opens a repository holding files in the Changes section, with
-// a recorder the test reads to see what an icon asked the session to do.
-func changesTestApp(t *testing.T, files []repository.File) (*harness, *callRecorder) {
-	t.Helper()
-	return changesTestAppIn(t, files, 1280, 800)
-}
-
-// changesTestAppIn is changesTestApp in a window of the given size, for the
-// layouts both the default and the minimum window must hold.
-func changesTestAppIn(t *testing.T, files []repository.File, width, height int) (*harness, *callRecorder) {
-	t.Helper()
-	calls := &callRecorder{}
-	a := newApp(fakeOpener{result: openResult{snapshot: repository.Snapshot{
-		Root:   "/work/project",
-		Branch: "main",
-		Files:  files,
-		Commits: []repository.Commit{
-			{Hash: "c1c1c1c1", ShortHash: "c1c1c1c", Subject: "Initial commit", AuthorName: "Ada", AuthorEmail: "ada@example.com"},
-		},
-	}}, calls: calls})
-	a.workspaceTab = sectionChanges
-	// The side-by-side resolver is the default pane; these tests cover the
-	// plain-markers editor, which the setting still offers.
-	a.settings.ConflictResolverOff = true
-	h := &harness{app: a, updates: newUpdates()}
-	h.tester = ui.NewTester(a.view, width, height)
-	a.update = h.updates.update
-	a.path = "/work/project"
-	openFixture(t, h.tester)
-	h.settle(t)
-	return h, calls
-}
-
 func TestChangesListSectionsAndBadges(t *testing.T) {
 	h, _ := changesTestApp(t, sectionedFiles())
 	rows := h.app.changeRows
@@ -1028,15 +995,6 @@ func TestFileHistoryInnerDividersKeepSmallSizes(t *testing.T) {
 	}
 }
 
-// fixedSessionOpener opens a session the test built, rather than a snapshot.
-type fixedSessionOpener struct{ session repository.Session }
-
-func (o fixedSessionOpener) Open(context.Context, string) (repository.Session, error) {
-	return o.session, nil
-}
-
-func (fixedSessionOpener) Init(context.Context, string) error { return nil }
-
 // Scrolling past the commits the drawer holds reads the next page of older
 // ones: a file changed hundreds of times is not cut off at the first read.
 func TestFileHistoryPagesOlderCommits(t *testing.T) {
@@ -1939,5 +1897,52 @@ func TestStashVariantsInTheMoreMenu(t *testing.T) {
 		if strings.HasPrefix(call, "stash") {
 			t.Fatalf("a stash variant ran with nothing staged: %q", call)
 		}
+	}
+}
+
+// A Git error can run to pages, but the status bar shows one line of it: the
+// whole message made the bar wrap, and its height squeezed the workspace off
+// the top of the window.
+func TestLongActionErrorStaysOnOneStatusLine(t *testing.T) {
+	session := verboseFailingSession{fakeSession{
+		snapshot: repository.Snapshot{
+			Root:     "/work/project",
+			Branch:   "main",
+			Remotes:  []repository.Remote{{Name: "origin"}},
+			Branches: []repository.Branch{{Name: "main", Head: true}},
+		},
+		commandLog: repository.NewCommandLog(),
+	}}
+	a := newApp(fixedSessionOpener{session: session})
+	a.workspaceTab = sectionChanges
+	h := &harness{app: a, updates: newUpdates()}
+	h.tester = ui.NewTester(a.view, 1280, 800)
+	a.update = h.updates.update
+	a.path = "/work/project"
+	h.open(t)
+
+	if err := h.tester.Click("Push"); err != nil {
+		t.Fatal(err)
+	}
+	h.confirmAttentionForTest(t)
+	h.waitFor(t, "the push to fail", func() bool {
+		return slices.Contains(h.texts(), "Git action failed")
+	})
+	h.settle(t)
+
+	line, ok := h.tester.Find("fatal: Could not read from remote repository.")
+	if !ok {
+		t.Fatalf("the status bar does not show Git's fatal line: %q", h.texts())
+	}
+	if line.H > 40 {
+		t.Fatalf("the status bar wrapped the error into %v px", line.H)
+	}
+	if line.Y < 700 {
+		t.Fatalf("the error pushed the status bar up to y=%v", line.Y)
+	}
+	// The workspace keeps its room: the Changes panel's commit box still
+	// sits near the top rather than being squeezed out of the window.
+	if box, ok := h.tester.Find("Commit message"); !ok || box.Y > 300 {
+		t.Fatalf("the workspace lost its room: the commit box is at y=%v (%v)", box.Y, ok)
 	}
 }

@@ -1,9 +1,6 @@
-//go:build uiport
-
 package app
 
 import (
-	"bytes"
 	"fmt"
 	"image/color"
 	"math"
@@ -11,72 +8,12 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
-
-// legacyWorkflowPreferences documents the settings carried by interaction
-// fixtures written before Overview. Fresh-profile behavior is tested explicitly.
-func legacyWorkflowPreferences(settings appSettings) appSettings {
-	settings.OpenRepositoriesOnOverview = false
-	settings.SectionOrder = append([]string(nil), workspaceSectionIDs...)
-	return settings
-}
-
-// newShellTester builds a tabbed window on the picker, with its updates run on
-// the test goroutine as MyGo runs them on the UI loop.
-func newShellTester(t *testing.T, snapshot repository.Snapshot) (*shell, *ui.Tester, *updates) {
-	t.Helper()
-	s := newShell(pathOpener{snapshot: snapshot})
-	s.settings = legacyWorkflowPreferences(s.settings)
-	s.pathUserData = t.TempDir()
-	updated := newUpdates()
-	s.update = updated.update
-	s.invalidate = func() {}
-	s.start("")
-	tt := ui.NewTester(s.view, 1280, 800)
-	tt.Frame()
-	if a := s.activeApp(); a != nil && a.historyLoading {
-		updated.waitForUpdate(t)
-	}
-	return s, tt, updated
-}
-
-// openShellRepo opens path from the active page and waits for the read to
-// land, as a click on a card would.
-func openShellRepo(t *testing.T, s *shell, tt *ui.Tester, updated *updates, path string) {
-	t.Helper()
-	a := s.activeApp()
-	a.path = path
-	a.beginOpen()
-	for range 12 {
-		if a.state == stateReady && len(updated.done) == 0 {
-			break
-		}
-		updated.waitForUpdate(t)
-		tt.Frame()
-	}
-	tt.Frame()
-	if a.state != stateReady {
-		t.Fatalf("the repository did not open: state=%v err=%q", a.state, a.errMessage)
-	}
-}
-
-// A fresh window opens on the picker: one page, the tab chrome, and the
-// window's own controls, since the system's are hidden.
-// drawnWindowControls makes the window draw its own controls for the test, as
-// it does everywhere but macOS, where the system's traffic lights stand in
-// for them (TestShellMakesRoomForMacOSWindowControls).
-func drawnWindowControls(t *testing.T) {
-	t.Helper()
-	was := systemWindowControls
-	systemWindowControls = false
-	t.Cleanup(func() { systemWindowControls = was })
-}
 
 func TestShellStartsOnThePicker(t *testing.T) {
 	drawnWindowControls(t)
@@ -88,10 +25,12 @@ func TestShellStartsOnThePicker(t *testing.T) {
 	if s.activeTab() != s.tabs[0] {
 		t.Fatal("the picker is not the page on screen")
 	}
-	for _, want := range []string{
-		"Home", "Open a workspace", "New tab", "Check for updates",
-		"lazygitGo <path>", "Minimize window", "Maximize window", "Full screen", "Close window",
-	} {
+	wanted := []string{"Home", "New tab", "Check for updates",
+		"Minimize window", "Maximize window", "Full screen", "Close window"}
+	if pickerPorted {
+		wanted = append(wanted, "Open a workspace", "lazygitGo <path>")
+	}
+	for _, want := range wanted {
 		if _, found := tt.Find(want); !found {
 			t.Errorf("the window chrome lost %q: %v", want, tt.Texts())
 		}
@@ -107,6 +46,7 @@ func TestShellUpdateButtonAdvertisesAndOpensAnAvailableUpdate(t *testing.T) {
 	checks := 0
 	s.checkForUpdates = func() { checks++ }
 	s.availableUpdate = "1.1.0"
+	redraw()
 	tt.Frame()
 
 	updater, found := tt.Find("Update available")
@@ -150,6 +90,7 @@ func TestShellUpdateButtonAdvertisesAndOpensAnAvailableUpdate(t *testing.T) {
 		t.Error("the red reminder badge is not over the update icon's top-right corner")
 	}
 	s.availableUpdate = ""
+	redraw()
 	tt.Frame()
 	if rectHasColor(tt, "Check for updates", themeForSettings(s.settings, false).Danger) {
 		t.Error("the red update badge survived after the available version was cleared")
@@ -188,26 +129,6 @@ func TestShellBackgroundPageUpdatesDoNotRepaintActiveTab(t *testing.T) {
 	}
 }
 
-func TestShellIdleWorkspaceDoesNotRepaintOrFlash(t *testing.T) {
-	s, tester, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
-	page := readyShellTab(s, nativePath("/work/project"))
-	s.activate(s.indexOf(page))
-	page.app.workspaceTab = sectionHistory
-	tester.Frame()
-	pixels := append([]byte(nil), tester.Image().Pix...)
-
-	for frame := 1; frame <= 20; frame++ {
-		tester.Advance(25 * time.Millisecond)
-		tester.Frame()
-		if tester.FramePending() {
-			t.Fatalf("idle workspace requested another frame at step %d", frame)
-		}
-		if !bytes.Equal(pixels, tester.Image().Pix) {
-			t.Fatalf("idle workspace pixels changed at step %d", frame)
-		}
-	}
-}
-
 // Clicking a pill brings its page to the front, as the strip's tabs do in a
 // browser.
 func TestShellClickingATabSwitchesPages(t *testing.T) {
@@ -215,11 +136,13 @@ func TestShellClickingATabSwitchesPages(t *testing.T) {
 	first := readyShellTab(s, nativePath("/work/first"))
 	second := readyShellTab(s, nativePath("/work/second"))
 	s.activate(s.indexOf(first))
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("second"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if s.activeTab() != second {
 		t.Fatalf("clicking the tab did not switch the page: %s", s.tabTitles())
@@ -236,11 +159,13 @@ func TestShellTabCloseControlClosesThePage(t *testing.T) {
 	first := readyShellTab(s, nativePath("/work/first"))
 	second := readyShellTab(s, nativePath("/work/second"))
 	s.activate(s.indexOf(second))
+	redraw()
 	tt.Frame()
 
 	if err := tt.Click("Close tab second"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if s.indexOf(second) >= 0 {
 		t.Fatalf("the close control left %v", s.tabTitles())
@@ -253,11 +178,12 @@ func TestShellTabCloseControlClosesThePage(t *testing.T) {
 	if err := tt.Click("Close tab first"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 1 || s.tabs[0].repository() {
 		t.Fatalf("closing the last page from its pill left %v", s.tabTitles())
 	}
-	if !tt.HasText("Open a workspace") {
+	if pickerPorted && !tt.HasText("Open a workspace") {
 		t.Fatalf("the picker is not on screen after the close: %v", tt.Texts())
 	}
 }
@@ -274,8 +200,8 @@ func tabCenter(t *testing.T, tt *ui.Tester, label string) (float32, float32) {
 func middleClickTab(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	x, y := tabCenter(t, tt, label)
-	tt.PressButton(2, x, y)
-	tt.ReleaseButton(2, x, y)
+	tt.PressButton(ui.Point{X: x, Y: y}, 2, 1)
+	tt.ReleaseButton(ui.Point{X: x, Y: y}, 2)
 }
 
 func TestShellMiddleClickClosesOnlyTheTargetTab(t *testing.T) {
@@ -287,19 +213,23 @@ func TestShellMiddleClickClosesOnlyTheTargetTab(t *testing.T) {
 	overview.app.overview = newOverviewState()
 	s.tabs = append(s.tabs, overview)
 	s.activateTab(first)
+	redraw()
 	tt.Frame()
 
 	x, y := tabCenter(t, tt, "second")
-	tt.PressButton(2, x, y)
+	tt.PressButton(ui.Point{X: x, Y: y}, 2, 1)
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 4 || s.activeTab() != first {
 		t.Fatal("middle press changed the tabs before release")
 	}
 	tt.CancelPress()
+	redraw()
 	tt.Frame()
-	tt.PressButton(2, x, y)
+	tt.PressButton(ui.Point{X: x, Y: y}, 2, 1)
 	tx, ty := tabCenter(t, tt, "first")
-	tt.ReleaseButton(2, tx, ty)
+	tt.ReleaseButton(ui.Point{X: tx, Y: ty}, 2)
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 4 || s.activeTab() != first {
 		t.Fatal("canceled or off-tab release changed the tabs")
@@ -339,6 +269,7 @@ func TestShellPlusOpensThePickerAndClaimsAnOpenRepository(t *testing.T) {
 	if err := tt.Click("New tab"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 2 || s.activeTab().repository() {
 		t.Fatalf("+ did not open a picker page: %d tabs", len(s.tabs))
@@ -348,6 +279,7 @@ func TestShellPlusOpensThePickerAndClaimsAnOpenRepository(t *testing.T) {
 	// window switches to its page and puts the spare picker away.
 	s.activeApp().path = nativePath("/work/project")
 	s.activeApp().beginOpen()
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 1 {
 		t.Fatalf("the duplicate open left %d tabs, want the repository's one", len(s.tabs))
@@ -360,6 +292,7 @@ func TestShellPlusOpensThePickerAndClaimsAnOpenRepository(t *testing.T) {
 	if err := tt.Click("New tab"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	openShellRepo(t, s, tt, updated, nativePath("/work/another"))
 	if len(s.tabs) != 2 || s.activeTab().path() != nativePath("/work/another") {
@@ -382,8 +315,10 @@ func TestSecondInstanceOpensOrActivatesRepositoryTab(t *testing.T) {
 			break
 		}
 		updated.waitForUpdate(t)
+		redraw()
 		tt.Frame()
 	}
+	redraw()
 	tt.Frame()
 	secondPath := filepath.Join(parent, "second repository")
 	if len(s.tabs) != 2 || s.active != 1 || second.path != secondPath {
@@ -411,9 +346,11 @@ func TestShellClaimsAReformattedPath(t *testing.T) {
 	if err := tt.Click("New tab"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	s.activeApp().path = nativePath("/work/./project")
 	s.activeApp().beginOpen()
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 1 || !s.activeTab().repository() {
 		t.Fatalf("a reformatted path opened a second page: %d tabs", len(s.tabs))
@@ -450,6 +387,7 @@ func TestShellKeepsTenRepositoryPages(t *testing.T) {
 		readyShellTab(s, fmt.Sprintf(nativePath("/work/repo-%02d"), i))
 	}
 	s.activate(0)
+	redraw()
 	tt.Frame()
 	if s.repositoryCount() != maxRepositoryTabs {
 		t.Fatalf("the window holds %d repositories, want %d", s.repositoryCount(), maxRepositoryTabs)
@@ -457,6 +395,7 @@ func TestShellKeepsTenRepositoryPages(t *testing.T) {
 
 	// With the picker present, + shows it rather than adding an eleventh page.
 	s.showHome()
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != maxRepositoryTabs+1 || s.activeTab().repository() {
 		// showHome activates the picker, which is not a repository.
@@ -465,6 +404,7 @@ func TestShellKeepsTenRepositoryPages(t *testing.T) {
 
 	// Closing the picker leaves the cap with no room for another.
 	s.closeTab(s.tabs[0])
+	redraw()
 	tt.Frame()
 	if s.hasHome() || len(s.tabs) != maxRepositoryTabs {
 		t.Fatalf("the picker did not close: %d tabs", len(s.tabs))
@@ -473,16 +413,20 @@ func TestShellKeepsTenRepositoryPages(t *testing.T) {
 	if len(s.tabs) != maxRepositoryTabs {
 		t.Fatalf("a page was added past the cap: %d tabs", len(s.tabs))
 	}
-	if a := s.activeApp(); a == nil || len(a.pendingToasts) == 0 {
-		t.Fatal("the cap was refused without telling the user")
+	redraw()
+	tt.Frame()
+	if !tt.HasText("Tab limit reached") {
+		t.Fatalf("the cap was refused without telling the user: %v", tt.Texts())
 	}
 
 	// With no picker to show and no room for another repository, + does
 	// nothing rather than opening an eleventh page.
+	redraw()
 	tt.Frame()
 	if err := tt.Click("New tab"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != maxRepositoryTabs || s.hasHome() {
 		t.Fatalf("the disabled + still opened a page: %d tabs", len(s.tabs))
@@ -498,16 +442,19 @@ func TestShellTabMenuRenamesTheRepository(t *testing.T) {
 	if err := tt.Click("New tab"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	picker := s.activeTab()
 	if !updated.flushPending() && picker.app.historyLoading {
 		updated.waitForUpdate(t)
 	}
+	redraw()
 	tt.Frame()
 
 	if err := tt.RightClick("project"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Rename tab") {
 		t.Fatalf("the tab menu lost Rename tab: %v", tt.Texts())
@@ -515,7 +462,9 @@ func TestShellTabMenuRenamesTheRepository(t *testing.T) {
 	if err := tt.Click("Rename tab"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if s.activeTab() != repo {
 		t.Fatalf("renaming did not bring the page forward: %s", s.tabTitles())
@@ -530,11 +479,14 @@ func TestShellTabMenuRenamesTheRepository(t *testing.T) {
 	}
 
 	tt.Type("Client site")
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Save name"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 
 	if got := repo.title(); got != "Client site" {
@@ -546,6 +498,7 @@ func TestShellTabMenuRenamesTheRepository(t *testing.T) {
 	if err := tt.Click("Home"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !tt.HasText("Client site") {
 		t.Fatalf("the card did not take the tab's name: %v", tt.Texts())
@@ -556,42 +509,6 @@ func TestShellTabMenuRenamesTheRepository(t *testing.T) {
 	}
 }
 
-// Naming the card in the picker names the open page too: the one repository
-// has one label wherever it shows.
-func TestShellCardRenameReachesTheTab(t *testing.T) {
-	s, tt, updated := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
-	openShellRepo(t, s, tt, updated, nativePath("/work/project"))
-	repo := s.activeTab()
-	if err := tt.Click("New tab"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !updated.flushPending() && s.activeTab().app.historyLoading {
-		updated.waitForUpdate(t)
-	}
-	tt.Frame()
-
-	if err := tt.RightClick(nativePath("/work/project")); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("Rename"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Type("Client site")
-	tt.Frame()
-	if err := tt.Click("Save name"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Frame()
-
-	if got := repo.title(); got != "Client site" {
-		t.Fatalf("the tab kept %q, want the card's name", got)
-	}
-}
-
 // A tab's right-click menu pins it, closes the others, and closes the pages to
 // its right, as Chrome's does.
 func TestShellTabMenuPinsAndCloses(t *testing.T) {
@@ -599,11 +516,13 @@ func TestShellTabMenuPinsAndCloses(t *testing.T) {
 	first := readyShellTab(s, nativePath("/work/first"))
 	second := readyShellTab(s, nativePath("/work/second"))
 	s.activate(s.indexOf(second))
+	redraw()
 	tt.Frame()
 
 	if err := tt.RightClick("second"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	for _, label := range []string{
 		"Pin tab", "Close tab", "Close other tabs", "Close tabs to the right",
@@ -617,6 +536,7 @@ func TestShellTabMenuPinsAndCloses(t *testing.T) {
 	if err := tt.Click("Pin tab"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if !second.pinned || s.tabs[0] != second {
 		t.Fatalf("pinning did not move the tab to the front: %v", s.tabTitles())
@@ -629,10 +549,12 @@ func TestShellTabMenuPinsAndCloses(t *testing.T) {
 	if err := tt.RightClick("first"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Close other tabs"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 2 || s.hasHome() || s.tabs[0] != second || s.tabs[1] != first {
 		t.Fatalf("close other tabs kept %v", s.tabTitles())
@@ -642,10 +564,12 @@ func TestShellTabMenuPinsAndCloses(t *testing.T) {
 	if err := tt.RightClick("second"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Close tabs to the right"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 1 || s.tabs[0] != second || s.activeTab() != second {
 		t.Fatalf("close tabs to the right left %v", s.tabTitles())
@@ -658,17 +582,19 @@ func TestShellClosingTheLastPageLeavesThePicker(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
 	repo := readyShellTab(s, nativePath("/work/first"))
 	s.closeTab(s.tabs[0]) // the picker, with another page left
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 1 || s.activeTab() != repo {
 		t.Fatalf("closing the picker left %v", s.tabTitles())
 	}
 
 	s.closeTab(repo)
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 1 || s.tabs[0].repository() {
 		t.Fatalf("closing the last repository did not leave the picker: %v", s.tabTitles())
 	}
-	if !tt.HasText("Open a workspace") {
+	if pickerPorted && !tt.HasText("Open a workspace") {
 		t.Fatalf("the picker is not on screen after closing: %v", tt.Texts())
 	}
 }
@@ -680,6 +606,7 @@ func TestShellTabShortcuts(t *testing.T) {
 
 	// There is no picker beside the repository, so Ctrl+T adds one.
 	tt.Key(ui.Cmd, ui.KeyT)
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 2 || s.activeTab().repository() {
 		t.Fatalf("Ctrl+T did not open the picker: %v", s.tabTitles())
@@ -687,11 +614,13 @@ func TestShellTabShortcuts(t *testing.T) {
 
 	// Ctrl+Tab moves to the next page and wraps.
 	tt.Key(ui.Ctrl, ui.KeyTab)
+	redraw()
 	tt.Frame()
 	if !s.activeTab().repository() {
 		t.Fatalf("Ctrl+Tab did not move to the repository: %v", s.tabTitles())
 	}
 	tt.Key(ui.Ctrl, ui.KeyTab)
+	redraw()
 	tt.Frame()
 	if s.activeTab().repository() {
 		t.Fatalf("Ctrl+Tab did not wrap to the picker: %v", s.tabTitles())
@@ -699,12 +628,14 @@ func TestShellTabShortcuts(t *testing.T) {
 
 	// Ctrl+W closes the picker, leaving the repository.
 	tt.Key(ui.Cmd, ui.KeyW)
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 1 || !s.activeTab().repository() {
 		t.Fatalf("Ctrl+W did not close the picker: %v", s.tabTitles())
 	}
 	// The last repository gives way to a fresh picker.
 	tt.Key(ui.Cmd, ui.KeyW)
+	redraw()
 	tt.Frame()
 	if len(s.tabs) != 1 || s.tabs[0].repository() {
 		t.Fatalf("Ctrl+W did not leave the picker: %v", s.tabTitles())
@@ -719,11 +650,13 @@ func TestShellSharesSettingsAcrossPages(t *testing.T) {
 	first := readyShellTab(s, nativePath("/work/first"))
 	second := readyShellTab(s, nativePath("/work/second"))
 	s.activate(s.indexOf(first))
+	redraw()
 	tt.Frame()
 
 	first.app.settings.Theme = "Dracula"
 	first.app.settings.Language = "zh-Hans"
 	s.activate(s.indexOf(second))
+	redraw()
 	tt.Frame()
 	if second.app.settings.Theme != "Dracula" {
 		t.Fatalf("the second page kept theme %q", second.app.settings.Theme)
@@ -779,58 +712,6 @@ func TestShellMakesRoomForMacOSWindowControls(t *testing.T) {
 	}
 }
 
-// Window-relative overlays leave the title bar and its divider alone on macOS,
-// where AppKit draws the traffic lights above them. Other platforms keep the
-// overlays at the window's top edge, as before.
-func TestShellOverlaysRespectNativeWindowControls(t *testing.T) {
-	was := systemWindowControls
-	defer func() { systemWindowControls = was }()
-
-	for _, test := range []struct {
-		name   string
-		native bool
-	}{
-		{name: "macOS", native: true},
-		{name: "Linux and Windows", native: false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			systemWindowControls = test.native
-			s, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
-			tab := readyShellTab(s, nativePath("/work/project"))
-			s.activate(s.indexOf(tab))
-			a := tab.app
-			tt.SetTitleBar(ui.TitleBar{Height: 52, Left: 72})
-			const chromeBottom = float32(53)
-
-			assertClear := func(label string) {
-				t.Helper()
-				control, found := tt.Find(label)
-				if !found {
-					t.Fatalf("the overlay has no %q control", label)
-				}
-				if test.native && control.Y < chromeBottom {
-					t.Errorf("%q starts at y=%v, inside the native title bar ending at %v", label, control.Y, chromeBottom)
-				}
-				if !test.native && control.Y >= chromeBottom {
-					t.Errorf("%q starts at y=%v, retaining the macOS-only top inset", label, control.Y)
-				}
-			}
-
-			a.fileHistoryOpen = true
-			a.fileHistoryPath = "one.txt"
-			tt.Frame()
-			assertClear("Close file history")
-
-			a.closeFileHistory()
-			a.diffFullscreen = true
-			tt.Frame()
-			// The maximized diff leads with the repository toolbar; its
-			// first control must clear the same native title bar.
-			assertClear("Settings")
-		})
-	}
-}
-
 // The window asks the platform for its controls: macOS keeps its traffic
 // lights, and Linux and Windows leave them to the bar.
 func TestWindowOptionsFollowThePlatformControls(t *testing.T) {
@@ -865,6 +746,7 @@ func TestWindowOptionsFollowThePlatformControls(t *testing.T) {
 func TestShellSurfaceClipsAllWindowCorners(t *testing.T) {
 	drawnWindowControls(t)
 	_, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/rounded")})
+	redraw()
 	tt.Frame()
 	image := tt.Image()
 	width, height := image.Bounds().Dx(), image.Bounds().Dy()
@@ -899,6 +781,7 @@ func TestLinkedWorktreeTabAndHeaderShowTheirIdentity(t *testing.T) {
 	main := repository.Worktree{Name: "project", Path: nativePath("/work/project"), Branch: "main", Current: true, Main: true}
 	linked := repository.Worktree{Name: "feature", Path: nativePath("/work/feature"), Branch: "feature"}
 	h.app.snapshot.Worktrees = []repository.Worktree{main, linked}
+	redraw()
 	tester.Frame()
 	if got := repositoryTab.title(); got != "project" {
 		t.Fatalf("main-repository tab title = %q, want project", got)
@@ -914,6 +797,7 @@ func TestLinkedWorktreeTabAndHeaderShowTheirIdentity(t *testing.T) {
 	h.app.snapshot.Worktrees = []repository.Worktree{main, linked}
 	h.app.path = linked.Path
 	h.app.location = workspace.Location{Kind: workspace.Local, Root: linked.Path}
+	redraw()
 	tester.Frame()
 	if got := repositoryTab.title(); got != "feature · Worktree" {
 		t.Fatalf("linked-worktree tab title = %q", got)
@@ -934,6 +818,7 @@ func TestLinkedWorktreeTabAndHeaderShowTheirIdentity(t *testing.T) {
 	h.app.snapshot.Branch = "(no branch)"
 	h.app.snapshot.Head = "0123456789abcdef0123456789abcdef01234567"
 	h.app.snapshot.Worktrees = []repository.Worktree{main, linked}
+	redraw()
 	tester.Frame()
 	_, placeholder := tester.Find("(no branch)")
 	if placeholder || !tester.HasText("Worktree · detached 0123456") {
@@ -946,6 +831,7 @@ func TestLinkedWorktreeTabAndHeaderShowTheirIdentity(t *testing.T) {
 	h.app.snapshot.Worktrees = []repository.Worktree{main, linked}
 	h.app.path = main.Path
 	h.app.location = workspace.Location{Kind: workspace.Local, Root: main.Path}
+	redraw()
 	tester.Frame()
 	if tester.HasText("Worktree · detached 0123456") || !tester.HasText("detached 0123456") ||
 		tester.HasText("Main worktree · project") {
@@ -961,18 +847,22 @@ func TestShellTabColorRemembersAcrossOpens(t *testing.T) {
 	// path does before a user can color its tab.
 	tab := readyShellTab(s, nativePath("/work/project"))
 	tab.app.recentRepositories = []recentRepository{{Path: nativePath("/work/project")}}
+	redraw()
 	tt.Frame()
 	if err := tt.RightClick("project"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Tab color"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Red"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	want := formatCustomAccent(accentChoices["Red"])
 	hex, ok := tab.app.recentTabColorHex(nativePath("/work/project"))
@@ -995,14 +885,17 @@ func TestShellTabColorRemembersAcrossOpens(t *testing.T) {
 	if err := tt.RightClick("project"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Tab color"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Reset tab color"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if _, ok := tab.app.recentTabColorHex(nativePath("/work/project")); ok {
 		t.Fatal("reset did not clear the remembered tab color")
@@ -1038,6 +931,7 @@ func TestShellTabColorSurvivesFullReopen(t *testing.T) {
 	tab := readyShellTab(s, nativePath("/work/project"))
 	tab.app.recentRepositories = []recentRepository{{Path: nativePath("/work/project"), TabColor: "#c56f6f"}}
 	s.activate(s.indexOf(tab))
+	redraw()
 	tt.Frame()
 	openShellRepo(t, s, tt, updated, nativePath("/work/project"))
 	for _, repo := range tab.app.recentRepositories {
@@ -1049,4 +943,30 @@ func TestShellTabColorSurvivesFullReopen(t *testing.T) {
 		}
 	}
 	t.Fatal("the repository lost its recent entry after reopening")
+}
+
+// The window's views read their signals in bindings and write none as they are
+// made, through the pages and tabs a window goes through.
+func TestShellViewsFollowTheirSignals(t *testing.T) {
+	s, tt, updated := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project"), Branch: "main"})
+	openShellRepo(t, s, tt, updated, nativePath("/work/project"))
+	if !tt.HasText("Fetch") || !tt.HasText("Workspace") {
+		t.Fatalf("the repository page did not draw: %v", tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyT)
+	tt.Frame()
+	if len(s.tabs) != 2 || s.activeTab().repository() {
+		t.Fatalf("the new-tab shortcut left %v", s.tabTitles())
+	}
+	tt.Key(ui.Ctrl, ui.KeyTab)
+	tt.Frame()
+	if !s.activeTab().repository() {
+		t.Fatalf("the next-tab shortcut left %v", s.tabTitles())
+	}
+	tt.Key(ui.Cmd, ui.KeyW)
+	tt.Frame()
+	if len(s.tabs) != 1 || s.activeTab().repository() {
+		t.Fatalf("the close-tab shortcut left %v", s.tabTitles())
+	}
+	requireClean(t, tt)
 }

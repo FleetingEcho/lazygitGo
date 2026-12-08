@@ -464,3 +464,46 @@ func TestLaunchPath(t *testing.T) {
 		}
 	}
 }
+
+// Naming the card in the picker names the open page too: the one repository
+// has one label wherever it shows.
+func TestShellCardRenameReachesTheTab(t *testing.T) {
+	s, tt, updated := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
+	openShellRepo(t, s, tt, updated, nativePath("/work/project"))
+	repo := s.activeTab()
+	if err := tt.Click("New tab"); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tt.Frame()
+	if !updated.flushPending() && s.activeTab().app.historyLoading {
+		updated.waitForUpdate(t)
+	}
+	redraw()
+	tt.Frame()
+
+	if err := tt.RightClick(nativePath("/work/project")); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tt.Frame()
+	if err := tt.Click("Rename"); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tt.Frame()
+	tt.Type("Client site")
+	redraw()
+	tt.Frame()
+	if err := tt.Click("Save name"); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tt.Frame()
+	redraw()
+	tt.Frame()
+
+	if got := repo.title(); got != "Client site" {
+		t.Fatalf("the tab kept %q, want the card's name", got)
+	}
+}

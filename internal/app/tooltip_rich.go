@@ -28,9 +28,19 @@ func richTooltip(anchor ui.Element, tip richTip) {
 	if tip.Title != "" {
 		anchor.Description(tip.Title)
 	}
+	richTooltipBase(anchor, tip.Title, func() richTip { return tip })
+}
+
+// richTooltipFunc is richTooltip for a tip read each time it shows.
+func richTooltipFunc(anchor ui.Element, tip func() richTip) {
+	richTooltipBase(anchor, "", tip)
+}
+
+func richTooltipBase(anchor ui.Element, name string, read func() richTip) {
 	small := themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) })
 	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
-	ui.TooltipBase(anchor, tip.Title, func(t ui.Element) {
+	ui.TooltipBase(anchor, name, func(t ui.Element) {
+		tip := read()
 		t.Style(s.Padding(8, 10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 2, Blur: 10, Color: s.RGBA(0, 0, 0, 0.25)}), s.Margin(0, 0, 6, 0), s.MaxWidth(440),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))

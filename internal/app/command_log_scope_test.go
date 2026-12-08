@@ -275,3 +275,153 @@ func openShortcutLogForTest(t *testing.T, a *app, tester *ui.Tester) {
 	}
 	tester.Frame()
 }
+
+func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
+	log := repository.NewCommandLog()
+	log.Note("fatal: not a git repository")
+	a := newApp(fakeOpener{result: openResult{snapshot: repository.Snapshot{
+		Root:     "/work/project",
+		Branch:   "main",
+		Branches: []repository.Branch{{Name: "main", Head: true}},
+	}}})
+	h := &harness{app: a, updates: newUpdates()}
+	h.tester = ui.NewTester(a.view, 1280, 800)
+	a.update = h.updates.update
+	a.path = "/work/project"
+	h.open(t)
+	// The fake session has no log of its own; the open keeps what the
+	// session gave, so the fixture's is put in its place.
+	a.commandLog = log
+	entries := log.Entries()
+	if len(entries) != 1 {
+		t.Fatalf("fixture has %d commands, want 1", len(entries))
+	}
+	a.actionError = "fatal: not a git repository"
+	a.actionFailure = &commandLogFailureTarget{log: log, id: entries[0].ID()}
+	h.tester.Frame()
+	if !h.tester.HasText(statusErrorLine(a.actionError)) {
+		t.Fatalf("fixture does not show the status-island error: %q", h.texts())
+	}
+
+	// The status bar's control opens the log.
+	if err := h.tester.Click("Command log"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.tester.Click(commandLogTabTitle(h.tester, "Background Git commands")); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	h.settle(t)
+	texts := h.texts()
+	if !slices.Contains(texts, "$ Git action") {
+		t.Fatalf("the command log lists no command: %q", texts)
+	}
+	if !strings.Contains(strings.Join(texts, "\n"), "not a git repository") {
+		t.Fatalf("the command log hides the output: %q", texts)
+	}
+
+	// Escape closes it, and Ctrl+L opens it again.
+	h.press(t, ui.KeyEscape)
+	if a.commandLogOpen {
+		t.Fatal("Escape did not close the command log")
+	}
+	h.tester.Key(ui.Ctrl, ui.KeyL)
+	h.tester.Frame()
+	h.settle(t)
+	if !a.commandLogOpen {
+		t.Fatal("Ctrl+L did not open the command log")
+	}
+	if err := h.tester.Click(commandLogTabTitle(h.tester, "Background Git commands")); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	h.settle(t)
+
+	// Clear asks first: cancelling keeps every command.
+	before := len(log.Entries())
+	if err := h.tester.Click("Clear log"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if a.confirm == nil || !h.tester.HasText("Clear the command log?") {
+		t.Fatalf("Clear did not ask for confirmation: %q", h.texts())
+	}
+	if len(log.Entries()) != before {
+		t.Fatal("Clear emptied the log before it was confirmed")
+	}
+	a.cancelConfirm()
+	h.tester.Frame()
+	if len(log.Entries()) != before {
+		t.Fatal("cancelling Clear still emptied the log")
+	}
+	// Confirming drops the commands, and the pane says so.
+	if err := h.tester.Click("Clear log"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if err := h.tester.Click("Clear"); err != nil {
+		t.Fatalf("confirm Clear: %v", err)
+	}
+	h.tester.Frame()
+	h.settle(t)
+	if entries := log.Entries(); len(entries) != 0 {
+		t.Fatalf("Clear left %d commands", len(entries))
+	}
+	if !slices.Contains(h.texts(), "No commands in this section yet.") {
+		t.Fatalf("the cleared log shows no empty state: %q", h.texts())
+	}
+	if a.actionError != "" || a.actionFailure != nil {
+		t.Fatalf("Clear left the old failure in the status island: error=%q target=%+v", a.actionError, a.actionFailure)
+	}
+	if err := h.tester.Click("Done"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if h.tester.HasText("fatal: not a git repository") {
+		t.Fatalf("the cleared command's error is still visible: %q", h.texts())
+	}
+}
+
+// The log is text to keep, not a picture of it: a command or a line of
+// output can be selected and copied, so Git's message can go into a ticket
+// or an email without copying the whole record.
+func TestCommandLogTextCanBeCopied(t *testing.T) {
+	log := repository.NewCommandLog()
+	log.Note("fatal: not a git repository")
+	a := newApp(fakeOpener{result: openResult{snapshot: repository.Snapshot{
+		Root:     "/work/project",
+		Branch:   "main",
+		Branches: []repository.Branch{{Name: "main", Head: true}},
+	}}})
+	h := &harness{app: a, updates: newUpdates()}
+	h.tester = ui.NewTester(a.view, 1280, 800)
+	a.update = h.updates.update
+	a.path = "/work/project"
+	h.open(t)
+	a.commandLog = log
+
+	if err := h.tester.Click("Command log"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.tester.Click(commandLogTabTitle(h.tester, "Background Git commands")); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	h.settle(t)
+
+	line, ok := h.tester.Find("fatal: not a git repository")
+	if !ok {
+		t.Fatalf("the log does not show the output: %q", h.texts())
+	}
+	// A click in the text puts the selection there; the keyboard then
+	// takes the whole log, and copies what it reads.
+	h.tester.ClickAt(ui.Point{X: line.X + 4, Y: line.Y + line.H/2})
+	h.tester.Frame()
+	h.tester.Key(ui.Cmd, ui.KeyA)
+	h.tester.Frame()
+	h.tester.Key(ui.Cmd, ui.KeyC)
+	h.tester.Frame()
+	if got := h.tester.Clipboard(); !strings.Contains(got, "fatal: not a git repository") {
+		t.Fatalf("copying the log put %q on the clipboard", got)
+	}
+}

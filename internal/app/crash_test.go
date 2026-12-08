@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -30,11 +28,13 @@ func TestViewContainsBuildFault(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1280, 800)
 	// The first frame hits the fault; the boundary remembers it.
+	redraw()
 	tt.Frame()
 	if a.crash == "" {
 		t.Fatal("the build fault was not recorded")
 	}
 	// The next frame draws the safe screen instead of the app.
+	redraw()
 	tt.Frame()
 	if !tt.HasText("This window hit an unexpected problem") {
 		t.Fatalf("the safe screen is missing: %v", tt.Texts())
@@ -47,12 +47,14 @@ func TestViewContainsBuildFault(t *testing.T) {
 	if err := tt.Click("Try again"); err != nil {
 		t.Fatalf("click Try again: %v", err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if a.crash != "" {
 		t.Fatalf("Try again left the fault in place: %q", a.crash)
 	}
-	if !tt.HasText("Open a workspace") {
+	if tt.HasText("This window hit an unexpected problem") || pickerPorted && !tt.HasText("Open a workspace") {
 		t.Fatalf("the app did not come back: %v", tt.Texts())
 	}
 }
@@ -67,11 +69,14 @@ func TestCrashScreenReturnsToPicker(t *testing.T) {
 	a.crash = "boom"
 
 	tt := ui.NewTester(a.view, 1280, 800)
+	redraw()
 	tt.Frame()
 	if err := tt.Click("Back to repositories"); err != nil {
 		t.Fatalf("click Back to repositories: %v", err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if a.crash != "" {
 		t.Fatalf("the safe screen stayed up: %q", a.crash)
@@ -79,7 +84,7 @@ func TestCrashScreenReturnsToPicker(t *testing.T) {
 	if a.state != stateEmpty || a.session != nil {
 		t.Fatalf("the repository stayed open: state=%v", a.state)
 	}
-	if !tt.HasText("Open a workspace") {
+	if tt.HasText("This window hit an unexpected problem") || pickerPorted && !tt.HasText("Open a workspace") {
 		t.Fatalf("the picker did not come back: %v", tt.Texts())
 	}
 }

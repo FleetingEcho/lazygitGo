@@ -26,6 +26,7 @@ func TestKeyboardUpClimbsToTheToolbarAndTheTabStrip(t *testing.T) {
 	a.fileTreeMode = true
 	frames := func() {
 		for i := 0; i < 6; i++ {
+			redraw()
 			tt.Frame()
 		}
 	}
@@ -43,7 +44,7 @@ func TestKeyboardUpClimbsToTheToolbarAndTheTabStrip(t *testing.T) {
 	if !found {
 		t.Fatal("the Changes list does not show README.md")
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	frames()
 	var path []string
 	toolbar := map[string]bool{"Command Palette": true, "Open in editor": true, "Initialize Git": true, "Theme": true, "Settings": true}
@@ -92,6 +93,7 @@ func TestKeyboardFocusSurvivesTheButtonEnterRedraws(t *testing.T) {
 	a.workspaceTab = sectionChanges
 	frames := func() {
 		for i := 0; i < 8; i++ {
+			redraw()
 			tt.Frame()
 		}
 	}
@@ -142,7 +144,7 @@ func TestKeyboardFocusSurvivesTheButtonEnterRedraws(t *testing.T) {
 		if !ok {
 			t.Fatalf("the page has no %q", label)
 		}
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		frames()
 	}
 	clickLabel("Maximize panel")
@@ -188,11 +190,12 @@ func TestKeyboardDownFromTheToolbarEntersThePage(t *testing.T) {
 	a.fileTreeMode = true
 	frames := func() {
 		for i := 0; i < 8; i++ {
+			redraw()
 			tt.Frame()
 		}
 	}
 	const height = 900
-	tt.SetSize(1400, height)
+	tt.Resize(1400, height)
 	frames()
 	// A folder selected: the details pane says to pick a file and holds
 	// nothing to focus.
@@ -255,9 +258,10 @@ func TestKeyboardUpClimbsFromTheOverviewCards(t *testing.T) {
 	a.session = overviewShowcaseSession()
 	a.workspaceTab = sectionOverview
 	a.prepareCockpit()
-	tt.SetSize(1400, 1800)
+	tt.Resize(1400, 1800)
 	frames := func() {
 		for i := 0; i < 8; i++ {
+			redraw()
 			tt.Frame()
 		}
 	}
