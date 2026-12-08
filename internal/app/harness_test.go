@@ -59,6 +59,11 @@ func (h *harness) press(t *testing.T, key ui.Key) {
 func (h *harness) rightClick(t *testing.T, label string) {
 	t.Helper()
 	r, found := h.tester.Find(label)
+	// A list row, when one has the name: the same text also shows in titles
+	// and notices.
+	if row, ok := h.tester.AccessByRole(ui.RoleListItem, label); ok {
+		r, found = row.Bounds, true
+	}
 	if !found {
 		t.Fatalf("no row shows %q", label)
 	}

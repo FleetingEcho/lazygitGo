@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -27,11 +25,11 @@ func TestBranchEmptyHistoryStaysUsable(t *testing.T) {
 	h := branchPageHarness(t)
 	h.app.session = branchHistoryTestSession{Session: h.app.session}
 	h.app.resetBranchCommits()
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	h.waitFor(t, "empty branch history", func() bool { return !h.app.branchCommitsLoading })
 	for i := 0; i < 3; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 		saveScreenshot(t, dir, "branch-empty-history", h.tester)
@@ -46,11 +44,11 @@ func TestBranchHistoryFailureNotifiesOnce(t *testing.T) {
 	h.app.session = branchHistoryTestSession{Session: h.app.session, err: errors.New("cannot read branch history")}
 	h.app.resetBranchCommits()
 	before := h.app.toastSeq
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	h.waitFor(t, "failed branch history", func() bool { return !h.app.branchCommitsLoading })
 	for i := 0; i < 3; i++ {
-		h.tester.Frame()
+		h.refresh()
 	}
 	if h.app.crash != "" || !h.tester.HasText("Could not load branch commits") || h.app.toastSeq != before+1 {
 		t.Fatalf("history failure did not notify once: crash=%q toasts=%d text=%v", h.app.crash, h.app.toastSeq-before, h.texts())

@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -35,9 +33,9 @@ func TestBranchSearchKeepsTheKeyboardAsTheListsChange(t *testing.T) {
 			}
 			h.app.snapshotSeq++
 			h.app.workspaceTab = sectionBranches
-			h.tester.Frame()
+			h.refresh()
 			h.tester.Key(0, ui.KeySlash)
-			h.tester.Frame()
+			h.refresh()
 			want := ""
 			for _, r := range test.query {
 				if r == '\b' {
@@ -47,8 +45,8 @@ func TestBranchSearchKeepsTheKeyboardAsTheListsChange(t *testing.T) {
 					h.tester.Type(string(r))
 					want += string(r)
 				}
-				h.tester.Frame()
-				h.tester.Frame()
+				h.refresh()
+				h.refresh()
 				if h.app.branchSearch != want {
 					t.Fatalf("search = %q, want %q", h.app.branchSearch, want)
 				}
@@ -73,13 +71,13 @@ func TestBranchFieldsKeepTheKeyboardThroughARefresh(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			h := listSearchFixture(t)
 			h.app.workspaceTab = sectionBranches
-			h.tester.Frame()
+			h.refresh()
 			test.open(h.app)
-			h.tester.Frame()
+			h.refresh()
 			if err := h.tester.Click(test.field); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			remotes := h.app.snapshot.Remotes
 			want := ""
 			for _, shown := range []bool{false, true, false} {
@@ -88,10 +86,10 @@ func TestBranchFieldsKeepTheKeyboardThroughARefresh(t *testing.T) {
 					h.app.snapshot.Remotes = remotes
 				}
 				h.app.snapshotSeq++
-				h.tester.Frame()
+				h.refresh()
 				h.tester.Type("z")
 				want += "z"
-				h.tester.Frame()
+				h.refresh()
 				if got := test.get(h.app); got != want {
 					t.Fatalf("field = %q, want %q", got, want)
 				}

@@ -1,22 +1,9 @@
-//go:build uiport
-
 package app
 
 import (
-	"bytes"
 	"fmt"
-	"image"
-	"image/draw"
 	"os"
-	"strings"
 	"testing"
-	"time"
-
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func TestBranchCommitFilesPanelMatchesHistoryAndCollapses(t *testing.T) {
@@ -46,7 +33,7 @@ func TestBranchCommitFilesPanelMatchesHistoryAndCollapses(t *testing.T) {
 			if err := h.tester.Click("Collapse changed files"); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if h.tester.HasText("Commit files") || !h.tester.HasText("Expand changed files") {
 				t.Fatalf("collapsed branch commit files left the wrong controls: %q", h.texts())
 			}
@@ -57,7 +44,7 @@ func TestBranchCommitFilesPanelMatchesHistoryAndCollapses(t *testing.T) {
 			if err := h.tester.Click("Expand changed files"); err != nil {
 				t.Fatal(err)
 			}
-			h.tester.Frame()
+			h.refresh()
 			if !h.tester.HasText("Commit files") || h.app.branchCommitDiffState != diff ||
 				h.app.branchCommitDiffPath != path || h.app.selectedBranchCommitFile != selected {
 				t.Fatal("restoring branch commit files did not retain its content and selected diff")
