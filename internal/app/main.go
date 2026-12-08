@@ -113,9 +113,10 @@ type app struct {
 	focusButtonRect    ui.Rect
 	// paneMaxRefocus asks the maximize button to take the focus again once
 	// the layout it changed is drawn (maximizePaneButton).
-	paneMaxRefocus   bool
-	paneMaxRing      bool // the press came from the keyboard, so the button is ringed
-	keyboardLastPane string
+	paneMaxRefocus          bool
+	paneMaxRing             bool // the press came from the keyboard, so the button is ringed
+	keyboardLastPaneElement ui.Element
+	keyboardLastPane        string
 	// keyboardHadChangesList is the Changes list that held the keyboard at
 	// the last frame, to take it back if its rows moved away with it.
 	keyboardHadChangesList string
