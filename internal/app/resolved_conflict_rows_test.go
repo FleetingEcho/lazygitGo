@@ -22,13 +22,6 @@ func rowsInSection(rows []changeRow, merge, staged bool) []changeRow {
 	return out
 }
 
-func newAddAddConflict(t *testing.T) (string, repository.Session) {
-	t.Helper()
-	return newFileRecoveryConflict(t, conflictVersions{
-		name: "conflict.txt", base: []byte("base\n"), current: []byte("current\n"), incoming: []byte("incoming\n"),
-	})
-}
-
 // A file resolved to HEAD's own content leaves Git's status and the list. Nothing
 // of the user's work may be lost: the original conflict is restorable byte for
 // byte, and untracked work survives an Abort.
