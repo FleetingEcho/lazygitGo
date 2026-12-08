@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -21,9 +19,9 @@ func TestRepositoryCacheCloseReturnsToSettings(t *testing.T) {
 	writeCacheForRepository(t, h.app, root)
 	h.app.openSettingsSection(settingsPageCache)
 	h.app.openRepositoryCaches()
-	h.tester.Frame()
+	h.refresh()
 	h.updates.runPending()
-	h.tester.Frame()
+	h.refresh()
 
 	if _, found := h.tester.AccessByRole(ui.RoleButton, "Back to Cache"); found {
 		t.Fatal("cache manager duplicates the header close action with a footer button")
@@ -37,7 +35,7 @@ func TestRepositoryCacheCloseReturnsToSettings(t *testing.T) {
 	if err := h.tester.Click("Close repository cache manager"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.cacheRepositories.open || !h.app.settingsUI.open || h.app.settingsUI.page != settingsPageCache {
 		t.Fatalf("header close also closed Settings: manager=%v settings=%v page=%d",
 			h.app.cacheRepositories.open, h.app.settingsUI.open, h.app.settingsUI.page)
@@ -47,9 +45,12 @@ func TestRepositoryCacheCloseReturnsToSettings(t *testing.T) {
 	}
 
 	h.app.openRepositoryCaches()
-	h.tester.Frame()
+	h.refresh()
+	// The focus is back on the close button, whose tooltip takes the first
+	// Escape.
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
 	if h.app.cacheRepositories.open || !h.app.settingsUI.open || h.app.settingsUI.page != settingsPageCache {
 		t.Fatalf("Escape did not close only the cache manager: manager=%v settings=%v page=%d",
 			h.app.cacheRepositories.open, h.app.settingsUI.open, h.app.settingsUI.page)

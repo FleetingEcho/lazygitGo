@@ -1,6 +1,8 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"strings"
 )
 
@@ -9,7 +11,15 @@ const hostingAccessListHeight float32 = 280
 // hostingSettingRow keeps the form compact: explanations live in an info
 // badge instead of permanently taking several lines beside each control.
 func hostingSettingRow(label, explanation string, control func()) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_hosting_access.go
+	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinHeight(42)).Children(func() {
+		ui.Box().Style(s.Width(154)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text(tr(label)).Style(s.FontWeight(s.Bold), s.Shrink(1), s.MinWidth(0))
+				ui.Box().Style(s.NoShrink(true)).Children(func() { cacheInfoBadge(label, explanation) })
+			})
+		})
+		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(control)
+	})
 }
 
 // hostingAccessModal first presents the saved configurations, then opens a
