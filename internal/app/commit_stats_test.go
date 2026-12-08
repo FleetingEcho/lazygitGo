@@ -23,7 +23,7 @@ func TestCommitBlocksStayVisibleAcrossRowStates(t *testing.T) {
 			commits[1].LinesDeleted = 10
 			h.app.selectedCommit = 0
 			h.tester.MoveTo(ui.Point{X: 0, Y: 0})
-			h.tester.Frame()
+			h.refresh()
 			check := func() {
 				t.Helper()
 				var previous ui.Rect
