@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -201,9 +202,49 @@ func (a *app) chooseSettingsSearchResult(option settingsSearchOption) {
 // settingsSearchInput lives in the dialog header so it never takes vertical
 // room from the category rail or pushes its title into the next row.
 func (a *app) settingsSearchInput() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/settings_search.go
+	// The common search field: its magnifier and clear action sit inside it.
+	ui.Row().Style(s.Width(285), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+		field := ui.SearchField(bind(&a.settingsUI.searchQuery)).Placeholder(tr("Find an option by name or description"))
+		a.settingsUI.searchInput = recordedField(field.Element).Label(tr("Search settings")).Style(s.Grow(1), s.MinWidth(0))
+	})
 }
 
 func (a *app) settingsSearchResults() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/settings_search.go
+	ui.DynamicOn(live(func() string { return strings.TrimSpace(a.settingsUI.searchQuery) }), func(query string) {
+		matches := settingsSearchMatches(query)
+		if len(matches) == 0 {
+			listSearchEmpty("No settings match your search")
+			return
+		}
+		rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+		muted := s.TextColor(s.Palette.TextMuted)
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(2, 8, 8, 2), s.NoShrink(true)).Children(func() {
+				for _, option := range matches {
+					page := settingsPageTitle(option.page)
+					button := navButtonBase().Label(tr(option.label) + " — " + tr(page)).
+						OnClick(handler(func() { a.chooseSettingsSearchResult(option) }))
+					button.Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(10, 12), s.NoShrink(true),
+						rounded, s.Hover(s.Background(s.Palette.SurfaceHover)))
+					if option.hint != "" {
+						button.Tooltip(tr(option.hint))
+					}
+					button.Children(func() {
+						ui.Box().Style(s.Width(30), s.Height(30), s.Align(s.Center), s.Justify(s.Center),
+							rounded, s.Background(s.Palette.Accent.Alpha(0.1))).Children(func() {
+							ui.Icon(settingsPageGlyph(option.page)).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
+						})
+						ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+							ui.Text(tr(option.label)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+							if option.hint != "" {
+								ui.Text(tr(option.hint)).Style(muted, smallText(1), s.SingleLine(true))
+							}
+						})
+						ui.Text(tr(page)).Style(muted, smallText(1), s.SingleLine(true))
+						ui.Icon(chevronRightIcon).Style(s.FontSize(14), muted)
+					})
+				}
+			})
+		})
+	})
 }

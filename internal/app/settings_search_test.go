@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -13,9 +11,9 @@ func TestSettingsSearchFindsAcrossPagesAndOpensOption(t *testing.T) {
 	t.Cleanup(func() { currentLanguage = language })
 	h := menuTestApp(t)
 	h.app.openSettings()
-	h.tester.Frame()
-	search, ok := h.tester.Access("Search settings")
-	closeSettings, closeFound := h.tester.Access("Close settings")
+	h.refresh()
+	search, ok := h.tester.AccessNamed("Search settings")
+	closeSettings, closeFound := h.tester.AccessNamed("Close settings")
 	preferences, preferencesFound := h.tester.Find("PREFERENCES")
 	if !ok || !closeFound || !preferencesFound || search.Bounds.Y+search.Bounds.H > preferences.Y ||
 		search.Bounds.X+search.Bounds.W > closeSettings.Bounds.X {
@@ -26,14 +24,14 @@ func TestSettingsSearchFindsAcrossPagesAndOpensOption(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Type("font size")
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Interface font size") || !h.tester.HasText("Typography") {
 		t.Fatalf("cross-page settings results are missing: %q", h.texts())
 	}
 	if err := h.tester.Click("Interface font size — Typography"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settingsUI.page != settingsPageTypography || h.app.settingsUI.searchQuery != "" {
 		t.Fatalf("choosing a result did not open and restore its page: page=%d query=%q",
 			h.app.settingsUI.page, h.app.settingsUI.searchQuery)
@@ -46,14 +44,14 @@ func TestSettingsSearchFindsAcrossPagesAndOpensOption(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tester.Type("no-such-setting-anywhere")
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("No settings match your search") {
 		t.Fatal("settings search did not show its empty state")
 	}
 	if err := h.tester.Click("Clear"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.settingsUI.searchQuery != "" || !h.tester.HasText("Typography and layout") {
 		t.Fatal("clearing search did not restore the selected settings page")
 	}

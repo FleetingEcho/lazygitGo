@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -146,6 +144,7 @@ func readyPaletteShell(t *testing.T) (*shell, *ui.Tester, *app) {
 	tab.app.snapshot.Branch = "main"
 	tab.app.workspaceTab = sectionChanges
 	s.active = 1
+	redraw()
 	tt.Frame()
 	return s, tt, tab.app
 }
@@ -156,6 +155,7 @@ func TestCommandPaletteStaysClosedOnThePicker(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{})
 	for _, mods := range []ui.Modifiers{ui.Cmd | ui.Shift, ui.Cmd} {
 		tt.Key(mods, ui.KeyP)
+		redraw()
 		tt.Frame()
 		if s.palette.open {
 			t.Fatalf("the palette opened on the picker with modifiers %v", mods)
@@ -172,8 +172,10 @@ func TestCommandPaletteShortcutsOpenOverPageStates(t *testing.T) {
 		for _, mods := range []ui.Modifiers{ui.Cmd | ui.Shift, ui.Cmd} {
 			s, tt, a := readyPaletteShell(t)
 			enter(a)
+			redraw()
 			tt.Frame()
 			tt.Key(mods, ui.KeyP)
+			redraw()
 			tt.Frame()
 			if !s.palette.open {
 				t.Errorf("%s: the palette stayed closed with modifiers %v", name, mods)
@@ -184,7 +186,8 @@ func TestCommandPaletteShortcutsOpenOverPageStates(t *testing.T) {
 
 func TestCommandPaletteOmitsShortcutPreferences(t *testing.T) {
 	s, tt, _ := readyPaletteShell(t)
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	for _, label := range []string{"Enable keyboard shortcuts", "Shortcut notifications"} {
 		if tt.HasText(label) {
@@ -196,8 +199,11 @@ func TestCommandPaletteOmitsShortcutPreferences(t *testing.T) {
 func TestCommandPaletteModalOwnsRepositoryLetters(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	redraw()
 	tt.Frame()
-	tt.TypeKey(0, ui.KeyP, "p")
+	tt.Key(0, ui.KeyP)
+	tt.Type("p")
+	redraw()
 	tt.Frame()
 	if a.confirm != nil {
 		t.Fatal("ordinary repository pull shortcut fired behind the palette")
@@ -206,14 +212,17 @@ func TestCommandPaletteModalOwnsRepositoryLetters(t *testing.T) {
 		t.Fatalf("palette text went to the repository instead of search: %q", s.palette.query)
 	}
 	tt.Key(0, ui.KeyEscape)
+	redraw()
 	tt.Frame()
 }
 
 func TestCommandPaletteDangerousCommandOnlyOpensExistingConfirmation(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	s.palette.query = "Push to the remote"
+	redraw()
 	tt.Frame()
 	results := s.commandPaletteCandidates()
 	if len(results) == 0 {
@@ -224,6 +233,7 @@ func TestCommandPaletteDangerousCommandOnlyOpensExistingConfirmation(t *testing.
 		t.Fatal("canonical push command missing")
 	}
 	tt.Key(0, ui.KeyEnter)
+	redraw()
 	tt.Frame()
 	if s.palette.open || a.confirm == nil || a.confirm.title != "Push" {
 		t.Fatalf("push did not open only its existing confirmation: palette=%v confirm=%+v", s.palette.open, a.confirm)
@@ -233,14 +243,16 @@ func TestCommandPaletteDangerousCommandOnlyOpensExistingConfirmation(t *testing.
 func TestCommandPaletteDisabledCommitExplainsAndDoesNotRun(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
 	a.snapshot.Files = nil
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
 	s.palette.query = "Commit staged changes"
+	redraw()
 	tt.Frame()
 	candidate, ok := catalogCandidate(s.commandPaletteCandidates(), commandCommitStaged)
 	if !ok || candidate.Enabled || candidate.DisabledReason != "No staged changes to commit" {
 		t.Fatalf("commit disabled reason is missing: %+v", candidate)
 	}
 	result := s.invokeCommand(commandCommitStaged)
+	redraw()
 	tt.Frame()
 	if result.Accepted() || a.showCommitForm || !s.palette.open {
 		t.Fatalf("disabled commit executed or closed the palette: result=%+v form=%v open=%v", result, a.showCommitForm, s.palette.open)
@@ -249,10 +261,13 @@ func TestCommandPaletteDisabledCommitExplainsAndDoesNotRun(t *testing.T) {
 
 func TestCommandPaletteSelectedNavigationRestoresFocusAndRecordsProvenance(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
+	redraw()
 	tt.Frame()
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	s.palette.query = "Open History"
+	redraw()
 	tt.Frame()
 	results := s.commandPaletteCandidates()
 	index := slices.IndexFunc(results, func(candidate commandCandidate) bool { return candidate.ID == "workspace/history" })
@@ -261,7 +276,9 @@ func TestCommandPaletteSelectedNavigationRestoresFocusAndRecordsProvenance(t *te
 	}
 	s.palette.selected = index
 	tt.Key(0, ui.KeyEnter)
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if a.workspaceTab != sectionHistory || s.palette.open {
 		t.Fatalf("palette did not navigate and close: section=%d open=%v", a.workspaceTab, s.palette.open)
@@ -296,8 +313,9 @@ func BenchmarkCommandCatalogSearch300(b *testing.B) {
 
 func TestCommandPaletteNarrowDialogAndOptionsStayInBounds(t *testing.T) {
 	s, tt, _ := readyPaletteShell(t)
-	tt.SetSize(720, 800)
-	s.openCommandPalette(nil)
+	tt.Resize(720, 800)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	dialog, ok := tt.AccessByRole(ui.RoleDialog, "Command Palette")
 	if !ok {
@@ -320,10 +338,13 @@ func TestCommandPaletteNarrowDialogAndOptionsStayInBounds(t *testing.T) {
 // badge that says where it runs.
 func TestCommandPaletteShellRowsShowTheCommand(t *testing.T) {
 	s, tt, _ := readyPaletteShell(t)
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	s.palette.query = "!git status"
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	rects := 0
 	for _, text := range []string{"git status", "Terminal", "Command log"} {
@@ -346,17 +367,22 @@ func TestCommandPaletteShellRowsShowTheCommand(t *testing.T) {
 func TestCommandPaletteArrowsMoveBetweenShellRows(t *testing.T) {
 	s, tt, _ := readyPaletteShell(t)
 	s.palette.shellHistory = []string{"git status", "git log"}
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	s.palette.query = "!git pull origin main"
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
+	redraw()
 	tt.Frame()
 	if s.palette.selected != 1 {
 		t.Fatalf("Down left the selection on row %d, query %q", s.palette.selected, s.palette.query)
 	}
 	tt.Key(0, ui.KeyUp)
+	redraw()
 	tt.Frame()
 	if s.palette.selected != 0 || s.palette.query != "!git pull origin main" {
 		t.Fatalf("Up did not return to the first row: row %d, query %q", s.palette.selected, s.palette.query)
@@ -369,19 +395,25 @@ func TestCommandPaletteCustomCommandCanBeEdited(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
 	a.pathUserData = t.TempDir()
 	a.settings.CustomCommands = []customCommandSetting{{Name: "git pull", Command: "git pull origin main", Contexts: []string{"everywhere"}}}
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	s.palette.query = "git pull"
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if row, ok := tt.Find("git pull origin main"); ok {
-		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
+		redraw()
 		tt.Frame()
+		redraw()
 		tt.Frame()
 	}
 	if err := tt.Click("Edit command"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if s.palette.open || !a.settingsUI.open || !a.settingsUI.customCommandFormOpen || a.settingsUI.customCommandFormEdit != 0 {
 		t.Fatalf("the edit form did not open for the command: palette=%v settings=%v form=%v edit=%d",
@@ -389,9 +421,9 @@ func TestCommandPaletteCustomCommandCanBeEdited(t *testing.T) {
 	}
 	a.settingsUI.customCommandFormName = "pull main"
 	a.settingsUI.customCommandFormCommand = "git pull --ff-only origin main"
-	a.submitCustomCommandForm(nil)
+	a.submitCustomCommandForm()
 	a.settingsUI.open = false
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
 	ctx := commandContext{Shell: s, App: a}
 	found := false
 	for _, candidate := range s.catalogFor(ctx).Search(ctx, "pull main", nil) {
@@ -410,7 +442,8 @@ func TestCommandPaletteCustomCommandCanBeEdited(t *testing.T) {
 func TestCommandPaletteOpensOverInlineFormsButNotDialogs(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
 	a.showCommitForm, a.filterOpen = true, true
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	if !s.palette.open {
 		t.Fatal("the palette did not open over the commit message box")
@@ -419,7 +452,7 @@ func TestCommandPaletteOpensOverInlineFormsButNotDialogs(t *testing.T) {
 	a.showCommitForm, a.filterOpen = false, false
 
 	a.settingsUI.open = true
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
 	if s.palette.open {
 		t.Fatal("the palette opened over Settings")
 	}
@@ -438,7 +471,8 @@ func TestClosedSettingsFormDoesNotBlockThePalette(t *testing.T) {
 	if a.anyFormOpen() || a.paletteBlocked() {
 		t.Fatalf("a closed Settings still counts as a form: %q", a.openFormName(false))
 	}
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	if !s.palette.open {
 		t.Fatal("the palette did not open")
@@ -451,10 +485,13 @@ func TestCommandPaletteRowsHaveAPinButton(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
 	a.pathUserData = t.TempDir()
 	s.pathUserData = a.pathUserData
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	s.palette.query = "Open Settings"
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	// The pin is not there until the pointer is over the row, and showing it
 	// does not change the row's height.
@@ -465,23 +502,27 @@ func TestCommandPaletteRowsHaveAPinButton(t *testing.T) {
 	if !ok {
 		t.Fatal("the row is missing")
 	}
-	rowBefore, _ := tt.Access("Open Settings")
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	rowBefore, _ := tt.AccessNamed("Open Settings")
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Pin command"); !ok {
 		t.Fatal("the pin button does not show when the row is hovered")
 	}
-	if rowAfter, _ := tt.Access("Open Settings"); rowAfter.Bounds.H != rowBefore.Bounds.H {
+	if rowAfter, _ := tt.AccessNamed("Open Settings"); rowAfter.Bounds.H != rowBefore.Bounds.H {
 		t.Fatalf("hovering changed the row height from %.1f to %.1f", rowBefore.Bounds.H, rowAfter.Bounds.H)
 	}
 	if err := tt.Click("Pin command"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
 	if len(s.palette.pinned) != 1 {
 		t.Fatalf("pinned after the click = %v", s.palette.pinned)
 	}
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Unpin command"); !ok {
 		t.Fatal("a pinned row does not offer to unpin")
@@ -492,13 +533,16 @@ func TestCommandPaletteFilesSwitch(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
 	a.code.files = []string{"README.md", "internal/app/palette.go"}
 	a.code.filesLoaded = true
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("Changed files only"); ok {
 		t.Fatal("the switch shows outside the file list")
 	}
 	s.palette.query = "/palette"
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if s.palette.filesChangedOnly {
 		t.Fatal("the changed-files filter should start off")
@@ -509,7 +553,9 @@ func TestCommandPaletteFilesSwitch(t *testing.T) {
 	if err := tt.Click("Changed files only"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	if !s.palette.filesChangedOnly {
 		t.Fatal("the switch did not turn on the changed-files filter")
@@ -527,13 +573,16 @@ func TestFileSearchShortcutPrefillsSlash(t *testing.T) {
 			a.code.files = []string{"README.md", "internal/app/palette.go"}
 			a.code.filesLoaded = true
 			s.palette.filesChangedOnly = true
+			redraw()
 			tt.Frame()
 			tt.Key(ui.Cmd, ui.KeyP)
+			redraw()
 			tt.Frame()
 			if !s.palette.open || s.palette.query != "/" || !tt.Focused("Search commands") || s.palette.filesChangedOnly {
 				t.Fatalf("Ctrl+P did not focus the all-files palette with a slash: %+v", s.palette.query)
 			}
 			tt.Type("palette")
+			redraw()
 			tt.Frame()
 			if s.palette.query != "/palette" || !tt.HasText("internal/app/palette.go") || tt.HasText("README.md") {
 				t.Fatalf("typed file search = %q, results = %q", s.palette.query, tt.Texts())
@@ -559,8 +608,9 @@ func TestCommandPaletteFilePathPansOnlyWhenTruncatedAndHovered(t *testing.T) {
 				s.commandPaletteRow(commandCandidate{
 					ID: commandID("files/open/" + test.path), Label: test.path,
 					Detail: "Open in the Editor", Group: commandGroupNavigation, Enabled: true,
-				}, true, false, false, func() {})
-			}, 350, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: test.reduceMotion}})
+				}, func() bool { return true }, nil, false, func() {})
+			}, 350, 200, ui.TesterOptions{ReduceMotion: test.reduceMotion})
+			redraw()
 			tt.Frame()
 			row, ok := tt.Find(test.path)
 			if !ok {
@@ -572,18 +622,22 @@ func TestCommandPaletteFilePathPansOnlyWhenTruncatedAndHovered(t *testing.T) {
 				return slices.Clone(frame.Pix[:int(row.Y+25)*frame.Stride])
 			}
 			resting := snapshot()
-			tt.Move(row.X+20, row.Y+row.H/2)
+			tt.MoveTo(ui.Point{X: row.X + 20, Y: row.Y + row.H/2})
+			redraw()
 			tt.Frame()
 			before := snapshot()
 			tt.Advance(800 * time.Millisecond)
+			redraw()
 			tt.Frame()
 			if moved := !bytes.Equal(before, snapshot()); moved != test.wantPan {
 				t.Fatalf("label moved = %v, want %v", moved, test.wantPan)
 			}
 			if test.wantPan {
-				tt.Move(20, 180)
+				tt.MoveTo(ui.Point{X: 20, Y: 180})
+				redraw()
 				tt.Frame()
 				tt.Advance(20 * time.Millisecond)
+				redraw()
 				tt.Frame()
 				if !bytes.Equal(resting, snapshot()) {
 					t.Fatal("the label did not reset after hover")
@@ -596,9 +650,11 @@ func TestCommandPaletteFilePathPansOnlyWhenTruncatedAndHovered(t *testing.T) {
 func TestCommandPaletteRepaintsWhenRepositoryFilesFinishLoading(t *testing.T) {
 	s, tt, a := readyPaletteShell(t)
 	a.code.filesLoading = true
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
 	s.palette.query = "/palette"
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	repaints := 0
 	s.invalidate = func() { repaints++ }
@@ -611,6 +667,7 @@ func TestCommandPaletteRepaintsWhenRepositoryFilesFinishLoading(t *testing.T) {
 	if repaints != 1 {
 		t.Fatalf("file list completion caused %d repaints, want 1", repaints)
 	}
+	redraw()
 	tt.Frame()
 	if _, ok := tt.Find("internal/app/palette.go"); !ok {
 		t.Fatal("the palette did not show the loaded file")
@@ -624,12 +681,16 @@ func TestCommandPaletteFileOpensInTheEditor(t *testing.T) {
 	a.code.files = []string{"internal/app/palette.go"}
 	a.code.filesLoaded = true
 	a.setWorkspaceTab(sectionChanges)
-	s.openCommandPalette(nil)
+	s.openCommandPalette()
+	redraw()
 	tt.Frame()
 	s.palette.query = "/palette"
+	redraw()
 	tt.Frame()
+	redraw()
 	tt.Frame()
 	s.invokeCommand("files/open/internal/app/palette.go")
+	redraw()
 	tt.Frame()
 	if a.workspaceTab != sectionCode || a.code.active != "internal/app/palette.go" {
 		t.Fatalf("the file did not open in the Editor: tab %d, active %q", a.workspaceTab, a.code.active)

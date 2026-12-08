@@ -221,7 +221,8 @@ func (s *shell) activityChip(label string, active bool, toggle func()) {
 	color := st.Palette.TextMuted
 	if active {
 		color = st.Palette.Accent
-		button.Style(st.Background(st.Palette.Accent.Alpha(0.18)), st.BorderColor(st.Palette.Accent.Alpha(0.6)))
+		look := st.Of(st.Background(st.Palette.Accent.Alpha(0.18)), st.BorderColor(st.Palette.Accent.Alpha(0.6)))
+		button.Style(look, st.Checked(look))
 	} else {
 		button.Style(st.Hover(st.Background(st.Palette.SurfaceHover)))
 	}
@@ -511,7 +512,9 @@ func activityOptionRow(label string, selected, reveal bool) ui.Element {
 	row.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.MinWidth(0), st.Align(st.Center), st.Gap(10),
 		st.Padding(8, 10), st.NoShrink(true), themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius) }))
 	if selected {
-		row.Style(st.Background(st.Palette.Accent.Alpha(0.12)), st.BorderWidth(1), st.BorderColor(st.Palette.Accent.Alpha(0.55)))
+		// A selected row otherwise takes the theme's solid accent.
+		look := st.Of(st.Background(st.Palette.Accent.Alpha(0.12)), st.BorderWidth(1), st.BorderColor(st.Palette.Accent.Alpha(0.55)))
+		row.Style(look, st.Checked(look, st.TextColor(st.Palette.Text)))
 		if reveal {
 			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
