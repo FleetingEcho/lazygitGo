@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -110,9 +112,71 @@ func (a *app) confirmBisectReset() {
 }
 
 func (a *app) bisectBanner() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/bisect.go
+	ui.Show(live(func() bool { return a.snapshot.Bisect != nil && a.snapshot.Bisect.Active }), func() {
+		short := func(hash string) string { return hash[:min(len(hash), 10)] }
+		state := func() repository.BisectState {
+			if a.snapshot.Bisect == nil {
+				return repository.BisectState{}
+			}
+			return *a.snapshot.Bisect
+		}
+		found := func() bool { return state().Done != "" }
+		busy := liveBool(func() bool { return a.actionBusy })
+		ui.Column().Style(s.Gap(5), s.Padding(10), s.Background(s.Palette.Accent.Alpha(0.1)),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.35)),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Icon(searchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
+				ui.Text(tr("Bisect in progress")).Style(s.FontWeight(s.Bold))
+				// Once nothing is left to test, say which commit it found.
+				ui.Show(live(found), func() {
+					ui.Text(live(func() string { return trf("First bad commit: %s", short(state().Done)) })).
+						Style(s.TextColor(s.Palette.Accent), s.FontWeight(s.Bold))
+				}, func() {
+					ui.Text(live(func() string {
+						if current := state().Current; current != "" {
+							return trf("Testing %s", short(current))
+						}
+						return ""
+					})).Style(s.TextColor(s.Palette.TextMuted))
+				})
+				ui.Spacer()
+				ui.Show(live(func() bool { return !found() }), func() {
+					for _, mark := range []struct{ label, term string }{{"Bad", "bad"}, {"Good", "good"}, {"Skip", "skip"}} {
+						navButton(tr(mark.label)).Disabled(busy).OnClick(handler(func() { a.confirmBisectMark(mark.term, "") }))
+					}
+				})
+				navButton(tr("Reset")).Disabled(busy).OnClick(handler(a.confirmBisectReset))
+			})
+			ui.Text(live(func() string {
+				marks := state()
+				return trf("Marks: %d bad · %d good · %d skipped", len(marks.Bad), len(marks.Good), len(marks.Skipped))
+			})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+	})
 }
 
 func (a *app) bisectFormModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/bisect.go
+	closeForm := func() { a.showBisectForm = false }
+	a.actionDialog(func() bool { return a.confirm == nil && a.showBisectForm }, 540, "Start Bisect", closeForm, func(_, _ ui.Element) {
+		a.dialogHeader(searchIcon, tr("Start Bisect"), func() string {
+			return trf("Known bad: %s %s", a.bisectBadCommit.ShortHash, a.bisectBadCommit.Subject)
+		}, "Close bisect form", closeForm)
+		field := ui.TextInput(bind(&a.bisectGoodRef)).Placeholder(tr("commit, branch or tag"))
+		field.OnSubmit(handler(func() {
+			if !a.actionBusy {
+				a.confirmBisectStart()
+			}
+		}))
+		recordedField(field.Element).Label(tr("Known good revision")).AutoFocus()
+		ui.Show(live(func() bool { return a.bisectFormError != "" }), func() {
+			ui.Text(live(func() string { return tr(a.bisectFormError) })).Style(s.TextColor(s.Palette.Danger))
+		})
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeForm))
+			navPrimaryButton(tr("Start bisect")).Disabled(liveBool(func() bool {
+				return a.actionBusy || strings.TrimSpace(a.bisectGoodRef) == ""
+			})).OnClick(handler(a.confirmBisectStart))
+		})
+	})
 }
