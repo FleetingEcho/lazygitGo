@@ -1,7 +1,3 @@
-//go:build uiport
-
-// Tests of diffstat_app_test.go that wait for views not ported yet.
-
 package app
 
 import (

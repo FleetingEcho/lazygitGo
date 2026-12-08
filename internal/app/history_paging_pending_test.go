@@ -1,7 +1,3 @@
-//go:build uiport
-
-// Tests of history_paging_test.go that wait for views not ported yet.
-
 package app
 
 import (
@@ -35,6 +31,7 @@ func TestHistoryEndReachedLoadsTheNextPage(t *testing.T) {
 			// only by scrolling.
 			tester := ui.NewTester(func() { section.view(a) }, 3840, 1200)
 			tester.SetPreferences(ui.Preferences{ReduceMotion: true})
+			redraw()
 			tester.Frame()
 
 			if len(a.snapshot.Commits) != page || !a.commitsMore {
@@ -49,6 +46,7 @@ func TestHistoryEndReachedLoadsTheNextPage(t *testing.T) {
 			if got := len(a.snapshot.Commits); got != 2*page {
 				t.Fatalf("end reached loaded %d commits, want %d", got, 2*page)
 			}
+			redraw()
 			tester.Frame()
 			tester.Scroll(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}, 0, 10000)
 			updated.waitForUpdate(t)
@@ -110,6 +108,7 @@ func TestQuietBranchRefreshKeepsVisibleCommit(t *testing.T) {
 		return a.branchCommitsToken != token && !a.branchCommitsLoading &&
 			a.branchCommitsLimit >= requestedLimit && len(a.branchCommits) >= loaded
 	})
+	redraw()
 	tester.Frame()
 	assertListCommitVisible(t, &a.branchCommitList, a.branchCommits, wantHash)
 	if len(a.branchCommits) < loaded {
