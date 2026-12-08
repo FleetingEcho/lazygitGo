@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -72,5 +74,29 @@ func (a *app) rewordSelectedCommit() {
 }
 
 func (a *app) commitRewordModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_reword.go
+	a.actionDialog(func() bool { return a.confirm == nil && a.showCommitRewordForm }, 520, "", a.closeCommitRewordForm, func(_, _ ui.Element) {
+		a.dialogHeader(editIcon, tr("Reword Commit"), func() string {
+			return trf("%s · written by %s", a.commitRewordCommit.ShortHash, a.commitRewordCommit.AuthorName)
+		}, "Close the reword form", a.closeCommitRewordForm)
+		locked := func() bool { return a.commitRewordLoading || a.actionBusy }
+		summary := ui.TextInput(bind(&a.commitRewordSummary)).Placeholder(tr("Describe the change"))
+		summary.OnSubmit(handler(a.beginCommitReword))
+		recordedField(summary.Element).Label(tr("Summary")).Disabled(liveBool(locked))
+		body := ui.TextArea(bind(&a.commitRewordBody)).Placeholder(tr("Optional details"))
+		body.Label(tr("Description")).Style(s.Height(150)).Disabled(liveBool(locked))
+		ui.Show(live(func() bool { return a.commitRewordLoading }), func() {
+			ui.Text(tr("Loading the full commit message…")).Style(s.TextColor(s.Palette.TextMuted))
+		})
+		ui.Show(live(func() bool { return a.commitRewordError != "" }), func() {
+			ui.Text(live(func() string { return a.commitRewordError })).Style(s.TextColor(s.Palette.Danger))
+		})
+		mutedNote(tr("File changes stay untouched. Rewording an older commit rewrites later commit hashes."))
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
+				OnClick(handler(a.closeCommitRewordForm))
+			navPrimaryButton(tr("Reword commit")).Disabled(liveBool(func() bool {
+				return locked() || strings.TrimSpace(a.commitRewordSummary) == "" || a.commitRewordError != ""
+			})).OnClick(handler(a.beginCommitReword))
+		})
+	})
 }

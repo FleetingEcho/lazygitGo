@@ -1,6 +1,8 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"regexp"
 	"strings"
 )
@@ -81,5 +83,48 @@ func (a *app) applyCommitPattern() {
 // commitPatternModal lets the user write the pattern their commit summaries
 // should follow, and check it against the summary they are typing.
 func (a *app) commitPatternModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_pattern.go
+	a.repositoryFormModal(&a.showCommitPattern, 620, "Commit format check",
+		"Warn when a summary does not match this repository's pattern. It never blocks a commit.", filterIcon, func() {
+			valid := func() bool { _, err := compileCommitPattern(a.commitPatternDraft); return err == nil }
+			field := ui.TextInput(bind(&a.commitPatternDraft)).Placeholder(conventionalCommitPattern)
+			field.OnSubmit(handler(a.applyCommitPattern))
+			recordedField(field.Element).Label(tr("Pattern")).AutoFocus()
+			ui.DynamicOn(live(func() int {
+				re, err := compileCommitPattern(a.commitPatternDraft)
+				summary := strings.TrimSpace(a.commitSummary)
+				switch {
+				case err != nil:
+					return 1
+				case strings.TrimSpace(a.commitPatternDraft) == "" || summary == "":
+					return 0
+				case re.MatchString(summary):
+					return 2
+				}
+				return 3
+			}), func(state int) {
+				switch state {
+				case 1:
+					ui.Text(tr("This is not a valid regular expression.")).Style(s.TextColor(s.Palette.Danger), smallText(1))
+				case 2:
+					ui.Text(tr("Your current summary matches.")).Style(s.TextColor(s.Palette.Success), smallText(1))
+				case 3:
+					ui.Text(tr("Your current summary does not match.")).Style(s.TextColor(s.Palette.Warning), smallText(1))
+				}
+			})
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				dialogSecondaryButton(tr("Use Conventional Commits")).OnClick(handler(func() {
+					a.commitPatternDraft = conventionalCommitPattern
+				}))
+				ui.Show(live(func() bool { return a.commitPattern() != "" }), func() {
+					dialogSecondaryButton(tr("Turn off")).OnClick(handler(func() {
+						a.setCommitPattern("")
+						a.showCommitPattern = false
+					}))
+				})
+				ui.Spacer()
+				dialogSecondaryButton(tr("Cancel")).OnClick(handler(func() { a.showCommitPattern = false }))
+				navPrimaryButton(tr("Apply")).Disabled(liveBool(func() bool { return !valid() })).
+					OnClick(handler(a.applyCommitPattern))
+			})
+		})
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -89,7 +90,30 @@ func (a *app) customPatchHistoryDisabled(kind repository.HistoryPatchKind) strin
 }
 
 func (a *app) customPatchHistoryMenu(m *ui.Menu) {
-	// uiport: stub. Original: git show 6290ff7:internal/app/history_patch.go
+	source, sourceErr := a.customPatchSourceCommit()
+	destination, chosen := a.selectedVisibleCommit()
+	movable := sourceErr == nil && chosen && destination.Hash != source.Hash
+	m.Item(tr("History rewrite · one source commit")).Disabled(true)
+	for _, kind := range []repository.HistoryPatchKind{
+		repository.HistoryPatchRemove, repository.HistoryPatchMoveIndex, repository.HistoryPatchMoveCommit,
+		repository.HistoryPatchNewBefore, repository.HistoryPatchNewAfter,
+	} {
+		if kind == repository.HistoryPatchMoveCommit && !movable {
+			continue
+		}
+		reason := a.customPatchHistoryDisabled(kind)
+		label := historyPatchKindLabel(kind)
+		if reason == "" && kind == repository.HistoryPatchMoveCommit {
+			label += " " + destination.ShortHash
+		}
+		item := m.Item(label).Disabled(reason != "")
+		if reason != "" {
+			item.Tooltip(tr("Disabled") + ": " + reason)
+		} else {
+			item.Tooltip(tr("Review the exact source, destination and patch before rewriting history"))
+		}
+		item.OnClick(handler(func() { a.openCustomPatchHistoryReview(kind) }))
+	}
 }
 
 func (a *app) openCustomPatchHistoryReview(kind repository.HistoryPatchKind) {
@@ -161,7 +185,64 @@ func (a *app) beginCustomPatchHistoryApply() {
 }
 
 func (a *app) customPatchHistoryModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/history_patch.go
+	shown := func() bool { return a.confirm == nil && a.customPatch.open && a.customPatch.history.open }
+	a.actionDialog(shown, 840, "Review Custom Patch history edit", a.closeCustomPatchHistoryReview, func(panel, _ ui.Element) {
+		panel.Style(s.Height(650))
+		history := a.customPatch.history
+		source, sourceErr := a.customPatchSourceCommit()
+		destination := repository.Commit{}
+		if history.kind == repository.HistoryPatchMoveCommit {
+			destination, _ = a.selectedVisibleCommit()
+		}
+		text, textErr := customPatchText(a.customPatch.entries)
+		newCommit := history.kind == repository.HistoryPatchNewBefore || history.kind == repository.HistoryPatchNewAfter
+		reason := func() string {
+			switch {
+			case textErr != nil:
+				return textErr.Error()
+			case sourceErr != nil:
+				return sourceErr.Error()
+			}
+			return a.customPatchHistoryDisabled(history.kind)
+		}
+		a.dialogHeader(nil, historyPatchKindLabel(history.kind), func() string {
+			return tr("Persistent replay · full hashes and patch digest are journaled before Git starts")
+		}, "Close Custom Patch history review", a.closeCustomPatchHistoryReview)
+		ui.Divider()
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(9)).Children(func() {
+				ui.Text(tr("Source") + ": " + source.Hash).Selectable()
+				ui.Text(source.Subject).Style(s.TextColor(s.Palette.TextMuted))
+				if destination.Hash != "" {
+					ui.Text(tr("Destination") + ": " + destination.Hash).Selectable()
+					ui.Text(destination.Subject).Style(s.TextColor(s.Palette.TextMuted))
+				}
+				ui.Text(tr("Expected HEAD") + ": " + a.snapshot.HeadHash + " (refs/heads/" + a.snapshot.Branch + ")").Selectable()
+				ui.Text(tr("Patch SHA-256") + ": " + fmt.Sprintf("%x", sha256Summary(text))).Style(s.TextColor(s.Palette.TextMuted))
+				if newCommit {
+					busy := liveBool(func() bool { return a.actionBusy })
+					summary := ui.TextInput(bind(&a.customPatch.history.summary))
+					recordedField(summary.Element).Label(tr("New commit summary")).Disabled(busy)
+					description := ui.TextArea(bind(&a.customPatch.history.description))
+					description.Label(tr("Description")).Style(s.Height(90)).Disabled(busy)
+				}
+				ui.Show(live(func() bool { return reason() != "" }), func() {
+					ui.Text(live(func() string { return tr("Disabled") + ": " + reason() })).Selectable().
+						Style(s.TextColor(s.Palette.Danger))
+				})
+				ui.Text(tr("Patch preview")).Style(s.FontWeight(s.Bold))
+				ui.Text(text).Selectable().Style(smallText(1))
+			})
+		})
+		ui.Divider()
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
+				OnClick(handler(a.closeCustomPatchHistoryReview))
+			navPrimaryButton(tr("Rewrite history")).Disabled(liveBool(func() bool {
+				return a.actionBusy || reason() != "" || newCommit && strings.TrimSpace(a.customPatch.history.summary) == ""
+			})).OnClick(handler(a.beginCustomPatchHistoryApply))
+		})
+	})
 }
 
 // sha256Summary is kept tiny so the UI package does not expose the journal's

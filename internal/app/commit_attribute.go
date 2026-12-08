@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -161,5 +163,40 @@ func (a *app) confirmResetCommitAuthor(commit repository.Commit) {
 }
 
 func (a *app) commitAttributeModal() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/commit_attribute.go
+	shown := func() bool { return a.confirm == nil && a.commitAttribute.open }
+	a.actionDialog(shown, 480, "", a.closeCommitAttributeForm, func(_, _ ui.Element) {
+		state := &a.commitAttribute
+		title, label, button, note := tr("Change Author"), tr("Author"), tr("Change author"),
+			tr("Only the author changes; the files and message stay as they are. An older commit and every later one get new hashes.")
+		placeholder := "Ada Lovelace <ada@example.com>"
+		switch state.mode {
+		case commitAttributeTagPrefix:
+			title, label, button, note = tr("Tag Selected Commits"), tr("Tag prefix"), tr("Create tags"),
+				tr("Each selected commit gets a lightweight tag named like the prefix followed by its short hash.")
+			placeholder = "release-"
+		case commitAttributeCoAuthor:
+			title, label, button, note = tr("Add Co-author"), tr("Co-author"), tr("Add co-author"),
+				tr("Adds a Co-authored-by line to the end of the message. An older commit and every later one get new hashes.")
+		}
+		a.dialogHeader(editIcon, title, func() string {
+			if len(state.batch) > 0 {
+				return trf("%d selected commits", len(state.batch))
+			}
+			return state.commit.ShortHash + " · " + state.commit.Subject
+		}, "Close the form", a.closeCommitAttributeForm)
+		field := ui.TextInput(bind(&a.commitAttribute.value)).Placeholder(placeholder)
+		field.OnSubmit(handler(a.beginCommitAttribute))
+		recordedField(field.Element).Label(label).AutoFocus().Disabled(liveBool(func() bool { return a.actionBusy }))
+		ui.Show(live(func() bool { return a.commitAttributeProblem() != "" }), func() {
+			ui.Text(live(a.commitAttributeProblem)).Style(s.TextColor(s.Palette.Danger))
+		})
+		mutedNote(note)
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
+				OnClick(handler(a.closeCommitAttributeForm))
+			navPrimaryButton(button).Disabled(liveBool(func() bool {
+				return a.actionBusy || strings.TrimSpace(state.value) == "" || a.commitAttributeProblem() != ""
+			})).OnClick(handler(a.beginCommitAttribute))
+		})
+	})
 }
