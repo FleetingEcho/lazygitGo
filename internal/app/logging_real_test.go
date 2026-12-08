@@ -16,46 +16,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-func realCommandHarness(t *testing.T) (*app, *ui.Tester, *updates) {
-	t.Helper()
-	root := t.TempDir()
-	for _, args := range [][]string{
-		{"init", "--quiet", "--initial-branch=main", root},
-		{"-C", root, "config", "user.name", "Log Test"},
-		{"-C", root, "config", "user.email", "log@example.com"},
-	} {
-		if output, err := exec.Command("git", args...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v %s", args, err, output)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(root, "file.txt"), []byte("initial\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if output, err := exec.Command("git", "-C", root, "add", "--", "file.txt").CombinedOutput(); err != nil {
-		t.Fatalf("stage seed file: %v %s", err, output)
-	}
-	if output, err := exec.Command("git", "-C", root, "commit", "-qm", "initial", "--", "file.txt").CombinedOutput(); err != nil {
-		t.Fatalf("seed commit: %v %s", err, output)
-	}
-	// newLiveShell assigns the queued update to every page it opens, so a
-	// background process cannot mutate app state while a frame builds.
-	s, tester, updated := newLiveShell(t, repository.Opener{})
-	// Real-session workflow fixtures predate Overview; keep their repository
-	// landing and numeric navigation stable just like migrated user settings.
-	s.settings.OpenRepositoriesOnOverview = false
-	s.settings.SectionOrder = append([]string(nil), workspaceSectionIDs...)
-	s.activeApp().settings = s.settings
-	a := openLiveRepo(t, s, updated, root)
-	for a.repositoryDetailsLoading {
-		updated.waitForUpdate(t)
-	}
-	tester.Frame()
-	// These are real sessions, not stateless fake snapshots. Close their
-	// watcher, command-log listener and child processes with the test.
-	t.Cleanup(s.shutdown)
-	return a, tester, updated
-}
-
 func waitCommandComplete(t *testing.T, a *app, tester *ui.Tester, updated *updates, command string) {
 	t.Helper()
 	for range 12 {

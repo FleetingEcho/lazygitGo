@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -45,7 +43,8 @@ func newCommandLogVisualHarness(t *testing.T, dark bool, width, height int) (*ap
 	a := s.activeApp()
 	a.attachRepositoryCommandLog(repository.NewCommandLog())
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tester.SetSize(width, height)
+	tester.Resize(float32(width), float32(height))
+	redraw()
 	tester.Frame()
 	return a, tester
 }
@@ -64,6 +63,7 @@ func TestCommandLogNarrowGeometry(t *testing.T) {
 	const longCommand = `git for-each-ref --sort=-refname --format="%(refname) %(objectname)" refs/heads/a-very-long-responsive-branch-name`
 	a.commandLog.Record(longCommand, "", false)
 	a.openCommandLog()
+	redraw()
 	tester.Frame()
 	if a.crash != "" {
 		t.Fatal(a.crash)
@@ -129,6 +129,7 @@ func TestCommandLogScreenshots(t *testing.T) {
 		}
 		a.commandLog.Record("git push --force-with-lease", "error: failed to push some refs\nfatal: updating was rejected", true)
 		a.openCommandLog()
+		redraw()
 		tester.Frame()
 		commandLogFilterChoice(t, tester, "Status filter", "Failed")
 		saveScreenshot(t, dir, "command-log-failed-light", tester)
@@ -139,12 +140,13 @@ func TestCommandLogScreenshots(t *testing.T) {
 			a.commandLog.Record(fmt.Sprintf("git status --short %02d", i), "", false)
 		}
 		a.openCommandLog()
+		redraw()
 		tester.Frame()
 		page, found := tester.Find("Command history")
 		if !found {
 			t.Fatal("virtual list geometry is unavailable")
 		}
-		tester.Scroll(page.X+page.W/2, page.Y+page.H/2, 0, 10000)
+		tester.Scroll(ui.Point{X: page.X + page.W/2, Y: page.Y + page.H/2}, 0, 10000)
 		if a.commandLogLimit != 40 {
 			t.Fatalf("user scroll loaded %d records, want 40", a.commandLogLimit)
 		}

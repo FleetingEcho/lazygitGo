@@ -205,7 +205,7 @@ func TestWorktreeRowsKeepOneLineForLongNamesAndBranches(t *testing.T) {
 			}
 			target := h.app.snapshot.Worktrees[1]
 			row, _ := h.tester.AccessByRole(ui.RoleListItem, target.Name)
-			h.tester.MoveTo(ui.Point{X: row.Bounds.X+5, Y: row.Bounds.Y+row.Bounds.H/2})
+			h.tester.MoveTo(ui.Point{X: row.Bounds.X + 5, Y: row.Bounds.Y + row.Bounds.H/2})
 			h.refresh()
 			hovered, _ := h.tester.AccessByRole(ui.RoleListItem, target.Name)
 			if hovered.Bounds.H != rowHeight {

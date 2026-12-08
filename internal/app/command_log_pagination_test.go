@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -17,6 +15,7 @@ func commandLogFilterChoice(t *testing.T, tester *ui.Tester, filter, choice stri
 	if err := tester.Click(filter); err != nil {
 		t.Fatalf("open %s: %v", filter, err)
 	}
+	redraw()
 	tester.Frame()
 	item, found := tester.AccessByRole(ui.RoleOption, choice)
 	if !found {
@@ -24,7 +23,7 @@ func commandLogFilterChoice(t *testing.T, tester *ui.Tester, filter, choice stri
 	}
 	if !found {
 		for _, candidate := range tester.AccessAll() {
-			if candidate.Name == choice && (candidate.Role == ui.RoleMenuItemCheckBox || candidate.Role == ui.RoleMenuItemRadio) {
+			if candidate.Name == choice && candidate.Role != ui.RoleText && candidate.Bounds.W > 0 {
 				item, found = candidate, true
 				break
 			}
@@ -33,7 +32,8 @@ func commandLogFilterChoice(t *testing.T, tester *ui.Tester, filter, choice stri
 	if !found || item.Bounds.W == 0 || item.Bounds.H == 0 {
 		t.Fatalf("%s option %q is not visible: %q", filter, choice, tester.Texts())
 	}
-	tester.ClickAt(item.Bounds.X+item.Bounds.W/2, item.Bounds.Y+item.Bounds.H/2)
+	tester.ClickAt(ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2})
+	redraw()
 	tester.Frame()
 }
 
@@ -101,6 +101,7 @@ func TestCommandLogLazyPagesFollowUserScrollAndStableIDs(t *testing.T) {
 	}
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	a.openCommandLog()
+	redraw()
 	tester.Frame()
 	if a.commandLogLimit != 20 || !tester.HasText("$ git status 54") || tester.HasText("$ git status 34") {
 		t.Fatalf("initial page is not the newest 20: limit=%d texts=%q", a.commandLogLimit, tester.Texts())
@@ -113,12 +114,15 @@ func TestCommandLogLazyPagesFollowUserScrollAndStableIDs(t *testing.T) {
 		t.Fatal("virtual command list has no accessible geometry")
 	}
 	scrollEnd := func() {
-		tester.Scroll(page.X+page.W/2, page.Y+page.H/2, 0, 10000)
+		tester.Scroll(ui.Point{X: page.X + page.W/2, Y: page.Y + page.H/2}, 0, 10000)
+		redraw()
+		tester.Frame()
 	}
 	scrollEnd()
 	if a.commandLogLimit != 40 || len(a.commandLogVisibleEntries()) != 55 || !tester.HasText("$ git status 34") || !tester.HasText("Showing 40 of 55 commands") {
 		t.Fatalf("first user scroll did not load exactly 20 more: limit=%d texts=%q", a.commandLogLimit, tester.Texts())
 	}
+	redraw()
 	tester.Frame()
 	if a.commandLogLimit != 40 {
 		t.Fatalf("repainting automatically loaded another page: %d", a.commandLogLimit)
@@ -128,6 +132,7 @@ func TestCommandLogLazyPagesFollowUserScrollAndStableIDs(t *testing.T) {
 	} else {
 		id := a.commandLogVisibleEntries()[55-1-first].ID()
 		a.commandLog.Record("git status newer", "", false)
+		redraw()
 		tester.Frame()
 		newFirst, _ := a.commandLogList.Visible()
 		if got := a.commandLogVisibleEntries()[56-1-newFirst].ID(); got != id {
@@ -155,6 +160,7 @@ func TestCommandLogStatusAndSourceMenusUpdateRowsAndResetPages(t *testing.T) {
 	a.commandLog.BeginUserCommand("printf direct")("direct output", false)
 	a.openCommandLog()
 	a.commandLogLimit = 40
+	redraw()
 	tester.Frame()
 
 	commandLogFilterChoice(t, tester, "Status filter", "Failed")
@@ -193,6 +199,7 @@ func TestCommandLogStatusAndSourceMenusUpdateRowsAndResetPages(t *testing.T) {
 	if err := tester.Click("Clear filters"); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if a.commandLogStatus != "" || a.commandLogSource != "" || a.commandLogRange != commandLogRangeAll || a.commandLogLimit > 20 {
 		t.Fatalf("clear filters did not reset the display: status=%q source=%q range=%q limit=%d",

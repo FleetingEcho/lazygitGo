@@ -1,8 +1,7 @@
-//go:build uiport
-
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,10 +21,12 @@ func commandLogTabTitle(tester *ui.Tester, title string) string {
 func openUserCommandLogForTest(t *testing.T, a *app, tester *ui.Tester) {
 	t.Helper()
 	a.openCommandLog()
+	redraw()
 	tester.Frame()
 	if err := tester.Click(commandLogTabTitle(tester, "Your commands")); err != nil {
 		t.Fatalf("open user command log: %v", err)
 	}
+	redraw()
 	tester.Frame()
 }
 
@@ -35,6 +36,7 @@ func TestCommandLogSectionsAndSearch(t *testing.T) {
 	a.commandLog.BeginUserCommand("git status --short")("?? untracked.txt\n", false)
 	a.commandLog.BeginUserCommand("git describe --tags")("v1.0.0\n", false)
 	a.openCommandLog()
+	redraw()
 	tester.Frame()
 
 	if !tester.HasText("Your commands") || !tester.HasText("Background Git commands") {
@@ -46,6 +48,7 @@ func TestCommandLogSectionsAndSearch(t *testing.T) {
 	if err := tester.Click(commandLogTabTitle(tester, "Your commands")); err != nil {
 		t.Fatalf("switch to user commands: %v", err)
 	}
+	redraw()
 	tester.Frame()
 	if !tester.HasText("$ git status --short") || tester.HasText("$ git rev-parse HEAD") {
 		t.Fatalf("user section includes the wrong entries: %q", tester.Texts())
@@ -54,6 +57,7 @@ func TestCommandLogSectionsAndSearch(t *testing.T) {
 		t.Fatalf("focus command search: %v", err)
 	}
 	tester.Type("STATUS")
+	redraw()
 	tester.Frame()
 	if !tester.HasText("$ git ") || !tester.HasText("status") {
 		t.Fatalf("query did not split and highlight the match: %q", tester.Texts())
@@ -76,6 +80,7 @@ func TestCommandLogSectionsAndSearch(t *testing.T) {
 	}
 
 	a.commandLogQuery = "no-such-command"
+	redraw()
 	tester.Frame()
 	if !tester.HasText("No commands match your search.") {
 		t.Fatalf("missing filter-empty state: %q", tester.Texts())
@@ -89,6 +94,7 @@ func TestCommandLogEmptySectionOnlyOffersClearWhenFiltersExcludeEntries(t *testi
 	// empty "Your commands" section and clear the filters after it opens.
 	a.commandLogUser = true
 	a.clearCommandLogFilters()
+	redraw()
 	tester.Frame()
 	if tester.HasText("Clear filters") || !tester.HasText("No commands in this section yet.") {
 		t.Fatalf("an unfiltered empty section offers a pointless clear action: %q", tester.Texts())
@@ -96,6 +102,7 @@ func TestCommandLogEmptySectionOnlyOffersClearWhenFiltersExcludeEntries(t *testi
 
 	a.commandLog.BeginUserCommand("git status")("clean\n", false)
 	a.commandLogQuery = "no-such-command"
+	redraw()
 	tester.Frame()
 	if !tester.HasText("No commands match your search.") || !tester.HasText("Clear filters") {
 		t.Fatalf("a filter-caused empty result lost its clear action: %q", tester.Texts())
@@ -107,6 +114,7 @@ func TestCommandLogUsesStandardOrderedTabsAndKeyboard(t *testing.T) {
 	a.commandLog.Record("git rev-parse HEAD", "abc123", false)
 	a.commandLog.BeginUserCommand("git status --short")("?? untracked.txt\n", false)
 	a.openCommandLog()
+	redraw()
 	tester.Frame()
 
 	background, found := tester.AccessByRole(ui.RoleTab, commandLogTabTitle(tester, "Background Git commands"))
@@ -129,11 +137,13 @@ func TestCommandLogUsesStandardOrderedTabsAndKeyboard(t *testing.T) {
 	if err := tester.Click(commandLogTabTitle(tester, "Your commands")); err != nil {
 		t.Fatal(err)
 	}
+	redraw()
 	tester.Frame()
 	if !a.commandLogUser || !tester.HasText("$ git status --short") {
 		t.Fatal("clicking the standard user tab did not select its entries")
 	}
 	tester.Key(0, ui.KeyLeft)
+	redraw()
 	tester.Frame()
 	if a.commandLogUser || !tester.HasText("$ git rev-parse HEAD") {
 		t.Fatal("arrow-key tab navigation did not return to background commands")
@@ -179,16 +189,20 @@ func TestHighlightedCommandCopiesWithoutInsertedWhitespace(t *testing.T) {
 	a.commandLogQuery = "remote"
 	openUserCommandLogForTest(t, a, tester)
 	a.commandLogQuery = "remote"
+	redraw()
 	tester.Frame()
 	link, ok := tester.Find("origin  https://example.com/team/project.git")
 	if !ok {
 		t.Fatalf("URL is not searchable: %q", tester.Texts())
 	}
-	tester.ClickAt(link.X+link.W/2, link.Y+link.H/2)
+	tester.ClickAt(ui.Point{X: link.X + link.W/2, Y: link.Y + link.H/2})
+	redraw()
 	tester.Frame()
 	tester.Key(ui.Cmd, ui.KeyA)
+	redraw()
 	tester.Frame()
 	tester.Key(ui.Cmd, ui.KeyC)
+	redraw()
 	tester.Frame()
 	if copied := tester.Clipboard(); !strings.Contains(copied, "$ git remote -v") {
 		t.Fatalf("command was not copied intact: %q", copied)
@@ -269,10 +283,12 @@ func TestVisibleCommandLogRequestsRepaintForNewCommands(t *testing.T) {
 func openShortcutLogForTest(t *testing.T, a *app, tester *ui.Tester) {
 	t.Helper()
 	a.openCommandLog()
+	redraw()
 	tester.Frame()
 	if err := tester.Click(commandLogTabTitle(tester, "Shortcuts")); err != nil {
 		t.Fatalf("open the Shortcuts section: %v", err)
 	}
+	redraw()
 	tester.Frame()
 }
 
@@ -298,7 +314,7 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	}
 	a.actionError = "fatal: not a git repository"
 	a.actionFailure = &commandLogFailureTarget{log: log, id: entries[0].ID()}
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText(statusErrorLine(a.actionError)) {
 		t.Fatalf("fixture does not show the status-island error: %q", h.texts())
 	}
@@ -310,7 +326,7 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	if err := h.tester.Click(commandLogTabTitle(h.tester, "Background Git commands")); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	texts := h.texts()
 	if !slices.Contains(texts, "$ Git action") {
@@ -326,7 +342,7 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 		t.Fatal("Escape did not close the command log")
 	}
 	h.tester.Key(ui.Ctrl, ui.KeyL)
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	if !a.commandLogOpen {
 		t.Fatal("Ctrl+L did not open the command log")
@@ -334,7 +350,7 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	if err := h.tester.Click(commandLogTabTitle(h.tester, "Background Git commands")); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 
 	// Clear asks first: cancelling keeps every command.
@@ -342,7 +358,7 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	if err := h.tester.Click("Clear log"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if a.confirm == nil || !h.tester.HasText("Clear the command log?") {
 		t.Fatalf("Clear did not ask for confirmation: %q", h.texts())
 	}
@@ -350,7 +366,7 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 		t.Fatal("Clear emptied the log before it was confirmed")
 	}
 	a.cancelConfirm()
-	h.tester.Frame()
+	h.refresh()
 	if len(log.Entries()) != before {
 		t.Fatal("cancelling Clear still emptied the log")
 	}
@@ -358,11 +374,11 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	if err := h.tester.Click("Clear log"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Clear"); err != nil {
 		t.Fatalf("confirm Clear: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	if entries := log.Entries(); len(entries) != 0 {
 		t.Fatalf("Clear left %d commands", len(entries))
@@ -376,7 +392,7 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	if err := h.tester.Click("Done"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("fatal: not a git repository") {
 		t.Fatalf("the cleared command's error is still visible: %q", h.texts())
 	}
@@ -406,7 +422,7 @@ func TestCommandLogTextCanBeCopied(t *testing.T) {
 	if err := h.tester.Click(commandLogTabTitle(h.tester, "Background Git commands")); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 
 	line, ok := h.tester.Find("fatal: not a git repository")
@@ -416,11 +432,11 @@ func TestCommandLogTextCanBeCopied(t *testing.T) {
 	// A click in the text puts the selection there; the keyboard then
 	// takes the whole log, and copies what it reads.
 	h.tester.ClickAt(ui.Point{X: line.X + 4, Y: line.Y + line.H/2})
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyA)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyC)
-	h.tester.Frame()
+	h.refresh()
 	if got := h.tester.Clipboard(); !strings.Contains(got, "fatal: not a git repository") {
 		t.Fatalf("copying the log put %q on the clipboard", got)
 	}
