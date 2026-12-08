@@ -54,18 +54,18 @@ func (a *app) openSettingsSection(page int) {
 // use — a sun on a light theme, a moon on a dark one — and a click opens the
 // list of themes to choose from, with the current one marked.
 func (a *app) themeButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) themeMenuButton(button ui.Element) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // themeMenuItems writes the theme catalog into a menu, marking the chosen
 // theme, and applies a pick. The picker's theme button and the workspace
 // header's share it, so both list the same themes.
 func (a *app) themeMenuItems(m *ui.Menu) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // themeNamesByBrightness splits the built-in palettes, in menu order, into
@@ -96,31 +96,31 @@ func (a *app) closeSettings() {
 // settingsModal is the preferences dialog: it sits over whatever page is
 // showing, applies every change to the next frame, and stores it at once.
 func (a *app) settingsModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) settingsHeader() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // settingsGroup titles a block of related settings.
 func settingsGroup(icon *ui.SVG, title, hint string, actions ...func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // settingsBody is a small master/detail dialog: one stable category rail and
 // one focused page. It replaces the old all-sections scroll, where controls
 // became hard to scan and the footer disappeared below a long form.
 func (a *app) settingsBody() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) cacheSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // codeSearchIndexLimitChoicesGiB are the per-repository budgets Settings offers.
@@ -137,38 +137,38 @@ func indexLimitLabel(gib int) string {
 // Zoekt index. Repositories over it use ripgrep and the native search instead.
 // Choosing again lets a repository that was too large try its index again.
 func (a *app) indexLimitSelect() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // applyIndexLimitChoice makes a chosen size the budget and stores it.
 func (a *app) applyIndexLimitChoice(label string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func cacheInfoBadge(label, description string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) appearanceSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // homeBackgroundPreview reuses Home's decoded bitmap rather than reading the
 // selected file again while the dialog repaints. Its compact size leaves the
 // whole Appearance page visible; Wrap on the setting row handles narrow windows.
 func (a *app) homeBackgroundPreview() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // typographyGroup keeps one typography domain inside its own card. The small
 // inner indent makes the controls belong to the heading without flattening
 // interface, code, and shared layout into one long form.
 func typographyGroup(title, hint string, content func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) typographySettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 var backgroundFetchIntervals = []int{1, 5, 15, 30, 60}
@@ -188,14 +188,14 @@ func backgroundFetchCustomInterval(minutes int) bool {
 }
 
 func (a *app) behaviorSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // backgroundFetchIntervalChoice replaces a column of preset buttons with one
 // selector. Custom keeps the persisted interval in minutes and exposes a
 // bounded numeric editor, so a user's existing non-preset value round-trips.
 func (a *app) backgroundFetchIntervalChoice() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) openCustomEditorForm() {
@@ -210,57 +210,57 @@ func (a *app) closeCustomEditorForm() {
 }
 
 func (a *app) submitCustomEditorForm() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) customEditorForm() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) editorSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) codeEditorSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) builtInEditorPreferenceSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // zoektSearchSettings is the per-repository opt-out for indexed search.
 // It shares the Settings switch layout; only disabling asks for confirmation
 // because that action also deletes this repository's index cache.
 func (a *app) zoektSearchSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // searchExclusionSettings edits one durable list shared by content search.
 // Entries are folder names rather than globs, which makes their behavior
 // consistent at every repository depth and across both backends.
 func (a *app) searchExclusionSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // settingsChoiceChip is the common enabled/disabled button used by Workspace
 // selectors. A checkbox role preserves its accessible state without drawing a
 // second, visually unrelated checkbox control beside the label.
 func settingsChoiceChip(label, tooltip string, shown bool) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 	return *new(ui.Element)
 }
 
 // settingsChoiceCard gives each related group of choices its own visual
 // boundary and enough room to scan its heading independently.
 func settingsChoiceCard(title, hint string, build func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // toolbarActionChoices edits one toolbar without requiring a visible action.
 // Every button defaults on, including when older settings have no saved list.
 func (a *app) toolbarActionChoices(actions []toolbarAction, hidden []string, labelFormat string, update func([]string)) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func toolbarActionIcon(id string) *ui.SVG {
@@ -297,17 +297,17 @@ func toolbarActionIcon(id string) *ui.SVG {
 }
 
 func (a *app) workspaceSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // startSectionSelect chooses the page a newly opened repository starts on, among
 // the pages the sidebar shows.
 func (a *app) startSectionSelect() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) updatesSettings() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // workspaceSectionChips toggles sidebar pages directly, keeping their state
@@ -315,19 +315,19 @@ func (a *app) updatesSettings() {
 type workspaceSectionDrag struct{ id string }
 
 func (a *app) workspaceSectionChips() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // settingsSection groups the heading and rows of one settings part, so the
 // modal can space the parts further apart than the rows inside them.
 func settingsSection(build func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // languageSelect is the interface language drop-down: every supported
 // language is listed by its own name, and the stored code follows the choice.
 func (a *app) languageSelect() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // accentPicker starts with the palette's own color, then the colors that can
@@ -335,29 +335,29 @@ func (a *app) languageSelect() {
 // Each swatch carries a check when it is the one in use, so the row answers
 // without a name to read.
 func (a *app) accentPicker() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // accentThemeSwatch is the way back to the palette's own accent: a dot of that
 // color on the surface, since it is a rule rather than a color of our own.
 func (a *app) accentThemeSwatch(color s.Color) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // accentSwatch is one color of the accent row: the fill of buttons once it is
 // chosen, with a check on it and a ring under the pointer.
 func (a *app) accentSwatch(name string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // themePreview draws the chosen palette's own colors, so a theme can be
 // judged without leaving the dialog.
 func (a *app) themePreview() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) themeSwatch(color s.Color, label string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 func (a *app) confirmResetSettingsToDefaults() {
@@ -388,14 +388,14 @@ func (a *app) resetSettingsToDefaults() {
 }
 
 func (a *app) settingsFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 // themeSelectButton is the Settings page's theme control: the same menu as the
 // header's, with System, the light and dark themes in submenus and the custom
 // ones, rather than one flat list of every palette.
 func (a *app) themeSelectButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_settings.go
 }
 
 var (

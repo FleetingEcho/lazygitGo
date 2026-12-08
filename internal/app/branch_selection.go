@@ -77,16 +77,16 @@ func (a *app) toggleRemoteBranchForBatch(ref string) {
 // branchSelectionModeButton shows or hides the checkboxes. Hiding them also
 // clears the selection, so a branch that cannot be seen is never acted on.
 func (a *app) branchSelectionModeButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/branch_selection.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/branch_selection.go
 }
 
 func (a *app) branchSelectionCheckbox(key string, selected bool, toggle func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/branch_selection.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/branch_selection.go
 }
 
 // branchSelectionBar counts the chosen branches and offers the batch actions.
 func (a *app) branchSelectionBar() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/branch_selection.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/branch_selection.go
 }
 
 func (a *app) branchBatchMenu(m *ui.Menu) {

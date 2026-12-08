@@ -292,5 +292,5 @@ func (a *app) syncFileEdit(file repository.File) {
 // the working tree as the user types, so the diff the pane returns to shows
 // the change without a save step.
 func (a *app) fileEditPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/edit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/edit.go
 }

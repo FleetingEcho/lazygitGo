@@ -223,7 +223,7 @@ func (a *app) commandLogVisibleEntries() []repository.CommandEntry {
 // commandLogTools presents independent sections and the search field rather
 // than hiding custom commands in a single undifferentiated Git stream.
 func (a *app) commandLogTools() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_log_scope.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_log_scope.go
 }
 
 type commandLogFilterOption struct {
@@ -235,7 +235,7 @@ type commandLogFilterOption struct {
 // drop-down chooses among the options' words, so the current value is shown by
 // its label and a new word is turned back into the filter value it stands for.
 func (a *app) commandLogFilterSelect(name, value, fallback string, options []commandLogFilterOption, selectOption func(string)) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_log_scope.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_log_scope.go
 }
 
 func commandLogEntryText(entry repository.CommandEntry) string {
@@ -311,7 +311,7 @@ func nextCommandHighlightMatch(text, query string) (int, int, bool) {
 // Spans change only paint: copying the text yields exactly what the command
 // printed, with no extra newlines between highlighted fragments.
 func commandLogHighlighted(text, query string, color s.Color) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_log_scope.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_log_scope.go
 	return *new(ui.Element)
 }
 

@@ -71,7 +71,7 @@ func (a *app) beginExportPatches() {
 }
 
 func (a *app) exportPatchFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/mailbox_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/mailbox_patch.go
 }
 
 // beginMailboxPatchImport picks a mailbox-format series produced by tools
@@ -134,5 +134,5 @@ func (a *app) confirmMailboxPatchImport(name string, content []byte) {
 // mailboxPatchToolbarButton exposes mailbox import from Changes, next to
 // the ordinary .patch/.diff workflow.
 func (a *app) mailboxPatchToolbarButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/mailbox_patch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/mailbox_patch.go
 }

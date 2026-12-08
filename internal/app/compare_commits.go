@@ -343,35 +343,35 @@ func (a *app) compareCommitDetailViewState() commitDetailViewState {
 // compareModeTabs chooses what the refs mean. Changing it re-reads an applied
 // comparison at once.
 func (a *app) compareModeTabs() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
 }
 
 // compareSummary is the one-line account of the comparison: where the two
 // diverged, and what the files changed in total.
 func (a *app) compareSummary() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
 }
 
 // compareResultTabs is one row of tabs for the whole result: the commits only
 // the second ref has, those only the first has, and the changed files.
 func (a *app) compareResultTabs() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
 }
 
 // compareCommitsView is the commit tabs: the commits on one side of the
 // comparison, and the shared detail of the chosen one.
 func (a *app) compareCommitsView(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
 }
 
 // compareDetailModal is the chosen commit's detail at the size of the window,
 // with a button to close it. It closes by itself when the commit goes away.
 func (a *app) compareDetailModal(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
 }
 
 func (a *app) compareCommitList(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
 }
 
 // compareShownDiff is the diff on screen in the Compare section, for the
@@ -409,5 +409,5 @@ func (a *app) compareShownDiff() (shownDiff, bool) {
 // compareDetailMaxButton opens the commit detail in the full-size modal, or
 // closes it from inside. It stands in for the pane maximize button, which the Compare page has no use for.
 func (a *app) compareDetailMaxButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/compare_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/compare_commits.go
 }

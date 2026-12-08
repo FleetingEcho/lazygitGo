@@ -26,7 +26,7 @@ func (a *app) selectedCommitsForBatch() []repository.Commit {
 // detail cursor, clicks or keyboard behavior. Batch rows get visible breathing
 // room; ordinary history keeps its original compact layout.
 func (a *app) commitListElement(commits []repository.Commit) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_selection.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_selection.go
 	return *new(ui.Element)
 }
 
@@ -41,11 +41,11 @@ func (a *app) cancelCommitSelection() {
 // selection is wanted. Leaving the mode also clears its selection, so hidden
 // commits can never be acted on accidentally.
 func (a *app) commitSelectionModeButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_selection.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_selection.go
 }
 
 func (a *app) commitSelectionCheckbox(commit repository.Commit) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_selection.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_selection.go
 }
 
 // toggleCommitForBatch also enters selection mode for the context menu and
@@ -59,7 +59,7 @@ func (a *app) toggleCommitForBatch(commit repository.Commit) {
 }
 
 func (a *app) commitSelectionBar() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_selection.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_selection.go
 }
 
 func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {

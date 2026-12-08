@@ -371,5 +371,5 @@ func (a *app) moveRemoteWebURLOverride(oldName, newName string) {
 }
 
 func (a *app) remoteWebURLFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/remote_web.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/remote_web.go
 }

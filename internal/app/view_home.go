@@ -26,7 +26,7 @@ const (
 )
 
 func (a *app) welcomeView(topInset float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 func (a *app) moveRecentSelection(delta int) { a.moveRecentSelectionFrom(delta, false) }
@@ -47,21 +47,21 @@ func (a *app) moveRecentSelectionFrom(delta int, fromRow bool) {
 }
 
 func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 // recentToggleButton shows or hides the recent list, so a Home image can be
 // seen whole. The choice is a saved setting, also offered in Appearance.
 func (a *app) recentToggleButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 func (a *app) pickerLayoutButton(label string, icon *ui.SVG, stacked, enabled, selected bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 func (a *app) pickerFooterView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 // terminalCardGrace is how long the terminal card stays after the pointer
@@ -74,55 +74,55 @@ const terminalCardGrace = 300 * time.Millisecond
 // its title row carries a button that installs it in one click, so the card
 // is a hover popover the pointer can enter rather than a tooltip.
 func (a *app) terminalLaunchTooltip(anchor ui.Element) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 // terminalInstallButton installs the terminal command in one click. Once it
 // is installed for this app, it shows so with a check, and a click installs
 // it again, as after the link was changed by hand.
 func (a *app) terminalInstallButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 // bobbingDownloadIcon draws downloadIcon's arrow moving gently up and down
 // over its still tray, once every 1.2 seconds. Where the system asks for less
 // motion, the arrow keeps still.
 func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 	return *new(ui.Element)
 }
 
 func (a *app) pickerLauncher(split, empty bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 func (a *app) pickerPathView(split bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 func (a *app) pickerActionsView(split bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 func pickerAction(label, description string, icon *ui.SVG, split bool, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 func (a *app) recentSectionView(total int, split bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 func (a *app) recentRowView(i int, height float32, showTime bool, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 func (a *app) recentRowActions(repo recentRepository, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 // recentRowMenu is shared by the More button and the row’s context menu.
 func (a *app) recentRowMenu(m *ui.Menu, repo recentRepository, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 // sortVisibleRecent orders the filtered list by the clicked column. The default,
@@ -164,7 +164,7 @@ func (a *app) sortVisibleRecent() {
 // Each column starts in the direction people expect: names from A to Z, and
 // times with the newest first.
 func (a *app) recentSortHeader(label string, byName bool, width float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_home.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_home.go
 }
 
 // openRecentInEditor opens the repository in a tab and lands on the Code page,

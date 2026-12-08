@@ -5,11 +5,11 @@ import (
 )
 
 func (a *app) agentReviewView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agent_review.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agent_review.go
 }
 
 func (a *app) agentReviewExecution() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agent_review.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agent_review.go
 }
 
 func agentTestStatusLabel(status agentwork.TestStatus) string {
@@ -26,7 +26,7 @@ func agentTestStatusLabel(status agentwork.TestStatus) string {
 }
 
 func (a *app) agentCheckpointControls() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agent_review.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agent_review.go
 }
 
 func (a *app) confirmRestoreAgentCheckpoint(task agentwork.Task, checkpointID string) {
@@ -46,9 +46,9 @@ func (a *app) confirmRestoreAgentCheckpoint(task agentwork.Task, checkpointID st
 }
 
 func (a *app) agentReviewList() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agent_review.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agent_review.go
 }
 
 func (a *app) agentReviewDiff() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agent_review.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agent_review.go
 }

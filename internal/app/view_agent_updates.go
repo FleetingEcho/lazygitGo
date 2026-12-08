@@ -40,5 +40,5 @@ func agentUpdateResultLabel(status agentUpdateResultStatus) string {
 }
 
 func (a *app) agentUpdateModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agent_updates.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agent_updates.go
 }

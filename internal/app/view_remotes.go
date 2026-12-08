@@ -324,7 +324,7 @@ func (a *app) copySelectedRemoteBranch(services uiServices) {
 // remoteBranchRowMenu keeps every action on the branch named by its filtered
 // row. Selecting that row first also makes its detail controls agree.
 func (a *app) remoteBranchRowMenu(m *ui.Menu, row ui.ListRow, services uiServices, remote repository.Remote, branch repository.RemoteBranch) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_remotes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_remotes.go
 }
 
 func (a *app) confirmRemoveSelectedRemote() {
@@ -355,11 +355,11 @@ func (a *app) confirmRemoveRemote(remote repository.Remote) {
 
 // remoteRowMenu is the right-click menu for a remote row.
 func (a *app) remoteRowMenu(m *ui.Menu, row ui.ListRow, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_remotes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_remotes.go
 }
 
 func (a *app) remoteFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_remotes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_remotes.go
 }
 
 // beginFetchRemoteBranchToLocal fetches one remote branch into the local branch

@@ -223,13 +223,13 @@ type performanceOption struct {
 }
 
 func (a *app) repositoryPerformanceModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/repository_performance.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/repository_performance.go
 }
 
 func (a *app) repositoryPerformanceBody() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/repository_performance.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/repository_performance.go
 }
 
 func performanceOptionView(option performanceOption, busy bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/repository_performance.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/repository_performance.go
 }

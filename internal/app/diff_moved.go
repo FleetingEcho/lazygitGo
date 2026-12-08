@@ -99,5 +99,5 @@ func uniqueMovedCandidates(lines []movedCandidate) map[string]movedCandidate {
 // renderMovedLine uses MyGo's under-line annotation area for a compact,
 // keyboard-accessible explanation on both ends of a moved line.
 func renderMovedLine(annotation editor.DiffAnnotation) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/diff_moved.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/diff_moved.go
 }

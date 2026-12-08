@@ -81,5 +81,5 @@ func (a *app) applyCommitPattern() {
 // commitPatternModal lets the user write the pattern their commit summaries
 // should follow, and check it against the summary they are typing.
 func (a *app) commitPatternModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/commit_pattern.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/commit_pattern.go
 }

@@ -72,5 +72,5 @@ func (a *app) navigateTerminalSearch(direction int) {
 // It reacquires the real session by stable ID because the card intentionally
 // renders from a snapshot while a drag queues its move for the next build.
 func (a *app) terminalSearchView(id uint64) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/terminal_search.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/terminal_search.go
 }

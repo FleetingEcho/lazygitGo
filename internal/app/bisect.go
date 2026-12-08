@@ -110,9 +110,9 @@ func (a *app) confirmBisectReset() {
 }
 
 func (a *app) bisectBanner() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/bisect.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/bisect.go
 }
 
 func (a *app) bisectFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/bisect.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/bisect.go
 }

@@ -26,5 +26,5 @@ func agentBatchStatusLabel(status agentBatchResultStatus) string {
 }
 
 func (a *app) agentBatchModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agent_batch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agent_batch.go
 }

@@ -66,7 +66,7 @@ func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services uiServ
 }
 
 func (a *app) reflogActionIcons(entry repository.Commit) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_reflog.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_reflog.go
 }
 
 // requestMoreReflog appends Git's next page after the last entry already
@@ -105,11 +105,11 @@ func (a *app) requestMoreReflog() {
 // reflogListFooter reports the next page without replacing the readable list
 // or moving its selection. Retry repeats the page that failed.
 func (a *app) reflogListFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_reflog.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_reflog.go
 }
 
 func (a *app) reflogView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_reflog.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_reflog.go
 }
 
 // reflogCountTooltip explains the reflog's count: how far the list has loaded,

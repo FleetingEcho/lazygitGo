@@ -70,5 +70,5 @@ func normalizedTerminalName(value string) string {
 // terminalRenameModal changes only the card's label. The shell process, its
 // OSC title and its working directory remain independent of this name.
 func (a *app) terminalRenameModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/terminal_rename.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/terminal_rename.go
 }

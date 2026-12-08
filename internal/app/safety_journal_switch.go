@@ -29,7 +29,7 @@ func (a *app) applySafetyJournal(enabled bool) {
 // safetyJournalWarningModal asks before the journal is turned on, and says it can
 // make some actions very slow. Dismissing it leaves the journal off.
 func (a *app) safetyJournalWarningModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/safety_journal_switch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/safety_journal_switch.go
 }
 
 // safetyJournalEnabled is the window's current choice.
@@ -39,27 +39,27 @@ func (a *app) safetyJournalEnabled() bool {
 
 // safetyJournalSetting is the Behavior page's switch for the journal.
 func (a *app) safetyJournalSetting() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/safety_journal_switch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/safety_journal_switch.go
 }
 
 // safetyJournalToggle is the switch on the Recovery & checkpoints bottom bar,
 // switch first and label after, as the Settings switches read. It turns the
 // journal off or on from the place that shows it.
 func (a *app) safetyJournalToggle() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/safety_journal_switch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/safety_journal_switch.go
 }
 
 // safetyJournalHeaderButton is the Changes header's switch for the journal. It
 // shows the state at a glance (filled while on) and, on hover, says what the
 // journal does and what it costs, so the choice is an informed one.
 func (a *app) safetyJournalHeaderButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/safety_journal_switch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/safety_journal_switch.go
 }
 
 // safetyJournalOffNotice says plainly that nothing is being backed up, with a
 // button to turn the journal back on.
 func (a *app) safetyJournalOffNotice() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/safety_journal_switch.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/safety_journal_switch.go
 }
 
 // journalStatusColor is the dot that leads a journal card: what the entry

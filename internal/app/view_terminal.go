@@ -352,7 +352,7 @@ func (a *app) terminalVisible() bool { return a.term.panelOpen }
 // must stay out of the way except the global terminal toggle and the
 // terminal's search.
 func (a *app) terminalFocused() bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
 	return *new(bool)
 }
 
@@ -525,6 +525,9 @@ func (a *app) startTerminalAt(index int) {
 				return a.terminalVisible()
 			}
 			current.pane = pane
+			// Before the first frame draws it, not after in another.
+			current.fixedDark = false
+			a.applyTerminalScheme(current)
 			if !remote && len(current.command) == 0 {
 				a.trackTerminalShell(sessionID, attempt, generation, pane)
 			}
@@ -813,7 +816,7 @@ func (a *app) clearTerminalGroups() {
 
 // terminalButton toggles the terminal dock from the status bar.
 func (a *app) terminalButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
 }
 
 func terminalDockName(dock string) string {
@@ -832,19 +835,19 @@ func terminalDockName(dock string) string {
 // terminalDockButton moves the existing dock rather than opening another
 // terminal. Its icon always depicts the current workspace edge.
 func (a *app) terminalDockButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
 }
 
 // terminalPaneView keeps page-wide actions separate from each shell's island.
 // Every card owns its title, drag handle, search, rename and immediate-close buttons.
 func (a *app) terminalPaneView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
 }
 
 // terminalTabsView puts top-level selection, renaming and closing in the main
 // toolbar. Group names are independent; defaults use the selected shell.
 func (a *app) terminalTabsView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
 }
 
 func (a *app) terminalGroupMenu(m *ui.Menu, group uint64) {
@@ -864,7 +867,7 @@ func (a *app) terminalGroupMenu(m *ui.Menu, group uint64) {
 // terminalSessionView builds one card from a stable snapshot. Drops queue a
 // move for the next build instead of changing which shell this card renders.
 func (a *app) terminalSessionView(index int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
 }
 
 func (a *app) terminalSessionMenu(m *ui.Menu, id uint64) {
@@ -882,7 +885,7 @@ func (a *app) terminalSessionMenu(m *ui.Menu, id uint64) {
 }
 
 func (a *app) terminalSessionContent(index int, session *terminalSessionState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_terminal.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_terminal.go
 }
 
 // runLineInTerminal types a command line into the integrated terminal and runs
@@ -931,8 +934,8 @@ func (a *app) typeLineInNewTerminal(line string) {
 	session.pendingInput = line
 }
 
-// terminalFixedDarkTheme is the scheme the terminal keeps when it is set to
-// stay dark: a soft charcoal page and light gray text over the usual palette.
+// terminalFixedDarkTheme is the scheme the terminal has unless it is set to
+// follow the app's theme: a soft charcoal page and light gray text over the usual palette.
 var terminalFixedDarkTheme = func() *terminal.Theme {
 	th := terminal.DarkTheme()
 	th.Background = s.Hex("#1e1e1e")
@@ -943,13 +946,14 @@ var terminalFixedDarkTheme = func() *terminal.Theme {
 // applyTerminalScheme gives the session's terminal the fixed dark scheme, or
 // hands it back to the window's theme, when the setting changed.
 func (a *app) applyTerminalScheme(session *terminalSessionState) {
-	if session == nil || session.pane == nil || session.fixedDark == a.settings.TerminalAlwaysDark {
+	dark := !a.settings.TerminalFollowTheme
+	if session == nil || session.pane == nil || session.fixedDark == dark {
 		return
 	}
-	if a.settings.TerminalAlwaysDark {
+	if dark {
 		session.pane.SetTheme(terminalFixedDarkTheme, terminalFixedDarkTheme)
 	} else {
 		session.pane.SetTheme(nil, nil)
 	}
-	session.fixedDark = a.settings.TerminalAlwaysDark
+	session.fixedDark = dark
 }
