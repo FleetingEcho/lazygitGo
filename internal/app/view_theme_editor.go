@@ -126,7 +126,31 @@ func (a *app) removeCustomTheme(index int, fallback string) {
 // from the theme menu or the editor. The window returns to the theme the
 // editor replaced, or to the default, when the deleted theme was in use.
 func (a *app) confirmDeleteCustomTheme(name string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_editor.go
+	if customThemeIndex(a.settings.CustomThemes, customThemeValue(name)) < 0 {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Delete custom theme",
+		message:      trf("Delete the custom theme “%s”?", name),
+		detail:       tr("The colors you chose are removed. Built-in themes are not affected."),
+		confirmLabel: "Delete theme",
+		destructive:  true,
+		run: func() {
+			index := customThemeIndex(a.settings.CustomThemes, customThemeValue(name))
+			if index < 0 {
+				return
+			}
+			fallback := a.settingsUI.themeEditorPrevious
+			if fallback == "" {
+				fallback = defaultTheme
+			}
+			a.removeCustomTheme(index, fallback)
+			a.notify("success", "Deleted custom theme", name)
+			// The editor's index may now point at another theme.
+			a.settingsUI.themeEditorOpen = false
+			a.settingsChanged()
+		},
+	})
 }
 
 func (a *app) themeEditorModal() {

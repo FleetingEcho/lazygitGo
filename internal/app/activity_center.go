@@ -22,7 +22,7 @@ type activityCenterState struct {
 	open    bool
 	query   string
 	search  ui.Element
-	scroll  ui.ScrollState
+	scroll  *ui.ScrollState
 	reveal  bool
 	notice  string
 	restore focusRestoreTarget
@@ -104,11 +104,36 @@ func (s *shell) openActivityCenter() { s.openActivityCenterView(activityViewFeed
 // openActivityCenterView opens the center on its activity feed or its list of
 // contributors.
 func (s *shell) openActivityCenterView(view int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/activity_center.go
+	if s == nil || s.activity.open {
+		return
+	}
+	a := s.activeApp()
+	if a != nil && a.modalOpen() {
+		return
+	}
+	if s.palette.open {
+		s.closeCommandPalette(false)
+	}
+	s.activity = activityCenterState{open: true, reveal: true, view: view}
+	if a != nil {
+		s.activity.restore = focusRestoreTarget{app: a, pane: a.keyboardLastPane}
+	}
+	s.invalidate()
 }
 
 func (s *shell) closeActivityCenter(restore bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/activity_center.go
+	if s == nil || !s.activity.open {
+		return
+	}
+	target := s.activity.restore
+	s.activity.open = false
+	s.activity.query = ""
+	s.activity.notice = ""
+	s.activity.restore = focusRestoreTarget{}
+	if restore && target.app != nil && !target.app.modalOpen() && s.activeApp() == target.app && target.pane != "" {
+		target.app.keyboardFocus = target.pane
+	}
+	s.invalidate()
 }
 
 // openActivityItem navigates to what a row describes and leaves the center, so

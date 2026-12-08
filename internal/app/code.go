@@ -83,7 +83,7 @@ type codeDocument struct {
 	pendingSearchOptions workspaceSearchOptions
 	hoverSeq             uint64
 	hoverState           *editor.State
-	hoverScroll          ui.ScrollState
+	hoverScroll          *ui.ScrollState
 	definitionSeq        uint64
 	completionSeq        uint64
 	languageActionSeq    uint64

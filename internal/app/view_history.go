@@ -91,7 +91,7 @@ type commitMessageDetailState struct {
 	heightByCommit  map[string]float32
 	raw             bool
 	markdown        *markdown.Options
-	scroll          ui.ScrollState
+	scroll          *ui.ScrollState
 	cancel          context.CancelFunc
 	generation      uint64
 }
@@ -114,7 +114,7 @@ func (s *commitMessageDetailState) resetSelection() {
 	s.reserveHeight = false
 	s.error = ""
 	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	s.scroll = ui.ScrollState{}
+	scrollToTop(s.scroll)
 }
 
 func (a *app) requestCommitMessage(state *commitMessageDetailState, commit repository.Commit, visible func() bool) {

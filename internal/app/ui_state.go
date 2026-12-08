@@ -2,6 +2,22 @@ package app
 
 import "github.com/egoist/mygo/ui"
 
+// lazyScroll is the scroll state kept in a field, made on its first use. Call
+// it where the view is made: it makes signals.
+func lazyScroll(p **ui.ScrollState) *ui.ScrollState {
+	if *p == nil {
+		*p = ui.NewScrollState()
+	}
+	return *p
+}
+
+// scrollToTop scrolls a state a view may not have made yet.
+func scrollToTop(s *ui.ScrollState) {
+	if s != nil {
+		s.ScrollTo(0, 0)
+	}
+}
+
 // uiState is the bridge between the app's plain mutable structs and the
 // retained UI. The app and the shell embed it and share one revision signal:
 // every binding reads it with track, and whatever changes what is shown calls
@@ -87,6 +103,13 @@ func currentServices() uiServices { return uiServices{ui.Current()} }
 func (s uiServices) WriteClipboard(text string) {
 	if s.context != nil {
 		s.context.WriteClipboard(text)
+	}
+}
+
+// Post runs fn on the UI thread, from any goroutine.
+func (s uiServices) Post(fn func()) {
+	if s.context != nil && fn != nil {
+		s.context.Post(fn)
 	}
 }
 
