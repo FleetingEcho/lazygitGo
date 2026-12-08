@@ -312,7 +312,7 @@ func (a *app) closeSSHProfileForm() {
 }
 
 func (a *app) submitSSHProfileForm() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/ssh_profiles.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/ssh_profiles.go
 }
 
 func (a *app) deleteSSHProfile(profileID string) {

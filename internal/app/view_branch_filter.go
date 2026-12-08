@@ -238,25 +238,25 @@ func (a *app) ensureBranchTips() {
 
 // branchListFilterModal is the filter's dialog, in the commit filter's form.
 func (a *app) branchListFilterModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branch_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
 }
 
 // filterField is one captioned field of the dialog.
 func filterField(theme *ui.Theme, icon *ui.SVG, caption string, content func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branch_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
 }
 
 // filterChoice builds a select over fixed choices, value/label pairs, the first
 // of which is the empty value.
 func filterChoice(theme *ui.Theme, value *string, label string, choices [][2]string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branch_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
 }
 
 func (a *app) branchListFilterBody(theme *ui.Theme, draft *branchListFilter) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branch_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
 }
 
 // branchListFilterFooter says how many branches match, and offers the actions.
 func (a *app) branchListFilterFooter(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branch_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branch_filter.go
 }

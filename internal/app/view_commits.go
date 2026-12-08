@@ -13,25 +13,25 @@ import (
 // yields the remaining width in a narrow pane rather than pushing the icon
 // out of reach.
 func (a *app) commitHashRow(commit repository.Commit, copyLabel string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commits.go
 }
 
 // commitHashRowWith is commitHashRow with a control at the row's right end.
 func (a *app) commitHashRowWith(commit repository.Commit, copyLabel string, trailing func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commits.go
 }
 
 // commitActionIcons is the action bar of a commit: reset the branch to it,
 // tag it, branch from it, or cherry-pick it. Every button has a tooltip, so
 // the glyphs are never a guess.
 func (a *app) commitActionIcons(commit repository.Commit) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commits.go
 }
 
 // commitActionIconsWithHistory hides operations that move or rewrite the
 // checked-out branch while the detail pane browses a different branch.
 func (a *app) commitActionIconsWithHistory(commit repository.Commit, historyEditable bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commits.go
 }
 
 // commitRowMenu adds the commit actions to a row's context menu, so they are
@@ -45,7 +45,7 @@ func (a *app) commitRowMenu(m *ui.Menu, commit repository.Commit, services uiSer
 // browsed without checkout, where its commits still support the commit-local
 // actions but not a rebase or reset of the branch that happens to be current.
 func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, services uiServices, historyEditable bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commits.go
 }
 
 // canUndoLatestCommit limits single-commit undo to the current branch tip.
@@ -265,5 +265,5 @@ func (a *app) beginCommitBranch() {
 // commitActionModals draws the small name forms the commit actions open, over
 // the workspace.
 func (a *app) commitActionModals() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_commits.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_commits.go
 }

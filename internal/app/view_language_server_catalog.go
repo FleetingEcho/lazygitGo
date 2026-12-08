@@ -6,15 +6,15 @@ import (
 )
 
 func (a *app) languageServerCatalog() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_language_server_catalog.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_language_server_catalog.go
 }
 
 func (a *app) toggleLanguageServerProfile(profile languageServerProfile, enabled bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_language_server_catalog.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_language_server_catalog.go
 }
 
 func (a *app) customLanguageServerEditor() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_language_server_catalog.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_language_server_catalog.go
 }
 
 func (a *app) languageServerCatalogProfileEnabled(profile languageServerProfile) bool {
@@ -58,9 +58,9 @@ func languageServerCatalogMatches(profile languageServerProfile, query string) b
 }
 
 func (a *app) languageServerCatalogRow(profile languageServerProfile) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_language_server_catalog.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_language_server_catalog.go
 }
 
 func (a *app) languageServerCatalogConfiguration(profile languageServerProfile) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_language_server_catalog.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_language_server_catalog.go
 }

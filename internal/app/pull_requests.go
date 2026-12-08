@@ -68,5 +68,5 @@ func (a *app) confirmOpenPullRequestReady() {
 }
 
 func (a *app) hostingSettingsButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/pull_requests.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/pull_requests.go
 }

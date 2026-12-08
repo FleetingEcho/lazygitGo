@@ -5,11 +5,11 @@ import (
 )
 
 func (a *app) agentTaskFormModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agents.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agents.go
 }
 
 func (a *app) agentsView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_agents.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_agents.go
 }
 
 // Archiving only hides the durable task from the active workflow. It never

@@ -9,13 +9,13 @@ const hostingAccessListHeight float32 = 280
 // hostingSettingRow keeps the form compact: explanations live in an info
 // badge instead of permanently taking several lines beside each control.
 func hostingSettingRow(label, explanation string, control func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_hosting_access.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_hosting_access.go
 }
 
 // hostingAccessModal first presents the saved configurations, then opens a
 // separate add/edit layer. Tokens remain in the keychain rather than settings.
 func (a *app) hostingAccessModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_hosting_access.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_hosting_access.go
 }
 
 // hostingNoneAppliedWarning is shown while saved configurations exist but this
@@ -23,27 +23,27 @@ func (a *app) hostingAccessModal() {
 const hostingNoneAppliedWarning = "No configuration is applied to this repository. Pull requests, Open on remote and the remote's web links may not work until you select one."
 
 func (a *app) hostingAccessList() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_hosting_access.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_hosting_access.go
 }
 
 func (a *app) hostingRepositoryUsagePopover(account hostingAccount) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_hosting_access.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_hosting_access.go
 }
 
 func (a *app) hostingAccessEditor() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_hosting_access.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_hosting_access.go
 }
 
 // hostingModeTabs switches the add dialog between the form and a box for a
 // configuration pasted as JSON.
 func (a *app) hostingModeTabs() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_hosting_access.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_hosting_access.go
 }
 
 // hostingJSONEditor takes a configuration pasted as JSON, in the file format
 // Export and Copy make, and adds and applies it as a new configuration.
 func (a *app) hostingJSONEditor() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_hosting_access.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_hosting_access.go
 }
 
 // applyHostingJSON checks the pasted text with the same rules as an imported

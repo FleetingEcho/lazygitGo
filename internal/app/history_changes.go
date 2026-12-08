@@ -190,27 +190,27 @@ func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
 }
 
 func (a *app) historyChangesModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/history_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/history_changes.go
 }
 
 func (a *app) historyChangesInput() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/history_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/history_changes.go
 }
 
 func (a *app) historyChangesScope() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/history_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/history_changes.go
 }
 
 func (a *app) historyChangesFilterModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/history_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/history_changes.go
 }
 
 func (a *app) historyChangesResults() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/history_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/history_changes.go
 }
 
 func (a *app) historyChangesFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/history_changes.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/history_changes.go
 }
 
 func (a *app) openHistoryChangeHit(hit repository.HistoryChangeHit) {

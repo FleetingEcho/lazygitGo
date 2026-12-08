@@ -938,7 +938,7 @@ func (a *app) addOverviewDraftPath(path string) {
 // ---- Page ------------------------------------------------------------------
 
 func (a *app) overviewView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 // overviewHeader is the repository page's bar, adapted: the Overview's own name
@@ -947,13 +947,13 @@ func (a *app) overviewView() {
 // repository set, the theme and settings. Fetch, pull, push and the editor
 // belong to one repository, so they are left out.
 func (a *app) overviewHeader(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 // overviewTitle is the Overview's name in the bar. Switching, creating and
 // deleting Overviews happen from the home page's Overview entry.
 func (a *app) overviewTitle(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 func (a *app) overviewSubtitle(o *overviewState) string {
@@ -977,7 +977,7 @@ func (a *app) overviewSubtitle(o *overviewState) string {
 // overviewSidebar lists the followed repositories with how each read went. A
 // click narrows the timeline to one of them.
 func (a *app) overviewSidebar(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 func strconvCount(n int) string {
@@ -989,14 +989,14 @@ func overviewCount(label string, n int) string {
 }
 
 func (a *app) overviewSidebarRow(key, name, branch string, color s.Color, selected bool, badge, problem string, run func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 // overviewColorPanel is the color picker a repository offers: the accent
 // swatches, a well for any color, and the way back to the automatic one. A
 // choice is saved with the Overview and shows at once.
 func (a *app) overviewColorPanel(o *overviewState, path string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 // setOverviewRepoColor saves the color of one followed repository with its
@@ -1089,28 +1089,28 @@ func overviewRowTooltip(path, name, problem string) string {
 }
 
 func (a *app) overviewMain(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 func (a *app) overviewToolbar(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 func (a *app) overviewEmpty(o *overviewState, kind string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 // overviewTimeline draws the rows newest first, under a heading per day.
 func (a *app) overviewTimeline(o *overviewState, rows []overviewCommit) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 func (a *app) overviewRow(o *overviewState, row overviewCommit, name string, made time.Time) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 func (a *app) overviewCommitHeading(o *overviewState, row overviewCommit, name string, made time.Time, expanded bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 func (a *app) saveOverviewRepoName(o *overviewState) {
@@ -1154,21 +1154,21 @@ func (a *app) saveOverviewRepoName(o *overviewState) {
 }
 
 func (a *app) overviewRenameModal(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 // ---- Setup dialog ----------------------------------------------------------
 
 func (a *app) overviewSetupModal(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 func (a *app) overviewSetupRecents(o *overviewState, local, remote []recentRepository) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 func (a *app) overviewSetupCustom(o *overviewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview.go
 }
 
 // Icons that say what the search-bar buttons do: a person marked as "me", a

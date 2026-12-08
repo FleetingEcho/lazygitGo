@@ -60,5 +60,5 @@ func (a *app) finishFileMutation(serial uint64) {
 }
 
 func (a *app) fileMutationIndicator() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/file_action_progress.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/file_action_progress.go
 }

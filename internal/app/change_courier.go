@@ -380,13 +380,13 @@ func (a *app) beginCustomPatchPreviewCourier() {
 }
 
 func (a *app) changeCourierModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/change_courier.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/change_courier.go
 }
 
 func (a *app) changeCourierBody() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/change_courier.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/change_courier.go
 }
 
 func (a *app) changeCourierFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/change_courier.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/change_courier.go
 }

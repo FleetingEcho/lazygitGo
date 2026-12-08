@@ -266,7 +266,7 @@ const contributorBranchChoiceLimit = 60
 // contributorBranchPickerWidth sizes the branch input to the branch name it
 // holds, within bounds, so a long name is readable.
 func contributorBranchPickerWidth(text string) float32 {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 	return *new(float32)
 }
 
@@ -274,13 +274,13 @@ func contributorBranchPickerWidth(text string) float32 {
 // views. A repository with hundreds of branches shows the first matches and
 // says how many more there are.
 func (a *app) contributorBranchPicker(width float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitBranchPicker is the Contributors card's branch menu in the quiet
 // header style.
 func (a *app) cockpitBranchPicker(input *string, editing *bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // branchPickerSpec describes one branch menu: what it shows, the branches it
@@ -301,13 +301,13 @@ type branchPickerSpec struct {
 // branchPicker is the contributor views' picker, over the shared contributor
 // branch.
 func (a *app) branchPicker(width float32, input *string, editing *bool, flat bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitFlatPicker is a card header's quiet branch menu: the icon and the
 // name, sized to the name, with the filtered menu opening below.
 func (a *app) cockpitFlatPicker(spec branchPickerSpec) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // branchPickerWith draws the branch menu over spec.input. A second picker on
@@ -315,7 +315,7 @@ func (a *app) cockpitFlatPicker(spec branchPickerSpec) {
 // spec.shown except while its owner is typing a filter, whose state editing
 // holds from frame to frame. flat drops the pill for the card-header style.
 func (a *app) branchPickerWith(spec branchPickerSpec) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 func (a *app) cockpitInput() cockpitInput {
@@ -409,7 +409,7 @@ func cockpitCommandIcon(id commandID) *ui.SVG {
 // cockpitCommandButton resolves availability for this exact frame and invokes
 // by stable ID, so cards and the palette share both reasons and execution.
 func (a *app) cockpitCommandButton(id commandID, label string, primary bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 func cockpitSeverityLabel(severity attentionSeverity) string {
@@ -449,39 +449,39 @@ func cockpitSeverityGlyph(severity attentionSeverity) *ui.SVG {
 
 // cockpitChip is a small rounded label: a status the eye can read in passing.
 func cockpitChip(text string, color style.Color, icon *ui.SVG) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitChipTip is a chip that explains itself on hover when tip is not empty.
 func cockpitChipTip(text, tip string, color style.Color, icon *ui.SVG) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitChipButton is a chip that can be pressed; it reports the press.
 func cockpitChipButton(text string, color style.Color) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 	return *new(bool)
 }
 
 func (a *app) cockpitView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitCard is one status tile: a tinted icon and title, then its content.
 // Tiles in a row share its width and height.
 func (a *app) cockpitCard(id, title string, icon *ui.SVG, body func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitCardWithActions is cockpitCard with filters and buttons sitting on the
 // title's own row, after the title.
 func (a *app) cockpitCardWithActions(id, title string, icon *ui.SVG, actions func(), body func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitCardWithBadge is cockpitCardWithActions with a badge beside the title.
 func (a *app) cockpitCardWithBadge(id, title string, icon *ui.SVG, badge, actions func(), body func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitPeriodButton is a card's own time-range control: a clock icon and the
@@ -489,13 +489,13 @@ func (a *app) cockpitCardWithBadge(id, title string, icon *ui.SVG, badge, action
 // current one checked. Each card keeps its own period. It returns the new
 // period's index when the user picked another one.
 func cockpitPeriodButton(period int, label string) (int, bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 	return *new(int), *new(bool)
 }
 
 // cockpitTextLink is a small underlined word acting as a button.
 func cockpitTextLink(text, label, tooltip string) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 	return *new(bool)
 }
 
@@ -503,12 +503,12 @@ func cockpitTextLink(text, label, tooltip string) bool {
 // holds roughly the height the finished card has, so the page does not jump when
 // the data arrives, and sits in the middle of that space.
 func cockpitLoading(text string, height float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitMetric is a tile's headline number with what it counts.
 func cockpitMetric(value, caption string, color style.Color) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitCentered puts a card's body in the middle of the space under the
@@ -516,15 +516,15 @@ func cockpitMetric(value, caption string, color style.Color) {
 // body keeps its own height and starts at the top, so nothing is pushed out of
 // the card from above.
 func cockpitCentered(horizontal bool, body func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 func (a *app) cockpitWorkingTreeCard(summary cockpitSummary) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 func (a *app) cockpitCollaborationCard(summary cockpitSummary) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // collabBranch is the branch the Collaboration card is about: the one the user
@@ -576,30 +576,30 @@ func (a *app) confirmPushBranch(branch repository.Branch) {
 // cockpitBranchActionButton is a card header's icon button for an action on a
 // branch; it returns true when pressed.
 func cockpitBranchActionButton(label string, icon *ui.SVG, enabled bool) bool {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 	return *new(bool)
 }
 
 func (a *app) cockpitRecentCard(summary cockpitSummary) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitContributorsCard shows who has been working in a period the user
 // picks: totals and trend, a chart of commits over the period and the most
 // active contributors. It is left out when the session cannot read contributors.
 func (a *app) cockpitContributorsCard(wide bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitCommitChart draws the period's commits as small bars, newest last,
 // each with its date range and count in its tooltip.
 func cockpitCommitChart(stats contributorRangeStats) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }
 
 // cockpitDivergenceBadges shows how far the branch leads and trails its
 // upstream as two coloured badges: green for commits to push, amber for commits
 // to pull, and a quiet grey while a side has none.
 func cockpitDivergenceBadges(ahead, behind int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_cockpit.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit.go
 }

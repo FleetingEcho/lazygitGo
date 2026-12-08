@@ -223,11 +223,11 @@ func (a *app) clearReflogFilter() {
 
 // reflogFilterModal is the reflog's filter dialog, over the page it filters.
 func (a *app) reflogFilterModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/reflog_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/reflog_filter.go
 }
 
 // reflogFilterBody lays the fields out in sections of one label over one
 // control, on a grid: operations four to a row, author and hash side by side.
 func (a *app) reflogFilterBody(draft *reflogFilter, counts map[string]int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/reflog_filter.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/reflog_filter.go
 }

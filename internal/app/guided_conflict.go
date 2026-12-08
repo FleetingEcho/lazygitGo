@@ -40,7 +40,7 @@ func guidedConflictStageExplanation(tab int) guidedStageExplanation {
 // guidedConflictStageGuide is scoped to the section the reader actually sees.
 // Its own measured pane, not the window, selects page-length or concise help.
 func (a *app) guidedConflictStageGuide() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/guided_conflict.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/guided_conflict.go
 }
 
 // guidedOperationStep is a position in the resolution workflow, not saved
@@ -103,5 +103,5 @@ func guidedOperationStepStatus(step, current guidedOperationStep, continueAvaila
 // state. Earlier/Current/Next describe position without claiming that a step
 // completed; in particular, an unmerged file never gets a false resolved tick.
 func (a *app) guidedOperationGuide() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/guided_conflict.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/guided_conflict.go
 }

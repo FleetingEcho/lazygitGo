@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -104,6 +105,80 @@ type trayCloseTestWindow struct {
 	hides     int
 	offs      int
 	onLeave   []func()
+}
+
+type trayLifecycleWindow struct {
+	trayCloseTestWindow
+	closing func(*mygo.CloseEvent)
+	closed  []func()
+}
+
+func (w *trayLifecycleWindow) OnClose(fn func(*mygo.CloseEvent)) func() {
+	w.closing = fn
+	return func() {}
+}
+
+func (w *trayLifecycleWindow) OnClosed(fn func()) func() {
+	w.closed = append(w.closed, fn)
+	return func() {}
+}
+
+func (*trayLifecycleWindow) Show()  {}
+func (*trayLifecycleWindow) Focus() {}
+
+func (w *trayLifecycleWindow) Close() {
+	event := &mygo.CloseEvent{}
+	w.closing(event)
+	if !event.DefaultPrevented() {
+		for _, notify := range w.closed {
+			notify()
+		}
+	}
+}
+
+type recordingTray struct{ removals int }
+
+func (*recordingTray) SetMenu(*mygo.Menu) {}
+func (t *recordingTray) Destroy()         { t.removals++ }
+
+func TestWindowCloseRemovesTrayOnlyAfterUnsavedChangesAreResolved(t *testing.T) {
+	oldTray, ready, quit, onClose := appTray, trayReady, quitting, quitOnClose
+	t.Cleanup(func() {
+		appTray, trayReady, quitting, quitOnClose = oldTray, ready, quit, onClose
+	})
+	s := newShell(nil)
+	page := readyShellTab(s, t.TempDir()).app
+	window := &trayLifecycleWindow{}
+	s.bindWindowClose(window)
+	icon := &recordingTray{}
+	appTray, trayReady, quitting, quitOnClose = icon, true, false, false
+	window.Close()
+	if window.hides != 1 || icon.removals != 0 || appTray != icon {
+		t.Fatal("hiding the window removed its tray icon")
+	}
+
+	quitOnClose, page.settings.QuitOnClose = true, true
+	buffer := &editor.State{Buffer: editor.NewBuffer("original")}
+	buffer.Insert("unsaved")
+	page.code.documents = map[string]*codeDocument{"note.txt": {path: "note.txt", state: buffer}}
+	page.code.tabs = []string{"note.txt"}
+	window.Close()
+	if page.confirm == nil {
+		t.Fatal("closing skipped the pending edit")
+	}
+	page.cancelConfirm()
+	if !trayReady || icon.removals != 0 || appTray != icon {
+		t.Fatal("canceling the unsaved-changes prompt removed the tray icon")
+	}
+
+	window.Close()
+	if page.confirm == nil {
+		t.Fatal("the canceled close lost the edit")
+	}
+	page.confirm.alternative()
+	if icon.removals != 1 || trayReady || appTray != nil {
+		t.Fatalf("confirmed close left tray %v ready=%t after %d removals", appTray, trayReady, icon.removals)
+	}
 }
 
 func (w *trayCloseTestWindow) Hide()              { w.hides++ }

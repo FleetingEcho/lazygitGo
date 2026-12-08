@@ -625,6 +625,38 @@ func TestTerminalSingleShellTabClosesWithoutConfirmation(t *testing.T) {
 	requireTerminalClosed(t, second)
 }
 
+func TestTerminalMiddleClickClosesThePointedTabOrSplit(t *testing.T) {
+	h, peers, first := monitoredTerminalTestApp(t)
+	second := splitMonitoredTerminal(t, h, peers, false)
+	middleClickTab(t, h.tester, "Terminal tab 1")
+	if h.app.confirm == nil || h.app.confirm.title != tr("Close terminal tab") {
+		t.Fatal("middle-clicking a group with two shells skipped confirmation")
+	}
+	if err := h.tester.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	requireTerminalRunning(t, first)
+	requireTerminalRunning(t, second)
+	middleClickTab(t, h.tester, "Focus terminal 1")
+	if _, visible := h.tester.Find("Focus terminal 1"); visible {
+		t.Fatal("the closed terminal split is still visible after release")
+	}
+	requireTerminalClosed(t, first)
+	requireTerminalRunning(t, second)
+	if h.app.terminalSessionCount() != 1 || h.app.activeTerminal().id != 2 {
+		t.Fatal("middle-clicking the inactive split disturbed the selected shell")
+	}
+	middleClickTab(t, h.tester, "Terminal tab 1")
+	requireTerminalClosed(t, second)
+	if _, visible := h.tester.Find("Terminal tab 1"); visible {
+		t.Fatal("the closed terminal tab is still visible after release")
+	}
+	if h.app.term.panelOpen || h.app.confirm != nil {
+		t.Fatal("closing the last idle terminal left the panel or a prompt open")
+	}
+}
+
 func TestTerminalTopLevelTabRenameAndContextMenu(t *testing.T) {
 	h, peers, first := monitoredTerminalTestApp(t)
 	firstID := h.app.term.sessions[0].id

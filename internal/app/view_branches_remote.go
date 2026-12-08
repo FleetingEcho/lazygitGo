@@ -233,34 +233,34 @@ func (a *app) navigateBranchSearch(direction int) {
 // starts reads at a glance: a fold arrow, its name and how many branches match.
 // Pressing it folds the group.
 func (a *app) branchGroupHeader(theme *ui.Theme, group int, name string, count int, folded bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
 }
 
 // remoteManageButtons are the remotes' own actions, on the REMOTE heading: add
 // one, and fetch, edit, open or remove each.
 func (a *app) remoteManageButtons(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
 }
 
 // remoteManageMenu is what can be done with one remote.
 func (a *app) remoteManageMenu(m *ui.Menu, remote repository.Remote, services uiServices) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
 }
 
 // branchListsPane lays out the two groups: stacked with a divider to drag
 // between them while both are open, and a folded one as just its heading.
 func (a *app) branchListsPane(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
 }
 
 // localBranchGroup is the local heading and list.
 func (a *app) localBranchGroup(theme *ui.Theme, lists *branchGroups, folded bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
 }
 
 // remoteBranchGroup is the remote heading and list.
 func (a *app) remoteBranchGroup(theme *ui.Theme, lists *branchGroups, folded bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
 }
 
 // remoteBranchMenu is what a remote branch's row and page offer.
@@ -322,7 +322,7 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 // remoteBranchPage is the right side of the page for a remote branch: what it
 // is and what can be done with it, over its commits and the chosen commit.
 func (a *app) remoteBranchPage(entry remoteBranchEntry) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
 }
 
 // shownBranchName is the name the commits on the page are read by: the full
@@ -340,5 +340,5 @@ func (a *app) shownBranchName() string {
 // branchSearchField is the list's quick search with the filter button at its
 // right. It shows no count: the group headings carry the numbers.
 func (a *app) branchSearchField(onChange func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_branches_remote.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_branches_remote.go
 }

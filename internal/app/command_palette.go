@@ -78,11 +78,11 @@ func (s *shell) commandContext() commandContext {
 // openCommandPalette opens only over ordinary application content. Existing
 // safety forms and confirmations always keep the top-most interaction scope.
 func (s *shell) openCommandPalette() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 func (s *shell) openCommandPaletteWithQuery(query string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 func (s *shell) closeCommandPalette(restore bool) {
@@ -392,15 +392,15 @@ func commandIconSVG(icon commandKind) *ui.SVG {
 }
 
 func (s *shell) commandPaletteView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 func (s *shell) commandPaletteRow(candidate commandCandidate, selected, reveal, pinnable bool, invoke func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 func paletteFilePathLabel(hovered bool, spans []ui.Span) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 func commandModeLabel(mode byte) string {
@@ -440,7 +440,7 @@ func (s *shell) paletteShowsShellOutput() bool {
 }
 
 func (s *shell) paletteShellOutput() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 // trimCommandUses keeps the usage table small: past 200 commands the least
@@ -517,17 +517,17 @@ func paletteTitle(query string, actions bool) string {
 // paletteFilterTable lays a mode's filter words out for its tooltip: the word
 // stands out from what it filters.
 func paletteFilterTable(rows [][2]string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 // paletteRequestFilters is the filter words of the % mode.
 func paletteRequestFilters() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 // paletteCommitFilters is the filter words of the # mode.
 func paletteCommitFilters() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 type paletteMode struct {
@@ -550,15 +550,15 @@ var paletteModes = []paletteMode{
 // has its own info badge whose tooltip says what it finds and shows a query to
 // try, so the one-line hint is not all a user has to go by.
 func paletteModeToggle(open *bool, title string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 func paletteModeGrid() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 func paletteModeHint(mode paletteMode) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/command_palette.go
 }
 
 // paletteChord is the key shown beside a palette command: the one the user

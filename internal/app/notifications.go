@@ -277,7 +277,7 @@ func shorten(text string, limit int) string {
 // flushToasts turns the notifications actions queued into MyGo toasts, at the
 // end of the build pass that has a context to add them with.
 func (a *app) flushToasts() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/notifications.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/notifications.go
 }
 
 // toastViewport gives the notifications the app's look: a card at the top
@@ -286,7 +286,7 @@ func (a *app) flushToasts() {
 // command log after a failure. The newest sits highest, where a new one
 // always shows in the same place, clear of the work the eye was reading.
 func (a *app) toastViewport(topInset float32) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/notifications.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/notifications.go
 }
 
 // toastLook picks the icon and color a notification's kind shows with.

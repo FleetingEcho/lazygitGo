@@ -110,11 +110,11 @@ func overviewSummary(def overviewDef) string {
 }
 
 func (a *app) overviewPickerModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview_picker.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview_picker.go
 }
 
 // overviewPickerRow keeps opening, editing and deleting in one card with
 // separate controls for each action.
 func (a *app) overviewPickerRow(def overviewDef) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/overview_picker.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/overview_picker.go
 }

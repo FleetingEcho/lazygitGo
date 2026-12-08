@@ -241,5 +241,5 @@ func (a *app) homePanel(fill s.Color) s.Color {
 // translucent image lets the theme's solid background preserve text contrast
 // without hiding the picture.
 func (a *app) homeBackgroundView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/home_background.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/home_background.go
 }

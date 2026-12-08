@@ -49,12 +49,12 @@ func operationTooltip(state repository.OperationState) string {
 // Changes pane. Continue and Abort retain the same preflight, fingerprint and
 // confirmation paths they used in the repository header.
 func (a *app) operationControls() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/operation_view.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/operation_view.go
 }
 
 // operationContextView is the compact recovery card above Changes. Every ref,
 // SHA and count comes from Git's live operation metadata; no commit list or
 // short branch name is used to fill in missing facts.
 func (a *app) operationContextView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/operation_view.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/operation_view.go
 }

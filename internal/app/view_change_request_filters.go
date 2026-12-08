@@ -130,7 +130,7 @@ func formatFilterDate(at time.Time) string {
 // filterDateField is an unset field that reads "Any date" until clicked, then a
 // date picker with a button that unsets it again.
 func filterDateField(label string, value *time.Time, extra func()) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_request_filters.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_request_filters.go
 }
 
 func (a *app) applyChangeRequestFilters() {
@@ -147,7 +147,7 @@ func (a *app) applyChangeRequestFilters() {
 	}
 	a.changeRequests.filters = v
 	a.changeRequests.filterOpen = false
-	a.chooseChangeRequestFilter()
+	a.searchChangeRequests()
 }
 
 func (a *app) clearChangeRequestFilters() {
@@ -164,11 +164,11 @@ func recentDate(days int) string {
 }
 
 func (a *app) changeRequestFilterModal() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_request_filters.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_request_filters.go
 }
 
 // pickerField is a text field with a drop-down list: a click or Down shows
 // every option, typing narrows them, and any text can still be entered.
 func (a *app) pickerField(label string, value *string, options []string, placeholder string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_change_request_filters.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_change_request_filters.go
 }

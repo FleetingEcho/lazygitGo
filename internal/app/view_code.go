@@ -10,43 +10,43 @@ import (
 )
 
 func (a *app) codeView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeSidebar() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeFileExplorer() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 // codeRepositoryRootRow makes the opened workspace root a real creation and
 // drop target. A nested workspace has no ancestor rows outside that root.
 func (a *app) codeRepositoryRootRow(theme *ui.Theme) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 // codeWorkspaceFolderButton keeps the current workspace in the compact header.
 // Editing lives in a dialog so navigation cannot change the path accidentally.
 func (a *app) codeWorkspaceFolderButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeEditorActionsButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeSearchSidebar() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeSearchOptionButton(text, label string, active *bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeSearchToggleButton(text, label string, active *bool, rerun bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func codeSearchResultFileCount(matches []workspaceSearchMatch) int {
@@ -58,11 +58,11 @@ func codeSearchResultFileCount(matches []workspaceSearchMatch) int {
 }
 
 func (a *app) codeSearchFileRow(row ui.ListRow, item codeSearchRow) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func codeSearchHighlightSpans(text, query string, caseSensitive bool, theme *ui.Theme) []ui.Span {
@@ -162,37 +162,37 @@ func (a *app) codeLanguageServerPresentationChanged(before []codeLanguageServerS
 // control is just an online-style status icon; names and errors belong to its
 // hover panel rather than consuming the editor toolbar on every frame.
 func (a *app) codeLanguageServersButton() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeEditorPane() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 // codeBlameButton switches between the selected-line annotation and a full
 // file blame gutter. The selected-line annotation stays visible in both modes.
 func (a *app) codeBlameButton(document *codeDocument) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeTabs() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeEmptyEditor() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeDocumentView(document *codeDocument) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeStickySymbolHeader(document *codeDocument) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func (a *app) codeMinimap(document *codeDocument) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_code.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_code.go
 }
 
 func isMDXDocument(name string) bool {

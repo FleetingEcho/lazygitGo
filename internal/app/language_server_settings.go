@@ -175,7 +175,7 @@ func (a *app) loadAdditionalLanguageServerDrafts() {
 }
 
 func (a *app) storeAdditionalLanguageServerDraft(id string) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_server_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_settings.go
 }
 
 func (a *app) invalidateLanguageServerTest() {
@@ -206,7 +206,7 @@ func editLanguageServerLaunch(server languageServerSettings, path string, argume
 }
 
 func (a *app) storeGoLanguageServerDraft() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_server_settings.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_settings.go
 }
 
 func (a *app) goLanguageServerSettings() languageServerSettings {

@@ -65,9 +65,9 @@ func (a *app) validateThemeJSON(text string) (namedCustomTheme, string) {
 }
 
 func (a *app) applyThemeJSON(save bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_json.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_json.go
 }
 
 func (a *app) themeEditorJSONView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_theme_json.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_theme_json.go
 }

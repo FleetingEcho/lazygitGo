@@ -425,5 +425,5 @@ func (a *app) openLanguageSymbols(document *codeDocument) {
 }
 
 func (a *app) codeLanguageDialogView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/language_server_actions.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/language_server_actions.go
 }

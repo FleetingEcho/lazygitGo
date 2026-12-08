@@ -452,24 +452,24 @@ func (a *app) requestMoreCommits() {
 // commitListFooter says whether older commits remain, and reports the read of
 // them, under the commit list History and the Graph share.
 func (a *app) commitListFooter() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // filteredCommitFooter says whether more matches remain below a narrowed
 // commit list, and reports the read of them. The list is History's or the
 // Graph's, whichever the user is on.
 func (a *app) filteredCommitFooter(theme *ui.Theme, target int, query *commitQuery) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 func (a *app) historyView() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // historyListHeader keeps the title, match count and controls on the first
 // line. The applied filter, including a long branch name, gets the second.
 func (a *app) historyListHeader() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // commitEmptyView explains an empty commit list: a filter with no matches, a
@@ -477,13 +477,13 @@ func (a *app) historyListHeader() {
 // names the page, History or the Graph, so the clear and retry controls act on
 // the filter that emptied it.
 func (a *app) commitEmptyView(theme *ui.Theme, target int) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // commitDetailPane is the chosen History or Graph commit. The card itself is
 // also used by Reflog, whose entries name commits but offer different actions.
 func (a *app) commitDetailPane() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // commitDetailCard renders one commit's metadata, changed files, and selected
@@ -527,7 +527,7 @@ const (
 // side-by-side and stacked panes. The two icons stay visible together so the
 // current choice is clear without opening a menu.
 func (a *app) commitDetailsLayoutControl() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // commitDetailsSplit keeps independent divider positions for the two layouts,
@@ -535,7 +535,7 @@ func (a *app) commitDetailsLayoutControl() {
 // leaves half the visual gap beside the divider, keeping the draggable line
 // centered in open space instead of pressed against either pane's content.
 func (a *app) commitDetailsSplit(first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 	return *new(ui.Element)
 }
 
@@ -543,7 +543,7 @@ func (a *app) commitDetailsSplit(first, second func()) ui.Element {
 // divider and collapse state independent.
 func (a *app) commitDetailsSplitWith(width, height *float32, collapsed *bool,
 	first, second func()) ui.Element {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 	return *new(ui.Element)
 }
 
@@ -604,7 +604,7 @@ func (a *app) historyCommitDetailViewState() commitDetailViewState {
 
 func (a *app) commitDetailCard(commit *repository.Commit, emptyLabel string,
 	actionIcons func(repository.Commit)) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 const commitMessageDefaultHeight = float32(120)
@@ -612,52 +612,52 @@ const commitMessageDefaultHeight = float32(120)
 // commitMessageBody shows the message read-only. When a body is present,
 // commitDetailBody places this view above a draggable middle divider.
 func (a *app) commitMessageBody(commit repository.Commit, state commitDetailViewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // commitMessageBodyWithScrollState accepts a distinct widget state when the
 // normal details and fullscreen details are mounted together. A nil state
 // keeps scrolling in the element's own identity instead of sharing a Handle.
 func (a *app) commitMessageBodyWithScrollState(commit repository.Commit, state commitDetailViewState, scrollState *ui.ScrollState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // commitDetailBody is the one presentation used by History, Graph, Reflog,
 // and Branches. Data loading and commit actions remain specific to the caller.
 func (a *app) commitDetailBody(commit *repository.Commit, emptyLabel string,
 	actionIcons func(repository.Commit), state commitDetailViewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // commitDetailMetadataBody reuses the commit metadata and Markdown body
 // without duplicating the files/diff that the fullscreen diff already owns.
 func (a *app) commitDetailMetadataBody(commit *repository.Commit, state commitDetailViewState, scrollState *ui.ScrollState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // commitDetailBodyWithOptions optionally restricts the shared renderer to
 // metadata and message content for the expandable full-window detail pane.
 func (a *app) commitDetailBodyWithOptions(commit *repository.Commit, emptyLabel string,
 	actionIcons func(repository.Commit), state commitDetailViewState, metadataOnly bool, scrollState *ui.ScrollState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // commitFilesAndDiff is the changed files of a commit beside the diff of the one
 // chosen, on the sash the user drags. The commit details and the Worktrees page
 // both draw their changes with it.
 func (a *app) commitFilesAndDiff(commit *repository.Commit, state commitDetailViewState) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 // emptyCommitNotice says why a commit lists no files. A merge is compared with
 // its first parent, so one whose result equals it kept nothing from the other
 // parents; that is a finding about the merge, not a failed read.
 func emptyCommitNotice(commit repository.Commit) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 func internalRecoveryMetadataNotice() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }
 
 func shortParentHash(hash string) string {
@@ -667,5 +667,5 @@ func shortParentHash(hash string) string {
 // commitInfoToggle folds or unfolds the author, time and description of the
 // commit shown in the detail pane.
 func (a *app) commitInfoToggle() {
-	// uiport: stub. Original: git show a64f6cf:internal/app/view_history.go
+	// uiport: stub. Original: git show 6290ff7:internal/app/view_history.go
 }

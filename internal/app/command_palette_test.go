@@ -163,6 +163,25 @@ func TestCommandPaletteStaysClosedOnThePicker(t *testing.T) {
 	}
 }
 
+// A line selection and a maximized diff are part of a page, not dialogs: the palette opens over them.
+func TestCommandPaletteShortcutsOpenOverPageStates(t *testing.T) {
+	for name, enter := range map[string]func(*app){
+		"maximized diff": func(a *app) { a.diffFullscreen = true },
+		"line selection": func(a *app) { a.lineSelectMode = true },
+	} {
+		for _, mods := range []ui.Modifiers{ui.Cmd | ui.Shift, ui.Cmd} {
+			s, tt, a := readyPaletteShell(t)
+			enter(a)
+			tt.Frame()
+			tt.Key(mods, ui.KeyP)
+			tt.Frame()
+			if !s.palette.open {
+				t.Errorf("%s: the palette stayed closed with modifiers %v", name, mods)
+			}
+		}
+	}
+}
+
 func TestCommandPaletteOmitsShortcutPreferences(t *testing.T) {
 	s, tt, _ := readyPaletteShell(t)
 	s.openCommandPalette(nil)

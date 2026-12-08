@@ -195,6 +195,53 @@ func TestQuietRefreshReindexesCodeAfterExternalCheckout(t *testing.T) {
 	}
 }
 
+func TestQuietRefreshKeepsPagedHistoryWhenWorktreeCountsChange(t *testing.T) {
+	root := t.TempDir()
+	current := repository.Worktree{Path: root, Branch: "main", Current: true, Main: true}
+	commits := testCommits(make([]string, repository.SnapshotCommitLimit+1)...)
+	next := repository.Snapshot{
+		Root: root, Branch: "main", Commits: commits[:repository.SnapshotCommitLimit],
+		Worktrees: []repository.Worktree{current},
+	}
+	opener := &liveOpener{snapshot: next}
+	s, _, updated := newLiveShell(t, opener)
+	a := openLiveRepo(t, s, updated, root)
+	a.workspaceTab = sectionChanges
+	a.snapshot.Commits = commits // The user already paged past the snapshot's first page.
+	paging := a.commitsToken
+	refresh := func() {
+		opener.set(next)
+		a.requestQuietRefresh()
+		for a.refreshBusy {
+			updated.waitForUpdate(t)
+		}
+	}
+
+	next.Files = []repository.File{changedFile("tracked.txt")}
+	current.Modified = 1
+	next.Worktrees = []repository.Worktree{current}
+	refresh()
+	if len(a.snapshot.Files) != 1 || a.snapshot.Worktrees[0].Modified != 1 {
+		t.Fatal("quiet refresh missed the modified file or the worktree count")
+	}
+	if a.commitsToken != paging || len(a.snapshot.Commits) != len(commits) {
+		t.Fatal("editing a file reset paged history")
+	}
+
+	current.Ahead = 2
+	next.Worktrees = []repository.Worktree{current}
+	refresh()
+	if a.snapshot.Worktrees[0].Ahead != 2 || a.commitsToken != paging {
+		t.Fatal("a worktree count alone must update the row and preserve history")
+	}
+
+	next.Worktrees = []repository.Worktree{current, {Path: root + "-linked", Branch: "feature"}}
+	refresh()
+	if len(a.snapshot.Worktrees) != 2 || a.commitsToken == paging {
+		t.Fatal("adding a linked worktree did not refresh the ref lists")
+	}
+}
+
 // A file and a commit made in another app appear without the user pressing
 // refresh.
 func TestAQuietRefreshShowsChangesMadeByAnotherApp(t *testing.T) {
