@@ -312,7 +312,32 @@ func (a *app) closeSSHProfileForm() {
 }
 
 func (a *app) submitSSHProfileForm() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/ssh_profiles.go
+	profile, err := a.sshDraftProfile(a.ssh.profileDraft)
+	if err != nil {
+		a.ssh.profileFormError = sshProfileValidationMessage(err)
+		a.ssh.profileFormNotice = ""
+		return
+	}
+	draft := a.ssh.profileDraft
+	updated := false
+	for i := range a.settings.SSHProfiles {
+		if a.settings.SSHProfiles[i].ID == profile.ID {
+			a.settings.SSHProfiles[i] = profile
+			updated = true
+			break
+		}
+	}
+	if !updated {
+		a.settings.SSHProfiles = append(a.settings.SSHProfiles, profile)
+	}
+	persistent := a.saveSSHDraftSecrets(profile.ID, draft)
+	a.saveSettings()
+	a.selectSSHWorkspaceProfile(profile.ID)
+	a.closeSSHProfileForm()
+	a.refreshSSHBrowserOnSelection()
+	if !persistent {
+		a.ssh.workspaceError = tr("Profile saved. Its new credential is available only for this session because the system keychain is unavailable.")
+	}
 }
 
 func (a *app) deleteSSHProfile(profileID string) {

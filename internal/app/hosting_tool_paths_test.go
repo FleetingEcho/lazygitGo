@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -10,6 +8,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestHostingToolPathsDialogSavesAndApplies(t *testing.T) {
@@ -30,7 +29,7 @@ func TestHostingToolPathsDialogSavesAndApplies(t *testing.T) {
 	h.app.pathUserData = t.TempDir()
 
 	h.app.openHostingToolPaths()
-	h.tester.Frame()
+	h.refresh()
 	const help = "Enter executable or folder paths separated by commas. Use double quotes around paths containing commas. SSH workspaces use gh and glab on the remote machine."
 	if h.tester.HasText(help) {
 		t.Fatal("path instructions are shown before hovering")
@@ -39,17 +38,17 @@ func TestHostingToolPathsDialogSavesAndApplies(t *testing.T) {
 	if !ok {
 		t.Fatal("the path dialog has no information badge")
 	}
-	h.tester.Move(badge.X+badge.W/2, badge.Y+badge.H/2)
+	h.tester.MoveTo(ui.Point{X: badge.X + badge.W/2, Y: badge.Y + badge.H/2})
 	h.tester.Advance(time.Second)
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText(help) {
 		t.Fatal("hovering the information badge did not show the path instructions")
 	}
-	h.tester.Move(0, 0)
-	h.tester.Frame()
+	h.tester.MoveTo(ui.Point{X: 0, Y: 0})
+	h.refresh()
 	h.tester.Type(`"` + filepath.Join(dir, "missing") + `", ` + quotedDir)
-	h.tester.Frame()
-	h.tester.Frame()
+	h.refresh()
+	h.refresh()
 	if !h.tester.HasText(filepath.Join(dir, "missing") + " · Not found") {
 		t.Fatal("the missing entry is not reported")
 	}
@@ -65,7 +64,7 @@ func TestHostingToolPathsDialogSavesAndApplies(t *testing.T) {
 	}
 
 	h.app.hostingToolPaths.value = `"` + dir
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("Wrap each quoted path in a pair of double quotes.") {
 		t.Fatal("the dialog did not report the missing closing quote")
 	}
@@ -75,7 +74,7 @@ func TestHostingToolPathsDialogSavesAndApplies(t *testing.T) {
 	}
 
 	h.app.hostingToolPaths.value = quotedDir
-	h.tester.Frame()
+	h.refresh()
 	h.clickButton(t, "Save and reload")
 	if h.app.hostingToolPaths.open || h.app.settings.HostingToolPaths != quotedDir {
 		t.Fatalf("open=%v value=%q", h.app.hostingToolPaths.open, h.app.settings.HostingToolPaths)
