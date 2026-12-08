@@ -587,12 +587,13 @@ func (a *app) historyListHeader() {
 	filtered := func() bool { return a.historyFilter.narrows() }
 	ui.Column().Style(s.Gap(6)).Children(func() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
+		size := header.Size()
 		roomy := func() bool {
 			need := commitHeaderRoomyWidth
 			if filtered() {
 				need += 32 // the button that clears the filter is one more
 			}
-			return a.headerHasRoom(header, need)
+			return a.headerHasRoom(size, need)
 		}
 		header.Children(func() {
 			paneTitle(historyIcon, "Commits")
