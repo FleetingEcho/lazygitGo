@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -19,7 +17,7 @@ func TestCompareModeTabsShareTheTitleRowAboveRefsWithIndividualTooltips(t *testi
 	h := menuTestApp(t)
 	h.press(t, ui.KeyW)
 
-	from, found := h.tester.Access("From ref")
+	from, found := h.tester.AccessNamed("From ref")
 	if !found {
 		t.Fatal("missing From ref input")
 	}
@@ -43,7 +41,7 @@ func TestCompareModeTabsShareTheTitleRowAboveRefsWithIndividualTooltips(t *testi
 		if bounds.Y+bounds.H > from.Bounds.Y {
 			t.Fatalf("%q tab overlaps or follows the From ref input", mode.label)
 		}
-		h.tester.Move(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+		h.tester.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 		h.tester.Advance(time.Second)
 		if !h.tester.HasText(mode.tooltip) || h.tester.HasText(modes[1-index].tooltip) {
 			t.Fatalf("hovering over %q did not show its individual tooltip", mode.label)
@@ -89,7 +87,7 @@ func TestCompareRefsUsesWorkspacePage(t *testing.T) {
 	}
 
 	h.app.setWorkspaceTab(sectionChanges)
-	h.tester.Frame()
+	h.refresh()
 	if h.tester.HasText("From ref") {
 		t.Fatal("Compare refs remained above the newly selected workspace page")
 	}
@@ -99,7 +97,7 @@ func TestCompareRefsUsesWorkspacePage(t *testing.T) {
 	}
 
 	h.app.setWorkspaceTab(sectionCompare)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.compare.from != "HEAD~1" || h.app.compare.to != "HEAD" {
 		t.Fatalf("switching pages reset the refs: %q to %q", h.app.compare.from, h.app.compare.to)
 	}
@@ -144,7 +142,7 @@ func TestCompareRefsPageLoadsFilesAndAppliesOptions(t *testing.T) {
 	if err := h.tester.Click("Toggle whitespace-only diff changes"); err != nil {
 		t.Fatalf("toggle whitespace: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the whitespace-ignoring comparison", func() bool {
 		return calls.has("compare-files:HEAD~1:HEAD:true:3") &&
 			calls.has("compare-file-diff:HEAD~1:HEAD:compare-one.txt:true:3") &&
@@ -156,7 +154,7 @@ func TestCompareRefsPageLoadsFilesAndAppliesOptions(t *testing.T) {
 		if err := h.tester.Click("Change diff context lines"); err != nil {
 			t.Fatalf("change comparison context: %v", err)
 		}
-		h.tester.Frame()
+		h.refresh()
 		h.waitFor(t, "the context change to settle", func() bool {
 			return h.app.compare.appliedOptions.ContextLines == contextLines &&
 				!h.app.compare.filesLoading && h.app.compare.diffState != nil
@@ -188,13 +186,13 @@ func TestCompareRefsPageLoadsFilesAndAppliesOptions(t *testing.T) {
 	// A page switch keeps the completed comparison and the working-tree
 	// selection. Escape does not turn the page back into a closable dialog.
 	h.app.setWorkspaceTab(sectionCompare)
-	h.tester.Frame()
+	h.refresh()
 	h.press(t, ui.KeyEscape)
 	if h.app.workspaceTab != sectionCompare || len(h.app.compare.files) == 0 {
 		t.Error("Escape closed or reset the Compare refs page")
 	}
 	h.app.setWorkspaceTab(sectionChanges)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.diffState != underlyingDiff || h.app.selectedFile != underlyingFile {
 		t.Error("switching comparison pages changed the underlying file or diff")
 	}
@@ -205,7 +203,7 @@ func TestCompareRefsPageLoadsFilesAndAppliesOptions(t *testing.T) {
 		t.Fatal("the repository header still shows the removed Compare refs button")
 	}
 	h.press(t, ui.KeyW)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.workspaceTab != sectionCompare || h.app.compare.from != "HEAD" || h.app.compare.to != "HEAD~1" {
 		t.Error("W did not restore the comparison page and its state")
 	}
@@ -221,7 +219,7 @@ func TestCompareCancelRestoresDefaultsAndClearsResults(t *testing.T) {
 		return len(h.app.compare.files) == 2 && h.app.compare.diffState != nil
 	})
 
-	from, fromFound := h.tester.Access("From ref")
+	from, fromFound := h.tester.AccessNamed("From ref")
 	compare, compareFound := h.tester.AccessByRole(ui.RoleButton, "Compare")
 	refresh, refreshFound := h.tester.AccessByRole(ui.RoleButton, "Refresh comparison")
 	swap, swapFound := h.tester.AccessByRole(ui.RoleButton, "Swap refs")
@@ -229,7 +227,7 @@ func TestCompareCancelRestoresDefaultsAndClearsResults(t *testing.T) {
 	if !fromFound || !compareFound || !refreshFound || !swapFound || !resetFound {
 		t.Fatal("the compact comparison controls are incomplete")
 	}
-	to, toFound := h.tester.Access("To ref")
+	to, toFound := h.tester.AccessNamed("To ref")
 	if !toFound {
 		t.Fatal("missing To ref input")
 	}
@@ -258,7 +256,7 @@ func TestCompareCancelRestoresDefaultsAndClearsResults(t *testing.T) {
 	if err := h.tester.Click("Cancel comparison"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.compare.from != "HEAD~1" || h.app.compare.to != "HEAD" || h.app.compare.context != "3" {
 		t.Fatalf("reset controls = %q to %q, context %q", h.app.compare.from, h.app.compare.to, h.app.compare.context)
 	}
@@ -290,7 +288,7 @@ func TestCompareRefInputsSuggestBranchesAndKeepArbitraryRevisions(t *testing.T) 
 	if err := h.tester.Click("From ref"); err != nil {
 		t.Fatalf("open the source ref choices: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	for _, ref := range []string{"main", "feature", "origin/feature/menus", "v1.0.0"} {
 		if !h.tester.HasText(ref) {
 			t.Fatalf("the source ref choices have no %q: %q", ref, h.texts())
@@ -298,12 +296,12 @@ func TestCompareRefInputsSuggestBranchesAndKeepArbitraryRevisions(t *testing.T) 
 	}
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("menus")
-	h.tester.Frame()
+	h.refresh()
 	if !h.tester.HasText("origin/feature/menus") || h.tester.HasText("origin/main") {
 		t.Fatalf("typing did not filter the ref choices: %q", h.texts())
 	}
 	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Frame()
+	h.refresh()
 	if got := h.app.compare.from; got != "refs/remotes/origin/feature/menus" {
 		t.Fatalf("chosen source ref = %q, want an unambiguous remote branch ref", got)
 	}
@@ -314,7 +312,7 @@ func TestCompareRefInputsSuggestBranchesAndKeepArbitraryRevisions(t *testing.T) 
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("HEAD~2")
 	h.tester.Key(0, ui.KeyTab)
-	h.tester.Frame()
+	h.refresh()
 	if got := h.app.compare.to; got != "HEAD~2" {
 		t.Fatalf("an arbitrary revision was not preserved: %q", got)
 	}
@@ -416,7 +414,7 @@ func TestCompareDropsAnOutdatedFileList(t *testing.T) {
 		{Path: "outdated-result.txt", Status: "M"},
 	}}
 	h.updates.waitForUpdate(t)
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.compare.files) != 1 || h.app.compare.files[0].Path != "new-result.txt" {
 		t.Fatalf("outdated response replaced the current files: %#v", h.app.compare.files)
 	}
@@ -499,9 +497,9 @@ func TestCompareFileTreeSearchKeepsSourceIndicesAndFoldsDirectories(t *testing.T
 	h.app.compare.fileSearch = "app.go"
 	h.app.fileTreeMode = true
 	h.app.clearCompareDiff()
-	h.tester.Frame()
+	h.refresh()
 
-	if !h.tester.HasText("Search files") || !h.tester.HasText("src") || !h.tester.HasText("ui") {
+	if !h.hasNamed("Search files") || !h.tester.HasText("src") || !h.tester.HasText("ui") {
 		t.Fatalf("the searchable comparison tree is incomplete: %q", h.texts())
 	}
 	if !h.tester.HasText("Show files as a flat list") || h.tester.HasText("Expand all directories") ||
@@ -519,7 +517,7 @@ func TestCompareFileTreeSearchKeepsSourceIndicesAndFoldsDirectories(t *testing.T
 	if err := h.tester.Click("Collapse directory src"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if got := visibleCommitTreePaths(h.app.compare.fileRows); len(got) != 1 || got[0] != "src" {
 		t.Fatalf("collapsed comparison rows = %v", got)
 	}
@@ -529,17 +527,17 @@ func TestCompareFileTreeSearchKeepsSourceIndicesAndFoldsDirectories(t *testing.T
 	if err := h.tester.Click("Expand directory src"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("app.go"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.compare.selected != 2 {
 		t.Fatalf("expanding and choosing the nested row targeted source %d", h.app.compare.selected)
 	}
 
 	h.app.compare.fileSearch = "missing"
-	h.tester.Frame()
+	h.refresh()
 	if len(h.app.compare.fileRows) != 0 || h.app.compare.selected != -1 || !h.tester.HasText("No files match this filter") {
 		t.Fatalf("an empty comparison search retained rows or selection: rows=%v selected=%d texts=%q",
 			h.app.compare.fileRows, h.app.compare.selected, h.texts())
@@ -555,9 +553,9 @@ func TestCompareListPaneCollapsesAndRestoresWithoutLosingTheDiff(t *testing.T) {
 	if err := h.tester.Click("Collapse list pane"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.workspacePaneCollapsed[sectionCompare] || !h.tester.HasText("Expand list pane") ||
-		h.tester.HasText("Search files") {
+		h.hasNamed("Search files") {
 		t.Fatalf("the comparison list did not collapse cleanly: %q", h.texts())
 	}
 	if h.app.compare.diffState != diff || h.app.compare.selected != selected {
@@ -566,8 +564,8 @@ func TestCompareListPaneCollapsesAndRestoresWithoutLosingTheDiff(t *testing.T) {
 	if err := h.tester.Click("Expand list pane"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
-	if h.app.workspacePaneCollapsed[sectionCompare] || !h.tester.HasText("Search files") ||
+	h.refresh()
+	if h.app.workspacePaneCollapsed[sectionCompare] || !h.hasNamed("Search files") ||
 		h.app.compare.listWidth != width || h.app.compare.diffState != diff {
 		t.Fatal("restoring the comparison list did not preserve its width and diff")
 	}
@@ -676,7 +674,7 @@ func TestCompareWholeWindowDiffSwitchesFilesAndKeepsAllControls(t *testing.T) {
 	h, calls := compareTestApp(t)
 	ordinaryOptions := h.app.diffOptions
 	h.app.openDiffFullscreen()
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.diffFullscreen || len(h.app.diffFullscreenRows) != len(h.app.compare.files) {
 		t.Fatal("the comparison did not open with its files in the whole-window diff")
 	}
@@ -692,7 +690,7 @@ func TestCompareWholeWindowDiffSwitchesFilesAndKeepsAllControls(t *testing.T) {
 	// The page behind the overlay has the same Changed files heading, so drive
 	// the overlay row's own choice rather than resolving an ambiguous label.
 	h.app.diffFullscreenRows[1].choose()
-	h.tester.Frame()
+	h.refresh()
 	h.waitFor(t, "the second comparison file in the whole-window view", func() bool {
 		return h.app.compare.selected == 1 && h.app.compare.diffKey == "compare-two.txt" &&
 			h.app.compare.diffState != nil && !h.app.compare.diffLoading
@@ -712,25 +710,25 @@ func TestCompareWholeWindowDiffSwitchesFilesAndKeepsAllControls(t *testing.T) {
 func TestCompareSlashSearchAndF3NavigateVisibleFiles(t *testing.T) {
 	h, _ := compareTestApp(t)
 	h.tester.Key(0, ui.KeySlash)
-	h.tester.Frame()
+	h.refresh()
 	h.tester.Type("compare")
-	h.tester.Frame()
+	h.refresh()
 	if h.app.compare.fileSearch != "compare" || h.app.compare.selected != 0 {
 		t.Fatalf("slash did not focus the comparison search: query=%q selected=%d",
 			h.app.compare.fileSearch, h.app.compare.selected)
 	}
 	h.tester.Key(0, ui.KeyF3)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.compare.selected != 1 {
 		t.Fatalf("F3 selected comparison source %d, want the second file", h.app.compare.selected)
 	}
 	h.tester.Key(0, ui.KeyF3)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.compare.selected != 0 {
 		t.Fatalf("wrapping F3 selected comparison source %d, want the first file", h.app.compare.selected)
 	}
 	h.tester.Key(ui.Shift, ui.KeyF3)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.compare.selected != 1 {
 		t.Fatalf("Shift+F3 selected comparison source %d, want the second file", h.app.compare.selected)
 	}
@@ -742,7 +740,7 @@ func TestCompareFileRowContextMenu(t *testing.T) {
 	h.app.beginCompare()
 	h.waitFor(t, "the compared files", func() bool { return len(h.app.compare.files) > 0 })
 	h.app.compare.tab = compareTabFiles
-	h.tester.Frame()
+	h.refresh()
 
 	h.rightClick(t, "compare-two.txt")
 	h.requireMenuLabels(t, "Open in built-in editor", "Blame", "View file changes", "Copy relative path", "Copy absolute path")

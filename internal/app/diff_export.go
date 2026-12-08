@@ -33,7 +33,10 @@ func (a *app) patchDialogDefaultPath(name string) string {
 // printed it, so it can be kept, sent, or applied elsewhere. It is disabled
 // while the pane shows no diff.
 func (a *app) exportDiffButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/diff_export.go
+	iconButton("Save diff", "Save this diff to a file", downloadIcon, func() bool {
+		shown, ok := a.activeDiff()
+		return !ok || shown.patch == ""
+	}, a.exportDiff)
 }
 
 // exportDiff asks where to save the diff the active pane shows and writes it
@@ -62,7 +65,10 @@ func (a *app) exportDiff() {
 // exportCompareDiffButton downloads Git's complete comparison, not a patch
 // assembled from the file viewer. It stays independent of the selected file.
 func (a *app) exportCompareDiffButton() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/diff_export.go
+	iconButton("Save comparison diff", "Download every change between these refs as a patch", downloadIcon, func() bool {
+		return a.compare.appliedFrom == "" || len(a.compare.files) == 0 ||
+			a.compare.filesLoading || a.compare.wholeDiffLoading
+	}, a.exportCompareDiff)
 }
 
 func (a *app) exportCompareDiff() {
