@@ -45,7 +45,7 @@ type commandPaletteState struct {
 	open         bool
 	query        string
 	selected     int
-	scroll       ui.ScrollState
+	scroll       *ui.ScrollState
 	search       ui.Element
 	restore      focusRestoreTarget
 	recent       []commandID
@@ -86,7 +86,40 @@ func (s *shell) openCommandPaletteWithQuery(query string) {
 }
 
 func (s *shell) closeCommandPalette(restore bool) {
-	// uiport: stub. Original: git show a64f6cf:internal/app/command_palette.go
+	if s == nil || !s.palette.open {
+		return
+	}
+	if s.palette.target == nil && !s.palette.history.open {
+		s.rememberPaletteQuery(s.activeApp(), s.palette.query)
+	}
+	s.palette.open = false
+	s.palette.history.open = false
+	s.palette.target = nil
+	if search := &s.palette.commitSearch; search.cancel != nil {
+		search.cancel()
+		*search = paletteCommitSearch{token: search.token}
+	}
+	if run := s.palette.shellRun; run.app != nil {
+		run.app.paletteOutputVisible.Store(false)
+		// A finished command's output is cleared with the window; one still
+		// running stays until it ends (it is in the command log either way).
+		if entry, ok := run.entry(); !ok || !entry.Running {
+			s.palette.shellRun = paletteShellRun{}
+		}
+	}
+	s.palette.query = ""
+	s.palette.selected = 0
+	s.palette.notice = ""
+	if restore && s.palette.restore.app != nil && !s.palette.restore.app.modalOpen() {
+		a := s.palette.restore.app
+		if s.activeApp() == a && s.palette.restore.pane != "" {
+			// finishKeyboardFrame falls back to the section's primary pane if
+			// this identity was removed while the palette was open.
+			a.keyboardFocus = s.palette.restore.pane
+		}
+	}
+	s.palette.restore = focusRestoreTarget{}
+	s.invalidate()
 }
 
 func (s *shell) rememberCommand(id commandID) {

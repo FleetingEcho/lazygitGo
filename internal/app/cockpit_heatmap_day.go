@@ -27,7 +27,7 @@ type heatDayDetail struct {
 	loading bool
 	err     string
 	token   uint64
-	scroll  ui.ScrollState
+	scroll  *ui.ScrollState
 }
 
 // openHeatDay opens the list for one local day of the branch the grid follows.

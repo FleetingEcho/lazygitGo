@@ -17,9 +17,15 @@ type listState struct {
 	// Label is a row's text, for type-ahead and assistive technology.
 	Label func(row int) string
 
+	// EndReached loads more rows as the user nears the end, NearEnd rows
+	// before the last.
+	EndReached func(last int)
+	NearEnd    int
+
 	// Filled in by the view that makes the list.
-	scroll func(row int, align style.Alignment)
-	focus  func()
+	visible func() (first, last int)
+	scroll  func(row int, align style.Alignment)
+	focus   func()
 
 	// A scroll asked for before the list was made.
 	pending      bool
@@ -45,6 +51,14 @@ func (l *listState) ScrollTo(row int, align style.Alignment) {
 
 // ScrollIntoView scrolls as little as shows the row.
 func (l *listState) ScrollIntoView(row int) { l.ScrollTo(row, 0) }
+
+// Visible are the rows the list showed last, 0, 0 before it is made.
+func (l *listState) Visible() (first, last int) {
+	if l.visible == nil {
+		return 0, 0
+	}
+	return l.visible()
+}
 
 // Focus gives the list the keyboard.
 func (l *listState) Focus() {
