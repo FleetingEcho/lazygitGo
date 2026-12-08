@@ -83,11 +83,18 @@ func (a *app) onElementShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def
 // onKeyShortcut is onElementShortcut for a key the element takes only while
 // when says so (nil is always); otherwise the key goes on.
 func (a *app) onKeyShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def shortcutDefinition, when func() bool, run func()) {
-	e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
+	recorded := ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}
+	e.DescribeShortcut(recorded, mods, key)
 	e.OnKey(func(event ui.KeyEvent) bool {
-		if event.Mods != mods || event.Key != key || when != nil && !when() {
+		if event.Mods != mods || event.Key != key {
 			return false
 		}
+		if when != nil && !when() {
+			// The key goes on to the control, which the observer logs as its own.
+			e.DescribeShortcut(ui.ShortcutDescriptor{}, mods, key)
+			return false
+		}
+		e.DescribeShortcut(recorded, mods, key)
 		handler(func() { a.invokeShortcut(def, shortcutCallback(run)) })()
 		return true
 	})

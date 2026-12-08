@@ -439,7 +439,7 @@ func (a *app) localBranchRow(branch repository.Branch, row ui.ListRow) {
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseLocalBranchRow(row.Index()) })))
 	row.Element().PopoverMenu(func(m *ui.Menu) {
-		a.branchRowMenu(m, row, services)
+		a.branchRowMenu(m, row.Index(), services)
 		redraw()
 	})
 }
