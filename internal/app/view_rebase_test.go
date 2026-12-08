@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -80,7 +78,7 @@ func rebaseViewHarness(t *testing.T, width, height int) (*harness, *rebaseViewSe
 	a := newApp(fixedSessionOpener{session: session})
 	a.workspaceTab = sectionHistory
 	h := &harness{app: a, updates: newUpdates()}
-	h.tester = ui.NewTester(a.view, width, height)
+	h.tester = ui.NewTester(a.view, float32(width), float32(height))
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)
@@ -99,7 +97,7 @@ func TestRebaseWorkspaceRendersOperationStepsAtWideAndNarrowWidths(t *testing.T)
 			a.snapshot.Commits = []repository.Commit{{Subject: "ordinary history must not become a rebase plan"}}
 			a.session = fakeSession{snapshot: a.snapshot}
 			a.rebaseModalOpen = true
-			tt := ui.NewTester(a.rebasePlanModal, width, 720)
+			tt := ui.NewTester(a.rebasePlanModal, float32(width), 720)
 			tt.SetDark(true)
 			tt.Frame()
 			for _, want := range []string{
@@ -134,7 +132,7 @@ func TestRebasePlanEditorSubmitsWholeTodoWithDirectives(t *testing.T) {
 	h, session := rebaseViewHarness(t, 1100, 800)
 	session.plan.Text = "exec make test\nlabel onto\nreset onto\nupdate-ref refs/heads/stack/topic\n"
 	h.app.openActiveRebasePlan()
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	if !h.app.rebasePlanEditorOpen || h.app.rebasePlan == nil || !h.tester.HasText("Complete Git rebase todo") {
 		t.Fatalf("active todo editor did not load: open=%v plan=%#v texts=%q", h.app.rebasePlanEditorOpen, h.app.rebasePlan, h.texts())
@@ -147,11 +145,11 @@ func TestRebasePlanEditorSubmitsWholeTodoWithDirectives(t *testing.T) {
 		t.Fatal("test did not reorder the todo")
 	}
 	h.app.rebasePlanError = ""
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Save TODO"); err != nil {
 		t.Fatalf("save active TODO: %v; action error %q", err, h.app.actionError)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	want := "edit-plan:todo-version:approved-operation:" + edited
 	if !session.calls.has(want) {
@@ -173,7 +171,7 @@ func TestRebasePlanEditorActionsFitCompactWindows(t *testing.T) {
 			a.rebasePlan = &plan
 			a.rebasePlanText = plan.Text
 			a.session = fakeSession{}
-			tt := ui.NewTester(a.rebasePlanModal, 360, height)
+			tt := ui.NewTester(a.rebasePlanModal, 360, float32(height))
 			tt.SetDark(true)
 			tt.Frame()
 			for _, label := range []string{"Back", "Save TODO"} {
@@ -233,7 +231,7 @@ func TestRebaseStepActionUsesPlanCASInsteadOfHistoryRewrite(t *testing.T) {
 	state.Steps = append(state.Steps, step)
 	h.app.snapshot.OperationState = &state
 	h.app.changeActiveRebaseStep(step, "reword")
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	wantText := "exec make test\nupdate-ref refs/heads/stack/topic\nreword " + hash + " Pending commit\n"
 	want := "edit-plan:todo-version:approved-operation:" + wantText
@@ -274,11 +272,11 @@ func TestConflictAndRebaseWorkspacesSwitchBothWays(t *testing.T) {
 	h, _ := rebaseViewHarness(t, 1100, 800)
 	h.app.snapshot.Files = []repository.File{{Path: "conflicted.txt", HasMergeConflicts: true, Tracked: true}}
 	h.app.setWorkspaceTab(sectionChanges)
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click("Back to Rebase TODO"); err != nil {
 		t.Fatalf("open Rebase TODO from conflict UI: %v; texts %q", err, h.texts())
 	}
-	h.tester.Frame()
+	h.refresh()
 	// The modal opens over the page the conflict is on, so nothing navigates.
 	if !h.app.rebaseModalOpen || h.app.workspaceTab != sectionChanges || !h.tester.HasText("Rebase TODO") {
 		t.Fatalf("conflict back action did not open real Rebase TODO: %q", h.texts())
@@ -299,7 +297,7 @@ func TestRebaseButtonOpensTheRebaseModalOverHistory(t *testing.T) {
 	if err := h.tester.Click("Open Rebase TODO"); err != nil {
 		t.Fatalf("open Rebase TODO: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if !h.app.rebaseModalOpen || h.app.workspaceTab != sectionHistory {
 		t.Fatalf("the button did not open the modal over History: open=%v tab=%d", h.app.rebaseModalOpen, h.app.workspaceTab)
 	}
@@ -312,7 +310,7 @@ func TestRebaseButtonOpensTheRebaseModalOverHistory(t *testing.T) {
 		t.Fatalf("the History page was replaced instead of covered: %q", h.texts())
 	}
 	h.tester.Key(0, ui.KeyEscape)
-	h.tester.Frame()
+	h.refresh()
 	if h.app.rebaseModalOpen {
 		t.Fatal("Escape did not close the Rebase modal")
 	}
@@ -323,7 +321,7 @@ func TestRebaseButtonOpensTheRebaseModalOverHistory(t *testing.T) {
 func TestRebaseModalHoldsStepsAndTheTodoEditor(t *testing.T) {
 	h, _ := rebaseViewHarness(t, 1100, 800)
 	h.app.openRebaseWorkspace()
-	h.tester.Frame()
+	h.refresh()
 	for _, want := range []string{"Rebase TODO", "Edit TODO", "Close", "refs/heads/stack/topic"} {
 		if !h.tester.HasText(want) {
 			t.Fatalf("the active rebase modal lacks %q: %q", want, h.texts())
@@ -332,7 +330,7 @@ func TestRebaseModalHoldsStepsAndTheTodoEditor(t *testing.T) {
 	if err := h.tester.Click("Edit TODO"); err != nil {
 		t.Fatalf("open the todo editor: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	h.settle(t)
 	if !h.app.rebasePlanEditorOpen || !h.tester.HasText("Complete Git rebase todo") || !h.tester.HasText("Save TODO") {
 		t.Fatalf("the editor did not open inside the modal: %q", h.texts())
@@ -340,7 +338,7 @@ func TestRebaseModalHoldsStepsAndTheTodoEditor(t *testing.T) {
 	if err := h.tester.Click("Back"); err != nil {
 		t.Fatalf("go back to the steps: %v", err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if h.app.rebasePlanEditorOpen || !h.app.rebaseModalOpen || !h.tester.HasText("Edit TODO") {
 		t.Fatalf("Back did not return to the rebase overview: editor=%v modal=%v", h.app.rebasePlanEditorOpen, h.app.rebaseModalOpen)
 	}
