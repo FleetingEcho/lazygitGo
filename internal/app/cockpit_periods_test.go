@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -24,8 +22,8 @@ func overviewPeriodsApp(t *testing.T) *harness {
 		health: repository.BranchHealth{Default: "main"},
 	}
 	h.app.setWorkspaceTab(sectionOverview)
-	h.tester.SetSize(1280, 2400)
-	h.tester.Frame()
+	h.tester.Resize(1280, 2400)
+	h.refresh()
 	h.waitFor(t, "the history reads", func() bool {
 		in := h.app.cockpit.insights
 		return h.app.cockpit.contributors.loaded && in.healthLoaded && in.heatLoaded
@@ -38,11 +36,11 @@ func pickPeriod(t *testing.T, h *harness, button, period string) {
 	if err := h.tester.Click(button); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 	if err := h.tester.Click(period); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Frame()
+	h.refresh()
 }
 
 // The Contributors period reads twice its length of history, so choosing a

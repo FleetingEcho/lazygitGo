@@ -1,8 +1,10 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -189,7 +191,143 @@ const cockpitActivityRowExtra = 24
 // cockpitBranchHealthCard lists the branches that may need care: merged ones
 // that can go, stale ones and ones far behind the default branch.
 func (a *app) cockpitBranchHealthCard() {
-	// uiport: stub. Original: git show 6290ff7:internal/app/view_cockpit_insights.go
+	insights := &a.cockpit.insights
+	actions := func() {
+		cockpitTextLink(tr("All"), tr("Open Branches"), func() string { return tr("Open the Branches page") },
+			func() { a.setWorkspaceTab(sectionBranches) })
+	}
+	type shape struct {
+		loaded      bool
+		err, groups string
+		category    int
+	}
+	ui.Show(live(func() bool { return !insights.healthUnavailable }), func() {
+		a.cockpitCardWithActions("branch-health", "Branch health", branchesIcon, actions, func() {
+			ui.DynamicOn(live(func() shape {
+				now := shape{loaded: insights.healthLoaded, err: insights.healthErr, category: insights.healthCategory}
+				var groups strings.Builder
+				fmt.Fprint(&groups, insights.health.Default)
+				for index, group := range insights.health.Groups {
+					for _, branch := range group {
+						fmt.Fprintf(&groups, "|%d %s %d %d", index, branch.Name, branch.Behind, branch.LastCommit)
+					}
+				}
+				now.groups = groups.String()
+				return now
+			}), func(shape) { a.cockpitBranchHealth() })
+		})
+	})
+}
+
+func (a *app) cockpitBranchHealth() {
+	insights := &a.cockpit.insights
+	theme := ui.Untrack(ui.Current().Theme)
+	switch {
+	case insights.healthErr != "":
+		ui.Text(tr("Could not read the branches")).Style(s.FontWeight(s.Bold), smallText(1))
+		ui.Text(insights.healthErr).Style(s.TextColor(s.Palette.Danger), smallText(1))
+		return
+	case !insights.healthLoaded:
+		cockpitLoading(tr("Reading the branches…"), 130)
+		return
+	}
+	health := insights.health
+	// Three short tabs: the number and one word. What each group means (and
+	// its threshold) is in its tooltip, so the card stays quiet when nothing
+	// needs care.
+	categories := []struct {
+		name    string
+		meaning string
+		color   s.Color
+	}{
+		{tr("Merged"), tr("merged — safe to delete"), s.Palette.Success},
+		{tr("Stale"), trf("stale (%d+ days)", branchStaleDays), s.Palette.Warning},
+		{tr("Far behind"), trf("far behind (%d+ commits)", branchFarBehindAfter), s.Palette.Danger},
+	}
+	// A group with nothing in it cannot be chosen, and the list never opens on
+	// an empty one while another has branches.
+	selected := min(max(insights.healthCategory, 0), len(categories)-1)
+	first := -1
+	for index := range categories {
+		if len(health.Groups[index]) > 0 {
+			first = index
+			break
+		}
+	}
+	if first < 0 {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(commitIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Success))
+			ui.Text(tr("All branches are healthy")).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+		})
+		return
+	}
+	if len(health.Groups[selected]) == 0 {
+		selected = first
+	}
+	// Left: the groups as a vertical tab list. Right: the chosen group's
+	// branches, each opening in Branches. A row says only what matters for its
+	// group: how old, or how far behind.
+	now := time.Now()
+	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	cockpitCentered(false, func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Align(s.Stretch), s.Gap(10)).Children(func() {
+			ui.Column().Label(tr("Branch groups")).Style(s.Width(150), s.NoShrink(true), s.Gap(2), s.Justify(s.SpaceEvenly)).Children(func() {
+				for index, category := range categories {
+					count := len(health.Groups[index])
+					active := selected == index
+					// Every tab has the same layout: dot, name, then the count at the
+					// right edge, so the three line up whatever their state.
+					tab := navButtonBase().Label(fmt.Sprintf("%d %s", count, category.name)).Tooltip(category.meaning).
+						Selected(active).Disabled(count == 0).OnClick(handler(func() { insights.healthCategory = index }))
+					tab.Style(s.Width(s.Fill), s.MinWidth(0), s.Height(32), s.Gap(8), s.Padding(0, 10), s.Align(s.Center), rounded)
+					switch {
+					case active:
+						tab.Style(s.Background(category.color.Alpha(0.14)), s.Checked(s.Background(category.color.Alpha(0.14)), s.TextColor(s.Palette.Text)))
+					case count > 0:
+						tab.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+					}
+					tab.Children(func() {
+						dot, label, number := category.color, s.Palette.Text, s.Palette.TextMuted
+						if count == 0 {
+							dot, label = s.Palette.TextMuted.Alpha(0.35), s.Palette.TextMuted.Alpha(0.6)
+						}
+						if active {
+							number = category.color
+						}
+						ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(dot), s.NoShrink(true))
+						ui.Text(category.name).Style(smallText(1), s.TextColor(label), s.SingleLine(true), s.Width(0), s.Grow(1), s.MinWidth(0))
+						ui.Text(fmt.Sprintf("%d", count)).Style(smallText(1), s.FontWeight(s.Bold), s.TextColor(number), s.SingleLine(true), s.NoShrink(true))
+					})
+				}
+			})
+			ui.Box().Style(s.Width(1), s.AlignSelf(s.Stretch), s.Background(s.Palette.Border.Alpha(0.6)), s.NoShrink(true))
+			// The list scrolls when there are many.
+			ui.ScrollView().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxHeight(158)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
+					for _, branch := range health.Groups[selected] {
+						row := navButtonBase().Role(ui.RoleOption).Label(branch.Name).
+							OnClick(handler(func() { a.revealBranch(branch.Name) }))
+						row.Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(4, 6), s.Align(s.Center), s.NoShrink(true), rounded,
+							s.Hover(s.Background(s.Palette.SurfaceHover)))
+						row.Children(func() {
+							ui.Icon(branchIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+							ui.Text(branch.Name).Tooltip(branch.Name).Style(s.SingleLine(true), s.Width(0), s.Grow(1), s.MinWidth(0))
+							detail := cockpitBranchAge(branch.LastCommit, now)
+							behind := selected == branchCategoryBehind && branch.Behind > 0
+							if behind {
+								detail = health.Default
+							}
+							ui.Text(detail).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+							if behind {
+								countView(arrowDownIcon, strconv.Itoa(branch.Behind),
+									trf("Commits on %s that this branch does not have.", health.Default), s.TextColor(s.Palette.Warning), theme.FontSize-1)
+							}
+						})
+					}
+				})
+			})
+		})
+	})
 }
 
 func (a *app) localBranch(name string) (repository.Branch, bool) {

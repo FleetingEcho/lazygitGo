@@ -1,5 +1,3 @@
-//go:build uiport
-
 package app
 
 import (
@@ -37,9 +35,9 @@ func TestOverviewWorkingTreePieStaysInsideItsCard(t *testing.T) {
 			if test.conflicts {
 				h.app.snapshot.Files = append(h.app.snapshot.Files, repository.File{Path: "three.txt", HasMergeConflicts: true})
 			}
-			h.tester.SetSize(test.width, test.height)
+			h.tester.Resize(float32(test.width), float32(test.height))
 			for range 4 {
-				h.tester.Frame()
+				h.refresh()
 			}
 			// Scroll down the page and keep the frame that shows the most of the card.
 			var card, pie ui.Rect
@@ -63,8 +61,8 @@ func TestOverviewWorkingTreePieStaysInsideItsCard(t *testing.T) {
 				if shownCard.H > card.H {
 					card, pie, legend = shownCard, shownPie, shownLegend
 				}
-				h.tester.Scroll(float32(test.width)/2, float32(test.height)/2, 0, 30)
-				h.tester.Frame()
+				h.tester.Scroll(ui.Point{X: float32(test.width) / 2, Y: float32(test.height) / 2}, 0, 30)
+				h.refresh()
 			}
 			if pie.W < cockpitWorkPieMinWidth || pie.H < cockpitWorkPieMinSize {
 				t.Fatalf("pie is cut off or missing: card=%+v pie=%+v", card, pie)
