@@ -384,6 +384,22 @@ func (a *app) stopKey(stop *keyStop, event ui.KeyEvent) bool {
 	return true
 }
 
+// keepStopArrows gives a menu button that is a stop its Up and Down back: the
+// button opens its menu with them, ahead of the stop's own keys. Where they
+// lead nowhere it still does.
+func keepStopArrows(el ui.Element) {
+	stop := stopOf(el)
+	if stop == nil {
+		return
+	}
+	el.OnKey(func(event ui.KeyEvent) bool {
+		if event.Key != ui.KeyUp && event.Key != ui.KeyDown {
+			return false
+		}
+		return buttonSink != nil && buttonSink.stopKey(stop, event)
+	})
+}
+
 // barMember records a button of the page being made.
 func barMember(button ui.Element) { recordStop(button, kindButton) }
 

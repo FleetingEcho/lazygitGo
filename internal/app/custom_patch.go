@@ -763,6 +763,7 @@ func (a *app) customPatchEntriesFooter() {
 				Style(s.TextColor(s.Palette.TextMuted), smallText(2))
 			button := navButton(tr("History actions"))
 			button.PopoverMenuButton(a.customPatchHistoryMenu)
+			keepStopArrows(button)
 			button.Disabled(liveBool(empty))
 		})
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {

@@ -137,6 +137,7 @@ func renderActionControl(action actionControl, showLabel bool) ui.Element {
 					menuItem.OnClick(handler(item.run))
 				}
 			})
+			keepStopArrows(button)
 		} else {
 			button.OnClick(handler(func() {
 				if !action.off() && action.run != nil {

@@ -912,6 +912,7 @@ func (a *app) changesMoreActions() {
 		menu.Separator()
 		a.fileTreeMenuItems(menu, fileTreeChangesScope, changeFilePaths(a.snapshot.Files))
 	})
+	keepStopArrows(more)
 }
 
 // commitBox keeps the commit message and action on one line. The destination
@@ -924,7 +925,7 @@ func (a *app) commitBox() {
 			s.Height(34), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			cockpitRadius(0), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
 			input := ui.TextInputBase(bind(&a.commitSummary)).Placeholder(tr("Commit message"))
-			recordedInput(input.Element).Label(tr("Commit message")).Tooltip(live(func() string {
+			recordedField(input.Element).Label(tr("Commit message")).Tooltip(live(func() string {
 				branch := a.snapshot.Branch
 				if branch == "" {
 					branch = "HEAD"
@@ -960,7 +961,7 @@ func (a *app) changesFilter() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		field := ui.SearchField(bind(&a.fileSearch))
 		field.Placeholder(tr("Search files"))
-		a.sectionSearch[sectionChanges] = recordedInput(field.Element).Label(tr("Search files")).Style(s.Grow(1), s.MinWidth(0))
+		a.sectionSearch[sectionChanges] = recordedField(field.Element).Label(tr("Search files")).Style(s.Grow(1), s.MinWidth(0))
 		a.searchNavigationButtons(live(func() bool { return strings.TrimSpace(a.fileSearch) != "" }))
 		a.changesFilterPopover()
 	})

@@ -74,6 +74,7 @@ func (a *app) themeMenuButton(button ui.Element) {
 		})
 	})
 	button.PopoverMenuButton(a.themeMenuItems)
+	keepStopArrows(button)
 }
 
 // themeMenuItems writes the theme catalog into a menu, marking the chosen
@@ -1500,6 +1501,7 @@ func (a *app) themeSelectButton() {
 		ui.Icon(chevronDownIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
 	button.PopoverMenuButton(a.themeMenuItems)
+	keepStopArrows(button)
 }
 
 var (

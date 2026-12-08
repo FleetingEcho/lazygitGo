@@ -412,7 +412,9 @@ func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
 }
 
 func (a *app) pickerLauncher(split, empty, stackPath bool) {
-	launcher := ui.Column().Key("workspace-launcher").Style(s.Gap(22), s.Width(s.Fill))
+	// The launcher and the recent list are read one after the other by the
+	// keys, however their lines meet side by side.
+	launcher := recordGroup(ui.Column().Key("workspace-launcher")).Style(s.Gap(22), s.Width(s.Fill))
 	align := s.Center
 	titleSize := float32(30)
 	switch {
@@ -570,7 +572,7 @@ func (a *app) recentSectionView(split, showTime bool) {
 	actionWidth := float32(84)
 	rowHeight := recentRowHeight
 	gap := float32(12)
-	section := ui.Column().Key("workspace-recent").Style(s.Grow(1), s.MinWidth(0))
+	section := recordGroup(ui.Column().Key("workspace-recent")).Style(s.Grow(1), s.MinWidth(0))
 	if split {
 		rowHeight = recentSplitRowHeight
 		gap = 20
@@ -828,9 +830,10 @@ func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected f
 		}
 		action(trf("Open %s in editor", repo.Path), tr(editorTooltip), fileCodeIcon).
 			OnClick(handler(func() { a.openRecentInEditor(repo.Path) }))
-		action(tr("More actions")+" "+repo.Path, tr("More actions"), moreIcon).
+		more := action(tr("More actions")+" "+repo.Path, tr("More actions"), moreIcon).
 			PopoverMenuButton(func(m *ui.Menu) { a.recentRowMenu(m, repo, services) },
 				ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}})
+		keepStopArrows(more)
 	})
 	return first
 }
@@ -844,6 +847,7 @@ func (a *app) recentWorktreeMenu(window *ui.Context, button ui.Element, source s
 	state := &a.homeWorktrees
 	button.PopoverMenuButton(func(m *ui.Menu) { a.homeWorktreeMenu(m, source) },
 		ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}, Open: open})
+	keepStopArrows(button)
 	ui.Watch(open.Get, func(on, was bool) {
 		if was && !on && !rebuilding && state.dropdown && state.source == source {
 			state.menuOpen = false
