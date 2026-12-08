@@ -360,9 +360,6 @@ func TestEveryCommitCommandWorksFromEveryControl(t *testing.T) {
 			for _, control := range command.controls {
 				page, command, control := page, command, control
 				t.Run(page.name+"/"+command.name+" via "+control.kind, func(t *testing.T) {
-					if page.tab != sectionHistory {
-						t.Skip("uiport: the Graph view is not ported yet")
-					}
 					h, calls := historyHarness(t)
 					if page.tab != sectionHistory {
 						h.app.setWorkspaceTab(page.tab)

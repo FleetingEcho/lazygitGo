@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"image/color"
 	"testing"
+	"time"
 )
 
 func TestBatchMenuButtonAndClearSelection(t *testing.T) {
@@ -148,5 +149,116 @@ func TestBatchSelectionBarStaysVisibleWhenEmpty(t *testing.T) {
 	}
 	if h.tester.HasText("0 selected") {
 		t.Fatal("cancel left the batch-selection bar visible")
+	}
+}
+
+func TestBatchContextMenuConfirmsAndRunsSelection(t *testing.T) {
+	for _, section := range []int{sectionHistory, sectionGraph} {
+		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
+			h, calls := historyHarness(t)
+			h.app.workspaceTab = section
+			h.refresh()
+			for _, subject := range []string{"Second commit", "Initial commit"} {
+				h.rightClick(t, subject)
+				h.chooseMenuItem(t, "Toggle batch selection")
+			}
+			if len(h.app.selectedCommitsForBatch()) != 2 {
+				t.Fatal("selection was not retained")
+			}
+			h.rightClick(t, "Second commit")
+			h.requireMenuLabels(t, "Cherry-pick selected commits", "Squash selected commits", "Fixup selected commits", "Drop selected commits", "Move selected commits toward HEAD", "Move selected commits toward older history")
+			h.chooseMenuItem(t, "Squash selected commits")
+			if h.app.confirm == nil || calls.has("batch-edit:squash") {
+				t.Fatal("batch action bypassed confirmation")
+			}
+			if err := h.tester.Click("Apply"); err != nil {
+				t.Fatal(err)
+			}
+			h.waitFor(t, "batch rewrite", func() bool { return calls.has("batch-edit:squash") && !h.app.actionBusy })
+			if len(h.app.commitSelection) != 0 {
+				t.Fatal("completed rewrite left stale selection")
+			}
+			h.tester.Frame()
+			h.tester.Frame()
+		})
+	}
+}
+
+func TestBatchSelectionModeHidesAndClearsSelection(t *testing.T) {
+	for _, section := range []int{sectionHistory, sectionGraph} {
+		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
+			h, _ := historyHarness(t)
+			h.app.workspaceTab = section
+			h.refresh()
+			if _, found := h.tester.Find("Select commit for batch actions"); found {
+				t.Fatal("commit checkboxes are visible before multi-select is enabled")
+			}
+			if err := h.tester.Click("Select multiple commits"); err != nil {
+				t.Fatal(err)
+			}
+			h.tester.Frame()
+			if _, found := h.tester.Find("Select commit for batch actions"); !found {
+				t.Fatal("multi-select did not reveal commit checkboxes")
+			}
+			h.app.commitSelection = map[string]bool{"c2c2c2c2": true}
+			if err := h.tester.Click("Select multiple commits"); err != nil {
+				t.Fatal(err)
+			}
+			h.tester.Frame()
+			if h.app.commitSelectionMode || len(h.app.commitSelection) != 0 || len(h.app.selectedCommitsForBatch()) != 0 {
+				t.Fatal("leaving multi-select retained a hidden selection")
+			}
+			if _, found := h.tester.Find("Select commit for batch actions"); found {
+				t.Fatal("commit checkboxes stayed visible after multi-select was disabled")
+			}
+		})
+	}
+}
+
+func TestBatchSelectionClickingCommitTextTogglesCheckmark(t *testing.T) {
+	for _, section := range []int{sectionHistory, sectionGraph} {
+		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
+			h, _ := historyHarness(t)
+			h.app.workspaceTab = section
+			h.app.commitSelectionMode = true
+			h.refresh()
+			clicked, found := h.tester.AccessByRole(ui.RoleListItem, "Initial commit")
+			if !found {
+				t.Fatal("missing commit row")
+			}
+			x, y := clicked.Bounds.X+clicked.Bounds.W/2, clicked.Bounds.Y+clicked.Bounds.H/2
+			h.tester.ClickAt(ui.Point{X: x, Y: y})
+			h.tester.Frame()
+			if !h.app.commitSelection["c1c1c1c1"] {
+				t.Fatal("clicking commit text did not check it for batch actions")
+			}
+			h.tester.Advance(time.Second)
+			h.tester.ClickAt(ui.Point{X: x, Y: y})
+			h.tester.Frame()
+			if h.app.commitSelection["c1c1c1c1"] {
+				t.Fatal("clicking checked commit text did not uncheck it")
+			}
+			checkbox, found := h.tester.Find("Select commit for batch actions")
+			if !found {
+				t.Fatal("missing selection checkbox")
+			}
+			h.tester.ClickAt(ui.Point{X: checkbox.X + checkbox.W/2, Y: checkbox.Y + checkbox.H/2})
+			h.tester.Frame()
+			if len(h.app.selectedCommitsForBatch()) != 1 {
+				t.Fatal("a checkbox click toggled more than once")
+			}
+			h.app.cancelCommitSelection()
+			h.tester.Frame()
+			clicked, found = h.tester.AccessByRole(ui.RoleListItem, "Initial commit")
+			if !found {
+				t.Fatal("missing ordinary commit row")
+			}
+			h.tester.Advance(time.Second)
+			h.tester.ClickAt(ui.Point{X: clicked.Bounds.X + clicked.Bounds.W/2, Y: clicked.Bounds.Y + clicked.Bounds.H/2})
+			h.tester.Frame()
+			if h.app.commitSelectionMode || len(h.app.commitSelection) != 0 {
+				t.Fatal("ordinary commit text click entered or changed batch selection")
+			}
+		})
 	}
 }
