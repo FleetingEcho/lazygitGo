@@ -203,16 +203,20 @@ func (r *sshCmdObjRunner) runWithOutputContext(ctx context.Context, command *osc
 }
 
 func (r *sshCmdObjRunner) RunWithOutputs(command *oscommands.CmdObj) (string, string, error) {
+	return r.runWithOutputsContext(context.Background(), command)
+}
+
+func (r *sshCmdObjRunner) runWithOutputsContext(ctx context.Context, command *oscommands.CmdObj) (string, string, error) {
 	if command.Mutex() != nil {
 		command.Mutex().Lock()
 		defer command.Mutex().Unlock()
 	}
 	r.prepare(command)
 	if command.ShouldStreamOutput() {
-		return "", "", r.runAndStream(command)
+		return "", "", r.runAndStreamContext(ctx, command)
 	}
 	var stdout, stderr bytes.Buffer
-	err := r.execute(context.Background(), command, command.GetCmd().Stdin, &stdout, &stderr)
+	err := r.execute(ctx, command, command.GetCmd().Stdin, &stdout, &stderr)
 	stderrText, err := sanitisedRemoteOutput(stderr.Bytes(), err)
 	return stdout.String(), stderrText, err
 }

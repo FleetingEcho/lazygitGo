@@ -1271,7 +1271,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, index int, guides 
 		} else {
 			// In a narrow list the +/- counts would push the name out; they come
 			// back with the pane's width, and the diff header still has them.
-			if w := element.Bounds().W; w == 0 || w >= changeRowStatsMinWidth {
+			if w := element.Bounds().W; !a.snapshot.FileStatsDeferred && (w == 0 || w >= changeRowStatsMinWidth) {
 				fileDiffStatCounts(row.Context, file.Path, file.LinesAdded, file.LinesDeleted, row.Selected())
 			}
 			if reveal {
