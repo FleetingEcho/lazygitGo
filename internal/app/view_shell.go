@@ -821,7 +821,7 @@ func (a *app) navView() {
 						return s.TextColor(s.Palette.TextMuted)
 					}))
 					ui.Text(tr(workspaceSections[section])).Style(s.Grow(1), s.SingleLine(true))
-					ui.Show(liveBool(func() bool { return a.sectionCount(section) > 0 }), func() {
+					ui.Show(liveBool(func() bool { return a.sectionCountShown(section) && a.sectionCount(section) > 0 }), func() {
 						ui.Badge(live(func() string { return strconv.Itoa(a.sectionCount(section)) }))
 					})
 				})
@@ -870,6 +870,42 @@ func (a *app) setWorkspaceTab(tab int) {
 // isCommitSection reports whether a workspace section lists commits.
 func isCommitSection(tab int) bool {
 	return tab == sectionHistory || tab == sectionGraph
+}
+
+// countableSections are the sidebar tabs that have a count to show.
+var countableSections = []int{sectionChanges, sectionBranches, sectionStash, sectionTags,
+	sectionWorktrees, sectionAgents, sectionSubmodules}
+
+// Only Changes shows its count unless the user asks for more.
+var defaultCountSections = []string{workspaceSectionIDs[sectionChanges]}
+
+// normalizeCountSections keeps the known countable ids once each. Only nil
+// falls back to the default: an empty list is the choice to show no counts.
+func normalizeCountSections(chosen []string) []string {
+	if chosen == nil {
+		return slices.Clone(defaultCountSections)
+	}
+	normalized := []string{}
+	for _, section := range countableSections {
+		if id := workspaceSectionIDs[section]; slices.Contains(chosen, id) {
+			normalized = append(normalized, id)
+		}
+	}
+	return normalized
+}
+
+func (a *app) sectionCountShown(section int) bool {
+	return slices.Contains(a.settings.CountSections, workspaceSectionIDs[section])
+}
+
+func (a *app) setSectionCountShown(section int, shown bool) {
+	id := workspaceSectionIDs[section]
+	chosen := slices.DeleteFunc(append([]string{}, a.settings.CountSections...),
+		func(other string) bool { return other == id })
+	if shown {
+		chosen = append(chosen, id)
+	}
+	a.settings.CountSections = normalizeCountSections(chosen)
 }
 
 // sectionCount is the badge a sidebar section shows, 0 for none. History and

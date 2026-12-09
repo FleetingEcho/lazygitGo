@@ -70,12 +70,12 @@ func TestToolbarVisibilitySettingsToggleIndependently(t *testing.T) {
 		}
 	}
 
+	scrollSettingIntoView(t, h.tester, h.refresh, "Show Pull in header")
 	if err := h.tester.Click("Show Pull in header"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 500)
-	h.refresh()
+	scrollSettingIntoView(t, h.tester, h.refresh, "Show Activity & recovery in status bar")
 	if err := h.tester.Click("Show Activity & recovery in status bar"); err != nil {
 		t.Fatal(err)
 	}

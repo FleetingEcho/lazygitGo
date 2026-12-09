@@ -126,6 +126,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 
 	{settingsPageWorkspace, "Workspace sections", "The tabs the sidebar lists"},
 	{settingsPageWorkspace, "Sidebar tabs", "Click to toggle; drag to reorder"},
+	{settingsPageWorkspace, "Sidebar counts", "Choose which tabs show their item count"},
 	{settingsPageWorkspace, "Toolbar buttons", "Choose which global actions stay visible"},
 	{settingsPageWorkspace, "Header toolbar", "Repository, editor, and application actions"},
 	{settingsPageWorkspace, "Status bar", "Command, pull request, terminal, and help actions"},
