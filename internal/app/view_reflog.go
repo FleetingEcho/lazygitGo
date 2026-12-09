@@ -27,43 +27,43 @@ func (a *app) syncReflogRow() {
 }
 
 func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services uiServices) {
-	m.Item(tr("Copy commit hash")).OnClick(func() {
+	m.Item(tr("Copy commit hash")).OnClick(handler(func() {
 		a.notifyCopied(services, "commit hash", entry.Hash)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Show in History")).Disabled(!a.sectionVisible(sectionHistory)).OnClick(func() {
+	m.Item(tr("Show in History")).Disabled(!a.sectionVisible(sectionHistory)).OnClick(handler(func() {
 		a.showCommitInSection(sectionHistory, entry.Hash)
-	})
-	m.Item(tr("Show in Graph")).Disabled(!a.sectionVisible(sectionGraph)).OnClick(func() {
+	}))
+	m.Item(tr("Show in Graph")).Disabled(!a.sectionVisible(sectionGraph)).OnClick(handler(func() {
 		a.showCommitInSection(sectionGraph, entry.Hash)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Checkout commit (detached)")).Disabled(a.actionBusy).OnClick(func() {
+	m.Item(tr("Checkout commit (detached)")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmCheckoutCommit(entry)
-	})
-	m.Item(tr("Create a branch here")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Create a branch here")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.openCommitBranchForm(entry)
-	})
-	m.Item(tr("Create a tag here")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Create a tag here")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.openCommitTagForm(entry)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).OnClick(func() {
+	m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmCommitActionFor(entry, false)
-	})
-	m.Item(tr("Revert commit")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Revert commit")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmCommitActionFor(entry, true)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Soft reset here")).Disabled(a.actionBusy).OnClick(func() {
+	m.Item(tr("Soft reset here")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmResetCommit(entry, repository.ResetSoft)
-	})
-	m.Item(tr("Mixed reset here")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Mixed reset here")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmResetCommit(entry, repository.ResetMixed)
-	})
-	m.Item(tr("Hard reset here")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Hard reset here")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmResetCommit(entry, repository.ResetHard)
-	})
+	}))
 }
 
 func (a *app) reflogActionIcons(entry repository.Commit) {

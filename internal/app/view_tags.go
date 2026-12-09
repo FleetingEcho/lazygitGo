@@ -73,7 +73,8 @@ func (a *app) beginCreateTag() {
 		func(ctx context.Context, session repository.Session) error {
 			return session.CreateTag(ctx, name, ref, message, annotated)
 		}, func() {
-			a.selectedTag = selectedTagIndex(a.snapshot.Tags, name)
+			a.wantTag = name
+			a.chooseWantedTag()
 			a.syncTagRow()
 			a.tagName = ""
 			a.tagRef = ""
@@ -388,6 +389,12 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 		ui.Show(live(func() bool { return *shown }), func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
 				input := ui.TextInput(bind(&a.tagRemote))
+				input.AutoFocus()
+				input.OnSubmit(handler(func() {
+					if !a.actionBusy && strings.TrimSpace(a.tagRemote) != "" {
+						run()
+					}
+				}))
 				recordedField(input.Element).Label(tr("Remote name")).Style(s.Grow(1))
 				navButton(tr(cancel)).Disabled(liveBool(busy)).OnClick(handler(func() { *shown = false }))
 				navPrimaryButton(tr(confirm)).Disabled(liveBool(func() bool {
@@ -482,4 +489,17 @@ func (a *app) confirmDeleteRemoteTag() {
 				})
 		},
 	})
+}
+
+// chooseWantedTag chooses the tag just created once the list has it.
+func (a *app) chooseWantedTag() {
+	if a.wantTag == "" {
+		return
+	}
+	for i, tag := range a.snapshot.Tags {
+		if tag.Name == a.wantTag {
+			a.selectedTag, a.wantTag = i, ""
+			return
+		}
+	}
 }

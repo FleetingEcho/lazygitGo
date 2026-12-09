@@ -747,7 +747,8 @@ func (f fakeSession) RepairWorktrees(context.Context, []string) error {
 	return nil
 }
 
-func (f fakeSession) AddSubmodule(context.Context, string, string, string) error {
+func (f fakeSession) AddSubmodule(_ context.Context, name, path, url string) error {
+	f.calls.record("add-submodule:" + name + ":" + path + ":" + url)
 	return nil
 }
 

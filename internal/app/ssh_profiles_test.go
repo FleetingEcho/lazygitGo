@@ -341,3 +341,35 @@ func TestOpenSelectedSSHWorkspaceUsesCanonicalLocation(t *testing.T) {
 		t.Fatal("SSH picker remained open after beginning an open")
 	}
 }
+
+// Enter in a field of the profile form saves it, as the Save button does.
+func TestSSHProfileFormTakesEnter(t *testing.T) {
+	a := newApp(fakeOpener{})
+	a.settingsLoaded = true
+	a.pathUserData = t.TempDir()
+	a.sshSecretBackend = &fakeSSHKeychain{}
+	a.openSettings()
+	tester := ui.NewTester(a.view, 1280, 800)
+	redraw()
+	tester.Frame()
+	if err := tester.Click("SSH profiles settings"); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tester.Frame()
+	if err := tester.Click("Add SSH profile"); err != nil {
+		t.Fatal(err)
+	}
+	a.ssh.profileDraft = sshProfileDraft{Name: "Enter", Host: "example.com", Username: "git", Port: "22", AuthMode: sshAuthAgent}
+	redraw()
+	tester.Frame()
+	if err := tester.Click("SSH host"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Key(0, ui.KeyEnter)
+	redraw()
+	tester.Frame()
+	if len(a.settings.SSHProfiles) != 1 {
+		t.Fatalf("saved profiles = %+v, form error %q", a.settings.SSHProfiles, a.ssh.profileFormError)
+	}
+}

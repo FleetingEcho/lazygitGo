@@ -154,3 +154,24 @@ func TestTagSearchFiltersWithoutChangingTheSelectedTag(t *testing.T) {
 		t.Fatalf("filtered tag details are missing: %q", h.texts())
 	}
 }
+
+// The remote forms of a tag take the keyboard when they open and Enter sends
+// them on, as the click on their button does.
+func TestTagRemoteFormsTakeEnter(t *testing.T) {
+	for _, action := range []struct{ item, call string }{
+		{"Push tag", "push-tag:origin:build/interim"},
+		{"Delete remote tag", ""},
+	} {
+		t.Run(action.item, func(t *testing.T) {
+			h, calls := tagActionsTestApp(t)
+			h.clickAndSettle(t, "build/interim")
+			h.clickButton(t, action.item)
+			h.refresh()
+			h.tester.Key(0, ui.KeyEnter)
+			h.refresh()
+			if h.app.confirm == nil || calls.has(action.call) && action.call != "" {
+				t.Fatalf("Enter in the %s form did not ask for confirmation", action.item)
+			}
+		})
+	}
+}

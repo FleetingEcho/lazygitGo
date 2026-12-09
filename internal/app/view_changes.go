@@ -559,9 +559,17 @@ func (a *app) changeSectionsBody(sections changeSections) {
 				a.changesTopAuto = false
 			}
 		})
-		ui.Watch(func() float32 { return size.Get().Height }, func(height, _ float32) {
+		// The automatic height follows the panel and the files: this body is
+		// kept while only the number of files in a section changes.
+		type fit struct {
+			height                 float32
+			merge, staged, changes int
+		}
+		ui.Watch(live(func() fit {
+			return fit{size.Get().Height, len(a.mergeRows), len(a.stagedRows), len(a.changesRows)}
+		}), func(now, _ fit) {
 			theme := ui.Untrack(window.Theme)
-			limit, known := changeTopLimit(theme, height, len(a.changesRows))
+			limit, known := changeTopLimit(theme, now.height, now.changes)
 			next := a.changesTopHeight
 			if a.changesTopAuto {
 				next = changeTopHeight(theme, a.changeSectionsOf(a.changeRows), a.mergeExpanded, a.stagedExpanded)
@@ -587,22 +595,22 @@ func (a *app) changeSectionsBody(sections changeSections) {
 // Changes section leaves the room, so the conflicts take more of it.
 func (a *app) mergeSectionSplit(sections changeSections, available func() float32, maxRows int) {
 	window := ui.Current()
-	// The staged section keeps its header and, while it shows files, its first
-	// row: the line stops above them whether it sits at its automatic height
-	// or where the user dragged it.
-	stagedMin := changeHeaderHeight
-	if a.stagedExpanded && len(sections.staged) > 0 {
-		stagedMin += changeSectionGap + changeRowHeight
-	}
+	// The staged section keeps its header and, while it is open, its first
+	// row or the line shown in place of files: the line stops above them
+	// whether it sits at its automatic height or where the user dragged it.
+	stagedMin := changeSectionHeight(ui.Untrack(window.Theme), min(len(sections.staged), 1), 1, a.stagedExpanded)
 	var applied float32
-	type room struct{ available, height float32 }
-	ui.Watch(func() room { trackUI(); return room{available(), a.mergeHeight} }, func(now, was room) {
+	type room struct {
+		available, height float32
+		conflicts         int
+	}
+	ui.Watch(live(func() room { return room{available(), a.mergeHeight, len(a.mergeRows)} }), func(now, was room) {
 		if applied != 0 && now.height != applied && now.height != was.height {
 			a.mergeAuto = false
 		}
 		next := now.height
 		if a.mergeAuto {
-			next = changeSectionHeight(ui.Untrack(window.Theme), len(sections.merge), maxRows, a.mergeExpanded)
+			next = changeSectionHeight(ui.Untrack(window.Theme), now.conflicts, maxRows, a.mergeExpanded)
 		}
 		if now.available > 0 {
 			next = min(next, max(changeHeaderHeight, now.available-changeDividerHeight-stagedMin))
@@ -1128,6 +1136,7 @@ func (a *app) workingTreeChangesActions(count func() int) {
 func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, guides treeGuideLayout) {
 	item := change.fileTreeRow()
 	choose := func() { state.chooseRow(row.Index()) }
+	services := currentServices()
 	if change.isDirectory() {
 		ui.DynamicOn(row.Selected, func(selected bool) {
 			directory := a.fileTreeDirectoryRow(fileTreeChangesScope, item, selected, func() {
@@ -1135,12 +1144,20 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 				a.resetFileDiff()
 			})
 			guides.decorate(directory, item, row)
+			directory.ObserveInput(a.rightClickChooses(handler(func() {
+				choose()
+				a.resetFileDiff()
+			})))
+		})
+		// A folder has a menu of its own: without one the click falls to the
+		// list, which opens the menu of whatever file was chosen before.
+		row.Element().PopoverMenu(func(menu *ui.Menu) {
+			a.changeDirectoryMenu(menu, item.path, services)
 		})
 		return
 	}
 	file := change.file
 	window := ui.Current()
-	services := currentServices()
 	element := ui.Row().Label(file.Path).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.MinHeight(changeRowHeight),
 		themed(func(theme *ui.Theme) s.Attr {
 			return s.Padding(5, 8+scrollbarGutter(theme), 5, float32(8+16*change.depth))
@@ -1211,6 +1228,16 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		_, base, _ := a.changeSectionRows(state)
 		a.fileRowMenu(menu, base+row.Index(), services)
 	})
+}
+
+func (a *app) changeDirectoryMenu(m *ui.Menu, directory string, services uiServices) {
+	toggle := tr("Collapse directory")
+	if a.fileTreeCollapsed[fileTreeCollapseKey(fileTreeChangesScope, directory)] {
+		toggle = tr("Expand directory")
+	}
+	m.Item(toggle).OnClick(handler(func() { a.toggleFileTreeDirectory(fileTreeChangesScope, directory) }))
+	m.Separator()
+	a.copyPathItems(m, services, directory)
 }
 
 func (a *app) changeSectionRows(state *listState) ([]changeRow, int, int) {

@@ -310,6 +310,10 @@ func (a *app) showCommitInSection(section int, hash string) {
 		return
 	}
 	a.setWorkspaceTab(section)
+	if section == sectionGraph {
+		// The commit asked for wins over the Graph's own jump to HEAD.
+		a.graphHeadSeen = a.snapshot.HeadHash
+	}
 	for index, commit := range a.visibleCommits() {
 		if commit.Hash == hash {
 			a.commitList.Choose(index)
