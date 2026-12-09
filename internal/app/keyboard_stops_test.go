@@ -54,6 +54,7 @@ func newKeyboardPage(t *testing.T) *keyboardPage {
 			})
 		})
 	}, 600, 400)
+	t.Cleanup(p.tt.Close)
 	p.tt.Frame()
 	return p
 }

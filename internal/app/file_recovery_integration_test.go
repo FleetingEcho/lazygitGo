@@ -23,6 +23,7 @@ func newFileRecoveryApp(t *testing.T, dir string, session repository.Session) *h
 	a.settings.ConflictResolverOff = true
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1440, 900)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = dir
 	openFixture(t, h.tester)

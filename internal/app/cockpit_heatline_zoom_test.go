@@ -59,6 +59,7 @@ func TestHeatLineZoomedInShowsDaysAndOpensOneDay(t *testing.T) {
 	insights.healthLoaded = true
 	a.cockpit.contributors.unavailable = false
 	tester := ui.NewTester(a.cockpitView, 1920, 1000)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	tester.Frame()
 	plot, ok := tester.Find("Commits per week")

@@ -57,6 +57,7 @@ func TestViewOpensRepository(t *testing.T) {
 	a.update = updated.update
 	a.path = "/work/project"
 	tt := ui.NewTester(a.view, 960, 640)
+	t.Cleanup(tt.Close)
 
 	openFixture(t, tt)
 	close(release)
@@ -240,6 +241,7 @@ func TestViewShowsOpenError(t *testing.T) {
 	a.update = updated.update
 	a.path = t.TempDir()
 	tt := ui.NewTester(a.view, 960, 640)
+	t.Cleanup(tt.Close)
 
 	openFixture(t, tt)
 	close(release)
@@ -255,6 +257,7 @@ func TestViewShowsOpenError(t *testing.T) {
 func TestViewRequiresRepositoryPath(t *testing.T) {
 	a := newApp(fakeOpener{})
 	tt := ui.NewTester(a.view, 960, 640)
+	t.Cleanup(tt.Close)
 
 	openFixture(t, tt)
 
@@ -284,6 +287,7 @@ func TestViewShowsConflictRecoveryControls(t *testing.T) {
 	a.update = updated.update
 	a.path = "/work/conflict"
 	tt := ui.NewTester(a.view, 960, 640)
+	t.Cleanup(tt.Close)
 
 	openFixture(t, tt)
 	close(release)

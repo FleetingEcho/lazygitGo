@@ -12,6 +12,7 @@ func TestThemeJSONValidatesPreviewsSavesAndDeletes(t *testing.T) {
 	original := a.settings.Theme
 	a.openThemeEditor()
 	tt := ui.NewTester(a.view, 1260, 840)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	click := func(label string) {
@@ -76,6 +77,7 @@ func TestThemeJSONCanSelectAndUpdateAnExistingCustomTheme(t *testing.T) {
 	active := a.settings.Theme
 	a.openThemeEditor()
 	tt := ui.NewTester(a.view, 1260, 840)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	click := func(label string) {
@@ -136,6 +138,7 @@ func TestThemePickerRenameFocusesNameAndUpdatesExistingTheme(t *testing.T) {
 	}
 	a.openThemeEditor()
 	tt := ui.NewTester(a.view, 1260, 840)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	click := func(label string) {

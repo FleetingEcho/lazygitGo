@@ -73,6 +73,7 @@ func TestFileTypeMarksShareOneWidth(t *testing.T) {
 			}
 		})
 	}, 400, 100)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	badge, ok := tt.Find("main.go")
 	if !ok {

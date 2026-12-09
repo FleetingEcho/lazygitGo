@@ -44,6 +44,7 @@ func operationTestApp(t *testing.T, state repository.OperationState) (*harness, 
 	a.workspaceTab = sectionChanges
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1440, 900)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)

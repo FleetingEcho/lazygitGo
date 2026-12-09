@@ -62,6 +62,7 @@ func TestCommitFilterTimeRangeDefaultsAndUpdatesState(t *testing.T) {
 	a.filterTarget = sectionHistory
 	draft := repository.CommitFilter{}
 	tt := ui.NewTester(func() { a.commitFilterBody(&draft) }, 600, 700)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	if !draft.Since.IsZero() || !draft.Until.IsZero() || commitFilterNarrows(draft) {
 		t.Fatalf("a new filter has a time window: %+v", draft)
@@ -107,6 +108,7 @@ func TestHistoryFilterBranchUsesTheSecondHeaderLine(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.historyFilter.applied = repository.CommitFilter{Branch: "feature/example-branch"}
 	tt := ui.NewTester(a.historyListHeader, 420, 100)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	title, found := tt.Find("Commits")
 	if !found {
@@ -439,6 +441,7 @@ func TestGraphFilterBranchUsesTheSecondHeaderLine(t *testing.T) {
 	a.workspaceTab = sectionGraph
 	a.graphFilter.applied = repository.CommitFilter{Branch: "feature/example-branch"}
 	tt := ui.NewTester(a.graphView, 600, 240)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	title, found := tt.Find("Commit graph")
 	if !found {

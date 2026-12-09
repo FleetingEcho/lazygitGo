@@ -45,6 +45,7 @@ func TestCommandLogIncludesDatesAndHighlightsFailedRows(t *testing.T) {
 			a.commandLogEntry(entry)
 		}
 	}, 1100, 640)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	for _, want := range []string{"2026-11-20 14:03:02", "2026-11-20 13:03:02", "Failed", "Succeeded", "fatal: lease rejected"} {

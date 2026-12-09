@@ -102,6 +102,7 @@ func TestAgentIntegrationConfirmationOrderCapturedSHAsAndInspectableSuccess(t *t
 	}
 
 	tester := ui.NewTester(func() { h.app.agentIntegrationModal() }, 1200, 850)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	text := strings.Join(tester.Texts(), "\n")

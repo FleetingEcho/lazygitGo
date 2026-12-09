@@ -64,6 +64,7 @@ func TestPaneSplitCentersEllipsisWithinGrip(t *testing.T) {
 					func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("Changed files") },
 				).Style(s.Width(s.Fill), s.Height(s.Fill))
 			}, 360, 240)
+			t.Cleanup(tester.Close)
 			tester.Frame()
 
 			var grip ui.Rect

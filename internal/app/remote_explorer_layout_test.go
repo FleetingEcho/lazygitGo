@@ -16,6 +16,7 @@ func TestRemoteExplorerDownloadStaysOnDirectoryRow(t *testing.T) {
 		{source: 0, path: "linuxuser/.bashrc", name: ".bashrc", depth: 1},
 	}
 	tester := ui.NewTester(func() { ui.Column().Style(s.Width(280), s.Height(400)).Children(func() { a.codeFileExplorer() }) }, 300, 420)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	directory, ok := tester.Find("Collapse directory linuxuser/.ssh")

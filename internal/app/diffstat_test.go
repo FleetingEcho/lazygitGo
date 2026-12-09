@@ -15,6 +15,7 @@ func TestCommitDiffStatBlocksUseTheCountsPalette(t *testing.T) {
 		success = s.Palette.Success
 		commitDiffStatBlocksSized("f0aca5c", 2, 0, 6)
 	}, 100, 40)
+	t.Cleanup(tester.Close)
 	tester.SetDark(true)
 	tester.Frame()
 	want := success.SRGB()
@@ -50,6 +51,7 @@ func TestInternalRecoveryHelperDoesNotQueueDiffStatistics(t *testing.T) {
 			tester := ui.NewTester(func() {
 				a.commitDiffStatBlocks(commit)
 			}, 140, 40)
+			t.Cleanup(tester.Close)
 			tester.Frame()
 			if !tester.HasText(tr("Recovery")) {
 				t.Fatal("the internal recovery row does not identify itself as recovery structure")

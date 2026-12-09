@@ -50,6 +50,7 @@ func TestRecentSearchOpensTheMatchingOriginalRepository(t *testing.T) {
 	updates := newUpdates()
 	a.update = updates.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if err := tt.Click("Search recent folders"); err != nil {
@@ -230,6 +231,7 @@ func TestLinkedWorktreeBadgeSurvivesRestart(t *testing.T) {
 	second.pathUserData = dir
 	loadRecentHistoryForTest(t, second)
 	tt := ui.NewTester(second.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if len(second.recentRepositories) != 1 || !second.recentRepositories[0].Worktree {
@@ -295,6 +297,7 @@ func TestLoadHistoryRecoversExistingWorktreeBadge(t *testing.T) {
 		t.Fatalf("existing card identities were not recovered: %+v", a.recentRepositories)
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if _, found := tt.Find("Worktree · feature"); !found {
@@ -383,6 +386,7 @@ func TestOpeningMissingRecentWorktreeOnlyNotifies(t *testing.T) {
 		Path: missing, Worktree: true, WorktreeName: "deleted-worktree", LastOpened: timeNow(),
 	}}
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	a.openRecent(missing)
@@ -432,6 +436,7 @@ func TestEnterWithAnEmptyFieldOpensTheSelectedRow(t *testing.T) {
 	updates := newUpdates()
 	a.update = updates.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if a.path != "" {
@@ -490,6 +495,7 @@ func TestHistorySurvivesARestart(t *testing.T) {
 		t.Fatalf("history lost across a restart: %+v", second.recentRepositories)
 	}
 	tt := ui.NewTester(second.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")

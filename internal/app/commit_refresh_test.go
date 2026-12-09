@@ -220,6 +220,7 @@ func maximizedFixture(t *testing.T) (*harness, *callRecorder) {
 	a.workspaceTab = sectionChanges
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	a.pathUserData = t.TempDir()

@@ -41,6 +41,7 @@ func BenchmarkChangesFrame(b *testing.B) {
 				a.fileTreeMode = tree
 				a.review.mode = review
 				tester := ui.NewTester(a.view, 1280, 1000)
+				b.Cleanup(tester.Close)
 				for range 3 {
 					tester.Frame()
 				}

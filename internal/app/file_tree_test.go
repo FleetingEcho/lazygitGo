@@ -200,6 +200,7 @@ func TestFileTreeDirectoryRowBlankAreaTogglesFold(t *testing.T) {
 			}, false, func() { selected++ }).Style(s.Width(s.Fill))
 		})
 	}, 320, 80)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	text, ok := tester.Find("dir")

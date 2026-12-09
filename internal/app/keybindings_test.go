@@ -14,6 +14,7 @@ func TestUnrelatedUpdateKeepsShortcutRows(t *testing.T) {
 		newUI()
 		a.keybindingsBody()
 	}, 960, 720)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	before := tt.Stats()
 
@@ -31,6 +32,7 @@ func TestKeybindingsModalListsAndFiltersShortcuts(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.settings = defaultSettings()
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 
 	if err := tt.Click("Keyboard shortcuts"); err != nil {
@@ -85,6 +87,7 @@ func TestKeybindingsModalListsAndFiltersShortcuts(t *testing.T) {
 func TestKeybindingsFooterKeepsDoneButtonBesideTheSwitches(t *testing.T) {
 	a := newApp(fakeOpener{})
 	tester := ui.NewTester(a.keybindingsFooter, 716, 140)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 		saveScreenshot(t, dir, "keybindings-footer", tester)

@@ -27,6 +27,7 @@ func TestViewContainsBuildFault(t *testing.T) {
 	t.Cleanup(func() { uiFaultHook = nil })
 
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	// The first frame hits the fault; the boundary remembers it.
 	redraw()
 	tt.Frame()
@@ -69,6 +70,7 @@ func TestCrashScreenReturnsToPicker(t *testing.T) {
 	a.crash = "boom"
 
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if err := tt.Click("Back to repositories"); err != nil {

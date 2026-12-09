@@ -134,6 +134,7 @@ func branchScrollFixture(t *testing.T) (*app, *updates, *ui.Tester) {
 	a.requestMoreBranchCommits("main")
 	updated.waitForUpdate(t)
 	tester := ui.NewTester(a.branchesView, 800, 260)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	a.branchCommitList.ScrollTo(len(a.branchCommits)-1, style.End)
 	tester.Frame()
@@ -158,6 +159,7 @@ func historyFilterScrollFixture(t *testing.T) (*app, *updates, *ui.Tester) {
 	updated := newUpdates()
 	a.update = updated.update
 	tester := ui.NewTester(a.historyView, 1000, 220)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	a.commitList.ScrollTo(len(a.visibleCommits())-1, style.End)
 	tester.Frame()
@@ -216,6 +218,7 @@ func TestHistoryPagesOlderCommits(t *testing.T) {
 	a := newApp(fixedSessionOpener{session: session})
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)
