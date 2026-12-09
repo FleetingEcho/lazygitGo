@@ -22,9 +22,9 @@ func settingsSwitchControl(label, tooltip string, value *ui.Signal[bool]) {
 		tooltip = label
 	}
 	recordedInput(ui.Switch(value, "")).Label(tr(label)).Tooltip(tr(tooltip))
-	ui.Text(tr(label)).Style(s.SingleLine(true), smallText(1)).OnClick(func() {
+	ui.Text(tr(label)).Style(s.SingleLine(true), smallText(1)).OnClick(handler(func() {
 		value.Set(!value.Peek())
-	})
+	}))
 }
 
 // settingsSwitch keeps every boolean preference in the same compact form: the

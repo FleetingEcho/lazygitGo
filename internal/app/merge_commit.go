@@ -31,11 +31,15 @@ func (a *app) mergeCommitReady() bool {
 }
 
 // seedMergeMessage fills the commit box with Git's prepared merge message once
-// per merge, unless the user has already typed one.
+// per merge, unless the user has already typed one. When the merge ends, a
+// message still as it was filled in is taken out again.
 func (a *app) seedMergeMessage() {
 	state := a.snapshot.OperationState
 	if state == nil || state.Type != repository.OperationTypeMerge {
-		a.mergeSeededFor = ""
+		if a.mergeSeededFor != "" && a.commitSummary+"\n"+a.commitBody == a.mergeSeededText {
+			a.commitSummary, a.commitBody = "", ""
+		}
+		a.mergeSeededFor, a.mergeSeededText = "", ""
 		return
 	}
 	if a.mergeSeededFor == state.IncomingSHA {
@@ -47,6 +51,7 @@ func (a *app) seedMergeMessage() {
 	}
 	summary, body, _ := strings.Cut(mergeCommitMessage(state.MergeMessage), "\n")
 	a.commitSummary, a.commitBody = summary, strings.TrimSpace(body)
+	a.mergeSeededText = a.commitSummary + "\n" + a.commitBody
 }
 
 // operationGuidance is the line under an interrupted operation's conflict count.

@@ -366,7 +366,7 @@ func (a *app) beginCustomPatchCourier() {
 		a.notifyError(err)
 		return
 	}
-	a.openChangeCourier(text, trf("Custom Patch · %d files", len(a.customPatch.entries)))
+	a.openChangeCourier(text, a.customPatchTitle())
 }
 
 func (a *app) beginCustomPatchPreviewCourier() {
@@ -378,7 +378,7 @@ func (a *app) beginCustomPatchPreviewCourier() {
 		a.notifyError(err)
 		return
 	}
-	a.openChangeCourier(string(data), trf("Custom Patch · %d files", len(a.customPatch.entries)))
+	a.openChangeCourier(string(data), a.customPatchTitle())
 }
 
 func (a *app) changeCourierModal() {

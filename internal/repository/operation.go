@@ -308,8 +308,10 @@ func (s *gitSession) readOperationState(ctx context.Context, workingTreeState mo
 			break
 		}
 		if state.IncomingSHA == "" {
+			// Git writes no patch when a dirty index stops am before the
+			// first one: the operation still has to be readable to abort it.
 			var patch string
-			if patch, err = readRequired(directory, "patch"); err != nil {
+			if patch, err = readOptional(directory, "patch"); err != nil {
 				break
 			}
 			state.IncomingSHA = mailboxCommitSHA(patch)

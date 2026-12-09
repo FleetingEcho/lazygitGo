@@ -83,6 +83,7 @@ func (a *app) sshProfileForm() {
 		field := func(row, hint, label, placeholder string, value *string) (input *ui.TextInputElement) {
 			settingRow(row, hint, func() {
 				input = ui.TextInput(bind(value)).Placeholder(placeholder)
+				input.OnSubmit(handler(a.submitSSHProfileForm))
 				recordedField(input.Element).Label(tr(label)).Style(s.Grow(1))
 			})
 			return input
@@ -92,6 +93,7 @@ func (a *app) sshProfileForm() {
 		field("Username", "Remote login name", "SSH username", "git", &draft.Username)
 		settingRow("Port", "SSH defaults to 22", func() {
 			input := ui.TextInput(bind(&draft.Port)).Placeholder("22")
+			input.OnSubmit(handler(a.submitSSHProfileForm))
 			recordedField(input.Element).Label(tr("SSH port")).Style(s.Width(110))
 		})
 		settingRow("Authentication", "Agent, private key, or password", a.sshAuthModeSelect)

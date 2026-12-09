@@ -494,7 +494,7 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 		a.commitList.Choose(selectedCommitIndex(commits, currentSelection))
 		return
 	}
-	a.commitList.Choose(selectedCommitIndex(commits, selectedHash))
+	a.commitList.Choose(a.commitRowAfter(commits, selectedHash, selectedCommitIndex(commits, selectedHash)))
 	if resetScroll {
 		a.commitList.ScrollTo(0, s.Start)
 	}
@@ -716,7 +716,7 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 							// Every branch, local and remote, is the first choice and in
 							// bold. It stands for the empty branch of the filter.
 							if now.every {
-								option(combo, allBranchesChoice).OnClick(func() { text.Set("") }).Children(func() {
+								option(combo, allBranchesChoice).OnClick(handler(func() { text.Set("") })).Children(func() {
 									ui.Text(tr("All branches")).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 								})
 							}

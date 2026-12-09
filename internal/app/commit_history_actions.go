@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -17,6 +18,8 @@ type commitHistoryAction struct {
 	success      string
 	destructive  bool
 	run          func(context.Context, repository.Session) error
+	// shift is how many rows down the list the commit lands.
+	shift int
 }
 
 func (a *app) confirmCommitHistoryAction(commit repository.Commit, action commitHistoryAction) {
@@ -30,6 +33,13 @@ func (a *app) confirmCommitHistoryAction(commit repository.Commit, action commit
 		confirmLabel: action.confirmLabel,
 		destructive:  action.destructive,
 		run: func() {
+			a.rewriteFrom, a.rewriteRow = "", 0
+			for row, listed := range a.visibleCommits() {
+				if listed.Hash == commit.Hash {
+					a.rewriteFrom, a.rewriteRow = commit.Hash, row+action.shift
+					break
+				}
+			}
 			a.beginRepositoryActionMessage(action.success, "", action.run, nil)
 		},
 	})
@@ -55,6 +65,7 @@ func (a *app) confirmMoveCommit(commit repository.Commit, direction repository.C
 		title:        "Move Commit",
 		confirmLabel: "Move commit",
 		destructive:  true,
+		shift:        int(direction),
 		run: func(ctx context.Context, session repository.Session) error {
 			return requireHistorySession(session).MoveCommit(ctx, commit, direction)
 		},
@@ -186,4 +197,14 @@ func (a *app) confirmEditCommit(commit repository.Commit) {
 				}, nil)
 		},
 	})
+}
+
+// commitRowAfter is selectedCommitIndex for a list read after a history
+// rewrite: the rewritten commit has a new hash, so the choice stays at its
+// row, or follows it there when it was moved.
+func (a *app) commitRowAfter(commits []repository.Commit, hash string, found int) int {
+	if hash == "" || hash != a.rewriteFrom || slices.ContainsFunc(commits, func(c repository.Commit) bool { return c.Hash == hash }) {
+		return found
+	}
+	return max(0, min(a.rewriteRow, len(commits)-1))
 }

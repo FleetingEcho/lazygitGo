@@ -747,6 +747,21 @@ func (s *gitSession) detailsFingerprint(ctx context.Context) (string, error) {
 	} else {
 		b.WriteString("bisect:idle\x00")
 	}
+	// Remotes and the branches' upstreams live in the repository's config, not
+	// in a ref: a remote added without a fetch moves no ref at all. A config
+	// without any of them exits 1, which is the same stable state.
+	if config, err := s.cmd.New([]string{"git", "config", "--local", "--get-regexp", `^(remote|branch)\.`}).RunWithOutput(); err == nil {
+		b.WriteString(config)
+	} else {
+		b.WriteString("config:none\x00")
+	}
+	// Renaming a stash keeps its commit, so refs/stash does not move: its
+	// reflog messages are what change.
+	if stashes, err := s.cmd.New([]string{"git", "reflog", "show", "--format=%H %gs", "refs/stash"}).RunWithOutput(); err == nil {
+		b.WriteString(stashes)
+	} else {
+		b.WriteString("stash:none\x00")
+	}
 	// Recovery refs are refs and are covered above; the durable journals are
 	// directories of JSON records.
 	writeDirFingerprint(s.journalDir())

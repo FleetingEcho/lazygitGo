@@ -257,6 +257,18 @@ func (a *app) branchGroupHeader(group int, name string, count func() int, folded
 // one, and fetch, edit, open or remove each.
 func (a *app) remoteManageButtons() {
 	rowIconButton("Add remote", "Add a remote repository", stageIcon, a.openAddRemote)
+	// The menu is built once, so it is built again whenever the remotes change:
+	// a remote added or removed later must be in it.
+	ui.DynamicOn(live(func() string {
+		var key strings.Builder
+		for _, remote := range a.snapshot.Remotes {
+			key.WriteString(remote.Name + "\x00" + strings.Join(remote.URLs, "\x00") + "\x01")
+		}
+		return key.String()
+	}), func(string) { a.manageRemotesButton() })
+}
+
+func (a *app) manageRemotesButton() {
 	more := navButtonBase().Label(tr("Manage remotes")).Tooltip(tr("Fetch, edit or remove a remote"))
 	more.Style(s.Padding(2), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 	more.Children(func() {
