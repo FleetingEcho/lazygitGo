@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -30,7 +31,14 @@ type changeRequestListSession struct {
 	tool   string
 	output string
 	err    error
+	mu     sync.Mutex // the list, the counts and the detail are read at once
 	calls  [][]string
+}
+
+func (s *changeRequestListSession) recorded() [][]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([][]string(nil), s.calls...)
 }
 
 func TestPullRequestCommentMutationClearsDraftAndRefreshesDetail(t *testing.T) {
@@ -53,13 +61,13 @@ func TestPullRequestCommentMutationClearsDraftAndRefreshesDetail(t *testing.T) {
 
 	wantEndpoint := "repos/{owner}/{repo}/issues/42/comments"
 	found := false
-	for _, args := range session.calls {
+	for _, args := range session.recorded() {
 		if len(args) == 6 && args[0] == "api" && args[1] == "--method" && args[2] == "POST" && args[3] == wantEndpoint && args[5] == "body=hello review" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("comment command missing from calls %q", session.calls)
+		t.Fatalf("comment command missing from calls %q", session.recorded())
 	}
 }
 
@@ -81,7 +89,9 @@ func (s *changeRequestListSession) PullRequestTool(context.Context) (string, err
 }
 
 func (s *changeRequestListSession) RunHostingCommand(_ context.Context, _ string, args []string) (string, error) {
+	s.mu.Lock()
 	s.calls = append(s.calls, append([]string(nil), args...))
+	s.mu.Unlock()
 	if s.tool == "gh" && len(args) > 1 && args[0] == "api" {
 		if args[1] == "repos/{owner}/{repo}/pulls/42" {
 			return `{"body":"Details","mergeable_state":"clean"}`, nil
@@ -110,8 +120,8 @@ func TestPullRequestsSectionLoadsGitHubAndPublishesSelection(t *testing.T) {
 	if h.app.changeRequests.selected != 0 || h.app.changeRequests.items[0].Number != 42 {
 		t.Fatalf("selection = %d, requests %#v", h.app.changeRequests.selected, h.app.changeRequests.items)
 	}
-	if len(session.calls) == 0 || len(session.calls[0]) < 2 || session.calls[0][0] != "pr" || session.calls[0][1] != "list" {
-		t.Fatalf("hosting calls = %q", session.calls)
+	if len(session.recorded()) == 0 || len(session.recorded()[0]) < 2 || session.recorded()[0][0] != "pr" || session.recorded()[0][1] != "list" {
+		t.Fatalf("hosting calls = %q", session.recorded())
 	}
 	if h.app.changeRequests.detail.Description != "Details" {
 		t.Fatalf("detail = %#v", h.app.changeRequests.detail)

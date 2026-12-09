@@ -521,6 +521,8 @@ func (a *app) requestCodeFiles() {
 		remoteClient, remoteErr = a.remoteWorkspaceClient()
 	}
 	ctx := a.repositoryWork.Context()
+	// Read here, not in the goroutine: tests replace it.
+	list := listCodeFiles
 	go func() {
 		defer a.recoverBackground()
 		var paths, extraDirectories []string
@@ -542,7 +544,7 @@ func (a *app) requestCodeFiles() {
 			plainSkipped = found.Skipped
 			filesTruncated = found.Truncated
 		} else {
-			paths, err = listCodeFiles(root)
+			paths, err = list(root)
 			if err == nil {
 				extraDirectories = listCodeEmptyDirectories(root)
 			}
@@ -1097,9 +1099,10 @@ func (a *app) refreshCleanCodeDocuments() {
 			onDisk = filepath.Join(a.snapshot.Root, filepath.FromSlash(path))
 		}
 		stamp, version := document.localStamp, document.state.Buffer.Version()
+		read := readWorkingFile
 		go func() {
 			defer a.recoverBackground()
-			content, err := readWorkingFile(onDisk)
+			content, err := read(onDisk)
 			if err != nil || bytes.IndexByte(content, 0) >= 0 || stampLocalFile(content) == stamp {
 				return
 			}
