@@ -239,11 +239,13 @@ func TestSSHBrowserContextMenuCreatesInDisplayedFolder(t *testing.T) {
 func TestSSHBrowserLoadsSelectedProfileImmediately(t *testing.T) {
 	a, updates := sshBrowserTestApp(t)
 	a.opener = appSSHRepositoryOpener{}
+	a.settings.SSHProfiles[0].DefaultRoot = "/home/git/projects/"
 	a.sshBrowseFolder = func(_ context.Context, _ sshworkspace.Profile, root string, _ bool) (sshFolderListing, error) {
-		if root != "/home" {
+		if root != "/home/git/projects/" {
 			t.Errorf("initial root=%q", root)
 		}
-		return sshFolderListing{Root: "/home/git"}, nil
+		resolved, err := sshworkspace.ResolveRemotePath("/home/git", root)
+		return sshFolderListing{Root: resolved}, err
 	}
 	a.openSSHWorkspacePicker()
 	if a.ssh.workspaceProfileID != "" || a.ssh.workspaceResolving {
@@ -258,8 +260,13 @@ func TestSSHBrowserLoadsSelectedProfileImmediately(t *testing.T) {
 	redraw()
 	tester.Frame()
 	applySSHBrowserUpdate(t, updates)
-	if a.ssh.workspaceRoot != "/home/git" || a.ssh.browser.Listing.Root != a.ssh.workspaceRoot {
+	if a.ssh.workspaceRoot != "/home/git/projects" || a.ssh.browser.Listing.Root != a.ssh.workspaceRoot {
 		t.Fatal("selected profile did not populate and synchronize browser")
+	}
+	redraw()
+	tester.Frame()
+	if !tester.HasText("/home/git/projects") {
+		t.Fatal("picker did not display the resolved profile folder")
 	}
 }
 
