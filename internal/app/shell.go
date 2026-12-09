@@ -2060,11 +2060,21 @@ func (s *shell) moveTab(src, dst *tab) {
 // publishes the average of each resourcePublishEvery for the status bar, and
 // watches for a stuck window or an overloaded machine.
 func (s *shell) startResourceMonitor() {
-	if s.window == nil || s.resourceStop != nil {
+	if s.window == nil || s.postMain == nil || s.resourceStop != nil {
 		return
 	}
 	stop := make(chan struct{})
 	s.resourceStop = stop
+	post := s.postMain
+	publish := func(snapshot *resourceSnapshot) {
+		post(func() {
+			select {
+			case <-stop:
+			default:
+				resourceUsage.Set(snapshot)
+			}
+		})
+	}
 	guard := &resourceGuard{
 		ping:    func(pong func()) { mygo.RunOnMain(pong) },
 		prompt:  nativePrompt,
@@ -2076,7 +2086,6 @@ func (s *shell) startResourceMonitor() {
 		var averager resourceAverager
 		total := systemMemoryBytes()
 		published := time.Now()
-		var shownCPU, shownMB int
 		lastFree := time.Now()
 		for {
 			if resourceReadoutHidden.Load() {
@@ -2087,7 +2096,7 @@ func (s *shell) startResourceMonitor() {
 				// timer, as it does not depend on the readout.
 				ticker.Stop()
 				averager = resourceAverager{}
-				resourceUsage.Store(nil)
+				publish(nil)
 				idle := time.NewTimer(freeIdleHeapEvery)
 				resumed := false
 				for !resumed {
@@ -2123,13 +2132,8 @@ func (s *shell) startResourceMonitor() {
 					if now.Sub(published) >= resourcePublishEvery {
 						published = now
 						snapshot := averager.average(runtime.NumCPU(), total)
-						resourceUsage.Store(&snapshot)
+						publish(&snapshot)
 						fresh = &snapshot
-						// Draw the bar again only when the digits on it changed.
-						if cpu, mb := int(snapshot.CPUPercent+0.5), int(snapshot.RSSBytes>>20); cpu != shownCPU || mb != shownMB {
-							shownCPU, shownMB = cpu, mb
-							s.invalidate()
-						}
 						// Go keeps memory it no longer needs for a long time; give
 						// it back when a lot is idle, so a spike does not linger.
 						if now.Sub(lastFree) >= freeIdleHeapEvery {

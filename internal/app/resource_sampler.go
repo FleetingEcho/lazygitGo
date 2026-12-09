@@ -3,6 +3,8 @@ package app
 import (
 	"sync/atomic"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // The numbers on screen are the last second's, and are read again every second.
@@ -22,9 +24,8 @@ type resourceSnapshot struct {
 	TotalBytes uint64
 }
 
-// resourceUsage is the latest published snapshot, nil until the first window
-// has passed.
-var resourceUsage atomic.Pointer[resourceSnapshot]
+// resourceUsage is published on the UI thread and followed by the status bar.
+var resourceUsage = ui.NewSignal[*resourceSnapshot](nil)
 
 // resourceReadoutHidden is set while the status bar's CPU and memory readout is
 // hidden. The monitor then measures nothing: it does not read the process tree,
