@@ -196,14 +196,17 @@ func TestHomeBackgroundOpacityControlPersistsAndChangesRendering(t *testing.T) {
 		t.Fatal("opacity slider has no accessible label")
 	}
 	// The Appearance page is taller than the window, so the slider starts
-	// clipped out of view; scroll it in before clicking it.
-	for i := 0; i < 12 && slider.W == 0; i++ {
-		tt.Scroll(ui.Point{X: 800, Y: 300}, 0, 160)
+	// clipped out of view; scroll it fully into view before clicking it.
+	refresh := func() {
 		redraw()
 		tt.Frame()
-		slider, _ = tt.Find("Home image opacity")
 	}
-	tt.ClickAt(ui.Point{X: slider.X + slider.W*0.75, Y: slider.Y + slider.H/2})
+	scrollSettingIntoView(t, tt, refresh, "Home image opacity")
+	slider, _ = tt.Find("Home image opacity")
+	// In 1.0 the knob's middle travels across the track less one 20-DIP knob,
+	// and the opacity range starts at 0.05 rather than zero.
+	fraction := float32((0.75 - 0.05) / (1 - 0.05))
+	tt.ClickAt(ui.Point{X: slider.X + 10 + (slider.W-20)*fraction, Y: slider.Y + slider.H/2})
 	redraw()
 	tt.Frame()
 	redraw()

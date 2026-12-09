@@ -151,9 +151,7 @@ func TestCompareRefsPageLoadsFilesAndAppliesOptions(t *testing.T) {
 
 	// Compare's visible patch options stay independent from ordinary diffs.
 	for _, contextLines := range []int{5, 10, 0} {
-		if err := h.tester.Click("Change diff context lines"); err != nil {
-			t.Fatalf("change comparison context: %v", err)
-		}
+		h.app.cycleDiffContext()
 		h.refresh()
 		h.waitFor(t, "the context change to settle", func() bool {
 			return h.app.compare.appliedOptions.ContextLines == contextLines &&
@@ -168,7 +166,8 @@ func TestCompareRefsPageLoadsFilesAndAppliesOptions(t *testing.T) {
 			calls.has("compare-file-diff:HEAD~1:HEAD:compare-one.txt:true:0") &&
 			h.app.compare.diffState != nil && !h.app.compare.filesLoading
 	})
-	if h.app.compare.diffState.ContextLines != 0 {
+	// The viewer holds the whole file, and takes a negative count to mean none.
+	if h.app.compare.diffState.ContextLines >= 0 {
 		t.Errorf("viewer context = %d, want zero", h.app.compare.diffState.ContextLines)
 	}
 
@@ -641,7 +640,7 @@ func TestCompareExportsSelectedFileAndWholeComparisonPatches(t *testing.T) {
 func TestCompareDiffActionsAreSmallAndRightAligned(t *testing.T) {
 	h, _ := compareTestApp(t)
 	labels := []string{
-		"Toggle whitespace-only diff changes", "Change diff context lines", "Show whole file", "Toggle diff layout",
+		"Toggle whitespace-only diff changes", "Show whole file", "Toggle diff layout",
 		"Toggle diff line wrapping", "Toggle moved-line notes", "Save diff", "Maximize panel",
 	}
 	var previous ui.Rect
@@ -679,7 +678,7 @@ func TestCompareWholeWindowDiffSwitchesFilesAndKeepsAllControls(t *testing.T) {
 		t.Fatal("the comparison did not open with its files in the whole-window diff")
 	}
 	for _, label := range []string{
-		"Toggle whitespace-only diff changes", "Change diff context lines", "Toggle diff layout",
+		"Toggle whitespace-only diff changes", "Toggle diff layout",
 		"Toggle diff line wrapping", "Save diff", "Restore diff view",
 	} {
 		if !h.tester.HasText(label) {

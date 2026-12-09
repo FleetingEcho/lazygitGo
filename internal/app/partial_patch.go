@@ -54,7 +54,22 @@ func partialPatch(patchText string, file repository.File, selection editor.DiffL
 // partialPatchSelections builds one patch from independent viewer ranges. The
 // ranges may cross hunks; unchanged lines between them are never included.
 func partialPatchSelections(patchText string, file repository.File, selections []editor.DiffLineRange, reverse bool) (string, bool, error) {
-	parsed, err := editor.ParsePatch(patchText)
+	return partialPatchFromView(patchText, patchText, file, selections, reverse)
+}
+
+// viewerPatch is the patch whose lines are counted as the viewer counts them:
+// the whole-file reading when the viewer has one, else the patch itself.
+func viewerPatch(patchText, whole string) string {
+	if whole != "" {
+		return whole
+	}
+	return patchText
+}
+
+// partialPatchFromView builds the patch from patchText for ranges picked in a
+// viewer showing view's lines.
+func partialPatchFromView(patchText, view string, file repository.File, selections []editor.DiffLineRange, reverse bool) (string, bool, error) {
+	parsed, err := editor.ParsePatch(view)
 	if err != nil {
 		return "", false, fmt.Errorf("read the file diff: %w", err)
 	}

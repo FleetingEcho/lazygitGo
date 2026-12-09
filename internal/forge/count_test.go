@@ -60,7 +60,7 @@ func TestCountGitLabReadsTotalHeader(t *testing.T) {
 	if counts[FilterOpen] != 8 || counts[FilterAll] != 320 {
 		t.Fatalf("counts = %v", counts)
 	}
-	if _, ok := counts[FilterMerged]; ok {
-		t.Fatalf("a total the server left out was reported: %v", counts)
+	if got := counts[FilterMerged]; got != CountOver10000 {
+		t.Fatalf("a total the server left out = %d, want CountOver10000: %v", got, counts)
 	}
 }

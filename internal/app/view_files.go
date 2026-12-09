@@ -353,7 +353,7 @@ func (a *app) confirmDiscardSelectedLines() {
 	}
 	file := change.diffFile()
 	count, _ := a.selectedLineCount()
-	patchText, wholeFile, err := partialPatchSelections(a.diffPatch, file, a.currentLineSelections(), true)
+	patchText, wholeFile, err := partialPatchFromView(a.diffPatch, viewerPatch(a.diffPatch, a.diffWhole), file, a.currentLineSelections(), true)
 	if err != nil {
 		a.notifyError(err)
 		return
@@ -410,7 +410,7 @@ func (a *app) selectedLinePatch(file repository.File, reverse bool) (string, boo
 	if len(selections) == 0 {
 		return "", false, false
 	}
-	patchText, wholeFile, err := partialPatchSelections(a.diffPatch, file, selections, reverse)
+	patchText, wholeFile, err := partialPatchFromView(a.diffPatch, viewerPatch(a.diffPatch, a.diffWhole), file, selections, reverse)
 	if err != nil {
 		a.notifyError(err)
 		return "", false, false
@@ -441,7 +441,7 @@ func (a *app) openLineStash() {
 	}
 	// Creating the stash starts from the index version of this path. Removal
 	// must match the actual working tree, including its unselected edits.
-	removalPatch, _, err := partialPatchSelections(a.diffPatch, file, a.currentLineSelections(), true)
+	removalPatch, _, err := partialPatchFromView(a.diffPatch, viewerPatch(a.diffPatch, a.diffWhole), file, a.currentLineSelections(), true)
 	if err != nil {
 		a.notifyError(err)
 		return

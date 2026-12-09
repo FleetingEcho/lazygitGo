@@ -39,10 +39,27 @@ func buildDiffState(layout editor.DiffLayout, wrap bool, file repository.File, d
 		if patches[0].Binary {
 			return nil, nil
 		}
-		state.SetPatch(patches[0])
+		// shown is the patch whose lines are counted as the viewer counts them.
+		shown := patches[0]
+		if full, ok := singleFilePatch(diff.Whole); ok {
+			// With both files at hand the unchanged lines fold into bars that
+			// expand them. The viewer takes 0 to mean its usual three.
+			if options.ContextLines == 0 {
+				state.ContextLines = -1
+			}
+			oldText, newText := patchTexts(full)
+			if err := state.SetPatchFiles(patches[0], oldText, newText); err != nil {
+				return nil, fmt.Errorf("show file diff: %w", err)
+			}
+			shown = full
+		} else {
+			state.SetPatch(patches[0])
+			notePartialDiffLines(state, patches[0])
+		}
 		// The notes are always worked out and kept on the state, so the toolbar
 		// button can show or hide them at once; they draw only while it is on.
-		state.Annotations = movedLineAnnotations(patches[0])
+		state.Annotations = movedLineAnnotations(shown)
+		noteUnrevealedDiff(state, shown)
 		if diffMovedLines.Load() && len(state.Annotations) > 0 {
 			state.RenderAnnotation = renderMovedLine
 		}
@@ -710,7 +727,6 @@ func (a *app) diffViewOptionsWith(leading func(), includeExpand bool) {
 			leading()
 		}
 		a.diffWhitespaceButton()
-		a.diffContextButton()
 		a.wholeFileButton()
 		a.diffLayoutButton()
 		a.diffWrapButton()
@@ -831,21 +847,6 @@ func (a *app) shownDiffOptions() repository.DiffOptions {
 		return a.compare.options
 	}
 	return a.diffOptions
-}
-
-func (a *app) diffContextButton() {
-	button := compactIconButton(navButton(""))
-	button.Label(tr("Change diff context lines")).
-		Tooltip(tr("Alt+U · Cycle through 0, 1, 3, 5, and 10 context lines")).OnClick(handler(a.cycleDiffContext))
-	button.Children(func() {
-		// Keep the current count visible without a long text-only button in
-		// the icon toolbar.
-		ui.Row().Style(s.Gap(3), s.Align(s.Center)).Children(func() {
-			ui.Icon(diffContextIcon).Style(s.FontSize(14))
-			ui.Text(live(func() string { return fmt.Sprintf("%d", a.shownDiffOptions().ContextLines) })).
-				Style(smallText(2))
-		})
-	})
 }
 
 // fullscreenCommitDetail returns the selected commit and its existing
@@ -983,7 +984,6 @@ func (a *app) diffFullscreenHeader(showCommitDetails, expanded bool) {
 					return
 				}
 				a.diffWhitespaceButton()
-				a.diffContextButton()
 				a.wholeFileButton()
 				a.diffLayoutButton()
 				a.diffWrapButton()
@@ -1457,7 +1457,9 @@ func (a *app) diffEditorTheme() *editor.Theme {
 		return a.diffTheme
 	}
 	dark := a.settings.Theme == "High Contrast"
-	theme := a.keyWindow.Theme()
+	// configure is re-evaluated by keyboardDiffViewerBody's uiRevision Watch;
+	// it must not make the viewer's construction depend on Window.Theme too.
+	theme := ui.Untrack(a.keyWindow.Theme)
 	highContrast := dark || a.settings.Theme == "High Contrast Light"
 	if !highContrast && theme.Dark {
 		return nil
@@ -1675,24 +1677,6 @@ func (a *app) diffZenFileList() {
 				}
 			})
 		}).Label(title).Style(s.Grow(1), s.MinHeight(0))
-	})
-}
-
-// zenTabStrip is the open-files strip of a pane with the zen icon at its right
-// end. The icon stands in for the one that floats over the diff, which then
-// stays out of the diff's corner.
-func (a *app) zenTabStrip() {
-	// The pane's viewer, made after this, leaves its floating icon out.
-	if _, ok := a.diffFileSource(); ok {
-		a.zenInStrip = true
-	}
-	a.diffTabStripWith(func() {
-		button := paneToggle(navButtonBase()).Label(tr("Zen mode")).
-			Tooltip(tr("Read this diff on its own in a large window")).OnClick(handler(a.openDiffZen))
-		button.Style(s.NoShrink(true))
-		button.Children(func() {
-			ui.Icon(zenIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
-		})
 	})
 }
 
