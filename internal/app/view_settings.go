@@ -1166,6 +1166,9 @@ func (a *app) workspaceSettings() {
 			settingsNote(tr("Keep the tools you use close at hand. At least one section always stays visible."), 1).
 				Style(s.MaxWidth(480))
 		})
+		settingsChoiceCard("Sidebar counts", "Choose which tabs show their item count", func() {
+			ui.Row().Style(s.Gap(10), s.Wrap(true)).Children(a.sectionCountChips)
+		})
 		ui.Divider()
 		settingsGroup(settingsIcon, "Toolbar buttons", "Choose which global actions stay visible")
 		ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
@@ -1321,6 +1324,22 @@ func (a *app) workspaceSectionChips() {
 			a.settingsChanged()
 		}))
 	})
+}
+
+// sectionCountChips toggles the count beside each sidebar tab that has one.
+func (a *app) sectionCountChips() {
+	for _, section := range countableSections {
+		shown := func() bool { return a.sectionCountShown(section) }
+		chip := settingsChoiceChip(trf("Show %s count", tr(workspaceSections[section])), tr("Click to toggle"), shown)
+		chip.Children(func() {
+			ui.Icon(sectionIcons[section]).Style(s.FontSize(14))
+			ui.Text(tr(workspaceSections[section])).Style(s.SingleLine(true))
+		})
+		chip.OnClick(handler(func() {
+			a.setSectionCountShown(section, !shown())
+			a.settingsChanged()
+		}))
+	}
 }
 
 // settingsSection groups the heading and rows of one settings part, so the

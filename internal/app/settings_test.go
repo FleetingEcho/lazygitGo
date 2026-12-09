@@ -341,6 +341,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		TerminalDock:              terminalDockRight,
 		HiddenHeaderActions:       []string{"pull", "theme"},
 		HiddenStatusActions:       []string{"activity", "command-log"},
+		CountSections:             []string{},
 
 		PullRequestsPlacementMigrated: true,
 		RemoteWebURLs: map[string]map[string]string{
