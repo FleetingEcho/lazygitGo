@@ -38,6 +38,7 @@ func TestKeyboardStagesConsecutiveHunksReviewsAndCommits(t *testing.T) {
 	a.workspaceTab = sectionChanges
 	a.path = dir
 	h := &harness{app: a, updates: newUpdates(), tester: ui.NewTester(a.view, 1280, 800)}
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	t.Cleanup(a.shutdown)
 	openFixture(t, h.tester)
@@ -103,6 +104,7 @@ func TestKeyboardLaunchOpensRecentRepositoryWithoutMouse(t *testing.T) {
 	h := &harness{app: a, updates: newUpdates()}
 	a.update = h.updates.update
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	h.refresh()
 	if !h.tester.Focused("Folder path") {
 		t.Fatal("launch does not focus repository path")

@@ -215,6 +215,7 @@ func recentTester(t *testing.T, repositories ...recentRepository) (*app, *ui.Tes
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	// Build one frame so the labels exist to click.
 	tt.Frame()
 	return a, tt, updated

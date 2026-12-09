@@ -273,6 +273,7 @@ func TestRealAppFileRecoveryAfterStateChangedPreservesNewWork(t *testing.T) {
 	a.session = session
 	a.showRecoveryModal = true
 	tester := ui.NewTester(a.view, 1000, 800)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	if _, found := tester.Find("Retry"); !found {
 		t.Fatalf("interrupted recovery has no Retry UI: %q", tester.Texts())

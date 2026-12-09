@@ -379,6 +379,7 @@ func TestAuthorAvatarLoadsWithoutChangingLayoutOrShowingErrors(t *testing.T) {
 			})
 		})
 	}, 400, 180)
+	t.Cleanup(tester.Close)
 	before, ok := tester.Find("Ada Lovelace")
 	if !ok || !containsText(tester.Texts(), "A") {
 		t.Fatal("pending photo did not show an initial")
@@ -432,6 +433,7 @@ func TestAuthorAvatarFetchFailuresNeverCreateNotifications(t *testing.T) {
 	a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"https://code.internal/team/repo.git"}}}
 	commit := repository.Commit{AuthorName: "Ada", AuthorEmail: "ada@example.com"}
 	tester := ui.NewTester(func() { a.authorAvatar(commit, 36) }, 100, 100)
+	t.Cleanup(tester.Close)
 	source, _ := avatarSourceFor("https://code.internal/team/repo", commit)
 	if waitAvatar(t, store, source) != nil {
 		t.Fatal("failed avatar returned a bitmap")
@@ -610,6 +612,7 @@ func TestCachedAvatarsLeaveTheUIIdle(t *testing.T) {
 		store.beginFrame(true)
 		a.authorAvatar(repository.Commit{AuthorName: "Ada", AuthorEmail: source.email}, 36)
 	}, 100, 100)
+	t.Cleanup(tester.Close)
 	before := requests.Load()
 	for range 20 {
 		tester.Frame()

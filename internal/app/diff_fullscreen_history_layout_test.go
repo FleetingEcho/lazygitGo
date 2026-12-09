@@ -14,6 +14,7 @@ func TestFullscreenDetailsVerticalSplitUsesCompactSpacing(t *testing.T) {
 			func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("First details pane") },
 			func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("Second details pane") }).Style(s.Width(s.Fill), s.Height(s.Fill))
 	}, 240, 240)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	first, firstOK := tester.Find("First details pane")

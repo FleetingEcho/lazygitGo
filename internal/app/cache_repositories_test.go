@@ -229,6 +229,7 @@ func TestRepositoryCacheModalListsProjectsAndConfirmsRemoval(t *testing.T) {
 		h.app.settingsModal()
 		h.app.confirmModal()
 	}, 480, 720)
+	t.Cleanup(narrow.Close)
 	if !narrow.HasText("管理仓库缓存") || !narrow.HasText("从最近记录移除") {
 		t.Fatalf("translated narrow repository cache controls are missing: %q", narrow.Texts())
 	}

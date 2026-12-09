@@ -20,6 +20,7 @@ func TestUnrelatedUpdateKeepsGraphPaint(t *testing.T) {
 			Select(ui.NewSignal("")).
 			Style(s.Width(400), s.Height(200))
 	}, 480, 280)
+	t.Cleanup(tt.Close)
 	tt.Advance(time.Second)
 	if !tt.HasText("Commit subject") {
 		t.Fatal("the Graph row did not mount")

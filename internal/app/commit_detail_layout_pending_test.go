@@ -37,6 +37,7 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	tt := ui.NewTester(func() {
 		a.commitDetailBody(chosenCommit(&commit), "Select a commit", nil, a.historyCommitDetailViewState())
 	}, 800, 600)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	bounds, ok := tt.Find(tr("Diff"))
@@ -130,6 +131,7 @@ func TestCommitDetailsSplitLeavesSpaceBetweenPanes(t *testing.T) {
 					},
 				).Style(s.Width(s.Fill), s.Height(s.Fill))
 			}, commitDetailsMinSideBySide+100, 200)
+			t.Cleanup(tt.Close)
 			redraw()
 			tt.Frame()
 			first, firstOK := tt.Find("First commit details pane")
@@ -227,6 +229,7 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 						}
 					})
 				}, float32(width), 500)
+				t.Cleanup(tt.Close)
 				tt.SetDark(true)
 				redraw()
 				tt.Frame()

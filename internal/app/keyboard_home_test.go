@@ -17,6 +17,7 @@ func homeKeyboardHarness(t *testing.T) (*ui.Tester, *app) {
 		{Path: "/w/four", LastOpened: timeNow() - 30},
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	for i := 0; i < 8; i++ {
 		redraw()
 		tt.Frame()

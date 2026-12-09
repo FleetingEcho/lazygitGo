@@ -56,6 +56,7 @@ func backgroundSettingsTester(t *testing.T) (*app, *ui.Tester, *updates) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	a.openSettings()
 	redraw()
 	tt.Frame()

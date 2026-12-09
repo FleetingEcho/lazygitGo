@@ -20,6 +20,7 @@ func TestDiffZenFileListBuildsOnlyVisibleRows(t *testing.T) {
 	}
 	showCommitFiles(a, paths, 0)
 	tt := ui.NewTester(a.diffZenFileList, 1000, 600)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if _, ok := tt.Find(paths[0]); !ok {
@@ -40,6 +41,7 @@ func BenchmarkDiffZenFileListFrame(b *testing.B) {
 	}
 	showCommitFiles(a, paths, 3)
 	tt := ui.NewTester(a.diffZenFileList, 1400, 900)
+	b.Cleanup(tt.Close)
 	for range 3 {
 		redraw()
 		tt.Frame()

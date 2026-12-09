@@ -19,6 +19,7 @@ func TestDiffWhitespaceButtonRendersOnce(t *testing.T) {
 			a := newApp(fakeOpener{})
 			a.diffOptions.IgnoreWhitespace = ignore
 			tester := ui.NewTester(func() { a.diffWhitespaceButton() }, 300, 80)
+			t.Cleanup(tester.Close)
 			redraw()
 			tester.Frame()
 			labels := 0
@@ -93,6 +94,7 @@ func TestDiffWrapClickImmediatelyRebuildsAnAlreadyDrawnDiff(t *testing.T) {
 			a.diffWrapButton()
 		})
 	}, 280, 160)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	before := append([]byte(nil), tester.Image().Pix[:tester.Image().Stride*110]...)
@@ -465,6 +467,7 @@ func TestACommitRowWithUncountedLinesExplainsItself(t *testing.T) {
 			a.commitDiffStatBlocks(counted)
 		})
 	}, 400, 200)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if _, found := tester.AccessNamed("The lines of aaaaaaa are not counted"); !found {

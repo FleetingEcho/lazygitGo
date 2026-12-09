@@ -35,6 +35,7 @@ func newGitSetupApp(t *testing.T, opener repositoryOpener, info repository.GitIn
 	h.updated = newUpdates()
 	h.a.update = h.updated.update
 	h.tt = ui.NewTester(h.a.view, 1280, 800)
+	t.Cleanup(h.tt.Close)
 	h.tt.Frame()
 	return h
 }

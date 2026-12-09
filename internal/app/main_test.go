@@ -81,6 +81,7 @@ func TestLaunchPathOpensRealRepository(t *testing.T) {
 			t.Cleanup(s.shutdown)
 			s.start(launchPath([]string{test.argument}))
 			tester := ui.NewTester(s.view, 1000, 700)
+			t.Cleanup(tester.Close)
 			a := s.activeApp()
 			for range 20 {
 				tester.Frame()

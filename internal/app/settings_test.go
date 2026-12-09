@@ -732,6 +732,7 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 	a.settings = defaultSettings()
 	a.settings.Theme = "Snow"
 	tt := ui.NewTester(a.view, 960, 640)
+	t.Cleanup(tt.Close)
 	tt.SetDark(false)
 	redraw()
 	tt.Frame()

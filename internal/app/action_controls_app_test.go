@@ -187,6 +187,7 @@ func TestContextHelpExplainsConflictActionsWithoutInventedShortcuts(t *testing.T
 	a.conflictStageTab = 3
 	a.openCurrentKeybindings()
 	tester := ui.NewTester(a.keybindingsModal, 960, 640)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	for _, text := range []string{
@@ -235,6 +236,7 @@ func TestContextHelpExplainsOrdinaryHunkTargets(t *testing.T) {
 	a.workspaceTab = sectionChanges
 	a.openCurrentKeybindings()
 	tester := ui.NewTester(a.keybindingsModal, 960, 640)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	for _, text := range []string{

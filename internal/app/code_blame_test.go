@@ -1043,6 +1043,7 @@ func TestCodeBlameCardFitsSmallWindowsAndLargeFonts(t *testing.T) {
 					})
 				})
 			}, float32(size.width), float32(size.height))
+			t.Cleanup(tt.Close)
 			for _, label := range []string{"Copy commit hash", "Open in History", "Changes in this commit (30)"} {
 				bounds, ok := tt.Find(label)
 				if !ok || bounds.X < 0 || bounds.Y < 0 || bounds.X+bounds.W > float32(size.width) || bounds.Y+bounds.H > float32(size.height) {
@@ -1091,6 +1092,7 @@ func TestCodeBlameFileListHasFixedHeightAndScrollsIndependently(t *testing.T) {
 			ui.Column().Style(style.Padding(8), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(10)).Children(func() { a.codeBlameDetailsCard() })
 		})
 	}, 720, 780)
+	t.Cleanup(tt.Close)
 	list, ok := tt.Find("Changed files")
 	if !ok || list.H != codeBlameFilesHeight {
 		t.Fatalf("file list height = %+v, want %v", list, codeBlameFilesHeight)
@@ -1138,6 +1140,7 @@ func TestCodeBlameCardFitsExpandedContentWithinWindow(t *testing.T) {
 			ui.Column().Style(style.Padding(8), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(10)).Children(func() { a.codeBlameDetailsCard() })
 		})
 	}, 720, 1000)
+	t.Cleanup(tt.Close)
 	card, ok := tt.Find("Commit details")
 	if !ok || card.H <= 0 || card.Y < 0 || card.Y+card.H > 1000 {
 		t.Fatalf("expanded card does not fit within the window: %+v", card)

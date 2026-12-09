@@ -48,6 +48,7 @@ func TestShellFileDropOnHomeOpensNewTab(t *testing.T) {
 
 	s.start("")
 	tester := ui.NewTester(s.view, 1000, 700)
+	t.Cleanup(tester.Close)
 	if len(s.tabs) != 1 || !s.tabs[0].isHome() {
 		t.Fatalf("expected initial Home tab, got %d tabs", len(s.tabs))
 	}
@@ -139,6 +140,7 @@ func TestExternalOpenQueueColdLaunchAndRunning(t *testing.T) {
 
 	s.start("")
 	tester := ui.NewTester(s.view, 1000, 700)
+	t.Cleanup(tester.Close)
 	if queued := q.attach(s); len(queued) > 0 {
 		s.openExternalPaths(queued)
 	}

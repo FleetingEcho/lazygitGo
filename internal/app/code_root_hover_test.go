@@ -39,6 +39,7 @@ func TestCodeRepositoryRootRowHoverHasRoundedHighlight(t *testing.T) {
 		theme = c.Theme()
 		a.codeRepositoryRootRow()
 	}, 300, 60)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	row, ok := tester.Find("Collapse directory Repository root")
 	if !ok {

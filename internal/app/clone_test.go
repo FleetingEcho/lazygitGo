@@ -50,6 +50,7 @@ func cloneTestApp(t *testing.T, opener repositoryOpener) *harness {
 	t.Helper()
 	a := newApp(opener)
 	h := &harness{app: a, updates: newUpdates(), tester: ui.NewTester(a.view, 1280, 800)}
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	h.refresh()
 	return h
@@ -294,6 +295,7 @@ func TestCloneNativeParentChoiceDerivesNameAndRejectsStaleChoice(t *testing.T) {
 func TestCloneHotkeyOnlyOnHomeOutsideTextInputsAndHelp(t *testing.T) {
 	a := newApp(fakeOpener{})
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	// The repository path starts focused, so an ordinary C belongs to it.

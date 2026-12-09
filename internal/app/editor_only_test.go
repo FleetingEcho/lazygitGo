@@ -49,6 +49,7 @@ func TestHomeAutomaticallyOpensPlainFolderAndExplainsEditorMode(t *testing.T) {
 			updated := newUpdates()
 			a.update = updated.update
 			tt := ui.NewTester(a.view, 1280, 800)
+			t.Cleanup(tt.Close)
 			tt.Frame()
 			switch source {
 			case "Browse":
@@ -90,6 +91,7 @@ func TestHomeEditorModeOpensPlainFolderWithoutInitialization(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 
 	if !tt.HasText("Open a workspace") || tt.HasText("Open mode") {
@@ -134,6 +136,7 @@ func TestEditorRecentFolderReopensWithoutGitInitialization(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	if err := tt.Click(root); err != nil {
 		t.Fatal(err)
@@ -244,6 +247,7 @@ func TestShellCLIPlainFolderPoliciesAndDeduplication(t *testing.T) {
 	}
 	s.start(first)
 	tt := ui.NewTester(s.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	waitForEditorOnlyOpen(t, s.activeApp(), tt, updated)
 	if len(s.tabs) != 1 {
 		t.Fatalf("initial CLI open made %d tabs, want 1", len(s.tabs))
@@ -296,6 +300,7 @@ func TestPlainFolderEditorTreeSearchSaveAndChrome(t *testing.T) {
 	a.path = root
 	t.Cleanup(a.shutdown)
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.beginOpenWithPolicy(openAllowPlainEditor)
 	waitForEditorOnlyOpen(t, a, h.tester, h.updates)
 	openCodePageForTest(t, h, 2)

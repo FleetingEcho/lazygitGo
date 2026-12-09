@@ -30,6 +30,7 @@ func TestLineSelectionToolbarFitsNarrowPanes(t *testing.T) {
 						a.lineSelectionControls(true)
 					})
 				}, float32(int(width)), 240)
+				t.Cleanup(tt.Close)
 				tt.SetDark(true)
 				redraw()
 				tt.Frame()

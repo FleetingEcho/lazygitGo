@@ -46,6 +46,7 @@ func diffOptionsHarness(t *testing.T, session *diffOptionsRecordingSession, conf
 	}
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = session.snapshot.Root
 	openFixture(t, h.tester)

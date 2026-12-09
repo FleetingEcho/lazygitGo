@@ -24,6 +24,7 @@ func TestModalActionColorsFollowTheTheme(t *testing.T) {
 				a.confirmModal()
 				a.hostingToolPathsModal()
 			}, 800, 500)
+			t.Cleanup(tt.Close)
 			assertFill := func(label string, want s.Color) {
 				t.Helper()
 				redraw()

@@ -93,6 +93,7 @@ func newScreenshotHarnessFor(t *testing.T, dark bool, snapshot repository.Snapsh
 	a.workspaceTab = sectionChanges
 	a.path = "/work/project"
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	tt.SetDark(dark)
 	// The updates of the app run on the test goroutine, as MyGo runs them on
 	// the UI loop: building a frame from the goroutine that asked for the
@@ -182,6 +183,7 @@ func TestScreenshot(t *testing.T) {
 		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
 		a.settings.Theme = "System"
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		redraw()
 		tt.Frame()
@@ -202,6 +204,7 @@ func TestScreenshot(t *testing.T) {
 			{Path: "/work/projects/admin-console", Branch: "feature/campaign", LastOpened: timeNow() - 23*3600},
 		}
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		redraw()
 		tt.Frame()
@@ -217,6 +220,7 @@ func TestScreenshot(t *testing.T) {
 			{Path: "/work/writing", Name: "Writing", LastOpened: timeNow() - 3600, EditorOnly: true},
 		}
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		redraw()
 		tt.Frame()
@@ -227,6 +231,7 @@ func TestScreenshot(t *testing.T) {
 		a := newApp(fakeOpener{})
 		a.settings.Theme = "System"
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(true)
 		redraw()
 		tt.Frame()
@@ -245,6 +250,7 @@ func TestScreenshot(t *testing.T) {
 		a.installOpenedRepository(nil, repository.Snapshot{Root: root})
 		t.Cleanup(a.shutdown)
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(true)
 		h := &harness{app: a, tester: tt, updates: updated}
 		openCodePageForTest(t, h, 3)
@@ -1645,6 +1651,7 @@ func TestScreenshot(t *testing.T) {
 		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
 		a.settings.Theme = "System"
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		redraw()
 		tt.Frame()
@@ -1660,6 +1667,7 @@ func TestScreenshot(t *testing.T) {
 			{Path: "/work/project", LastOpened: timeNow() - 3*3600},
 		}
 		tt := ui.NewTester(a.view, 720, 900)
+		t.Cleanup(tt.Close)
 		tt.SetDark(true)
 		redraw()
 		tt.Frame()
@@ -1671,6 +1679,7 @@ func TestScreenshot(t *testing.T) {
 		a.recentRepositories = []recentRepository{{Path: "/work/project", LastOpened: timeNow()}}
 		a.recentFilter = "missing"
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		redraw()
 		tt.Frame()
@@ -1687,6 +1696,7 @@ func TestScreenshot(t *testing.T) {
 			{Path: "/work/other/project", LastOpened: timeNow() - 3*3600},
 		}
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		saveScreenshot(t, dir, "38-picker-names-light", tt)
 	})
@@ -1702,6 +1712,7 @@ func TestScreenshot(t *testing.T) {
 		}
 		a.openRecentRename("/work/client/project")
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		saveScreenshot(t, dir, "39-picker-rename-light", tt)
 	})
@@ -1713,6 +1724,7 @@ func TestScreenshot(t *testing.T) {
 		a.state = stateLoading
 		a.path = "/tmp/lazygit_repo"
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		saveScreenshot(t, dir, "24-loading-light", tt)
 	})
@@ -1727,6 +1739,7 @@ func TestScreenshot(t *testing.T) {
 		}
 		a.offerInitPath = "/work/design-docs"
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		saveScreenshot(t, dir, "25-init-prompt-light", tt)
 	})
@@ -1948,6 +1961,7 @@ func newBackgroundPickerShot(t *testing.T) (*app, *ui.Tester) {
 	a.settingsUI.homeBackgroundPath = path
 	a.settingsUI.homeBackground = bitmap
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	tt.SetDark(true)
 	redraw()
 	tt.Frame()
@@ -1970,6 +1984,7 @@ func newPickerShot(t *testing.T, dark bool, errMessage string) *ui.Tester {
 		a.errMessage = errMessage
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	tt.SetDark(dark)
 	redraw()
 	tt.Frame()

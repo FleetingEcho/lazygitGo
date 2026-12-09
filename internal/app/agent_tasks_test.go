@@ -26,6 +26,7 @@ func newAgentTestHarness(t *testing.T) (*harness, *agentwork.Store) {
 	a.agentStore = store
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	return h, store
 }

@@ -13,6 +13,7 @@ func TestGraphFilterCanIncludeInternalRecoveryRefs(t *testing.T) {
 	a.filterTarget = sectionGraph
 	draft := repository.CommitFilter{}
 	tt := ui.NewTester(func() { a.commitFilterBody(&draft) }, 600, 820)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if !tt.HasText("Include internal recovery refs") {

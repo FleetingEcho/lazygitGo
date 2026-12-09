@@ -19,6 +19,7 @@ func TestListSearchFieldKeepsClearInsideInputAndOmitsStepButtons(t *testing.T) {
 			"Search repository tags", "Filter by tag name or message",
 			func() (int, int) { return 1, 2 }, func() { changes++ })
 	}, 420, 80)
+	t.Cleanup(tt.Close)
 
 	field, found := tt.Find("Search repository tags")
 	if !found {

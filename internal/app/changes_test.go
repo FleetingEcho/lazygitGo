@@ -524,6 +524,7 @@ func TestCommitCardFitsNarrowPaneOnOneRow(t *testing.T) {
 			a.snapshot.Files = []repository.File{{Path: "staged.txt", Status: "M ", Staged: true}}
 			a.commitSummary = "ship"
 			tt := ui.NewTester(a.commitBox, float32(width), 90)
+			t.Cleanup(tt.Close)
 			tt.Frame()
 			input := requireRect(t, tt, "Commit message")
 			button := requireRect(t, tt, "Commit")
@@ -700,6 +701,7 @@ func TestFileHistoryCentersLoadingOverTheCommitList(t *testing.T) {
 		tt := ui.NewTester(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() { a.fileHistoryCommitsView() })
 		}, 420, height)
+		t.Cleanup(tt.Close)
 		tt.Frame()
 		label, ok := tt.Find("Loading older commits…")
 		if y := label.Y + label.H/2; !ok || y < height/2-20 || y > height/2+20 {
@@ -986,6 +988,7 @@ func TestFileHistoryPagesOlderCommits(t *testing.T) {
 	a := newApp(fixedSessionOpener{session: session})
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)
@@ -1780,6 +1783,7 @@ func TestLongActionErrorStaysOnOneStatusLine(t *testing.T) {
 	a.workspaceTab = sectionChanges
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	h.open(t)

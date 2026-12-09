@@ -24,6 +24,7 @@ func TestLocalizedSSHProfileSettings(t *testing.T) {
 			a.settings.Language = choice.Code
 			a.openSettings()
 			tester := ui.NewTester(a.view, 1440, 960)
+			t.Cleanup(tester.Close)
 			redraw()
 			tester.Frame()
 			if err := tester.Click(tr("SSH profiles")); err != nil {

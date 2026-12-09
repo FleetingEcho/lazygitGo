@@ -10,6 +10,7 @@ import (
 func TestBehaviorHotkeySwitchesUseSeparateLeftToRightRows(t *testing.T) {
 	a := newApp(fakeOpener{})
 	tester := ui.NewTester(a.hotkeysSwitch, 700, 240)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {

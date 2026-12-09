@@ -18,6 +18,7 @@ func TestPickerUsesASolidThemeBackground(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.settings.Theme = "System"
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	tt.SetDark(true)
 	redraw()
 	tt.Frame()
@@ -63,6 +64,7 @@ func TestPickerCreatesMissingFolderThenOffersGitInitialization(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
@@ -128,6 +130,7 @@ func TestCreatedFolderDoesNotOfferGitWhenGitIsUnavailable(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
@@ -162,6 +165,7 @@ func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
@@ -272,6 +276,7 @@ func TestGitOnlyPlainFolderOffersInitialization(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
@@ -352,6 +357,7 @@ func TestInitializationFailureIsShown(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
