@@ -215,8 +215,8 @@ func TestMemoryAndProcessorOverloadAsk(t *testing.T) {
 // The status bar shows the numbers, and a right click hides them.
 func TestStatusBarShowsResourceUsageAndRightClickHidesIt(t *testing.T) {
 	h := menuTestApp(t)
-	defer resourceUsage.Store(nil)
-	resourceUsage.Store(&resourceSnapshot{CPUPercent: 12.4, HaveCPU: true, RSSBytes: 480_000_000, TotalBytes: 16 << 30})
+	defer resourceUsage.Set(nil)
+	resourceUsage.Set(&resourceSnapshot{CPUPercent: 12.4, HaveCPU: true, RSSBytes: 480_000_000, TotalBytes: 16 << 30})
 	h.refresh()
 	want := "CPU 12% · RAM 480.0 MB"
 	if !h.tester.HasText(want) {
@@ -238,7 +238,7 @@ func TestStatusBarShowsResourceUsageAndRightClickHidesIt(t *testing.T) {
 
 func TestNothingIsShownBeforeTheFirstAverage(t *testing.T) {
 	h := menuTestApp(t)
-	resourceUsage.Store(nil)
+	resourceUsage.Set(nil)
 	h.refresh()
 	for _, text := range h.texts() {
 		if strings.HasPrefix(text, "CPU ") || strings.HasPrefix(text, "RAM ") {
@@ -247,11 +247,30 @@ func TestNothingIsShownBeforeTheFirstAverage(t *testing.T) {
 	}
 }
 
+func TestResourceSampleUpdatesOnlyTheReadout(t *testing.T) {
+	h := menuTestApp(t)
+	defer resourceUsage.Set(nil)
+	h.press(t, sectionKeys[sectionGraph])
+	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000})
+	h.tester.Advance(time.Second)
+	before := uiRevision().Peek()
+
+	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 310_000_000})
+	h.tester.Frame()
+	if !h.tester.HasText("CPU 3% · RAM 310.0 MB") {
+		t.Fatal("the latest RAM sample did not reach the readout")
+	}
+	if got := uiRevision().Peek(); got != before {
+		t.Fatalf("the resource sample advanced the app revision from %d to %d", before, got)
+	}
+	requireClean(t, h.tester)
+}
+
 // Clicking the readout opens the memory details: where the app's memory is.
 func TestClickingTheMemoryReadoutShowsWhereTheMemoryIs(t *testing.T) {
 	h := menuTestApp(t)
-	defer resourceUsage.Store(nil)
-	resourceUsage.Store(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
+	defer resourceUsage.Set(nil)
+	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
 	h.refresh()
 	if err := h.tester.Click("CPU 3% · RAM 300.0 MB"); err != nil {
 		t.Fatal(err)
@@ -277,8 +296,8 @@ func TestClickingTheMemoryReadoutShowsWhereTheMemoryIs(t *testing.T) {
 // The readout has no tooltip of its own.
 func TestPointingAtTheMemoryReadoutDoesNotOpenTheDetails(t *testing.T) {
 	h := menuTestApp(t)
-	defer resourceUsage.Store(nil)
-	resourceUsage.Store(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
+	defer resourceUsage.Set(nil)
+	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
 	h.refresh()
 	spot, found := h.tester.Find("CPU 3% · RAM 300.0 MB")
 	if !found {
@@ -300,8 +319,8 @@ func TestPointingAtTheMemoryReadoutDoesNotOpenTheDetails(t *testing.T) {
 // holds; once the build ends that section is gone, not left at zero.
 func TestMemoryPanelShowsTheIndexBuildOnlyWhileItRuns(t *testing.T) {
 	h := menuTestApp(t)
-	defer resourceUsage.Store(nil)
-	resourceUsage.Store(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
+	defer resourceUsage.Set(nil)
+	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
 	progress := &codeSearchBuildProgress{}
 	h.app.code.searchIndex.progress = progress
 	progress.begin(10)
@@ -360,10 +379,10 @@ func TestIndexBuildMemoryIsTheHeapGrowthSinceItBegan(t *testing.T) {
 // follow what the app does instead of showing the moment it was opened.
 func TestMemoryPanelMeasuresAgainEverySecondWhileOpen(t *testing.T) {
 	h := menuTestApp(t)
-	defer resourceUsage.Store(nil)
+	defer resourceUsage.Set(nil)
 	defer setResourceReadoutVisible(true)
 	setResourceReadoutVisible(true)
-	resourceUsage.Store(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
+	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
 	h.refresh()
 	if err := h.tester.Click("CPU 3% · RAM 300.0 MB"); err != nil {
 		t.Fatal(err)

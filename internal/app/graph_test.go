@@ -2,9 +2,37 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
+
+func TestUnrelatedUpdateKeepsGraphPaint(t *testing.T) {
+	a := newApp(fakeOpener{})
+	a.workspaceTab = sectionGraph
+	a.snapshot.Commits = []repository.Commit{{Hash: "head", Subject: "Commit subject"}}
+	tt := ui.NewTester(func() {
+		newUI()
+		ui.List(a.snapshot.Commits, func(commit repository.Commit) string { return commit.Hash },
+			func(commit repository.Commit, row ui.ListRow) { a.graphCommitRow(commit, row, true) }).
+			Select(ui.NewSignal("")).
+			Style(s.Width(400), s.Height(200))
+	}, 480, 280)
+	tt.Advance(time.Second)
+	if !tt.HasText("Commit subject") {
+		t.Fatal("the Graph row did not mount")
+	}
+	before := tt.Stats()
+
+	redraw()
+	tt.Frame()
+	if painted := tt.Stats().Painted - before.Painted; painted != 0 {
+		t.Fatalf("an unrelated update painted %d graph list elements", painted)
+	}
+	requireClean(t, tt)
+}
 
 // graphRowText draws a row as characters, for readable assertions: the dot,
 // the verticals, and the corners where a line turns.
