@@ -81,6 +81,7 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	}
 
 	a.overviewCommitTarget = commit
+	a.stopRepositoryWatch()
 	a.repositoryWork.Cancel()
 	if a.cancelOpen != nil {
 		a.cancelOpen()
@@ -433,6 +434,7 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 // opening. The sequence changes even for the core so deferred or quiet reads
 // from an older snapshot cannot land over it.
 func (a *app) installOpenedRepository(session repository.Session, snapshot repository.Snapshot) {
+	a.stopRepositoryWatch()
 	a.repositoryWork.Replace()
 	a.state = stateReady
 	a.session = session
@@ -472,7 +474,6 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 		a.startSectionOnce = 0
 		a.workspaceTab = sectionCode
 		a.syncNavSelection()
-		a.stopRepositoryWatch()
 	} else {
 		switch start := a.repositoryStartSection(); {
 		case a.overviewCommitTarget.Hash != "":
@@ -489,7 +490,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 			a.setWorkspaceTab(start)
 		}
 		a.startSectionOnce = 0
-		a.startRepositoryWatch(session)
+		a.syncRepositoryWatch()
 		a.suggestRepositoryPerformance()
 	}
 	if len(snapshot.Warnings) > 0 {

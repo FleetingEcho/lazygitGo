@@ -437,14 +437,16 @@ func (s *shell) newTab(path string) *tab {
 	a.openActivityTarget = func(target activityTarget) activityOpenResult {
 		return (activityFeed{}).Open(s.commandContext(), target)
 	}
+	foreground := func() bool {
+		return s.windowVisible && s.windowFocused && s.activeApp() == a
+	}
+	a.repositoryWatchActive = foreground
 	a.externalRefresh = func() {
-		if s.windowVisible && s.windowFocused && s.activeApp() == a {
+		if foreground() {
 			a.requestQuietRefresh()
 		}
 	}
-	a.code.searchIndexActive = func() bool {
-		return s.windowVisible && s.windowFocused && s.activeApp() == a
-	}
+	a.code.searchIndexActive = foreground
 	a.loadHistory()
 	s.pushSettings(a)
 	return &tab{app: a}
@@ -770,7 +772,7 @@ func (s *shell) activate(i int) {
 	s.tabs[i].app.resumeCodeSearchIndex()
 	// The page coming in may have been hidden while its repository moved:
 	// read it again so it shows what Git holds now.
-	s.tabs[i].app.requestAmbientRefresh()
+	s.refreshForegroundTab()
 }
 
 // activateTab is activate for a page that may have moved.
@@ -824,6 +826,7 @@ func (s *shell) handleWindowShown() {
 		a.resumeCodeSearchIndex()
 	}
 	s.refreshAllTabs()
+	s.syncRepositoryWatches()
 }
 
 // handleWindowFocused records that the window took focus, as switching back to it
@@ -834,13 +837,14 @@ func (s *shell) handleWindowFocused() {
 	if a := s.activeApp(); a != nil {
 		a.resumeCodeSearchIndex()
 	}
-	s.refreshActiveTab()
+	s.refreshForegroundTab()
 }
 
 // handleWindowBlurred records that the window lost focus: its pages keep their
 // state, and the timer stands aside until it is back.
 func (s *shell) handleWindowBlurred() {
 	s.windowFocused = false
+	s.syncRepositoryWatches()
 }
 
 // handleWindowHidden records that the window went to the tray.
@@ -848,8 +852,21 @@ func (s *shell) handleWindowHidden() {
 	s.windowVisible = false
 	s.syncTrayMenu(false)
 	s.windowFocused = false
+	s.syncRepositoryWatches()
 	if s.authorAvatars != nil {
 		s.authorAvatars.beginFrame(false)
+	}
+}
+
+func (s *shell) syncRepositoryWatches() {
+	active := s.activeApp()
+	for _, t := range s.tabs {
+		if t.app != nil && t.app != active {
+			t.app.stopRepositoryWatch()
+		}
+	}
+	if active != nil {
+		active.syncRepositoryWatch()
 	}
 }
 
@@ -858,6 +875,20 @@ func (s *shell) refreshActiveTab() {
 	if a := s.activeApp(); a != nil {
 		a.requestAmbientRefresh()
 	}
+}
+
+// refreshForegroundTab catches up the active tab before attaching its watch.
+// An in-flight snapshot may have read the repository before the switch back.
+func (s *shell) refreshForegroundTab() {
+	if a := s.activeApp(); a != nil {
+		if a.cancelRepositoryWatch == nil && a.foregroundRepositoryWatcher() != nil {
+			a.maybeAutoFetch()
+			a.requestQuietRefresh()
+		} else {
+			a.requestAmbientRefresh()
+		}
+	}
+	s.syncRepositoryWatches()
 }
 
 // refreshAllTabs reads every open repository again, which is what reopening
@@ -1185,6 +1216,9 @@ func (s *shell) closeTabConfirmed(t *tab) {
 		s.shutdownApp(t.app)
 		s.tabs = append(s.tabs[:i], s.tabs[i+1:]...)
 		s.reindex(wasActive)
+		if s.activeTab() != wasActive {
+			s.refreshForegroundTab()
+		}
 		s.invalidate()
 	})
 }
@@ -1278,6 +1312,9 @@ func (s *shell) closeRightConfirmed(t *tab) {
 		}
 		s.tabs = kept
 		s.reindex(wasActive)
+		if s.activeTab() != wasActive {
+			s.refreshForegroundTab()
+		}
 		s.invalidate()
 	})
 }
@@ -1326,6 +1363,7 @@ func (s *shell) togglePin(t *tab) {
 	if i < 0 {
 		return
 	}
+	wasActive := s.activeTab()
 	s.pullSettings()
 	t.pinned = !t.pinned
 	pinned := make([]*tab, 0, len(s.tabs))
@@ -1341,6 +1379,11 @@ func (s *shell) togglePin(t *tab) {
 	}
 	s.tabs = pinned
 	s.active = s.indexOf(t)
+	if t != wasActive {
+		s.refreshForegroundTab()
+	} else {
+		s.syncRepositoryWatches()
+	}
 	s.invalidate()
 }
 

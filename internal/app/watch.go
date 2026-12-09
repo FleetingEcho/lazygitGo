@@ -6,16 +6,25 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// startRepositoryWatch connects a real repository's filesystem notifications
+func (a *app) foregroundRepositoryWatcher() repository.WatchingSession {
+	if a.state != stateReady || a.location.IsRemote() ||
+		a.repositoryWatchActive != nil && !a.repositoryWatchActive() {
+		return nil
+	}
+	watched, _ := a.session.(repository.WatchingSession)
+	return watched
+}
+
+// syncRepositoryWatch connects the foreground local repository's notifications
 // to the same quiet refresh used by focus changes and the timer. Failure to
 // watch is deliberately quiet: polling still keeps the repository current.
-func (a *app) startRepositoryWatch(session repository.Session) {
-	if a.cancelRepositoryWatch != nil {
-		a.cancelRepositoryWatch()
-		a.cancelRepositoryWatch = nil
+func (a *app) syncRepositoryWatch() {
+	watched := a.foregroundRepositoryWatcher()
+	if watched == nil {
+		a.stopRepositoryWatch()
+		return
 	}
-	watched, ok := session.(repository.WatchingSession)
-	if !ok {
+	if a.cancelRepositoryWatch != nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
@@ -39,7 +48,7 @@ func (a *app) startRepositoryWatch(session repository.Session) {
 					return
 				}
 				a.updateChanged(func() bool {
-					if generation != a.generation {
+					if ctx.Err() != nil || generation != a.generation {
 						return false
 					}
 					// A shell refreshes only its visible, focused page. The
