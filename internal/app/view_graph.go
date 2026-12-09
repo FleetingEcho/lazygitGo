@@ -128,13 +128,18 @@ func (a *app) graphListHeader() {
 // itself, so they run its full height and meet the rows above and below.
 func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact bool) {
 	// The row's lanes follow the whole list, which grows under a kept row.
-	lanes := func() (graphRow, int) {
+	type rowLanes struct {
+		row   *graphRow
+		count int
+	}
+	empty := graphRow{}
+	lanes := ui.NewMemo(live(func() rowLanes {
 		rows, count := a.graphLayoutFor(a.visibleCommits())
 		if index := row.Index(); index >= 0 && index < len(rows) {
-			return rows[index], count
+			return rowLanes{&rows[index], count}
 		}
-		return graphRow{}, count
-	}
+		return rowLanes{&empty, count}
+	}))
 	pad := float32(5)
 	if compact {
 		pad = 3
@@ -148,18 +153,18 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		element.Repaint()
 	})
 	element.Draw(func(p *ui.Painter, r ui.Rect) {
-		graph, count := lanes()
-		drawGraphRow(p, r, graph, count, row.Selected(), hovered, p.Theme())
+		graph := lanes.Peek()
+		drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, p.Theme())
 	})
-	ui.Watch(uiRevision().Get, func(_, _ int) { element.Repaint() })
+	ui.Watch(lanes.Get, func(_, _ rowLanes) { element.Repaint() })
 	ui.Watch(row.Selected, func(_, _ bool) { element.Repaint() })
 	secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 	element.Children(func() {
 		// A box as wide as this row's own lanes: sizing it from the busiest row
 		// would leave a single-lane commit's text marooned far right.
-		ui.Box().Style(restyled(func(*ui.Theme) s.Attr {
-			graph, count := lanes()
-			return s.Of(s.Width(graphRowInset(graph.width, count)), s.NoShrink(true))
+		ui.Box().Style(s.NoShrink(true), s.Width(func() s.Length {
+			graph := lanes.Get()
+			return s.Px(graphRowInset(graph.row.width, graph.count))
 		}))
 		a.commitSelectionCheckbox(commit)
 		if compact {

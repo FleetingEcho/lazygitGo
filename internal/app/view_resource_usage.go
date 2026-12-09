@@ -19,9 +19,9 @@ func resourceUsageText(s resourceSnapshot) string {
 // resourceUsageView is the readout at the left of the status bar's buttons. A
 // right click on it offers to hide it; the bar's own menu brings it back.
 func (a *app) resourceUsageView() {
-	ui.Show(liveBool(func() bool { return resourceUsage.Load() != nil && a.statusActionVisible("resource-usage") }), func() {
+	ui.Show(liveBool(func() bool { return resourceUsage.Get() != nil && a.statusActionVisible("resource-usage") }), func() {
 		read := func() resourceSnapshot {
-			if snapshot := resourceUsage.Load(); snapshot != nil {
+			if snapshot := resourceUsage.Get(); snapshot != nil {
 				return *snapshot
 			}
 			return resourceSnapshot{}
