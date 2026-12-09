@@ -167,6 +167,7 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 			if generation != a.generation || current != document || token != document.generation {
 				return false
 			}
+			defer a.trimCodePreviewCache()
 			document.loading = false
 			if readErr != nil {
 				document.loadError = safeError(readErr)

@@ -14,8 +14,7 @@ import (
 // used by the quiet-refresh tests without requiring OS events in every UI test.
 type watchingLiveOpener struct {
 	*liveOpener
-	events    chan struct{}
-	cancelled chan struct{}
+	watches chan runningRepositoryWatch
 }
 
 func (o watchingLiveOpener) Open(ctx context.Context, path string) (repository.Session, error) {
@@ -24,44 +23,68 @@ func (o watchingLiveOpener) Open(ctx context.Context, path string) (repository.S
 		return nil, err
 	}
 	return watchingLiveSession{
-		liveSession: session.(liveSession), events: o.events, cancelled: o.cancelled,
+		liveSession: session.(liveSession), watches: o.watches,
 	}, nil
 }
 
 type watchingLiveSession struct {
 	liveSession
+	watches chan runningRepositoryWatch
+}
+
+type runningRepositoryWatch struct {
 	events    chan struct{}
-	cancelled chan struct{}
+	cancelled <-chan struct{}
 }
 
 func (s watchingLiveSession) Watch(ctx context.Context) (<-chan struct{}, error) {
-	go func() {
-		<-ctx.Done()
-		close(s.cancelled)
-	}()
-	return s.events, nil
+	events := make(chan struct{}, 1)
+	select {
+	case s.watches <- runningRepositoryWatch{events, ctx.Done()}:
+		return events, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
-// An event on the visible repository bypasses the timer. An event on a hidden
-// page does no Git work in the background; switching to that page still reads
-// it immediately, as before filesystem watching was added.
-func TestRepositoryEventsRefreshOnlyTheVisibleFocusedPage(t *testing.T) {
+func waitRepositoryWatch(t *testing.T, opener watchingLiveOpener) runningRepositoryWatch {
+	t.Helper()
+	select {
+	case watch := <-opener.watches:
+		return watch
+	case <-time.After(4 * time.Second):
+		t.Fatal("repository did not start watching")
+		return runningRepositoryWatch{}
+	}
+}
+
+func waitRepositoryWatchCancelled(t *testing.T, watch runningRepositoryWatch) {
+	t.Helper()
+	select {
+	case <-watch.cancelled:
+	case <-time.After(4 * time.Second):
+		t.Fatal("repository watcher was not cancelled")
+	}
+}
+
+func TestRepositoryWatchFollowsTheVisibleFocusedTab(t *testing.T) {
 	opener := watchingLiveOpener{
 		liveOpener: &liveOpener{snapshot: repository.Snapshot{
 			Root: "/work/repo", Branch: "main", Files: []repository.File{changedFile("a.txt")},
 		}},
-		events: make(chan struct{}, 1), cancelled: make(chan struct{}),
+		watches: make(chan runningRepositoryWatch, 4),
 	}
 	s, _, updated := newLiveShell(t, opener)
 	a := openLiveRepo(t, s, updated, "/work/repo")
 	repositoryTab := s.activeTab()
 	t.Cleanup(a.shutdown)
+	firstWatch := waitRepositoryWatch(t, opener)
 
 	opener.set(repository.Snapshot{
 		Root: "/work/repo", Branch: "main",
 		Files: []repository.File{changedFile("a.txt"), changedFile("external.txt")},
 	})
-	opener.events <- struct{}{}
+	firstWatch.events <- struct{}{}
 	for a.snapshot.ChangeCount() != 2 {
 		updated.waitForUpdate(t)
 	}
@@ -71,17 +94,17 @@ func TestRepositoryEventsRefreshOnlyTheVisibleFocusedPage(t *testing.T) {
 
 	home := s.newTab("")
 	s.tabs = append(s.tabs, home)
-	s.active = len(s.tabs) - 1
+	s.activateTab(home)
+	waitRepositoryWatchCancelled(t, firstWatch)
 	opener.set(repository.Snapshot{
 		Root: "/work/repo", Branch: "main", Files: []repository.File{changedFile("hidden.txt")},
 	})
-	opener.events <- struct{}{}
-	drainRefresh(t, updated, 1)
 	if len(a.snapshot.Files) != 2 {
 		t.Fatalf("a background page read its repository: %+v", a.snapshot.Files)
 	}
 
-	s.activate(s.indexOf(repositoryTab))
+	s.activateTab(repositoryTab)
+	resumedWatch := waitRepositoryWatch(t, opener)
 	for len(a.snapshot.Files) != 1 || a.snapshot.Files[0].Path != "hidden.txt" {
 		updated.waitForUpdate(t)
 	}
@@ -90,11 +113,45 @@ func TestRepositoryEventsRefreshOnlyTheVisibleFocusedPage(t *testing.T) {
 	}
 
 	s.handleWindowBlurred()
-	opener.events <- struct{}{}
-	drainRefresh(t, updated, 1)
-	if a.refreshBusy {
-		t.Fatal("a blurred window started a filesystem-triggered read")
+	waitRepositoryWatchCancelled(t, resumedWatch)
+	a.refreshBusy = true
+	s.handleWindowFocused()
+	if !a.refreshPending {
+		t.Fatal("resuming a paused watcher did not queue a read behind an in-flight snapshot")
 	}
+	a.refreshBusy, a.refreshPending = false, false
+	focusedWatch := waitRepositoryWatch(t, opener)
+	s.handleWindowHidden()
+	waitRepositoryWatchCancelled(t, focusedWatch)
+}
+
+func TestOpeningBackgroundRepositoryDefersItsWatch(t *testing.T) {
+	opener := watchingLiveOpener{
+		liveOpener: &liveOpener{snapshot: repository.Snapshot{Root: "/work/repo", Branch: "main"}},
+		watches:    make(chan runningRepositoryWatch, 2),
+	}
+	s, _, updated := newLiveShell(t, opener)
+	t.Cleanup(s.shutdown)
+	first := openLiveRepo(t, s, updated, "/work/repo")
+	firstWatch := waitRepositoryWatch(t, opener)
+	background := s.newTab("/work/background")
+	s.tabs = append(s.tabs, background)
+	background.app.beginOpen()
+	for background.app.state == stateLoading {
+		updated.waitForUpdate(t)
+	}
+	if background.app.state != stateReady || background.app.cancelRepositoryWatch != nil {
+		t.Fatal("a background repository should open with its watcher paused")
+	}
+	if s.activeApp() != first {
+		t.Fatal("opening the background repository switched the active tab")
+	}
+	s.activateTab(background)
+	waitRepositoryWatchCancelled(t, firstWatch)
+	backgroundWatch := waitRepositoryWatch(t, opener)
+	s.closeTabConfirmed(background)
+	waitRepositoryWatchCancelled(t, backgroundWatch)
+	waitRepositoryWatch(t, opener)
 }
 
 func TestLinkedWorktreeCodeAndCommitChangesRefreshTheVisiblePage(t *testing.T) {
@@ -144,11 +201,12 @@ func TestLinkedWorktreeCodeAndCommitChangesRefreshTheVisiblePage(t *testing.T) {
 func TestRepositoryEventDoesNotRepaintBeforeRefresh(t *testing.T) {
 	opener := watchingLiveOpener{
 		liveOpener: &liveOpener{snapshot: repository.Snapshot{Root: "/work/repo", Branch: "main"}},
-		events:     make(chan struct{}, 1), cancelled: make(chan struct{}),
+		watches:    make(chan runningRepositoryWatch, 1),
 	}
 	s, _, updated := newLiveShell(t, opener)
 	a := openLiveRepo(t, s, updated, "/work/repo")
 	t.Cleanup(a.shutdown)
+	watch := waitRepositoryWatch(t, opener)
 
 	notified := false
 	a.externalRefresh = func() { notified = true }
@@ -156,7 +214,7 @@ func TestRepositoryEventDoesNotRepaintBeforeRefresh(t *testing.T) {
 	a.updateChanged = func(fn func() bool) {
 		a.update(func() { repaint = fn() })
 	}
-	opener.events <- struct{}{}
+	watch.events <- struct{}{}
 	drainRefresh(t, updated, 1)
 	if !notified {
 		t.Fatal("the filesystem event did not schedule a refresh")
@@ -198,16 +256,13 @@ func (s blockingWatchSession) Watch(ctx context.Context) (<-chan struct{}, error
 func TestShutdownCancelsRepositoryWatch(t *testing.T) {
 	opener := watchingLiveOpener{
 		liveOpener: &liveOpener{snapshot: repository.Snapshot{Root: "/work/repo", Branch: "main"}},
-		events:     make(chan struct{}, 1), cancelled: make(chan struct{}),
+		watches:    make(chan runningRepositoryWatch, 1),
 	}
 	s, _, updated := newLiveShell(t, opener)
 	a := openLiveRepo(t, s, updated, "/work/repo")
+	watch := waitRepositoryWatch(t, opener)
 	a.shutdown()
-	select {
-	case <-opener.cancelled:
-	case <-time.After(4 * time.Second):
-		t.Fatal("shutdown left the repository watcher running")
-	}
+	waitRepositoryWatchCancelled(t, watch)
 }
 
 // Installing watchers is background work too: closing a page while the

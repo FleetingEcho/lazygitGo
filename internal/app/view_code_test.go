@@ -91,6 +91,88 @@ func waitForCodeDocument(t *testing.T, h *harness, path string) *codeDocument {
 	return h.app.code.documents[path]
 }
 
+func TestCodePreviewCacheKeepsRecentFilesAndOpenEdits(t *testing.T) {
+	files := map[string]string{"pinned.txt": "pinned", "edited.txt": "original"}
+	for i := range maxCachedCodePreviews + 2 {
+		files[fmt.Sprintf("preview-%d.txt", i)] = fmt.Sprintf("preview %d", i)
+	}
+	stubCodeWorkspace(t, files)
+	h := menuTestApp(t)
+	openCodePageForTest(t, h, len(files))
+	a := h.app
+
+	a.openPinnedCodeFile("pinned.txt", 0)
+	pinned := waitForCodeDocument(t, h, "pinned.txt")
+	a.openCodeFile("edited.txt", 0)
+	edited := waitForCodeDocument(t, h, "edited.txt")
+	edited.state.Buffer.Edit(markdownBufferEdit("original", "unsaved"))
+
+	for i := range maxCachedCodePreviews + 2 {
+		path := fmt.Sprintf("preview-%d.txt", i)
+		a.openCodeFile(path, 0)
+		waitForCodeDocument(t, h, path)
+	}
+	if a.code.documents["preview-0.txt"] != nil || len(a.code.cachedPreviews) != maxCachedCodePreviews {
+		t.Fatalf("preview cache did not evict the oldest file: %d cached", len(a.code.cachedPreviews))
+	}
+	if a.code.documents["pinned.txt"] != pinned || a.code.documents["edited.txt"] != edited ||
+		!slices.Contains(a.code.tabs, "pinned.txt") || !slices.Contains(a.code.tabs, "edited.txt") ||
+		!codeDocumentModified(edited) || edited.state.Buffer.String() != "unsaved" {
+		t.Fatal("preview replacement lost an open file or its edits")
+	}
+	recentPath := fmt.Sprintf("preview-%d.txt", maxCachedCodePreviews)
+	recent := a.code.documents[recentPath]
+	a.openCodeFile(recentPath, 0)
+	if recent == nil || a.activeCodeDocument() != recent || recent.loading {
+		t.Fatal("reopening a recent preview did not reuse its editor")
+	}
+
+	files["preview-0.txt"] = "changed on disk"
+	a.openCodeFile("preview-0.txt", 0)
+	reloaded := waitForCodeDocument(t, h, "preview-0.txt")
+	if got := reloaded.state.Buffer.String(); got != "changed on disk" {
+		t.Fatalf("reopening an evicted preview read %q", got)
+	}
+}
+
+func TestCodePreviewCacheDropsOversizeDetachedRead(t *testing.T) {
+	stubCodeWorkspace(t, map[string]string{"large.txt": "", "current.txt": "current"})
+	originalRead := readWorkingFile
+	started, release := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+	readWorkingFile = func(name string) ([]byte, error) {
+		if filepath.Base(name) == "large.txt" {
+			close(started)
+			<-release
+			return []byte(strings.Repeat("x", maxCachedCodePreviewBytes+1)), nil
+		}
+		return originalRead(name)
+	}
+	h := menuTestApp(t)
+	openCodePageForTest(t, h, 2)
+	h.app.openCodeFile("large.txt", 0)
+	select {
+	case <-started:
+	case <-time.After(4 * time.Second):
+		t.Fatal("the large preview read did not start")
+	}
+	h.app.openCodeFile("current.txt", 0)
+	current := waitForCodeDocument(t, h, "current.txt")
+	close(release)
+	h.waitFor(t, "the oversized preview to be evicted", func() bool {
+		return h.app.code.documents["large.txt"] == nil
+	})
+	if h.app.activeCodeDocument() != current || len(h.app.code.cachedPreviews) != 0 {
+		t.Fatal("the detached read changed the active editor or stayed in the cache")
+	}
+}
+
 // Opening a file puts its editor in the pane before the asynchronous read.
 // Filling that same State when the read finishes never replaces the pane.
 func TestCodeDocumentKeepsItsEditorWhileLoading(t *testing.T) {
