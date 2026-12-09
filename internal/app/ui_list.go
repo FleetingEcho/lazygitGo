@@ -124,7 +124,7 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 		}))
 	}
 	if state.KeepOffset {
-		list.KeepOffset()
+		list.KeepOffset(true)
 	}
 	if highlighted := state.RowHighlighted; highlighted != nil {
 		list.RowHighlighted(func(item T) bool {
