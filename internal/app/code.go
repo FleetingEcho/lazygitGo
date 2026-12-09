@@ -235,8 +235,10 @@ type codeState struct {
 	// preview is the one temporary tab replaced by the next ordinary open.
 	// Editing or explicitly pinning that document clears this marker.
 	preview string
-	back    []codeNavigationLocation
-	forward []codeNavigationLocation
+	// cachedPreviews holds detached preview documents, oldest first.
+	cachedPreviews []*codeDocument
+	back           []codeNavigationLocation
+	forward        []codeNavigationLocation
 
 	sidebar                  int
 	searchFocus              ui.Element
@@ -367,6 +369,7 @@ func (a *app) resetCode() {
 	a.code.pendingMoveSource = ""
 	a.code.pendingMoveTarget = ""
 	a.code.documents = nil
+	a.code.cachedPreviews = nil
 	a.code.recoveryRoot = ""
 	a.code.recoverySignature = localFileStamp{}
 	a.code.recoveryLoaded = false
@@ -837,15 +840,17 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 		document = &codeDocument{path: path, diskPath: diskPath, readOnly: readOnly, blameEnabled: !readOnly, state: newCodeEditorState(path, nil)}
 		a.code.documents[path] = document
 	}
+	a.forgetCachedCodePreview(document)
 	if pinned && a.code.preview == path {
 		a.code.preview = ""
 	}
 	if slices.Index(a.code.tabs, path) < 0 {
-		// Only the preview's tab is replaced. Its document and any read
-		// already in flight survive, so clicking back cannot reload it.
+		// Keep the replaced preview within the cache budget so revisiting a
+		// recent file can pick up its buffer and its place in the file.
 		if !pinned && a.code.preview != "" {
 			previewPath := a.code.preview
-			if previewDocument := a.code.documents[previewPath]; previewDocument != nil {
+			previewDocument := a.code.documents[previewPath]
+			if previewDocument != nil {
 				a.closeCodeBlameDetailsFor(previewDocument)
 				invalidateCodeBlame(previewDocument)
 			}
@@ -853,6 +858,9 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 			for index, tab := range a.code.tabs {
 				if tab == previewPath {
 					a.code.tabs[index] = path
+					if previewDocument != nil {
+						a.code.cachedPreviews = append(a.code.cachedPreviews, previewDocument)
+					}
 					replaced = true
 					break
 				}
@@ -872,6 +880,7 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	document.pendingSelection = false
 	document.pendingSearchOptions = workspaceSearchOptions{}
 	a.code.active = path
+	a.trimCodePreviewCache()
 	for index, tab := range a.code.tabs {
 		if tab == path {
 			a.code.activeTab = index
@@ -946,6 +955,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 			if current != document || token != document.generation {
 				return false
 			}
+			defer a.trimCodePreviewCache()
 			document.loading = false
 			if err != nil {
 				document.loadError = safeError(err)
@@ -1122,6 +1132,7 @@ func (a *app) refreshCleanCodeDocuments() {
 				document.saveError = ""
 				invalidateCodeBlame(document)
 				a.requestCodeBlame(document)
+				a.trimCodePreviewCache()
 				return a.workspaceTab == sectionCode
 			})
 		}()
@@ -1251,6 +1262,7 @@ func (a *app) removeCodeDocument(path string) {
 	if document == nil {
 		return
 	}
+	a.forgetCachedCodePreview(document)
 	document.generation++
 	document.remoteSave.invalidate()
 	a.closeCodeBlameDetailsFor(document)

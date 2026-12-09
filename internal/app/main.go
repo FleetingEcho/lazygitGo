@@ -256,6 +256,9 @@ type app struct {
 	// externalRefresh lets the shell limit filesystem-triggered reads to the
 	// page the user can see. Nil means a standalone app refreshes directly.
 	externalRefresh func()
+	// repositoryWatchActive lets the shell retire the watcher of a background
+	// page. An app outside the shell watches its repository while open.
+	repositoryWatchActive func() bool
 	// cacheOpenRoots reports every open tab's repository root, so reclaiming
 	// caches for a forgotten card never deletes data another tab is using.
 	cacheOpenRoots func() []string
