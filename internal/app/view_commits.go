@@ -380,7 +380,7 @@ func (a *app) openCommitTagForm(commit repository.Commit) {
 
 func (a *app) beginCommitTag() {
 	name := strings.TrimSpace(a.commitTagName)
-	if name == "" {
+	if name == "" || (a.commitTagAnnotated && strings.TrimSpace(a.commitTagMessage) == "") {
 		return
 	}
 	commit := a.commitTagCommit
@@ -394,7 +394,8 @@ func (a *app) beginCommitTag() {
 			a.showCommitTagForm = false
 			a.commitTagName = ""
 			a.commitTagMessage = ""
-			a.selectedTag = selectedTagIndex(a.snapshot.Tags, name)
+			a.wantTag = name
+			a.chooseWantedTag()
 		})
 }
 
@@ -487,10 +488,12 @@ func (a *app) commitActionModals() {
 		header(tagsIcon, "Create a tag", "at %s · %s", a.commitTagCommit, "Close the tag form")
 		name := ui.TextInput(bind(&a.commitTagName)).Placeholder(tr("v1.2.0"))
 		recordedField(name.Element).Label(tr("Tag name")).AutoFocus()
+		name.OnSubmit(handler(a.beginCommitTag))
 		recordedInput(ui.Checkbox(bind(&a.commitTagAnnotated), tr("Annotated tag")))
 		ui.Show(live(func() bool { return a.commitTagAnnotated }), func() {
 			message := ui.TextInput(bind(&a.commitTagMessage))
 			recordedField(message.Element).Label(tr("Tag message"))
+			message.OnSubmit(handler(a.beginCommitTag))
 		})
 		buttons("Create tag", func() bool {
 			return strings.TrimSpace(a.commitTagName) == "" ||
@@ -501,6 +504,7 @@ func (a *app) commitActionModals() {
 		header(branchIcon, "Create a branch here", "start at %s · %s", a.commitBranchCommit, "Close the branch form")
 		name := ui.TextInput(bind(&a.commitBranchName)).Placeholder(tr("feature/my-work"))
 		recordedField(name.Element).Label(tr("Branch name")).AutoFocus()
+		name.OnSubmit(handler(a.beginCommitBranch))
 		ui.Text(tr("The branch is created at this commit and checked out.")).
 			Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		buttons("Create and checkout", func() bool { return strings.TrimSpace(a.commitBranchName) == "" }, a.beginCommitBranch)

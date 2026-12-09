@@ -130,16 +130,16 @@ func (a *app) branchSelectionBar() {
 
 func (a *app) branchBatchMenu(m *ui.Menu) {
 	local, remote := a.deletableSelectedBranches(), a.selectedRemoteBranches()
-	m.Item(tr("Delete selected branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(func() {
+	m.Item(tr("Delete selected branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(handler(func() {
 		a.confirmDeleteSelectedBranches(false)
-	})
-	m.Item(tr("Force delete selected branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(func() {
+	}))
+	m.Item(tr("Force delete selected branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(handler(func() {
 		a.confirmDeleteSelectedBranches(true)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Delete selected remote branches")).Disabled(a.actionBusy || len(remote) == 0).OnClick(func() {
+	m.Item(tr("Delete selected remote branches")).Disabled(a.actionBusy || len(remote) == 0).OnClick(handler(func() {
 		a.confirmDeleteSelectedRemoteBranches()
-	})
+	}))
 }
 
 // deletableSelectedBranches are the checked local branches except the
@@ -245,6 +245,13 @@ func batchDeleteError(kind string, total int, failures []string) error {
 	if len(failures) == 0 {
 		return nil
 	}
-	return fmt.Errorf("could not delete %d of %d %ss; the rest were deleted:\n%s",
-		len(failures), total, kind, strings.Join(failures, "\n"))
+	plural := kind + "s"
+	if strings.HasSuffix(kind, "ch") {
+		plural = kind + "es"
+	}
+	if len(failures) == total {
+		return fmt.Errorf("could not delete the %d %s:\n%s", total, plural, strings.Join(failures, "\n"))
+	}
+	return fmt.Errorf("could not delete %d of %d %s; the rest were deleted:\n%s",
+		len(failures), total, plural, strings.Join(failures, "\n"))
 }

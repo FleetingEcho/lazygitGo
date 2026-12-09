@@ -300,3 +300,10 @@ func TestSingleForceDeleteFailureIsReported(t *testing.T) {
 		t.Fatalf("the refusal's reason is lost: %q", h.app.actionError)
 	}
 }
+
+func TestBatchDeleteErrorWhenNothingWasDeleted(t *testing.T) {
+	err := batchDeleteError("branch", 2, []string{"a: not merged", "b: not merged"})
+	if err == nil || strings.Contains(err.Error(), "the rest were deleted") || !strings.Contains(err.Error(), "the 2 branches") {
+		t.Fatalf("error = %v", err)
+	}
+}

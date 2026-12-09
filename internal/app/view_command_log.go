@@ -343,9 +343,9 @@ func (a *app) commandLogEntryMenu(entry repository.CommandEntry) {
 				a.commandLogExpanded[entry.ID()] = true
 			}))
 		}
-		menu.Item(tr("Copy command")).OnClick(func() { services.WriteClipboard(commandLogEntryText(entry)) })
+		menu.Item(tr("Copy command")).OnClick(handler(func() { services.WriteClipboard(commandLogEntryText(entry)) }))
 		if hasOutput {
-			menu.Item(tr("Copy output")).OnClick(func() { services.WriteClipboard(entry.Output) })
+			menu.Item(tr("Copy output")).OnClick(handler(func() { services.WriteClipboard(entry.Output) }))
 		}
 	})
 	keepStopArrows(button)

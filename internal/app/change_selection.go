@@ -105,26 +105,26 @@ func (a *app) changeBatchMenu(m *ui.Menu) {
 		unstageable = unstageable || file.Staged
 		ignorable = ignorable || (!file.Tracked && !file.Staged)
 	}
-	m.Item(tr("Stage selected files")).Disabled(a.actionBusy || !stageable).OnClick(func() {
+	m.Item(tr("Stage selected files")).Disabled(a.actionBusy || !stageable).OnClick(handler(func() {
 		a.beginBatchStage(selected, true)
-	})
-	m.Item(tr("Unstage selected files")).Disabled(a.actionBusy || !unstageable).OnClick(func() {
+	}))
+	m.Item(tr("Unstage selected files")).Disabled(a.actionBusy || !unstageable).OnClick(handler(func() {
 		a.beginBatchStage(selected, false)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Stash selected files")).Disabled(a.actionBusy).OnClick(func() {
+	m.Item(tr("Stash selected files")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmBatchStash(selected)
-	})
-	m.Item(tr("Discard selected files")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Discard selected files")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmBatchDiscard(selected)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Add selected files to .gitignore")).Disabled(a.actionBusy || !ignorable).OnClick(func() {
+	m.Item(tr("Add selected files to .gitignore")).Disabled(a.actionBusy || !ignorable).OnClick(handler(func() {
 		a.beginBatchIgnore(selected, false)
-	})
-	m.Item(tr("Add selected files to .git/info/exclude")).Disabled(a.actionBusy || !ignorable).OnClick(func() {
+	}))
+	m.Item(tr("Add selected files to .git/info/exclude")).Disabled(a.actionBusy || !ignorable).OnClick(handler(func() {
 		a.beginBatchIgnore(selected, true)
-	})
+	}))
 }
 
 func (a *app) beginBatchStage(files []repository.File, stage bool) {

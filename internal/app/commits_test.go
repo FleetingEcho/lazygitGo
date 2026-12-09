@@ -856,3 +856,143 @@ func TestCheckoutCommitWithUncommittedChangesWarnsFirst(t *testing.T) {
 		t.Fatal("the checkout ran despite uncommitted changes")
 	}
 }
+
+func TestRewordTakesTheKeyboardOnceTheMessageIsRead(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.press(t, ui.KeyR)
+	h.waitFor(t, "the reword form", func() bool {
+		return h.app.showCommitRewordForm && !h.app.commitRewordLoading
+	})
+	h.refresh()
+	before := h.app.commitRewordSummary
+	h.tester.Type(" again")
+	h.refresh()
+	if h.app.commitRewordSummary == before {
+		t.Fatalf("typing did not reach the summary: %q", h.app.commitRewordSummary)
+	}
+	h.press(t, ui.KeyEscape)
+	if h.app.showCommitRewordForm {
+		t.Fatal("Escape left the reword form open")
+	}
+}
+
+func TestEnterSubmitsTheTagAndBranchForms(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.app.openCommitBranchForm(h.app.snapshot.Commits[0])
+	h.refresh()
+	h.tester.Type("feature/enter")
+	h.press(t, ui.KeyEnter)
+	if h.app.confirm == nil {
+		t.Fatalf("Enter did not submit the branch form: %q", h.texts())
+	}
+}
+
+func TestRebaseTodoTakesTheTargetFromTheKeyboard(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.app.openRebaseWorkspace()
+	h.refresh()
+	h.tester.Type("feature")
+	h.refresh()
+	if h.app.rebaseTargetRef != "feature" {
+		t.Fatalf("target = %q, texts %q", h.app.rebaseTargetRef, h.texts())
+	}
+}
+
+func TestBatchMenuSquashAsksBeforeRewriting(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.app.toggleCommitForBatch(h.app.snapshot.Commits[0])
+	h.app.toggleCommitForBatch(h.app.snapshot.Commits[1])
+	h.refresh()
+	if err := h.tester.Click("Batch actions"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	// Not chooseMenuItem: its settling redraws, which the app itself must do.
+	if err := chooseMenuPath(h.tester, "Squash selected commits"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if !h.tester.HasText("Apply this action to 2 selected commits?") {
+		t.Fatalf("no confirmation drawn: %q", h.texts())
+	}
+}
+
+func TestShowInGraphKeepsTheCommitAskedFor(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.app.snapshot.HeadHash = h.app.snapshot.Commits[0].Hash
+	wanted := h.app.snapshot.Commits[1]
+	h.app.showCommitInOtherView(wanted)
+	h.refresh()
+	h.refresh()
+	if h.app.workspaceTab != sectionGraph {
+		t.Fatalf("section = %d, want the Graph", h.app.workspaceTab)
+	}
+	if got := commitHashAt(h.app.visibleCommits(), h.app.selectedCommit); got != wanted.Hash {
+		t.Fatalf("selected %q, want %q", got, wanted.Hash)
+	}
+}
+
+func TestRewrittenCommitKeepsItsRow(t *testing.T) {
+	h, _ := historyHarness(t)
+	commits := h.app.snapshot.Commits
+	h.app.rewriteFrom, h.app.rewriteRow = "gone", 1
+	if got := h.app.commitRowAfter(commits, "gone", 0); got != 1 {
+		t.Fatalf("rewritten commit chose row %d, want 1", got)
+	}
+	// A failed rewrite leaves the commit where it was found.
+	h.app.rewriteFrom = commits[0].Hash
+	if got := h.app.commitRowAfter(commits, commits[0].Hash, 0); got != 0 {
+		t.Fatalf("unchanged commit chose row %d, want 0", got)
+	}
+}
+
+func TestRenameBranchFieldTakesTheKeyboardWhenItOpens(t *testing.T) {
+	h, calls := openCurrentBranchMenu(t)
+	h.chooseMenuItem(t, "Rename")
+	h.refresh()
+	h.tester.Key(ui.Cmd, ui.KeyA)
+	h.tester.Type("renamed-main")
+	h.refresh()
+	if got := h.app.renameBranch; got != "renamed-main" {
+		t.Fatalf("rename field = %q, want renamed-main", got)
+	}
+	h.tester.Key(0, ui.KeyEnter)
+	h.waitForCall(t, calls, "rename-branch:main:renamed-main")
+}
+
+func TestRenamedBranchStaysChosen(t *testing.T) {
+	h, calls := openCurrentBranchMenu(t)
+	// The list the session answers with right after the rename still has the
+	// old name: branch details arrive later.
+	session := h.app.session.(branchMenuSession)
+	session.snapshot.Branches = append(slices.Clone(session.snapshot.Branches), repository.Branch{Name: "side"})
+	h.app.session = session
+	h.app.snapshot.Branches = append(slices.Clone(h.app.snapshot.Branches), repository.Branch{Name: "side"})
+	h.app.snapshotSeq++
+	h.refresh()
+	h.app.selectedBranch = len(h.app.snapshot.Branches) - 1
+	h.app.syncBranchRow()
+	h.app.renameBranch = "side-renamed"
+	h.app.beginRenameBranch()
+	h.waitForCall(t, calls, "rename-branch:side:side-renamed")
+	h.waitFor(t, "the rename to finish", func() bool { return !h.app.actionBusy })
+	if got := h.app.snapshot.Branches[h.app.selectedBranch].Name; got != "side-renamed" {
+		t.Fatalf("chosen branch = %q, want side-renamed", got)
+	}
+}
+
+func TestNewTagIsChosenWhenItsListArrives(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.app.snapshot.Tags = []repository.Tag{{Name: "a"}, {Name: "b"}}
+	h.app.wantTag = "fresh"
+	h.app.restoreSelection(h.app.captureSelection(""))
+	if h.app.wantTag != "fresh" {
+		t.Fatal("the wish was dropped before the tag was listed")
+	}
+	h.app.snapshot.Tags = []repository.Tag{{Name: "fresh"}, {Name: "a"}, {Name: "b"}}
+	h.app.selectedTag = 2
+	h.app.restoreSelection(h.app.captureSelection(""))
+	if h.app.selectedTag != 0 || h.app.wantTag != "" {
+		t.Fatalf("selected %d, want the new tag at 0 (wish %q)", h.app.selectedTag, h.app.wantTag)
+	}
+}

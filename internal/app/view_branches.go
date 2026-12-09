@@ -114,6 +114,14 @@ func (a *app) beginRenameBranch() {
 		func(ctx context.Context, session repository.Session) error {
 			return requireBranchRemoteSession(session).RenameBranch(ctx, oldName, newName)
 		}, func() {
+			// The branch list is read after the action, so until it arrives
+			// the row still has the old name and the choice would be lost.
+			for i := range a.snapshot.Branches {
+				if a.snapshot.Branches[i].Name == oldName {
+					a.snapshot.Branches[i].Name = newName
+					a.branchRowsVersion++
+				}
+			}
 			a.selectedBranch = selectedBranchIndex(a.snapshot.Branches, newName)
 			a.syncBranchRow()
 			a.renameBranch = ""
@@ -842,6 +850,7 @@ func (a *app) branchHeaderView(branch repository.Branch) {
 		}
 		ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
 			field := ui.TextInput(bind(&a.renameBranch))
+			field.AutoFocus()
 			field.OnSubmit(handler(func() {
 				if !invalid() {
 					a.beginRenameBranch()

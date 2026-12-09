@@ -225,3 +225,19 @@ func TestWorktreeRowsKeepOneLineForLongNamesAndBranches(t *testing.T) {
 		})
 	}
 }
+
+// The lock and move dialogs take Enter in their field, as their buttons do.
+func TestWorktreeLockAndMoveFormsTakeEnter(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	h.app.workspaceTab = sectionWorktrees
+	h.app.snapshot.Worktrees = []repository.Worktree{{Name: "feature", Path: "/work/feature", Branch: "feature"}}
+	h.app.selectedWorktreeRow, h.app.selectedWorktree = 0, 0
+	h.refresh()
+
+	h.app.toggleSelectedWorktreeLock()
+	h.refresh()
+	h.tester.Key(0, ui.KeyEnter)
+	h.waitFor(t, "lock by Enter", func() bool {
+		return calls.has("lock-worktree:/work/feature:lazygitGo") && !h.app.actionBusy
+	})
+}

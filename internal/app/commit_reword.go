@@ -85,6 +85,14 @@ func (a *app) commitRewordModal() {
 		summary := ui.TextInput(bind(&a.commitRewordSummary)).Placeholder(tr("Describe the change"))
 		summary.OnSubmit(handler(a.beginCommitReword))
 		recordedField(summary.Element).Label(tr("Summary")).Disabled(liveBool(locked))
+		// Once the message is read, the keyboard goes to it, after the
+		// field has been enabled again.
+		window := ui.Current()
+		ui.Watch(live(func() bool { return a.commitRewordLoading }), func(loading, _ bool) {
+			if !loading {
+				window.After(0, func() { summary.Focus() })
+			}
+		})
 		body := ui.TextArea(bind(&a.commitRewordBody)).Placeholder(tr("Optional details"))
 		body.Label(tr("Description")).Style(s.Height(150)).Disabled(liveBool(locked))
 		ui.Show(live(func() bool { return a.commitRewordLoading }), func() {

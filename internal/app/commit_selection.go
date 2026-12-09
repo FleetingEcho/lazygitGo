@@ -134,43 +134,43 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 	if len(selected) == 0 {
 		return
 	}
-	m.Item(tr("Cherry-pick selected commits")).Disabled(a.actionBusy).OnClick(func() {
+	m.Item(tr("Cherry-pick selected commits")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmBatchCommits("", true)
-	})
-	m.Item(tr("Export selected commits as mailbox patches")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Export selected commits as mailbox patches")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.openExportPatchForm(selected)
-	})
-	m.Item(tr("Revert selected commits")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Revert selected commits")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmRevertSelectedCommits()
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Copy selected commit hashes")).OnClick(func() {
+	m.Item(tr("Copy selected commit hashes")).OnClick(handler(func() {
 		hashes := make([]string, 0, len(selected))
 		for _, commit := range selected {
 			hashes = append(hashes, commit.Hash)
 		}
 		a.notifyCopied(services, "commit hashes", strings.Join(hashes, "\n"))
-	})
-	m.Item(tr("Copy selected commits as a list")).OnClick(func() {
+	}))
+	m.Item(tr("Copy selected commits as a list")).OnClick(handler(func() {
 		lines := make([]string, 0, len(selected))
 		for _, commit := range selected {
 			lines = append(lines, commit.ShortHash+" "+commit.Subject)
 		}
 		a.notifyCopied(services, "commit list", strings.Join(lines, "\n"))
-	})
-	m.Item(tr("Tag selected commits…")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Tag selected commits…")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.openBatchCommitAttributeForm(commitAttributeTagPrefix)
-	})
+	}))
 	m.Separator()
-	m.Item(tr("Add co-author to selected commits…")).Disabled(a.actionBusy).OnClick(func() {
+	m.Item(tr("Add co-author to selected commits…")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.openBatchCommitAttributeForm(commitAttributeCoAuthor)
-	})
-	m.Item(tr("Change author of selected commits…")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Change author of selected commits…")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.openBatchCommitAttributeForm(commitAttributeAuthor)
-	})
-	m.Item(tr("Reset author of selected commits")).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Reset author of selected commits")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmResetBatchCommitAuthor()
-	})
+	}))
 	m.Separator()
 	for _, entry := range []struct {
 		label  string
@@ -182,9 +182,9 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 		{"Move selected commits toward older history", repository.RangeMoveOlder},
 		{"Drop selected commits", repository.RangeDrop},
 	} {
-		m.Item(tr(entry.label)).Disabled(a.actionBusy || len(selected) < 2).OnClick(func() {
+		m.Item(tr(entry.label)).Disabled(a.actionBusy || len(selected) < 2).OnClick(handler(func() {
 			a.confirmBatchCommits(entry.action, false)
-		})
+		}))
 	}
 }
 
