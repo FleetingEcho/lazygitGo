@@ -22,7 +22,7 @@ var sectionKeys = []ui.Key{
 // behind a Modal, so the root registrations alone cannot provide a global
 // toggle while a dialog is open.
 func (a *app) registerPaletteModalShortcuts(panel ui.Element) {
-	if a.settings.DisableShortcuts || a.paletteBlocked() || a.showCommandPalette == nil || a.showFileSearch == nil {
+	if a.paletteBlocked() || a.showCommandPalette == nil || a.showFileSearch == nil {
 		return
 	}
 	a.onElementShortcut(panel, ui.Cmd|ui.Shift, ui.KeyP, shortcut("commands/palette-maximized", cmdShortcutChord()+"+Shift+P", tr("Open Command Palette")), a.showCommandPalette)
@@ -143,11 +143,11 @@ func (a *app) pageKeys(bind keyBinder) {
 	}
 	if a.state == stateCloning {
 		bind(0, ui.KeyEscape, shortcut("clone/cancel", "Escape", tr("Cancel cloning or close the clone form")), a.cancelCloneOperation)
+		if !a.textFocused() {
+			a.onGlobalKey(bind, "global/shortcuts-page", a.openCurrentKeybindings)
+		}
 		if !a.settings.DisableShortcuts {
 			a.onGlobalKey(bind, "global/shortcuts-all", a.openKeybindings)
-			if !a.textFocused() {
-				a.onGlobalKey(bind, "global/shortcuts-page", a.openCurrentKeybindings)
-			}
 		}
 		return
 	}
@@ -193,6 +193,11 @@ func (a *app) pageKeys(bind keyBinder) {
 	if a.state == stateReady && !a.anyFormOpen() {
 		a.registerPaneRecoveryKeys(bind)
 	}
+	// The shortcut reference remains a recovery route to the setting even
+	// while ordinary application shortcuts are off. Text inputs keep "?".
+	if !a.textFocused() {
+		a.onGlobalKey(bind, "global/shortcuts-page", a.openCurrentKeybindings)
+	}
 	if a.settings.DisableShortcuts {
 		return
 	}
@@ -206,13 +211,10 @@ func (a *app) pageKeys(bind keyBinder) {
 		}
 		bind(ui.Cmd|ui.Shift, ui.KeyS, shortcut("code/save-all", cmdShortcutChord()+"+Shift+S", tr("Save")), a.saveCodeEdits)
 	}
-	// Preferences and the shortcut reference are always reachable, on the
-	// picker as in the workspace, and so is the command log.
+	// Preferences and the complete shortcut reference are reachable while the
+	// switch is on; "?" retains its separate always-available registration.
 	a.onGlobalKey(bind, "global/settings", a.openSettings)
 	a.onGlobalKey(bind, "global/shortcuts-all", a.openKeybindings)
-	if !a.textFocused() {
-		a.onGlobalKey(bind, "global/shortcuts-page", a.openCurrentKeybindings)
-	}
 	if !a.editorOnlyWorkspace() {
 		a.onGlobalKey(bind, "global/command-log", a.openCommandLog)
 	}

@@ -406,7 +406,7 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 				return a.commitDetailsVisible()
 			}
 			a.showWholeFileResult(state, used, tooLarge)
-			a.commitDiffPatch = diff.Patch
+			a.commitDiffPatch, a.commitDiffWhole = diff.Patch, diff.Whole
 			a.noteFileLines(commit.Hash, &a.commitFiles, file.Path, diff.Patch)
 			a.commitDiffState = state
 			a.commitDiffMedia = media
@@ -1048,14 +1048,18 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		}
 		services := currentServices()
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			title := ui.Text(commit.Subject).Tooltip(commit.Subject).
-				Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-			// The title is text worth taking: a double click copies it.
-			title.OnPointer(func(event ui.PointerEvent) {
-				if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
-					a.notifyCopied(services, "title", commit.Subject)
-					redraw()
-				}
+			// The flexible host reserves the title row's space; only the text
+			// itself owns the tooltip, not the empty space to its right.
+			ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				title := ui.Text(commit.Subject).Tooltip(commit.Subject).
+					Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.AlignSelf(s.Start), s.MinWidth(0))
+				// The title is text worth taking: a double click copies it.
+				title.OnPointer(func(event ui.PointerEvent) {
+					if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
+						a.notifyCopied(services, "title", commit.Subject)
+						redraw()
+					}
+				})
 			})
 			if !metadataOnly {
 				if shown.tab == sectionCompare {
@@ -1337,7 +1341,7 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 // commitDiffColumn shows the diff of the chosen file.
 func (a *app) commitDiffColumn(commit func() repository.Commit, state commitDetailViewState) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-		a.zenTabStrip()
+		a.diffTabStrip()
 		type shown struct {
 			loading, empty bool
 			err, path      string

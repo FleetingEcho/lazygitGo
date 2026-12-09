@@ -54,7 +54,9 @@ func (a *app) codeMarkdownPreview(document *codeDocument) {
 		}
 		state, err := a.codeMarkdownState(document, current.buffer)
 		if err != nil {
-			failed.Set(safeError(err))
+			// Construction is still part of the view: show an error already
+			// available here without writing a signal in the view's body.
+			ui.Text(safeError(err)).Style(s.TextColor(s.Palette.Danger))
 			return
 		}
 		a.codeMarkdownEditorView(document, state, current.canEdit, current.edit, func(err error) {

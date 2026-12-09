@@ -706,11 +706,13 @@ func (a *app) keyboardDiffViewer(state *editor.DiffState) ui.Element {
 // the full-window or zen view) carries the zen button floating at its top right.
 func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string) ui.Element {
 	if override != "" {
-		return a.hostDiffView(state, nil, func() { a.keyboardDiffViewerBody(state, override) })
+		column := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0))
+		column.Children(func() {
+			a.hostDiffView(state, nil, func() { a.keyboardDiffViewerBody(state, override) })
+			a.diffResetButton(state, 18)
+		})
+		return column
 	}
-	// The pane's strip may carry the zen icon itself.
-	inStrip := a.zenInStrip
-	a.zenInStrip = false
 	column := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0))
 	column.Children(func() {
 		// The whole-window and zen views take the state over while they show it.
@@ -721,9 +723,14 @@ func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string)
 			target, ok := a.activeDiff()
 			return !ok || target.state != state
 		}, func() { a.keyboardDiffViewerBody(state, override) })
-		if inStrip {
-			return
-		}
+		// Left of the zen button, or in its place where that one is hidden.
+		ui.DynamicOn(live(func() bool { return a.diffFullscreen }), func(full bool) {
+			right := float32(50)
+			if full {
+				right = 18
+			}
+			a.diffResetButton(state, right)
+		})
 		ui.Show(liveBool(func() bool {
 			target, ok := a.activeDiff()
 			return !a.diffFullscreen && ok && target.state == state
@@ -776,7 +783,13 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 	changesHunks := func() bool { return a.workspaceTab == sectionChanges && state == a.diffState }
 	lastRange, hadRange := state.SelectedLines()
 	lastHunk, _ := state.CurrentHunk()
+	lastExpanded := state.Expanded()
 	ui.AfterFrame(func() {
+		// The reset button comes and goes with the expanded lines.
+		if expanded := state.Expanded(); expanded != lastExpanded {
+			lastExpanded = expanded
+			a.changed()
+		}
 		lines, hasLines := state.SelectedLines()
 		hunk, _ := state.CurrentHunk()
 		if (lines != lastRange || hasLines != hadRange) && selectable() || hunk != lastHunk && changesHunks() {
@@ -787,6 +800,12 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 			a.keyboardDiffCanSelect = selectable()
 			a.keyboardDiffCanMutateHunks = changesHunks()
 		}
+		a.restoreReadingPlace(state, e)
+		// A line asked for by name, below, takes the place of the first change.
+		if state == a.commitDiffState && a.historyDiffTarget != nil {
+			leaveDiffScrolled(state)
+		}
+		revealChange(state, e)
 		if state != a.commitDiffState {
 			return
 		}

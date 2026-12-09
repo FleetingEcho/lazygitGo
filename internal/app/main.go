@@ -742,7 +742,9 @@ type app struct {
 	diffKind  string
 	// diffPatch is the diff the pane shows, kept so a selection of its lines
 	// can be turned into the partial patch that stages or unstages them.
-	diffPatch      string
+	diffPatch string
+	// diffWhole is diffPatch with its whole file, when the viewer shows that.
+	diffWhole      string
 	diffLoading    bool
 	diffError      string
 	diffResumeHunk *int
@@ -813,8 +815,6 @@ type app struct {
 	diffZen bool
 	// diffZenFiles shows the page's file list beside zen mode's diff.
 	diffZenFiles bool
-	// zenInStrip says the pane's tab strip already carries the zen icon this frame.
-	zenInStrip bool
 	// paneMax is the details pane given the whole content area.
 	paneMax paneMaximize
 	// diffTabs are the files open above the diff of the page in front.
@@ -1094,6 +1094,7 @@ type app struct {
 	commitDiffGeneration  uint64
 	// commitDiffPatch is the diff the pane shows, kept so it can be saved.
 	commitDiffPatch   string
+	commitDiffWhole   string
 	commitDiffLoading bool
 	commitDiffError   string
 	commitDiffState   *editor.DiffState
@@ -1109,6 +1110,8 @@ type app struct {
 	// diffWholeFile reads the Changes diff with the whole file around its
 	// changes. It is not saved, and no other page follows it.
 	diffWholeFile bool
+	// diffPlace is the place to return to once the diff has been read again.
+	diffPlace *diffPlace
 
 	// graphListPercent is the Graph list's share of the workspace width.
 	// The splitter keeps whatever percentage the user drags it to.
@@ -1321,6 +1324,7 @@ func newApp(opener repositoryOpener) *app {
 		return ""
 	}
 	a.changeRequests.selected = -1
+	a.changeRequests.listWidth = changeRequestDefaultListWidth
 	a.changeRequests.list.Selected = &a.changeRequests.selected
 	a.changeRequests.list.Key = func(row int) any {
 		if row < 0 || row >= len(a.changeRequests.items) {

@@ -44,22 +44,7 @@ func TestLanguageServerSettingsNormalizePathsAndArguments(t *testing.T) {
 
 func scrollLanguageServerSettingIntoView(t *testing.T, h *harness, label string) {
 	t.Helper()
-	for range 12 {
-		bounds, found := h.tester.Find(label)
-		if !found {
-			t.Fatalf("language-server setting %q is not built: %q", label, h.texts())
-		}
-		if bounds.W > 0 && bounds.H > 0 && bounds.Y >= 0 && bounds.Y+bounds.H <= 800 {
-			return
-		}
-		delta := float32(360)
-		if bounds.Y < 0 {
-			delta = -360
-		}
-		h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, delta)
-		h.refresh()
-	}
-	t.Fatalf("could not scroll language-server setting %q into view", label)
+	scrollSettingIntoView(t, h.tester, h.refresh, label)
 }
 
 func TestLanguageServerFormatterSettingsPersistEnabledAndDisabled(t *testing.T) {

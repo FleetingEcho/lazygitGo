@@ -418,18 +418,14 @@ func TestLanguageServerCatalogAddsAndTogglesCustomTy(t *testing.T) {
 	}
 	for _, field := range fields {
 		h.refresh()
-		if bounds, found := h.tester.Find(field.label); !found || bounds.W <= 0 || bounds.H <= 0 {
-			h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 180)
-			h.refresh()
-		}
+		scrollSettingIntoView(t, h.tester, h.refresh, field.label)
 		if err := h.tester.Click(field.label); err != nil {
 			t.Fatalf("focus %s: %v; texts=%q", field.label, err, h.texts())
 		}
 		h.tester.Type(field.value)
 	}
 	h.refresh()
-	h.tester.Scroll(ui.Point{X: 700, Y: 480}, 0, 600)
-	h.refresh()
+	scrollSettingIntoView(t, h.tester, h.refresh, "Save custom language server")
 	if err := h.tester.Click("Save custom language server"); err != nil {
 		t.Fatalf("save custom ty: %v; texts=%q", err, h.texts())
 	}
@@ -526,6 +522,7 @@ func TestDefaultLanguageServerCardSwitchPrecedesInstallAction(t *testing.T) {
 	if !toggleOK || !updateOK || toggle.X+toggle.W > update.X {
 		t.Fatalf("switch/update order: toggle=%+v found=%v update=%+v found=%v", toggle, toggleOK, update, updateOK)
 	}
+	scrollSettingIntoView(t, h.tester, h.refresh, "Disable TypeScript Language Server")
 	if err := h.tester.Click("Disable TypeScript Language Server"); err != nil {
 		t.Fatal(err)
 	}

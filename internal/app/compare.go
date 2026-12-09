@@ -346,26 +346,15 @@ func compareDiffActionButton(label, tooltip string, icon *ui.SVG, active bool, d
 func (a *app) compareDiffViewOptions(fullscreen bool) {
 	type options struct {
 		whitespace, split, connectors, wrap, moved, max, whole bool
-		context                                                int
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 		ui.DynamicOn(live(func() options {
 			return options{a.compare.options.IgnoreWhitespace, a.diffSplit, diffConnectors.Load(), a.diffWrap,
-				diffMovedLines.Load(), a.paneMax.on, a.diffWholeFile, a.compare.options.ContextLines}
+				diffMovedLines.Load(), a.paneMax.on, a.diffWholeFile}
 		}), func(now options) {
 			compareDiffActionButton("Toggle whitespace-only diff changes", "Alt+W · Hide or show whitespace-only changes",
 				diffWhitespaceIcon, now.whitespace, nil, a.toggleDiffWhitespace)
-			contextButton := navButton("").Style(s.Width(compareDiffActionSize), s.Height(compareDiffActionSize), s.Padding(0),
-				s.Align(s.Center), s.Justify(s.Center)).Label(tr("Change diff context lines")).
-				Tooltip(tr("Alt+U · Cycle through 0, 1, 3, 5, and 10 context lines"))
-			contextButton.Children(func() {
-				ui.Row().Style(s.Gap(1), s.Align(s.Center)).Children(func() {
-					ui.Icon(diffContextIcon).Style(s.FontSize(10))
-					ui.Text(strconv.Itoa(now.context)).Style(smallText(5))
-				})
-			})
-			contextButton.OnClick(handler(a.cycleDiffContext))
-			compareDiffActionButton("Show whole file", wholeFileTooltip, fileDocIcon, now.whole, nil, a.toggleWholeFile)
+			compareDiffActionButton("Show whole file", wholeFileTooltip, wholeFileIcon, now.whole, nil, a.toggleWholeFile)
 
 			layoutTooltip, layoutIcon := "Switch to side-by-side diff", diffSplitIcon
 			if now.split {
@@ -755,7 +744,7 @@ func (a *app) compareDiffPane() {
 				})
 				return
 			}
-			a.zenTabStrip()
+			a.diffTabStrip()
 			ui.Row().Role(ui.RoleRegion).Label(tr("File diff")).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Show(live(a.diffTabsVisible), func() { ui.Spacer() }, func() {
 					ui.Text(path).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(path)
