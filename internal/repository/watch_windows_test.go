@@ -12,7 +12,69 @@ import (
 	"testing"
 	"time"
 	"unicode/utf16"
+
+	"golang.org/x/sys/windows"
 )
+
+func TestWindowsWatchFileAttributesAndSize(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	name := filepath.Join(root, "file.txt")
+	if err := os.WriteFile(name, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ready := make(chan error, 1)
+	changes := make(chan struct{}, 1)
+	go func() {
+		defer close(changes)
+		readDirectoryTree(t.Context(), root, func(path string) bool { return path == "file.txt" }, changes, ready)
+	}()
+	if err := <-ready; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// The test context is cancelled before cleanup. Wait for the handle to close.
+		for range changes {
+		}
+	})
+
+	path, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attrs, err := windows.GetFileAttributes(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := windows.SetFileAttributes(path, attrs^windows.FILE_ATTRIBUTE_ARCHIVE); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-changes:
+		t.Fatal("toggling the archive bit requested a refresh")
+	case <-time.After(3 * repositoryEventDelay):
+	}
+
+	truncatePreservingWriteTime(t, name)
+	waitRepositoryEvent(t, changes)
+}
+
+func truncatePreservingWriteTime(t *testing.T, name string) {
+	t.Helper()
+	f, err := os.OpenFile(name, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	// Windows uses an all-ones FILETIME to suppress timestamp updates on this handle.
+	preserve := windows.Filetime{LowDateTime: 0xffffffff, HighDateTime: 0xffffffff}
+	if err := windows.SetFileTime(windows.Handle(f.Fd()), nil, nil, &preserve); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(0); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestWindowsWatchSurvivesWorkerThreadExit(t *testing.T) {
 	previous := runtime.GOMAXPROCS(1)

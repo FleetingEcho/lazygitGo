@@ -113,8 +113,10 @@ func readDirectoryTree(ctx context.Context, root string, relevant func(string) b
 	pinned.Pin(&buf[0])
 	pinned.Pin(&op)
 	defer pinned.Unpin()
+	// A writer can change the size while preserving the last-write time.
+	// Omit attribute-only noise such as archive-bit updates.
 	const mask = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CHANGE_DIR_NAME |
-		windows.FILE_NOTIFY_CHANGE_LAST_WRITE | windows.FILE_NOTIFY_CHANGE_ATTRIBUTES | windows.FILE_NOTIFY_CHANGE_SIZE
+		windows.FILE_NOTIFY_CHANGE_LAST_WRITE | windows.FILE_NOTIFY_CHANGE_SIZE
 	// Serialize queuing a read with cancellation, so a cancel between the
 	// context check and the syscall cannot leave a fresh read waiting forever.
 	var queue sync.Mutex
