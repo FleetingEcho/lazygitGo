@@ -1220,7 +1220,8 @@ func (a *app) restoreSelection(selected repositorySelection) {
 	}
 	a.selectedBranch = selectedBranchIndex(a.snapshot.Branches, selected.branch)
 	a.syncBranchRow()
-	a.selectedCommit = selectedCommitIndexNear(a.visibleCommits(), selected.commit, selected.commitRow)
+	commits := a.visibleCommits()
+	a.selectedCommit = a.commitRowAfter(commits, selected.commit, selectedCommitIndexNear(commits, selected.commit, selected.commitRow))
 	a.selectedRemote = selectedRemoteIndex(a.snapshot.Remotes, selected.remote)
 	if a.selectedRemote >= 0 {
 		a.selectedRemoteBranch = selectedRemoteBranchIndex(a.snapshot.Remotes[a.selectedRemote].Branches, selected.remoteBranch)
@@ -1231,6 +1232,7 @@ func (a *app) restoreSelection(selected repositorySelection) {
 	a.selectedStash = selectedStashIndex(a.snapshot.Stashes, selected.stash)
 	a.syncStashRow()
 	a.selectedTag = selectedTagIndex(a.snapshot.Tags, selected.tag)
+	a.chooseWantedTag()
 	a.syncTagRow()
 	a.selectedWorktree = selectedWorktreeIndex(a.snapshot.Worktrees, selected.worktree)
 	a.syncWorktreeRow()

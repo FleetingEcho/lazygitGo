@@ -891,6 +891,15 @@ type app struct {
 	// mergeSeededFor is the merge (by its incoming commit) whose message was put
 	// in the commit box already.
 	mergeSeededFor string
+	// mergeSeededText is that message as it was filled in.
+	mergeSeededText string
+	// rewriteFrom and rewriteRow are the commit a history action rewrites and
+	// the row where the choice belongs once it has a new hash.
+	rewriteFrom string
+	// wantTag is a tag just created, chosen as soon as the list that has it
+	// arrives: the action's own read comes before the tags are listed.
+	wantTag    string
+	rewriteRow int
 	// autoFetchWarned says the automatic fetch already told the user it cannot
 	// sign in, so it does not say so again until a fetch works.
 	autoFetchWarned bool

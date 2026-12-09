@@ -122,8 +122,17 @@ func (a *app) submoduleRowMenu(m *ui.Menu, at int) {
 func (a *app) submoduleFormModal() {
 	a.repositoryFormModal(&a.showSubmoduleForm, 600, "Add Submodule",
 		"Vendor another repository inside this one.", submodulesIcon, func() {
+			addDisabled := func() bool {
+				return a.actionBusy || strings.TrimSpace(a.submoduleName) == "" ||
+					strings.TrimSpace(a.submodulePath) == "" || strings.TrimSpace(a.submoduleURL) == ""
+			}
 			field := func(value *string, label, placeholder string) ui.Element {
 				input := ui.TextInput(bind(value)).Placeholder(tr(placeholder))
+				input.OnSubmit(handler(func() {
+					if !addDisabled() {
+						a.beginAddSubmodule()
+					}
+				}))
 				return recordedField(input.Element).Label(tr(label))
 			}
 			ui.Row().Style(s.Gap(10)).Children(func() {
@@ -134,10 +143,7 @@ func (a *app) submoduleFormModal() {
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 					OnClick(handler(func() { a.showSubmoduleForm = false }))
-				navPrimaryButton(tr("Add submodule")).Disabled(liveBool(func() bool {
-					return a.actionBusy || strings.TrimSpace(a.submoduleName) == "" ||
-						strings.TrimSpace(a.submodulePath) == "" || strings.TrimSpace(a.submoduleURL) == ""
-				})).OnClick(handler(a.beginAddSubmodule))
+				navPrimaryButton(tr("Add submodule")).Disabled(liveBool(addDisabled)).OnClick(handler(a.beginAddSubmodule))
 			})
 		})
 }
@@ -402,20 +408,26 @@ func (a *app) confirmDeinitSubmodules(path, name string) {
 func (a *app) submoduleEditModal() {
 	a.repositoryFormModal(&a.showSubmoduleEdit, 560, "Edit Submodule URL",
 		"Point this submodule at another address.", submodulesIcon, func() {
+			save := func() {
+				url, path := strings.TrimSpace(a.submoduleEditURL), a.submoduleEditPath
+				a.beginRepositoryActionMessage(tr("Updated submodule URL"), "",
+					func(ctx context.Context, session repository.Session) error {
+						return session.SetSubmoduleURL(ctx, path, url)
+					}, func() { a.showSubmoduleEdit = false })
+			}
 			input := ui.TextInput(bind(&a.submoduleEditURL)).Placeholder(tr("git@example.com:team/library.git"))
+			input.OnSubmit(handler(func() {
+				if !a.actionBusy && strings.TrimSpace(a.submoduleEditURL) != "" {
+					save()
+				}
+			}))
 			recordedField(input.Element).Label(tr("Repository URL")).AutoFocus()
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 					OnClick(handler(func() { a.showSubmoduleEdit = false }))
 				navPrimaryButton(tr("Save URL")).Disabled(liveBool(func() bool {
 					return a.actionBusy || strings.TrimSpace(a.submoduleEditURL) == ""
-				})).OnClick(handler(func() {
-					url, path := strings.TrimSpace(a.submoduleEditURL), a.submoduleEditPath
-					a.beginRepositoryActionMessage(tr("Updated submodule URL"), "",
-						func(ctx context.Context, session repository.Session) error {
-							return session.SetSubmoduleURL(ctx, path, url)
-						}, func() { a.showSubmoduleEdit = false })
-				}))
+				})).OnClick(handler(save))
 			})
 		})
 }

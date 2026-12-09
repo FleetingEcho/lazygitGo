@@ -99,3 +99,18 @@ func TestAddSubmoduleFormStagesRealGitSubmodule(t *testing.T) {
 		t.Fatalf("checked-out submodule file = %q, error %v", data, err)
 	}
 }
+
+// Enter in any field of the Add Submodule dialog adds the submodule, as its
+// button does once the three fields are filled in.
+func TestAddSubmoduleFormTakesEnter(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	h.app.workspaceTab = sectionSubmodules
+	h.refresh()
+	h.app.showSubmoduleForm = true
+	h.app.submoduleName, h.app.submodulePath, h.app.submoduleURL = "lib", "vendor/lib", "/tmp/lib"
+	h.refresh()
+	h.tester.Key(0, ui.KeyEnter)
+	h.waitFor(t, "add submodule by Enter", func() bool {
+		return calls.has("add-submodule:lib:vendor/lib:/tmp/lib") && !h.app.actionBusy
+	})
+}

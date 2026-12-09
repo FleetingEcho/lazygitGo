@@ -496,12 +496,12 @@ func (a *app) confirmDiscardStashFile(stash repository.Stash, file repository.Co
 // runs at once; discarding rewrites the saved work without the file, so it
 // joins every discard path in asking first.
 func (a *app) stashFileMenu(m *ui.Menu, stash repository.Stash, file repository.CommitFile, services uiServices) {
-	m.Item(tr("Apply this file")).Shortcut(a.menuKey("Historical files", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(func() {
+	m.Item(tr("Apply this file")).Shortcut(a.menuKey("Historical files", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.applyStashFile(stash, file)
-	})
-	m.Item(tr("Discard this file")).Shortcut(a.menuKey("Historical files", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(func() {
+	}))
+	m.Item(tr("Discard this file")).Shortcut(a.menuKey("Historical files", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmDiscardStashFile(stash, file)
-	})
+	}))
 	m.Item(tr("Download this file's diff")).OnClick(handler(func() { a.saveStashFileDiff(stash, file) }))
 	m.Separator()
 	a.commitFileMenu(m, nil, file, services)

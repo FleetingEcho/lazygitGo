@@ -466,23 +466,23 @@ func (a *app) repositoryExternalEditorMenu(m *ui.Menu) {
 	if folder, ok := normalizedCodeSearchFolder(a.code.searchFolder); ok && folder != "" {
 		workspacePath = filepath.Join(workspacePath, filepath.FromSlash(folder))
 	}
-	m.Item("VS Code").OnClick(func() {
+	m.Item("VS Code").OnClick(handler(func() {
 		a.launchEditorCommand(vsCodeEditorCommand, workspacePath, 0)
-	})
-	m.Item("Zed").OnClick(func() {
+	}))
+	m.Item("Zed").OnClick(handler(func() {
 		a.launchEditorCommand(editorPresets[2].Command, workspacePath, 0)
-	})
+	}))
 	for _, editor := range a.settings.ExternalEditors {
-		m.Item(editor.Name).OnClick(func() {
+		m.Item(editor.Name).OnClick(handler(func() {
 			a.launchEditorCommand(editor.Command, workspacePath, 0)
-		})
+		}))
 	}
 	m.Separator()
 	// TODO(mygo 1.0): this handler changes a.settingsUI.page, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	m.Item(tr("Customize editor")).OnClick(func() {
+	m.Item(tr("Customize editor")).OnClick(handler(func() {
 		a.settingsUI.page = settingsPageEditor
 		a.openSettings()
-	})
+	}))
 }
 
 // fileEditorButton opens the selected file in the chosen editor, from the
