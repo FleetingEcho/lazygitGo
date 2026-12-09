@@ -351,6 +351,9 @@ type app struct {
 	// turns every shortcut off; keybindingFilter narrows its list.
 	keybindingsOpen        bool
 	keybindingsCurrentOnly bool
+	// keybindingsFocusFilter takes the keyboard into the list's filter as it
+	// opens, from the Home folder path, whose focus would else stay behind it.
+	keybindingsFocusFilter bool
 	keybindingFilter       string
 	keyEdit                keyEditState
 	// lastInputPointer is true while the latest key or click in a pane was a
