@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,10 +17,11 @@ import (
 )
 
 const (
-	sshAuthAgent    = "agent"
-	sshAuthKey      = "key"
-	sshAuthPassword = "password"
-	maxSSHProfileID = 64
+	sshAuthAgent     = "agent"
+	sshAuthKey       = "key"
+	sshAuthPassword  = "password"
+	maxSSHProfileID  = 64
+	defaultSSHFolder = "/home"
 )
 
 var errSSHSecretSessionOnly = errors.New("SSH credential is available only for this session")
@@ -190,7 +192,7 @@ func (a *app) clearSSHProfileSecrets() {
 }
 
 func newSSHProfileDraft() sshProfileDraft {
-	return sshProfileDraft{Port: strconv.Itoa(sshworkspace.DefaultPort), Username: "root", AuthMode: sshAuthPassword, DefaultRoot: "/home"}
+	return sshProfileDraft{Port: strconv.Itoa(sshworkspace.DefaultPort), Username: "root", AuthMode: sshAuthPassword, DefaultRoot: defaultSSHFolder}
 }
 
 func sshDraftFromProfile(profile sshworkspace.Profile) sshProfileDraft {
@@ -456,7 +458,7 @@ func (a *app) openSSHWorkspacePicker() {
 	a.loadSettings()
 	a.ssh.workspaceOpen = true
 	a.ssh.workspaceProfileID = ""
-	a.ssh.workspaceRoot = "/home"
+	a.ssh.workspaceRoot = defaultSSHFolder
 	a.ssh.browser = sshBrowserState{}
 	a.ssh.workspaceError = ""
 	a.ssh.profileFormError = ""
@@ -485,7 +487,7 @@ func (a *app) selectSSHWorkspaceProfileAndBrowse(profileID string, browse bool) 
 		if profile.ID == profileID {
 			a.ssh.browser = sshBrowserState{}
 			a.ssh.workspaceProfileID = profileID
-			a.ssh.workspaceRoot = "/home"
+			a.ssh.workspaceRoot = cmp.Or(profile.DefaultRoot, defaultSSHFolder)
 			a.ssh.workspaceError = ""
 			if browse {
 				a.refreshSSHBrowserOnSelection()
