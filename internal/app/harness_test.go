@@ -241,6 +241,7 @@ func menuTestAppWithCalls(t *testing.T) (*harness, *callRecorder) {
 	a.workspaceTab = sectionChanges
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	h.open(t)
@@ -374,6 +375,7 @@ func changesTestAppIn(t *testing.T, files []repository.File, width, height int) 
 	a.settings.ConflictResolverOff = true
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, float32(width), float32(height))
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	h.open(t)
@@ -481,6 +483,7 @@ func newLiveShell(t *testing.T, opener repositoryOpener) (*shell, *ui.Tester, *u
 	s.invalidate = func() {}
 	s.start("")
 	tt := ui.NewTester(s.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	if a := s.activeApp(); a != nil && a.historyLoading {
 		updated.waitForUpdate(t)
@@ -534,6 +537,7 @@ func newShellShot(t *testing.T, dark bool, theme string) (*shell, *ui.Tester, *u
 	s.update = updated.update
 	s.invalidate = func() {}
 	tt := ui.NewTester(s.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	tt.SetDark(dark)
 	s.start("/work/project")
 	s.activeApp().workspaceTab = sectionChanges
