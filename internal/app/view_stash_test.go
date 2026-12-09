@@ -23,6 +23,7 @@ func stashTestApp(t *testing.T) (*harness, *callRecorder) {
 	}}, calls: calls})
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)

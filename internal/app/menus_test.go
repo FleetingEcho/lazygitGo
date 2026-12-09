@@ -16,6 +16,7 @@ func TestHarnessWaitForAllowsWorkAfterUnrelatedUpdates(t *testing.T) {
 		tester:  ui.NewTester(func() {}, 100, 100),
 		updates: newUpdates(),
 	}
+	t.Cleanup(h.tester.Close)
 	ready := false
 	checks := 0
 	h.waitFor(t, "work published after unrelated updates", func() bool {

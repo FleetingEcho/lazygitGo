@@ -1319,6 +1319,7 @@ func TestAConflictedFileFitsItsControlsInTheDefaultWindow(t *testing.T) {
 	h := &harness{app: a, updates: newUpdates()}
 	opts := appWindowOptions(nil)
 	h.tester = ui.NewTester(a.view, float32(opts.Width), float32(opts.Height))
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)

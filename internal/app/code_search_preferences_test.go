@@ -53,6 +53,7 @@ func TestDisableZoektConfirmationLifecycle(t *testing.T) {
 		a.zoektSearchSettings()
 		a.confirmModal()
 	}, 1100, 700)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 
 	if err := tt.Click("Use Zoekt code search"); err != nil {

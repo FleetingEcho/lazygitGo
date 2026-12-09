@@ -52,6 +52,7 @@ func TestReadingPlaceSurvivesTheWholeFile(t *testing.T) {
 				ui.AfterFrame(func() { a.restoreReadingPlace(current, view) })
 			})
 		}, 700, 120)
+		t.Cleanup(tester.Close)
 		frames := func() {
 			for range 3 {
 				redraw()

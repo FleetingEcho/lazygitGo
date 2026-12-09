@@ -24,6 +24,7 @@ func TestChangeRequestTitleIssueNumbersAreLinks(t *testing.T) {
 	a.openExternalURL = func(address string) { opened = append(opened, address) }
 	const title = "Fix:#12345:crash on start (#678), step #1"
 	tester := ui.NewTester(func() { a.requestTitle(title) }, 900, 120)
+	t.Cleanup(tester.Close)
 	// The links are parts of one line of text: Tab goes from one to the next,
 	// and Enter opens it.
 	for range 2 {
@@ -52,6 +53,7 @@ func TestChangeRequestTitleIssueNumbersAreLinks(t *testing.T) {
 	a.settings.HostingBindings = nil
 	a.settings.HostingAccounts = nil
 	plain := ui.NewTester(func() { a.requestTitle(title) }, 900, 120)
+	t.Cleanup(plain.Close)
 	if !plain.HasText(title) {
 		t.Fatalf("without a template the title is not plain: %q", plain.Texts())
 	}

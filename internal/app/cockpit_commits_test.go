@@ -99,6 +99,7 @@ func TestCockpitCommitHistoryKeepsLongSubjectsInsideCard(t *testing.T) {
 						})
 					})
 				}, float32(width+160), 140)
+				t.Cleanup(tester.Close)
 				tester.Frame()
 				card, ok := tester.Find("Commit history")
 				if !ok {

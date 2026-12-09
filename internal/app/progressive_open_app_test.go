@@ -12,6 +12,7 @@ func TestProgressiveOpenShowsCommitPagesBeforeDetailsFinish(t *testing.T) {
 	defer close(session.detailsRelease)
 	a.setWorkspaceTab(sectionChanges)
 	tester := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tester.Close)
 	timer := time.NewTimer(2 * time.Second)
 	defer timer.Stop()
 	for {
@@ -61,6 +62,7 @@ func TestProgressiveOpenShowsHistoryLoadingInsteadOfEmpty(t *testing.T) {
 			a, updated, session := progressiveOpenFixture(t, nil)
 			a.workspaceTab = target
 			tester := ui.NewTester(a.view, 1280, 800)
+			t.Cleanup(tester.Close)
 			redraw()
 			tester.Frame()
 			if !tester.HasText("Reading the branch's history…") || tester.HasText("No commits yet") {

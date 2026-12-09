@@ -44,6 +44,7 @@ func TestBranchHistoryLoadingIsCentered(t *testing.T) {
 			a.branchCommitsView(repository.Branch{Name: "main", Head: true})
 		})
 	}, 400, 420)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	spinner, spinnerOK := tester.Find("Loading commits")
 	message, messageOK := tester.Find("Reading the branch's history…")

@@ -26,6 +26,7 @@ func TestSSHBrowserOpenInitializesOnlyWithOptIn(t *testing.T) {
 		t.Fatal("plain folder opened or initialized without permission")
 	}
 	tester := ui.NewTester(a.view, 1280, 900)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if !tester.HasText("This folder is not a Git repository") || !tester.HasText("Allow creating a Git repository") {
@@ -66,6 +67,7 @@ func TestSSHBrowserVirtualizesLargeFolder(t *testing.T) {
 	a.ssh.workspaceRoot = "/large"
 	a.ssh.browser.Listing = sshFolderListing{Root: "/large", Entries: entries}
 	tester := ui.NewTester(a.view, 1280, 900)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if tester.HasText("entry-4999") {
@@ -88,6 +90,7 @@ func TestSSHBrowserFolderButtons(t *testing.T) {
 		return sshFolderListing{Root: root, Entries: []os.FileInfo{remoteTestFileInfo{name: "project", mode: os.ModeDir}, remoteTestFileInfo{name: "notes.txt"}}}, nil
 	}
 	tester := ui.NewTester(a.view, 1280, 900)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if err := tester.Click("Browse remote folder"); err != nil {
@@ -140,6 +143,7 @@ func TestSSHBrowserEditedPathRefreshesAndWarns(t *testing.T) {
 		return sshFolderListing{Root: root}, nil
 	}
 	tester := ui.NewTester(a.view, 1280, 900)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if err := tester.Click("SSH workspace remote folder"); err != nil {
@@ -189,6 +193,7 @@ func TestSSHBrowserContextMenuCreatesInDisplayedFolder(t *testing.T) {
 				return sshFolderListing{Root: root, Entries: []os.FileInfo{remoteTestFileInfo{name: name}}}, nil
 			}
 			tester := ui.NewTester(a.view, 1280, 900)
+			t.Cleanup(tester.Close)
 			redraw()
 			tester.Frame()
 			target := "Browse remote folder project"
@@ -252,6 +257,7 @@ func TestSSHBrowserLoadsSelectedProfileImmediately(t *testing.T) {
 		t.Fatal("picker connected before selection")
 	}
 	tester := ui.NewTester(a.view, 1280, 900)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if err := tester.Click("Use SSH profile Server"); err != nil {
@@ -273,6 +279,7 @@ func TestSSHBrowserLoadsSelectedProfileImmediately(t *testing.T) {
 func TestSSHBrowserListRemainsVisibleWhileLoadingAndOnError(t *testing.T) {
 	a, updates := sshBrowserTestApp(t)
 	tester := ui.NewTester(a.view, 1280, 900)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	initial, ok := tester.Find("Remote folder contents")
@@ -325,6 +332,7 @@ func TestSSHFolderListUsesExtraWindowHeight(t *testing.T) {
 		})
 	}
 	tester := ui.NewTester(a.view, 1280, 720)
+	t.Cleanup(tester.Close)
 	measure := func(height float32) (ui.Rect, int) {
 		t.Helper()
 		tester.Resize(1280, height)
@@ -366,6 +374,7 @@ func TestSSHBrowserOpeningNeverSelectsAProfile(t *testing.T) {
 	}
 	a.openSSHWorkspacePicker()
 	tester := ui.NewTester(a.view, 1280, 900)
+	t.Cleanup(tester.Close)
 	for i := 0; i < 3; i++ {
 		redraw()
 		tester.Frame()

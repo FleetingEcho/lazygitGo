@@ -264,6 +264,7 @@ func TestHomeHasVisibleSSHWorkspaceEntryAndInlineProfileForm(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.settingsLoaded = true
 	tester := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if !tester.HasText("Open SSH") {
@@ -289,6 +290,7 @@ func TestSettingsRailOpensSSHProfileForm(t *testing.T) {
 	a.settingsLoaded = true
 	a.openSettings()
 	tester := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if err := tester.Click("SSH profiles settings"); err != nil {
@@ -350,6 +352,7 @@ func TestSSHProfileFormTakesEnter(t *testing.T) {
 	a.sshSecretBackend = &fakeSSHKeychain{}
 	a.openSettings()
 	tester := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	if err := tester.Click("SSH profiles settings"); err != nil {

@@ -51,12 +51,14 @@ func TestGuidedConflictLocalizedCopyFits240Pane(t *testing.T) {
 
 			a := guidedConflictPaneApp(0)
 			stage := ui.NewTester(a.conflictPane, 240, 900)
+			t.Cleanup(stage.Close)
 			stage.SetDark(true)
 			stage.Frame()
 			stage.Frame()
 			checkFits(stage, tr("Read-only original code from Git stage 1."))
 
 			operation := ui.NewTester(a.operationContextView, 240, 1200)
+			t.Cleanup(operation.Close)
 			operation.SetDark(true)
 			operation.Frame()
 			checkFits(operation, tr("Made a mistake here? Restore unresolved returns the saved unresolved file and Git stages."))
@@ -84,6 +86,7 @@ func TestGuidedConflictPaneFitsNarrowSectionsAndThemes(t *testing.T) {
 					a := guidedConflictPaneApp(0)
 					a.settings.ConflictActionStyle = style
 					tt := ui.NewTester(a.conflictPane, float32(width), 900)
+					t.Cleanup(tt.Close)
 					tt.SetDark(dark)
 					tt.Frame()
 					tt.Frame()
@@ -128,6 +131,7 @@ func TestGuidedConflictExplanationReflowsWithinTheSameWindow(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Width(paneWidth.Get), s.MinWidth(0)).Children(a.conflictPane)
 	}, 1200, 900)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("Compare the common ancestor with both sides before choosing a resolution.") {
@@ -168,6 +172,7 @@ func TestGuidedConflictExplanationFollowsStageAndPane(t *testing.T) {
 			tt := ui.NewTester(func() {
 				ui.Column().Style(s.Width(640)).Children(a.conflictPane)
 			}, 1200, 900)
+			t.Cleanup(tt.Close)
 			tt.Frame()
 			tt.Frame()
 			for _, want := range []string{"Conflict guidance", test.title, test.fullText, "Hunk 2 of 2"} {
@@ -181,6 +186,7 @@ func TestGuidedConflictExplanationFollowsStageAndPane(t *testing.T) {
 			tt := ui.NewTester(func() {
 				ui.Column().Style(s.Width(320), s.MinWidth(0)).Children(a.conflictPane)
 			}, 1200, 900)
+			t.Cleanup(tt.Close)
 			tt.Frame()
 			tt.Frame()
 			for _, want := range []string{"Conflict guidance", test.title, test.shortText, "Hunk 2 of 2"} {

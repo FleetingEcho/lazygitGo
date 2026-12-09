@@ -25,6 +25,7 @@ func TestWorkflowScreenshots(t *testing.T) {
 		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
 		a.settings.Theme = "System"
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		a.openCloneForm()
 		a.cloneURL = "https://example.com/team/project.git"
@@ -38,6 +39,7 @@ func TestWorkflowScreenshots(t *testing.T) {
 		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
 		a.settings.Theme = "System"
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(false)
 		a.openCloneForm()
 		a.cloneURL = "https://user:secret@example.com/team/project.git"
@@ -50,6 +52,7 @@ func TestWorkflowScreenshots(t *testing.T) {
 		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
 		a.settings.Theme = "System"
 		tt := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(tt.Close)
 		tt.SetDark(true)
 		a.state = stateCloning
 		a.cloneURL = "git@example.com:team/project.git"

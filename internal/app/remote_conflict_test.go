@@ -46,6 +46,7 @@ func remoteConflictHarness(t *testing.T, client *remoteTestClient, root string) 
 	a := newApp(fakeOpener{calls: calls, result: openResult{snapshot: snapshot}})
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.state = stateReady
 	// These tests cover the plain-markers editor's pick-and-write path; the

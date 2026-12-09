@@ -67,6 +67,7 @@ func TestAuthorAvatarUsesNativeControl(t *testing.T) {
 	tester := ui.NewTester(func() {
 		drawAuthorAvatar("Ada Lovelace", "ada@example.com", 24, nil)
 	}, 120, 80)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	if _, found := tester.AccessByRole(ui.RoleImage, "Ada Lovelace"); !found {
 		t.Fatalf("author is not rendered by the native Avatar image role: %q", tester.Texts())
@@ -83,6 +84,7 @@ func TestAuthorAvatarKeepsUnknownAuthorFallback(t *testing.T) {
 	tester := ui.NewTester(func() {
 		drawAuthorAvatar("", "", 24, nil)
 	}, 120, 80)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	if !containsText(tester.Texts(), "?") {
 		t.Fatalf("unknown author has no visible fallback: %q", tester.Texts())

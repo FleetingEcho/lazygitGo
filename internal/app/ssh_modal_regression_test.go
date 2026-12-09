@@ -24,6 +24,7 @@ func TestSSHHostKeyModalKeepsParentOpen(t *testing.T) {
 				prompt := &sshHostKeyPrompt{info: sshworkspace.HostKeyInfo{Address: "example.test:22", FingerprintSHA256: "SHA256:test"}, response: make(chan bool, 1)}
 				a.ssh.hostKeyPrompt = prompt
 				tester := ui.NewTester(a.view, 1280, 800)
+				t.Cleanup(tester.Close)
 				redraw()
 				tester.Frame()
 				switch action {

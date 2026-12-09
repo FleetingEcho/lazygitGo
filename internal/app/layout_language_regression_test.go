@@ -16,6 +16,7 @@ func TestDiffViewOptionsKeepSpaceBetweenControls(t *testing.T) {
 
 	a := newApp(fakeOpener{})
 	tester := ui.NewTester(func() { a.diffViewOptions() }, 800, 100)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	labels := []string{

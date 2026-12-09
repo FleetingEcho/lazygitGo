@@ -84,6 +84,7 @@ func newShellTester(t *testing.T, snapshot repository.Snapshot) (*shell, *ui.Tes
 	s.invalidate = redraw
 	s.start("")
 	tt := ui.NewTester(s.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if a := s.activeApp(); a != nil && a.historyLoading {

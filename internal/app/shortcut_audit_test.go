@@ -79,6 +79,7 @@ func TestCommitFormSubmitUsesVerifiedActionMetadata(t *testing.T) {
 		h.app.installShortcutObserver()
 		h.app.commitFormModal()
 	}, 900, 640)
+	t.Cleanup(h.tester.Close)
 	if err := h.tester.Click("Summary"); err != nil {
 		t.Fatalf("focus commit summary: %v; texts=%q", err, h.tester.Texts())
 	}
