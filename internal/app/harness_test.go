@@ -101,6 +101,56 @@ func (h *harness) rightClick(t *testing.T, label string) {
 
 func (h *harness) texts() []string { return h.tester.Texts() }
 
+// testControlFullyVisible reports whether Click can reach the middle of label.
+// Find returns unclipped layout geometry in 1.0; AccessAll also reports what
+// remains after a scroll container or another clip has hidden part of it.
+func testControlFullyVisible(tester *ui.Tester, label string) bool {
+	bounds, found := tester.Find(label)
+	if !found || bounds.W <= 0 || bounds.H <= 0 {
+		return false
+	}
+	for _, info := range tester.AccessAll() {
+		if info.Name != label || info.Offscreen {
+			continue
+		}
+		visible := info.Bounds
+		if visible.X <= bounds.X+0.5 && visible.Y <= bounds.Y+0.5 &&
+			visible.X+visible.W+0.5 >= bounds.X+bounds.W &&
+			visible.Y+visible.H+0.5 >= bounds.Y+bounds.H {
+			return true
+		}
+	}
+	return false
+}
+
+// scrollSettingIntoView scrolls the page until label is completely exposed,
+// rather than merely present in Texts or positioned somewhere in the window.
+// The right side of the dialog misses the custom-server form's nested text
+// controls, while still reaching both the page and the catalog scroll views.
+func scrollSettingIntoView(t *testing.T, tester *ui.Tester, refresh func(), label string) {
+	t.Helper()
+	for range 24 {
+		if testControlFullyVisible(tester, label) {
+			return
+		}
+		bounds, found := tester.Find(label)
+		if !found {
+			t.Fatalf("setting %q is not built: %q", label, tester.Texts())
+		}
+		point := ui.Point{X: 700, Y: 400}
+		if dialog, ok := tester.AccessByRole(ui.RoleDialog, tr("Settings")); ok && !dialog.Offscreen && dialog.Bounds.W > 112 {
+			point = ui.Point{X: dialog.Bounds.X + dialog.Bounds.W - 56, Y: dialog.Bounds.Y + dialog.Bounds.H/2}
+		}
+		delta := float32(240)
+		if bounds.Y+bounds.H/2 < point.Y {
+			delta = -delta
+		}
+		tester.Scroll(point, 0, delta)
+		refresh()
+	}
+	t.Fatalf("could not scroll setting %q fully into view", label)
+}
+
 // waitFor runs updates and builds frames until cond holds.
 func (h *harness) waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -46,8 +47,16 @@ func TestRepositoryCacheCloseReturnsToSettings(t *testing.T) {
 
 	h.app.openRepositoryCaches()
 	h.refresh()
-	// The focus is back on the close button, whose tooltip takes the first
-	// Escape.
+	// With a fresh hover delay, the restored tooltip must be shown again
+	// before it owns the first Escape; keyboard focus alone must not turn
+	// this into an immediate, inherited tooltip.
+	if err := h.tester.Hover("Close repository cache manager"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Advance(time.Second)
+	if _, ok := h.tester.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("the close button's tooltip did not return after its own delay")
+	}
 	h.tester.Key(0, ui.KeyEscape)
 	h.tester.Key(0, ui.KeyEscape)
 	h.refresh()

@@ -119,7 +119,7 @@ func (a *app) focusButton(i, dir int) bool {
 	return false
 }
 
-func (a *app) tryButton(j int) bool {
+func (a *app) tryButton(j int, options ...ui.FocusOptions) bool {
 	// The rows are of the last layout, which may have had more buttons.
 	if j < 0 || j >= len(a.buttons) {
 		return false
@@ -129,11 +129,11 @@ func (a *app) tryButton(j int) bool {
 		return false
 	}
 	a.restoreQuietRing()
-	handle.Focus()
+	handle.Focus(options...)
 	if !handle.FocusWithin() {
 		return false
 	}
-	a.keyboardFocusVisible = true
+	a.keyboardFocusVisible = len(options) == 0 || !options[0].Silent
 	a.keyboardFocus = ""
 	a.rememberRegionButton(j)
 	return true
@@ -341,7 +341,7 @@ func (a *app) focusNearestToClick() {
 	if n, ok := parseRowKey(best); ok {
 		j := a.rowButtonNearest(n, a.clickX)
 		a.buttons[j].handle.FocusRing(false)
-		if a.focusButton(j, 0) {
+		if a.tryButton(j, ui.FocusOptions{Silent: true}) {
 			a.quietStop = *a.buttons[j].handle
 		}
 		return

@@ -79,17 +79,7 @@ func TestBehaviorSettingsCanTurnTheSafetyJournalOn(t *testing.T) {
 	h.app.pathUserData = t.TempDir()
 	h.app.openSettingsSection(settingsPageBehavior)
 	h.refresh()
-	for i := 0; i < 12 && !h.tester.HasText("Safety journal"); i++ {
-		h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, -240)
-		h.refresh()
-	}
-	if !h.tester.HasText("Safety journal") {
-		t.Fatalf("the Behavior page has no Safety journal switch: %q", h.texts())
-	}
-	// The scroll that first shows the label can leave it under the page header,
-	// so bring it into the middle before clicking.
-	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 120)
-	h.refresh()
+	scrollSettingIntoView(t, h.tester, h.refresh, "Safety journal")
 	if h.app.settings.EnableSafetyJournal {
 		t.Fatal("the Settings switch should start off")
 	}

@@ -37,27 +37,6 @@ func TestDiffWhitespaceButtonRendersOnce(t *testing.T) {
 	}
 }
 
-func TestDiffContextButtonKeepsOnlyItsCountVisible(t *testing.T) {
-	a := newApp(fakeOpener{})
-	a.diffOptions.ContextLines = 10
-	tester := ui.NewTester(func() { a.diffContextButton() }, 300, 80)
-	redraw()
-	tester.Frame()
-	if _, found := tester.Find("Change diff context lines"); !found {
-		t.Fatalf("context control lost its accessible label: %q", tester.Texts())
-	}
-	if _, found := tester.Find("10"); !found {
-		t.Fatalf("context control does not show the current count: %q", tester.Texts())
-	}
-	if tester.HasText(tr("Context") + ":") {
-		t.Fatalf("text-only context label remains in the icon toolbar: %q", tester.Texts())
-	}
-}
-
-// The wrap icon is the answer to long diff lines: it turns wrapping on for
-// the diff already on screen and for the diffs read after it, and off again
-// the same way. It lives above the diff, beside the layout and expand icons,
-// and in the full-window view.
 func TestDiffWrapTogglesEveryDiff(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
@@ -177,6 +156,7 @@ func TestWholeWindowDiffSwitchesFiles(t *testing.T) {
 	})
 	h.app.openDiffFullscreen()
 	h.refresh()
+	requireClean(t, h.tester)
 	if !h.app.diffFullscreen {
 		t.Fatal("the restored maximize icon did not open the whole-window diff")
 	}

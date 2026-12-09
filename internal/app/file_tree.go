@@ -481,16 +481,18 @@ func (a *app) fileTreeMenuItems(m *ui.Menu, scope string, paths []string) {
 }
 
 func (a *app) fileTreeDirectoryRow(scope string, item fileTreeRow, selected bool, selectRow func()) ui.Element {
-	return a.tintedDirectoryRow(scope, item, selected, nil, selectRow)
+	return a.tintedDirectoryRow(scope, item, func() bool { return selected }, nil, selectRow).Tooltip(item.path)
 }
 
 // tintedDirectoryRow is fileTreeDirectoryRow with the folder's name in tint and
 // a dot at its end. A selected row paints both in its own text color, since the
-// accent behind it would swallow the tint.
-func (a *app) tintedDirectoryRow(scope string, item fileTreeRow, selected bool, tint *s.Color, selectRow func()) ui.Element {
+// accent behind it would swallow the tint. selected is read live: a list keeps a
+// row built while the selection moves on, and the selection's text color left
+// behind on an unchosen row is invisible.
+func (a *app) tintedDirectoryRow(scope string, item fileTreeRow, selected func() bool, tint *s.Color, selectRow func()) ui.Element {
 	collapsed := live(func() bool { return a.fileTreeCollapsed[fileTreeCollapseKey(scope, item.path)] })
 	row := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(7), s.Align(s.Center),
-		s.Padding(6, 8, 6, float32(8+treeIndentStep*item.depth))).Tooltip(item.path)
+		s.Padding(6, 8, 6, float32(8+treeIndentStep*item.depth)))
 	row.Label(func() string {
 		if collapsed() {
 			return tr("Expand directory") + " " + item.path
@@ -501,20 +503,32 @@ func (a *app) tintedDirectoryRow(scope string, item fileTreeRow, selected bool, 
 		a.toggleFileTreeDirectory(scope, item.path)
 	}))
 	row.Children(func() {
-		arrowColor, folderColor := s.Palette.TextMuted, s.Palette.Accent
-		if selected {
-			arrowColor, folderColor = s.Palette.AccentText, s.Palette.AccentText
+		chosenOr := func(color s.Color) s.Attr {
+			return s.Dynamic(func() s.Attr {
+				if selected() {
+					return s.TextColor(s.Palette.AccentText)
+				}
+				return s.TextColor(color)
+			})
 		}
-		ui.DynamicOn(collapsed, func(folded bool) { treeDisclosure(folded, arrowColor) })
-		ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(folderColor))
-		name := ui.Text(item.name).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(item.path)
+		ui.DynamicOn(collapsed, func(folded bool) {
+			treeDisclosure(folded, s.Palette.TextMuted).Style(chosenOr(s.Palette.TextMuted))
+		})
+		ui.Icon(folderIcon).Style(s.FontSize(13), chosenOr(s.Palette.Accent))
+		name := ui.Text(item.name).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 		if tint != nil {
-			dot := s.Palette.AccentText
-			if !selected {
-				dot = *tint
-				name.Style(s.TextColor(*tint))
-			}
-			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Background(dot))
+			name.Style(s.Dynamic(func() s.Attr {
+				if selected() {
+					return s.Attr{}
+				}
+				return s.TextColor(*tint)
+			}))
+			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Dynamic(func() s.Attr {
+				if selected() {
+					return s.Background(s.Palette.AccentText)
+				}
+				return s.Background(*tint)
+			}))
 		}
 	})
 	return row
@@ -523,12 +537,13 @@ func (a *app) tintedDirectoryRow(scope string, item fileTreeRow, selected bool, 
 const treeIndentStep = 12
 
 var (
-	treeDisclosureOpen   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2.5 4.25h7L6 8.5z"/></svg>`))
+	treeDisclosureOpen   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M3 4.25h7L6.5 8.5z"/></svg>`))
 	treeDisclosureClosed = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M4.25 2.5v7L8.5 6z"/></svg>`))
 )
 
 // treeDisclosure is a directory's fold triangle, drawn rather than typed so
-// that it is exactly centered in its 12 DIP cell, where the guide line runs.
+// that the open one's point sits on the guide line below it: the line covers the
+// DIP after the middle of the 12 DIP cell, so the point is half a DIP right of it.
 func treeDisclosure(collapsed bool, color s.Color) ui.Element {
 	icon := treeDisclosureOpen
 	if collapsed {

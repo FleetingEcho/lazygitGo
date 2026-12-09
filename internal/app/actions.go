@@ -727,6 +727,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 	}
 	previousTextDiff := quiet && a.diffState != nil
 	previousPatch, previousKind := a.diffPatch, a.diffKind
+	previousWhole := a.diffWhole
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	a.cancelDiff = cancel
 	a.diffGeneration++
@@ -774,7 +775,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 		// discovering these same bytes. Reuse only an existing textual state;
 		// binary media and patchless buffers still take their original paths.
 		reused := quiet && previousTextDiff && err == nil && diff.Patch != "" &&
-			diff.Patch == previousPatch && diff.Kind == previousKind
+			diff.Patch == previousPatch && diff.Whole == previousWhole && diff.Kind == previousKind
 		var state *editor.DiffState
 		var media *mediaReview
 		if err == nil && !reused {
@@ -822,14 +823,14 @@ func (a *app) requestFileDiffMode(quiet bool) {
 				}
 				return true
 			}
-			if quiet && a.diffError == "" && a.diffKind == diff.Kind && a.diffPatch == diff.Patch &&
+			if quiet && a.diffError == "" && a.diffKind == diff.Kind && a.diffPatch == diff.Patch && a.diffWhole == diff.Whole &&
 				(diff.Patch != "" || samePatchlessDiffText(a.diffState, diff.OldText, diff.NewText)) &&
 				sameMediaReview(a.diffMedia, media) {
 				return false
 			}
 			a.diffError = ""
 			a.diffKind = diff.Kind
-			a.diffPatch = diff.Patch
+			a.diffPatch, a.diffWhole = diff.Patch, diff.Whole
 			// Hunks follows the viewer's signals on MyGo 1.0, so select
 			// the hunk on the UI thread after validating the read.
 			if state != nil {

@@ -106,7 +106,7 @@ func (a *app) codeBlameDetailsCard() {
 			if !state.open {
 				return
 			}
-			ui.Column().Style(s.Width(cardWidth), s.MinWidth(0), s.Gap(12), s.Padding(4)).Children(func() {
+			ui.Column().Style(s.Width(cardWidth), s.MinWidth(0), s.Gap(9), s.Padding(4)).Children(func() {
 				a.codeBlameCardBody(cardWidth, window)
 			})
 		})

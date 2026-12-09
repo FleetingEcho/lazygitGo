@@ -20,7 +20,7 @@ func TestDiffViewOptionsKeepSpaceBetweenControls(t *testing.T) {
 	tester.Frame()
 	labels := []string{
 		"Toggle whitespace-only diff changes",
-		"Change diff context lines",
+
 		"Toggle diff layout",
 		"Toggle diff line wrapping",
 		"Save diff",

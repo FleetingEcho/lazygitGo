@@ -405,7 +405,6 @@ func (a *app) initPromptView() {
 // header, the section sidebar beside the active section, and a status bar,
 // each an island floating on the window's backdrop with the rest of the panes.
 func (a *app) appView(overlayTopInset float32) {
-	a.zenInStrip = false
 	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1),
 		themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) }))
 	a.observeClicks(root).Children(func() {

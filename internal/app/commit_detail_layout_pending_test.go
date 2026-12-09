@@ -230,7 +230,7 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 				tt.SetDark(true)
 				redraw()
 				tt.Frame()
-				labels := []string{"Toggle whitespace-only diff changes", "Change diff context lines",
+				labels := []string{"Toggle whitespace-only diff changes",
 					"Toggle diff layout", "Toggle diff line wrapping", "Save diff"}
 				var top, bottom float32
 				for i, label := range labels {

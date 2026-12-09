@@ -26,6 +26,8 @@ func (s *controlledRemoteDiffSession) respond(response repository.Diff) (<-chan 
 func (s *controlledRemoteDiffSession) Diff(context.Context, repository.File, repository.DiffOptions) (repository.Diff, error) {
 	s.mu.Lock()
 	response, started, release := s.response, s.started, s.release
+	// Only the first read waits: a diff is read again for the whole file.
+	s.started = nil
 	s.mu.Unlock()
 	if started != nil {
 		close(started)

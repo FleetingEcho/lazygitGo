@@ -22,9 +22,12 @@ type diffOptionsRecordingSession struct {
 }
 
 func (s *diffOptionsRecordingSession) Diff(ctx context.Context, file repository.File, options repository.DiffOptions) (repository.Diff, error) {
-	s.mu.Lock()
-	s.reads = append(s.reads, recordedDiffRead{path: file.Path, options: options})
-	s.mu.Unlock()
+	// The extra read for the viewer's whole file is not one the options choose.
+	if options.ContextLines != wholeFileContextLines {
+		s.mu.Lock()
+		s.reads = append(s.reads, recordedDiffRead{path: file.Path, options: options})
+		s.mu.Unlock()
+	}
 	return s.fakeSession.Diff(ctx, file, options)
 }
 
@@ -81,7 +84,7 @@ func TestOrdinaryDiffOptionsReloadPatchesAndGateLineStaging(t *testing.T) {
 		if got := reads[len(reads)-1]; got.path != "changed.txt" || got.options != want {
 			t.Fatalf("%s read = %#v, want changed.txt with options %#v", name, got, want)
 		}
-		if h.app.diffState.ContextLines != want.ContextLines {
+		if max(h.app.diffState.ContextLines, 0) != want.ContextLines {
 			t.Errorf("%s viewer context = %d, want %d", name, h.app.diffState.ContextLines, want.ContextLines)
 		}
 		wantLineSelection := canonicalDiffOptions(want)

@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -59,6 +62,65 @@ func chooseRequestTab(t *testing.T, h *harness, filter int) {
 	h.app.changeRequests.filter = filter
 	h.app.chooseChangeRequestFilter()
 	h.waitFor(t, "the tab's list", func() bool { return h.app.changeRequests.loaded && !h.app.changeRequests.loading })
+}
+
+func TestPullRequestTabLabelsShowTotalsOverGitLabsLimit(t *testing.T) {
+	a := newApp(fakeOpener{})
+	a.changeRequests.counts = map[forge.StateFilter]int{
+		forge.FilterOpen:   8,
+		forge.FilterMerged: forge.CountOver10000,
+		forge.FilterAll:    forge.CountOver10000,
+	}
+	for _, test := range []struct {
+		state forge.StateFilter
+		name  string
+		want  string
+	}{
+		{forge.FilterOpen, "Open", "Open (8)"},
+		{forge.FilterMerged, "Merged", "Merged (10k+)"},
+		{forge.FilterClosed, "Closed", "Closed"},
+		{forge.FilterAll, "All", "All (10k+)"},
+	} {
+		if got := a.changeRequestTabLabel(test.state, test.name); got != test.want {
+			t.Errorf("%s label = %q, want %q", test.name, got, test.want)
+		}
+	}
+}
+
+func TestPullRequestListStartsWiderAndResizesIndependently(t *testing.T) {
+	a := newApp(fakeOpener{})
+	tester := ui.NewTester(a.changeRequestsView, 1280, 800)
+	t.Cleanup(tester.Close)
+	redraw()
+	tester.Frame()
+	finishFrames(tester)
+
+	var sashes []ui.Rect
+	for _, info := range tester.AccessAll() {
+		if info.Name == tr("Drag to resize") && !info.Offscreen && info.Bounds.W > 0 && info.Bounds.H > info.Bounds.W {
+			sashes = append(sashes, info.Bounds)
+		}
+	}
+	if len(sashes) != 1 {
+		t.Fatalf("Pull Request dividers = %+v, want its outer list divider", sashes)
+	}
+	sash := sashes[0]
+	center := sash.X + sash.W/2
+	if delta := center - changeRequestDefaultListWidth; delta < -0.5 || delta > 0.5 {
+		t.Fatalf("Pull Request list divider is at %v, want %v; shared list width %v", center, changeRequestDefaultListWidth, a.filePaneWidth)
+	}
+	if a.changeRequests.listWidth != changeRequestDefaultListWidth || a.filePaneWidth == a.changeRequests.listWidth {
+		t.Fatalf("independent widths: pull requests=%v shared=%v", a.changeRequests.listWidth, a.filePaneWidth)
+	}
+
+	before, shared := a.changeRequests.listWidth, a.filePaneWidth
+	dragTo(t, tester, sash.X+sash.W/2, sash.Y+sash.H/2, 40, 0)
+	if a.changeRequests.listWidth < before+30 {
+		t.Fatalf("Pull Request width after drag = %v, was %v", a.changeRequests.listWidth, before)
+	}
+	if a.filePaneWidth != shared {
+		t.Fatalf("Pull Request drag changed the shared list width to %v, was %v", a.filePaneWidth, shared)
+	}
 }
 
 func TestPullRequestTabsShowCountsAndCacheLists(t *testing.T) {

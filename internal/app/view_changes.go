@@ -631,7 +631,7 @@ func (a *app) mergeSectionView(sections changeSections, fill bool) {
 // stagedSectionView is the staged changes section, which always shows its
 // header even with no file.
 func (a *app) stagedSectionView(fill bool) {
-	a.changeSectionView("Staged Changes", stageIcon, &a.stagedList, a.stagedExpanded, changeSectionStaged, fill)
+	a.changeSectionView("Staged Changes", stagedSectionIcon, &a.stagedList, a.stagedExpanded, changeSectionStaged, fill)
 }
 
 // changesSectionView is the changes section, which always shows its header
@@ -1129,11 +1129,13 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 	item := change.fileTreeRow()
 	choose := func() { state.chooseRow(row.Index()) }
 	if change.isDirectory() {
-		directory := a.fileTreeDirectoryRow(fileTreeChangesScope, item, row.Selected(), func() {
-			choose()
-			a.resetFileDiff()
+		ui.DynamicOn(row.Selected, func(selected bool) {
+			directory := a.fileTreeDirectoryRow(fileTreeChangesScope, item, selected, func() {
+				choose()
+				a.resetFileDiff()
+			})
+			guides.decorate(directory, item, row)
 		})
-		guides.decorate(directory, item, row)
 		return
 	}
 	file := change.file

@@ -187,7 +187,7 @@ func (a *app) settingsDialog() {
 	// closes Settings first so two modal overlays never compete for input.
 	a.helpOverlayShortcuts(back, "settings/modal-current-shortcuts", "settings/modal-all-shortcuts",
 		func() bool {
-			return a.confirm == nil && !a.settings.DisableShortcuts && !window.FocusTakesText() && a.code.shortcutRecording == ""
+			return a.confirm == nil && !window.FocusTakesText() && a.code.shortcutRecording == ""
 		},
 		func(open func()) {
 			a.closeSettings()

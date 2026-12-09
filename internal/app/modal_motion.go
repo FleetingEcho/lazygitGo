@@ -14,6 +14,10 @@ const modalFadeIn = 300 * time.Millisecond
 // frame that builds it need it fully drawn at once.
 var modalMotionEnabled = true
 
+// modalsRebuilding is set while the window is built again for another
+// language: the modals open then were already showing, so they do not fade in.
+var modalsRebuilding bool
+
 // modalEnter makes a modal's backdrop, and the panel on it, fade in instead of
 // appearing at once: it is a style the backdrop enters with.
 func modalEnter(backdrop ui.Element) ui.Element {
@@ -28,7 +32,7 @@ func modalEnterGrow(backdrop ui.Element) ui.Element {
 }
 
 func modalEnterFrom(backdrop ui.Element, from s.Attr) ui.Element {
-	if !modalMotionEnabled {
+	if !modalMotionEnabled || modalsRebuilding {
 		return backdrop
 	}
 	return backdrop.Style(s.Enter(from), ui.Animate(&ui.Transition{

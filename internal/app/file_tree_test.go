@@ -60,6 +60,7 @@ func TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths(t *testing.T) {
 		{Path: "src/ui/app.go", Status: "??", Unstaged: true, Added: true},
 	}
 	h.refresh()
+	requireClean(t, h.tester)
 	if !h.app.fileTreeMode || !h.tester.HasText("src") || !h.tester.HasText("ui") {
 		t.Fatalf("directory grouping was not enabled by default: %q", h.texts())
 	}
