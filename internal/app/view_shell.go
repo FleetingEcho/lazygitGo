@@ -1024,7 +1024,7 @@ func (a *app) repositoryPathView() {
 					return tr("Copied")
 				}
 				return a.snapshot.Root
-			})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MaxWidth(380)).
+			})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(380)).
 				Tooltip(live(func() string {
 					if copied() {
 						return tr("Copied repository path")
@@ -1045,24 +1045,28 @@ func (a *app) statusBar() {
 	radius := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
 	bar.Children(func() {
 		a.repositoryPathView()
-		ui.DynamicOn(func() string { trackUI(); return a.actionError }, func(message string) {
-			if message == "" {
-				return
-			}
-			// The error is one line here, whatever Git printed: a long message
-			// left the bar to wrap, and its height pushed the workspace off the
-			// top of the window. The whole message is in the command log, which
-			// the button beside it opens.
-			line := statusErrorLine(message)
-			button := navButtonBase().Style(s.Padding(1, 3), radius, s.Hover(s.Background(s.Palette.Danger.Alpha(0.08)))).
-				Label(tr("Command log") + ": " + line).
-				OnClick(handler(func() { a.openFailedCommand(a.actionFailure) }))
-			richTooltip(button, richTip{Title: tr("Command log"), Body: shorten(message, 400)})
-			button.Children(func() {
-				ui.Text(line).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true), s.MaxWidth(520))
+		// The error has only the room the path and the buttons leave, so a
+		// long one is cut short instead of pushing the buttons off the window.
+		ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+			ui.DynamicOn(func() string { trackUI(); return a.actionError }, func(message string) {
+				if message == "" {
+					return
+				}
+				// The error is one line here, whatever Git printed: a long message
+				// left the bar to wrap, and its height pushed the workspace off the
+				// top of the window. The whole message is in the command log, which
+				// the button beside it opens.
+				line := statusErrorLine(message)
+				button := navButtonBase().Style(s.Padding(1, 3), s.MinWidth(0), s.Shrink(1), radius, s.Hover(s.Background(s.Palette.Danger.Alpha(0.08)))).
+					Label(tr("Command log") + ": " + line).
+					OnClick(handler(func() { a.openFailedCommand(a.actionFailure) }))
+				richTooltip(button, richTip{Title: tr("Command log"), Body: shorten(message, 400)})
+				button.Children(func() {
+					ui.Text(line).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(520))
+				})
 			})
 		})
-		buttons := ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(8)).Focusable()
+		buttons := ui.Row().Style(s.NoShrink(true), s.Justify(s.End), s.Align(s.Center), s.Gap(8)).Focusable()
 		a.keyboardPane("status", buttons).Children(func() {
 			shown := func(when func() bool, button func()) { ui.Show(liveBool(when), button) }
 			action := func(id string) func() bool {

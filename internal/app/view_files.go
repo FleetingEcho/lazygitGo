@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -367,9 +368,13 @@ func (a *app) confirmDiscardSelectedLines() {
 		// only the working tree and never resets the index.
 		patchText = a.diffPatch
 	}
+	question := trf("Discard the %d selected lines in %s?", count, file.Path)
+	if count == 1 {
+		question = trf("Discard the selected line in %s?", file.Path)
+	}
 	a.askConfirm(confirmRequest{
 		title:   "Discard Lines",
-		message: trf("Discard the %d selected lines in %s?", count, file.Path),
+		message: question,
 		detail: discardDetail("Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
 			"Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A copy of the file is saved, so Ctrl+Z can bring the lines back."),
 		confirmLabel: "Discard lines",
@@ -582,12 +587,12 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
 // copyPathItems adds the two ways to copy a file's path: the relative one Git
 // shows, and the absolute one a terminal or editor can open.
 func (a *app) copyPathItems(m *ui.Menu, services uiServices, path string) {
-	m.Item(tr("Copy relative path")).OnClick(func() {
+	m.Item(tr("Copy relative path")).OnClick(handler(func() {
 		a.notifyCopied(services, "relative path", path)
-	})
-	m.Item(tr("Copy absolute path")).OnClick(func() {
+	}))
+	m.Item(tr("Copy absolute path")).OnClick(handler(func() {
 		a.notifyCopied(services, "absolute path", a.repositoryPath(path))
-	})
+	}))
 }
 
 // repositoryPath turns a path relative to the repository root into the
@@ -606,8 +611,14 @@ func (a *app) commitFormModal() {
 	ui.Show(live(func() bool { return a.workspaceTab == sectionChanges }), func() {
 		a.repositoryFormModalWith(&a.showCommitForm, 680, "Create commit", "A summary line and an optional description.",
 			commitIcon, func() {
-				a.commitTypeChips()
-				summary := ui.TextInput(bind(&a.commitSummary)).Placeholder(tr("Describe the change"))
+				var summary *ui.TextInputElement
+				// A chosen type is an edit of the field: it hands the keyboard
+				// back with the caret after the text, to be typed on.
+				a.commitTypeChips(func(text string) {
+					summary.Focus()
+					summary.ReplaceText(0, math.MaxInt, text)
+				})
+				summary = ui.TextInput(bind(&a.commitSummary)).Placeholder(tr("Describe the change"))
 				recordedField(summary.Element).Label(tr("Summary")).AutoFocus().
 					DescribeShortcut(ui.ShortcutDescriptor{ID: "changes/commit-staged", Label: tr("Commit the staged changes")}, 0, ui.KeyEnter)
 				summary.OnSubmit(handler(func() {
@@ -771,6 +782,16 @@ func (a *app) changedFileBody(file repository.File) {
 		default:
 			if current.blameError != "" {
 				ui.Text(current.blameError).Style(s.TextColor(s.Palette.Danger))
+			}
+			// The filter can leave a changed file with no hunk to draw; say
+			// why instead of showing an empty pane.
+			if a.diffOptions.IgnoreWhitespace && file.LinesAdded+file.LinesDeleted > 0 &&
+				!strings.Contains(a.diffPatch, "\n@@ ") {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(tr("Only whitespace changed, and whitespace changes are hidden")).
+						Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+				})
+				return
 			}
 			if current.diff == nil {
 				noTextualDiffOrMedia(current.media, file.Path)

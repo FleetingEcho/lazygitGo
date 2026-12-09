@@ -320,7 +320,8 @@ func (a *app) rebaseDraftControls() {
 			if !now.prepared {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
 					input := ui.TextInput(bind(&a.rebaseTargetRef)).Placeholder(tr("target-branch"))
-					recordedField(input.Element).Label(tr("Rebase target ref")).Style(s.Grow(1), s.MinWidth(220)).Disabled(busy)
+					recordedField(input.Element).Label(tr("Rebase target ref")).Style(s.Grow(1), s.MinWidth(220)).Disabled(busy).AutoFocus()
+					input.OnSubmit(handler(a.prepareRebasePlan))
 					navPrimaryButton(tr("Prepare plan")).Disabled(liveBool(func() bool {
 						return a.actionBusy || strings.TrimSpace(a.rebaseTargetRef) == ""
 					})).OnClick(handler(a.prepareRebasePlan))
@@ -352,6 +353,9 @@ func (a *app) prepareRebasePlan() {
 		return
 	}
 	target := strings.TrimSpace(a.rebaseTargetRef)
+	if target == "" {
+		return
+	}
 	marked := a.markedBaseCommit.Hash
 	a.rebasePlanError = ""
 	var prepared repository.RebasePlan

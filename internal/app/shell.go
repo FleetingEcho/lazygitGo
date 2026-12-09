@@ -1934,11 +1934,11 @@ func (s *shell) windowCloseView() {
 			return tr("Minimize to the tray")
 		}
 		return tr("Close")
-	}).OnClick(func() {
+	}).OnClick(handler(func() {
 		if s.window != nil {
 			s.window.Close()
 		}
-	})
+	}))
 	button.Children(func() { ui.Icon(closeIcon).Style(st.FontSize(13)) })
 }
 

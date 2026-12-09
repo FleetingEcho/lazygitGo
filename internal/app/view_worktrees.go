@@ -693,6 +693,11 @@ func (a *app) worktreeMoveFormModal() {
 	a.repositoryFormModal(&a.showWorktreeMoveForm, 600, "Move Worktree",
 		"Move the linked checkout and update Git's administrative metadata.", worktreesIcon, func() {
 			input := ui.TextInput(bind(&a.worktreeMovePath)).Placeholder(tr("/new/path/to/worktree"))
+			input.OnSubmit(handler(func() {
+				if !a.actionBusy && strings.TrimSpace(a.worktreeMovePath) != "" {
+					a.beginMoveWorktree()
+				}
+			}))
 			recordedField(input.Element).Label(tr("New worktree path")).AutoFocus()
 			recordedInput(ui.Checkbox(bind(&a.worktreeMoveForce), tr("Override locked or stale destination safeguards")))
 			a.worktreeFormButtons(&a.showWorktreeMoveForm, "Move worktree",
@@ -712,6 +717,11 @@ func (a *app) worktreeLockFormModal() {
 	a.repositoryFormModal(&a.showWorktreeLockForm, 560, "Lock Worktree",
 		"Protect this worktree from pruning, moving, or removal.", worktreesIcon, func() {
 			input := ui.TextInput(bind(&a.worktreeLockReason)).Placeholder(tr("Portable drive or long-running task"))
+			input.OnSubmit(handler(func() {
+				if !a.actionBusy {
+					a.beginLockWorktree()
+				}
+			}))
 			recordedField(input.Element).Label(tr("Lock reason")).AutoFocus()
 			a.worktreeFormButtons(&a.showWorktreeLockForm, "Lock worktree",
 				func() bool { return a.actionBusy }, a.beginLockWorktree)
@@ -735,6 +745,11 @@ func (a *app) worktreePruneFormModal() {
 			ui.OnCleanup(func() { a.worktreePruneToken++ })
 			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
 				input := ui.TextInput(bind(&a.worktreePruneExpire)).Placeholder(tr("now, 30.days.ago, or never"))
+				input.OnSubmit(handler(func() {
+					if !a.worktreePruneLoading {
+						a.beginWorktreePrunePreview()
+					}
+				}))
 				recordedField(input.Element).Label(tr("Only records older than")).Style(s.Grow(1))
 				navButton(tr("Refresh preview")).Disabled(liveBool(func() bool { return a.worktreePruneLoading })).
 					OnClick(handler(a.beginWorktreePrunePreview))

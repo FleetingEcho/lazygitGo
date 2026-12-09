@@ -153,9 +153,9 @@ func (a *app) homeWorktreeMenu(m *ui.Menu, source string) {
 			label += " · " + tr("Missing")
 		}
 		path := a.homeWorktreePath(worktree)
-		m.Item(label).ID(path).Tooltip(path).Disabled(worktree.Missing || path == "").OnClick(func() {
+		m.Item(label).ID(path).Tooltip(path).Disabled(worktree.Missing || path == "").OnClick(handler(func() {
 			a.openHomeWorktree(worktree)
-		})
+		}))
 	}
 }
 

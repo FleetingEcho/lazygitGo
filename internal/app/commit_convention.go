@@ -73,14 +73,15 @@ func summaryLength(summary string) int {
 }
 
 // commitTypeChips is the row of type prefixes above the summary field.
-func (a *app) commitTypeChips() {
+// setSummary takes the summary with the chosen type on it.
+func (a *app) commitTypeChips(setSummary func(string)) {
 	ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 		for _, kind := range commitTypes {
 			chip := settingsChoiceChip(kind.Name, tr(kind.Hint), func() bool {
 				return summaryCommitType(a.commitSummary) == kind.Name
 			})
 			chip.Children(func() { ui.Text(kind.Name).Style(s.SingleLine(true)) })
-			chip.OnClick(handler(func() { a.commitSummary = withCommitType(a.commitSummary, kind.Name) }))
+			chip.OnClick(handler(func() { setSummary(withCommitType(a.commitSummary, kind.Name)) }))
 		}
 	})
 }

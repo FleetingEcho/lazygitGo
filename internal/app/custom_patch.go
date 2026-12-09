@@ -603,7 +603,7 @@ func (a *app) customPatchBar() {
 			s.Background(s.Palette.Accent.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.3)),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
 			ui.Icon(selectLinesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			ui.Text(live(func() string { return trf("Custom Patch · %d files", len(a.customPatch.entries)) })).Style(s.Grow(1))
+			ui.Text(live(func() string { return a.customPatchTitle() })).Style(s.Grow(1))
 			ui.Show(live(func() bool { return a.customPatch.pending > 0 }), func() {
 				ui.Spinner().Label(tr("Adding to Custom Patch"))
 			})
@@ -855,4 +855,11 @@ func (a *app) customPatchPreviewFooter() {
 			navPrimaryButton(tr("Apply Custom Patch")).Disabled(liveBool(waiting)).OnClick(handler(a.beginCustomPatchApply))
 		})
 	})
+}
+
+func (a *app) customPatchTitle() string {
+	if count := len(a.customPatch.entries); count != 1 {
+		return trf("Custom Patch · %d files", count)
+	}
+	return tr("Custom Patch · 1 file")
 }
