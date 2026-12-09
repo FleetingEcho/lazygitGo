@@ -37,6 +37,7 @@ func customPatchHistoryHarness(t *testing.T) (*harness, *callRecorder, repositor
 	a := newApp(fixedSessionOpener{session: session})
 	a.workspaceTab = sectionHistory
 	h := &harness{app: a, updates: newUpdates(), tester: ui.NewTester(a.view, 1400, 900)}
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)

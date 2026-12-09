@@ -33,6 +33,7 @@ func commitMessageDetailHarness(t *testing.T, tab int, session repository.Sessio
 			a.commitDetailBody(chosenCommit(&selected), "Select a commit", nil, a.historyCommitDetailViewState())
 		})
 	}, 640, 700)
+	t.Cleanup(h.tester.Close)
 	return h, &selected
 }
 

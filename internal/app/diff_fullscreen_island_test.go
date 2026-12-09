@@ -26,6 +26,7 @@ func TestFullscreenHunkRowWearsAnIsland(t *testing.T) {
 	a.workspaceTab = sectionChanges
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1320, 700)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)

@@ -73,6 +73,7 @@ func TestUnstageAllRefreshesTrackedLineCounts(t *testing.T) {
 	a.update = updated.update
 	a.path = dir
 	h := &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 1280, 800)}
+	t.Cleanup(h.tester.Close)
 	t.Cleanup(a.shutdown)
 	openFixture(t, h.tester)
 	h.settle(t)
@@ -139,6 +140,7 @@ func TestPartialStageRefreshesRemainingUnstagedLineCounts(t *testing.T) {
 	a.update = updated.update
 	a.path = dir
 	h := &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 1280, 800)}
+	t.Cleanup(h.tester.Close)
 	t.Cleanup(a.shutdown)
 	openFixture(t, h.tester)
 	h.settle(t)

@@ -32,6 +32,7 @@ func guidedOperationTestApp() *app {
 func TestGuidedOperationUsesLiveProgressAndCanHide(t *testing.T) {
 	a := guidedOperationTestApp()
 	tt := ui.NewTester(a.operationContextView, 640, 760)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	tt.Frame()
 
@@ -99,6 +100,7 @@ func TestGuidedOperationUsesLiveProgressAndCanHide(t *testing.T) {
 func TestGuidedOperationFollowsStagedAndContinueState(t *testing.T) {
 	a := guidedOperationTestApp()
 	tt := ui.NewTester(a.operationContextView, 640, 760)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	tt.Frame()
 
@@ -150,6 +152,7 @@ func TestGuidedOperationRecoveryUsesDurableRecord(t *testing.T) {
 				a.snapshot.FileRecoveries = []repository.FileRecoveryRecord{record}
 			}
 			tt := ui.NewTester(a.operationContextView, 640, 760)
+			t.Cleanup(tt.Close)
 			tt.Frame()
 			tt.Frame()
 			if !tt.HasText("Made a mistake here? Restore unresolved returns the saved unresolved file and Git stages.") {
@@ -196,6 +199,7 @@ func TestGuidedOperationFitsNarrowPanesAndThemes(t *testing.T) {
 				record.Initial.Index.Stage2.Present = true
 				a.snapshot.FileRecoveries = []repository.FileRecoveryRecord{record}
 				tt := ui.NewTester(a.operationContextView, float32(width), 1200)
+				t.Cleanup(tt.Close)
 				tt.SetDark(dark)
 				tt.Frame()
 				tt.Frame()
@@ -255,6 +259,7 @@ func TestOperationContextRespondsToItsPaneWidth(t *testing.T) {
 			tt := ui.NewTester(func() {
 				a.operationContextView()
 			}, float32(test.width), 220)
+			t.Cleanup(tt.Close)
 			tt.SetDark(false)
 			tt.Frame()
 			tt.Frame()

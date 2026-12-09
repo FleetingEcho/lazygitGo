@@ -79,6 +79,7 @@ func rebaseViewHarness(t *testing.T, width, height int) (*harness, *rebaseViewSe
 	a.workspaceTab = sectionHistory
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, float32(width), float32(height))
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)
@@ -98,6 +99,7 @@ func TestRebaseWorkspaceRendersOperationStepsAtWideAndNarrowWidths(t *testing.T)
 			a.session = fakeSession{snapshot: a.snapshot}
 			a.rebaseModalOpen = true
 			tt := ui.NewTester(a.rebasePlanModal, float32(width), 720)
+			t.Cleanup(tt.Close)
 			tt.SetDark(true)
 			tt.Frame()
 			for _, want := range []string{
@@ -172,6 +174,7 @@ func TestRebasePlanEditorActionsFitCompactWindows(t *testing.T) {
 			a.rebasePlanText = plan.Text
 			a.session = fakeSession{}
 			tt := ui.NewTester(a.rebasePlanModal, 360, float32(height))
+			t.Cleanup(tt.Close)
 			tt.SetDark(true)
 			tt.Frame()
 			for _, label := range []string{"Back", "Save TODO"} {

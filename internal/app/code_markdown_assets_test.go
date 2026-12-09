@@ -37,6 +37,7 @@ func TestMarkdownImageAppearsWithoutAppRedraw(t *testing.T) {
 		newUI()
 		a.codeMarkdownPreview(document)
 	}, 960, 720)
+	t.Cleanup(tt.Close)
 	tt.Advance(time.Second)
 	close(release)
 	if document.markdown == nil {

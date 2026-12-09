@@ -37,6 +37,7 @@ func TestAddSubmoduleFormStagesRealGitSubmodule(t *testing.T) {
 	a.path = root
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	t.Cleanup(a.closeRepository)
 	openFixture(t, h.tester)

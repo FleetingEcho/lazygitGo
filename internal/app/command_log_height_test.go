@@ -19,6 +19,7 @@ func TestCommandLogModalHeightDoesNotDependOnContent(t *testing.T) {
 		a.commandLog.BeginOrigin(command, repository.CommandOriginGit)("many lines of output", false)
 	}
 	tester := ui.NewTester(a.view, 800, 600)
+	t.Cleanup(tester.Close)
 	a.openCommandLog()
 	a.commandLogUser = false
 	redraw()

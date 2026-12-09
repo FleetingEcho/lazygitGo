@@ -44,6 +44,7 @@ func TestCommitFailurePreservesDraftAndRetryRerunsCommit(t *testing.T) {
 	a := newApp(retryCommitOpener{session: session})
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	openFixture(t, h.tester)

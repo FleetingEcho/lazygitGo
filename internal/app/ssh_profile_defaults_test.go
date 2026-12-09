@@ -16,6 +16,7 @@ func TestNewSSHProfileDefaultsAndContentHeight(t *testing.T) {
 		t.Fatalf("new profile defaults=%+v", draft)
 	}
 	tester := ui.NewTester(a.view, 1280, 1100)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	panel, ok := tester.Find("Open SSH workspace")
@@ -36,6 +37,7 @@ func TestNewSSHProfileDefaultsAndContentHeight(t *testing.T) {
 		saveScreenshot(t, dir, "ssh-profile-content-height", tester)
 	}
 	small := ui.NewTester(a.view, 800, 500)
+	t.Cleanup(small.Close)
 	small.Frame()
 	bounds, ok := small.Find("Open SSH workspace")
 	if !ok || bounds.Y < 0 || bounds.Y+bounds.H > 500 {

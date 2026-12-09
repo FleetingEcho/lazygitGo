@@ -16,6 +16,7 @@ func TestNotificationActionsShareOneLine(t *testing.T) {
 	a.settingsLoaded = true
 	a.notifyToast(appToast{kind: "success", title: "Download complete", description: "1 completed", action: "Reveal", moreActions: []appToastAction{{label: "Details"}}})
 	tester := ui.NewTester(a.view, 800, 600)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	reveal, ok := tester.Find("Reveal")
 	if !ok {
@@ -38,6 +39,7 @@ func TestDivergentPullNotificationActionsShareOneLine(t *testing.T) {
 	a.settingsLoaded = true
 	a.notifyError(fmt.Errorf("pull: %w", repository.ErrPullDiverged))
 	tester := ui.NewTester(a.view, 800, 600)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	previousRight := float32(-1)
 	previousY := float32(-1)

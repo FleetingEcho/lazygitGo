@@ -13,6 +13,7 @@ func TestChangeRequestFilterDialogHeightDoesNotJumpWhenFacetsLoad(t *testing.T) 
 	a.changeRequests.filterOpen = true
 	a.changeRequests.facetsLoading = true
 	tester := ui.NewTester(a.changeRequestFilterModal, 900, 760)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	loading := changeRequestFilterDialogBounds(t, tester)

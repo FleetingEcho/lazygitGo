@@ -302,6 +302,7 @@ func TestCommandLogModalShowsAndClearsCommands(t *testing.T) {
 	}}})
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	h.open(t)
@@ -411,6 +412,7 @@ func TestCommandLogTextCanBeCopied(t *testing.T) {
 	}}})
 	h := &harness{app: a, updates: newUpdates()}
 	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
 	h.open(t)

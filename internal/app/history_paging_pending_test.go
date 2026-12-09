@@ -30,6 +30,7 @@ func TestHistoryEndReachedLoadsTheNextPage(t *testing.T) {
 			// platform's fonts, Graph's roomy rows included: the end is reached
 			// only by scrolling.
 			tester := ui.NewTester(func() { section.view(a) }, 3840, 1200)
+			t.Cleanup(tester.Close)
 			tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 			redraw()
 			tester.Frame()

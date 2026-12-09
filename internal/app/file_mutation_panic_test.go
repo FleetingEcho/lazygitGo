@@ -18,7 +18,9 @@ func openStageMutationHarness(t *testing.T, session repository.Session) (*app, *
 	a.update = updated.update
 	a.beginOpen()
 	updated.waitForUpdate(t)
-	return a, updated, &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 960, 640)}
+	h := &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 960, 640)}
+	t.Cleanup(h.tester.Close)
+	return a, updated, h
 }
 
 type panicStageSession struct{ *delayedStageSnapshotSession }

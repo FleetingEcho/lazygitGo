@@ -43,6 +43,7 @@ func BenchmarkPrincipalCommitListFrame(b *testing.B) {
 				}
 			}
 			tester := ui.NewTester(a.view, 1280, 1800)
+			b.Cleanup(tester.Close)
 			for range 3 {
 				tester.Frame()
 			}

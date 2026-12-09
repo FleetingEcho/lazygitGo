@@ -45,6 +45,7 @@ func TestOverviewSearchUsesAllRepositoriesAndRestoresPeriod(t *testing.T) {
 	a.reloadOverview()
 	updated.waitForPending(t, 2)
 	tt := ui.NewTester(a.overviewView, 1100, 650)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if err := tt.Click("Search commits"); err != nil {
@@ -85,6 +86,7 @@ func TestOverviewCustomPeriodCanBeAppliedAndReopened(t *testing.T) {
 		a.overviewRangeControl(o)
 		a.overviewPeriodModal(o)
 	}, 800, 500)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	click := func(label string) {
@@ -160,6 +162,7 @@ func TestOverviewSidebarRemovesOnlyAfterConfirmation(t *testing.T) {
 		a.overviewSidebar(o)
 		a.confirmModal()
 	}, 800, 500)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	click := func(label string) {
@@ -217,6 +220,7 @@ func TestOverviewPickerDeleteRequiresConfirmation(t *testing.T) {
 		a.overviewPickerModal()
 		a.confirmModal()
 	}, 800, 500)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	click := func(label string) {
@@ -534,6 +538,7 @@ func TestOverviewTimelineAutomaticallyLoadsNextPage(t *testing.T) {
 	a.reloadOverview()
 	updated.waitForUpdate(t)
 	tt := ui.NewTester(a.overviewView, 1100, 650)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if len(o.commits) != overviewPerRepoLimit || o.anyLoading() || !o.canLoadMore() {

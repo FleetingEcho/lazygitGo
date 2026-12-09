@@ -116,6 +116,7 @@ func TestKeyboardOnlyHomePageTabReachesEveryAction(t *testing.T) {
 	a.settings = defaultSettings()
 	a.recentRepositories = []recentRepository{{Path: "/w/project", LastOpened: timeNow()}}
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	want := []string{"Browse folder", "Clone repository", "Open SSH", "Keyboard shortcuts"}
@@ -299,6 +300,7 @@ func TestKeyboardOnlyFindShortcutByPressingIt(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.settings = defaultSettings()
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	a.openKeybindings()

@@ -19,6 +19,7 @@ func TestCommitActionButtonsUseDistinctIcons(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Row().Style(s.Padding(8)).Children(func() { a.commitActionIcons(commit) })
 	}, 500, 48)
+	t.Cleanup(tt.Close)
 	tt.SetDark(true)
 	tt.Frame()
 	for _, pair := range [][2]string{
@@ -56,6 +57,7 @@ func TestInternalRecoveryMetadataDoesNotLoadItsArchiveAsCommitFiles(t *testing.T
 	tester := ui.NewTester(func() {
 		a.commitDetailBody(chosenCommit(&commit), "Select a commit", nil, a.historyCommitDetailViewState())
 	}, 800, 600)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	if !tester.HasText(tr("Internal recovery structure")) {
 		t.Fatal("workspace metadata does not explain why its archive tree is not diffed")
@@ -73,6 +75,7 @@ func TestEmptyInternalRecoveryHelperExplainsThatLoadingFinished(t *testing.T) {
 	tester := ui.NewTester(func() {
 		emptyCommitNotice(commit)
 	}, 600, 240)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	if !tester.HasText(tr("Internal recovery structure")) ||
 		!tester.HasText(tr("This helper commit has no changes against its first parent. Nothing failed to load.")) {
@@ -89,6 +92,7 @@ func TestEmptyRecoveryPointExplainsWhereItsSavedContentLives(t *testing.T) {
 	tester := ui.NewTester(func() {
 		emptyCommitNotice(commit)
 	}, 700, 260)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	if !tester.HasText(tr("Recovery snapshot")) ||
 		!tester.HasText(tr("This recovery snapshot has no changes against its first parent. Its saved index, untracked files, and recovery metadata are retained in the other parents. Nothing failed to load.")) {
@@ -110,6 +114,7 @@ func TestEmptyCommitHidesTheFileListPane(t *testing.T) {
 	tester := ui.NewTester(func() {
 		a.commitDetailBody(chosenCommit(&commit), "Select a commit", nil, a.historyCommitDetailViewState())
 	}, 860, 620)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	if tester.HasText(tr("Commit files")) {
 		t.Fatal("an empty commit still reserves a file-list pane")

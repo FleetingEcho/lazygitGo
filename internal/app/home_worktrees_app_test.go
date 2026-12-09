@@ -23,6 +23,7 @@ func TestHomeWorktreePickerDiscoversAndOpensExplicitTarget(t *testing.T) {
 		return true
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
@@ -67,6 +68,7 @@ func TestHomeWorktreePickerDisablesMissingTargets(t *testing.T) {
 		return true
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
@@ -91,6 +93,7 @@ func TestRecentRepositoryWorktreeIconOpensQuickDropdown(t *testing.T) {
 		return true
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	if _, found := tt.Find("Open worktree"); found {
@@ -132,6 +135,7 @@ func TestRecentRepositoryWorktreeIconKeepsFirstCardDropdownOpen(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 380, 900)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
@@ -181,6 +185,7 @@ func TestRecentRepositoryWorktreeIconShowsMessageWhenNoLinkedWorktree(t *testing
 			updated := newUpdates()
 			a.update = updated.update
 			tt := ui.NewTester(a.view, 1280, 800)
+			t.Cleanup(tt.Close)
 			redraw()
 			tt.Frame()
 
@@ -210,6 +215,7 @@ func TestRecentRepositoryWorktreeIconExplainsMissingRepositoryInDropdown(t *test
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
@@ -237,6 +243,7 @@ func TestRecentRepositoryMenuDiscoversWorktreesOnDemand(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	tt := ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 
