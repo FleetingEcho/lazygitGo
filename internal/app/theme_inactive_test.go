@@ -25,6 +25,7 @@ func TestSelectedRowKeepsAccentWhenWindowIsInactive(t *testing.T) {
 				c.SetTheme(theme)
 				ui.Box().Selected(true).Style(s.Width(100), s.Height(30)).Label("selected row")
 			}, 120, 50)
+			t.Cleanup(tt.Close)
 			active := buttonInk(t, tt, "selected row", 0.5, 0.5)
 			tt.SetWindowActive(false)
 			inactive := buttonInk(t, tt, "selected row", 0.5, 0.5)

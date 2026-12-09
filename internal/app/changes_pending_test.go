@@ -15,6 +15,7 @@ func TestChangesHeaderTitleTogglesFileList(t *testing.T) {
 			a.changeHeaderRow("Changes", folderIcon, func() int { return 66 }, open, changeSectionChanges)
 		})
 	}, 330, 100)
+	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
 	title, ok := tt.Find("Changes")

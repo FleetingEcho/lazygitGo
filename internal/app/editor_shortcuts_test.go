@@ -231,6 +231,7 @@ func TestCustomEditorShortcutsWorkThroughNativeEditorInput(t *testing.T) {
 	tester := ui.NewTester(func() {
 		editor.View(state).AutoFocus().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill))
 	}, 600, 400)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	state.Select(0, 0)
 	tester.Frame()
@@ -272,6 +273,7 @@ func TestCustomEditorShortcutsLeaveUnmodifiedNativeCommandsAlone(t *testing.T) {
 	tester := ui.NewTester(func() {
 		editor.View(state).AutoFocus().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill))
 	}, 600, 400)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	state.Select(0, 0)
 	tester.Key(ui.Cmd, ui.KeySlash)
@@ -305,6 +307,7 @@ func TestPreferredEditorBindingsWorkWithoutConfiguration(t *testing.T) {
 			tester := ui.NewTester(func() {
 				editor.View(state).AutoFocus().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill))
 			}, 600, 400)
+			t.Cleanup(tester.Close)
 			tester.Frame()
 			state.Select(test.start, test.start)
 			tester.Frame()

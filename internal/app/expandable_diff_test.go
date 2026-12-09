@@ -139,6 +139,7 @@ func TestResetDiffViewAfterExpanding(t *testing.T) {
 	}
 	a := newApp(fakeOpener{})
 	tester := ui.NewTester(func() { a.keyboardDiffViewer(state) }, 700, 500)
+	t.Cleanup(tester.Close)
 	shown := func() bool {
 		a.changed()
 		redraw()

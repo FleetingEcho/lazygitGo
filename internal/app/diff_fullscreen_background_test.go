@@ -58,6 +58,7 @@ func runFullscreenBackground(t *testing.T, w, h int) {
 	a.workspaceTab = sectionChanges
 	hns := &harness{app: a, updates: newUpdates()}
 	hns.tester = ui.NewTester(a.view, float32(w), float32(h))
+	t.Cleanup(hns.tester.Close)
 	a.update = hns.updates.update
 	a.path = "/work/project"
 	openFixture(t, hns.tester)

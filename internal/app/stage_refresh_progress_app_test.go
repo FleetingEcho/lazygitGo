@@ -52,6 +52,7 @@ func TestMarkResolvedPublishesCoreBeforeAncillaryDetails(t *testing.T) {
 	close(session.openDetailsRelease)
 	updated.waitForUpdate(t)
 	h := &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 960, 640)}
+	t.Cleanup(h.tester.Close)
 	if a.state != stateReady {
 		t.Fatalf("progressive open did not complete: state=%v", a.state)
 	}

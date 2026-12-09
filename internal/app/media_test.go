@@ -25,6 +25,7 @@ func TestMediaReviewExplainsAbsentAndLocalLFSSides(t *testing.T) {
 	tester := ui.NewTester(func() {
 		mediaReviewView(media, "added.png")
 	}, 900, 500)
+	t.Cleanup(tester.Close)
 	tester.Frame()
 	for _, want := range []string{"No file on this side", "Preview unavailable", "Git LFS object is not available locally"} {
 		if !tester.HasText(want) {

@@ -419,6 +419,7 @@ func TestCommitCountBadgeTooltipExplainsHowToSeeMore(t *testing.T) {
 			tt := ui.NewTester(func() {
 				ui.Row().Style(s.Padding(20)).Children(func() { commitCountBadge(func() (int, bool) { return 50, test.more }) })
 			}, 700, 120)
+			t.Cleanup(tt.Close)
 			tt.Frame()
 			badge, ok := tt.Find("50")
 			if !ok {
@@ -452,6 +453,7 @@ func TestCommitFilterButtonShowsWhetherAFilterIsApplied(t *testing.T) {
 		tt := ui.NewTester(func() {
 			commitFilterButton("Search and filter the commit list", func() bool { return active }, func() {})
 		}, 200, 60)
+		t.Cleanup(tt.Close)
 		tt.Frame()
 		info, ok := tt.AccessByRole(ui.RoleButton, "Filter commits")
 		if !ok {
@@ -487,6 +489,7 @@ func TestReflogCountTooltipExplainsHowToSeeMore(t *testing.T) {
 						func() string { return a.reflogCountTooltip(50) }, func() (int, int) { return 50, 50 }, func() {})
 				})
 			}, 900, 120)
+			t.Cleanup(tt.Close)
 			tt.Frame()
 			badge, ok := tt.Find("50")
 			if !ok {

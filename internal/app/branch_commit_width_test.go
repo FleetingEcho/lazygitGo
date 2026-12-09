@@ -35,6 +35,7 @@ func TestBranchCommitsStartWithComfortableMetadataWidth(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.branchesView, 1200, 760)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	hash, hashOK := tt.Find(commit.ShortHash)
 	author, authorOK := tt.Find(commit.AuthorName)

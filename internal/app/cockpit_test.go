@@ -24,6 +24,7 @@ func TestCockpitLanguageLegendScrollsWithinCard(t *testing.T) {
 		stats.TotalFiles++
 	}
 	tester := ui.NewTester(a.cockpitLanguagesCard, 550, 195)
+	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
 	first, ok := tester.Find("Go")
@@ -251,6 +252,7 @@ func TestOverviewFillsTallViewportAndScrollsInShortWindows(t *testing.T) {
 	a.snapshot.Files = nil
 	a.cockpit.insights.healthLoaded = true
 	tester := ui.NewTester(a.cockpitView, 3840, 1080)
+	t.Cleanup(tester.Close)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	cardBounds := func(label string) ui.Rect {
 		t.Helper()
@@ -779,6 +781,7 @@ func TestOverviewCollaborationCentersInTallCard(t *testing.T) {
 		a.snapshot.Branches[index].Ahead, a.snapshot.Branches[index].Behind = "0", "0"
 	}
 	tester := ui.NewTester(a.cockpitView, 3840, 2160)
+	t.Cleanup(tester.Close)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	redraw()
 	tester.Frame()
