@@ -239,11 +239,13 @@ func TestSSHBrowserContextMenuCreatesInDisplayedFolder(t *testing.T) {
 func TestSSHBrowserLoadsSelectedProfileImmediately(t *testing.T) {
 	a, updates := sshBrowserTestApp(t)
 	a.opener = appSSHRepositoryOpener{}
+	a.settings.SSHProfiles[0].DefaultRoot = "/home/git/projects/"
 	a.sshBrowseFolder = func(_ context.Context, _ sshworkspace.Profile, root string, _ bool) (sshFolderListing, error) {
-		if root != "/home" {
+		if root != "/home/git/projects/" {
 			t.Errorf("initial root=%q", root)
 		}
-		return sshFolderListing{Root: "/home/git"}, nil
+		resolved, err := sshworkspace.ResolveRemotePath("/home/git", root)
+		return sshFolderListing{Root: resolved}, err
 	}
 	a.openSSHWorkspacePicker()
 	if a.ssh.workspaceProfileID != "" || a.ssh.workspaceResolving {
@@ -258,8 +260,13 @@ func TestSSHBrowserLoadsSelectedProfileImmediately(t *testing.T) {
 	redraw()
 	tester.Frame()
 	applySSHBrowserUpdate(t, updates)
-	if a.ssh.workspaceRoot != "/home/git" || a.ssh.browser.Listing.Root != a.ssh.workspaceRoot {
+	if a.ssh.workspaceRoot != "/home/git/projects" || a.ssh.browser.Listing.Root != a.ssh.workspaceRoot {
 		t.Fatal("selected profile did not populate and synchronize browser")
+	}
+	redraw()
+	tester.Frame()
+	if !tester.HasText("/home/git/projects") {
+		t.Fatal("picker did not display the resolved profile folder")
 	}
 }
 
@@ -305,6 +312,47 @@ func TestSSHBrowserListRemainsVisibleWhileLoadingAndOnError(t *testing.T) {
 	failed, ok := tester.Find("Remote folder contents")
 	if !ok || failed.H != initial.H || !tester.HasText("Remote folder does not exist.") {
 		t.Fatal("failed explorer disappeared or hid error")
+	}
+}
+
+func TestSSHFolderListUsesExtraWindowHeight(t *testing.T) {
+	a, _ := sshBrowserTestApp(t)
+	a.ssh.workspaceRoot = "/home/git/projects"
+	a.ssh.browser.Listing.Root = a.ssh.workspaceRoot
+	for i := range 80 {
+		a.ssh.browser.Listing.Entries = append(a.ssh.browser.Listing.Entries, remoteTestFileInfo{
+			name: fmt.Sprintf("project-%02d", i), mode: os.ModeDir,
+		})
+	}
+	tester := ui.NewTester(a.view, 1280, 720)
+	measure := func(height float32) (ui.Rect, int) {
+		t.Helper()
+		tester.Resize(1280, height)
+		tester.Frame()
+		list, found := tester.Find("Remote folder contents")
+		open, hasOpen := tester.Find("Open selected SSH workspace")
+		if !found || !hasOpen || list.H < 180 || open.Y < list.Y+list.H || open.Y+open.H > height {
+			t.Fatalf("window height %v: list=%+v open=%+v", height, list, open)
+		}
+		if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+			saveScreenshot(t, dir, fmt.Sprintf("ssh-folder-list-%g", height), tester)
+		}
+		visible := 0
+		for _, entry := range a.ssh.browser.Listing.Entries {
+			row, ok := tester.Find("Browse remote folder " + entry.Name())
+			if ok && row.H > 0 && row.Y >= list.Y && row.Y+row.H <= list.Y+list.H {
+				visible++
+			}
+		}
+		return list, visible
+	}
+	compact, compactRows := measure(720)
+	tall, tallRows := measure(1080)
+	if compactRows == 0 || tallRows <= compactRows || tall.W != compact.W {
+		t.Fatalf("compact list=%+v (%d rows), tall list=%+v (%d rows)", compact, compactRows, tall, tallRows)
+	}
+	if smaller, rows := measure(720); smaller.H != compact.H || rows != compactRows {
+		t.Fatalf("list stayed enlarged after shrinking window: %+v (%d rows)", smaller, rows)
 	}
 }
 
