@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestMain gives the tests temporary folders under their real path. On macOS
@@ -16,5 +17,6 @@ func TestMain(m *testing.M) {
 	}
 	pinGitLineEndings()
 	detachStandardHandles()
+	spinnerAfter = func(time.Duration, func()) {}
 	os.Exit(m.Run())
 }

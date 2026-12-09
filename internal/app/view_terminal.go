@@ -423,6 +423,7 @@ func (a *app) startTerminalAt(index int) {
 	session.startCancel = cancel
 	command := append([]string(nil), session.command...)
 	environment := append([]string(nil), session.environment...)
+	open := newTerminal
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
@@ -505,7 +506,7 @@ func (a *app) startTerminalAt(index int) {
 		}
 		var pane *terminal.Terminal
 		if err == nil {
-			pane, err = newTerminal(options)
+			pane, err = open(options)
 		}
 		if err != nil && connection != nil && pane == nil {
 			_ = connection.Close()
