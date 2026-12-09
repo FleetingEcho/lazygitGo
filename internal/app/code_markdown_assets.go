@@ -53,12 +53,6 @@ type markdownPicture struct {
 	width, height float32 // image dimensions before downsampling
 }
 
-type markdownLoadedImage struct {
-	key     markdownImageKey
-	picture markdownPicture
-	err     error
-}
-
 // markdownPlaceholderSize remembers an attachment's size before its
 // placeholder gave it one, so the picture can take the size the document asked.
 type markdownPlaceholderSize struct {
@@ -66,57 +60,38 @@ type markdownPlaceholderSize struct {
 	failed bool // the picture could not be loaded: the box says so
 }
 
-// markdownImages loads the pictures of the previews' documents. Everything but
-// the fetch runs on the UI thread.
+// markdownImages caches loaded pictures for this tab. Workers fetch and decode
+// them, then publish to the cache on the UI thread.
 type markdownImages struct {
-	// notify runs on the UI thread as a picture arrives; the view that pumps
-	// sets it.
-	notify func()
-
-	images map[markdownImageKey]markdownPicture
-	state  map[markdownImageKey]markdownLoadState
-	done   chan markdownLoadedImage
-	met    map[*richtext.Attachment]bool
+	images   map[markdownImageKey]markdownPicture
+	state    map[markdownImageKey]markdownLoadState
+	revision *ui.Signal[int]
 }
 
 func newMarkdownImages() *markdownImages {
 	return &markdownImages{
-		images: map[markdownImageKey]markdownPicture{},
-		state:  map[markdownImageKey]markdownLoadState{},
-		done:   make(chan markdownLoadedImage, 16),
-		met:    map[*richtext.Attachment]bool{},
+		images:   map[markdownImageKey]markdownPicture{},
+		state:    map[markdownImageKey]markdownLoadState{},
+		revision: ui.NewSignal(0),
 	}
 }
 
-// pump takes the pictures that arrived, starts the loads the document newly
-// asks for, and paints its attachments. It reports whether it changed them.
+// pump requests new pictures and applies results and placeholders to this document.
 func (s *markdownImages) pump(services uiServices, doc *mdeditor.Document, base string) {
-	arrived := false
-	for drained := false; !drained; {
-		select {
-		case result := <-s.done:
-			if result.err != nil {
-				s.state[result.key] = markdownImageFailed
-				arrived = true // the placeholders now say it is missing
-				continue
-			}
-			s.images[result.key], s.state[result.key] = result.picture, markdownImageLoaded
-			arrived = true
-		default:
-			drained = true
-		}
-	}
 	text := doc.Text()
-	bare := false
+	changed := false
 	for _, run := range text.Runs(0, text.Len()) {
-		if at := run.Attributes.Attachment; at != nil && at.Image == nil {
-			s.request(services, markdownImageKey{base, at.URL})
-			if at.Draw == nil && at.Kind == richtext.ImageObject && !s.met[at] {
-				s.met[at], bare = true, true
-			}
+		at := run.Attributes.Attachment
+		if at == nil || at.Image != nil || at.Kind != richtext.ImageObject {
+			continue
 		}
+		key := markdownImageKey{base, at.URL}
+		s.request(services, key)
+		placeholder, _ := at.Data.(markdownPlaceholderSize)
+		changed = changed || at.Draw == nil || s.state[key] == markdownImageLoaded ||
+			s.state[key] == markdownImageFailed && !placeholder.failed
 	}
-	if arrived || bare {
+	if changed {
 		s.paint(doc, base)
 	}
 }
@@ -126,15 +101,20 @@ func (s *markdownImages) request(services uiServices, key markdownImageKey) {
 		return
 	}
 	s.state[key] = markdownImageLoading
-	done, notify := s.done, s.notify
 	go func() {
 		data, err := fetchMarkdownImage(key.base, key.url)
 		var picture markdownPicture
 		if err == nil {
 			picture, err = decodeMarkdownPicture(data)
 		}
-		done <- markdownLoadedImage{key: key, picture: picture, err: err}
-		services.Post(notify)
+		services.Post(func() {
+			if err != nil {
+				s.state[key] = markdownImageFailed
+			} else {
+				s.images[key], s.state[key] = picture, markdownImageLoaded
+			}
+			s.revision.Set(s.revision.Peek() + 1)
+		})
 	}()
 }
 
@@ -176,7 +156,7 @@ func (s *markdownImages) paint(doc *mdeditor.Document, base string) {
 	doc.Rich().Edit(func(e *richtext.Edit) {
 		for i, run := range e.Text().Runs(0, e.Text().Len()) {
 			at := run.Attributes.Attachment
-			if at == nil || at.Image != nil {
+			if at == nil || at.Image != nil || at.Kind != richtext.ImageObject {
 				continue
 			}
 			cloned := *at

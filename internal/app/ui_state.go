@@ -16,6 +16,7 @@ var revision *ui.Signal[int]
 // calls it first.
 func newUI() {
 	revision, windowKeyRevision, windowKeyTables = nil, nil, nil
+	resourceUsage = ui.NewSignal[*resourceSnapshot](nil)
 	keyStops, keyGroups, buttonSink = nil, nil, nil
 	clear(toastExtras)
 }

@@ -8,6 +8,23 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestUnrelatedUpdateKeepsShortcutRows(t *testing.T) {
+	a := newApp(fakeOpener{})
+	tt := ui.NewTester(func() {
+		newUI()
+		a.keybindingsBody()
+	}, 960, 720)
+	tt.Frame()
+	before := tt.Stats()
+
+	redraw()
+	tt.Frame()
+	if made := tt.Stats().Made - before.Made; made != 0 {
+		t.Fatalf("an unrelated update rebuilt %d shortcut elements", made)
+	}
+	requireClean(t, tt)
+}
+
 // The header's keyboard icon opens a reference of every shortcut, grouped by
 // where it acts, and its filter narrows the list to matching actions.
 func TestKeybindingsModalListsAndFiltersShortcuts(t *testing.T) {

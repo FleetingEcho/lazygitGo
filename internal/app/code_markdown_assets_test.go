@@ -5,14 +5,64 @@ import (
 	"context"
 	"image"
 	"image/png"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
 )
+
+func TestMarkdownImageAppearsWithoutAppRedraw(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+			_, _ = io.WriteString(w, `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="red"/></svg>`)
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+
+	a := newApp(fakeOpener{})
+	markdown := "![preview](" + server.URL + "/preview.svg)"
+	document := &codeDocument{path: "preview.md", state: newCodeEditorState("preview.md", []byte(markdown))}
+	tt := ui.NewTester(func() {
+		newUI()
+		a.codeMarkdownPreview(document)
+	}, 960, 720)
+	tt.Advance(time.Second)
+	close(release)
+	if document.markdown == nil {
+		t.Fatal("the Markdown preview did not mount")
+	}
+	before := uiRevision().Peek()
+	deadline := time.After(3 * time.Second)
+	for {
+		if tt.FrameRequested() {
+			tt.Frame()
+		}
+		text := ui.Untrack(document.markdown.doc.Text)
+		if attachment := text.AttributesAt(0).Attachment; attachment != nil && attachment.Image != nil {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("the decoded image did not appear without an app redraw")
+		default:
+			runtime.Gosched()
+		}
+	}
+	if got := uiRevision().Peek(); got != before {
+		t.Fatalf("publishing an image advanced the app revision from %d to %d", before, got)
+	}
+}
 
 func TestMarkdownPreviewScalesPixelsAndKeepsOriginalFile(t *testing.T) {
 	var data bytes.Buffer

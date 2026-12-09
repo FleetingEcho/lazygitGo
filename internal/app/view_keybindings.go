@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -373,15 +374,9 @@ func (a *app) visibleKeyBindingGroups() []keyBindingGroup {
 // keybindingsBody draws the groups that still have a matching shortcut, and a
 // quiet line when the filter matches nothing.
 func (a *app) keybindingsBody() {
-	type filteredGroup struct {
-		title    string
-		icon     *ui.SVG
-		bindings []keyBinding
-	}
-	ui.Dynamic(func() {
-		trackUI()
+	groups := ui.NewMemoFunc(live(func() []keyBindingGroup {
 		filter := strings.ToLower(strings.TrimSpace(a.keybindingFilter))
-		var groups []filteredGroup
+		var groups []keyBindingGroup
 		for _, group := range a.visibleKeyBindingGroups() {
 			matches := matchingKeyBindings(group, filter)
 			if a.keyEdit.searchByKey && a.keyEdit.searchChord != "" {
@@ -394,29 +389,36 @@ func (a *app) keybindingsBody() {
 				matches = pressed
 			}
 			if len(matches) > 0 {
-				groups = append(groups, filteredGroup{group.title, group.icon, matches})
+				group.bindings = matches
+				groups = append(groups, group)
 			}
 		}
-		ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(14)).Children(func() {
-			if len(groups) == 0 {
-				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(24)).Children(func() {
-					ui.Icon(searchIcon).Style(s.FontSize(24), s.TextColor(s.Palette.TextMuted))
-					ui.Text(tr("No shortcut matches ") + strings.TrimSpace(a.keybindingFilter)).Style(s.TextColor(s.Palette.TextMuted))
+		return groups
+	}), func(a, b []keyBindingGroup) bool {
+		return slices.EqualFunc(a, b, func(a, b keyBindingGroup) bool {
+			return a.title == b.title && a.icon == b.icon && slices.Equal(a.bindings, b.bindings)
+		})
+	})
+	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(14)).Children(func() {
+		ui.Show(func() bool { return len(groups.Get()) == 0 }, func() {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(24)).Children(func() {
+				ui.Icon(searchIcon).Style(s.FontSize(24), s.TextColor(s.Palette.TextMuted))
+				ui.Text(live(func() string {
+					return tr("No shortcut matches ") + strings.TrimSpace(a.keybindingFilter)
+				})).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		})
+		ui.For(groups.Get, func(group keyBindingGroup) string { return group.title }, func(group keyBindingGroup) {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+					ui.Icon(group.icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+					ui.Text(tr(group.title)).Style(s.FontWeight(s.Bold), s.Grow(1))
+					ui.Badge(strconv.Itoa(len(group.bindings)))
 				})
-				return
-			}
-			for _, group := range groups {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-						ui.Icon(group.icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-						ui.Text(tr(group.title)).Style(s.FontWeight(s.Bold), s.Grow(1))
-						ui.Badge(strconv.Itoa(len(group.bindings)))
-					})
-					for _, binding := range group.bindings {
-						a.keyBindingRow(binding)
-					}
-				})
-			}
+				for _, binding := range group.bindings {
+					a.keyBindingRow(binding)
+				}
+			})
 		})
 	})
 }
@@ -480,12 +482,33 @@ func matchingKeyBindings(group keyBindingGroup, filter string) []keyBinding {
 
 // keyBindingRow is one shortcut: its keys in a chip, then what they do.
 func (a *app) keyBindingRow(binding keyBinding) {
-	if ref, ok := keyCommandRefByID(binding.id); ok && a.keyEdit.editing {
-		a.keyBindingEditRow(ref, binding)
-		return
+	type rowState struct {
+		editing, recording, customized bool
+		err                            string
 	}
+	ref, customizable := keyCommandRefByID(binding.id)
+	ui.DynamicOn(live(func() rowState {
+		state := rowState{editing: a.keyEdit.editing}
+		if state.editing && customizable {
+			state.recording = a.keyEdit.recording == ref.id
+			_, state.customized = a.settings.KeyBindings[ref.id]
+			if a.keyEdit.errID == ref.id {
+				state.err = a.keyEdit.err
+			}
+		}
+		return state
+	}), func(state rowState) {
+		if state.editing && customizable {
+			a.keyBindingEditRow(ref, binding, state.recording, state.customized, state.err)
+		} else {
+			keyBindingDisplayRow(binding, state.editing)
+		}
+	})
+}
+
+func keyBindingDisplayRow(binding keyBinding, editing bool) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Padding(4, 6)).Children(func() {
-		if a.keyEdit.editing {
+		if editing {
 			ui.Box().Style(s.Width(keySwitchColumns), s.MinWidth(keySwitchColumns), s.Height(28))
 		}
 		if binding.keys == "" {
@@ -493,7 +516,7 @@ func (a *app) keyBindingRow(binding keyBinding) {
 			ui.Text(tr(binding.label)).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			return
 		}
-		fixed := a.keyEdit.editing && binding.id == ""
+		fixed := editing && binding.id == ""
 		chip := ui.Box().Style(s.Width(150), s.Padding(3, 8), cockpitRadius(-1), s.Background(s.Palette.Surface),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 		if fixed {
@@ -506,7 +529,7 @@ func (a *app) keyBindingRow(binding keyBinding) {
 				keyChipText(binding.keys)
 			}
 		})
-		if a.keyEdit.editing {
+		if editing {
 			ui.Box().Style(s.Width(56), s.MinWidth(56), s.Height(28))
 		}
 		ui.Text(tr(binding.label)).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
@@ -533,9 +556,9 @@ func (a *app) keybindingsFooter() {
 // keyBindingEditRow is one customizable action while the dialog is in its
 // customizing mode. The key to record sits where the chip does, so the
 // descriptions stay in one column; the small buttons follow the description.
-func (a *app) keyBindingEditRow(ref keyCommandRef, binding keyBinding) {
+func (a *app) keyBindingEditRow(ref keyCommandRef, binding keyBinding, recording, customized bool, refusedReason string) {
 	bound := a.keysOf(ref.id)
-	refused := a.keyEdit.errID == ref.id && a.keyEdit.err != ""
+	refused := refusedReason != ""
 	ui.Column().Key("key-edit:"+ref.id).Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(2, 6)).Children(func() {
 			selected := bindFunc(func() bool { return a.keyEdit.selected[ref.id] }, func(on bool) {
@@ -553,7 +576,7 @@ func (a *app) keyBindingEditRow(ref keyCommandRef, binding keyBinding) {
 				a.setShortcutsDisabled([]string{ref.id}, !on)
 			})
 			recordedInput(ui.Switch(enabled, "")).Label(trf("Enable %s", tr(ref.label))).Tooltip(tr("Turn this shortcut on or off"))
-			if a.keyEdit.recording == ref.id {
+			if recording {
 				a.keySlotRecorder(ref, 0, refused)
 			} else {
 				text := tr("Not set")
@@ -579,7 +602,7 @@ func (a *app) keyBindingEditRow(ref keyCommandRef, binding keyBinding) {
 					func() bool { return len(bound) == 0 }, func() { a.setCommandKey(ref, 0, nil) })
 			})
 			keyActionCell(func() {
-				if _, customized := a.settings.KeyBindings[ref.id]; customized {
+				if customized {
 					flatIconButton(trf("Reset %s shortcuts", tr(ref.label)), "Restore this action's default shortcuts", revertIcon, 13, 4,
 						nil, func() { a.resetCommandKey(ref) })
 				}
@@ -587,7 +610,7 @@ func (a *app) keyBindingEditRow(ref keyCommandRef, binding keyBinding) {
 			ui.Text(tr(binding.label)).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		if refused {
-			ui.Text(a.keyEdit.err).Style(s.TextColor(s.Palette.Danger), smallText(1), s.Padding(0, 6, 4))
+			ui.Text(refusedReason).Style(s.TextColor(s.Palette.Danger), smallText(1), s.Padding(0, 6, 4))
 		}
 	})
 }

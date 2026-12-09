@@ -142,6 +142,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, state *codeMarkdown
 	if a.markdownImages == nil {
 		a.markdownImages = newMarkdownImages()
 	}
+	images := a.markdownImages
 	services := currentServices()
 	follow := func() {
 		if state.buffer.Version() != state.version {
@@ -150,14 +151,18 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, state *codeMarkdown
 				return
 			}
 		}
-		a.markdownImages.pump(services, state.doc, state.base)
+		images.pump(services, state.doc, state.base)
 	}
-	follow()
 	type seen struct {
-		revision int
-		version  uint64
+		images  int
+		version uint64
 	}
-	ui.Watch(func() seen { return seen{uiRevision().Get(), document.state.Version()} }, func(_, _ seen) { follow() })
+	ui.Watch(func() seen {
+		// Disk reloads and direct buffer edits also publish through the app.
+		// Compare the buffer version so unrelated changes skip the preview.
+		trackUI()
+		return seen{images.revision.Get(), document.state.Version()}
+	}, func(_, _ seen) { follow() })
 	preset := mdeditor.Simple
 	if editing {
 		preset = mdeditor.Notion
