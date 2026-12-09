@@ -214,6 +214,10 @@ type appSettings struct {
 	// ids of workspaceSectionIDs. A file without the choice, or one naming no
 	// known section, starts from defaultVisibleSections.
 	VisibleSections []string `json:"visibleSections"`
+	// CountSections names the sidebar tabs that show their item count. Nil,
+	// including in older settings files, starts from defaultCountSections; an
+	// empty list shows no counts, so it is not omitted when saved.
+	CountSections []string `json:"countSections"`
 	// SectionOrder includes hidden pages so toggling a page retains its position.
 	SectionOrder []string `json:"sectionOrder"`
 	// OpenRepositoriesOnOverview controls the initial Git-repository landing
@@ -345,6 +349,7 @@ func defaultSettings() appSettings {
 		HomeBackgroundOpacity:       defaultHomeBackgroundOpacity,
 		HomePanelOpacity:            defaultHomePanelOpacity,
 		VisibleSections:             slices.Clone(defaultVisibleSections),
+		CountSections:               slices.Clone(defaultCountSections),
 		SectionOrder:                defaultSectionOrder(),
 		OpenRepositoriesOnOverview:  true,
 		OverviewStartConfigured:     true,
@@ -446,6 +451,7 @@ func normalizeSettings(s appSettings) appSettings {
 	s.HomeBackgroundOpacity = normalizeHomeBackgroundOpacity(s.HomeBackgroundOpacity)
 	s.HomePanelOpacity = normalizeHomePanelOpacity(s.HomePanelOpacity)
 	s.VisibleSections = normalizeVisibleSections(s.VisibleSections)
+	s.CountSections = normalizeCountSections(s.CountSections)
 	s.SectionOrder = normalizeSectionOrder(s.SectionOrder)
 	if !s.OverviewStartConfigured {
 		// Legacy files had no Overview preference. Keep their existing landing
