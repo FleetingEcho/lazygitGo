@@ -16,6 +16,7 @@ func widgetTester(t *testing.T, a *app, view func(), width, height float32) *ui.
 		a.attachUI()
 		ui.Column().Style(mediaPaneStyle).Children(view)
 	}, width, height)
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	return tt
 }
