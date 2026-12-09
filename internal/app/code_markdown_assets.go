@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"io/fs"
 	"net/http"
@@ -31,6 +32,10 @@ import (
 const (
 	maxMarkdownImage = 20 << 20
 	maxCopiedFile    = 100 << 20
+
+	// A 640-DIP inline image can show at 2× without retaining the original
+	// bitmap. MyGo decodes large PNGs directly into this smaller buffer.
+	maxMarkdownPreviewSide = 1280
 )
 
 type markdownLoadState uint8
@@ -43,10 +48,15 @@ const (
 
 type markdownImageKey struct{ base, url string }
 
+type markdownPicture struct {
+	source        ui.ImageSource
+	width, height float32 // image dimensions before downsampling
+}
+
 type markdownLoadedImage struct {
-	key   markdownImageKey
-	image ui.ImageSource
-	err   error
+	key     markdownImageKey
+	picture markdownPicture
+	err     error
 }
 
 // markdownPlaceholderSize remembers an attachment's size before its
@@ -63,7 +73,7 @@ type markdownImages struct {
 	// sets it.
 	notify func()
 
-	images map[markdownImageKey]ui.ImageSource
+	images map[markdownImageKey]markdownPicture
 	state  map[markdownImageKey]markdownLoadState
 	done   chan markdownLoadedImage
 	met    map[*richtext.Attachment]bool
@@ -71,7 +81,7 @@ type markdownImages struct {
 
 func newMarkdownImages() *markdownImages {
 	return &markdownImages{
-		images: map[markdownImageKey]ui.ImageSource{},
+		images: map[markdownImageKey]markdownPicture{},
 		state:  map[markdownImageKey]markdownLoadState{},
 		done:   make(chan markdownLoadedImage, 16),
 		met:    map[*richtext.Attachment]bool{},
@@ -90,7 +100,7 @@ func (s *markdownImages) pump(services uiServices, doc *mdeditor.Document, base 
 				arrived = true // the placeholders now say it is missing
 				continue
 			}
-			s.images[result.key], s.state[result.key] = result.image, markdownImageLoaded
+			s.images[result.key], s.state[result.key] = result.picture, markdownImageLoaded
 			arrived = true
 		default:
 			drained = true
@@ -119,13 +129,44 @@ func (s *markdownImages) request(services uiServices, key markdownImageKey) {
 	done, notify := s.done, s.notify
 	go func() {
 		data, err := fetchMarkdownImage(key.base, key.url)
-		var image ui.ImageSource
+		var picture markdownPicture
 		if err == nil {
-			image, err = ui.DecodeImage(data)
+			picture, err = decodeMarkdownPicture(data)
 		}
-		done <- markdownLoadedImage{key: key, image: image, err: err}
+		done <- markdownLoadedImage{key: key, picture: picture, err: err}
 		services.Post(notify)
 	}()
+}
+
+func decodeMarkdownPicture(data []byte) (markdownPicture, error) {
+	bitmap, err := ui.DecodeBitmapScaled(data, maxMarkdownPreviewSide)
+	if err != nil {
+		// As in ui.DecodeImage, keep vector images at their intrinsic size.
+		if svg, svgErr := ui.ParseSVG(data); svgErr == nil {
+			w, h := svg.Size()
+			if w > 0 && h > 0 {
+				return markdownPicture{svg, w, h}, nil
+			}
+		}
+		return markdownPicture{}, err
+	}
+
+	w, h := bitmap.Size()
+	if max(w, h) < maxMarkdownPreviewSide {
+		return markdownPicture{bitmap, float32(w), float32(h)}, nil
+	}
+	config, format, err := image.DecodeConfig(bytes.NewReader(data))
+	// GIF metadata describes the animation's canvas. MyGo shows its first
+	// frame, which can have different dimensions from the canvas.
+	if err != nil || format == "gif" || max(config.Width, config.Height) <= maxMarkdownPreviewSide {
+		return markdownPicture{bitmap, float32(w), float32(h)}, nil
+	}
+	// MyGo applies EXIF orientation before scaling. Restore the original
+	// layout dimensions in the orientation of the decoded bitmap.
+	if (w > h) != (config.Width > config.Height) {
+		config.Width, config.Height = config.Height, config.Width
+	}
+	return markdownPicture{bitmap, float32(config.Width), float32(config.Height)}, nil
 }
 
 // paint gives every picture-less attachment its picture or a placeholder,
@@ -140,10 +181,22 @@ func (s *markdownImages) paint(doc *mdeditor.Document, base string) {
 			}
 			cloned := *at
 			switch picture := s.images[markdownImageKey{base, at.URL}]; {
-			case picture != nil:
-				cloned.Image, cloned.Draw = picture, nil
+			case picture.source != nil:
+				cloned.Image, cloned.Draw = picture.source, nil
 				if size, ok := at.Data.(markdownPlaceholderSize); ok {
 					cloned.Width, cloned.Height, cloned.Data = size.w, size.h, nil
+				}
+				if cloned.Width <= 0 && cloned.Height <= 0 {
+					// Keep the layout of an image with no explicit dimensions.
+					// Sized and Zoom still control Markdown serialization.
+					w, h := ui.ImageSize(picture.source)
+					if w != picture.width || h != picture.height {
+						w, h = picture.width, picture.height
+						if cloned.Zoom > 0 {
+							w, h = w*cloned.Zoom, h*cloned.Zoom
+						}
+						cloned.Width, cloned.Height = w, h
+					}
 				}
 			case at.Draw != nil:
 				size, _ := at.Data.(markdownPlaceholderSize)
@@ -429,7 +482,7 @@ func markdownStoreImage(base, dir string, file mdeditor.ImageFile) (image mdedit
 			return image, "", err
 		}
 	}
-	decoded, err := ui.DecodeImage(data)
+	picture, err := decodeMarkdownPicture(data)
 	if err != nil {
 		return image, "", errors.New("isn't a picture the editor can open (PNG, JPEG, GIF, WebP, BMP, TIFF)")
 	}
@@ -444,11 +497,11 @@ func markdownStoreImage(base, dir string, file mdeditor.ImageFile) (image mdedit
 			created = p
 		}
 	}
-	w, h := ui.ImageSize(decoded)
+	w, h := picture.width, picture.height
 	if w > 640 {
 		h, w = h*640/w, 640
 	}
-	return mdeditor.Image{Name: strings.TrimSuffix(name, filepath.Ext(name)), URL: markdownLink(base, p), Source: decoded, Width: w, Height: h}, created, nil
+	return mdeditor.Image{Name: strings.TrimSuffix(name, filepath.Ext(name)), URL: markdownLink(base, p), Source: picture.source, Width: w, Height: h}, created, nil
 }
 
 // markdownPlace writes data to dir under name, or the first numbered variant
