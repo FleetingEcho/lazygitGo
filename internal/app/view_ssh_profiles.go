@@ -311,7 +311,12 @@ func (a *app) sshFolderContents(busy bool) {
 		}
 		entries = append(entries, line)
 	}
-	frame := s.Of(s.Height(180), s.Width(s.Fill), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	windowSize := ui.Current().Size()
+	height := s.Dynamic(func() s.Attr {
+		// Give the list half the extra height above a compact 720px window.
+		return s.Height(min(480, 180+max(0, windowSize.Get().Height-720)/2))
+	})
+	frame := s.Of(height, s.Width(s.Fill), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 	var browser ui.Element
 	if !busy && listing.Root != "" && len(listing.Entries) > 0 {
@@ -328,21 +333,20 @@ func (a *app) sshFolderContents(busy bool) {
 			})
 		browser = list.Element
 		browser.Style(s.Padding(6))
+	} else if busy || listing.Root == "" {
+		browser = ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(8))
+		browser.Children(func() {
+			if busy {
+				ui.Spinner().Label(tr("Loading remote folder…"))
+				ui.Text(tr("Loading remote folder…")).Style(s.TextColor(s.Palette.TextMuted))
+			} else {
+				ui.Text(tr("No folder loaded")).Style(s.TextColor(s.Palette.TextMuted))
+			}
+		})
 	} else {
 		browser = ui.ScrollView()
 		browser.Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(6)).Children(func() {
-				if busy || listing.Root == "" {
-					ui.Row().Style(s.Width(s.Fill), s.MinHeight(166), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-						if busy {
-							ui.Spinner().Label(tr("Loading remote folder…"))
-							ui.Text(tr("Loading remote folder…")).Style(s.TextColor(s.Palette.TextMuted))
-						} else {
-							ui.Text(tr("No folder loaded")).Style(s.TextColor(s.Palette.TextMuted))
-						}
-					})
-					return
-				}
 				for _, entry := range entries {
 					a.sshBrowserFolderRow(entry.name, entry.label, entry.target, busy)
 				}
