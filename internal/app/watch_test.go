@@ -75,10 +75,19 @@ func TestRepositoryWatchFollowsTheVisibleFocusedTab(t *testing.T) {
 		watches: make(chan runningRepositoryWatch, 4),
 	}
 	s, _, updated := newLiveShell(t, opener)
+	s.setWindowActivity(windowBackground)
 	a := openLiveRepo(t, s, updated, "/work/repo")
 	repositoryTab := s.activeTab()
 	t.Cleanup(a.shutdown)
+	s.autoRefreshTick(windowBackground)
+	if a.cancelRepositoryWatch != nil || a.refreshBusy || a.codeSearchIndexActiveNow() {
+		t.Fatal("opening the repository without focus started foreground work")
+	}
+	s.setWindowActivity(windowForeground)
 	firstWatch := waitRepositoryWatch(t, opener)
+	for a.refreshBusy || a.refreshPending {
+		updated.waitForUpdate(t)
+	}
 
 	opener.set(repository.Snapshot{
 		Root: "/work/repo", Branch: "main",
@@ -112,16 +121,16 @@ func TestRepositoryWatchFollowsTheVisibleFocusedTab(t *testing.T) {
 		updated.waitForUpdate(t)
 	}
 
-	s.handleWindowBlurred()
+	s.autoRefreshTick(windowBackground) // the native blur notification was missed
 	waitRepositoryWatchCancelled(t, resumedWatch)
 	a.refreshBusy = true
-	s.handleWindowFocused()
+	s.setWindowActivity(windowForeground)
 	if !a.refreshPending {
 		t.Fatal("resuming a paused watcher did not queue a read behind an in-flight snapshot")
 	}
 	a.refreshBusy, a.refreshPending = false, false
 	focusedWatch := waitRepositoryWatch(t, opener)
-	s.handleWindowHidden()
+	s.setWindowActivity(windowHidden)
 	waitRepositoryWatchCancelled(t, focusedWatch)
 }
 

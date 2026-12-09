@@ -178,6 +178,26 @@ func (t *tab) tooltip() string {
 	return path
 }
 
+// windowActivity determines when the shell may refresh repositories.
+type windowActivity uint8
+
+const (
+	windowHidden windowActivity = iota
+	windowBackground
+	windowForeground
+)
+
+func nativeWindowActivity(win *mygo.Window) windowActivity {
+	// Some platforms still report a minimized window as visible.
+	if !win.IsVisible() || win.IsMinimized() {
+		return windowHidden
+	}
+	if win.IsFocused() {
+		return windowForeground
+	}
+	return windowBackground
+}
+
 // shell is the window around the tabs: it owns the frame, the shared
 // preferences, and the strip that switches pages. Closing a tab shuts its app
 // down; the settings and the history keep their home in the shell.
@@ -219,11 +239,9 @@ type shell struct {
 	// frame was reading the tabs; they run once the frame is built.
 	pending []func()
 
-	// windowVisible and windowFocused follow the window, so the repository
-	// is only read again while the user can see it. Showing it, focusing it
-	// or switching pages reads again at once; the timer then keeps it fresh.
-	windowVisible bool
-	windowFocused bool
+	windowActivity windowActivity
+	// Refresh the other tabs too when the user returns from the tray.
+	refreshAllOnFocus bool
 	// refreshStop ends the auto-refresh timer when the window closes.
 	refreshStop chan struct{}
 	// resourceStop ends the resource monitor with the window.
@@ -267,10 +285,6 @@ func newShell(opener repositoryOpener) *shell {
 		checkForUpdates: func() {},
 		settings:        defaultSettings(),
 		settingsLoaded:  true,
-		// The app opens its window: a shell built before one exists is a
-		// test's, and a test drives autoRefreshTick itself.
-		windowVisible: true,
-		windowFocused: true,
 	}
 	// Tests without a native window retain their update collector. The real
 	// window replaces this with one that does not set the revision itself.
@@ -438,7 +452,7 @@ func (s *shell) newTab(path string) *tab {
 		return (activityFeed{}).Open(s.commandContext(), target)
 	}
 	foreground := func() bool {
-		return s.windowVisible && s.windowFocused && s.activeApp() == a
+		return s.windowActivity == windowForeground && s.activeApp() == a
 	}
 	a.repositoryWatchActive = foreground
 	a.externalRefresh = func() {
@@ -519,7 +533,7 @@ func (s *shell) followState() {
 	queued := len(s.pending) > 0
 	s.applyPending()
 	if s.authorAvatars != nil {
-		s.authorAvatars.beginFrame(s.windowVisible)
+		s.authorAvatars.beginFrame(s.windowActivity != windowHidden)
 	}
 	s.pullSettings()
 	s.persistTabs()
@@ -801,7 +815,7 @@ func (s *shell) startAutoRefresh() {
 			case <-ticker.C:
 				// A tick starts an asynchronous read and sets no signal by
 				// itself: what changes shows when the read lands.
-				s.postMain(s.autoRefreshTick)
+				s.postMain(func() { s.autoRefreshTick(nativeWindowActivity(s.window)) })
 			}
 		}
 	}()
@@ -809,53 +823,48 @@ func (s *shell) startAutoRefresh() {
 
 // autoRefreshTick reads the active page's repository again if the user can
 // see the window. It runs on the main thread, where the state lives.
-func (s *shell) autoRefreshTick() {
+func (s *shell) autoRefreshTick(activity windowActivity) {
 	s.syncTrayMenu(false)
-	if !s.windowVisible || !s.windowFocused {
-		return
+	// Recover a missed native notification before doing any repository work.
+	// Entering the foreground already refreshes the active tab.
+	if !s.setWindowActivity(activity) && activity == windowForeground {
+		s.refreshActiveTab()
 	}
-	s.refreshActiveTab()
 }
 
-// handleWindowShown records that the window is visible again and reads every page:
-// what another app changed while it was in the tray is there when it opens,
-// not after an F5.
-func (s *shell) handleWindowShown() {
-	s.windowVisible = true
-	if a := s.activeApp(); a != nil {
-		a.resumeCodeSearchIndex()
+// setWindowActivity reports a transition so that a timer tick which discovers
+// focus does not immediately repeat the refresh started here.
+func (s *shell) setWindowActivity(activity windowActivity) bool {
+	if activity == s.windowActivity {
+		return false
 	}
-	s.refreshAllTabs()
-	s.syncRepositoryWatches()
-}
+	s.windowActivity = activity
+	if activity == windowHidden {
+		s.refreshAllOnFocus = true
+		s.syncTrayMenu(false)
+		if s.authorAvatars != nil {
+			s.authorAvatars.beginFrame(false)
+		}
+	}
+	if activity != windowForeground {
+		s.syncRepositoryWatches()
+		return true
+	}
 
-// handleWindowFocused records that the window took focus, as switching back to it
-// does, and reads the page on screen.
-func (s *shell) handleWindowFocused() {
-	s.windowVisible = true
-	s.windowFocused = true
-	if a := s.activeApp(); a != nil {
-		a.resumeCodeSearchIndex()
+	active := s.activeApp()
+	if active != nil {
+		active.resumeCodeSearchIndex()
+	}
+	if s.refreshAllOnFocus {
+		s.refreshAllOnFocus = false
+		for _, t := range s.tabs {
+			if t.app != nil && t.app != active {
+				t.app.requestAmbientRefresh()
+			}
+		}
 	}
 	s.refreshForegroundTab()
-}
-
-// handleWindowBlurred records that the window lost focus: its pages keep their
-// state, and the timer stands aside until it is back.
-func (s *shell) handleWindowBlurred() {
-	s.windowFocused = false
-	s.syncRepositoryWatches()
-}
-
-// handleWindowHidden records that the window went to the tray.
-func (s *shell) handleWindowHidden() {
-	s.windowVisible = false
-	s.syncTrayMenu(false)
-	s.windowFocused = false
-	s.syncRepositoryWatches()
-	if s.authorAvatars != nil {
-		s.authorAvatars.beginFrame(false)
-	}
+	return true
 }
 
 func (s *shell) syncRepositoryWatches() {
@@ -889,16 +898,6 @@ func (s *shell) refreshForegroundTab() {
 		}
 	}
 	s.syncRepositoryWatches()
-}
-
-// refreshAllTabs reads every open repository again, which is what reopening
-// the window after it was hidden asks for.
-func (s *shell) refreshAllTabs() {
-	for _, t := range s.tabs {
-		if t.app != nil {
-			t.app.requestAmbientRefresh()
-		}
-	}
 }
 
 // cycleTab moves through the pages, wrapping at either end.
