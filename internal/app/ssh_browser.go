@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -96,10 +97,7 @@ func (a *app) startSSHFolderJob(root string, open, initialize bool, delay time.D
 		a.ssh.workspaceError = tr("Choose an SSH profile first.")
 		return
 	}
-	root = strings.TrimSpace(root)
-	if root == "" {
-		root = "/home"
-	}
+	root = cmp.Or(strings.TrimSpace(root), profile.DefaultRoot, defaultSSHFolder)
 	a.cancelSSHWorkspaceResolve()
 	a.ssh.workspaceRoot = root
 	if a.ssh.browser.Listing.Root != root {
