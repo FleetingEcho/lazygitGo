@@ -7,10 +7,67 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf16"
 )
+
+func TestWindowsWatchSurvivesWorkerThreadExit(t *testing.T) {
+	previous := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(previous)
+	// Keep the test driver off the thread used to submit the read.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	root := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	ready := make(chan error)
+	retiring := make(chan struct{})
+	done := make(chan struct{})
+	edited := make(chan struct{})
+	sawEdit := sync.OnceFunc(func() { close(edited) })
+	go func() {
+		defer close(done)
+		// Let this worker run when the reader blocks on ready,
+		// between submitting its first read and waiting for completion.
+		go func() {
+			runtime.LockOSThread() // exit with the thread, like MyGo's D3D11 waiter
+			close(retiring)
+		}()
+		readDirectoryTree(ctx, root, func(name string) bool {
+			// An aborted read also requests a refresh. Require the actual filename.
+			if name == "edit.txt" {
+				sawEdit()
+			}
+			return true
+		}, make(chan struct{}, 1), ready)
+	}()
+	<-retiring
+	err := <-ready
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(4 * time.Second):
+			t.Error("watch did not stop after cancellation")
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "edit.txt"), []byte("edit"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-edited:
+	case <-done:
+		t.Fatal("watch stopped while its context was live")
+	case <-time.After(4 * time.Second):
+		t.Fatal("watch missed the edit after worker exit")
+	}
+}
 
 func TestWindowsWatchNotificationBatch(t *testing.T) {
 	// The object and the source edit can arrive in the same completion.

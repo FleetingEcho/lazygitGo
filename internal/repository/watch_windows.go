@@ -80,6 +80,11 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 }
 
 func readDirectoryTree(ctx context.Context, root string, relevant func(string) bool, changes chan<- struct{}, ready chan<- error) {
+	// Windows can abort a pending directory read if its issuing thread exits.
+	// Keep the reader on that thread until its last read completes.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
 	path, err := windows.UTF16PtrFromString(root)
 	if err != nil {
 		ready <- err
