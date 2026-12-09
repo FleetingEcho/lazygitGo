@@ -1707,6 +1707,9 @@ func Main() {
 	// has the chosen theme and the recent repositories.
 	opener := newSSHWorkspaceOpener(repository.Opener{})
 	path := launchPath(os.Args[1:])
+	// Register before Run so folders dropped on the macOS Dock icon during
+	// cold launch are captured and opened once the main window is ready.
+	mygo.App.OnOpenFile(externalOpenFiles.enqueue)
 	mygo.App.WhenReady(func() {
 		openAppWindow(opener, path)
 		setupTray()
@@ -1749,7 +1752,10 @@ func openAppWindow(opener repositoryOpener, path string) {
 	appShell = s
 	mygo.App.OnSecondInstance(s.openSecondInstance)
 	s.bindWindowClose(win)
-	win.OnClosed(s.shutdown)
+	win.OnClosed(func() {
+		externalOpenFiles.detach(s)
+		s.shutdown()
+	})
 	// A window shown, focused or restored reads its repositories again, so
 	// what another app changed while lazygitGo was hidden appears without an
 	// F5; losing focus or hiding stands the timer aside.
@@ -1770,6 +1776,9 @@ func openAppWindow(opener repositoryOpener, path string) {
 	win.OnClosed(s.authorAvatars.cancel)
 	installNativeHelpShortcut(s)
 	s.start(path)
+	if queued := externalOpenFiles.attach(s); len(queued) > 0 {
+		s.openExternalPaths(queued)
+	}
 	s.startAutoRefresh()
 	s.startResourceMonitor()
 }
