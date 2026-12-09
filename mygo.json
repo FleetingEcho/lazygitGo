@@ -9,6 +9,20 @@
     "publicKey": "1rrogZ62wSzE01n1qmMjC5ZWdTf18oXbVz34aN/zShw=",
     "github": "FleetingEcho/lazygitGo"
   },
+  "macos": {
+    "infoPlist": {
+      "CFBundleDocumentTypes": [
+        {
+          "CFBundleTypeName": "Folder",
+          "CFBundleTypeRole": "Viewer",
+          "LSHandlerRank": "Alternate",
+          "LSItemContentTypes": [
+            "public.folder"
+          ]
+        }
+      ]
+    }
+  },
   "windows": {
     "installerInclude": "packaging/windows/installer.nsh",
     "displayName": "lazygitGo",

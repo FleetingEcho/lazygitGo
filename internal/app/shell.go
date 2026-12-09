@@ -212,6 +212,9 @@ type shell struct {
 	palette commandPaletteState
 	// activity is the Activity Center overlay across every open repository.
 	activity activityCenterState
+	// fileDragOver tracks whether files or folders are currently dragged over
+	// the window so the drop cue can appear without rebuilding the page.
+	fileDragOver bool
 	// pending are the changes a menu, a shortcut or a click asked for while a
 	// frame was reading the tabs; they run once the frame is built.
 	pending []func()
@@ -539,17 +542,30 @@ func (s *shell) chromeView(chrome float32) {
 
 func (s *shell) surfaceView(chrome float32) {
 	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Radius(windowCornerRadius), st.Overflow(st.Clip),
-		st.Background(st.Palette.Background)).Children(func() {
-		s.titleBarView()
-		ui.Divider()
-		ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0)).Children(func() {
-			ui.DynamicOn(func() *app { trackUI(); return s.activeApp() }, func(a *app) {
-				if a != nil {
-					a.frame(chrome)
-				}
+		st.Background(st.Palette.Background)).
+		OnFileDragOver(func(over bool) {
+			if s.fileDragOver != over {
+				s.fileDragOver = over
+				redraw()
+			}
+		}).
+		OnFileDrop(func(paths []string) {
+			s.fileDragOver = false
+			s.openDroppedPaths(paths)
+			redraw()
+		}).
+		Children(func() {
+			s.titleBarView()
+			ui.Divider()
+			ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0)).Children(func() {
+				ui.DynamicOn(func() *app { trackUI(); return s.activeApp() }, func(a *app) {
+					if a != nil {
+						a.frame(chrome)
+					}
+				})
 			})
+			s.fileDropOverlayView()
 		})
-	})
 	// Shell overlays are made after the page, so they cover the full window
 	// while existing app safety modals retain opening priority.
 	s.commandPaletteView()
