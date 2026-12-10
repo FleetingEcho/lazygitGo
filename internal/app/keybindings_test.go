@@ -105,25 +105,34 @@ func TestKeybindingsFooterKeepsDoneButtonBesideTheSwitches(t *testing.T) {
 	}
 }
 
-// Question mark opens the shortcuts that apply to the active page, while F1
-// remains the complete reference for every page.
+// Question mark opens the whole list scrolled to the active page's section,
+// which F1 opens from the top.
 func TestQuestionMarkOpensCurrentPageShortcuts(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.workspaceTab = sectionBranches
 	h.refresh()
 	h.tester.Key(ui.Shift, ui.KeySlash)
 	h.refresh()
+	h.tester.Frame()
 
 	texts := strings.Join(h.tester.Texts(), " ")
-	for _, want := range []string{"Everywhere", "Workspace", "Branches", "Check out the chosen branch"} {
+	for _, want := range []string{"Everywhere", "Workspace", "Branches", "Check out the chosen branch", "Commit the staged changes", "Jumped to Branches."} {
 		if !strings.Contains(texts, want) {
-			t.Errorf("page shortcuts do not show %q: %v", want, h.tester.Texts())
+			t.Errorf("the list does not hold %q: %v", want, h.tester.Texts())
 		}
 	}
-	for _, unwanted := range []string{"Commit the staged changes", "Reword the chosen commit", "Drop the chosen stash"} {
-		if strings.Contains(texts, unwanted) {
-			t.Errorf("page shortcuts include an unrelated action %q: %v", unwanted, h.tester.Texts())
-		}
+	dialog, ok := h.tester.Find("Keyboard shortcuts")
+	row, rowOK := h.tester.Find("Check out the chosen branch")
+	other, otherOK := h.tester.Find("Commit the staged changes")
+	if !ok || !rowOK || !otherOK {
+		t.Fatalf("missing dialog or rows: %v %v %v", ok, rowOK, otherOK)
+	}
+	inView := func(y float32) bool { return y >= dialog.Y && y < dialog.Y+dialog.H }
+	if !inView(row.Y) {
+		t.Errorf("the Branches section is not scrolled into view: row at %v, dialog %+v", row.Y, dialog)
+	}
+	if inView(other.Y) {
+		t.Errorf("the Changes section is still in view at %v: the list did not scroll to Branches", other.Y)
 	}
 }
 
@@ -264,5 +273,83 @@ func TestShortcutListBulkSwitch(t *testing.T) {
 	}
 	if !h.tester.HasText("Select all shown") {
 		t.Fatal("the button did not go back to Select all shown")
+	}
+}
+
+// ? opens the whole list, scrolled to the section of the page the user is on,
+// and ? inside the open list closes it again.
+func TestQuestionMarkOpensEverySectionAndScrollsToThePage(t *testing.T) {
+	a, tt, _ := recentTester(t)
+	a.openCurrentKeybindings()
+	redraw()
+	tt.Frame()
+	if got := a.helpGroupTitle(); got != "Home" {
+		t.Fatalf("Home's help section is %q", got)
+	}
+	groups := a.visibleKeyBindingGroups()
+	titles := map[string]bool{}
+	for _, group := range groups {
+		titles[group.title] = true
+	}
+	for _, want := range []string{"Home", "Workspace", "Changes", "Branches", "Everywhere"} {
+		if !titles[want] {
+			t.Errorf("? lists no %q section: %v", want, titles)
+		}
+	}
+	if a.keybindingsReveal != "" {
+		t.Errorf("the list did not scroll to its section: %q", a.keybindingsReveal)
+	}
+	tt.Key(ui.Shift, ui.KeySlash)
+	redraw()
+	tt.Frame()
+	if a.keybindingsOpen {
+		t.Fatal("? inside the open list did not close it")
+	}
+}
+
+// The scroll bar of the list can be dragged: a press on it inside the dialog
+// is not swallowed by the modal layer.
+func TestShortcutListScrollBarDrags(t *testing.T) {
+	a, tt, _ := recentTester(t)
+	a.openKeybindings()
+	redraw()
+	tt.Frame()
+	tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 100)
+	row := func() float32 { r, _ := tt.Find("Pull from the upstream branch"); return r.Y }
+	for x := float32(980); x <= 1000; x += 2 {
+		for y := float32(140); y <= 740; y += 10 {
+			before := row()
+			tt.MoveTo(ui.Point{X: x, Y: y})
+			tt.Frame()
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x, Y: y + 40})
+			tt.Frame()
+			moved := row() != before
+			tt.Release(ui.Point{X: x, Y: y + 40})
+			if moved {
+				return
+			}
+		}
+	}
+	t.Fatal("dragging the list's scroll bar thumb did not scroll it")
+}
+
+// Opening the list leaves no button focused: the focus rests on the dialog.
+func TestShortcutListOpensWithoutAFocusedButton(t *testing.T) {
+	a, tt, _ := recentTester(t)
+	a.openKeybindings()
+	redraw()
+	tt.Frame()
+	tt.Frame()
+	for _, name := range []string{"Customize keys", "Close keyboard shortcuts"} {
+		if tt.Focused(name) {
+			t.Errorf("%q has the focus as the list opens", name)
+		}
+	}
+	tt.Key(0, ui.KeyEscape)
+	redraw()
+	tt.Frame()
+	if a.keybindingsOpen {
+		t.Fatal("Escape did not close the list")
 	}
 }

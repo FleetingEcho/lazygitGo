@@ -65,7 +65,7 @@ func keyBindingGroupsFor(keys keyResolution, customCommands []customCommandSetti
 		},
 		{
 			title: "Home",
-			icon:  folderOpenIcon,
+			icon:  homeIcon,
 			bindings: []keyBinding{
 				{keys: "C", label: "Clone a remote repository"},
 				{keys: "Escape", label: "Cancel cloning or close the clone form"},
@@ -73,7 +73,7 @@ func keyBindingGroupsFor(keys keyResolution, customCommands []customCommandSetti
 		},
 		{
 			title: "Workspace",
-			icon:  folderIcon,
+			icon:  workspaceIcon,
 			bindings: []keyBinding{
 				{keys: "1 – 9", label: "Switch to a workspace section"},
 				{keys: "0", label: "Switch to the last section"},
@@ -83,7 +83,7 @@ func keyBindingGroupsFor(keys keyResolution, customCommands []customCommandSetti
 				{keys: "Enter", label: "Open the chosen item"},
 			},
 		},
-		{title: "Changes", icon: stageIcon, bindings: []keyBinding{
+		{title: "Changes", icon: changesIcon, bindings: []keyBinding{
 			{keys: "F7 / Shift+F7", label: "Move to the next / previous conflict"},
 			{keys: "Alt+1 / Alt+2", label: "Keep the current / ancestor conflict hunk"},
 			{keys: "Alt+3 / Alt+4", label: "Keep the incoming conflict hunk / both hunks"},
@@ -163,6 +163,7 @@ func keyBindingGroupsFor(keys keyResolution, customCommands []customCommandSetti
 }
 
 func (a *app) openKeybindings() {
+	a.keybindingsReveal = ""
 	a.keybindingsCurrentOnly = false
 	a.keybindingsOpen = true
 }
@@ -174,11 +175,21 @@ func (a *app) openCurrentKeybindings() {
 	if a.state == stateReady {
 		a.keybindingsScope = a.keyboardCurrentGroup
 	}
+	a.keybindingsReveal = a.helpGroupTitle()
 	a.keybindingsOpen = true
 }
 
+// toggleCurrentKeybindings is ? inside the open list: it closes it again.
+func (a *app) toggleCurrentKeybindings() {
+	if a.keybindingsOpen && a.keybindingsCurrentOnly {
+		a.closeKeybindings()
+		return
+	}
+	a.openCurrentKeybindings()
+}
+
 func (a *app) closeKeybindings() {
-	a.keybindingsFocusFilter = false
+	a.keybindingsReveal = ""
 	a.stopKeyRecording()
 	a.keyEdit.editing = false
 	a.keyEdit.searchByKey, a.keyEdit.searchChord, a.keyEdit.searchLabel = false, "", ""
@@ -211,12 +222,12 @@ func (a *app) keybindingsModal() {
 				})
 			}
 		}
-		register("global/shortcuts-page", "Show shortcuts for the current page", a.openCurrentKeybindings)
+		register("global/shortcuts-page", "Show shortcuts for the current page", a.toggleCurrentKeybindings)
 		register("global/shortcuts-all", "Open the complete shortcut list", a.openKeybindings)
 		back.Children(func() {
 			ui.Column().Role(ui.RoleDialog).Label(tr("Keyboard shortcuts")).Style(s.Width(760), s.MaxWidth(s.Percent(94)),
 				s.MaxHeight(s.Percent(96)), s.Padding(22), s.Gap(14), s.Background(s.Palette.Background),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4)).OnPressOutside(handler(closeModal)).Children(func() {
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4)).OnPressOutside(handler(closeModal)).OnHover(func(bool) {}).TabStop(false).AutoFocus(ui.FocusOptions{Silent: true}).Children(func() {
 				a.keybindingsHeader()
 				ui.Divider()
 				a.keybindingsFilterField()
@@ -235,8 +246,8 @@ func (a *app) keybindingsHeader() {
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(tr("Keyboard shortcuts")).Style(s.FontSize(19), s.FontWeight(s.Bold))
 			ui.Text(live(func() string {
-				if a.keybindingsCurrentOnly && a.state == stateReady && a.workspaceTab >= 0 && a.workspaceTab < len(workspaceSections) {
-					return trf("Shortcuts for %s and the actions available everywhere.", tr(workspaceSections[a.workspaceTab]))
+				if a.keybindingsCurrentOnly {
+					return trf("Jumped to %s. Scroll for the other pages.", tr(a.helpGroupTitle()))
 				}
 				return tr("Every action has a key. Type below to find the one you want.")
 			})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
@@ -252,9 +263,6 @@ func (a *app) keybindingsFilterField() {
 		byKey := live(func() bool { return a.keyEdit.searchByKey })
 		ui.Show(byKey, a.keySearchRecorder, func() {
 			input := ui.TextInput(bind(&a.keybindingFilter)).Placeholder(tr("Type to filter shortcuts"))
-			if a.keybindingsFocusFilter {
-				input.AutoFocus()
-			}
 			recordedField(input.Element).Label(tr("Filter shortcuts")).Style(s.Grow(1), s.MinWidth(0))
 		})
 		flatToggleIconButton("Find a shortcut by pressing it", "Find a shortcut by pressing it", keyboardIcon, 16, 6,
@@ -283,33 +291,39 @@ func (a *app) keybindingsFilterField() {
 	})
 }
 
-// visibleKeyBindingGroups keeps ? focused on the current page. Navigation and
-// global commands remain visible because they work alongside its row actions;
-// F1 bypasses this filter and still lists every section.
+// helpGroupTitle is the section of the shortcut list the page the user is on
+// belongs to: ? opens the whole list scrolled to it.
+func (a *app) helpGroupTitle() string {
+	if a.state != stateReady {
+		return "Home"
+	}
+	if a.keybindingsScope != "" {
+		return a.keybindingsScope
+	}
+	if a.workspaceTab < 0 || a.workspaceTab >= len(workspaceSections) {
+		return "Workspace"
+	}
+	switch a.workspaceTab {
+	case sectionHistory, sectionGraph:
+		return "History and graph"
+	case sectionReflog:
+		return "Reflog"
+	}
+	return workspaceSections[a.workspaceTab]
+}
+
+// visibleKeyBindingGroups lists every section, for ? as for F1. Only the
+// sections that belong to the page the user is on are adjusted to what is
+// possible there now; ? then scrolls to that page's section.
 func (a *app) visibleKeyBindingGroups() []keyBindingGroup {
 	groups := append(keyBindingGroupsFor(a.keyResolution(), a.settings.CustomCommands), a.editorShortcutHelpGroup())
 	if !a.keybindingsCurrentOnly {
 		return groups
 	}
-	active := ""
-	if a.state == stateReady {
-		switch a.workspaceTab {
-		case sectionHistory, sectionGraph:
-			active = "History and graph"
-		case sectionReflog:
-			active = "Reflog"
-		default:
-			active = workspaceSections[a.workspaceTab]
-		}
-	}
-	if a.keybindingsScope != "" {
-		active = a.keybindingsScope
-	}
+	active := a.helpGroupTitle()
 	visible := make([]keyBindingGroup, 0, 4)
 	for i, group := range groups {
 		if group.title == "Custom commands" {
-			// Custom commands can fire on any page; keep them visible in the
-			// current-page view too.
 			visible = append(visible, group)
 			continue
 		}
@@ -369,8 +383,8 @@ func (a *app) visibleKeyBindingGroups() []keyBindingGroup {
 					group.bindings = append(group.bindings, keyBinding{keys: "A", label: "Add hunk"}, keyBinding{keys: "B", label: "Review Custom Patch"})
 				}
 			}
-			visible = append(visible, group)
 		}
+		visible = append(visible, group)
 	}
 	return visible
 }
@@ -413,7 +427,14 @@ func (a *app) keybindingsBody() {
 			})
 		})
 		ui.For(groups.Get, func(group keyBindingGroup) string { return group.title }, func(group keyBindingGroup) {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+			section := ui.Column().Style(s.Width(s.Fill), s.Gap(5))
+			if a.keybindingsReveal == group.title {
+				// ? opens the whole list at the section of the page the user
+				// came from.
+				a.keybindingsReveal = ""
+				section.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+			}
+			section.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
 					ui.Icon(group.icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
 					ui.Text(tr(group.title)).Style(s.FontWeight(s.Bold), s.Grow(1))

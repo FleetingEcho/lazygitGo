@@ -1059,7 +1059,7 @@ var japanese = map[string]string{
 
 	// Keybindings and command log.
 	"Every action has a key. Type below to find the one you want.": "すべての操作にキーが割り当てられています。下に入力して目的のキーを見つけてください。",
-	"Shortcuts for %s and the actions available everywhere.":       "%s のショートカットと、どこでも使える操作のショートカット。",
+	"Jumped to %s. Scroll for the other pages.":                    "%s に移動しました。スクロールで他のページも確認できます。",
 	"Every Git command this repository ran, with what it printed.": "このリポジトリで実行したすべての Git コマンドとその出力。",
 	"No Git commands yet": "Git コマンドはまだありません",
 	"Stage, commit, fetch, or push, and what Git ran shows here.": "ステージ、コミット、フェッチ、プッシュを行うと、実行された Git コマンドがここに表示されます。",
