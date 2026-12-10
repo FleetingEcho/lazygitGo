@@ -77,3 +77,36 @@ func (a *app) languageServerEnvironmentFor(profile languageServerProfile) []stri
 	}
 	return nil
 }
+
+// languageServerResolvedPath is the executable a server would start: the
+// first candidate (the typed path, the managed copy or the program name) that
+// exists, with PATH searched. Empty when none does.
+func (a *app) languageServerResolvedPath(profile languageServerProfile, typed string) string {
+	candidates := languageServerExecutableCandidates(typed, "")
+	if len(candidates) == 0 || typed == "" {
+		if profile.ID == goLanguageServerID {
+			candidates = append(candidates, "gopls")
+		} else {
+			candidates = append(candidates, a.languageServerCandidates(profile)...)
+		}
+	}
+	for _, program := range candidates {
+		if program == "" {
+			continue
+		}
+		if found, err := languageServerLookPath(program); err == nil {
+			return found
+		}
+	}
+	return ""
+}
+
+// languageServerSystemPath is the executable found on the system when the
+// server is not running from lazygitGo's managed copy (or a typed path
+// inside it); empty otherwise, and for custom servers.
+func (a *app) languageServerSystemPath(profile languageServerProfile) string {
+	if profile.Custom || a.ownedManagedLanguageServer(profile.ID) {
+		return ""
+	}
+	return a.languageServerResolvedPath(profile, a.settings.LanguageServers[profile.ID].Path)
+}

@@ -591,13 +591,13 @@ func TestPythonLanguageServerInstallersUseManagedEnvironment(t *testing.T) {
 				}
 				installedPython = program
 				installedPath = filepath.Join(filepath.Dir(program), executableName(id))
-				return nil, os.WriteFile(installedPath, nil, 0o755)
+				return nil, os.WriteFile(installedPath, []byte("\x7fELF native"), 0o755)
 			}
 			profile, _ := languageServerProfileByID(id)
 			got, err := installLanguageServerTool(profile, dataDir)
-			launcher := filepath.Join(got.OwnedRoot, "launch.py")
-			if err != nil || calls != 2 || got.Path != installedPython || !reflect.DeepEqual(got.Arguments, []string{launcher, "server"}) ||
-				!reflect.DeepEqual(got.ProbeArguments, []string{launcher, "--version"}) || !got.ProbeRequired ||
+			// ty and Ruff are native programs, run as they are.
+			if err != nil || calls != 2 || installedPython == "" || got.Path != installedPath || !reflect.DeepEqual(got.Arguments, []string{"server"}) ||
+				!reflect.DeepEqual(got.ProbeArguments, []string{"--version"}) || !got.ProbeRequired ||
 				got.ManagedRoot != managedLanguageServerRoot(dataDir, id) || !validManagedLanguageServerStaging(id, got.OwnedRoot) ||
 				!pathWithin(got.OwnedRoot, got.Path) {
 				t.Fatalf("managed %s = %#v, %v (%d commands); installed path %q", id, got, err, calls, installedPath)
@@ -824,5 +824,47 @@ func TestOpeningAPythonFileShowsTheTyOffer(t *testing.T) {
 	// offered stands for the toast.
 	if !h.app.lsp.installPrompted["ty"] {
 		t.Fatal("opening a Python file did not offer ty")
+	}
+}
+
+// ty is a native program: pip leaves no Python entry point for it, so the
+// installation runs the executable itself rather than a launcher script.
+func TestNativePythonServerRunsItsExecutableDirectly(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("Python is unavailable")
+	}
+	originalLookPath, originalInstall := languageServerLookPath, runLanguageServerInstallCommand
+	t.Cleanup(func() { languageServerLookPath, runLanguageServerInstallCommand = originalLookPath, originalInstall })
+	languageServerLookPath = func(string) (string, error) { return python, nil }
+	profile := mustLanguageServerProfile(t, "ty")
+	runLanguageServerInstallCommand = func(ctx context.Context, program string, arguments, environment []string) ([]byte, error) {
+		if len(arguments) == 3 && arguments[1] == "venv" {
+			return exec.CommandContext(ctx, program, "-m", "venv", "--without-pip", arguments[2]).CombinedOutput()
+		}
+		// What a native wheel leaves: an executable that is not a script.
+		return nil, os.WriteFile(filepath.Join(filepath.Dir(program), executableName(profile.Program)), []byte("\x7fELF native"), 0o755)
+	}
+	staging := t.TempDir()
+	installation, err := installPythonLanguageServer(context.Background(), staging, profile, "ty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(installation.Path) != executableName("ty") || !reflect.DeepEqual(installation.Arguments, []string{"server"}) {
+		t.Fatalf("installation = %#v; want ty itself with its server argument", installation)
+	}
+	if _, err := os.Stat(filepath.Join(staging, "launch.py")); err == nil {
+		t.Fatal("a launcher script was written for a native executable")
+	}
+}
+
+func TestCFileOffersClangd(t *testing.T) {
+	originalLookPath := languageServerLookPath
+	t.Cleanup(func() { languageServerLookPath = originalLookPath })
+	languageServerLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	h := menuTestApp(t)
+	h.app.offerLanguageServerInstall("src/main.c")
+	if len(h.app.pendingToasts) != 1 || h.app.pendingToasts[0].title != "Install clangd?" {
+		t.Fatalf("a C file must offer clangd: %#v", h.app.pendingToasts)
 	}
 }

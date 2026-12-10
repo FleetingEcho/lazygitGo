@@ -126,3 +126,23 @@ func TestCodeExplorerDropOnBlankAreaMovesToRoot(t *testing.T) {
 	assertCodeFileMissing(t, root, "source/note.txt")
 	assertCodeFileContent(t, root, "note.txt", "note\n")
 }
+
+func TestClosingEveryTabForgetsTheLastFile(t *testing.T) {
+	h := menuTestApp(t)
+	root := useRealCodeWorkspace(t, h, map[string]string{"a.go": "package a\n", "b.go": "package b\n"})
+	h.app.pathUserData = t.TempDir()
+	h.app.recentRepositories = []recentRepository{{Path: root, LastOpened: 1}}
+	openRealCodeDocument(t, h, "a.go")
+	openRealCodeDocument(t, h, "b.go")
+	if entry := h.app.recentEntryForOpenFolder(); entry == nil || entry.LastFile != "b.go" {
+		t.Fatalf("the open file was not remembered: %+v", entry)
+	}
+	h.app.removeCodeDocument("a.go")
+	if entry := h.app.recentEntryForOpenFolder(); entry == nil || entry.LastFile == "" {
+		t.Fatalf("closing one of two tabs must keep the memory: %+v", entry)
+	}
+	h.app.removeCodeDocument("b.go")
+	if entry := h.app.recentEntryForOpenFolder(); entry == nil || entry.LastFile != "" {
+		t.Fatalf("closing the last tab must forget the file: %+v", entry)
+	}
+}

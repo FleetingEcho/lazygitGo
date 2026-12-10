@@ -251,6 +251,15 @@ func installPythonLanguageServer(ctx context.Context, toolsDir string, profile l
 	if _, err := os.Stat(venvProgram); err != nil {
 		return languageServerInstallation{}, fmt.Errorf("find installed %s executable: %w", packageName, err)
 	}
+	// ty and Ruff are native programs that pip only places in the environment.
+	// They carry no Python entry point, and no staging path, so run them as
+	// they are.
+	if !pythonScriptHasShebang(venvProgram) {
+		return languageServerInstallation{
+			Path: venvProgram, Arguments: append([]string(nil), profile.Arguments...),
+			ProbeArguments: append([]string(nil), profile.VersionArguments...),
+		}, nil
+	}
 	// pip's console scripts embed the staging interpreter in their shebang.
 	// Resolve the same entry point through the interpreter instead, so staging
 	// can be renamed without leaving a launcher that names the deleted path.
@@ -272,6 +281,19 @@ raise SystemExit(entry.load()())
 		Path: venvPython, Arguments: append([]string{launcher}, profile.Arguments...),
 		ProbeArguments: append([]string{launcher}, profile.VersionArguments...),
 	}, nil
+}
+
+// pythonScriptHasShebang reports that the file is a script ("#!"), which names
+// the interpreter that pip used, rather than a native executable.
+func pythonScriptHasShebang(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return true
+	}
+	defer file.Close()
+	head := make([]byte, 2)
+	n, _ := io.ReadFull(file, head)
+	return n == 2 && head[0] == '#' && head[1] == '!'
 }
 
 func findFirstExecutable(names ...string) (string, error) {
