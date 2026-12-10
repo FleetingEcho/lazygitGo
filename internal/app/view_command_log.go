@@ -40,10 +40,13 @@ func (a *app) commandLogModal() {
 			panel.Children(func() {
 				a.commandLogHeader()
 				ui.Divider()
-				a.commandLogTools()
-				a.commandLogBody()
-				ui.Divider()
-				a.commandLogFooter()
+				a.commandLogTabs()
+				ui.Show(live(func() bool { return a.commandLogNotifications }), a.notificationLog, func() {
+					a.commandLogTools()
+					a.commandLogBody()
+					ui.Divider()
+					a.commandLogFooter()
+				})
 			})
 		})
 	})
@@ -65,17 +68,31 @@ func (a *app) commandLogHeader() {
 		ui.Icon(logIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Accent))
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(tr("Command log")).Style(s.FontSize(19), s.FontWeight(s.Bold))
-			ui.Text(tr("Git, hosting and custom commands run in this workspace, with what they printed.")).
-				Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			ui.Text(live(func() string {
+				if a.commandLogNotifications {
+					return tr("Notifications for this workspace.")
+				}
+				return tr("Git, hosting and custom commands run in this workspace, with what they printed.")
+			})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
-		ui.Badge(live(func() string { return strconv.Itoa(len(a.commandLogVisibleEntries())) })).Label(tr("Matching commands"))
-		iconButton("Copy log", "Copy every command and its output", copyIcon, none, func() {
-			entries := a.commandLogVisibleEntries()
-			services.WriteClipboard(formatCommandLog(entries))
-			a.notify("success", "Copied command log", trf("%d commands", len(entries)))
-		})
-		iconButton("Clear log", "Clear the command log", trashIcon, none, func() {
-			a.confirmClearCommandLog(len(a.commandLogVisibleEntries()))
+		ui.Show(live(func() bool { return a.commandLogNotifications }), func() {
+			notificationCopyButton("Copy notifications", func() string {
+				var blocks []string
+				for _, record := range a.visibleNotifications() {
+					blocks = append(blocks, record.copyText())
+				}
+				return strings.Join(blocks, "\n\n")
+			}, func() bool { return len(a.visibleNotifications()) == 0 })
+		}, func() {
+			ui.Badge(live(func() string { return strconv.Itoa(len(a.commandLogVisibleEntries())) })).Label(tr("Matching commands"))
+			iconButton("Copy log", "Copy every command and its output", copyIcon, none, func() {
+				entries := a.commandLogVisibleEntries()
+				services.WriteClipboard(formatCommandLog(entries))
+				a.notify("success", "Copied command log", trf("%d commands", len(entries)))
+			})
+			iconButton("Clear log", "Clear the command log", trashIcon, none, func() {
+				a.confirmClearCommandLog(len(a.commandLogVisibleEntries()))
+			})
 		})
 		iconButton("Close command log", "Escape", closeIcon, nil, a.closeCommandLog)
 	})
