@@ -56,15 +56,15 @@ func richTooltipBase(anchor ui.Element, name string, read func() richTip) {
 						}
 					})
 				}
-				if tip.Body != "" {
-					ui.Text(tip.Body).Style(s.TextColor(s.Palette.TextMuted), small)
-				}
 				if tip.Notice != "" {
 					ui.Row().Style(s.Align(s.Start), s.Gap(8), s.Padding(7, 9), s.Background(s.Palette.Warning.Alpha(0.14)),
 						s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.5)), rounded).Children(func() {
 						ui.Icon(softResetIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Warning), s.NoShrink(true))
 						ui.Text(tip.Notice).Style(s.TextColor(s.Palette.Text), small, s.Grow(1), s.MinWidth(0))
 					})
+				}
+				if tip.Body != "" {
+					ui.Text(tip.Body).Style(s.TextColor(s.Palette.TextMuted), small)
 				}
 				if len(tip.Mono) > 0 {
 					ui.Column().Style(s.Gap(4)).Children(func() {

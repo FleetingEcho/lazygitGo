@@ -2238,6 +2238,19 @@ func (s *gitSession) PushAllTags(ctx context.Context) error {
 	return nil
 }
 
+// FetchTags downloads every tag the remotes have, as `git fetch --tags` does.
+// It only adds tags: one that exists locally with another target is reported
+// by Git and left as it is.
+func (s *gitSession) FetchTags(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if out, err := s.cmd.New([]string{"git", "fetch", "--tags"}).PromptOnCredentialRequest(nil).RunWithOutput(); err != nil {
+		return fmt.Errorf("fetch tags: %w%s", err, commandOutputSummary(out))
+	}
+	return nil
+}
+
 // DeleteRemoteTag removes the tag from the remote without touching the
 // local tag.
 func (s *gitSession) DeleteRemoteTag(ctx context.Context, remote string, name string) error {
@@ -4659,6 +4672,33 @@ func (s *gitSession) isUnbornBranch(branch string) bool {
 // only reads messages, so looking up the object separately also supports the
 // abbreviated hashes shown in the commit list. An unknown prefix falls back
 // to a message search: hexadecimal words can be prose too.
+// ReadCommit reads one commit by its full hash with a single `git show`: no
+// history search, no reachability walk and no line counts. A card that already
+// knows the hash (a blame line) needs only the commit's own fields, and the
+// search it would otherwise do also greps every message in history.
+func (s *gitSession) ReadCommit(ctx context.Context, hash string) (Commit, error) {
+	if err := ctx.Err(); err != nil {
+		return Commit{}, err
+	}
+	hash = strings.ToLower(strings.TrimSpace(hash))
+	if len(hash) < 4 || len(hash) > 64 || strings.Trim(hash, "0123456789abcdef") != "" {
+		return Commit{}, fmt.Errorf("read commit: %q is not a commit hash", hash)
+	}
+	command, err := s.commandContext(ctx, []string{"git", "show", "--no-patch", "--decorate=full", commitLogFormat, hash + "^{commit}", "--"})
+	if err != nil {
+		return Commit{}, fmt.Errorf("read commit: %w", err)
+	}
+	output, err := s.runWithOutputContext(ctx, command)
+	if err != nil {
+		return Commit{}, fmt.Errorf("read commit: %w", err)
+	}
+	commits := parseCommitLog(output)
+	if len(commits) != 1 {
+		return Commit{}, fmt.Errorf("commit %s was not found", hash)
+	}
+	return commits[0], nil
+}
+
 func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, query, branch string) (commits []Commit, hashQuery bool, err error) {
 	if len(query) < 4 || len(query) > 64 {
 		return nil, false, nil

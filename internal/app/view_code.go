@@ -68,7 +68,7 @@ func (a *app) codeFileExplorer() {
 	explorer := ui.Column().Style(s.Grow(1), s.MinHeight(0))
 	explorer.Children(func() {
 		field := ui.SearchField(bind(&a.code.filter))
-		field.Placeholder(tr("Filter files (Ctrl+P)"))
+		field.Placeholder(tr("Filter files"))
 		field.OnChange(handler(func() {
 			if a.code.treeDirty || a.code.appliedFilter != a.code.filter {
 				a.syncCodeTree()
@@ -387,6 +387,7 @@ func (a *app) codeEditorActionsButton() {
 
 func (a *app) codeSearchSidebar() {
 	submit := handler(a.beginCodeSearch)
+	ui.Show(live(a.codeSearchIndexStoppedBannerShown), a.codeSearchIndexStoppedBanner)
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
 		input := ui.SearchField(bind(&a.code.searchQuery))
 		input.Placeholder(tr("Search in files"))
@@ -1183,6 +1184,14 @@ func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdo
 	}
 	follow()
 	ui.Watch(uiRevision().Get, func(_, _ int) { follow() })
+	// The caret's line is the editor's own signal: the blame note beside the
+	// current line follows it without any other change asking the app to look.
+	ui.Watch(func() int {
+		if document.state == nil {
+			return 0
+		}
+		return document.state.CursorPos().Line
+	}, func(_, _ int) { follow() })
 	view := func() {
 		a.keyboardPane("code-editor", editor.View(document.state)).Label(tr("Code editor")).
 			Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))

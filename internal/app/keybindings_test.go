@@ -353,3 +353,18 @@ func TestShortcutListOpensWithoutAFocusedButton(t *testing.T) {
 		t.Fatal("Escape did not close the list")
 	}
 }
+
+// The sidebar has one icon per section, in the sections' order: an extra or a
+// missing entry gives every later section its neighbour's icon.
+func TestSectionIconsMatchTheSections(t *testing.T) {
+	if len(sectionIcons) != len(workspaceSections) {
+		t.Fatalf("%d icons for %d sections", len(sectionIcons), len(workspaceSections))
+	}
+	for section, icon := range map[int]*ui.SVG{
+		sectionBranches: branchesIcon, sectionCompare: compareIcon, sectionReflog: reflogIcon, sectionPullRequests: pullRequestIcon,
+	} {
+		if sectionIcons[section] != icon {
+			t.Errorf("section %q has the wrong icon", workspaceSections[section])
+		}
+	}
+}

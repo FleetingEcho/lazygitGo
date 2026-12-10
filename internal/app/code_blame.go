@@ -25,33 +25,29 @@ const (
 // editor hover. The hover itself remains editor-owned, so moving into the card
 // keeps it open and pressing a button never turns it into a modal dialog.
 type codeBlameHoverState struct {
-	open           bool
-	source         *codeDocument
-	path           string
-	line           int
-	blame          repository.BlameLine
-	commit         repository.Commit
-	description    string
-	files          []repository.CommitFile
-	filesLoaded    bool
-	filesCollapsed bool
-	infoExpanded   bool
-	loading        bool
-	// statsLoading is true while the file list is shown and its line counts
-	// are still being counted.
-	statsLoading bool
-	// fileCount is how many files the commit changed, -1 when unknown. The files
-	// are never read by themselves: loadFiles starts that read when the user
-	// asks. filesLoading is true while it runs, and
-	// filesLarge when the commit is too big to list whole or count lines of.
-	fileCount int
-	// filesCounting is true while the count of changed files is being read, and
-	// fileCountUnknown when it took too long to give one.
+	open        bool
+	source      *codeDocument
+	path        string
+	line        int
+	blame       repository.BlameLine
+	commit      repository.Commit
+	description string
+	// lineDiff is how the commit changed this line: the hunk that holds it.
+	// lineDiffLoading is true while it is read.
+	lineDiff        []repository.DiffLine
+	lineDiffLoading bool
+	loading         bool
+	// fileCount is how many files the commit changed, -1 when unknown, and
+	// filesCounting is true while it is being read. fileCountUnknown says the
+	// count took too long to give one.
+	fileCount        int
 	filesCounting    bool
 	fileCountUnknown bool
-	// linesCounted is true once the files carry their added and deleted lines;
-	// a commit too big to count shows none rather than zeros.
-	linesCounted bool
+	// statsLoading is true while the commit's line totals are counted; they are
+	// only read for a commit of up to repository.LargeCommitFileLimit files.
+	statsLoading         bool
+	totalsLoaded         bool
+	linesAdded, linesDel int
 	// minHeight is the tallest the card has been: it never shrinks, so it does
 	// not move as its content changes.
 	minHeight float32
@@ -59,9 +55,6 @@ type codeBlameHoverState struct {
 	// is the toolkit renderer's state for it.
 	descriptionRaw bool
 	markdown       *markdown.Options
-	loadFiles      func()
-	filesLoading   bool
-	filesLarge     bool
 	loadError      string
 	token          uint64
 	// cancel stops what the card is loading when it closes.
@@ -615,19 +608,14 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 	hover.blame = blame
 	hover.commit = repository.Commit{}
 	hover.description = ""
-	hover.files = nil
-	hover.filesLoaded = false
+	hover.lineDiff = nil
+	hover.lineDiffLoading = false
 	hover.minHeight = codeBlameStartHeight
-	hover.filesLoading = false
-	hover.filesLarge = false
 	hover.fileCount = -1
 	hover.filesCounting = false
 	hover.fileCountUnknown = false
-	hover.linesCounted = false
-	hover.loadFiles = nil
-	hover.filesCollapsed = false
-	// More info starts open: the author, date and totals are what the card is for.
-	hover.infoExpanded = true
+	hover.totalsLoaded = false
+	hover.linesAdded, hover.linesDel = 0, 0
 	hover.descriptionRaw = false
 	hover.loading = false
 	hover.statsLoading = false
@@ -660,98 +648,30 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 	}
 	visible := func() bool { return a.workspaceTab == sectionCode && a.activeCodeDocument() == document }
 
-	// readFiles lists the commit's files off the UI goroutine. A commit over
-	// repository.LargeCommitFileLimit files is never diffed: only its first paths
-	// are listed, and large is set.
-	readFiles := func(commit repository.Commit) (files []repository.CommitFile, large bool, err error) {
-		if capped, ok := session.(repository.CappedCommitFilesSession); ok {
-			return capped.CommitFilesCapped(ctx, commit)
-		}
-		if _, ok := session.(repository.CommitStatsSession); ok {
-			// The files come first, without their line counts: counting lines
-			// is what takes long in a big commit, and the list is useful
-			// without it.
-			files, err = requireHistorySession(session).CommitFilesWithoutStats(ctx, commit)
-			return files, false, err
-		}
-		files, err = requireHistorySession(session).CommitFiles(ctx, commit)
-		return files, false, err
-	}
-	stats, statsAvailable := session.(repository.CommitStatsSession)
-	wantStats := func(files []repository.CommitFile, large bool, err error) bool {
-		return statsAvailable && !large && err == nil && len(files) > 0 && ctx.Err() == nil
-	}
-	// showFiles runs on the UI goroutine and puts the list on the card.
-	showFiles := func(files []repository.CommitFile, large bool, filesErr error, counting bool) {
-		hover.filesLoading = false
-		// Without a separate count the files come with their lines; a large
-		// commit has none, and neither has one still being counted.
-		hover.linesCounted = !large && !counting && !statsAvailable
-		hover.statsLoading = counting
-		hover.files = files
-		hover.filesLarge = large
-		hover.filesLoaded = filesErr == nil
-		if filesErr != nil {
-			hover.loadError = strings.TrimSpace(hover.loadError + "\n" + safeError(filesErr))
-		}
-	}
-	// countLines fills the line counts in after the list is shown. They are
-	// dropped if the card was closed meanwhile: closing it kills the git process
-	// counting them.
-	countLines := func(commit repository.Commit) {
-		counts, statsErr := stats.CommitFileStats(ctx, commit)
-		a.updateChanged(func() bool {
-			defer a.guardCodeBlame(document)
-			if stale() {
-				return false
-			}
-			hover.statsLoading = false
-			if statsErr == nil {
-				hover.linesCounted = true
-				for i := range hover.files {
-					count := counts[hover.files[i].Path]
-					hover.files[i].LinesAdded, hover.files[i].LinesDeleted = count.Added, count.Deleted
-				}
-			} else if ctx.Err() == nil {
-				hover.loadError = strings.TrimSpace(hover.loadError + "\n" + safeError(statsErr))
-			}
-			return visible()
-		})
-	}
-	// loadFiles is what the "Show changed files" button starts for a big commit.
-	loadFiles := func(commit repository.Commit) {
-		defer a.recoverBackground()
-		files, large, filesErr := readFiles(commit)
-		counting := wantStats(files, large, filesErr)
-		a.updateChanged(func() bool {
-			defer a.guardCodeBlame(document)
-			if stale() {
-				return false
-			}
-			showFiles(files, large, filesErr, counting)
-			return visible()
-		})
-		if counting {
-			countLines(commit)
-		}
-	}
-
 	go func() {
 		defer a.recoverBackground()
-		commits, err := requireCommitSearchSession(session).SearchCommits(ctx, repository.CommitFilter{Query: blame.Hash, Limit: 1})
-		if err == nil && (len(commits) != 1 || commits[0].Hash != blame.Hash) {
+		var commit repository.Commit
+		var err error
+		if reader, ok := session.(repository.CommitReadSession); ok {
+			// The hash is known: one read, not a search of all history.
+			commit, err = reader.ReadCommit(ctx, blame.Hash)
+		} else {
+			var commits []repository.Commit
+			if commits, err = requireCommitSearchSession(session).SearchCommits(ctx, repository.CommitFilter{Query: blame.Hash, Limit: 1}); err == nil && len(commits) == 1 {
+				commit = commits[0]
+			}
+		}
+		if err == nil && commit.Hash != blame.Hash {
 			err = fmt.Errorf("commit %s was not found", strings.TrimSpace(shortBlameHash(blame.Hash)))
 		}
 		var message repository.CommitMessage
 		var messageErr error
-		// The files never load by themselves: the card says how many there are
-		// and waits for the user to ask. Counting reads every changed path, which
-		// takes a while for a commit of a hundred thousand files, so the card is
-		// shown first and the count follows on its own.
-		counter, canCount := session.(repository.CommitFileCountSession)
 		if err == nil {
-			message, messageErr = requireHistorySession(session).CommitMessage(ctx, commits[0])
+			message, messageErr = requireHistorySession(session).CommitMessage(ctx, commit)
 		}
+		lineReader, canReadLine := session.(repository.CommitLineChangeSession)
+		counter, canCount := session.(repository.CommitFileCountSession)
+		stats, canStat := session.(repository.CommitStatsSession)
 		a.updateChanged(func() bool {
 			defer a.guardCodeBlame(document)
 			if stale() {
@@ -762,31 +682,52 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 				hover.loadError = safeError(err)
 				return visible()
 			}
-			hover.commit = commits[0]
+			hover.commit = commit
 			hover.description = message.Description
+			hover.lineDiffLoading = canReadLine
 			hover.filesCounting = canCount
 			if messageErr != nil {
 				hover.loadError = safeError(messageErr)
 			}
-			commit := commits[0]
-			hover.loadFiles = func() {
-				if hover.filesLoading || hover.filesLoaded {
-					return
-				}
-				hover.filesLoading = true
-				go loadFiles(commit)
-			}
 			return visible()
 		})
-		if err != nil || !canCount || ctx.Err() != nil {
+		if err != nil || ctx.Err() != nil {
+			return
+		}
+		// How this commit changed this line: one file's diff, whatever the
+		// commit's size.
+		if canReadLine {
+			path := blame.CommitPath
+			if path == "" {
+				path = sourcePath
+			}
+			lines, lineErr := lineReader.CommitLineChange(ctx, commit, path, blame.CommitLine)
+			a.updateChanged(func() bool {
+				defer a.guardCodeBlame(document)
+				if stale() {
+					return false
+				}
+				hover.lineDiffLoading = false
+				if lineErr == nil {
+					hover.lineDiff = lines
+				} else if ctx.Err() == nil {
+					hover.loadError = strings.TrimSpace(hover.loadError + "\n" + safeError(lineErr))
+				}
+				return visible()
+			})
+		}
+		if !canCount || ctx.Err() != nil {
 			return
 		}
 		countCtx, stopCounting := context.WithTimeout(ctx, codeBlameCountTimeout)
-		count, countErr := counter.CommitFileCount(countCtx, commits[0])
+		count, countErr := counter.CommitFileCount(countCtx, commit)
 		stopCounting()
 		if ctx.Err() != nil {
 			return
 		}
+		// The line totals are read only for a commit that is not huge: counting
+		// lines is what takes long, and the files count alone says it is big.
+		wantTotals := countErr == nil && canStat && count > 0 && count <= repository.LargeCommitFileLimit
 		a.updateChanged(func() bool {
 			defer a.guardCodeBlame(document)
 			if stale() {
@@ -795,24 +736,33 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 			hover.filesCounting = false
 			if countErr == nil {
 				hover.fileCount = count
-				// A small commit shows its files, and counts their lines, by
-				// itself; a bigger one waits for the button.
-				if count <= codeBlameAutoLoadFiles && hover.loadFiles != nil {
-					hover.loadFiles()
-				}
 			} else {
-				// Too many to count in the time allowed: say so, and the
-				// files still list from the first 500 on request.
 				hover.fileCountUnknown = true
+			}
+			hover.statsLoading = wantTotals
+			return visible()
+		})
+		if !wantTotals {
+			return
+		}
+		counts, statsErr := stats.CommitFileStats(ctx, commit)
+		a.updateChanged(func() bool {
+			defer a.guardCodeBlame(document)
+			if stale() {
+				return false
+			}
+			hover.statsLoading = false
+			if statsErr == nil {
+				for _, one := range counts {
+					hover.linesAdded += one.Added
+					hover.linesDel += one.Deleted
+				}
+				hover.totalsLoaded = true
 			}
 			return visible()
 		})
 	}()
 }
-
-// codeBlameAutoLoadFiles is how many changed files a commit may have for the card
-// to list them, and count their lines, without being asked.
-const codeBlameAutoLoadFiles = 100
 
 // codeBlameCountTimeout is how long the card spends counting a commit's files.
 const codeBlameCountTimeout = 8 * time.Second
@@ -833,9 +783,8 @@ func (a *app) closeCodeBlameDetails() {
 	hover.source = nil
 	hover.loading = false
 	hover.statsLoading = false
-	hover.filesLoading = false
+	hover.lineDiffLoading = false
 	hover.filesCounting = false
-	hover.loadFiles = nil
 	if hover.cancel != nil {
 		// Whatever the card was still reading stops with it.
 		hover.cancel()

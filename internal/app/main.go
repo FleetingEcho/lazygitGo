@@ -125,13 +125,16 @@ type app struct {
 	keyboardCurrentGroup string
 	keybindingsScope     string
 	keybindingsReveal    string
-	keyboardLastList     *listState
-	keyboardLineAnchor   int
-	keyboardCopied       []repository.Commit
-	keyboardPanes        []keyboardPane
-	keyboardHandles      map[string]*ui.Element
-	keyboardFocus        string
-	keyboardOrigin       map[string]string
+	// refUses counts the refs each short name could mean, for snapshot refUsesSeq.
+	refUses            map[string]int
+	refUsesSeq         uint64
+	keyboardLastList   *listState
+	keyboardLineAnchor int
+	keyboardCopied     []repository.Commit
+	keyboardPanes      []keyboardPane
+	keyboardHandles    map[string]*ui.Element
+	keyboardFocus      string
+	keyboardOrigin     map[string]string
 	// The panes and stops where they sat when last read (layoutKeys): each
 	// run of buttons side by side is one keyboard stop. paneEntries are the
 	// panes the views made, and keyWindow their window.

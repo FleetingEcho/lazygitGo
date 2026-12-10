@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	s "github.com/egoist/mygo/style"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ type comparisonState struct {
 	// typed ref: the merge base of a branch-changes comparison.
 	appliedBase  string
 	commits      compareCommitsState
+	conflicts    compareConflictsState
 	files        []repository.CommitFile
 	filesLoading bool
 	filesError   string
@@ -157,6 +159,10 @@ func (a *app) beginCompare() {
 	a.compare.diffError = ""
 	a.compare.wholeDiffLoading = false
 	a.compare.token++
+	if a.compare.mode == compareModeConflicts {
+		a.startConflictCheck(from, to)
+		return
+	}
 
 	session := a.session
 	generation := a.generation
@@ -402,6 +408,25 @@ const (
 
 // swapRefsTooltip says what swapping does in each mode: the two read the
 // direction very differently, which the icon alone cannot show.
+const fetchAndCompareTooltip = "Fetch from the remotes, then run the comparison again.\nRemote refs such as origin/main move to what the remote has now; your local branches do not change."
+
+// fetchAndCompare brings the remote-tracking refs up to date, which a
+// comparison only reads as of the last fetch, and then reads the applied
+// comparison again.
+func (a *app) fetchAndCompare() {
+	if a.compare.appliedFrom == "" {
+		return
+	}
+	a.beginRepositoryActionMessage(tr(a.fetchSuccessMessage()), "", func(ctx context.Context, session repository.Session) error {
+		return a.fetchWithSetting(ctx, session)
+	}, func() {
+		if a.compare.appliedFrom != "" {
+			a.compare.filesLoading = false
+			a.beginCompare()
+		}
+	})
+}
+
 const swapRefsTooltip = "Swap the From and To refs.\nBranch changes: shows what To added since the refs diverged, so swapping shows the other side's changes.\nExact difference: compares the same two ends, so swapping only reverses additions and deletions."
 
 func compareHeaderIconButton(label, tooltip string, icon *ui.SVG, disabled func() bool, run func()) {
@@ -447,6 +472,9 @@ func (a *app) comparePage() {
 				compareHeaderIconButton("Refresh comparison", "Refresh comparison", refreshIcon, func() bool {
 					return a.compare.appliedFrom == "" || a.compare.filesLoading
 				}, a.refreshAppliedCompare)
+				compareHeaderIconButton("Fetch and compare again", fetchAndCompareTooltip, fetchIcon, func() bool {
+					return a.compare.appliedFrom == "" || a.compare.filesLoading || a.actionBusy || len(a.snapshot.Remotes) == 0
+				}, a.fetchAndCompare)
 				compareHeaderIconButton("Cancel comparison", "Cancel comparison", closeIcon, nil, a.resetComparePage)
 			})
 			ui.DynamicOn(live(a.compareDirection), func(direction string) {
@@ -465,7 +493,7 @@ func (a *app) comparePage() {
 // written source → target, the reverse of a diff's from → to, so the two
 // inputs say which one is the branch being merged into.
 func (a *app) compareRefCaptions() (from, to string) {
-	if a.compare.mode == compareModeBranch {
+	if a.compareMergeMode() {
 		return "Base (merge target)", "Compare (changes to merge)"
 	}
 	return "From ref", "To ref"
@@ -479,6 +507,9 @@ func (a *app) compareDirection() string {
 		return ""
 	}
 	from, to = shortCompareRevision(from), shortCompareRevision(to)
+	if a.compare.mode == compareModeConflicts {
+		return trf("Checks whether merging %[1]s into %[2]s would conflict. Nothing is changed.", to, from)
+	}
 	if a.compare.mode == compareModeBranch {
 		return trf("Shows what merging %[1]s into %[2]s would bring in.", to, from)
 	}
@@ -534,6 +565,59 @@ func (a *app) compareRefInput(label, placeholder string, value *string, submit f
 	})
 }
 
+// preferShortRef writes a full ref as the name people use ("main",
+// "origin/main") when that name picks out only that ref. Where a branch, a tag
+// or a remote branch share the name, Git would pick for the user, so the full
+// ref stays.
+func (a *app) preferShortRef(ref string) string {
+	var short string
+	switch {
+	case strings.HasPrefix(ref, "refs/heads/"):
+		short = strings.TrimPrefix(ref, "refs/heads/")
+	case strings.HasPrefix(ref, "refs/remotes/"):
+		short = strings.TrimPrefix(ref, "refs/remotes/")
+	case strings.HasPrefix(ref, "refs/tags/"):
+		short = strings.TrimPrefix(ref, "refs/tags/")
+	default:
+		return ref
+	}
+	if short == "" || short == "HEAD" || strings.HasPrefix(short, "-") {
+		return ref
+	}
+	uses := a.refNameUses()[short]
+	if uses != 1 {
+		return ref
+	}
+	return short
+}
+
+// refNameUses counts how many refs each short name could mean: a local branch,
+// a tag and a remote branch each use theirs. It is built once per snapshot, as
+// a repository can have thousands of refs and the choices ask for every one.
+func (a *app) refNameUses() map[string]int {
+	if a.refUsesSeq == a.snapshotSeq && a.refUses != nil {
+		return a.refUses
+	}
+	uses := make(map[string]int, len(a.snapshot.Branches)+len(a.snapshot.Tags))
+	for _, branch := range a.snapshot.Branches {
+		uses[branch.Name]++
+	}
+	for _, tag := range a.snapshot.Tags {
+		uses[tag.Name]++
+	}
+	for _, remote := range a.snapshot.Remotes {
+		for _, branch := range remote.Branches {
+			name := branch.RemoteName
+			if name == "" {
+				name = remote.Name
+			}
+			uses[name+"/"+branch.Name]++
+		}
+	}
+	a.refUses, a.refUsesSeq = uses, a.snapshotSeq
+	return uses
+}
+
 // compareRefChoices lists familiar revisions on click and narrows them while
 // the user types. Keep the list bounded for repositories with many refs.
 func (a *app) compareRefChoices(typed string, filtering bool) []string {
@@ -542,7 +626,7 @@ func (a *app) compareRefChoices(typed string, filtering bool) []string {
 	add := func(ref string) {
 		if ref != "" && !seen[ref] {
 			seen[ref] = true
-			choices = append(choices, ref)
+			choices = append(choices, a.preferShortRef(ref))
 		}
 	}
 	add("HEAD")
@@ -583,6 +667,16 @@ func (a *app) compareRefChoices(typed string, filtering bool) []string {
 }
 
 func (a *app) compareResults() {
+	ui.DynamicOn(live(func() bool { return a.compare.mode == compareModeConflicts }), func(conflicts bool) {
+		if conflicts {
+			a.compareConflictsView()
+			return
+		}
+		a.compareFileResults()
+	})
+}
+
+func (a *app) compareFileResults() {
 	type shown struct {
 		loading, unread, none, nothing, commits bool
 		err                                     string
