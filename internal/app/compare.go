@@ -283,6 +283,7 @@ func (a *app) selectCompareFileRow(row int) {
 }
 
 func (a *app) clearCompareDiff() {
+	a.compare.conflicts.hunks = 0
 	a.compare.diffKey = ""
 	a.compare.diffPatch = ""
 	a.compare.diffState = nil
@@ -353,7 +354,7 @@ func (a *app) compareDiffViewOptions(fullscreen bool) {
 	type options struct {
 		whitespace, split, connectors, wrap, moved, max, whole bool
 	}
-	ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.DynamicOn(live(func() options {
 			return options{a.compare.options.IgnoreWhitespace, a.diffSplit, diffConnectors.Load(), a.diffWrap,
 				diffMovedLines.Load(), a.paneMax.on, a.diffWholeFile}
@@ -362,11 +363,13 @@ func (a *app) compareDiffViewOptions(fullscreen bool) {
 				diffWhitespaceIcon, now.whitespace, nil, a.toggleDiffWhitespace)
 			compareDiffActionButton("Show whole file", wholeFileTooltip, wholeFileIcon, now.whole, nil, a.toggleWholeFile)
 
-			layoutTooltip, layoutIcon := "Switch to side-by-side diff", diffSplitIcon
+			// The icon is the layout in use, lit while it is side by side; the
+			// tooltip says what a click does.
+			layoutTooltip, layoutIcon := "Switch to side-by-side diff", diffUnifiedIcon
 			if now.split {
-				layoutTooltip, layoutIcon = "Switch to unified diff", diffUnifiedIcon
+				layoutTooltip, layoutIcon = "Switch to unified diff", diffSplitIcon
 			}
-			compareDiffActionButton("Toggle diff layout", layoutTooltip, layoutIcon, false, nil, a.toggleDiffLayout)
+			compareDiffActionButton("Toggle diff layout", layoutTooltip, layoutIcon, now.split, nil, a.toggleDiffLayout)
 			if now.split {
 				tip := "Show connecting bands between the sides"
 				if now.connectors {
@@ -508,7 +511,7 @@ func (a *app) compareDirection() string {
 	}
 	from, to = shortCompareRevision(from), shortCompareRevision(to)
 	if a.compare.mode == compareModeConflicts {
-		return trf("Checks whether merging %[1]s into %[2]s would conflict. Nothing is changed.", to, from)
+		return ""
 	}
 	if a.compare.mode == compareModeBranch {
 		return trf("Shows what merging %[1]s into %[2]s would bring in.", to, from)
@@ -802,7 +805,10 @@ func (a *app) compareFileListRow(item commitFileRow, row ui.ListRow) {
 	guides.decorate(element, item.tree, row).Children(func() {
 		fileTypeMark(file.Path, 13, row.Selected)
 		ui.Text(item.tree.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
-		ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
+		if a.compare.mode != compareModeConflicts {
+			// A conflict's files are not counted: there is no line figure to show.
+			ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
+		}
 		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {
 			if row.Selected() {
 				return s.TextColor(s.Palette.AccentText)
@@ -839,6 +845,7 @@ func (a *app) compareDiffPane() {
 				return
 			}
 			a.diffTabStrip()
+			a.compareConflictNote(path)
 			ui.Row().Role(ui.RoleRegion).Label(tr("File diff")).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Show(live(a.diffTabsVisible), func() { ui.Spacer() }, func() {
 					ui.Text(path).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(path)
@@ -871,7 +878,28 @@ func (a *app) compareDiffPane() {
 				case now.diff != nil:
 					a.keyboardDiffViewer(now.diff)
 				default:
-					ui.Column().Style(center).Children(func() { ui.Text(tr("No textual diff")).Style(muted) })
+					ui.Column().Style(center).Children(func() {
+						reasons := a.compareConflictReasons(path)
+						if len(reasons) == 0 {
+							ui.Text(tr("No textual diff")).Style(muted)
+							return
+						}
+						ui.Column().Style(s.MaxWidth(s.Percent(90)), s.Padding(14, 16), s.Gap(10), s.BorderWidth(1),
+							s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface),
+							themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+							ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+								ui.Icon(conflictIcon).Style(s.FontSize(16), s.NoShrink(true), s.TextColor(s.Palette.Warning))
+								ui.Text(tr("No textual diff")).Style(s.FontWeight(s.Bold))
+							})
+							ui.Text(tr("This conflict has no text to compare, as a binary file, a link or a mode change. Git said:")).Style(muted, smallText(1))
+							ui.Column().Style(s.Gap(4), s.Padding(8, 10), s.Background(s.Palette.Background),
+								themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+								for _, reason := range reasons {
+									ui.Text(reason).Selectable().Style(s.Font(a.settings.BufferFont), smallText(1))
+								}
+							})
+						})
+					})
 				}
 			})
 		})
@@ -883,6 +911,9 @@ func (a *app) compareDiffPane() {
 // slower response for another file is dropped; token and generation reject
 // responses for a previous comparison or repository.
 func (a *app) startCompareDiff(key, from, to string, file repository.CommitFile) {
+	if a.compare.mode == compareModeConflicts {
+		key += "\x00" + strconv.Itoa(int(a.compare.conflicts.view))
+	}
 	if a.compare.diffKey == key {
 		return
 	}
@@ -899,8 +930,57 @@ func (a *app) startCompareDiff(key, from, to string, file repository.CommitFile)
 	whole := a.diffWholeFile
 	layout, wrap := a.diffLayout(), a.diffWrap
 	ctx := a.repositoryWork.Context()
+	conflictView := a.compare.conflicts.view
+	conflictTree := ""
+	if a.compare.mode == compareModeConflicts {
+		conflictTree = a.compare.conflicts.check.Tree
+	}
 	go func() {
 		defer a.recoverBackground()
+		if conflictTree != "" {
+			// A merge's conflict reads as its two sides, ours and theirs, with
+			// the conflicting hunks marked, as the conflict pane shows them.
+			if checker, ok := session.(mergeCheckSession); ok {
+				if text, readErr := checker.MergeCheckFile(ctx, conflictTree, file.Path); readErr == nil {
+					if sides := newConflictState(file.Path, text, 0); len(sides.regions) > 0 {
+						ours, theirs := sides.sidesTexts()
+						oursLines, theirsLines, baseLines := sides.sideLineRanges()
+						left, right := oursLines, theirsLines
+						switch conflictView {
+						case conflictViewBaseOurs:
+							ours, theirs = sides.baseText(), ours
+							left, right = baseLines, oursLines
+						case conflictViewBaseTheirs:
+							ours = sides.baseText()
+							left, right = baseLines, theirsLines
+						}
+						hunks := len(sides.regions)
+						state := &editor.DiffState{ContextLines: 3, Inline: editor.DiffInlineWordAlt,
+							Indicators: editor.DiffClassic, Layout: layout, Wrap: wrap,
+							Old: editor.NewBuffer(ours), New: editor.NewBuffer(theirs), Connectors: diffConnectors.Load()}
+						for _, r := range left {
+							state.Flagged = append(state.Flagged, editor.DiffFlag{Side: editor.DiffOld, First: r[0], Last: r[1]})
+						}
+						for _, r := range right {
+							state.Flagged = append(state.Flagged, editor.DiffFlag{Side: editor.DiffNew, First: r[0], Last: r[1]})
+						}
+						language := editor.LanguageFor(file.Path)
+						state.Old.SetLanguage(language)
+						state.New.SetLanguage(language)
+						a.updateChanged(func() bool {
+							if generation != a.generation || token != a.compare.token || a.compare.diffKey != key {
+								return false
+							}
+							a.compare.diffLoading = false
+							a.compare.diffState = state
+							a.compare.conflicts.hunks = hunks
+							return a.workspaceTab == sectionCompare
+						})
+						return
+					}
+				}
+			}
+		}
 		diff, used, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
 			return requireHistorySession(session).CompareFileDiff(ctx, from, to, file, options)
 		})
