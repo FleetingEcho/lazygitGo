@@ -48,10 +48,14 @@ func (s *gitSession) interactiveRebase(commits []*models.Commit, start, end int,
 
 func (s *gitSession) moveCommits(commits []*models.Commit, start, end, offset int) error {
 	if s.sshClient == nil {
-		if offset < 0 {
-			return s.git.Rebase.MoveCommitsUp(commits, start, end)
+		// Newest first: moving up puts the range on top of the commit that many
+		// places above it, moving down on top of the commit that many places
+		// below its end (len(commits) goes below the last one).
+		destination := start + offset
+		if offset > 0 {
+			destination = end + 1 + offset
 		}
-		return s.git.Rebase.MoveCommitsDown(commits, start, end)
+		return s.git.Rebase.MoveCommitsTo(commits, start, end, min(destination, len(commits)), nil)
 	}
 	baseIndex := end + 1
 	if offset > 0 {
