@@ -807,39 +807,42 @@ type themeChoice struct {
 	build func() *ui.Theme
 }
 
-// themeNames keeps System first, then orders the palettes by WCAG relative
-// background luminance from lightest to darkest. Names break luminance ties.
+// themeNames keeps System first, then the light palettes, then the dark ones.
+// Within each, the familiar GitHub and VS Code looks come first, and a family
+// stays together, its variants side by side, so one is found beside the others.
 var themeNames = []string{
 	"System",
+	// Light.
 	"GitHub Light",
-	"High Contrast Light",
 	"Light Modern",
-	"Sage",
+	"High Contrast Light",
 	"Snow",
+	"Paper",
 	"Cream",
-	"Lavender",
+	"Sage",
 	"Mint",
 	"Sky",
-	"Paper",
+	"Lavender",
 	"Typewriter",
-	"Catppuccin Frappé",
-	"Nord",
+	// Dark.
+	"GitHub Dark",
+	"Dark Modern",
+	"High Contrast",
 	"One Dark",
 	"Dracula",
-	"Fleeting Night",
-	"Tokyo Night Storm",
-	"Catppuccin Macchiato",
-	"Gruvbox Dark",
-	"Typewriter Dark",
-	"Ayu Mirage",
-	"Fleeting Dark",
-	"Kanagawa Wave",
-	"Catppuccin Mocha",
-	"Dark Modern",
+	"Nord",
 	"Tokyo Night",
+	"Tokyo Night Storm",
+	"Catppuccin Mocha",
+	"Catppuccin Macchiato",
+	"Catppuccin Frappé",
+	"Gruvbox Dark",
+	"Ayu Mirage",
 	"Rosé Pine",
-	"GitHub Dark",
-	"High Contrast",
+	"Kanagawa Wave",
+	"Fleeting Dark",
+	"Fleeting Night",
+	"Typewriter Dark",
 }
 
 // retiredLightThemes maps themes that were replaced to their closest
