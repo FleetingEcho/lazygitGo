@@ -222,9 +222,15 @@ func (a *app) removeManagedLanguageServer(id string) {
 		return
 	}
 	root := a.settings.LanguageServers[id].Managed.Root
-	a.confirmAttention("Remove managed language server", profile.Name,
-		"Only lazygitGo's managed copy will be deleted. The enabled preference will be kept and PATH can be used afterwards.",
-		func() { a.beginManagedLanguageServerRemoval(id, root) })
+	// Asked directly: confirmAttention does nothing while a repository action is
+	// running or no repository is open, and this is a setting, not a Git action.
+	a.askConfirm(confirmRequest{
+		title:        "Remove managed language server",
+		message:      profile.Name,
+		detail:       tr("Only lazygitGo's managed copy will be deleted. The enabled preference will be kept and PATH can be used afterwards."),
+		confirmLabel: "Continue",
+		run:          func() { a.beginManagedLanguageServerRemoval(id, root) },
+	})
 }
 
 func (a *app) beginManagedLanguageServerRemoval(id, root string) {
@@ -266,8 +272,10 @@ func (a *app) beginManagedLanguageServerRemoval(id, root string) {
 			current.Arguments = nil
 			current.ProbeArguments = nil
 			current.Managed = nil
-			// Disabled is intentionally untouched. Built-in profiles are never
-			// custom here, and a blank path restores normal executable fallback.
+			current.Disabled = true
+			// Removing the server switches it off: an enabled server with
+			// nothing installed would only report errors. Enabling it again
+			// (or downloading it) is the user's choice.
 			if a.settings.LanguageServers == nil {
 				a.settings.LanguageServers = make(map[string]languageServerSettings)
 			}

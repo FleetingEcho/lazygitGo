@@ -3,7 +3,9 @@ package repository
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -65,6 +67,9 @@ func (s *gitSession) BlameWorkingTreeFile(ctx context.Context, path string) ([]B
 			}
 		}
 		return lines, nil
+	}
+	if errors.Is(err, ErrBlameTooLarge) {
+		return nil, err
 	}
 	// Git refuses a path absent from HEAD, including every path in an unborn
 	// repository. Those saved lines are new work, not an unusable blame view.
@@ -129,7 +134,37 @@ func (s *gitSession) blameFile(ctx context.Context, path string, head bool) ([]B
 	return s.blameRevision(ctx, revision, path)
 }
 
+// blameMaxFileBytes is the largest file that is blamed. Blame keeps a record
+// for every line, so a binary or generated file of many megabytes (an image,
+// an archive) cost gigabytes of memory for an annotation nobody reads.
+const blameMaxFileBytes = 4 << 20
+
+// ErrBlameTooLarge reports a file too big to blame.
+var ErrBlameTooLarge = errors.New("file is too large to blame")
+
+// blameSizeAllowed checks the blamed blob, and the working-tree file, before
+// git is asked to blame them.
+func (s *gitSession) blameSizeAllowed(revision, path string) bool {
+	rev := revision
+	if rev == "" {
+		rev = "HEAD"
+		if info, err := os.Stat(filepath.Join(s.git.RepoPaths.WorktreePath(), filepath.FromSlash(path))); err == nil && info.Size() > blameMaxFileBytes {
+			return false
+		}
+	}
+	output, err := s.cmd.New([]string{"git", "cat-file", "-s", rev + ":" + path}).DontLog().RunWithOutput()
+	if err != nil {
+		// Not at that revision: git blame reports it, as before.
+		return true
+	}
+	size, err := strconv.ParseInt(strings.TrimSpace(output), 10, 64)
+	return err != nil || size <= blameMaxFileBytes
+}
+
 func (s *gitSession) blameRevision(ctx context.Context, revision, path string) ([]BlameLine, error) {
+	if !s.blameSizeAllowed(revision, path) {
+		return nil, ErrBlameTooLarge
+	}
 	args := []string{"git", "blame", "--line-porcelain"}
 	if revision != "" {
 		args = append(args, revision)

@@ -394,3 +394,19 @@ func writeLanguageServerTestResponse(writer *bufio.Writer, id json.RawMessage, r
 	_, _ = writer.Write(message)
 	_ = writer.Flush()
 }
+
+// A linter such as Oxlint answers no hover: it is not asked, and a "method not
+// found" reply is no failure of the server.
+func TestServerWithoutHoverIsNotAskedAndMethodNotFoundIsQuiet(t *testing.T) {
+	linter := languageServerSupportedFeatures(json.RawMessage(`{"capabilities":{"codeActionProvider":true}}`))
+	if linter["textDocument/hover"] || linter["textDocument/definition"] || linter["textDocument/completion"] {
+		t.Fatalf("a linter was thought to answer hover: %v", linter)
+	}
+	full := languageServerSupportedFeatures(json.RawMessage(`{"capabilities":{"hoverProvider":true,"definitionProvider":{"workDoneProgress":true},"completionProvider":{"triggerCharacters":["."]}}}`))
+	if !full["textDocument/hover"] || !full["textDocument/definition"] || !full["textDocument/completion"] {
+		t.Fatalf("a full server's features were missed: %v", full)
+	}
+	if !isLanguageServerMethodNotFound(&languageServerRPCError{Code: -32601, Message: "Method not found"}) {
+		t.Fatal("-32601 is not recognised as method not found")
+	}
+}

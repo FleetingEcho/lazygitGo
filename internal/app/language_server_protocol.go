@@ -78,6 +78,13 @@ func (e *languageServerRPCError) Error() string {
 
 // ContentModified invalidates one request when the server's analysis changes.
 // It does not indicate a broken server and should not be shown as a UI error.
+// isLanguageServerMethodNotFound is a server saying it has no such request, as
+// a linter-only server does for hover. That is no failure of the server.
+func isLanguageServerMethodNotFound(err error) bool {
+	var rpcError *languageServerRPCError
+	return errors.As(err, &rpcError) && rpcError.Code == -32601
+}
+
 func isLanguageServerContentModified(err error) bool {
 	var rpcError *languageServerRPCError
 	return errors.As(err, &rpcError) && rpcError.Code == -32801
@@ -264,6 +271,9 @@ func languageServerSupportedFeatures(raw json.RawMessage) map[string]bool {
 		return nil
 	}
 	providers := map[string]string{
+		"textDocument/hover":               "hoverProvider",
+		"textDocument/definition":          "definitionProvider",
+		"textDocument/completion":          "completionProvider",
 		"textDocument/signatureHelp":       "signatureHelpProvider",
 		"textDocument/documentSymbol":      "documentSymbolProvider",
 		"textDocument/inlayHint":           "inlayHintProvider",

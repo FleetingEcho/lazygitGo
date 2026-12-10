@@ -145,11 +145,19 @@ func (a *app) requestFileEdit() {
 
 	go func() {
 		defer a.recoverBackground()
-		content, err := readWorkingFile(onDisk)
-		binary := err == nil && bytes.IndexByte(content, 0) >= 0
+		// A binary file that is no image is not read (see sniffBinaryFile).
+		var content []byte
+		var err error
+		binary, unread := false, false
+		if !isMediaPath(path) && sniffBinaryFile(onDisk) {
+			binary, unread = true, true
+		} else {
+			content, err = readWorkingFile(onDisk)
+			binary = err == nil && bytes.IndexByte(content, 0) >= 0
+		}
 		var preview *mediaPreview
 		var state *editor.State
-		if err == nil {
+		if err == nil && !unread {
 			if binary || isMediaPath(path) {
 				decoded := decodeMediaData(content)
 				if decoded.bitmap != nil {
