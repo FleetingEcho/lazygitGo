@@ -165,6 +165,57 @@ func (s *conflictState) sidesTexts() (current, incoming string) {
 	return joinConflictLines(cur, s.trailingNewline), joinConflictLines(inc, s.trailingNewline)
 }
 
+// sideLineRanges are the lines the conflicts take in each side's text as
+// sidesTexts and baseText write them: ours, theirs and the ancestor's. A
+// conflict whose side has no lines takes none there.
+func (s *conflictState) sideLineRanges() (ours, theirs, base [][2]int) {
+	var o, t, b int
+	at := 0
+	add := func(list *[][2]int, at, count int) {
+		if count > 0 {
+			*list = append(*list, [2]int{at, at + count - 1})
+		}
+	}
+	for _, region := range s.regions {
+		plain := region.start - at
+		o, t, b = o+plain, t+plain, b+plain
+		currentEnd := region.split
+		if region.hasBase() {
+			currentEnd = region.base
+		}
+		oursCount, theirsCount := currentEnd-region.start-1, region.end-region.split-1
+		baseCount := oursCount
+		if region.hasBase() {
+			baseCount = region.split - region.base - 1
+		}
+		add(&ours, o, oursCount)
+		add(&theirs, t, theirsCount)
+		add(&base, b, baseCount)
+		o, t, b = o+oursCount, t+theirsCount, b+baseCount
+		at = region.end + 1
+	}
+	return ours, theirs, base
+}
+
+// baseText is the file as the common ancestor had it: the ancestor's hunk in
+// place of every conflict that has one, and the current side's where the
+// markers carry no ancestor.
+func (s *conflictState) baseText() string {
+	var out []string
+	at := 0
+	for _, region := range s.regions {
+		out = append(out, s.lines[at:region.start]...)
+		if region.hasBase() {
+			out = append(out, s.lines[region.base+1:region.split]...)
+		} else {
+			out = append(out, s.lines[region.start+1:region.split]...)
+		}
+		at = region.end + 1
+	}
+	out = append(out, s.lines[at:]...)
+	return joinConflictLines(out, s.trailingNewline)
+}
+
 // joinConflictLines turns lines into text with the final newline the file was
 // written with. The review compares lines by their text, so the separator is
 // always "\n" even when the file on disk uses CRLF.

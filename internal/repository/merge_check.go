@@ -53,7 +53,7 @@ func (s *gitSession) CheckMerge(ctx context.Context, base, compare string) (Merg
 		}
 	}
 	stdout, stderr, err := s.cmd.New([]string{
-		"git", "merge-tree", "--write-tree", "--name-only", "--end-of-options", base, compare,
+		"git", "-c", "merge.conflictStyle=diff3", "merge-tree", "--write-tree", "--name-only", "--end-of-options", base, compare,
 	}).RunWithOutputs()
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return MergeCheck{}, ctxErr
