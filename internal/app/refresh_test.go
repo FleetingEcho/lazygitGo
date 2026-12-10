@@ -549,8 +549,8 @@ func TestFocusDuringAQuietRefreshDoesNotQueueAnotherRead(t *testing.T) {
 	s.activate(s.indexOf(tab))
 	<-session.started
 
-	s.handleWindowBlurred()
-	s.handleWindowFocused()
+	s.setWindowActivity(windowBackground)
+	s.setWindowActivity(windowForeground)
 	if tab.app.refreshPending {
 		t.Fatal("focus during a repository read queued another refresh")
 	}
@@ -767,13 +767,19 @@ func TestAQuietRefreshLeavesAnUnchangedRepositoryAlone(t *testing.T) {
 func TestShowingTheWindowRefreshesEveryPage(t *testing.T) {
 	s, tt, updated := newShellTester(t, repository.Snapshot{Root: "/work/picker"})
 	var first, second int32
-	readyCountingTab(s, "/work/first", &first)
-	readyCountingTab(s, "/work/second", &second)
+	firstTab := readyCountingTab(s, "/work/first", &first)
+	secondTab := readyCountingTab(s, "/work/second", &second)
 	redraw()
 	tt.Frame()
 
-	s.handleWindowHidden()
-	s.handleWindowShown()
+	s.setWindowActivity(windowHidden)
+	s.setWindowActivity(windowBackground)
+	s.autoRefreshTick(windowBackground)
+	if firstTab.app.refreshBusy || secondTab.app.refreshBusy {
+		t.Fatal("showing the window without focus read a repository")
+	}
+	s.setWindowActivity(windowForeground)
+	s.setWindowActivity(windowForeground) // restore and focus can report the same state
 	drainRefresh(t, updated, 2)
 
 	if got := atomic.LoadInt32(&first); got != 1 {
@@ -797,7 +803,7 @@ func TestTheAutoRefreshTimerFollowsWindowFocus(t *testing.T) {
 
 	// Visible and focused: the timer reads.
 	atomic.StoreInt32(&hits, 0)
-	s.autoRefreshTick()
+	s.autoRefreshTick(windowForeground)
 	drainRefresh(t, updated, 1)
 	if got := atomic.LoadInt32(&hits); got != 1 {
 		t.Fatalf("a visible, focused window was read %d times, want 1", got)
@@ -809,15 +815,15 @@ func TestTheAutoRefreshTimerFollowsWindowFocus(t *testing.T) {
 	}
 
 	// In the background the timer stands aside, and taking focus back reads.
-	s.handleWindowBlurred()
+	s.setWindowActivity(windowBackground)
 	if tab.app.codeSearchIndexActiveNow() {
 		t.Fatal("a blurred window still allows background index polling")
 	}
-	s.autoRefreshTick()
+	s.autoRefreshTick(windowBackground)
 	if tab.app.refreshBusy {
 		t.Fatal("a background window started a read from the timer")
 	}
-	s.handleWindowFocused()
+	s.setWindowActivity(windowForeground)
 	if !tab.app.codeSearchIndexActiveNow() {
 		t.Fatal("taking focus did not restore index activity")
 	}
@@ -827,12 +833,12 @@ func TestTheAutoRefreshTimerFollowsWindowFocus(t *testing.T) {
 	}
 
 	// In the tray nothing is read until the window is shown again.
-	s.handleWindowHidden()
-	s.autoRefreshTick()
+	s.setWindowActivity(windowHidden)
+	s.autoRefreshTick(windowHidden)
 	if tab.app.refreshBusy {
 		t.Fatal("a hidden window started a read from the timer")
 	}
-	s.handleWindowShown()
+	s.setWindowActivity(windowForeground)
 	drainRefresh(t, updated, 1)
 	if got := atomic.LoadInt32(&hits); got != 3 {
 		t.Fatalf("showing the window read the page %d times, want 3", got)

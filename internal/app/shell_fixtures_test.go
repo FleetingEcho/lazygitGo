@@ -71,6 +71,7 @@ func legacyWorkflowPreferences(settings appSettings) appSettings {
 func newShellTester(t *testing.T, snapshot repository.Snapshot) (*shell, *ui.Tester, *updates) {
 	t.Helper()
 	s := newShell(pathOpener{snapshot: snapshot})
+	s.setWindowActivity(windowForeground)
 	s.settings = legacyWorkflowPreferences(s.settings)
 	s.pathUserData = t.TempDir()
 	updated := newUpdates()

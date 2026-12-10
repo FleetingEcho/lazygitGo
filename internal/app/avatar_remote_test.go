@@ -579,8 +579,9 @@ func TestAvatarHiddenResultsPopulateCacheWithoutRepainting(t *testing.T) {
 				store.beginFrame(true) // the new page does not look up this author
 			case "window hidden":
 				shell := newShell(fakeOpener{})
+				shell.setWindowActivity(windowForeground)
 				shell.authorAvatars = store
-				shell.handleWindowHidden()
+				shell.setWindowActivity(windowHidden)
 			case "window closed":
 				store.cancel()
 			}
