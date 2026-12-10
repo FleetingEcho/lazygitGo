@@ -44,6 +44,11 @@ type languageServerTextPosition struct {
 }
 
 func (a *app) configureGoLanguageDocument(document *codeDocument) {
+	if document != nil && document.state != nil {
+		// A server that is not enabled yet takes no part below, but its file
+		// still earns the offer to install it.
+		a.offerLanguageServerInstall(document.path)
+	}
 	if document == nil || document.state == nil ||
 		(!strings.EqualFold(filepath.Ext(document.path), ".go") && !a.isAdditionalLanguageServerPath(document.path)) {
 		return
@@ -99,7 +104,6 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 		}
 		return false
 	}
-	a.offerLanguageServerInstall(document.path)
 }
 
 func languageServerPositionAt(text string, offset int) languageServerPosition {

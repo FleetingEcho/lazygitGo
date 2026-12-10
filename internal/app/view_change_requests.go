@@ -1856,8 +1856,8 @@ func (a *app) requestDiffState(item forge.ChangeRequest, file forge.ChangedFile,
 		return nil
 	}
 	if built != nil {
-		built.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
-		built.LineHeight = float32(a.settings.BufferLineHeight)
+		built.Font = selectedBufferFont(a.settings.DiffFont, a.settings.DiffFontSize, a.settings.DiffFontWeight)
+		built.LineHeight = float32(a.settings.DiffLineHeight)
 	}
 	state.diffState = built
 	a.showWholeFileResult(built, repository.DiffOptions{ContextLines: contextLines}, false)
@@ -2609,7 +2609,7 @@ func (a *app) discussionSnippet(detail forge.Detail, d forge.Discussion) {
 		}
 	}
 	code := restyled(func(*ui.Theme) s.Attr {
-		return s.Of(s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
+		return s.Of(s.Font(a.settings.DiffFont), s.FontSize(float32(a.settings.DiffFontSize)), s.FontWeight(s.Weight(a.settings.DiffFontWeight)))
 	})
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
 		ui.Text(d.Path).Selectable().Style(s.FontWeight(s.Bold), smallText(1), s.Padding(8, 12), s.Background(s.Palette.Surface))
@@ -2689,7 +2689,7 @@ func (a *app) changeRequestPatchView(detail forge.Detail, file forge.ChangedFile
 		canComment = canComment && detail.BaseSHA != "" && detail.StartSHA != ""
 	}
 	code := restyled(func(*ui.Theme) s.Attr {
-		return s.Of(s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
+		return s.Of(s.Font(a.settings.DiffFont), s.FontSize(float32(a.settings.DiffFontSize)), s.FontWeight(s.Weight(a.settings.DiffFontWeight)))
 	})
 	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
 	ui.Column().Style(s.Padding(6), s.Background(s.Palette.Surface)).Children(func() {

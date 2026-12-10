@@ -338,9 +338,7 @@ func TestShellCardRenameReachesTheTab(t *testing.T) {
 	redraw()
 	redraw()
 	tt.Frame()
-	if !updated.flushPending() && s.activeTab().app.historyLoading {
-		updated.waitForUpdate(t)
-	}
+	updated.waitForHistory(t, s.activeTab().app)
 	redraw()
 	redraw()
 	tt.Frame()

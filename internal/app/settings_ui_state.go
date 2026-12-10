@@ -10,6 +10,7 @@ import (
 type settingsUIState struct {
 	open                      bool
 	page                      int
+	typographyTab             *ui.Signal[int]
 	revealShortcuts           bool
 	conflictActionStyleChoice int
 	autoFetchChoice           int

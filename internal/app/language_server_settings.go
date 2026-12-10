@@ -28,7 +28,7 @@ var languageServerLookPath = lookPathLanguageServerProgram
 
 func (a *app) languageServerExecutableAvailable(profile languageServerProfile) bool {
 	executable := false
-	for _, program := range languageServerExecutableCandidates(a.settings.LanguageServers[profile.ID].Path, profile.Program) {
+	for _, program := range a.languageServerCandidates(profile) {
 		if _, err := languageServerLookPath(program); err == nil {
 			executable = true
 			break
@@ -143,10 +143,11 @@ func runLanguageServerVersionArguments(program string, arguments, versionArgumen
 }
 
 type languageServerDraft struct {
-	Enabled   bool
-	Path      string
-	Arguments string
-	Formatter string
+	Enabled     bool
+	Path        string
+	Arguments   string
+	Formatter   string
+	Environment string
 }
 
 func (a *app) loadGoLanguageServerDraft() {
@@ -169,7 +170,7 @@ func (a *app) loadAdditionalLanguageServerDrafts() {
 		a.lsp.drafts[profile.ID] = &languageServerDraft{
 			Enabled: languageServerProfileEnabled(a.settings.LanguageServers, profile),
 			Path:    server.Path, Arguments: strings.Join(server.Arguments, "\n"),
-			Formatter: server.Formatter,
+			Formatter: server.Formatter, Environment: server.PythonEnvironment,
 		}
 	}
 }
@@ -190,7 +191,8 @@ func (a *app) storeAdditionalLanguageServerDraft(id string) {
 	server := editLanguageServerLaunch(a.settings.LanguageServers[id], strings.TrimSpace(draft.Path), languageServerArguments(draft.Arguments))
 	server.Disabled = !draft.Enabled
 	server.Formatter = strings.TrimSpace(draft.Formatter)
-	if !draft.Enabled && !profile.EnabledByDefault && server.Custom == nil && server.Managed == nil && server.Formatter == "" {
+	server.PythonEnvironment = strings.TrimSpace(draft.Environment)
+	if !draft.Enabled && !profile.EnabledByDefault && server.Custom == nil && server.Managed == nil && server.Formatter == "" && server.PythonEnvironment == "" {
 		delete(a.settings.LanguageServers, id)
 	} else {
 		a.settings.LanguageServers[id] = server
