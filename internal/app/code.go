@@ -206,6 +206,8 @@ type codeState struct {
 	// structural operation whose explicit file-index reload already ran.
 	filesOperationRefresh bool
 	pendingReveal         string
+	// lastFileRestored is set once the file the page last had open was looked for.
+	lastFileRestored bool
 	// Empty directories are not returned by git ls-files, so newly created
 	// ones stay in the explorer until they get a file of their own.
 	extraDirectories map[string]bool
@@ -376,6 +378,7 @@ func (a *app) resetCode() {
 	a.code.recoveryInput = nil
 	a.code.recoveryInputValid = false
 	a.code.tabs = nil
+	a.code.lastFileRestored = false
 	a.code.active = ""
 	a.code.activeTab = 0
 	a.code.preview = ""
@@ -879,6 +882,9 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	document.pendingSelection = false
 	document.pendingSearchOptions = workspaceSearchOptions{}
 	a.code.active = path
+	if diskPath == "" && !readOnly {
+		a.rememberCodeFile(path)
+	}
 	a.trimCodePreviewCache()
 	for index, tab := range a.code.tabs {
 		if tab == path {

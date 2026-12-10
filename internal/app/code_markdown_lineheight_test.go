@@ -10,7 +10,7 @@ func TestMarkdownPreviewLineHeight(t *testing.T) {
 	h.tester.Click("Toggle Markdown preview")
 	h.refresh()
 	h.refresh()
-	for _, want := range []float32{1.6, 1.7} {
+	for _, want := range []float32{1.9, 2.0} {
 		if err := h.tester.Click("Increase line height"); err != nil {
 			t.Fatal(err)
 		}
@@ -23,7 +23,7 @@ func TestMarkdownPreviewLineHeight(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if got := h.app.settings.MarkdownLineHeight; got != 1.5 {
+	if got := h.app.settings.MarkdownLineHeight; got != 1.8 {
 		t.Fatalf("reset to %v", got)
 	}
 }

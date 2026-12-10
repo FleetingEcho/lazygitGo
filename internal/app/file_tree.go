@@ -657,6 +657,13 @@ func (groups treeGuideLayout) segments(item fileTreeRow, row int) []treeGuideSeg
 // There is one uniform-alpha stroke at any pixel, and an off-screen parent
 // is unnecessary: every built descendant carries the same extracted branch.
 func (groups treeGuideLayout) decorate(element ui.Element, item fileTreeRow, row ui.ListRow) ui.Element {
+	return groups.decorateUnless(element, item, row, nil)
+}
+
+// decorateUnless is decorate that draws no guides while *hidden is true. A
+// dragged row sets it, so the copy that follows the pointer is the row alone,
+// not the branch lines of the tree it was taken from.
+func (groups treeGuideLayout) decorateUnless(element ui.Element, item fileTreeRow, row ui.ListRow, hidden *bool) ui.Element {
 	var segments []treeGuideSegment
 	var color s.Color
 	window := ui.Current()
@@ -673,6 +680,9 @@ func (groups treeGuideLayout) decorate(element ui.Element, item fileTreeRow, row
 		element.Repaint()
 	})
 	return element.Draw(func(p *ui.Painter, r ui.Rect) {
+		if hidden != nil && *hidden {
+			return
+		}
 		for _, line := range segments {
 			if line.X1 == line.X2 {
 				height := (line.Y2 - line.Y1) * r.H
