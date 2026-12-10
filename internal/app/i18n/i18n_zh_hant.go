@@ -1059,7 +1059,7 @@ var zhHant = map[string]string{
 
 	// Keybindings and command log.
 	"Every action has a key. Type below to find the one you want.": "每個操作都有對應的快捷鍵，在下方輸入即可搜尋。",
-	"Shortcuts for %s and the actions available everywhere.":       "%s 的快捷鍵，以及各處皆可用的操作。",
+	"Jumped to %s. Scroll for the other pages.":                    "已跳到 %s，上下捲動可查看其他頁面。",
 	"Every Git command this repository ran, with what it printed.": "這個儲存庫執行的每個 Git 命令及其輸出。",
 	"No Git commands yet": "尚無 Git 命令",
 	"Stage, commit, fetch, or push, and what Git ran shows here.": "暫存、提交、擷取或推送後，Git 執行的命令會顯示在這裡。",

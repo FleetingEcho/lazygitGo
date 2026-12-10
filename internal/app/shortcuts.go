@@ -53,27 +53,14 @@ func (a *app) registerShortcuts() {
 	}, a.pageKeys)
 }
 
-// textFocused reports whether the focus is where typing goes.
 // emptyPickerPathFocused says the folder path field of Home has the keyboard
-// and nothing in it.
+// and nothing in it: it starts focused, and no path begins with "?".
 func (a *app) emptyPickerPathFocused() bool {
 	return a.state != stateReady && strings.TrimSpace(a.path) == "" &&
 		a.pickerPathFocus.Valid() && a.pickerPathFocus.Focused()
 }
 
-// questionMarkInPickerPath turns a lone "?" typed into Home's folder path, or
-// its full-width form from a Chinese input method, into the shortcut help.
-func (a *app) questionMarkInPickerPath() {
-	if a.state == stateReady {
-		return
-	}
-	if text := strings.TrimSpace(a.path); text == "?" || text == "？" {
-		a.path = ""
-		a.keybindingsFocusFilter = true
-		a.openCurrentKeybindings()
-	}
-}
-
+// textFocused reports whether the focus is where typing goes.
 func (a *app) textFocused() bool { return a.keyWindow != nil && a.keyWindow.FocusTakesText() }
 
 // pageKeys is the page's table of window shortcuts: its actions and the
@@ -215,14 +202,21 @@ func (a *app) pageKeys(bind keyBinder) {
 		a.registerPaneRecoveryKeys(bind)
 	}
 	// The shortcut reference remains a recovery route to the setting even
-	// while ordinary application shortcuts are off. Text inputs keep "?",
-	// except the folder path of Home before anything is typed in it: it
-	// starts focused, and no path begins with "?".
+	// while ordinary application shortcuts are off. Text inputs keep "?" as
+	// text; F1 opens the list from them. The exceptions are Home's folder path
+	// while it is still empty (it starts focused, and no path begins with "?")
+	// and a field that only holds the focus because a click on plain space
+	// chose a keyboard starting point.
 	if !a.textFocused() {
 		a.onGlobalKey(bind, "global/shortcuts-page", a.openCurrentKeybindings)
 	} else if a.emptyPickerPathFocused() {
+		a.onGlobalKey(bind, "global/shortcuts-page", a.openCurrentKeybindings)
+	} else if a.blankFocus.Valid() && a.blankFocus.FocusWithin() {
+		// A click on plain space may put the keyboard starting point in a
+		// text field without the user choosing to type there. Keep ? as the
+		// shortcut help until they actually type or move the focus.
 		a.onGlobalKey(bind, "global/shortcuts-page", func() {
-			a.keybindingsFocusFilter = true
+			a.blankFocus = ui.Element{}
 			a.openCurrentKeybindings()
 		})
 	}

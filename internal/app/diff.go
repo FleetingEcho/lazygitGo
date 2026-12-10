@@ -1714,6 +1714,10 @@ func (a *app) hostDiffView(state *editor.DiffState, wanted func() bool, mount fu
 		}
 	})
 	ui.Watch(func() editor.DiffLayout { trackUI(); return layout() }, func(_, _ editor.DiffLayout) { shown.Set(false) })
+	// The viewer builds its separator bars once, in the colors of the theme it
+	// mounted under, so a new theme mounts it again rather than leaving them
+	// in the old ones.
+	ui.Watch(window.Theme, func(_, _ *ui.Theme) { shown.Set(false) })
 	// Mounting waits for the next turn, after whatever else held the state
 	// has been taken down.
 	ui.Watch(func() bool { trackUI(); return !shown.Get() && want() && diffViewers[state] == 0 }, func(v, _ bool) {

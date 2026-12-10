@@ -124,6 +124,7 @@ type app struct {
 	narrowDiffs          map[*editor.DiffState]bool
 	keyboardCurrentGroup string
 	keybindingsScope     string
+	keybindingsReveal    string
 	keyboardLastList     *listState
 	keyboardLineAnchor   int
 	keyboardCopied       []repository.Commit
@@ -134,15 +135,19 @@ type app struct {
 	// The panes and stops where they sat when last read (layoutKeys): each
 	// run of buttons side by side is one keyboard stop. paneEntries are the
 	// panes the views made, and keyWindow their window.
-	paneEntries      []*paneEntry
-	keyWindow        *ui.Context
-	buttons          []buttonRec
-	buttonRows       []buttonRow
-	listPaneIDs      map[string]bool
-	keyboardRects    map[string]ui.Rect
-	clickPending     bool
-	clickX, clickY   float32
-	quietStop        ui.Element
+	paneEntries    []*paneEntry
+	keyWindow      *ui.Context
+	buttons        []buttonRec
+	buttonRows     []buttonRow
+	listPaneIDs    map[string]bool
+	keyboardRects  map[string]ui.Rect
+	clickPending   bool
+	clickX, clickY float32
+	quietStop      ui.Element
+	// blankFocus is the text-taking control a click on plain space focused
+	// only to choose where Tab continues. It keeps ? available until the user
+	// types, clicks elsewhere or moves the focus away.
+	blankFocus       ui.Element
 	recentRowHandles map[string]*ui.Element
 	// homeRowStop is the chosen recent repository's row.
 	homeRowStop          ui.Element
@@ -351,9 +356,6 @@ type app struct {
 	// turns every shortcut off; keybindingFilter narrows its list.
 	keybindingsOpen        bool
 	keybindingsCurrentOnly bool
-	// keybindingsFocusFilter takes the keyboard into the list's filter as it
-	// opens, from the Home folder path, whose focus would else stay behind it.
-	keybindingsFocusFilter bool
 	keybindingFilter       string
 	keyEdit                keyEditState
 	// lastInputPointer is true while the latest key or click in a pane was a
