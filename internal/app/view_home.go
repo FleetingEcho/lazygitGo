@@ -485,6 +485,10 @@ func (a *app) pickerPathView(split, stack bool) {
 				input.Label(tr(label))
 				input.Placeholder(tr(placeholder)).AutoFocus()
 				input.OnSubmit(handler(a.openFromPicker))
+				// An input method hands "?" over as typed text, not as a key,
+				// so the shortcut cannot see it: a "?" alone in the empty
+				// field asks for the shortcut help, as the key does.
+				input.OnChange(handler(a.questionMarkInPickerPath))
 				input.Style(s.Grow(1), s.MinWidth(0), s.Height(38))
 				a.pickerPathFocus = recordedInput(input.Element)
 			})
