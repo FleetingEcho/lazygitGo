@@ -46,7 +46,7 @@ func (a *app) selectThemeEditorName(name string) {
 func (a *app) beginNewCustomTheme() {
 	a.startNewCustomTheme()
 	state := &a.settingsUI
-	state.themeEditorDraft.customThemeSetting = customThemeFromTheme(a.screenTheme())
+	state.themeEditorDraft.customThemeSetting = a.customThemeFrom(a.settings.Theme, a.screenTheme())
 	a.seedThemeJSON()
 	state.themeEditorNameFocus.request()
 }
@@ -63,7 +63,7 @@ func (a *app) saveThemeEditorName() {
 func (a *app) createCustomTheme() {
 	state := &a.settingsUI
 	if len(state.themeEditorDraft.Colors) == 0 {
-		state.themeEditorDraft.customThemeSetting = customThemeFromTheme(a.screenTheme())
+		state.themeEditorDraft.customThemeSetting = a.customThemeFrom(a.settings.Theme, a.screenTheme())
 	}
 	a.useCustomTheme()
 	if state.themeEditorIndex >= 0 {

@@ -149,7 +149,7 @@ type appSettings struct {
 	// into the Markdown editor: whether to copy them beside the document, and
 	// where. Unset, they are copied into "assets".
 	MarkdownImages *mdeditor.ImageSettings `json:"markdownImages,omitempty"`
-	// MarkdownLineHeight is the height of the preview's lines in ems, 1.5
+	// MarkdownLineHeight is the height of the preview's lines in ems, 1.8
 	// when unset.
 	MarkdownLineHeight float32 `json:"markdownLineHeight,omitempty"`
 	// MarkdownFontSize is the size of the preview's text, the theme's plus
@@ -793,12 +793,13 @@ var themeNames = []string{
 	"Nord",
 	"One Dark",
 	"Dracula",
-	"Everforest Dark",
+	"Fleeting Night",
 	"Tokyo Night Storm",
 	"Catppuccin Macchiato",
 	"Gruvbox Dark",
 	"Typewriter Dark",
 	"Ayu Mirage",
+	"Fleeting Dark",
 	"Kanagawa Wave",
 	"Catppuccin Mocha",
 	"Dark Modern",
@@ -812,6 +813,7 @@ var themeNames = []string{
 // successor, so a saved choice keeps a similar look.
 var retiredLightThemes = map[string]string{
 	"Solarized Dark":   "Nord",
+	"Everforest Dark":  "Gruvbox Dark",
 	"GitHub Light":     "Snow",
 	"One Light":        "Snow",
 	"Ayu Light":        "Snow",
@@ -823,6 +825,28 @@ var retiredLightThemes = map[string]string{
 
 var themeChoices = map[string]themeChoice{
 	"System": {build: systemLightTheme},
+	// Fleeting Dark and Fleeting Night follow the Fleeting theme for Zed: a cool
+	// blue-slate page with a blue accent, and a Dracula-like page with a soft violet accent.
+	"Fleeting Dark": {build: func() *ui.Theme {
+		return palette(ui.DarkTheme(), paletteColors{
+			background: "#1e232c", surface: "#242a33", surfaceHover: "#2d343f",
+			surfacePressed: "#373f4c", border: "#3a4150", text: "#f8f8f2",
+			textMuted: "#8a909c", accent: "#6fb7e8", accentHover: "#88c5ee",
+			accentPressed: "#559fd0", accentText: "#1e232c", danger: "#f44747",
+			warning: "#e5c07b", success: "#98c379",
+			selection: style.RGBA(111, 183, 232, 0.28), focus: style.RGBA(111, 183, 232, 0.6),
+		})
+	}},
+	"Fleeting Night": {build: func() *ui.Theme {
+		return palette(ui.DarkTheme(), paletteColors{
+			background: "#282a36", surface: "#313345", surfaceHover: "#3b3e52",
+			surfacePressed: "#44475a", border: "#4d5066", text: "#f6f6f4",
+			textMuted: "#8b8fa3", accent: "#b69be6", accentHover: "#c6aeee",
+			accentPressed: "#9a80d0", accentText: "#282a36", danger: "#ff5555",
+			warning: "#ffc07c", success: "#50fa7b",
+			selection: style.RGBA(182, 155, 230, 0.28), focus: style.RGBA(182, 155, 230, 0.6),
+		})
+	}},
 	"Tokyo Night": {build: func() *ui.Theme {
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#1a1b26", surface: "#24283b", surfaceHover: "#2f3549",
@@ -955,16 +979,6 @@ var themeChoices = map[string]themeChoice{
 			accentPressed: "#637eaf", accentText: "#16161d", danger: "#e46876",
 			warning: "#dca561", success: "#98bb6c",
 			selection: style.RGBA(45, 79, 103, 0.75), focus: style.RGBA(126, 156, 216, 0.55),
-		})
-	}},
-	"Everforest Dark": {build: func() *ui.Theme {
-		return palette(ui.DarkTheme(), paletteColors{
-			background: "#232a2e", surface: "#2d353b", surfaceHover: "#374145",
-			surfacePressed: "#414b50", border: "#3f494e", text: "#d3c6aa",
-			textMuted: "#859289", accent: "#83c092", accentHover: "#9ad1a8",
-			accentPressed: "#68a078", accentText: "#1e2326", danger: "#e67e80",
-			warning: "#dbbc7f", success: "#a7c080",
-			selection: style.RGBA(131, 192, 146, 0.24), focus: style.RGBA(131, 192, 146, 0.55),
 		})
 	}},
 	// Typewriter Dark: the Typewriter paper turned to a warm, dark brown page with

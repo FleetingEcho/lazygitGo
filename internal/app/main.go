@@ -588,7 +588,10 @@ type app struct {
 	// diffThemeFor and diffTheme keep the softened diff colors between frames, so
 	// the viewers see one theme rather than a new one each time.
 	diffThemeFor string
-	diffTheme    *editor.Theme
+	// syntaxCached is the code theme of the palette whose signature is syntaxCachedFor.
+	syntaxCached    *editor.Theme
+	syntaxCachedFor string
+	diffTheme       *editor.Theme
 	// The filters of the tag, stash, worktree and submodule lists.
 	tagFilterState       listFilterState
 	stashFilterState     listFilterState

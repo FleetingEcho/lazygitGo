@@ -386,7 +386,7 @@ func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEdi
 
 // The heights of the preview's lines, in tenths of an em.
 const (
-	markdownLineHeightDefault = 15
+	markdownLineHeightDefault = 18
 	markdownLineHeightMin     = 10
 	markdownLineHeightMax     = 30
 )
