@@ -41,6 +41,13 @@ type diffPlace struct {
 	line int     // of the new file, from 0
 	text string  // that line, to know the file by
 	at   float64 // how far below the top of the view it showed
+
+	// The diff read again is followed while its wrapped lines are measured,
+	// which move the line after the first layout.
+	to      *editor.DiffState
+	set     float64 // where the view was put last
+	frames  int
+	settled int
 }
 
 // readingPlace returns the line to hold: the change nearest the middle of the
@@ -90,8 +97,18 @@ func (a *app) restoreReadingPlace(state *editor.DiffState, element ui.Element) {
 	if place == nil || state == place.from || state.ViewportHeight() <= 0 {
 		return
 	}
-	a.diffPlace = nil
-	if place.file != a.diffFileShown() {
+	if place.to != nil && place.to != state {
+		return
+	}
+	if place.to == nil {
+		if place.file != a.diffFileShown() {
+			a.diffPlace = nil
+			return
+		}
+		place.to = state
+	} else if state.ScrollY() != place.set {
+		// The reader scrolled: the place is theirs now.
+		a.diffPlace = nil
 		return
 	}
 	index, exact := place.line, true
@@ -100,9 +117,23 @@ func (a *app) restoreReadingPlace(state *editor.DiffState, element ui.Element) {
 	}
 	index = min(index, state.New.LineCount()-1)
 	if index < 0 || exact && state.New.Line(index) != place.text {
+		a.diffPlace = nil
 		return
 	}
 	leaveDiffScrolled(state)
+	if place.frames >= revealFrames || place.settled >= revealSettled {
+		a.diffPlace = nil
+		return
+	}
+	place.frames++
+	before := state.ScrollY()
 	state.SetScrollY(state.LineTop(editor.DiffNew, index) - place.at)
+	place.set = state.ScrollY()
+	// A line near the end cannot be scrolled higher: not moving is enough.
+	if place.set == before {
+		place.settled++
+	} else {
+		place.settled = 0
+	}
 	element.Repaint()
 }
