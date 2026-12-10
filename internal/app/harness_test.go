@@ -476,6 +476,7 @@ func dragVerticalPaneGrip(t *testing.T, tester *ui.Tester, pane ui.Rect, divider
 func newLiveShell(t *testing.T, opener repositoryOpener) (*shell, *ui.Tester, *updates) {
 	t.Helper()
 	s := newShell(opener)
+	s.setWindowActivity(windowForeground)
 	s.settings = legacyWorkflowPreferences(s.settings)
 	s.pathUserData = t.TempDir()
 	updated := newUpdates()
@@ -530,6 +531,7 @@ func requireRect(t *testing.T, tester *ui.Tester, label string) ui.Rect {
 func newShellShot(t *testing.T, dark bool, theme string) (*shell, *ui.Tester, *updates, *tab) {
 	t.Helper()
 	s := newShell(screenshotOpener{snapshot: screenshotSnapshot()})
+	s.setWindowActivity(windowForeground)
 	s.settings = legacyWorkflowPreferences(defaultSettings())
 	s.settings.Theme = theme
 	s.pathUserData = t.TempDir()
