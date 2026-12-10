@@ -45,9 +45,8 @@ func TestFilterBranchFieldAllBranchesFromAnEmptyField(t *testing.T) {
 	if got := h.app.commitQueryFor(sectionGraph).draft.Branch; got != "" {
 		t.Fatalf("the branch is %q after choosing All branches", got)
 	}
-	for _, text := range h.texts() {
-		if text == "\x00all-branches" {
-			t.Fatalf("the field shows the choice's internal value: %q", h.texts())
-		}
+	field, ok := h.tester.AccessNamed("Filter by branch")
+	if !ok || field.Value != "All branches" {
+		t.Fatalf("the branch field says %q, want All branches", field.Value)
 	}
 }
