@@ -661,7 +661,7 @@ partial results:
 
 | Backend | When it is used |
 | --- | --- |
-| **Zoekt index** | Local repositories on macOS and Linux, once the repository's index is ready. Zoekt keeps a local full-text index, so queries do not rescan every file. |
+| **Zoekt index** | Local repositories on Windows, macOS and Linux, once the repository's index is ready. Zoekt keeps a local full-text index, so queries do not rescan every file. |
 | **ripgrep** | `rg` is installed and no index is ready, or the repository is over the index size limit. |
 | **Built-in Go scanner** | `rg` is unavailable. Always works, including on Windows and over SSH. |
 

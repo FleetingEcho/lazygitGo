@@ -4,6 +4,8 @@ github.com/AdaLogics/go-fuzz-headers v0.0.0-20230811130428-ced1acdcaa24 h1:bvDV9
 github.com/AdaLogics/go-fuzz-headers v0.0.0-20230811130428-ced1acdcaa24/go.mod h1:8o94RPi1/7XTJvwPpRSzSUedZrtlirdB3r9Z20bi2f8=
 github.com/FleetingEcho/mygo v0.10.1-0.20261210052155-decf449030b0 h1:KB+9Zo8UshMNZCyR5BbPNgjE7GsyyQV50MS1eZGLR30=
 github.com/FleetingEcho/mygo v0.10.1-0.20261210052155-decf449030b0/go.mod h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=
+github.com/FleetingEcho/zoekt v0.0.0-20261210063203-845c43e429ea h1:onMoZ6o0++qkGKp5qO7Bndrr6bBpJbf+XKAHBYGGH5A=
+github.com/FleetingEcho/zoekt v0.0.0-20261210063203-845c43e429ea/go.mod h1:6jEU6wmklcRNhyGIIJ48LzukQRGV/1SZwfi5INf+fmA=
 github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
 github.com/RoaringBitmap/roaring/v2 v2.30.0 h1:1sD4xsCenNd9n/gOWaExCWanP9WTyiNuqLAvaDQ5jkY=
@@ -42,6 +44,8 @@ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSs
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
+github.com/edsrzf/mmap-go v1.2.0 h1:hXLYlkbaPzt1SaQk+anYwKSRNhufIDCchSPkUD6dD84=
+github.com/edsrzf/mmap-go v1.2.0/go.mod h1:19H/e8pUPLicwkyNgOykDXkJ9F0MHE+Z52B8EIth78Q=
 github.com/fatih/color v1.18.0 h1:S8gINlzdQ840/4pfAwic/ZE0djQEH3wM94VfqLTZcOM=
 github.com/fatih/color v1.18.0/go.mod h1:4FelSpRwEGDpQ12mAdzqdOukCy4u8WUtOY6lkT/6HfU=
 github.com/fsnotify/fsnotify v1.10.1 h1:b0/UzAf9yR5rhf3RPm9gf3ehBPpf0oZKIjtpKrx59Ho=
@@ -156,8 +160,6 @@ github.com/sirupsen/logrus v1.10.2 h1:G2SED73/qrAu6YwbdxOD6peLkCBI3z7L+ykJFTXJBB
 github.com/sirupsen/logrus v1.10.2/go.mod h1:SLEg8TqYulVKKfIGHldVp2K2aYz2DKSVBq4g/H5bR7Q=
 github.com/sourcegraph/go-ctags v0.0.0-20261111104506-538b0daedfe1 h1:lvx96+KuDNxhummTJ5qcpDuqZKjD5y2fcVZ5jTQufNc=
 github.com/sourcegraph/go-ctags v0.0.0-20261111104506-538b0daedfe1/go.mod h1:ol3v7qt2iNcy5vpILcsBY7f0BnSW0fi4oUNMYDpH2Yc=
-github.com/sourcegraph/zoekt v0.0.0-20261116114912-33ce1d04d373 h1:l2nvP1OB+NLVP0OwXZ87UyEW/pnMQhcJrRly1qvXLLU=
-github.com/sourcegraph/zoekt v0.0.0-20261116114912-33ce1d04d373/go.mod h1:Ub2RJcMI1yRl0aSQSU0UHJTsWCPYexvzCQoPzmDWrJk=
 github.com/spf13/afero v1.15.0 h1:b/YBCLWAJdFWJTN9cLhiXXcD7mzKn9Dm86dNnfyQw1I=
 github.com/spf13/afero v1.15.0/go.mod h1:NC2ByUVxtQs4b3sIUphxK0NioZnmxgyCrfzeuq8lxMg=
 github.com/stefanhaller/git-todo-parser v0.0.7-0.20250905083220-c50528f08304 h1:bg+K3E0GYuqwTGaEfNrsZ0rH0Bw4p3EmPjk9Zjnua+w=
