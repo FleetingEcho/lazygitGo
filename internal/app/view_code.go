@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -25,6 +26,7 @@ func (a *app) syncCodePage() {
 	a.syncCodeRecovery()
 	a.applyPendingCodeActions()
 	a.ensureCodeFiles()
+	a.restoreLastCodeFile()
 	a.ensureCodeSearchIndex()
 	a.syncGoLanguageServer()
 	if a.code.filter != a.code.appliedFilter || a.code.treeDirty {
@@ -49,7 +51,6 @@ func (a *app) codeSidebar() {
 					a.requestCodeFiles()
 				})
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionCode], "Collapse file explorer")
-			a.codeEditorActionsButton()
 		})
 		recordedChoice(ui.Segmented(bind(&a.code.sidebar), tr("Files"), tr("Search")).Element, &a.code.sidebar, 2).Label(tr("Code sidebar"))
 		ui.DynamicOn(live(func() bool { return a.code.sidebar == codeSidebarSearch }), func(search bool) {
@@ -68,7 +69,7 @@ func (a *app) codeFileExplorer() {
 	explorer := ui.Column().Style(s.Grow(1), s.MinHeight(0))
 	explorer.Children(func() {
 		field := ui.SearchField(bind(&a.code.filter))
-		field.Placeholder(tr("Filter files (Ctrl+P)"))
+		field.Placeholder(tr("Filter files"))
 		field.OnChange(handler(func() {
 			if a.code.treeDirty || a.code.appliedFilter != a.code.filter {
 				a.syncCodeTree()
@@ -99,15 +100,27 @@ func (a *app) codeFileExplorer() {
 				filtered: filtered, plain: a.editorOnlyWorkspace(),
 			}
 		}), func(state explorerState) {
+			// Below whatever the explorer shows, the blank area offers the
+			// workspace menu: New File and New Folder stay reachable when the
+			// root is folded, while files load, and when the list failed.
+			blank := func(build func()) {
+				services := currentServices()
+				area := ui.Column().Style(s.Grow(1), s.Width(s.Fill)).Label(tr("Workspace folder"))
+				area.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) })
+				area.Children(build)
+			}
 			switch {
 			case state.folded:
+				blank(func() {})
 			case state.loading:
-				loadingPane("Loading files", "Loading files…")
+				blank(func() { loadingPane("Loading files", "Loading files…") })
 			case state.failed != "":
-				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(8)).Children(func() {
-					ui.Text(tr("The file list could not be read.")).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
-					ui.Text(state.failed).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
-					navButton(tr("Try again")).OnClick(handler(a.requestCodeFiles))
+				blank(func() {
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(8)).Children(func() {
+						ui.Text(tr("The file list could not be read.")).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
+						ui.Text(state.failed).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
+						navButton(tr("Try again")).OnClick(handler(a.requestCodeFiles))
+					})
 				})
 			case state.empty:
 				message := "This repository has no files"
@@ -186,8 +199,27 @@ func (a *app) codeTreeItems(theme *ui.Theme) []codeTreeItem {
 	marks := a.codeChangeMarks()
 	highlight := !a.settings.NoHighlightChanges
 	items := make([]codeTreeItem, len(a.code.rows))
+	ignoredFiles := make(map[string]bool, len(a.code.ignoredFiles))
+	for _, file := range a.code.ignoredFiles {
+		ignoredFiles[file] = true
+	}
+	ignored := func(p string) bool {
+		if ignoredFiles[p] {
+			return true
+		}
+		for directory := p; directory != "." && directory != "/" && directory != ""; directory = path.Dir(directory) {
+			if _, ok := a.code.ignoredDirs[directory]; ok {
+				return true
+			}
+		}
+		return false
+	}
 	for index, row := range a.code.rows {
 		item := codeTreeItem{row: row, indexed: index}
+		if len(ignoredFiles)+len(a.code.ignoredDirs) > 0 && ignored(row.path) {
+			// Ignored entries are dimmed, as in VS Code.
+			item.tint, item.tinted = theme.TextMuted, true
+		}
 		if row.isDirectory() {
 			item.folded = a.fileTreeCollapsed[fileTreeCollapseKey(codeFileTreeScope, row.path)]
 			if color, changed := marks.folderColor(theme, row.path); highlight && changed {
@@ -234,7 +266,9 @@ func (a *app) codeFileTree(filtered bool) {
 					// once, on the change that follows.
 					a.code.treeDirty = true
 				})
-				guides().decorate(directory, item, row).Drag(codeExplorerDrag{path: item.path})
+				dragging := false
+				guides().decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).
+					OnDragging(func(on bool) { dragging = on; directory.Repaint() })
 				if a.remoteTransfersAvailable() {
 					directory.Style(s.MinHeight(38))
 				}
@@ -266,7 +300,11 @@ func (a *app) codeFileTree(filtered bool) {
 			if a.remoteTransfersAvailable() {
 				button.Style(s.MinHeight(38))
 			}
-			guides().decorate(button, item, row).Children(func() {
+			dragging := false
+			button.OnDragging(func(on bool) { dragging = on; button.Repaint() })
+			// Dropped on a file, an entry joins that file's folder.
+			a.codeMoveDrop(button, func() string { return codeParentDirectory(item.path) })
+			guides().decorateUnless(button, item, row, &dragging).Children(func() {
 				fileTypeMark(item.path, 13, row.Selected)
 				name := ui.Text(item.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 				if entry.tinted {
@@ -298,6 +336,17 @@ func (a *app) codeFileTree(filtered bool) {
 	// Rows carry their own menus, so this one opens on the blank area below
 	// them, as a file explorer's does: it acts on the workspace.
 	list.Element.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) })
+	// Let go on the blank area below the rows, an entry moves to the workspace
+	// root, as on the root row.
+	a.codeMoveDrop(list.Element, func() string { return a.code.searchFolder })
+}
+
+// codeParentDirectory is the folder holding file, "" for the top level.
+func codeParentDirectory(file string) string {
+	if dir := path.Dir(file); dir != "." && dir != "/" {
+		return dir
+	}
+	return ""
 }
 
 // codeRepositoryRootRow makes the opened workspace root a real creation and
@@ -368,25 +417,9 @@ func (a *app) codeWorkspaceFolderButton() {
 	button.OnClick(handler(a.openCodeWorkspaceFolderForm))
 }
 
-func (a *app) codeEditorActionsButton() {
-	button := navButtonBase().Style(s.Padding(4), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Hover(s.Background(s.Palette.SurfaceHover))).
-		Label(tr("More actions")).Tooltip(tr("More actions"))
-	button.Children(func() {
-		ui.Icon(moreIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
-	})
-	button.PopoverMenuButton(func(m *ui.Menu) {
-		m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).OnClick(handler(func() {
-			a.openCodeFileForm(codeFileFormNewFile, a.selectedCodeDirectory(), "")
-		}))
-		m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).OnClick(handler(func() {
-			a.openCodeFileForm(codeFileFormNewFolder, a.selectedCodeDirectory(), "")
-		}))
-	})
-	keepStopArrows(button)
-}
-
 func (a *app) codeSearchSidebar() {
 	submit := handler(a.beginCodeSearch)
+	ui.Show(live(a.codeSearchIndexStoppedBannerShown), a.codeSearchIndexStoppedBanner)
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
 		input := ui.SearchField(bind(&a.code.searchQuery))
 		input.Placeholder(tr("Search in files"))
@@ -702,6 +735,8 @@ type codeLanguageServerStatus struct {
 	analyzing  bool
 	missing    bool
 	installing bool
+	removing   bool
+	canEnable  bool
 	failed     bool
 	stopped    bool
 	detail     string
@@ -742,6 +777,45 @@ func (a *app) codeLanguageServerStatuses() []codeLanguageServerStatus {
 	return statuses
 }
 
+// codeLanguageServerRows keeps workspace statuses and offers setup for the
+// current file even before its primary server has been enabled.
+func (a *app) codeLanguageServerRows() []codeLanguageServerStatus {
+	if a.location.IsRemote() {
+		return nil
+	}
+	statuses := a.codeLanguageServerStatuses()
+	document := a.activeCodeDocument()
+	if document == nil || !document.loaded || document.binary {
+		return statuses
+	}
+	// Download shortcuts follow the open file, while running servers for
+	// other files stay visible in the workspace status list.
+	statuses = slices.DeleteFunc(statuses, func(status codeLanguageServerStatus) bool {
+		if !status.missing {
+			return false
+		}
+		profile, ok := languageServerProfileByID(status.id)
+		_, matches := languageServerProfileForPath(profile, document.path)
+		return ok && !matches
+	})
+	profile, ok := a.recommendedLanguageServerProfile(document.path)
+	if !ok || slices.ContainsFunc(statuses, func(status codeLanguageServerStatus) bool { return status.id == profile.ID }) {
+		return statuses
+	}
+	status := codeLanguageServerStatus{
+		id: profile.ID, name: profile.Name,
+		installing: a.lsp.installing[profile.ID], removing: a.lsp.uninstalling[profile.ID],
+	}
+	if !status.installing && !status.removing {
+		status.missing = !a.languageServerExecutableAvailable(profile)
+		status.canEnable = !status.missing && !languageServerProfileEnabled(a.settings.LanguageServers, profile)
+		if !status.missing && !status.canEnable {
+			return statuses
+		}
+	}
+	return slices.Insert(statuses, 0, status)
+}
+
 // codeLanguageServerPresentationChanged compares the status data used by the
 // Code toolbar and its popover. Internal progress details that leave that
 // presentation unchanged do not need a whole-window frame.
@@ -756,22 +830,32 @@ func (a *app) codeLanguageServersButton() {
 	type summary struct {
 		any, failed, running, starting, analyzing, missing, stopped bool
 	}
-	current := live(func() summary {
-		statuses := a.codeLanguageServerStatuses()
+	rows := ui.NewMemoFunc(live(a.codeLanguageServerRows), slices.Equal[[]codeLanguageServerStatus])
+	current := func() summary {
+		statuses := rows.Get()
 		out := summary{any: len(statuses) > 0, stopped: true}
 		for _, status := range statuses {
 			out.running = out.running || status.running
 			out.starting = out.starting || status.starting
 			out.analyzing = out.analyzing || (status.analyzing && !status.failed)
-			out.missing = out.missing || status.missing || status.installing
+			out.missing = out.missing || status.missing || status.installing || status.removing || status.canEnable
 			out.failed = out.failed || status.failed
 			out.stopped = out.stopped && status.stopped
 		}
 		return out
-	})
+	}
 	ui.DynamicOn(current, func(state summary) {
 		if !state.any {
+			// None is installed or running: the icon stays, and opens the
+			// language server settings to set one up.
 			a.code.languageServersOpen = false
+			muted := ui.Untrack(ui.Current().Theme).TextMuted
+			button := compactIconButton(navButtonBase())
+			button.Label(tr("Configure language servers")).Tooltip(tr("Configure language servers"))
+			button.Children(func() {
+				ui.Icon(languageServerOnlineIcon).Style(s.FontSize(16), s.TextColor(muted))
+			})
+			button.OnClick(handler(func() { a.openSettingsSection(settingsPageLSP) }))
 			return
 		}
 		theme := ui.Untrack(ui.Current().Theme)
@@ -824,8 +908,17 @@ func (a *app) codeLanguageServersButton() {
 		}))
 		ui.Popover(button, open, func(ui.Element) {
 			ui.Column().Style(s.Gap(5), s.Padding(4)).Children(func() {
-				ui.Text(tr("Language servers")).Style(s.FontWeight(s.Bold), s.Padding(3, 5))
-				ui.For(live(a.codeLanguageServerStatuses),
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(tr("Language servers")).Style(s.FontWeight(s.Bold), s.Padding(3, 5), s.Grow(1))
+					configure := smallIconButton(navButtonBase()).Label(tr("Configure language servers")).
+						Tooltip(tr("Configure language servers"))
+					configure.Children(func() { ui.Icon(settingsIcon).Style(s.FontSize(15)) })
+					configure.OnClick(handler(func() {
+						a.code.languageServersOpen = false
+						a.openSettingsSection(settingsPageLSP)
+					}))
+				})
+				ui.For(rows.Get,
 					func(status codeLanguageServerStatus) codeLanguageServerStatus { return status },
 					a.codeLanguageServerRow)
 			})
@@ -843,6 +936,10 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 		label, color = tr("Error"), theme.Danger
 	case status.installing:
 		label, color = tr("Installing…"), theme.Warning
+	case status.removing:
+		label, color = tr("Removing…"), theme.Warning
+	case status.canEnable:
+		label, color = tr("Disabled"), theme.TextMuted
 	case status.missing:
 		label, color = tr("Download required"), theme.Warning
 	case status.analyzing:
@@ -863,9 +960,17 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 			compactTextButton(navButton(tr("Stop"))).Label(tr("Stop") + " " + status.name).
 				OnClick(handler(func() { a.stopLanguageServerByUser(status.id) }))
 		}
-		if !status.stopped && !status.custom && !status.installing && (status.missing || status.failed) {
+		if status.canEnable {
+			compactTextButton(navButton(tr("Enable"))).Label(tr("Enable") + " " + status.name).
+				OnClick(handler(func() {
+					profile, _ := languageServerProfileByID(status.id)
+					a.enableInstalledLanguageServer(profile)
+				}))
+		}
+		if !status.stopped && !status.custom && !status.installing && !status.removing &&
+			(status.missing || status.failed || status.canEnable) {
 			action := tr("Install managed")
-			if status.missing {
+			if status.missing || status.canEnable {
 				action = tr("Download")
 			}
 			compactTextButton(navButton(action)).Label(action + " " + status.name).
@@ -1183,6 +1288,14 @@ func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdo
 	}
 	follow()
 	ui.Watch(uiRevision().Get, func(_, _ int) { follow() })
+	// The caret's line is the editor's own signal: the blame note beside the
+	// current line follows it without any other change asking the app to look.
+	ui.Watch(func() int {
+		if document.state == nil {
+			return 0
+		}
+		return document.state.CursorPos().Line
+	}, func(_, _ int) { follow() })
 	view := func() {
 		a.keyboardPane("code-editor", editor.View(document.state)).Label(tr("Code editor")).
 			Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))

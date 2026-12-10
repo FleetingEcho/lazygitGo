@@ -86,6 +86,12 @@ func useRealCodeWorkspace(t *testing.T, h *harness, files map[string]string) str
 	// File-operation tests exercise temporary workspaces, not external process
 	// integration. Keep a locally installed gopls from retaining TempDir on Windows.
 	h.app.settings.LanguageServers = map[string]languageServerSettings{"go": {Disabled: true}}
+	// An install offer toast sits over the editor's toolbar; these tests are not
+	// about it.
+	h.app.lsp.installPrompted = make(map[string]bool)
+	for _, profile := range languageServerProfiles {
+		h.app.lsp.installPrompted[profile.ID] = true
+	}
 	openCodePageForTest(t, h, len(files))
 	return root
 }
@@ -256,15 +262,12 @@ func TestCodeExplorerMenuCreatesRenamesDeletesAndCopies(t *testing.T) {
 		t.Fatalf("the created empty folder was not revealed and selected: row=%d rows=%+v", h.app.code.selectedRow, h.app.code.rows)
 	}
 
-	// The toolbar uses the selected directory, not whichever document is open.
-	h.app.selectCodeTreePath("source", true)
+	// A folder's own menu creates inside that folder.
 	h.refresh()
-	if err := h.tester.Click("More actions"); err != nil {
-		t.Fatal(err)
-	}
+	h.rightClick(t, "Collapse directory source")
 	h.chooseMenuItem(t, "New File")
 	if got := h.app.code.fileFormDirectory; h.app.code.fileForm != codeFileFormNewFile || got != "source" {
-		t.Fatalf("toolbar New File targets form=%v directory=%q", h.app.code.fileForm, got)
+		t.Fatalf("folder New File targets form=%v directory=%q", h.app.code.fileForm, got)
 	}
 	h.tester.Type("created.txt")
 	if got := h.app.code.fileFormName; got != "created.txt" {
@@ -1007,7 +1010,7 @@ func TestKeyboardUpReachesTheEditorSidebarButtons(t *testing.T) {
 	}
 	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	frames()
-	header := []string{"Change workspace folder", "Open repository in external editor", "Refresh files", "Collapse file explorer", "More actions"}
+	header := []string{"Change workspace folder", "Open repository in external editor", "Refresh files", "Collapse file explorer"}
 	onHeader := func() bool {
 		for _, label := range header {
 			if h.tester.Focused(label) {

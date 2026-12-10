@@ -1156,7 +1156,7 @@ var ZhHans = map[string]string{
 
 	// Keybindings and command log.
 	"Every action has a key. Type below to find the one you want.": "每个操作都有快捷键。在下方输入，查找所需的快捷键。",
-	"Shortcuts for %s and the actions available everywhere.":       "%s 的快捷键及所有位置可用的操作。",
+	"Jumped to %s. Scroll for the other pages.":                    "已跳转到 %s，向上或向下滚动可查看其他页面。",
 	"Every Git command this repository ran, with what it printed.": "此仓库运行的每条 Git 命令及其输出。",
 	"No Git commands yet": "尚无 Git 命令",
 	"Stage, commit, fetch, or push, and what Git ran shows here.": "暂存、提交、获取或推送后，这里会显示 Git 执行的命令。",

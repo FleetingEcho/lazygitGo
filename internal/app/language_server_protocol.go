@@ -15,7 +15,10 @@ import (
 	"time"
 )
 
-const maxLanguageServerMessage = 16 << 20
+const (
+	maxLanguageServerMessage       = 16 << 20
+	languageServerInlayHintRefresh = "workspace/inlayHint/refresh"
+)
 
 var (
 	errLanguageServerRequestTimedOut = errors.New("language server request timed out")
@@ -40,7 +43,10 @@ type languageServerLaunch struct {
 	Root                  string
 	Env                   []string
 	InitializationOptions map[string]any
-	Notify                func(method string, params json.RawMessage)
+	// Settings answers the server's workspace/configuration requests, by the
+	// section it asks for ("gopls", "Lua", "python.analysis").
+	Settings map[string]any
+	Notify   func(method string, params json.RawMessage)
 }
 
 var connectLanguageServer = connectStdioLanguageServer
@@ -78,6 +84,13 @@ func (e *languageServerRPCError) Error() string {
 
 // ContentModified invalidates one request when the server's analysis changes.
 // It does not indicate a broken server and should not be shown as a UI error.
+// isLanguageServerMethodNotFound is a server saying it has no such request, as
+// a linter-only server does for hover. That is no failure of the server.
+func isLanguageServerMethodNotFound(err error) bool {
+	var rpcError *languageServerRPCError
+	return errors.As(err, &rpcError) && rpcError.Code == -32601
+}
+
 func isLanguageServerContentModified(err error) bool {
 	var rpcError *languageServerRPCError
 	return errors.As(err, &rpcError) && rpcError.Code == -32801
@@ -127,6 +140,7 @@ type stdioLanguageServer struct {
 	languageFeatures        map[string]bool
 	semanticTokenTypes      []string
 	onNotify                func(method string, params json.RawMessage)
+	settings                map[string]any
 }
 
 func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConnection, error) {
@@ -162,6 +176,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 		done:     make(chan error, 1),
 		closed:   make(chan struct{}),
 		onNotify: launch.Notify,
+		settings: launch.Settings,
 	}
 	go server.writeLoop()
 	go server.readLoop()
@@ -171,8 +186,12 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 		"processId": os.Getpid(),
 		"rootUri":   rootURI,
 		"capabilities": map[string]any{
-			"workspace": map[string]any{"workspaceFolders": true},
-			"window":    map[string]any{"workDoneProgress": true},
+			"workspace": map[string]any{
+				"workspaceFolders": true,
+				"configuration":    true,
+				"inlayHint":        map[string]any{"refreshSupport": launch.Notify != nil},
+			},
+			"window": map[string]any{"workDoneProgress": true},
 			"experimental": map[string]any{
 				"serverStatusNotification": true,
 			},
@@ -264,6 +283,9 @@ func languageServerSupportedFeatures(raw json.RawMessage) map[string]bool {
 		return nil
 	}
 	providers := map[string]string{
+		"textDocument/hover":               "hoverProvider",
+		"textDocument/definition":          "definitionProvider",
+		"textDocument/completion":          "completionProvider",
 		"textDocument/signatureHelp":       "signatureHelpProvider",
 		"textDocument/documentSymbol":      "documentSymbolProvider",
 		"textDocument/inlayHint":           "inlayHintProvider",
@@ -463,7 +485,9 @@ func (s *stdioLanguageServer) readLoop() {
 		}
 		if len(envelope.ID) > 0 && envelope.Method != "" {
 			s.replyToServerRequest(envelope)
-			continue
+			if envelope.Method != languageServerInlayHintRefresh {
+				continue
+			}
 		}
 		if envelope.Method != "" && s.onNotify != nil {
 			s.onNotify(envelope.Method, envelope.Params)
@@ -478,7 +502,16 @@ func (s *stdioLanguageServer) replyToServerRequest(request languageServerEnvelop
 			Items []json.RawMessage `json:"items"`
 		}
 		_ = json.Unmarshal(request.Params, &params)
-		result = make([]any, len(params.Items))
+		answers := make([]any, len(params.Items))
+		for i, raw := range params.Items {
+			var item struct {
+				Section string `json:"section"`
+			}
+			if json.Unmarshal(raw, &item) == nil {
+				answers[i] = languageServerSettingsSection(s.settings, item.Section)
+			}
+		}
+		result = answers
 	}
 	var id any
 	if err := json.Unmarshal(request.ID, &id); err != nil {

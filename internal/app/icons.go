@@ -79,10 +79,18 @@ var (
 	editIcon         = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 2.9l3.5 3.5"/><path d="M11.2 1.3a1.5 1.5 0 0 1 2.1 0l1.4 1.4a1.5 1.5 0 0 1 0 2.1L5.6 13.9l-4 1 1-4z"/></svg>`))
 
 	// Repository and navigation.
-	folderIcon       = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.75 4.25c0-.55.45-1 1-1h3l1.5 1.6h6c.55 0 1 .45 1 1v6.9c0 .55-.45 1-1 1h-10.5c-.55 0-1-.45-1-1z"/></svg>`))
-	folderOpenIcon   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.75 12.5V4.25c0-.55.45-1 1-1h3l1.5 1.6h5c.55 0 1 .45 1 1v1.4"/><path d="m1.75 12.5 1.6-5.1c.12-.4.49-.65.9-.65h9.4c.62 0 1.05.6.88 1.2l-1.3 4.6c-.13.44-.53.73-.98.73H2.55c-.44 0-.8-.36-.8-.78z"/></svg>`))
+	folderIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.75 4.25c0-.55.45-1 1-1h3l1.5 1.6h6c.55 0 1 .45 1 1v6.9c0 .55-.45 1-1 1h-10.5c-.55 0-1-.45-1-1z"/></svg>`))
+	folderOpenIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.75 12.5V4.25c0-.55.45-1 1-1h3l1.5 1.6h5c.55 0 1 .45 1 1v1.4"/><path d="m1.75 12.5 1.6-5.1c.12-.4.49-.65.9-.65h9.4c.62 0 1.05.6.88 1.2l-1.3 4.6c-.13.44-.53.73-.98.73H2.55c-.44 0-.8-.36-.8-.78z"/></svg>`))
+	// The shortcut list's sections for the start page, the repository's
+	// workspace as a whole, and its changes.
+	homeIcon         = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5 8 2.5l6 5"/><path d="M3.5 6.5V13c0 .28.22.5.5.5h2.5V10h3v3.5H12c.28 0 .5-.22.5-.5V6.5"/></svg>`))
+	workspaceIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="5" height="11" rx="1"/><rect x="9" y="2.5" width="5" height="4.5" rx="1"/><rect x="9" y="9" width="5" height="4.5" rx="1"/></svg>`))
+	changesIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.75h-5a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-8.5z"/><path d="M9.5 1.75v3h3"/><path d="M8 6.75v3"/><path d="M6.5 8.25h3"/><path d="M6.5 12h3"/></svg>`))
 	moveWorktreeIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.75 12.5V4.25c0-.55.45-1 1-1h3l1.5 1.6h5c.55 0 1 .45 1 1v6.65c0 .55-.45 1-1 1h-9.5c-.55 0-1-.45-1-1z"/><path d="M7 8.5h5"/><path d="m10 6.5 2 2-2 2"/></svg>`))
 	openRepoIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h6.5L13 6v7.5H3z"/><path d="M9.5 2.5V6H13"/><path d="M6 8.5h4"/><path d="m8.5 6.5 2 2-2 2"/></svg>`))
+	// openInTabIcon is a browser-tab shape with a commit dot: it opens inside the
+	// app, so it has no outbound arrow like externalLinkIcon.
+	openInTabIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="10 11 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 19v-2a3 3 0 0 1 3-3h5a3 3 0 0 1 3 3v2h8a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H16a3 3 0 0 1-3-3z"/><path d="M17.5 27H21M27 27h3.5"/><circle cx="24" cy="27" r="3"/></svg>`))
 	externalLinkIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h4.5V7"/><path d="m13.5 2.5-6 6"/><path d="M11.5 8.5v4c0 .55-.45 1-1 1h-7c-.55 0-1-.45-1-1v-7c0-.55.45-1 1-1h4"/></svg>`))
 	// backIcon leads the workspace header: the way out of a repository,
 	// at the edge the eye looks to for going back.
@@ -107,12 +115,16 @@ var (
 	arrowDownIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.8v10.4"/><path d="m4.4 9.6 3.6 3.6 3.6-3.6"/></svg>`))
 
 	// Sync.
-	fetchIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.25h7a2.5 2.5 0 0 0 .4-4.97A4 4 0 0 0 4.2 6.35a3 3 0 0 0 .3 5.9z"/><path d="M9.6 8.2a1.7 1.7 0 0 0-3 -.5"/><path d="M6.6 6.9v.9h.9"/><path d="M6.4 10.1a1.7 1.7 0 0 0 3-.5"/><path d="M9.4 11.4v-.9h-.9"/></svg>`))
-	pullIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7"/><path d="m5.2 6.8 2.8 2.8 2.8-2.8"/><path d="M3 11.5v1c0 .55.45 1 1 1h8c.55 0 1-.45 1-1v-1"/></svg>`))
-	pushIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10.5v-7"/><path d="m5.2 6.2 2.8-2.8 2.8 2.8"/><path d="M3 11.5v1c0 .55.45 1 1 1h8c.55 0 1-.45 1-1v-1"/></svg>`))
-	continueIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.75"/><path d="m6.5 5.5 4 2.5-4 2.5z"/></svg>`))
-	abortIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.75"/><path d="m5 5 6 6"/></svg>`))
-	skipIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 4 4-4 4m5-8 4 4-4 4"/></svg>`))
+	// fetchIcon is a cloud with an arrow down through its base: what the remotes
+	// have comes down. cloudSyncIcon, the cloud with turning arrows, is for the
+	// actions that sync both ways.
+	fetchIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.4H4.2A2.4 2.4 0 0 1 4.9 4.7 3.2 3.2 0 0 1 11.1 4.7 2.4 2.4 0 0 1 11.8 9.4H10"/><path d="M8 6.6v5.4"/><path d="M5.5 12.1 8 14.7l2.5-2.6z" fill="currentColor" stroke-width=".8"/></svg>`))
+	cloudSyncIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.25h7a2.5 2.5 0 0 0 .4-4.97A4 4 0 0 0 4.2 6.35a3 3 0 0 0 .3 5.9z"/><path d="M9.6 8.2a1.7 1.7 0 0 0-3 -.5"/><path d="M6.6 6.9v.9h.9"/><path d="M6.4 10.1a1.7 1.7 0 0 0 3-.5"/><path d="M9.4 11.4v-.9h-.9"/></svg>`))
+	pullIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7"/><path d="M18 3v10"/><path d="M14.5 9.5L18 13l3.5-3.5"/><circle cx="18" cy="17" r="2.5"/><path d="M18 14.5V13"/></svg>`))
+	pushIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7"/><path d="M18 14V4"/><path d="M14.5 7.5L18 4l3.5 3.5"/><circle cx="18" cy="18" r="2.5"/><path d="M18 15.5V14"/></svg>`))
+	continueIcon  = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.75"/><path d="m6.5 5.5 4 2.5-4 2.5z"/></svg>`))
+	abortIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.75"/><path d="m5 5 6 6"/></svg>`))
+	skipIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 4 4-4 4m5-8 4 4-4 4"/></svg>`))
 
 	// Preferences and layout.
 	// settingsIcon is a gear, not a brightness glyph: the sun and moon are
@@ -168,7 +180,7 @@ var (
 	selectCommitsIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4 1.2 1.2L6 2.8"/><path d="M8.5 4h5"/><path d="m2.5 11 1.2 1.2L6 9.8"/><path d="M8.5 11h5"/></svg>`))
 	// downloadIcon saves a diff to a file: an arrow into the tray a
 	// download lands in.
-	downloadIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.6v7.2"/><path d="m4.8 6.7 3.2 3.1 3.2-3.1"/><path d="M2.9 11.4v1.3c0 .6.5 1.1 1.1 1.1h8c.6 0 1.1-.5 1.1-1.1v-1.3"/></svg>`))
+	downloadIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`))
 	// uploadIcon loads a file in: an arrow up out of the tray, the reverse of
 	// downloadIcon.
 	uploadIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9.8V2.6"/><path d="m4.8 5.7 3.2-3.1 3.2 3.1"/><path d="M2.9 11.4v1.3c0 .6.5 1.1 1.1 1.1h8c.6 0 1.1-.5 1.1-1.1v-1.3"/></svg>`))
@@ -249,7 +261,6 @@ var sectionIcons = []*ui.SVG{
 	historyIcon,
 	graphIcon,
 	branchesIcon,
-	remotesIcon,
 	stashIcon,
 	tagsIcon,
 	worktreesIcon,
@@ -257,7 +268,7 @@ var sectionIcons = []*ui.SVG{
 	submodulesIcon,
 	reflogIcon,
 	compareIcon,
-	appIcon,
+	workspaceOverviewIcon,
 	pullRequestIcon,
 }
 

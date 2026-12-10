@@ -191,6 +191,10 @@ func (a *app) languageServerCatalogRow(profile languageServerProfile) {
 						status, color = tr("Installing…"), s.TextColor(s.Palette.Warning)
 					} else if enabled {
 						status, color = tr("Enabled"), s.TextColor(s.Palette.Success)
+						if !profile.Custom && !a.languageServerExecutableAvailable(profile) {
+							// Switched on, but nothing to run: removed, or never downloaded.
+							status, color = tr("Enabled")+" · "+tr("Download required"), s.TextColor(s.Palette.Warning)
+						}
 					}
 					ui.Text(status).Style(color, smallText(1))
 				})
@@ -218,6 +222,12 @@ func (a *app) languageServerCatalogRow(profile languageServerProfile) {
 			toggleLabel, toggleIcon := trf("Enable %s", profile.Name), switchIcon
 			if enabled {
 				toggleLabel, toggleIcon = trf("Disable %s", profile.Name), switchOnIcon
+			}
+			if system := a.languageServerSystemPath(profile); system != "" {
+				// Running a copy that is not lazygitGo's: say where it is.
+				ui.Text(tr("system")).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.BorderWidth(1),
+					s.BorderColor(s.Palette.Border), s.Radius(8), s.Padding(1, 8)).
+					Tooltip(trf("Using the system %s: %s", profile.Name, system))
 			}
 			flatToggleIconButton(toggleLabel, toggleLabel, toggleIcon, 16, 4, func() bool { return enabled }, func() {
 				a.toggleLanguageServerProfile(profile, !enabled)
@@ -297,13 +307,26 @@ func (a *app) languageServerCatalogConfiguration(profile languageServerProfile) 
 		input.OnChange(handler(store))
 		recordedField(input.Element).Label(trf(label, profile.Name)).Tooltip(tooltip)
 	}
+	// Say which executable runs, so a copy found on PATH is not a mystery.
+	if where := a.languageServerResolvedPath(profile, *path); where != "" {
+		pathHint = where
+	}
 	field(path, "%s executable path", pathHint, tr("Comma-separated executables, tried in order"))
+	if where := a.languageServerResolvedPath(profile, *path); where != "" {
+		ui.Text(trf("Using %s", where)).Style(smallText(1), s.TextColor(s.Palette.TextMuted)).Tooltip(where)
+	} else {
+		ui.Text(tr("No executable found")).Style(smallText(1), s.TextColor(s.Palette.Warning))
+	}
 	area := ui.TextArea(bind(arguments))
 	area.Placeholder(argumentsHint)
 	area.Lines(2, 5)
 	area.OnChange(handler(store))
 	area.Label(trf("%s arguments", profile.Name))
 	field(formatter, "%s formatter command", formatterHint, tr("Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path."))
+	if draft := a.lsp.drafts[profile.ID]; !isGo && draft != nil && pythonLanguageServer(profile.ID) {
+		field(&draft.Environment, "%s virtual environment", tr(".venv, /path/to/venv"),
+			tr("Folder of the virtual environment the server runs in; the workspace's .venv is used when empty"))
+	}
 	testing := live(func() bool { return a.lsp.testBusy && a.lsp.testID == profile.ID })
 	testLabel := trf("Test %s", profile.Name)
 	iconTextButtonState(testLabel, testLabel, terminalIcon, false, testing, test)

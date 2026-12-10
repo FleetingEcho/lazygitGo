@@ -324,7 +324,7 @@ func TestManagedOwnershipNormalizationRejectsInconsistentMetadata(t *testing.T) 
 	}
 	rust := valid
 	rust.Managed = &managedLanguageServerSettings{Root: managedLanguageServerRoot(dataDir, "rust")}
-	rust.Path = filepath.Join(dataDir, "tools", "lsp", "rust", "rust-analyzer")
+	rust.Path = filepath.Join(dataDir, ".cargo", "bin", "rust-analyzer")
 	rust.Arguments = nil
 	if got := normalizeLanguageServerSettings(map[string]languageServerSettings{"rust": rust})["rust"]; got.Managed != nil {
 		t.Fatalf("rustup toolchain acquired lazygitGo ownership: %#v", got.Managed)
@@ -364,6 +364,25 @@ func TestManagedLifecycleBusyAndUninstallingStates(t *testing.T) {
 	h.app.removeManagedLanguageServer("ruff")
 	if h.app.confirm != nil {
 		t.Fatal("duplicate removal opened confirmation while installation was busy")
+	}
+}
+
+func TestLanguageServerSyncWaitsForInstallAndRemoval(t *testing.T) {
+	originalLookPath := languageServerLookPath
+	t.Cleanup(func() { languageServerLookPath = originalLookPath })
+	languageServerLookPath = func(program string) (string, error) {
+		t.Errorf("sync tried to resolve %s during a language-server lifecycle operation", program)
+		return "", os.ErrNotExist
+	}
+	a := newApp(fakeOpener{})
+	a.snapshot.Root = t.TempDir()
+	a.settings.LanguageServers = map[string]languageServerSettings{"ruff": {}}
+	a.code.documents = map[string]*codeDocument{"main.go": {}, "main.py": {}}
+	a.lsp.installing = map[string]bool{"go": true}
+	a.lsp.uninstalling = map[string]bool{"ruff": true}
+	a.syncGoLanguageServer()
+	if a.lsp.goStarting || a.lsp.goMissing || a.lsp.additional["ruff"] != nil {
+		t.Fatal("sync attempted to start a language server during a lifecycle operation")
 	}
 }
 
@@ -486,4 +505,18 @@ func TestAvailableManagedServerRecoversFromMissingStatus(t *testing.T) {
 
 func jsonMarshalManagedManifest(id string) ([]byte, error) {
 	return json.Marshal(managedLanguageServerManifest{Format: 1, ID: id})
+}
+
+// Removing a managed server is a setting: it asks even with no repository
+// action possible (one is running, or none is open).
+func TestRemovingAManagedServerAsksWhileAnActionRuns(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.pathUserData = t.TempDir()
+	server, _ := lifecycleRegressionManagedInstallation(t, h.app.pathUserData, "ty")
+	h.app.settings.LanguageServers = map[string]languageServerSettings{"ty": server}
+	h.app.actionBusy = true
+	h.app.removeManagedLanguageServer("ty")
+	if h.app.confirm == nil {
+		t.Fatal("the removal did nothing while an action was running")
+	}
 }

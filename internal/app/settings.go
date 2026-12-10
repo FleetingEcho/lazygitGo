@@ -37,9 +37,20 @@ type appSettings struct {
 	FontSize float64 `json:"fontSize"`
 	// Font is the interface family. The Buffer settings independently control
 	// diffs and code buffers; System means the platform's monospaced family.
-	Font             string  `json:"font"`
-	BufferFont       string  `json:"bufferFont"`
-	BufferFontSize   float64 `json:"bufferFontSize"`
+	Font           string  `json:"font"`
+	BufferFont     string  `json:"bufferFont"`
+	BufferFontSize float64 `json:"bufferFontSize"`
+	// DiffFontSize is the text size of diffs, set apart from the code
+	// buffers'. A file saved before it existed has none, so it starts at the
+	// buffer size and looks as it did.
+	DiffFontSize float64 `json:"diffFontSize"`
+	// DiffFont and DiffLineHeight are the family and line spacing of diffs;
+	// like the size, a file from before them starts from the buffer's.
+	DiffFont string `json:"diffFont"`
+	// BufferFontWeight and DiffFontWeight are from 100 to 900 (400 regular).
+	BufferFontWeight int     `json:"bufferFontWeight"`
+	DiffFontWeight   int     `json:"diffFontWeight"`
+	DiffLineHeight   float64 `json:"diffLineHeight"`
 	BufferLineHeight float64 `json:"bufferLineHeight"`
 	Spacing          float64 `json:"spacing"`
 	Radius           float64 `json:"radius"`
@@ -149,7 +160,7 @@ type appSettings struct {
 	// into the Markdown editor: whether to copy them beside the document, and
 	// where. Unset, they are copied into "assets".
 	MarkdownImages *mdeditor.ImageSettings `json:"markdownImages,omitempty"`
-	// MarkdownLineHeight is the height of the preview's lines in ems, 1.5
+	// MarkdownLineHeight is the height of the preview's lines in ems, 1.8
 	// when unset.
 	MarkdownLineHeight float32 `json:"markdownLineHeight,omitempty"`
 	// MarkdownFontSize is the size of the preview's text, the theme's plus
@@ -187,6 +198,10 @@ type appSettings struct {
 	// ripgrep/native search fallback instead of a full-text Zoekt index. An
 	// absent or empty list keeps Zoekt enabled, including for older settings.
 	ZoektDisabledRepositories []string `json:"zoektDisabledRepositories,omitempty"`
+	// ZoektStoppedRepositories remembers the local roots whose indexing the user
+	// stopped. Indexing stays stopped for them, across restarts, until the user
+	// starts it again from the index button.
+	ZoektStoppedRepositories []string `json:"zoektStoppedRepositories,omitempty"`
 	// CodeSearchIndexLimitGiB is the most source content one repository may feed
 	// into its Zoekt index; 0 takes the default.
 	CodeSearchIndexLimitGiB int `json:"codeSearchIndexLimitGiB,omitempty"`
@@ -283,6 +298,10 @@ type languageServerSettings struct {
 	// Formatter is an optional user-installed command for Format Document and
 	// Format Selection. It reads source from stdin and prints the replacement.
 	Formatter string `json:"formatter,omitempty"`
+	// PythonEnvironment is the virtual environment a Python server runs in:
+	// a folder, absolute or relative to the workspace. Empty uses the
+	// workspace's .venv when there is one.
+	PythonEnvironment string `json:"pythonEnvironment,omitempty"`
 	// Managed identifies an isolated copy installed and owned by lazygitGo. It is
 	// deliberately explicit: a path under the tools directory alone never
 	// grants permission to remove user files.
@@ -310,8 +329,9 @@ const defaultHomeBackgroundOpacity = 0.24
 const defaultHomePanelOpacity = 1.0
 
 const (
-	defaultBufferFontSize   = 13.0
+	defaultBufferFontSize   = 14.0
 	defaultBufferLineHeight = 1.5
+	defaultFontWeight       = 400
 )
 
 // defaultSettings starts on the Tokyo Night palette, the appearance the app
@@ -325,6 +345,11 @@ func defaultSettings() appSettings {
 		Font:                        "System",
 		BufferFont:                  "System",
 		BufferFontSize:              defaultBufferFontSize,
+		DiffFontSize:                defaultBufferFontSize,
+		DiffFont:                    "System",
+		BufferFontWeight:            defaultFontWeight,
+		DiffFontWeight:              defaultFontWeight,
+		DiffLineHeight:              defaultBufferLineHeight,
 		BufferLineHeight:            defaultBufferLineHeight,
 		Spacing:                     float64(base.Spacing),
 		Radius:                      float64(base.Radius),
@@ -403,8 +428,19 @@ func normalizeSettings(s appSettings) appSettings {
 	if s.BufferFontSize < 9 || s.BufferFontSize > 26 {
 		s.BufferFontSize = defaultBufferFontSize
 	}
+	if s.DiffFontSize < 9 || s.DiffFontSize > 26 {
+		s.DiffFontSize = s.BufferFontSize
+	}
 	if s.BufferLineHeight < 1 || s.BufferLineHeight > 2.5 {
 		s.BufferLineHeight = defaultBufferLineHeight
+	}
+	s.BufferFontWeight = normalizeFontWeight(s.BufferFontWeight, defaultFontWeight)
+	s.DiffFontWeight = normalizeFontWeight(s.DiffFontWeight, s.BufferFontWeight)
+	if strings.TrimSpace(s.DiffFont) == "" {
+		s.DiffFont = s.BufferFont
+	}
+	if s.DiffLineHeight < 1 || s.DiffLineHeight > 2.5 {
+		s.DiffLineHeight = s.BufferLineHeight
 	}
 	if s.CommitDetailsLayout != commitDetailsLeftRight && s.CommitDetailsLayout != commitDetailsTopBottom {
 		s.CommitDetailsLayout = commitDetailsLeftRight
@@ -434,6 +470,7 @@ func normalizeSettings(s appSettings) appSettings {
 		s.SearchExcludedDirectories = normalizeWorkspaceSearchExcludedDirectories(s.SearchExcludedDirectories)
 	}
 	s.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(s.ZoektDisabledRepositories)
+	s.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(s.ZoektStoppedRepositories)
 	if !slices.Contains(codeSearchIndexLimitChoicesGiB, s.CodeSearchIndexLimitGiB) {
 		s.CodeSearchIndexLimitGiB = 0
 	}
@@ -569,7 +606,7 @@ func normalizeManagedLanguageServerSettings(id string, profile languageServerPro
 	// Invalid or forged ownership is treated as an external launch setting.
 	// Keeping the executable configuration is safer than discarding it, and
 	// crucially gives the uninstall worker no deletion authority.
-	if !known || profile.Custom || id == "rust" || server.Custom != nil || !validManagedLanguageServerRoot(id, managed.Root) ||
+	if !known || profile.Custom || server.Custom != nil || !validManagedLanguageServerRoot(id, managed.Root) ||
 		!languageServerSettingsReferenceRoot(server, managed.Root) {
 		return nil
 	}
@@ -788,12 +825,13 @@ var themeNames = []string{
 	"Nord",
 	"One Dark",
 	"Dracula",
-	"Everforest Dark",
+	"Fleeting Night",
 	"Tokyo Night Storm",
 	"Catppuccin Macchiato",
 	"Gruvbox Dark",
 	"Typewriter Dark",
 	"Ayu Mirage",
+	"Fleeting Dark",
 	"Kanagawa Wave",
 	"Catppuccin Mocha",
 	"Dark Modern",
@@ -807,6 +845,7 @@ var themeNames = []string{
 // successor, so a saved choice keeps a similar look.
 var retiredLightThemes = map[string]string{
 	"Solarized Dark":   "Nord",
+	"Everforest Dark":  "Gruvbox Dark",
 	"GitHub Light":     "Snow",
 	"One Light":        "Snow",
 	"Ayu Light":        "Snow",
@@ -818,6 +857,28 @@ var retiredLightThemes = map[string]string{
 
 var themeChoices = map[string]themeChoice{
 	"System": {build: systemLightTheme},
+	// Fleeting Dark and Fleeting Night follow the Fleeting theme for Zed: a cool
+	// blue-slate page with a blue accent, and a Dracula-like page with a soft violet accent.
+	"Fleeting Dark": {build: func() *ui.Theme {
+		return palette(ui.DarkTheme(), paletteColors{
+			background: "#1e232c", surface: "#242a33", surfaceHover: "#2d343f",
+			surfacePressed: "#373f4c", border: "#3a4150", text: "#f8f8f2",
+			textMuted: "#8a909c", accent: "#6fb7e8", accentHover: "#88c5ee",
+			accentPressed: "#559fd0", accentText: "#1e232c", danger: "#f44747",
+			warning: "#e5c07b", success: "#98c379",
+			selection: style.RGBA(111, 183, 232, 0.28), focus: style.RGBA(111, 183, 232, 0.6),
+		})
+	}},
+	"Fleeting Night": {build: func() *ui.Theme {
+		return palette(ui.DarkTheme(), paletteColors{
+			background: "#282a36", surface: "#313345", surfaceHover: "#3b3e52",
+			surfacePressed: "#44475a", border: "#4d5066", text: "#f6f6f4",
+			textMuted: "#8b8fa3", accent: "#b69be6", accentHover: "#c6aeee",
+			accentPressed: "#9a80d0", accentText: "#282a36", danger: "#ff5555",
+			warning: "#ffc07c", success: "#50fa7b",
+			selection: style.RGBA(182, 155, 230, 0.28), focus: style.RGBA(182, 155, 230, 0.6),
+		})
+	}},
 	"Tokyo Night": {build: func() *ui.Theme {
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#1a1b26", surface: "#24283b", surfaceHover: "#2f3549",
@@ -950,16 +1011,6 @@ var themeChoices = map[string]themeChoice{
 			accentPressed: "#637eaf", accentText: "#16161d", danger: "#e46876",
 			warning: "#dca561", success: "#98bb6c",
 			selection: style.RGBA(45, 79, 103, 0.75), focus: style.RGBA(126, 156, 216, 0.55),
-		})
-	}},
-	"Everforest Dark": {build: func() *ui.Theme {
-		return palette(ui.DarkTheme(), paletteColors{
-			background: "#232a2e", surface: "#2d353b", surfaceHover: "#374145",
-			surfacePressed: "#414b50", border: "#3f494e", text: "#d3c6aa",
-			textMuted: "#859289", accent: "#83c092", accentHover: "#9ad1a8",
-			accentPressed: "#68a078", accentText: "#1e2326", danger: "#e67e80",
-			warning: "#dbbc7f", success: "#a7c080",
-			selection: style.RGBA(131, 192, 146, 0.24), focus: style.RGBA(131, 192, 146, 0.55),
 		})
 	}},
 	// Typewriter Dark: the Typewriter paper turned to a warm, dark brown page with
@@ -1378,4 +1429,13 @@ func normalizeCommandList(values []string, limit int) []string {
 		}
 	}
 	return out
+}
+
+// normalizeFontWeight keeps a weight on the steps from 100 to 900; one that is
+// missing or out of range takes the fallback.
+func normalizeFontWeight(weight, fallback int) int {
+	if weight < 100 || weight > 900 {
+		return fallback
+	}
+	return (weight + 50) / 100 * 100
 }

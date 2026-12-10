@@ -8,7 +8,7 @@ require (
 	github.com/egoist/mygo v1.0.0-beta.4
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-errors/errors v1.5.1
-	github.com/jesseduffield/lazygit v0.66.4-0.20261115072517-54cc6af1d77b
+	github.com/jesseduffield/lazygit v0.67.0
 	github.com/junegunn/fzf v0.75.0
 	github.com/junegunn/go-shellwords v0.0.0-20250127100254-2aa3b3277741
 	github.com/pkg/sftp v1.13.12
@@ -44,7 +44,6 @@ require (
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/gdamore/encoding v1.0.1 // indirect
-	github.com/gdamore/tcell/v3 v3.6.0 // indirect
 	github.com/go-enry/go-enry/v2 v2.9.6 // indirect
 	github.com/go-enry/go-oniguruma v1.2.1 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
@@ -74,6 +73,7 @@ require (
 	github.com/samber/lo v1.53.0 // indirect
 	github.com/sourcegraph/go-ctags v0.0.0-20261111104506-538b0daedfe1 // indirect
 	github.com/spf13/afero v1.15.0 // indirect
+	github.com/stefanhaller/tcell/v3 v3.6.1-0.20261201162537-c0ad184c2262 // indirect
 	github.com/wasilibs/go-re2 v1.13.0 // indirect
 	github.com/wk8/go-ordered-map/v2 v2.1.8 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect
@@ -89,4 +89,4 @@ require (
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
-replace github.com/egoist/mygo => github.com/FleetingEcho/mygo v0.10.1-0.20261209052445-3ccd765b443b
+replace github.com/egoist/mygo => github.com/FleetingEcho/mygo v0.10.1-0.20261210034103-42a81c60e58f

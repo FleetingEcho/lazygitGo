@@ -12,16 +12,22 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
+// diffExpansionLines is how many unchanged lines a click on a separator's
+// arrow or its "N unmodified lines" text reveals, as GitHub's does, so a long
+// collapsed stretch opens a little at a time. Shift opens all of it.
+const diffExpansionLines = 50
+
 // buildDiffState turns a diff into the editor's viewer state, laid out the
 // way the diff toggles choose: unified or side by side, and long lines
 // wrapped or scrolled sideways.
 func buildDiffState(layout editor.DiffLayout, wrap bool, file repository.File, diff repository.Diff, options repository.DiffOptions) (*editor.DiffState, error) {
 	state := &editor.DiffState{
-		Layout:       layout,
-		ContextLines: options.ContextLines,
-		Wrap:         wrap,
-		Inline:       editor.DiffInlineWordAlt,
-		Connectors:   diffConnectors.Load(),
+		Layout:         layout,
+		ContextLines:   options.ContextLines,
+		ExpansionLines: diffExpansionLines,
+		Wrap:           wrap,
+		Inline:         editor.DiffInlineWordAlt,
+		Connectors:     diffConnectors.Load(),
 	}
 	if diff.Patch != "" {
 		patches, err := editor.ParsePatch(diff.Patch)
@@ -184,24 +190,31 @@ func (a *app) toggleDiffWrap() {
 // selectedBufferFont leaves the family empty for System, so MyGo uses the
 // platform's monospaced family. Size and line spacing stay independent of the
 // interface theme's font size and layout spacing.
-func selectedBufferFont(family string, fontSize float64) editor.Font {
+func selectedBufferFont(family string, fontSize float64, weight int) editor.Font {
 	family = strings.TrimSpace(family)
 	if family == "System" {
 		family = ""
 	}
-	return editor.Font{Family: family, Size: float32(fontSize)}
+	return editor.Font{Family: family, Size: float32(fontSize), Weight: weight}
 }
 
 // applyBufferFonts updates buffers already on screen as well as those a later
 // pane chooses. New states loaded in the background receive the same setting
 // on the frame that publishes them.
 func (a *app) applyBufferFonts() {
-	font := selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
+	font := selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize, a.settings.BufferFontWeight)
+	diffFont := selectedBufferFont(a.settings.DiffFont, a.settings.DiffFontSize, a.settings.DiffFontWeight)
+	diffLineHeight := float32(a.settings.DiffLineHeight)
 	lineHeight := float32(a.settings.BufferLineHeight)
 	for _, state := range a.liveDiffs() {
-		if state != nil && (state.Font != font || state.LineHeight != lineHeight) {
-			state.Font = font
-			state.LineHeight = lineHeight
+		// The conflict resolver edits code, so it follows the buffers' size.
+		want, wantHeight := diffFont, diffLineHeight
+		if state == a.conflictResolver {
+			want, wantHeight = font, lineHeight
+		}
+		if state != nil && (state.Font != want || state.LineHeight != wantHeight) {
+			state.Font = want
+			state.LineHeight = wantHeight
 			state.Refresh()
 		}
 	}
@@ -1462,9 +1475,10 @@ func (a *app) diffEditorTheme() *editor.Theme {
 	theme := ui.Untrack(a.keyWindow.Theme)
 	highContrast := dark || a.settings.Theme == "High Contrast Light"
 	if !highContrast && theme.Dark {
-		return nil
+		return a.syntaxTheme()
 	}
-	key := a.settings.Theme + fmt.Sprint(theme.Background)
+	syntax := a.syntaxTheme()
+	key := a.settings.Theme + fmt.Sprint(theme.Background) + fmt.Sprintf("%p", syntax)
 	if a.diffTheme != nil && a.diffThemeFor == key {
 		return a.diffTheme
 	}
@@ -1483,6 +1497,9 @@ func (a *app) diffEditorTheme() *editor.Theme {
 	}
 	a.diffThemeFor = key
 	a.diffTheme = &editor.Theme{Added: added, Deleted: deleted, Modified: modified}
+	if syntax != nil {
+		a.diffTheme.Tokens = syntax.Tokens
+	}
 	if dark {
 		// Changed lines are the page mixed with a fixed share of the change color,
 		// so on pure black they stay almost black. A page one step above black
@@ -1714,6 +1731,10 @@ func (a *app) hostDiffView(state *editor.DiffState, wanted func() bool, mount fu
 		}
 	})
 	ui.Watch(func() editor.DiffLayout { trackUI(); return layout() }, func(_, _ editor.DiffLayout) { shown.Set(false) })
+	// The viewer builds its separator bars once, in the colors of the theme it
+	// mounted under, so a new theme mounts it again rather than leaving them
+	// in the old ones.
+	ui.Watch(window.Theme, func(_, _ *ui.Theme) { shown.Set(false) })
 	// Mounting waits for the next turn, after whatever else held the state
 	// has been taken down.
 	ui.Watch(func() bool { trackUI(); return !shown.Get() && want() && diffViewers[state] == 0 }, func(v, _ bool) {

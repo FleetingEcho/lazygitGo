@@ -295,7 +295,7 @@ func (a *app) submoduleDetail(submodule repository.Submodule) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		iconTextButtonState("Initialize / update", "Check out the commit the superproject records", pullIcon,
 			true, busy, a.updateSelectedSubmodule)
-		iconTextButtonState("Update to remote", "Move to the tip of the submodule's remote tracking branch", fetchIcon,
+		iconTextButtonState("Update to remote", "Move to the tip of the submodule's remote tracking branch", cloudSyncIcon,
 			false, busy, func() { a.updateSubmodules([]string{submodule.Path}, false, true) })
 		toolbarSeparator()
 		iconButton("Update recursively", "Update this submodule and the submodules inside it", refreshIcon, busy, func() {

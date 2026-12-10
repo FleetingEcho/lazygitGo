@@ -695,7 +695,19 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 				titled(branchIcon, "Branch")
 				// Typing finds the branch among local and remote ones alike: a
 				// repository can have thousands, which a plain list could not hold.
-				text := bind(&draft.Branch)
+				// The field says "All branches" while no branch narrows the filter:
+				// the filter's branch stays empty behind it.
+				text := bindFunc(func() string {
+					if strings.TrimSpace(draft.Branch) == "" {
+						return tr("All branches")
+					}
+					return draft.Branch
+				}, func(value string) {
+					if strings.TrimSpace(value) == tr("All branches") {
+						value = ""
+					}
+					draft.Branch = value
+				})
 				combo := ui.ComboboxBase(text)
 				combo.Input.Placeholder(tr("All branches"))
 				recordedInput(combo.Input.Element).Label(tr("Filter by branch")).Style(field)
@@ -716,7 +728,7 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 							// Every branch, local and remote, is the first choice and in
 							// bold. It stands for the empty branch of the filter.
 							if now.every {
-								option(combo, allBranchesChoice).OnClick(handler(func() { text.Set("") })).Children(func() {
+								option(combo, tr("All branches")).Children(func() {
 									ui.Text(tr("All branches")).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 								})
 							}
@@ -910,10 +922,6 @@ func commitFilterSummary(filter repository.CommitFilter) string {
 	}
 	return summary
 }
-
-// allBranchesChoice is the value of the branch field's "All branches" entry, which
-// no branch can be named.
-const allBranchesChoice = "\x00all-branches"
 
 // filterBranchChoiceLabel shows a detached HEAD choice as Git does, with the
 // commit it sits on; every other choice is its own name.

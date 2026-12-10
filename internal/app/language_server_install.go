@@ -23,8 +23,8 @@ type languageServerInstallation struct {
 	Arguments      []string
 	ProbeArguments []string
 	// OwnedRoot is the staging directory returned by a real managed installer;
-	// ManagedRoot is its final per-server destination. Both are empty for Rust
-	// and for legacy test installers, whose configuration-only seam is retained.
+	// ManagedRoot is its final per-server destination. Both are empty for
+	// configuration-only test installers.
 	OwnedRoot     string
 	ManagedRoot   string
 	ProbeRequired bool
@@ -32,8 +32,7 @@ type languageServerInstallation struct {
 
 var performLanguageServerInstall = installLanguageServerTool
 
-// Node-based servers share one managed prefix, so installs must not mutate
-// its package manifest and node_modules tree concurrently.
+// Serialize managed publication and removal, including their probes.
 var languageServerInstallMu sync.Mutex
 
 var runLanguageServerInstallCommand = func(ctx context.Context, program string, arguments, environment []string) ([]byte, error) {
@@ -44,32 +43,49 @@ var runLanguageServerInstallCommand = func(ctx context.Context, program string, 
 }
 
 func (a *app) offerLanguageServerInstall(path string) {
+	if a.location.IsRemote() || a.settingsUI.open {
+		return
+	}
+	recommended, _ := a.recommendedLanguageServerProfile(path)
 	for _, profile := range languageServerProfiles {
-		if profile.Custom {
-			continue
-		}
-		if _, matches := languageServerProfileForPath(profile, path); !matches {
+		_, matches := languageServerProfileForPath(profile, path)
+		if !matches || a.lsp.installPrompted[profile.ID] || a.lsp.installing[profile.ID] || a.lsp.uninstalling[profile.ID] {
 			continue
 		}
 		server, configured := a.settings.LanguageServers[profile.ID]
-		if server.Disabled || a.lsp.installPrompted[profile.ID] || a.languageServerExecutableAvailable(profile) {
+		if server.Disabled || (!configured && profile.ID != recommended.ID) {
 			continue
 		}
-		// Rust keeps its first-use offer. Other servers are offered only
-		// when enabled, so one file does not advertise every optional analyzer.
-		if !configured && profile.ID != "rust" && !profile.EnabledByDefault {
-			continue
+		fileType := filepath.Ext(path)
+		if _, named := profile.Filenames[strings.ToLower(filepath.Base(path))]; named {
+			fileType = filepath.Base(path)
+		}
+		toast := appToast{
+			kind: "info", title: trf("Install %s?", profile.Name),
+			description: trf("Download and configure code intelligence for %s files.", fileType),
+			action:      tr("Download"), onAction: func() { a.installLanguageServer(profile.ID) },
+			timeout: 12 * time.Second, keepTimeout: true,
+		}
+		if a.languageServerExecutableAvailable(profile) {
+			if languageServerProfileEnabled(a.settings.LanguageServers, profile) {
+				continue
+			}
+			toast.title = trf("Enable %s?", profile.Name)
+			toast.description = tr("Use the installed language server for code intelligence.")
+			toast.action = tr("Enable")
+			toast.moreActions = []appToastAction{{label: tr("Download"), onAction: toast.onAction}}
+			toast.onAction = func() {
+				if a.settings.LanguageServers[profile.ID].Disabled || a.settingsUI.open {
+					return
+				}
+				a.enableInstalledLanguageServer(profile)
+			}
 		}
 		if a.lsp.installPrompted == nil {
 			a.lsp.installPrompted = make(map[string]bool)
 		}
 		a.lsp.installPrompted[profile.ID] = true
-		id, name := profile.ID, profile.Name
-		a.pendingToasts = append(a.pendingToasts, appToast{
-			kind: "info", title: trf("Install %s?", name),
-			description: trf("Download and configure code intelligence for %s files.", filepath.Ext(path)),
-			action:      tr("Download"), onAction: func() { a.installLanguageServer(id) }, timeout: 12 * time.Second,
-		})
+		a.pendingToasts = append(a.pendingToasts, toast)
 	}
 }
 
@@ -115,14 +131,17 @@ func (a *app) installLanguageServer(id string) {
 			if a.settings.LanguageServers == nil {
 				a.settings.LanguageServers = make(map[string]languageServerSettings)
 			}
-			server := languageServerSettings{
-				Path: installation.Path, Arguments: append([]string(nil), installation.Arguments...),
-				ProbeArguments: append([]string(nil), installation.ProbeArguments...),
-			}
+			server := a.settings.LanguageServers[id]
+			server.Disabled = false
+			server.Path = installation.Path
+			server.Arguments = append([]string(nil), installation.Arguments...)
+			server.ProbeArguments = append([]string(nil), installation.ProbeArguments...)
+			server.Managed = nil
 			if installation.ManagedRoot != "" {
 				server.Managed = &managedLanguageServerSettings{Root: installation.ManagedRoot, Version: version}
 			}
 			a.settings.LanguageServers[id] = server
+			delete(a.lsp.stopped, id)
 			a.saveSettings()
 			a.loadGoLanguageServerDraft()
 			a.notifyTranslated("success", trf("%s installed", profile.Name), "Code intelligence is now enabled for matching files.")
@@ -134,9 +153,6 @@ func (a *app) installLanguageServer(id string) {
 func installLanguageServerTool(profile languageServerProfile, dataDir string) (installation languageServerInstallation, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	if profile.ID == "rust" {
-		return installRustLanguageServer(ctx, profile)
-	}
 	ownedRoot, managedRoot, err := newManagedLanguageServerStaging(dataDir, profile.ID)
 	if err != nil {
 		return languageServerInstallation{}, err
@@ -183,7 +199,7 @@ func installLanguageServerTool(profile languageServerProfile, dataDir string) (i
 	case "svelte":
 		return installNodeLanguageServer(ctx, toolsDir, profile, "svelte-language-server")
 	case "astro":
-		return installNodeLanguageServer(ctx, toolsDir, profile, "@astrojs/language-server")
+		return installNodeLanguageServer(ctx, toolsDir, profile, "@astrojs/language-server", "typescript")
 	case "bash":
 		return installNodeLanguageServer(ctx, toolsDir, profile, "bash-language-server")
 	case "docker":
@@ -192,7 +208,7 @@ func installLanguageServerTool(profile languageServerProfile, dataDir string) (i
 		return installPythonLanguageServer(ctx, toolsDir, profile, profile.ID)
 	case "marksman":
 		return installMarksman(ctx, toolsDir)
-	case "clangd", "lua", "zls", "tombi", "neocmake", "terraform":
+	case "rust", "clangd", "lua", "zls", "tombi", "neocmake", "terraform":
 		return installCatalogLanguageServerRelease(ctx, toolsDir, profile)
 	case "intelephense":
 		return installNodeLanguageServer(ctx, toolsDir, profile, "intelephense")
@@ -205,23 +221,6 @@ func installLanguageServerTool(profile languageServerProfile, dataDir string) (i
 	default:
 		return languageServerInstallation{}, fmt.Errorf("no managed installer for %s", profile.Name)
 	}
-}
-
-func installRustLanguageServer(ctx context.Context, profile languageServerProfile) (languageServerInstallation, error) {
-	rustup, err := languageServerLookPath("rustup")
-	if err != nil {
-		return languageServerInstallation{}, errors.New("rustup is required to install rust-analyzer")
-	}
-	if err := runLanguageServerInstaller(ctx, rustup, []string{"component", "add", "rust-analyzer"}, nil); err != nil {
-		return languageServerInstallation{}, err
-	}
-	path, err := languageServerLookPath("rust-analyzer")
-	if err != nil {
-		return languageServerInstallation{}, errors.New("rust-analyzer was installed but is not available on PATH")
-	}
-	return languageServerInstallation{
-		Path: path, ProbeArguments: append([]string(nil), profile.VersionArguments...), ProbeRequired: true,
-	}, nil
 }
 
 func installPythonLanguageServer(ctx context.Context, toolsDir string, profile languageServerProfile, packageName string) (languageServerInstallation, error) {
@@ -247,6 +246,15 @@ func installPythonLanguageServer(ctx context.Context, toolsDir string, profile l
 	if _, err := os.Stat(venvProgram); err != nil {
 		return languageServerInstallation{}, fmt.Errorf("find installed %s executable: %w", packageName, err)
 	}
+	// ty and Ruff are native programs that pip only places in the environment.
+	// They carry no Python entry point, and no staging path, so run them as
+	// they are.
+	if !pythonScriptHasShebang(venvProgram) {
+		return languageServerInstallation{
+			Path: venvProgram, Arguments: append([]string(nil), profile.Arguments...),
+			ProbeArguments: append([]string(nil), profile.VersionArguments...),
+		}, nil
+	}
 	// pip's console scripts embed the staging interpreter in their shebang.
 	// Resolve the same entry point through the interpreter instead, so staging
 	// can be renamed without leaving a launcher that names the deleted path.
@@ -268,6 +276,19 @@ raise SystemExit(entry.load()())
 		Path: venvPython, Arguments: append([]string{launcher}, profile.Arguments...),
 		ProbeArguments: append([]string{launcher}, profile.VersionArguments...),
 	}, nil
+}
+
+// pythonScriptHasShebang reports that the file is a script ("#!"), which names
+// the interpreter that pip used, rather than a native executable.
+func pythonScriptHasShebang(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return true
+	}
+	defer file.Close()
+	head := make([]byte, 2)
+	n, _ := io.ReadFull(file, head)
+	return n == 2 && head[0] == '#' && head[1] == '!'
 }
 
 func findFirstExecutable(names ...string) (string, error) {
@@ -410,9 +431,12 @@ func installNodeLanguageServer(ctx context.Context, toolsDir string, profile lan
 	for _, name := range packages {
 		version := "@latest"
 		if name == "typescript" {
-			// TypeScript 7 ships its own native LSP. Pin the major so a future
-			// compiler release cannot silently change lazygitGo's protocol backend.
-			version = "@7"
+			// Astro still uses the JavaScript SDK. The TypeScript profile uses
+			// the native server instead.
+			version = "@6"
+			if profile.ID == "typescript" {
+				version = "@7"
+			}
 		}
 		arguments = append(arguments, name+version)
 	}
@@ -425,14 +449,14 @@ func installNodeLanguageServer(ctx context.Context, toolsDir string, profile lan
 	}
 	probeArguments := append([]string{binPath}, profile.VersionArguments...)
 	if profile.ProtocolProbe {
-		// Neither Intelephense nor Prisma publishes a version-flag contract.
-		// Probe Node, the exact installed package manifest, and bin entry without
-		// pretending a transport flag is a version query.
+		// These servers require a transport even when given --version. Read
+		// their package version and check the entry point instead. Keep both
+		// paths as separate arguments so publication can relocate them.
 		manifestPath := filepath.Join(prefix, "node_modules", filepath.FromSlash(packages[0]), "package.json")
-		script := "const fs=require('fs');const manifest=" + strconv.Quote(manifestPath) + ",bin=" + strconv.Quote(binPath) + ";" +
+		const script = "const fs=require('fs');const [bin,manifest]=process.argv.slice(1);" +
 			"if(!fs.statSync(bin).isFile())throw new Error('missing language-server entry point');" +
 			"process.stdout.write(require(manifest).version);"
-		probeArguments = []string{"-e", script}
+		probeArguments = []string{"-e", script, binPath, manifestPath}
 	}
 	return languageServerInstallation{
 		Path: node, Arguments: append([]string{binPath}, profile.Arguments...),
@@ -502,4 +526,10 @@ func executableName(name string) string {
 		return name + ".exe"
 	}
 	return name
+}
+
+func (a *app) enableInstalledLanguageServer(profile languageServerProfile) {
+	a.loadGoLanguageServerDraft()
+	a.toggleLanguageServerProfile(profile, true)
+	a.syncGoLanguageServer()
 }

@@ -8,12 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
-	"strings"
 	"time"
 )
-
-// codeBlameFilesHeight shows about three changed files at once; the rest scroll.
-const codeBlameFilesHeight = float32(104)
 
 func codeBlameCardWidth() float32 {
 	width := ui.Untrack(ui.Current().Size().Get).Width
@@ -51,29 +47,6 @@ func (a *app) renderCodeBlameHover(panel ui.Element, hover *editor.HoverCard) {
 	})
 }
 
-// Prefer the path recorded by blame at this commit, including renames. If
-// that path is unavailable, use the currently open working-tree path.
-func codeBlameCurrentFileIndex(hover *codeBlameHoverState) int {
-	paths := []string{hover.blame.CommitPath, hover.path}
-	for _, previous := range []bool{false, true} {
-		for _, path := range paths {
-			if path == "" {
-				continue
-			}
-			for index, file := range hover.files {
-				candidate := file.Path
-				if previous {
-					candidate = file.PreviousPath
-				}
-				if candidate == path {
-					return index
-				}
-			}
-		}
-	}
-	return -1
-}
-
 // codeBlameDetailsCard stays inside the editor-owned interactive hover, so
 // moving into the card keeps it open and Escape returns to the editor.
 func (a *app) codeBlameDetailsCard() {
@@ -84,22 +57,20 @@ func (a *app) codeBlameDetailsCard() {
 	// What the card shows arrives a piece at a time; it is made again as each
 	// does, inside the scroll view so the reader keeps their place.
 	type shown struct {
-		open, loading, statsLoading, filesLoading, filesLoaded, filesCollapsed, filesLarge bool
-		counting, countUnknown, linesCounted, infoExpanded, raw, loadable, history         bool
-		token                                                                              uint64
-		files, tags, parents, count                                                        int
-		subject, description, failed, head                                                 string
+		open, loading, statsLoading, diffLoading, totals, counting, countUnknown, raw, history bool
+		token                                                                                  uint64
+		diff, tags, parents, count, added, deleted                                             int
+		subject, description, failed, head                                                     string
 	}
 	content := func() {
 		ui.DynamicOn(live(func() shown {
 			return shown{
-				open: hover.open, loading: hover.loading, statsLoading: hover.statsLoading,
-				filesLoading: hover.filesLoading, filesLoaded: hover.filesLoaded, filesCollapsed: hover.filesCollapsed,
-				filesLarge: hover.filesLarge, counting: hover.filesCounting, countUnknown: hover.fileCountUnknown,
-				linesCounted: hover.linesCounted, infoExpanded: hover.infoExpanded, raw: hover.descriptionRaw,
-				loadable: hover.loadFiles != nil, history: a.sectionVisible(sectionHistory), token: hover.token,
-				files: len(hover.files), tags: len(hover.commit.Tags), parents: len(hover.commit.Parents),
-				count: hover.fileCount, subject: hover.commit.Subject, description: hover.description,
+				open: hover.open, loading: hover.loading, statsLoading: hover.statsLoading, diffLoading: hover.lineDiffLoading,
+				totals: hover.totalsLoaded, counting: hover.filesCounting, countUnknown: hover.fileCountUnknown,
+				raw: hover.descriptionRaw, history: a.sectionVisible(sectionHistory), token: hover.token,
+				diff: len(hover.lineDiff), tags: len(hover.commit.Tags), parents: len(hover.commit.Parents),
+				count: hover.fileCount, added: hover.linesAdded, deleted: hover.linesDel,
+				subject: hover.commit.Subject, description: hover.description,
 				failed: hover.loadError, head: a.snapshot.HeadHash + a.snapshot.Branch,
 			}
 		}), func(state shown) {
@@ -152,30 +123,6 @@ func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 	if historyDisabled {
 		historyTooltip = "History is hidden in Workspace settings"
 	}
-
-	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
-		a.authorAvatar(repository.Commit{Hash: hover.blame.Hash, AuthorName: author, AuthorEmail: email}, 36)
-		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-				ui.Text(author).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0)).Tooltip(email)
-				if hover.blame.Current {
-					ui.Badge(tr("You"))
-				}
-			})
-			metadata := shortBlameHash(hover.blame.Hash)
-			if relative := codeBlameRelativeTime(timestamp); relative != "" {
-				metadata += " · " + relative
-			}
-			ui.Text(metadata).Style(muted, smallText(1), s.SingleLine(true), s.Ellipsis("…")).Tooltip(date)
-		})
-		services := currentServices()
-		hash := hover.blame.Hash
-		flatIconButton("Copy commit hash", "Copy the full commit hash", copyIcon, 16, 5, nil,
-			func() { a.notifyCopied(services, "commit hash", hash) })
-		flatIconButton("Open in History", historyTooltip, historyIcon, 16, 5,
-			func() bool { return historyDisabled }, a.openCodeBlameCommitInHistory)
-	})
-	codeBlameDivider()
 	subject := hover.commit.Subject
 	if subject == "" {
 		subject = hover.blame.Subject
@@ -183,26 +130,36 @@ func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 	if subject == "" {
 		subject = shortBlameHash(hover.blame.Hash)
 	}
-	ui.Text(subject).Style(s.Width(s.Fill), s.MinWidth(0), s.FontWeight(s.Bold), smallText(-2))
-	if hover.description != "" {
-		a.codeBlameDescription(window)
-	}
-	if a.snapshot.HeadHash == hover.blame.Hash || len(hover.commit.Tags) > 0 {
-		ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-			badge := func(icon *ui.SVG, name string) {
-				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
-					ui.Icon(icon).Style(s.FontSize(13), muted)
-					ui.Badge(name)
-				})
-			}
-			if a.snapshot.HeadHash == hover.blame.Hash && a.snapshot.Branch != "" {
-				badge(branchIcon, a.snapshot.Branch)
-			}
-			for _, tag := range hover.commit.Tags {
-				badge(tagsIcon, tag)
-			}
+	hash := hover.blame.Hash
+	services := currentServices()
+	hashRow := func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
+			ui.Icon(commitIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+			ui.Text(shortBlameHash(hash)).Style(s.TextColor(s.Palette.Accent), smallText(1), s.SingleLine(true)).Tooltip(hash)
+			flatIconButton("Copy commit hash", "Copy the full commit hash", copyIcon, 14, 4, nil,
+				func() { a.notifyCopied(services, "commit hash", hash) })
 		})
 	}
+
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(6)).Children(func() {
+		ui.Text(subject).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontWeight(s.Bold))
+		flatIconButton("Open in History", historyTooltip, historyIcon, 16, 5,
+			func() bool { return historyDisabled }, a.openCodeBlameCommitInHistory)
+	})
+	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+		a.authorAvatar(repository.Commit{Hash: hash, AuthorName: author, AuthorEmail: email}, 28)
+		ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+			ui.Text(author).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0)).Tooltip(email)
+			if hover.blame.Current {
+				ui.Badge(tr("You"))
+			}
+			when := date
+			if relative := codeBlameRelativeTime(timestamp); relative != "" {
+				when = relative + " (" + date + ")"
+			}
+			ui.Text(when).Style(muted, smallText(1), s.Shrink(1), s.MinWidth(0)).Tooltip(date)
+		})
+	})
 	if hover.loading {
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Spinner().Label(tr("Loading commit details"))
@@ -212,35 +169,107 @@ func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 	if hover.loadError != "" {
 		ui.Text(hover.loadError).Style(s.TextColor(s.Palette.Warning))
 	}
-	if hover.filesLoaded || hover.filesLoading || !hover.loading && hover.loadFiles != nil {
-		a.codeBlameFiles(cardWidth)
+	if hover.description != "" {
+		a.codeBlameDescription(window)
 	}
-	codeBlameDivider()
-	codeBlameDisclosure(tr("More info"), hover.infoExpanded, func() { hover.infoExpanded = !hover.infoExpanded })
-	if hover.infoExpanded {
-		identity := author
-		if email != "" {
-			identity += " <" + email + ">"
-		}
-		metadata := func() {
-			codeBlameInfoRow(tr("Author"), strings.TrimSpace(identity), identity)
-			codeBlameInfoRow(tr("Date"), date, date)
-			for _, parent := range hover.commit.Parents {
-				codeBlameInfoRow(tr("Parent"), shortBlameHash(parent), parent)
+	if a.snapshot.HeadHash == hash || len(hover.commit.Tags) > 0 {
+		ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+			badge := func(icon *ui.SVG, name string) {
+				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
+					ui.Icon(icon).Style(s.FontSize(13), muted)
+					ui.Badge(name)
+				})
 			}
-		}
-		if window.Width >= 600 && (hover.filesLoaded || hover.filesLoading || hover.loadFiles != nil) {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Start)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8)).Children(metadata)
-				ui.Box().Style(s.Width(1), s.AlignSelf(s.Stretch), s.Background(s.Palette.Border))
-				ui.Column().Style(s.Width(170), s.NoShrink(true), s.Gap(8)).Children(a.codeBlameStatistics)
-			})
-		} else {
-			metadata()
-			a.codeBlameStatistics()
-		}
+			if a.snapshot.HeadHash == hash && a.snapshot.Branch != "" {
+				badge(branchIcon, a.snapshot.Branch)
+			}
+			for _, tag := range hover.commit.Tags {
+				badge(tagsIcon, tag)
+			}
+		})
 	}
+	a.codeBlameLineChange(hover, hashRow)
+	a.codeBlameSummary()
+	codeBlameDivider()
 	ui.Text(location).Style(muted, smallText(2), s.SingleLine(true), s.Ellipsis("…")).Tooltip(location)
+}
+
+// codeBlameLineChange shows how the commit changed this line, as the hunk that
+// holds it, with the commit's hash and actions as its footer. Nothing is shown
+// for a line the commit's diff has no hunk for.
+func (a *app) codeBlameLineChange(hover *codeBlameHoverState, footer func()) {
+	if len(hover.lineDiff) == 0 {
+		if hover.lineDiffLoading {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Spinner().Label(tr("Reading this line's change"))
+				ui.Text(tr("Reading this line's change…")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			})
+			return
+		}
+		footer()
+		return
+	}
+	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded).Children(func() {
+		ui.ScrollView().Label(tr("Change to this line")).Style(s.Width(s.Fill), s.MaxHeight(180)).Children(func() {
+			ui.Column().Style(s.MinWidth(s.Fill)).Children(func() {
+				for _, line := range hover.lineDiff {
+					row := ui.Row().Style(s.MinWidth(s.Fill), s.Gap(8), s.Padding(1, 8))
+					tone := s.TextColor(s.Palette.Text)
+					mark := " "
+					switch line.Kind {
+					case '+':
+						row.Style(s.Background(s.Palette.Success.Alpha(0.14)))
+						tone, mark = s.TextColor(s.Palette.Success), "+"
+					case '-':
+						row.Style(s.Background(s.Palette.Danger.Alpha(0.14)))
+						tone, mark = s.TextColor(s.Palette.Danger), "−"
+					}
+					row.Children(func() {
+						ui.Text(mark).Style(tone, s.NoShrink(true), s.Font(a.settings.BufferFont))
+						ui.Text(line.Text).Style(tone, s.SingleLine(true), s.Font(a.settings.BufferFont))
+					})
+				}
+			})
+		})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(s.Palette.Border))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Padding(2, 8)).Children(func() {
+			ui.Text(tr("Changes added in")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.NoShrink(true))
+			footer()
+		})
+	})
+}
+
+// codeBlameSummary is the commit's size in one line: its files and, for a
+// commit that is not huge, its inserted and deleted lines.
+func (a *app) codeBlameSummary() {
+	hover := &a.codeBlameHover
+	muted := s.TextColor(s.Palette.TextMuted)
+	theme := ui.Untrack(ui.Current().Theme)
+	switch {
+	case hover.filesCounting:
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Spinner().Label(tr("Counting files"))
+			ui.Text(tr("Counting files…")).Style(muted, smallText(1))
+		})
+	case hover.fileCountUnknown:
+		ui.Text(tr("Too many files to count")).Style(muted, smallText(1))
+	case hover.fileCount >= 0:
+		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+			if hover.fileCount > repository.LargeCommitFileLimit {
+				ui.Text(trf("%d files changed — a huge commit, open it in History for details", hover.fileCount)).Style(smallText(1))
+				return
+			}
+			ui.Text(trf("%d files changed", hover.fileCount)).Style(smallText(1))
+			switch {
+			case hover.totalsLoaded:
+				ui.Text(fmt.Sprintf(", %d %s", hover.linesAdded, tr("insertions(+)"))).Style(smallText(1), s.TextColor(theme.Success))
+				ui.Text(fmt.Sprintf(", %d %s", hover.linesDel, tr("deletions(−)"))).Style(smallText(1), s.TextColor(theme.Danger))
+			case hover.statsLoading:
+				ui.Spinner().Label(tr("Counting changed lines")).Tooltip(tr("Counting changed lines…"))
+			}
+		})
+	}
 }
 
 // codeBlameDescription is the commit's body: Markdown with its text
@@ -268,143 +297,6 @@ func (a *app) codeBlameDescription(window ui.Size) {
 		}
 		markdown.View(hover.description, hover.markdown)
 	})
-}
-
-// codeBlameFiles is the commit's changed files, collapsed to its header until
-// they are asked for.
-func (a *app) codeBlameFiles(cardWidth float32) {
-	hover := &a.codeBlameHover
-	muted := s.TextColor(s.Palette.TextMuted)
-	codeBlameDivider()
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.MinHeight(32)).Children(func() {
-		if hover.filesLoaded {
-			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-				codeBlameDisclosure(trf("Changes in this commit (%d)", len(hover.files)), !hover.filesCollapsed,
-					func() { hover.filesCollapsed = !hover.filesCollapsed })
-			})
-		} else {
-			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold))
-				switch {
-				case hover.fileCount >= 0:
-					ui.Badge(fmt.Sprintf("%d", hover.fileCount)).Tooltip(trf("This commit changes %d files.", hover.fileCount))
-				case hover.filesCounting:
-					ui.Spinner().Label(tr("Counting files"))
-					ui.Text(tr("Counting files…")).Style(muted, smallText(1))
-				case hover.fileCountUnknown:
-					ui.Badge(tr("Too many to count"))
-				}
-			})
-		}
-		if hover.statsLoading {
-			ui.Spinner().Label(tr("Counting changed lines")).Tooltip(tr("Counting changed lines…"))
-		}
-		if !hover.filesLoaded {
-			navButton(tr("Show changed files")).Disabled(hover.filesLoading || hover.loadFiles == nil).
-				OnClick(handler(func() {
-					if hover.loadFiles != nil {
-						hover.loadFiles()
-					}
-				}))
-		}
-	})
-	if hover.fileCount > repository.LargeCommitFileLimit || hover.fileCountUnknown {
-		// The same sentence before and after the click: the card does not
-		// change height when the files arrive.
-		note := trf("Only the first %d of %d files are listed, and their lines are not counted.",
-			repository.LargeCommitFileLimit, hover.fileCount)
-		if hover.fileCountUnknown {
-			note = trf("Only the first %d files are listed, and their lines are not counted.", repository.LargeCommitFileLimit)
-		}
-		ui.Text(note).Style(muted, smallText(1), s.Width(s.Fill), s.MinWidth(0))
-	}
-	if !hover.filesLoaded {
-		// Until asked for, the section is only its header.
-		if hover.filesLoading {
-			ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Gap(8), s.Align(s.Center), s.Padding(6, 0)).Children(func() {
-				ui.Spinner().Label(tr("Loading changed files"))
-				ui.Text(tr("Loading changed files…")).Style(muted)
-			})
-		}
-		return
-	}
-	if hover.filesCollapsed {
-		return
-	}
-	theme := ui.Untrack(ui.Current().Theme)
-	ui.ScrollView().Label(tr("Changed files")).Style(s.Width(s.Fill), s.Height(codeBlameFilesHeight), s.NoShrink(true)).Children(func() {
-		ui.Column().Style(s.Width(cardWidth-8), s.Padding(0, scrollbarGutter(theme), 0, 0), s.Gap(4)).Children(func() {
-			currentIndex := codeBlameCurrentFileIndex(hover)
-			if currentIndex >= 0 {
-				a.codeBlameFileRow(hover.files[currentIndex], true)
-			}
-			for index, file := range hover.files {
-				if index != currentIndex {
-					a.codeBlameFileRow(file, false)
-				}
-			}
-		})
-	})
-}
-
-func (a *app) codeBlameFileRow(file repository.CommitFile, current bool) {
-	hover := &a.codeBlameHover
-	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.NoShrink(true),
-		s.Padding(3, 5), s.BorderWidth(1), s.BorderColor(s.Transparent),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).
-		Role(ui.RoleListItem).Label(file.Path)
-	if current {
-		row.Label(trf("Current file: %s", file.Path)).Style(s.Background(s.Palette.Accent.Alpha(0.16)),
-			s.BorderColor(s.Palette.Accent.Alpha(0.4)))
-	}
-	row.Children(func() {
-		ui.Icon(fileIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-		path := file.Path
-		if file.PreviousPath != "" {
-			path = file.PreviousPath + " → " + path
-		}
-		ui.Text(path).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(path)
-		if hover.statsLoading {
-			// The list is here before its counts are.
-			ui.Spinner().Label(tr("Counting changed lines"))
-		} else if hover.linesCounted || file.LinesSkipped {
-			// Lines that were not counted are never shown as +0 −0.
-			commitFileDiffStat(file, current)
-		}
-	})
-}
-
-func (a *app) codeBlameStatistics() {
-	hover := &a.codeBlameHover
-	if !hover.filesLoaded && !hover.filesLoading && hover.loadFiles == nil {
-		return
-	}
-	theme := ui.Untrack(ui.Current().Theme)
-	count := hover.fileCount
-	if hover.filesLoaded && !hover.filesLarge {
-		count = len(hover.files)
-	}
-	value := func(known bool, text string, color s.Color) (string, s.Color) {
-		switch {
-		case known:
-			return text, color
-		case hover.statsLoading:
-			return "…", theme.TextMuted
-		}
-		return "—", theme.TextMuted
-	}
-	added, deleted := 0, 0
-	for _, file := range hover.files {
-		added += file.LinesAdded
-		deleted += file.LinesDeleted
-	}
-	counted := hover.filesLoaded && !hover.filesLarge && !hover.statsLoading
-	files, filesColor := value(count >= 0, fmt.Sprint(count), theme.Text)
-	codeBlameStatRow(tr("Files changed"), files, filesColor)
-	insertions, insertionsColor := value(counted, fmt.Sprintf("+%d", added), theme.Success)
-	codeBlameStatRow(tr("Insertions"), insertions, insertionsColor)
-	deletions, deletionsColor := value(counted, fmt.Sprintf("−%d", deleted), theme.Danger)
-	codeBlameStatRow(tr("Deletions"), deletions, deletionsColor)
 }
 
 func codeBlameDivider() {

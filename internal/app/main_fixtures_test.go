@@ -479,6 +479,12 @@ func (f fakeSession) MergeTag(_ context.Context, name, target, head string) erro
 }
 
 func (f fakeSession) Fetch(context.Context) error {
+	f.calls.record("fetch")
+	return nil
+}
+
+func (f fakeSession) FetchTags(context.Context) error {
+	f.calls.record("fetch-tags")
 	return nil
 }
 
@@ -948,6 +954,19 @@ func (u *updates) update(fn func()) {
 
 // waitForUpdate waits for one update and runs it, as the UI loop would, before
 // the next frame.
+// waitForHistory runs updates until the page has read its recent history. An
+// update that ran meanwhile may not be the read's, so one flush is not enough.
+func (u *updates) waitForHistory(t *testing.T, a *app) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for u.flushPending(); a.historyLoading; u.flushPending() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for the recent history")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func (u *updates) waitForUpdate(t *testing.T) {
 	t.Helper()
 	if u.flushPending() {

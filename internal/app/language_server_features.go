@@ -44,6 +44,11 @@ type languageServerTextPosition struct {
 }
 
 func (a *app) configureGoLanguageDocument(document *codeDocument) {
+	if document != nil && document.state != nil {
+		// A server that is not enabled yet takes no part below, but its file
+		// still earns the offer to install it.
+		a.offerLanguageServerInstall(document.path)
+	}
 	if document == nil || document.state == nil ||
 		(!strings.EqualFold(filepath.Ext(document.path), ".go") && !a.isAdditionalLanguageServerPath(document.path)) {
 		return
@@ -99,7 +104,6 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 		}
 		return false
 	}
-	a.offerLanguageServerInstall(document.path)
 }
 
 func languageServerPositionAt(text string, offset int) languageServerPosition {
@@ -228,7 +232,7 @@ func (a *app) requestGoLanguageHover(document *codeDocument, request editor.Hove
 			start = languageServerOffsetAt(text, hoverRange.Start)
 			end = languageServerOffsetAt(text, hoverRange.End)
 		}
-		showLanguageServerHover(document, start, end, content)
+		showLanguageServerHover(document, start, end, content, a.syntaxTheme())
 		return true
 	})
 }
@@ -270,7 +274,8 @@ func languageServerHoverWithoutFences(content string) string {
 	return strings.Join(kept, "\n")
 }
 
-func showLanguageServerHover(document *codeDocument, start, end int, content string) {
+func showLanguageServerHover(document *codeDocument, start, end int, content string, theme *editor.Theme) {
+	raw := content
 	language := editor.LanguageNamed("markdown")
 	if code, codeLanguage, ok := languageServerHoverCodeBlock(content); ok {
 		content, language = code, codeLanguage
@@ -280,13 +285,8 @@ func showLanguageServerHover(document *codeDocument, start, end int, content str
 		// retaining the code and prose inside the blocks.
 		content = languageServerHoverWithoutFences(content)
 	}
-	buffer := editor.NewBuffer(content)
-	buffer.SetLanguage(language)
-	document.hoverState = &editor.State{
-		Buffer: buffer, ReadOnly: true, FitContent: true, SoftWrap: true,
-		LineNumbers: editor.LineNumbersOff, NoFolding: true, NoActiveLine: true, NoScrollbars: true,
-		Label: tr("Hover details"),
-	}
+	document.hoverState = newHoverState(content, language, theme)
+	document.hoverBlocks = hoverBlocksFor(raw, theme)
 	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	scrollToTop(document.hoverScroll)
 	document.state.ShowHover(start, end, content, nil)
@@ -312,7 +312,17 @@ func renderGoLanguageHover(panel ui.Element, hover *editor.HoverCard, document *
 					})
 				}
 				if state := document.hoverState; state != nil && state.Buffer != nil && state.Buffer.String() == hover.Text() {
-					editor.View(state).Style(s.Width(theme.Space(110)))
+					if len(document.hoverBlocks) > 0 {
+						for _, block := range document.hoverBlocks {
+							if block.divider {
+								ui.Divider()
+							} else {
+								editor.View(block.state).Style(s.Width(theme.Space(110)))
+							}
+						}
+					} else {
+						editor.View(state).Style(s.Width(theme.Space(110)))
+					}
 				} else if text := hover.Text(); text != "" {
 					ui.Text(text).Style(s.Font(hover.Font().Family), s.FontSize(hover.Font().Size), s.TextColor(codeTheme.Text))
 				}
@@ -609,6 +619,16 @@ func languageServerCompletionKind(kind int) editor.CompletionKind {
 }
 
 func (a *app) handleGoLanguageServerNotification(sequence uint64, method string, raw json.RawMessage) {
+	if method == languageServerInlayHintRefresh {
+		a.updateChanged(func() bool {
+			if sequence != a.lsp.goSeq {
+				return false
+			}
+			profile, _ := languageServerProfileByID(goLanguageServerID)
+			return a.invalidateLanguageServerInlays(profile)
+		})
+		return
+	}
 	if method == "window/showMessage" {
 		var message struct {
 			Type    int    `json:"type"`
@@ -681,11 +701,7 @@ func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessa
 			document.languageDiagnostics = make(map[string][]editor.Diagnostic)
 		}
 		document.languageDiagnostics[serverID] = diagnostics
-		combined := make([]editor.Diagnostic, 0)
-		for _, serverDiagnostics := range document.languageDiagnostics {
-			combined = append(combined, serverDiagnostics...)
-		}
-		document.state.SetDiagnostics(version, combined)
+		document.state.SetDiagnostics(version, mergeLanguageServerDiagnostics(document.languageDiagnostics))
 		return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
 	})
 }

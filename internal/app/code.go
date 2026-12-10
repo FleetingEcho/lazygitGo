@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -81,6 +82,9 @@ type codeDocument struct {
 	pendingSearchOptions workspaceSearchOptions
 	hoverSeq             uint64
 	hoverState           *editor.State
+	// hoverBlocks show a mixed hover (code and prose) piece by piece, each code
+	// block in its own language's colors.
+	hoverBlocks          []hoverBlock
 	hoverScroll          *ui.ScrollState
 	definitionSeq        uint64
 	completionSeq        uint64
@@ -206,9 +210,21 @@ type codeState struct {
 	// structural operation whose explicit file-index reload already ran.
 	filesOperationRefresh bool
 	pendingReveal         string
+	// lastFileRestored is set once the file the page last had open was looked for.
+	lastFileRestored bool
 	// Empty directories are not returned by git ls-files, so newly created
 	// ones stay in the explorer until they get a file of their own.
 	extraDirectories map[string]bool
+	// filesVersion counts the file lists taken; filterCache is the explorer's
+	// last filter answer.
+	filesVersion uint64
+	filterCache  codeFilterCache
+	// ignoredFiles and ignoredDirs are what Git ignores (.env, .venv, caches):
+	// shown dimmed, as VS Code does, but left out of search and indexing. A
+	// folder's entries are read when it is first opened; the value is true once
+	// they were.
+	ignoredFiles []string
+	ignoredDirs  map[string]bool
 	// smartSkips are folders left out of search and indexing because they are
 	// probably other people's code or generated files.
 	smartSkips             []string
@@ -270,12 +286,12 @@ type codeState struct {
 	searchRegularExpr      bool
 	searchNativeOnly       bool
 	searchIndex            codeSearchIndexState
-	searchIndexPaused      bool
 	// searchIndexWanted is set once the user has entered the Code page or
 	// searched code in this repository. Until then nothing builds the search
 	// index: opening a repository must not cost the memory and time of indexing
 	// a codebase the user may never search.
-	searchIndexWanted bool
+	hugeIndexNoticeRoot string
+	searchIndexWanted   bool
 	// searchIndexActive is installed by the shell. Nil means a standalone
 	// window is active; otherwise it checks visibility, focus and tab identity.
 	searchIndexActive      func() bool
@@ -336,7 +352,6 @@ func (a *app) resetCode() {
 		a.code.searchCancel()
 	}
 	a.resetCodeSearchIndex()
-	a.code.searchIndexPaused = false
 	a.code.searchIndexWanted = false
 	a.code.filesToken++
 	a.code.searchToken++
@@ -359,6 +374,7 @@ func (a *app) resetCode() {
 	a.code.filesOperationRefresh = false
 	a.code.pendingReveal = ""
 	a.code.extraDirectories = nil
+	a.code.ignoredFiles, a.code.ignoredDirs = nil, nil
 	a.code.smartSkips = nil
 	a.code.pendingRevealDirectory = ""
 	a.closeCodeFileForm()
@@ -377,6 +393,7 @@ func (a *app) resetCode() {
 	a.code.recoveryInput = nil
 	a.code.recoveryInputValid = false
 	a.code.tabs = nil
+	a.code.lastFileRestored = false
 	a.code.active = ""
 	a.code.activeTab = 0
 	a.code.preview = ""
@@ -488,7 +505,7 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 		document.loadError = ""
 		document.saveError = ""
 		document.branchNotice = ""
-		document.hoverState = nil
+		document.hoverState, document.hoverBlocks = nil, nil
 		document.languageDiagnostics = nil
 		a.requestCodeDocument(document)
 	}
@@ -503,6 +520,7 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 
 func (s *codeState) replaceFiles(paths []string) {
 	s.files = paths
+	s.filesVersion++
 	s.paletteFiles = paletteFileMatches{}
 	s.paletteHistoryFiles = paletteFileMatches{}
 }
@@ -528,7 +546,7 @@ func (a *app) requestCodeFiles() {
 	list := listCodeFiles
 	go func() {
 		defer a.recoverBackground()
-		var paths, extraDirectories []string
+		var paths, extraDirectories, ignoredFiles, ignoredDirs []string
 		var plainSkipped int
 		filesTruncated := false
 		var err error
@@ -550,6 +568,7 @@ func (a *app) requestCodeFiles() {
 			paths, err = list(root)
 			if err == nil {
 				extraDirectories = listCodeEmptyDirectories(root)
+				ignoredFiles, ignoredDirs = listCodeIgnored(root)
 			}
 		}
 		a.updateChanged(func() bool {
@@ -567,6 +586,11 @@ func (a *app) requestCodeFiles() {
 				return a.workspaceTab == sectionCode
 			}
 			a.code.replaceFiles(paths)
+			a.code.ignoredFiles = ignoredFiles
+			a.code.ignoredDirs = make(map[string]bool, len(ignoredDirs))
+			for _, directory := range ignoredDirs {
+				a.code.ignoredDirs[directory] = false
+			}
 			for _, directory := range extraDirectories {
 				if a.code.extraDirectories == nil {
 					a.code.extraDirectories = make(map[string]bool)
@@ -628,18 +652,33 @@ func (a *app) syncCodeTree() {
 	}
 	filter := strings.TrimSpace(a.code.filter)
 	scope := a.code.searchFolder
-	scopedFiles := make([]string, 0, len(a.code.files))
-	for _, filename := range a.code.files {
-		if codePathWithin(filename, scope) {
-			scopedFiles = append(scopedFiles, filename)
+	a.loadOpenedIgnoredDirectories()
+	var scopedFiles []string
+	switch {
+	case filter != "":
+		// Ignored entries are browsed, never searched: a filter leaves them out.
+		matches, ready := a.codeFilterMatches(scope, filter)
+		if !ready {
+			// The answer is being worked out; the rows stay as they were.
+			a.code.treeDirty = true
+			return
 		}
-	}
-	if strings.TrimSpace(a.code.filter) == "" {
-		// scopedFiles is this call's own slice, so the unfiltered list is kept as
-		// it is rather than copied again.
+		scopedFiles = matches
+		a.code.visiblePaths = matches
+	case scope == "" && len(a.code.ignoredFiles) == 0:
+		// The list as it is: nothing to copy or check.
+		scopedFiles = a.code.files
 		a.code.visiblePaths = scopedFiles
-	} else {
-		a.code.visiblePaths = filterCodePaths(scopedFiles, a.code.filter)
+	default:
+		scopedFiles = make([]string, 0, len(a.code.files)+len(a.code.ignoredFiles))
+		for _, filename := range append(slices.Clone(a.code.files), a.code.ignoredFiles...) {
+			if codePathWithin(filename, scope) {
+				scopedFiles = append(scopedFiles, filename)
+			}
+		}
+		// The tree builder needs them in path order, as the list itself is.
+		sort.Strings(scopedFiles)
+		a.code.visiblePaths = scopedFiles
 	}
 	a.code.appliedFilter = a.code.filter
 	extraDirectories := make([]string, 0, len(a.code.extraDirectories))
@@ -648,14 +687,21 @@ func (a *app) syncCodeTree() {
 			extraDirectories = append(extraDirectories, directory)
 		}
 	}
+	for directory := range a.code.ignoredDirs {
+		if filter == "" && codePathWithin(directory, scope) {
+			extraDirectories = append(extraDirectories, directory)
+		}
+	}
 	directories := filterCodePathsFzf(extraDirectories, a.code.filter)
 	if a.fileTreeCollapsed == nil {
 		a.fileTreeCollapsed = make(map[string]bool)
 	}
-	for _, directory := range append(fileTreeDirectories(scopedFiles), directories...) {
-		key := fileTreeCollapseKey(codeFileTreeScope, directory)
-		if _, known := a.fileTreeCollapsed[key]; !known {
-			a.fileTreeCollapsed[key] = true
+	if filter != "" {
+		for _, directory := range append(fileTreeDirectories(scopedFiles), directories...) {
+			key := fileTreeCollapseKey(codeFileTreeScope, directory)
+			if _, known := a.fileTreeCollapsed[key]; !known {
+				a.fileTreeCollapsed[key] = true
+			}
 		}
 	}
 	collapsed := a.fileTreeCollapsed
@@ -678,7 +724,30 @@ func (a *app) syncCodeTree() {
 	}
 	// An active Quick open query presents fzf's ranked paths directly. Restore
 	// the repository tree and its folder choices as soon as the query clears.
-	a.code.rows = buildFileTreeRowsWithDirectories(a.code.visiblePaths, directories, filter == "", collapsed, codeFileTreeScope)
+	if filter == "" {
+		// A folder nobody has opened starts folded. It is settled as the tree
+		// reaches it, so a huge repository's folders inside folded ones are
+		// never walked.
+		sort.Strings(directories)
+		a.code.rows = buildFileTreeRowsFast(a.code.visiblePaths, directories, func(directory string) bool {
+			key := fileTreeCollapseKey(codeFileTreeScope, directory)
+			if scope != "" && codePathWithin(scope, directory) {
+				// The path to the opened folder is never folded.
+				if _, known := a.fileTreeCollapsed[key]; !known {
+					a.fileTreeCollapsed[key] = true
+				}
+				return false
+			}
+			folded, known := a.fileTreeCollapsed[key]
+			if !known {
+				a.fileTreeCollapsed[key] = true
+				return true
+			}
+			return folded
+		})
+	} else {
+		a.code.rows = buildFileTreeRowsWithDirectories(a.code.visiblePaths, directories, false, collapsed, codeFileTreeScope)
+	}
 	if scope != "" && filter == "" {
 		// Paths stay repository-relative for Git and filesystem operations, but
 		// the opened folder itself and its ancestors are not Explorer rows.
@@ -880,6 +949,9 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	document.pendingSelection = false
 	document.pendingSearchOptions = workspaceSearchOptions{}
 	a.code.active = path
+	if diskPath == "" && !readOnly {
+		a.rememberCodeFile(path)
+	}
 	a.trimCodePreviewCache()
 	for index, tab := range a.code.tabs {
 		if tab == path {
@@ -938,10 +1010,19 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 	document.localStampKnown = false
 	go func() {
 		defer a.recoverBackground()
-		content, err := readWorkingFile(onDisk)
-		binary := err == nil && bytes.IndexByte(content, 0) >= 0
+		// A binary file that is no image is told by its name or its first bytes,
+		// and is not read: an archive or an image can be gigabytes.
+		var content []byte
+		var err error
+		binary, unread := false, false
+		if !isMediaPath(path) && sniffBinaryFile(onDisk) {
+			binary, unread = true, true
+		} else {
+			content, err = readWorkingFile(onDisk)
+			binary = err == nil && bytes.IndexByte(content, 0) >= 0
+		}
 		var preview *mediaPreview
-		if err == nil {
+		if err == nil && !unread {
 			if binary || isMediaPath(path) {
 				decoded := decodeMediaData(content)
 				if decoded.bitmap != nil {
@@ -961,8 +1042,10 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 				document.loadError = safeError(err)
 				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
 			}
-			document.localStamp = stampLocalFile(content)
-			document.localStampKnown = true
+			if !unread {
+				document.localStamp = stampLocalFile(content)
+				document.localStampKnown = true
+			}
 			if binary {
 				document.binary = true
 				document.imagePreview = preview
@@ -1157,7 +1240,7 @@ func (a *app) reloadCodeDocument(document *codeDocument) {
 	document.loadError = ""
 	document.saveError = ""
 	document.branchNotice = ""
-	document.hoverState = nil
+	document.hoverState, document.hoverBlocks = nil, nil
 	document.languageDiagnostics = nil
 	document.localStampKnown = false
 	a.requestCodeDocument(document)
@@ -1280,6 +1363,8 @@ func (a *app) removeCodeDocument(path string) {
 		if len(a.code.tabs) == 0 {
 			a.code.active = ""
 			a.code.activeTab = 0
+			// Nothing is open: the next visit starts at the folder, not at a file.
+			a.rememberCodeFile("")
 			return
 		}
 		if activeRemoved {

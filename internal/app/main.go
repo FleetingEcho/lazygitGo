@@ -124,25 +124,33 @@ type app struct {
 	narrowDiffs          map[*editor.DiffState]bool
 	keyboardCurrentGroup string
 	keybindingsScope     string
-	keyboardLastList     *listState
-	keyboardLineAnchor   int
-	keyboardCopied       []repository.Commit
-	keyboardPanes        []keyboardPane
-	keyboardHandles      map[string]*ui.Element
-	keyboardFocus        string
-	keyboardOrigin       map[string]string
+	keybindingsReveal    string
+	// refUses counts the refs each short name could mean, for snapshot refUsesSeq.
+	refUses            map[string]int
+	refUsesSeq         uint64
+	keyboardLastList   *listState
+	keyboardLineAnchor int
+	keyboardCopied     []repository.Commit
+	keyboardPanes      []keyboardPane
+	keyboardHandles    map[string]*ui.Element
+	keyboardFocus      string
+	keyboardOrigin     map[string]string
 	// The panes and stops where they sat when last read (layoutKeys): each
 	// run of buttons side by side is one keyboard stop. paneEntries are the
 	// panes the views made, and keyWindow their window.
-	paneEntries      []*paneEntry
-	keyWindow        *ui.Context
-	buttons          []buttonRec
-	buttonRows       []buttonRow
-	listPaneIDs      map[string]bool
-	keyboardRects    map[string]ui.Rect
-	clickPending     bool
-	clickX, clickY   float32
-	quietStop        ui.Element
+	paneEntries    []*paneEntry
+	keyWindow      *ui.Context
+	buttons        []buttonRec
+	buttonRows     []buttonRow
+	listPaneIDs    map[string]bool
+	keyboardRects  map[string]ui.Rect
+	clickPending   bool
+	clickX, clickY float32
+	quietStop      ui.Element
+	// blankFocus is the text-taking control a click on plain space focused
+	// only to choose where Tab continues. It keeps ? available until the user
+	// types, clicks elsewhere or moves the focus away.
+	blankFocus       ui.Element
 	recentRowHandles map[string]*ui.Element
 	// homeRowStop is the chosen recent repository's row.
 	homeRowStop          ui.Element
@@ -390,12 +398,14 @@ type app struct {
 	// The clock is replaceable only by deterministic real-geometry tests.
 	commandLogUser bool
 	// commandLogKeys narrows the user section to the keys pressed.
-	commandLogKeys   bool
-	commandLogQuery  string
-	commandLogStatus string
-	commandLogSource string
-	commandLogRange  string
-	commandLogClock  func() time.Time
+	commandLogKeys          bool
+	commandLogNotifications bool
+	notificationQuery       string
+	commandLogQuery         string
+	commandLogStatus        string
+	commandLogSource        string
+	commandLogRange         string
+	commandLogClock         func() time.Time
 	// Pagination controls only how many already-recorded matches are rendered.
 	// Expansion is user-scroll driven and never performs I/O in a frame.
 	commandLogLimit     int
@@ -416,9 +426,10 @@ type app struct {
 	// window until the user answers it.
 	confirm *confirmRequest
 	// pendingToasts are the notifications queued by actions, shown on the
-	// next frame; toastSeq names each AddToast so two alike still stack.
-	pendingToasts []appToast
-	toastSeq      int
+	// next frame. The shell keeps a separate history for each workspace.
+	pendingToasts         []appToast
+	activeToasts          map[string]int
+	notificationHistories map[string]*notificationHistory
 	// activityNotices is an explicit, bounded session projection for important
 	// events with no canonical command/journal/agent/transfer record.
 	activityNotices   []activityNotice
@@ -583,7 +594,10 @@ type app struct {
 	// diffThemeFor and diffTheme keep the softened diff colors between frames, so
 	// the viewers see one theme rather than a new one each time.
 	diffThemeFor string
-	diffTheme    *editor.Theme
+	// syntaxCached is the code theme of the palette whose signature is syntaxCachedFor.
+	syntaxCached    *editor.Theme
+	syntaxCachedFor string
+	diffTheme       *editor.Theme
 	// The filters of the tag, stash, worktree and submodule lists.
 	tagFilterState       listFilterState
 	stashFilterState     listFilterState

@@ -20,8 +20,11 @@ type languageServerProfile struct {
 	Extensions       map[string]string
 	Filenames        map[string]string
 	EnabledByDefault bool
-	DownloadURL      string
-	Custom           bool
+	// OfferWhenConfigured is for additional analyzers that overlap a primary
+	// server's file types. They are installed on demand from the catalog.
+	OfferWhenConfigured bool
+	DownloadURL         string
+	Custom              bool
 }
 
 // languageServerDownloadURLs identifies the upstream package or release used
@@ -33,7 +36,7 @@ var languageServerDownloadURLs = map[string]string{
 	"json":         "https://www.npmjs.com/package/@t1ckbase/vscode-langservers-extracted",
 	"tailwind":     "https://www.npmjs.com/package/@tailwindcss/language-server",
 	"eslint":       "https://www.npmjs.com/package/@t1ckbase/vscode-langservers-extracted",
-	"rust":         "https://rust-analyzer.github.io/",
+	"rust":         "https://github.com/rust-lang/rust-analyzer/releases/latest",
 	"go":           "https://pkg.go.dev/golang.org/x/tools/gopls",
 	"ty":           "https://pypi.org/project/ty/",
 	"basedpyright": "https://www.npmjs.com/package/basedpyright",
@@ -59,29 +62,29 @@ var languageServerDownloadURLs = map[string]string{
 }
 
 var languageServerProfiles = []languageServerProfile{
-	{ID: "typescript", Name: "TypeScript Language Server", Category: "core", Description: "Native TypeScript 7 navigation, hover, and completion", Program: "tsc", Arguments: []string{"--lsp", "--stdio"}, VersionArguments: []string{"--version"}, EnabledByDefault: true, Extensions: map[string]string{
+	{ID: "typescript", Name: "TypeScript Language Server", Category: "core", Description: "Native TypeScript 7 navigation, hover, completion, and diagnostics", Program: "tsc", Arguments: []string{"--lsp", "--stdio"}, VersionArguments: []string{"--version"}, EnabledByDefault: true, PullDiagnostics: true, Extensions: map[string]string{
 		".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".cjs": "javascript",
 		".ts": "typescript", ".tsx": "typescriptreact", ".mts": "typescript", ".cts": "typescript",
 	}},
-	{ID: "html", Name: "VS Code HTML Language Server", Category: "core", Description: "HTML completion, hover, and validation", Program: "vscode-html-language-server", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".html": "html", ".htm": "html"}},
-	{ID: "css", Name: "VS Code CSS Language Server", Category: "core", Description: "CSS, SCSS, and Less intelligence", Program: "vscode-css-language-server", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".css": "css", ".scss": "scss", ".less": "less"}},
-	{ID: "json", Name: "VS Code JSON Language Server", Category: "core", Description: "JSON schemas, completion, and validation", Program: "vscode-json-language-server", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".json": "json", ".jsonc": "jsonc"}},
-	{ID: "tailwind", Name: "Tailwind CSS Language Server", Category: "core", Description: "Tailwind classes, CSS previews, and diagnostics", Program: "tailwindcss-language-server", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{
+	{ID: "html", Name: "VS Code HTML Language Server", Category: "core", Description: "HTML completion, hover, and validation", Program: "vscode-html-language-server", Arguments: []string{"--stdio"}, ProtocolProbe: true, Extensions: map[string]string{".html": "html", ".htm": "html"}},
+	{ID: "css", Name: "VS Code CSS Language Server", Category: "core", Description: "CSS, SCSS, and Less intelligence", Program: "vscode-css-language-server", Arguments: []string{"--stdio"}, ProtocolProbe: true, Extensions: map[string]string{".css": "css", ".scss": "scss", ".less": "less"}},
+	{ID: "json", Name: "VS Code JSON Language Server", Category: "core", Description: "JSON schemas, completion, and validation", Program: "vscode-json-language-server", Arguments: []string{"--stdio"}, ProtocolProbe: true, Extensions: map[string]string{".json": "json", ".jsonc": "jsonc"}},
+	{ID: "tailwind", OfferWhenConfigured: true, Name: "Tailwind CSS Language Server", Category: "core", Description: "Tailwind classes, CSS previews, and diagnostics", Program: "tailwindcss-language-server", Arguments: []string{"--stdio"}, ProtocolProbe: true, Extensions: map[string]string{
 		".html": "html", ".css": "css", ".scss": "scss", ".less": "less", ".vue": "vue",
 		".svelte": "svelte", ".astro": "astro", ".js": "javascript", ".jsx": "javascriptreact",
 		".ts": "typescript", ".tsx": "typescriptreact",
 	}},
-	{ID: "eslint", Name: "VS Code ESLint Language Server", Category: "core", Description: "ESLint diagnostics and fixes", Program: "vscode-eslint-language-server", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{
+	{ID: "eslint", OfferWhenConfigured: true, Name: "VS Code ESLint Language Server", Category: "core", Description: "ESLint diagnostics and fixes", Program: "vscode-eslint-language-server", Arguments: []string{"--stdio"}, ProtocolProbe: true, Extensions: map[string]string{
 		".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".cjs": "javascript",
 		".ts": "typescript", ".tsx": "typescriptreact", ".vue": "vue", ".svelte": "svelte", ".astro": "astro",
 	}},
 	{ID: "rust", Name: "Rust Analyzer", Category: "core", Description: "Rust navigation, completion, diagnostics, and refactoring", Program: "rust-analyzer", VersionArguments: []string{"--version"}, Extensions: map[string]string{".rs": "rust"}},
 	{ID: "go", Name: "Go (gopls)", Category: "core", Description: "Official Go language server", Program: "gopls", VersionArguments: []string{"version"}, EnabledByDefault: true, Extensions: map[string]string{".go": "go"}},
 	{ID: "ty", Name: "ty", Category: "core", Description: "Python type checking, navigation, and completion; pairs with Ruff", Program: "ty", Arguments: []string{"server"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".py": "python", ".pyi": "python"}},
-	{ID: "basedpyright", Name: "BasedPyright", Category: "core", Description: "Python type checking, navigation, and completion", Program: "basedpyright-langserver", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".py": "python", ".pyi": "python"}},
-	{ID: "ruff", Name: "Ruff", Category: "core", Description: "Fast Python linting, formatting, and fixes", Program: "ruff", Arguments: []string{"server"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".py": "python", ".pyi": "python"}},
+	{ID: "basedpyright", OfferWhenConfigured: true, Name: "BasedPyright", Category: "core", Description: "Python type checking, navigation, and completion", Program: "basedpyright-langserver", Arguments: []string{"--stdio"}, ProtocolProbe: true, Extensions: map[string]string{".py": "python", ".pyi": "python"}},
+	{ID: "ruff", OfferWhenConfigured: true, Name: "Ruff", Category: "core", Description: "Fast Python linting, formatting, and fixes", Program: "ruff", Arguments: []string{"server"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".py": "python", ".pyi": "python"}},
 	{ID: "yaml", Name: "YAML Language Server", Category: "core", Description: "YAML schemas, completion, and validation", Program: "yaml-language-server", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".yaml": "yaml", ".yml": "yaml"}},
-	{ID: "oxlint", Name: "Oxc / Oxlint", Category: "optional", Description: "Oxc lint diagnostics and quick fixes", Program: "oxlint", Arguments: []string{"--lsp"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{
+	{ID: "oxlint", OfferWhenConfigured: true, Name: "Oxc / Oxlint", Category: "optional", Description: "Oxc lint diagnostics and quick fixes", Program: "oxlint", Arguments: []string{"--lsp"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{
 		".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".cjs": "javascript",
 		".ts": "typescript", ".tsx": "typescriptreact", ".mts": "typescript", ".cts": "typescript",
 		".vue": "vuejs", ".svelte": "svelte", ".astro": "astro",
@@ -90,7 +93,7 @@ var languageServerProfiles = []languageServerProfile{
 	{ID: "svelte", Name: "Svelte Language Server", Category: "optional", Description: "Svelte component intelligence", Program: "svelte-language-server", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".svelte": "svelte"}},
 	{ID: "astro", Name: "Astro Language Server", Category: "optional", Description: "Astro component intelligence", Program: "astro-ls", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".astro": "astro"}},
 	{ID: "bash", Name: "Bash Language Server", Category: "optional", Description: "Bash and shell script intelligence", Program: "bash-language-server", Arguments: []string{"start"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".sh": "shellscript", ".bash": "shellscript", ".zsh": "shellscript"}},
-	{ID: "docker", Name: "Dockerfile Language Server", Category: "optional", Description: "Dockerfile completion and validation", Program: "docker-langserver", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Filenames: map[string]string{"dockerfile": "dockerfile", "containerfile": "dockerfile"}},
+	{ID: "docker", Name: "Dockerfile Language Server", Category: "optional", Description: "Dockerfile completion and validation", Program: "docker-langserver", Arguments: []string{"--stdio"}, ProtocolProbe: true, Filenames: map[string]string{"dockerfile": "dockerfile", "containerfile": "dockerfile"}},
 	{ID: "marksman", Name: "Marksman", Category: "optional", Description: "Markdown links, symbols, and navigation", Program: "marksman", VersionArguments: []string{"--version"}, Extensions: map[string]string{".md": "markdown", ".markdown": "markdown"}},
 	{ID: "clangd", Name: "clangd", Category: "core", Description: "C and C++ completion, navigation, and diagnostics", Program: "clangd", VersionArguments: []string{"--version"}, Extensions: map[string]string{
 		".c": "c", ".h": "c", ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp", ".c++": "cpp", ".hh": "cpp", ".hpp": "cpp", ".hxx": "cpp", ".h++": "cpp", ".m": "objective-c", ".mm": "objective-cpp", ".cu": "cuda-cpp",
@@ -140,6 +143,25 @@ func languageServerProfileForPath(profile languageServerProfile, path string) (s
 	}
 	language, ok := profile.Extensions[strings.ToLower(filepath.Ext(path))]
 	return language, ok
+}
+
+// recommendedLanguageServerProfile chooses one primary server for a file.
+// Python defaults to ty, while an explicitly enabled BasedPyright can serve
+// as the primary server when ty is not enabled.
+func (a *app) recommendedLanguageServerProfile(path string) (languageServerProfile, bool) {
+	for _, profile := range languageServerProfiles {
+		if _, matches := languageServerProfileForPath(profile, path); !matches || profile.OfferWhenConfigured {
+			continue
+		}
+		if profile.ID == "ty" && !languageServerProfileEnabled(a.settings.LanguageServers, profile) {
+			basedPyright, _ := languageServerProfileByID("basedpyright")
+			if languageServerProfileEnabled(a.settings.LanguageServers, basedPyright) {
+				return basedPyright, true
+			}
+		}
+		return profile, true
+	}
+	return languageServerProfile{}, false
 }
 
 func configuredLanguageServerProfiles(settings map[string]languageServerSettings, path string) []languageServerProfile {
