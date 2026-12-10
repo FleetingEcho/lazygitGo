@@ -43,7 +43,10 @@ type languageServerLaunch struct {
 	Root                  string
 	Env                   []string
 	InitializationOptions map[string]any
-	Notify                func(method string, params json.RawMessage)
+	// Settings answers the server's workspace/configuration requests, by the
+	// section it asks for ("gopls", "Lua", "python.analysis").
+	Settings map[string]any
+	Notify   func(method string, params json.RawMessage)
 }
 
 var connectLanguageServer = connectStdioLanguageServer
@@ -137,6 +140,7 @@ type stdioLanguageServer struct {
 	languageFeatures        map[string]bool
 	semanticTokenTypes      []string
 	onNotify                func(method string, params json.RawMessage)
+	settings                map[string]any
 }
 
 func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConnection, error) {
@@ -172,6 +176,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 		done:     make(chan error, 1),
 		closed:   make(chan struct{}),
 		onNotify: launch.Notify,
+		settings: launch.Settings,
 	}
 	go server.writeLoop()
 	go server.readLoop()
@@ -496,7 +501,16 @@ func (s *stdioLanguageServer) replyToServerRequest(request languageServerEnvelop
 			Items []json.RawMessage `json:"items"`
 		}
 		_ = json.Unmarshal(request.Params, &params)
-		result = make([]any, len(params.Items))
+		answers := make([]any, len(params.Items))
+		for i, raw := range params.Items {
+			var item struct {
+				Section string `json:"section"`
+			}
+			if json.Unmarshal(raw, &item) == nil {
+				answers[i] = languageServerSettingsSection(s.settings, item.Section)
+			}
+		}
+		result = answers
 	}
 	var id any
 	if err := json.Unmarshal(request.ID, &id); err != nil {
