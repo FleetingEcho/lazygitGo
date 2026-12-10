@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -25,6 +26,7 @@ func (a *app) syncCodePage() {
 	a.syncCodeRecovery()
 	a.applyPendingCodeActions()
 	a.ensureCodeFiles()
+	a.restoreLastCodeFile()
 	a.ensureCodeSearchIndex()
 	a.syncGoLanguageServer()
 	if a.code.filter != a.code.appliedFilter || a.code.treeDirty {
@@ -49,7 +51,6 @@ func (a *app) codeSidebar() {
 					a.requestCodeFiles()
 				})
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionCode], "Collapse file explorer")
-			a.codeEditorActionsButton()
 		})
 		recordedChoice(ui.Segmented(bind(&a.code.sidebar), tr("Files"), tr("Search")).Element, &a.code.sidebar, 2).Label(tr("Code sidebar"))
 		ui.DynamicOn(live(func() bool { return a.code.sidebar == codeSidebarSearch }), func(search bool) {
@@ -99,15 +100,27 @@ func (a *app) codeFileExplorer() {
 				filtered: filtered, plain: a.editorOnlyWorkspace(),
 			}
 		}), func(state explorerState) {
+			// Below whatever the explorer shows, the blank area offers the
+			// workspace menu: New File and New Folder stay reachable when the
+			// root is folded, while files load, and when the list failed.
+			blank := func(build func()) {
+				services := currentServices()
+				area := ui.Column().Style(s.Grow(1), s.Width(s.Fill)).Label(tr("Workspace folder"))
+				area.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) })
+				area.Children(build)
+			}
 			switch {
 			case state.folded:
+				blank(func() {})
 			case state.loading:
-				loadingPane("Loading files", "Loading files…")
+				blank(func() { loadingPane("Loading files", "Loading files…") })
 			case state.failed != "":
-				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(8)).Children(func() {
-					ui.Text(tr("The file list could not be read.")).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
-					ui.Text(state.failed).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
-					navButton(tr("Try again")).OnClick(handler(a.requestCodeFiles))
+				blank(func() {
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(8)).Children(func() {
+						ui.Text(tr("The file list could not be read.")).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
+						ui.Text(state.failed).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
+						navButton(tr("Try again")).OnClick(handler(a.requestCodeFiles))
+					})
 				})
 			case state.empty:
 				message := "This repository has no files"
@@ -234,7 +247,9 @@ func (a *app) codeFileTree(filtered bool) {
 					// once, on the change that follows.
 					a.code.treeDirty = true
 				})
-				guides().decorate(directory, item, row).Drag(codeExplorerDrag{path: item.path})
+				dragging := false
+				guides().decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).
+					OnDragging(func(on bool) { dragging = on; directory.Repaint() })
 				if a.remoteTransfersAvailable() {
 					directory.Style(s.MinHeight(38))
 				}
@@ -266,7 +281,11 @@ func (a *app) codeFileTree(filtered bool) {
 			if a.remoteTransfersAvailable() {
 				button.Style(s.MinHeight(38))
 			}
-			guides().decorate(button, item, row).Children(func() {
+			dragging := false
+			button.OnDragging(func(on bool) { dragging = on; button.Repaint() })
+			// Dropped on a file, an entry joins that file's folder.
+			a.codeMoveDrop(button, func() string { return codeParentDirectory(item.path) })
+			guides().decorateUnless(button, item, row, &dragging).Children(func() {
 				fileTypeMark(item.path, 13, row.Selected)
 				name := ui.Text(item.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 				if entry.tinted {
@@ -298,6 +317,17 @@ func (a *app) codeFileTree(filtered bool) {
 	// Rows carry their own menus, so this one opens on the blank area below
 	// them, as a file explorer's does: it acts on the workspace.
 	list.Element.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) })
+	// Let go on the blank area below the rows, an entry moves to the workspace
+	// root, as on the root row.
+	a.codeMoveDrop(list.Element, func() string { return a.code.searchFolder })
+}
+
+// codeParentDirectory is the folder holding file, "" for the top level.
+func codeParentDirectory(file string) string {
+	if dir := path.Dir(file); dir != "." && dir != "/" {
+		return dir
+	}
+	return ""
 }
 
 // codeRepositoryRootRow makes the opened workspace root a real creation and
@@ -366,23 +396,6 @@ func (a *app) codeWorkspaceFolderButton() {
 			Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 	})
 	button.OnClick(handler(a.openCodeWorkspaceFolderForm))
-}
-
-func (a *app) codeEditorActionsButton() {
-	button := navButtonBase().Style(s.Padding(4), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Hover(s.Background(s.Palette.SurfaceHover))).
-		Label(tr("More actions")).Tooltip(tr("More actions"))
-	button.Children(func() {
-		ui.Icon(moreIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
-	})
-	button.PopoverMenuButton(func(m *ui.Menu) {
-		m.Item(tr("New File")).Disabled(a.code.fileOperationBusy).OnClick(handler(func() {
-			a.openCodeFileForm(codeFileFormNewFile, a.selectedCodeDirectory(), "")
-		}))
-		m.Item(tr("New Folder")).Disabled(a.code.fileOperationBusy).OnClick(handler(func() {
-			a.openCodeFileForm(codeFileFormNewFolder, a.selectedCodeDirectory(), "")
-		}))
-	})
-	keepStopArrows(button)
 }
 
 func (a *app) codeSearchSidebar() {

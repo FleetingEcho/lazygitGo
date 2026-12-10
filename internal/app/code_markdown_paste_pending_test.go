@@ -19,6 +19,9 @@ import (
 func TestCodeMarkdownPastedPicturesLeaveNoEmptyParagraph(t *testing.T) {
 	const start = "# Guide\n\n## sdwadwa\n\n## Next\n\nTail.\n\n<p></p>\n\nLast\n"
 	h := menuTestApp(t)
+	// The test window is short; taller lines push the pasted-into paragraph out
+	// of view, which this test is not about.
+	h.app.settings.MarkdownLineHeight = 1.5
 	useRealCodeWorkspace(t, h, map[string]string{"docs/guide.md": start})
 	document := openRealCodeDocument(t, h, "docs/guide.md")
 	h.tester.Click("Toggle Markdown preview")
