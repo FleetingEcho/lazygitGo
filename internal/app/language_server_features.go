@@ -701,11 +701,7 @@ func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessa
 			document.languageDiagnostics = make(map[string][]editor.Diagnostic)
 		}
 		document.languageDiagnostics[serverID] = diagnostics
-		combined := make([]editor.Diagnostic, 0)
-		for _, serverDiagnostics := range document.languageDiagnostics {
-			combined = append(combined, serverDiagnostics...)
-		}
-		document.state.SetDiagnostics(version, combined)
+		document.state.SetDiagnostics(version, mergeLanguageServerDiagnostics(document.languageDiagnostics))
 		return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
 	})
 }
