@@ -123,6 +123,12 @@ func TestCustomShortcutRecordsItsCommandAndAcknowledgement(t *testing.T) {
 	}
 
 	openUserCommandLogForTest(t, h.app, h.tester)
+	// Shortcuts have a tab of their own in the log.
+	if err := h.tester.Click(commandLogTabTitle(h.tester, "Shortcuts")); err != nil {
+		t.Fatalf("open the shortcut log: %v", err)
+	}
+	redraw()
+	h.tester.Frame()
 	h.refresh()
 	if !h.tester.HasText("F5") {
 		t.Fatalf("Command Log does not name the shortcut: %q", h.texts())
@@ -204,6 +210,12 @@ func TestShortcutNotificationPreferenceDoesNotSilenceAuditOrResults(t *testing.T
 	}
 
 	openUserCommandLogForTest(t, h.app, h.tester)
+	// Shortcuts have a tab of their own in the log.
+	if err := h.tester.Click(commandLogTabTitle(h.tester, "Shortcuts")); err != nil {
+		t.Fatalf("open the shortcut log: %v", err)
+	}
+	redraw()
+	h.tester.Frame()
 	h.refresh()
 	if !h.tester.HasText("F5") || !h.tester.HasText("logged even when quiet") {
 		t.Fatalf("opting out hid the shortcut audit: %q", h.texts())
