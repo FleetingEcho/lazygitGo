@@ -43,6 +43,7 @@ require (
 	github.com/cloudfoundry/jibber_jabber v0.0.0-20151120183258-bcc4c8345a21 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
+	github.com/edsrzf/mmap-go v1.2.0 // indirect
 	github.com/gdamore/encoding v1.0.1 // indirect
 	github.com/go-enry/go-enry/v2 v2.9.6 // indirect
 	github.com/go-enry/go-oniguruma v1.2.1 // indirect
@@ -90,3 +91,5 @@ require (
 )
 
 replace github.com/egoist/mygo => github.com/FleetingEcho/mygo v0.10.1-0.20261210052155-decf449030b0
+
+replace github.com/sourcegraph/zoekt => github.com/FleetingEcho/zoekt v0.0.0-20261210063203-845c43e429ea

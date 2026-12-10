@@ -144,9 +144,8 @@ type codeSearchIndexManifest struct {
 	Updated             time.Time                      `json:"updated"`
 }
 
-// The platform adapter owns Zoekt's unstable index API. Keeping construction
-// and querying behind this small interface also leaves Windows dependency-free
-// at compile time while retaining its existing search engines.
+// The platform adapter owns Zoekt's index API and lets platforms that cannot
+// build Zoekt use the other search engines.
 type codeSearchIndexBuilder interface {
 	Add(name string, content []byte) error
 	Finish() error
