@@ -304,6 +304,10 @@ func (a *app) languageServerCatalogConfiguration(profile languageServerProfile) 
 	area.OnChange(handler(store))
 	area.Label(trf("%s arguments", profile.Name))
 	field(formatter, "%s formatter command", formatterHint, tr("Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path."))
+	if draft := a.lsp.drafts[profile.ID]; !isGo && draft != nil && pythonLanguageServer(profile.ID) {
+		field(&draft.Environment, "%s virtual environment", tr(".venv, /path/to/venv"),
+			tr("Folder of the virtual environment the server runs in; the workspace's .venv is used when empty"))
+	}
 	testing := live(func() bool { return a.lsp.testBusy && a.lsp.testID == profile.ID })
 	testLabel := trf("Test %s", profile.Name)
 	iconTextButtonState(testLabel, testLabel, terminalIcon, false, testing, test)

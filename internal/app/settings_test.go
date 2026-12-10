@@ -155,6 +155,8 @@ func TestSettingsSearchableFontsChooseIndependently(t *testing.T) {
 
 	// Typing replaces the selected text and filters the buffer families;
 	// Enter takes the keyboard-highlighted match without any scrolling.
+	h.app.typographyTabSignal().Set(typographyTabCode)
+	h.refresh()
 	if err := h.tester.Click("Search buffer fonts"); err != nil {
 		t.Fatalf("focus buffer font search: %v", err)
 	}
@@ -185,7 +187,7 @@ func TestSettingsBufferFontKeyboardSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 240)
+	h.app.typographyTabSignal().Set(typographyTabCode)
 	h.refresh()
 	if err := h.tester.Click("Search buffer fonts"); err != nil {
 		t.Fatal(err)
@@ -210,6 +212,8 @@ func TestSettingsBufferTypographyControlsAreIndependent(t *testing.T) {
 	if err := h.tester.Click("Typography settings"); err != nil {
 		t.Fatal(err)
 	}
+	h.refresh()
+	h.app.typographyTabSignal().Set(typographyTabCode)
 	h.refresh()
 	uiFontSize := h.app.settings.FontSize
 	stepUp := func(label string) {
@@ -262,6 +266,9 @@ func TestBufferFontUpdatesCodeViewsWithoutChangingTheInterface(t *testing.T) {
 	a.settings.Spacing = 8
 	a.settings.BufferFont = "Buffer Mono"
 	a.settings.BufferFontSize = 15
+	a.settings.DiffFontSize = 13
+	a.settings.DiffFont = "Buffer Mono"
+	a.settings.DiffLineHeight = 1.8
 	a.settings.BufferLineHeight = 1.8
 	a.diffState = &editor.DiffState{}
 	a.fileEditState = &editor.State{}
@@ -284,8 +291,8 @@ func TestBufferFontUpdatesCodeViewsWithoutChangingTheInterface(t *testing.T) {
 			t.Errorf("%s typography = font %+v, line height %v; want Buffer Mono at 15 and 1.8", name, state.Font, state.LineHeight)
 		}
 	}
-	if a.diffState.Font.Family != "Buffer Mono" || a.diffState.Font.Size != 15 || a.diffState.LineHeight != 1.8 {
-		t.Errorf("diff typography = font %+v, line height %v; want Buffer Mono at 15 and 1.8", a.diffState.Font, a.diffState.LineHeight)
+	if a.diffState.Font.Family != "Buffer Mono" || a.diffState.Font.Size != 13 || a.diffState.LineHeight != 1.8 {
+		t.Errorf("diff typography = font %+v, line height %v; want Buffer Mono at 13 and 1.8", a.diffState.Font, a.diffState.LineHeight)
 	}
 	theme := themeForSettings(a.settings, false)
 	if theme.Font != "Interface Sans" || theme.FontSize != 17 || theme.Spacing != 8 {
@@ -293,6 +300,7 @@ func TestBufferFontUpdatesCodeViewsWithoutChangingTheInterface(t *testing.T) {
 	}
 
 	a.settings.BufferFont = "System"
+	a.settings.DiffFont = "System"
 	a.applyBufferFonts()
 	if a.diffState.Font.Family != "" || a.fileEditState.Font.Family != "" {
 		t.Fatal("System must restore MyGo's default monospaced buffer family")
@@ -308,6 +316,11 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		Font:                        "Menlo",
 		BufferFont:                  "JetBrains Mono",
 		BufferFontSize:              15,
+		DiffFontSize:                13,
+		DiffFont:                    "Fira Code",
+		BufferFontWeight:            500,
+		DiffFontWeight:              300,
+		DiffLineHeight:              1.4,
 		BufferLineHeight:            1.8,
 		Spacing:                     5,
 		Radius:                      3,
@@ -419,7 +432,7 @@ func TestSettingsStoreToleratesMissingAndDamagedFiles(t *testing.T) {
 	dir := t.TempDir()
 	missing := loadAppSettings(dir)
 	if missing.Theme != "Tokyo Night" || missing.Font != "System" || missing.BufferFont != "System" ||
-		missing.BufferFontSize != defaultBufferFontSize || missing.BufferLineHeight != defaultBufferLineHeight {
+		missing.BufferFontSize != defaultBufferFontSize || missing.DiffFontSize != defaultBufferFontSize || missing.BufferLineHeight != defaultBufferLineHeight {
 		t.Fatalf("a missing file must give the defaults, got %+v", missing)
 	}
 	if err := os.WriteFile(settingsStorePath(dir), []byte("{not json"), 0o644); err != nil {
@@ -842,13 +855,26 @@ func TestSettingsModalOpensAndCloses(t *testing.T) {
 	}
 	h.refresh()
 	for _, want := range []string{
-		"Interface font size", "Interface font", "Interface spacing",
-		"Buffer font size", "Buffer font", "Buffer line spacing", "Corner radius",
+		"Interface font size", "Interface font", "Interface spacing", "Corner radius",
 	} {
 		if !slices.Contains(h.texts(), want) {
 			t.Fatalf("Typography settings do not show %q: %q", want, h.texts())
 		}
 	}
+	for tab, labels := range map[int][]string{
+		typographyTabCode: {"Buffer font size", "Buffer font", "Buffer line spacing"},
+		typographyTabDiff: {"Diff font size", "Diff font", "Diff line spacing"},
+	} {
+		h.app.typographyTabSignal().Set(tab)
+		h.refresh()
+		for _, want := range labels {
+			if !slices.Contains(h.texts(), want) {
+				t.Fatalf("Typography tab %d does not show %q: %q", tab, want, h.texts())
+			}
+		}
+	}
+	h.app.typographyTabSignal().Set(typographyTabInterface)
+	h.refresh()
 	if slices.Contains(h.texts(), "Accent color") {
 		t.Fatal("the Appearance controls stayed on the Typography page")
 	}
@@ -1124,5 +1150,45 @@ func TestTerminalSchemeIsDarkUnlessFollowingTheTheme(t *testing.T) {
 	}
 	if terminalFixedDarkTheme.Background == (s.Color{}) || colorRelativeLuminance(terminalFixedDarkTheme.Background) > 0.05 {
 		t.Fatalf("the fixed terminal scheme is not dark: %v", terminalFixedDarkTheme.Background)
+	}
+}
+
+// Diffs have a text size of their own. A settings file from before it existed
+// starts it at the buffer size, so nothing changes on screen.
+func TestDiffFontSizeIsSeparateAndStartsAtTheBufferSize(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(settingsStorePath(dir), []byte(`{"bufferFontSize": 17}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadAppSettings(dir); got.BufferFontSize != 17 || got.DiffFontSize != 17 {
+		t.Fatalf("buffer %v, diff %v; want both 17", got.BufferFontSize, got.DiffFontSize)
+	}
+	if err := os.WriteFile(settingsStorePath(dir), []byte(`{"bufferFontSize": 17, "diffFontSize": 12}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadAppSettings(dir); got.BufferFontSize != 17 || got.DiffFontSize != 12 {
+		t.Fatalf("buffer %v, diff %v; want 17 and 12", got.BufferFontSize, got.DiffFontSize)
+	}
+	h := menuTestApp(t)
+	h.app.settings.DiffFontSize = 11
+	h.app.applyBufferFonts()
+	if h.app.diffState != nil && h.app.diffState.Font.Size != 11 {
+		t.Fatalf("the diff text size is %v, want 11", h.app.diffState.Font.Size)
+	}
+}
+
+func TestFontWeightIsSeparateForDiffsAndBuffersAndKeptInRange(t *testing.T) {
+	got := normalizeSettings(appSettings{BufferFontWeight: 640, DiffFontWeight: 5000})
+	if got.BufferFontWeight != 600 || got.DiffFontWeight != 600 {
+		t.Fatalf("weights = %d, %d; want 600 and the buffer's 600", got.BufferFontWeight, got.DiffFontWeight)
+	}
+	h := menuTestApp(t)
+	h.app.settings.BufferFontWeight = 500
+	h.app.settings.DiffFontWeight = 700
+	h.app.diffState = &editor.DiffState{}
+	h.app.fileEditState = &editor.State{}
+	h.app.applyBufferFonts()
+	if h.app.diffState.Font.Weight != 700 || h.app.fileEditState.Font.Weight != 500 {
+		t.Fatalf("diff weight %d, buffer weight %d; want 700 and 500", h.app.diffState.Font.Weight, h.app.fileEditState.Font.Weight)
 	}
 }

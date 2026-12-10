@@ -666,6 +666,21 @@ func typographyGroup(title, hint string, content func()) {
 	})
 }
 
+// The tabs of the Typography page.
+const (
+	typographyTabInterface = iota
+	typographyTabCode
+	typographyTabDiff
+)
+
+// typographyTabSignal is the selected tab of the Typography page.
+func (a *app) typographyTabSignal() *ui.Signal[int] {
+	if a.settingsUI.typographyTab == nil {
+		a.settingsUI.typographyTab = ui.NewSignal(typographyTabInterface)
+	}
+	return a.settingsUI.typographyTab
+}
+
 func (a *app) typographySettings() {
 	number := func(label, hint string, value *float64, lo, hi, step float64) {
 		settingRow(label, hint, func() {
@@ -673,6 +688,14 @@ func (a *app) typographySettings() {
 				*value = v
 				a.settingsChanged()
 			}), lo, hi, step)).Label(trf("%s settings", tr(label)))
+		})
+	}
+	weight := func(label, hint string, value *int) {
+		settingRow(label, hint, func() {
+			recordedInput(ui.NumberInput(bindFunc(func() float64 { return float64(*value) }, func(v float64) {
+				*value = normalizeFontWeight(int(v), defaultFontWeight)
+				a.settingsChanged()
+			}), 100, 900, 100)).Label(trf("%s settings", tr(label)))
 		})
 	}
 	font := func(label, hint, name string, value *string) {
@@ -687,18 +710,33 @@ func (a *app) typographySettings() {
 	}
 	settingsSection(func() {
 		settingsGroup(fontIcon, "Typography and layout", "Comfortable text and spacing, everywhere")
-		typographyGroup("Interface", "Menus, labels, and controls", func() {
-			number("Interface font size", "Text size in controls and panes", &a.settings.FontSize, 9, 26, 1)
-			font("Interface font", "System is the desktop's font", "Search interface fonts", &a.settings.Font)
-			number("Interface spacing", "Padding inside and between controls", &a.settings.Spacing, 2, 10, 1)
-		})
-		typographyGroup("Code buffers", "Diffs, source files, conflicts, and blame", func() {
-			number("Buffer font size", "Text size in diffs and code buffers", &a.settings.BufferFontSize, 9, 26, 1)
-			font("Buffer font", "Diffs and code buffers; System is monospaced", "Search buffer fonts", &a.settings.BufferFont)
-			number("Buffer line spacing", "Line height as a multiple of font size", &a.settings.BufferLineHeight, 1, 2.5, 0.1)
-		})
-		typographyGroup("Layout", "Button and panel rounding", func() {
-			number("Corner radius", "Button and panel rounding", &a.settings.Radius, 0, 20, 1)
+		tab := a.typographyTabSignal()
+		recordedInput(ui.Tabs(tab, tr("Interface"), tr("Code buffers"), tr("Diff")).Element).Label(tr("Typography group"))
+		ui.TabPanels(tab, func() {
+			ui.Column().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
+				typographyGroup("Interface", "Menus, labels, and controls", func() {
+					number("Interface font size", "Text size in controls and panes", &a.settings.FontSize, 9, 26, 1)
+					font("Interface font", "System is the desktop's font", "Search interface fonts", &a.settings.Font)
+					number("Interface spacing", "Padding inside and between controls", &a.settings.Spacing, 2, 10, 1)
+				})
+				typographyGroup("Layout", "Button and panel rounding", func() {
+					number("Corner radius", "Button and panel rounding", &a.settings.Radius, 0, 20, 1)
+				})
+			})
+		}, func() {
+			typographyGroup("Code buffers", "Source files, conflicts, and blame", func() {
+				number("Buffer font size", "Text size in source files, conflicts, and blame", &a.settings.BufferFontSize, 9, 26, 1)
+				font("Buffer font", "Code buffers; System is monospaced", "Search buffer fonts", &a.settings.BufferFont)
+				weight("Buffer font weight", "Thickness of the text, 400 is regular", &a.settings.BufferFontWeight)
+				number("Buffer line spacing", "Line height as a multiple of font size", &a.settings.BufferLineHeight, 1, 2.5, 0.1)
+			})
+		}, func() {
+			typographyGroup("Diff", "File diffs, in the changes, history and requests", func() {
+				number("Diff font size", "Text size in diffs", &a.settings.DiffFontSize, 9, 26, 1)
+				font("Diff font", "Diffs; System is monospaced", "Search diff fonts", &a.settings.DiffFont)
+				weight("Diff font weight", "Thickness of the text, 400 is regular", &a.settings.DiffFontWeight)
+				number("Diff line spacing", "Line height as a multiple of font size", &a.settings.DiffLineHeight, 1, 2.5, 0.1)
+			})
 		})
 	})
 }

@@ -20,8 +20,11 @@ type languageServerProfile struct {
 	Extensions       map[string]string
 	Filenames        map[string]string
 	EnabledByDefault bool
-	DownloadURL      string
-	Custom           bool
+	// OfferOnOpen asks to install the server when a matching file opens,
+	// though it is not enabled yet.
+	OfferOnOpen bool
+	DownloadURL string
+	Custom      bool
 }
 
 // languageServerDownloadURLs identifies the upstream package or release used
@@ -77,7 +80,7 @@ var languageServerProfiles = []languageServerProfile{
 	}},
 	{ID: "rust", Name: "Rust Analyzer", Category: "core", Description: "Rust navigation, completion, diagnostics, and refactoring", Program: "rust-analyzer", VersionArguments: []string{"--version"}, Extensions: map[string]string{".rs": "rust"}},
 	{ID: "go", Name: "Go (gopls)", Category: "core", Description: "Official Go language server", Program: "gopls", VersionArguments: []string{"version"}, EnabledByDefault: true, Extensions: map[string]string{".go": "go"}},
-	{ID: "ty", Name: "ty", Category: "core", Description: "Python type checking, navigation, and completion; pairs with Ruff", Program: "ty", Arguments: []string{"server"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".py": "python", ".pyi": "python"}},
+	{ID: "ty", Name: "ty", Category: "core", OfferOnOpen: true, Description: "Python type checking, navigation, and completion; pairs with Ruff", Program: "ty", Arguments: []string{"server"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".py": "python", ".pyi": "python"}},
 	{ID: "basedpyright", Name: "BasedPyright", Category: "core", Description: "Python type checking, navigation, and completion", Program: "basedpyright-langserver", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".py": "python", ".pyi": "python"}},
 	{ID: "ruff", Name: "Ruff", Category: "core", Description: "Fast Python linting, formatting, and fixes", Program: "ruff", Arguments: []string{"server"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".py": "python", ".pyi": "python"}},
 	{ID: "yaml", Name: "YAML Language Server", Category: "core", Description: "YAML schemas, completion, and validation", Program: "yaml-language-server", Arguments: []string{"--stdio"}, VersionArguments: []string{"--version"}, Extensions: map[string]string{".yaml": "yaml", ".yml": "yaml"}},

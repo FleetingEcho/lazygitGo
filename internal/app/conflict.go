@@ -713,7 +713,7 @@ func (a *app) conflictStagePane() bool {
 	view := a.conflictStageViews[index]
 	if view == nil {
 		view = &editor.State{
-			Font:       selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize),
+			Font:       selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize, a.settings.BufferFontWeight),
 			LineHeight: float32(a.settings.BufferLineHeight), LineNumbers: editor.LineNumbersOn, ReadOnly: true,
 			Buffer: editor.NewBuffer(stage.Content),
 		}

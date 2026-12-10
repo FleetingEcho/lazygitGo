@@ -143,8 +143,9 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 		return
 	}
 	server.missing = false
-	program, arguments := languageServerProgram(a.settings.LanguageServers, server.profile)
-	programs := languageServerExecutableCandidates(a.settings.LanguageServers[server.profile.ID].Path, server.profile.Program)
+	_, arguments := languageServerProgram(a.settings.LanguageServers, server.profile)
+	programs := a.languageServerCandidates(server.profile)
+	program := programs[0]
 	id, dataDir := server.profile.ID, a.dataDir()
 	workspaceFiles := append([]string(nil), a.code.files...)
 	var openFiles []string
@@ -159,7 +160,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 	server.restartPending = false
 	server.error = ""
 	launch := languageServerLaunch{
-		Program: program, Arguments: arguments, Root: a.snapshot.Root,
+		Program: program, Arguments: arguments, Root: a.snapshot.Root, Env: a.languageServerEnvironmentFor(server.profile),
 		Notify: func(method string, params json.RawMessage) {
 			a.handleManagedLanguageServerNotification(server, sequence, method, params)
 		},
