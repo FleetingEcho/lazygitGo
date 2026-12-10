@@ -664,8 +664,8 @@ func TestCompareDiffActionsAreSmallAndRightAligned(t *testing.T) {
 			if bounds.Y != previous.Y {
 				t.Errorf("%q is not on the same row as the previous action: %+v, %+v", label, previous, bounds)
 			}
-			if gap := bounds.X - (previous.X + previous.W); gap != 4 {
-				t.Errorf("gap before %q = %v, want 4", label, gap)
+			if gap := bounds.X - (previous.X + previous.W); gap != 8 {
+				t.Errorf("gap before %q = %v, want 8", label, gap)
 			}
 		}
 		previous = bounds
