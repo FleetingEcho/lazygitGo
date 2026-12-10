@@ -76,6 +76,13 @@ var themeSyntax = map[string]map[string]string{
 	"High Contrast": syn(`keyword #569cd6, type #4ec9b0, function #dcdcaa, variable #9cdcfe, property #9cdcfe,
 		constant #4fc1ff, number #b5cea8, string #ce9178, escape #d7ba7d, regexp #d16969, comment #7ca668,
 		operator #ffffff, tag #569cd6, attribute #9cdcfe, meta #c586c0, heading #569cd6, link #3794ff`),
+	// GitHub Light colors code as github.com does (Primer's prettylights):
+	// red keywords and operators, purple names of types and functions, blue
+	// constants, numbers, properties and tags, deep blue strings, brown
+	// variables left to the text color, gray comments.
+	"GitHub Light": syn(`keyword #cf222e, type #6639ba, function #6639ba, variable #1f2328, property #0550ae,
+		constant #0550ae, number #0550ae, string #0a3069, escape #0a3069, regexp #0a3069, comment #59636e,
+		operator #cf222e, tag #0550ae, attribute #6639ba, meta #1f2328, heading #0550ae, link #0a3069`),
 	"High Contrast Light": syn(`keyword #0f4a85, type #185e73, function #5e2cbc, variable #001080, property #001080,
 		constant #0451a5, number #096d48, string #0f4a85, escape #b5200d, regexp #811f3f, comment #515151,
 		operator #292929, tag #0f4a85, attribute #264f78, meta #a21ba1, heading #0f4a85, link #0451a5`),
