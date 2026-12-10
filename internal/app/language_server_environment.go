@@ -136,5 +136,30 @@ func languageServerCommandEnvironment(base []string, program string, overrides [
 			dirs = append(dirs, directory)
 		}
 	}
+	if strings.EqualFold(filepath.Base(program), executableName("csharp-ls")) {
+		environment = languageServerDotnetEnvironment(environment, dirs)
+	}
 	return append(environment, "PATH="+strings.Join(dirs, string(os.PathListSeparator)))
+}
+
+func languageServerDotnetEnvironment(environment, toolDirectories []string) []string {
+	for _, entry := range environment {
+		if name, value, _ := strings.Cut(entry, "="); strings.EqualFold(name, "DOTNET_ROOT") && value != "" {
+			return environment
+		}
+	}
+	// The .NET tool's apphost does not look on PATH for the runtime.
+	dotnet, err := findLanguageServerProgram("dotnet", toolDirectories)
+	if err != nil {
+		return environment
+	}
+	resolved, err := filepath.EvalSymlinks(dotnet)
+	if err != nil {
+		return environment
+	}
+	root := filepath.Dir(resolved)
+	if info, err := os.Stat(filepath.Join(root, "shared", "Microsoft.NETCore.App")); err == nil && info.IsDir() {
+		return append(environment, "DOTNET_ROOT="+root)
+	}
+	return environment
 }

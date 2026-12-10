@@ -15,7 +15,10 @@ import (
 	"time"
 )
 
-const maxLanguageServerMessage = 16 << 20
+const (
+	maxLanguageServerMessage       = 16 << 20
+	languageServerInlayHintRefresh = "workspace/inlayHint/refresh"
+)
 
 var (
 	errLanguageServerRequestTimedOut = errors.New("language server request timed out")
@@ -178,8 +181,11 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 		"processId": os.Getpid(),
 		"rootUri":   rootURI,
 		"capabilities": map[string]any{
-			"workspace": map[string]any{"workspaceFolders": true},
-			"window":    map[string]any{"workDoneProgress": true},
+			"workspace": map[string]any{
+				"workspaceFolders": true,
+				"inlayHint":        map[string]any{"refreshSupport": launch.Notify != nil},
+			},
+			"window": map[string]any{"workDoneProgress": true},
 			"experimental": map[string]any{
 				"serverStatusNotification": true,
 			},
@@ -473,7 +479,9 @@ func (s *stdioLanguageServer) readLoop() {
 		}
 		if len(envelope.ID) > 0 && envelope.Method != "" {
 			s.replyToServerRequest(envelope)
-			continue
+			if envelope.Method != languageServerInlayHintRefresh {
+				continue
+			}
 		}
 		if envelope.Method != "" && s.onNotify != nil {
 			s.onNotify(envelope.Method, envelope.Params)

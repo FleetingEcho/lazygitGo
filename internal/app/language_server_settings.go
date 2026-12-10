@@ -192,11 +192,7 @@ func (a *app) storeAdditionalLanguageServerDraft(id string) {
 	server.Disabled = !draft.Enabled
 	server.Formatter = strings.TrimSpace(draft.Formatter)
 	server.PythonEnvironment = strings.TrimSpace(draft.Environment)
-	if !draft.Enabled && !profile.EnabledByDefault && server.Custom == nil && server.Managed == nil && server.Formatter == "" && server.PythonEnvironment == "" {
-		delete(a.settings.LanguageServers, id)
-	} else {
-		a.settings.LanguageServers[id] = server
-	}
+	a.settings.LanguageServers[id] = server
 	a.settingsChanged()
 }
 
@@ -294,7 +290,7 @@ func (a *app) testLanguageServerProfile(id string) {
 		if profile.ProtocolProbe {
 			connection, connectErr := connectLanguageServerCandidates(languageServerLaunch{
 				Program: programs[0], Arguments: arguments, Root: workspaceRoot,
-				InitializationOptions: languageServerInitializationOptions(profile.ID, dataDir),
+				InitializationOptions: languageServerInitializationOptions(profile.ID, dataDir, workspaceRoot),
 			}, programs)
 			err = connectErr
 			if connection != nil {

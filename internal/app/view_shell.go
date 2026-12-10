@@ -157,6 +157,24 @@ func (a *app) bodyView(topInset float32) {
 	a.services = currentServices()
 	a.installShortcutObserver()
 	a.registerShortcuts()
+	type notificationSurface struct {
+		page, section, logTab int
+		workspace, editorFile string
+	}
+	ui.Watch(live(func() notificationSurface {
+		surface := notificationSurface{page: a.pageKind(), section: a.workspaceTab, logTab: -1, workspace: a.notificationWorkspace()}
+		if a.commandLogOpen {
+			surface.logTab = a.commandLogTab()
+		}
+		if a.workspaceTab == sectionCode {
+			surface.editorFile = a.code.active
+		}
+		return surface
+	}), func(_, previous notificationSurface) {
+		if previous != (notificationSurface{}) {
+			a.dismissToasts(window)
+		}
+	})
 	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) { a.followState(window) })
 	ui.AfterFrame(func() {
 		a.keyboardTextFocus = window.FocusTakesText()

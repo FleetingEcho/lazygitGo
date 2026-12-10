@@ -24,7 +24,7 @@ func installCatalogLanguageServerRelease(ctx context.Context, toolsDir string, p
 		}
 	} else {
 		repositories := map[string]string{
-			"clangd": "clangd/clangd", "lua": "LuaLS/lua-language-server", "zls": "zigtools/zls",
+			"rust": "rust-lang/rust-analyzer", "clangd": "clangd/clangd", "lua": "LuaLS/lua-language-server", "zls": "zigtools/zls",
 			"tombi": "tombi-toml/tombi", "neocmake": "neocmakelsp/neocmakelsp",
 		}
 		var err error
@@ -51,7 +51,11 @@ func installCatalogLanguageServerRelease(ctx context.Context, toolsDir string, p
 	if err := os.Mkdir(payload, 0o755); err != nil {
 		return languageServerInstallation{}, err
 	}
-	if err := extractLanguageServerArchive(archive, asset.Name, payload); err != nil {
+	archiveName := asset.Name
+	if profile.ID == "rust" && languageServerArchiveExtension(asset.Name) == ".gz" {
+		archiveName = profile.Program + ".gz"
+	}
+	if err := extractLanguageServerArchive(archive, archiveName, payload); err != nil {
 		return languageServerInstallation{}, err
 	}
 	program, err := languageServerFindReleaseExecutable(payload, executableName(profile.Program))
@@ -95,8 +99,19 @@ func languageServerCatalogReleaseAsset(id string, release languageServerRelease,
 	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[goarch]
 	assetName := ""
 	switch id {
+	case "rust":
+		platform := map[string]string{"linux": "-unknown-linux-gnu", "darwin": "-apple-darwin", "windows": "-pc-windows-msvc"}[goos]
+		if arch == "" || platform == "" {
+			return languageServerReleaseAsset{}, fmt.Errorf("Rust Analyzer has no official %s/%s release archive", goos, goarch)
+		}
+		extension := ".gz"
+		if goos == "windows" {
+			extension = ".zip"
+		}
+		assetName = "rust-analyzer-" + arch + platform + extension
 	case "clangd":
-		if goarch != "amd64" {
+		// macOS releases ship a universal binary.
+		if goarch != "amd64" && !(goos == "darwin" && goarch == "arm64") {
 			return languageServerReleaseAsset{}, fmt.Errorf("clangd has no official %s/%s release archive", goos, goarch)
 		}
 		if goos != "linux" && goos != "darwin" && goos != "windows" {
@@ -263,6 +278,15 @@ func installCSharpLanguageServer(ctx context.Context, toolsDir string, profile l
 	dotnet, err := languageServerLookPath("dotnet")
 	if err != nil {
 		return languageServerInstallation{}, errors.New("the .NET SDK is required to install and run C# Language Server")
+	}
+	output, err := runLanguageServerInstallCommand(ctx, dotnet, []string{"--version"}, nil)
+	if err != nil {
+		return languageServerInstallation{}, fmt.Errorf("check the .NET SDK required by C# Language Server: %w", err)
+	}
+	version := strings.TrimSpace(string(output))
+	major, _, _ := strings.Cut(version, ".")
+	if number, err := strconv.Atoi(major); err != nil || number < 11 {
+		return languageServerInstallation{}, fmt.Errorf("the .NET 11 SDK or newer is required to install C# Language Server; found %s", version)
 	}
 	binDir := filepath.Join(toolsDir, "bin")
 	if err := runLanguageServerInstaller(ctx, dotnet, []string{"tool", "install", "csharp-ls", "--tool-path", binDir}, nil); err != nil {
