@@ -86,6 +86,12 @@ func useRealCodeWorkspace(t *testing.T, h *harness, files map[string]string) str
 	// File-operation tests exercise temporary workspaces, not external process
 	// integration. Keep a locally installed gopls from retaining TempDir on Windows.
 	h.app.settings.LanguageServers = map[string]languageServerSettings{"go": {Disabled: true}}
+	// An install offer toast sits over the editor's toolbar; these tests are not
+	// about it.
+	h.app.lsp.installPrompted = make(map[string]bool)
+	for _, profile := range languageServerProfiles {
+		h.app.lsp.installPrompted[profile.ID] = true
+	}
 	openCodePageForTest(t, h, len(files))
 	return root
 }
