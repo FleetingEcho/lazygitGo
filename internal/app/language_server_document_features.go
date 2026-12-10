@@ -71,7 +71,7 @@ func (a *app) syncLanguageDocumentFeatures(document *codeDocument) {
 				return true
 			})
 	} else if !settings.EditorInlayHints {
-		document.inlayRequested = false
+		invalidateLanguageDocumentInlays(document)
 		if len(document.languageInlays) > 0 {
 			document.languageInlays = nil
 			syncCodeDocumentInlays(document)
@@ -112,6 +112,28 @@ func (a *app) syncLanguageDocumentFeatures(document *codeDocument) {
 				})
 		}
 	}
+}
+
+func invalidateLanguageDocumentInlays(document *codeDocument) {
+	if document.inlayRequested {
+		document.inlayRequested = false
+		document.inlaySeq++
+	}
+}
+
+func (a *app) invalidateLanguageServerInlays(profile languageServerProfile) bool {
+	active := a.activeCodeDocument()
+	repaint := false
+	for path, document := range a.code.documents {
+		if document == nil || !document.inlayRequested {
+			continue
+		}
+		if _, matches := languageServerProfileForPath(profile, path); matches {
+			invalidateLanguageDocumentInlays(document)
+			repaint = repaint || active == document
+		}
+	}
+	return repaint && a.workspaceTab == sectionCode
 }
 
 type languageServerDocumentFeatureSupport interface{ SupportsLanguageFeature(string) bool }

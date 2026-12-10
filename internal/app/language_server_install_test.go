@@ -668,7 +668,7 @@ func TestRealManagedTypeScriptInstall(t *testing.T) {
 	}
 	connection, err := connectStdioLanguageServer(languageServerLaunch{
 		Program: installation.Path, Arguments: installation.Arguments, Root: root,
-		InitializationOptions: languageServerInitializationOptions(profile.ID, dataDir),
+		InitializationOptions: languageServerInitializationOptions(profile.ID, dataDir, root),
 	})
 	if err != nil {
 		t.Fatalf("initialize managed TypeScript in a workspace without TypeScript: %v", err)

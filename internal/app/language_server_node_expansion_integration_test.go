@@ -96,7 +96,7 @@ func openRealExpandedLanguageServer(t *testing.T, installation languageServerIns
 	diagnostics := make(chan languageServerEnvelope, 64)
 	connection, err := connectStdioLanguageServer(languageServerLaunch{
 		Program: installation.Path, Arguments: installation.Arguments, Root: workspace,
-		InitializationOptions: languageServerInitializationOptions(id, dataDir),
+		InitializationOptions: languageServerInitializationOptions(id, dataDir, workspace),
 		Notify: func(method string, params json.RawMessage) {
 			if method == "textDocument/publishDiagnostics" || (id == "neocmake" && method == "$/progress") {
 				select {

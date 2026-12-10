@@ -43,15 +43,15 @@ func TestBranchHistoryFailureNotifiesOnce(t *testing.T) {
 	h := branchPageHarness(t)
 	h.app.session = branchHistoryTestSession{Session: h.app.session, err: errors.New("cannot read branch history")}
 	h.app.resetBranchCommits()
-	before := h.app.toastSeq
+	before := len(h.app.notificationRecords())
 	h.refresh()
 	h.settle(t)
 	h.waitFor(t, "failed branch history", func() bool { return !h.app.branchCommitsLoading })
 	for i := 0; i < 3; i++ {
 		h.refresh()
 	}
-	if h.app.crash != "" || !h.tester.HasText("Could not load branch commits") || h.app.toastSeq != before+1 {
-		t.Fatalf("history failure did not notify once: crash=%q toasts=%d text=%v", h.app.crash, h.app.toastSeq-before, h.texts())
+	if h.app.crash != "" || !h.tester.HasText("Could not load branch commits") || len(h.app.notificationRecords()) != before+1 {
+		t.Fatalf("history failure did not notify once: crash=%q toasts=%d text=%v", h.app.crash, len(h.app.notificationRecords())-before, h.texts())
 	}
 	if !h.tester.HasText("Load again") {
 		t.Fatal("retry action missing")

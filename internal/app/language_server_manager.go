@@ -1,13 +1,18 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui/editor"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 type managedLanguageServer struct {
@@ -67,6 +72,9 @@ func (a *app) syncAdditionalLanguageServers() {
 		}
 	}
 	for id, documents := range wanted {
+		if a.lsp.installing[id] || a.lsp.uninstalling[id] {
+			continue
+		}
 		server := a.lsp.additional[id]
 		if server == nil {
 			profile, _ := a.customLanguageServerProfileByID(id)
@@ -167,7 +175,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 	}
 	go func() {
 		defer a.recoverBackground()
-		launch.InitializationOptions = languageServerInitializationOptions(id, dataDir)
+		launch.InitializationOptions = languageServerInitializationOptions(id, dataDir, launch.Root)
 		if id == "rust" {
 			launch.InitializationOptions = rustLanguageServerInitializationOptions(launch.Root, workspaceFiles, openFiles)
 		}
@@ -187,6 +195,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 			}
 			server.connection = connection
 			server.documents = make(map[string]uint64)
+			a.invalidateLanguageServerInlays(server.profile)
 			a.watchManagedLanguageServer(server, connection, sequence)
 			return a.codeLanguageServerPresentationChanged(before)
 		})
@@ -197,55 +206,59 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 // returns before Rust manifest discovery touches the local filesystem.
 var languageServerStat = os.Stat
 
-// Git roots often contain nested Cargo projects (for example src-tauri).
-// Link those manifests explicitly, and treat loose Rust files as standalone
-// projects instead of asking rust-analyzer to discover a nonexistent workspace.
+// A repository can contain independent Cargo workspaces even when it has a
+// root manifest. Link the nearest project for each open document.
 func rustLanguageServerInitializationOptions(root string, files, openFiles []string) map[string]any {
 	projects := make(map[string]bool)
-	addManifest := func(relative string) bool {
-		full := filepath.Join(root, filepath.FromSlash(relative))
-		if info, err := languageServerStat(full); err == nil && info.Mode().IsRegular() {
-			projects[full] = true
-			return true
-		}
-		return false
-	}
-	// A root workspace owns its members; avoid loading it once per crate.
-	rootProject := addManifest("Cargo.toml") || addManifest("rust-project.json")
-	if !rootProject {
+	rootProject := rustProjectIn(root)
+	if rootProject == "" {
 		for _, file := range files {
-			if validCodeRelativePath(file) && (filepath.Base(file) == "Cargo.toml" || filepath.Base(file) == "rust-project.json") {
-				addManifest(file)
-			}
-		}
-		for _, file := range openFiles {
-			if !validCodeRelativePath(file) {
+			if !validCodeRelativePath(file) || (filepath.Base(file) != "Cargo.toml" && filepath.Base(file) != "rust-project.json") {
 				continue
 			}
-			found := false
-			for directory := filepath.Dir(filepath.FromSlash(file)); directory != "."; directory = filepath.Dir(directory) {
-				if addManifest(filepath.Join(directory, "Cargo.toml")) || addManifest(filepath.Join(directory, "rust-project.json")) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				projects[filepath.Join(root, filepath.FromSlash(file))] = true
+			full := filepath.Join(root, filepath.FromSlash(file))
+			if info, err := languageServerStat(full); err == nil && info.Mode().IsRegular() {
+				projects[full] = true
 			}
 		}
+	}
+	for _, file := range openFiles {
+		if !validCodeRelativePath(file) {
+			continue
+		}
+		project := rootProject
+		for directory := filepath.Dir(filepath.FromSlash(file)); directory != "."; directory = filepath.Dir(directory) {
+			if nested := rustProjectIn(filepath.Join(root, directory)); nested != "" {
+				project = nested
+				break
+			}
+		}
+		if project == "" {
+			project = filepath.Join(root, filepath.FromSlash(file))
+		}
+		projects[project] = true
+	}
+	if len(projects) == 0 && rootProject != "" {
+		projects[rootProject] = true
+	}
+	if rootProject != "" && len(projects) > 1 {
+		projects = resolveRustCargoWorkspaces(projects)
 	}
 	onlyStandalone := true
-	for project := range projects {
-		if filepath.Ext(project) != ".rs" {
-			onlyStandalone = false
-		}
-	}
 	linked := make([]string, 0, len(projects))
 	for project := range projects {
+		onlyStandalone = onlyStandalone && filepath.Ext(project) == ".rs"
 		linked = append(linked, project)
 	}
 	sort.Strings(linked)
-	options := map[string]any{"linkedProjects": linked}
+	options := map[string]any{
+		"linkedProjects": linked,
+		"inlayHints": map[string]any{
+			"closingBraceHints":      map[string]any{"minLines": 3},
+			"closureReturnTypeHints": map[string]any{"enable": "always"},
+			"lifetimeElisionHints":   map[string]any{"enable": "always"},
+		},
+	}
 	// Cargo's single-file check requires nightly; keep ordinary loose files
 	// usable on stable Rust while retaining semantic editor features.
 	if onlyStandalone {
@@ -254,11 +267,67 @@ func rustLanguageServerInitializationOptions(root string, files, openFiles []str
 	return options
 }
 
-// TypeScript 7 is itself the language server and needs no legacy tsserver
-// initialization options. NeoCMakeLSP keeps its parser diagnostics opt-in.
-func languageServerInitializationOptions(id, dataDir string) map[string]any {
-	if id == "neocmake" {
+func rustProjectIn(directory string) string {
+	for _, name := range []string{"Cargo.toml", "rust-project.json"} {
+		path := filepath.Join(directory, name)
+		if info, err := languageServerStat(path); err == nil && info.Mode().IsRegular() {
+			return path
+		}
+	}
+	return ""
+}
+
+// Cargo resolves workspace members to the same manifest and keeps independent
+// nested workspaces separate. locate-project reads manifests without building
+// the project or writing Cargo.lock.
+func resolveRustCargoWorkspaces(projects map[string]bool) map[string]bool {
+	cargo, err := languageServerLookPath("cargo")
+	if err != nil {
+		return projects
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	resolved := make(map[string]bool, len(projects))
+	for project := range projects {
+		if filepath.Base(project) == "Cargo.toml" && ctx.Err() == nil {
+			command := exec.CommandContext(ctx, cargo, "locate-project", "--workspace", "--manifest-path", project, "--message-format", "plain")
+			command.Dir = filepath.Dir(project)
+			command.Env = languageServerCommandEnvironment(command.Environ(), cargo, nil)
+			repository.ConfigureBackgroundCommand(command)
+			if output, err := command.Output(); err == nil {
+				workspace := strings.TrimSpace(string(output))
+				if filepath.IsAbs(workspace) {
+					project = filepath.Clean(workspace)
+				}
+			}
+		}
+		resolved[project] = true
+	}
+	return resolved
+}
+
+func languageServerInitializationOptions(id, dataDir, workspaceRoot string) map[string]any {
+	switch id {
+	case "neocmake":
 		return map[string]any{"lint": map[string]any{"enable": true}}
+	case "astro":
+		// Astro's Volar backend requires the TypeScript JavaScript SDK. Use
+		// the project's SDK when present, with the managed dependency as a fallback.
+		var roots []string
+		if workspaceRoot != "" {
+			roots = append(roots, workspaceRoot)
+		}
+		if dataDir != "" {
+			roots = append(roots, filepath.Join(managedLanguageServerRoot(dataDir, id), "node"),
+				filepath.Join(dataDir, "tools", "node"))
+		}
+		for _, root := range roots {
+			sdk := filepath.Join(root, "node_modules", "typescript", "lib")
+			if regularLanguageServerFile(filepath.Join(sdk, "typescript.js")) ||
+				regularLanguageServerFile(filepath.Join(sdk, "tsserverlibrary.js")) {
+				return map[string]any{"typescript": map[string]any{"tsdk": sdk}}
+			}
+		}
 	}
 	return nil
 }
@@ -489,6 +558,15 @@ func (a *app) requestAdditionalLanguageCompletions(document *codeDocument, reque
 }
 
 func (a *app) handleManagedLanguageServerNotification(server *managedLanguageServer, sequence uint64, method string, raw json.RawMessage) {
+	if method == languageServerInlayHintRefresh {
+		a.updateChanged(func() bool {
+			if a.lsp.additional[server.profile.ID] != server || server.sequence != sequence {
+				return false
+			}
+			return a.invalidateLanguageServerInlays(server.profile)
+		})
+		return
+	}
 	if method == "$/progress" {
 		var progress struct {
 			Token json.RawMessage `json:"token"`

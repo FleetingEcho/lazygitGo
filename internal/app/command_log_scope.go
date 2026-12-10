@@ -219,9 +219,27 @@ func (a *app) commandLogVisibleEntries() []repository.CommandEntry {
 	return visible
 }
 
-// commandLogTools presents independent sections and the search field rather
-// than hiding custom commands in a single undifferentiated Git stream.
-func (a *app) commandLogTools() {
+const (
+	commandLogTabGit = iota
+	commandLogTabUser
+	commandLogTabShortcuts
+	commandLogTabNotifications
+)
+
+func (a *app) commandLogTab() int {
+	switch {
+	case a.commandLogNotifications:
+		return commandLogTabNotifications
+	case a.commandLogKeys:
+		return commandLogTabShortcuts
+	case a.commandLogUser:
+		return commandLogTabUser
+	default:
+		return commandLogTabGit
+	}
+}
+
+func (a *app) commandLogTabs() {
 	labels := live(func() string {
 		user, git, keys := 0, 0, 0
 		for _, entry := range a.commandLogEntries() {
@@ -234,26 +252,24 @@ func (a *app) commandLogTools() {
 				user++
 			}
 		}
-		return fmt.Sprintf("%s (%d)\x00%s (%d)\x00%s (%d)", tr("Background Git commands"), git,
-			tr("Your commands"), user, tr("Shortcuts"), keys)
+		return fmt.Sprintf("%s (%d)\x00%s (%d)\x00%s (%d)\x00%s (%d)", tr("Background Git commands"), git,
+			tr("Your commands"), user, tr("Shortcuts"), keys, tr("Notifications"), len(a.notificationRecords()))
 	})
 	ui.DynamicOn(labels, func(names string) {
-		section := bindFunc(func() int {
-			switch {
-			case a.commandLogKeys:
-				return 2
-			case a.commandLogUser:
-				return 1
+		section := bindFunc(a.commandLogTab, func(section int) {
+			a.commandLogNotifications = section == commandLogTabNotifications
+			if !a.commandLogNotifications {
+				a.commandLogUser = section != commandLogTabGit
+				a.commandLogKeys = section == commandLogTabShortcuts
+				a.commandLogSource = ""
+				a.resetCommandLogPaging()
 			}
-			return 0
-		}, func(section int) {
-			a.commandLogUser = section >= 1
-			a.commandLogKeys = section == 2
-			a.commandLogSource = ""
-			a.resetCommandLogPaging()
 		})
-		recordedInput(ui.Tabs(section, strings.Split(names, "\x00")...).Element)
+		recordedInput(ui.Tabs(section, strings.Split(names, "\x00")...).Element).Style(s.Wrap(true))
 	})
+}
+
+func (a *app) commandLogTools() {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 		input := ui.TextInput(bind(&a.commandLogQuery)).Placeholder(tr("Command or output"))

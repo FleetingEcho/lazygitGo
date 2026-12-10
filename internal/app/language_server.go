@@ -75,6 +75,7 @@ func (a *app) startGoLanguageServer() {
 			}
 			a.lsp.goServer = connection
 			a.lsp.goDocs = make(map[string]uint64)
+			a.invalidateLanguageServerInlays(profile)
 			a.watchGoLanguageServer(connection, sequence)
 			return a.codeLanguageServerPresentationChanged(before)
 		})
@@ -119,7 +120,7 @@ func (a *app) syncGoLanguageServer() {
 		return
 	}
 	a.syncAdditionalLanguageServers()
-	if a.settingsUI.open {
+	if a.settingsUI.open || a.lsp.installing[goLanguageServerID] || a.lsp.uninstalling[goLanguageServerID] {
 		return
 	}
 	server := a.goLanguageServerSettings()

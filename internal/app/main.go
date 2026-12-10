@@ -395,12 +395,14 @@ type app struct {
 	// The clock is replaceable only by deterministic real-geometry tests.
 	commandLogUser bool
 	// commandLogKeys narrows the user section to the keys pressed.
-	commandLogKeys   bool
-	commandLogQuery  string
-	commandLogStatus string
-	commandLogSource string
-	commandLogRange  string
-	commandLogClock  func() time.Time
+	commandLogKeys          bool
+	commandLogNotifications bool
+	notificationQuery       string
+	commandLogQuery         string
+	commandLogStatus        string
+	commandLogSource        string
+	commandLogRange         string
+	commandLogClock         func() time.Time
 	// Pagination controls only how many already-recorded matches are rendered.
 	// Expansion is user-scroll driven and never performs I/O in a frame.
 	commandLogLimit     int
@@ -421,9 +423,10 @@ type app struct {
 	// window until the user answers it.
 	confirm *confirmRequest
 	// pendingToasts are the notifications queued by actions, shown on the
-	// next frame; toastSeq names each AddToast so two alike still stack.
-	pendingToasts []appToast
-	toastSeq      int
+	// next frame. The shell keeps a separate history for each workspace.
+	pendingToasts         []appToast
+	activeToasts          map[string]int
+	notificationHistories map[string]*notificationHistory
 	// activityNotices is an explicit, bounded session projection for important
 	// events with no canonical command/journal/agent/transfer record.
 	activityNotices   []activityNotice

@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -27,6 +28,28 @@ func TestRustWorkspaceLinksNestedProjectsAndLooseFiles(t *testing.T) {
 	loose := rustLanguageServerInitializationOptions(root, nil, []string{"samples/loose.rs"})
 	if loose["checkOnSave"] != false {
 		t.Fatal("standalone Rust requires nightly cargo checks")
+	}
+}
+
+func TestRustWorkspaceDeduplicatesCargoMembersBesideAnIndependentWorkspace(t *testing.T) {
+	if _, err := exec.LookPath("cargo"); err != nil {
+		t.Skip("Cargo is not installed")
+	}
+	root := t.TempDir()
+	writeCodeTestFile(t, root, "Cargo.toml", "[workspace]\nmembers = [\"one\", \"two\"]\n")
+	openFiles := []string{"one/src/lib.rs", "two/src/lib.rs", "exercises/src/lib.rs"}
+	for _, crate := range []string{"one", "two", "exercises"} {
+		manifest := "[package]\nname = \"" + crate + "\"\nversion = \"0.1.0\"\n"
+		if crate == "exercises" {
+			manifest += "[workspace]\n"
+		}
+		writeCodeTestFile(t, root, crate+"/Cargo.toml", manifest)
+		writeCodeTestFile(t, root, crate+"/src/lib.rs", "pub fn example() {}\n")
+	}
+	want := []string{filepath.Join(root, "Cargo.toml"), filepath.Join(root, "exercises", "Cargo.toml")}
+	got := rustLanguageServerInitializationOptions(root, nil, openFiles)["linkedProjects"]
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("linked Cargo workspaces = %v, want %v", got, want)
 	}
 }
 

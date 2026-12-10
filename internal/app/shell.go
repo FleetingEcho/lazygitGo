@@ -211,7 +211,8 @@ type shell struct {
 	// of repository records or ordinary application safety forms.
 	palette commandPaletteState
 	// activity is the Activity Center overlay across every open repository.
-	activity activityCenterState
+	activity              activityCenterState
+	notificationHistories map[string]*notificationHistory
 	// fileDragOver tracks whether files or folders are currently dragged over
 	// the window so the drop cue can appear without rebuilding the page.
 	fileDragOver bool
@@ -261,12 +262,13 @@ type shell struct {
 // on its own, and the real app hands it a mygo.Window right after.
 func newShell(opener repositoryOpener) *shell {
 	s := &shell{
-		opener:          opener,
-		update:          func(fn func()) { fn() },
-		invalidate:      func() {},
-		checkForUpdates: func() {},
-		settings:        defaultSettings(),
-		settingsLoaded:  true,
+		opener:                opener,
+		update:                func(fn func()) { fn() },
+		invalidate:            func() {},
+		checkForUpdates:       func() {},
+		settings:              defaultSettings(),
+		settingsLoaded:        true,
+		notificationHistories: make(map[string]*notificationHistory),
 		// The app opens its window: a shell built before one exists is a
 		// test's, and a test drives autoRefreshTick itself.
 		windowVisible: true,
@@ -343,6 +345,7 @@ func (s *shell) startCacheGC() {
 // there is a shell at all: an app built by a test keeps them nil.
 func (s *shell) newTab(path string) *tab {
 	a := newApp(s.opener)
+	a.notificationHistories = s.notificationHistories
 	a.window = s.window
 	a.authorAvatars = s.authorAvatars
 	// Run every page's callbacks on the UI thread, but paint only when that
@@ -498,6 +501,11 @@ func (s *shell) view() {
 	// and its divider.
 	chrome := max(float32(titleBarHeight), ui.Untrack(window.TitleBar().Get).Height) + 1
 	toastViewport(chrome)
+	ui.Watch(live(s.activeApp), func(_, previous *app) {
+		if previous != nil {
+			previous.dismissToasts(window)
+		}
+	})
 	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) { s.followState() })
 	drawn := ""
 	ui.DynamicOn(func() string {
