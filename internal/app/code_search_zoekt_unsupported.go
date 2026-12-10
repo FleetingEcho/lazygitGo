@@ -1,4 +1,4 @@
-//go:build !(linux || darwin || freebsd || netbsd || openbsd || illumos)
+//go:build !(linux || darwin || freebsd || netbsd || openbsd || illumos || windows)
 
 package app
 
