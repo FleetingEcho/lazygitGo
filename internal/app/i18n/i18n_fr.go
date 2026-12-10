@@ -1059,7 +1059,7 @@ var french = map[string]string{
 
 	// Keybindings and command log.
 	"Every action has a key. Type below to find the one you want.": "Chaque action possède un raccourci. Saisissez ci-dessous pour trouver celui que vous cherchez.",
-	"Shortcuts for %s and the actions available everywhere.":       "Raccourcis pour %s et actions disponibles partout.",
+	"Jumped to %s. Scroll for the other pages.":                    "Positionné sur %s ; faites défiler pour voir les autres pages.",
 	"Every Git command this repository ran, with what it printed.": "Toutes les commandes Git exécutées par ce dépôt, avec leur sortie.",
 	"No Git commands yet": "Aucune commande Git pour le moment",
 	"Stage, commit, fetch, or push, and what Git ran shows here.": "Indexez, committez, récupérez ou poussez, et les commandes Git exécutées s’afficheront ici.",
