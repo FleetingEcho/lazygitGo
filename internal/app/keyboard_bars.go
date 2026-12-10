@@ -306,11 +306,13 @@ func unionRect(a, b ui.Rect) ui.Rect {
 // plain space): the stop nearest to the click takes the focus, so Tab and
 // Shift+Tab go on from there rather than from the start of the page.
 func (a *app) focusNearestToClick() {
-	// A press on text the user can select leaves the focus on it: moved to a
-	// stop nearby, Copy would no longer be the selection's. A press that opened
-	// a menu or a popover leaves the focus in it, as it took it: moved to a
-	// stop nearby, the menu's keys would go to that stop, and so would the
-	// keys typed after Escape closed it.
+	// This focus is only a keyboard starting point; a new click chooses it
+	// afresh. A press on text the user can select leaves the focus on it:
+	// moved to a stop nearby, Copy would no longer be the selection's. A press
+	// that opened a menu or a popover leaves the focus in it, as it took it:
+	// moved to a stop nearby, the menu's keys would go to that stop, and so
+	// would the keys typed after Escape closed it.
+	a.blankFocus = ui.Element{}
 	if c := a.keyWindow; c != nil && (c.FocusTakesText() || c.FocusSelectsText() || c.FocusInOverlay()) {
 		return
 	}
@@ -343,10 +345,18 @@ func (a *app) focusNearestToClick() {
 		a.buttons[j].handle.FocusRing(false)
 		if a.tryButton(j, ui.FocusOptions{Silent: true}) {
 			a.quietStop = *a.buttons[j].handle
+			if a.keyWindow != nil && a.keyWindow.FocusTakesText() {
+				a.blankFocus = *a.buttons[j].handle
+			}
 		}
 		return
 	}
 	a.focusPane(best)
+	if a.keyWindow != nil && a.keyWindow.FocusTakesText() {
+		if handle := a.keyboardHandles[best]; handle != nil {
+			a.blankFocus = *handle
+		}
+	}
 }
 
 // observeClicks makes a page's root box note where the pointer goes down, so Tab
@@ -364,6 +374,7 @@ func (a *app) observeClicks(root ui.Element) ui.Element {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			r := root.Bounds()
+			a.blankFocus = ui.Element{}
 			a.clickPending, a.clickX, a.clickY = true, ev.X+r.X, ev.Y+r.Y
 			// A click is not a keyboard move: the button it focuses shows
 			// no ring until the keyboard moves the focus again.
@@ -378,6 +389,10 @@ func (a *app) observeClicks(root ui.Element) ui.Element {
 			if ev.Key != ui.KeyTab {
 				a.clickPending = false
 			}
+		case ui.InputText, ui.InputCompose:
+			// The user is typing into the control the blank click focused,
+			// so its text owns ? from here on.
+			a.blankFocus = ui.Element{}
 		}
 	})
 }

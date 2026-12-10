@@ -434,6 +434,10 @@ func (a *app) diffTabStripBody(trailing func()) {
 	})
 }
 
+// diffTabHeight is a tab's height: the close button's 26 and the padding
+// around it, kept when a lone tab has no button.
+const diffTabHeight = 30
+
 func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], shown diffTab, name string) {
 	label, staged, pinned := shown.label, shown.staged, shown.pinned
 	closeTab := func() {
@@ -443,7 +447,7 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 	}
 	over := ui.NewSignal(false)
 	tab.Label(tr("Diff tab") + " " + label)
-	tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true), s.Gap(6), s.Padding(2, 8),
+	tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true), s.Gap(6), s.Padding(2, 8), s.MinHeight(diffTabHeight),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 		s.Dynamic(func() s.Attr {
 			var face s.Attr
@@ -480,6 +484,13 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 		}
 		if pinned {
 			ui.Icon(pinIcon).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+		}
+		if len(a.diffTabs.tabs) <= 1 {
+			// The only tab is not closed: the file on screen would just open
+			// another, so it has no button to offer. A middle click still
+			// closes it, as it leaves the zen view.
+			onMiddleClick(nil, closeTab, tab)
+			return
 		}
 		closeButton := compactIconButton(navButtonBase()).Label(tr("Close") + " " + label).Tooltip(tr("Close tab")).
 			OnClick(handler(closeTab))

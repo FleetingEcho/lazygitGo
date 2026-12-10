@@ -596,6 +596,9 @@ func (a *app) primaryKeyboardPane() string {
 func (a *app) afterKeyboardFrame() {
 	buttonSink = a
 	a.layoutKeys()
+	if a.blankFocus.Valid() && !a.blankFocus.FocusWithin() {
+		a.blankFocus = ui.Element{}
+	}
 	vanished, lost := a.trackFocusedButton()
 	a.regionFocused = a.focusedRegion()
 	paneModal := a.diffFullscreen || a.branchFullscreen
@@ -634,6 +637,9 @@ func (a *app) afterKeyboardFrame() {
 		// leaves the focus to what it opened.
 		a.clickX, a.clickY = lost.X+lost.W/2, lost.Y+lost.H/2
 		a.focusNearestToClick()
+		// This focus came from a keyboard action, not a click on plain
+		// space, so it is ordinary text focus if it takes text.
+		a.blankFocus = ui.Element{}
 		a.keyboardFocusVisible = true
 		a.restoreQuietRing()
 	}
