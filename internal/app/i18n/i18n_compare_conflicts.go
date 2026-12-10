@@ -187,6 +187,11 @@ var compareConflictsTranslations = []struct {
 	{"%s virtual environment", "%s 虚拟环境", "%s 虛擬環境", "%s の仮想環境", "Entorno virtual de %s", "Environnement virtuel de %s"},
 	{"Folder of the virtual environment the server runs in; the workspace's .venv is used when empty", "服务器运行所在虚拟环境的文件夹；为空时使用工作区的 .venv", "伺服器執行所在虛擬環境的資料夾；留空時使用工作區的 .venv", "サーバーが動作する仮想環境のフォルダー。空の場合はワークスペースの .venv を使用", "Carpeta del entorno virtual del servidor; si está vacía se usa el .venv del espacio de trabajo", "Dossier de l'environnement virtuel du serveur ; le .venv de l'espace de travail est utilisé si vide"},
 	{".venv, /path/to/venv", ".venv, /path/to/venv", ".venv, /path/to/venv", ".venv, /path/to/venv", ".venv, /path/to/venv", ".venv, /path/to/venv"},
+	{"Using %s", "使用 %s", "使用 %s", "使用中: %s", "Usando %s", "Utilise %s"},
+	{"No executable found", "未找到可执行文件", "找不到可執行檔", "実行ファイルが見つかりません", "No se encontró ningún ejecutable", "Aucun exécutable trouvé"},
+	{"Using the system %s: %s", "正在使用系统的 %s：%s", "正在使用系統的 %s：%s", "システムの %s を使用中: %s", "Usando el %s del sistema: %s", "Utilise le %s du système : %s"},
+	{"system", "系统", "系統", "システム", "sistema", "système"},
+	{"Configure language servers", "配置语言服务器", "設定語言伺服器", "言語サーバーを設定", "Configurar servidores de lenguaje", "Configurer les serveurs de langage"},
 }
 
 func init() {

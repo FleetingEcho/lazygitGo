@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -203,5 +204,40 @@ func TestParseBlamePorcelainPreservesContentAndAuthorDay(t *testing.T) {
 	}
 	if line.CommitPath != "file.txt" || line.CommitLine != 8 || lines[1].CommitPath != "file.txt" || lines[1].CommitLine != 9 {
 		t.Fatalf("blamed commit coordinates were not retained: %#v", lines)
+	}
+}
+
+// Blaming a huge file (an archive or an image that is tracked) used to hold
+// gigabytes: one record per "line" of the binary. It is refused up front,
+// whether committed or only on disk.
+func TestBlameRefusesFilesTooLargeToBlame(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	runGit(t, dir, "config", "user.name", "Author")
+	runGit(t, dir, "config", "user.email", "author@example.com")
+	big := make([]byte, blameMaxFileBytes+1)
+	for i := range big {
+		big[i] = byte('a' + i%7)
+		if i%11 == 0 {
+			big[i] = '\n'
+		}
+	}
+	for _, name := range []string{"committed.bin", "untracked.bin"} {
+		if err := os.WriteFile(filepath.Join(dir, name), big, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGit(t, dir, "add", "committed.bin")
+	runGit(t, dir, "commit", "-m", "initial")
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"committed.bin", "untracked.bin"} {
+		lines, err := session.BlameWorkingTreeFile(context.Background(), name)
+		if !errors.Is(err, ErrBlameTooLarge) || lines != nil {
+			t.Fatalf("%s: %d lines, %v; want ErrBlameTooLarge", name, len(lines), err)
+		}
 	}
 }

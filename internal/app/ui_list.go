@@ -90,6 +90,8 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 	row func(item T, r ui.ListRow),
 ) *ui.ListElement[T, K] {
 	list := ui.List(live(items), key, row)
+	// Every list shows which row the pointer is over.
+	list.RowStyle(style.Hover(style.Background(style.Palette.SurfaceHover)))
 	rows := func() []T { return ui.Untrack(items) }
 	indexOf := func(all []T, k K) int {
 		for i := range all {

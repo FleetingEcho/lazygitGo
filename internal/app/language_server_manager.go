@@ -386,6 +386,16 @@ func (a *app) additionalLanguageServersForDocument(document *codeDocument) []*ma
 func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence *uint64, offset int, method string,
 	result func(json.RawMessage, string) bool) {
 	servers := a.additionalLanguageServersForDocument(document)
+	// A server that did not say it answers this request (a linter, for hover)
+	// is not asked: it would only reply "method not found".
+	asked := servers[:0:0]
+	for _, server := range servers {
+		if support, ok := server.connection.(languageServerDocumentFeatureSupport); ok && !support.SupportsLanguageFeature(method) {
+			continue
+		}
+		asked = append(asked, server)
+	}
+	servers = asked
 	if len(servers) == 0 || document == nil || document.state == nil || document.state.Buffer == nil ||
 		a.code.documents[document.path] != document {
 		return
@@ -410,7 +420,7 @@ func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence 
 					return false
 				}
 				if err != nil {
-					if isLanguageServerContentModified(err) || isLanguageServerRequestTimeout(err) {
+					if isLanguageServerContentModified(err) || isLanguageServerRequestTimeout(err) || isLanguageServerMethodNotFound(err) {
 						return false
 					}
 					if server.error == "" {
@@ -448,7 +458,7 @@ func (a *app) requestAdditionalLanguageHover(document *codeDocument, request edi
 			start = languageServerOffsetAt(text, hoverRange.Start)
 			end = languageServerOffsetAt(text, hoverRange.End)
 		}
-		showLanguageServerHover(document, start, end, content)
+		showLanguageServerHover(document, start, end, content, a.syntaxTheme())
 		return true
 	})
 }

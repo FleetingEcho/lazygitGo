@@ -487,3 +487,17 @@ func TestAvailableManagedServerRecoversFromMissingStatus(t *testing.T) {
 func jsonMarshalManagedManifest(id string) ([]byte, error) {
 	return json.Marshal(managedLanguageServerManifest{Format: 1, ID: id})
 }
+
+// Removing a managed server is a setting: it asks even with no repository
+// action possible (one is running, or none is open).
+func TestRemovingAManagedServerAsksWhileAnActionRuns(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.pathUserData = t.TempDir()
+	server, _ := lifecycleRegressionManagedInstallation(t, h.app.pathUserData, "ty")
+	h.app.settings.LanguageServers = map[string]languageServerSettings{"ty": server}
+	h.app.actionBusy = true
+	h.app.removeManagedLanguageServer("ty")
+	if h.app.confirm == nil {
+		t.Fatal("the removal did nothing while an action was running")
+	}
+}

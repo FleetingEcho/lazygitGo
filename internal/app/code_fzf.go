@@ -1,9 +1,12 @@
 package app
 
 import (
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"unsafe"
 
 	"github.com/junegunn/fzf/src/algo"
 	"github.com/junegunn/fzf/src/util"
@@ -42,25 +45,64 @@ func fzfPattern(query string, caseSensitive bool) ([]rune, bool) {
 }
 
 func filterCodePathsFzf(paths []string, query string) []string {
+	filtered, _ := filterCodePathsFzfCancelable(paths, query, nil)
+	return filtered
+}
+
+// filterCodePathsFzfCancelable ranks the paths that match query, best first. The
+// scoring is spread over the processors, and stops early (reporting false)
+// when cancel is set, as a newer keystroke makes this answer useless.
+func filterCodePathsFzfCancelable(paths []string, query string, cancel *atomic.Bool) ([]string, bool) {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return append([]string(nil), paths...)
+		return append([]string(nil), paths...), true
 	}
 	pattern, normalize := fzfPattern(query, false)
 	type scoredPath struct {
 		path  string
 		score int
 	}
-	matches := make([]scoredPath, 0, len(paths))
+	workers := min(runtime.GOMAXPROCS(0), max(1, len(paths)/4096))
+	parts := make([][]scoredPath, workers)
 	withFzfScheme("path", func(slab *util.Slab) {
-		for _, candidate := range paths {
-			chars := util.ToChars([]byte(candidate))
-			result, _ := algo.FuzzyMatchV2(false, normalize, true, &chars, pattern, false, slab)
-			if result.Start >= 0 {
-				matches = append(matches, scoredPath{path: candidate, score: result.Score})
+		var wait sync.WaitGroup
+		chunk := (len(paths) + workers - 1) / workers
+		for worker := 0; worker < workers; worker++ {
+			start, end := worker*chunk, min(len(paths), (worker+1)*chunk)
+			if start >= end {
+				continue
 			}
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				// The scheme is set once, under the lock; scoring only reads it, and
+				// each worker has a slab of its own.
+				local := slab
+				if worker > 0 {
+					local = util.MakeSlab(fzfSlab16Size, fzfSlab32Size)
+				}
+				for index := start; index < end; index++ {
+					if index&1023 == 0 && cancel != nil && cancel.Load() {
+						return
+					}
+					candidate := paths[index]
+					chars := util.ToChars(unsafe.Slice(unsafe.StringData(candidate), len(candidate)))
+					result, _ := algo.FuzzyMatchV2(false, normalize, true, &chars, pattern, false, local)
+					if result.Start >= 0 {
+						parts[worker] = append(parts[worker], scoredPath{path: candidate, score: result.Score})
+					}
+				}
+			}()
 		}
+		wait.Wait()
 	})
+	if cancel != nil && cancel.Load() {
+		return nil, false
+	}
+	var matches []scoredPath
+	for _, part := range parts {
+		matches = append(matches, part...)
+	}
 	sort.SliceStable(matches, func(i, j int) bool {
 		if matches[i].score != matches[j].score {
 			return matches[i].score > matches[j].score
@@ -71,7 +113,7 @@ func filterCodePathsFzf(paths []string, query string) []string {
 	for index, match := range matches {
 		filtered[index] = match.path
 	}
-	return filtered
+	return filtered, true
 }
 
 // rankWorkspaceSearchMatches applies fzf's mature relevance scoring only after

@@ -760,3 +760,21 @@ func realGoplsPath(t *testing.T) string {
 	}
 	return path
 }
+
+// The hover's code follows the theme's code colors, as the editor does.
+func TestHoverCodeUsesTheSyntaxTheme(t *testing.T) {
+	theme := &editor.Theme{}
+	document := &codeDocument{state: &editor.State{Buffer: editor.NewBuffer("x")}, hoverScroll: ui.NewScrollState()}
+	showLanguageServerHover(document, 0, 1, "```python\nx: int\n```\n---\nA value.", theme)
+	if document.hoverState == nil || document.hoverState.Theme != theme {
+		t.Fatalf("the hover state does not use the syntax theme: %#v", document.hoverState)
+	}
+	if len(document.hoverBlocks) != 3 {
+		t.Fatalf("hover pieces = %d, want code, divider and prose", len(document.hoverBlocks))
+	}
+	for _, block := range document.hoverBlocks {
+		if !block.divider && block.state.Theme != theme {
+			t.Fatal("a hover piece lost the syntax theme")
+		}
+	}
+}
