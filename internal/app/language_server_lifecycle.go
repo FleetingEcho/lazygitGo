@@ -75,8 +75,8 @@ func prepareLanguageServerInstallation(profile languageServerProfile, dataDir st
 	}
 	version = shortLanguageServerVersion(version)
 	if installation.OwnedRoot == "" {
-		// Rustup owns its toolchain and files. A successful probe validates the
-		// component but deliberately creates no lazygitGo deletion ownership.
+		// A validated executable outside the managed directory confers no
+		// deletion ownership.
 		installation.ManagedRoot = ""
 		return installation, version, nil
 	}
@@ -211,7 +211,7 @@ func (a *app) ownedManagedLanguageServer(id string) bool {
 	profile, ok := languageServerProfileByID(id)
 	server := a.settings.LanguageServers[id]
 	dataDir := a.dataDir()
-	return ok && !profile.Custom && id != "rust" && server.Custom == nil && server.Managed != nil && dataDir != "" &&
+	return ok && !profile.Custom && server.Custom == nil && server.Managed != nil && dataDir != "" &&
 		server.Managed.Root == managedLanguageServerRoot(dataDir, id) && validManagedLanguageServerRoot(id, server.Managed.Root) &&
 		languageServerSettingsReferenceRoot(server, server.Managed.Root)
 }
@@ -227,7 +227,7 @@ func (a *app) removeManagedLanguageServer(id string) {
 	a.askConfirm(confirmRequest{
 		title:        "Remove managed language server",
 		message:      profile.Name,
-		detail:       tr("Only lazygitGo's managed copy will be deleted. The enabled preference will be kept and PATH can be used afterwards."),
+		detail:       tr("This deletes lazygitGo's managed copy and disables the language server."),
 		confirmLabel: "Continue",
 		run:          func() { a.beginManagedLanguageServerRemoval(id, root) },
 	})
@@ -290,7 +290,7 @@ func (a *app) beginManagedLanguageServerRemoval(id, root string) {
 
 func validateManagedLanguageServerDeletion(profile languageServerProfile, dataDir, root string,
 	server languageServerSettings) error {
-	if profile.Custom || server.Custom != nil || profile.ID == "rust" || server.Managed == nil ||
+	if profile.Custom || server.Custom != nil || server.Managed == nil ||
 		server.Managed.Root != root || root != managedLanguageServerRoot(dataDir, profile.ID) ||
 		!validManagedLanguageServerRoot(profile.ID, root) || !languageServerSettingsReferenceRoot(server, root) {
 		return errors.New("language server is not a lazygitGo-owned isolated installation")

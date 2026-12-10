@@ -324,6 +324,9 @@ func TestRichNotificationReplacesProgressAndRunsSecondaryAction(t *testing.T) {
 	if slices.Contains(tt.Texts(), "Uploading") || !slices.Contains(tt.Texts(), "Upload complete") {
 		t.Fatalf("progress notification was not replaced: %q", tt.Texts())
 	}
+	if records := a.notificationRecords(); len(records) != 1 || records[0].title != "Upload complete" {
+		t.Fatalf("notification history did not replace the progress entry: %+v", records)
+	}
 	if count := strings.Count(strings.Join(tt.Texts(), "\n"), "3 files"); count != 1 {
 		t.Fatalf("updated notification appears %d times, want once", count)
 	}

@@ -129,7 +129,7 @@ func installLanguageServerAsset(ctx context.Context, root string, asset language
 
 func languageServerArchiveExtension(name string) string {
 	lower := strings.ToLower(name)
-	for _, extension := range []string{".tar.gz", ".tgz", ".tar.xz", ".zip"} {
+	for _, extension := range []string{".tar.gz", ".tgz", ".tar.xz", ".zip", ".gz"} {
 		if strings.HasSuffix(lower, extension) {
 			return extension
 		}
@@ -224,7 +224,7 @@ func extractLanguageServerArchive(path, name, target string) error {
 	switch languageServerArchiveExtension(name) {
 	case ".zip":
 		return extractLanguageServerZip(path, target)
-	case ".tar.gz", ".tgz":
+	case ".tar.gz", ".tgz", ".gz":
 		file, err := os.Open(path)
 		if err != nil {
 			return err
@@ -235,6 +235,17 @@ func extractLanguageServerArchive(path, name, target string) error {
 			return err
 		}
 		defer compressed.Close()
+		if languageServerArchiveExtension(name) == ".gz" {
+			destination := filepath.Join(target, strings.TrimSuffix(filepath.Base(name), ".gz"))
+			limited := &io.LimitedReader{R: compressed, N: maxLanguageServerReleaseExtract + 1}
+			if err := writeLanguageServerArchiveFile(destination, limited, 0o755); err != nil {
+				return err
+			}
+			if limited.N == 0 {
+				return errors.New("language-server archive expands beyond 512 MB")
+			}
+			return nil
+		}
 		return extractLanguageServerTar(tar.NewReader(compressed), target)
 	case ".tar.xz":
 		file, err := os.Open(path)

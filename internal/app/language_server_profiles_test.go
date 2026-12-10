@@ -432,7 +432,7 @@ func TestRealRustAnalyzerHoverAndDefinition(t *testing.T) {
 	if err != nil {
 		t.Skip("rust-analyzer is not installed")
 	}
-	for _, mode := range []string{"root", "nested", "standalone"} {
+	for _, mode := range []string{"root", "nested", "independent-inner-workspace", "standalone"} {
 		t.Run(mode, func(t *testing.T) {
 			workspace := t.TempDir()
 			workspace, err = filepath.EvalSymlinks(workspace)
@@ -440,19 +440,33 @@ func TestRealRustAnalyzerHoverAndDefinition(t *testing.T) {
 				t.Fatal(err)
 			}
 			root := workspace
-			if mode == "nested" {
+			if mode == "nested" || mode == "independent-inner-workspace" {
 				root = filepath.Join(workspace, "apps", "native")
 			}
 			if err := os.MkdirAll(filepath.Join(root, "src"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if mode != "standalone" {
-				if err := os.WriteFile(filepath.Join(root, "Cargo.toml"), []byte("[package]\nname = \"editor-check\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"), 0o644); err != nil {
+			manifest := "[package]\nname = \"editor-check\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"
+			name := filepath.Join(root, "src", "main.rs")
+			if mode == "independent-inner-workspace" {
+				// Match a repository-level workspace that doesn't own the
+				// separate Cargo workspace containing the open exercise.
+				writeCodeTestFile(t, workspace, "Cargo.toml", "[workspace]\nmembers = [\"outer\"]\n")
+				writeCodeTestFile(t, workspace, "outer/Cargo.toml", strings.Replace(manifest, "editor-check", "outer", 1))
+				writeCodeTestFile(t, workspace, "outer/src/lib.rs", "pub fn outer() {}\n")
+				manifest += "[workspace]\n[[test]]\nname = \"exercise\"\npath = \"08_futures/00_intro.rs\"\n"
+				name = filepath.Join(root, "08_futures", "00_intro.rs")
+				if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 					t.Fatal(err)
 				}
 			}
-			const source = "fn helper(value: i32) -> i32 { value + 1 }\nfn main() { let result = helper(1); println!(\"{result}\"); }\n"
-			name := filepath.Join(root, "src", "main.rs")
+			if mode != "standalone" {
+				writeCodeTestFile(t, root, "Cargo.toml", manifest)
+			}
+			source := "fn helper(value: i32) -> i32 { value + 1 }\nfn main() { let result = helper(1); println!(\"{result}\"); }\n"
+			if mode == "independent-inner-workspace" {
+				source = "fn helper(value: i32) -> i32 { value + 1 }\n#[test]\nfn exercise() { let result = helper(1); assert_eq!(result, 2); }\n"
+			}
 			if err := os.WriteFile(name, []byte(source), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -483,18 +497,22 @@ func TestRealRustAnalyzerHoverAndDefinition(t *testing.T) {
 					return nil
 				}
 			}
+			hoverSymbol := "result"
+			if mode == "independent-inner-workspace" {
+				hoverSymbol = "assert_eq"
+			}
 			var hoverRaw json.RawMessage
 			var hover string
 			var ok bool
 			for range 20 {
-				hoverRaw = request("textDocument/hover", strings.LastIndex(source, "result"))
+				hoverRaw = request("textDocument/hover", strings.LastIndex(source, hoverSymbol))
 				hover, _, ok = parseLanguageServerHover(hoverRaw)
-				if ok && strings.Contains(hover, "result") {
+				if ok && strings.Contains(hover, hoverSymbol) {
 					break
 				}
 				time.Sleep(100 * time.Millisecond)
 			}
-			if !ok || !strings.Contains(hover, "result") {
+			if !ok || !strings.Contains(hover, hoverSymbol) {
 				t.Fatalf("rust-analyzer hover = %s", hoverRaw)
 			}
 			var definitionRaw json.RawMessage
@@ -517,7 +535,7 @@ func TestRealRustAnalyzerHoverAndDefinition(t *testing.T) {
 
 func TestTypeScriptInitializationWithoutManagedInstallation(t *testing.T) {
 	for _, dataDir := range []string{"", t.TempDir()} {
-		if options := languageServerInitializationOptions("typescript", dataDir); options != nil {
+		if options := languageServerInitializationOptions("typescript", dataDir, ""); options != nil {
 			t.Fatalf("missing managed installation supplied options: %#v", options)
 		}
 	}

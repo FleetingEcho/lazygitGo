@@ -28,6 +28,7 @@ type appToast struct {
 	onAction    func()
 	moreActions []appToastAction
 	timeout     time.Duration
+	keepTimeout bool
 }
 
 // appToastAction adds a secondary action, such as Details beside Reveal,
@@ -43,7 +44,7 @@ type appToastAction struct {
 // with tr/trf at the source, and leave dynamic paths and error payloads raw.
 func (a *app) notifyToast(toast appToast) {
 	toast.title = tr(toast.title)
-	toast.description = shorten(repository.RedactSecrets(toast.description), 320)
+	toast.description = repository.RedactSecrets(toast.description)
 	toast.action = tr(toast.action)
 	for index := range toast.moreActions {
 		toast.moreActions[index].label = tr(toast.moreActions[index].label)
@@ -70,7 +71,7 @@ func (a *app) notify(kind, title, description string) {
 	a.pendingToasts = append(a.pendingToasts, appToast{
 		kind:        kind,
 		title:       tr(title),
-		description: shorten(repository.RedactSecrets(description), 220),
+		description: repository.RedactSecrets(description),
 		timeout:     4 * time.Second,
 	})
 }
@@ -240,7 +241,7 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 	a.pendingToasts = append(a.pendingToasts, appToast{
 		kind:        "error",
 		title:       tr("Git action failed"),
-		description: shorten(safeError(err), 220),
+		description: safeError(err),
 		action:      tr("View log"),
 		onAction:    openLog,
 		timeout:     8 * time.Second,
@@ -284,6 +285,19 @@ func (a *app) flushToasts(window *ui.Context) {
 	if len(a.pendingToasts) == 0 {
 		return
 	}
+	workspace := a.notificationWorkspace()
+	if a.notificationHistories == nil {
+		a.notificationHistories = make(map[string]*notificationHistory)
+	}
+	history := a.notificationHistories[workspace]
+	if history == nil {
+		history = &notificationHistory{}
+		a.notificationHistories[workspace] = history
+	}
+	if a.activeToasts == nil {
+		a.activeToasts = make(map[string]int)
+	}
+	source := repoName(workspace)
 	for _, pending := range a.pendingToasts {
 		// Every notification goes away after the same short time, whatever
 		// asked for longer. The toolkit stops the clock while the pointer is
@@ -291,17 +305,18 @@ func (a *app) flushToasts(window *ui.Context) {
 		// a progress notification, which asks to stay until it is replaced
 		// (a negative timeout), keeps showing.
 		// A notification that asks the user to choose something (pull with
-		// merge or rebase, open Changes) keeps the longer time it asked for:
-		// three seconds is too short to read it and decide.
+		// merge or rebase, open Changes, install a language server) can keep
+		// the longer time it asked for so the user has time to decide.
 		offersChoice := (len(pending.moreActions) > 0 && pending.kind != "success") || pending.kind == "error"
-		if pending.timeout >= 0 && !offersChoice {
+		if pending.timeout >= 0 && !offersChoice && !pending.keepTimeout {
 			pending.timeout = toastLifetime
 		}
-		a.toastSeq++
-		id := pending.id
-		if id == "" {
-			id = fmt.Sprintf("app-toast-%p-%d", a, a.toastSeq)
+		id := fmt.Sprintf("app-toast-%p-%p-%d", a, history, history.seq+1)
+		if pending.id != "" {
+			id = fmt.Sprintf("app-toast-%p-%p:%s", a, history, pending.id)
 		}
+		record := history.record(window.Now(), source, pending, a.activeToasts[id])
+		a.activeToasts[id] = record.seq
 		if len(pending.moreActions) > 0 {
 			toastExtras[id] = pending.moreActions
 		} else {
@@ -309,15 +324,28 @@ func (a *app) flushToasts(window *ui.Context) {
 		}
 		window.AddToast(ui.Toast{
 			ID:          id,
-			Title:       pending.title,
-			Description: pending.description,
+			Title:       record.title,
+			Description: shorten(record.description, 320),
 			Type:        pending.kind,
 			Timeout:     pending.timeout,
 			Action:      pending.action,
 			OnAction:    handler(pending.onAction),
+			OnClose: func() {
+				delete(a.activeToasts, id)
+				delete(toastExtras, id)
+			},
 		})
 	}
 	a.pendingToasts = nil
+	if a.commandLogOpen {
+		redraw()
+	}
+}
+
+func (a *app) dismissToasts(window *ui.Context) {
+	for id := range a.activeToasts {
+		window.CloseToast(id)
+	}
 }
 
 // toastViewport gives the notifications the app's look: a card at the top
