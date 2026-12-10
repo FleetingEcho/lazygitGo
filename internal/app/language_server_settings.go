@@ -291,6 +291,7 @@ func (a *app) testLanguageServerProfile(id string) {
 			connection, connectErr := connectLanguageServerCandidates(languageServerLaunch{
 				Program: programs[0], Arguments: arguments, Root: workspaceRoot,
 				InitializationOptions: languageServerInitializationOptions(profile.ID, dataDir, workspaceRoot),
+				Settings:              languageServerConfiguration(profile.ID),
 			}, programs)
 			err = connectErr
 			if connection != nil {
