@@ -443,9 +443,7 @@ func TestShellTabMenuRenamesTheRepository(t *testing.T) {
 	redraw()
 	tt.Frame()
 	picker := s.activeTab()
-	if !updated.flushPending() && picker.app.historyLoading {
-		updated.waitForUpdate(t)
-	}
+	updated.waitForHistory(t, picker.app)
 	redraw()
 	tt.Frame()
 

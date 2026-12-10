@@ -211,6 +211,12 @@ type codeState struct {
 	// Empty directories are not returned by git ls-files, so newly created
 	// ones stay in the explorer until they get a file of their own.
 	extraDirectories map[string]bool
+	// ignoredFiles and ignoredDirs are what Git ignores (.env, .venv, caches):
+	// shown dimmed, as VS Code does, but left out of search and indexing. A
+	// folder's entries are read when it is first opened; the value is true once
+	// they were.
+	ignoredFiles []string
+	ignoredDirs  map[string]bool
 	// smartSkips are folders left out of search and indexing because they are
 	// probably other people's code or generated files.
 	smartSkips             []string
@@ -360,6 +366,7 @@ func (a *app) resetCode() {
 	a.code.filesOperationRefresh = false
 	a.code.pendingReveal = ""
 	a.code.extraDirectories = nil
+	a.code.ignoredFiles, a.code.ignoredDirs = nil, nil
 	a.code.smartSkips = nil
 	a.code.pendingRevealDirectory = ""
 	a.closeCodeFileForm()
@@ -530,7 +537,7 @@ func (a *app) requestCodeFiles() {
 	list := listCodeFiles
 	go func() {
 		defer a.recoverBackground()
-		var paths, extraDirectories []string
+		var paths, extraDirectories, ignoredFiles, ignoredDirs []string
 		var plainSkipped int
 		filesTruncated := false
 		var err error
@@ -552,6 +559,7 @@ func (a *app) requestCodeFiles() {
 			paths, err = list(root)
 			if err == nil {
 				extraDirectories = listCodeEmptyDirectories(root)
+				ignoredFiles, ignoredDirs = listCodeIgnored(root)
 			}
 		}
 		a.updateChanged(func() bool {
@@ -569,6 +577,11 @@ func (a *app) requestCodeFiles() {
 				return a.workspaceTab == sectionCode
 			}
 			a.code.replaceFiles(paths)
+			a.code.ignoredFiles = ignoredFiles
+			a.code.ignoredDirs = make(map[string]bool, len(ignoredDirs))
+			for _, directory := range ignoredDirs {
+				a.code.ignoredDirs[directory] = false
+			}
 			for _, directory := range extraDirectories {
 				if a.code.extraDirectories == nil {
 					a.code.extraDirectories = make(map[string]bool)
@@ -630,8 +643,9 @@ func (a *app) syncCodeTree() {
 	}
 	filter := strings.TrimSpace(a.code.filter)
 	scope := a.code.searchFolder
-	scopedFiles := make([]string, 0, len(a.code.files))
-	for _, filename := range a.code.files {
+	a.loadOpenedIgnoredDirectories()
+	scopedFiles := make([]string, 0, len(a.code.files)+len(a.code.ignoredFiles))
+	for _, filename := range append(slices.Clone(a.code.files), a.code.ignoredFiles...) {
 		if codePathWithin(filename, scope) {
 			scopedFiles = append(scopedFiles, filename)
 		}
@@ -646,6 +660,11 @@ func (a *app) syncCodeTree() {
 	a.code.appliedFilter = a.code.filter
 	extraDirectories := make([]string, 0, len(a.code.extraDirectories))
 	for directory := range a.code.extraDirectories {
+		if codePathWithin(directory, scope) {
+			extraDirectories = append(extraDirectories, directory)
+		}
+	}
+	for directory := range a.code.ignoredDirs {
 		if codePathWithin(directory, scope) {
 			extraDirectories = append(extraDirectories, directory)
 		}

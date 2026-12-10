@@ -307,7 +307,7 @@ func (a *app) conflictResolverState(path string, result *editor.Buffer, editable
 	state.Wrap = a.diffWrap
 	state.KeepScrollbars = true
 	state.ScrollPastEnd = editable
-	state.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
+	state.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize, a.settings.BufferFontWeight)
 	state.LineHeight = float32(a.settings.BufferLineHeight)
 	return state, title
 }

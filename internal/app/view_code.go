@@ -199,8 +199,27 @@ func (a *app) codeTreeItems(theme *ui.Theme) []codeTreeItem {
 	marks := a.codeChangeMarks()
 	highlight := !a.settings.NoHighlightChanges
 	items := make([]codeTreeItem, len(a.code.rows))
+	ignoredFiles := make(map[string]bool, len(a.code.ignoredFiles))
+	for _, file := range a.code.ignoredFiles {
+		ignoredFiles[file] = true
+	}
+	ignored := func(p string) bool {
+		if ignoredFiles[p] {
+			return true
+		}
+		for directory := p; directory != "." && directory != "/" && directory != ""; directory = path.Dir(directory) {
+			if _, ok := a.code.ignoredDirs[directory]; ok {
+				return true
+			}
+		}
+		return false
+	}
 	for index, row := range a.code.rows {
 		item := codeTreeItem{row: row, indexed: index}
+		if len(ignoredFiles)+len(a.code.ignoredDirs) > 0 && ignored(row.path) {
+			// Ignored entries are dimmed, as in VS Code.
+			item.tint, item.tinted = theme.TextMuted, true
+		}
 		if row.isDirectory() {
 			item.folded = a.fileTreeCollapsed[fileTreeCollapseKey(codeFileTreeScope, row.path)]
 			if color, changed := marks.folderColor(theme, row.path); highlight && changed {

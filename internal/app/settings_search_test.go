@@ -36,7 +36,7 @@ func TestSettingsSearchFindsAcrossPagesAndOpensOption(t *testing.T) {
 		t.Fatalf("choosing a result did not open and restore its page: page=%d query=%q",
 			h.app.settingsUI.page, h.app.settingsUI.searchQuery)
 	}
-	if !h.tester.HasText("Buffer font size") {
+	if !h.tester.HasText("Interface spacing") {
 		t.Fatal("the selected settings page is not visible after search")
 	}
 
