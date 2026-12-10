@@ -804,7 +804,16 @@ func (a *app) codeLanguageServersButton() {
 	})
 	ui.DynamicOn(current, func(state summary) {
 		if !state.any {
+			// None is installed or running: the icon stays, and opens the
+			// language server settings to set one up.
 			a.code.languageServersOpen = false
+			muted := ui.Untrack(ui.Current().Theme).TextMuted
+			button := compactIconButton(navButtonBase())
+			button.Label(tr("Configure language servers")).Tooltip(tr("Configure language servers"))
+			button.Children(func() {
+				ui.Icon(languageServerOnlineIcon).Style(s.FontSize(16), s.TextColor(muted))
+			})
+			button.OnClick(handler(func() { a.openSettingsSection(settingsPageLSP) }))
 			return
 		}
 		theme := ui.Untrack(ui.Current().Theme)
@@ -857,7 +866,16 @@ func (a *app) codeLanguageServersButton() {
 		}))
 		ui.Popover(button, open, func(ui.Element) {
 			ui.Column().Style(s.Gap(5), s.Padding(4)).Children(func() {
-				ui.Text(tr("Language servers")).Style(s.FontWeight(s.Bold), s.Padding(3, 5))
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(tr("Language servers")).Style(s.FontWeight(s.Bold), s.Padding(3, 5), s.Grow(1))
+					configure := smallIconButton(navButtonBase()).Label(tr("Configure language servers")).
+						Tooltip(tr("Configure language servers"))
+					configure.Children(func() { ui.Icon(settingsIcon).Style(s.FontSize(15)) })
+					configure.OnClick(handler(func() {
+						a.code.languageServersOpen = false
+						a.openSettingsSection(settingsPageLSP)
+					}))
+				})
 				ui.For(live(a.codeLanguageServerStatuses),
 					func(status codeLanguageServerStatus) codeLanguageServerStatus { return status },
 					a.codeLanguageServerRow)
