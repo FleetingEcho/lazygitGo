@@ -210,3 +210,25 @@ func historySubjects(t *testing.T, dir string) []string {
 	}
 	return strings.Split(output, "\n")
 }
+
+// A branch on the commit that moves goes with it, whichever way it moves, and
+// the branch on the commit it passes stays where it was.
+func TestMoveCommitKeepsBranchesWithTheirCommits(t *testing.T) {
+	t.Parallel()
+	for _, direction := range []CommitMove{MoveCommitNewer, MoveCommitOlder} {
+		dir, session := newThreeCommitHistory(t)
+		runGit(t, dir, "branch", "on-middle", "HEAD~1")
+		runGit(t, dir, "branch", "on-initial", "HEAD~2")
+		middle := historySnapshot(t, session).Commits[1]
+		if err := session.MoveCommit(context.Background(), middle, direction); err != nil {
+			t.Fatal(err)
+		}
+		subject := func(ref string) string { return strings.TrimSpace(gitOutput(t, dir, "log", "-1", "--format=%s", ref)) }
+		if got := subject("on-middle"); got != "middle" {
+			t.Fatalf("moving %v: on-middle points at %q", direction, got)
+		}
+		if got := subject("on-initial"); got != "initial" {
+			t.Fatalf("moving %v: on-initial points at %q", direction, got)
+		}
+	}
+}
