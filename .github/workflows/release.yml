@@ -127,3 +127,15 @@ jobs:
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           go tool mygo build -platform "${{ matrix.platform }}" -upload
+
+  publish:
+    needs: [draft-release, build]
+    if: "!cancelled() && needs.build.result == 'success'"
+    name: Publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the release once every build is uploaded
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.draft-release.outputs.tag }}
+        run: gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
