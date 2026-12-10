@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"strings"
@@ -47,6 +48,9 @@ type recentRepository struct {
 	// Pinned keeps the card at the top of Home's list, whatever the sort, and
 	// keeps it from falling off the history's cap.
 	Pinned bool `json:"pinned,omitempty"`
+	// LastFile is the file the Editor page last had open in this folder, as a
+	// path inside it, so entering the page again opens it where it was left.
+	LastFile string `json:"lastFile,omitempty"`
 }
 
 // recentNameLimit bounds a card's name, in characters, so a long one cannot
@@ -278,6 +282,7 @@ func rememberRecentMode(repositories []recentRepository, path string, now int64,
 			out[0].TabColor = r.TabColor
 			out[0].PerformanceHintOff = r.PerformanceHintOff
 			out[0].Pinned = r.Pinned
+			out[0].LastFile = r.LastFile
 			continue
 		}
 		if kept < maxRecentRepositories || r.Pinned {
@@ -904,4 +909,72 @@ func (a *app) applyPendingRecent() {
 		a.pendingRenameName = ""
 		a.pendingRename = false
 	}
+}
+
+// recentEntryForOpenFolder is the history entry of the folder this page shows,
+// of the kind (Git repository or plain Editor folder) the page is.
+func (a *app) recentEntryForOpenFolder() *recentRepository {
+	want := cleanRepoPath(a.snapshot.Root)
+	editorOnly := a.editorOnlyWorkspace()
+	for i := range a.recentRepositories {
+		r := &a.recentRepositories[i]
+		if r.EditorOnly == editorOnly && cleanRecentPath(r.Path) == want {
+			return r
+		}
+	}
+	return nil
+}
+
+// rememberCodeFile keeps the file the Editor page just opened in the folder's
+// history entry. Nothing is written when it is the file already remembered.
+func (a *app) rememberCodeFile(file string) {
+	r := a.recentEntryForOpenFolder()
+	if r == nil || r.LastFile == file {
+		return
+	}
+	r.LastFile = file
+	_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
+}
+
+// restoreLastFileLimit is the largest file the page opens on its own: a huge
+// one is left for the user to open, not loaded as the page appears.
+const restoreLastFileLimit = 8 << 20
+
+// restoreLastCodeFile opens the file the Editor page had open last time, once
+// per visit to a folder, when nothing is open yet. It never gets in the way:
+// whatever is wrong with the remembered file (gone, now a folder, unreadable,
+// too big, a path that leaves the folder) it opens nothing and says nothing.
+// The explorer then selects the file, unfolding the folders above it.
+func (a *app) restoreLastCodeFile() {
+	if a.code.lastFileRestored || !a.code.filesLoaded || a.code.filesError != "" {
+		return
+	}
+	a.code.lastFileRestored = true
+	// This runs while the page is drawn; nothing that goes wrong here may take
+	// the window down.
+	defer func() { _ = recover() }()
+	r := a.recentEntryForOpenFolder()
+	if r == nil || r.LastFile == "" || len(a.code.tabs) > 0 || a.snapshot.Root == "" {
+		return
+	}
+	file := r.LastFile
+	if !validCodeRelativePath(file) || !slices.Contains(a.code.files, file) {
+		// The file left the folder (or the history names nonsense): forget it.
+		r.LastFile = ""
+		_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
+		return
+	}
+	if !a.location.IsRemote() {
+		info, err := os.Stat(filepath.Join(a.snapshot.Root, filepath.FromSlash(file)))
+		if err != nil || !info.Mode().IsRegular() {
+			r.LastFile = ""
+			_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
+			return
+		}
+		if info.Size() > restoreLastFileLimit {
+			return
+		}
+	}
+	a.openCodeFile(file, 0)
+	a.revealCodeFile(file)
 }

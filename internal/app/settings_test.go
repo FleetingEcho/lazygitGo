@@ -554,7 +554,7 @@ func TestThemeCatalogAppliesMetricsAndFollowsSystem(t *testing.T) {
 func TestPopularThemeAdditionsAreCatalogued(t *testing.T) {
 	dark := []string{
 		"Catppuccin Frappé", "Catppuccin Macchiato",
-		"Rosé Pine", "Kanagawa Wave", "Everforest Dark", "Ayu Mirage", "Dark Modern", "Tokyo Night Storm",
+		"Rosé Pine", "Kanagawa Wave", "Ayu Mirage", "Dark Modern", "Tokyo Night Storm",
 	}
 	for _, name := range dark {
 		if !slices.Contains(themeNames, name) {

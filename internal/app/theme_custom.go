@@ -62,6 +62,9 @@ func normalizeCustomThemes(list []namedCustomTheme) []namedCustomTheme {
 type customThemeSetting struct {
 	Base   string            `json:"base,omitempty"` // "dark" (default) or "light"
 	Colors map[string]string `json:"colors,omitempty"`
+	// Syntax are the colors of the code editor by kind of token (see
+	// syntaxFields); a kind that is absent takes the base's code color.
+	Syntax map[string]string `json:"syntax,omitempty"`
 }
 
 // themeColorField describes one editable color of the theme editor.
@@ -253,6 +256,19 @@ func normalizeCustomTheme(s customThemeSetting) customThemeSetting {
 		colors = nil
 	}
 	s.Colors = colors
+	syntax := make(map[string]string, len(s.Syntax))
+	for key, value := range s.Syntax {
+		if syntaxFieldIndex(key) < 0 {
+			continue
+		}
+		if color, ok := parseCustomAccent(strings.ToLower(strings.TrimSpace(value))); ok {
+			syntax[key] = formatCustomAccent(color)
+		}
+	}
+	if len(syntax) == 0 {
+		syntax = nil
+	}
+	s.Syntax = syntax
 	return s
 }
 
@@ -267,6 +283,11 @@ func customThemeSignature(s customThemeSetting) string {
 	b.WriteString(s.Base)
 	for _, key := range keys {
 		b.WriteString("|" + key + "=" + s.Colors[key])
+	}
+	for _, field := range syntaxFields {
+		if value, ok := s.Syntax[field.key]; ok {
+			b.WriteString("|syntax." + field.key + "=" + value)
+		}
 	}
 	return b.String()
 }

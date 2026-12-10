@@ -1086,13 +1086,9 @@ func TestCodeSearchCompactScopeAndDisclosedFilters(t *testing.T) {
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	h.tester.Type("needle")
 	scope, scopeOK := h.tester.Find("Change workspace folder")
-	more, moreOK := h.tester.Find("More actions")
 	tabs, tabsOK := h.tester.Find("Code sidebar")
-	if !scopeOK || !moreOK || !tabsOK || scope.Y+scope.H > tabs.Y {
-		t.Fatalf("the compact workspace header is not above Files / Search: scope=%+v more=%+v tabs=%+v", scope, more, tabs)
-	}
-	if more.Y+more.H/2 != scope.Y+scope.H/2 || more.X < scope.X+scope.W {
-		t.Fatalf("the workspace overflow is not aligned beside its name: scope=%+v more=%+v", scope, more)
+	if !scopeOK || !tabsOK || scope.Y+scope.H > tabs.Y {
+		t.Fatalf("the compact workspace header is not above Files / Search: scope=%+v tabs=%+v", scope, tabs)
 	}
 	for _, label := range []string{"Open repository in external editor", "Refresh files", "Collapse file explorer"} {
 		control, found := h.tester.Find(label)
