@@ -174,7 +174,7 @@ func (a *app) confirmDeleteCustomTheme(name string) {
 func (a *app) themeEditorModal() {
 	modalOverlay(func() bool { return a.settingsUI.themeEditorOpen }, func() {
 		if draft := &a.settingsUI.themeEditorDraft; a.settingsUI.themeEditorIndex < 0 && len(draft.Colors) == 0 {
-			draft.customThemeSetting = customThemeFromTheme(a.screenTheme())
+			draft.customThemeSetting = a.customThemeFrom(a.settings.Theme, a.screenTheme())
 		}
 		back := modalBackdrop()
 		modalEnter(back)
@@ -278,7 +278,7 @@ func (a *app) themeEditorBase() {
 						for _, name := range group.names {
 							sub.Item(name).OnClick(handler(func() {
 								source := themeForSettings(appSettings{Theme: name}, ui.Untrack(window.Theme).Dark)
-								a.editedTheme().customThemeSetting = customThemeFromTheme(source)
+								a.editedTheme().customThemeSetting = a.customThemeFrom(name, source)
 								a.useCustomTheme()
 							}))
 						}
@@ -306,6 +306,11 @@ func (a *app) themeEditorFields() {
 			}
 		})
 	}
+	settingsChoiceCard("Code syntax", "Colors of the code editor and diffs", func() {
+		for i := range syntaxFields {
+			a.themeEditorSyntaxRow(i)
+		}
+	})
 	ui.Text(tr("Shades marked Auto follow the colors above them until you set them yourself.")).
 		Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 }
@@ -342,6 +347,45 @@ func (a *app) themeEditorRow(index int) {
 		ui.Show(live(func() bool { return field.derived && set() }), func() {
 			flatIconButton("Auto", "Follow the colors above again", revertIcon, 15, 6, nil, func() {
 				delete(a.editedTheme().Colors, field.key)
+				a.useCustomTheme()
+			})
+		})
+	})
+}
+
+// themeEditorSyntaxRow is one code color: like a theme color, with the base's
+// own color shown until the user sets one.
+func (a *app) themeEditorSyntaxRow(index int) {
+	field := syntaxFields[index]
+	current := func() s.Color {
+		setting := a.editedTheme().customThemeSetting
+		page := buildCustomTheme(setting)
+		color, _ := parseCustomAccent(effectiveSyntaxColors(customSyntax(setting), page)[field.key])
+		return s.RGB(color.R, color.G, color.B)
+	}
+	set := func() bool { _, ok := a.editedTheme().Syntax[field.key]; return ok }
+	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.MinHeight(44)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+			ui.Text(tr(field.label)).Style(s.FontWeight(s.Bold))
+			ui.Text(tr(field.hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+		ui.Show(live(func() bool { return !set() }), func() { ui.Badge(tr("Auto")) })
+		ui.Text(live(func() string { return formatCustomAccent(current()) })).Selectable().Style(s.TextColor(s.Palette.TextMuted))
+		services := currentServices()
+		flatIconButton("Copy color", "Copy the hex value", copyIcon, 14, 5, nil,
+			func() { a.notifyCopied(services, "color", formatCustomAccent(current())) })
+		picked := bindFunc(current, func(color s.Color) {
+			edited := a.editedTheme()
+			if edited.Syntax == nil {
+				edited.Syntax = map[string]string{}
+			}
+			edited.Syntax[field.key] = formatCustomAccent(s.RGB(color.R, color.G, color.B))
+			a.useCustomTheme()
+		})
+		recordedInput(ui.ColorWell(picked)).Label(trf("%s color", tr(field.label))).Tooltip(tr("Choose a color"))
+		ui.Show(live(set), func() {
+			flatIconButton("Auto", "Follow the colors above again", revertIcon, 15, 6, nil, func() {
+				delete(a.editedTheme().Syntax, field.key)
 				a.useCustomTheme()
 			})
 		})
@@ -389,6 +433,33 @@ func (a *app) themeEditorPreview() {
 				previewPill("−4", t.Danger.Alpha(0.18), t.Danger, t.Danger)
 			})
 		})
+	})
+}
+
+// themeEditorCodeSample draws a few words of code in the palette's code colors.
+func (a *app) themeEditorCodeSample(t *ui.Theme, setting customThemeSetting) {
+	colors := effectiveSyntaxColors(customSyntax(setting), t)
+	word := func(key, text string) {
+		color, _ := parseCustomAccent(colors[key])
+		ui.Text(text).Style(s.Font("monospace"), s.TextColor(s.RGB(color.R, color.G, color.B)), smallText(1))
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(8), s.Background(t.Background), s.BorderWidth(1), s.BorderColor(t.Border),
+		themed(func(frame *ui.Theme) s.Attr { return s.Radius(frame.Radius + 2) })).Children(func() {
+		ui.Row().Style(s.Gap(6)).Children(func() {
+			word("keyword", "func")
+			word("function", "greet")
+			word("operator", "(")
+			word("variable", "name")
+			word("type", "string")
+			word("operator", ")")
+		})
+		ui.Row().Style(s.Gap(6)).Children(func() {
+			word("keyword", "return")
+			word("string", `"hi"`)
+			word("operator", "+")
+			word("number", "42")
+		})
+		word("comment", "// say hello")
 	})
 }
 

@@ -1462,9 +1462,10 @@ func (a *app) diffEditorTheme() *editor.Theme {
 	theme := ui.Untrack(a.keyWindow.Theme)
 	highContrast := dark || a.settings.Theme == "High Contrast Light"
 	if !highContrast && theme.Dark {
-		return nil
+		return a.syntaxTheme()
 	}
-	key := a.settings.Theme + fmt.Sprint(theme.Background)
+	syntax := a.syntaxTheme()
+	key := a.settings.Theme + fmt.Sprint(theme.Background) + fmt.Sprintf("%p", syntax)
 	if a.diffTheme != nil && a.diffThemeFor == key {
 		return a.diffTheme
 	}
@@ -1483,6 +1484,9 @@ func (a *app) diffEditorTheme() *editor.Theme {
 	}
 	a.diffThemeFor = key
 	a.diffTheme = &editor.Theme{Added: added, Deleted: deleted, Modified: modified}
+	if syntax != nil {
+		a.diffTheme.Tokens = syntax.Tokens
+	}
 	if dark {
 		// Changed lines are the page mixed with a fixed share of the change color,
 		// so on pure black they stay almost black. A page one step above black

@@ -29,6 +29,7 @@ func (a *app) applyCodeEditorPreferences(state *editor.State) {
 	default:
 		state.Whitespace = editor.WhitespaceSelection
 	}
+	state.Theme = a.syntaxTheme()
 	a.applyCodeEditorShortcuts(state)
 }
 
