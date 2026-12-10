@@ -83,9 +83,14 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageTypography, "Interface font size", "Text size in controls and panes"},
 	{settingsPageTypography, "Interface font", "System is the desktop's font"},
 	{settingsPageTypography, "Interface spacing", "Padding inside and between controls"},
-	{settingsPageTypography, "Buffer font size", "Text size in diffs and code buffers"},
-	{settingsPageTypography, "Buffer font", "Diffs and code buffers; System is monospaced"},
+	{settingsPageTypography, "Buffer font size", "Text size in source files, conflicts, and blame"},
+	{settingsPageTypography, "Diff font size", "Text size in diffs"},
+	{settingsPageTypography, "Buffer font", "Code buffers; System is monospaced"},
+	{settingsPageTypography, "Buffer font weight", "Thickness of the text, 400 is regular"},
 	{settingsPageTypography, "Buffer line spacing", "Line height as a multiple of font size"},
+	{settingsPageTypography, "Diff font", "Diffs; System is monospaced"},
+	{settingsPageTypography, "Diff font weight", "Thickness of the text, 400 is regular"},
+	{settingsPageTypography, "Diff line spacing", "Line height as a multiple of font size"},
 	{settingsPageTypography, "Corner radius", "Button and panel rounding"},
 
 	{settingsPageBehavior, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution"},
@@ -196,6 +201,17 @@ func settingsSearchMatches(query string) []settingsSearchOption {
 func (a *app) chooseSettingsSearchResult(option settingsSearchOption) {
 	a.stopEditorShortcutRecording()
 	a.settingsUI.page = option.page
+	if option.page == settingsPageTypography {
+		// The page shows one group at a time: the one the setting is in.
+		switch {
+		case strings.HasPrefix(option.label, "Buffer"):
+			a.typographyTabSignal().Set(typographyTabCode)
+		case strings.HasPrefix(option.label, "Diff"):
+			a.typographyTabSignal().Set(typographyTabDiff)
+		default:
+			a.typographyTabSignal().Set(typographyTabInterface)
+		}
+	}
 	a.settingsUI.revealShortcuts = false
 	a.settingsUI.searchQuery = ""
 }

@@ -37,9 +37,20 @@ type appSettings struct {
 	FontSize float64 `json:"fontSize"`
 	// Font is the interface family. The Buffer settings independently control
 	// diffs and code buffers; System means the platform's monospaced family.
-	Font             string  `json:"font"`
-	BufferFont       string  `json:"bufferFont"`
-	BufferFontSize   float64 `json:"bufferFontSize"`
+	Font           string  `json:"font"`
+	BufferFont     string  `json:"bufferFont"`
+	BufferFontSize float64 `json:"bufferFontSize"`
+	// DiffFontSize is the text size of diffs, set apart from the code
+	// buffers'. A file saved before it existed has none, so it starts at the
+	// buffer size and looks as it did.
+	DiffFontSize float64 `json:"diffFontSize"`
+	// DiffFont and DiffLineHeight are the family and line spacing of diffs;
+	// like the size, a file from before them starts from the buffer's.
+	DiffFont string `json:"diffFont"`
+	// BufferFontWeight and DiffFontWeight are from 100 to 900 (400 regular).
+	BufferFontWeight int     `json:"bufferFontWeight"`
+	DiffFontWeight   int     `json:"diffFontWeight"`
+	DiffLineHeight   float64 `json:"diffLineHeight"`
 	BufferLineHeight float64 `json:"bufferLineHeight"`
 	Spacing          float64 `json:"spacing"`
 	Radius           float64 `json:"radius"`
@@ -287,6 +298,10 @@ type languageServerSettings struct {
 	// Formatter is an optional user-installed command for Format Document and
 	// Format Selection. It reads source from stdin and prints the replacement.
 	Formatter string `json:"formatter,omitempty"`
+	// PythonEnvironment is the virtual environment a Python server runs in:
+	// a folder, absolute or relative to the workspace. Empty uses the
+	// workspace's .venv when there is one.
+	PythonEnvironment string `json:"pythonEnvironment,omitempty"`
 	// Managed identifies an isolated copy installed and owned by lazygitGo. It is
 	// deliberately explicit: a path under the tools directory alone never
 	// grants permission to remove user files.
@@ -314,8 +329,9 @@ const defaultHomeBackgroundOpacity = 0.24
 const defaultHomePanelOpacity = 1.0
 
 const (
-	defaultBufferFontSize   = 13.0
+	defaultBufferFontSize   = 14.0
 	defaultBufferLineHeight = 1.5
+	defaultFontWeight       = 400
 )
 
 // defaultSettings starts on the Tokyo Night palette, the appearance the app
@@ -329,6 +345,11 @@ func defaultSettings() appSettings {
 		Font:                        "System",
 		BufferFont:                  "System",
 		BufferFontSize:              defaultBufferFontSize,
+		DiffFontSize:                defaultBufferFontSize,
+		DiffFont:                    "System",
+		BufferFontWeight:            defaultFontWeight,
+		DiffFontWeight:              defaultFontWeight,
+		DiffLineHeight:              defaultBufferLineHeight,
 		BufferLineHeight:            defaultBufferLineHeight,
 		Spacing:                     float64(base.Spacing),
 		Radius:                      float64(base.Radius),
@@ -407,8 +428,19 @@ func normalizeSettings(s appSettings) appSettings {
 	if s.BufferFontSize < 9 || s.BufferFontSize > 26 {
 		s.BufferFontSize = defaultBufferFontSize
 	}
+	if s.DiffFontSize < 9 || s.DiffFontSize > 26 {
+		s.DiffFontSize = s.BufferFontSize
+	}
 	if s.BufferLineHeight < 1 || s.BufferLineHeight > 2.5 {
 		s.BufferLineHeight = defaultBufferLineHeight
+	}
+	s.BufferFontWeight = normalizeFontWeight(s.BufferFontWeight, defaultFontWeight)
+	s.DiffFontWeight = normalizeFontWeight(s.DiffFontWeight, s.BufferFontWeight)
+	if strings.TrimSpace(s.DiffFont) == "" {
+		s.DiffFont = s.BufferFont
+	}
+	if s.DiffLineHeight < 1 || s.DiffLineHeight > 2.5 {
+		s.DiffLineHeight = s.BufferLineHeight
 	}
 	if s.CommitDetailsLayout != commitDetailsLeftRight && s.CommitDetailsLayout != commitDetailsTopBottom {
 		s.CommitDetailsLayout = commitDetailsLeftRight
@@ -1397,4 +1429,13 @@ func normalizeCommandList(values []string, limit int) []string {
 		}
 	}
 	return out
+}
+
+// normalizeFontWeight keeps a weight on the steps from 100 to 900; one that is
+// missing or out of range takes the fallback.
+func normalizeFontWeight(weight, fallback int) int {
+	if weight < 100 || weight > 900 {
+		return fallback
+	}
+	return (weight + 50) / 100 * 100
 }
