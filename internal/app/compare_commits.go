@@ -30,6 +30,7 @@ type compareMode = int
 const (
 	compareModeBranch compareMode = iota
 	compareModeExact
+	compareModeConflicts
 )
 
 // compareTab is the index of the results tab: the commits only the second ref
@@ -350,8 +351,9 @@ func (a *app) compareCommitDetailViewState() commitDetailViewState {
 // comparison at once.
 func (a *app) compareModeTabs() {
 	modes := [...]struct{ label, tooltip string }{
-		compareModeBranch: {"Branch changes", "Compare the common ancestor with the To ref to see what changed on that side since the refs diverged."},
-		compareModeExact:  {"Exact difference", "Compare the current contents of the From and To refs, including changes made on either side."},
+		compareModeBranch:    {"Branch changes", "Compare the common ancestor with the To ref to see what changed on that side since the refs diverged."},
+		compareModeExact:     {"Exact difference", "Compare the current contents of the From and To refs, including changes made on either side."},
+		compareModeConflicts: {"Conflicts", "Check whether merging the To ref into the From ref would conflict. Read-only: nothing in your repository changes."},
 	}
 	tabs := ui.TabsBase(bindFunc(func() int { return int(a.compare.mode) }, func(index int) {
 		a.compare.mode = index

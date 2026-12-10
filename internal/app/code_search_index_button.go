@@ -25,12 +25,15 @@ func (a *app) codeSearchIndexButton() {
 		index := a.code.searchIndex
 		out := state{
 			hidden:  a.code.filesTruncated || a.currentZoektRepositoryRoot() == "" || !codeSearchIndexingSupported(),
-			enabled: a.zoektCodeSearchEnabled(), paused: a.code.searchIndexPaused,
-			building: index.busy || index.status == codeSearchIndexChecking,
+			enabled: a.zoektCodeSearchEnabled(), paused: a.codeSearchIndexStopped(),
+			// A check of an index that is already ready (as on switching back to
+			// the tab) is quiet: the icon stays "ready" and does not animate as
+			// though the repository were being indexed again.
+			building: (index.busy && index.status != codeSearchIndexReady) || index.status == codeSearchIndexChecking,
 			status:   int(index.status), documents: int(index.documents), bytes: int64(index.bytes),
 		}
 		if len(a.code.smartSkips) > 0 && !a.settings.SmartSearchSkipDisabled {
-			out.skips = trf("Skipping %d folders: %s", len(a.code.smartSkips), shorten(strings.Join(a.code.smartSkips, ", "), 160))
+			out.skips = strings.Join(a.code.smartSkips, "\n")
 		}
 		return out
 	}), func(current state) {
@@ -45,34 +48,31 @@ func (a *app) codeSearchIndexControl(building bool, skips string) {
 	theme := ui.Untrack(ui.Current().Theme)
 	index := a.code.searchIndex
 	color := theme.TextMuted
-	var label, tooltip string
-	var run, togglePause func()
+	var label, tooltip, notice string
+	var run func()
 	switch {
 	case !a.zoektCodeSearchEnabled():
 		label = tr("Code search index is off")
 		tooltip = tr("Code search index is off for this repository. Click to turn it on and build it.")
 		run = a.enableZoekt
-	case a.code.searchIndexPaused:
-		color = theme.Warning
-		label = tr("Code search indexing paused")
-		tooltip = tr("Double-click to restart indexing.")
-		togglePause = func() {
-			a.code.searchIndexPaused = false
-			a.startCodeSearchIndex()
-		}
+	case a.codeSearchIndexStopped():
+		// Critical: the repository is not being indexed, and will not be until
+		// the user says so.
+		color = theme.Danger
+		label = tr("Code search indexing is stopped")
+		notice = tr("Indexing is stopped for this repository, so search uses ripgrep.")
+		tooltip = tr("Click to start indexing.")
+		run = a.confirmStartCodeSearchIndex
 	case building:
 		color = theme.Warning
 		label = tr("Building the code search index")
-		tooltip = tr("Building the code search index. This can take a while, and it is what makes searching the whole codebase fast. Until it is ready, search uses ripgrep.") + "\n" + tr("Double-click to pause indexing.")
-		togglePause = func() {
-			a.code.searchIndexPaused = true
-			a.resetCodeSearchIndex()
-		}
+		tooltip = tr("Building the code search index. This can take a while, and it is what makes searching the whole codebase fast. Until it is ready, search uses ripgrep.") + "\n" + tr("Click to stop indexing.")
+		run = a.confirmStopCodeSearchIndex
 	case index.status == codeSearchIndexReady:
 		color = theme.Success
 		label = tr("Code search index is ready")
-		tooltip = trf("Indexed: %d files, %s on disk. Click to check that it is up to date.", index.documents, formatRemoteTransferBytes(index.bytes))
-		run = a.startCodeSearchIndex
+		tooltip = trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes))
+		run = a.showCodeSearchIndexReady
 	case index.status == codeSearchIndexUnavailable:
 		color = theme.Warning
 		label = tr("Code search index is too large")
@@ -81,13 +81,23 @@ func (a *app) codeSearchIndexControl(building bool, skips string) {
 	default:
 		label = tr("Code search is not indexed")
 		tooltip = tr("This repository is not indexed, so search uses ripgrep. Click to build the index.")
-		run = a.startCodeSearchIndex
-	}
-	if skips != "" {
-		tooltip += "\n" + skips
+		run = a.confirmStartCodeSearchIndex
 	}
 	button := navButtonBase().Style(s.Padding(4), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-		s.Hover(s.Background(s.Palette.SurfaceHover))).Label(label).Tooltip(tooltip)
+		s.Hover(s.Background(s.Palette.SurfaceHover))).Label(label)
+	tip := richTip{Title: label, Body: tooltip, Notice: notice}
+	if skips != "" {
+		folders := strings.Split(skips, "\n")
+		tip.Body += "\n\n" + trf("Skipping %d folders:", len(folders))
+		const shown = 6
+		for _, folder := range folders[:min(len(folders), shown)] {
+			tip.Mono = append(tip.Mono, folder)
+		}
+		if len(folders) > shown {
+			tip.Mono = append(tip.Mono, trf("+%d more", len(folders)-shown))
+		}
+	}
+	richTooltip(button, tip)
 	button.Children(func() {
 		const size = 18
 		if !building {
@@ -110,20 +120,12 @@ func (a *app) codeSearchIndexControl(building bool, skips string) {
 	if run != nil {
 		button.OnClick(handler(run))
 	}
-	if togglePause != nil {
-		pause := handler(togglePause)
-		button.ObserveInput(func(event ui.InputEvent) {
-			if event.Kind == ui.InputPointerDown && event.Clicks == 2 {
-				pause()
-			}
-		})
-	}
 }
 
 // startCodeSearchIndex builds the index now, or checks that the one on disk is
 // current: it reads the file list first when that is not done yet.
 func (a *app) startCodeSearchIndex() {
-	if a.code.filesTruncated || a.code.searchIndexPaused {
+	if a.code.filesTruncated || a.codeSearchIndexStopped() {
 		return
 	}
 	a.code.searchIndexWanted = true
@@ -140,4 +142,36 @@ func (a *app) startCodeSearchIndex() {
 		state.status = codeSearchIndexMissing
 	}
 	a.ensureCodeSearchIndex()
+}
+
+// codeSearchIndexStoppedBannerShown says the Search tab should offer to start the
+// index again: the user stopped it, and nothing else will.
+func (a *app) codeSearchIndexStoppedBannerShown() bool {
+	return a.codeSearchIndexStopped() && !a.code.filesTruncated && codeSearchIndexingSupported() &&
+		a.zoektCodeSearchEnabled()
+}
+
+// codeSearchIndexStoppedBanner is the way back from a stopped index, in the
+// color of the stopped icon: the button asks before it starts anything.
+func (a *app) codeSearchIndexStoppedBanner() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(4, 8),
+		s.Background(s.Palette.Danger.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.45)),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+		ui.Icon(indexIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger), s.NoShrink(true))
+		ui.Text(tr("Indexing is stopped")).Style(smallText(1), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+		navButton(tr("Start indexing")).Tooltip(tr("Click to start indexing.")).OnClick(handler(a.confirmStartCodeSearchIndex))
+	})
+}
+
+// showCodeSearchIndexReady says the repository is already indexed. It starts
+// nothing: the index keeps itself current in the background.
+func (a *app) showCodeSearchIndexReady() {
+	index := a.code.searchIndex
+	a.askConfirm(confirmRequest{
+		title:         "This repository is already indexed",
+		message:       "The code search index is ready, so searching the whole codebase is fast. It keeps itself up to date as files change.",
+		detail:        trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + "\n" + tr("You can clean up the cache anytime in Settings → Cache."),
+		confirmLabel:  "OK",
+		informational: true,
+	})
 }

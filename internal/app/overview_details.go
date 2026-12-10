@@ -37,13 +37,13 @@ func (a *app) toggleOverviewCommit(row overviewCommit) {
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		body, files, err := readOverviewCommitDetail(ctx, opener, row)
+		body, files, large, err := readOverviewCommitDetail(ctx, opener, row)
 		a.update(func() {
 			if a.overview != o || o.detail != detail {
 				return
 			}
 			detail.loading, detail.cancel = false, nil
-			detail.body, detail.files = body, files
+			detail.body, detail.files, detail.large = body, files, large
 			detail.folders, detail.foldersOthers = overviewFolderSummary(files)
 			if err != nil {
 				detail.err = safeError(err)
@@ -57,22 +57,34 @@ type overviewCommitDetailSession interface {
 	CommitFilesWithoutStats(context.Context, repository.Commit) ([]repository.CommitFile, error)
 }
 
-func readOverviewCommitDetail(ctx context.Context, opener repositoryOpener, row overviewCommit) (string, []repository.CommitFile, error) {
+// readOverviewCommitDetail reads the description and the changed files. A
+// commit over repository.LargeCommitFileLimit files is reported as large and
+// lists none: working out a diff that size would freeze the page.
+func readOverviewCommitDetail(ctx context.Context, opener repositoryOpener, row overviewCommit) (string, []repository.CommitFile, bool, error) {
 	session, err := opener.Open(ctx, row.Repo)
 	if err != nil {
-		return "", nil, err
+		return "", nil, false, err
 	}
 	defer closeRepositorySession(session)
 	reader, ok := session.(overviewCommitDetailSession)
 	if !ok {
-		return "", nil, nil
+		return "", nil, false, nil
 	}
 	message, messageErr := reader.CommitMessage(ctx, row.Commit)
-	files, err := reader.CommitFilesWithoutStats(ctx, row.Commit)
+	var files []repository.CommitFile
+	large := false
+	if capped, ok := session.(repository.CappedCommitFilesSession); ok {
+		files, large, err = capped.CommitFilesCapped(ctx, row.Commit)
+		if large {
+			files = nil
+		}
+	} else {
+		files, err = reader.CommitFilesWithoutStats(ctx, row.Commit)
+	}
 	if err == nil {
 		err = messageErr
 	}
-	return message.Description, files, err
+	return message.Description, files, large, err
 }
 
 func (a *app) overviewCommitPreview(o *overviewState, detail *overviewCommitDetail, made time.Time) {
@@ -118,7 +130,15 @@ func (a *app) overviewCommitPreview(o *overviewState, detail *overviewCommitDeta
 					themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t)+4, 0, 0) }))
 			})
 		}
-		if len(detail.files) > 0 {
+		if detail.large {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), smallText(1))
+					ui.Text(strconvCount(repository.LargeCommitFileLimit)+"+").Style(smallText(2), s.TextColor(s.Palette.TextMuted))
+				})
+				ui.Text(tr("This commit may be huge. Open its details to see more.")).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+			})
+		} else if len(detail.files) > 0 {
 			overviewPreviewFiles(detail)
 		}
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Padding(2, 0, 0)).Children(func() {
@@ -137,7 +157,7 @@ func (a *app) overviewCommitPreview(o *overviewState, detail *overviewCommitDeta
 			}
 			ui.Box().Style(s.Grow(1))
 			if a.openOverviewCommitTab != nil {
-				flatIconButton("Open commit details", "Open this commit's full details in a tab", externalLinkIcon, 16, 5, nil,
+				flatIconButton("Open commit details", "Open this commit's full details in a tab", openInTabIcon, 16, 5, nil,
 					func() { a.openOverviewCommitTab(row.Repo, row.Commit) })
 			}
 		})

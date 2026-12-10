@@ -479,6 +479,12 @@ func (f fakeSession) MergeTag(_ context.Context, name, target, head string) erro
 }
 
 func (f fakeSession) Fetch(context.Context) error {
+	f.calls.record("fetch")
+	return nil
+}
+
+func (f fakeSession) FetchTags(context.Context) error {
+	f.calls.record("fetch-tags")
 	return nil
 }
 

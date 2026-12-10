@@ -104,7 +104,7 @@ func moreCommandSpecs() []commandSpec {
 			}, (*app).openBranchListFilter),
 		pageCommandSpec("branches/sync-stack", commandGroupBranches, "Sync stack",
 			"Preview frozen per-branch updates and preview-OID-leased publishes",
-			[]string{"stack", "stacked", "sync", "publish", "push"}, fetchIcon, branches,
+			[]string{"stack", "stacked", "sync", "publish", "push"}, cloudSyncIcon, branches,
 			func(a *app) string {
 				if len(a.snapshot.Branches) == 0 {
 					return "This repository has no branches"
