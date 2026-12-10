@@ -15,6 +15,7 @@ func TestCodePageReopensTheLastFile(t *testing.T) {
 		"main.go":       "package main\n",
 		"src/deep/a.go": "package deep\n",
 	})
+	h.app.pathUserData = t.TempDir()
 	h.app.recentRepositories = []recentRepository{{Path: root, LastOpened: 1}}
 
 	openRealCodeDocument(t, h, "src/deep/a.go")
@@ -60,6 +61,7 @@ func TestCodePageLastFileEdgeCases(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := menuTestApp(t)
 			root := useRealCodeWorkspace(t, h, map[string]string{"main.go": "package main\n", "src/a.go": "package src\n"})
+			h.app.pathUserData = t.TempDir()
 			h.app.recentRepositories = []recentRepository{{Path: root, LastOpened: 1, LastFile: last}}
 			h.app.resetCode()
 			h.app.code.filesLoaded = false
@@ -75,6 +77,7 @@ func TestCodePageLastFileEdgeCases(t *testing.T) {
 	t.Run("folder removed", func(t *testing.T) {
 		h := menuTestApp(t)
 		root := useRealCodeWorkspace(t, h, map[string]string{"main.go": "package main\n"})
+		h.app.pathUserData = t.TempDir()
 		h.app.recentRepositories = []recentRepository{{Path: root, LastOpened: 1, LastFile: "main.go"}}
 		if err := os.RemoveAll(root); err != nil {
 			t.Fatal(err)
