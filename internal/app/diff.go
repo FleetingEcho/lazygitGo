@@ -13,9 +13,9 @@ import (
 )
 
 // diffExpansionLines is how many unchanged lines a click on a separator's
-// arrow reveals, so a long collapsed stretch opens a little at a time. Its
-// "N unmodified lines" text, or Shift, still opens all of it.
-const diffExpansionLines = 20
+// arrow or its "N unmodified lines" text reveals, as GitHub's does, so a long
+// collapsed stretch opens a little at a time. Shift opens all of it.
+const diffExpansionLines = 50
 
 // buildDiffState turns a diff into the editor's viewer state, laid out the
 // way the diff toggles choose: unified or side by side, and long lines
