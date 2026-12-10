@@ -335,12 +335,13 @@ func TestCommandPlaceholdersPreserveLiteralSubstitution(t *testing.T) {
 
 func TestCustomShortcutOverridesBuiltInBinding(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
-	h.app.snapshot.Root = t.TempDir()
+	root := t.TempDir()
+	h.app.snapshot.Root = root
 	h.app.settings.CustomCommands = []customCommandSetting{{
 		Name: "local marker", Command: "touch local-marker", Key: "p", Contexts: []string{"everywhere"},
 	}}
 	h.press(t, ui.KeyP)
-	marker := filepath.Join(h.app.snapshot.Root, "local-marker")
+	marker := filepath.Join(root, "local-marker")
 	h.waitFor(t, "custom p shortcut", func() bool {
 		_, err := os.Stat(marker)
 		return err == nil
@@ -420,13 +421,14 @@ func TestOpeningCLILogIsSeparateFromUserCommands(t *testing.T) {
 
 func TestCustomF5OverridesGlobalRefresh(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
-	h.app.snapshot.Root = t.TempDir()
+	root := t.TempDir()
+	h.app.snapshot.Root = root
 	h.app.settings.CustomCommands = []customCommandSetting{{
 		Name: "custom refresh key", Command: "touch custom-f5", Key: "f5", Contexts: []string{"everywhere"},
 	}}
 	before := h.app.refreshToken
 	h.press(t, ui.KeyF5)
-	marker := filepath.Join(h.app.snapshot.Root, "custom-f5")
+	marker := filepath.Join(root, "custom-f5")
 	h.waitFor(t, "F5 custom command", func() bool {
 		_, err := os.Stat(marker)
 		return err == nil
@@ -438,14 +440,15 @@ func TestCustomF5OverridesGlobalRefresh(t *testing.T) {
 
 func TestCustomCtrlLOpensUserCommandNotBuiltinLog(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
-	h.app.snapshot.Root = t.TempDir()
+	root := t.TempDir()
+	h.app.snapshot.Root = root
 	h.app.settings.CustomCommands = []customCommandSetting{{
 		Name: "custom ctrl-l", Command: "touch custom-ctrl-l", Key: "ctrl+l", Contexts: []string{"everywhere"},
 	}}
 	h.tester.Key(ui.Ctrl, ui.KeyL)
 	h.tester.Frame()
 	h.settle(t)
-	marker := filepath.Join(h.app.snapshot.Root, "custom-ctrl-l")
+	marker := filepath.Join(root, "custom-ctrl-l")
 	h.waitFor(t, "custom Ctrl+L", func() bool {
 		_, err := os.Stat(marker)
 		return err == nil

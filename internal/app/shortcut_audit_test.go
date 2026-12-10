@@ -103,7 +103,8 @@ func TestCommitFormSubmitUsesVerifiedActionMetadata(t *testing.T) {
 func TestCustomShortcutRecordsItsCommandAndAcknowledgement(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	h.app.attachRepositoryCommandLog(repository.NewCommandLog())
-	h.app.snapshot.Root = t.TempDir()
+	root := t.TempDir()
+	h.app.snapshot.Root = root
 	h.app.settings.CustomCommands = []customCommandSetting{{
 		Name: "custom refresh key", Command: "touch custom-f5", Key: "f5", Contexts: []string{"everywhere"},
 	}}
@@ -111,7 +112,7 @@ func TestCustomShortcutRecordsItsCommandAndAcknowledgement(t *testing.T) {
 	h.app.settings.DisableShortcutToasts = false
 	h.app.settings.ShortcutToastsConfigured = true
 	h.press(t, ui.KeyF5)
-	marker := filepath.Join(h.app.snapshot.Root, "custom-f5")
+	marker := filepath.Join(root, "custom-f5")
 	h.waitFor(t, "F5's custom command", func() bool {
 		_, err := os.Stat(marker)
 		return err == nil
@@ -188,13 +189,14 @@ func TestShortcutNotificationPreferenceDoesNotSilenceAuditOrResults(t *testing.T
 	}
 	h.app.closeSettings()
 
-	h.app.snapshot.Root = t.TempDir()
+	root := t.TempDir()
+	h.app.snapshot.Root = root
 	h.app.settings.CustomCommands = []customCommandSetting{{
 		Name: "logged even when quiet", Command: "touch quiet-f5", Key: "f5", Contexts: []string{"everywhere"},
 	}}
 	h.press(t, ui.KeyF5)
 	h.waitFor(t, "the quiet custom command", func() bool {
-		_, err := os.Stat(filepath.Join(h.app.snapshot.Root, "quiet-f5"))
+		_, err := os.Stat(filepath.Join(root, "quiet-f5"))
 		return err == nil
 	})
 	if !h.tester.HasText("F5") {
