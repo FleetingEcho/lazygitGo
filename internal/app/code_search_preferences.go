@@ -139,3 +139,71 @@ func (a *app) enableZoekt() {
 	a.notifyTranslated("success", "Zoekt enabled for this repository",
 		"Its index will be rebuilt as needed. Code Search will use Zoekt when the index is ready.")
 }
+
+// codeSearchIndexStopped says the user stopped this repository's indexing. It
+// holds across restarts: nothing starts the index again but the user.
+func (a *app) codeSearchIndexStopped() bool {
+	root := a.currentZoektRepositoryRoot()
+	if root == "" {
+		return false
+	}
+	for _, stopped := range a.settings.ZoektStoppedRepositories {
+		if canonicalZoektRepositoryRoot(stopped) == root {
+			return true
+		}
+	}
+	return false
+}
+
+// stopCodeSearchIndex ends the build in progress and keeps indexing off for
+// this repository. Search uses ripgrep meanwhile.
+func (a *app) stopCodeSearchIndex() {
+	root := a.currentZoektRepositoryRoot()
+	if root == "" || a.codeSearchIndexStopped() {
+		return
+	}
+	a.settings.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(
+		append(a.settings.ZoektStoppedRepositories, root))
+	a.settingsChanged()
+	a.resetZoektBuildersFor(root)
+}
+
+// startCodeSearchIndexAgain lifts the stop and builds the index.
+func (a *app) startCodeSearchIndexAgain() {
+	root := a.currentZoektRepositoryRoot()
+	if root == "" {
+		return
+	}
+	kept := make([]string, 0, len(a.settings.ZoektStoppedRepositories))
+	for _, stopped := range a.settings.ZoektStoppedRepositories {
+		if canonicalZoektRepositoryRoot(stopped) != root {
+			kept = append(kept, stopped)
+		}
+	}
+	a.settings.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(kept)
+	a.settingsChanged()
+	a.startCodeSearchIndex()
+}
+
+// confirmStopCodeSearchIndex and confirmStartCodeSearchIndex ask before the
+// index button changes anything.
+func (a *app) confirmStopCodeSearchIndex() {
+	a.askConfirm(confirmRequest{
+		title:        "Stop indexing this repository?",
+		message:      "Indexing stops now and stays stopped until you start it again from the index button. Code search uses ripgrep meanwhile, which is slower on a large repository. You can clear the index cache anytime in Settings → Cache.",
+		confirmLabel: "Stop indexing",
+		destructive:  true,
+		closable:     true,
+		run:          a.stopCodeSearchIndex,
+	})
+}
+
+func (a *app) confirmStartCodeSearchIndex() {
+	a.askConfirm(confirmRequest{
+		title:        "Start indexing this repository?",
+		message:      "The code search index is built in the background. On a large repository this can take a while; click the index button to stop it at any time. You can clear the cache anytime in Settings → Cache.",
+		confirmLabel: "Start indexing",
+		closable:     true,
+		run:          a.startCodeSearchIndexAgain,
+	})
+}

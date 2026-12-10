@@ -591,3 +591,24 @@ func TestOverviewTimelineMergesRepositoryPagesByCommitTime(t *testing.T) {
 		}
 	}
 }
+
+type hugeCommitSession struct{ overviewPagingSession }
+
+func (hugeCommitSession) CommitFilesCapped(context.Context, repository.Commit) ([]repository.CommitFile, bool, error) {
+	return []repository.CommitFile{{Path: "a.go", Status: "M"}}, true, nil
+}
+
+type hugeCommitOpener struct{ pathOpener }
+
+func (hugeCommitOpener) Open(context.Context, string) (repository.Session, error) {
+	return hugeCommitSession{}, nil
+}
+
+// A commit over the file limit lists no files: it says 500+ and points to the
+// commit's own page.
+func TestOverviewDetailOfHugeCommitListsNoFiles(t *testing.T) {
+	_, files, large, err := readOverviewCommitDetail(context.Background(), hugeCommitOpener{}, overviewCommit{Repo: "r"})
+	if err != nil || !large || len(files) != 0 {
+		t.Fatalf("files=%d large=%v err=%v", len(files), large, err)
+	}
+}

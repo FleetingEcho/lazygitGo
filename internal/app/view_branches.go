@@ -752,7 +752,7 @@ func (a *app) branchListView() {
 			})
 			rowIconButton("New branch", "Create a branch from a local branch", stageIcon, func() { a.openBranchForm("") })
 			ui.Show(live(roomy), func() {
-				flatIconButton(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), fetchIcon, 14, 6,
+				flatIconButton(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), cloudSyncIcon, 14, 6,
 					func() bool { return a.actionBusy || len(a.snapshot.Branches) == 0 }, a.openStackSync)
 			})
 			ui.Show(live(func() bool { return roomy() || a.branchSelectionMode }), a.branchSelectionModeButton)

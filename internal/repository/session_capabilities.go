@@ -355,3 +355,15 @@ type FullSession interface {
 }
 
 var _ FullSession = (*gitSession)(nil)
+
+// TagFetchSession is optional: a session that can download the tags the
+// remotes have.
+type TagFetchSession interface {
+	FetchTags(context.Context) error
+}
+
+// CommitReadSession is optional: a session that reads one commit by hash
+// directly, without searching history.
+type CommitReadSession interface {
+	ReadCommit(ctx context.Context, hash string) (Commit, error)
+}

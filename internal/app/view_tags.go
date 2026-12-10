@@ -234,6 +234,9 @@ func (a *app) tagListPane() {
 				a.showTagForm = true
 				a.tagRef = "HEAD"
 			}, func() {
+				flatIconButton("Fetch tags", "Fetch every tag the remotes have (git fetch --tags)", fetchIcon, 14, 3,
+					func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }, a.beginFetchTags)
+			}, func() {
 				a.listFilterButton(&a.tagFilterState, a.tagFilterSpec())
 			}, func() {
 				paneCollapseButton(&a.workspacePaneCollapsed[sectionTags], "Collapse list pane")
@@ -439,6 +442,21 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 			}, "This tag does not point to a commit.", nil, a.historyCommitDetailViewState())
 		}
 	})
+}
+
+// beginFetchTags downloads the tags the remotes have. It only adds tags, so it
+// runs at once, as Fetch does.
+func (a *app) beginFetchTags() {
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	if _, ok := a.session.(repository.TagFetchSession); !ok {
+		return
+	}
+	a.beginRepositoryActionMessage(tr("Fetched all tags"), "",
+		func(ctx context.Context, session repository.Session) error {
+			return session.(repository.TagFetchSession).FetchTags(ctx)
+		}, nil)
 }
 
 // beginPushAllTags publishes every local tag to the current branch's push

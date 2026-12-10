@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -301,8 +303,8 @@ func TestCompareRefInputsSuggestBranchesAndKeepArbitraryRevisions(t *testing.T) 
 	}
 	h.tester.Key(0, ui.KeyEnter)
 	h.refresh()
-	if got := h.app.compare.from; got != "refs/remotes/origin/feature/menus" {
-		t.Fatalf("chosen source ref = %q, want an unambiguous remote branch ref", got)
+	if got := h.app.compare.from; got != "origin/feature/menus" {
+		t.Fatalf("chosen source ref = %q, want the short remote branch name, as nothing else has it", got)
 	}
 
 	if err := h.tester.Click("To ref"); err != nil {
@@ -747,5 +749,52 @@ func TestCompareFileRowContextMenu(t *testing.T) {
 	h.chooseMenuItem(t, "Copy relative path")
 	if got := h.tester.Clipboard(); got != "compare-two.txt" {
 		t.Fatalf("the compared file menu copied %q", got)
+	}
+}
+
+// A name that a branch, a tag or a remote branch share stays a full ref, so Git
+// never picks between them; any other is offered as the short name people use.
+func TestCompareRefChoicesKeepFullRefsOnlyWhenTheNameIsShared(t *testing.T) {
+	a := newApp(nil)
+	a.snapshot.Branches = []repository.Branch{{Name: "main"}, {Name: "release"}, {Name: "feature"}}
+	a.snapshot.Tags = []repository.Tag{{Name: "release"}}
+	a.snapshot.Remotes = []repository.Remote{{Name: "origin", Branches: []repository.RemoteBranch{{Name: "main", RemoteName: "origin"}}}}
+	choices := a.compareRefChoices("", false)
+	for _, want := range []string{"main", "feature", "refs/heads/release", "refs/tags/release", "origin/main"} {
+		if !slices.Contains(choices, want) {
+			t.Errorf("choices %q lack %q", choices, want)
+		}
+	}
+	for _, unwanted := range []string{"release", "refs/heads/main", "refs/remotes/origin/main"} {
+		if slices.Contains(choices, unwanted) {
+			t.Errorf("choices %q hold %q", choices, unwanted)
+		}
+	}
+	if got := a.preferShortRef("refs/heads/main"); got != "main" {
+		t.Errorf("main = %q", got)
+	}
+	if got := a.preferShortRef("refs/heads/release"); got != "refs/heads/release" {
+		t.Errorf("a shared name was shortened: %q", got)
+	}
+}
+
+// Opening the ref list in a repository with thousands of refs must not wait on
+// work that grows with the square of their number.
+func TestCompareRefChoicesAreQuickWithThousandsOfRefs(t *testing.T) {
+	a := newApp(nil)
+	var branches []repository.RemoteBranch
+	for i := range 6000 {
+		a.snapshot.Branches = append(a.snapshot.Branches, repository.Branch{Name: "local/branch-" + strconv.Itoa(i)})
+		branches = append(branches, repository.RemoteBranch{Name: "remote-branch-" + strconv.Itoa(i), RemoteName: "origin"})
+		a.snapshot.Tags = append(a.snapshot.Tags, repository.Tag{Name: "tag-" + strconv.Itoa(i)})
+	}
+	a.snapshot.Remotes = []repository.Remote{{Name: "origin", Branches: branches}}
+	start := time.Now()
+	for range 5 {
+		a.compareRefChoices("", false)
+		a.compareRefChoices("branch-5", true)
+	}
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Fatalf("ten reads of the ref choices took %v", took)
 	}
 }

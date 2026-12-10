@@ -270,12 +270,12 @@ type codeState struct {
 	searchRegularExpr      bool
 	searchNativeOnly       bool
 	searchIndex            codeSearchIndexState
-	searchIndexPaused      bool
 	// searchIndexWanted is set once the user has entered the Code page or
 	// searched code in this repository. Until then nothing builds the search
 	// index: opening a repository must not cost the memory and time of indexing
 	// a codebase the user may never search.
-	searchIndexWanted bool
+	hugeIndexNoticeRoot string
+	searchIndexWanted   bool
 	// searchIndexActive is installed by the shell. Nil means a standalone
 	// window is active; otherwise it checks visibility, focus and tab identity.
 	searchIndexActive      func() bool
@@ -336,7 +336,6 @@ func (a *app) resetCode() {
 		a.code.searchCancel()
 	}
 	a.resetCodeSearchIndex()
-	a.code.searchIndexPaused = false
 	a.code.searchIndexWanted = false
 	a.code.filesToken++
 	a.code.searchToken++

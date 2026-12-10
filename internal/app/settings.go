@@ -187,6 +187,10 @@ type appSettings struct {
 	// ripgrep/native search fallback instead of a full-text Zoekt index. An
 	// absent or empty list keeps Zoekt enabled, including for older settings.
 	ZoektDisabledRepositories []string `json:"zoektDisabledRepositories,omitempty"`
+	// ZoektStoppedRepositories remembers the local roots whose indexing the user
+	// stopped. Indexing stays stopped for them, across restarts, until the user
+	// starts it again from the index button.
+	ZoektStoppedRepositories []string `json:"zoektStoppedRepositories,omitempty"`
 	// CodeSearchIndexLimitGiB is the most source content one repository may feed
 	// into its Zoekt index; 0 takes the default.
 	CodeSearchIndexLimitGiB int `json:"codeSearchIndexLimitGiB,omitempty"`
@@ -434,6 +438,7 @@ func normalizeSettings(s appSettings) appSettings {
 		s.SearchExcludedDirectories = normalizeWorkspaceSearchExcludedDirectories(s.SearchExcludedDirectories)
 	}
 	s.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(s.ZoektDisabledRepositories)
+	s.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(s.ZoektStoppedRepositories)
 	if !slices.Contains(codeSearchIndexLimitChoicesGiB, s.CodeSearchIndexLimitGiB) {
 		s.CodeSearchIndexLimitGiB = 0
 	}

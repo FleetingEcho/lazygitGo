@@ -421,6 +421,7 @@ func (s *shell) newTab(path string) *tab {
 			// propagate the preference here as well as through the next
 			// pushSettings: a non-visible tab must also stop its builders now.
 			t.app.settings.ZoektDisabledRepositories = append([]string(nil), a.settings.ZoektDisabledRepositories...)
+			t.app.settings.ZoektStoppedRepositories = append([]string(nil), a.settings.ZoektStoppedRepositories...)
 			t.app.resetCodeSearchIndex()
 		}
 	}
