@@ -178,6 +178,7 @@ func (a *app) openCurrentKeybindings() {
 }
 
 func (a *app) closeKeybindings() {
+	a.keybindingsFocusFilter = false
 	a.stopKeyRecording()
 	a.keyEdit.editing = false
 	a.keyEdit.searchByKey, a.keyEdit.searchChord, a.keyEdit.searchLabel = false, "", ""
@@ -251,6 +252,9 @@ func (a *app) keybindingsFilterField() {
 		byKey := live(func() bool { return a.keyEdit.searchByKey })
 		ui.Show(byKey, a.keySearchRecorder, func() {
 			input := ui.TextInput(bind(&a.keybindingFilter)).Placeholder(tr("Type to filter shortcuts"))
+			if a.keybindingsFocusFilter {
+				input.AutoFocus()
+			}
 			recordedField(input.Element).Label(tr("Filter shortcuts")).Style(s.Grow(1), s.MinWidth(0))
 		})
 		flatToggleIconButton("Find a shortcut by pressing it", "Find a shortcut by pressing it", keyboardIcon, 16, 6,
