@@ -619,6 +619,16 @@ func languageServerCompletionKind(kind int) editor.CompletionKind {
 }
 
 func (a *app) handleGoLanguageServerNotification(sequence uint64, method string, raw json.RawMessage) {
+	if method == languageServerInlayHintRefresh {
+		a.updateChanged(func() bool {
+			if sequence != a.lsp.goSeq {
+				return false
+			}
+			profile, _ := languageServerProfileByID(goLanguageServerID)
+			return a.invalidateLanguageServerInlays(profile)
+		})
+		return
+	}
 	if method == "window/showMessage" {
 		var message struct {
 			Type    int    `json:"type"`

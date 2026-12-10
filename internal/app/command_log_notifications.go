@@ -75,6 +75,8 @@ func (a *app) openCommandLog() {
 	a.commandLogReveal = nil
 	a.commandLogUser = false
 	a.commandLogKeys = false
+	a.commandLogNotifications = false
+	a.notificationQuery = ""
 	a.commandLogQuery = ""
 	a.commandLogExpanded = nil
 	a.resetCommandLogFilters()

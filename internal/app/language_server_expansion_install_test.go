@@ -38,6 +38,10 @@ func TestLanguageServerExpansionCatalogReleaseAssetSelection(t *testing.T) {
 	}{
 		{id: "clangd", goos: "linux", goarch: "amd64", tag: "19.1.2", name: "clangd-linux-19.1.2.zip"},
 		{id: "clangd", goos: "darwin", goarch: "amd64", tag: "19.1.2", name: "clangd-mac-19.1.2.zip"},
+		{id: "clangd", goos: "darwin", goarch: "arm64", tag: "23.1.0", name: "clangd-mac-23.1.0.zip"},
+		{id: "rust", goos: "linux", goarch: "amd64", name: "rust-analyzer-x86_64-unknown-linux-gnu.gz"},
+		{id: "rust", goos: "darwin", goarch: "arm64", name: "rust-analyzer-aarch64-apple-darwin.gz"},
+		{id: "rust", goos: "windows", goarch: "arm64", name: "rust-analyzer-aarch64-pc-windows-msvc.zip"},
 		{id: "clangd", goos: "windows", goarch: "amd64", tag: "19.1.2", name: "clangd-windows-19.1.2.zip"},
 		{id: "lua", goos: "linux", goarch: "amd64", tag: "3.13.5", name: "lua-language-server-3.13.5-linux-x64.tar.gz"},
 		{id: "lua", goos: "linux", goarch: "arm64", tag: "3.13.5", name: "lua-language-server-3.13.5-linux-arm64.tar.gz"},
@@ -94,7 +98,6 @@ func TestLanguageServerExpansionCatalogReleaseAssetsRejectUnsupportedAndInexactM
 		id, goos, goarch string
 	}{
 		{id: "clangd", goos: "linux", goarch: "arm64"},
-		{id: "clangd", goos: "darwin", goarch: "arm64"},
 		{id: "clangd", goos: "windows", goarch: "arm64"},
 		{id: "clangd", goos: "freebsd", goarch: "amd64"},
 		{id: "lua", goos: "windows", goarch: "arm64"},
@@ -377,8 +380,21 @@ func TestLanguageServerExpansionCSharpPrerequisiteAndIsolatedInstall(t *testing.
 		}
 		return "", exec.ErrNotFound
 	}
+	runLanguageServerInstallCommand = func(_ context.Context, _ string, arguments, _ []string) ([]byte, error) {
+		if !reflect.DeepEqual(arguments, []string{"--version"}) {
+			t.Fatalf("unexpected dotnet invocation: %q", arguments)
+		}
+		return []byte("10.0.405\n"), nil
+	}
+	if _, err := installCSharpLanguageServer(context.Background(), t.TempDir(), profile); err == nil || !strings.Contains(err.Error(), ".NET 11 SDK") {
+		t.Fatalf("old dotnet error = %v", err)
+	}
+
 	calls := 0
 	runLanguageServerInstallCommand = func(_ context.Context, program string, arguments, environment []string) ([]byte, error) {
+		if program == "/tools/dotnet" && reflect.DeepEqual(arguments, []string{"--version"}) {
+			return []byte("11.0.101\n"), nil
+		}
 		calls++
 		if program != "/tools/dotnet" || len(environment) != 0 || len(arguments) != 5 ||
 			!reflect.DeepEqual(arguments[:4], []string{"tool", "install", "csharp-ls", "--tool-path"}) {

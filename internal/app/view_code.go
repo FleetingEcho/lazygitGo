@@ -735,6 +735,8 @@ type codeLanguageServerStatus struct {
 	analyzing  bool
 	missing    bool
 	installing bool
+	removing   bool
+	canEnable  bool
 	failed     bool
 	stopped    bool
 	detail     string
@@ -775,6 +777,45 @@ func (a *app) codeLanguageServerStatuses() []codeLanguageServerStatus {
 	return statuses
 }
 
+// codeLanguageServerRows keeps workspace statuses and offers setup for the
+// current file even before its primary server has been enabled.
+func (a *app) codeLanguageServerRows() []codeLanguageServerStatus {
+	if a.location.IsRemote() {
+		return nil
+	}
+	statuses := a.codeLanguageServerStatuses()
+	document := a.activeCodeDocument()
+	if document == nil || !document.loaded || document.binary {
+		return statuses
+	}
+	// Download shortcuts follow the open file, while running servers for
+	// other files stay visible in the workspace status list.
+	statuses = slices.DeleteFunc(statuses, func(status codeLanguageServerStatus) bool {
+		if !status.missing {
+			return false
+		}
+		profile, ok := languageServerProfileByID(status.id)
+		_, matches := languageServerProfileForPath(profile, document.path)
+		return ok && !matches
+	})
+	profile, ok := a.recommendedLanguageServerProfile(document.path)
+	if !ok || slices.ContainsFunc(statuses, func(status codeLanguageServerStatus) bool { return status.id == profile.ID }) {
+		return statuses
+	}
+	status := codeLanguageServerStatus{
+		id: profile.ID, name: profile.Name,
+		installing: a.lsp.installing[profile.ID], removing: a.lsp.uninstalling[profile.ID],
+	}
+	if !status.installing && !status.removing {
+		status.missing = !a.languageServerExecutableAvailable(profile)
+		status.canEnable = !status.missing && !languageServerProfileEnabled(a.settings.LanguageServers, profile)
+		if !status.missing && !status.canEnable {
+			return statuses
+		}
+	}
+	return slices.Insert(statuses, 0, status)
+}
+
 // codeLanguageServerPresentationChanged compares the status data used by the
 // Code toolbar and its popover. Internal progress details that leave that
 // presentation unchanged do not need a whole-window frame.
@@ -789,19 +830,20 @@ func (a *app) codeLanguageServersButton() {
 	type summary struct {
 		any, failed, running, starting, analyzing, missing, stopped bool
 	}
-	current := live(func() summary {
-		statuses := a.codeLanguageServerStatuses()
+	rows := ui.NewMemoFunc(live(a.codeLanguageServerRows), slices.Equal[[]codeLanguageServerStatus])
+	current := func() summary {
+		statuses := rows.Get()
 		out := summary{any: len(statuses) > 0, stopped: true}
 		for _, status := range statuses {
 			out.running = out.running || status.running
 			out.starting = out.starting || status.starting
 			out.analyzing = out.analyzing || (status.analyzing && !status.failed)
-			out.missing = out.missing || status.missing || status.installing
+			out.missing = out.missing || status.missing || status.installing || status.removing || status.canEnable
 			out.failed = out.failed || status.failed
 			out.stopped = out.stopped && status.stopped
 		}
 		return out
-	})
+	}
 	ui.DynamicOn(current, func(state summary) {
 		if !state.any {
 			// None is installed or running: the icon stays, and opens the
@@ -876,7 +918,7 @@ func (a *app) codeLanguageServersButton() {
 						a.openSettingsSection(settingsPageLSP)
 					}))
 				})
-				ui.For(live(a.codeLanguageServerStatuses),
+				ui.For(rows.Get,
 					func(status codeLanguageServerStatus) codeLanguageServerStatus { return status },
 					a.codeLanguageServerRow)
 			})
@@ -894,6 +936,10 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 		label, color = tr("Error"), theme.Danger
 	case status.installing:
 		label, color = tr("Installing…"), theme.Warning
+	case status.removing:
+		label, color = tr("Removing…"), theme.Warning
+	case status.canEnable:
+		label, color = tr("Disabled"), theme.TextMuted
 	case status.missing:
 		label, color = tr("Download required"), theme.Warning
 	case status.analyzing:
@@ -914,9 +960,17 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 			compactTextButton(navButton(tr("Stop"))).Label(tr("Stop") + " " + status.name).
 				OnClick(handler(func() { a.stopLanguageServerByUser(status.id) }))
 		}
-		if !status.stopped && !status.custom && !status.installing && (status.missing || status.failed) {
+		if status.canEnable {
+			compactTextButton(navButton(tr("Enable"))).Label(tr("Enable") + " " + status.name).
+				OnClick(handler(func() {
+					profile, _ := languageServerProfileByID(status.id)
+					a.enableInstalledLanguageServer(profile)
+				}))
+		}
+		if !status.stopped && !status.custom && !status.installing && !status.removing &&
+			(status.missing || status.failed || status.canEnable) {
 			action := tr("Install managed")
-			if status.missing {
+			if status.missing || status.canEnable {
 				action = tr("Download")
 			}
 			compactTextButton(navButton(action)).Label(action + " " + status.name).

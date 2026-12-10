@@ -606,7 +606,7 @@ func normalizeManagedLanguageServerSettings(id string, profile languageServerPro
 	// Invalid or forged ownership is treated as an external launch setting.
 	// Keeping the executable configuration is safer than discarding it, and
 	// crucially gives the uninstall worker no deletion authority.
-	if !known || profile.Custom || id == "rust" || server.Custom != nil || !validManagedLanguageServerRoot(id, managed.Root) ||
+	if !known || profile.Custom || server.Custom != nil || !validManagedLanguageServerRoot(id, managed.Root) ||
 		!languageServerSettingsReferenceRoot(server, managed.Root) {
 		return nil
 	}
