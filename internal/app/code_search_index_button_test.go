@@ -71,7 +71,7 @@ func TestTruncatedPlainFolderSkipsCodeSearchIndex(t *testing.T) {
 	}
 }
 
-func TestCodeSearchIndexDoubleClickStopsAndRestarts(t *testing.T) {
+func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
 	if !codeSearchIndexingSupported() {
 		t.Skip("Zoekt is unavailable on this platform")
 	}
@@ -90,26 +90,58 @@ func TestCodeSearchIndexDoubleClickStopsAndRestarts(t *testing.T) {
 	a.code.searchIndex = codeSearchIndexState{status: codeSearchIndexChecking, busy: true, cancel: cancel}
 	a.setWorkspaceTab(sectionCode)
 	h.refresh()
-	doubleClick := func(label string) {
-		t.Helper()
-		doubleClickAt(t, h.tester, label)
-		h.refresh()
+	if err := h.tester.Click("Building the code search index"); err != nil {
+		t.Fatal(err)
 	}
-	doubleClick("Building the code search index")
-	if !a.code.searchIndexPaused || ctx.Err() == nil {
-		t.Fatal("double-click did not stop the active index build")
+	h.refresh()
+	if a.codeSearchIndexStopped() || ctx.Err() != nil || !h.tester.HasText("Stop indexing this repository?") {
+		t.Fatal("a click stopped the build without asking")
+	}
+	if err := h.tester.Click("Stop indexing"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !a.codeSearchIndexStopped() || ctx.Err() == nil {
+		t.Fatal("confirming did not stop the index build")
 	}
 	a.resumeCodeSearchIndex()
 	a.invalidateCodeSearchIndex()
+	a.ensureCodeSearchIndex()
 	if state := a.code.searchIndex; state.busy || state.refreshScheduled || state.rebuildScheduled {
-		t.Fatalf("background refresh restarted a paused index: %+v", state)
+		t.Fatalf("background refresh restarted a stopped index: %+v", state)
 	}
 	h.tester.Advance(time.Second)
-	doubleClick("Code search indexing paused")
-	if a.code.searchIndexPaused {
-		t.Fatal("double-click did not resume indexing")
+	if err := h.tester.Click("Code search indexing is stopped"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !a.codeSearchIndexStopped() || !h.tester.HasText("Start indexing this repository?") {
+		t.Fatal("a click started indexing without asking")
+	}
+	if err := h.tester.Click("Start indexing"); err != nil {
+		t.Fatal(err)
+	}
+	if a.codeSearchIndexStopped() {
+		t.Fatal("confirming did not lift the stop")
 	}
 	h.waitFor(t, "the restarted index", func() bool { return a.codeSearchIndexDirectory() != "" })
+}
+
+// A large repository's first build says it may take a while and how to stop it,
+// once.
+func TestLargeRepositoryIndexNoticeIsShownOnce(t *testing.T) {
+	h := menuTestApp(t)
+	a := h.app
+	a.snapshot.Root = t.TempDir()
+	a.noticeHugeCodeSearchIndex(codeSearchIndexHugeFiles - 1)
+	if len(a.pendingToasts) != 0 {
+		t.Fatal("a small repository got the notice")
+	}
+	a.noticeHugeCodeSearchIndex(codeSearchIndexHugeFiles)
+	a.noticeHugeCodeSearchIndex(codeSearchIndexHugeFiles)
+	if len(a.pendingToasts) != 1 || a.pendingToasts[0].onAction == nil {
+		t.Fatalf("toasts = %+v", a.pendingToasts)
+	}
 }
 
 // Opening a repository does not read its files or start the search index: that
@@ -148,5 +180,92 @@ func TestEnteringCodeOrSearchingWantsTheSearchIndex(t *testing.T) {
 	h.refresh()
 	if !a.code.searchIndexWanted {
 		t.Fatal("entering the Code page did not ask for the index")
+	}
+}
+
+// A stopped index has a Start indexing button on the Search tab, which asks
+// before it starts anything.
+func TestStoppedIndexOffersAStartButtonThatAsks(t *testing.T) {
+	if !codeSearchIndexingSupported() {
+		t.Skip("Zoekt is unavailable on this platform")
+	}
+	h := menuTestApp(t)
+	a := h.app
+	a.snapshot.Root = t.TempDir()
+	a.pathCache = t.TempDir()
+	a.code.replaceFiles([]string{"main.txt"})
+	a.code.filesLoaded = true
+	t.Cleanup(a.resetCodeSearchIndex)
+	a.setWorkspaceTab(sectionCode)
+	h.refresh()
+	a.stopCodeSearchIndex()
+	h.refresh()
+	if h.tester.HasText("Indexing is stopped") {
+		t.Fatal("the banner shows on the Files tab")
+	}
+	a.code.sidebar = codeSidebarSearch
+	h.refresh()
+	if !h.tester.HasText("Indexing is stopped") {
+		t.Fatal("a stopped index has no banner on the Search tab")
+	}
+	if err := h.tester.Click("Start indexing"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !h.tester.HasText("Start indexing this repository?") || !a.codeSearchIndexStopped() {
+		t.Fatal("the button did not ask first")
+	}
+}
+
+// Clicking the icon of a repository that is already indexed starts nothing: it
+// says so in a dialog with Cancel, OK and a close button.
+func TestClickingTheReadyIndexIconOnlyShowsAStatement(t *testing.T) {
+	requireCodeSearchIndex(t)
+	h := menuTestApp(t)
+	a := h.app
+	a.snapshot.Root = t.TempDir()
+	a.pathCache = t.TempDir()
+	a.setWorkspaceTab(sectionCode)
+	a.code.searchIndex.status = codeSearchIndexReady
+	a.code.searchIndex.documents = 12
+	h.refresh()
+	requestedBefore, busyBefore := a.code.searchIndex.requested, a.code.searchIndex.busy
+	if err := h.tester.Click("Code search index is ready"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !h.tester.HasText("This repository is already indexed") || !h.tester.HasText("Cancel") || !h.tester.HasText("Close") {
+		t.Fatalf("no statement dialog: %q", h.texts())
+	}
+	if a.code.searchIndex.busy != busyBefore || a.code.searchIndex.requested != requestedBefore {
+		t.Fatal("the click started a build")
+	}
+	if err := h.tester.Click("OK"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if h.tester.HasText("This repository is already indexed") {
+		t.Fatal("OK did not close the dialog")
+	}
+}
+
+// Switching back to a tab revalidates its index quietly: an index that was
+// ready keeps saying so instead of showing the build animation again.
+func TestRevalidatingAReadyIndexIsNotShownAsBuilding(t *testing.T) {
+	requireCodeSearchIndex(t)
+	h := menuTestApp(t)
+	a := h.app
+	a.snapshot.Root = t.TempDir()
+	a.pathCache = t.TempDir()
+	a.setWorkspaceTab(sectionCode)
+	a.code.searchIndex.status = codeSearchIndexReady
+	a.code.searchIndex.documents = 12
+	a.code.searchIndex.busy = true
+	h.refresh()
+	if _, ok := h.tester.Find("Code search index is ready"); !ok {
+		t.Fatal("a ready index being checked is shown as building")
+	}
+	if _, ok := h.tester.Find("Building the code search index"); ok {
+		t.Fatal("the build animation shows for a check")
 	}
 }

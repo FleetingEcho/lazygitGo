@@ -89,7 +89,9 @@ type overviewCommitDetail struct {
 	// folders summarises files by directory, computed once when they arrive.
 	folders       []overviewFolderCount
 	foldersOthers int
-	err           string
+	// large is set when the commit changes more files than are listed here.
+	large bool
+	err   string
 }
 
 // overviewSetup is the "choose repositories" dialog. Its draft is applied only

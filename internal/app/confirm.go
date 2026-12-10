@@ -15,7 +15,10 @@ type confirmRequest struct {
 	detail  string
 	// badges are short facts shown as badges under the message, such as a
 	// tool's version and location. They are already presentation-ready.
-	badges       []confirmBadge
+	badges []confirmBadge
+	// flow reads as a sentence with its two names in badges: "Merging [a]
+	// into [b]". It comes before badges.
+	flow         *confirmFlow
 	confirmLabel string
 	// disabled holds acceptance while the modal's read-only preflight runs.
 	// It does not hide the question or present the preflight as repository work.
@@ -32,6 +35,16 @@ type confirmRequest struct {
 	// warning shows the dialog as a warning, in the warning color, for one that
 	// stops the action rather than asking to confirm it.
 	warning bool
+	// informational shows the dialog as a statement, in the success color, with
+	// a close button at its top right: there is nothing to decide.
+	informational bool
+	// closable adds a close button at the dialog's top right, as Escape.
+	closable bool
+}
+
+// confirmFlow is a source and a target joined by a word, each shown as a badge.
+type confirmFlow struct {
+	lead, source, link, target string
 }
 
 // confirmBadge is one fact in a confirmation: a label, its value and the full
@@ -107,6 +120,9 @@ func (a *app) confirmDialog(request *confirmRequest) {
 	if request.warning {
 		icon, color = conflictIcon, theme.Warning
 	}
+	if request.informational {
+		icon, color = indexIcon, theme.Success
+	}
 	muted := s.TextColor(s.Palette.TextMuted)
 	// A modal-scoped command claims Enter before the focused button,
 	// including Cancel, can consume it as that button's click.
@@ -136,10 +152,21 @@ func (a *app) confirmDialog(request *confirmRequest) {
 					ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
 				})
 				ui.Text(request.title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
+				if request.informational || request.closable {
+					iconButton("Close", "Escape", closeIcon, nil, a.cancelConfirm)
+				}
 			})
 			ui.Text(live(func() string { return request.message })).Style(s.FontSize(15))
 			if request.input != nil {
 				ui.TextArea(bind(request.input)).Label(tr(request.inputLabel)).Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(200))
+			}
+			if flow := request.flow; flow != nil {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					ui.Text(flow.lead).Style(muted)
+					ui.Badge(flow.source).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).Label(flow.source).Tooltip(flow.source)
+					ui.Text(flow.link).Style(muted)
+					ui.Badge(flow.target).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).Label(flow.target).Tooltip(flow.target)
+				})
 			}
 			ui.DynamicOn(func() int { trackUI(); return len(request.badges) }, func(n int) {
 				if n == 0 {
