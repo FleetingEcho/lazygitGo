@@ -716,7 +716,7 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 							// Every branch, local and remote, is the first choice and in
 							// bold. It stands for the empty branch of the filter.
 							if now.every {
-								option(combo, allBranchesChoice).OnClick(handler(func() { text.Set("") })).Children(func() {
+								option(combo, "").OnClick(handler(func() { text.Set("") })).Children(func() {
 									ui.Text(tr("All branches")).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 								})
 							}
@@ -910,10 +910,6 @@ func commitFilterSummary(filter repository.CommitFilter) string {
 	}
 	return summary
 }
-
-// allBranchesChoice is the value of the branch field's "All branches" entry, which
-// no branch can be named.
-const allBranchesChoice = "\x00all-branches"
 
 // filterBranchChoiceLabel shows a detached HEAD choice as Git does, with the
 // commit it sits on; every other choice is its own name.
