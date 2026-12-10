@@ -238,8 +238,10 @@ func (a *app) cockpitCommitRows(state *cockpitCommitBranch) {
 	}
 	ui.ScrollView().TrackScroll(lazyScroll(&state.scroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Basis(0),
 		s.MinHeight(cockpitCommitHistoryMinViewport), s.MaxHeight(cockpitCommitHistoryViewport)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true),
-			themed(func(theme *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(theme), 0, 0) })).Children(func() {
+		// The rows keep a gap, and the list room above and below, so a focused
+		// row's outline is not clipped by the scroll view's edge.
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(4),
+			themed(func(theme *ui.Theme) s.Attr { return s.Padding(3, scrollbarGutter(theme), 3, 3) })).Children(func() {
 			ui.For(live(func() []commitRow {
 				commits := a.cockpitHistoryCommits()
 				commits = commits[:min(len(commits), cockpitCommitHistoryLimit)]

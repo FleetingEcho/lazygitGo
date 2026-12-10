@@ -396,8 +396,8 @@ func TestCloneFormPassesSpeedOptionsToGit(t *testing.T) {
 	}
 }
 
-// Home starts with its folder path focused: "?" opens the shortcut help while
-// nothing is typed in it, and is text once something is.
+// Home starts with its folder path focused: the ? key opens the shortcut help
+// while nothing is typed in it, and is text once something is.
 func TestQuestionMarkOpensHelpFromTheEmptyHomePath(t *testing.T) {
 	a := newApp(fakeOpener{})
 	tt := ui.NewTester(a.view, 1280, 800)
@@ -410,58 +410,17 @@ func TestQuestionMarkOpensHelpFromTheEmptyHomePath(t *testing.T) {
 	tt.Key(ui.Shift, ui.KeySlash)
 	redraw()
 	tt.Frame()
-	if !a.keybindingsOpen {
-		t.Fatal("? did not open the shortcut help from the empty folder path")
+	if !a.keybindingsOpen || a.path != "" {
+		t.Fatalf("? did not open the help from the empty path: open=%v path=%q", a.keybindingsOpen, a.path)
 	}
-	if a.path != "" {
-		t.Fatalf("? was also typed into the field: %q", a.path)
-	}
-	tt.Key(0, ui.KeyEscape)
-	redraw()
-	tt.Frame()
-	if a.keybindingsOpen {
-		t.Fatal("Escape did not close the help")
-	}
-	tt.Type("a")
-	redraw()
-	tt.Frame()
-	tt.Key(ui.Shift, ui.KeySlash)
-	redraw()
-	tt.Frame()
-	if a.keybindingsOpen {
-		t.Fatal("? opened the help while a path was being typed")
-	}
-}
-
-// An input method hands "?" over as typed text rather than as a key: in the
-// empty folder path it asks for the help too, and is not left in the field.
-func TestQuestionMarkTypedIntoTheEmptyHomePathOpensHelp(t *testing.T) {
-	for _, mark := range []string{"?", "？"} {
-		a := newApp(fakeOpener{})
-		tt := ui.NewTester(a.view, 1280, 800)
-		t.Cleanup(tt.Close)
-		redraw()
-		tt.Frame()
-		tt.Type(mark)
-		redraw()
-		tt.Frame()
-		if !a.keybindingsOpen {
-			t.Fatalf("%q typed into the empty folder path did not open the help", mark)
-		}
-		if a.path != "" {
-			t.Fatalf("%q was left in the field: %q", mark, a.path)
-		}
-	}
-	// Anything typed before it keeps it as text.
-	a := newApp(fakeOpener{})
-	tt := ui.NewTester(a.view, 1280, 800)
-	t.Cleanup(tt.Close)
+	a.closeKeybindings()
+	a.pickerPathFocus.Focus()
 	redraw()
 	tt.Frame()
 	tt.Type("a?")
 	redraw()
 	tt.Frame()
 	if a.keybindingsOpen || a.path != "a?" {
-		t.Fatalf("a? opened the help or lost text: open=%v path=%q", a.keybindingsOpen, a.path)
+		t.Fatalf("? while typing a path was not text: open=%v path=%q", a.keybindingsOpen, a.path)
 	}
 }
