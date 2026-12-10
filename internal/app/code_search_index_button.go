@@ -16,16 +16,17 @@ var indexIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" 
 // large, the text color while there is none.
 func (a *app) codeSearchIndexButton() {
 	type state struct {
-		hidden, enabled, paused, building bool
-		status, documents                 int
-		bytes                             int64
-		skips                             string
+		hidden, unsupported, enabled, paused, building bool
+		status, documents                              int
+		bytes                                          int64
+		skips                                          string
 	}
 	ui.DynamicOn(live(func() state {
 		index := a.code.searchIndex
 		out := state{
-			hidden:  a.code.filesTruncated || a.currentZoektRepositoryRoot() == "" || !codeSearchIndexingSupported(),
-			enabled: a.zoektCodeSearchEnabled(), paused: a.codeSearchIndexStopped(),
+			hidden:      a.code.filesTruncated || a.currentZoektRepositoryRoot() == "",
+			unsupported: !codeSearchIndexingSupported(),
+			enabled:     a.zoektCodeSearchEnabled(), paused: a.codeSearchIndexStopped(),
 			// A check of an index that is already ready (as on switching back to
 			// the tab) is quiet: the icon stays "ready" and does not animate as
 			// though the repository were being indexed again.
@@ -40,17 +41,23 @@ func (a *app) codeSearchIndexButton() {
 		if current.hidden {
 			return
 		}
-		a.codeSearchIndexControl(current.building, current.skips)
+		a.codeSearchIndexControl(current.unsupported, current.building, current.skips)
 	})
 }
 
-func (a *app) codeSearchIndexControl(building bool, skips string) {
+func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	theme := ui.Untrack(ui.Current().Theme)
 	index := a.code.searchIndex
 	color := theme.TextMuted
 	var label, tooltip, notice string
 	var run func()
 	switch {
+	case unsupported:
+		// Where the index cannot be built (Windows) the icon stays, dimmed,
+		// so the missing index reads as a limit of the platform, not a fault.
+		color = theme.TextMuted.Alpha(0.5)
+		label = tr("Code search index is not available")
+		tooltip = tr("This platform cannot build the code search index yet, so search uses ripgrep.")
 	case !a.zoektCodeSearchEnabled():
 		label = tr("Code search index is off")
 		tooltip = tr("Code search index is off for this repository. Click to turn it on and build it.")
