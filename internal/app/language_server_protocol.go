@@ -188,6 +188,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 		"capabilities": map[string]any{
 			"workspace": map[string]any{
 				"workspaceFolders": true,
+				"configuration":    true,
 				"inlayHint":        map[string]any{"refreshSupport": launch.Notify != nil},
 			},
 			"window": map[string]any{"workDoneProgress": true},
