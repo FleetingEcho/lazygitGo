@@ -176,6 +176,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 	go func() {
 		defer a.recoverBackground()
 		launch.InitializationOptions = languageServerInitializationOptions(id, dataDir, launch.Root)
+		launch.Settings = languageServerConfiguration(id)
 		if id == "rust" {
 			launch.InitializationOptions = rustLanguageServerInitializationOptions(launch.Root, workspaceFiles, openFiles)
 		}
@@ -308,6 +309,13 @@ func resolveRustCargoWorkspaces(projects map[string]bool) map[string]bool {
 
 func languageServerInitializationOptions(id, dataDir, workspaceRoot string) map[string]any {
 	switch id {
+	case "go":
+		// gopls takes its settings here as well as from workspace/configuration.
+		return map[string]any{"hints": goInlayHints()}
+	case "ruby":
+		return map[string]any{"featuresConfiguration": map[string]any{
+			"inlayHint": map[string]any{"enableAll": true},
+		}}
 	case "neocmake":
 		return map[string]any{"lint": map[string]any{"enable": true}}
 	case "astro":
