@@ -359,6 +359,9 @@ type app struct {
 	// turns every shortcut off; keybindingFilter narrows its list.
 	keybindingsOpen        bool
 	keybindingsCurrentOnly bool
+	// keybindingsFocusFilter takes the keyboard into the list's filter as it
+	// opens, from the Home folder path, whose focus would else stay behind it.
+	keybindingsFocusFilter bool
 	keybindingFilter       string
 	keyEdit                keyEditState
 	// lastInputPointer is true while the latest key or click in a pane was a
@@ -1786,15 +1789,18 @@ func openAppWindow(opener repositoryOpener, path string) {
 		externalOpenFiles.detach(s)
 		s.shutdown()
 	})
-	// A window shown, focused or restored reads its repositories again, so
-	// what another app changed while lazygitGo was hidden appears without an
-	// F5; losing focus or hiding stands the timer aside.
-	inWindow := func(fn func()) func() { return func() { s.postMain(fn) } }
-	win.OnShow(inWindow(s.handleWindowShown))
-	win.OnFocus(inWindow(s.handleWindowFocused))
-	win.OnBlur(inWindow(s.handleWindowBlurred))
-	win.OnHide(inWindow(s.handleWindowHidden))
-	win.OnRestore(inWindow(s.handleWindowShown))
+	// Native events can arrive before handlers are installed, and a window
+	// shown in the background may never receive a blur. Sample the window
+	// itself both at startup and when a queued notification is delivered.
+	syncActivity := func() {
+		s.postMain(func() { s.setWindowActivity(nativeWindowActivity(win)) })
+	}
+	win.OnShow(syncActivity)
+	win.OnFocus(syncActivity)
+	win.OnBlur(syncActivity)
+	win.OnHide(syncActivity)
+	win.OnMinimize(syncActivity)
+	win.OnRestore(syncActivity)
 	// The settings and history are read once the window exists, because the
 	// data directory is resolved from it.
 	s.loadPreferences()
@@ -1809,6 +1815,9 @@ func openAppWindow(opener repositoryOpener, path string) {
 	if queued := externalOpenFiles.attach(s); len(queued) > 0 {
 		s.openExternalPaths(queued)
 	}
+	// Querying a new MyGo window can show its first frame. Restore the tabs
+	// first so that frame sees the user's saved workspace.
+	s.setWindowActivity(nativeWindowActivity(win))
 	s.startAutoRefresh()
 	s.startResourceMonitor()
 }
