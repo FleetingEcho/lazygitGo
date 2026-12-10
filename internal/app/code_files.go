@@ -14,15 +14,47 @@ import (
 // ignore. Deleted index entries and non-file entries, such as submodules, are
 // left out because the Code page edits the working tree.
 var listCodeFiles = func(root string) ([]string, error) {
-	command := exec.Command("git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-	repository.ConfigureBackgroundCommand(command)
-	output, err := command.Output()
+	// Tracked files come with their modes, so symlinks and submodules are told
+	// apart without touching the disk once per file; a repository of hundreds
+	// of thousands of files would otherwise pay that many system calls. Only
+	// the untracked files, which Git cannot describe, and the tracked files
+	// Git reports as deleted need a look.
+	run := func(args ...string) ([]byte, error) {
+		command := exec.Command("git", append([]string{"-C", root}, args...)...)
+		repository.ConfigureBackgroundCommand(command)
+		return command.Output()
+	}
+	cached, err := run("ls-files", "-z", "--stage")
 	if err != nil {
 		return nil, err
 	}
-	seen := make(map[string]bool)
-	paths := make([]string, 0, bytesCount(output, 0))
-	for _, name := range strings.Split(string(output), "\x00") {
+	others, err := run("ls-files", "-z", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	deletedOutput, _ := run("ls-files", "-z", "--deleted")
+	deleted := make(map[string]bool)
+	for _, name := range strings.Split(string(deletedOutput), "\x00") {
+		if name != "" {
+			deleted[name] = true
+		}
+	}
+	seen := make(map[string]bool, bytesCount(cached, 0))
+	paths := make([]string, 0, bytesCount(cached, 0)+bytesCount(others, 0))
+	for _, entry := range strings.Split(string(cached), "\x00") {
+		// "<mode> <object> <stage>\t<path>"
+		meta, name, found := strings.Cut(entry, "\t")
+		if !found || name == "" || seen[name] || deleted[name] || !validCodeRelativePath(name) {
+			continue
+		}
+		if mode, _, _ := strings.Cut(meta, " "); mode != "100644" && mode != "100755" {
+			// A symlink (120000) or a submodule (160000).
+			continue
+		}
+		seen[name] = true
+		paths = append(paths, name)
+	}
+	for _, name := range strings.Split(string(others), "\x00") {
 		if name == "" || !validCodeRelativePath(name) || seen[name] {
 			continue
 		}
