@@ -1027,7 +1027,7 @@ func (a *app) conflictSidesPane() {
 			a.conflictReviewPane()
 		case sides.content != "":
 			view := sides.viewState()
-			view.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize)
+			view.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize, a.settings.BufferFontWeight)
 			view.LineHeight = float32(a.settings.BufferLineHeight)
 			a.keyboardPane("conflict-sides", editor.View(view).Style(s.Grow(1)))
 		}

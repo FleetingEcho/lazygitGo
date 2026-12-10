@@ -57,7 +57,11 @@ func (a *app) offerLanguageServerInstall(path string) {
 		}
 		// Rust keeps its first-use offer. Other servers are offered only
 		// when enabled, so one file does not advertise every optional analyzer.
-		if !configured && profile.ID != "rust" && !profile.EnabledByDefault {
+		if !configured && profile.ID != "rust" && !profile.EnabledByDefault && !profile.OfferOnOpen {
+			continue
+		}
+		// ty is offered for Python only while no other Python server is set up.
+		if profile.ID == "ty" && a.pythonServerPresent() {
 			continue
 		}
 		if a.lsp.installPrompted == nil {
@@ -502,4 +506,15 @@ func executableName(name string) string {
 		return name + ".exe"
 	}
 	return name
+}
+
+// pythonServerPresent reports that BasedPyright is enabled or installed, so a
+// Python file needs no offer of ty.
+func (a *app) pythonServerPresent() bool {
+	profile, ok := languageServerProfileByID("basedpyright")
+	if !ok {
+		return false
+	}
+	server, configured := a.settings.LanguageServers["basedpyright"]
+	return configured && !server.Disabled || a.languageServerExecutableAvailable(profile)
 }

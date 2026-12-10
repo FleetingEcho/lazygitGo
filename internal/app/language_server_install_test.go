@@ -756,3 +756,73 @@ func TestTypeScriptInstallerPinsNativeVersionSevenAndChecksItsExecutable(t *test
 		})
 	}
 }
+
+func TestPythonFileOffersTyOnceAndUsesTheVirtualEnvironment(t *testing.T) {
+	originalLookPath := languageServerLookPath
+	t.Cleanup(func() { languageServerLookPath = originalLookPath })
+	languageServerLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	h := menuTestApp(t)
+	h.app.offerLanguageServerInstall("scripts/run.py")
+	if len(h.app.pendingToasts) != 1 || h.app.pendingToasts[0].title != "Install ty?" || h.app.pendingToasts[0].onAction == nil {
+		t.Fatalf("a Python file must offer ty once: %#v", h.app.pendingToasts)
+	}
+	h.app.offerLanguageServerInstall("scripts/other.py")
+	if len(h.app.pendingToasts) != 1 {
+		t.Fatalf("ty was offered twice: %#v", h.app.pendingToasts)
+	}
+
+	// With BasedPyright set up, ty is not advertised.
+	h.app.pendingToasts, h.app.lsp.installPrompted = nil, nil
+	h.app.settings.LanguageServers = map[string]languageServerSettings{"basedpyright": {}}
+	h.app.offerLanguageServerInstall("scripts/run.py")
+	for _, toast := range h.app.pendingToasts {
+		if toast.title == "Install ty?" {
+			t.Fatalf("ty offered although BasedPyright is set up: %#v", toast)
+		}
+	}
+
+	// The workspace .venv is found, and a configured folder wins.
+	root := t.TempDir()
+	name := "ty"
+	bin := "bin"
+	if runtime.GOOS == "windows" {
+		name, bin = "ty.exe", "Scripts"
+	}
+	for _, folder := range []string{".venv", "env2"} {
+		if err := os.MkdirAll(filepath.Join(root, folder, bin), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, folder, bin, name), []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.app.snapshot.Root = root
+	h.app.settings.LanguageServers = nil
+	profile, _ := languageServerProfileByID("ty")
+	if got := h.app.languageServerCandidates(profile)[0]; got != filepath.Join(root, ".venv", bin, name) {
+		t.Fatalf("the .venv was not preferred: %q", got)
+	}
+	h.app.settings.LanguageServers = map[string]languageServerSettings{"ty": {PythonEnvironment: "env2"}}
+	if got := h.app.languageServerCandidates(profile)[0]; got != filepath.Join(root, "env2", bin, name) {
+		t.Fatalf("the configured environment was not used: %q", got)
+	}
+	if env := h.app.languageServerEnvironmentFor(profile); len(env) != 1 || env[0] != "VIRTUAL_ENV="+filepath.Join(root, "env2") {
+		t.Fatalf("environment = %v", env)
+	}
+}
+
+// Opening a Python file in the editor is what shows the offer: the document's
+// own setup runs although ty is not enabled.
+func TestOpeningAPythonFileShowsTheTyOffer(t *testing.T) {
+	originalLookPath := languageServerLookPath
+	t.Cleanup(func() { languageServerLookPath = originalLookPath })
+	languageServerLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{"tool.py": "print(1)\n"})
+	openRealCodeDocument(t, h, "tool.py")
+	// The harness shows queued toasts at once, so the record that ty was
+	// offered stands for the toast.
+	if !h.app.lsp.installPrompted["ty"] {
+		t.Fatal("opening a Python file did not offer ty")
+	}
+}
