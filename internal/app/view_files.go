@@ -154,6 +154,7 @@ func (a *app) startLineSelection() {
 	state := a.diffState
 	if a.customPatchLineSelectionAvailable() {
 		state = a.commitDiffState
+		setCommitLineSelecting(state, true)
 	}
 	if state != nil {
 		state.SetSelectedLines(editor.DiffLineRange{}, false)
@@ -169,10 +170,18 @@ func (a *app) stopLineSelection() {
 	state := a.diffState
 	if a.customPatchActive() && a.commitDiffState != nil {
 		state = a.commitDiffState
+		setCommitLineSelecting(state, false)
 	}
 	if state != nil {
 		state.SetSelectedLines(editor.DiffLineRange{}, false)
 	}
+}
+
+// setCommitLineSelecting makes the line numbers of a commit's diff pick lines
+// for a Custom Patch, or do nothing.
+func setCommitLineSelecting(state *editor.DiffState, selecting bool) {
+	state.LineSelection = selecting
+	state.Refresh()
 }
 
 // syncLineSelection preserves independent selections across frames. The native
@@ -680,13 +689,14 @@ func (a *app) fileDetailsView() {
 				})
 				return
 			}
-			a.changedFileHeader(current.change.file)
+			a.changedFileHeader(current.change)
 			a.changedFileBody(current.change.file)
 		})
 	})
 }
 
-func (a *app) changedFileHeader(file repository.File) {
+func (a *app) changedFileHeader(change changeRow) {
+	file := change.file
 	editing := live(func() bool { return a.fileEditing })
 	tabbed := live(a.diffTabsVisible)
 	expand := func() { ui.Show(func() bool { return !editing() }, a.expandDiffButton) }
@@ -718,7 +728,11 @@ func (a *app) changedFileHeader(file repository.File) {
 					a.diffWrapButton()
 					return
 				}
-				ui.Show(liveBool(func() bool { return a.diffEditAvailable(file.Path) }), func() {
+				// The pencil stays through a reload, or the row would jump.
+				ui.Show(liveBool(func() bool {
+					change, ok := a.selectedChange()
+					return a.diffEditAvailable(file.Path) || a.staleDiff() != nil && ok && diffEditable(change)
+				}), func() {
 					iconButton("Edit in diff", "Edit the file here, with its changes marked", editIcon, nil, a.startDiffEdit)
 				})
 			})
@@ -737,15 +751,16 @@ func (a *app) changedFileHeader(file repository.File) {
 		})
 	})
 	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-		ui.Text(file.Status).Style(s.Width(30), s.FontWeight(s.Bold),
+		// Only the side on screen: a file changed both ways is listed in each
+		// section, and the header speaks for the one chosen.
+		ui.Text(changeStatusLetter(change)).Style(s.Width(30), s.FontWeight(s.Bold),
 			themed(func(t *ui.Theme) s.Attr { return s.TextColor(statusColor(t, file)) }))
 		if file.HasMergeConflicts {
 			ui.Badge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 		} else {
-			if file.Staged {
+			if change.staged {
 				ui.Badge(tr("Staged"))
-			}
-			if file.Unstaged {
+			} else {
 				ui.Badge(tr("Unstaged"))
 			}
 		}
@@ -789,10 +804,20 @@ func (a *app) changedFileDiffBody(file repository.File) {
 		blame                                           *editor.State
 		diff                                            *editor.DiffState
 		media                                           *mediaReview
+		stale                                           *editor.DiffState
+		slow                                            bool
 	}
 	ui.DynamicOn(live(func() pane {
-		return pane{a.fileEditing, a.blameLoading, a.diffLoading, a.blameNewFile, a.blameError,
-			a.diffError, a.blameState, a.diffState, a.diffMedia}
+		now := pane{editing: a.fileEditing, blameLoading: a.blameLoading, diffLoading: a.diffLoading,
+			uncommitted: a.blameNewFile, blameError: a.blameError, diffError: a.diffError,
+			blame: a.blameState, diff: a.diffState, media: a.diffMedia}
+		// As in History: a quick read swaps one diff for the next, and only
+		// a slow one shows that it is loading.
+		now.slow = a.loadingVisible("changes-diff-pane", a.diffLoading) && a.diffLoading
+		if !now.slow {
+			now.stale = a.staleDiff()
+		}
+		return now
 	}), func(current pane) {
 		if current.editing {
 			a.fileEditPane()
@@ -806,8 +831,12 @@ func (a *app) changedFileDiffBody(file repository.File) {
 			loadingPane("Loading blame", "Loading blame…")
 		case current.blame != nil:
 			a.changedFileBlame(current.blame, current.uncommitted)
-		case current.diffLoading:
+		case current.diffLoading && current.slow:
 			loadingPane("Loading diff", "Loading diff…")
+		case current.diffLoading && current.stale != nil:
+			a.keyboardDiffViewer(current.stale)
+		case current.diffLoading:
+			ui.Column().Style(s.Grow(1))
 		case current.diffError != "":
 			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Text(current.diffError).Style(s.TextColor(s.Palette.Danger))
@@ -831,7 +860,7 @@ func (a *app) changedFileDiffBody(file repository.File) {
 				return
 			}
 			ui.Show(live(a.lineSelectionAvailable), func() { a.lineSelectionControls(true) })
-			a.keyboardDiffViewer(current.diff)
+			a.editOnClick(a.keyboardDiffViewer(current.diff), file.Path)
 		}
 	})
 }
@@ -890,13 +919,14 @@ func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, un
 			OnClick(handler(func() { a.beginStageFile(file, false) }))
 	}
 	if !file.Deleted {
-		menu.Item(tr(sendToTerminalLabel)).Shortcut(ui.Cmd|ui.Alt, ui.KeyT).OnClick(handler(func() {
+		services := currentServices()
+		menu.Item(tr(copyLineReferenceLabel)).Shortcut(ui.Cmd|ui.Alt, ui.KeyC).OnClick(handler(func() {
 			// A row's menu may be of a file other than the one shown.
 			if change, ok := a.selectedChange(); ok && change.file.Path == file.Path {
-				a.sendChangeToTerminal()
+				a.copyChangeLineReference(services)
 				return
 			}
-			a.sendReferenceToTerminal(file.Path, 0, 0)
+			a.copyLineReference(services, file.Path, 0, 0)
 		}))
 		menu.Item(tr("Blame")).Shortcut(a.menuKey("Changes", 0, ui.KeyB)).Disabled(a.actionBusy).
 			OnClick(handler(a.beginBlame))
