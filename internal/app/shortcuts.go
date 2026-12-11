@@ -60,6 +60,35 @@ func (a *app) emptyPickerPathFocused() bool {
 		a.pickerPathFocus.Valid() && a.pickerPathFocus.Focused()
 }
 
+// helpKeyFromText opens the shortcut help on "?" from the two text fields that
+// hold the keyboard without the user typing in them: Home's empty folder path
+// and a field a click on plain space focused. A window shortcut of a key that
+// types steps aside while a field takes text, so these go by an ancestor's key.
+func (a *app) helpKeyFromText(event ui.KeyEvent) bool {
+	if !a.textFocused() {
+		return false
+	}
+	bound := false
+	for _, b := range a.keysOf("global/shortcuts-page") {
+		if b.mods == event.Mods && b.key == event.Key {
+			bound = true
+		}
+	}
+	if !bound {
+		return false
+	}
+	switch {
+	case a.emptyPickerPathFocused():
+		a.openCurrentKeybindings()
+	case a.blankFocus.Valid() && a.blankFocus.FocusWithin():
+		a.blankFocus = ui.Element{}
+		a.openCurrentKeybindings()
+	default:
+		return false
+	}
+	return true
+}
+
 // textFocused reports whether the focus is where typing goes.
 func (a *app) textFocused() bool { return a.keyWindow != nil && a.keyWindow.FocusTakesText() }
 
