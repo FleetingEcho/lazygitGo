@@ -173,13 +173,16 @@ macOS 和 Windows 需要[一次性配置（英文）](docs/guide.md#open-a-repos
 - 自定义命令支持 `{{branch}}`、`{{file}}` 等占位符和可选快捷键。
 - **优化仓库性能**：开启 Git 文件系统监视器、未跟踪缓存、commit-graph，并可选择开启后台维护。大型仓库打开时会提示一次。
 - 可配置的后台获取与清理、20 种配色、自定义字体，以及带签名验证的应用内更新。
-- **六种界面语言**：English、简体中文、繁體中文、日本語、Español 和 Français。菜单、对话框、提示、错误信息和命令面板均已翻译，见下方截图。
+- **六种界面语言**：English、简体中文、繁體中文、日本語、Español 和 Français。菜单、对话框、提示、错误信息和命令面板均已翻译。
 
 ## 截图
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="概览：贡献者、提交活动、语言、分支健康和工作区"></a><br><sub>概览</sub></td>
+    <td colspan="2" align="center"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="概览：贡献者、提交活动、语言、分支健康和工作区" width="50%"></a><br><sub>概览</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/changes.png"><img src="docs/screenshots/changes.png" alt="变更：已暂存和未暂存的文件、提交框与左右对照的差异"></a><br><sub>变更</sub></td>
     <td width="50%"><a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" alt="历史：提交列表、变更文件与左右对照的差异"></a><br><sub>历史</sub></td>
   </tr>
   <tr>
@@ -188,34 +191,27 @@ macOS 和 Windows 需要[一次性配置（英文）](docs/guide.md#open-a-repos
   </tr>
   <tr>
     <td width="50%"><a href="docs/screenshots/compare_refs.png"><img src="docs/screenshots/compare_refs.png" alt="比较引用：只在某个引用里的提交、变更文件与差异"></a><br><sub>比较引用</sub></td>
-    <td width="50%"><a href="docs/screenshots/reflog.png"><img src="docs/screenshots/reflog.png" alt="引用日志：筛选、所选条目的文件与差异"></a><br><sub>引用日志</sub></td>
-  </tr>
-  <tr>
     <td width="50%"><a href="docs/screenshots/worktree.png"><img src="docs/screenshots/worktree.png" alt="关联工作树及所选工作树的未提交更改与差异"></a><br><sub>工作树</sub></td>
-    <td width="50%"><a href="docs/screenshots/merge_conflict.png"><img src="docs/screenshots/merge_conflict.png" alt="合并冲突解决器：Keep HEAD、Take Incoming 与 Both"></a><br><sub>冲突解决器</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/review_pr.png"><img src="docs/screenshots/review_pr.png" alt="Pull Request 页面：已合并的拉取请求，含概览、提交、变更和检查"></a><br><sub>评审拉取请求</sub></td>
-    <td width="50%"><a href="docs/screenshots/support_private_git_host.png"><img src="docs/screenshots/support_private_git_host.png" alt="添加 Git 服务器表单：提供方、服务器地址、项目、议题链接和可选令牌"></a><br><sub>私有和自建 Git 服务器</sub></td>
+    <td width="50%"><a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="带文件树、多标签页和语法高亮的代码编辑器"></a><br><sub>编辑器</sub></td>
+    <td width="50%"><a href="docs/screenshots/blame_in_editor.png"><img src="docs/screenshots/blame_in_editor.png" alt="内置编辑器里的 blame，被追溯的行上方显示提交卡片"></a><br><sub>编辑器内的 blame</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="代码编辑器与内容搜索"></a><br><sub>编辑器与搜索</sub></td>
-    <td width="50%"><a href="docs/screenshots/git_blame.png"><img src="docs/screenshots/git_blame.png" alt="编辑器内的行内 blame 与提交卡片"></a><br><sub>编辑器内的 blame</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/file_history.png"><img src="docs/screenshots/file_history.png" alt="文件历史"></a><br><sub>文件历史</sub></td>
     <td width="50%"><a href="docs/screenshots/command_palette.png"><img src="docs/screenshots/command_palette.png" alt="命令面板"></a><br><sub>命令面板</sub></td>
-  </tr>
-  <tr>
     <td width="50%"><a href="docs/screenshots/keyboard_shortcuts.png"><img src="docs/screenshots/keyboard_shortcuts.png" alt="可搜索的快捷键列表"></a><br><sub>快捷键</sub></td>
-    <td width="50%"><a href="docs/screenshots/terminal.png"><img src="docs/screenshots/terminal.png" alt="停靠在工作区旁的内置终端"></a><br><sub>内置终端</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><a href="docs/screenshots/i18n.png"><img src="docs/screenshots/i18n.png" alt="中文界面，浅色主题，已打开提交菜单" width="50%"></a><br><sub>界面语言 · 浅色主题</sub></td>
+    <td width="50%"><a href="docs/screenshots/commit_context_menu.png"><img src="docs/screenshots/commit_context_menu.png" alt="提交右键菜单：自定义补丁、复制、改写历史、重置、二分查找、挑选与比较"></a><br><sub>提交菜单</sub></td>
+    <td width="50%"><a href="docs/screenshots/file_context_menu.png"><img src="docs/screenshots/file_context_menu.png" alt="提交文件右键菜单：在编辑器中打开、在标签页或编辑器中 blame、查找文件历史"></a><br><sub>文件菜单</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/github_light_theme.png"><img src="docs/screenshots/github_light_theme.png" alt="GitHub 浅色主题"></a><br><sub>浅色主题</sub></td>
+    <td width="50%"><a href="docs/screenshots/high_contrast_dark_theme.png"><img src="docs/screenshots/high_contrast_dark_theme.png" alt="高对比度深色主题"></a><br><sub>高对比度深色主题</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>截图中展示的是开源项目 <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> 的仓库，冲突和工作树视图使用一个小型演示仓库。</sub></p>
+<p align="center"><sub>截图中展示的是 Linux 内核仓库，工作树视图使用它的一个临时工作树。</sub></p>
 
 ## 键盘优先
 

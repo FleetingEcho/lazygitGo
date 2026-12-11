@@ -182,13 +182,16 @@ the command; on macOS the app adds it, or asks once for a password
 - Add **custom commands** with placeholders such as `{{branch}}` and `{{file}}`, and optional shortcuts.
 - **Optimize repository performance** turns on Git's file system monitor, untracked cache, commit-graph and, if you choose, background maintenance. Large repositories get a one-time suggestion.
 - Configurable background fetch and prune, 20 colour palettes, custom fonts and signed in-app updates.
-- **Six interface languages**: English, 简体中文, 繁體中文, 日本語, Español and Français. Menus, dialogs, tooltips, errors and the command palette are all translated. See the screenshot below.
+- **Six interface languages**: English, 简体中文, 繁體中文, 日本語, Español and Français. Menus, dialogs, tooltips, errors and the command palette are all translated.
 
 ## Screenshots
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="Overview: contributors, commit activity, languages, branch health and the working tree"></a><br><sub>Overview</sub></td>
+    <td colspan="2" align="center"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="Overview: contributors, commit activity, languages, branch health and the working tree" width="50%"></a><br><sub>Overview</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/changes.png"><img src="docs/screenshots/changes.png" alt="Changes: staged and unstaged files, a commit box and a side-by-side diff"></a><br><sub>Changes</sub></td>
     <td width="50%"><a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" alt="History with the commit list, changed files and a side-by-side diff"></a><br><sub>History</sub></td>
   </tr>
   <tr>
@@ -197,34 +200,27 @@ the command; on macOS the app adds it, or asks once for a password
   </tr>
   <tr>
     <td width="50%"><a href="docs/screenshots/compare_refs.png"><img src="docs/screenshots/compare_refs.png" alt="Compare refs: commits only in one ref, changed files and the diff"></a><br><sub>Compare refs</sub></td>
-    <td width="50%"><a href="docs/screenshots/reflog.png"><img src="docs/screenshots/reflog.png" alt="Reflog with its filter, the chosen entry's files and diff"></a><br><sub>Reflog</sub></td>
-  </tr>
-  <tr>
     <td width="50%"><a href="docs/screenshots/worktree.png"><img src="docs/screenshots/worktree.png" alt="Linked worktrees with the chosen worktree's uncommitted changes and diff"></a><br><sub>Worktrees</sub></td>
-    <td width="50%"><a href="docs/screenshots/merge_conflict.png"><img src="docs/screenshots/merge_conflict.png" alt="Merge conflict resolver with Keep HEAD, Take Incoming and Both"></a><br><sub>Conflict resolver</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/review_pr.png"><img src="docs/screenshots/review_pr.png" alt="Pull Request page: a merged pull request with Overview, Commits, Changes and Checks"></a><br><sub>Review pull requests</sub></td>
-    <td width="50%"><a href="docs/screenshots/support_private_git_host.png"><img src="docs/screenshots/support_private_git_host.png" alt="Add Git host form with provider, server address, project, issue links and an optional token"></a><br><sub>Private and self-hosted Git hosts</sub></td>
+    <td width="50%"><a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="Code editor with a file tree, open tabs and syntax highlighting"></a><br><sub>Editor</sub></td>
+    <td width="50%"><a href="docs/screenshots/blame_in_editor.png"><img src="docs/screenshots/blame_in_editor.png" alt="Blame in the built-in editor, with a commit card over the blamed line"></a><br><sub>Blame in the editor</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="Code editor with content search"></a><br><sub>Editor and search</sub></td>
-    <td width="50%"><a href="docs/screenshots/git_blame.png"><img src="docs/screenshots/git_blame.png" alt="Inline blame with a commit card over the editor"></a><br><sub>Blame in the editor</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/file_history.png"><img src="docs/screenshots/file_history.png" alt="File history"></a><br><sub>File history</sub></td>
     <td width="50%"><a href="docs/screenshots/command_palette.png"><img src="docs/screenshots/command_palette.png" alt="Command Palette"></a><br><sub>Command Palette</sub></td>
-  </tr>
-  <tr>
     <td width="50%"><a href="docs/screenshots/keyboard_shortcuts.png"><img src="docs/screenshots/keyboard_shortcuts.png" alt="Searchable keyboard shortcut list"></a><br><sub>Keyboard shortcuts</sub></td>
-    <td width="50%"><a href="docs/screenshots/terminal.png"><img src="docs/screenshots/terminal.png" alt="Built-in terminal docked beside the workspace"></a><br><sub>Built-in terminal</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><a href="docs/screenshots/i18n.png"><img src="docs/screenshots/i18n.png" alt="Chinese interface, light theme, with the commit menu open" width="50%"></a><br><sub>Interface languages · light theme</sub></td>
+    <td width="50%"><a href="docs/screenshots/commit_context_menu.png"><img src="docs/screenshots/commit_context_menu.png" alt="Commit context menu: custom patch, copy, rewrite history, reset, bisect, cherry-pick and compare"></a><br><sub>Commit menu</sub></td>
+    <td width="50%"><a href="docs/screenshots/file_context_menu.png"><img src="docs/screenshots/file_context_menu.png" alt="Commit file context menu: open in the editor, blame in a tab or in the editor, find file histories"></a><br><sub>File menu</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/github_light_theme.png"><img src="docs/screenshots/github_light_theme.png" alt="GitHub light theme"></a><br><sub>Light theme</sub></td>
+    <td width="50%"><a href="docs/screenshots/high_contrast_dark_theme.png"><img src="docs/screenshots/high_contrast_dark_theme.png" alt="High-contrast dark theme"></a><br><sub>High-contrast dark theme</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub>Screenshots show the open-source <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> repository, plus a small demo repository for the conflict and worktree views.</sub></p>
+<p align="center"><sub>Screenshots show the Linux kernel repository, plus a temporary worktree of it for the Worktrees view.</sub></p>
 
 ## Keyboard first
 
