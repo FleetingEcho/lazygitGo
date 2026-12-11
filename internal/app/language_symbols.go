@@ -347,10 +347,8 @@ func (a *app) languageSymbolPanel(document *codeDocument, state *languageSymbols
 		})
 		iconButton("Close outline", "Escape", closeIcon, nil, a.closeCodeLanguageDialog)
 	})
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Padding(4, 8), s.Background(s.Palette.Surface),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
-		ui.Icon(searchIcon).Style(s.FontSize(14), muted)
-		input := ui.TextInputBase(bind(&state.query))
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
+		input := ui.SearchField(bind(&state.query))
 		input.Placeholder(tr("Search document symbols"))
 		input.OnTextKey(func(key ui.TextKey) bool {
 			if document == nil || (key.Key != ui.KeyDown && (key.Key != ui.KeyEnter || key.Mods != 0)) {
@@ -375,12 +373,6 @@ func (a *app) languageSymbolPanel(document *codeDocument, state *languageSymbols
 			return true
 		})
 		state.searchFocus = recordedField(input.Element).Label(tr("Search document symbols")).AutoFocus().Style(s.Grow(1), s.MinWidth(0))
-		ui.Show(live(func() bool { return state.query != "" }), func() {
-			flatIconButton("Clear symbol search", "Clear symbol search", closeIcon, 11, 3, nil, func() {
-				state.query = ""
-				state.searchFocus.Focus()
-			})
-		})
 	})
 	a.languageSymbolsFilterButtons()
 	a.languageSymbolsToolbar()
