@@ -15,6 +15,9 @@ func (s *gitSession) StashKeepingIndex(ctx context.Context, message string) erro
 	}
 	message = stashMessageOrDefault(message)
 	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
+		if err := s.unmarkIntentToAdd(); err != nil {
+			return err
+		}
 		staged, err := s.gitText("diff", "--cached", "--name-only")
 		if err != nil {
 			return fmt.Errorf("stash and keep staged changes: %w", err)
@@ -79,4 +82,31 @@ func stashMessageOrDefault(message string) string {
 		return message
 	}
 	return "Desktop stash"
+}
+
+// unmarkIntentToAdd turns the files added with "git add -N" back into plain
+// untracked files. git stash fails on an index that holds one ("Entry not
+// uptodate"), and such an entry has no content to lose; the file itself is
+// untouched and an --include-untracked stash then takes it like any other.
+func (s *gitSession) unmarkIntentToAdd() error {
+	output, err := s.cmd.New([]string{"git", "diff-files", "--raw", "-z", "--no-renames", "--diff-filter=A"}).RunWithOutput()
+	if err != nil {
+		return fmt.Errorf("look for intent-to-add files: %w: %s", err, strings.TrimSpace(output))
+	}
+	fields := strings.Split(output, "\x00")
+	args := []string{"git", "--literal-pathspecs", "reset", "-q", "--"}
+	count := 0
+	for index := 0; index+1 < len(fields); index += 2 {
+		if strings.HasPrefix(fields[index], ":000000 ") {
+			args = append(args, fields[index+1])
+			count++
+		}
+	}
+	if count == 0 {
+		return nil
+	}
+	if output, err := s.cmd.New(args).RunWithOutput(); err != nil {
+		return fmt.Errorf("unmark intent-to-add files: %w: %s", err, strings.TrimSpace(output))
+	}
+	return nil
 }

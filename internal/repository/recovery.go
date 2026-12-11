@@ -111,13 +111,20 @@ func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, n
 	}
 	var hash string
 	trackedChanges := true
-	if !archive.HasUnmerged {
+	// Git's own stash cannot save an index that holds an intent-to-add entry
+	// ("git add -N"): it fails with "Entry not uptodate". Such a workspace is
+	// saved the way an unmerged one is, entry by entry.
+	intentToAdd, err := s.hasIntentToAddEntries()
+	if err != nil {
+		return WorkSnapshot{}, err
+	}
+	if !archive.HasUnmerged && !intentToAdd {
 		trackedChanges, err = s.hasTrackedWorkspaceChanges()
 		if err != nil {
 			return WorkSnapshot{}, fmt.Errorf("inspect recovery worktree: %w", err)
 		}
 	}
-	if archive.HasUnmerged || !trackedChanges {
+	if archive.HasUnmerged || intentToAdd || !trackedChanges {
 		hash, err = s.captureRawWorkSnapshot(ctx, name, archive)
 	} else {
 		hash, err = s.gitText("stash", "create", name)
@@ -159,6 +166,16 @@ func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, n
 		return WorkSnapshot{}, fmt.Errorf("publish recovery: %w: %s", err, strings.TrimSpace(output))
 	}
 	return WorkSnapshot{ID: hash, Hash: hash, Kind: kind, Name: name, CreatedAt: time.Now().Unix()}, nil
+}
+
+// hasIntentToAddEntries reports files added with "git add -N": in the index
+// with no content yet, which diff-files reports as additions.
+func (s *gitSession) hasIntentToAddEntries() (bool, error) {
+	output, err := s.cmd.New([]string{"git", "diff-files", "--raw", "-z", "--no-renames", "--diff-filter=A"}).RunWithOutput()
+	if err != nil {
+		return false, fmt.Errorf("look for intent-to-add files: %w: %s", err, strings.TrimSpace(output))
+	}
+	return strings.Contains(output, ":000000 "), nil
 }
 
 // hasTrackedWorkspaceChanges distinguishes a genuinely clean tracked state
