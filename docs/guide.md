@@ -706,6 +706,27 @@ license and a configure or Kconfig step, for example a Linux kernel tree). The
 folders skipped in the open repository are listed under the switch. Turn it off
 to search them.
 
+## jj repositories
+
+A colocated [jj](https://jj-vcs.github.io/jj/) repository (a folder with both
+`.jj` and `.git`) opens with jj when `jj` is on the `PATH`, on this computer or
+on the SSH host:
+
+- A **jj** badge beside the repository name in the header shows that jj reads
+  the repository.
+- Each refresh records the working tree in the working-copy commit.
+- **History** shows the log of your `revsets.log` revset. Each commit shows its
+  change ID and the marks *Working copy*, *Conflict*, *Empty* and *Immutable*.
+- **Reflog** shows the jj operation log.
+- The header names the bookmarks of the working-copy commit, or of its parent.
+- Git actions that change the history or the working copy are turned off.
+  Fetch, push and tags still work. Use jj for all other changes.
+
+To open these repositories with Git only, turn off **Settings → Read jj
+repositories with jj**. The change applies to repositories that you open after
+it. A jj repository that is not colocated (no `.git` folder) is not supported.
+Run `jj git colocation enable` in it first.
+
 ## Large repositories and refresh
 
 ### Repository performance settings
