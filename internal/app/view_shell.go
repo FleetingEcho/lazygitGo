@@ -735,7 +735,32 @@ func (a *app) sectionVisible(section int) bool {
 	if section == sectionHistory && a.overviewCommitTarget.Hash != "" {
 		return true
 	}
+	if a.jjMode() && jjUnsupportedSection(section) {
+		return false
+	}
 	return slices.Contains(a.settings.VisibleSections, workspaceSectionIDs[section])
+}
+
+// jjUnsupportedSection names the pages that manage Git state jj has no
+// counterpart for: jj keeps no stash, its workspaces are not Git worktrees or
+// submodules, and a pull request starts from the current Git branch.
+func jjUnsupportedSection(section int) bool {
+	return section == sectionStash || section == sectionWorktrees || section == sectionSubmodules ||
+		section == sectionPullRequests
+}
+
+// sectionLabel is the untranslated sidebar name of a page. A jj repository
+// has bookmarks and an operation log where Git has branches and a reflog.
+func (a *app) sectionLabel(section int) string {
+	if a.jjMode() {
+		switch section {
+		case sectionBranches:
+			return "Bookmarks"
+		case sectionReflog:
+			return "Operation log"
+		}
+	}
+	return workspaceSections[section]
 }
 
 // orderedSections lists every page in the user's chosen order.
@@ -848,7 +873,7 @@ func (a *app) navView() {
 						}
 						return s.TextColor(s.Palette.TextMuted)
 					}))
-					ui.Text(tr(workspaceSections[section])).Style(s.Grow(1), s.SingleLine(true))
+					ui.Text(live(func() string { return tr(a.sectionLabel(section)) })).Style(s.Grow(1), s.SingleLine(true))
 					ui.Show(liveBool(func() bool { return a.sectionCountShown(section) && a.sectionCount(section) > 0 }), func() {
 						ui.Badge(live(func() string { return strconv.Itoa(a.sectionCount(section)) }))
 					})

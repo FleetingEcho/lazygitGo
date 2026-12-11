@@ -335,3 +335,153 @@ func TestJJChangesUsesMergedParentsAndNativeConflicts(t *testing.T) {
 		t.Errorf("commit files: %+v, %v", files, err)
 	}
 }
+
+// Code search walks jj's commits: it finds an edit that only the working-copy
+// commit has, and it does not find one that was abandoned.
+func TestJJHistorySearchReadsJJCommits(t *testing.T) {
+	dir := newJJRepository(t)
+	writeFile(t, filepath.Join(dir, "wc.txt"), "needle-in-the-working-copy\n")
+	session := openJJ(t, dir, true)
+	ctx := context.Background()
+	snapshot, err := session.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	search := func(query HistoryChangeQuery) HistoryChangePage {
+		t.Helper()
+		page, err := session.(HistoryChangeSession).SearchHistoryChanges(snapshot.ReadContext(ctx), query, HistoryChangeCursor{}, nil)
+		if err != nil {
+			t.Fatalf("search %+v: %v", query, err)
+		}
+		return page
+	}
+	for _, occurrences := range []bool{false, true} {
+		page := search(HistoryChangeQuery{Text: "needle-in-the-working-copy", Occurrences: occurrences})
+		if len(page.Hits) != 1 || page.Hits[0].Commit.Hash != snapshot.Commits[0].Hash || page.Hits[0].Path != "wc.txt" {
+			t.Errorf("occurrences %v: hits %+v, want the working-copy commit %s", occurrences, page.Hits, snapshot.Commits[0].Hash)
+		}
+	}
+	if page := search(HistoryChangeQuery{Text: "needle-in-the-working-copy", Ref: "main"}); len(page.Hits) != 0 {
+		t.Errorf("a search up to main found the working copy's edit: %+v", page.Hits)
+	}
+
+	runJJ(t, dir, "new", "main", "-m", "doomed")
+	writeFile(t, filepath.Join(dir, "doomed.txt"), "needle-in-an-abandoned-change\n")
+	snapshot, err = session.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := search(HistoryChangeQuery{Text: "needle-in-an-abandoned-change"}); len(page.Hits) != 1 {
+		t.Fatalf("the visible change was not found: %+v", page.Hits)
+	}
+	runJJ(t, dir, "abandon", "@")
+	snapshot, err = session.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := search(HistoryChangeQuery{Text: "needle-in-an-abandoned-change"}); len(page.Hits) != 0 {
+		t.Errorf("the search found an abandoned change: %+v", page.Hits)
+	}
+	if page := search(HistoryChangeQuery{Text: "needle-in-an-abandoned-change", AllBranches: true}); len(page.Hits) != 0 {
+		t.Errorf("a search of all branches found an abandoned change: %+v", page.Hits)
+	}
+}
+
+// A comparison can name the working-copy commit and bookmarks, which Git does
+// not know as refs.
+func TestJJCompareNamesCommitsWithJJ(t *testing.T) {
+	dir := newJJRepository(t)
+	runJJ(t, dir, "new", "main", "-m", "side")
+	writeFile(t, filepath.Join(dir, "side.txt"), "s\n")
+	runJJ(t, dir, "bookmark", "create", "side", "-r", "@")
+	session := openJJ(t, dir, true)
+	ctx := context.Background()
+	snapshot, err := session.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	comparer := session.(*gitSession)
+	for _, ends := range [][2]string{{"main", "@"}, {"main", "side"}, {"refs/heads/main", "HEAD"}} {
+		comparison, err := comparer.CompareCommits(snapshot.ReadContext(ctx), ends[0], ends[1], 10)
+		if err != nil || len(comparison.Ahead) != 1 || comparison.Ahead[0].Subject != "side" || len(comparison.Behind) != 0 {
+			t.Errorf("compare %v: %+v, %v; want one commit, side, ahead", ends, comparison, err)
+		}
+		files, err := session.CompareFiles(snapshot.ReadContext(ctx), ends[0], ends[1], DiffOptions{})
+		if err != nil || len(files) != 1 || files[0].Path != "side.txt" {
+			t.Errorf("compare files %v: %+v, %v", ends, files, err)
+		}
+	}
+}
+
+// A file's history in a jj repository continues past a rename, and its
+// commits keep their jj change IDs.
+func TestJJFileHistoryFollowsRenames(t *testing.T) {
+	dir := newJJRepository(t)
+	runJJ(t, dir, "new", "main", "-m", "rename")
+	if err := os.Rename(filepath.Join(dir, "a.txt"), filepath.Join(dir, "renamed.txt")); err != nil {
+		t.Fatal(err)
+	}
+	runJJ(t, dir, "new", "-m", "edit")
+	writeFile(t, filepath.Join(dir, "renamed.txt"), "a\nmore\n")
+	session := openJJ(t, dir, true)
+	ctx := context.Background()
+	if _, err := session.Snapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	commits, err := session.(*gitSession).FileCommits(ctx, "renamed.txt", 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var subjects []string
+	for _, commit := range commits {
+		subjects = append(subjects, commit.Subject)
+		if commit.ChangeID == "" {
+			t.Errorf("commit %q has no jj change ID", commit.Subject)
+		}
+	}
+	if want := []string{"edit", "rename", "first"}; !slices.Equal(subjects, want) {
+		t.Errorf("history of the renamed file = %q, want %q", subjects, want)
+	}
+}
+
+// The description box writes with jj: Describe keeps the working-copy commit,
+// Commit finishes it and starts a new one, and both keep the edits in it.
+func TestJJWriteDescribesAndCommitsTheWorkingCopy(t *testing.T) {
+	dir := newJJRepository(t)
+	session := openJJ(t, dir, true)
+	ctx := context.Background()
+	writer := session.(JJWriteSession)
+	if err := writer.JJDescribe(ctx, ""); err == nil {
+		t.Error("an empty description was accepted")
+	}
+	if err := writer.JJDescribe(ctx, "add the new file"); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := session.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wc := snapshot.Commits[0]
+	if !wc.WorkingCopy || wc.Subject != "add the new file" || wc.Empty {
+		t.Fatalf("after Describe the working copy is %+v", wc)
+	}
+	if err := writer.JJCommit(ctx, "add the new file, finished"); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err = session.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Commits) < 3 || !snapshot.Commits[0].WorkingCopy || !snapshot.Commits[0].Empty ||
+		snapshot.Commits[1].Subject != "add the new file, finished" || snapshot.Commits[1].ChangeID != wc.ChangeID {
+		t.Fatalf("after Commit the log is %+v", snapshot.Commits)
+	}
+	SetJJEnabled(false)
+	plain, err := Opener{}.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plain.(JJWriteSession).JJCommit(ctx, "x"); err == nil {
+		t.Error("jj wrote in a repository that Git reads")
+	}
+}

@@ -80,27 +80,45 @@ func (s *gitSession) SearchHistoryChanges(ctx context.Context, query HistoryChan
 	if path.IsAbs(scope) || scope == ".." || strings.HasPrefix(scope, "../") || strings.ContainsRune(scope, 0) {
 		return page, fmt.Errorf("enter a repository-relative path")
 	}
-	if cursor.revisions == "" {
-		revisions, err := s.historyChangeRevisions(ctx, query)
-		if err != nil || revisions == "" {
-			page.More = err != nil
+	var candidates []string
+	if s.jj.enabled() {
+		// jj names the commits: the working copy and the old versions of
+		// rewritten changes are not reachable from any Git ref.
+		if cursor.revisions == "" {
+			revisions, err := s.jjHistoryChangeCandidates(ctx, query)
+			if err != nil || revisions == "" {
+				page.More = err != nil
+				return page, err
+			}
+			cursor.revisions = revisions
+			page.Start, page.Next = cursor, cursor
+		}
+		all := strings.Fields(cursor.revisions)
+		candidates = all[min(cursor.offset, len(all)):]
+		candidates = candidates[:min(len(candidates), historyChangeWindow+1)]
+	} else {
+		if cursor.revisions == "" {
+			revisions, err := s.historyChangeRevisions(ctx, query)
+			if err != nil || revisions == "" {
+				page.More = err != nil
+				return page, err
+			}
+			cursor.revisions = revisions
+			page.Start, page.Next = cursor, cursor
+		}
+		args := []string{"rev-list", "--stdin", "--no-merges", "--max-count=" + strconv.Itoa(historyChangeWindow+1), "--skip=" + strconv.Itoa(cursor.offset)}
+		if !query.Since.IsZero() {
+			args = append(args, "--since-as-filter="+query.Since.Format(time.RFC3339))
+		}
+		if !query.Until.IsZero() {
+			args = append(args, "--until="+query.Until.Format(time.RFC3339))
+		}
+		output, err := s.historyChangeGit(ctx, cursor.revisions, args...)
+		if err != nil {
 			return page, err
 		}
-		cursor.revisions = revisions
-		page.Start, page.Next = cursor, cursor
+		candidates = strings.Fields(output)
 	}
-	args := []string{"rev-list", "--stdin", "--no-merges", "--max-count=" + strconv.Itoa(historyChangeWindow+1), "--skip=" + strconv.Itoa(cursor.offset)}
-	if !query.Since.IsZero() {
-		args = append(args, "--since-as-filter="+query.Since.Format(time.RFC3339))
-	}
-	if !query.Until.IsZero() {
-		args = append(args, "--until="+query.Until.Format(time.RFC3339))
-	}
-	output, err := s.historyChangeGit(ctx, cursor.revisions, args...)
-	if err != nil {
-		return page, err
-	}
-	candidates := strings.Fields(output)
 	filter := "-S" + query.Text
 	if !query.Occurrences {
 		pattern := query.Text
@@ -109,7 +127,7 @@ func (s *gitSession) SearchHistoryChanges(ctx context.Context, query HistoryChan
 		}
 		filter = "-G" + pattern
 	}
-	args = []string{"--literal-pathspecs", "log", "--stdin", "--no-walk=unsorted", "--no-show-signature",
+	args := []string{"--literal-pathspecs", "log", "--stdin", "--no-walk=unsorted", "--no-show-signature",
 		"--no-ext-diff", "--no-textconv", "--root", "--name-only", "-z",
 		"--find-renames=" + strconv.Itoa(s.renameSimilarityThreshold) + "%",
 		strings.Replace(commitLogFormat, "--format=", "--format=tformat:%x00", 1), filter, "--"}

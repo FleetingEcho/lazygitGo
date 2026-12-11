@@ -1344,6 +1344,9 @@ func (a *app) workspaceSectionChips() {
 		chip := settingsChoiceChip(trf("Show %s", tr(workspaceSections[section])),
 			tr("Click to toggle; drag to reorder"), shown).Drag(workspaceSectionDrag{id: id})
 		chip.Tooltip(live(func() string {
+			if a.jjMode() && jjUnsupportedSection(section) {
+				return tr("The open jj repository has no equivalent of this page")
+			}
 			if last() {
 				return tr("The workspace keeps at least one section")
 			}
