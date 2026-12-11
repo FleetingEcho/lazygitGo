@@ -313,7 +313,7 @@ func (a *app) addSelectedCustomPatchCommit() {
 }
 
 func (a *app) customPatchLineSelectionAvailable() bool {
-	return a.customPatchActive() && a.commitDiffState != nil && a.commitDiffState.LineSelection && a.commitDiffPatch != ""
+	return a.customPatchActive() && a.commitDiffState != nil && a.commitDiffState.OnLineSelection != nil && a.commitDiffPatch != ""
 }
 
 func (a *app) currentCustomPatchSelections() []editor.DiffLineRange {
@@ -633,7 +633,7 @@ func (a *app) customPatchSelectionControls() {
 				if now.chosen {
 					navPrimaryButton(tr("Add selected lines")).Tooltip(tr("Add the selected changed lines to Custom Patch (Space)")).
 						OnClick(handler(a.addCustomPatchSelectedLines))
-				} else {
+				} else if now.selecting {
 					ui.Text(tr("Click changed line numbers to select them")).
 						Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.Grow(1))
 				}

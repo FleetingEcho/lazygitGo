@@ -2,6 +2,7 @@ package app
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -257,4 +258,58 @@ func scrollToTreeTop(t *testing.T, h *harness, row string) {
 	}
 	h.tester.Scroll(ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}, 0, -1000)
 	h.refresh()
+}
+
+// A folder with files both staged and not is listed in both sections; closing
+// it in one leaves the other open.
+func TestChangeSectionsFoldTheirFoldersSeparately(t *testing.T) {
+	files := []repository.File{
+		{Path: "dir/staged.txt", Tracked: true, Staged: true},
+		{Path: "dir/changed.txt", Tracked: true, Unstaged: true},
+	}
+	listed := func(collapsed map[string]bool) []string {
+		var paths []string
+		for _, row := range buildChangeTreeRows(files, "", false, true, true, true, collapsed) {
+			if !row.isHeader() && !row.isDirectory() {
+				paths = append(paths, row.file.Path)
+			}
+		}
+		return paths
+	}
+	a := &app{}
+	for _, row := range buildChangeTreeRows(files, "", false, true, true, true, nil) {
+		if row.isDirectory() && row.staged {
+			a.toggleFileTreeDirectory(row.treeScope(), row.directory)
+		}
+	}
+	if got := listed(a.fileTreeCollapsed); !slices.Equal(got, []string{"dir/changed.txt"}) {
+		t.Fatalf("closing the staged folder left %q", got)
+	}
+}
+
+// Folding a folder under Changes keeps it chosen, not the folder of the same
+// name above it under Staged Changes.
+func TestFoldingAFolderKeepsItsOwnRowChosen(t *testing.T) {
+	h, _ := changesTestApp(t, []repository.File{
+		{Path: "dir/staged.txt", Status: "M ", Tracked: true, Staged: true},
+		{Path: "dir/changed.txt", Status: " M", Tracked: true, Unstaged: true},
+	})
+	h.app.fileTreeMode = true
+	h.refresh()
+	for _, staged := range []bool{false, true} {
+		for i, row := range h.app.changeRows {
+			if row.isDirectory() && row.staged == staged {
+				h.app.selectedFile = i
+			}
+		}
+		chosen := h.app.changeRows[h.app.selectedFile]
+		for _, step := range []string{"folding", "unfolding"} {
+			h.app.toggleFileTreeDirectory(chosen.treeScope(), chosen.directory)
+			h.refresh()
+			now := h.app.changeRows[h.app.selectedFile]
+			if now.directory != chosen.directory || now.staged != staged {
+				t.Fatalf("%s the folder (staged %v) chose %q (staged %v)", step, staged, now.directory, now.staged)
+			}
+		}
+	}
 }

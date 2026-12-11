@@ -69,8 +69,9 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 		a.formatCodeSelection(document)
 	}))
 	if document != nil && document.state != nil && document.state.Buffer != nil && !document.readOnly {
-		menu.Item(tr(sendToTerminalLabel)).Shortcut(ui.Cmd|ui.Alt, ui.KeyT).OnClick(a.on(func() {
-			a.sendDocumentToTerminal(document)
+		services := currentServices()
+		menu.Item(tr(copyLineReferenceLabel)).Shortcut(ui.Cmd|ui.Alt, ui.KeyC).OnClick(a.on(func() {
+			a.copyDocumentLineReference(services, document)
 		}))
 	}
 	if a.lineHistoryAvailable(document) {

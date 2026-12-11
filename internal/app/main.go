@@ -768,10 +768,14 @@ type app struct {
 	// can be turned into the partial patch that stages or unstages them.
 	diffPatch string
 	// diffWhole is diffPatch with its whole file, when the viewer shows that.
-	diffWhole      string
-	diffLoading    bool
-	diffError      string
-	diffResumeHunk *int
+	diffWhole   string
+	diffLoading bool
+	// diffStale is the diff last on screen, shown while the next one is read
+	// so choosing a file does not flash a spinner (keepStaleDiff).
+	diffStale           *editor.DiffState
+	diffStaleGeneration uint64
+	diffError           string
+	diffResumeHunk      *int
 	// compare is the independent, read-only ref-comparison dialog. Its
 	// requests keep their own refs and options so changing the form cannot
 	// change a read already in flight.

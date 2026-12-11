@@ -9,6 +9,7 @@ package app
 import (
 	"slices"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -30,6 +31,28 @@ type diffEditState struct {
 	baseKey string
 	err     string
 	token   uint64
+	// focus asks the next viewer mounted to take the keyboard.
+	focus bool
+	// locked is the file whose diff was clicked, as if to type in it, though it
+	// cannot be edited (lockedDiff says why).
+	locked string
+}
+
+// lockedDiff says why the diff on screen cannot be typed into, for the cases
+// the user is told about.
+func lockedDiff(change changeRow) (title, advice string, locked bool) {
+	switch file := change.diffFile(); {
+	case file.HasMergeConflicts:
+		return "", "", false
+	case file.Deleted:
+		return "This file has been deleted", "", true
+	case file.Staged && !file.Unstaged:
+		if change.file.Unstaged {
+			return "These changes are staged", "Unstage them to edit, or edit the file under Changes.", true
+		}
+		return "This file is staged", "Unstage it, then edit.", true
+	}
+	return "", "", false
 }
 
 // diffEditable says the change has working-tree text to type into: not the
@@ -77,9 +100,154 @@ func (a *app) startDiffEdit() {
 		a.diffEdit.on = map[string]bool{}
 	}
 	a.diffEdit.on[path] = true
+	a.diffEdit.focus = true
+	a.adoptDiffViewer(path)
 	// The document gets a tab in the Editor, where unsaved work is looked for.
-	a.openPinnedCodeFile(path, 0)
-	a.diffTabs.setPinned(path, true)
+	a.openCodeFile(path, 0)
+}
+
+// adoptDiffViewer makes the diff on screen the editor, so the caret and the
+// scroll stay where the user clicked: its new text becomes the document's
+// buffer. It can only when that text is exactly what the file holds; otherwise
+// (a remote file, other line endings) a viewer is made once the file is read.
+func (a *app) adoptDiffViewer(path string) {
+	diff := a.diffState
+	if a.location.IsRemote() || diff == nil || a.diffWhole == "" || a.diffOptions.IgnoreWhitespace {
+		return
+	}
+	document := a.code.documents[path]
+	if codeDocumentModified(document) || document != nil && (document.loading || document.readOnly) {
+		return
+	}
+	content, err := readWorkingFile(a.workingFilePath(path))
+	if err != nil || diff.New.String() != string(content) || diff.New.Modified() {
+		return
+	}
+	if document == nil {
+		if a.code.documents == nil {
+			a.code.documents = make(map[string]*codeDocument)
+		}
+		document = &codeDocument{path: path, blameEnabled: true, state: newCodeEditorState(path, nil)}
+		a.code.documents[path] = document
+	}
+	if document.state == nil {
+		document.state = newCodeEditorState(path, nil)
+	}
+	document.state.Buffer = diff.New
+	document.loaded, document.binary, document.loadError = true, false, ""
+	document.localStamp, document.localStampKnown = stampLocalFile(content), true
+	a.configureGoLanguageDocument(document)
+	a.configureCodeBlame(document)
+	// Staging lines goes by the patch, which typing leaves behind.
+	diff.Editable = true
+	diff.LineSelection, diff.OnLineSelection = false, nil
+	diff.Annotations, diff.RenderAnnotation = nil, nil
+	a.diffEdit.diff, a.diffEdit.path = diff, path
+	a.diffEdit.base, a.diffEdit.based, a.diffEdit.err = diff.Old.String(), true, ""
+	a.diffEdit.baseKey = path + "\x00" + a.diffPatch
+	a.diffEdit.token++
+}
+
+// editOnClick starts editing when the new side's text is clicked, so typing
+// there just works. A drag selects text to copy and the old side is only read.
+func (a *app) editOnClick(view ui.Element, path string) {
+	var from ui.Point
+	var plain, clicked bool
+	view.ObserveInput(func(event ui.InputEvent) {
+		if event.Kind == ui.InputKeyDown && a.typingInLockedDiff() && typingKey(event) {
+			change, _ := a.selectedChange()
+			title, advice, _ := lockedDiff(change)
+			description := path
+			if advice != "" {
+				description = path + "\n" + tr(advice)
+			}
+			a.notifyToast(appToast{id: "diff-locked", kind: "warning",
+				title: title, description: description, timeout: 4 * time.Second})
+			redraw()
+		}
+		if event.Button != 0 {
+			return
+		}
+		switch event.Kind {
+		case ui.InputPointerDown:
+			from, plain, clicked = ui.Point{X: event.X, Y: event.Y}, event.Mods == 0, false
+		case ui.InputPointerUp:
+			dx, dy := event.X-from.X, event.Y-from.Y
+			clicked = plain && !event.Canceled && dx*dx+dy*dy <= 16
+			if clicked {
+				redraw()
+			}
+		}
+	})
+	// The observer hears a click before the diff does. Which side it landed on,
+	// and whether a button took it instead, is known once the frame is done.
+	ui.AfterFrame(func() {
+		if a.diffEdit.locked != "" && !a.diffViewerFocused() {
+			a.leaveLockedDiff()
+		}
+		if !clicked {
+			return
+		}
+		clicked = false
+		diff := a.diffState
+		if diff == nil || a.hunkMode || a.lineSelectMode || !a.diffViewerFocused() {
+			return
+		}
+		// A click on a line number picks lines to stage.
+		if _, picked := diff.SelectedLines(); picked {
+			return
+		}
+		if change, ok := a.selectedChange(); ok && change.file.Path == path {
+			if _, _, locked := lockedDiff(change); locked {
+				a.diffEdit.locked = path
+				a.changed()
+				redraw()
+				return
+			}
+		}
+		if a.diffEditAvailable(path) && diff.ActiveSide() == editor.DiffNew {
+			a.startDiffEdit()
+			redraw()
+		}
+	})
+}
+
+func (a *app) diffViewerFocused() bool {
+	pane := a.keyboardHandles["diff"]
+	return pane != nil && pane.Valid() && pane.FocusWithin()
+}
+
+// typingInLockedDiff says the keys are meant as text for a diff that cannot be
+// typed into.
+func (a *app) typingInLockedDiff() bool {
+	change, ok := a.selectedChange()
+	if !ok || a.workspaceTab != sectionChanges || a.diffEdit.locked != change.file.Path || !a.diffViewerFocused() {
+		return false
+	}
+	_, _, locked := lockedDiff(change)
+	return locked
+}
+
+func (a *app) leaveLockedDiff() {
+	a.diffEdit.locked = ""
+	a.changed()
+	redraw()
+}
+
+// typingKey says a key press would change text in an editor, as opposed to
+// moving around it or running a command.
+func typingKey(event ui.InputEvent) bool {
+	if event.Mods&(ui.Cmd|ui.Ctrl) != 0 {
+		return false
+	}
+	switch event.Key {
+	case ui.KeyUp, ui.KeyDown, ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd,
+		ui.KeyPageUp, ui.KeyPageDown, ui.KeyEscape, ui.KeyTab:
+		return false
+	case ui.KeyEnter, ui.KeyBackspace, ui.KeyDelete, ui.KeySpace:
+		return true
+	}
+	return event.Key >= ui.KeyMinus && event.Key <= ui.KeyBackquote || event.Key >= ui.Key0 && event.Key <= ui.KeyZ
 }
 
 // finishDiffEdit goes back to the plain diff, asking first about unsaved text.
@@ -119,6 +287,18 @@ func (a *app) saveDiffEdit() {
 		a.diffEdit.on[path] = true
 		a.requestQuietRefresh()
 	}
+}
+
+func (a *app) bindDiffEditSave(bind keyBinder) {
+	bind(ui.Cmd, ui.KeyS, shortcut("changes/save-edit", cmdShortcutChord()+"+S", tr("Save")), a.saveDiffEdit)
+	if ui.Cmd != ui.Ctrl {
+		bind(ui.Ctrl, ui.KeyS, shortcut("changes/save-edit-control", "Ctrl+S", tr("Save")), a.saveDiffEdit)
+	}
+}
+
+func (a *app) diffEditorFocused() bool {
+	editorPane := a.keyboardHandles["diff-editor"]
+	return editorPane != nil && editorPane.Valid() && editorPane.FocusWithin()
 }
 
 // beforeStaging runs a staging action, first asking about unsaved text in the
@@ -252,7 +432,7 @@ func (a *app) diffEditViewer(path string) *editor.DiffState {
 // diffEditPane draws the editable diff in place of the read-only one.
 func (a *app) diffEditPane(path string) {
 	if a.code.documents[path] == nil || !slices.Contains(a.code.tabs, path) {
-		a.openPinnedCodeFile(path, 0)
+		a.openCodeFile(path, 0)
 	}
 	ui.Watch(live(func() string { return a.diffPatch }), func(_, _ string) { a.requestDiffEditBase(path) })
 	a.requestDiffEditBase(path)
@@ -305,6 +485,28 @@ func (a *app) diffEditPane(path string) {
 		default:
 			a.hostDiffView(view.diff, nil, func() {
 				view.diff.Theme = a.diffEditorTheme()
+				shownUnsaved := false
+				ui.AfterFrame(func() {
+					// Typing only changes the buffer: tell the status line, the
+					// Save button and the tab's dot when it starts to differ
+					// from the file, or no longer does.
+					if unsaved := a.unsavedFile(path); unsaved != shownUnsaved {
+						shownUnsaved = unsaved
+						a.changed()
+						redraw()
+					}
+					if a.diffEdit.focus {
+						a.diffEdit.focus = false
+						view.diff.Focus()
+						redraw()
+					}
+					// With the last change typed away, folding would leave
+					// nothing but a bar to look at.
+					if !view.diff.ExpandUnchanged && !view.diff.Comparing() && len(view.diff.Hunks()) == 0 {
+						view.diff.ExpandUnchanged = true
+						view.diff.Refresh()
+					}
+				})
 				a.keyboardPane("diff-editor", editor.DiffView(view.diff).Style(s.Grow(1))).Label(tr("Edit in diff"))
 			})
 		}

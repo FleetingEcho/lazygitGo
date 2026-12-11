@@ -371,7 +371,9 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 		if err == nil {
 			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, used)
 			if err == nil && state != nil && customPatchSelection && used.ContextLines != wholeFileContextLines {
-				state.LineSelection = true
+				// The line numbers stay inert until selecting is asked for
+				// (setCommitLineSelecting): a stray click while reading
+				// history does nothing.
 				state.OnLineSelection = func(clicked editor.DiffLineRange) {
 					a.extendLineSelection(state, clicked)
 				}

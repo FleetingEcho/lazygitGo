@@ -14,6 +14,8 @@ import (
 
 const (
 	fileTreeChangesScope = "changes"
+	fileTreeStagedScope  = "changes-staged"
+	fileTreeMergeScope   = "changes-merge"
 	fileTreeCommitScope  = "commit"
 	fileTreeBranchScope  = "branch-commit"
 	fileTreeStashScope   = "stash"
@@ -480,7 +482,7 @@ func (a *app) fileTreeModeButton() ui.Element {
 	return button
 }
 
-func (a *app) fileTreeMenuItems(m *ui.Menu, scope string, paths []string) {
+func (a *app) fileTreeMenuItems(m *ui.Menu, paths []string, scopes ...string) {
 	label := "Show files as tree"
 	if a.fileTreeMode {
 		label = "Show files as a flat list"
@@ -492,10 +494,14 @@ func (a *app) fileTreeMenuItems(m *ui.Menu, scope string, paths []string) {
 		return
 	}
 	m.Item(tr("Expand all directories")).OnClick(handler(func() {
-		a.setAllFileTreeDirectories(scope, paths, false)
+		for _, scope := range scopes {
+			a.setAllFileTreeDirectories(scope, paths, false)
+		}
 	}))
 	m.Item(tr("Collapse all directories")).OnClick(handler(func() {
-		a.setAllFileTreeDirectories(scope, paths, true)
+		for _, scope := range scopes {
+			a.setAllFileTreeDirectories(scope, paths, true)
+		}
 	}))
 }
 
@@ -556,11 +562,11 @@ func (a *app) tintedDirectoryRow(scope string, item fileTreeRow, selected func()
 const treeIndentStep = 12
 
 var (
-	treeDisclosureOpen   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M3 4.25h7L6.5 8.5z"/></svg>`))
-	treeDisclosureClosed = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M4.25 2.5v7L8.5 6z"/></svg>`))
+	treeDisclosureOpen   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.25 4 4 4-4"/></svg>`))
+	treeDisclosureClosed = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.25 2 4 4-4 4"/></svg>`))
 )
 
-// treeDisclosure is a directory's fold triangle, drawn rather than typed so
+// treeDisclosure is a directory's fold chevron, drawn rather than typed so
 // that the open one's point sits on the guide line below it: the line covers the
 // DIP after the middle of the 12 DIP cell, so the point is half a DIP right of it.
 func treeDisclosure(collapsed bool, color s.Color) ui.Element {

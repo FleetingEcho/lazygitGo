@@ -16,7 +16,6 @@ func TestHistoryDiffOmitsCustomPatchSelectionBar(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.waitFor(t, "the commit diff", func() bool { return h.app.commitDiffState != nil })
 	h.app.commitDiffPatch = fakeWorkingTreePatch
-	h.app.commitDiffState.LineSelection = true
 	h.tester.Frame()
 	h.tester.Frame() // The mounted diff keeps repainting without the removed bar.
 	for _, unwanted := range []string{
@@ -27,6 +26,29 @@ func TestHistoryDiffOmitsCustomPatchSelectionBar(t *testing.T) {
 		if slices.Contains(h.texts(), unwanted) {
 			t.Errorf("History shows the removed Custom Patch control %q: %q", unwanted, h.texts())
 		}
+	}
+}
+
+// Reading history, a click on a line number does nothing: the numbers pick
+// lines only after selecting is started, and stop when it is left.
+func TestHistoryLineNumbersPickLinesOnlyWhileSelecting(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.waitFor(t, "the commit diff", func() bool { return h.app.commitDiffState != nil })
+	state := h.app.commitDiffState
+	if state.LineSelection {
+		t.Fatal("line numbers are clickable before selecting was asked for")
+	}
+	h.app.commitDiffPatch = fakeWorkingTreePatch
+	if !h.app.customPatchLineSelectionAvailable() {
+		t.Fatalf("the commit's diff offers no Custom Patch lines: handler %v", state.OnLineSelection != nil)
+	}
+	h.app.selectKeyboardDiffLines(state, 0, false)
+	if !state.LineSelection || !h.app.lineSelectMode {
+		t.Fatalf("v did not start selecting: numbers %v, mode %v", state.LineSelection, h.app.lineSelectMode)
+	}
+	h.app.stopLineSelection()
+	if state.LineSelection || h.app.lineSelectMode {
+		t.Fatalf("leaving left the numbers clickable: numbers %v, mode %v", state.LineSelection, h.app.lineSelectMode)
 	}
 }
 

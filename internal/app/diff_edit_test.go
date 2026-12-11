@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -346,5 +347,247 @@ func TestDiffEditStaysOnTheChangesPage(t *testing.T) {
 	f.refresh()
 	if _, editing := f.app.diffEditing(); editing || f.hasNamed("Edit in diff") {
 		t.Fatal("History offers editing")
+	}
+}
+
+// clickNewText clicks into the new side of the read-only diff, as a user about
+// to type does.
+func (f diffEditFixture) clickNewText(t *testing.T) {
+	t.Helper()
+	f.waitFor(t, "the diff's new side", func() bool { f.tester.Frame(); _, ok := f.tester.Find("New text"); return ok })
+	side, _ := f.tester.Find("New text")
+	f.tester.ClickAt(ui.Point{X: side.X + 150, Y: side.Y + 52})
+	for range 8 {
+		f.refresh()
+		f.tester.Frame()
+	}
+	_, editing := f.app.diffEditing()
+	if !editing || f.app.diffEdit.diff == nil || !f.app.diffEditorFocused() {
+		cursor, active := -1, -1
+		if f.app.diffState != nil {
+			cursor, active = f.app.diffState.Cursor(), int(f.app.diffState.ActiveSide())
+		}
+		t.Fatalf("the click did not open the editor: editing %v, viewer %v, focused %v; cursor %d side %d at %+v",
+			editing, f.app.diffEdit.diff != nil, f.app.diffEditorFocused(), cursor, active, side)
+	}
+}
+
+// Clicking the new side and typing is all it takes: no button first.
+func TestDiffEditStartsWithAClickAndTyping(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		f := newDiffEditFixture(t)
+		if f.app.diffSplit != split {
+			f.app.toggleDiffLayout()
+			f.refresh()
+		}
+		f.clickNewText(t)
+		if f.app.unsavedFile("notes.txt") {
+			t.Fatal("a click alone changed the file")
+		}
+		f.tester.Type("XY")
+		f.refresh()
+		if got := f.app.diffEdit.diff.New.String(); !strings.Contains(got, "XY") || !f.app.unsavedFile("notes.txt") {
+			t.Fatalf("split %v: typing after the click did nothing: %q", split, got)
+		}
+		if got := f.disk(t, "notes.txt"); got != editedAfter {
+			t.Fatalf("typing wrote the file: %q", got)
+		}
+		f.tester.Key(ui.Cmd, ui.KeyS)
+		f.refresh()
+		if got := f.disk(t, "notes.txt"); !strings.Contains(got, "XY") {
+			t.Fatalf("split %v: Cmd+S wrote %q", split, got)
+		}
+	}
+}
+
+// With the focus in the editor every key is the editor's: none switches page or
+// file, opens a dialog or runs Git.
+func TestDiffEditFocusKeepsEveryKey(t *testing.T) {
+	f := newDiffEditFixture(t)
+	f.clickNewText(t)
+	selected, _ := f.app.selectedChange()
+	check := func(key string) {
+		t.Helper()
+		f.refresh()
+		now, _ := f.app.selectedChange()
+		_, editing := f.app.diffEditing()
+		if !editing || !f.app.diffEditorFocused() || f.app.workspaceTab != sectionChanges || now.file.Path != selected.file.Path ||
+			f.app.confirm != nil || f.app.keybindingsOpen || f.app.settingsUI.open || f.app.commandPromptOpen ||
+			f.app.showCommitForm || f.app.diffFullscreen || f.app.terminalVisible() || len(f.staged()) > 0 {
+			t.Fatalf("%s left the editor: editing %v focused %v tab %v file %q confirm %v git %q",
+				key, editing, f.app.diffEditorFocused(), f.app.workspaceTab, now.file.Path, f.app.confirm != nil, f.staged())
+		}
+	}
+	for _, text := range strings.Split("abcdefghijklmnopqrstuvwxyzACDPRSUZ0123456789?/[]{}<>,.;:+-=!@#$%^&*", "") {
+		f.tester.Type(text)
+		check("typing " + text)
+	}
+	for name, key := range map[string]ui.Key{
+		"Space": ui.KeySpace, "Enter": ui.KeyEnter, "Up": ui.KeyUp, "Down": ui.KeyDown, "Left": ui.KeyLeft, "Right": ui.KeyRight,
+		"Backspace": ui.KeyBackspace, "Home": ui.KeyHome, "End": ui.KeyEnd,
+		"A": ui.KeyA, "C": ui.KeyC, "D": ui.KeyD, "J": ui.KeyJ, "K": ui.KeyK, "Q": ui.KeyQ, "1": ui.Key1,
+	} {
+		f.tester.Key(0, key)
+		check(name)
+	}
+	// Left at the start of a line would otherwise move to the file list.
+	for range 5 {
+		f.tester.Key(0, ui.KeyHome)
+		f.tester.Key(0, ui.KeyLeft)
+	}
+	check("Left at the start of a line")
+}
+
+// A drag selects text to copy; it does not start editing.
+func TestDiffDragDoesNotStartEditing(t *testing.T) {
+	f := newDiffEditFixture(t)
+	f.waitFor(t, "the diff's new side", func() bool { f.tester.Frame(); _, ok := f.tester.Find("New text"); return ok })
+	side, _ := f.tester.Find("New text")
+	f.tester.Drag(ui.Point{X: side.X + 60, Y: side.Y + 12}, ui.Point{X: side.X + 160, Y: side.Y + 52})
+	for range 4 {
+		f.refresh()
+		f.tester.Frame()
+	}
+	if _, editing := f.app.diffEditing(); editing {
+		t.Fatal("selecting text by dragging started editing")
+	}
+}
+
+// The window redraws only what it is told changed: typing alone must bring up
+// the unsaved state, without anything else refreshing it.
+func TestDiffEditShowsUnsavedAsItIsTyped(t *testing.T) {
+	f := newDiffEditFixture(t)
+	f.clickNewText(t)
+	f.tester.Type("XY")
+	for range 4 {
+		f.tester.Frame()
+	}
+	if !slices.ContainsFunc(f.texts(), func(text string) bool { return strings.HasPrefix(text, "Unsaved changes.") }) {
+		t.Fatalf("typing did not show the file as unsaved: %q", f.texts())
+	}
+}
+
+// A deleted file cannot be typed into: after a click in its diff the keys say
+// so instead of running page shortcuts.
+func TestDiffOfDeletedFileSaysItIsDeleted(t *testing.T) {
+	f := newDiffEditFixture(t, repository.File{Path: "gone.txt", Status: " D", Tracked: true, Unstaged: true, Deleted: true})
+	f.waitFor(t, "the diff", func() bool { f.tester.Frame(); _, ok := f.tester.Find("Diff"); return ok })
+	pane, _ := f.tester.Find("Diff")
+	f.tester.ClickAt(ui.Point{X: pane.X + 100, Y: pane.Y + 30})
+	for range 4 {
+		f.tester.Frame()
+	}
+	if !f.app.typingInLockedDiff() {
+		t.Fatalf("the click was not noticed: focused %v, marked %q", f.app.diffViewerFocused(), f.app.diffEdit.locked)
+	}
+	for _, key := range []ui.Key{ui.KeyZ, ui.KeyD, ui.KeyC, ui.KeySpace} {
+		f.tester.Key(0, key)
+		f.tester.Frame()
+		if f.app.confirm != nil || f.app.showCommitForm || len(f.staged()) > 0 {
+			t.Fatalf("key %v ran a shortcut: confirm %v, git %q", key, f.app.confirm != nil, f.staged())
+		}
+	}
+	f.refresh()
+	f.tester.Frame()
+	if !f.tester.HasText("This file has been deleted") {
+		t.Fatalf("no notification: %q", f.texts())
+	}
+	if _, editing := f.app.diffEditing(); editing {
+		t.Fatal("a deleted file opened for editing")
+	}
+	f.tester.Key(0, ui.KeyEscape)
+	f.tester.Frame()
+	if f.app.typingInLockedDiff() {
+		t.Fatal("Escape did not give the shortcuts back")
+	}
+}
+
+// A staged diff cannot be typed into either: the keys say to unstage first.
+func TestDiffOfStagedFileSaysToUnstage(t *testing.T) {
+	for _, c := range []struct {
+		file          repository.File
+		title, advice string
+	}{
+		{repository.File{Path: "kept.txt", Status: "M ", Tracked: true, Staged: true}, "This file is staged", "Unstage it, then edit."},
+		{repository.File{Path: "both.txt", Status: "MM", Tracked: true, Staged: true, Unstaged: true}, "These changes are staged", "edit the file under Changes"},
+	} {
+		f := newDiffEditFixture(t, c.file)
+		// The staged row is listed first.
+		if change, _ := f.app.selectedChange(); change.diffFile().Unstaged {
+			t.Fatalf("%s: expected the staged row to be chosen", c.file.Path)
+		}
+		f.waitFor(t, "the diff", func() bool { f.tester.Frame(); _, ok := f.tester.Find("Diff"); return ok })
+		pane, _ := f.tester.Find("Diff")
+		f.tester.ClickAt(ui.Point{X: pane.X + 100, Y: pane.Y + 30})
+		for range 4 {
+			f.tester.Frame()
+		}
+		if !f.app.typingInLockedDiff() {
+			t.Fatalf("%s: the click was not noticed", c.file.Path)
+		}
+		f.tester.Key(0, ui.KeyD)
+		f.tester.Key(0, ui.KeySpace)
+		f.refresh()
+		f.tester.Frame()
+		if f.app.confirm != nil || len(f.staged()) > 0 {
+			t.Fatalf("%s: a key ran a shortcut: confirm %v, git %q", c.file.Path, f.app.confirm != nil, f.staged())
+		}
+		if !f.tester.HasText(c.title) || !slices.ContainsFunc(f.texts(), func(text string) bool { return strings.Contains(text, c.advice) }) {
+			t.Fatalf("%s: wrong notification: %q", c.file.Path, f.texts())
+		}
+	}
+}
+
+// A file changed in the index and in the working tree is listed twice, and the
+// header over each diff names that side alone.
+func TestFileHeaderNamesOnlyTheChosenSide(t *testing.T) {
+	f := newDiffEditFixture(t, repository.File{Path: "both.txt", Status: "MM", Tracked: true, Staged: true, Unstaged: true})
+	check := func(want, other string) {
+		t.Helper()
+		f.refresh()
+		f.tester.Frame()
+		texts := f.texts()
+		if !slices.Contains(texts, want) || slices.Contains(texts, other) || slices.Contains(texts, "MM") {
+			t.Fatalf("header of the %s side: %q", want, texts)
+		}
+	}
+	check("Staged", "Unstaged")
+	for i, row := range f.app.changeRows {
+		if !row.isHeader() && !row.isDirectory() && !row.staged {
+			f.app.selectedFile = i
+		}
+	}
+	check("Unstaged", "Staged")
+}
+
+// Choosing another file keeps the diff on screen while the next is read, and
+// says it is loading only when that takes a while. Nothing acts on the old one.
+func TestChangesDiffStaysWhileTheNextIsRead(t *testing.T) {
+	now := time.Now()
+	clock, after := spinnerClock, spinnerAfter
+	spinnerClock, spinnerAfter = func() time.Time { return now }, func(time.Duration, func()) {}
+	defer func() { spinnerClock, spinnerAfter = clock, after }()
+
+	f := newDiffEditFixture(t)
+	shown := f.app.diffState
+	// The read of the next file is held back.
+	f.app.keepStaleDiff()
+	f.app.diffState, f.app.diffLoading = nil, true
+	f.app.changed()
+	f.tester.Frame()
+	if f.app.staleDiff() != shown || f.tester.HasText("Loading diff…") {
+		t.Fatalf("the old diff did not stay: kept %v, %q", f.app.staleDiff() == shown, f.texts())
+	}
+	if _, ok := f.tester.Find("New text"); !ok {
+		t.Fatalf("no diff on screen while loading: %q", f.texts())
+	}
+	if shown.LineSelection || f.app.lineSelectionAvailable() {
+		t.Fatal("lines of the old diff can still be picked")
+	}
+	now = now.Add(time.Second)
+	f.app.changed()
+	f.tester.Frame()
+	if !f.tester.HasText("Loading diff…") {
+		t.Fatalf("a slow read never said it was loading: %q", f.texts())
 	}
 }

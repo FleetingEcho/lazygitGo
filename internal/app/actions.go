@@ -654,6 +654,7 @@ func (a *app) resetFileDiff() {
 		a.cancelDiff()
 		a.cancelDiff = nil
 	}
+	a.keepStaleDiff()
 	a.diffGeneration++
 	a.diffKey = ""
 	a.diffKind = ""
@@ -678,6 +679,28 @@ func (a *app) resetFileDiff() {
 	a.resetFileEdit()
 	a.lineSelectMode = false
 	a.clearMultipleLineSelection()
+}
+
+// keepStaleDiff remembers the diff on screen before it is dropped. It is only
+// to look at: what stages, selects or edits goes by diffState, which is empty
+// until the new diff arrives, and its own controls are taken off it here.
+func (a *app) keepStaleDiff() {
+	diff := a.diffState
+	if diff == nil || diff == a.diffEdit.diff || diff.Editable {
+		return
+	}
+	diff.LineSelection, diff.OnLineSelection = false, nil
+	diff.Annotations, diff.RenderAnnotation = nil, nil
+	a.diffStale, a.diffStaleGeneration = diff, a.generation
+}
+
+// staleDiff is the previous diff, while the next one of the same repository is
+// being read.
+func (a *app) staleDiff() *editor.DiffState {
+	if !a.diffLoading || a.diffStaleGeneration != a.generation {
+		return nil
+	}
+	return a.diffStale
 }
 
 // beginDiff reads the chosen change's diff again, as an action that rewrote
@@ -741,6 +764,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 		a.diffLoading = true
 		a.diffResumeHunk = nil
 		a.diffError = ""
+		a.keepStaleDiff()
 		a.diffState = nil
 		a.diffMedia = nil
 		a.conflictState = nil
@@ -807,6 +831,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 			}
 			a.cancelDiff = nil
 			a.diffLoading = false
+			a.diffStale = nil
 			if tooLarge && !quiet {
 				a.diffWholeFile = false
 				a.notify("warning", tr("Too large to show whole"), tr("The usual lines around each change are shown instead."))
