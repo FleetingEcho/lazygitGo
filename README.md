@@ -50,6 +50,27 @@ command layer, wrapped in a native window with visual tools where they help.
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🌏 **Your language** | The whole interface is translated into six languages: English, 简体中文, 繁體中文, 日本語, Español and Français. Switch any time in **Settings → Appearance**. |
 
+## Performance
+
+Opening and browsing a very large history. Measured on the Linux kernel
+repository (1,509,958 commits, 97,399 files, `.git` 6.7 GB), which anyone can
+clone and repeat. Times are medians of five runs on a warm cache.
+
+| Step | Time |
+| --- | ---: |
+| Open the repository | 4 ms |
+| First page of commits (History) | 30 ms |
+| Scroll to the next page | 36 ms |
+| Page at depth 5,000 | 90 ms |
+| Search commit messages | 35 ms |
+| Commits, files and diff of the newest commit | 45 ms |
+| Open the Graph (every parent after its children) | 2.1 s |
+
+Tested with lazygitGo v1.39.1 plus commit `e9f4c7fd`, Git 2.43.0 and a 20-core,
+30 GB Linux machine, after `git commit-graph write --reachable`. Without a
+commit-graph file, the Graph's first page takes about 9 s. [How these were
+measured, and how to repeat them](docs/performance.md#opening-a-very-large-repository).
+
 ## Install
 
 1. Install [Git](https://git-scm.com/).
