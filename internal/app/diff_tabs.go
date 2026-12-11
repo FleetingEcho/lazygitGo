@@ -488,17 +488,30 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 		if pinned {
 			ui.Icon(pinIcon).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 		}
+		dirty := live(func() bool { return a.workspaceTab == sectionChanges && a.unsavedFile(label) })
+		dot := func() {
+			ui.Text("●").Style(s.FontSize(10), s.TextColor(s.Palette.Text)).Label(tr("Unsaved changes"))
+		}
 		if len(a.diffTabs.tabs) <= 1 {
 			// The only tab is not closed: the file on screen would just open
 			// another, so it has no button to offer. A middle click still
 			// closes it, as it leaves the zen view.
+			ui.Show(dirty, dot)
 			onMiddleClick(nil, closeTab, tab)
 			return
 		}
 		closeButton := compactIconButton(navButtonBase()).Label(tr("Close") + " " + label).Tooltip(tr("Close tab")).
 			OnClick(handler(closeTab))
+		hovered := ui.NewSignal(false)
+		closeButton.OnHover(hovered.Set)
 		closeButton.Children(func() {
-			ui.Icon(closeIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.DynamicOn(live(func() bool { return dirty() && !hovered.Get() }), func(marked bool) {
+				if marked {
+					dot()
+					return
+				}
+				ui.Icon(closeIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			})
 		})
 		onMiddleClick(nil, closeTab, tab, closeButton)
 	})
@@ -507,6 +520,40 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 // closeDiffTab closes tabs; when the one on screen goes, a neighbour's file is
 // shown in its place.
 func (a *app) closeDiffTab(src diffFileSource, kind, label string, staged bool) {
+	if a.workspaceTab == sectionChanges {
+		// Closing a file with unsaved text asks first.
+		closing := &diffTabsState{tabs: slices.Clone(a.diffTabs.tabs)}
+		closing.close(kind, label)
+		var edited, unsaved []string
+		for _, tab := range a.diffTabs.tabs {
+			if closing.index(tab.label) >= 0 {
+				continue
+			}
+			if a.diffEdit.on[tab.label] || a.unsavedFile(tab.label) {
+				edited = append(edited, tab.label)
+			}
+			if a.unsavedFile(tab.label) {
+				unsaved = append(unsaved, tab.label)
+			}
+		}
+		finish := func() {
+			for _, path := range edited {
+				a.revertUnsavedFile(path)
+				delete(a.diffEdit.on, path)
+			}
+			a.dropDiffTabs(src, kind, label, staged)
+		}
+		if len(unsaved) > 0 {
+			a.confirmCodeChanges(unsaved, finish)
+			return
+		}
+		finish()
+		return
+	}
+	a.dropDiffTabs(src, kind, label, staged)
+}
+
+func (a *app) dropDiffTabs(src diffFileSource, kind, label string, staged bool) {
 	st := &a.diffTabs
 	current, _ := src.currentLabel()
 	before := slices.Clone(st.tabs)

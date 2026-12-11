@@ -131,6 +131,17 @@ func (a *app) beginBatchStage(files []repository.File, stage bool) {
 	if a.actionBusy || a.session == nil || len(files) == 0 {
 		return
 	}
+	if stage {
+		a.beforeStaging(files, func() { a.stageBatch(files, true) })
+		return
+	}
+	a.stageBatch(files, false)
+}
+
+func (a *app) stageBatch(files []repository.File, stage bool) {
+	if a.actionBusy || a.session == nil {
+		return
+	}
 	message := tr("Unstaged the selected files")
 	if stage {
 		message = tr("Staged the selected files")
@@ -162,7 +173,7 @@ func (a *app) confirmBatchDiscard(files []repository.File) {
 	a.askConfirm(confirmRequest{
 		title:        "Discard Changes",
 		message:      trf("Discard all changes to %d selected files?", len(files)),
-		detail:       discardDetail("One recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored."),
+		detail:       a.discardWarning(files, discardDetail("One recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored.")),
 		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {
