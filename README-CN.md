@@ -49,6 +49,22 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 | 💻 **一个工作区** | 代码编辑器、搜索、终端和 SSH 工作区，与仓库标签页并排使用。 |
 | 🌏 **你的语言** | 整个界面已翻译成六种语言：English、简体中文、繁體中文、日本語、Español 和 Français，可随时在 **设置 → 外观** 中切换。 |
 
+## 性能
+
+打开并浏览超大历史的耗时。测试对象是 Linux kernel 仓库（1,509,958 个提交、97,399 个文件、`.git` 6.7 GB），任何人都可以克隆并复现。数字是热缓存下 5 次的中位数。
+
+| 步骤 | 耗时 |
+| --- | ---: |
+| 打开仓库 | 4 ms |
+| 提交列表首屏（History） | 30 ms |
+| 滚动加载下一页 | 36 ms |
+| 深度 5,000 处的一页 | 90 ms |
+| 按提交信息搜索 | 35 ms |
+| 最新提交的信息、文件列表和 diff | 45 ms |
+| 打开 Graph（父提交都排在子提交之后） | 2.1 s |
+
+测试版本：lazygitGo v1.39.1 加提交 `e9f4c7fd`，Git 2.43.0，20 核、30 GB 内存的 Linux 机器，已执行 `git commit-graph write --reachable`。没有 commit-graph 文件时，Graph 首屏约 9 s。[测量方法与复现步骤](docs/performance.md#opening-a-very-large-repository)（英文）。
+
 ## 安装
 
 1. 安装 [Git](https://git-scm.com/)。
