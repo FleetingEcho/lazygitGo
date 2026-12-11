@@ -119,11 +119,11 @@ loads a person waits for when opening a real, very large history.
 
 **Subject.** The Linux kernel repository, cloned from
 `https://github.com/torvalds/linux.git` at commit `15e8f9651c2027eaee7a0db01a8a219876f47287`:
-1,509,958 commits, 97,399 tracked files, 957 tags, `.git` 6.7 GB.
+1,509,958 commits, 97,399 tracked files, 957 tags, `.git` 6.6 GB.
 
 **Build tested.** lazygitGo v1.39.1 plus commit `e9f4c7fd` ("read the History
 list in Git's default order and use graph order only for the Graph"). Git
-2.43.0, Go 1.27.5, Linux, 20 logical cores, 30 GB of memory. Times are medians
+2.56.0, Go 1.27.3, macOS 27.2.1 on an Apple M3 Pro (12 cores, 18 GB of memory). Times are medians
 of five runs in one process with the repository's files already in the
 operating system's cache, so they are warm-cache figures. Cold-cache times
 depend on the disk and are not given.
@@ -145,27 +145,28 @@ five repetitions.
 
 | Step | v1.39.1 | After `e9f4c7fd` |
 | --- | ---: | ---: |
-| Open the repository | 4 ms | 4 ms |
-| Full snapshot (status, branches, tags, first commits) | 2.7 s | 0.59 s |
-| First 300 commits | 2.1 s | 30 ms |
-| Next 300 commits (scroll) | 2.1 s | 36 ms |
-| 300 commits at depth 5,000 | 2.2 s | 90 ms |
-| Commits, files and first diff of the newest commit | 2.1 s | 45 ms |
-| First 300 commits in graph order (opening the Graph) | 2.1 s | 2.1 s |
-| Search commit messages | 34 ms | 35 ms |
-| Tip of every branch | 2 ms | 2 ms |
+| Open the repository | 28 ms | 30 ms |
+| Full snapshot (status, branches, tags, first commits) | 1.45 s | 0.81 s |
+| First 300 commits | 735 ms | 79 ms |
+| Next 300 commits (scroll) | 740 ms | 81 ms |
+| 300 commits at depth 5,000 | 785 ms | 132 ms |
+| Commits, files and first diff of the newest commit | 859 ms | 205 ms |
+| First 300 commits in graph order (opening the Graph) | 730 ms | 753 ms |
+| Search commit messages | 73 ms | 79 ms |
+| Tip of every branch | 30 ms | 30 ms |
 
-The Go heap of the test process stayed at 11 to 25 MiB; Git runs as separate
+The Go heap of the test process stayed at 13 to 26 MiB; Git runs as separate
 processes whose memory is not counted. The "v1.39.1" column was measured with
 the same test on the v1.39.1 code, with a commit-graph file present.
 
 **What dominated.** Git has to walk the whole history to put every parent
 after its children (`--topo-order`). That walk, not parsing or drawing, was
-the cost: 9.4 s on a clone without a commit-graph file, 2.1 s with one, against
-30 ms for the same command in Git's default newest-first order. The lists and
+the cost: 730 ms with a commit-graph file, against 79 ms for the same
+command in Git's default newest-first order (on a 20-core Linux machine it was
+2.1 s against 30 ms, and 9.4 s without a commit-graph file). The lists and
 snapshots now read in the default order. Opening the Graph switches the
 session to graph order and re-reads the pages already loaded, so the Graph
-still pays the 2.1 s, once per repository session.
+still pays that cost, once per repository session.
 
 **Limits.** In the default order, a commit dated earlier than its parent (a
 skewed clock) is listed after that parent in the History list. The Graph always
