@@ -112,6 +112,67 @@ results above into a general application or `CoreSnapshot` speed claim. For
 the ordinary History/Graph/Changes behavior, see
 [Large repositories and refresh](guide.md#large-repositories-and-refresh).
 
+## Opening a very large repository
+
+The benchmarks above measure synthetic fixtures. This section measures the
+loads a person waits for when opening a real, very large history.
+
+**Subject.** The Linux kernel repository, cloned from
+`https://github.com/torvalds/linux.git` at commit `15e8f9651c2027eaee7a0db01a8a219876f47287`:
+1,509,958 commits, 97,399 tracked files, 957 tags, `.git` 6.7 GB.
+
+**Build tested.** lazygitGo v1.39.1 plus commit `e9f4c7fd` ("read the History
+list in Git's default order and use graph order only for the Graph"). Git
+2.43.0, Go 1.27.5, Linux, 20 logical cores, 30 GB of memory. Times are medians
+of five runs in one process with the repository's files already in the
+operating system's cache, so they are warm-cache figures. Cold-cache times
+depend on the disk and are not given.
+
+**Repeat it.**
+
+```sh
+git clone https://github.com/torvalds/linux.git
+git -C linux commit-graph write --reachable   # what `git gc` does; a fresh clone has none
+LAZYGITGO_BENCH_REPO=$PWD/linux go test ./internal/repository \
+  -run TestLargeRepoTimings -v -count=1
+```
+
+The test, [`large_repo_bench_test.go`](../internal/repository/large_repo_bench_test.go),
+only reads. It opens the repository through the same session the app uses,
+with commit line counts deferred as the window does, and prints the first,
+median and worst time of each step. Set `LAZYGITGO_BENCH_RUNS` to change the
+five repetitions.
+
+| Step | v1.39.1 | After `e9f4c7fd` |
+| --- | ---: | ---: |
+| Open the repository | 4 ms | 4 ms |
+| Full snapshot (status, branches, tags, first commits) | 2.7 s | 0.59 s |
+| First 300 commits | 2.1 s | 30 ms |
+| Next 300 commits (scroll) | 2.1 s | 36 ms |
+| 300 commits at depth 5,000 | 2.2 s | 90 ms |
+| Commits, files and first diff of the newest commit | 2.1 s | 45 ms |
+| First 300 commits in graph order (opening the Graph) | 2.1 s | 2.1 s |
+| Search commit messages | 34 ms | 35 ms |
+| Tip of every branch | 2 ms | 2 ms |
+
+The Go heap of the test process stayed at 11 to 25 MiB; Git runs as separate
+processes whose memory is not counted. The "v1.39.1" column was measured with
+the same test on the v1.39.1 code, with a commit-graph file present.
+
+**What dominated.** Git has to walk the whole history to put every parent
+after its children (`--topo-order`). That walk, not parsing or drawing, was
+the cost: 9.4 s on a clone without a commit-graph file, 2.1 s with one, against
+30 ms for the same command in Git's default newest-first order. The lists and
+snapshots now read in the default order. Opening the Graph switches the
+session to graph order and re-reads the pages already loaded, so the Graph
+still pays the 2.1 s, once per repository session.
+
+**Limits.** In the default order, a commit dated earlier than its parent (a
+skewed clock) is listed after that parent in the History list. The Graph always
+uses graph order. One repository on one machine is not a claim about any
+other; a repository with thousands of branches or very wide trees will spend
+its time elsewhere.
+
 ## Verification
 
 Final successful checks (logs retained under `docs/performance/`):
