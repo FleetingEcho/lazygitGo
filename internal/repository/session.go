@@ -5078,11 +5078,12 @@ func (s *gitSession) readFileHistoryLog(ctx context.Context, path string, refs [
 	if showPulls {
 		args = append(args, "--show-pulls")
 	}
-	// Match CommitLoader's configured history order rather than introducing
-	// another ordering rule just because this path has multiple starting refs.
-	if order := s.git.Loaders.CommitLoader.UserConfig().Git.Log.Order; order != "" && order != "default" {
-		args = append(args, "--"+order)
-	}
+	// Git's default order, newest first by date, whatever order the commit
+	// lists use. The topological order groups a merged branch's commits apart
+	// from the merge that brought them, so the file's own history came out in
+	// no date order, and the merges the quick read adds by date sat far from
+	// their commits. It is also what stops after the newest commits without
+	// walking the whole history.
 	args = append(args, refs...)
 	args = append(args, "--", path)
 	command, err := s.commandContext(ctx, args)
