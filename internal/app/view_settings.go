@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -1290,7 +1291,9 @@ func (a *app) startSectionSelect() {
 func (a *app) updatesSettings() {
 	window := ui.Current()
 	settingRow("Version", "", func() {
-		ui.Text(currentAppVersion()).Style(s.TextColor(s.Palette.TextMuted))
+		version := currentAppVersion()
+		tag := "v" + strings.TrimPrefix(version, "v")
+		ui.Link(version, projectRepositoryURL+"/releases/tag/"+url.PathEscape(tag)).Style(s.Underline(true))
 	})
 	settingRow("Update status", "", func() {
 		status := func(t *ui.Theme) (string, s.Color) {
