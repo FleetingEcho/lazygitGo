@@ -3,9 +3,12 @@ package repository
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestSplitCommitMessage(t *testing.T) {
@@ -161,5 +164,21 @@ func writeHistoryCommit(t *testing.T, dir, name, content, message string) {
 		t.Fatal(err)
 	}
 	runGit(t, dir, "add", "--", name)
-	runGit(t, dir, "commit", "-m", message)
+	// Each commit is a second newer than the last, so Git's date-ordered
+	// History lists them as the branch holds them; commits that tie on the
+	// clock may come in any order.
+	date := historyCommitStart.Add(time.Duration(historyCommitClock.Add(1)) * time.Second).Format(time.RFC3339)
+	cmd := exec.Command("git", "-C", dir, "commit", "-m", message)
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v: %s", err, output)
+	}
 }
+
+// historyCommitClock numbers the commits writeHistoryCommit makes, and
+// historyCommitStart is just before now, so tests that read recent history
+// still find them.
+var (
+	historyCommitClock atomic.Int64
+	historyCommitStart = time.Now().Add(-30 * time.Minute)
+)
