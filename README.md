@@ -58,17 +58,16 @@ clone and repeat. Times are medians of five runs on a warm cache.
 
 | Step | Time |
 | --- | ---: |
-| Open the repository | 4 ms |
-| First page of commits (History) | 30 ms |
-| Scroll to the next page | 36 ms |
-| Page at depth 5,000 | 90 ms |
-| Search commit messages | 35 ms |
-| Commits, files and diff of the newest commit | 45 ms |
-| Open the Graph (every parent after its children) | 2.1 s |
+| Open the repository | 30 ms |
+| First page of commits (History) | 79 ms |
+| Scroll to the next page | 81 ms |
+| Page at depth 5,000 | 132 ms |
+| Search commit messages | 79 ms |
+| Commits, files and diff of the newest commit | 205 ms |
+| Open the Graph (every parent after its children) | 0.75 s |
 
-Tested with lazygitGo v1.39.1 plus commit `e9f4c7fd`, Git 2.43.0 and a 20-core,
-30 GB Linux machine, after `git commit-graph write --reachable`. Without a
-commit-graph file, the Graph's first page takes about 9 s. [How these were
+Tested with lazygitGo v1.39.1 plus commit `e9f4c7fd`, Git 2.56.0 and a MacBook with
+an Apple M3 Pro (12 cores, 18 GB), after `git commit-graph write --reachable`. [How these were
 measured, and how to repeat them](docs/performance.md#opening-a-very-large-repository).
 
 ## Install
