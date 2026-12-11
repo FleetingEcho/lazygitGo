@@ -811,6 +811,7 @@ type themeChoice struct {
 // background luminance from lightest to darkest. Names break luminance ties.
 var themeNames = []string{
 	"System",
+	"GitHub Light",
 	"High Contrast Light",
 	"Light Modern",
 	"Sage",
@@ -846,7 +847,6 @@ var themeNames = []string{
 var retiredLightThemes = map[string]string{
 	"Solarized Dark":   "Nord",
 	"Everforest Dark":  "Gruvbox Dark",
-	"GitHub Light":     "Snow",
 	"One Light":        "Snow",
 	"Ayu Light":        "Snow",
 	"Catppuccin Latte": "Sky",
@@ -1033,6 +1033,21 @@ var themeChoices = map[string]themeChoice{
 			accentPressed: "#bf9d5e", accentText: "#1f2430", danger: "#f28779",
 			warning: "#ffad66", success: "#bae67e",
 			selection: style.RGBA(220, 185, 120, 0.24), focus: style.RGBA(220, 185, 120, 0.50),
+		})
+	}},
+	// GitHub Light is github.com's light theme as its stylesheet serves it
+	// (Primer's "light"): the page, panel and control grays, the text and muted
+	// text, and Primer's own red, amber and green. Its #0969da link blue is
+	// softened to a paler #4a7fc1 for the accent, as the other themes soften
+	// theirs, so buttons and highlights do not shout against the white page.
+	"GitHub Light": {build: func() *ui.Theme {
+		return palette(ui.LightTheme(), paletteColors{
+			background: "#ffffff", surface: "#f6f8fa", surfaceHover: "#eff2f5",
+			surfacePressed: "#e6eaef", border: "#d1d9e0", text: "#1f2328",
+			textMuted: "#59636e", accent: "#4a7fc1", accentHover: "#3f72b0",
+			accentPressed: "#345f93", accentText: "#ffffff", danger: "#d1242f",
+			warning: "#9a6700", success: "#1a7f37",
+			selection: style.RGBA(74, 127, 193, 0.2), focus: style.RGBA(74, 127, 193, 0.55),
 		})
 	}},
 	// Snow: clean white page, neutral gray text and a plain blue accent.
