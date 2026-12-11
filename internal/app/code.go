@@ -123,10 +123,16 @@ type codeDocument struct {
 	blameFull            bool
 	// pendingFullBlame asks for the full-file blame once the file has loaded,
 	// for a document opened by the context menu's Blame action.
-	pendingFullBlame       bool
-	blameRevision          string
-	blameRevisionPath      string
-	blameNewer             []codeBlameSnapshot
+	pendingFullBlame bool
+	// pendingRevisionBlame asks for the blame of the file at a commit once it
+	// has loaded: the Blame tab of a commit's file.
+	pendingRevisionBlame *codeBlameTarget
+	blameRevision        string
+	blameRevisionPath    string
+	blameNewer           []codeBlameSnapshot
+	// blameEntry is the revision a Blame tab opened the document at: the first
+	// step, with nothing newer to go back to until a line is followed older.
+	blameEntry             string
 	blameNavigationToken   uint64
 	blameNavigationLoading bool
 	blameNavigationError   string
@@ -1038,9 +1044,21 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 			}
 			defer a.trimCodePreviewCache()
 			document.loading = false
+			if err != nil && errors.Is(err, os.ErrNotExist) && document.pendingRevisionBlame != nil {
+				// A file the commit had and the working tree no longer has:
+				// its blame at that commit needs no current copy, so the
+				// document stands in empty for the version to step back to.
+				document.state.Buffer.Reset("")
+				document.state.Buffer.SetLanguage(editor.LanguageFor(path))
+				document.loaded = true
+				// A blame read begun before the file answered is of nothing now.
+				invalidateCodeBlame(document)
+				a.applyPendingRevisionBlame(document)
+				return a.codeDocumentShown(document)
+			}
 			if err != nil {
 				document.loadError = safeError(err)
-				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+				return a.codeDocumentShown(document)
 			}
 			if !unread {
 				document.localStamp = stampLocalFile(content)
@@ -1050,7 +1068,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 				document.binary = true
 				document.imagePreview = preview
 				document.loaded = true
-				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+				return a.codeDocumentShown(document)
 			}
 			position, scrollY := document.state.CursorPos(), document.state.ScrollY()
 			document.state.Buffer.Reset(string(content))
@@ -1064,7 +1082,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 			a.revealCodeLine(document)
 			a.requestCodeBlame(document)
 			a.applyPendingFullBlame(document)
-			return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+			return a.codeDocumentShown(document)
 		})
 	}()
 }

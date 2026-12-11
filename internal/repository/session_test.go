@@ -3701,3 +3701,186 @@ func TestCoreSnapshotDegradesUnreadableJournalToAWarning(t *testing.T) {
 		t.Fatalf("no operation warning was reported: %v", snapshot.Warnings)
 	}
 }
+
+// A read that skips --follow lists only the commits under the file's present
+// name; the ordinary read goes on through the rename to the older ones.
+func TestFileCommitsWithoutRenameFollowStopsAtTheRename(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	runGit(t, dir, "config", "user.name", "Desktop Test")
+	runGit(t, dir, "config", "user.email", "desktop@example.com")
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := strings.Repeat("a line that stays the same through the rename\n", 20)
+	write("old.txt", body)
+	runGit(t, dir, "add", "old.txt")
+	runGit(t, dir, "commit", "-m", "create old")
+	write("old.txt", body+"more\n")
+	runGit(t, dir, "commit", "-am", "edit old")
+	runGit(t, dir, "mv", "old.txt", "new.txt")
+	runGit(t, dir, "commit", "-m", "rename")
+	write("new.txt", body+"more\nand more\n")
+	runGit(t, dir, "commit", "-am", "edit new")
+
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	quick, err := session.FileCommits(WithoutRenameFollow(context.Background()), "new.txt", 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := session.FileCommits(context.Background(), "new.txt", 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(quick) != 2 || len(full) != 4 {
+		t.Fatalf("quick read has %d commits and the followed one %d, want 2 and 4", len(quick), len(full))
+	}
+	for i, commit := range quick {
+		if commit.Hash != full[i].Hash {
+			t.Fatalf("quick commit %d is %s, the followed read has %s", i, commit.Hash, full[i].Hash)
+		}
+	}
+}
+
+// The quick read and the followed read list the same commits, rename aside: a
+// merge that brings in the file's change is in neither, so the list does not
+// change under the user when the followed read replaces the quick one.
+func TestFileCommitsQuickAndFollowedReadsAgreeAboutMerges(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	runGit(t, dir, "config", "user.name", "Desktop Test")
+	runGit(t, dir, "config", "user.email", "desktop@example.com")
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("f.txt", "one\n")
+	write("other.txt", "x\n")
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-m", "create")
+	runGit(t, dir, "checkout", "-b", "side")
+	write("f.txt", "one\ntwo\n")
+	runGit(t, dir, "commit", "-am", "side edit")
+	runGit(t, dir, "checkout", "main")
+	write("other.txt", "y\n")
+	runGit(t, dir, "commit", "-am", "main edit")
+	runGit(t, dir, "merge", "--no-ff", "side", "-m", "merge side")
+
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	quick, err := session.FileCommits(WithoutRenameFollow(context.Background()), "f.txt", 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := session.FileCommits(context.Background(), "f.txt", 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(quick) != len(full) {
+		t.Fatalf("quick read lists %d commits, the followed read %d", len(quick), len(full))
+	}
+	for i := range quick {
+		if quick[i].Hash != full[i].Hash {
+			t.Fatalf("commit %d: quick %s %q, followed %s %q", i, quick[i].Hash, quick[i].Subject, full[i].Hash, full[i].Subject)
+		}
+	}
+}
+
+// A file's history carries each commit's real parents, not the ones a log
+// limited to a path prunes them to, so the files and diffs of the commit are
+// read against the right base.
+func TestFileCommitsKeepTheRealParents(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	runGit(t, dir, "config", "user.name", "Desktop Test")
+	runGit(t, dir, "config", "user.email", "desktop@example.com")
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.txt", "base\n")
+	write("other.txt", "o1\n")
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-m", "create")
+	runGit(t, dir, "checkout", "-b", "side")
+	write("a.txt", "side\n")
+	runGit(t, dir, "commit", "-am", "side a")
+	runGit(t, dir, "checkout", "main")
+	write("other.txt", "o2\n")
+	runGit(t, dir, "commit", "-am", "main other")
+	runGit(t, dir, "merge", "--no-ff", "-m", "merge side", "side")
+	merge := gitHead(t, dir)
+
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Fields(gitOutput(t, dir, "log", "-1", "--format=%P", merge))
+	// Reading from a chosen commit shows the merges that bring the file's
+	// change in, and a log limited to a path prunes their parents.
+	commits, err := session.FileCommitsIncluding(WithoutRenameFollow(context.Background()), "a.txt", merge, 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(commits) == 0 || commits[0].Hash != merge {
+		t.Fatalf("a.txt history = %+v", commits)
+	}
+	if !slices.Equal(commits[0].Parents, want) {
+		t.Fatalf("parents of the merge are %v, want its real parents %v", commits[0].Parents, want)
+	}
+}
+
+func gitHead(t *testing.T, dir string) string {
+	t.Helper()
+	output, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(output))
+}
+
+// A hash query lists the commit and the commits whose messages mention it (a
+// "Fixes:" line does); OnlyCommit, used when a commit is opened from a blame,
+// lists the commit alone.
+func TestHashQueryOnlyCommitSkipsMessagesMentioningIt(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	runGit(t, dir, "config", "user.name", "Desktop Test")
+	runGit(t, dir, "config", "user.email", "desktop@example.com")
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-m", "the change")
+	target := gitHead(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "commit", "-am", "a fix\n\nFixes: "+target)
+
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := session.SearchCommits(context.Background(), CommitFilter{Query: target, Limit: 50})
+	if err != nil || len(all) != 2 {
+		t.Fatalf("plain hash query = %d commits, err %v; want the commit and the fix", len(all), err)
+	}
+	only, err := session.SearchCommits(context.Background(), CommitFilter{Query: target, Limit: 50, OnlyCommit: true})
+	if err != nil || len(only) != 1 || only[0].Hash != target {
+		t.Fatalf("OnlyCommit query = %+v, err %v; want just %s", only, err, target)
+	}
+}

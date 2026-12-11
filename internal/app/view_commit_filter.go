@@ -362,6 +362,12 @@ func (a *app) clearCommitFilter(target int) {
 		a.applyCommitFilter()
 		return
 	}
+	if target == sectionHistory && a.blameReturn != nil && a.commitQueryFor(target).applied.OnlyCommit {
+		// The commit was opened from a blame: clearing its filter goes back to
+		// the page, commit, file and blame the jump left.
+		a.goBackFromBlame()
+		return
+	}
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
 	a.commitQueryFor(target).reset()
 	a.selectedCommit = selectedCommitIndex(a.visibleCommits(), selectedHash)
@@ -488,6 +494,33 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 	query.more = len(commits) >= limit
 	if a.workspaceTab != target {
 		return
+	}
+	if a.revealChosenCommit {
+		// Coming back from a jump, the commit chosen is scrolled into view
+		// whichever way the choice below goes.
+		defer func() {
+			a.revealChosenCommit = false
+			hash := commitHashAt(commits, a.selectedCommit)
+			if hash == "" {
+				return
+			}
+			// The list takes in the rows it has just been given at its next
+			// layout, so a scroll to one of them is asked again once it has.
+			reveal := func() {
+				if a.workspaceTab == target {
+					if index := selectedCommitIndex(a.visibleCommits(), hash); commitHashAt(a.visibleCommits(), index) == hash && a.selectedCommit == index {
+						a.commitList.ScrollTo(index, s.Center)
+					}
+				}
+			}
+			reveal()
+			for _, delay := range []time.Duration{120 * time.Millisecond, 500 * time.Millisecond} {
+				time.AfterFunc(delay, func() {
+					defer a.recoverBackground()
+					a.update(reveal)
+				})
+			}
+		}()
 	}
 	// A newer choice wins while the previous query was running.
 	if selectedHash != "" && currentSelection != "" && currentSelection != selectedHash {

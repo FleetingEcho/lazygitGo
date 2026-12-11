@@ -1245,7 +1245,11 @@ func (a *app) codeEmptyEditor() {
 	})
 }
 
-func (a *app) codeDocumentView(document *codeDocument) {
+func (a *app) codeDocumentView(document *codeDocument) { a.codeDocumentViewMode(document, false) }
+
+// codeDocumentViewMode is codeDocumentView, optionally as a view that only
+// reads: the Blame tab of Changes shows the file without letting it be typed in.
+func (a *app) codeDocumentViewMode(document *codeDocument, viewOnly bool) {
 	type shape struct {
 		binary, loading, minimap, sticky, markdown bool
 		failed                                     string
@@ -1276,14 +1280,14 @@ func (a *app) codeDocumentView(document *codeDocument) {
 				loadingPane("Loading file", "Loading file…")
 			}
 		default:
-			a.codeDocumentEditor(document, current.minimap, current.sticky, current.markdown)
+			a.codeDocumentEditor(document, current.minimap, current.sticky, current.markdown, viewOnly)
 		}
 	})
 }
 
 // codeDocumentEditor is a read document's editor, with the minimap, the sticky
 // symbol line and the Markdown preview beside it as they are turned on.
-func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdown bool) {
+func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdown, viewOnly bool) {
 	services := currentServices()
 	document.blameAvatarInvalidate = func() { services.Post(redraw) }
 	follow := func() {
@@ -1291,7 +1295,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdo
 			return
 		}
 		a.applyCodeEditorPreferences(document.state)
-		document.state.ReadOnly = document.readOnly || document.loading || document.blameRevision != ""
+		document.state.ReadOnly = viewOnly || document.readOnly || document.loading || document.blameRevision != ""
 		a.syncLanguageDocumentFeatures(document)
 		a.syncCodeBlame(document)
 		document.state.Refresh()

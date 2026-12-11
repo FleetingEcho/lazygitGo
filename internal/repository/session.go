@@ -220,6 +220,9 @@ type CommitFilter struct {
 	Limit               int
 	Topological         bool
 	IncludeInternalRefs bool
+	// OnlyCommit makes a query that names a commit show that commit alone,
+	// not also the messages that mention its hash (a "Fixes:" line does).
+	OnlyCommit bool
 }
 
 type CommitFile struct {
@@ -4576,6 +4579,9 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 			commits = matching
 		}
 		pinned = commits
+		if filter.OnlyCommit && len(pinned) > 0 {
+			return pinned, nil
+		}
 	}
 
 	// Full decorations tell a local branch from a remote one, which the short
@@ -4982,6 +4988,22 @@ func (s *gitSession) fileCommitsPage(ctx context.Context, path string, refs []st
 	return commits, nil
 }
 
+type withoutRenameFollowKey struct{}
+
+// WithoutRenameFollow makes the file history reads under ctx skip --follow.
+// Git cannot use its changed-path shortcuts with --follow and walks the whole
+// history, which takes many seconds on a history of a million commits, while
+// the same log without it answers in a fraction of a second. The commits it
+// lists are the file's own, without those from before a rename.
+func WithoutRenameFollow(ctx context.Context) context.Context {
+	return context.WithValue(ctx, withoutRenameFollowKey{}, true)
+}
+
+// RenameFollowSkipped reports whether ctx came from WithoutRenameFollow.
+func RenameFollowSkipped(ctx context.Context) bool {
+	return ctx.Value(withoutRenameFollowKey{}) != nil
+}
+
 // fileHistoryReadTimeout bounds `git log -- <path>`, which on a huge
 // history can walk every commit to find a few that touched the file.
 const fileHistoryReadTimeout = 60 * time.Second
@@ -5004,6 +5026,25 @@ func (s *gitSession) readFileHistory(ctx context.Context, path string, refs []st
 	// before asking Git (the previous model-loader path guarded this too).
 	if slices.Equal(refs, []string{"HEAD"}) && !s.headHasCommit() {
 		return nil, nil
+	}
+	if RenameFollowSkipped(ctx) {
+		// The quick read must list what the followed read lists, rename
+		// aside: same merges shown or left out, or the list changes under the
+		// user when the followed read replaces it.
+		commits, err := s.readFileHistoryLog(ctx, path, refs, limit, false, len(refs) > 1)
+		if err != nil {
+			return nil, err
+		}
+		if len(commits) == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			// The same last resort the followed read has.
+			if commits, err = s.readFileHistoryLog(ctx, path, refs, limit, false, true); err != nil {
+				return nil, err
+			}
+		}
+		return commits[min(skip, len(commits)):], nil
 	}
 	commits, err := s.readFileHistoryLog(ctx, path, refs, limit, true, len(refs) > 1)
 	if err != nil {
@@ -5052,7 +5093,46 @@ func (s *gitSession) readFileHistoryLog(ctx context.Context, path string, refs [
 	if err != nil {
 		return nil, err
 	}
-	return parseCommitLog(output), nil
+	commits := parseCommitLog(output)
+	if err := s.restoreCommitParents(ctx, commits); err != nil {
+		return nil, err
+	}
+	return commits, nil
+}
+
+// restoreCommitParents puts each commit's real parents back. A log limited to a
+// path rewrites them to the previous commit that touched the path, which is not
+// the commit the files of this one are compared with: the diff of any other
+// file of the commit would be read against the wrong base, or come out empty.
+func (s *gitSession) restoreCommitParents(ctx context.Context, commits []Commit) error {
+	if len(commits) == 0 {
+		return nil
+	}
+	args := []string{"git", "log", "--no-walk=unsorted", "--no-show-signature", "--format=%H %P"}
+	for _, commit := range commits {
+		args = append(args, commit.Hash)
+	}
+	command, err := s.commandContext(ctx, args)
+	if err != nil {
+		return err
+	}
+	output, err := s.runWithOutputContext(ctx, command)
+	if err != nil {
+		return err
+	}
+	parents := make(map[string][]string, len(commits))
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 0 {
+			parents[fields[0]] = fields[1:]
+		}
+	}
+	for i := range commits {
+		if real, ok := parents[commits[i].Hash]; ok {
+			commits[i].Parents = real
+		}
+	}
+	return nil
 }
 
 func (s *gitSession) worktreeFilePath(root string, filePath string) (string, error) {

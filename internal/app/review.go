@@ -165,6 +165,8 @@ func (a *app) setFileReviewed(file repository.File, reviewed bool) {
 			}
 			if reviewed {
 				a.review.files[file.Path] = true
+				// Marking a file is reviewing, so the review controls show.
+				a.review.mode = true
 			} else {
 				delete(a.review.files, file.Path)
 			}

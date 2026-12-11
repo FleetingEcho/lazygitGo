@@ -423,6 +423,7 @@ func (a *app) diffTabStripBody(trailing func()) {
 				parts.List.Children(func() {
 					for index, tab := range tabs {
 						a.diffTabView(parts.Tab(), index, selected, tab, names[index])
+						a.blameTabView(index, selected, tab)
 					}
 				})
 			})
@@ -451,7 +452,8 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 		s.Dynamic(func() s.Attr {
 			var face s.Attr
-			if selected.Get() == index {
+			trackUI()
+			if selected.Get() == index && !a.blameTabShown {
 				face = s.Background(s.Palette.Surface)
 			} else {
 				face = s.Hover(s.Background(s.Palette.SurfaceHover))
@@ -462,6 +464,7 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 			return face
 		}))
 	barTab(tab)
+	tab.OnClick(handler(func() { a.blameTabShown = false }))
 	tab.Drag(diffTabDrag{label: label})
 	tab.OnDragOver(func(dragged diffTabDrag, is bool) { over.Set(is && dragged.label != label) })
 	tab.OnDrop(func(dragged diffTabDrag, _ ui.Point) {
@@ -559,4 +562,44 @@ func (a *app) diffTabMenu(m *ui.Menu, label string, pinned bool, services uiServ
 	m.Item(tr("Copy relative path")).OnClick(handler(func() {
 		a.notifyCopied(services, "relative path", label)
 	}))
+}
+
+// blameTabView is the Blame tab of the file whose diff tab is on screen, drawn
+// beside that tab as its peer: the file's tab shows the diff, this one the
+// file's blame.
+func (a *app) blameTabView(index int, selected *ui.Signal[int], shown diffTab) {
+	label := shown.label
+	ui.Show(liveBool(func() bool {
+		if a.blameTabPath != label || selected.Get() != index || !a.blameTabDocumentLive() {
+			return false
+		}
+		source, ok := a.diffFileSource()
+		return ok && source.scope == a.blameTabScope
+	}), func() {
+		name := "Blame-" + path.Base(label)
+		// Rebuilt as the tab is chosen or not, so its face is always the one of
+		// the file tabs beside it: the surface color while it is the one shown.
+		ui.DynamicOn(liveBool(func() bool { return a.blameTabShown }), func(chosen bool) {
+			face := s.Hover(s.Background(s.Palette.SurfaceHover))
+			if chosen {
+				face = s.Background(s.Palette.Surface)
+			}
+			ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Gap(4), s.Padding(2, 4, 2, 8), s.MinHeight(diffTabHeight),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), face).
+				Role(ui.RoleTab).Checked(chosen).Label(tr("Blame tab") + " " + label).Children(func() {
+				pick := navButtonBase().Label(name).Tooltip(trf("The blame of %s", label)).
+					Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6))
+				pick.OnClick(handler(func() { a.blameTabShown = true }))
+				pick.Children(func() {
+					ui.Icon(blameIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.Text(name).Style(s.SingleLine(true), s.MaxWidth(200))
+				})
+				closeButton := compactIconButton(navButtonBase()).Label(tr("Close blame")).Tooltip(tr("Close blame")).
+					OnClick(handler(a.closeBlameTab))
+				closeButton.Children(func() {
+					ui.Icon(closeIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				})
+			})
+		})
+	})
 }

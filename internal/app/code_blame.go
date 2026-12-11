@@ -118,7 +118,8 @@ func (a *app) syncCodeBlame(document *codeDocument) {
 		invalidateCodeBlame(document)
 		return
 	}
-	if !document.blameLoaded && !document.blameLoading && document.blameError == "" {
+	if !document.blameLoaded && !document.blameLoading && document.blameError == "" &&
+		!document.blameNavigationLoading && document.blameRevision == "" {
 		// Undo can restore the saved buffer after an edit invalidated blame.
 		// Reload it then, just as after the document's initial open or a save.
 		a.requestCodeBlame(document)
@@ -316,7 +317,21 @@ func (a *app) openGitFileBlameInBuiltInEditor(root, relative string) {
 	document.pendingFullBlame = true
 }
 
+// codeDocumentShown says the document's editor is on screen: in the Editor as
+// its active file, or in a Blame tab beside a diff. What finishes reading for
+// it must repaint then, or its loading note stays until something else does.
+func (a *app) codeDocumentShown(document *codeDocument) bool {
+	if a.workspaceTab == sectionCode && a.activeCodeDocument() == document {
+		return true
+	}
+	return document != nil && a.blameTabPath != "" && a.blameTabPath == document.path
+}
+
+// codeBlameTarget is a version of a file to show the blame of.
+type codeBlameTarget struct{ revision, path string }
+
 func (a *app) applyPendingFullBlame(document *codeDocument) {
+	a.applyPendingRevisionBlame(document)
 	if document == nil || !document.pendingFullBlame {
 		return
 	}
@@ -378,7 +393,7 @@ func (a *app) requestCodeBlame(document *codeDocument) {
 				document.blameError = safeError(err)
 				state.HoverDelay = 0
 				clearCodeBlameAnnotations(document)
-				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+				return a.codeDocumentShown(document)
 			}
 
 			valid := make([]bool, len(lines))
@@ -398,7 +413,7 @@ func (a *app) requestCodeBlame(document *codeDocument) {
 			document.blameError = ""
 			a.syncCodeBlameActiveLine(document)
 			a.syncCodeBlameGutter(document)
-			return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+			return a.codeDocumentShown(document)
 		})
 	}()
 }
@@ -646,7 +661,7 @@ func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 			document.path != sourcePath || a.code.documents[sourcePath] != document ||
 			!document.blameEnabled || document.state == nil || document.state.Buffer.Version() != bufferVersion
 	}
-	visible := func() bool { return a.workspaceTab == sectionCode && a.activeCodeDocument() == document }
+	visible := func() bool { return a.codeDocumentShown(document) }
 
 	go func() {
 		defer a.recoverBackground()
@@ -831,8 +846,9 @@ func (a *app) openCodeBlameCommitInHistory() {
 		line = hover.line
 	}
 	a.closeCodeBlameDetails()
+	a.rememberBlameReturn()
 	query := a.commitQueryFor(sectionHistory)
-	query.applied = repository.CommitFilter{Query: hash}
+	query.applied = repository.CommitFilter{Query: hash, OnlyCommit: true}
 	query.draft = query.applied
 	query.matches = nil
 	query.err = ""

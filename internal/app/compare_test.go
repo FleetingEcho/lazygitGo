@@ -745,7 +745,7 @@ func TestCompareFileRowContextMenu(t *testing.T) {
 	h.refresh()
 
 	h.rightClick(t, "compare-two.txt")
-	h.requireMenuLabels(t, "Open in built-in editor", "Blame", "View file changes", "Copy relative path", "Copy absolute path")
+	h.requireMenuLabels(t, "Open in built-in editor", "Blame", "Find file histories", "Copy relative path", "Copy absolute path")
 	h.chooseMenuItem(t, "Copy relative path")
 	if got := h.tester.Clipboard(); got != "compare-two.txt" {
 		t.Fatalf("the compared file menu copied %q", got)
