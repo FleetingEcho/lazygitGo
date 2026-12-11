@@ -433,6 +433,9 @@ func (f fakeSession) DeleteBranch(_ context.Context, name string, force bool) er
 	if strings.HasPrefix(name, "refuse-") {
 		return errors.New("delete branch: branch " + name + " is checked out in a worktree")
 	}
+	if !force && strings.HasPrefix(name, "unmerged-") {
+		return errors.New("branch " + name + " is not fully merged; use force deletion to discard its commits")
+	}
 	return nil
 }
 
