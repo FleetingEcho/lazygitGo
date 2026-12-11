@@ -575,6 +575,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	commitCommon.UserConfig().Git.MainBranches = []string{}
 
 	return &gitSession{
+		dateOrderCommits:          newDateOrderCommitLoader(git.Loaders.CommitLoader),
 		git:                       git,
 		commandLog:                commandLog,
 		cmd:                       cmd,
@@ -593,6 +594,14 @@ type gitSession struct {
 	// arrive with StatsPending set, and the caller asks CommitLineStats for the
 	// ones it shows. See SetDeferCommitStats.
 	deferCommitStats atomic.Bool
+	// topologicalHistory makes the all-refs commit reads order parents after all
+	// their children, which the Graph needs. Off, Git stops after the newest
+	// commits instead of walking the whole history first. See
+	// SetTopologicalHistory.
+	topologicalHistory atomic.Bool
+	// dateOrderCommits reads commits like the session's own loader, but in Git's
+	// default newest-first order.
+	dateOrderCommits *git_commands.CommitLoader
 	hostingHintsMu   sync.Mutex
 	hostingHints     []string
 	// hostingEnv carries the user's saved hosting-CLI credentials for local

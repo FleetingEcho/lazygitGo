@@ -273,11 +273,24 @@ func TestConformanceRepositoryShape(t *testing.T) {
 	}
 }
 
-// RecentCommits is the plain History list. Paged in any chunk size it must be
+// useTopologicalHistory sets the order RecentCommits reads in. The fixture's
+// session is shared by every test, so the order goes back to the default after.
+func useTopologicalHistory(t *testing.T, f *conformanceRepo, topological bool) {
+	t.Helper()
+	switcher, ok := f.session.(interface{ SetTopologicalHistory(bool) })
+	if !ok {
+		t.Fatal("session cannot choose its history order")
+	}
+	switcher.SetTopologicalHistory(topological)
+	t.Cleanup(func() { switcher.SetTopologicalHistory(false) })
+}
+
+// RecentCommits as the Graph reads it. Paged in any chunk size it must be
 // every commit exactly once, in an order where no parent precedes its child,
 // with correct metadata.
 func TestConformanceRecentCommitsPagingIsCompleteAndOrdered(t *testing.T) {
 	f := loadConformanceRepo(t)
+	useTopologicalHistory(t, f, true)
 	ctx := context.Background()
 	for _, page := range []int{1000, 777} {
 		var all []Commit
@@ -343,6 +356,7 @@ func TestConformanceRecentCommitsPagingIsCompleteAndOrdered(t *testing.T) {
 // when every parent/child rule still holds.
 func TestConformanceRecentCommitsEqualsGitOrder(t *testing.T) {
 	f := loadConformanceRepo(t)
+	useTopologicalHistory(t, f, true)
 	commits, err := f.session.RecentCommits(context.Background(), len(f.all)+10, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -352,6 +366,28 @@ func TestConformanceRecentCommitsEqualsGitOrder(t *testing.T) {
 		return
 	}
 	sameSequence(t, "RecentCommits vs git default order", got, f.filter(func(*oracleCommit) bool { return true }))
+}
+
+// The History list reads in Git's default order, so a huge history shows its
+// first page without a walk of every commit. Paged in any chunk size it must
+// still be every commit exactly once, in the order `git log --all` gives.
+func TestConformanceRecentCommitsDefaultOrderMatchesGitAndPages(t *testing.T) {
+	f := loadConformanceRepo(t)
+	ctx := context.Background()
+	useTopologicalHistory(t, f, false)
+	want := f.revList(t, "--exclude=refs/lazygitgo/*", "--all")
+	var paged []Commit
+	for skip := 0; ; skip += 333 {
+		commits, err := f.session.RecentCommits(ctx, 333, skip)
+		if err != nil {
+			t.Fatalf("skip %d: %v", skip, err)
+		}
+		paged = append(paged, commits...)
+		if len(commits) < 333 {
+			break
+		}
+	}
+	sameSequence(t, "paged RecentCommits vs git default order", hashesOf(paged), want)
 }
 
 func TestConformanceLineStatsMatchGitNumstat(t *testing.T) {

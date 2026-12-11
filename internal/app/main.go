@@ -578,6 +578,9 @@ type app struct {
 	historyFilter    commitQuery
 	graphFilter      commitQuery
 	graphLayoutCache graphLayoutCacheState
+	// historyTopological is set once the Graph has asked the session to read
+	// commits parents-after-children; it lasts as long as the session.
+	historyTopological bool
 	// graphHeadSeen is the HEAD commit the Graph last selected and scrolled to,
 	// so a checkout moves the selection once and the user's own choices stay.
 	graphHeadSeen string

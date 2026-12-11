@@ -438,6 +438,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.repositoryWork.Replace()
 	a.state = stateReady
 	a.session = session
+	a.historyTopological = false
 	if deferrer, ok := session.(interface{ SetDeferCommitStats(bool) }); ok {
 		deferrer.SetDeferCommitStats(true)
 	}
