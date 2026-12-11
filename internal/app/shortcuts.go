@@ -267,6 +267,20 @@ func (a *app) pageKeys(bind keyBinder) {
 	}
 	a.registerCustomCommandKeys(bind)
 
+	if (a.workspaceTab == sectionCode || a.workspaceTab == sectionChanges) && a.state == stateReady {
+		bind(ui.Cmd|ui.Alt, ui.KeyT, shortcut("global/send-to-terminal", cmdShortcutChord()+"+Alt+T", tr(sendToTerminalLabel)), a.sendSelectionToTerminal)
+	}
+
+	if path, editing := a.diffEditing(); editing && a.state == stateReady {
+		bind(ui.Cmd, ui.KeyS, shortcut("changes/save-edit", cmdShortcutChord()+"+S", tr("Save")), a.saveDiffEdit)
+		if ui.Cmd != ui.Ctrl {
+			bind(ui.Ctrl, ui.KeyS, shortcut("changes/save-edit-control", "Ctrl+S", tr("Save")), a.saveDiffEdit)
+		}
+		if a.textFocused() && !a.anyFormOpen() {
+			bind(0, ui.KeyEscape, shortcut("changes/close-edit", "Escape", tr("Close a dialog or cancel the current step")), func() { a.finishDiffEdit(path) })
+		}
+	}
+
 	// Saving belongs to editing, including while the file explorer has focus.
 	if a.workspaceTab == sectionCode && a.state == stateReady {
 		bind(ui.Cmd, ui.KeyS, shortcut("code/save-active", cmdShortcutChord()+"+S", tr("Save")), func() { a.saveCodeDocument(a.activeCodeDocument()) })

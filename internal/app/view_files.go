@@ -499,7 +499,7 @@ func (a *app) confirmDiscardFile(file repository.File) {
 	a.askConfirm(confirmRequest{
 		title:        "Discard Changes",
 		message:      trf("Discard all changes to %s?", file.Path),
-		detail:       discardDetail("A recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored."),
+		detail:       a.discardWarning([]repository.File{file}, discardDetail("A recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored.")),
 		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {
@@ -710,6 +710,18 @@ func (a *app) changedFileHeader(file repository.File) {
 		ui.Show(editing, func() {
 			iconButton("Done", "Close the editor and return to the diff", commitIcon, nil, a.closeFileEdit)
 		}, func() {
+			ui.DynamicOn(live(func() bool { _, on := a.diffEditing(); return on }), func(on bool) {
+				if on {
+					iconButton("Done", "Close the editor and return to the diff", commitIcon, nil, func() { a.finishDiffEdit(file.Path) })
+					iconButton("Save", "Save the file", downloadIcon, liveBool(func() bool { return !a.unsavedFile(file.Path) }), a.saveDiffEdit)
+					a.diffLayoutButton()
+					a.diffWrapButton()
+					return
+				}
+				ui.Show(liveBool(func() bool { return a.diffEditAvailable(file.Path) }), func() {
+					iconButton("Edit in diff", "Edit the file here, with its changes marked", editIcon, nil, a.startDiffEdit)
+				})
+			})
 			if !file.Deleted || file.HasMergeConflicts {
 				a.fileEditorButton(file)
 			}
@@ -719,7 +731,7 @@ func (a *app) changedFileHeader(file repository.File) {
 				a.diffWrapButton()
 				a.exportDiffButton()
 			} else {
-				a.diffViewOptionsWith(nil, false)
+				ui.Show(liveBool(func() bool { _, on := a.diffEditing(); return !on }), func() { a.diffViewOptionsWith(nil, false) })
 			}
 			a.fileActionsMenu(file)
 		})
@@ -756,7 +768,16 @@ func (a *app) changedFileBody(file repository.File) {
 			a.blameTabBody(file.Path)
 			return
 		}
-		a.changedFileDiffBody(file)
+		ui.DynamicOn(live(func() bool {
+			path, on := a.diffEditing()
+			return on && path == file.Path
+		}), func(editing bool) {
+			if editing {
+				a.diffEditPane(file.Path)
+				return
+			}
+			a.changedFileDiffBody(file)
+		})
 	})
 }
 
@@ -869,6 +890,14 @@ func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, un
 			OnClick(handler(func() { a.beginStageFile(file, false) }))
 	}
 	if !file.Deleted {
+		menu.Item(tr(sendToTerminalLabel)).Shortcut(ui.Cmd|ui.Alt, ui.KeyT).OnClick(handler(func() {
+			// A row's menu may be of a file other than the one shown.
+			if change, ok := a.selectedChange(); ok && change.file.Path == file.Path {
+				a.sendChangeToTerminal()
+				return
+			}
+			a.sendReferenceToTerminal(file.Path, 0, 0)
+		}))
 		menu.Item(tr("Blame")).Shortcut(a.menuKey("Changes", 0, ui.KeyB)).Disabled(a.actionBusy).
 			OnClick(handler(a.beginBlame))
 	}

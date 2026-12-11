@@ -483,7 +483,10 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 func (a *app) syncDiscardedCodeFiles(files []repository.File) {
 	deleted := false
 	for _, file := range files {
+		delete(a.diffEdit.on, file.Path)
 		if file.Tracked {
+			// Unsaved text is a change to the file too, and was discarded.
+			a.revertUnsavedFile(file.Path)
 			continue
 		}
 		a.completeCodeFileOperation(codeFileDelete, file.Path, file.Path, false)

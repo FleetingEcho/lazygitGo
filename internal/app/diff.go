@@ -282,6 +282,7 @@ func (a *app) liveDiffs() []*editor.DiffState {
 		a.agents.review.diffState,
 		a.changeRequests.diffState,
 		a.lineHistory.diff,
+		a.diffEdit.diff,
 	}
 	for _, entry := range a.changeRequests.diffCache {
 		states = append(states, entry.state)
