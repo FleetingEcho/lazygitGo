@@ -169,6 +169,14 @@ command layer, wrapped in a native window with visual tools where they help.
 | Windows (AMD64, ARM64) | setup executable |
 | Linux (AMD64, ARM64) | `.deb` or archive. Debian: `sudo apt install ./lazygitgo_*.deb` |
 
+**macOS first launch.** The app is not yet notarized by Apple, so macOS may say it cannot verify the app, or that it is damaged and should be moved to the Trash. It is not damaged. Drag it to Applications, then either open **System Settings → Privacy & Security** and choose **Open Anyway**, or run this once in Terminal:
+
+```bash
+xattr -cr /Applications/lazygitGo.app
+```
+
+You only need this for a downloaded `.dmg`.
+
 3. Open a local repository, choose **Open SSH** for a remote Linux repository, or choose **Clone** on Home to clone an HTTPS or SSH URL with real progress. Cloning uses your existing Git credential helpers or SSH agent. Large repositories can clone blobless, treeless or shallow, for one branch, or with only some folders checked out.
 
 **Optional:** install [ripgrep](https://github.com/BurntSushi/ripgrep) for faster
