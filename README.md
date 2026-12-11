@@ -57,28 +57,26 @@ repository (1,509,958 commits, 97,399 files, `.git` 6.7 GB), which anyone can
 clone and repeat. Times are medians of five runs on a warm cache.
 
 **What is timed.** The time from asking lazygitGo's repository layer for the
-data to having it parsed and ready to show. That is almost entirely Git
-itself: lazygitGo runs the `git` command and parses its output. The window's
-drawing time is not included. The last column is plain `git` running the
-comparable command alone, so you can see how little lazygitGo adds.
+data to having it parsed and ready to show. Most of it is Git's own
+time, because lazygitGo runs the `git` command and parses its output. Drawing
+the window is not included.
 
-| Step | lazygitGo | `git` alone |
-| --- | ---: | ---: |
-| Open the repository | 46 ms | n/a |
-| First page of commits (History) | 47 ms | 60 ms |
-| Scroll to the next page | 51 ms | n/a |
-| Page at depth 5,000 | 101 ms | 44 ms |
-| Search commit messages | 43 ms | n/a |
-| Commits, files and diff of the newest commit | 110 ms | n/a |
-| Open the Graph (every parent after its children) | 0.71 s | 0.76 s |
-| File history, first 300 commits (the drawer opens with these) | 115 ms | 79 ms |
-| File history following renames (replaces the list when done) | 1.1 s | 1.1 s |
+| Step | lazygitGo |
+| --- | ---: |
+| Open the repository | 46 ms |
+| First page of commits (History) | 47 ms |
+| Scroll to the next page | 51 ms |
+| Page at depth 5,000 | 101 ms |
+| Search commit messages | 43 ms |
+| Commits, files and diff of the newest commit | 110 ms |
+| Open the Graph (every parent after its children) | 0.71 s |
+| File history, first 300 commits (the drawer opens with these) | 115 ms |
+| File history following renames (replaces the list when done) | 1.1 s |
 
-Where lazygitGo is slower than `git` alone, it asks Git for more per commit than the
-bare command does (parents, refs, authors, dates) and parses it. The Graph and the rename-following file history cost
-what Git costs: they walk the history, and a file with a long history takes
-far longer (`drivers/extcon/devres.c` took 146 s in Git itself), which is why the
-file history shows the quick list first and swaps in the followed one in the background.
+The Graph and the rename-following file history take as long as Git takes: they
+walk the whole history, and a file with a long history takes far longer
+(`drivers/extcon/devres.c` took 146 s in Git itself). That is why the file history
+shows the quick list first and swaps in the followed one in the background.
 
 Tested with lazygitGo commit `4d0ba8f2`, Git 2.56.0 and a MacBook with an Apple M3 Pro (12 cores,
 18 GB), after `git commit-graph write --reachable`. [How these were measured, and how to
