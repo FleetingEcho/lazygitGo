@@ -69,6 +69,14 @@ xattr -cr /Applications/lazygitGo.app
 
 You only need this for a downloaded `.dmg`.
 
+**Or build it yourself.** Clone the repository and build it with Go; an app you build on your own machine is not a download, so macOS does not show that prompt. See [Build from source](#build-from-source).
+
+```bash
+git clone https://github.com/FleetingEcho/lazygitGo.git
+cd lazygitGo
+go tool mygo build
+```
+
 3. Open a local repository, choose **Open SSH** for a remote Linux repository, or choose **Clone** on Home to clone an HTTPS or SSH URL with real progress. Cloning uses your existing Git credential helpers or SSH agent. Large repositories can clone blobless, treeless or shallow, for one branch, or with only some folders checked out.
 
 **Optional:** install [ripgrep](https://github.com/BurntSushi/ripgrep) for faster
