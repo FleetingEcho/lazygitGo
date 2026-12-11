@@ -270,18 +270,11 @@ func (a *app) commandLogTabs() {
 }
 
 func (a *app) commandLogTools() {
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
-		input := ui.TextInput(bind(&a.commandLogQuery)).Placeholder(tr("Command or output"))
-		input.OnChange(handler(a.resetCommandLogPaging))
-		recordedField(input.Element).Label(tr("Search commands")).AutoFocus().Style(s.Grow(1))
-		ui.Show(live(func() bool { return strings.TrimSpace(a.commandLogQuery) != "" }), func() {
-			flatIconButton("Clear search", "Clear the command log search", closeIcon, 14, 4, nil, func() {
-				a.commandLogQuery = ""
-				a.resetCommandLogPaging()
-			})
-		})
-	})
+	// The search field of the other tabs: its magnifier and its clear button
+	// are inside the field.
+	input := ui.SearchField(bind(&a.commandLogQuery)).Placeholder(tr("Command or output"))
+	input.OnChange(handler(a.resetCommandLogPaging))
+	recordedField(input.Element).Label(tr("Search commands")).AutoFocus().Style(s.Width(s.Fill))
 	statusOptions := []commandLogFilterOption{
 		{commandLogStatusAll, tr("All statuses")},
 		{commandLogStatusSucceeded, tr("Succeeded")},
