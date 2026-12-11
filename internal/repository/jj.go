@@ -1,0 +1,147 @@
+package repository
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"sync/atomic"
+)
+
+// jjOn is the user's choice to read colocated jj repositories with jj. Like
+// the safety journal switch it is a window preference shared by every tab.
+var jjOn atomic.Bool
+
+// SetJJEnabled turns jj support on or off for repositories opened after the
+// call. It is off by default, so a session opens with Git unless the app asks.
+func SetJJEnabled(enabled bool) { jjOn.Store(enabled) }
+
+// ErrJJReadOnly is the reason a Git action is refused in a jj repository: jj
+// owns the working-copy commit and the history, and a Git rewrite there leaves
+// jj to reconcile changes the user did not make with jj.
+var ErrJJReadOnly = errors.New("this action is turned off in a jj repository; use jj to change history or the working copy")
+
+// jjState marks a session that reads a colocated jj repository with jj. The
+// command runner and the session share it, so the runner can refuse Git
+// mutations for the library's commands as well as for the session's own.
+type jjState struct {
+	on atomic.Bool
+	// warning tells the user why a repository with .jj opened with Git only.
+	warning atomic.Pointer[string]
+}
+
+func (j *jjState) enabled() bool { return j != nil && j.on.Load() }
+
+// JJ reports whether jj reads this repository, so the window can show it.
+func (s *gitSession) JJ() bool { return s.jj.enabled() }
+
+// fallbackWarning says why a repository with .jj opened with Git only.
+func (j *jjState) fallbackWarning() string {
+	if j == nil {
+		return ""
+	}
+	if warning := j.warning.Load(); warning != nil {
+		return *warning
+	}
+	return ""
+}
+
+// guard returns ErrJJReadOnly for a Git command that would change the
+// repository, when the session is in jj mode.
+func (j *jjState) guard(args []string) error {
+	if !j.enabled() || gitCommandAllowedInJJ(args) {
+		return nil
+	}
+	return ErrJJReadOnly
+}
+
+// gitReadCommands never change refs, the index or the working tree. fetch,
+// push, tag and remote are allowed too: jj imports their ref changes on its
+// next command, which is what a user gets when they run them in a terminal.
+var gitReadCommands = map[string]bool{
+	"annotate": true, "archive": true, "blame": true, "cat-file": true, "check-attr": true,
+	"check-ignore": true, "check-ref-format": true, "cherry": true, "count-objects": true,
+	"describe": true, "diff": true, "diff-files": true, "diff-index": true, "diff-tree": true,
+	"fetch": true, "for-each-ref": true, "format-patch": true, "fsck": true, "grep": true,
+	"help": true, "interpret-trailers": true, "log": true, "ls-files": true, "ls-remote": true,
+	"ls-tree": true, "merge-base": true, "merge-tree": true, "name-rev": true, "patch-id": true,
+	"push": true, "range-diff": true, "remote": true, "rev-list": true, "rev-parse": true,
+	"shortlog": true, "show": true, "show-ref": true, "status": true, "tag": true, "var": true,
+	"verify-commit": true, "verify-tag": true, "version": true, "whatchanged": true,
+}
+
+// gitCommandAllowedInJJ reports whether a Git command line is safe to run in
+// a jj repository. Anything it does not know is refused.
+func gitCommandAllowedInJJ(args []string) bool {
+	if len(args) == 0 || args[0] != "git" {
+		return true
+	}
+	sub, rest := gitSubcommand(args[1:])
+	if gitReadCommands[sub] {
+		return true
+	}
+	positional := slices.DeleteFunc(slices.Clone(rest), func(arg string) bool { return strings.HasPrefix(arg, "-") })
+	first := ""
+	if len(positional) > 0 {
+		first = positional[0]
+	}
+	switch sub {
+	case "":
+		// "git --version" and similar.
+		return true
+	case "config":
+		return slices.ContainsFunc(rest, func(arg string) bool {
+			switch arg {
+			case "--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l", "get", "list":
+				return true
+			}
+			return false
+		})
+	case "branch":
+		return !slices.ContainsFunc(rest, func(arg string) bool {
+			switch arg {
+			case "-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force",
+				"-u", "--unset-upstream", "--edit-description", "--create-reflog", "-t", "--track", "--no-track":
+				return true
+			}
+			return strings.HasPrefix(arg, "--set-upstream-to")
+		}) && (len(positional) == 0 || slices.ContainsFunc(rest, func(arg string) bool {
+			switch arg {
+			case "--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at":
+				return true
+			}
+			return false
+		}))
+	case "stash":
+		return first == "list" || first == "show"
+	case "worktree":
+		return first == "list"
+	case "reflog":
+		return first != "expire" && first != "delete" && first != "drop"
+	case "bisect":
+		return first == "log"
+	case "submodule":
+		return first == "status"
+	case "apply":
+		return slices.Contains(rest, "--check")
+	case "hash-object":
+		return !slices.Contains(rest, "-w")
+	case "symbolic-ref":
+		return len(positional) <= 1 && !slices.Contains(rest, "-d") && !slices.Contains(rest, "--delete")
+	}
+	return false
+}
+
+// gitSubcommand skips Git's global options and returns the subcommand and
+// its arguments.
+func gitSubcommand(args []string) (string, []string) {
+	for i := 0; i < len(args); i++ {
+		switch arg := args[i]; {
+		case arg == "-c" || arg == "-C" || arg == "--git-dir" || arg == "--work-tree" || arg == "--namespace":
+			i++
+		case strings.HasPrefix(arg, "-"):
+		default:
+			return arg, args[i+1:]
+		}
+	}
+	return "", nil
+}

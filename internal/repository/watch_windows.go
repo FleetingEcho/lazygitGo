@@ -52,7 +52,9 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 		return true
 	}
 	workingChange := func(name string) bool {
+		// jj takes locks under .jj on every read; its real changes also reach .git.
 		return !strings.Contains(`\`+strings.ToLower(name), `\.git\`) &&
+			!strings.Contains(`\`+strings.ToLower(name), `\.jj\`) &&
 			outside(strings.ToLower(filepath.Join(worktree, name)), metadata)
 	}
 	metadataChange := func(dir string) func(string) bool {

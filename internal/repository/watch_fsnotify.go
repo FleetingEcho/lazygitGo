@@ -29,7 +29,8 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 	if worktree := cleanWatchPath(paths.WorktreePath()); worktree != "" {
 		err = addWatchTree(ctx, watcher, modes, worktree, func(path string, entry fs.DirEntry) bool {
 			clean := filepath.Clean(path)
-			return clean == worktreeGitDir || clean == commonGitDir || entry.Name() == ".git"
+			// jj takes locks under .jj on every read; its real changes also reach .git.
+			return clean == worktreeGitDir || clean == commonGitDir || entry.Name() == ".git" || entry.Name() == ".jj"
 		})
 	}
 	if err == nil && worktreeGitDir != "" {
@@ -46,7 +47,7 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 	changes := make(chan struct{}, 1)
 	go runRepositoryWatcher(ctx, watcher, modes, changes, func(path string, entry fs.DirEntry) bool {
 		clean := filepath.Clean(path)
-		return entry.Name() == ".git" ||
+		return entry.Name() == ".git" || entry.Name() == ".jj" ||
 			(worktreeGitDir != "" && (clean == filepath.Join(worktreeGitDir, "objects") ||
 				clean == filepath.Join(worktreeGitDir, fsmonitorDaemonDir))) ||
 			(commonGitDir != "" && (clean == filepath.Join(commonGitDir, "objects") ||

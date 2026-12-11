@@ -550,9 +550,10 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 		a.commitSelectionCheckbox(commit)
 		a.authorAvatar(commit, 18)
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(commit.Subject).Style(s.SingleLine(true))
+			ui.Text(commitSubject(commit)).Style(s.SingleLine(true))
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true))
+				jjCommitMarks(commit, secondary)
 				ui.Show(marked, func() { ui.Badge(tr("Rebase base")) })
 				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true))
 				if relTime(commit.UnixTimestamp) != "" {
@@ -565,6 +566,34 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
 		a.commitRowMenu(m, commit, services)
 	})
+}
+
+// commitSubject names a jj commit without a description the way jj does.
+func commitSubject(commit repository.Commit) string {
+	if commit.Subject == "" && commit.ChangeID != "" {
+		return tr("(no description set)")
+	}
+	return commit.Subject
+}
+
+// jjCommitMarks shows what jj knows about a commit and Git does not.
+func jjCommitMarks(commit repository.Commit, secondary s.Attr) {
+	if commit.ChangeID == "" {
+		return
+	}
+	ui.Text(commit.ChangeID[:min(len(commit.ChangeID), 8)]).Style(secondary, s.SingleLine(true)).Tooltip(tr("jj change ID"))
+	if commit.WorkingCopy {
+		ui.Badge(tr("Working copy"))
+	}
+	if commit.Conflict {
+		ui.Badge(tr("Conflict"))
+	}
+	if commit.Empty {
+		ui.Badge(tr("Empty"))
+	}
+	if commit.Immutable {
+		ui.Badge(tr("Immutable"))
+	}
 }
 
 // commitRowInput gives a commit row its batch click and its context menu. A

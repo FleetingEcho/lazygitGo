@@ -539,7 +539,7 @@ func (a *app) headerViewWithID(keyboardID string) {
 // headerCheckout is what the header says about the checkout.
 type headerCheckout struct {
 	root, owner, branch, branchTooltip, operation, ahead, behind string
-	editorOnly, linked                                           bool
+	editorOnly, linked, jj                                       bool
 	changes                                                      int
 }
 
@@ -550,6 +550,9 @@ func (a *app) headerCheckout() (headerCheckout, repository.Branch) {
 		return h, head
 	}
 	h.linked = a.openedLinkedWorktree()
+	if session, ok := a.session.(interface{ JJ() bool }); ok {
+		h.jj = session.JJ()
+	}
 	if h.linked {
 		h.owner = a.openedMainWorktreePath()
 	}
@@ -619,6 +622,10 @@ func (a *app) headerSummary() {
 						Label(tr("Main worktree") + ": " + h.owner)
 					richTooltip(badge, richTip{Title: owner, Mono: []string{h.owner}, Font: a.settings.BufferFont})
 				}
+			}
+			if h.jj {
+				ui.Badge(tr("jj")).Style(s.TextColor(s.Palette.Accent)).
+					Tooltip(tr("jj reads this repository. Git actions that change history or the working copy are turned off."))
 			}
 			ui.Text(tr("●")).Style(s.TextColor(s.Palette.Success))
 			ui.Text(h.branch).Style(s.FontWeight(s.Bold)).Tooltip(h.branchTooltip)
