@@ -286,23 +286,33 @@ func resolveRustCargoWorkspaces(projects map[string]bool) map[string]bool {
 	if err != nil {
 		return projects
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	results := make(chan string, len(projects))
 	resolved := make(map[string]bool, len(projects))
+	pending := 0
 	for project := range projects {
-		if filepath.Base(project) == "Cargo.toml" && ctx.Err() == nil {
+		if filepath.Base(project) != "Cargo.toml" {
+			resolved[project] = true
+			continue
+		}
+		pending++
+		go func() {
+			workspace := project
 			command := exec.CommandContext(ctx, cargo, "locate-project", "--workspace", "--manifest-path", project, "--message-format", "plain")
 			command.Dir = filepath.Dir(project)
 			command.Env = languageServerCommandEnvironment(command.Environ(), cargo, nil)
 			repository.ConfigureBackgroundCommand(command)
 			if output, err := command.Output(); err == nil {
-				workspace := strings.TrimSpace(string(output))
-				if filepath.IsAbs(workspace) {
-					project = filepath.Clean(workspace)
+				if path := strings.TrimSpace(string(output)); filepath.IsAbs(path) {
+					workspace = filepath.Clean(path)
 				}
 			}
-		}
-		resolved[project] = true
+			results <- workspace
+		}()
+	}
+	for range pending {
+		resolved[<-results] = true
 	}
 	return resolved
 }

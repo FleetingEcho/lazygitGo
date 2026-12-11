@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -36,8 +37,48 @@ func TestRustWorkspaceDeduplicatesCargoMembersBesideAnIndependentWorkspace(t *te
 		t.Skip("Cargo is not installed")
 	}
 	root := t.TempDir()
+	openFiles := writeRustCargoWorkspaceFixture(t, root)
+	want := []string{filepath.Join(root, "Cargo.toml"), filepath.Join(root, "exercises", "Cargo.toml")}
+	got := rustLanguageServerInitializationOptions(root, nil, openFiles)["linkedProjects"]
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("linked Cargo workspaces = %v, want %v", got, want)
+	}
+}
+
+func TestRustWorkspaceResolutionToleratesSlowCargoCommands(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the delayed Cargo fixture is a shell script")
+	}
+	cargo, err := exec.LookPath("cargo")
+	if err != nil {
+		t.Skip("Cargo is not installed")
+	}
+	root := t.TempDir()
+	openFiles := writeRustCargoWorkspaceFixture(t, root)
+	t.Setenv("LAZYGITGO_TEST_REAL_CARGO", cargo)
+	slowCargo := filepath.Join(t.TempDir(), "cargo")
+	if err := os.WriteFile(slowCargo, []byte("#!/bin/sh\nsleep 1.1\nexec \"$LAZYGITGO_TEST_REAL_CARGO\" \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	previous := languageServerLookPath
+	languageServerLookPath = func(program string) (string, error) {
+		if program == "cargo" {
+			return slowCargo, nil
+		}
+		return previous(program)
+	}
+	defer func() { languageServerLookPath = previous }()
+
+	want := []string{filepath.Join(root, "Cargo.toml"), filepath.Join(root, "exercises", "Cargo.toml")}
+	got := rustLanguageServerInitializationOptions(root, nil, openFiles)["linkedProjects"]
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("linked Cargo workspaces with slow Cargo = %v, want %v", got, want)
+	}
+}
+
+func writeRustCargoWorkspaceFixture(t *testing.T, root string) []string {
+	t.Helper()
 	writeCodeTestFile(t, root, "Cargo.toml", "[workspace]\nmembers = [\"one\", \"two\"]\n")
-	openFiles := []string{"one/src/lib.rs", "two/src/lib.rs", "exercises/src/lib.rs"}
 	for _, crate := range []string{"one", "two", "exercises"} {
 		manifest := "[package]\nname = \"" + crate + "\"\nversion = \"0.1.0\"\n"
 		if crate == "exercises" {
@@ -46,11 +87,7 @@ func TestRustWorkspaceDeduplicatesCargoMembersBesideAnIndependentWorkspace(t *te
 		writeCodeTestFile(t, root, crate+"/Cargo.toml", manifest)
 		writeCodeTestFile(t, root, crate+"/src/lib.rs", "pub fn example() {}\n")
 	}
-	want := []string{filepath.Join(root, "Cargo.toml"), filepath.Join(root, "exercises", "Cargo.toml")}
-	got := rustLanguageServerInitializationOptions(root, nil, openFiles)["linkedProjects"]
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("linked Cargo workspaces = %v, want %v", got, want)
-	}
+	return []string{"one/src/lib.rs", "two/src/lib.rs", "exercises/src/lib.rs"}
 }
 
 func TestManagedLanguageServerDeduplicatesWorkspaceErrors(t *testing.T) {
