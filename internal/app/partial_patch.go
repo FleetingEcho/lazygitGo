@@ -1,8 +1,10 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/jesseduffield/lazygit/pkg/commands/patch"
@@ -103,11 +105,82 @@ func partialPatchForIdentities(patchText string, file repository.File, lines []p
 	if len(unique) >= changeLineCount(filePatch) {
 		return "", true, nil
 	}
+	if splitsFinalNewlineChange(filePatch, unique, reverse) {
+		return "", false, errors.New(tr("This change touches the end of a file that has no final newline, so only part of it cannot be moved safely. Select the whole change, or the whole file."))
+	}
 	return filePatch.Transform(patch.TransformOpts{
 		Reverse:             reverse,
 		IncludedLineIndices: unique,
 		FileNameOverride:    file.Path,
 	}).FormatPlain(), false, nil
+}
+
+// splitsFinalNewlineChange reports a selection that Git's partial patches
+// cannot carry out next to a "\\ No newline at end of file" marker, where
+// they write patches that git rejects or applies wrongly, gluing the last line
+// to the next one. A block of changes touching a marker must be taken whole.
+// Left alone it is fine when staging; when taking changes back (reverse) it
+// is only fine if no change in its hunk is taken either. A marker on an added
+// line alone only matters when taking changes back.
+func splitsFinalNewlineChange(filePatch *patch.Patch, selected []int, reverse bool) bool {
+	chosen := map[int]bool{}
+	for _, index := range selected {
+		chosen[index] = true
+	}
+	lines := filePatch.Lines()
+	hunkOf := make([]int, len(lines))
+	hunk := -1
+	hunkTouched := map[int]bool{}
+	for index, line := range lines {
+		if line.Kind == patch.HUNK_HEADER {
+			hunk = index
+		}
+		hunkOf[index] = hunk
+		if chosen[index] {
+			hunkTouched[hunk] = true
+		}
+	}
+	for start := 0; start < len(lines); {
+		if !lines[start].IsAddition() && !lines[start].IsDeletion() {
+			start++
+			continue
+		}
+		end, marker, oldMarker, deletions, taken, total := start, false, false, 0, 0, 0
+		for end < len(lines) {
+			line := lines[end]
+			if line.IsAddition() || line.IsDeletion() {
+				total++
+				if line.IsDeletion() {
+					deletions++
+				}
+				if chosen[end] {
+					taken++
+				}
+			} else if strings.HasPrefix(line.Content, "\\") {
+				marker = true
+				// The newline missing from a deleted line is the old file's.
+				oldMarker = oldMarker || (end > 0 && lines[end-1].IsDeletion())
+			} else {
+				break
+			}
+			end++
+		}
+		if !marker {
+			start = end
+			continue
+		}
+		split := taken > 0 && taken < total
+		// A block of additions alone is safe even when its last line has no
+		// newline: the lines left out are simply not added. With deletions in
+		// the block, the kept old lines end up after or before the new last
+		// line and one of them loses or gains a newline.
+		risky := oldMarker || deletions > 0
+		if (split && risky) || (reverse && risky && taken == 0 && hunkTouched[hunkOf[start]]) {
+			return true
+		}
+		start = end
+	}
+	return false
 }
 
 // changeLineCount is how many of a patch's lines change the file, rather than
