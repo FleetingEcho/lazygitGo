@@ -228,6 +228,9 @@ func (s *gitSession) historyChangeGit(ctx context.Context, stdin string, args ..
 func (s *gitSession) historyChangeGitTo(ctx context.Context, stdin string, stdout io.Writer, args ...string) error {
 	command := s.cmd.New(append([]string{"git", "--no-pager"}, args...)).DontLog()
 	command.AddEnvVars("GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1")
+	if err := s.jj.guard(command.Args()); err != nil {
+		return err
+	}
 	command.SetStdin(stdin)
 	built := command.GetCmd()
 	var stderr bytes.Buffer

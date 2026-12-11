@@ -71,6 +71,9 @@ func (s *gitSession) runWithOutputContext(ctx context.Context, command *oscomman
 // output preserves stdout as bytes, including NULs and invalid UTF-8 in Git
 // objects and binary patches. Remote execution never passes through a string.
 func (s *gitSession) output(command *oscommands.CmdObj) ([]byte, []byte, error) {
+	if err := s.jj.guard(command.Args()); err != nil {
+		return nil, nil, err
+	}
 	if s.remote != nil {
 		var stdout, stderr bytes.Buffer
 		s.remote.prepare(command)
@@ -103,6 +106,9 @@ func (s *gitSession) syncRemotePath(name string) error {
 }
 
 func (s *gitSession) combinedOutput(command *oscommands.CmdObj) ([]byte, error) {
+	if err := s.jj.guard(command.Args()); err != nil {
+		return nil, err
+	}
 	if s.remote != nil {
 		var stdout, stderr bytes.Buffer
 		s.remote.prepare(command)

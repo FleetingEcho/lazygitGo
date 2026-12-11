@@ -16,6 +16,8 @@ type registeredCommandRunner struct {
 	run      oscommands.ICmdObjRunner
 	log      *CommandLog
 	streamMu sync.Mutex
+	// jj refuses Git mutations once the session reads the repository with jj.
+	jj *jjState
 }
 
 func (r *registeredCommandRunner) start(cmd *oscommands.CmdObj) func() {
@@ -40,24 +42,36 @@ func (r *registeredCommandRunner) start(cmd *oscommands.CmdObj) func() {
 }
 
 func (r *registeredCommandRunner) Run(cmd *oscommands.CmdObj) error {
+	if err := r.jj.guard(cmd.Args()); err != nil {
+		return err
+	}
 	finish := r.start(cmd)
 	defer finish()
 	return r.run.Run(cmd)
 }
 
 func (r *registeredCommandRunner) RunWithOutput(cmd *oscommands.CmdObj) (string, error) {
+	if err := r.jj.guard(cmd.Args()); err != nil {
+		return "", err
+	}
 	finish := r.start(cmd)
 	defer finish()
 	return r.run.RunWithOutput(cmd)
 }
 
 func (r *registeredCommandRunner) RunWithOutputs(cmd *oscommands.CmdObj) (string, string, error) {
+	if err := r.jj.guard(cmd.Args()); err != nil {
+		return "", "", err
+	}
 	finish := r.start(cmd)
 	defer finish()
 	return r.run.RunWithOutputs(cmd)
 }
 
 func (r *registeredCommandRunner) RunAndProcessLines(cmd *oscommands.CmdObj, onLine func(string) (bool, error)) error {
+	if err := r.jj.guard(cmd.Args()); err != nil {
+		return err
+	}
 	finish := r.start(cmd)
 	defer finish()
 	return r.run.RunAndProcessLines(cmd, onLine)
