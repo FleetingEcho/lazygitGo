@@ -67,6 +67,42 @@ func TestBatchDeleteAsksFirstAndSkipsTheCheckedOutBranch(t *testing.T) {
 	h.waitFor(t, "the selection to clear", func() bool { return !h.app.branchSelectionMode })
 }
 
+// Unmerged branches in a batch are not an error: the merged ones go, and the
+// unmerged ones come back as their own force-delete question.
+func TestBatchDeleteOffersToForceTheUnmergedBranches(t *testing.T) {
+	h, calls := branchSelectionApp(t)
+	h.app.snapshot.Branches = append(h.app.snapshot.Branches,
+		repository.Branch{Name: "unmerged-a", DisplayName: "unmerged-a"},
+		repository.Branch{Name: "unmerged-b", DisplayName: "unmerged-b"})
+	h.app.branchRowsVersion++
+	for _, name := range []string{"stale-one", "unmerged-a", "unmerged-b"} {
+		h.app.toggleBranchForBatch(name)
+	}
+	h.app.confirmDeleteSelectedBranches(false)
+	h.refresh()
+	h.acceptConfirmation(t, "Delete Branches")
+	h.waitForCall(t, calls, "delete-branch:stale-one:false")
+	h.waitFor(t, "the force question", func() bool {
+		return h.app.confirm != nil && h.app.confirm.title == "Force Delete Branches"
+	})
+	if h.app.actionError != "" {
+		t.Fatalf("unmerged branches were reported as an error: %q", h.app.actionError)
+	}
+	detail := h.app.confirm.detail
+	for _, want := range []string{"unmerged-a", "unmerged-b"} {
+		if !strings.Contains(detail, want) {
+			t.Fatalf("the force question does not name %q: %q", want, detail)
+		}
+	}
+	if strings.Contains(detail, "stale-one") {
+		t.Fatalf("a branch that was deleted is offered again: %q", detail)
+	}
+	h.refresh()
+	h.acceptConfirmation(t, "Force Delete Branches")
+	h.waitForCall(t, calls, "delete-branch:unmerged-a:true")
+	h.waitForCall(t, calls, "delete-branch:unmerged-b:true")
+}
+
 func TestBatchForceDeleteUsesForceAndItsOwnConfirmation(t *testing.T) {
 	h, calls := branchSelectionApp(t)
 	h.app.toggleBranchForBatch("stale-one")
