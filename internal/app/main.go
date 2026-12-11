@@ -832,6 +832,8 @@ type app struct {
 	fileEditSaveError    string
 	fileEditTriedVersion uint64
 	fileEditToken        uint64
+	// diffEdit is the Changes page editing a file in its diff.
+	diffEdit diffEditState
 	// diffFullscreen shows the active diff over the whole window.
 	diffFullscreen bool
 	// diffZen makes the full-window diff a focused modal: only the diff, its

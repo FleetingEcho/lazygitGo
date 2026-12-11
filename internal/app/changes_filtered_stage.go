@@ -39,6 +39,14 @@ func (a *app) shownSectionFiles(staged bool) (files []repository.File, narrowed 
 // search or a filter narrows it.
 func (a *app) stageAllShown() {
 	files, narrowed := a.shownSectionFiles(false)
+	taken := files
+	if !narrowed {
+		taken = a.snapshot.Files
+	}
+	a.beforeStaging(taken, func() { a.stageShown(files, narrowed) })
+}
+
+func (a *app) stageShown(files []repository.File, narrowed bool) {
 	if !narrowed {
 		a.beginRepositoryAction("", func(ctx context.Context, s repository.Session) error {
 			return requireChangesSession(s).StageAll(ctx)

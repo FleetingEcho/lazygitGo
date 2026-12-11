@@ -68,6 +68,11 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 	menu.Item(tr("Format Selection")).Disabled(selectionDisabled).OnClick(a.on(func() {
 		a.formatCodeSelection(document)
 	}))
+	if document != nil && document.state != nil && document.state.Buffer != nil && !document.readOnly {
+		menu.Item(tr(sendToTerminalLabel)).Shortcut(ui.Cmd|ui.Alt, ui.KeyT).OnClick(a.on(func() {
+			a.sendDocumentToTerminal(document)
+		}))
+	}
 	if a.lineHistoryAvailable(document) {
 		menu.Item(tr(lineHistoryLabel)).OnClick(a.on(func() {
 			a.openLineHistory(document)

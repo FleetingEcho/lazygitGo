@@ -1361,6 +1361,17 @@ func (a *app) beginStageFile(file repository.File, stage bool) {
 	if a.actionBusy || a.session == nil {
 		return
 	}
+	if stage && a.unsavedFile(file.Path) {
+		a.beforeStaging([]repository.File{file}, func() { a.stageFile(file, true) })
+		return
+	}
+	a.stageFile(file, stage)
+}
+
+func (a *app) stageFile(file repository.File, stage bool) {
+	if a.actionBusy || a.session == nil {
+		return
+	}
 	// Unstaging a resolved conflict is an ordinary unstage: the file goes back to
 	// the Changes list with its resolved content. Getting the original conflict
 	// back is the separate Restore unresolved action.

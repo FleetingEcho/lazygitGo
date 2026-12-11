@@ -266,6 +266,10 @@ func (a *app) resetFileEdit() {
 func (a *app) flushEdits() {
 	a.saveFileEdits()
 	a.pinModifiedCodePreview()
+	// A tab with unsaved text is kept rather than replaced by the next file.
+	if path, editing := a.diffEditing(); editing && a.unsavedFile(path) {
+		a.diffTabs.setPinned(path, true)
+	}
 	a.syncConflictEdits()
 }
 
