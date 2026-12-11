@@ -190,7 +190,9 @@ func (a *app) bodyView(topInset float32) {
 		// their controls in the overlay-free chrome and keep the old layout.
 		overlayTopInset = topInset
 	}
-	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+	root := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+	root.OnKey(a.helpKeyFromText)
+	root.Children(func() {
 		ui.DynamicOn(func() int { trackUI(); return a.pageKind() }, func(kind int) {
 			switch kind {
 			case 1:
