@@ -55,15 +55,15 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 
 | 步骤 | 耗时 |
 | --- | ---: |
-| 打开仓库 | 4 ms |
-| 提交列表首屏（History） | 30 ms |
-| 滚动加载下一页 | 36 ms |
-| 深度 5,000 处的一页 | 90 ms |
-| 按提交信息搜索 | 35 ms |
-| 最新提交的信息、文件列表和 diff | 45 ms |
-| 打开 Graph（父提交都排在子提交之后） | 2.1 s |
+| 打开仓库 | 30 ms |
+| 提交列表首屏（History） | 79 ms |
+| 滚动加载下一页 | 81 ms |
+| 深度 5,000 处的一页 | 132 ms |
+| 按提交信息搜索 | 79 ms |
+| 最新提交的信息、文件列表和 diff | 205 ms |
+| 打开 Graph（父提交都排在子提交之后） | 0.75 s |
 
-测试版本：lazygitGo v1.39.1 加提交 `e9f4c7fd`，Git 2.43.0，20 核、30 GB 内存的 Linux 机器，已执行 `git commit-graph write --reachable`。没有 commit-graph 文件时，Graph 首屏约 9 s。[测量方法与复现步骤](docs/performance.md#opening-a-very-large-repository)（英文）。
+测试版本：lazygitGo v1.39.1 加提交 `e9f4c7fd`，Git 2.56.0，Apple M3 Pro（12 核、18 GB 内存）的 MacBook，已执行 `git commit-graph write --reachable`。[测量方法与复现步骤](docs/performance.md#opening-a-very-large-repository)（英文）。
 
 ## 安装
 
