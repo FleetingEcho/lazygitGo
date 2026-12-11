@@ -50,6 +50,46 @@ command layer, wrapped in a native window with visual tools where they help.
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🌏 **Your language** | The whole interface is translated into six languages: English, 简体中文, 繁體中文, 日本語, Español and Français. Switch any time in **Settings → Appearance**. |
 
+## Install
+
+1. Install [Git](https://git-scm.com/).
+2. Download the package for your system from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases).
+
+| System | Package |
+| --- | --- |
+| macOS (Apple silicon, Intel) | `.dmg`, `-arm64` for Apple silicon, `-amd64` for Intel. The `.dmg` with no suffix runs on both and is about twice the size |
+| Windows (AMD64, ARM64) | setup executable |
+| Linux (AMD64, ARM64) | `.deb` or archive. Debian: `sudo apt install ./lazygitgo_*.deb` |
+
+**macOS first launch.** The app is not yet notarized by Apple, so macOS may say it cannot verify the app, or that it is damaged and should be moved to the Trash. It is not damaged. Drag it to Applications, then either open **System Settings → Privacy & Security** and choose **Open Anyway**, or run this once in Terminal:
+
+```bash
+xattr -cr /Applications/lazygitGo.app
+```
+
+You only need this for a downloaded `.dmg`.
+
+3. Open a local repository, choose **Open SSH** for a remote Linux repository, or choose **Clone** on Home to clone an HTTPS or SSH URL with real progress. Cloning uses your existing Git credential helpers or SSH agent. Large repositories can clone blobless, treeless or shallow, for one branch, or with only some folders checked out.
+
+**Optional:** install [ripgrep](https://github.com/BurntSushi/ripgrep) for faster
+content search in large repositories.
+
+### Open a repository from the terminal
+
+```sh
+lazygitGo .
+lazygitGo "./repository with spaces"
+```
+
+The command returns immediately and reuses a running window, selecting an
+existing tab or opening a new one. The Windows installer and Linux package add
+the command; on macOS the app adds it, or asks once for a password
+([details](docs/guide.md#open-a-repository-from-the-terminal)).
+
+> **Compatibility note.** Verification is tied to the Git and SSH versions
+> recorded in its logs. **Git 2.32 has not been verified.** See
+> [version and capability evidence](docs/verification.md#version-and-capability-evidence).
+
 ## What you can do
 
 ### Commit exactly what you mean
@@ -157,46 +197,6 @@ command layer, wrapped in a native window with visual tools where they help.
 </table>
 
 <p align="center"><sub>Screenshots show the open-source <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> repository, plus a small demo repository for the conflict and worktree views.</sub></p>
-
-## Install
-
-1. Install [Git](https://git-scm.com/).
-2. Download the package for your system from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases).
-
-| System | Package |
-| --- | --- |
-| macOS (Apple silicon, Intel) | `.dmg`, `-arm64` for Apple silicon, `-amd64` for Intel. The `.dmg` with no suffix runs on both and is about twice the size |
-| Windows (AMD64, ARM64) | setup executable |
-| Linux (AMD64, ARM64) | `.deb` or archive. Debian: `sudo apt install ./lazygitgo_*.deb` |
-
-**macOS first launch.** The app is not yet notarized by Apple, so macOS may say it cannot verify the app, or that it is damaged and should be moved to the Trash. It is not damaged. Drag it to Applications, then either open **System Settings → Privacy & Security** and choose **Open Anyway**, or run this once in Terminal:
-
-```bash
-xattr -cr /Applications/lazygitGo.app
-```
-
-You only need this for a downloaded `.dmg`.
-
-3. Open a local repository, choose **Open SSH** for a remote Linux repository, or choose **Clone** on Home to clone an HTTPS or SSH URL with real progress. Cloning uses your existing Git credential helpers or SSH agent. Large repositories can clone blobless, treeless or shallow, for one branch, or with only some folders checked out.
-
-**Optional:** install [ripgrep](https://github.com/BurntSushi/ripgrep) for faster
-content search in large repositories.
-
-### Open a repository from the terminal
-
-```sh
-lazygitGo .
-lazygitGo "./repository with spaces"
-```
-
-The command returns immediately and reuses a running window, selecting an
-existing tab or opening a new one. The Windows installer and Linux package add
-the command; on macOS the app adds it, or asks once for a password
-([details](docs/guide.md#open-a-repository-from-the-terminal)).
-
-> **Compatibility note.** Verification is tied to the Git and SSH versions
-> recorded in its logs. **Git 2.32 has not been verified.** See
-> [version and capability evidence](docs/verification.md#version-and-capability-evidence).
 
 ## Keyboard first
 
