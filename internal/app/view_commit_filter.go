@@ -97,6 +97,7 @@ func (a *app) visibleCommits() []repository.Commit {
 func commitFilterNarrows(filter repository.CommitFilter) bool {
 	return strings.TrimSpace(filter.Query) != "" ||
 		strings.TrimSpace(filter.Author) != "" ||
+		strings.TrimSpace(filter.Path) != "" ||
 		strings.TrimSpace(filter.Branch) != "" ||
 		!filter.Since.IsZero() || !filter.Until.IsZero() ||
 		filter.IncludeInternalRefs
@@ -109,6 +110,7 @@ func normalizeCommitFilter(filter repository.CommitFilter) repository.CommitFilt
 	return repository.CommitFilter{
 		Query:               strings.TrimSpace(filter.Query),
 		Author:              strings.TrimSpace(filter.Author),
+		Path:                strings.TrimSpace(filter.Path),
 		Branch:              branch,
 		Since:               commitFilterMinute(filter.Since),
 		Until:               commitFilterMinute(filter.Until),
@@ -131,7 +133,7 @@ func commitFilterMinute(value time.Time) time.Time {
 // ignoring their page size.
 func commitFiltersEqual(left, right repository.CommitFilter) bool {
 	left, right = normalizeCommitFilter(left), normalizeCommitFilter(right)
-	return left.Query == right.Query && left.Author == right.Author &&
+	return left.Query == right.Query && left.Author == right.Author && left.Path == right.Path &&
 		left.Branch == right.Branch && left.IncludeInternalRefs == right.IncludeInternalRefs &&
 		left.Since.Equal(right.Since) && left.Until.Equal(right.Until)
 }
@@ -278,7 +280,7 @@ func (a *app) keepCommitFilterDefault(target int) {
 	}
 	// A default names a branch and nothing else. Any other field belongs to
 	// a filter the user shaped, which a checkout leaves as the user left it.
-	if query.applied.Query != "" || query.applied.Author != "" ||
+	if query.applied.Query != "" || query.applied.Author != "" || query.applied.Path != "" ||
 		!query.applied.Since.IsZero() || !query.applied.Until.IsZero() {
 		query.defaulted = false
 		return
@@ -360,7 +362,7 @@ func (a *app) applyCommitFilter() {
 	// when it is the default again: the branch checked out and nothing else,
 	// which then keeps following the checkout as a default does.
 	query.defaulted = normalized.Query == "" &&
-		normalized.Author == "" && normalized.Since.IsZero() && normalized.Until.IsZero() &&
+		normalized.Author == "" && normalized.Path == "" && normalized.Since.IsZero() && normalized.Until.IsZero() &&
 		!normalized.IncludeInternalRefs && (normalized.Branch == a.followedRef() || normalized.Branch == "HEAD")
 	a.filterOpen = false
 	query.pending = false
@@ -663,12 +665,12 @@ func (a *app) commitFilterModal() {
 		target := a.filterTarget
 		draft := a.commitFilterDraft()
 		title := "Filter commits"
-		subtitle := "Narrow the History list by message, hash, author and branch."
+		subtitle := "Narrow the History list by message, hash, author, path and branch."
 		switch target {
 		case sectionBranches:
-			subtitle = "Narrow this branch's commits by message, hash and author."
+			subtitle = "Narrow this branch's commits by message, hash, author and path."
 		case sectionGraph:
-			subtitle = "Narrow the graph by message, hash, author and branch."
+			subtitle = "Narrow the graph by message, hash, author, path and branch."
 		}
 		back := modalBackdrop()
 		modalEnter(back)
@@ -768,6 +770,12 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 					})
 				})
 			})
+		})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			titled(fileIcon, "Path")
+			input := ui.SearchField(bind(&draft.Path)).Placeholder(tr("File or folder, for example src/app or *.go"))
+			input.OnSubmit(handler(a.applyCommitFilter))
+			recordedField(input.Element).Label(tr("Filter by path"))
 		})
 		// A branch's commit list is already one branch, so only History
 		// chooses which branch to read.
@@ -986,6 +994,9 @@ func commitFilterSummary(filter repository.CommitFilter) string {
 	}
 	if filter.Author != "" {
 		parts = append(parts, filter.Author)
+	}
+	if filter.Path != "" {
+		parts = append(parts, filter.Path)
 	}
 	if filter.Branch != "" {
 		parts = append(parts, filter.Branch)

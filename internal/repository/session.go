@@ -205,7 +205,9 @@ type CommitRef struct {
 
 // CommitFilter narrows the commits History and a branch's commit list show.
 // Query matches the commit message or hash, Author the author's name or email,
-// Branch the history read, and Since and Until an inclusive time window: a
+// Path keeps the commits that change a file or directory (a bare name matches
+// at any depth, and globs work), Branch the history read, and Since and Until
+// an inclusive time window: a
 // zero time leaves that end open, and both are taken to the minute. Limit
 // bounds the result, which pages in as the list scrolls. Topological keeps a
 // graph's branch lines together rather than interleaving them by commit time.
@@ -214,6 +216,7 @@ type CommitRef struct {
 type CommitFilter struct {
 	Query               string
 	Author              string
+	Path                string
 	Branch              string
 	Since               time.Time
 	Until               time.Time
@@ -4629,7 +4632,14 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	// "dead" or "feed" is a valid hash prefix and prose in hundreds of messages.
 	// The message search below always runs, so neither reading hides the other.
 	var pinned []Commit
-	if commits, hashQuery, err := s.searchCommitHash(ctx, filter, query, branch); hashQuery {
+	paths := commitFilterPathspecs(filter.Path)
+	// A commit named by hash says nothing about the files it changes, so a path
+	// filter leaves the search to Git.
+	hashSearch := query
+	if len(paths) > 0 {
+		hashSearch = ""
+	}
+	if commits, hashQuery, err := s.searchCommitHash(ctx, filter, hashSearch, branch); hashQuery {
 		if err != nil && s.isUnbornBranch(branch) {
 			return nil, nil
 		}
@@ -4695,6 +4705,7 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		args = append(args, allUserHistoryArgs...)
 	}
 	args = append(args, "--")
+	args = append(args, paths...)
 	command, err := s.commandContext(ctx, args)
 	if err != nil {
 		return nil, fmt.Errorf("search commits: %w", err)
@@ -4707,6 +4718,22 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		return nil, fmt.Errorf("search commits: %w", err)
 	}
 	return pinCommitsFirst(pinned, parseCommitLog(output), filter.Limit), nil
+}
+
+// commitFilterPathspecs turns what was typed in the path field into Git
+// pathspecs. A path is read from the repository root, and also at any depth, so
+// "session.go" finds the file without its directories. Pathspec magic (":!…")
+// is passed through as written.
+func commitFilterPathspecs(path string) []string {
+	path = strings.TrimSpace(path)
+	if strings.HasPrefix(path, ":") {
+		return []string{path}
+	}
+	path = strings.Trim(path, "/")
+	if path == "" {
+		return nil
+	}
+	return []string{path, ":(glob)**/" + path, ":(glob)**/" + path + "/**"}
 }
 
 // pinCommitsFirst lists the commits a hash query named ahead of the message
