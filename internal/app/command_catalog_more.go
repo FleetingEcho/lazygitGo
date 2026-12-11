@@ -70,6 +70,14 @@ func (a *app) toggleGraphRows() {
 	a.saveSettings()
 }
 
+// toggleGraphAllBranches switches the Graph's default between every branch and
+// the one checked out, and puts the Graph on the new default.
+func (a *app) toggleGraphAllBranches() {
+	a.settings.GraphAllBranches = !a.settings.GraphAllBranches
+	a.saveSettings()
+	a.applyGraphDefaultScope()
+}
+
 func moreCommandSpecs() []commandSpec {
 	branches := []int{sectionBranches}
 	commits := []int{sectionHistory, sectionGraph}
@@ -85,6 +93,9 @@ func moreCommandSpecs() []commandSpec {
 		toggleCommandSpec("settings/graph-rows", "Toggle compact graph rows",
 			"Show the Graph as one-line rows, or as roomy rows with avatars and details",
 			[]string{"graph", "compact", "roomy", "rows", "density"}, graphIcon, (*app).toggleGraphRows),
+		toggleCommandSpec("settings/graph-all-branches", "Toggle opening the Graph on every branch",
+			"Open the Graph on all branches, or on the branch checked out",
+			[]string{"graph", "all", "branches", "current", "default", "scope", "filter"}, graphIcon, (*app).toggleGraphAllBranches),
 		toggleCommandSpec("settings/conflict-resolver", "Toggle side-by-side conflict resolver",
 			"Switch conflicted files between the resolver and the plain markers editor",
 			[]string{"conflict", "resolver", "markers", "merge"}, diffSplitIcon, (*app).toggleConflictResolver),

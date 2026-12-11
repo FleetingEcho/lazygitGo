@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -183,17 +184,64 @@ func (a *app) applyDefaultCommitFilters(snapshot repository.Snapshot) {
 	if branch == "" || len(snapshot.Commits) == 0 {
 		if branch == "" && len(snapshot.Commits) > 0 {
 			// No branch to follow yet: the page waits for one.
-			a.historyFilter.pending, a.graphFilter.pending = true, true
+			a.historyFilter.pending, a.graphFilter.pending = true, !a.settings.GraphAllBranches
+			if a.settings.GraphAllBranches {
+				a.openGraphAllBranches()
+			}
 		}
 		return
 	}
 	a.openDefaultCommitFilters(branch)
 }
 
+// openGraphAllBranches opens the Graph on every branch: no filter, and the
+// Graph's own read of the log. It is the Graph's default when the setting asks
+// for it, and then no checkout moves it.
+func (a *app) openGraphAllBranches() {
+	query := a.commitQueryFor(sectionGraph)
+	query.applied = repository.CommitFilter{}
+	query.draft = query.applied
+	query.defaulted, query.pending, query.all = false, false, true
+	query.limit = repository.SnapshotCommitLimit
+	query.matches = nil
+	query.more = false
+	query.headHash = a.snapshot.HeadHash
+	a.runCommitFilterQueries("", true, sectionGraph)
+}
+
+// applyGraphDefaultScope puts the Graph back on the default the setting
+// names, after the setting changes.
+func (a *app) applyGraphDefaultScope() {
+	if a.state != stateReady || len(a.snapshot.Commits) == 0 {
+		return
+	}
+	if a.settings.GraphAllBranches {
+		a.openGraphAllBranches()
+		return
+	}
+	if branch := a.followedRef(); branch != "" {
+		query := a.commitQueryFor(sectionGraph)
+		query.all = false
+		query.applied = repository.CommitFilter{Branch: branch}
+		query.draft = query.applied
+		query.defaulted = true
+		query.limit = repository.SnapshotCommitLimit
+		query.matches = nil
+		query.more = false
+		query.headHash = a.snapshot.HeadHash
+		a.runCommitFilterQueries("", true, sectionGraph)
+	}
+}
+
 func (a *app) openDefaultCommitFilters(branch string) {
 	targets := []int{sectionHistory, sectionGraph}
 	if a.overviewCommitTarget.Hash != "" {
 		targets = targets[1:]
+	}
+	if a.settings.GraphAllBranches {
+		// The Graph opens on every branch; History still follows this one.
+		targets = slices.DeleteFunc(targets, func(target int) bool { return target == sectionGraph })
+		a.openGraphAllBranches()
 	}
 	for _, target := range targets {
 		query := a.commitQueryFor(target)
