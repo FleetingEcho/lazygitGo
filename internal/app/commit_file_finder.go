@@ -190,12 +190,9 @@ func finderButton(open *bool, query *string, field *ui.Element, label, tooltip, 
 // the match count and a clear action. Escape closes it.
 func finderRow(open *bool, query *string, focus *ui.Element, label, clearLabel, clearTooltip string, counts func() (matches, total int)) {
 	ui.Show(live(func() bool { return *open }), func() {
-		row := ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Padding(4, 8), s.Margin(0, 8, 0, 0),
-			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+		row := ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Margin(0, 8, 0, 0))
 		row.Children(func() {
-			ui.Icon(searchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
-			input := ui.TextInputBase(bind(query)).Placeholder(tr(label))
+			input := ui.SearchField(bind(query)).Placeholder(tr(label))
 			field := recordedField(input.Element).Label(tr(label)).AutoFocus()
 			field.Style(s.Grow(1), s.MinWidth(0))
 			*focus = field
@@ -212,10 +209,6 @@ func finderRow(open *bool, query *string, focus *ui.Element, label, clearLabel, 
 					matches, total := counts()
 					return trf("%d / %d", matches, total)
 				})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-				flatIconButton(clearLabel, clearTooltip, closeIcon, 11, 3, nil, func() {
-					*query = ""
-					field.Focus()
-				})
 			})
 		})
 	})

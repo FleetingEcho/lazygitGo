@@ -2057,11 +2057,8 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 				func() { cr.filesCollapsed = true })
 		})
 		ui.Show(liveBool(func() bool { return cr.fileSearchOpen }), func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Padding(4, 8), s.Background(s.Palette.Surface),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
-				ui.Icon(searchIcon).Style(s.FontSize(14), muted)
-				input := ui.TextInputBase(bind(&cr.fileQuery)).Placeholder(tr("Find a file"))
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
+				input := ui.SearchField(bind(&cr.fileQuery)).Placeholder(tr("Find a file"))
 				edit := recordedField(input.Element).Ref(searchRef).AutoFocus().Label(tr("Find a file")).
 					Style(s.Grow(1), s.MinWidth(0))
 				edit.OnKey(func(key ui.KeyEvent) bool {
@@ -2075,8 +2072,6 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 				ui.Show(liveBool(func() bool { return strings.TrimSpace(cr.fileQuery) != "" }), func() {
 					ui.Text(live(func() string { return fmt.Sprintf("%d / %d", len(shown()), len(detail.Files)) })).
 						Style(muted, smallText(1))
-					flatIconButton("Clear file search", "Show every file", closeIcon, 11, 3, nil,
-						func() { cr.fileQuery = "" })
 				})
 			})
 		})
