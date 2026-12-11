@@ -126,6 +126,9 @@ type appSettings struct {
 	// FetchPrune prunes remote-tracking branches whose upstream is gone on
 	// every fetch, manual and automatic alike.
 	FetchPrune bool `json:"fetchPrune"`
+	// DisableJJ makes colocated jj repositories open with Git only. Its zero
+	// value keeps jj on, also for settings files written before the switch.
+	DisableJJ bool `json:"disableJJ,omitempty"`
 	// CustomCommands are user-defined shell commands bound to keys, run in
 	// the repository root.
 	CustomCommands []customCommandSetting `json:"customCommands,omitempty"`
@@ -762,6 +765,7 @@ func (a *app) loadSettings() {
 	a.settings = normalizeSettings(loadAppSettings(dir))
 	a.settingsLoaded = true
 	applyHostingToolPaths(a.settings)
+	repository.SetJJEnabled(!a.settings.DisableJJ)
 	setCodeSearchIndexLimitGiB(a.settings.CodeSearchIndexLimitGiB)
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose
@@ -783,6 +787,7 @@ func (a *app) saveSettings() {
 // running app and stores the new file.
 func (a *app) applySettingsChange() {
 	repository.SetSafetyJournalEnabled(a.settings.EnableSafetyJournal)
+	repository.SetJJEnabled(!a.settings.DisableJJ)
 	applyHostingToolPaths(a.settings)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap
