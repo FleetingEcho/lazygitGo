@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -23,6 +24,9 @@ func runJJIn(t *testing.T, dir string, args ...string) {
 // commit with its jj marks, and the head is named by the parent's bookmark.
 func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 	if _, err := exec.LookPath("jj"); err != nil {
+		if os.Getenv("LAZYGITGO_TEST_REQUIRE_JJ") == "1" {
+			t.Fatalf("jj is required: %v", err)
+		}
 		t.Skip("jj is not installed")
 	}
 	config := filepath.Join(t.TempDir(), "jj.toml")
@@ -39,6 +43,10 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 	}
 	runJJIn(t, dir, "commit", "-m", "first")
 	runJJIn(t, dir, "bookmark", "create", "main", "-r", "@-")
+
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("changed in the working copy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	repository.SetJJEnabled(true)
 	t.Cleanup(func() { repository.SetJJEnabled(false) })
@@ -64,5 +72,62 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 		if !h.tester.HasText(label) {
 			t.Errorf("History has no %q: %q", label, h.texts())
 		}
+	}
+	a.setWorkspaceTab(sectionGraph)
+	h.tester.Frame()
+	h.waitFor(t, "the jj graph", func() bool {
+		rows := a.visibleCommits()
+		return len(rows) > 0 && rows[0].WorkingCopy
+	})
+	a.setWorkspaceTab(sectionChanges)
+	h.tester.Frame()
+	h.waitFor(t, "the jj working-copy diff", func() bool { return a.diffPatch != "" })
+	if !strings.Contains(a.diffPatch, "+changed in the working copy") || h.tester.HasText("Staged Changes") {
+		t.Fatalf("expected a working-copy diff without a staging section, got %q; text: %q", a.diffPatch, h.texts())
+	}
+
+	h.waitFor(t, "the jj operation log", func() bool { return len(a.snapshot.Reflog) > 0 })
+	a.setWorkspaceTab(sectionReflog)
+	h.tester.Frame()
+	h.waitFor(t, "the jj operation detail", func() bool { return a.operationDetail.text != "" || a.operationDetail.failure != "" })
+	h.tester.Frame()
+	if a.operationDetail.failure != "" || !h.tester.HasText("A jj operation") {
+		t.Fatalf("operation detail failed: %+v; text: %q", a.operationDetail, h.texts())
+	}
+
+}
+
+// jjFakeSession is a session that says jj reads its repository.
+type jjFakeSession struct{ repository.Session }
+
+func (jjFakeSession) JJ() bool { return true }
+
+// History is jj's own list. The branch filter that commit pages open with would
+// give it to Git, which has neither the working copy nor the change IDs; the
+// Graph, which Git reads, keeps it.
+func TestJJHistoryOpensWithoutABranchFilter(t *testing.T) {
+	for _, allBranches := range []bool{false, true} {
+		for _, jj := range []bool{false, true} {
+			testJJHistoryFilter(t, jj, allBranches)
+		}
+	}
+}
+
+func testJJHistoryFilter(t *testing.T, jj, allBranches bool) {
+	t.Helper()
+	h := menuTestApp(t)
+	h.app.settings.GraphAllBranches = allBranches
+	if jj {
+		h.app.session = jjFakeSession{h.app.session}
+	}
+	// Opening the fixture already gave both pages their default.
+	h.app.commitQueryFor(sectionHistory).reset()
+	h.app.commitQueryFor(sectionGraph).reset()
+	h.app.applyDefaultCommitFilters(h.app.snapshot)
+	if history := h.app.commitQueryFor(sectionHistory).narrows(); history == jj {
+		t.Errorf("jj %v, all branches %v: History opened with a branch filter = %v", jj, allBranches, history)
+	}
+	if graph := h.app.commitQueryFor(sectionGraph); graph.narrows() != true || graph.all != allBranches {
+		t.Errorf("jj %v, all branches %v: the Graph opened with all = %v, narrows = %v", jj, allBranches, graph.all, graph.narrows())
 	}
 }

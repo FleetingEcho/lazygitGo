@@ -438,7 +438,7 @@ func (a *app) requestMoreCommits() {
 	a.commitsLoading = true
 	a.commitsError = ""
 	skip := len(a.snapshot.Commits)
-	ctx := a.repositoryWork.Context()
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
 	go func() {
 		defer a.recoverBackground()
 		commits, err := requireHistorySession(session).RecentCommits(ctx, repository.SnapshotCommitLimit, skip)
@@ -682,7 +682,7 @@ func (a *app) historyListHeader() {
 		// Clearing the filter drops the default of the checked-out branch:
 		// the list is every branch's commits, and the page says so.
 		ui.Show(live(func() bool {
-			return !filtered() && !a.historyFilter.defaulted && !a.historyFilter.pending && a.snapshot.Branch != ""
+			return !a.jjMode() && !filtered() && !a.historyFilter.defaulted && !a.historyFilter.pending && a.snapshot.Branch != ""
 		}), func() {
 			ui.Row().Children(func() {
 				ui.Badge(tr("All branches")).Tooltip(tr("Showing the commits of every branch. Filter by branch to narrow the list."))
@@ -1090,7 +1090,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 			// The flexible host reserves the title row's space; only the text
 			// itself owns the tooltip, not the empty space to its right.
 			ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-				title := ui.Text(commit.Subject).Tooltip(commit.Subject).
+				title := ui.Text(commitSubject(commit)).Tooltip(commitSubject(commit)).
 					Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.AlignSelf(s.Start), s.MinWidth(0))
 				// The title is text worth taking: a double click copies it.
 				title.OnPointer(func(event ui.PointerEvent) {
@@ -1449,7 +1449,7 @@ func emptyCommitNotice(commit repository.Commit) {
 	} else if commit.IsInternalRecoveryHelper() {
 		title = tr("Internal recovery structure")
 		detail = tr("This helper commit has no changes against its first parent. Nothing failed to load.")
-	} else if len(commit.Parents) > 1 {
+	} else if len(commit.Parents) > 1 && commit.ChangeID == "" {
 		title = tr("No changes against the first parent")
 		detail = trf("This merge produced the same files as its first parent (%s), so nothing from the other parent changed the result. Its other parents differ from it, but those changes were not kept.",
 			shortParentHash(commit.Parents[0]))

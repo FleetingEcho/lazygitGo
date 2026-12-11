@@ -43,6 +43,8 @@ type File struct {
 	Added             bool
 	Deleted           bool
 	HasMergeConflicts bool
+	JJConflict        bool
+	jjCommit          string
 	// Resolved marks a placeholder the app adds to its Changes rows for a file
 	// whose conflict was just resolved. Git never reports it: a file resolved to
 	// HEAD's content leaves the status, so the row is the only trace of it.
@@ -84,8 +86,9 @@ type ConflictStages struct {
 }
 
 type Snapshot struct {
-	Root   string
-	Branch string
+	jjOperation string
+	Root        string
+	Branch      string
 	// Warnings carries non-fatal problems found while reading the
 	// repository: optional data that could not be produced, like line
 	// statistics or the operation model, while the repository itself is
@@ -150,7 +153,9 @@ type Commit struct {
 	RecoveryPoint bool
 	// ChangeID and the flags after it come from jj, in a repository that jj
 	// reads. ChangeID stays the same when jj rewrites the commit.
-	ChangeID    string
+	ChangeID string
+	// OperationID is set on jj operation log entries. Such a row has no Commit ID.
+	OperationID OperationID
 	WorkingCopy bool
 	Empty       bool
 	Conflict    bool
@@ -700,7 +705,7 @@ func (s *gitSession) SnapshotQuiet(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	fingerprint, fpErr := s.detailsFingerprint(ctx)
+	fingerprint, fpErr := s.detailsFingerprint(core.ReadContext(ctx))
 	if fpErr == nil {
 		// Only equality is ever asked of it, so a repository with very many refs
 		// keeps a 32-byte digest rather than the whole text.
@@ -854,9 +859,7 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 		return Snapshot{}, err
 	}
 	if s.jj.enabled() {
-		if err := s.jjSnapshot(ctx); err != nil {
-			return Snapshot{}, fmt.Errorf("record the jj working copy: %w", err)
-		}
+		return s.jjCoreSnapshot(ctx, deferFileStats)
 	}
 
 	var lookupBranch, upstreamConfig string
@@ -953,12 +956,7 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 	// show or hide its banner without a separate probe. A read failure must
 	// not fail the snapshot: treat it as "no bisect".
 	bisectState, _ := s.BisectState(ctx)
-	if s.jj.enabled() {
-		// jj keeps Git's HEAD detached at the parent of the working-copy commit.
-		if branch, err = s.jjHeadLabel(ctx); err != nil {
-			return Snapshot{}, fmt.Errorf("read the jj working copy: %w", err)
-		}
-	} else if warning := s.jj.fallbackWarning(); warning != "" {
+	if warning := s.jj.fallbackWarning(); warning != "" {
 		warnings = append(warnings, warning)
 	}
 	var headBranch *Branch
@@ -987,6 +985,9 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 // OpeningFileStats enriches a private copy while the window displays the list.
 func (s *gitSession) OpeningFileStats(ctx context.Context, files []File) ([]File, error) {
 	result := slices.Clone(files)
+	if s.jj.enabled() {
+		return result, s.jjFillFileStats(ctx, result)
+	}
 	if err := s.fillFileLineStats(ctx, result); err != nil {
 		return nil, err
 	}
@@ -1115,6 +1116,9 @@ func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publis
 		return Snapshot{}, err
 	}
 
+	if core != nil {
+		ctx = core.ReadContext(ctx)
+	}
 	commits, err := s.snapshotCommits(ctx, SnapshotCommitLimit, 0)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("load recent commits: %w", err)
@@ -1188,7 +1192,10 @@ func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publis
 		s.commandLog.Record("File recovery metadata (degraded)", recoveryErr.Error(), true)
 	}
 	operations, _ := s.Operations(ctx)
-	reflog, _ := s.Reflog(ctx, SnapshotCommitLimit, 0)
+	reflog, reflogErr := s.Reflog(ctx, SnapshotCommitLimit, 0)
+	if reflogErr != nil && s.jj.enabled() {
+		return Snapshot{}, reflogErr
+	}
 
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
@@ -1311,6 +1318,17 @@ func (s *gitSession) Diff(ctx context.Context, file File, options DiffOptions) (
 	}
 
 	paths := fileNames(file)
+	if s.jj.enabled() {
+		revision := "@"
+		if file.jjCommit != "" {
+			revision = jjIDRevset(file.jjCommit)
+		}
+		diff, err := s.jjFileDiff(ctx, revision, paths, options, "Working copy")
+		if err == nil && file.JJConflict && diff.Patch == "" {
+			diff.NewText, err = s.jjRead(ctx, "file", "show", "-r", revision, "--", "root-file:"+jjQuote(file.Path))
+		}
+		return diff, err
+	}
 	if !file.Tracked && !file.Staged {
 		// An untracked file has no side in the index to diff against, so git
 		// is asked to compare it with /dev/null: the answer is the patch that
@@ -4136,6 +4154,10 @@ func (s *gitSession) currentBranch() (*models.Branch, error) {
 }
 
 func (s *gitSession) CommitFiles(ctx context.Context, commit Commit) ([]CommitFile, error) {
+	if commit.OperationID != "" {
+		// Empty, not nil: the pane reads nil as "not read yet".
+		return []CommitFile{}, nil
+	}
 	return s.commitFiles(ctx, commit, true, false)
 }
 
@@ -4149,6 +4171,32 @@ func (s *gitSession) CommitFilesWithoutStats(ctx context.Context, commit Commit)
 func (s *gitSession) commitFiles(ctx context.Context, commit Commit, includeStats, allowLarge bool) ([]CommitFile, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if commit.OperationID != "" {
+		return []CommitFile{}, nil
+	}
+	if s.jj.enabled() && commitUsesJJDiff(commit) {
+		files, err := s.jjCommitFiles(ctx, commit)
+		if err != nil {
+			return nil, err
+		}
+		if !allowLarge && len(files) > LargeCommitFileLimit {
+			for i := range files {
+				files[i].LinesSkipped = true
+			}
+			return files, nil
+		}
+		if includeStats {
+			stats, err := s.jjFileStats(ctx, jjIDRevset(commit.Hash))
+			if err != nil {
+				return nil, err
+			}
+			for i := range files {
+				stat := stats[files[i].Path]
+				files[i].LinesAdded, files[i].LinesDeleted = stat.Added, stat.Deleted
+			}
+		}
+		return files, nil
 	}
 	from := commitDiffBase(commit)
 	// A commit that changes a huge number of files is never diffed: rename
@@ -4228,6 +4276,9 @@ func (s *gitSession) CommitFileStats(ctx context.Context, commit Commit) (map[st
 		}
 		return map[string]CommitLineCount{}, nil
 	}
+	if s.jj.enabled() && commitUsesJJDiff(commit) {
+		return s.jjFileStats(ctx, jjIDRevset(commit.Hash))
+	}
 	stats, err := s.commitLineStats(ctx, from, commit.Hash)
 	if err != nil {
 		return nil, err
@@ -4285,6 +4336,18 @@ func (s *gitSession) CommitFileDiff(ctx context.Context, commit Commit, file Com
 	optionArgs, err := diffOptionArgs(options)
 	if err != nil {
 		return Diff{}, fmt.Errorf("load commit file diff: %w", err)
+	}
+	if s.jj.enabled() && commitUsesJJDiff(commit) {
+		paths := []string{file.Path}
+		if file.PreviousPath != "" && file.PreviousPath != file.Path {
+			paths = append(paths, file.PreviousPath)
+		}
+		revision := jjIDRevset(commit.Hash)
+		diff, err := s.jjFileDiff(ctx, revision, paths, options, "Commit")
+		if err == nil && commit.Conflict && diff.Patch == "" {
+			diff.NewText, err = s.jjRead(ctx, "file", "show", "-r", revision, "--", "root-file:"+jjQuote(file.Path))
+		}
+		return diff, err
 	}
 	from := models.EmptyTreeCommitHash
 	if len(commit.Parents) > 0 {
@@ -4656,6 +4719,9 @@ func (s *gitSession) CommitHistoryPage(ctx context.Context, hashes []string) ([]
 func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]Commit, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if s.jj.enabled() {
+		return s.jjSearchCommits(ctx, filter)
 	}
 	if filter.Limit <= 0 {
 		return nil, fmt.Errorf("search commits: no limit chosen")
@@ -5043,13 +5109,20 @@ func (s *gitSession) Authors(ctx context.Context) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	args := append([]string{"git", "log"}, allUserHistoryArgs...)
-	args = append(args, "--format=%an")
-	command, err := s.commandContext(ctx, args)
-	if err != nil {
-		return nil, fmt.Errorf("read commit authors: %w", err)
+	var output string
+	var err error
+	if s.jj.enabled() {
+		output, err = s.jjRead(ctx, "log", "--no-graph", "-r", "visible() & ~root()", "-T", `author.name() ++ "
+"`)
+	} else {
+		args := append([]string{"git", "log"}, allUserHistoryArgs...)
+		args = append(args, "--format=%an")
+		var command *oscommands.CmdObj
+		command, err = s.commandContext(ctx, args)
+		if err == nil {
+			output, err = s.runWithOutputContext(ctx, command)
+		}
 	}
-	output, err := s.runWithOutputContext(ctx, command)
 	if err != nil {
 		return nil, fmt.Errorf("read commit authors: %w", err)
 	}
@@ -5114,6 +5187,22 @@ func (s *gitSession) fileCommitsPage(ctx context.Context, path string, refs []st
 	}
 	if skip < 0 {
 		skip = 0
+	}
+	if s.jj.enabled() {
+		jjCtx, cancel := context.WithTimeout(ctx, fileHistoryReadTimeout)
+		defer cancel()
+		scope := "::@"
+		for _, ref := range refs {
+			if ref != "HEAD" {
+				scope += " | ::" + jjIDRevset(ref)
+			}
+		}
+		entries, err := s.jjLog(jjCtx, "("+scope+") & ~root() & files(root-file:"+jjQuote(path)+")", limit+skip)
+		if err != nil {
+			return nil, fmt.Errorf("read the history of %s: %w", path, err)
+		}
+		commits := jjEntryCommits(entries)
+		return commits[min(skip, len(commits)):], nil
 	}
 	commits, err := s.fileCommitsWithin(ctx, path, refs, limit+skip, skip)
 	if err != nil {

@@ -359,6 +359,9 @@ func (a *app) diffLineButton() {
 // changes after asking, the way Discard hunk does for a hunk: the index is left
 // alone and a recovery copy is kept.
 func (a *app) confirmDiscardSelectedLines() {
+	if !a.canMutateGitWorkspace() {
+		return
+	}
 	change, ok := a.selectedChange()
 	if a.actionBusy || a.session == nil || !ok || a.diffKind == "Staged" || !a.lineSelectionAvailable() {
 		return
@@ -471,6 +474,9 @@ func (a *app) openLineStash() {
 // whole: a file that is wholly added or deleted is described by its diff, not
 // by taking its lines one way or the other.
 func (a *app) beginLineAction() {
+	if !a.canMutateGitWorkspace() {
+		return
+	}
 	change, ok := a.selectedChange()
 	if a.actionBusy || a.session == nil || !ok || !a.lineSelectionAvailable() {
 		return
@@ -755,8 +761,10 @@ func (a *app) changedFileHeader(change changeRow) {
 		// section, and the header speaks for the one chosen.
 		ui.Text(changeStatusLetter(change)).Style(s.Width(30), s.FontWeight(s.Bold),
 			themed(func(t *ui.Theme) s.Attr { return s.TextColor(statusColor(t, file)) }))
-		if file.HasMergeConflicts {
+		if file.HasMergeConflicts || file.JJConflict {
 			ui.Badge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
+		} else if a.jjMode() {
+			ui.Badge(tr("Working copy"))
 		} else {
 			if change.staged {
 				ui.Badge(tr("Staged"))
@@ -910,11 +918,11 @@ func (a *app) conflictedFileMenu(menu *ui.Menu, file repository.File) {
 }
 
 func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, unstage bool, discard func()) {
-	if stage {
+	if stage && a.canMutateGitWorkspace() {
 		menu.Item(tr("Stage")).Shortcut(a.menuKey("Changes", 0, ui.KeySpace)).Disabled(a.actionBusy).
 			OnClick(handler(func() { a.beginStageFile(file, true) }))
 	}
-	if unstage {
+	if unstage && a.canMutateGitWorkspace() {
 		menu.Item(tr("Unstage")).Shortcut(a.menuKey("Changes", 0, ui.KeySpace)).Disabled(a.actionBusy).
 			OnClick(handler(func() { a.beginStageFile(file, false) }))
 	}
@@ -930,6 +938,9 @@ func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, un
 		}))
 		menu.Item(tr("Blame")).Shortcut(a.menuKey("Changes", 0, ui.KeyB)).Disabled(a.actionBusy).
 			OnClick(handler(a.beginBlame))
+	}
+	if !a.canMutateGitWorkspace() {
+		return
 	}
 	menu.Separator()
 	if !file.Tracked && !file.Staged {

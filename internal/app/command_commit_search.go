@@ -194,11 +194,12 @@ func (s *shell) ensureCommitSearch(a *app) {
 		// Any user name: free words are also tried as an author.
 		queries = append(queries, repository.CommitFilter{Author: filter.Query})
 	}
-	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), commitSearchTimeout)
+	ctx, cancel := context.WithTimeout(a.snapshot.ReadContext(a.repositoryWork.Context()), commitSearchTimeout)
 	token := search.token + 1
 	*search = paletteCommitSearch{app: a, key: text, loading: true, token: token, cancel: cancel}
 	session := a.session
 	generation := a.generation
+	useAllVisible := a.jjMode()
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
@@ -210,6 +211,7 @@ func (s *shell) ensureCommitSearch(a *app) {
 				continue
 			}
 			query.Limit = commitSearchLimit
+			query.Topological = useAllVisible
 			commits, err := requireCommitSearchSession(session).SearchCommits(ctx, query)
 			if err != nil && firstErr == nil {
 				firstErr = err
@@ -317,7 +319,7 @@ func commitTargetSpecs(target *paletteCommitTarget) []commandSpec {
 	if a == nil {
 		return nil
 	}
-	editable := a.commitHistoryEditable(commit)
+	editable := a.canMutateGitWorkspace() && a.commitHistoryEditable(commit)
 	var specs []commandSpec
 	type item struct {
 		label    string
@@ -450,6 +452,15 @@ func commitTargetSpecs(target *paletteCommitTarget) []commandSpec {
 		entry, index := entry, index
 		if entry.history && !editable {
 			continue
+		}
+		if !a.canMutateGitWorkspace() {
+			switch entry.label {
+			case "Checkout to this commit (detached)", "Create a branch here",
+				"Cherry-pick onto current branch", "Revert commit", "Start bisect from this commit",
+				"Mark commit good (bisect)", "Mark commit bad (bisect)", "Skip commit (bisect)",
+				"Add all files to Custom Patch":
+				continue
+			}
 		}
 		specs = append(specs, commandSpec{
 			ID:       commandID(fmt.Sprintf("commit-action/%s/%d", commit.Hash, index)),

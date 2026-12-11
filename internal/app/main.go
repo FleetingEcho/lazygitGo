@@ -754,6 +754,7 @@ type app struct {
 	reflogFilter               string
 	selectedReflogRow          int
 	selectedReflog             int
+	operationDetail            operationDetail
 	// Reflog pages are appended from Git only after the list reaches its end.
 	reflogMore    bool
 	reflogLoading bool
@@ -1207,6 +1208,7 @@ type app struct {
 	fileHistoryMore        bool
 	fileHistoryLoadingMore bool
 	fileHistoryMoreError   string
+	fileHistoryReadContext context.Context
 	fileHistoryRead        int
 
 	fileHistoryFiles            []repository.CommitFile

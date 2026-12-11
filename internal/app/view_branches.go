@@ -511,6 +511,13 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 	m.Item(tr("Open in graph")).OnClick(handler(func() {
 		a.openBranchInGraph(branch.Name)
 	}))
+	if !a.canMutateGitWorkspace() {
+		m.Item(tr("Copy branch name")).OnClick(handler(func() {
+			a.notifyCopied(services, "branch name", branch.Name)
+		}))
+		return
+	}
+
 	m.Separator()
 	if branch.Head {
 		m.Item(tr("Push")).Disabled(a.actionBusy).OnClick(handler(func() {
@@ -989,7 +996,7 @@ func (a *app) requestBranchCommits(branch string) {
 	filtered := commitFilterNarrows(a.branchFilter)
 	session := a.session
 	repositoryGeneration := a.generation
-	ctx := a.repositoryWork.Context()
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
 	// A quiet refresh names the commit it keeps chosen; a user asking for
 	// another branch leaves both empty, and the list starts at its top.
 	keep := a.branchCommitsKeep
@@ -1077,7 +1084,7 @@ func (a *app) requestMoreBranchCommits(branch string) {
 	}
 	session := a.session
 	repositoryGeneration := a.generation
-	ctx := a.repositoryWork.Context()
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
 	token := a.branchCommitsToken
 	key := a.branchCommitsKey(branch)
 	firstVisible, _ := a.branchCommitList.Visible()

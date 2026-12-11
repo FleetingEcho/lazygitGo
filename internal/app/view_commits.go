@@ -55,13 +55,15 @@ func (a *app) commitActionIconsWithHistory(commit repository.Commit, historyEdit
 		b.Children(func() { ui.Icon(icon).Style(s.FontSize(14)) })
 	}
 	offline := func() bool { return a.session == nil }
-	if historyEditable {
+	if historyEditable && a.canMutateGitWorkspace() {
 		button("Reword this commit", "Change this commit's message without adding staged changes",
 			editIcon, offline, func() { a.openCommitRewordForm(commit) })
 	}
-	button("Checkout this commit", "Check out this commit in detached HEAD mode",
-		historyIcon, offline, func() { a.confirmCheckoutCommit(commit) })
-	if historyEditable {
+	if a.canMutateGitWorkspace() {
+		button("Checkout this commit", "Check out this commit in detached HEAD mode",
+			historyIcon, offline, func() { a.confirmCheckoutCommit(commit) })
+	}
+	if historyEditable && a.canMutateGitWorkspace() {
 		button("Soft reset to this commit", "Soft reset: move the branch here, keep the changes staged",
 			softResetIcon, offline, func() { a.confirmResetCommit(commit, repository.ResetSoft) })
 		button("Mixed reset to this commit", "Mixed reset: move the branch here, keep the changes unstaged",
@@ -70,10 +72,12 @@ func (a *app) commitActionIconsWithHistory(commit repository.Commit, historyEdit
 			hardResetIcon, offline, func() { a.confirmResetCommit(commit, repository.ResetHard) })
 	}
 	button("Create a tag here", "Create a tag at this commit", tagsIcon, offline, func() { a.openCommitTagForm(commit) })
-	button("Create a branch here", "Create a branch at this commit and check it out",
-		branchIcon, offline, func() { a.openCommitBranchForm(commit) })
-	button("Cherry-pick this commit", "Cherry-pick this commit onto the current branch",
-		cherryPickIcon, offline, func() { a.confirmCommitActionFor(commit, false) })
+	if a.canMutateGitWorkspace() {
+		button("Create a branch here", "Create a branch at this commit and check it out",
+			branchIcon, offline, func() { a.openCommitBranchForm(commit) })
+		button("Cherry-pick this commit", "Cherry-pick this commit onto the current branch",
+			cherryPickIcon, offline, func() { a.confirmCommitActionFor(commit, false) })
+	}
 	button("Compare commit with HEAD", "H · Compare this commit with HEAD",
 		compareIcon, offline, func() { a.compareCommit(commit, false) })
 	button("Compare parent with commit", "Shift+H · Compare this commit's first parent with the commit",
@@ -99,6 +103,8 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 		it.Shortcut(a.menuKey("History and graph", mods, key))
 	}
 	busy := a.actionBusy
+	canMutate := a.canMutateGitWorkspace()
+	historyEditable = historyEditable && canMutate
 	if a.workspaceTab == sectionHistory || a.workspaceTab == sectionGraph {
 		m.Submenu(tr("Custom Patch"), func(sub *ui.Menu) {
 			keyed(item(sub, tr("Add all files to Custom Patch"), busy, func() { a.beginAddCustomPatchCommit(commit) }), ui.Ctrl, ui.KeyB)
@@ -183,8 +189,8 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			keyed(item(sub, tr("Move commit toward older history"), busy, func() { a.confirmMoveCommit(commit, repository.MoveCommitOlder) }), ui.Ctrl, ui.KeyJ)
 		})
 	}
-	item(m, tr("Checkout to this commit (detached)"), busy, func() { a.confirmCheckoutCommit(commit) })
-	item(m, tr("Checkout as a new branch"), busy, func() { a.checkoutCommitAsBranch(commit) })
+	item(m, tr("Checkout to this commit (detached)"), busy || !canMutate, func() { a.confirmCheckoutCommit(commit) })
+	item(m, tr("Checkout as a new branch"), busy || !canMutate, func() { a.checkoutCommitAsBranch(commit) })
 	if historyEditable {
 		m.Submenu(tr("Reset"), func(sub *ui.Menu) {
 			if a.canUndoLatestCommit(commit) {
@@ -200,8 +206,8 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	m.Separator()
 	m.Submenu(tr("Create"), func(sub *ui.Menu) {
 		item(sub, tr("Create a tag here"), busy, func() { a.openCommitTagForm(commit) })
-		item(sub, tr("Create a branch here"), busy, func() { a.openCommitBranchForm(commit) })
-		item(sub, tr("Create worktree here"), busy, func() { a.beginWorktreeAtCommit(commit) })
+		item(sub, tr("Create a branch here"), busy || !canMutate, func() { a.openCommitBranchForm(commit) })
+		item(sub, tr("Create worktree here"), busy || !canMutate, func() { a.beginWorktreeAtCommit(commit) })
 		item(sub, tr("Export as mailbox patch"), busy, func() { a.openExportPatchForm([]repository.Commit{commit}) })
 	})
 	m.Submenu(tr("Bisect"), func(sub *ui.Menu) {
@@ -210,12 +216,12 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			keyed(item(sub, tr("Mark commit bad (bisect)"), busy, func() { a.confirmBisectMark("bad", commit.Hash) }), 0, ui.KeyB)
 			keyed(item(sub, tr("Skip commit (bisect)"), busy, func() { a.confirmBisectMark("skip", commit.Hash) }), 0, ui.KeyK)
 		} else {
-			keyed(item(sub, tr("Start bisect from this commit"), busy, func() { a.openBisectStartForm(commit) }), 0, ui.KeyB)
+			keyed(item(sub, tr("Start bisect from this commit"), busy || !canMutate, func() { a.openBisectStartForm(commit) }), 0, ui.KeyB)
 		}
 	})
 	m.Separator()
-	item(m, tr("Cherry-pick onto current branch"), busy, func() { a.confirmCommitActionFor(commit, false) })
-	item(m, tr("Revert commit"), busy, func() { a.confirmCommitActionFor(commit, true) })
+	item(m, tr("Cherry-pick onto current branch"), busy || !canMutate, func() { a.confirmCommitActionFor(commit, false) })
+	item(m, tr("Revert commit"), busy || !canMutate, func() { a.confirmCommitActionFor(commit, true) })
 	m.Separator()
 	m.Submenu(tr("Compare"), func(sub *ui.Menu) {
 		keyed(item(sub, tr("Compare commit with HEAD"), a.session == nil, func() { a.compareCommit(commit, false) }), 0, ui.KeyH)

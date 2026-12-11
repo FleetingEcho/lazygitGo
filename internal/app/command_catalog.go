@@ -129,6 +129,26 @@ type commandBadge struct {
 	Muted bool
 }
 
+func (spec commandSpec) resolve(ctx commandContext) commandState {
+	if ctx.App != nil {
+		switch spec.ID {
+		case commandOpenPull, commandOpenPush, "branches/force-push-lease":
+			if !ctx.App.canSyncCurrentBranch() {
+				return commandState{}
+			}
+		case commandCommitStaged, commandContinue, commandOpenPerformance,
+			"changes/apply-patch", "changes/apply-mailbox-patch", "changes/discard-all", "changes/discard-unstaged",
+			"changes/stash-staged", "changes/stash-unstaged", "changes/stash-keep-staged",
+			"changes/hunk-stage-stage-or-unstage", "changes/hunk-discard",
+			"branches/backup", "branches/delete-stale", "branches/move-commits", "history/rebase-plan":
+			if !ctx.App.canMutateGitWorkspace() {
+				return commandState{}
+			}
+		}
+	}
+	return spec.Resolve(ctx)
+}
+
 type commandAction struct {
 	Label string
 	Run   func(commandContext)
@@ -368,7 +388,7 @@ func (c *commandCatalog) Total(ctx commandContext) int {
 		if spec.Prefix != 0 {
 			continue
 		}
-		if spec.Resolve != nil && spec.Resolve(ctx).Visible {
+		if spec.Resolve != nil && spec.resolve(ctx).Visible {
 			total++
 		}
 	}
@@ -427,7 +447,7 @@ func (c *commandCatalog) SearchWith(ctx commandContext, query string, hints comm
 		}
 		state := commandState{}
 		if spec.Resolve != nil {
-			state = spec.Resolve(ctx)
+			state = spec.resolve(ctx)
 		}
 		if !state.Visible {
 			continue
@@ -544,7 +564,7 @@ func (c *commandCatalog) InvokeAction(ctx commandContext, id commandID, action i
 		}
 		state := commandState{}
 		if spec.Resolve != nil {
-			state = spec.Resolve(ctx)
+			state = spec.resolve(ctx)
 		}
 		if !state.Visible {
 			return commandInvokeResult{Status: commandInvokeHidden, Reason: "Command is not available in this context"}
@@ -813,6 +833,9 @@ func buildStaticCommandSpecs() []commandSpec {
 						state.DisabledReason = "Every changed file has been reviewed"
 					}
 					return state
+				}
+				if ctx.App != nil && !ctx.App.allowsRepositoryShortcut(command) {
+					return commandState{}
 				}
 				return keyboardState(ctx, command)
 			},
