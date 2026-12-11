@@ -868,3 +868,16 @@ func (a *app) keybindingsBulkBar() {
 		})
 	})
 }
+
+// registerHelpOverlayKeys keeps F1 and "?" opening the shortcut lists over an
+// overlay, which takes the window's own shortcuts while it is open. "?" stays
+// text in a field that takes it.
+func (a *app) registerHelpOverlayKeys(back ui.Element) {
+	window := ui.Current()
+	back.OverlayShortcut(0, ui.KeyF1, handler(a.openKeybindings))
+	back.OverlayShortcut(ui.Shift, ui.KeySlash, handler(func() {
+		if !window.FocusTakesText() {
+			a.openCurrentKeybindings()
+		}
+	}))
+}
