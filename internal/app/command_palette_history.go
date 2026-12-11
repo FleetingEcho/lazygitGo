@@ -314,7 +314,7 @@ func (s *shell) togglePaletteHistory(open bool) {
 func (s *shell) paletteHistoryView() {
 	h := &s.palette.history
 	ui.Row().Style(st.Gap(8), st.Align(st.Center), st.Wrap(true)).Children(func() {
-		input := ui.TextInput(bind(&h.filter)).Placeholder(tr("Find in history"))
+		input := ui.SearchField(bind(&h.filter)).Placeholder(tr("Find in history"))
 		field := recordedField(input.Element)
 		field.Label(tr("Find in history")).Style(st.Grow(1), st.MinWidth(100))
 		field.OnShortcut(0, ui.KeyDown, handler(func() {
