@@ -880,6 +880,14 @@ func commitHeaderButton(label, tooltip string, icon *ui.SVG, run func()) ui.Elem
 // the refresh, filter and collapse buttons stay.
 const commitHeaderRoomyWidth = float32(330)
 
+// Narrower than these the title row also gives up the commit count and then
+// the refresh button, so the filter and collapse buttons are never pushed past
+// the pane's edge.
+const (
+	commitHeaderCountWidth   = float32(290)
+	commitHeaderRefreshWidth = float32(240)
+)
+
 // headerHasRoom reports whether row, once laid out, is at least need wide. Until
 // it has been measured it says yes. Read it in a binding, which follows the size.
 // size is the row's own reader, taken once as the row is made.

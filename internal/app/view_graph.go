@@ -64,13 +64,21 @@ func (a *app) graphListHeader() {
 			}
 			return a.headerHasRoom(size, need)
 		}
+		extra := func() float32 { // the clear-filter button is one more
+			if userFiltered() {
+				return 32
+			}
+			return 0
+		}
 		header.Children(func() {
 			paneTitle(graphIcon, "Commit graph")
-			type status struct{ filtered, loading, failed, some bool }
+			type status struct{ filtered, loading, failed, some, room bool }
 			ui.DynamicOn(live(func() status {
-				return status{filtered(), a.graphFilter.loading, a.graphFilter.err != "", len(a.visibleCommits()) > 0}
+				return status{filtered(), a.graphFilter.loading, a.graphFilter.err != "", len(a.visibleCommits()) > 0,
+					a.headerHasRoom(size, commitHeaderCountWidth+extra())}
 			}), func(state status) {
 				switch {
+				case !state.room:
 				case state.filtered && state.loading:
 					ui.Spinner().Label(tr("Searching commits"))
 				case state.filtered && !state.failed:
@@ -101,7 +109,7 @@ func (a *app) graphListHeader() {
 					ui.Badge(state.ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
 				}
 			})
-			a.commitRefreshButton()
+			ui.Show(live(func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }), a.commitRefreshButton)
 			ui.Show(live(func() bool { return roomy() || a.commitSelectionMode }), a.commitSelectionModeButton)
 			ui.Show(live(roomy), a.graphRowStyleButton)
 			commitFilterButton("Search and filter the commit graph", func() bool { return chosen() && filtered() },

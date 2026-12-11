@@ -599,13 +599,21 @@ func (a *app) historyListHeader() {
 			}
 			return a.headerHasRoom(size, need)
 		}
+		extra := func() float32 { // the clear-filter button is one more
+			if filtered() {
+				return 32
+			}
+			return 0
+		}
 		header.Children(func() {
 			paneTitle(historyIcon, "Commits")
-			type status struct{ filtered, loading, failed bool }
+			type status struct{ filtered, loading, failed, room bool }
 			ui.DynamicOn(live(func() status {
-				return status{filtered(), a.historyFilter.loading, a.historyFilter.err != ""}
+				return status{filtered(), a.historyFilter.loading, a.historyFilter.err != "",
+					a.headerHasRoom(size, commitHeaderCountWidth+extra())}
 			}), func(state status) {
 				switch {
+				case !state.room:
 				case !state.filtered:
 				case state.loading:
 					ui.Spinner().Label(tr("Searching commits"))
@@ -614,7 +622,7 @@ func (a *app) historyListHeader() {
 				}
 			})
 			ui.Spacer().Style(s.Grow(1))
-			a.commitRefreshButton()
+			ui.Show(live(func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }), a.commitRefreshButton)
 			ui.Show(live(roomy), func() {
 				commitHeaderButton("Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
 			})
