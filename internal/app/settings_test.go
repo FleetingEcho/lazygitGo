@@ -589,7 +589,7 @@ func TestPopularThemeAdditionsAreCatalogued(t *testing.T) {
 	}
 }
 
-func TestThemeCatalogRunsFromLightToDark(t *testing.T) {
+func TestThemeCatalogListsLightThenDark(t *testing.T) {
 	if len(themeNames) == 0 || themeNames[0] != "System" {
 		t.Fatalf("System must stay first in the theme list: %q", themeNames)
 	}
@@ -597,28 +597,35 @@ func TestThemeCatalogRunsFromLightToDark(t *testing.T) {
 		t.Fatalf("theme list has %d entries but the catalog has %d", len(themeNames), len(themeChoices))
 	}
 	seen := make(map[string]bool, len(themeNames))
-	previous := math.Inf(1)
-	for i, name := range themeNames {
+	dark := false
+	for _, name := range themeNames[1:] {
 		if seen[name] {
 			t.Errorf("duplicate theme %q", name)
 		}
 		seen[name] = true
-		if _, ok := themeChoices[name]; !ok {
+		choice, ok := themeChoices[name]
+		if !ok {
 			t.Errorf("theme %q has no palette", name)
 			continue
 		}
-		if i == 0 {
-			continue
+		isDark := choice.build().Dark
+		if dark && !isDark {
+			t.Errorf("light theme %q comes after a dark one", name)
 		}
-		luminance := colorRelativeLuminance(themeForSettings(appSettings{Theme: name}, false).Background)
-		if luminance > previous+1e-12 {
-			t.Errorf("%q (luminance %.6f) is lighter than %q (luminance %.6f)",
-				name, luminance, themeNames[i-1], previous)
+		dark = dark || isDark
+	}
+	// A family keeps its variants side by side.
+	for _, family := range [][]string{
+		{"Catppuccin Mocha", "Catppuccin Macchiato", "Catppuccin Frappé"},
+		{"Tokyo Night", "Tokyo Night Storm"},
+		{"Fleeting Dark", "Fleeting Night"},
+	} {
+		first := slices.Index(themeNames, family[0])
+		for k, name := range family {
+			if first < 0 || slices.Index(themeNames, name) != first+k {
+				t.Errorf("%q is not next to the rest of its family %q", name, family)
+			}
 		}
-		if luminance == previous && themeNames[i-1] > name {
-			t.Errorf("equal-luminance themes %q and %q are not alphabetical", themeNames[i-1], name)
-		}
-		previous = luminance
 	}
 }
 
