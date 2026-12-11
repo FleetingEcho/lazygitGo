@@ -92,6 +92,9 @@ type appSettings struct {
 	// unless it is set. (The older graphRowsRoomy key is ignored: it made the
 	// compact rows the default.)
 	GraphRowsCompact bool `json:"graphRowsCompact"`
+	// GraphAllBranches opens the Graph on every branch rather than the one
+	// checked out. History always follows the branch checked out.
+	GraphAllBranches bool `json:"graphAllBranches,omitempty"`
 	// QuitOnClose makes the window's close button quit the app. The zero value
 	// keeps the app running in the tray when there is one.
 	QuitOnClose bool `json:"quitOnClose,omitempty"`
