@@ -658,13 +658,13 @@ func (a *app) mergeSectionView(sections changeSections, fill bool) {
 // stagedSectionView is the staged changes section, which always shows its
 // header even with no file.
 func (a *app) stagedSectionView(fill bool) {
-	a.changeSectionView("Staged Changes", stagedSectionIcon, &a.stagedList, a.stagedExpanded, changeSectionStaged, fill)
+	a.changeSectionView("Staged Changes", nil, &a.stagedList, a.stagedExpanded, changeSectionStaged, fill)
 }
 
 // changesSectionView is the changes section, which always shows its header
 // even with no file.
 func (a *app) changesSectionView(fill bool) {
-	a.changeSectionView("Changes", folderIcon, &a.fileList, a.changesExpanded, changeSectionChanges, fill)
+	a.changeSectionView("Changes", nil, &a.fileList, a.changesExpanded, changeSectionChanges, fill)
 }
 
 // changeRowHeight is the room a file row is given in a section that does not
@@ -1079,11 +1079,10 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 			}
 		})).Children(func() {
 			ui.Icon(arrow).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-			color := s.Palette.Accent
-			if section == changeSectionMerge {
-				color = s.Palette.Danger
+			// Only Merge Changes has an icon: a warning that stands out.
+			if icon != nil {
+				ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
 			}
-			ui.Icon(icon).Style(s.FontSize(14), s.TextColor(color))
 			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
 			ui.Spacer()
 			ui.Badge(live(func() string { return fmt.Sprint(count()) }))
