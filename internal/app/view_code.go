@@ -639,15 +639,15 @@ func codeSearchResultFileCount(matches []workspaceSearchMatch) int {
 }
 
 func (a *app) codeSearchFileRow(row ui.ListRow, item codeSearchRow, collapsed bool) {
-	arrow, action := "▾", "Collapse file results"
+	arrow, action := chevronDownIcon, "Collapse file results"
 	if collapsed {
-		arrow, action = "▸", "Expand file results"
+		arrow, action = chevronRightIcon, "Expand file results"
 	}
 	muted := rowMuted(row)
 	button := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(5), s.Align(s.Center), s.Padding(5, 7)).
 		Label(tr(action) + " " + item.path).Tooltip(item.path)
 	button.Children(func() {
-		ui.Text(arrow).Style(muted, s.Width(12))
+		ui.Icon(arrow).Style(muted, s.FontSize(14), s.NoShrink(true))
 		fileTypeMark(item.path, 12, row.Selected)
 		ui.Text(filepath.Base(item.path)).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(item.path)
 		ui.Textf("%d", item.matches).Style(muted, smallText(1))

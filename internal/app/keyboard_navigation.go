@@ -850,7 +850,7 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 	a.onKeyShortcut(e, ui.Shift, ui.KeyB, shortcut("diff/review-custom-patch", "Shift+B", tr("Review Custom Patch")), patching, a.openCustomPatchBuilder)
 	// The rebindable commands, looked up as a key is pressed.
 	diffCommand := func(event ui.KeyEvent) (shortcutDefinition, func(), bool) {
-		if a.settings.DisableShortcuts {
+		if a.settings.DisableShortcuts || state == a.diffState && a.typingInLockedDiff() {
 			return shortcutDefinition{}, nil, false
 		}
 		keys := a.keyResolution()
@@ -976,10 +976,8 @@ func (a *app) keyboardBack() {
 }
 
 func (a *app) selectKeyboardDiffLines(state *editor.DiffState, delta int, extend bool) {
-	if !state.LineSelection {
-		return
-	}
-	if state != a.diffState && !(state == a.commitDiffState && a.customPatchLineSelectionAvailable()) {
+	custom := state == a.commitDiffState && a.customPatchLineSelectionAvailable()
+	if !custom && !(state == a.diffState && state.LineSelection) {
 		return
 	}
 	if !a.lineSelectMode {
@@ -1007,7 +1005,7 @@ func (a *app) keyboardDirectory(id string) (scope, dir string) {
 	switch id {
 	case "changes", "staged", "conflicts":
 		if a.selectedFile >= 0 && a.selectedFile < len(a.changeRows) && a.changeRows[a.selectedFile].isDirectory() {
-			return fileTreeChangesScope, a.changeRows[a.selectedFile].directory
+			return a.changeRows[a.selectedFile].treeScope(), a.changeRows[a.selectedFile].directory
 		}
 	case "commit-files":
 		return fileTreeCommitScope, selectedFileTreeDirectory(a.commitFileRows, a.selectedCommitFileRow)

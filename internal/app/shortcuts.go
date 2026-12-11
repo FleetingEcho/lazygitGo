@@ -237,6 +237,23 @@ func (a *app) pageKeys(bind keyBinder) {
 		}
 		return
 	}
+	if path, editing := a.diffEditing(); editing && a.state == stateReady && a.diffEditorFocused() {
+		// As with the terminal, the editor owns the keyboard while it has the
+		// focus: no letter, arrow or custom command reaches the page. Only what
+		// acts on the text being edited stays.
+		a.bindDiffEditSave(bind)
+		bind(ui.Cmd|ui.Alt, ui.KeyC, shortcut("changes/copy-line-reference", cmdShortcutChord()+"+Alt+C", tr(copyLineReferenceLabel)), func() {
+			a.copyChangeLineReference(uiServices{a.keyWindow})
+		})
+		bind(0, ui.KeyEscape, shortcut("changes/close-edit", "Escape", tr("Close a dialog or cancel the current step")), func() { a.finishDiffEdit(path) })
+		return
+	}
+	if a.state == stateReady && a.typingInLockedDiff() {
+		// A click into a diff reads as wanting to type there. This one cannot
+		// be edited, so the keys only say why, rather than run page shortcuts.
+		bind(0, ui.KeyEscape, shortcut("changes/leave-locked-diff", "Escape", tr("Close a dialog or cancel the current step")), a.leaveLockedDiff)
+		return
+	}
 	// Custom commands are registered before the Code save shortcuts too.
 	// The switch disables both the defaults and user-defined bindings.
 	// The arrow keys between panes do not depend on the shortcuts switch.
@@ -268,17 +285,18 @@ func (a *app) pageKeys(bind keyBinder) {
 	a.registerCustomCommandKeys(bind)
 
 	if (a.workspaceTab == sectionCode || a.workspaceTab == sectionChanges) && a.state == stateReady {
-		bind(ui.Cmd|ui.Alt, ui.KeyT, shortcut("global/send-to-terminal", cmdShortcutChord()+"+Alt+T", tr(sendToTerminalLabel)), a.sendSelectionToTerminal)
+		bind(ui.Cmd|ui.Alt, ui.KeyC, shortcut("global/copy-line-reference", cmdShortcutChord()+"+Alt+C", tr(copyLineReferenceLabel)), func() {
+			if a.workspaceTab == sectionCode {
+				a.copyDocumentLineReference(uiServices{a.keyWindow}, a.activeCodeDocument())
+				return
+			}
+			a.copyChangeLineReference(uiServices{a.keyWindow})
+		})
 	}
 
-	if path, editing := a.diffEditing(); editing && a.state == stateReady {
-		bind(ui.Cmd, ui.KeyS, shortcut("changes/save-edit", cmdShortcutChord()+"+S", tr("Save")), a.saveDiffEdit)
-		if ui.Cmd != ui.Ctrl {
-			bind(ui.Ctrl, ui.KeyS, shortcut("changes/save-edit-control", "Ctrl+S", tr("Save")), a.saveDiffEdit)
-		}
-		if a.textFocused() && !a.anyFormOpen() {
-			bind(0, ui.KeyEscape, shortcut("changes/close-edit", "Escape", tr("Close a dialog or cancel the current step")), func() { a.finishDiffEdit(path) })
-		}
+	// Saving the edited diff works with the focus elsewhere on the page too.
+	if _, editing := a.diffEditing(); editing && a.state == stateReady {
+		a.bindDiffEditSave(bind)
 	}
 
 	// Saving belongs to editing, including while the file explorer has focus.
