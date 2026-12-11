@@ -44,9 +44,10 @@ type languageServerTextPosition struct {
 }
 
 func (a *app) configureGoLanguageDocument(document *codeDocument) {
-	if document != nil && document.state != nil {
+	if document != nil && document.state != nil && a.workspaceTab == sectionCode {
 		// A server that is not enabled yet takes no part below, but its file
-		// still earns the offer to install it.
+		// still earns the offer to install it. Only a file opened in the Editor
+		// does: reading a blame beside a diff is not editing code.
 		a.offerLanguageServerInstall(document.path)
 	}
 	if document == nil || document.state == nil ||
@@ -702,7 +703,7 @@ func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessa
 		}
 		document.languageDiagnostics[serverID] = diagnostics
 		document.state.SetDiagnostics(version, mergeLanguageServerDiagnostics(document.languageDiagnostics))
-		return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+		return a.codeDocumentShown(document)
 	})
 }
 

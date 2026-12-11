@@ -81,7 +81,7 @@ func TestFileMenusOfferBothPaths(t *testing.T) {
 	h.press(t, sectionKeys[sectionHistory])
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
 	h.rightClick(t, "one.txt")
-	h.requireMenuLabels(t, "Open in built-in editor", "View file changes", "Copy relative path", "Copy absolute path")
+	h.requireMenuLabels(t, "Open in built-in editor", "Find file histories", "Copy relative path", "Copy absolute path")
 	h.chooseMenuItem(t, "Copy relative path")
 	if got := h.tester.Clipboard(); got != "one.txt" {
 		t.Fatalf("the commit file menu copied %q", got)

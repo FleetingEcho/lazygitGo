@@ -553,9 +553,6 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
 	change := a.changeRows[index]
 	file, root := change.file, a.snapshot.Root
 	m.Item(tr("Open in built-in editor")).OnClick(handler(func() { a.openGitFileInBuiltInEditor(root, file.Path) }))
-	if file.Tracked && !file.Deleted {
-		m.Item(tr("Blame in built-in editor")).OnClick(handler(func() { a.openGitFileBlameInBuiltInEditor(root, file.Path) }))
-	}
 	if !file.HasMergeConflicts {
 		a.wholeFileMenuItem(m)
 	}
@@ -668,6 +665,7 @@ func (a *app) fileDetailsView() {
 		if !a.fileEditing {
 			a.requestFileDiff()
 			a.followBlame()
+			a.followBlameTab()
 		}
 	})
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).
@@ -691,6 +689,7 @@ func (a *app) changedFileHeader(file repository.File) {
 	tabbed := live(a.diffTabsVisible)
 	expand := func() { ui.Show(func() bool { return !editing() }, a.expandDiffButton) }
 	a.diffTabStripWith(expand)
+	a.blameTabs(file)
 	ui.Show(func() bool { return !tabbed() || file.PreviousPath != "" }, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Show(func() bool { return !tabbed() }, func() { fileTypeMark(file.Path, 18, nil) })
@@ -750,6 +749,17 @@ func (a *app) changedFileHeader(file repository.File) {
 }
 
 func (a *app) changedFileBody(file repository.File) {
+	ui.DynamicOn(live(func() bool { return a.blameTabOn("") && a.blameTabPath == file.Path }), func(blame bool) {
+		if blame {
+			a.blameTabBody(file.Path)
+			return
+		}
+		a.changedFileDiffBody(file)
+	})
+}
+
+// changedFileDiffBody is the file's diff, or the editor that replaces it.
+func (a *app) changedFileDiffBody(file repository.File) {
 	type pane struct {
 		editing, blameLoading, diffLoading, uncommitted bool
 		blameError, diffError                           string
@@ -1249,4 +1259,69 @@ func (a *app) clearExtraSelectedLines() {
 	if a.commitDiffState != nil {
 		a.commitDiffState.SetExtraSelectedLines(nil)
 	}
+}
+
+// blameTabs draws the Diff and Blame tabs above a file's detail while its
+// Blame tab is open and the diff tab strip is not there to carry it: Diff shows
+// the changes, Blame-<file> the file's blame.
+func (a *app) blameTabs(file repository.File) {
+	ui.Show(liveBool(func() bool { return a.blameTabPath == file.Path && !a.diffTabsVisible() && a.blameTabDocumentLive() }), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Role(ui.RoleGroup).Label(tr("Diff and Blame")).Children(func() {
+			tab := func(label string, shown bool, pick func()) ui.Element {
+				button := navButtonBase().Style(s.Padding(3, 10), s.Hover(s.Background(s.Palette.SurfaceHover)),
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Label(label)
+				if shown {
+					button.Style(s.Background(s.Palette.Accent.Alpha(0.2)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.55)))
+				}
+				button.OnClick(handler(pick))
+				button.Children(func() { ui.Text(label).Style(s.SingleLine(true), s.MaxWidth(260)) })
+				return button
+			}
+			ui.DynamicOn(liveBool(func() bool { return a.blameTabShown }), func(blame bool) {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					tab(tr("Diff"), !blame, func() { a.blameTabShown = false })
+					tab("Blame-"+filepath.Base(file.Path), blame, func() { a.blameTabShown = true })
+					iconButton("Close blame", "Close blame", closeIcon, nil, a.closeBlameTab)
+				})
+			})
+		})
+	})
+}
+
+// blameTabBody is the Blame tab: the file's editor document with its blame, and
+// the step back to the version before each change.
+func (a *app) blameTabBody(path string) {
+	document := a.code.documents[path]
+	if document == nil {
+		return
+	}
+	// A soft band of its own, with room below it before the file's lines.
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true), s.Padding(6, 10),
+		s.Margin(0, 0, 8, 0), s.Background(s.Palette.Surface.Alpha(0.6)),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+		location := live(func() string {
+			out := currentCodeBlamePath(document)
+			if document.blameRevision != "" {
+				out += " @ " + shortBlameHash(document.blameRevision)
+			}
+			return out
+		})
+		ui.Text(location).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(location)
+		// Say so while the file or its blame is still being read.
+		ui.Show(liveBool(func() bool {
+			return document.loading || document.blameLoading || document.blameNavigationLoading ||
+				document.pendingRevisionBlame != nil || (document.blameEnabled && !document.blameLoaded && document.blameError == "")
+		}), func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+				ui.Spinner().Label(tr("Loading blame"))
+				mutedNote(tr("Loading blame info…"))
+			})
+		})
+		badgePill(lockIcon, tr("Read-only"),
+			tr("This tab only shows the blame. To edit the file, open it in the Editor."), s.Palette.Accent)
+		a.codeBlameNavigation(document)
+	})
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+		a.codeDocumentViewMode(document, true)
+	})
 }

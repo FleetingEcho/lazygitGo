@@ -598,8 +598,8 @@ func TestFileHistoryDrawer(t *testing.T) {
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
 
 	h.rightClick(t, "one.txt")
-	h.requireMenuLabels(t, "View file changes")
-	h.chooseMenuItem(t, "View file changes")
+	h.requireMenuLabels(t, "Find file histories")
+	h.chooseMenuItem(t, "Find file histories")
 	if !h.app.fileHistoryOpen {
 		t.Fatal("the file history drawer did not open")
 	}
@@ -638,7 +638,7 @@ func TestGraphFileHistoryShowsFullLogAndKeepsTheSelectedCommit(t *testing.T) {
 	origin := h.app.visibleCommits()[h.app.selectedCommit]
 
 	h.rightClick(t, "one.txt")
-	h.chooseMenuItem(t, "View file changes")
+	h.chooseMenuItem(t, "Find file histories")
 	h.waitFor(t, "the selected commit's file history", func() bool {
 		return h.app.fileHistoryOpen && !h.app.fileHistoryLoading && h.app.fileHistoryDiffState != nil
 	})
@@ -691,24 +691,22 @@ func TestFileHistoryAppendsLaterPagesInGitOrderWithoutMovingSelection(t *testing
 	}
 }
 
-func TestFileHistoryCentersLoadingOverTheCommitList(t *testing.T) {
+func TestFileHistoryLoadingNeverCoversListedCommits(t *testing.T) {
 	for _, firstPage := range []bool{true, false} {
 		a := newApp(fakeOpener{})
 		a.fileHistoryCommits = []repository.Commit{{Hash: "source", Subject: "Selected commit"}}
 		a.fileHistoryLoading = firstPage
 		a.fileHistoryLoadingMore = !firstPage
-		const height = 700
 		tt := ui.NewTester(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() { a.fileHistoryCommitsView() })
-		}, 420, height)
+		}, 420, 700)
 		t.Cleanup(tt.Close)
 		tt.Frame()
-		label, ok := tt.Find("Loading older commits…")
-		if y := label.Y + label.H/2; !ok || y < height/2-20 || y > height/2+20 {
-			t.Fatalf("first page %v: loading label is not centered, found=%v y=%v", firstPage, ok, y)
+		if _, ok := tt.Find("Loading older commits…"); ok {
+			t.Fatalf("first page %v: the loading note sits over the listed commits", firstPage)
 		}
-		if row, ok := tt.Find("Selected commit"); !ok || row.Y+row.H >= label.Y {
-			t.Fatal("loading overlaps the visible commit near the top")
+		if _, ok := tt.Find("Selected commit"); !ok {
+			t.Fatal("the listed commit is not shown")
 		}
 	}
 }
@@ -996,7 +994,7 @@ func TestFileHistoryPagesOlderCommits(t *testing.T) {
 
 	a.openFileHistory("big.go")
 	h.waitFor(t, "the first page of the file history", func() bool {
-		return !a.fileHistoryLoading && len(a.fileHistoryCommits) == fileHistoryPage
+		return !a.fileHistoryLoading && !a.fileHistoryFollowing && len(a.fileHistoryCommits) == fileHistoryPage
 	})
 	if !a.fileHistoryMore {
 		t.Fatal("a full first page did not report more commits")
@@ -1012,7 +1010,8 @@ func TestFileHistoryPagesOlderCommits(t *testing.T) {
 	if a.fileHistoryMore {
 		t.Fatal("a short page still reported more commits")
 	}
-	want := fmt.Sprint([]int{0, fileHistoryPage, 2 * fileHistoryPage})
+	// The first page is read twice: quickly, then with renames followed.
+	want := fmt.Sprint([]int{0, 0, fileHistoryPage, 2 * fileHistoryPage})
 	if got := fmt.Sprint(session.skipsRead()); got != want {
 		t.Fatalf("the file history skipped %s, want %s", got, want)
 	}
@@ -1811,5 +1810,169 @@ func TestLongActionErrorStaysOnOneStatusLine(t *testing.T) {
 	// sits near the top rather than being squeezed out of the window.
 	if box, ok := h.tester.Find("Commit message"); !ok || box.Y > 300 {
 		t.Fatalf("the workspace lost its room: the commit box is at y=%v (%v)", box.Y, ok)
+	}
+}
+
+type slowFileHistorySession struct {
+	fakeSession
+	release chan struct{}
+}
+
+func (s slowFileHistorySession) FileCommits(ctx context.Context, path string, limit, skip int) ([]repository.Commit, error) {
+	select {
+	case <-s.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return s.fakeSession.FileCommits(ctx, path, limit, skip)
+}
+
+// On a very large repository the file's history takes seconds to read. The
+// drawer must be on screen, loading, from the moment of the click.
+func TestFindFileHistoriesOpensTheDrawerBeforeTheHistoryIsRead(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	release := make(chan struct{})
+	h.app.session = slowFileHistorySession{fakeSession: h.app.session.(fakeSession), release: release}
+
+	h.rightClick(t, "one.txt")
+	h.chooseMenuItem(t, "Find file histories")
+	h.waitFor(t, "the drawer, still reading", func() bool {
+		return h.app.fileHistoryOpen && h.app.fileHistoryLoading
+	})
+	close(release)
+	h.waitFor(t, "the history", func() bool {
+		return h.app.fileHistoryOpen && !h.app.fileHistoryLoading && len(h.app.fileHistoryCommits) > 0
+	})
+}
+
+// The drawer shows the file's own commits from the first, quick read and then
+// swaps in the longer history with its renames, keeping the selected commit.
+type renameFileHistorySession struct {
+	fakeSession
+	release chan struct{}
+	// dropFollowed is a commit the followed read leaves out, as Git does for
+	// some merges.
+	dropFollowed string
+}
+
+func (s renameFileHistorySession) FileCommits(ctx context.Context, path string, limit, skip int) ([]repository.Commit, error) {
+	commits, err := s.fakeSession.FileCommits(ctx, path, limit, skip)
+	if err != nil || len(commits) == 0 {
+		return commits, err
+	}
+	if repository.RenameFollowSkipped(ctx) {
+		return commits, nil
+	}
+	select {
+	case <-s.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	var kept []repository.Commit
+	for _, commit := range commits {
+		if commit.Hash != s.dropFollowed {
+			kept = append(kept, commit)
+		}
+	}
+	return append(kept, repository.Commit{Hash: "ffffffffffffffffffffffffffffffffffffffff", Subject: "before the rename"}), nil
+}
+
+func TestFileHistoryShowsTheQuickReadBeforeFollowingRenames(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	release := make(chan struct{})
+	h.app.session = renameFileHistorySession{fakeSession: h.app.session.(fakeSession), release: release}
+
+	h.rightClick(t, "one.txt")
+	h.chooseMenuItem(t, "Find file histories")
+	h.waitFor(t, "the quick read", func() bool {
+		return h.app.fileHistoryOpen && !h.app.fileHistoryLoading && len(h.app.fileHistoryCommits) > 0 && h.app.fileHistoryFollowing
+	})
+	quick := len(h.app.fileHistoryCommits)
+	chosen := commitHashAt(h.app.fileHistoryCommits, h.app.fileHistorySelected)
+	close(release)
+	h.waitFor(t, "the history with renames", func() bool {
+		return !h.app.fileHistoryFollowing && len(h.app.fileHistoryCommits) == quick+1
+	})
+	if got := commitHashAt(h.app.fileHistoryCommits, h.app.fileHistorySelected); got != chosen {
+		t.Fatalf("the selected commit changed from %s to %s", chosen, got)
+	}
+}
+
+// The button at the drawer's left edge maximizes it, then restores the width
+// it had; closing stays with the X and Escape.
+func TestFileHistoryDrawerMaximizeToggles(t *testing.T) {
+	h := menuTestApp(t)
+	openLoadedFileHistory(t, h)
+	h.app.fileHistoryWidth = 60
+	h.refresh()
+	h.tester.Click("Maximize file history")
+	h.refresh()
+	if h.app.fileHistoryWidth != fileHistoryMaxWidth || !h.app.fileHistoryOpen {
+		t.Fatalf("maximize left the drawer at %v (open %v)", h.app.fileHistoryWidth, h.app.fileHistoryOpen)
+	}
+	h.tester.Click("Restore file history width")
+	h.refresh()
+	if h.app.fileHistoryWidth != 60 || !h.app.fileHistoryOpen {
+		t.Fatalf("restore left the drawer at %v (open %v)", h.app.fileHistoryWidth, h.app.fileHistoryOpen)
+	}
+}
+
+// A file chosen while the older history is still being followed keeps its
+// diff when that history arrives and replaces the list.
+func TestFileHistoryKeepsTheChosenFileWhenFollowingFinishes(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	release := make(chan struct{})
+	h.app.session = renameFileHistorySession{fakeSession: h.app.session.(fakeSession), release: release}
+	h.rightClick(t, "one.txt")
+	h.chooseMenuItem(t, "Find file histories")
+	h.waitFor(t, "the quick read and its files", func() bool {
+		return h.app.fileHistoryFollowing && len(h.app.fileHistoryFiles) > 1 && h.app.fileHistoryDiffState != nil
+	})
+	r, found := h.tester.Find("two.txt")
+	if !found {
+		t.Fatalf("two.txt is not listed: %q", h.texts())
+	}
+	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	h.waitFor(t, "the diff of two.txt", func() bool {
+		return h.app.fileHistoryDiffPath == "two.txt" && h.app.fileHistoryDiffState != nil
+	})
+	h.refresh()
+	t.Logf("following=%v viewport=%v", h.app.fileHistoryFollowing, h.app.fileHistoryDiffState.ViewportHeight())
+	close(release)
+	h.waitFor(t, "the followed history", func() bool { return !h.app.fileHistoryFollowing })
+	h.refresh()
+	files := h.app.fileHistoryFiles
+	if h.app.fileHistorySelectedFile < 0 || h.app.fileHistorySelectedFile >= len(files) ||
+		files[h.app.fileHistorySelectedFile].Path != "two.txt" ||
+		h.app.fileHistoryDiffPath != "two.txt" || h.app.fileHistoryDiffState == nil || h.app.fileHistoryDiffLoading {
+		t.Fatalf("the chosen file was lost: selected %d of %d, diff %q state=%v loading=%v",
+			h.app.fileHistorySelectedFile, len(files), h.app.fileHistoryDiffPath, h.app.fileHistoryDiffState != nil, h.app.fileHistoryDiffLoading)
+	}
+}
+
+// The followed history leaves some commits out that the quick read listed;
+// the chosen one stays chosen, with its files and diff, and the list keeps it.
+func TestFileHistoryKeepsAChosenCommitTheFollowedLogLeavesOut(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	release := make(chan struct{})
+	base := h.app.session.(fakeSession)
+	const chosen = "c2c2c2c2"
+	h.app.session = renameFileHistorySession{fakeSession: base, release: release, dropFollowed: chosen}
+	h.rightClick(t, "one.txt")
+	h.chooseMenuItem(t, "Find file histories")
+	h.waitFor(t, "the quick read and its files", func() bool {
+		return h.app.fileHistoryFollowing && len(h.app.fileHistoryCommits) > 1 && h.app.fileHistoryDiffState != nil
+	})
+	if h.app.fileHistoryCommits[0].Hash != chosen {
+		t.Fatalf("the first commit is %s, not %s", h.app.fileHistoryCommits[0].Hash, chosen)
+	}
+	close(release)
+	h.waitFor(t, "the followed history", func() bool { return !h.app.fileHistoryFollowing })
+	h.refresh()
+	if got := commitHashAt(h.app.fileHistoryCommits, h.app.fileHistorySelected); got != chosen {
+		t.Fatalf("the chosen commit %s fell out of the list; %s is selected", chosen, got)
+	}
+	if h.app.fileHistoryFilesHash != chosen || h.app.fileHistoryDiffState == nil {
+		t.Fatalf("the chosen commit lost its files or diff: files %q", h.app.fileHistoryFilesHash)
 	}
 }

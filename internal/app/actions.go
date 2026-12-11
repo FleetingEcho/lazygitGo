@@ -540,6 +540,8 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	a.review.reset()
 	a.fileStatusFilter = changesStatusAll
 	a.fileTreeCollapsed = nil
+	a.closeBlameTab()
+	a.blameReturn, a.blameTabPending = nil, nil
 	a.resetCode()
 	a.stagedExpanded, a.changesExpanded = true, true
 	a.resetFileDiff()
@@ -864,17 +866,16 @@ func (a *app) beginBlame() {
 		return
 	}
 
-	// Blame belongs beside the source it describes. Open the working-tree file
-	// in Code, pin its tab, and turn on the editor's active-line annotation and
-	// commit-details hover, and show the full-file blame gutter. This is the same
-	// surface used by an editor tab opened directly, so blame no longer replaces
-	// the diff with a second text editor.
+	// Blame opens as a tab beside the file's diff. Its content is the editor's
+	// own document of the file, with its full-file blame gutter, commit
+	// details and the step back to the version before each change, so the two
+	// workspaces show one and the same blame. The Editor is not switched to.
 	a.closeBlame()
 	path := change.file.Path
-	a.openGitFileInBuiltInEditor(a.snapshot.Root, path)
-	if a.workspaceTab != sectionCode || a.code.active != path {
+	if !validCodeRelativePath(path) {
 		return
 	}
+	a.openCodeDocumentLocation(path, "", false, 0, 0, false)
 	document := a.code.documents[path]
 	if document == nil {
 		return
@@ -892,6 +893,13 @@ func (a *app) beginBlame() {
 	} else {
 		// The file is still being read: the gutter turns on once it has loaded.
 		document.pendingFullBlame = true
+	}
+	a.blameTabPath = path
+	a.blameTabShown = true
+	a.blameTabCommit = ""
+	a.blameTabScope = ""
+	if source, ok := a.diffFileSource(); ok {
+		a.blameTabScope = source.scope
 	}
 	a.keyboardFocus = "code-editor"
 }

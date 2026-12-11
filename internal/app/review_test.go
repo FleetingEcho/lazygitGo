@@ -228,3 +228,18 @@ func TestReviewControlsAppearOnlyInReviewMode(t *testing.T) {
 		t.Fatal("the chosen row offers no review action in review mode")
 	}
 }
+
+// Marking a file reviewed from the menu or the R key turns the review controls
+// on: without them there is nothing to see the mark in.
+func TestMarkingAFileReviewedTurnsReviewModeOn(t *testing.T) {
+	h, calls := changesTestApp(t, []repository.File{
+		{Path: "a.txt", Status: " M", Unstaged: true, Tracked: true},
+	})
+	if h.app.review.mode {
+		t.Fatal("review mode starts on")
+	}
+	h.rightClick(t, "a.txt")
+	h.chooseMenuItem(t, "Mark reviewed")
+	h.waitFor(t, "the mark saved", func() bool { return calls.has("review:a.txt:true") })
+	h.waitFor(t, "review mode on", func() bool { return h.app.review.mode })
+}

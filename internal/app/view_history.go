@@ -1342,6 +1342,25 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 func (a *app) commitDiffColumn(commit func() repository.Commit, state commitDetailViewState) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		a.diffTabStrip()
+		// The Blame tab belongs to one file of one commit.
+		ui.Watch(live(func() string {
+			source, _ := a.diffFileSource()
+			label, _ := source.currentLabel()
+			return commit().Hash + "\x00" + label
+		}), func(_, _ string) { a.followCommitBlameTab(commit().Hash) })
+		ui.DynamicOn(live(func() bool { return a.blameTabOn(commit().Hash) }), func(blame bool) {
+			if blame {
+				a.blameTabBody(a.blameTabPath)
+				return
+			}
+			a.commitDiffBody(commit, state)
+		})
+	})
+}
+
+// commitDiffBody is the diff of the chosen file, or why there is none.
+func (a *app) commitDiffBody(commit func() repository.Commit, state commitDetailViewState) {
+	{
 		type shown struct {
 			loading, empty bool
 			err, path      string
@@ -1377,7 +1396,7 @@ func (a *app) commitDiffColumn(commit func() repository.Commit, state commitDeta
 				noTextualDiffOrMedia(now.media, now.path)
 			}
 		})
-	})
+	}
 }
 
 // emptyCommitNotice says why a commit lists no files. A merge is compared with
