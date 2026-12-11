@@ -184,6 +184,40 @@ func TestCommitPagesOpenOnTheBranchCheckedOut(t *testing.T) {
 	}
 }
 
+// The setting opens the Graph on every branch and leaves History on the branch
+// checked out; a checkout moves History's default and not the Graph's.
+func TestGraphCanOpenOnEveryBranch(t *testing.T) {
+	h := menuTestApp(t)
+	h.press(t, ui.Key3)
+	h.waitFor(t, "the branch's history", func() bool {
+		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) > 0
+	})
+	h.press(t, ui.Key4)
+	h.app.toggleGraphAllBranches()
+	h.waitFor(t, "the graph on every branch", func() bool {
+		return !h.app.graphFilter.loading && h.app.graphFilter.all
+	})
+	if got := h.app.graphFilter.applied.Branch; got != "" || h.app.graphFilter.defaulted {
+		t.Fatalf("the Graph is on %q (default %v), want every branch", got, h.app.graphFilter.defaulted)
+	}
+	if got := h.app.historyFilter.applied.Branch; got != "main" {
+		t.Fatalf("the setting moved History to %q", got)
+	}
+	h.press(t, ui.Key3)
+	checkOut(h, "feature")
+	h.waitFor(t, "History following the checkout", func() bool {
+		return h.app.historyFilter.applied.Branch == "feature" && !h.app.historyFilter.loading
+	})
+	h.press(t, ui.Key4)
+	if !h.app.graphFilter.all || h.app.graphFilter.applied.Branch != "" {
+		t.Fatalf("a checkout moved the Graph: %#v", h.app.graphFilter.applied)
+	}
+	h.app.toggleGraphAllBranches()
+	h.waitFor(t, "the graph back on the branch checked out", func() bool {
+		return h.app.graphFilter.applied.Branch == "feature" && !h.app.graphFilter.all && h.app.graphFilter.defaulted
+	})
+}
+
 // The default follows a checkout: History names the branch that is out, not
 // the one that was when the page first opened.
 func TestTheDefaultFilterFollowsACheckout(t *testing.T) {

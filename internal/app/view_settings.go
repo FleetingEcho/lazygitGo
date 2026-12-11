@@ -791,6 +791,11 @@ func (a *app) behaviorSettings() {
 				a.settings.DiffWrap, a.settings.DiffWrapConfigured = on, true
 			})
 			field("Mark moved lines in diffs", &a.settings.ShowMovedLines)
+			preference("Open the Graph on every branch", "The Graph shows all branches when it opens, not only the one checked out. History always shows the checked-out branch.",
+				func() bool { return a.settings.GraphAllBranches }, func(on bool) {
+					a.settings.GraphAllBranches = on
+					a.applyGraphDefaultScope()
+				})
 			inverted("Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &a.settings.NoHighlightChanges)
 			inverted("Fold folders that hold only one folder", "", &a.settings.NoFoldSingleFolders)
 			field("Ignore untracked files", &a.settings.IgnoreUntracked)
