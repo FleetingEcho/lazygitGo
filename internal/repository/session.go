@@ -1550,7 +1550,7 @@ func (s *gitSession) Stage(ctx context.Context, file File) error {
 		return err
 	}
 	return s.mutateIndex(ctx, OperationStage, "Stage "+file.Path, func() error {
-		if err := s.git.WorkingTree.StageFiles(fileNames(file), nil); err != nil {
+		if err := s.git.WorkingTree.StageFiles(stageNames(file), nil); err != nil {
 			return fmt.Errorf("stage file: %w", err)
 		}
 		return nil
@@ -1626,8 +1626,29 @@ func (s *gitSession) StageAll(ctx context.Context) error {
 		return err
 	}
 	return s.mutateIndex(ctx, OperationStage, "Stage all changes", func() error {
+		// Staging a conflicted file marks it resolved, markers and all. Stage
+		// All leaves those to their own Resolve action: git add -A cannot
+		// skip them, so their conflict entries are put back afterwards.
+		conflicts, err := s.cmd.New([]string{"git", "ls-files", "--unmerged", "-z"}).RunWithOutput()
+		if err != nil {
+			return fmt.Errorf("list conflicted files: %w", err)
+		}
 		if err := s.git.WorkingTree.StageAll(false); err != nil {
 			return fmt.Errorf("stage all files: %w", err)
+		}
+		if conflicts != "" {
+			var input strings.Builder
+			for _, entry := range strings.Split(strings.Trim(conflicts, "\x00"), "\x00") {
+				if _, path, ok := strings.Cut(entry, "\t"); ok {
+					// A zero entry removes the resolved one; the others bring
+					// the three conflict stages back.
+					input.WriteString("0 0000000000000000000000000000000000000000\t" + path + "\x00")
+				}
+			}
+			input.WriteString(conflicts)
+			if output, err := s.cmd.New([]string{"git", "update-index", "-z", "--index-info"}).SetStdin(input.String()).RunWithOutput(); err != nil {
+				return fmt.Errorf("keep conflicts unresolved: %w: %s", err, strings.TrimSpace(output))
+			}
 		}
 		return nil
 	})
@@ -1654,7 +1675,7 @@ func (s *gitSession) StageFiles(ctx context.Context, files []File) error {
 	}
 	var names []string
 	for _, file := range files {
-		names = append(names, fileNames(file)...)
+		names = append(names, stageNames(file)...)
 	}
 	return s.mutateIndex(ctx, OperationStage, fmt.Sprintf("Stage %d files", len(files)), func() error {
 		if err := s.git.WorkingTree.StageFiles(names, nil); err != nil {
@@ -1773,8 +1794,35 @@ func (s *gitSession) discardFile(ctx context.Context, file File) error {
 		}
 		return nil
 	}
+	if file.PreviousPath != "" || (file.Added && !file.Staged) {
+		return s.discardAddedOrRenamed(file)
+	}
 	if err := s.git.WorkingTree.DiscardAllFileChanges(modelFile(file)); err != nil {
 		return fmt.Errorf("discard file changes: %w", err)
+	}
+	return nil
+}
+
+// discardAddedOrRenamed takes back a rename, or a file that was only entered
+// in the index with "git add -N": the index entries go back to HEAD, the old
+// name of a rename is restored, and the new file is removed. Git's own helper
+// removes it relative to the process's directory, which is not the repository.
+func (s *gitSession) discardAddedOrRenamed(file File) error {
+	reset := append([]string{"git", "--literal-pathspecs", "reset", "-q", "--"}, fileNames(file)...)
+	if err := s.cmd.New(reset).Run(); err != nil {
+		return fmt.Errorf("unstage file: %w", err)
+	}
+	if file.PreviousPath != "" {
+		if err := s.cmd.New([]string{"git", "--literal-pathspecs", "checkout", "--", file.PreviousPath}).Run(); err != nil {
+			return fmt.Errorf("restore the old name %s: %w", file.PreviousPath, err)
+		}
+	}
+	path, err := s.worktreeFilePath(s.git.RepoPaths.WorktreePath(), file.Path)
+	if err != nil {
+		return err
+	}
+	if err := s.fileService().RemoveAll(path); err != nil {
+		return fmt.Errorf("remove the new file: %w", err)
 	}
 	return nil
 }
@@ -2596,6 +2644,9 @@ func (s *gitSession) StashChanges(ctx context.Context, message string, includeUn
 		message = "Desktop stash"
 	}
 	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
+		if err := s.unmarkIntentToAdd(); err != nil {
+			return err
+		}
 		var err error
 		if includeUntracked {
 			err = s.git.Stash.StashIncludeUntrackedChanges(message)
@@ -2623,8 +2674,16 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 	// A chosen file Git does not track yet can only be stashed with
 	// --include-untracked, and choosing it already says so. The pathspec keeps
 	// the flag from sweeping up any other untracked file.
+	// A staged rename has no old path left in the index for git to match, so
+	// the rename is first taken out of the index: the old name shows as
+	// deleted and the new one as untracked, and both can then be stashed.
+	var unstageFirst []string
 	for _, file := range files {
 		if !file.Tracked {
+			includeUntracked = true
+		}
+		if file.PreviousPath != "" && file.Staged {
+			unstageFirst = append(unstageFirst, file.PreviousPath, file.Path)
 			includeUntracked = true
 		}
 	}
@@ -2644,6 +2703,15 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 		}
 	}
 	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
+		if err := s.unmarkIntentToAdd(); err != nil {
+			return err
+		}
+		if len(unstageFirst) > 0 {
+			reset := append([]string{"git", "--literal-pathspecs", "reset", "-q", "--"}, unstageFirst...)
+			if output, err := s.cmd.New(reset).RunWithOutput(); err != nil {
+				return fmt.Errorf("unstage the renamed files: %w: %s", err, strings.TrimSpace(output))
+			}
+		}
 		output, err := s.cmd.New(args).RunWithOutput()
 		if err != nil {
 			return fmt.Errorf("stash selected files: %w: %s", err, strings.TrimSpace(output))
@@ -5149,6 +5217,17 @@ func (s *gitSession) worktreeFilePath(root string, filePath string) (string, err
 		return "", fmt.Errorf("invalid repository path %q", filePath)
 	}
 	return filepath.Join(root, cleanPath), nil
+}
+
+// stageNames are the paths `git add` is given for a file. A rename's old path
+// is named only while the index still has it: once the rename is staged (an
+// "R" or "RM" row) the old path is gone from both the index and the working
+// tree, and naming it makes git refuse the whole command.
+func stageNames(file File) []string {
+	if file.Staged {
+		return []string{file.Path}
+	}
+	return fileNames(file)
 }
 
 func fileNames(file File) []string {
