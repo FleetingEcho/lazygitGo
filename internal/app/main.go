@@ -616,6 +616,7 @@ type app struct {
 	// filterOpen is the commit filter modal, for History, the Graph, or a
 	// branch's commit list; filterTarget is the section it was opened from.
 	historyChanges historyChangesState
+	lineHistory    lineHistoryState
 	filterOpen     bool
 	filterTarget   int
 	// authors are the repository's commit authors the filter offers, read
@@ -928,11 +929,14 @@ type app struct {
 	autoFetchWarned bool
 	// commitKeys are the list keys of the commits on screen (commitRowKey),
 	// made again when the list is another slice.
-	commitKeys          []string
-	commitKeysFor       unsafe.Pointer
-	commitSummary       string
-	commitBody          string
-	commitAmend         bool
+	commitKeys    []string
+	commitKeysFor unsafe.Pointer
+	commitSummary string
+	commitBody    string
+	commitAmend   bool
+	// commitChecking holds a second commit back while the staged changes are
+	// being looked over for the first.
+	commitChecking      bool
 	showBranchForm      bool
 	newBranchName       string
 	newBranchBase       string

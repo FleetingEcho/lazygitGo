@@ -99,6 +99,10 @@ their package installer.
 | Maintain linked worktrees | Open **Worktrees** to create, search, open, lock, unlock, move, or remove linked checkouts. Right-click a worktree to open it in the current window or a new tab, open it in your editor, open a worktree terminal or system terminal there, show it in the file manager, or copy its path. **Compare with current worktree** diffs the two HEADs; **Fetch worktree** and **Pull worktree…** update a checkout without switching to it. Locked and stale records are marked in both the list and details. **Repair metadata** fixes worktree links after repositories or checkouts move; **Prune stale records…** removes only administrative records whose directories are gone. **Force remove…** is separately confirmed and can delete a dirty or locked checkout, so review its path and changes first. Over SSH, a worktree opens on the same remote host, and the local-only actions (system terminal, file manager) are hidden. |
 | Apply an external patch | In **Changes**, choose **Apply patch…** or press `Ctrl+I`, then select a `.patch` or `.diff` file. Review its files, diagnostics and text before applying. Clean patches apply atomically to the working tree and stay unstaged; conflicted patches cannot be applied. Cancel or Discard Patch changes neither the repository nor the source file. |
 | Exchange mailbox patches | Export selected commits from their History context menu or the batch-actions menu into a local folder as `format-patch` files. Import a patch series with **Changes → Apply mailbox patch…**. The import runs like `git am --3way`: authors and messages are preserved, context drift gets a three-way fallback, and conflicts use the normal Continue/Abort controls. |
+| Merge a branch | In Branches, right-click a branch and choose **Merge into current**, then pick how: **Default** (a fast-forward when possible, otherwise a merge commit, following your Git configuration), **Fast-forward only** (refused when the branches have diverged), **Merge commit** (`--no-ff`) or **Squash** (stages the changes without committing; commit them yourself, with nothing else staged beforehand). Before you confirm, the dialog says whether a fast-forward is possible and lists the files that would conflict, without touching the working tree (conflict prediction needs Git 2.38 or newer). |
+| Catch a secret before committing | When the staged changes add what looks like a private key or an access token, a file such as `.env`, or a file of 10 MB or more, **Commit** lists the findings and asks first. **Commit anyway** continues. The check looks for recognisable formats only, so it does not replace a dedicated secret scanner. |
+| See how some lines came to be | In **Editor**, select lines (or put the cursor on one), right-click and choose **History of these lines**. It lists the commits that changed them, newest first, each with its change to those lines, and **Show in History** opens the commit. Save the file first. |
+| Find the commits that changed a file | Open the filter in History, Graph or Branches and fill **Path** with a file, a folder or a glob such as `*.go`. A bare name matches at any depth. It combines with the other fields. To search the changed code itself, use **Search code changes** in the History filter. |
 | Pause and edit an older commit | Select the commit in History or Graph, press `e`, and confirm **Edit commit**. The later commits are replayed up to that point, and the rebase pauses with the chosen commit checked out. Edit or amend it, then press **Continue**; **Abort** restores the original history. |
 | Bisect a regression | In History or Graph, right-click a known-bad commit and start bisect, naming a known-good revision. Use **Good** / **Bad** / **Skip** for each tested revision from the banner or commit menu. Git reports the first bad commit. **Reset bisect** returns to your original checkout. |
 | Move work to a new branch | In Branches, right-click the checked-out branch and choose **Move unpushed commits to new branch…**. lazygitGo creates the new branch with those commits, rewinds the original branch to the fork point from its upstream or the default branch, and checks out the new branch. Commit or stash tracked changes first. This requires an upstream or a recognizable default branch. |
@@ -157,7 +161,7 @@ Start the query with a character to search something other than commands:
 | --- | --- | --- | --- |
 | `>` | Commands only | Runs the command | — |
 | `@` | Local and remote branches | Checks the branch out | List its commits, copy the name, merge into the current branch, rebase onto it, delete it |
-| `#` | Commits, by message, hash, author and branch | Lists every action for the commit | Show in History, copy the hash |
+| `#` | Commits, by message, hash, author, branch and path | Lists every action for the commit | Show in History, copy the hash |
 | `/` | Changed files, and every file the Editor has indexed | Selects or opens the file | Stage or unstage, copy the path |
 | `~` | Recent repositories | Opens the repository in a tab | — |
 | `!` | A shell command line | Runs it in the repository root | — |
@@ -169,8 +173,8 @@ reaches commits that are not in the loaded history list.
 **Searching commits.** `#` takes the same fields as the History filter. Plain
 words match the message or hash and are also tried as an author name, so `#alice`
 finds Alice's commits. Name a field to be exact: `by:` or `author:` for the
-author and `branch:` or `on:` for the branch, for example
-`#fix by:alice branch:main`. Quote a value that contains a space:
+author, `branch:` or `on:` for the branch and `path:` for a file or folder the
+commit changes, for example `#fix by:alice branch:main path:src/app`. Quote a value that contains a space:
 `by:"Jane Doe"`.
 
 **Author suggestions.** In the `#` mode, type `by:` or `author:` and the palette

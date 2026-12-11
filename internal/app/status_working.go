@@ -23,6 +23,7 @@ var workingVerbs = []struct{ done, doing string }{
 	{"Created branch %s", "Creating branch %s"},
 	{"Backed up %s to %s", "Backing up %s to %s"},
 	{"Merged %s into %s", "Merging %s into %s"},
+	{"Squashed %s into %s; commit the staged changes to finish", "Merging %s into %s"},
 	{"Rebased %s onto %s", "Rebasing %s onto %s"},
 	{"Renamed %s to %s", "Renaming %s to %s"},
 	{"Pulled %s", "Pulling %s"},

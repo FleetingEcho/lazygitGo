@@ -449,6 +449,13 @@ func (f fakeSession) MergeBranch(_ context.Context, name string) error {
 	return nil
 }
 
+func (f fakeSession) MergeBranchWith(_ context.Context, name string, method repository.MergeMethod) error {
+	if method == repository.MergeSquash {
+		f.calls.record("merge-squash:" + name)
+	}
+	return nil
+}
+
 func (f fakeSession) TagDetails(_ context.Context, name string) (repository.TagDetails, error) {
 	for _, commit := range f.snapshot.Commits {
 		for _, tag := range commit.Tags {
