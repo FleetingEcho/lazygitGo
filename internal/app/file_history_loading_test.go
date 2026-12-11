@@ -24,6 +24,10 @@ func TestFileHistoryLoadsOnlySelectedCommitDetails(t *testing.T) {
 		updated.waitForUpdate(t) // selected commit's files
 		updated.waitForUpdate(t) // selected file's diff
 		synctest.Wait()
+		for a.fileHistoryFollowing { // the history with its renames
+			updated.waitForUpdate(t)
+			synctest.Wait()
+		}
 		commits := a.fileHistoryCommits
 		if len(commits) != 5 {
 			t.Fatalf("File History lists %d commits, want 5", len(commits))
@@ -47,9 +51,10 @@ func TestFileHistoryLoadsOnlySelectedCommitDetails(t *testing.T) {
 		older := commits[3]
 		a.fileHistoryList.Choose(3)
 		a.loadFileHistoryCommit(older, false)
-		updated.waitForUpdate(t) // selected commit's files
-		updated.waitForUpdate(t) // selected file's diff
-		synctest.Wait()
+		for a.fileHistoryDiffHash != older.Hash || a.fileHistoryDiffState == nil {
+			updated.waitForUpdate(t) // selected commit's files, then its diff
+			synctest.Wait()
+		}
 		if a.fileHistoryDiffHash != older.Hash || a.fileHistoryDiffState == nil {
 			t.Fatalf("selecting %q did not show its diff", older.Subject)
 		}
@@ -80,7 +85,7 @@ func TestFileHistoryFromOlderCommitKeepsFullOrderSelectionAndDiff(t *testing.T) 
 		}
 
 		a.openFileHistoryFrom("one.txt", origin)
-		for a.fileHistoryLoading || a.fileHistoryDiffState == nil {
+		for a.fileHistoryLoading || a.fileHistoryFollowing || a.fileHistoryDiffState == nil {
 			updated.waitForUpdate(t)
 			synctest.Wait()
 		}
@@ -93,11 +98,12 @@ func TestFileHistoryFromOlderCommitKeepsFullOrderSelectionAndDiff(t *testing.T) 
 				a.fileHistoryCommits[0].Hash, a.fileHistorySelected,
 				commitHashAt(a.fileHistoryCommits, a.fileHistorySelected), a.fileHistoryDiffHash, originIndex)
 		}
-		if !slices.Equal(session.skipsRead(), []int{0, fileHistoryPage}) {
-			t.Fatalf("initial page offsets = %v, want [0 %d]", session.skipsRead(), fileHistoryPage)
+		// Both pages are read quickly, then again with renames followed.
+		if !slices.Equal(session.skipsRead(), []int{0, fileHistoryPage, 0, fileHistoryPage}) {
+			t.Fatalf("initial page offsets = %v, want [0 %d 0 %[2]d]", session.skipsRead(), fileHistoryPage)
 		}
-		if got := publications.Load(); got != 3 {
-			t.Fatalf("initial open published %d updates, want one list and two detail updates", got)
+		if got := publications.Load(); got != 4 {
+			t.Fatalf("initial open published %d updates, want one list, one with renames and two detail updates", got)
 		}
 
 		a.loadMoreFileHistory()
@@ -109,8 +115,8 @@ func TestFileHistoryFromOlderCommitKeepsFullOrderSelectionAndDiff(t *testing.T) 
 			a.fileHistorySelected != originIndex || a.fileHistoryDiffHash != origin.Hash {
 			t.Fatal("the final page changed the full order, the origin selection, or its diff")
 		}
-		if got := publications.Load(); got != 4 {
-			t.Fatalf("paging published %d total updates, want 4", got)
+		if got := publications.Load(); got != 5 {
+			t.Fatalf("paging published %d total updates, want 5", got)
 		}
 		detailReads := slices.DeleteFunc(calls.all(), func(call string) bool {
 			return !strings.HasPrefix(call, "commit-files:") && !strings.HasPrefix(call, "commit-file-diff:")

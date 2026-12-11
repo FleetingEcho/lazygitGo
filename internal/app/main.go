@@ -1085,11 +1085,27 @@ type app struct {
 	// whose every line is new work.
 	blameNewFile bool
 	// blamePath is the file the blame on screen, or being read, is of.
-	blamePath         string
-	blameError        string
-	blameGeneration   uint64
-	codeBlameHover    codeBlameHoverState
-	historyDiffTarget *historyDiffTarget
+	blamePath       string
+	blameError      string
+	blameGeneration uint64
+	// blameTabPath is the file whose Blame tab is open beside its diff in
+	// Changes, and blameTabShown says the tab, not the diff, is on screen.
+	blameTabPath  string
+	blameTabShown bool
+	// blameTabScope names the page the tab belongs to, as the diff tabs do, and
+	// blameTabCommit the commit whose file it shows ("" for the working tree).
+	blameTabScope  string
+	blameTabCommit string
+	// blameReturn is where a jump out of a blame came from, for the Go back
+	// button; blameTabPending is the Blame tab to bring back once that page has
+	// chosen its commit and file again.
+	blameReturn     *blameReturnPoint
+	blameTabPending *blameTabSnapshot
+	// revealChosenCommit asks the next commit list read to scroll the chosen
+	// commit into view instead of to the top.
+	revealChosenCommit bool
+	codeBlameHover     codeBlameHoverState
+	historyDiffTarget  *historyDiffTarget
 
 	commitDetailMessage commitMessageDetailState
 	commitFiles         []repository.CommitFile
@@ -1169,6 +1185,12 @@ type app struct {
 	fileHistoryLoading     bool
 	fileHistoryError       string
 	fileHistoryToken       uint64
+	// fileHistoryCloseIfEmpty closes the drawer, with a notice, when the file
+	// turns out to have no commits.
+	fileHistoryCloseIfEmpty bool
+	// fileHistoryFollowing is set while the history is read again with its
+	// renames followed, after the quick read without them has been shown.
+	fileHistoryFollowing bool
 	// more says the last page filled, so scrolling to the end reads another;
 	// loadingMore and moreError are that read's own state. read counts rows
 	// fetched from Git, including duplicates dropped from the keyed list.
@@ -1203,6 +1225,7 @@ type app struct {
 	// percentages of the room they share. The commit and file columns fold
 	// independently into restore rails without disturbing the loaded diff.
 	fileHistoryWidth            float32
+	fileHistoryRestoreWidth     float32
 	fileHistoryCommitPercent    float32
 	fileHistoryFilePercent      float32
 	fileHistoryCommitsCollapsed bool

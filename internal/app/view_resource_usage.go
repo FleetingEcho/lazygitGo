@@ -67,7 +67,7 @@ func (a *app) resourceUsageView() {
 
 // memoryDetailsPanel says where the memory is: the system's figure for the app
 // against what the Go heap, the stacks and the rest account for, the biggest
-// allocations still in use, and what this tab holds. Its figures are read again
+// allocations still in use. Its figures are read again
 // as they are measured, about once a second.
 func (a *app) memoryDetailsPanel() {
 	state := &a.memoryDetails
@@ -150,16 +150,6 @@ func (a *app) memoryDetailsPanel() {
 				ui.Text(tr("Shown only while the index is being built. When it finishes this memory is freed and given back to the system, and this section disappears.")).Style(muted, small)
 			})
 			ui.Divider()
-			ui.Text(tr("This tab")).Style(bold)
-			count := func(label string, n func() int) {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
-					ui.Text(label).Style(s.Grow(1), muted)
-					ui.Text(live(func() string { return fmt.Sprint(n()) })).Style(bold)
-				})
-			}
-			count(tr("Code files open"), func() int { return len(a.code.documents) })
-			count(tr("Commits loaded"), func() int { return len(a.snapshot.Commits) })
-			count(tr("Changed files listed"), func() int { return len(a.snapshot.Files) })
 			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
 				iconTextButtonState("Return idle memory", "Give the memory the app is done with back to the system", clearHistoryIcon, true, nil, a.returnIdleMemory)
 			})

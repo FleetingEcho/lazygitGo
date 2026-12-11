@@ -91,7 +91,33 @@ func (a *app) openPreviousCodeBlame(document *codeDocument, line int) {
 	if path == "" {
 		path = currentCodeBlamePath(document)
 	}
-	revision := blame.PreviousHash
+	a.openRevisionCodeBlame(document, blame.PreviousHash, path, line)
+}
+
+// applyPendingRevisionBlame shows the blame of the version a Blame tab asked
+// for once the document has loaded, with the working file one step back.
+func (a *app) applyPendingRevisionBlame(document *codeDocument) {
+	if document == nil || document.pendingRevisionBlame == nil {
+		return
+	}
+	target := *document.pendingRevisionBlame
+	document.pendingRevisionBlame = nil
+	if !codeBlameAvailable(document) || a.session == nil {
+		return
+	}
+	if document.state.Buffer.Modified() {
+		document.blameNavigationError = tr("Unsaved changes")
+		return
+	}
+	a.restoreWorkingCodeBlame(document)
+	document.blameEntry = target.revision
+	a.openRevisionCodeBlame(document, target.revision, target.path, 0)
+}
+
+// openRevisionCodeBlame reads the blame of path at revision and shows it in
+// place of the document's, keeping the version on screen to step back to.
+func (a *app) openRevisionCodeBlame(document *codeDocument, revision, path string, line int) {
+	defer a.guardCodeBlame(document)
 	current := captureCodeBlameSnapshot(document)
 	document.blameNewer = append(document.blameNewer, current)
 	document.blameNavigationToken++
@@ -128,7 +154,7 @@ func (a *app) openPreviousCodeBlame(document *codeDocument, line int) {
 					document.blameNavigationError = safeError(err)
 				}
 				a.syncCodeBlameGutter(document)
-				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+				return a.codeDocumentShown(document)
 			}
 			document.blameNewer = append(document.blameNewer, current)
 			a.installCodeBlameSnapshot(document, codeBlameSnapshot{
@@ -138,7 +164,7 @@ func (a *app) openPreviousCodeBlame(document *codeDocument, line int) {
 				lines:    revisionBlame.Lines,
 				position: editor.Pos{Line: min(line, max(0, len(revisionBlame.Lines)-1))},
 			})
-			return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+			return a.codeDocumentShown(document)
 		})
 	}()
 }
@@ -166,6 +192,9 @@ func (a *app) openNewerCodeBlame(document *codeDocument) {
 // restoreWorkingCodeBlame leaves history before a working-tree reload or
 // mutation refresh. The first saved snapshot is always the working tree.
 func (a *app) restoreWorkingCodeBlame(document *codeDocument) {
+	if document != nil {
+		document.blameEntry = ""
+	}
 	if document == nil || (document.blameRevision == "" && len(document.blameNewer) == 0) {
 		return
 	}
@@ -191,16 +220,21 @@ func (a *app) codeBlameNavigation(document *codeDocument) {
 		if document == nil {
 			return ""
 		}
+		if document.blameEntry != "" && document.blameRevision == document.blameEntry && len(document.blameNewer) <= 1 {
+			// Where the tab opened: nothing was followed, so nothing to go back to.
+			return ""
+		}
 		return document.blameRevision
 	}), func(revision string) {
 		if revision == "" {
 			return
 		}
-		button := compactIconButton(navButtonBase()).Label(tr("Newer blame")).Tooltip(tr("Return to the newer version"))
-		button.Style(themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+		// Small and flat: it sits in a header line, beside a badge.
+		button := smallIconButton(navButtonBase()).Label(tr("Newer blame")).Tooltip(tr("Return to the newer version"))
+		button.Style(s.Width(26), s.Height(20), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 			s.Background(s.Palette.Accent.Alpha(0.20)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.55)),
 			s.Hover(s.Background(s.Palette.Accent.Alpha(0.32))))
-		button.Children(func() { ui.Icon(backIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent)) })
+		button.Children(func() { ui.Icon(backIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent)) })
 		button.OnClick(handler(func() { a.openNewerCodeBlame(document) }))
 		ui.Badge(shortBlameHash(revision)).Tooltip(currentCodeBlamePath(document) + " @ " + revision)
 	})

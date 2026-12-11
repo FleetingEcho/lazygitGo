@@ -278,7 +278,7 @@ func TestClickingTheMemoryReadoutShowsWhereTheMemoryIs(t *testing.T) {
 	h.waitFor(t, "the measurement", func() bool { return h.app.memoryDetails.data != nil && !h.app.memoryDetails.loading })
 	h.refresh()
 	for _, want := range []string{"Memory details", "Held by the app", "Go heap, live data", "Go heap, freed but not yet returned",
-		"Thread stacks", "Everything else (graphics, runtime)", "This tab", "Return idle memory"} {
+		"Thread stacks", "Everything else (graphics, runtime)", "Return idle memory"} {
 		if !h.tester.HasText(want) {
 			t.Errorf("the panel has no %q: %q", want, h.texts())
 		}
