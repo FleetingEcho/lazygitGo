@@ -122,4 +122,6 @@ func TestChangingExcludedFoldersRerunsSearchAndRebuildsTheIndex(t *testing.T) {
 	if saved := loadAppSettings(h.app.pathUserData); !slices.Contains(saved.SearchExcludedDirectories, "docs") {
 		t.Fatal("the new exclusion was not saved")
 	}
+	// Left running, the search would read what a later test replaces.
+	h.waitFor(t, "the search to finish", func() bool { return !h.app.code.searchRunning })
 }

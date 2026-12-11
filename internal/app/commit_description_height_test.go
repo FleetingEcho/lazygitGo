@@ -152,7 +152,10 @@ func TestCommitDescriptionManualHeightOverridesAutoAndRestoresPerCommit(t *testi
 				t.Fatalf("raw/Markdown toggle overrode a manual height: chosen=%v now=%v", chosen, message.height)
 			}
 
+			// A frame is what starts the read: without one there may be
+			// no update to wait for.
 			selected.Hash = "bbbbbbbb"
+			h.refresh()
 			h.waitFor(t, "the different commit to adapt its own default height", func() bool {
 				return message.hash == selected.Hash && message.message.Description != ""
 			})
@@ -160,6 +163,7 @@ func TestCommitDescriptionManualHeightOverridesAutoAndRestoresPerCommit(t *testi
 				h.tester.Frame()
 			}
 			selected.Hash = commitHash
+			h.refresh()
 			h.waitFor(t, "returning to the manually sized commit", func() bool {
 				return message.hash == selected.Hash && message.message.Description != ""
 			})
