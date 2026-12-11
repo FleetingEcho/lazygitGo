@@ -68,6 +68,14 @@ xattr -cr /Applications/lazygitGo.app
 
 只有下载的 `.dmg` 需要这样做。
 
+**或者自己编译。** 克隆仓库后用 Go 编译即可；在自己机器上编译出来的应用不是下载来的，macOS 不会弹出上面的提示。详见[从源码构建](#从源码构建)。
+
+```bash
+git clone https://github.com/FleetingEcho/lazygitGo.git
+cd lazygitGo
+go tool mygo build
+```
+
 3. 打开本地仓库；点击 **打开 SSH** 操作远程 Linux 仓库；或在首页点击 **克隆**，通过 HTTPS 或 SSH 地址克隆并查看真实进度。克隆使用你现有的 Git 凭据助手或 SSH Agent。大型仓库可以选择无 Blob、无 Tree 或浅克隆，只取一个分支，或只检出部分文件夹。
 
 **可选：** 安装 [ripgrep](https://github.com/BurntSushi/ripgrep)，可加快大型仓库中的内容搜索。
