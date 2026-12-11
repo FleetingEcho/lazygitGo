@@ -148,6 +148,13 @@ type Commit struct {
 	// directly at this commit. Such commits are stash-shaped containers whose
 	// additional parents retain the saved index, untracked files and metadata.
 	RecoveryPoint bool
+	// ChangeID and the flags after it come from jj, in a repository that jj
+	// reads. ChangeID stays the same when jj rewrites the commit.
+	ChangeID    string
+	WorkingCopy bool
+	Empty       bool
+	Conflict    bool
+	Immutable   bool
 }
 
 // IsInternalRecoveryMetadata reports whether the commit is the private archive
@@ -554,8 +561,9 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	// The focus callback schedules a refresh, so a snapshot's own Git commands
 	// can keep the app in an endless refresh/console-flash loop.
 	osCommand.Cmd = backgroundCmdBuilder(osCommand.Cmd)
+	jj := &jjState{}
 	osCommand.Cmd = osCommand.Cmd.CloneWithNewRunner(func(runner oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
-		return &registeredCommandRunner{run: runner, log: commandLog}
+		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj}
 	})
 	version, err := git_commands.GetGitVersion(osCommand)
 	if err != nil {
@@ -580,7 +588,8 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	commitCommon := common.NewDummyCommon()
 	commitCommon.UserConfig().Git.MainBranches = []string{}
 
-	return &gitSession{
+	session := &gitSession{
+		jj:                        jj,
 		dateOrderCommits:          newDateOrderCommitLoader(git.Loaders.CommitLoader),
 		git:                       git,
 		commandLog:                commandLog,
@@ -589,10 +598,15 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 		commitMainBranches:        git_commands.NewMainBranches(commitCommon, cmd),
 		hashPool:                  &utils.StringPool{},
 		renameSimilarityThreshold: cmn.UserConfig().Git.RenameSimilarityThreshold,
-	}, nil
+	}
+	session.detectJJ()
+	return session, nil
 }
 
 type gitSession struct {
+	// jj is set when the repository is a colocated jj repository and the user
+	// lets jj read it. Nil in sessions that tests build by hand.
+	jj                *jjState
 	sshTrackingBranch atomic.Pointer[string] // hint for parallel lookup; never a source of branch identity
 	// hostingHints are web addresses of the repository's remotes that the user
 	// confirmed, which name the hosting provider when the remote URLs do not.
@@ -754,6 +768,14 @@ func (s *gitSession) detailsFingerprint(ctx context.Context) (string, error) {
 		return "", err
 	}
 	b.WriteString(head)
+	if s.jj.enabled() {
+		// A new working-copy commit or a jj-only rewrite moves no Git ref.
+		operation, err := s.jjOperationID(ctx)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(operation)
+	}
 	// A bisect in progress rewrites the commit HEAD points at without moving
 	// any ref; the log's size growth fingerprints its advancement.
 	bisect, err := s.cmd.New([]string{"git", "bisect", "log"}).RunWithOutput()
@@ -830,6 +852,11 @@ func (s *gitSession) OpeningSnapshot(ctx context.Context) (Snapshot, error) {
 func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
+	}
+	if s.jj.enabled() {
+		if err := s.jjSnapshot(ctx); err != nil {
+			return Snapshot{}, fmt.Errorf("record the jj working copy: %w", err)
+		}
 	}
 
 	var lookupBranch, upstreamConfig string
@@ -926,6 +953,14 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 	// show or hide its banner without a separate probe. A read failure must
 	// not fail the snapshot: treat it as "no bisect".
 	bisectState, _ := s.BisectState(ctx)
+	if s.jj.enabled() {
+		// jj keeps Git's HEAD detached at the parent of the working-copy commit.
+		if branch, err = s.jjHeadLabel(ctx); err != nil {
+			return Snapshot{}, fmt.Errorf("read the jj working copy: %w", err)
+		}
+	} else if warning := s.jj.fallbackWarning(); warning != "" {
+		warnings = append(warnings, warning)
+	}
 	var headBranch *Branch
 	if !detached {
 		if s.sshClient == nil && status.upstream != "" {
@@ -1080,13 +1115,9 @@ func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publis
 		return Snapshot{}, err
 	}
 
-	modelCommits, err := s.recentCommits(SnapshotCommitLimit)
+	commits, err := s.snapshotCommits(ctx, SnapshotCommitLimit, 0)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("load recent commits: %w", err)
-	}
-	commits := make([]Commit, 0, len(modelCommits))
-	for _, commit := range modelCommits {
-		commits = append(commits, snapshotCommit(commit))
 	}
 	if publish != nil && len(commits) > 0 && ctx.Err() == nil {
 		markStatsPending(commits)
@@ -1157,11 +1188,7 @@ func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publis
 		s.commandLog.Record("File recovery metadata (degraded)", recoveryErr.Error(), true)
 	}
 	operations, _ := s.Operations(ctx)
-	modelReflog, _ := s.recentReflog(SnapshotCommitLimit)
-	reflog := make([]Commit, 0, len(modelReflog))
-	for _, commit := range modelReflog {
-		reflog = append(reflog, snapshotCommit(commit))
-	}
+	reflog, _ := s.Reflog(ctx, SnapshotCommitLimit, 0)
 
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
@@ -1195,19 +1222,31 @@ func (s *gitSession) RecentCommits(ctx context.Context, limit, skip int) ([]Comm
 	if skip < 0 {
 		skip = 0
 	}
-	modelCommits, err := s.recentCommits(limit + skip)
+	commits, err := s.snapshotCommits(ctx, limit, skip)
 	if err != nil {
 		return nil, fmt.Errorf("read recent commits: %w", err)
 	}
-	if skip >= len(modelCommits) {
+	if len(commits) == 0 {
 		return nil, nil
 	}
-	modelCommits = modelCommits[skip:]
-	commits := make([]Commit, 0, len(modelCommits))
-	for _, commit := range modelCommits {
+	return s.withCommitLineStats(ctx, commits)
+}
+
+// snapshotCommits reads a page of the history: jj's log in a jj repository,
+// else the commits reachable from any ref, newest first.
+func (s *gitSession) snapshotCommits(ctx context.Context, limit, skip int) ([]Commit, error) {
+	if s.jj.enabled() {
+		return s.jjCommits(ctx, limit, skip)
+	}
+	modelCommits, err := s.recentCommits(limit + skip)
+	if err != nil || skip >= len(modelCommits) {
+		return []Commit{}, err
+	}
+	commits := make([]Commit, 0, len(modelCommits)-skip)
+	for _, commit := range modelCommits[skip:] {
 		commits = append(commits, snapshotCommit(commit))
 	}
-	return s.withCommitLineStats(ctx, commits)
+	return commits, nil
 }
 
 // Reflog reads a display page of HEAD's reference log, newest first. Git
@@ -1221,6 +1260,9 @@ func (s *gitSession) Reflog(ctx context.Context, limit, skip int) ([]Commit, err
 	}
 	if skip < 0 {
 		skip = 0
+	}
+	if s.jj.enabled() {
+		return s.jjOperations(ctx, limit, skip)
 	}
 	modelEntries, err := s.recentReflogPage(limit, skip)
 	if err != nil {
