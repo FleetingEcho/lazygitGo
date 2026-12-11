@@ -28,6 +28,9 @@ type cockpitRepository struct {
 }
 
 type cockpitWorkingTree struct {
+	// Total counts each changed file once; a partly staged file is both
+	// Staged and Unstaged below, so those counts do not add up to it.
+	Total         int
 	Staged        int
 	Unstaged      int
 	Untracked     int
@@ -140,6 +143,7 @@ func buildCockpitSummary(input cockpitInput) cockpitSummary {
 	if summary.Repository.Name == "" {
 		summary.Repository.Name = input.Snapshot.Root
 	}
+	summary.WorkingTree.Total = len(files)
 	for _, file := range files {
 		if file.HasMergeConflicts {
 			summary.WorkingTree.Conflicted++

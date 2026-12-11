@@ -828,3 +828,15 @@ func TestOverviewCardsKeepTheirOwnBranch(t *testing.T) {
 		t.Fatalf("Contributors moved another card: heat=%q", a.cockpit.insights.heatSel)
 	}
 }
+
+// A partly staged file is both staged and modified, yet it is one changed
+// file: the Overview total counts it once, as the header and git status do.
+func TestCockpitTotalCountsAPartlyStagedFileOnce(t *testing.T) {
+	summary := buildCockpitSummary(cockpitInput{Snapshot: repository.Snapshot{Files: []repository.File{
+		{Path: "both", Staged: true, Unstaged: true, Tracked: true},
+		{Path: "new", Unstaged: true},
+	}}})
+	if summary.WorkingTree.Total != 2 {
+		t.Fatalf("total = %d, want 2 (%+v)", summary.WorkingTree.Total, summary.WorkingTree)
+	}
+}
