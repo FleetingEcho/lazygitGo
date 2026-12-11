@@ -522,6 +522,7 @@ func (a *app) fileHistoryDrawer(overlayTopInset float32) {
 			s.Background(s.RGBA(0, 0, 0, 0.3)))
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
+		a.registerHelpOverlayKeys(back)
 		back.OverlayShortcut(0, ui.KeyEscape, handler(a.closeFileHistory))
 		// The drawer's share of the width, and the dimmed page it leaves on
 		// the left for the divider to move.

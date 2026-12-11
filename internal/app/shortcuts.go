@@ -66,6 +66,19 @@ func (a *app) emptyPickerPathFocused() bool {
 // types steps aside while a field takes text, so these go by an ancestor's key.
 func (a *app) helpKeyFromText(event ui.KeyEvent) bool {
 	if !a.textFocused() {
+		// Some keyboard setups report "?" with no key of its own, only the
+		// place it was struck: Shift on the key of "/". The shortcut waits for
+		// the key it names, so it is answered here by that place.
+		if event.Key == ui.KeyUnknown && !event.Repeat && a.state == stateReady && !a.modalOpen() {
+			for _, b := range a.keysOf("global/shortcuts-page") {
+				if b.mods == event.Mods && b.key == event.Physical {
+					// Opened from a key handler outside the shortcut table, the
+					// list needs the repaint a shortcut's handler asks for.
+					handler(a.openCurrentKeybindings)()
+					return true
+				}
+			}
+		}
 		return false
 	}
 	bound := false

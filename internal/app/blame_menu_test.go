@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
 )
 
 func (h *harness) openFileActions(t *testing.T) {
@@ -466,5 +467,45 @@ func TestCommitFileBlameCanOpenInTheBuiltInEditor(t *testing.T) {
 	}
 	if h.app.blameTabPath != "" {
 		t.Fatal("Blame in built-in editor also opened a Blame tab")
+	}
+}
+
+// "?" and F1 open the shortcut lists over the file-history drawer, which takes
+// the window's own shortcuts while it is open.
+func TestHelpKeysWorkOverTheFileHistoryDrawer(t *testing.T) {
+	for _, press := range []struct {
+		name string
+		mods ui.Modifiers
+		key  ui.Key
+	}{{"?", ui.Shift, ui.KeySlash}, {"F1", 0, ui.KeyF1}} {
+		h, _ := menuTestAppWithCalls(t)
+		h.press(t, sectionKeys[sectionHistory])
+		h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
+		h.app.openFileHistory("one.txt")
+		h.waitFor(t, "the drawer", func() bool { return h.app.fileHistoryOpen })
+		h.refresh()
+		h.tester.Key(press.mods, press.key)
+		h.refresh()
+		if !h.app.keybindingsOpen {
+			t.Fatalf("%s did not open the shortcut list over the file-history drawer", press.name)
+		}
+	}
+}
+
+// Some keyboards report "?" with no key of its own, only Shift on the place of
+// "/": the shortcut list still opens.
+func TestHelpKeyAnswersAnUnnamedQuestionMark(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.press(t, sectionKeys[sectionBranches])
+	h.refresh()
+	if !h.app.helpKeyFromText(ui.KeyEvent{Physical: ui.KeySlash, Mods: ui.Shift}) {
+		t.Fatal("the unnamed ? was not answered")
+	}
+	if !h.app.keybindingsOpen {
+		t.Fatal("the shortcut list did not open")
+	}
+	h.app.keybindingsOpen = false
+	if h.app.helpKeyFromText(ui.KeyEvent{Physical: ui.KeySlash}) || h.app.keybindingsOpen {
+		t.Fatal("a plain / opened the shortcut list")
 	}
 }
