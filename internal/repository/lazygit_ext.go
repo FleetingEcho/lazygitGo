@@ -47,6 +47,29 @@ const internalHistoryRefExclusion = "--exclude=refs/lazygitgo/*"
 // discovery on the same scope so none can expose or repeatedly walk snapshots.
 var allUserHistoryArgs = []string{internalHistoryRefExclusion, "--all"}
 
+// newDateOrderCommitLoader copies the loader with a configuration that keeps
+// Git's default order. Git must walk a whole history to put parents after their
+// children, which takes seconds on a history of a million commits, while the
+// default order stops after the newest few. The copy has a configuration of its
+// own, so nothing else that reads through the original loader is affected.
+func newDateOrderCommitLoader(loader *git_commands.CommitLoader) *git_commands.CommitLoader {
+	copied := *loader
+	config := common.NewDummyCommon()
+	config.UserConfig().Git.Log.Order = "default"
+	copied.Common = config
+	return &copied
+}
+
+// SetTopologicalHistory chooses the order of the all-refs commit reads: with
+// topological set, parents always follow their children, as the Graph draws
+// them. Otherwise the newest commits come first by date, and the first page of
+// a very large history arrives much sooner. The caller reloads the pages it
+// holds after changing it, since a page read in one order does not continue in
+// the other.
+func (s *gitSession) SetTopologicalHistory(topological bool) {
+	s.topologicalHistory.Store(topological)
+}
+
 // recentCommits reads up to limit commits reachable from any ref, newest
 // first. A repository whose HEAD has no commit yet has nothing to read, and
 // the log command would fail on the unborn HEAD, so it reports an empty list.
@@ -57,7 +80,11 @@ func (s *gitSession) recentCommits(limit int) ([]*models.Commit, error) {
 	if !s.headHasCommit() {
 		return nil, nil
 	}
-	commits, err := s.git.Loaders.CommitLoader.GetCommits(git_commands.GetCommitsOptions{
+	loader := s.dateOrderCommits
+	if loader == nil || s.topologicalHistory.Load() {
+		loader = s.git.Loaders.CommitLoader
+	}
+	commits, err := loader.GetCommits(git_commands.GetCommitsOptions{
 		Limit:                limit,
 		IncludeRebaseCommits: s.sshClient == nil,
 		// Internal recovery objects are reachable from refs, but are not user

@@ -865,6 +865,9 @@ func (a *app) setWorkspaceTab(tab int) {
 	// the chosen commit across by hash rather than by position.
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
 	a.workspaceTab = tab
+	if tab == sectionGraph {
+		a.readHistoryTopologically()
+	}
 	if tab == sectionAgents && a.agents.loadedRepo != a.agentRepositoryID() && !a.agents.loading {
 		a.refreshAgentTasks()
 	}

@@ -355,6 +355,22 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 	}
 }
 
+// readHistoryTopologically switches the session to reading commits with parents
+// after their children, which the Graph needs, and re-reads the pages already
+// held in that order. Until the Graph is opened the lists read in Git's default
+// order, so a history of a million commits shows its first page at once.
+func (a *app) readHistoryTopologically() {
+	switcher, ok := a.session.(interface{ SetTopologicalHistory(bool) })
+	if !ok || a.historyTopological {
+		return
+	}
+	a.historyTopological = true
+	switcher.SetTopologicalHistory(true)
+	if count := len(a.snapshot.Commits); count > 0 {
+		a.reloadVisibleCommitHistory(count)
+	}
+}
+
 // reloadVisibleCommitHistory reloads only the range the user has already
 // paged through. The visible old range remains in place until the coherent
 // replacement arrives; failures do not truncate it or move the reader's view.
