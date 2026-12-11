@@ -849,27 +849,36 @@ func (a *app) codeLanguageServersButton() {
 			// None is installed or running: the icon stays, and opens the
 			// language server settings to set one up.
 			a.code.languageServersOpen = false
-			muted := ui.Untrack(ui.Current().Theme).TextMuted
 			button := compactIconButton(navButtonBase())
 			button.Label(tr("Configure language servers")).Tooltip(tr("Configure language servers"))
 			button.Children(func() {
-				ui.Icon(languageServerOnlineIcon).Style(s.FontSize(16), s.TextColor(muted))
+				ui.Icon(languageServerOnlineIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
 			})
 			button.OnClick(handler(func() { a.openSettingsSection(settingsPageLSP) }))
 			return
 		}
-		theme := ui.Untrack(ui.Current().Theme)
-		color := theme.Success
-		switch {
-		case state.failed:
-			color = theme.Danger
-		case state.missing || state.analyzing:
-			color = theme.Warning
-		case state.stopped:
-			// Nothing is running: the icon says so instead of the online green.
-			color = theme.TextMuted
-		case !state.running && state.starting:
-			color = theme.Warning
+		// The color is read from the window's theme as it is drawn, so a change
+		// of theme repaints the icon at once, not at the next change of status.
+		color := func(theme *ui.Theme) s.Color {
+			c := theme.Success
+			soften := true
+			switch {
+			case state.failed:
+				c, soften = theme.Danger, false
+			case state.missing || state.analyzing:
+				c = theme.Warning
+			case state.stopped:
+				// Nothing is running: the icon says so instead of the online green.
+				c, soften = theme.TextMuted, false
+			case !state.running && state.starting:
+				c = theme.Warning
+			}
+			if soften && !theme.Dark {
+				// On a light page the full green and amber shout; paler, they
+				// read as a status light, not a call to act.
+				c = c.Alpha(0.7)
+			}
+			return c
 		}
 		button := navButtonBase()
 		if state.analyzing {
@@ -880,7 +889,8 @@ func (a *app) codeLanguageServersButton() {
 		button.Label(tr("Language servers")).Tooltip(tr("Show language servers"))
 		button.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-				ui.Icon(languageServerOnlineIcon).Style(s.FontSize(16), s.TextColor(color))
+				ui.Icon(languageServerOnlineIcon).Style(s.FontSize(16),
+					themed(func(theme *ui.Theme) s.Attr { return s.TextColor(color(theme)) }))
 				if state.analyzing {
 					ui.Text(tr("Analyzing…")).Style(smallText(1), s.TextColor(s.Palette.Warning))
 				}
