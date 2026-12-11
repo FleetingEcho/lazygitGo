@@ -13,10 +13,10 @@ import (
 // pathspecs (a name like "a[1].txt" or "*.rs" is a file name, not a glob).
 func (f *conformanceRepo) oracleFileHistory(t *testing.T, path string, extraRefs ...string) []string {
 	t.Helper()
-	// --topo-order is the order the app's commit loader is configured with.
-	args := []string{"--literal-pathspecs", "log", "--follow", "--topo-order", "--format=%H", "HEAD"}
+	// Git's default order: newest first by date, which the drawer lists.
+	args := []string{"--literal-pathspecs", "log", "--follow", "--format=%H", "HEAD"}
 	if len(extraRefs) > 0 {
-		args = []string{"--literal-pathspecs", "log", "--follow", "--topo-order", "--show-pulls", "--format=%H", "HEAD"}
+		args = []string{"--literal-pathspecs", "log", "--follow", "--show-pulls", "--format=%H", "HEAD"}
 	}
 	args = append(args, extraRefs...)
 	args = append(args, "--", path)
@@ -26,7 +26,7 @@ func (f *conformanceRepo) oracleFileHistory(t *testing.T, path string, extraRefs
 	}
 	// --follow can lose a path on non-linear history; the exact-path log is
 	// the documented fallback.
-	args = []string{"--literal-pathspecs", "log", "--no-follow", "--topo-order", "--show-pulls", "--format=%H", "HEAD"}
+	args = []string{"--literal-pathspecs", "log", "--no-follow", "--show-pulls", "--format=%H", "HEAD"}
 	args = append(args, extraRefs...)
 	args = append(args, "--", path)
 	return strings.Fields(gitIn(t, f.root, args...))

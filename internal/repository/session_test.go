@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -3882,5 +3883,76 @@ func TestHashQueryOnlyCommitSkipsMessagesMentioningIt(t *testing.T) {
 	only, err := session.SearchCommits(context.Background(), CommitFilter{Query: target, Limit: 50, OnlyCommit: true})
 	if err != nil || len(only) != 1 || only[0].Hash != target {
 		t.Fatalf("OnlyCommit query = %+v, err %v; want just %s", only, err, target)
+	}
+}
+
+// A file's history lists commits newest first by date, as `git log -- path`
+// does. The topological order groups a merged branch's commits apart from the
+// merge that brought them, so the list was no longer in date order.
+func TestFileCommitsAreInGitsDefaultOrder(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	runGit(t, dir, "config", "user.name", "Desktop Test")
+	runGit(t, dir, "config", "user.email", "desktop@example.com")
+	// The first and the last line change on different branches, so the merge
+	// needs no conflict resolution.
+	text := func(first, last string) string {
+		return first + "\n" + strings.Repeat("filler\n", 20) + last + "\n"
+	}
+	commit := func(body, message string, unix int) {
+		if err := os.WriteFile(filepath.Join(dir, "f.txt"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, dir, "add", ".")
+		date := strconv.Itoa(unix) + " +0000"
+		cmd := exec.Command("git", "commit", "-m", message)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("commit: %v\n%s", err, out)
+		}
+	}
+	commit(text("a", "z"), "base", 1_700_000_000)
+	runGit(t, dir, "checkout", "-b", "side")
+	commit(text("a", "s1"), "side 1", 1_700_000_150)
+	commit(text("a", "s2"), "side 2", 1_700_000_160)
+	runGit(t, dir, "checkout", "main")
+	commit(text("m1", "z"), "main 1", 1_700_000_100)
+	commit(text("m2", "z"), "main 2", 1_700_000_200)
+	date := "1700000300 +0000"
+	cmd := exec.Command("git", "merge", "--no-ff", "-m", "merge side", "side")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("merge: %v\n%s", err, out)
+	}
+
+	want := strings.Fields(gitOutput(t, dir, "log", "--no-follow", "--format=%H", "HEAD", "--", "f.txt"))
+	topo := strings.Fields(gitOutput(t, dir, "log", "--no-follow", "--topo-order", "--format=%H", "HEAD", "--", "f.txt"))
+	if slices.Equal(want, topo) {
+		t.Fatalf("the fixture does not tell the two orders apart: %v", want)
+	}
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ctx := range []context.Context{WithoutRenameFollow(context.Background()), context.Background()} {
+		commits, err := session.FileCommits(ctx, "f.txt", 100, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, c := range commits {
+			got = append(got, c.Hash)
+		}
+		follow := strings.Fields(gitOutput(t, dir, "log", "--follow", "--format=%H", "HEAD", "--", "f.txt"))
+		expected := want
+		if !RenameFollowSkipped(ctx) {
+			expected = follow
+		}
+		if !slices.Equal(got, expected) {
+			t.Fatalf("file history (quick=%v) = %v, git lists %v", RenameFollowSkipped(ctx), got, expected)
+		}
 	}
 }
