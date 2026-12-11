@@ -56,8 +56,8 @@ func isCommitHash(text string) bool {
 }
 
 // parseCommitSearch turns the words typed after # into the History filter: by:
-// or author: names the author, branch: or on: the branch, and the rest is the
-// message or hash. explicit says a field was named, so the free words are not
+// or author: names the author, branch: or on: the branch, path: a file or
+// folder the commit changes, and the rest is the message or hash. explicit says a field was named, so the free words are not
 // also tried as an author.
 func parseCommitSearch(text string) (repository.CommitFilter, bool) {
 	var filter repository.CommitFilter
@@ -74,6 +74,8 @@ func parseCommitSearch(text string) (repository.CommitFilter, bool) {
 			filter.Branch, explicit = word[7:], true
 		case strings.HasPrefix(lower, "on:"):
 			filter.Branch, explicit = word[3:], true
+		case strings.HasPrefix(lower, "path:"):
+			filter.Path, explicit = word[5:], true
 		default:
 			free = append(free, word)
 		}

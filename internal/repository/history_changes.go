@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os/exec"
 	"path"
 	"regexp"
@@ -216,26 +217,35 @@ func (s *gitSession) historyChangeRevisions(ctx context.Context, query HistoryCh
 }
 
 func (s *gitSession) historyChangeGit(ctx context.Context, stdin string, args ...string) (string, error) {
+	var stdout bytes.Buffer
+	if err := s.historyChangeGitTo(ctx, stdin, &stdout, args...); err != nil {
+		return "", err
+	}
+	return stdout.String(), nil
+}
+
+// historyChangeGitTo is historyChangeGit writing the output as Git makes it.
+func (s *gitSession) historyChangeGitTo(ctx context.Context, stdin string, stdout io.Writer, args ...string) error {
 	command := s.cmd.New(append([]string{"git", "--no-pager"}, args...)).DontLog()
 	command.AddEnvVars("GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1")
 	command.SetStdin(stdin)
 	built := command.GetCmd()
-	var stdout, stderr bytes.Buffer
+	var stderr bytes.Buffer
 	var err error
 	if s.remote != nil {
-		err = s.remote.execute(ctx, command, built.Stdin, &stdout, &stderr)
+		err = s.remote.execute(ctx, command, built.Stdin, stdout, &stderr)
 	} else {
 		cmd := exec.CommandContext(ctx, built.Path, built.Args[1:]...)
 		cmd.Dir, cmd.Env, cmd.Stdin = built.Dir, built.Env, built.Stdin
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		cmd.Stdout, cmd.Stderr = stdout, &stderr
 		configureBackgroundCommand(cmd)
 		err = cmd.Run()
 	}
 	if ctx.Err() != nil {
-		return "", ctx.Err()
+		return ctx.Err()
 	}
 	if err != nil {
-		return "", fmt.Errorf("search code changes: %w%s", err, commandOutputSummary(stderr.String()))
+		return fmt.Errorf("search code changes: %w%s", err, commandOutputSummary(stderr.String()))
 	}
-	return stdout.String(), nil
+	return nil
 }

@@ -499,7 +499,7 @@ func TestGraphFilterNarrowsTheGraph(t *testing.T) {
 		t.Fatalf("open the graph filter: %v", err)
 	}
 	h.tester.Frame()
-	if !slices.Contains(h.texts(), "Narrow the graph by message, hash, author and branch.") {
+	if !slices.Contains(h.texts(), "Narrow the graph by message, hash, author, path and branch.") {
 		t.Fatalf("the graph filter does not name the graph: %q", h.texts())
 	}
 	if err := h.tester.Click("Search messages or commit hashes"); err != nil {

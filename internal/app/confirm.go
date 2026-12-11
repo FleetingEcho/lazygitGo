@@ -32,6 +32,14 @@ type confirmRequest struct {
 	// line, and Ctrl/Cmd+Enter confirms.
 	input      *string
 	inputLabel string
+	// choice, when set, adds the choices under the message, bound to the
+	// chosen index that run reads.
+	choice      *int
+	choices     []confirmChoice
+	choiceLabel string
+	// notice, when set, is a finding shown in a box above the choices. It is
+	// read again on every update, so it can arrive after the dialog opens.
+	notice func() confirmNotice
 	// warning shows the dialog as a warning, in the warning color, for one that
 	// stops the action rather than asking to confirm it.
 	warning bool
@@ -67,6 +75,9 @@ func (a *app) askConfirm(request confirmRequest) {
 	request.message = tr(request.message)
 	request.detail = tr(request.detail)
 	request.confirmLabel = tr(request.confirmLabel)
+	for i := range request.choices {
+		request.choices[i] = confirmChoice{tr(request.choices[i].label), tr(request.choices[i].detail)}
+	}
 	run := request.run
 	alternative := request.alternative
 	generation, root, branch := a.generation, a.snapshot.Root, a.snapshot.Branch
@@ -137,7 +148,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 	a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("confirmation/cancel-overlay", "Escape", tr("Cancel")), a.cancelConfirm)
 	back.Children(func() {
 		width := float32(470)
-		if request.input != nil {
+		if request.input != nil || request.choice != nil {
 			width = 560
 		}
 		panel := ui.Column().Role(ui.RoleDialog).Label(request.title).
@@ -182,6 +193,12 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			})
 			ui.Text(live(func() string { return request.detail })).Style(muted).
 				Hidden(liveBool(func() bool { return request.detail == "" }))
+			if request.notice != nil {
+				confirmNoticeBox(request.notice)
+			}
+			if request.choice != nil {
+				a.confirmChoiceList(back, request)
+			}
 			ui.Show(liveBool(func() bool { return request.disabled }), func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))

@@ -57,13 +57,15 @@ func (a *app) commitStaged(skipHooks bool) {
 			a.showCommitForm = false
 		})
 	}
-	if skipHooks {
-		a.confirmAttention("Commit without hooks", summary, "This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.", run)
-	} else if amend {
-		a.confirmAttention("Amend commit", summary, "This rewrites the latest commit with the staged changes and the entered message. Published history will require a force push.", run)
-	} else {
-		run()
-	}
+	a.afterStagedCheck(func() {
+		if skipHooks {
+			a.confirmAttention("Commit without hooks", summary, "This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.", run)
+		} else if amend {
+			a.confirmAttention("Amend commit", summary, "This rewrites the latest commit with the staged changes and the entered message. Published history will require a force push.", run)
+		} else {
+			run()
+		}
+	})
 }
 
 // toggleStageSelected stages the selected file when it has unstaged changes,

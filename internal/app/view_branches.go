@@ -141,18 +141,82 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 		return
 	}
 	currentBranch := a.snapshot.Branch
-	a.askConfirm(confirmRequest{
+	request := confirmRequest{
 		title:        "Merge Branch",
 		message:      trf("Merge %s into %s?", branchDisplay(branch), currentBranch),
 		detail:       "Git will create a merge commit when a fast-forward is not possible.",
 		confirmLabel: "Merge",
-		run: func() {
-			a.beginRepositoryActionMessage(trf("Merged %s into %s", branchDisplay(branch), currentBranch), "",
-				func(ctx context.Context, session repository.Session) error {
-					return requireBranchRemoteSession(session).MergeBranch(ctx, branch.Name)
-				}, nil)
-		},
-	})
+	}
+	chosen := new(int)
+	if _, ok := a.session.(repository.MergeMethodSession); ok {
+		// Each choice says what it does, so the general line is not needed.
+		request.detail = ""
+		request.choice, request.choiceLabel = chosen, "Merge method"
+		// In the order of repository.MergeMethod.
+		request.choices = []confirmChoice{
+			{"Default", "Fast-forward if possible, otherwise a merge commit"},
+			{"Fast-forward only", "No merge commit; refused if the branches have diverged"},
+			{"Merge commit", "Always record a merge commit"},
+			{"Squash", "Stage the changes to commit as one; nothing else may be staged"},
+		}
+	}
+	request.run = func() {
+		method := repository.MergeMethod(*chosen)
+		done := trf("Merged %s into %s", branchDisplay(branch), currentBranch)
+		if method == repository.MergeSquash {
+			done = trf("Squashed %s into %s; commit the staged changes to finish", branchDisplay(branch), currentBranch)
+		}
+		a.beginRepositoryActionMessage(done, "",
+			func(ctx context.Context, session repository.Session) error {
+				if methods, ok := session.(repository.MergeMethodSession); ok && method != repository.MergeDefault {
+					return methods.MergeBranchWith(ctx, branch.Name, method)
+				}
+				return requireBranchRemoteSession(session).MergeBranch(ctx, branch.Name)
+			}, nil)
+	}
+	var preview func()
+	if previews, ok := a.session.(repository.MergePreviewSession); ok {
+		var result repository.MergePreview
+		var failure error
+		done := false
+		request.notice = func() confirmNotice {
+			if !done {
+				return confirmNotice{title: tr("Checking for conflicts…"), busy: true}
+			}
+			if failure != nil {
+				return confirmNotice{title: trf("Conflicts could not be checked: %s", safeError(failure)), warn: true}
+			}
+			return mergePreviewNotice(result, repository.MergeMethod(*chosen))
+		}
+		ctx := a.repositoryWork.Context()
+		preview = func() {
+			go func() {
+				defer a.recoverBackground()
+				found, err := previews.PreviewMerge(ctx, branch.Name)
+				a.update(func() { result, failure, done = found, err, true })
+			}()
+		}
+	}
+	a.askConfirm(request)
+	if preview != nil {
+		preview()
+	}
+}
+
+// mergePreviewNotice says what the merge would do by the chosen method, and
+// whether that is something to warn about.
+func mergePreviewNotice(preview repository.MergePreview, method repository.MergeMethod) confirmNotice {
+	switch {
+	case preview.Incoming == 0:
+		return confirmNotice{title: tr("Already merged: there is nothing to merge.")}
+	case preview.FastForward:
+		return confirmNotice{title: trf("No conflicts: a fast-forward is possible. Incoming commits: %d", preview.Incoming)}
+	case method == repository.MergeFastForwardOnly:
+		return confirmNotice{title: tr("The branches have diverged, so Git will refuse a fast-forward."), warn: true}
+	case len(preview.Conflicts) == 0:
+		return confirmNotice{title: trf("No conflicts expected. Incoming commits: %d", preview.Incoming)}
+	}
+	return confirmNotice{title: trf("Files that will conflict: %d", len(preview.Conflicts)), items: preview.Conflicts, warn: true}
 }
 
 func (a *app) confirmDeleteSelectedBranch() {
@@ -906,7 +970,8 @@ func (a *app) branchCommitsKey(branch string) string {
 	if !commitFilterNarrows(a.branchFilter) {
 		return branch
 	}
-	return branch + "\x00" + a.branchFilter.Query + "\x00" + a.branchFilter.Author + "\x00" + a.branchFilter.Since.Format(time.RFC3339) +
+	return branch + "\x00" + a.branchFilter.Query + "\x00" + a.branchFilter.Author + "\x00" + a.branchFilter.Path +
+		"\x00" + a.branchFilter.Since.Format(time.RFC3339) +
 		"\x00" + a.branchFilter.Until.Format(time.RFC3339)
 }
 

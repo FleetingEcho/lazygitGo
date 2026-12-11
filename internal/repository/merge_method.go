@@ -1,0 +1,67 @@
+package repository
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
+)
+
+// MergeMethod chooses how MergeBranchWith brings a branch in.
+type MergeMethod uint8
+
+const (
+	// MergeDefault is plain "git merge", which follows the user's configuration:
+	// a fast-forward when one is possible, a merge commit otherwise.
+	MergeDefault MergeMethod = iota
+	// MergeFastForwardOnly moves the current branch forward, and refuses when
+	// that would need a merge commit.
+	MergeFastForwardOnly
+	// MergeCommit records a merge commit even when a fast-forward is possible.
+	MergeCommit
+	// MergeSquash stages the branch's changes as one set without committing.
+	MergeSquash
+)
+
+// MergeMethodSession merges a branch by a chosen method.
+type MergeMethodSession interface {
+	MergeBranchWith(context.Context, string, MergeMethod) error
+}
+
+func (s *gitSession) MergeBranchWith(ctx context.Context, name string, method MergeMethod) error {
+	var summary string
+	var merge func() error
+	switch method {
+	case MergeDefault:
+		return s.MergeBranch(ctx, name)
+	case MergeFastForwardOnly:
+		summary = "Fast-forward to " + name
+		merge = func() error { return s.git.Branch.FastForwardMerge(name, "", "") }
+	case MergeCommit:
+		summary = "Merge " + name + " with a merge commit"
+		merge = func() error { return s.git.Branch.Merge(name, git_commands.MERGE_VARIANT_NON_FAST_FORWARD) }
+	case MergeSquash:
+		summary = "Squash merge " + name
+		merge = func() error {
+			// What is already staged would end up in the squashed commit.
+			staged, err := s.cmd.New([]string{"git", "diff", "--cached", "--name-only"}).DontLog().RunWithOutput()
+			if err != nil {
+				return err
+			}
+			if staged != "" {
+				return fmt.Errorf("commit or unstage the staged changes first")
+			}
+			return s.git.Branch.Merge(name, git_commands.MERGE_VARIANT_SQUASH)
+		}
+	default:
+		return fmt.Errorf("merge branch: unknown method %d", method)
+	}
+	return s.withWorkspaceMutation(ctx, OperationMerge, summary, true, func() error {
+		if err := merge(); err != nil {
+			return fmt.Errorf("merge branch: %w", err)
+		}
+		return nil
+	}, func(ctx context.Context) (WorkSnapshot, error) {
+		return s.captureRefMutationSnapshot(ctx, summary, name)
+	})
+}
