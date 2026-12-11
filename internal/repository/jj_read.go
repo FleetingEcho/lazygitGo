@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -57,7 +59,14 @@ type jjOperation struct {
 // jjOutput runs one jj command in the repository, on this machine or on the
 // SSH host. Only stdout is returned: jj writes hints and warnings to stderr.
 func (s *gitSession) jjOutput(ctx context.Context, args ...string) (string, error) {
-	command, err := s.commandContext(ctx, append([]string{"jj", "--no-pager", "--color=never"}, args...))
+	program := "jj"
+	if s.remote == nil {
+		// An app started from Finder or the Dock has no shell PATH.
+		if path, err := findHostingProgram("jj", jjDirectories()); err == nil {
+			program = path
+		}
+	}
+	command, err := s.commandContext(ctx, append([]string{program, "--no-pager", "--color=never"}, args...))
 	if err != nil {
 		return "", err
 	}
@@ -69,6 +78,16 @@ func (s *gitSession) jjOutput(ctx context.Context, args ...string) (string, erro
 		return "", fmt.Errorf("run jj: %w: %s", err, strings.TrimSpace(stderr))
 	}
 	return stdout, nil
+}
+
+// jjDirectories are where jj is often installed when it is not on PATH: the
+// package manager folders that gh and glab use, and Cargo's.
+func jjDirectories() []string {
+	dirs := currentHostingToolDirectories()
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".cargo", "bin"))
+	}
+	return dirs
 }
 
 // detectJJ turns jj mode on for a colocated jj repository: one whose Git

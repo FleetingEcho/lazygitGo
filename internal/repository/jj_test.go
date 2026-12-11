@@ -181,3 +181,29 @@ func TestJJSessionOffReadsWithGit(t *testing.T) {
 		t.Errorf("StageAll = %v, want Git to stage with jj turned off", err)
 	}
 }
+
+// An app started from Finder or the Dock gets a short PATH without the
+// package manager folders; jj must still be found there.
+func TestJJSessionFindsJJOutsidePATH(t *testing.T) {
+	dir := newJJRepository(t)
+	found, err := findHostingProgram("jj", jjDirectories())
+	if err != nil {
+		t.Skip("jj is not in a fallback folder")
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(found) == filepath.Dir(git) {
+		// macOS ships its own git in /usr/bin.
+		git, _ = exec.LookPath("/usr/bin/git")
+	}
+	if git == "" || filepath.Dir(found) == filepath.Dir(git) {
+		t.Skip("jj and git share a folder, so PATH cannot leave jj out")
+	}
+	t.Setenv("PATH", filepath.Dir(git))
+	session := openJJ(t, dir, true)
+	if !session.(*gitSession).JJ() {
+		t.Fatalf("jj at %s was not found with PATH=%s", found, filepath.Dir(git))
+	}
+}
