@@ -31,6 +31,9 @@ type jjState struct {
 
 func (j *jjState) enabled() bool { return j != nil && j.on.Load() }
 
+// JJ reports whether jj reads this repository, so the window can show it.
+func (s *gitSession) JJ() bool { return s.jj.enabled() }
+
 // fallbackWarning says why a repository with .jj opened with Git only.
 func (j *jjState) fallbackWarning() string {
 	if j == nil {

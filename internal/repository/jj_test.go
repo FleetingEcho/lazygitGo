@@ -106,6 +106,9 @@ func TestJJSessionReadsHistoryWithJJ(t *testing.T) {
 	session := openJJ(t, dir, true)
 	ctx := context.Background()
 
+	if !session.(*gitSession).JJ() {
+		t.Fatal("JJ() = false in a colocated jj repository")
+	}
 	snapshot, err := session.Snapshot(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -162,6 +165,9 @@ func TestJJSessionRefusesGitMutations(t *testing.T) {
 func TestJJSessionOffReadsWithGit(t *testing.T) {
 	dir := newJJRepository(t)
 	session := openJJ(t, dir, false)
+	if session.(*gitSession).JJ() {
+		t.Fatal("JJ() = true with jj turned off")
+	}
 	snapshot, err := session.Snapshot(context.Background())
 	if err != nil {
 		t.Fatal(err)

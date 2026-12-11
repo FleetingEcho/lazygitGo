@@ -710,6 +710,8 @@ A colocated [jj](https://jj-vcs.github.io/jj/) repository (a folder with both
 `.jj` and `.git`) opens with jj when `jj` is on the `PATH`, on this computer or
 on the SSH host:
 
+- A **jj** badge beside the repository name in the header shows that jj reads
+  the repository.
 - Each refresh records the working tree in the working-copy commit.
 - **History** shows the log of your `revsets.log` revset. Each commit shows its
   change ID and the marks *Working copy*, *Conflict*, *Empty* and *Immutable*.

@@ -60,7 +60,7 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 	if a.errMessage != "" || a.snapshot.Branch != "main" {
 		t.Fatalf("error %q, branch %q; want no error and the bookmark main", a.errMessage, a.snapshot.Branch)
 	}
-	for _, label := range []string{"Working copy", "(no description set)", "first"} {
+	for _, label := range []string{"jj", "Working copy", "(no description set)", "first"} {
 		if !h.tester.HasText(label) {
 			t.Errorf("History has no %q: %q", label, h.texts())
 		}
