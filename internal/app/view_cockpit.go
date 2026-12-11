@@ -852,15 +852,15 @@ func (a *app) cockpitWorkingTreeCard() {
 	defer func() { a.cockpit.tileFit = false }()
 	a.cockpitCardWithActions("working-tree", "Working tree", folderIcon, actions, func() {
 		type state struct {
-			staged, unstaged, untracked, conflicted int
-			pie                                     bool
+			total, staged, unstaged, untracked, conflicted int
+			pie                                            bool
 		}
 		ui.DynamicOn(func() state {
 			trackUI()
 			w := work()
-			return state{w.Staged, w.Unstaged, w.Untracked, w.Conflicted, a.cockpit.workPie}
+			return state{w.Total, w.Staged, w.Unstaged, w.Untracked, w.Conflicted, a.cockpit.workPie}
 		}, func(work state) {
-			total := work.staged + work.unstaged + work.untracked + work.conflicted
+			total := work.total
 			if total == 0 {
 				// Nothing to count: say so once instead of listing zeros.
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8),
