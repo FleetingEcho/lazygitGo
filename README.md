@@ -52,137 +52,66 @@ command layer, wrapped in a native window with visual tools where they help.
 
 ## Performance
 
-Opening and browsing a very large history. Measured on the Linux kernel
+Opening and browsing a very large history, measured on the Linux kernel
 repository (1,509,958 commits, 97,399 files, `.git` 6.7 GB), which anyone can
 clone and repeat. Times are medians of five runs on a warm cache.
 
-| Step | Time |
-| --- | ---: |
-| Open the repository | 30 ms |
-| First page of commits (History) | 79 ms |
-| Scroll to the next page | 81 ms |
-| Page at depth 5,000 | 132 ms |
-| Search commit messages | 79 ms |
-| Commits, files and diff of the newest commit | 205 ms |
-| Open the Graph (every parent after its children) | 0.75 s |
+**What is timed.** The time from asking lazygitGo's repository layer for the
+data to having it parsed and ready to show. That is almost entirely Git
+itself: lazygitGo runs the `git` command and parses its output. The window's
+drawing time is not included. The last column is plain `git` running the
+comparable command alone, so you can see how little lazygitGo adds.
 
-Tested with lazygitGo v1.39.1 plus commit `e9f4c7fd`, Git 2.56.0 and a MacBook with
-an Apple M3 Pro (12 cores, 18 GB), after `git commit-graph write --reachable`. [How these were
-measured, and how to repeat them](docs/performance.md#opening-a-very-large-repository).
+| Step | lazygitGo | `git` alone |
+| --- | ---: | ---: |
+| Open the repository | 46 ms | n/a |
+| First page of commits (History) | 47 ms | 60 ms |
+| Scroll to the next page | 51 ms | n/a |
+| Page at depth 5,000 | 101 ms | 44 ms |
+| Search commit messages | 43 ms | n/a |
+| Commits, files and diff of the newest commit | 110 ms | n/a |
+| Open the Graph (every parent after its children) | 0.71 s | 0.76 s |
+| File history, first 300 commits (the drawer opens with these) | 115 ms | 79 ms |
+| File history following renames (replaces the list when done) | 1.1 s | 1.1 s |
+
+Where lazygitGo is slower than `git` alone, it asks Git for more per commit than the
+bare command does (parents, refs, authors, dates) and parses it. The Graph and the rename-following file history cost
+what Git costs: they walk the history, and a file with a long history takes
+far longer (`drivers/extcon/devres.c` took 146 s in Git itself), which is why the
+file history shows the quick list first and swaps in the followed one in the background.
+
+Tested with lazygitGo commit `4d0ba8f2`, Git 2.56.0 and a MacBook with an Apple M3 Pro (12 cores,
+18 GB), after `git commit-graph write --reachable`. [How these were measured, and how to
+repeat them](docs/performance.md#opening-a-very-large-repository).
 
 ## Install
 
-1. Install [Git](https://git-scm.com/).
-2. Download the package for your system from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases).
+Install [Git](https://git-scm.com/), then download the package for your system from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases).
 
 | System | Package |
 | --- | --- |
-| macOS (Apple silicon, Intel) | `.dmg`, `-arm64` for Apple silicon, `-amd64` for Intel. The `.dmg` with no suffix runs on both and is about twice the size |
+| macOS | `.dmg`: `-arm64` for Apple silicon, `-amd64` for Intel, or the one with no suffix for both (about twice the size) |
 | Windows (AMD64, ARM64) | setup executable |
-| Linux (AMD64, ARM64) | `.deb` or archive. Debian: `sudo apt install ./lazygitgo_*.deb` |
+| Linux (AMD64, ARM64) | `.deb` (`sudo apt install ./lazygitgo_*.deb`) or archive |
 
-**macOS first launch.** The app is not yet notarized by Apple, so macOS may say it cannot verify the app, or that it is damaged and should be moved to the Trash. It is not damaged. Drag it to Applications, then either open **System Settings → Privacy & Security** and choose **Open Anyway**, or run this once in Terminal:
+**macOS first launch.** The app is not yet notarized, so macOS may say it cannot be verified or is damaged. It is not damaged. Drag it to Applications, then choose **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/lazygitGo.app` once. A build you make yourself shows no prompt: see [Build from source](#build-from-source).
 
-```bash
-xattr -cr /Applications/lazygitGo.app
-```
+Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. From a terminal, `lazygitGo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)). [ripgrep](https://github.com/BurntSushi/ripgrep) is optional and speeds up content search.
 
-You only need this for a downloaded `.dmg`.
-
-**Or build it yourself.** Clone the repository and build it with Go; an app you build on your own machine is not a download, so macOS does not show that prompt. See [Build from source](#build-from-source).
-
-```bash
-git clone https://github.com/FleetingEcho/lazygitGo.git
-cd lazygitGo
-go tool mygo build
-```
-
-3. Open a local repository, choose **Open SSH** for a remote Linux repository, or choose **Clone** on Home to clone an HTTPS or SSH URL with real progress. Cloning uses your existing Git credential helpers or SSH agent. Large repositories can clone blobless, treeless or shallow, for one branch, or with only some folders checked out.
-
-**Optional:** install [ripgrep](https://github.com/BurntSushi/ripgrep) for faster
-content search in large repositories.
-
-### Open a repository from the terminal
-
-```sh
-lazygitGo .
-lazygitGo "./repository with spaces"
-```
-
-The command returns immediately and reuses a running window, selecting an
-existing tab or opening a new one. The Windows installer and Linux package add
-the command; on macOS the app adds it, or asks once for a password
-([details](docs/guide.md#open-a-repository-from-the-terminal)).
-
-> **Compatibility note.** Verification is tied to the Git and SSH versions
-> recorded in its logs. **Git 2.32 has not been verified.** See
-> [version and capability evidence](docs/verification.md#version-and-capability-evidence).
+> **Compatibility.** Verification is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** See [version and capability evidence](docs/verification.md#version-and-capability-evidence).
 
 ## What you can do
 
-### Commit exactly what you mean
+- **Commit exactly what you mean.** Line-level staging, unified, side-by-side and image diffs, Custom Patch, and Change Courier to copy a patch to another worktree.
+- **Understand history.** Commit graph, file history, blame in a tab or the editor, bisect, Compare refs, Reflog, Branches and Worktrees pages.
+- **Reshape it safely.** Reword, squash, fixup, drop, reorder, edit an older commit, rebase `--onto`, a real Rebase TODO editor, and Undo that goes beyond commits.
+- **Resolve conflicts where you review diffs.** A side-by-side resolver, guided mode, continue preflight checks, and durable recovery of each file's original conflict.
+- **See the state at a glance.** Overview, contributors, commit heat map, branch health, Command Palette (`Ctrl/Cmd+Shift+P`), Activity Center and a Command Log of every Git command.
+- **Code without leaving Git.** Editor with language servers, fzf quick open, content search (Zoekt, ripgrep or built-in), a docked terminal and SSH workspaces on a remote Linux host.
+- **Review pull requests and use your own Git host.** Read-only in-app review for GitHub, GitLab, Bitbucket, Gitea and Forgejo, including self-hosted servers. Tokens stay in the system keychain.
+- **Automate and customize.** Agent tasks in isolated worktrees with a local CLI/RPC, custom commands, 20 colour palettes and six interface languages: English, 简体中文, 繁體中文, 日本語, Español and Français.
 
-- **Commit box with a description.** The maximize button beside the commit message opens a larger form with a summary and a description.
-- **Line-level staging.** Click a diff line number to start a selection and Shift-click for a range. Press `m` for **Select changes**: stage, unstage or discard the current hunk or the lines you picked.
-- **Unified, side-by-side, image and media diffs**, optional connector bands between the two sides, optional moved-line notes (off by default), patch export, and **Apply patch** for external `.patch` / `.diff` files (`Ctrl+I`).
-- **Custom Patch.** Collect changes from commits and historical files, then export them, apply them to the working tree, or move them to another commit or the index.
-- **Change Courier** previews a patch and copies it to another worktree as unstaged changes, with no history rewrite.
-
-### Understand and reshape history
-
-- **Commit graph and file history** with filtering, blame, and bisect (`b`, `g`, `k`, `R`). The Graph has compact one-line rows or roomy rows with avatars.
-- **Branches** keeps a Local and a Remote list side by side, with a filter dialog, ahead/behind counts, remote management in the same page and **Open in graph**.
-- **Worktrees** lists each linked worktree with its uncommitted changes and diff. Open one in its own tab, compare it, lock, move or remove it, or create a temporary one.
-- **Compare refs** shows the commits only in each ref, the changed files and the diff, as branch changes or an exact difference.
-- **Reflog** can be filtered by operation, text, author, hash and time.
-- **Batch rewrites:** reword, squash, fixup, drop, reorder, edit an older commit (`e`), or rebase `--onto` a marked base.
-- **Rebase TODO** shows Git's real interactive todo list and lets you edit it with compare-and-swap checks.
-- **Sync stack** previews per-branch merge, rebase and update-ref plans, validates them, then optionally publishes each branch with a lease.
-- **Edit commit message** is in every commit's menu. It is greyed out, with the reason, when the commit is not on the checked-out branch, an operation is in progress or HEAD is detached.
-- **Undo** reverses more than commits: staging and unstaging, ignore rules, and creating or deleting a tag, each only while nothing else has touched the same file or ref.
-- Manage remotes, tags, stashes, worktrees and submodules. Export or import `format-patch` series.
-
-### Resolve conflicts where you review diffs
-
-- **Side-by-side resolver.** Choose the left side (Base, HEAD or Incoming), then resolve each conflict with **Keep HEAD**, **Take Incoming** or **Both**, on the conflict itself or from the toolbar. Resolve every hunk at once, undo a step, or **Reset** to the conflict as first opened. The Command Palette can switch to the plain markers editor.
-- A merge is finished from the commit box once every conflict is marked resolved.
-- An operation card that reads Git's real state (merge, rebase, `am`, cherry-pick, revert) and offers only the valid **Continue**, **Skip** and **Abort**.
-- **Guided mode** shows a live checklist: read the conflict, choose or edit Result, mark resolved, review staged, continue.
-- **Continue preflight** can run your own required and optional checks (for example `go test ./...`) before an operation continues.
-- **Durable recovery** keeps each file's original unresolved bytes and index stages, and refuses to overwrite newer work.
-- Optional **Conflict Assistant** and **Change Splitter** call a helper command you configure. They only suggest, and nothing is staged or committed for you.
-
-### See the state of the repository at a glance
-
-- **Overview** is the landing page: what needs attention next, working tree and operation state, Agent tasks, and recent activity.
-- **Contributors** (by period and branch), a clickable, zoomable **commit heat map**, **code changes** (lines added and removed) and **branch health** (merged, stale and far-behind branches).
-- **Command Palette** (`Ctrl/Cmd+Shift+P`) runs any action, and several words match in any order (`open stash page`). Prefix it to switch modes: `@` branches, `#` commits, `/` files, `~` recent repositories, `!` shell.
-- **Activity Center** (`Ctrl/Cmd+Shift+A`) gathers commands, Safety Journal records, Agent tasks, transfers and notices across open repositories.
-- A filterable **Command Log** shows every Git command that ran, with its output.
-
-### Code without leaving Git
-
-- **Editor** with syntax highlighting, tabs, Markdown preview, image viewing, rename-aware buffers and optional **language servers** (completion, hover, diagnostics, go-to-definition, formatting).
-- **Search.** `Ctrl+P` quick-opens files with fzf matching. `Ctrl+Shift+F` searches contents by case, whole word or regex, with include/exclude globs and folder scoping. On Windows, macOS and Linux a local [Zoekt](https://github.com/sourcegraph/zoekt) index is built in the background, so searches in large repositories stay fast. Without it, lazygitGo falls back to ripgrep, then to a built-in scanner. Search exclusions and the index are configurable in Settings. [Details →](docs/guide.md#code-search-backends-index-and-exclusions)
-- **Files.** Create, rename, delete, drag and drop, and open any repository subfolder as the workspace root.
-- **Built-in terminal** that can dock on any edge, plus one-click launch of your external editor.
-- **SSH workspaces.** Git, editing, search, terminals and SFTP transfers run directly on a remote Linux host, with no mirror and no server agent.
-
-### Review pull requests and use your own Git host
-
-- **Pull requests and merge requests, in the app.** The **Pull Request** page lists them by Open, Merged, Closed or All, searches and filters them (state, author, labels and more), and opens one with **Overview, Commits, Changes** and **Checks** when the host reports results. Read side-by-side diffs, existing discussions and review activity. The in-app review is read-only. Click a request number to open its page on the host. For GitHub, GitLab and Gitea / Forgejo, **New pull request** opens the host’s creation page.
-- **Private and self-hosted Git servers.** **Git hosting settings** (`Ctrl/Cmd+Shift+P`, then "Git hosting settings") hold the provider, server address (for example `https://gitlab.example.com`), project, issue links and every remote's web address in one form. Fill in **Remote host** when the Git remote uses another host name. Works with GitHub, GitHub Enterprise, GitLab.com, self-managed GitLab, Bitbucket Cloud, Bitbucket Data Center, Gitea, Forgejo and Codeberg. For a self-hosted Gitea or Forgejo whose host name contains neither word, add its profile there.
-- **The token stays out of settings.** GitHub and GitLab can use the existing `gh` or `glab` login when the token field is empty. Bitbucket and Gitea / Forgejo use a built-in API client, and their private repositories require a token with read access (for Gitea and Forgejo, the `read:repository` and `read:user` scopes). Tokens are stored in the system keychain. For GitHub and GitLab, SSH workspaces use the remote machine’s login.
-- **Several configurations.** A repository can use any saved configuration, and a different host is flagged before you pick it. **Test connection** checks the result.
-- **Open on remote** first checks that the web page answers. If it does not, a notification takes you straight to Git hosting settings.
-
-### Automate and customize
-
-- **Agent tasks** give each task an isolated branch and worktree, with durable state and review. Drive them from a local `lazygitGo agent …` CLI or RPC. See [Agent workspaces](docs/agent-workspaces.md) and [automation](docs/agent-automation.md).
-- Add **custom commands** with placeholders such as `{{branch}}` and `{{file}}`, and optional shortcuts.
-- **Optimize repository performance** turns on Git's file system monitor, untracked cache, commit-graph and, if you choose, background maintenance. Large repositories get a one-time suggestion.
-- Configurable background fetch and prune, 20 colour palettes, custom fonts and signed in-app updates.
-- **Six interface languages**: English, 简体中文, 繁體中文, 日本語, Español and Français. Menus, dialogs, tooltips, errors and the command palette are all translated.
+Every workflow is described in the [guide](docs/guide.md).
 
 ## Screenshots
 
@@ -231,18 +160,11 @@ panel, and text fields keep normal typing.
 | Keys | Action |
 | --- | --- |
 | `Ctrl/Cmd+Shift+P` | Command Palette (`@` `#` `/` `~` `!` modes) |
-| `Ctrl/Cmd+Shift+A` | Activity Center |
 | `Space` | Stage or unstage, including selected diff lines |
 | `c` / `Ctrl+Enter` | Compose in the commit form / submit a commit |
 | `p` / `P` | Pull / push |
 | `z` / `Z` | Undo / redo eligible operations |
-| `r` / `e` | Reword / pause a rebase to edit a commit |
-| `m` | Select changes in a Changes diff |
-| `Ctrl+B` / `B` | Add to / review Custom Patch |
 | `Ctrl+P` / `Ctrl+Shift+F` | Quick open / search contents in Editor |
-| `Ctrl+Tab` | Next repository tab |
-| ``Ctrl+` `` / `Ctrl+,` | Terminal / Settings |
-| `:` / `Ctrl+L` | One-off shell command / command log |
 
 [All shortcuts →](docs/guide.md#keyboard)
 

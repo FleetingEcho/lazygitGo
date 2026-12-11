@@ -91,6 +91,14 @@ func TestLargeRepoTimings(t *testing.T) {
 			_, err := session.SearchCommits(ctx, CommitFilter{Query: "fix", Limit: 300})
 			return err
 		}},
+		{"file history of Makefile, first 300 (opening the drawer)", func() error {
+			_, err := session.FileCommits(WithoutRenameFollow(ctx), "Makefile", 300, 0)
+			return err
+		}},
+		{"file history of Makefile, first 300, following renames", func() error {
+			_, err := session.FileCommits(ctx, "Makefile", 300, 0)
+			return err
+		}},
 		{"tips of every branch", func() error {
 			_, err := session.BranchTips(ctx)
 			return err
