@@ -826,6 +826,7 @@ func buildStaticCommandSpecs() []commandSpec {
 	}
 	specs = append(specs, workspaceExtraSpecs()...)
 	specs = append(specs, moreCommandSpecs()...)
+	specs = append(specs, recentCommandSpecs()...)
 	return specs
 }
 
