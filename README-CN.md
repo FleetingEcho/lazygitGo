@@ -49,6 +49,42 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 | 💻 **一个工作区** | 代码编辑器、搜索、终端和 SSH 工作区，与仓库标签页并排使用。 |
 | 🌏 **你的语言** | 整个界面已翻译成六种语言：English、简体中文、繁體中文、日本語、Español 和 Français，可随时在 **设置 → 外观** 中切换。 |
 
+## 安装
+
+1. 安装 [Git](https://git-scm.com/)。
+2. 从 [发布页](https://github.com/FleetingEcho/lazygitGo/releases)下载适合你系统的安装包。
+
+| 系统 | 安装包 |
+| --- | --- |
+| macOS（Apple 芯片、Intel） | `.dmg`，Apple 芯片选 `-arm64`，Intel 选 `-amd64`。不带后缀的 `.dmg` 两种芯片都能用，体积约大一倍 |
+| Windows（AMD64、ARM64） | 安装程序 |
+| Linux（AMD64、ARM64） | `.deb` 或压缩包。Debian：`sudo apt install ./lazygitgo_*.deb` |
+
+**macOS 首次打开。** 应用目前还没有经过 Apple 公证，所以 macOS 可能提示无法验证开发者，或提示“已损坏，请移到废纸篓”。应用并没有损坏。把它拖进“应用程序”后，可以到 **系统设置 → 隐私与安全性** 点击 **仍要打开**，或在终端执行一次：
+
+```bash
+xattr -cr /Applications/lazygitGo.app
+```
+
+只有下载的 `.dmg` 需要这样做。
+
+3. 打开本地仓库；点击 **打开 SSH** 操作远程 Linux 仓库；或在首页点击 **克隆**，通过 HTTPS 或 SSH 地址克隆并查看真实进度。克隆使用你现有的 Git 凭据助手或 SSH Agent。大型仓库可以选择无 Blob、无 Tree 或浅克隆，只取一个分支，或只检出部分文件夹。
+
+**可选：** 安装 [ripgrep](https://github.com/BurntSushi/ripgrep)，可加快大型仓库中的内容搜索。
+
+### 通过终端打开仓库
+
+```sh
+lazygitGo .
+lazygitGo "./包含空格的仓库"
+```
+
+命令会立即返回，并复用正在运行的窗口：已打开的仓库切换到对应标签页，否则新建标签页。
+macOS 和 Windows 需要[一次性配置（英文）](docs/guide.md#open-a-repository-from-the-terminal)。
+
+> **兼容性说明。** 验证结论只适用于日志中记录的 Git 和 SSH 版本。**Git 2.32 目前尚未验证。**
+> 详见[版本与能力验证范围（英文）](docs/verification.md#version-and-capability-evidence)。
+
 ## 你可以做什么
 
 ### 准确提交你想提交的内容
@@ -156,42 +192,6 @@ lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口�
 </table>
 
 <p align="center"><sub>截图中展示的是开源项目 <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> 的仓库，冲突和工作树视图使用一个小型演示仓库。</sub></p>
-
-## 安装
-
-1. 安装 [Git](https://git-scm.com/)。
-2. 从 [发布页](https://github.com/FleetingEcho/lazygitGo/releases)下载适合你系统的安装包。
-
-| 系统 | 安装包 |
-| --- | --- |
-| macOS（Apple 芯片、Intel） | `.dmg`，Apple 芯片选 `-arm64`，Intel 选 `-amd64`。不带后缀的 `.dmg` 两种芯片都能用，体积约大一倍 |
-| Windows（AMD64、ARM64） | 安装程序 |
-| Linux（AMD64、ARM64） | `.deb` 或压缩包。Debian：`sudo apt install ./lazygitgo_*.deb` |
-
-**macOS 首次打开。** 应用目前还没有经过 Apple 公证，所以 macOS 可能提示无法验证开发者，或提示“已损坏，请移到废纸篓”。应用并没有损坏。把它拖进“应用程序”后，可以到 **系统设置 → 隐私与安全性** 点击 **仍要打开**，或在终端执行一次：
-
-```bash
-xattr -cr /Applications/lazygitGo.app
-```
-
-只有下载的 `.dmg` 需要这样做。
-
-3. 打开本地仓库；点击 **打开 SSH** 操作远程 Linux 仓库；或在首页点击 **克隆**，通过 HTTPS 或 SSH 地址克隆并查看真实进度。克隆使用你现有的 Git 凭据助手或 SSH Agent。大型仓库可以选择无 Blob、无 Tree 或浅克隆，只取一个分支，或只检出部分文件夹。
-
-**可选：** 安装 [ripgrep](https://github.com/BurntSushi/ripgrep)，可加快大型仓库中的内容搜索。
-
-### 通过终端打开仓库
-
-```sh
-lazygitGo .
-lazygitGo "./包含空格的仓库"
-```
-
-命令会立即返回，并复用正在运行的窗口：已打开的仓库切换到对应标签页，否则新建标签页。
-macOS 和 Windows 需要[一次性配置（英文）](docs/guide.md#open-a-repository-from-the-terminal)。
-
-> **兼容性说明。** 验证结论只适用于日志中记录的 Git 和 SSH 版本。**Git 2.32 目前尚未验证。**
-> 详见[版本与能力验证范围（英文）](docs/verification.md#version-and-capability-evidence)。
 
 ## 键盘优先
 
