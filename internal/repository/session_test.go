@@ -1253,7 +1253,7 @@ func TestHistoriesMatchGitOnNonLinearClockSkew(t *testing.T) {
 	runGitExpectFailure(t, dir, "merge", "feature")
 	writeStage("merged\n")
 	// The merge is deliberately older than both of its parents. Git's own
-	// traversal, not a timestamp sort in the app, defines the expected order.
+	// default traversal, not a timestamp sort in the app, defines the order.
 	commitAt("merge", "2024-01-02T00:00:00Z")
 
 	readPages := func(read func(skip int) ([]Commit, error)) []string {
@@ -1282,7 +1282,7 @@ func TestHistoriesMatchGitOnNonLinearClockSkew(t *testing.T) {
 	gotHistory := readPages(func(skip int) ([]Commit, error) {
 		return session.RecentCommits(ctx, 2, skip)
 	})
-	wantHistory := strings.Fields(gitOutput(t, dir, "log", "--topo-order", "--exclude=refs/lazygitgo/*", "--all", "--format=%H"))
+	wantHistory := strings.Fields(gitOutput(t, dir, "log", "--exclude=refs/lazygitgo/*", "--all", "--format=%H"))
 	if !slices.Equal(gotHistory, wantHistory) || len(gotHistory) != 4 {
 		t.Fatalf("non-linear commit history = %v, want exact Git log %v", gotHistory, wantHistory)
 	}
@@ -1291,7 +1291,7 @@ func TestHistoriesMatchGitOnNonLinearClockSkew(t *testing.T) {
 		return session.FileCommitsIncluding(ctx, "file.txt", origin, 2, skip)
 	})
 	wantFile := strings.Fields(gitOutput(t, dir,
-		"log", "--topo-order", "--follow", "--show-pulls", "--format=%H", "HEAD", origin, "--", "file.txt"))
+		"log", "--follow", "--show-pulls", "--format=%H", "HEAD", origin, "--", "file.txt"))
 	if !slices.Equal(gotFile, wantFile) || len(gotFile) < 3 || !slices.Contains(gotFile, origin) {
 		t.Fatalf("non-linear file history = %v, want exact Git log %v with origin %s", gotFile, wantFile, origin)
 	}
@@ -2557,7 +2557,7 @@ func TestRecentCommitsPages(t *testing.T) {
 	for _, commit := range all {
 		got = append(got, commit.Hash)
 	}
-	want := strings.Fields(gitOutput(t, dir, "log", "--topo-order", "--exclude=refs/lazygitgo/*", "--all", "--format=%H"))
+	want := strings.Fields(gitOutput(t, dir, "log", "--exclude=refs/lazygitgo/*", "--all", "--format=%H"))
 	if !slices.Equal(got, want) {
 		t.Fatalf("commit history = %v, want exact Git log %v", got, want)
 	}
