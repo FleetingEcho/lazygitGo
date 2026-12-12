@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -777,4 +778,31 @@ func TestHoverCodeUsesTheSyntaxTheme(t *testing.T) {
 			t.Fatal("a hover piece lost the syntax theme")
 		}
 	}
+}
+
+// A file that no language server reads still has the repository's items in
+// its context menu: the reference to its lines, their history and the search.
+func TestFileWithoutALanguageServerGetsTheRepositoryMenu(t *testing.T) {
+	stubCodeWorkspace(t, map[string]string{"COPYING": "In addition, other licenses may apply.\nPlease see the rules.\n"})
+	h := menuTestApp(t)
+	openCodePageForTest(t, h, 1)
+	h.app.openCodeFile("COPYING", 0)
+	document := waitForCodeDocument(t, h, "COPYING")
+	if document.state.ContextMenu == nil {
+		t.Fatal("a file without a language server has no repository items in its context menu")
+	}
+	bounds, found := h.tester.Find("Code editor")
+	if !found {
+		t.Fatal("the code editor is not visible")
+	}
+	h.tester.RightClickAt(ui.Point{X: bounds.X + 80, Y: bounds.Y + 10})
+	h.refresh()
+	menu := h.tester.Menu()
+	if !slices.Contains(menu, copyLineReferenceLabel) {
+		t.Errorf("the menu of COPYING has no %q: %q", copyLineReferenceLabel, menu)
+	}
+	if slices.Contains(menu, "Format Document") {
+		t.Errorf("the menu of COPYING offers language server items: %q", menu)
+	}
+	h.tester.CloseMenu()
 }

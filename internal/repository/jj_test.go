@@ -485,3 +485,106 @@ func TestJJWriteDescribesAndCommitsTheWorkingCopy(t *testing.T) {
 		t.Error("jj wrote in a repository that Git reads")
 	}
 }
+
+// A line of a patch that looks like a commit of the report is still a line of
+// the patch, and the report keeps the parts a window draws.
+func TestParseOperationChangesKeepsPatchLinesApart(t *testing.T) {
+	report := strings.Join([]string{
+		"13df8ee2f78e user@host default@ 6 hours ago, lasted 14 milliseconds",
+		"describe commit 38bf6474daef",
+		"args: jj describe -r @ -m 'add'",
+		"",
+		"Changed commits:",
+		"+ pywoztln 54e3dd8b add wip file",
+		"- pywoztln/1 38bf6474 (hidden) (empty) real merge",
+		"diff --git a/JJ-COMMIT-DESCRIPTION b/JJ-COMMIT-DESCRIPTION",
+		"--- JJ-COMMIT-DESCRIPTION",
+		"+++ JJ-COMMIT-DESCRIPTION",
+		"@@ -1,1 +1,1 @@",
+		"-real merge",
+		"+ abcdefgh 12345678 looks like a commit",
+		"diff --git a/b.txt b/b.txt",
+		"new file mode 100644",
+		"--- /dev/null",
+		"+++ b/b.txt",
+		"@@ -0,0 +1,1 @@ context",
+		"+line",
+		"+ zzzzzzzz deadbeef2 second commit",
+		"",
+		"Changed working copy default@:",
+		"+ pywoztln 54e3dd8b add wip file",
+	}, "\n")
+	got := parseOperationChanges(report)
+	if got.ID != "13df8ee2f78e" || got.Description != "describe commit 38bf6474daef" || got.Args != "jj describe -r @ -m 'add'" {
+		t.Fatalf("header = %+v", got)
+	}
+	if len(got.Commits) != 3 {
+		t.Fatalf("commits = %+v", got.Commits)
+	}
+	first := got.Commits[0]
+	if !first.Added || first.ChangeID != "pywoztln" || first.CommitID != "54e3dd8b" || first.Subject != "add wip file" || len(first.Files) != 0 {
+		t.Errorf("first commit = %+v", first)
+	}
+	second := got.Commits[1]
+	if second.Added || !second.Hidden || !second.Empty || second.Subject != "real merge" || len(second.Files) != 2 {
+		t.Fatalf("second commit = %+v", second)
+	}
+	if second.Files[0].Path != OperationDescriptionFile || !strings.Contains(second.Files[0].Patch, "+ abcdefgh 12345678 looks like a commit") ||
+		second.Files[1].Path != "b.txt" || !strings.Contains(second.Files[1].Patch, "+line") {
+		t.Errorf("files = %+v", second.Files)
+	}
+	if third := got.Commits[2]; !third.Added || third.CommitID != "deadbeef2" && third.CommitID != "deadbeef" {
+		t.Errorf("third commit = %+v", third)
+	}
+	if len(got.Sections) != 1 || got.Sections[0].Title != "Changed working copy default@" || len(got.Sections[0].Lines) != 1 {
+		t.Errorf("sections = %+v", got.Sections)
+	}
+}
+
+// The window can read a jj operation as parts, including the change to a
+// description as a file.
+func TestJJOperationChangesReadsAnOperation(t *testing.T) {
+	dir := newJJRepository(t)
+	session := openJJ(t, dir, true)
+	ctx := context.Background()
+	if err := session.(JJWriteSession).JJDescribe(ctx, "a new description"); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := session.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var describe Commit
+	for _, entry := range snapshot.Reflog {
+		if strings.HasPrefix(entry.Subject, "describe") {
+			describe = entry
+			break
+		}
+	}
+	if describe.OperationID == "" {
+		t.Fatalf("no describe operation in %+v", snapshot.Reflog)
+	}
+	changes, err := session.(OperationChangesSession).OperationChanges(snapshot.ReadContext(ctx), describe.OperationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changes.Args == "" || len(changes.Commits) != 2 {
+		t.Fatalf("changes = %+v", changes)
+	}
+	var added OperationChange
+	for _, commit := range changes.Commits {
+		if commit.Added {
+			added = commit
+		}
+	}
+	if added.Subject != "a new description" || added.ChangeID == "" {
+		t.Errorf("added commit = %+v", added)
+	}
+	hidden := changes.Commits[0]
+	if hidden.Added {
+		hidden = changes.Commits[1]
+	}
+	if !hidden.Hidden || len(hidden.Files) != 1 || hidden.Files[0].Path != OperationDescriptionFile {
+		t.Errorf("replaced commit = %+v", hidden)
+	}
+}
