@@ -20,7 +20,7 @@ const lineHistoryLabel = "History of these lines"
 const (
 	// lineHistoryRowHeight is a commit's row: its subject and, under it, who
 	// made it and when.
-	lineHistoryRowHeight = 50
+	lineHistoryRowHeight = 62
 	lineHistoryListWidth = 360
 )
 
@@ -29,9 +29,15 @@ type lineHistoryState struct {
 	path        string
 	first, last int
 	loading     bool
-	err         string
-	changes     []repository.LineChange
-	selected    int
+	listScroll  *ui.ScrollState
+	// sinceSplit keeps another branch's search to what it did after it split
+	// from this one; off, its whole history of the lines is read.
+	sinceSplit bool
+	// exhausted says the last read found nothing past what is listed.
+	exhausted bool
+	err       string
+	changes   []repository.LineChange
+	selected  int
 	// diff is the chosen commit's change to the lines, in the shared viewer.
 	diff       *editor.DiffState
 	diffHash   string
@@ -247,7 +253,7 @@ func (a *app) resetLineHistoryForm() {
 	state.token++
 	state.path, state.first, state.last = "", 0, 0
 	state.pathDraft, state.firstDraft, state.lastDraft = "", "", ""
-	state.ref, state.refLabel, state.query = "", "", ""
+	state.ref, state.refLabel, state.query, state.sinceSplit = "", "", "", false
 	state.changes, state.selected, state.diff, state.diffHash, state.diffFault = nil, 0, nil, "", ""
 	state.loading, state.err, state.fileCursor = false, "", 0
 	state.preview, state.previewPath = nil, ""
@@ -296,10 +302,17 @@ func (a *app) searchLineHistory() {
 
 // runLineHistory reads the history of the lines the dialog is about, on the
 // branch it has chosen, and replaces what it showed.
-func (a *app) runLineHistory() {
+func (a *app) runLineHistory() { a.readLineHistory(false) }
+
+// readLineHistory reads the lines' history afresh, or with more the next page
+// after the commits already listed.
+func (a *app) readLineHistory(more bool) {
 	state := &a.lineHistory
 	reader, ok := a.session.(repository.LineHistorySession)
 	if !ok {
+		return
+	}
+	if _, paged := a.session.(repository.LineHistoryPagedSession); more && (!paged || state.loading) {
 		return
 	}
 	if state.cancel != nil {
@@ -308,16 +321,27 @@ func (a *app) runLineHistory() {
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	state.token++
 	state.loading, state.err, state.cancel = true, "", cancel
-	state.changes, state.selected, state.diff, state.diffHash, state.diffFault = nil, 0, nil, "", ""
-	token, path, first, last, ref := state.token, state.path, state.first, state.last, state.ref
+	var listed []repository.LineChange
+	if more {
+		listed = slices.Clone(state.changes)
+	} else {
+		state.changes, state.selected, state.diff, state.diffHash, state.diffFault = nil, 0, nil, "", ""
+		state.exhausted = false
+		scrollToTop(state.listScroll)
+	}
+	skip := len(listed)
+	token, path, first, last, ref, sinceSplit := state.token, state.path, state.first, state.last, state.ref, state.sinceSplit
 	current := func() bool { return state.token == token && state.generation == a.generation }
 	show := func(changes []repository.LineChange) {
-		state.changes = changes
+		state.changes = append(slices.Clone(listed), changes...)
 		if state.diffHash == "" && len(changes) > 0 {
 			a.selectLineChange(0)
 		}
 	}
 	read := func(publish func([]repository.LineChange)) ([]repository.LineChange, error) {
+		if paged, ok := a.session.(repository.LineHistoryPagedSession); ok {
+			return paged.LineHistoryFrom(ctx, path, first, last, ref, skip, sinceSplit, publish)
+		}
 		if on, ok := a.session.(repository.LineHistoryOnSession); ok && ref != "" {
 			return on.LineHistoryOn(ctx, path, first, last, ref, publish)
 		}
@@ -353,6 +377,7 @@ func (a *app) runLineHistory() {
 				state.err = safeError(err)
 			default:
 				show(changes)
+				state.exhausted = len(changes) < repository.LineHistoryLimit
 				a.rememberLineHistory()
 			}
 		})
@@ -449,6 +474,17 @@ func (a *app) lineHistoryModal() {
 		})
 		ui.Divider()
 		muted := s.TextColor(s.Palette.TextMuted)
+		// The lines, the branch and the results belong to the file they were
+		// found for: naming another file starts from nothing again.
+		ui.Watch(live(func() string { return strings.TrimSpace(state.pathDraft) }), func(now, _ string) {
+			if state.path == "" || now == state.path {
+				return
+			}
+			draft := state.pathDraft
+			a.resetLineHistoryForm()
+			state.pathDraft = draft
+			redraw()
+		})
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
 			search := handler(a.searchLineHistory)
 			// Enter in the File field takes the chosen match first; a second
@@ -513,18 +549,21 @@ func (a *app) lineHistoryModal() {
 			}
 			a.lineHistoryFileList()
 		})
-		ui.Show(liveBool(func() bool { return state.ref != "" || state.loading }), func() {
+		ui.Show(liveBool(func() bool { return state.ref != "" }), func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.NoShrink(true), s.Wrap(true)).Children(func() {
 				ui.Show(liveBool(func() bool { return state.ref != "" }), func() {
 					ui.Text(live(func() string {
-						return trf("What %s changed in these lines since it split from this branch. Nothing is checked out.", state.ref)
+						if state.sinceSplit {
+							return trf("What %s changed in these lines since it split from this branch. Nothing is checked out.", state.ref)
+						}
+						return trf("The whole history of these lines on %s. Nothing is checked out.", state.ref)
 					})).Style(muted, smallText(1), s.Grow(1), s.MinWidth(0))
-				})
-				ui.Show(liveBool(func() bool { return state.loading }), func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-						ui.Spinner().Label(tr("Searching Git…"))
-						ui.Text(tr("Searching Git…")).Style(muted)
-					})
+					box := ui.Checkbox(bind(&state.sinceSplit), tr("Only since it split from this branch"))
+					box.OnChange(handler(func() {
+						if state.path != "" {
+							a.runLineHistory()
+						}
+					}))
 				})
 			})
 		})
@@ -537,6 +576,11 @@ func (a *app) lineHistoryModal() {
 			switch {
 			case state.path == "" || state.first == 0:
 				return 1
+			case state.loading && len(state.changes) == 0:
+				// The panes wait for the first commit, so they are not shown
+				// empty for a moment and then taken away; the rest of a long
+				// search follows into the list.
+				return 4
 			case !state.loading && state.err == "" && len(state.changes) == 0:
 				return 2
 			case !state.loading && state.err != "" && len(state.changes) == 0:
@@ -548,6 +592,13 @@ func (a *app) lineHistoryModal() {
 				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 					collapsiblePaneSplitNested(&state.listWidth, &state.listCollapsed, "Show the commit list",
 						a.lineHistoryList, a.lineHistoryDetail)
+				})
+				return
+			}
+			if kind == 4 {
+				ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+					ui.Spinner().Label(tr("Searching Git…"))
+					ui.Text(tr("Searching Git…")).Style(muted)
 				})
 				return
 			}
@@ -564,6 +615,13 @@ func (a *app) lineHistoryModal() {
 	})
 }
 
+// lineHistoryMayHaveMore says the list is not known to be whole: the search is
+// still running, or the last page was full.
+func (a *app) lineHistoryMayHaveMore() bool {
+	state := &a.lineHistory
+	return state.loading || !state.exhausted && len(state.changes) > 0 && len(state.changes)%repository.LineHistoryLimit == 0
+}
+
 // lineHistoryList is the left pane: the search and the commits that changed
 // the lines.
 func (a *app) lineHistoryList() {
@@ -577,33 +635,82 @@ func (a *app) lineHistoryList() {
 			ui.Show(liveBool(func() bool { return state.query != "" }), func() {
 				iconButton("Clear search", "Clear the search", closeIcon, nil, func() { state.query = "" })
 			})
+			ui.Badge(live(func() string {
+				text := strconv.Itoa(len(a.lineHistoryVisible()))
+				if a.lineHistoryMayHaveMore() {
+					text += "+"
+				}
+				return text
+			})).Label(tr("Commits found")).Tooltip(live(func() string {
+				if a.lineHistoryMayHaveMore() {
+					return trf("%d commits found so far; there may be more.", len(a.lineHistoryVisible()))
+				}
+				return trf("%d commits changed these lines.", len(a.lineHistoryVisible()))
+			}))
 			paneCollapseButton(&state.listCollapsed, "Hide the commit list")
 		})
-		type list struct {
-			count, selected, visible int
-			token                    uint64
-			query                    string
-			loading                  bool
-		}
-		ui.DynamicOn(live(func() list {
-			return list{len(state.changes), state.selected, len(a.lineHistoryVisible()), state.token, state.query, state.loading}
-		}), func(now list) {
+		// What stands in the list's place changes rarely: the wait for the first
+		// commit, a word of why there is none, or the scrolling rows. The rows
+		// inside are made again as more come, but the scroll view stays, so
+		// reading more does not take the user back to the top.
+		type shape struct{ waiting, none, nomatch bool }
+		ui.DynamicOn(live(func() shape {
+			count, visible := len(state.changes), len(a.lineHistoryVisible())
+			return shape{
+				waiting: state.loading && count == 0,
+				none:    count == 0 && !state.loading && state.err == "",
+				nomatch: count > 0 && visible == 0,
+			}
+		}), func(now shape) {
 			switch {
-			case now.count == 0 && !now.loading && state.err == "":
+			case now.none:
 				ui.Text(live(func() string {
-					if state.ref == "" {
+					if state.ref == "" || !state.sinceSplit {
 						return tr("No commit changed these lines.")
 					}
 					return trf("No commit on %s changed these lines since the branches split.", state.ref)
 				})).Style(muted)
-			case now.count > 0 && now.visible == 0:
+			case now.nomatch:
 				ui.Text(tr("No commit matches the search.")).Style(muted)
 			}
-			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-					for _, i := range a.lineHistoryVisible() {
-						a.lineHistoryRow(i, state.changes[i], i == now.selected)
-					}
+			// Until the first commit arrives, the wait is in the middle of the
+			// list; after that a small one follows the rows already found.
+			if now.waiting {
+				ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+					ui.Spinner().Label(tr("Searching Git…"))
+					ui.Text(tr("Searching Git…")).Style(muted)
+				})
+				return
+			}
+			ui.ScrollView().TrackScroll(lazyScroll(&state.listScroll)).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+				type rows struct {
+					count, visible int
+					more, loading  bool
+					query          string
+				}
+				ui.DynamicOn(live(func() rows {
+					more := !state.exhausted && !state.loading && len(state.changes) > 0 && len(state.changes)%repository.LineHistoryLimit == 0
+					return rows{len(state.changes), len(a.lineHistoryVisible()), more, state.loading, state.query}
+				}), func(now rows) {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+						for _, i := range a.lineHistoryVisible() {
+							a.lineHistoryRow(i, state.changes[i])
+						}
+						if now.more {
+							// A history longer than one read goes on from here, as
+							// far as the user wants it.
+							more := navButton(tr("Load more"))
+							more.Label(tr("Load more")).Tooltip(tr("Read the next commits that changed these lines"))
+							more.Style(s.Width(s.Fill), s.Height(32), s.NoShrink(true))
+							more.OnClick(handler(func() { a.readLineHistory(true) }))
+						}
+						if now.loading {
+							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(6, 4)).Children(func() {
+								ui.Spinner().Label(tr("Searching Git…"))
+								ui.Text(tr("Searching Git…")).Style(muted)
+							})
+						}
+					})
 				})
 			})
 		})
@@ -648,17 +755,32 @@ func (a *app) lineHistoryChange(change repository.LineChange) {
 	}
 }
 
-func (a *app) lineHistoryRow(index int, change repository.LineChange, chosen bool) {
-	muted := s.TextColor(s.Palette.TextMuted)
-	row := navButtonBase().Label(change.Commit.ShortHash + " " + change.Commit.Subject)
-	row.Style(s.Direction(s.Vertical), s.Width(s.Fill), s.Height(lineHistoryRowHeight), s.Padding(6, 10), s.Gap(2),
-		s.Align(s.Stretch), s.Justify(s.Center), s.NoShrink(true),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Hover(s.Background(s.Palette.SurfaceHover)))
-	if chosen {
-		row.Style(s.Background(s.Palette.Accent.Alpha(0.18)))
-	} else {
-		row.Style(s.Background(s.Palette.Surface))
+func (a *app) lineHistoryRow(index int, change repository.LineChange) {
+	chosen := func() bool { trackUI(); return a.lineHistory.selected == index }
+	// On the chosen row, which takes the accent, the text takes the accent's own.
+	ink := func(normal s.Color) s.Attr {
+		return s.Dynamic(func() s.Attr {
+			if chosen() {
+				return s.TextColor(s.Palette.AccentText)
+			}
+			return s.TextColor(normal)
+		})
 	}
+	muted := ink(s.Palette.TextMuted)
+	row := navButtonBase().Label(change.Commit.ShortHash + " " + change.Commit.Subject)
+	row.Style(s.Direction(s.Vertical), s.Width(s.Fill), s.Height(lineHistoryRowHeight), s.Padding(8, 12), s.Gap(5),
+		s.Align(s.Stretch), s.Justify(s.Center), s.NoShrink(true),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	// The chosen row is drawn from the selection as it is, so choosing one does
+	// not make the list again, which would scroll it back to the top.
+	row.Style(s.Dynamic(func() s.Attr {
+		trackUI()
+		if a.lineHistory.selected == index {
+			// Pointing at it does not change it: the text on it is the accent's.
+			return s.Of(s.Background(s.Palette.Accent), s.Hover(s.Background(s.Palette.Accent)))
+		}
+		return s.Of(s.Background(s.Palette.Surface), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	}))
 	row.OnClick(handler(func() { a.selectLineChange(index) }))
 	services := currentServices()
 	// A right click chooses the row first, so the highlight and the menu agree.
@@ -669,12 +791,19 @@ func (a *app) lineHistoryRow(index int, change repository.LineChange, chosen boo
 		redraw()
 	})
 	row.Children(func() {
-		ui.Text(change.Commit.Subject).Style(s.MinWidth(0), s.SingleLine(true), s.FontWeight(s.Bold)).Tooltip(change.Commit.Subject)
-		ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
-			ui.Text(change.Commit.ShortHash).Style(muted, smallText(1), s.SingleLine(true), s.NoShrink(true))
-			ui.Text(change.Commit.AuthorName).Style(muted, smallText(1), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).
-				Tooltip(change.Commit.AuthorEmail)
-			ui.Text(relTime(change.Commit.UnixTimestamp)).Style(muted, smallText(1), s.SingleLine(true), s.NoShrink(true))
+		// The author's picture is on the left, as in the History list; the
+		// subject and, under it, the hash, name and age are beside it.
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Box().Style(s.NoShrink(true)).Children(func() { a.authorAvatar(change.Commit, 28) })
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
+				ui.Text(change.Commit.Subject).Style(s.MinWidth(0), s.SingleLine(true), s.FontWeight(s.Bold), ink(s.Palette.Text)).Tooltip(change.Commit.Subject)
+				ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+					ui.Text(change.Commit.ShortHash).Style(muted, smallText(1), s.SingleLine(true), s.NoShrink(true))
+					ui.Text(change.Commit.AuthorName).Style(muted, smallText(1), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).
+						Tooltip(change.Commit.AuthorEmail)
+					ui.Text(relTime(change.Commit.UnixTimestamp)).Style(muted, smallText(1), s.SingleLine(true), s.NoShrink(true))
+				})
+			})
 		})
 	})
 }
@@ -743,7 +872,7 @@ func (a *app) lineHistoryFileList() {
 	state.fileList.Key = nil
 	list := appList(&state.fileList, a.lineHistoryFileChoices, func(file string) string { return file },
 		func(file string, row ui.ListRow) {
-			chosen := func() bool { return state.fileCursor == row.Index() }
+			chosen := func() bool { trackUI(); return state.fileCursor == row.Index() }
 			button := navButtonBase().Label(tr("Choose") + " " + file)
 			button.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(6, 8), s.Gap(8), s.Align(s.Center),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
@@ -760,7 +889,7 @@ func (a *app) lineHistoryFileList() {
 					if chosen() {
 						return s.TextColor(s.Palette.AccentText)
 					}
-					return s.Attr{}
+					return s.TextColor(s.Palette.Text)
 				})).Tooltip(file)
 			})
 		})

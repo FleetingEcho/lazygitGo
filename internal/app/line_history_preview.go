@@ -104,6 +104,9 @@ func (a *app) lineHistoryPreview(prompt string) {
 				// Selecting code in the preview fills the line fields; typing the
 				// fields shades the lines. The first run only reads the caret.
 				started := false
+				// The lines the selection itself put in the fields: the view is
+				// already where they are, so it must not be scrolled to them.
+				var fromSelection [2]int
 				ui.Watch(live(func() [2]int {
 					first, last := editorSelectedLines(view)
 					return [2]int{first, last}
@@ -113,7 +116,13 @@ func (a *app) lineHistoryPreview(prompt string) {
 						return
 					}
 					if now[0] > 0 && view.Buffer.Len() > 0 {
-						state.firstDraft, state.lastDraft = strconv.Itoa(now[0]), strconv.Itoa(now[1])
+						fromSelection = now
+						first, last := strconv.Itoa(now[0]), strconv.Itoa(now[1])
+						if state.firstDraft != first || state.lastDraft != last {
+							state.firstDraft, state.lastDraft = first, last
+							// The fields read these strings on a draw, not as signals.
+							redraw()
+						}
 					}
 				})
 				type shade struct {
@@ -131,7 +140,7 @@ func (a *app) lineHistoryPreview(prompt string) {
 						return
 					}
 					view.LineBackgrounds = []editor.LineBackground{{First: now.first - 1, Last: now.last - 1, Color: now.theme.Accent.Alpha(0.22)}}
-					if now.first != before.first || now.version != before.version {
+					if (now.first != before.first || now.version != before.version) && [2]int{now.first, now.last} != fromSelection {
 						view.ScrollTo(now.first - 1)
 					}
 				})
