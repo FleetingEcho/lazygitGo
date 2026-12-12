@@ -713,7 +713,7 @@ those with only `.jj` and colocated ones that also have `.git`. Both can be
 read and changed. Install jj locally or on the SSH host, then open the
 repository. A repository with only `.jj` also needs local Git, which the app
 reads its object store with; over SSH only colocated repositories open this
-way. The **jj** badge in the header shows when jj is active. Each refresh asks jj
+way. The **Jujutsu-repo** badge in the header shows when jj is active. Each refresh asks jj
 to snapshot the working tree. Check **jj warning** if jj skipped a file, for
 example a large new file. A commit can succeed while that file stays outside
 the change.
@@ -789,7 +789,7 @@ installation and reopen the repository to retry.
 
 ### Workspaces and setup
 
-The **jj** badge in the header opens a menu:
+The **Jujutsu-repo** badge in the header opens a menu:
 
 - **Add workspace**, open another one in a new tab, or forget one. A forgotten
   workspace keeps its files on disk.
@@ -805,8 +805,8 @@ from the command palette. The clone form can set jj up in the new repository.
 
 ### Open a colocated repository with Git or jj
 
-A colocated repository opens with jj. Choose **Open with Git…** in the **jj**
-badge menu to use the Git interface instead; the header then shows a **Git**
+A colocated repository opens with jj. Choose **Open with Git** in the **Jujutsu-repo**
+badge menu to use the Git interface instead; the header then shows a **Git-repo**
 badge whose menu switches back. The choice is remembered for that repository.
 jj leaves HEAD detached, so check out a branch before committing with Git, and
 resolve jj conflicts in jj, because Git cannot read them. You cannot switch

@@ -22,14 +22,14 @@ func init() {
 
 func init() {
 	pairs := map[string][2]string{
-		"zh-Hans": {"在新工作树中打开…", "在单独的工作树文件夹中检出此分支"},
-		"zh-Hant": {"在新工作樹中開啟…", "在獨立的工作樹資料夾中檢出此分支"},
-		"ja":      {"新しいワークツリーで開く…", "このブランチを別のワークツリーフォルダにチェックアウトします"},
-		"es":      {"Abrir en un nuevo worktree…", "Activa esta rama en una carpeta de worktree aparte"},
-		"fr":      {"Ouvrir dans un nouveau worktree…", "Extrait cette branche dans un dossier de worktree séparé"},
+		"zh-Hans": {"在新工作树中打开", "在单独的工作树文件夹中检出此分支"},
+		"zh-Hant": {"在新工作樹中開啟", "在獨立的工作樹資料夾中檢出此分支"},
+		"ja":      {"新しいワークツリーで開く", "このブランチを別のワークツリーフォルダにチェックアウトします"},
+		"es":      {"Abrir en un nuevo worktree", "Activa esta rama en una carpeta de worktree aparte"},
+		"fr":      {"Ouvrir dans un nouveau worktree", "Extrait cette branche dans un dossier de worktree séparé"},
 	}
 	for language, p := range pairs {
-		Translations[language]["Open in new worktree…"] = p[0]
+		Translations[language]["Open in new worktree"] = p[0]
 		Translations[language]["Check this branch out in a separate worktree folder"] = p[1]
 	}
 }

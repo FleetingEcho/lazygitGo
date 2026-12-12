@@ -9,7 +9,7 @@ import (
 func TestChangeAuthorFormPrefillsValidatesAndRuns(t *testing.T) {
 	h, calls := historyHarness(t)
 	h.rightClick(t, "Second commit")
-	h.chooseMenuItem(t, "Change author…")
+	h.chooseMenuItem(t, "Change author")
 	h.refresh()
 	if !h.app.commitAttribute.open || h.app.commitAttribute.commit.Hash != "c2c2c2c2" {
 		t.Fatal("the menu opened no author form for the chosen commit")
@@ -40,7 +40,7 @@ func TestChangeAuthorFormPrefillsValidatesAndRuns(t *testing.T) {
 func TestAddCoAuthorFormStartsEmptyAndRuns(t *testing.T) {
 	h, calls := historyHarness(t)
 	h.rightClick(t, "Second commit")
-	h.chooseMenuItem(t, "Add co-author…")
+	h.chooseMenuItem(t, "Add co-author")
 	h.refresh()
 	if !h.app.commitAttribute.open || h.app.commitAttribute.value != "" {
 		t.Fatalf("co-author form open=%v value=%q, want an empty open form", h.app.commitAttribute.open, h.app.commitAttribute.value)
@@ -71,7 +71,7 @@ func TestResetAuthorAsksFirstAndEscapeClosesTheAuthorForm(t *testing.T) {
 	h.waitFor(t, "the action to finish", func() bool { return !h.app.actionBusy })
 
 	h.rightClick(t, "Second commit")
-	h.chooseMenuItem(t, "Change author…")
+	h.chooseMenuItem(t, "Change author")
 	h.refresh()
 	h.press(t, ui.KeyEscape)
 	if h.app.commitAttribute.open {

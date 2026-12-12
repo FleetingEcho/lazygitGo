@@ -54,7 +54,7 @@ var chineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 		Blue: "蓝色", Purple: "紫色", Pink: "粉色", Red: "红色"}
 
 	m.PlainText, m.CodeLanguageOf, m.ChangeCodeLanguage = "纯文本", "代码语言：%s", "更改代码语言"
-	m.OtherLanguage, m.CodeLanguage, m.Language = "其他语言…", "代码语言", "语言"
+	m.OtherLanguage, m.CodeLanguage, m.Language = "其他语言", "代码语言", "语言"
 
 	m.BlockMenu, m.BlockMenuTip = "块菜单和拖动", "单击打开选项，按住拖动。"
 	m.BlockColor, m.BlockTurnInto, m.ResetFormatting = "颜色", "转换为", "清除格式"

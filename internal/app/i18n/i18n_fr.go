@@ -1450,7 +1450,7 @@ var french = map[string]string{
 	"Export as mailbox patches":                                                  "Exporter en correctifs mailbox",
 	"Copy commit hashes":                                                         "Copier les hashs",
 	"Copy as a list":                                                             "Copier en liste",
-	"Create tags…":                                                               "Créer des étiquettes…",
+	"Create tags":                                                                "Créer des étiquettes",
 	"Squash":                                                                     "Squash",
 	"Fixup":                                                                      "Fixup",
 	"Move toward HEAD":                                                           "Déplacer vers HEAD",

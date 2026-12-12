@@ -599,7 +599,7 @@ func jjSetupSpecs(a *app) []commandSpec {
 		return nil
 	}
 	return []commandSpec{{
-		ID: "jj/init", Label: "Set up jj here…", Keywords: []string{"jj", "jujutsu", "init", "colocate"},
+		ID: "jj/init", Label: "Set up jj here", Keywords: []string{"jj", "jujutsu", "init", "colocate"},
 		Group: commandGroupRepository, Glyph: historyIcon, Resolve: repositoryState,
 		Run: func(ctx commandContext) { ctx.App.initJJ() },
 	}}

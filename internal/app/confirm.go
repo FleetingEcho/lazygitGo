@@ -160,9 +160,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 		if request.input != nil || request.choice != nil || request.fields != nil {
 			width = 560
 		}
-		// A menu entry's ellipsis says a dialog follows; the dialog drops it.
-		title := strings.TrimSuffix(request.title, "…")
-		panel := ui.Column().Role(ui.RoleDialog).Label(title).
+		panel := ui.Column().Role(ui.RoleDialog).Label(request.title).
 			Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
@@ -173,7 +171,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 					s.Background(color.Alpha(0.14))).Children(func() {
 					ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
 				})
-				ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
+				ui.Text(request.title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
 				if request.informational || request.closable {
 					iconButton("Close", "Escape", closeIcon, nil, a.cancelConfirm)
 				}

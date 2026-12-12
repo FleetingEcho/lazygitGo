@@ -94,7 +94,7 @@ func (a *app) submoduleRowMenu(m *ui.Menu, at int) {
 	m.Item(tr("Sync URL from .gitmodules")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.syncSubmodules([]string{submodule.Path})
 	}))
-	m.Item(tr("Edit URL…")).Disabled(a.actionBusy).OnClick(handler(func() {
+	m.Item(tr("Edit URL")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.selectSubmoduleRow(at)
 		a.submoduleEditPath, a.submoduleEditURL = submodule.Path, submodule.URL
 		a.showSubmoduleEdit = true

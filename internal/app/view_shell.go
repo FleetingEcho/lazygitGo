@@ -632,25 +632,19 @@ func (a *app) headerSummary() {
 				}
 			}
 			if h.jj {
-				badge := ui.ButtonBase().Label(tr("jj")).Style(s.Padding(0)).
-					Tooltip(tr("jj reads this repository. Git actions that change history or the working copy are turned off."))
+				badge := repoModeButton(tr("Jujutsu-repo"), s.Palette.Accent,
+					tr("jj reads this repository. Git actions that change history or the working copy are turned off."))
 				badge.PopoverMenuButton(a.jjRepositoryMenu)
-				badge.Children(func() {
-					ui.Badge(tr("jj")).Style(s.TextColor(s.Palette.Accent))
-				})
 			}
 			if h.jjGit {
-				badge := ui.ButtonBase().Label(tr("Git")).Style(s.Padding(0)).
-					Tooltip(tr("Git reads this repository; jj is set up in it too."))
+				badge := repoModeButton(tr("Git-repo"), s.Palette.Text,
+					tr("Git reads this repository; jj is set up in it too."))
 				badge.PopoverMenuButton(func(m *ui.Menu) {
 					item := m.Item(tr("Open with jj")).Disabled(a.actionBusy || a.snapshot.Operation != "").
 						OnClick(handler(func() { a.openRepositoryWith(false) }))
 					if a.snapshot.Operation != "" {
 						item.Tooltip(tr("Finish or abort the operation in progress first."))
 					}
-				})
-				badge.Children(func() {
-					ui.Badge(tr("Git")).Style(s.TextColor(s.Palette.TextMuted))
 				})
 			}
 			ui.Text(tr("●")).Style(s.TextColor(s.Palette.Success))
@@ -1293,4 +1287,18 @@ func noRemoteTip(a *app, tip string) string {
 func (a *app) jjMode() bool {
 	session, ok := a.session.(interface{ JJ() bool })
 	return ok && session.JJ()
+}
+
+// repoModeButton is the header's badge of the tool that reads a repository. It
+// opens a menu, so it is drawn as a button: filled, with a caret, and darker
+// under the pointer.
+func repoModeButton(label string, color s.Color, tooltip string) ui.Element {
+	button := ui.ButtonBase().Label(label).Tooltip(tooltip).Style(s.NoShrink(true), s.Align(s.Center), s.Gap(6),
+		s.Padding(3, 10, 3, 14), s.Radius(999), s.BorderWidth(1), s.BorderColor(color.Alpha(0.5)),
+		s.Background(color.Alpha(0.12)), s.Hover(s.Background(color.Alpha(0.4)), s.BorderColor(color)))
+	button.Children(func() {
+		ui.Text(label).Style(smallText(1), s.FontWeight(s.Bold), s.TextColor(color), s.SingleLine(true))
+		ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.TextColor(color))
+	})
+	return button
 }
