@@ -720,15 +720,25 @@ on the SSH host:
   History and Graph filters read jj revisions.
 - **Changes** shows edits to `@` and marks jj conflicts. For a merge, the diff
   is based on the automatic merge of its parents.
-- **Reflog** lists jj operations. Select an operation to see its summary.
+- **Reflog** is named **Operation log** and lists jj operations. Select one to
+  see its summary. **Branches** is named **Bookmarks**.
+- **Changes** has no staging area. Its description box has **Describe**
+  (`jj describe`) and **Commit** (`jj commit`), which finish the working-copy
+  commit and start a new one.
+- **Compare refs** accepts `@`, bookmarks, tags and change IDs. **Search code
+  changes** and a file's history read jj's commits, and the history of a file
+  follows renames.
+- **Stash**, **Worktrees**, **Submodules** and **Pull Request** are hidden: jj
+  has no stash, its workspaces are not Git worktrees, and a pull request starts
+  from the current Git branch.
 - The header uses the bookmarks on the working-copy commit or its parents.
-- Fetch and tag actions are available. Use the jj CLI for staging
-  alternatives, commits, bookmark changes, and branch synchronization.
+- Fetch and tag actions are available. Git actions that change the history, the
+  index or the branches are turned off; use the jj CLI for them.
 
 To open these repositories with Git only, turn off **Settings → Read jj
 repositories with jj**. The change applies to repositories that you open after
-it. A jj repository that is not colocated (no `.git` folder) is not supported.
-Run `jj git colocation enable` in it first.
+it. A jj repository that is not colocated (no `.git` folder) is not supported
+and opens as a plain folder. Run `jj git colocation enable` in it first.
 
 ## Large repositories and refresh
 

@@ -654,7 +654,7 @@ func (a *app) historyListHeader() {
 			})
 			ui.Spacer().Style(s.Grow(1))
 			ui.Show(live(func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }), a.commitRefreshButton)
-			ui.Show(live(roomy), func() {
+			ui.Show(live(func() bool { return roomy() && a.canMutateGitWorkspace() }), func() {
 				commitHeaderButton("Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
 			})
 			ui.Show(live(func() bool { return roomy() || a.commitSelectionMode }), a.commitSelectionModeButton)

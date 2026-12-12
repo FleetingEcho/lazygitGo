@@ -1386,7 +1386,7 @@ func newApp(opener repositoryOpener) *app {
 	}
 	a.navList.Label = func(row int) string {
 		if section, ok := a.navRow(row); ok {
-			return tr(workspaceSections[section])
+			return tr(a.sectionLabel(section))
 		}
 		return ""
 	}

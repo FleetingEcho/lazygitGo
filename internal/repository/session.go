@@ -4371,10 +4371,14 @@ func (s *gitSession) CommitFileDiff(ctx context.Context, commit Commit, file Com
 // compareArgs builds the common, option-safe part of a tree-to-tree diff.
 // --end-of-options keeps a ref that starts with a dash from becoming a Git
 // option; command arguments are never interpolated into a shell command.
-func (s *gitSession) compareArgs(from, to, outputMode string, options DiffOptions) ([]string, error) {
+func (s *gitSession) compareArgs(ctx context.Context, from, to, outputMode string, options DiffOptions) ([]string, error) {
 	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
 	if from == "" || to == "" {
 		return nil, fmt.Errorf("choose both refs to compare")
+	}
+	from, to, err := s.jjCompareRevisions(ctx, from, to)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.rejectAmbiguousRef(from); err != nil {
 		return nil, err
@@ -4401,7 +4405,7 @@ func (s *gitSession) CompareFiles(ctx context.Context, from, to string, options 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	nameArgs, err := s.compareArgs(from, to, "--name-status", diffFileListOptions(options))
+	nameArgs, err := s.compareArgs(ctx, from, to, "--name-status", diffFileListOptions(options))
 	if err != nil {
 		return nil, fmt.Errorf("load comparison files: %w", err)
 	}
@@ -4417,7 +4421,7 @@ func (s *gitSession) CompareFiles(ctx context.Context, from, to string, options 
 		return nil, fmt.Errorf("load comparison files: %w", err)
 	}
 
-	statArgs, err := s.compareArgs(from, to, "--numstat", options)
+	statArgs, err := s.compareArgs(ctx, from, to, "--numstat", options)
 	if err != nil {
 		return nil, fmt.Errorf("load comparison line statistics: %w", err)
 	}
@@ -4438,7 +4442,7 @@ func (s *gitSession) CompareDiff(ctx context.Context, from, to string, options D
 	if err := ctx.Err(); err != nil {
 		return Diff{}, err
 	}
-	args, err := s.compareArgs(from, to, "", options)
+	args, err := s.compareArgs(ctx, from, to, "", options)
 	if err != nil {
 		return Diff{}, fmt.Errorf("load comparison diff: %w", err)
 	}
@@ -4453,7 +4457,7 @@ func (s *gitSession) CompareFileDiff(ctx context.Context, from, to string, file 
 	if err := ctx.Err(); err != nil {
 		return Diff{}, err
 	}
-	args, err := s.compareArgs(from, to, "", options)
+	args, err := s.compareArgs(ctx, from, to, "", options)
 	if err != nil {
 		return Diff{}, fmt.Errorf("load comparison file diff: %w", err)
 	}
@@ -5191,6 +5195,9 @@ func (s *gitSession) fileCommitsPage(ctx context.Context, path string, refs []st
 	if s.jj.enabled() {
 		jjCtx, cancel := context.WithTimeout(ctx, fileHistoryReadTimeout)
 		defer cancel()
+		if commits, ok := s.jjFileCommitsFollowingRenames(jjCtx, path, refs, limit, skip); ok {
+			return commits, nil
+		}
 		scope := "::@"
 		for _, ref := range refs {
 			if ref != "HEAD" {

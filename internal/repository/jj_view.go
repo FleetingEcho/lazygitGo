@@ -298,3 +298,155 @@ func (s *gitSession) OperationDetails(ctx context.Context, id OperationID) (stri
 	}
 	return s.jjRead(ctx, "op", "show", "--no-graph", "--summary", string(id))
 }
+
+// jjHistoryChangeCandidates lists, newest first, the commit IDs a code search
+// reads in a jj repository: the non-merge commits of the chosen history. The
+// list is the cursor, so later pages walk the same commits.
+func (s *gitSession) jjHistoryChangeCandidates(ctx context.Context, query HistoryChangeQuery) (string, error) {
+	scope := "visible()"
+	if !query.AllBranches {
+		ref := strings.TrimSpace(query.Ref)
+		switch from, to, ranged := strings.Cut(ref, ".."); {
+		case ref == "" || ref == "HEAD":
+			value, err := s.jjRead(ctx, "config", "get", "revsets.log")
+			if err != nil {
+				return "", err
+			}
+			scope = strings.TrimSpace(value)
+		case ranged:
+			if from == "" || to == "" || strings.HasPrefix(from, "-") || strings.HasPrefix(to, "-") {
+				return "", fmt.Errorf("invalid revision %q", ref)
+			}
+			scope = "(" + jjRefRevset(to) + ") ~ (" + jjRefRevset(from) + ")"
+		default:
+			if strings.HasPrefix(ref, "-") {
+				return "", fmt.Errorf("invalid revision %q", ref)
+			}
+			scope = jjRefRevset(ref)
+		}
+	}
+	parts := []string{"(" + scope + ")", "visible()", "~root()", "~merges()"}
+	if !query.Since.IsZero() {
+		parts = append(parts, "committer_date(after:"+jjQuote(query.Since.UTC().Format(time.RFC3339))+")")
+	}
+	if !query.Until.IsZero() {
+		parts = append(parts, "committer_date(before:"+jjQuote(query.Until.UTC().Format(time.RFC3339))+")")
+	}
+	return s.jjRead(ctx, "log", "--no-graph", "-r", strings.Join(parts, " & "), "-T", `commit_id ++ "\n"`)
+}
+
+// jjRefRevset is the history up to a ref: a commit or change ID, or a name.
+func jjRefRevset(ref string) string {
+	if len(ref) >= 4 {
+		if id := jjIDRevset(ref); id != "" {
+			return "::" + id
+		}
+	}
+	return jjBranchRevset(ref)
+}
+
+// jjCompareRevisions turns the two ends of a comparison into commit IDs in a
+// jj repository, where `@`, bookmarks and change IDs name commits that Git
+// does not see as refs. A name jj does not know stays as it is for Git.
+func (s *gitSession) jjCompareRevisions(ctx context.Context, from, to string) (string, string, error) {
+	if !s.jj.enabled() {
+		return from, to, nil
+	}
+	resolve := func(ref string) (string, error) {
+		revset := jjCompareRevset(ref)
+		if revset == "" {
+			return ref, nil
+		}
+		output, err := s.jjRead(ctx, "log", "--no-graph", "--limit", "2", "-r", revset, "-T", `commit_id ++ "\n"`)
+		if err != nil {
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			return ref, nil
+		}
+		ids := strings.Fields(output)
+		switch len(ids) {
+		case 0:
+			return ref, nil
+		case 1:
+			return ids[0], nil
+		}
+		return "", fmt.Errorf("%s names more than one commit in jj; choose one", ref)
+	}
+	var err error
+	if from, err = resolve(from); err != nil {
+		return "", "", err
+	}
+	if to, err = resolve(to); err != nil {
+		return "", "", err
+	}
+	return from, to, nil
+}
+
+// jjCompareRevset is the revset for a ref the user typed, or "" when it is
+// not a name jj resolves on its own.
+func jjCompareRevset(ref string) string {
+	switch {
+	case ref == "" || strings.HasPrefix(ref, "-"):
+		return ""
+	case ref == "@" || ref == "HEAD":
+		return "@"
+	case strings.HasPrefix(ref, "refs/"):
+		return strings.TrimPrefix(jjBranchRevset(ref), "::")
+	}
+	if len(ref) >= 4 {
+		if id := jjIDRevset(ref); id != "" {
+			return id
+		}
+	}
+	revset := "bookmarks(exact:" + jjQuote(ref) + "), tags(exact:" + jjQuote(ref) + ")"
+	if remote, bookmark, ok := strings.Cut(ref, "/"); ok {
+		revset += ", remote_bookmarks(exact:" + jjQuote(bookmark) + ", remote=exact:" + jjQuote(remote) + ")"
+	}
+	return "coalesce(" + revset + ")"
+}
+
+// jjFileCommitsFollowingRenames lists a file's commits as Git does, across
+// renames, and gives each its jj identity. The working-copy commit is a Git
+// commit too, so Git walks `@` and the extra commits instead of HEAD, and all
+// of their ancestors are visible in jj. It reports false when Git cannot
+// answer, and the caller reads the path without following renames.
+func (s *gitSession) jjFileCommitsFollowingRenames(ctx context.Context, path string, refs []string, limit, skip int) ([]Commit, bool) {
+	head, err := s.jjRead(ctx, "log", "--no-graph", "-r", "@", "-T", "commit_id")
+	if err != nil || strings.TrimSpace(head) == "" {
+		return nil, false
+	}
+	walk := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if ref == "HEAD" {
+			ref = strings.TrimSpace(head)
+		}
+		walk = append(walk, ref)
+	}
+	found, err := s.fileCommitsWithin(ctx, path, walk, limit+skip, skip)
+	if err != nil {
+		return nil, false
+	}
+	if len(found) == 0 {
+		return nil, true
+	}
+	ids := make([]string, 0, len(found))
+	for _, commit := range found {
+		ids = append(ids, "commit_id("+jjQuote(commit.Hash)+")")
+	}
+	entries, err := s.jjLog(ctx, strings.Join(ids, " | "), len(found))
+	if err != nil {
+		return nil, false
+	}
+	byHash := make(map[string]Commit, len(entries))
+	for _, commit := range jjEntryCommits(entries) {
+		byHash[commit.Hash] = commit
+	}
+	commits := make([]Commit, 0, len(found))
+	for _, commit := range found {
+		if known, ok := byHash[commit.Hash]; ok {
+			commits = append(commits, known)
+		}
+	}
+	return commits, true
+}
