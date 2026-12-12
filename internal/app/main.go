@@ -246,7 +246,7 @@ type app struct {
 	// contexts, keeping standalone app tests independent of window chrome.
 	shellOverlayOpen   func() bool
 	showActivityCenter func()
-	showContributors   func()
+	showContributors   func(query string)
 	showCommandPalette func()
 	showFileSearch     func()
 	// zoektRoot is zoektRootOf with its links resolved.

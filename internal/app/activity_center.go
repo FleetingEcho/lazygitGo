@@ -116,10 +116,24 @@ func (s *shell) openActivityCenterView(view int) {
 		s.closeCommandPalette(false)
 	}
 	s.activity = activityCenterState{open: true, reveal: true, view: view}
+	s.activity.contributors.period = contributorRangeAll
 	if a != nil {
 		s.activity.restore = focusRestoreTarget{app: a, pane: a.keyboardLastPane}
 	}
 	s.invalidate()
+}
+
+// openContributorsSearching opens the contributor list already searched for
+// query, as when one person is chosen in the overview.
+func (s *shell) openContributorsSearching(query string) {
+	s.openActivityCenterView(activityViewContributors)
+	if s.activity.open {
+		s.activity.query = query
+		// The list opens as the overview was: its period (and branch) apply.
+		if a := s.activeApp(); a != nil {
+			s.activity.contributors.period = a.cockpit.contributors.period
+		}
+	}
 }
 
 func (s *shell) closeActivityCenter(restore bool) {
@@ -359,6 +373,13 @@ func (s *shell) activityViewChips(contributorsView func() bool) {
 			if a := s.activeApp(); a != nil {
 				a.contributorBranchPicker(190)
 			}
+			cockpitPeriodButton(func() int { return s.activity.contributors.period }, tr("Contributor period"), func(index int) {
+				s.activity.contributors.period = index
+				s.activity.contributors.expanded = ""
+				s.activity.contributors.limit = 0
+				s.activity.contributors.selected = 0
+				s.invalidate()
+			})
 			ui.Text("·").Style(st.TextColor(st.Palette.TextMuted))
 			nameLabel := tr("Name")
 			if currentLanguage != defaultLanguage {

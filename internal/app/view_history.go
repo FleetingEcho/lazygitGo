@@ -837,7 +837,14 @@ func (a *app) commitDetailsSplitWith(width, height *float32, collapsed *bool,
 	// A pane too narrow for the files beside the diff stacks them instead, so
 	// the file list keeps its search and collapse controls whatever layout is
 	// chosen.
-	ui.Watch(func() float32 { return size.Get().Width }, func(w, _ float32) {
+	ui.Watch(func() float32 {
+		// While a pane slides, the width changes every frame: the layout is
+		// chosen again when it stops.
+		if panesSliding() > 0 {
+			return -1
+		}
+		return size.Get().Width
+	}, func(w, _ float32) {
 		if w <= 0 {
 			return
 		}

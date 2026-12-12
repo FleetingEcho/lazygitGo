@@ -441,8 +441,8 @@ func TestContributorRangeCountsPeriodsAndTrend(t *testing.T) {
 	if total != 8 {
 		t.Fatalf("all-time chart lost commits: %v", all.Buckets)
 	}
-	if all.TopFiveShare != 100 {
-		t.Fatalf("top five share = %d", all.TopFiveShare)
+	if all.TopShare != 100 {
+		t.Fatalf("top share = %d", all.TopShare)
 	}
 }
 
@@ -596,7 +596,7 @@ func TestOverviewShowsHeatmapCommitHistoryAndBranchHealth(t *testing.T) {
 	})
 	h.refresh()
 	texts := h.texts()
-	for _, want := range []string{"Commit activity", "Commit history", "Recent activity", "Branch health", "3 commits in the last year"} {
+	for _, want := range []string{"Commit activity", "Commit history", "Recent activity", "Branch health", "3 commits in 2026"} {
 		if !slices.Contains(texts, want) {
 			t.Errorf("Overview is missing %q: %q", want, texts)
 		}
@@ -838,5 +838,33 @@ func TestCockpitTotalCountsAPartlyStagedFileOnce(t *testing.T) {
 	}}})
 	if summary.WorkingTree.Total != 2 {
 		t.Fatalf("total = %d, want 2 (%+v)", summary.WorkingTree.Total, summary.WorkingTree)
+	}
+}
+
+// The Commit activity card draws one calendar year: the current one by default,
+// with the days after today left out, and an earlier year in full.
+func TestYearHeatmapCoversTheCalendarYear(t *testing.T) {
+	loc := time.UTC
+	now := time.Date(2026, time.March, 4, 12, 0, 0, 0, loc)
+	at := func(y int, m time.Month, d int) int64 { return time.Date(y, m, d, 9, 0, 0, 0, loc).Unix() }
+	summary := repository.ContributorSummary{Contributors: []repository.Contributor{{
+		CommitTimes: []int64{at(2025, time.June, 1), at(2025, time.December, 31), at(2026, time.January, 1), at(2026, time.March, 4)},
+	}}}
+	current := buildYearHeatmap(summary, 2026, now)
+	if current.Total != 2 || current.ActiveDays != 2 {
+		t.Fatalf("2026 should hold its two commits: %+v", current)
+	}
+	for _, day := range current.Weeks[len(current.Weeks)-1] {
+		if day.InRange && day.Date.After(now) {
+			t.Fatalf("a day after today is drawn: %v", day.Date)
+		}
+	}
+	past := buildYearHeatmap(summary, 2025, now)
+	if past.Total != 2 {
+		t.Fatalf("2025 should hold its two commits: %+v", past)
+	}
+	end := time.Date(2025, 12, 31, 0, 0, 0, 0, loc)
+	if got := past.Weeks[len(past.Weeks)-1][weekdayIndex(end)]; !got.InRange || got.Count != 1 {
+		t.Fatalf("31 December is missing from 2025: %+v", got)
 	}
 }

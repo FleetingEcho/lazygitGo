@@ -352,3 +352,48 @@ func TestContributorsScaleToHundredsOfPeople(t *testing.T) {
 		t.Fatalf("most commits first = %q", first.Name)
 	}
 }
+
+// Choosing a person in the overview opens the contributor list already
+// searched for them.
+func TestOpeningContributorsFromAPersonFiltersToThem(t *testing.T) {
+	s, h, _ := commitSearchShell(t)
+	h.app.session = contributorTestSession{
+		searchSession: h.app.session.(searchSession),
+		contributors: []repository.Contributor{
+			{Name: "chaud", Email: "chaud@users.noreply.github.com", Commits: 3, LastCommit: 1_700_000_000},
+			{Name: "Michael Chaudhary", Email: "chaudharymic@gmail.com", Commits: 2, LastCommit: 1_690_000_000},
+		},
+	}
+	s.openContributorsSearching("chaud@users.noreply.github.com")
+	s.ensureContributors()
+	h.waitFor(t, "the contributor list", func() bool { return !s.activity.contributors.loading && s.activity.contributors.list != nil })
+	if got := s.visibleContributors(); len(got) != 1 || got[0].Name != "chaud" {
+		t.Fatalf("contributors = %+v", got)
+	}
+}
+
+// The list opens with the overview's period, showing each person's commits in
+// it and leaving out those with none, and the period can be changed there.
+func TestContributorsOpenWithTheOverviewPeriod(t *testing.T) {
+	s, h, _ := commitSearchShell(t)
+	now := time.Now().Unix()
+	h.app.session = contributorTestSession{
+		searchSession: h.app.session.(searchSession),
+		contributors: []repository.Contributor{
+			{Name: "Recent", Email: "recent@example.com", Commits: 9, LastCommit: now, CommitTimes: []int64{now - 40*86400, now - 86400, now}},
+			{Name: "Old", Email: "old@example.com", Commits: 4, LastCommit: now - 300*86400, CommitTimes: []int64{now - 300*86400}},
+		},
+	}
+	h.app.cockpit.contributors.period = contributorRangeWeek
+	s.openContributorsSearching("")
+	s.ensureContributors()
+	h.waitFor(t, "the contributor list", func() bool { return !s.activity.contributors.loading && s.activity.contributors.list != nil })
+	got := s.visibleContributors()
+	if len(got) != 1 || got[0].Name != "Recent" || got[0].Commits != 2 {
+		t.Fatalf("last week = %+v", got)
+	}
+	s.activity.contributors.period = contributorRangeAll
+	if got := s.visibleContributors(); len(got) != 2 {
+		t.Fatalf("all time = %+v", got)
+	}
+}

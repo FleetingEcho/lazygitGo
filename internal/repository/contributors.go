@@ -57,6 +57,13 @@ func (s *gitSession) ContributorSummary(ctx context.Context, branch string) (Con
 // after the Unix time since (0 for the whole history), so a short period of a
 // huge history is a short read.
 func (s *gitSession) ContributorSummarySince(ctx context.Context, branch string, since int64) (ContributorSummary, error) {
+	return s.ContributorSummaryBetween(ctx, branch, since, 0)
+}
+
+// ContributorSummaryBetween is ContributorSummarySince that also stops at the
+// Unix time until (0 for no end), so one past year of a huge history is a short
+// read that its newer commits cannot crowd out.
+func (s *gitSession) ContributorSummaryBetween(ctx context.Context, branch string, since, until int64) (ContributorSummary, error) {
 	if err := ctx.Err(); err != nil {
 		return ContributorSummary{}, err
 	}
@@ -71,6 +78,9 @@ func (s *gitSession) ContributorSummarySince(ctx context.Context, branch string,
 	if since > 0 {
 		args = append(args, fmt.Sprintf("--since=%d", since))
 	}
+	if until > 0 {
+		args = append(args, fmt.Sprintf("--until=%d", until))
+	}
 	if branch == "" {
 		args = append(args, overviewHistoryScope...)
 	} else {
@@ -82,6 +92,41 @@ func (s *gitSession) ContributorSummarySince(ctx context.Context, branch string,
 		return ContributorSummary{}, fmt.Errorf("read contributors: %w", err)
 	}
 	return summarizeContributors(output), nil
+}
+
+// FirstCommitTime is the Unix time of the oldest commit in the history of
+// branch (every branch when empty), 0 when there is none: the first of the
+// root commits, which are few even in a huge history.
+func (s *gitSession) FirstCommitTime(ctx context.Context, branch string) (int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	branch = strings.TrimSpace(branch)
+	if strings.HasPrefix(branch, "-") {
+		return 0, fmt.Errorf("read first commit: invalid branch %q", branch)
+	}
+	if !s.historyReadable(branch) {
+		return 0, nil
+	}
+	args := []string{"git", "log", "--max-parents=0", "--format=%at"}
+	if branch == "" {
+		args = append(args, overviewHistoryScope...)
+	} else {
+		args = append(args, s.qualifyCommitFilterBranch(branch))
+	}
+	args = append(args, "--")
+	output, err := s.cmd.New(args).RunWithOutput()
+	if err != nil {
+		return 0, fmt.Errorf("read first commit: %w", err)
+	}
+	var first int64
+	for _, line := range strings.Split(output, "\n") {
+		at, err := strconv.ParseInt(strings.TrimSpace(line), 10, 64)
+		if err == nil && at > 0 && (first == 0 || at < first) {
+			first = at
+		}
+	}
+	return first, nil
 }
 
 // summarizeContributors aggregates `git log` output into the summary.

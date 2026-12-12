@@ -45,6 +45,9 @@ var contributorRanges = []contributorRange{
 }
 
 // contributorShare is one contributor's commits within the period.
+// cockpitTopContributors is how many people the overview names; more crowd it.
+const cockpitTopContributors = 4
+
 type contributorShare struct {
 	Contributor repository.Contributor
 	Commits     int
@@ -63,9 +66,9 @@ type contributorRangeStats struct {
 	Total  int
 	// Top is everyone active in the period, most commits first.
 	Top []contributorShare
-	// TopFiveShare is the percentage of the period's commits made by the five
-	// most active contributors.
-	TopFiveShare int
+	// TopShare is the percentage of the period's commits made by the
+	// cockpitTopContributors most active contributors.
+	TopShare int
 	// Buckets are the commits per chart bar, oldest first; BucketStart is the
 	// Unix time of the first bar's start and BucketSeconds the width of a bar.
 	Buckets       []int
@@ -135,13 +138,13 @@ func computeContributorRange(summary repository.ContributorSummary, period int, 
 	sort.SliceStable(stats.Top, func(i, j int) bool { return stats.Top[i].Commits > stats.Top[j].Commits })
 	topCommits := 0
 	for index, share := range stats.Top {
-		if index == 5 {
+		if index == cockpitTopContributors {
 			break
 		}
 		topCommits += share.Commits
 	}
 	if stats.Commits > 0 {
-		stats.TopFiveShare = topCommits * 100 / stats.Commits
+		stats.TopShare = topCommits * 100 / stats.Commits
 	}
 	return stats
 }
