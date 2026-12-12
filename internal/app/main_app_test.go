@@ -100,6 +100,9 @@ func TestViewOpensRepository(t *testing.T) {
 	if err := tt.Click("History"); err != nil {
 		t.Fatal(err)
 	}
+	updated.pump(t, tt, "the history", func() bool {
+		return tt.HasText("Native history") && tt.HasText("Ada <ada@example.com>") && tt.HasText("Soft reset to this commit")
+	})
 	if !tt.HasText("Native history") || !tt.HasText("Ada <ada@example.com>") {
 		t.Fatalf("history not shown in texts %q", tt.Texts())
 	}

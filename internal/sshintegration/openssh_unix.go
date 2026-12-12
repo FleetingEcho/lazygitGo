@@ -197,6 +197,12 @@ func secureStateDir(t testing.TB) string {
 	if err != nil {
 		openSSHUnavailable(t, "local OpenSSH integration cannot locate a secure state parent: %v", err)
 	}
+	if reason := insecureAncestor(workingDir); reason != "" {
+		// StrictModes refuses keys under a parent others can write, and the
+		// state is kept in the checkout; a checkout under /tmp, as a throwaway
+		// worktree is, cannot pass. That is the machine, not the code.
+		openSSHUnavailable(t, "local OpenSSH integration needs a checkout whose parent directories only the owner or root can write: %s", reason)
+	}
 	stateDir, err := os.MkdirTemp(workingDir, ".openssh-state-")
 	if err != nil {
 		openSSHUnavailable(t, "local OpenSSH integration cannot create isolated server state inside the working directory: %v", err)
@@ -324,5 +330,30 @@ func environmentConstraint(output string) string {
 		return "the environment denies unprivileged user/group setup"
 	default:
 		return ""
+	}
+}
+
+// insecureAncestor names the first directory above (or at) dir that sshd's
+// StrictModes would refuse: owned by someone else than the user or root, or
+// writable by its group or by anyone.
+func insecureAncestor(dir string) string {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		resolved = dir
+	}
+	for current := resolved; ; current = filepath.Dir(current) {
+		info, err := os.Stat(current)
+		if err != nil {
+			return current + ": " + err.Error()
+		}
+		if info.Mode().Perm()&0o022 != 0 {
+			return current + " is writable by its group or by others"
+		}
+		if stat, ok := info.Sys().(*syscall.Stat_t); ok && stat.Uid != 0 && int(stat.Uid) != os.Geteuid() {
+			return current + " belongs to another user"
+		}
+		if current == filepath.Dir(current) {
+			return ""
+		}
 	}
 }

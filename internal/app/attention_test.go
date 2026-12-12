@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"sync"
 	"testing"
 
@@ -176,7 +177,7 @@ func TestAttentionOperationsRequireConfirmationAndCancel(t *testing.T) {
 				// mutations: only later calls count toward this guarantee.
 				h.waitFor(t, "commit details", func() bool { return h.app.commitDiffState != nil })
 			}
-			before := len(calls.all())
+			before := len(repositoryChanges(calls.all()))
 			tc.run(h.app)
 			if tc.name == "push" {
 				h.waitFor(t, "push confirmation", func() bool { return h.app.confirm != nil && !h.app.confirm.disabled })
@@ -189,13 +190,13 @@ func TestAttentionOperationsRequireConfirmationAndCancel(t *testing.T) {
 			}
 			h.refresh()
 			h.refresh()
-			if h.app.actionBusy || len(calls.all()) != before {
+			if h.app.actionBusy || len(repositoryChanges(calls.all())) != before {
 				t.Fatal("operation ran before confirmation")
 			}
 			h.tester.Key(0, ui.KeyEscape)
 			h.refresh()
 			h.refresh()
-			if h.app.confirm != nil || h.app.actionBusy || len(calls.all()) != before {
+			if h.app.confirm != nil || h.app.actionBusy || len(repositoryChanges(calls.all())) != before {
 				t.Fatal("cancel did not leave repository untouched")
 			}
 		})
@@ -243,4 +244,27 @@ func TestReversibleOperationsRunWithoutAConfirmationDialog(t *testing.T) {
 			h.waitFor(t, tc.name+" call", func() bool { return len(calls.all()) > before })
 		})
 	}
+}
+
+// repositoryChanges keeps the calls that can change the repository. The reads
+// the page makes for what it shows (the commit's files and diff, the list)
+// come as the background work gets its turn, which on a machine with few cores
+// can be after a test took its count.
+func repositoryChanges(calls []string) []string {
+	reads := []string{"search-commits", "commit-files:", "commit-file-diff:", "diff:", "commit-file-patch:", "file-commits:",
+		"recent-commits", "blame-", "compare-", "stash-files:", "stash-file-diff:", "resolve-commit:", "custom-preview", "working-tree-file-patch:"}
+	var out []string
+	for _, call := range calls {
+		read := false
+		for _, prefix := range reads {
+			if strings.HasPrefix(call, prefix) {
+				read = true
+				break
+			}
+		}
+		if !read {
+			out = append(out, call)
+		}
+	}
+	return out
 }
