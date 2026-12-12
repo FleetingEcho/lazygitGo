@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -334,5 +335,69 @@ func TestLineHistoryPreviewSelectionFillsTheLines(t *testing.T) {
 	h.refresh()
 	if state.firstDraft != "2" || state.lastDraft != "3" {
 		t.Fatalf("the selection filled %q-%q", state.firstDraft, state.lastDraft)
+	}
+}
+
+// Selecting code in the form's file preview fills the line fields at once, as
+// the fields only read their strings when drawn.
+func TestSelectingInTheLineHistoryPreviewFillsTheFields(t *testing.T) {
+	h, _ := guardedTestApp(t, nil)
+	h.app.code.files, h.app.code.filesLoaded = []string{"notes.txt"}, true
+	h.app.openLineHistoryForm()
+	h.app.lineHistory.pathDraft = "notes.txt"
+	h.refresh()
+	h.refresh()
+	view := h.app.lineHistory.preview
+	if view == nil {
+		t.Skip("the form shows no preview in this harness")
+	}
+	view.Buffer.Reset("one\ntwo\nthree\nfour\nfive\n")
+	h.refresh()
+	start, end := view.Buffer.Offset(editor.Pos{Line: 1}), view.Buffer.Offset(editor.Pos{Line: 3, Col: 2})
+	view.SetSelections(editor.Selection{Anchor: start, Head: end})
+	h.tester.Frame()
+	h.refresh()
+	if got := h.app.lineHistory; got.firstDraft != "2" || got.lastDraft != "4" {
+		t.Fatalf("the fields hold %q-%q", got.firstDraft, got.lastDraft)
+	}
+}
+
+// Naming another file drops the lines, the branch and the results that were for
+// the first one, so the form starts from nothing again.
+func TestChangingTheLineHistoryFileStartsOver(t *testing.T) {
+	h, _ := guardedTestApp(t, nil)
+	h.app.openLineHistoryForm()
+	h.refresh()
+	h.app.lineHistory.pathDraft, h.app.lineHistory.firstDraft, h.app.lineHistory.lastDraft = "up.go", "2", "3"
+	h.app.searchLineHistory()
+	h.waitFor(t, "the search", func() bool { return len(h.app.lineHistory.changes) == 1 && !h.app.lineHistory.loading })
+	h.refresh()
+	h.app.lineHistory.pathDraft = "other.go"
+	h.refresh()
+	h.refresh()
+	got := h.app.lineHistory
+	if got.path != "" || len(got.changes) != 0 || got.firstDraft != "" || got.lastDraft != "" || got.pathDraft != "other.go" {
+		t.Fatalf("the form kept the old search: path=%q changes=%d lines=%q-%q file=%q", got.path, len(got.changes), got.firstDraft, got.lastDraft, got.pathDraft)
+	}
+}
+
+// The arrow keys in the File field move through the matching files.
+func TestArrowKeysMoveThroughTheLineHistoryFileMatches(t *testing.T) {
+	h, _ := guardedTestApp(t, nil)
+	h.app.code.files, h.app.code.filesLoaded = []string{"a/Makefile", "b/Makefile", "c/Makefile"}, true
+	h.app.openLineHistoryForm()
+	h.refresh()
+	if err := h.tester.Click("File"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Type("makefile")
+	h.refresh()
+	h.press(t, ui.KeyDown)
+	if h.app.lineHistory.fileCursor != 1 {
+		t.Fatalf("Down did not move the cursor: %d (choices %q)", h.app.lineHistory.fileCursor, h.app.lineHistoryFileChoices())
+	}
+	h.press(t, ui.KeyUp)
+	if h.app.lineHistory.fileCursor != 0 {
+		t.Fatalf("Up did not move the cursor back: %d", h.app.lineHistory.fileCursor)
 	}
 }
