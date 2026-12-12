@@ -522,7 +522,7 @@ func TestParseOperationChangesKeepsPatchLinesApart(t *testing.T) {
 		t.Fatalf("commits = %+v", got.Commits)
 	}
 	first := got.Commits[0]
-	if !first.Added || first.ChangeID != "pywoztln" || first.CommitID != "54e3dd8b" || first.Subject != "add wip file" || len(first.Files) != 0 {
+	if !first.Added || first.ChangeID != "pywoztln" || first.CommitID != "54e3dd8b" || first.Subject != "add wip file" || len(first.Files) != 2 {
 		t.Errorf("first commit = %+v", first)
 	}
 	second := got.Commits[1]
