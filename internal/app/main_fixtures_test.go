@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 type openResult struct {
@@ -1185,4 +1187,30 @@ func (f fakeSession) OpenPullRequest(_ context.Context, branch string) (string, 
 
 func (f fakeSession) CheckPullRequestReady(context.Context) error {
 	return nil
+}
+
+// pump draws frames and runs the updates that arrive, as the UI loop would,
+// until the condition holds. A test that clicked something whose work runs in
+// the background cannot know how many updates it takes: on a machine with few
+// cores the work gets its turn late, and one flush before the check is a guess.
+func (u *updates) pump(t *testing.T, tt *ui.Tester, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		u.flushPending()
+		redraw()
+		tt.Frame()
+		finishFrames(tt)
+		if cond() {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		select {
+		case <-u.done:
+			u.runPending()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 }

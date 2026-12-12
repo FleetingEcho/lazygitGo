@@ -25,12 +25,17 @@ func TestEnterInTheBranchRenameFieldRenamesTheBranch(t *testing.T) {
 	h.tester.Key(0, ui.KeyEnter)
 	h.refresh()
 	h.settle(t)
-	found := false
-	for _, call := range calls.all() {
-		if len(call) > 7 && call[:7] == "rename:" && call[len(call)-len(">renamed-by-enter"):] == ">renamed-by-enter" {
-			found = true
+	renamed := func() bool {
+		for _, call := range calls.all() {
+			if len(call) > 7 && call[:7] == "rename:" && call[len(call)-len(">renamed-by-enter"):] == ">renamed-by-enter" {
+				return true
+			}
 		}
+		return false
 	}
+	// The rename runs in the background; settle does not know it is coming.
+	h.waitFor(t, "the branch rename", renamed)
+	found := renamed()
 	if !found {
 		t.Fatalf("Enter did not rename the branch: calls=%v confirm=%v", calls.all(), h.app.confirm != nil)
 	}

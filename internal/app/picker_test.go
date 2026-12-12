@@ -144,6 +144,7 @@ func TestCreatedFolderDoesNotOfferGitWhenGitIsUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForEditorOnlyOpen(t, a, tt, updated)
+	updated.pump(t, tt, "the missing Git explanation", func() bool { return tt.HasText("Download Git") })
 	if tt.HasText("Use Git in this folder?") {
 		t.Fatalf("Git initialization was offered without Git on PATH: %q", tt.Texts())
 	}

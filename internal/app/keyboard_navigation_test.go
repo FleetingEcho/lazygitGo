@@ -602,9 +602,14 @@ func TestClickThatOpensAMenuLeavesTheFocusInIt(t *testing.T) {
 	if _, ok := h.tester.Find("Customize theme"); !ok {
 		t.Fatal("the Theme menu did not open")
 	}
-	for _, info := range h.tester.AccessAll() {
-		if info.Focused && info.Name != "" {
-			t.Fatalf("the focus left the open menu for %q", info.Name)
+	// The menu's first item may share the opener's name, so the focus is asked
+	// where it is, not what it is called: it must be inside the open menu.
+	if !h.app.keyWindow.FocusInOverlay() {
+		for _, info := range h.tester.AccessAll() {
+			if info.Focused {
+				t.Fatalf("the focus left the open menu for %q", info.Name)
+			}
 		}
+		t.Fatal("the focus left the open menu")
 	}
 }

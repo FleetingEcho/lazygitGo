@@ -129,6 +129,14 @@ func (a *app) tryButton(j int, options ...ui.FocusOptions) bool {
 		return false
 	}
 	a.restoreQuietRing()
+	// The keyboard moved the focus here (a click's settlement passes Silent),
+	// so the ring shows, whatever input the window saw last: a key a shortcut
+	// handles does not count as keyboard input for it.
+	if len(options) == 0 {
+		options = []ui.FocusOptions{{FocusVisible: true}}
+	} else if !options[0].Silent {
+		options[0].FocusVisible = true
+	}
 	handle.Focus(options...)
 	if !handle.FocusWithin() {
 		return false

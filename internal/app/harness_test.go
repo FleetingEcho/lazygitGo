@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -41,6 +42,10 @@ type harness struct {
 func (h *harness) settle(t *testing.T) {
 	t.Helper()
 	for range 8 {
+		// On one core a background read a click just started has not run until
+		// this goroutine yields; without it the checks below see "nothing
+		// pending" while the work is still waiting for a turn.
+		yieldToBackground()
 		if h.app.state == stateReady && len(h.updates.done) == 0 {
 			break
 		}
@@ -52,6 +57,7 @@ func (h *harness) settle(t *testing.T) {
 
 // refresh shows state a test or an update changed directly.
 func (h *harness) refresh() {
+	yieldToBackground()
 	// redraw also reaches a view a test made without the app's root.
 	redraw()
 	h.tester.Frame()
@@ -85,6 +91,21 @@ func (h *harness) press(t *testing.T, key ui.Key) {
 // rightClick opens the context menu of the element showing label.
 func (h *harness) rightClick(t *testing.T, label string) {
 	t.Helper()
+	// The row is found where the last layout put it; let the frames the page
+	// asked for run first, or the click lands where the row used to be.
+	for range 4 {
+		h.refresh()
+	}
+	// The list may be rebuilt for state the test just changed; on a busy
+	// machine that takes more than the frames above.
+	for i := 0; i < 300; i++ {
+		if _, ok := h.tester.Find(label); ok {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+		h.updates.flushPending()
+		h.refresh()
+	}
 	r, found := h.tester.Find(label)
 	// A list row, when one has the name: the same text also shows in titles
 	// and notices.
@@ -253,6 +274,25 @@ func menuTestAppWithCalls(t *testing.T) (*harness, *callRecorder) {
 // for one, so its labels show as texts.
 func (h *harness) requireMenuLabels(t *testing.T, want ...string) {
 	t.Helper()
+	// A menu opens a frame or two after the click, later on a busy machine.
+	for range 100 {
+		missing := false
+		texts := h.texts()
+		for _, label := range want {
+			if group, grouped := commitMenuGroups[label]; grouped && !slices.Contains(texts, label) {
+				label = group
+			}
+			if !slices.Contains(texts, label) {
+				missing = true
+			}
+		}
+		if !missing {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+		h.updates.flushPending()
+		h.refresh()
+	}
 	texts := h.texts()
 	for _, label := range want {
 		// An action the commit menu groups in a submenu is not drawn until the
@@ -584,6 +624,7 @@ func settleShot(t *testing.T, tt *ui.Tester, updated *updates, cond func() bool)
 	}
 	redraw()
 	tt.Frame()
+	finishFrames(tt)
 }
 
 type screenshotOpener struct {
@@ -1337,4 +1378,13 @@ func realCommandHarness(t *testing.T) (*app, *ui.Tester, *updates) {
 	// watcher, command-log listener and child processes with the test.
 	t.Cleanup(s.shutdown)
 	return a, tester, updated
+}
+
+// yieldToBackground lets the goroutines the app started run, which a test on
+// fewer cores than goroutines would not otherwise see run before it looks.
+func yieldToBackground() {
+	for range 8 {
+		runtime.Gosched()
+	}
+	time.Sleep(time.Millisecond)
 }

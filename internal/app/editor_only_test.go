@@ -76,6 +76,7 @@ func TestHomeAutomaticallyOpensPlainFolderAndExplainsEditorMode(t *testing.T) {
 				t.Fatalf("unexpected Home fallback: root=%q, sections=%v, initialized=%v, offer=%q",
 					a.snapshot.Root, a.visibleSections(), opener.inited, a.offerInitPath)
 			}
+			updated.pump(t, tt, "the offer to use Git", func() bool { return tt.HasText("Use Git in this folder?") })
 			if !tt.HasText("Use Git in this folder?") || !tt.HasText("Never show again") {
 				t.Fatalf("Home opened a plain folder without offering Git: %q", tt.Texts())
 			}
