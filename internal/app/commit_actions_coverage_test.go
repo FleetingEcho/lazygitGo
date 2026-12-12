@@ -287,27 +287,28 @@ func commitCommands() []commitCommand {
 				}
 				h.app.bisectGoodRef = coverageParent
 				h.refresh()
-				h.clickAndSettle(t, "Start bisect")
-				confirmed("Start Bisect", "bisect-start:"+coverageHash+":"+coverageParent)(t, h, calls)
+				h.clickAndSettle(t, "Start")
+				// The form says which is bad and which good: it starts without asking again.
+				h.waitForCall(t, calls, "bisect-start:"+coverageHash+":"+coverageParent)
 			},
 		},
 		{
 			name:     "mark commit good during a bisect",
 			controls: []commitControl{menuControl("Mark commit good (bisect)")},
 			prepare:  bisectActive,
-			verify:   confirmed("Mark Bisect Commit", "bisect-mark:good:"+coverageHash),
+			verify:   markedWithoutAsking("bisect-mark:good:" + coverageHash),
 		},
 		{
 			name:     "mark commit bad during a bisect",
 			controls: []commitControl{menuControl("Mark commit bad (bisect)")},
 			prepare:  bisectActive,
-			verify:   confirmed("Mark Bisect Commit", "bisect-mark:bad:"+coverageHash),
+			verify:   markedWithoutAsking("bisect-mark:bad:" + coverageHash),
 		},
 		{
 			name:     "skip commit during a bisect",
 			controls: []commitControl{menuControl("Skip commit (bisect)")},
 			prepare:  bisectActive,
-			verify:   confirmed("Mark Bisect Commit", "bisect-mark:skip:"+coverageHash),
+			verify:   markedWithoutAsking("bisect-mark:skip:" + coverageHash),
 		},
 		{
 			name:     "cherry-pick",
@@ -509,5 +510,16 @@ func TestReflogCountTooltipExplainsHowToSeeMore(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// markedWithoutAsking checks the mark reaches the session with no confirmation.
+func markedWithoutAsking(call string) func(*testing.T, *harness, *callRecorder) {
+	return func(t *testing.T, h *harness, calls *callRecorder) {
+		t.Helper()
+		if h.app.confirm != nil {
+			t.Fatal("marking a bisect commit asked for a confirmation")
+		}
+		h.waitForCall(t, calls, call)
 	}
 }

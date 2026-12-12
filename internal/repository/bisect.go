@@ -154,6 +154,12 @@ func (s *gitSession) BisectStart(ctx context.Context, badRef string, goodCommit 
 	}
 	args = append(args, "--")
 	if out, err := s.cmd.New(args).RunWithOutput(); err != nil {
+		// Git records the session before it checks the first commit out, so a
+		// checkout that fails leaves a bisect running at nothing: end it.
+		_, _ = s.cmd.New([]string{"git", "bisect", "reset"}).RunWithOutput()
+		if strings.Contains(out, "would be overwritten") {
+			return fmt.Errorf("bisect: it checks other commits out, which would overwrite your changes to some files. Commit or stash them, then start again.%s", commandOutputSummary(out))
+		}
 		return fmt.Errorf("bisect start: %w%s", err, commandOutputSummary(out))
 	}
 	return nil

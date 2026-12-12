@@ -1090,6 +1090,13 @@ type app struct {
 	showCommitRewordForm bool
 	showBisectForm       bool
 	bisectBadCommit      repository.Commit
+	bisectBadRef         string
+	bisectStash          bool
+	bisectStashed        bool
+	bisectBadKind        string
+	bisectBadTip         string
+	bisectGoodKind       string
+	bisectGoodTip        string
 	showExportPatchForm  bool
 	exportPatchDir       string
 	exportPatchCommits   []repository.Commit
