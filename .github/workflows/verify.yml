@@ -111,9 +111,34 @@ jobs:
       - name: Race-test shared repository and agent state
         run: scripts/test-shard.sh ${{ matrix.pkg }} ${{ matrix.shard }} ${{ matrix.shards }} -race -timeout=30m
 
+  jj:
+    name: Jujutsu integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LAZYGITGO_TEST_REQUIRE_JJ: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install jj 0.48.0
+        run: |
+          archive="$RUNNER_TEMP/jj-v0.48.0-x86_64-unknown-linux-musl.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" \
+            https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-x86_64-unknown-linux-musl.tar.gz
+          echo "8b9f6a597d9c06a6e12cc4462438ce0b19c8bf493344423f8d66a099601ffd2e  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/jj-bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/jj-bin" ./jj
+          echo "$RUNNER_TEMP/jj-bin" >> "$GITHUB_PATH"
+      - name: Test colocated repositories
+        run: |
+          jj --version
+          go test -count=1 -timeout=5m ./internal/repository ./internal/app -run 'TestJJ|TestGitCommandAllowedInJJ'
+
   build-smoke:
     name: ${{ matrix.name }} build and smoke
-    needs: [lint, test, race]
+    needs: [lint, test, race, jj]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:

@@ -146,17 +146,17 @@ func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 	} else if a.snapshot.Operation != "" {
 		mergeReason = trf("Finish or abort the %s operation first.", a.snapshot.Operation)
 	}
-	mergeItem := m.Item(tr("Merge into current branch")).Disabled(detailsDisabled || mergeReason != "")
+	mergeItem := m.Item(tr("Merge into current branch")).Disabled(detailsDisabled || !a.canMutateGitWorkspace() || mergeReason != "")
 	if mergeReason != "" {
 		mergeItem.Tooltip(mergeReason)
 	}
 	mergeItem.OnClick(handler(func() {
 		a.openTagAction(tag, tagActionMerge)
 	}))
-	m.Item(tr("Create branch from tag")).Disabled(detailsDisabled).OnClick(handler(func() {
+	m.Item(tr("Create branch from tag")).Disabled(detailsDisabled || !a.canMutateGitWorkspace()).OnClick(handler(func() {
 		a.openTagAction(tag, tagActionCreateBranch)
 	}))
-	m.Item(tr("Checkout tag")).Disabled(detailsDisabled).OnClick(handler(func() {
+	m.Item(tr("Checkout tag")).Disabled(detailsDisabled || !a.canMutateGitWorkspace()).OnClick(handler(func() {
 		a.openTagAction(tag, tagActionCheckout)
 	}))
 	m.Item(tr("Show target in Graph")).Disabled(detailsDisabled || !a.sectionVisible(sectionGraph)).OnClick(handler(func() {

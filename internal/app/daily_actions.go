@@ -123,6 +123,9 @@ func (a *app) compareSelectedCommit(parent bool) {
 // commit has no first parent, so Shift+H has nothing to compare for it.
 func (a *app) compareCommit(commit repository.Commit, parent bool) {
 	from, to := commit.Hash, "HEAD"
+	if a.jjMode() && a.snapshot.HeadHash != "" {
+		to = a.snapshot.HeadHash
+	}
 	if parent {
 		if len(commit.Parents) == 0 {
 			return

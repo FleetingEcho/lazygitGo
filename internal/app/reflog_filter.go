@@ -117,7 +117,7 @@ func (f reflogFilter) matches(entry repository.Commit) bool {
 			return false
 		}
 	}
-	if f.Hash != "" && !strings.Contains(strings.ToLower(entry.Hash), strings.ToLower(f.Hash)) {
+	if f.Hash != "" && !strings.Contains(strings.ToLower(entry.ReflogID()), strings.ToLower(f.Hash)) {
 		return false
 	}
 	if !f.Since.IsZero() || !f.Until.IsZero() {

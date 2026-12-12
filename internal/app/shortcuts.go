@@ -398,8 +398,10 @@ func (a *app) pageKeys(bind keyBinder) {
 	a.onGlobalKey(bind, "global/search", a.focusActiveSearch)
 	if !a.editorOnlyWorkspace() {
 		a.onGlobalKey(bind, "global/shell-prompt", a.openCommandPrompt)
-		a.onGlobalKey(bind, "global/undo", a.confirmUndo)
-		a.onGlobalKey(bind, "global/redo", a.confirmRedo)
+		if a.canMutateGitWorkspace() {
+			a.onGlobalKey(bind, "global/undo", a.confirmUndo)
+			a.onGlobalKey(bind, "global/redo", a.confirmRedo)
+		}
 	}
 	// The digits number the sections that show, so 1 is always the first
 	// sidebar row even after some are hidden.

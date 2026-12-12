@@ -808,7 +808,7 @@ func (a *app) behaviorSettings() {
 			a.safetyJournalSetting()
 			ui.Divider()
 			inverted("Read jj repositories with jj", "", &a.settings.DisableJJ)
-			settingsNote(tr("In a colocated jj repository, History shows the jj log and Reflog shows the jj operation log. Git actions that change history or the working copy are turned off. Fetch, push and tags still work. The change applies to repositories that you open after it."), 1).
+			settingsNote(tr("In a colocated jj repository, History shows the jj log and Reflog shows the jj operation log. Git actions that change history or the working copy are turned off. Fetch and tag actions are available. The change applies to repositories that you open after it."), 1).
 				Style(s.MaxWidth(480))
 			ui.Divider()
 			ui.Text(tr("Background fetch")).Style(s.FontWeight(s.Bold))

@@ -99,7 +99,8 @@ func (a *app) openFileHistoryFrom(path string, origin repository.Commit) {
 		a.fileHistoryError = "No repository is open."
 		return
 	}
-	ctx := a.repositoryWork.Context()
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
+	a.fileHistoryReadContext = ctx
 	if origin.Hash != "" {
 		// Show the entry point's details immediately. The completed Git log
 		// replaces this provisional row and selects the same commit by hash.
@@ -120,7 +121,7 @@ func (a *app) openFileHistoryFrom(path string, origin repository.Commit) {
 			a.fileHistoryLoading = false
 			a.fileHistoryCommits = nil
 			a.storeFileHistoryPage(commits, read, more)
-			if err == nil && len(commits) > 0 {
+			if err == nil && len(commits) > 0 && !a.jjMode() {
 				a.fileHistoryFollowing = true
 				go a.followFileHistoryRenames(ctx, session, path, origin, token)
 			}
@@ -263,7 +264,10 @@ func (a *app) loadMoreFileHistory() {
 	skip := a.fileHistoryRead
 	token := a.fileHistoryToken
 	a.fileHistoryLoadingMore = true
-	ctx := a.repositoryWork.Context()
+	ctx := a.fileHistoryReadContext
+	if ctx == nil {
+		ctx = a.repositoryWork.Context()
+	}
 	go func() {
 		defer a.recoverBackground()
 		history := requireHistorySession(session)
@@ -314,6 +318,7 @@ func (a *app) storeFileHistoryPage(commits []repository.Commit, read int, more b
 // closeFileHistory hides the drawer and drops every read it had in flight.
 func (a *app) closeFileHistory() {
 	a.fileHistoryOpen = false
+	a.fileHistoryReadContext = nil
 	a.fileHistoryCloseIfEmpty = false
 	a.fileHistoryFollowing = false
 	a.fileHistoryToken++

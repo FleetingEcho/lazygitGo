@@ -50,6 +50,10 @@ func (s *gitSession) withCommitLineStats(ctx context.Context, commits []Commit) 
 	s.commitTotalsMu.Lock()
 	defer s.commitTotalsMu.Unlock()
 	for i := range commits {
+		if s.jj.enabled() && commitUsesJJDiff(commits[i]) {
+			commits[i].StatsSkipped, commits[i].StatsPending = true, false
+			continue
+		}
 		if stat, ok := s.commitTotals[commits[i].Hash]; ok {
 			commits[i].LinesAdded, commits[i].LinesDeleted = stat.added, stat.deleted
 			commits[i].StatsSkipped = stat.skipped
@@ -85,6 +89,10 @@ func (s *gitSession) readCommitLineStats(ctx context.Context, commits []Commit) 
 	uncached := make(map[string]bool, len(commits))
 	var pending []string
 	for _, commit := range commits {
+		if s.jj.enabled() && commitUsesJJDiff(commit) {
+			s.commitTotals[commit.Hash] = commitLineStats{skipped: true}
+			continue
+		}
 		if uncached[commit.Hash] {
 			continue
 		}

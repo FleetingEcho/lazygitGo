@@ -715,12 +715,15 @@ on the SSH host:
 - A **jj** badge beside the repository name in the header shows that jj reads
   the repository.
 - Each refresh records the working tree in the working-copy commit.
-- **History** shows the log of your `revsets.log` revset. Each commit shows its
-  change ID and the marks *Working copy*, *Conflict*, *Empty* and *Immutable*.
-- **Reflog** shows the jj operation log.
-- The header names the bookmarks of the working-copy commit, or of its parent.
-- Git actions that change the history or the working copy are turned off.
-  Fetch, push and tags still work. Use jj for all other changes.
+- **History** follows your `revsets.log` setting. **Graph** can show the
+  working-copy ancestry, one bookmark's history, or all visible commits.
+  History and Graph filters read jj revisions.
+- **Changes** shows edits to `@` and marks jj conflicts. For a merge, the diff
+  is based on the automatic merge of its parents.
+- **Reflog** lists jj operations. Select an operation to see its summary.
+- The header uses the bookmarks on the working-copy commit or its parents.
+- Fetch and tag actions are available. Use the jj CLI for staging
+  alternatives, commits, bookmark changes, and branch synchronization.
 
 To open these repositories with Git only, turn off **Settings → Read jj
 repositories with jj**. The change applies to repositories that you open after

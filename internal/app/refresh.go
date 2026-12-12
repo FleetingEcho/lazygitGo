@@ -380,7 +380,7 @@ func (a *app) reloadVisibleCommitHistory(count int) {
 	token := a.commitsToken
 	a.commitsLoading = true
 	a.commitsError = ""
-	ctx := a.repositoryWork.Context()
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
 	go func() {
 		defer a.recoverBackground()
 		commits, err := requireHistorySession(session).RecentCommits(ctx, count, 0)
@@ -392,6 +392,12 @@ func (a *app) reloadVisibleCommitHistory(count int) {
 			if err != nil {
 				a.commitsError = safeError(err)
 				return isCommitSection(a.workspaceTab)
+			}
+			if isCommitSection(a.workspaceTab) && !a.commitQueryFor(a.workspaceTab).narrows() {
+				index := a.selectedCommit
+				hash := commitHashAt(a.snapshot.Commits, index)
+				changeID := commitChangeIDAt(a.snapshot.Commits, index)
+				a.selectedCommit = selectedRevisionIndex(commits, hash, changeID, index)
 			}
 			a.snapshot.Commits = commits
 			a.commitsMore = len(commits) == count
@@ -563,7 +569,7 @@ func refsSignature(snapshot repository.Snapshot) string {
 		reflog = reflog[:repository.SnapshotCommitLimit]
 	}
 	for _, commit := range reflog {
-		fmt.Fprintf(&b, "%s\x00%s\x00", commit.Hash, commit.Subject)
+		fmt.Fprintf(&b, "%s\x00%s\x00", commit.ReflogID(), commit.Subject)
 	}
 	// Bisect lives in the gitdir rather than a ref, but its banner belongs
 	// to the workspace view just like the operation in progress. Without

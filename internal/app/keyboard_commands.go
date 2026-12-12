@@ -311,14 +311,14 @@ func (a *app) registerGitCommands(bind keyBinder) {
 	// on the same key: a selected tag's Push tag keeps its P over global push.
 	scoped := map[boundKey]bool{}
 	for i, command := range commands {
-		if inScope(command) && command.group != "Everywhere" {
+		if inScope(command) && command.group != "Everywhere" && a.allowsRepositoryShortcut(command) {
 			for _, b := range keys.byID[refs[i].id] {
 				scoped[b] = true
 			}
 		}
 	}
 	for i, command := range commands {
-		if blameOpen && command.group == "Changes" {
+		if !a.allowsRepositoryShortcut(command) || (blameOpen && command.group == "Changes") {
 			continue
 		}
 		if command.group != "Everywhere" && !inScope(command) {
