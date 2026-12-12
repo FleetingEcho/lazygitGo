@@ -15,10 +15,10 @@ var missingConfirmationTranslations = map[string]map[string]string{
 		"Mark Bisect Commit":    "标记二分查找提交",
 		"Mark commit":           "标记提交",
 		"Reset Bisect":          "重置二分查找",
-		"Apply Mailbox Patch":   "应用邮件补丁",
+		"Apply Mailbox Patch":   "应用 mbox 格式补丁",
 		"Apply patch":           "应用补丁",
 		"Open Pull Request":     "打开拉取请求",
-		"Delete Stale Branches": "删除过时分支",
+		"Delete Stale Branches": "删除上游已不存在的分支",
 	},
 	"zh-Hant": {
 		"Discard Saved File": "捨棄已儲存檔案",
@@ -32,14 +32,14 @@ var missingConfirmationTranslations = map[string]map[string]string{
 		"Mark Bisect Commit":    "標記二分搜尋提交",
 		"Mark commit":           "標記提交",
 		"Reset Bisect":          "重設二分搜尋",
-		"Apply Mailbox Patch":   "套用郵件修補程式",
+		"Apply Mailbox Patch":   "套用 mbox 格式的修補程式",
 		"Apply patch":           "套用修補程式",
 		"Open Pull Request":     "開啟拉取請求",
-		"Delete Stale Branches": "刪除過時分支",
+		"Delete Stale Branches": "刪除上游已不存在的分支",
 	},
 	"ja": {
 		"Discard Saved File": "保存済みファイルを破棄",
-		"Mixed Reset":        "混合リセット",
+		"Mixed Reset":        "ミックスリセット",
 
 		"Edit Commit":       "コミットを編集",
 		"Checkout Commit":   "コミットをチェックアウト",
@@ -52,11 +52,11 @@ var missingConfirmationTranslations = map[string]map[string]string{
 		"Apply Mailbox Patch":   "メールボックス形式のパッチを適用",
 		"Apply patch":           "パッチを適用",
 		"Open Pull Request":     "プルリクエストを開く",
-		"Delete Stale Branches": "不要なブランチを削除",
+		"Delete Stale Branches": "上流ブランチがなくなったブランチを削除",
 	},
 	"es": {
 		"Discard Saved File": "Descartar archivo guardado",
-		"Mixed Reset":        "Restablecimiento mixto",
+		"Mixed Reset":        "Reset --mixed",
 
 		"Edit Commit":       "Editar commit",
 		"Checkout Commit":   "Cambiar a commit",
@@ -69,11 +69,11 @@ var missingConfirmationTranslations = map[string]map[string]string{
 		"Apply Mailbox Patch":   "Aplicar parche en formato mbox",
 		"Apply patch":           "Aplicar parche",
 		"Open Pull Request":     "Abrir pull request",
-		"Delete Stale Branches": "Eliminar ramas obsoletas",
+		"Delete Stale Branches": "Eliminar ramas cuyo upstream ya no existe",
 	},
 	"fr": {
 		"Discard Saved File": "Abandonner le fichier enregistré",
-		"Mixed Reset":        "Réinitialisation mixte",
+		"Mixed Reset":        "Reset --mixed",
 
 		"Edit Commit":       "Modifier le commit",
 		"Checkout Commit":   "Basculer sur le commit",
@@ -86,7 +86,7 @@ var missingConfirmationTranslations = map[string]map[string]string{
 		"Apply Mailbox Patch":   "Appliquer un patch au format mbox",
 		"Apply patch":           "Appliquer un patch",
 		"Open Pull Request":     "Ouvrir la pull request",
-		"Delete Stale Branches": "Supprimer les branches obsolètes",
+		"Delete Stale Branches": "Supprimer les branches dont la branche amont a disparu",
 	},
 }
 

@@ -8,7 +8,7 @@ var mergePathTranslations = []struct {
 	{"Default", "默认", "預設", "デフォルト", "Predeterminado", "Par défaut"},
 	{"Fast-forward only", "仅快进", "僅快轉", "早送りのみ", "Solo avance rápido", "Avance rapide seul"},
 	{"Merge commit", "合并提交", "合併提交", "マージコミット", "Commit de fusión", "Commit de fusion"},
-	{"Squash", "压缩", "壓縮", "スカッシュ", "Squash", "Squash"},
+	{"Squash", "压缩合并", "壓縮合併", "スカッシュ", "Squash", "Squash"},
 	{"Squashed %s into %s; commit the staged changes to finish", "已将 %s 压缩合并到 %s；提交暂存的改动即可完成", "已將 %s 壓縮合併到 %s；提交暫存的變更即可完成", "%s を %s にスカッシュしました。ステージした変更をコミットすると完了します", "Se combinó %[1]s en %[2]s; confirma los cambios preparados para terminar", "%s squashé dans %s ; validez les changements indexés pour terminer"},
 	{"Path", "路径", "路徑", "パス", "Ruta", "Chemin"},
 	{"Filter by path", "按路径筛选", "依路徑篩選", "パスで絞り込み", "Filtrar por ruta", "Filtrer par chemin"},
@@ -18,8 +18,8 @@ var mergePathTranslations = []struct {
 	{"Narrow the graph by message, hash, author, path and branch.", "按提交信息、哈希、作者、路径和分支筛选提交图。", "依訊息、雜湊、作者、路徑和分支篩選提交圖。", "メッセージ、ハッシュ、作成者、パス、ブランチでグラフを絞り込みます。", "Filtra el grafo por mensaje, hash, autor, ruta y rama.", "Filtrez le graphe par message, hash, auteur, chemin et branche."},
 	{"Fast-forward if possible, otherwise a merge commit", "能快进就快进，否则创建合并提交", "能快轉就快轉，否則建立合併提交", "可能なら早送り、できなければマージコミット", "Avance rápido si es posible; si no, commit de fusión", "Avance rapide si possible, sinon commit de fusion"},
 	{"No merge commit; refused if the branches have diverged", "不产生合并提交；分支分叉时会拒绝", "不產生合併提交；分支分岔時會拒絕", "マージコミットなし。分岐している場合は拒否", "Sin commit de fusión; se rechaza si las ramas han divergido", "Sans commit de fusion ; refusé si les branches ont divergé"},
-	{"Always record a merge commit", "总是记录一个合并提交", "一律記錄一個合併提交", "常にマージコミットを記録", "Crear siempre un commit de fusión", "Toujours créer un commit de fusion"},
-	{"Stage the changes to commit as one; nothing else may be staged", "改动放进暂存区，由你合成一个提交；暂存区须为空", "變更放進暫存區，由你合成一個提交；暫存區須為空", "変更をステージして 1 つにコミット。ステージは空である必要があります", "Prepara los cambios para un solo commit; no puede haber nada preparado", "Indexe les changements pour un seul commit ; l’index doit être vide"},
+	{"Always record a merge commit", "始终创建合并提交", "一律建立合併提交", "常にマージコミットを記録", "Crear siempre un commit de fusión", "Toujours créer un commit de fusion"},
+	{"Stage the changes to commit as one; nothing else may be staged", "暂存这些更改，以便合为一个提交。暂存区中不能有其他更改", "暫存這些變更，以便合為一個提交。暫存區中不能有其他變更", "変更をまとめてコミットできるようにステージします。他にステージ済みの変更がないことが条件です", "Preparar los cambios para un único commit. No puede haber otros cambios preparados", "Indexer les modifications pour créer un seul commit. Aucune autre modification ne doit être indexée"},
 }
 
 func init() {

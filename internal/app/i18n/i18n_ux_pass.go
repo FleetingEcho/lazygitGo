@@ -27,7 +27,7 @@ var uxPassTranslations = map[string]map[string]string{
 		"%d of %d changed files match the search or filters":                        "%d de %d archivos modificados coinciden con la búsqueda o los filtros",
 		"Showing the commits of every branch. Filter by branch to narrow the list.": "Se muestran los commits de todas las ramas. Filtra por rama para acotar la lista.",
 		"Stage matching changes":                                      "Preparar los cambios coincidentes",
-		"Unstage matching changes":                                    "Quitar de preparación los cambios coincidentes",
+		"Unstage matching changes":                                    "Quitar del área de preparación los cambios que coincidan",
 		"Discard every change, including the files this filter hides": "Descartar todos los cambios, incluidos los archivos que oculta este filtro",
 	},
 	"fr": {

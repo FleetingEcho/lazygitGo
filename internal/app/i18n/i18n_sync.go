@@ -48,9 +48,9 @@ var syncTranslations = map[string]map[string]string{
 	},
 	"fr": {
 		"Pull first, then push": "Tirez d’abord, puis poussez",
-		"The remote branch has changes you do not have locally. Pull and resolve any conflicts, then push again.": "La branche distante contient des changements absents de votre copie locale. Tirez-la, résolvez les conflits, puis poussez à nouveau.",
+		"The remote branch has changes you do not have locally. Pull and resolve any conflicts, then push again.": "La branche distante contient des modifications absentes de votre copie locale. Effectuez un pull, résolvez les éventuels conflits, puis réessayez de pousser vos commits.",
 		"Pull now":           "Tirer maintenant",
-		"Choose how to pull": "Choisissez comment tirer",
+		"Choose how to pull": "Choisir la méthode de pull",
 		"Your local and remote branches have diverged. Merge preserves both histories; rebase replays your local commits on top of the remote tip.": "Vos branches locale et distante ont divergé. La fusion conserve les deux historiques ; le rebase réapplique vos commits locaux sur le dernier commit de la branche distante.",
 		"Pull with merge":  "Tirer avec fusion",
 		"Pull with rebase": "Tirer avec rebase",

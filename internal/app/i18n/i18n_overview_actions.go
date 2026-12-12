@@ -196,7 +196,7 @@ var overviewActionTranslations = map[string]map[string]string{
 		"New since you last opened this Overview":    "Commits nuevos desde la última vez que abriste este resumen",
 		"Merge request %s has %d commits here":       "Solicitud de fusión %s · commits en este resumen: %d",
 		"+%d more files":                             "+%d archivos más",
-		"Same MR":                                    "Misma solicitud",
+		"Same MR":                                    "Misma merge request",
 		"Download patch":                             "Descargar parche",
 		"Save this commit as a .patch file":          "Guardar este commit como archivo .patch",
 		"Save patch":                                 "Guardar parche",

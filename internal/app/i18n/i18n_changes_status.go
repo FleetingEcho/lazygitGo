@@ -13,7 +13,7 @@ var changesStatusTranslationKeys = []string{
 
 var changesStatusZhHans = map[string]string{
 	"Show only staged files":                "仅显示已暂存文件",
-	"Show only unstaged files":              "仅显示未暂存更改的文件",
+	"Show only unstaged files":              "仅显示有未暂存更改的文件",
 	"Show only tracked files":               "仅显示已跟踪文件",
 	"Show only untracked files":             "仅显示未跟踪文件",
 	"No filter":                             "不筛选状态",

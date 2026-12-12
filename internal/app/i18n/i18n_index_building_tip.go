@@ -3,11 +3,11 @@ package i18n
 // The tooltip of the search index button while the index is being built.
 var indexBuildingTipTranslations = map[string]map[string]string{
 	"zh-Hans": {
-		"Building the code search index. This can take a while, and it is what makes searching the whole codebase fast. Until it is ready, search uses ripgrep.": "正在构建代码搜索索引。可能需要一些时间，它能让整个代码库的搜索变得很快。在它就绪之前，搜索使用 ripgrep。",
+		"Building the code search index. This can take a while, and it is what makes searching the whole codebase fast. Until it is ready, search uses ripgrep.": "正在建立索引以加快整个代码库的搜索速度。这可能需要一些时间。索引就绪前将使用 ripgrep 搜索。",
 		"Double-click to pause indexing.": "双击暂停索引。",
 	},
 	"zh-Hant": {
-		"Building the code search index. This can take a while, and it is what makes searching the whole codebase fast. Until it is ready, search uses ripgrep.": "正在建置程式碼搜尋索引。可能需要一些時間，它能讓整個程式碼庫的搜尋變得很快。在它就緒之前，搜尋使用 ripgrep。",
+		"Building the code search index. This can take a while, and it is what makes searching the whole codebase fast. Until it is ready, search uses ripgrep.": "正在建立索引以加快整個程式碼庫的搜尋速度。這可能需要一些時間。索引就緒前會使用 ripgrep 搜尋。",
 		"Double-click to pause indexing.": "按兩下暫停索引。",
 	},
 	"ja": {

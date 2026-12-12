@@ -7,14 +7,14 @@ var backupInfoTranslations = map[string]map[string]string{
 		"About this branch": "关于此分支",
 		"The branch is copied where it stands. Nothing is checked out and you stay on your current branch.":          "分支会按当前状态复制。不会检出任何内容，你仍停留在当前分支。",
 		"The new branch starts at the commit you chose. Nothing is checked out and you stay on your current branch.": "新分支从你选择的提交开始。不会检出任何内容，你仍停留在当前分支。",
-		"The uncommitted changes on this branch are also copied to a stash. Your working tree stays as it is.":       "此分支上未提交的更改也会复制到暂存。你的工作区保持不变。",
+		"The uncommitted changes on this branch are also copied to a stash. Your working tree stays as it is.":       "此分支上未提交的更改也会复制到储藏。你的工作区保持不变。",
 	},
 	"zh-Hant": {
 		"About this backup": "關於此備份",
 		"About this branch": "關於此分支",
 		"The branch is copied where it stands. Nothing is checked out and you stay on your current branch.":          "分支會依目前狀態複製。不會檢出任何內容，你仍停留在目前分支。",
 		"The new branch starts at the commit you chose. Nothing is checked out and you stay on your current branch.": "新分支從你選擇的提交開始。不會檢出任何內容，你仍停留在目前分支。",
-		"The uncommitted changes on this branch are also copied to a stash. Your working tree stays as it is.":       "此分支上未提交的變更也會複製到暫存。你的工作區保持不變。",
+		"The uncommitted changes on this branch are also copied to a stash. Your working tree stays as it is.":       "此分支上未提交的變更也會複製到儲藏。你的工作區保持不變。",
 	},
 	"ja": {
 		"About this backup": "このバックアップについて",
