@@ -3,6 +3,9 @@ package i18n
 // jj support: the Settings switch and the marks of jj commits in History.
 var jjTranslations = map[string]map[string]string{
 	"zh-Hans": {
+		"Hidden":          "已隐藏",
+		"Changed commits": "改动的提交",
+		"This version has no changes of its own to show.":                          "此版本没有可显示的自身改动。",
 		"Set the description of the working-copy commit":                           "设置工作副本提交的描述",
 		"Finish the working-copy commit with this description and start a new one": "完成工作副本提交，并用此描述开始新的提交",
 		"Described %s":                           "已描述 %s",
@@ -27,6 +30,9 @@ var jjTranslations = map[string]map[string]string{
 		"Immutable":            "不可变",
 	},
 	"zh-Hant": {
+		"Hidden":          "已隱藏",
+		"Changed commits": "變動的提交",
+		"This version has no changes of its own to show.":                          "此版本沒有可顯示的自身變動。",
 		"Set the description of the working-copy commit":                           "設定工作副本提交的描述",
 		"Finish the working-copy commit with this description and start a new one": "完成工作副本提交，並以此描述開始新的提交",
 		"Described %s":                           "已描述 %s",
@@ -51,6 +57,9 @@ var jjTranslations = map[string]map[string]string{
 		"Immutable":            "不可變",
 	},
 	"ja": {
+		"Hidden":          "非表示",
+		"Changed commits": "変更されたコミット",
+		"This version has no changes of its own to show.":                          "このバージョンには表示できる固有の変更がありません。",
 		"Set the description of the working-copy commit":                           "作業コピーのコミットの説明を設定",
 		"Finish the working-copy commit with this description and start a new one": "この説明で作業コピーのコミットを確定し、新しいコミットを開始",
 		"Described %s":                           "%s を説明しました",
@@ -75,6 +84,9 @@ var jjTranslations = map[string]map[string]string{
 		"Immutable":            "変更不可",
 	},
 	"es": {
+		"Hidden":          "Oculto",
+		"Changed commits": "Commits cambiados",
+		"This version has no changes of its own to show.":                          "Esta versión no tiene cambios propios que mostrar.",
 		"Set the description of the working-copy commit":                           "Establece la descripción del commit de la copia de trabajo",
 		"Finish the working-copy commit with this description and start a new one": "Termina el commit de la copia de trabajo con esta descripción y empieza uno nuevo",
 		"Described %s":                           "Descrito %s",
@@ -99,6 +111,9 @@ var jjTranslations = map[string]map[string]string{
 		"Immutable":            "Inmutable",
 	},
 	"fr": {
+		"Hidden":          "Masqué",
+		"Changed commits": "Commits modifiés",
+		"This version has no changes of its own to show.":                          "Cette version n’a pas de changements propres à afficher.",
 		"Set the description of the working-copy commit":                           "Définit la description du commit de la copie de travail",
 		"Finish the working-copy commit with this description and start a new one": "Termine le commit de la copie de travail avec cette description et en commence un nouveau",
 		"Described %s":                           "Décrit : %s",

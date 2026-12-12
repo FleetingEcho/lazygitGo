@@ -34,37 +34,6 @@ func (a *app) restoreMaximizedGraph() {
 	a.graphMax = graphMaximize{}
 }
 
-// graphDetailButton folds the commit details away and shows them again, so the
-// graph can take the room without losing the sidebar.
-func (a *app) graphDetailButton() {
-	hidden := func() bool { return a.graphDetailCollapsed }
-	button := paneToggle(navButtonBase()).Label(live(func() string {
-		if hidden() {
-			return tr("Show commit details")
-		}
-		return tr("Hide commit details")
-	})).Tooltip(live(func() string {
-		if hidden() {
-			return tr("Show the commit details beside the graph")
-		}
-		return tr("Fold the commit details away to give the graph the room")
-	}))
-	button.OnClick(handler(func() {
-		a.graphDetailCollapsed = !a.graphDetailCollapsed
-		// A restore would put the panes back as they were, which is not what
-		// the user just chose for the details.
-		a.graphMax.detail = a.graphDetailCollapsed
-	}))
-	button.Children(func() {
-		ui.Icon(live(func() *ui.SVG {
-			if hidden() {
-				return detailPaneClosedIcon
-			}
-			return detailPaneIcon
-		})).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
-	})
-}
-
 // maximizeGraphButton folds the sidebar and the commit details at once.
 func (a *app) maximizeGraphButton() {
 	on := func() bool { return a.graphMax.on }

@@ -31,9 +31,8 @@ func (a *app) graphView() {
 	})
 }
 
-// graphFocusWidth is the room of the two buttons that fold the commit details
-// and give the graph the window.
-const graphFocusWidth = 2 * (paneToggleSize + 4)
+// graphFocusWidth is the room of the button that gives the graph the window.
+const graphFocusWidth = paneToggleSize + 4
 
 func (a *app) graphListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
@@ -127,9 +126,8 @@ func (a *app) graphListHeader() {
 			ui.Show(live(userFiltered), func() {
 				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionGraph) })
 			})
-			// The row style button makes way for these two in a narrower list.
+			// The row style button makes way for this one in a narrower list.
 			ui.Show(live(roomy), func() {
-				a.graphDetailButton()
 				a.maximizeGraphButton()
 			})
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionGraph], "Collapse list pane")
