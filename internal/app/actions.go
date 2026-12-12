@@ -1645,6 +1645,7 @@ func (a *app) shutdown() {
 	a.diffFullscreen = false
 	a.diffZen = false
 	a.paneMax = paneMaximize{}
+	a.graphMax = graphMaximize{}
 	a.branchFullscreen = false
 	a.closeAllForms()
 	a.resetRepositoryState(repository.Snapshot{})

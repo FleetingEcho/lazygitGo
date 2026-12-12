@@ -21,9 +21,19 @@ func (a *app) graphView() {
 			redraw()
 		}
 	})
-	a.collapsibleContentPaneSplitPercent(&a.graphListPercent, &a.workspacePaneCollapsed[sectionGraph],
-		"Expand list pane", a.graphListPane, a.commitDetailPane)
+	ui.DynamicOn(live(func() bool { return a.graphDetailCollapsed }), func(folded bool) {
+		if folded {
+			a.graphListPane()
+			return
+		}
+		a.collapsibleContentPaneSplitPercent(&a.graphListPercent, &a.workspacePaneCollapsed[sectionGraph],
+			"Expand list pane", a.graphListPane, a.commitDetailPane)
+	})
 }
+
+// graphFocusWidth is the room of the two buttons that fold the commit details
+// and give the graph the window.
+const graphFocusWidth = 2 * (paneToggleSize + 4)
 
 func (a *app) graphListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
@@ -111,11 +121,16 @@ func (a *app) graphListHeader() {
 			})
 			ui.Show(live(func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }), a.commitRefreshButton)
 			ui.Show(live(func() bool { return roomy() || a.commitSelectionMode }), a.commitSelectionModeButton)
-			ui.Show(live(roomy), a.graphRowStyleButton)
+			ui.Show(live(func() bool { return a.headerHasRoom(size, commitHeaderRoomyWidth+extra()+graphFocusWidth) }), a.graphRowStyleButton)
 			commitFilterButton("Search and filter the commit graph", func() bool { return chosen() && filtered() },
 				func() { a.openCommitFilter(sectionGraph) })
 			ui.Show(live(userFiltered), func() {
 				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionGraph) })
+			})
+			// The row style button makes way for these two in a narrower list.
+			ui.Show(live(roomy), func() {
+				a.graphDetailButton()
+				a.maximizeGraphButton()
 			})
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionGraph], "Collapse list pane")
 		})

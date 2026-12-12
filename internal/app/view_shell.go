@@ -285,6 +285,9 @@ func (a *app) followState(window *ui.Context) {
 			// Another section was opened: its panes were never folded.
 			a.restoreMaximizedPane()
 		}
+		if a.graphMax.on && a.workspaceTab != sectionGraph {
+			a.restoreMaximizedGraph()
+		}
 		a.syncNavSelection()
 	}
 	// The clock of the status bar's tooltip follows what the bar shows,
