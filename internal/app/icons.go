@@ -166,10 +166,8 @@ var (
 	replaceAllIcon = swapIcon
 	// Pane controls show the left pane's actual state rather than an arrow:
 	// two readable panes when expanded, a narrow rail when collapsed.
-	paneExpandedIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.75" y="2.75" width="4.5" height="10.5" rx="1.1"/><rect x="8.25" y="2.75" width="6" height="10.5" rx="1.1"/></svg>`))
-	detailPaneIcon       = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.1"/><path d="M9.75 2.75v10.5"/></svg>`))
-	detailPaneClosedIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.1"/><path d="M12.25 2.75v10.5" stroke-dasharray="1.5 2"/></svg>`))
-	paneCollapsedIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.75" y="2.75" width="1.8" height="10.5" rx=".8"/><rect x="5.75" y="2.75" width="8.5" height="10.5" rx="1.1"/></svg>`))
+	paneExpandedIcon  = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.1"/><path d="M6.25 2.75v10.5"/></svg>`))
+	paneCollapsedIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.1"/><path d="M4.25 2.75v10.5"/></svg>`))
 	// selectLinesIcon starts the mode that picks a range of lines: a
 	// bracket holding the rows it will span, which the mode then stages as
 	// one patch.

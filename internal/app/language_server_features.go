@@ -50,8 +50,16 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 		// does: reading a blame beside a diff is not editing code.
 		a.offerLanguageServerInstall(document.path)
 	}
-	if document == nil || document.state == nil ||
-		(!strings.EqualFold(filepath.Ext(document.path), ".go") && !a.isAdditionalLanguageServerPath(document.path)) {
+	if document == nil || document.state == nil {
+		return
+	}
+	if !strings.EqualFold(filepath.Ext(document.path), ".go") && !a.isAdditionalLanguageServerPath(document.path) {
+		// No language server reads this file, but its lines still have a
+		// history in the repository.
+		document.state.ContextMenu = func(menu *ui.Menu) {
+			menu.Separator()
+			a.codeDocumentRepositoryMenu(menu, document)
+		}
 		return
 	}
 	// Force the first rendered frame to request document-wide features even

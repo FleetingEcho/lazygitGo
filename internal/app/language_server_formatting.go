@@ -68,6 +68,13 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 	menu.Item(tr("Format Selection")).Disabled(selectionDisabled).OnClick(a.on(func() {
 		a.formatCodeSelection(document)
 	}))
+	a.codeDocumentRepositoryMenu(menu, document)
+}
+
+// codeDocumentRepositoryMenu adds what the repository knows about the lines of
+// a file: a reference to them, their history and a search of the code changes.
+// Every file in the Editor has these, whether or not a language server reads it.
+func (a *app) codeDocumentRepositoryMenu(menu *ui.Menu, document *codeDocument) {
 	if document != nil && document.state != nil && document.state.Buffer != nil && !document.readOnly {
 		services := currentServices()
 		menu.Item(tr(copyLineReferenceLabel)).Shortcut(ui.Cmd|ui.Alt, ui.KeyC).OnClick(a.on(func() {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	s "github.com/egoist/mygo/style"
 	"strings"
 
@@ -289,6 +290,9 @@ type operationDetail struct {
 	generation    uint64
 	loading       bool
 	text, failure string
+	// view reads the operation as parts. It is nil when jj's report could
+	// not be taken apart, and the text above is shown as it came.
+	view *operationView
 }
 
 func (a *app) operationDetailCard(chosen func() (repository.Commit, bool)) {
@@ -316,6 +320,8 @@ func (a *app) operationDetailCard(chosen func() (repository.Commit, bool)) {
 					a.operationDetail = operationDetail{}
 					a.requestOperationDetail(detail.id)
 				}))
+			case detail.view != nil:
+				a.operationDetailBody(detail.id, detail.view)
 			default:
 				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 					ui.Text(detail.text).Selectable()
@@ -339,6 +345,11 @@ func (a *app) requestOperationDetail(id repository.OperationID) bool {
 	go func() {
 		defer a.recoverBackground()
 		detail, err := session.OperationDetails(ctx, id)
+		var changes repository.OperationChanges
+		var changesErr error = errNoOperationChanges
+		if reader, ok := any(session).(repository.OperationChangesSession); ok && err == nil {
+			changes, changesErr = reader.OperationChanges(ctx, id)
+		}
 		a.updateChanged(func() bool {
 			if a.generation != generation || a.operationDetail.id != id || ctx.Err() != nil {
 				return false
@@ -348,9 +359,14 @@ func (a *app) requestOperationDetail(id repository.OperationID) bool {
 				a.operationDetail.failure = safeError(err)
 			} else {
 				a.operationDetail.text = detail
+				if changesErr == nil && changes.ID != "" {
+					a.operationDetail.view = a.startOperationView(changes)
+				}
 			}
 			return a.workspaceTab == sectionReflog
 		})
 	}()
 	return true
 }
+
+var errNoOperationChanges = errors.New("the session cannot read an operation as parts")
