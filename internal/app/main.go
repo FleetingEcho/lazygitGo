@@ -252,9 +252,17 @@ type app struct {
 	// zoektRoot is zoektRootOf with its links resolved.
 	zoektRootOf, zoektRoot string
 	recordHistorySearch    func(repository.HistoryChangeQuery)
-	invokeCommand          func(commandID) commandInvokeResult
-	resolveCommand         func(commandID) commandState
-	openActivityTarget     func(activityTarget) activityOpenResult
+	// recordLineHistory saves a line history in the palette's Recent list, and
+	// showLineHistoryRecent opens that list on the line histories.
+	recordLineHistory     func(path string, first, last int, ref string)
+	showLineHistoryRecent func()
+	// lineHistoryCache keeps the line histories read lately, so opening one
+	// again does not ask Git again.
+	lineHistoryCache   map[string]lineHistoryCached
+	lineHistoryOrder   []string
+	invokeCommand      func(commandID) commandInvokeResult
+	resolveCommand     func(commandID) commandState
+	openActivityTarget func(activityTarget) activityOpenResult
 	// onRecentRenamed carries a name given to one page's repository to the
 	// window's other pages, so a pill, a card, and the next opening agree.
 	onRecentRenamed func(path, name string)

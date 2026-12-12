@@ -51,6 +51,11 @@ func (s *shell) dynamicCommandSpecs(ctx commandContext) []commandSpec {
 		// A pasted hash finds its commit without a prefix.
 		specs = append(specs, s.commitSearchSpecs(a, strings.TrimSpace(rest), 0)...)
 	}
+	if mode == 0 {
+		if reference, ok := parseLineReference(rest); ok {
+			specs = append(specs, lineHistorySpecs(a, reference)...)
+		}
+	}
 	switch mode {
 	case '~':
 		for _, recent := range a.recentRepositories {

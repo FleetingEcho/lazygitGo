@@ -27,11 +27,21 @@ type paletteHistoryEntry struct {
 	Commit    *repository.Commit             `json:"commit,omitempty"`
 	Command   commandID                      `json:"command,omitempty"`
 	CodeQuery *repository.HistoryChangeQuery `json:"codeQuery,omitempty"`
-	Workspace string                         `json:"workspace,omitempty"`
-	At        time.Time                      `json:"at,omitempty"`
+	// Lines is the file and lines of a line history, and the branch it followed.
+	Lines     *paletteLineQuery `json:"lines,omitempty"`
+	Workspace string            `json:"workspace,omitempty"`
+	At        time.Time         `json:"at,omitempty"`
+}
+
+// paletteLineQuery is a line history that can be opened again.
+type paletteLineQuery struct {
+	Path        string `json:"path"`
+	First, Last int
+	Ref         string `json:"ref,omitempty"`
 }
 
 const (
+	paletteHistoryLines   = "lines"
 	paletteHistorySearch  = "search"
 	paletteHistoryCode    = "code"
 	paletteHistoryCommand = "command"
@@ -61,13 +71,16 @@ type paletteHistoryState struct {
 	open       bool
 	clear      bool
 	filter     string
-	err        string
-	lastQuery  string
-	multi      bool
-	focusList  bool
-	cursor     int
-	selected   map[uint64]bool
-	list       listState
+	// kind narrows the list to one kind of entry, such as the line histories a
+	// dialog asked to see; empty shows every kind.
+	kind      string
+	err       string
+	lastQuery string
+	multi     bool
+	focusList bool
+	cursor    int
+	selected  map[uint64]bool
+	list      listState
 }
 
 func (s *shell) loadPaletteHistory(a *app) {
@@ -301,7 +314,7 @@ func (s *shell) deletePaletteHistory(clearAll bool) {
 
 func (s *shell) togglePaletteHistory(open bool) {
 	h := &s.palette.history
-	h.open, h.clear, h.multi, h.selected = open, false, false, nil
+	h.open, h.clear, h.multi, h.selected, h.kind = open, false, false, nil, ""
 	if open {
 		h.filter, h.cursor, h.focusList = "", 0, true
 		h.list.ScrollTo(0, st.Start)
@@ -321,6 +334,13 @@ func (s *shell) paletteHistoryView() {
 			h.focusList = true
 			h.cursor = 0
 		}))
+	})
+	ui.Show(liveBool(func() bool { return h.kind != "" }), func() {
+		ui.Row().Style(st.Align(st.Center), st.Gap(8)).Children(func() {
+			ui.Icon(historyIcon).Style(st.FontSize(14), st.TextColor(st.Palette.TextMuted))
+			ui.Text(tr("Showing line histories only")).Style(st.TextColor(st.Palette.TextMuted), st.Grow(1))
+			dialogSecondaryButton(tr("Show everything")).OnClick(handler(func() { h.kind = "" }))
+		})
 	})
 	ui.DynamicOn(live(func() bool { return h.multi }), s.paletteHistoryToolbar)
 	ui.Show(liveBool(func() bool { return h.err != "" }), func() {
@@ -578,6 +598,8 @@ func (s *shell) paletteHistoryRow(row ui.ListRow, entry paletteHistoryEntry, lis
 				glyph = terminalIcon
 			case paletteHistoryCommand:
 				glyph = commandIcon
+			case paletteHistoryLines:
+				glyph = historyIcon
 			}
 			ui.Icon(glyph).Style(st.FontSize(15), st.TextColor(st.Palette.TextMuted))
 		})
@@ -643,6 +665,11 @@ func (s *shell) recallPaletteHistory(entry paletteHistoryEntry) {
 		} else {
 			h.err = tr("Code change search requires the History view")
 		}
+	case paletteHistoryLines:
+		if entry.Lines != nil {
+			s.closeCommandPalette(true)
+			a.openLineHistoryWith(entry.Lines.Path, entry.Lines.First, entry.Lines.Last, entry.Lines.Ref, false)
+		}
 	case paletteHistorySearch:
 		s.palette.query, s.palette.selected, s.palette.target = entry.Text, 0, nil
 		s.togglePaletteHistory(false)
@@ -703,6 +730,9 @@ func (h *paletteHistoryState) visibleEntries() []paletteHistoryEntry {
 	shown := make([]paletteHistoryEntry, 0, len(h.Entries))
 	for i := len(h.Entries) - 1; i >= 0; i-- {
 		entry := h.Entries[i]
+		if h.kind != "" && entry.Kind != h.kind {
+			continue
+		}
 		if needle == "" || strings.Contains(strings.ToLower(paletteHistoryText(entry)+" "+entry.Text+" "+entry.Workspace), needle) {
 			shown = append(shown, entry)
 		}

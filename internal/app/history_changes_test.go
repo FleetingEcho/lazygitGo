@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -159,5 +160,31 @@ func TestHistoryChangesNewSearchEndsTheRunningOne(t *testing.T) {
 	case <-ended:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the first search was left running")
+	}
+}
+
+// Going on into older history keeps the hits already found.
+func TestHistoryChangesContinuingKeepsEarlierHits(t *testing.T) {
+	h := menuTestApp(t)
+	calls := make(chan repository.HistoryChangeQuery, 8)
+	var pages atomic.Int32
+	h.app.session = historyChangesTestSession{
+		fakeSession: h.app.session.(fakeSession), calls: calls,
+		search: func(context.Context, func(repository.HistoryChangePage)) (repository.HistoryChangePage, error) {
+			n := pages.Add(1)
+			return repository.HistoryChangePage{Scanned: 100, More: n < 3,
+				Hits: []repository.HistoryChangeHit{{Commit: repository.Commit{Hash: fmt.Sprint("h", n)}}}}, nil
+		},
+	}
+	h.app.openHistoryChanges(&repository.HistoryChangeQuery{Text: "needle"})
+	h.app.startHistoryChanges()
+	h.waitFor(t, "the first batch", func() bool { return pages.Load() == 1 && !h.app.historyChanges.loading })
+	h.app.continueHistoryChanges()
+	h.waitFor(t, "the second batch", func() bool { return pages.Load() == 2 && !h.app.historyChanges.loading })
+	h.app.continueHistoryChanges()
+	h.waitFor(t, "the third batch", func() bool { return pages.Load() == 3 && !h.app.historyChanges.loading })
+	search := h.app.historyChanges
+	if len(search.kept) != 2 || len(search.page.Hits) != 1 || search.carried != 200 {
+		t.Fatalf("kept %d, on screen %d, carried %d", len(search.kept), len(search.page.Hits), search.carried)
 	}
 }

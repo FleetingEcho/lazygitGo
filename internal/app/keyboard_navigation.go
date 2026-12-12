@@ -769,6 +769,11 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 		past, theme := a.diffFullscreen, a.diffEditorTheme()
 		changed = state.ScrollPastEnd != past || state.Theme != theme
 		state.ScrollPastEnd, state.Theme = past, theme
+		if state == a.diffState {
+			review := ui.Untrack(func() bool { return a.reviewHunkActionsAvailable(state) })
+			changed = changed || state.HunkActions != review
+			state.HunkActions, state.RenderHunkActions = review, a.reviewHunkActions
+		}
 		return changed
 	}
 	configure()

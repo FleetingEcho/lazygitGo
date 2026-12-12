@@ -17,6 +17,17 @@ const LineHistoryLimit = 100
 // no commit has touched it yet.
 var ErrLinesNotCommitted = errors.New("these lines are not committed yet")
 
+// ErrLinesGone says the chosen lines have no counterpart on the branch searched:
+// the branch removed them, or the file.
+var ErrLinesGone = errors.New("these lines no longer exist on that branch")
+
+// ErrLinesAddedLocally says the chosen lines were added after the branch
+// searched split from this one, so that branch cannot have changed them.
+var ErrLinesAddedLocally = errors.New("these lines were added after the branches split")
+
+// ErrNoCommonBase says the branch searched shares no history with HEAD.
+var ErrNoCommonBase = errors.New("that branch shares no history with this one")
+
 // LineChange is one commit that changed a range of lines, with its change to
 // those lines alone.
 type LineChange struct {
@@ -31,6 +42,83 @@ type LineHistorySession interface {
 	// the file in the working tree. publish, when set, gets the changes found so
 	// far while Git is still walking older history.
 	LineHistory(ctx context.Context, path string, first, last int, publish func([]LineChange)) ([]LineChange, error)
+}
+
+// LineHistoryOnSession follows a range of lines onto another branch: the
+// commits there that changed them since it split from HEAD.
+type LineHistoryOnSession interface {
+	// LineHistoryOn is LineHistory for ref. The lines are carried back to the
+	// commit where HEAD and ref split, and on to ref's copy of the file. It
+	// changes no ref, HEAD, index or file. An empty ref or HEAD reads HEAD's own
+	// history.
+	LineHistoryOn(ctx context.Context, path string, first, last int, ref string, publish func([]LineChange)) ([]LineChange, error)
+}
+
+// LineHistoryOn implements LineHistoryOnSession.
+func (s *gitSession) LineHistoryOn(ctx context.Context, path string, first, last int, ref string, publish func([]LineChange)) ([]LineChange, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" || ref == "HEAD" {
+		return s.LineHistory(ctx, path, first, last, publish)
+	}
+	if path == "" || strings.ContainsRune(path, 0) || first < 1 || last < first {
+		return nil, fmt.Errorf("line history: choose lines of a file")
+	}
+	if strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, "\x00\n") {
+		return nil, fmt.Errorf("invalid revision %q", ref)
+	}
+	diffArgs := func(from, to string) []string {
+		return []string{"--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", from, to, "--", path}
+	}
+	read := func(args ...string) (string, error) {
+		out, err := s.historyChangeGit(ctx, "", args...)
+		return strings.TrimSpace(out), err
+	}
+	tip, err := read("rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	if err != nil {
+		return nil, fmt.Errorf("line history: %w", err)
+	}
+	base, err := read("merge-base", "HEAD", tip)
+	if err != nil || base == "" {
+		return nil, ErrNoCommonBase
+	}
+	if base == tip {
+		// The branch has nothing HEAD lacks.
+		return nil, nil
+	}
+	// Working tree to HEAD, HEAD to the split, then the split to the branch.
+	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", path)
+	if err != nil {
+		return nil, fmt.Errorf("line history: %w", err)
+	}
+	from, to, ok := committedLines(diff, first, last)
+	if !ok {
+		return nil, ErrLinesNotCommitted
+	}
+	diff, err = s.historyChangeGit(ctx, "", diffArgs(base, "HEAD")...)
+	if err != nil {
+		return nil, fmt.Errorf("line history: %w", err)
+	}
+	if from, to, ok = committedLines(diff, from, to); !ok {
+		return nil, ErrLinesAddedLocally
+	}
+	// The split to the branch: the diff from the branch to the split names the
+	// split's lines on its new side and the branch's on its old side.
+	diff, err = s.historyChangeGit(ctx, "", diffArgs(tip, base)...)
+	if err != nil {
+		return nil, fmt.Errorf("line history: %w", err)
+	}
+	if from, to, ok = committedLines(diff, from, to); !ok {
+		return nil, ErrLinesGone
+	}
+	stream := &lineHistoryStream{publish: publish}
+	err = s.historyChangeGitTo(ctx, "", stream, "log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature",
+		"--max-count="+strconv.Itoa(LineHistoryLimit),
+		"--format=%x01%x01%H%x02%h%x02%an%x02%ae%x02%at%x02%s%x02",
+		fmt.Sprintf("-L%d,%d:%s", from, to, path), base+".."+tip, "--")
+	if err != nil {
+		return nil, fmt.Errorf("line history: %w", err)
+	}
+	return parseLineHistory(stream.output.String()), nil
 }
 
 // LineHistory reads the commits reachable from HEAD that changed the lines,

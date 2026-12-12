@@ -25,12 +25,14 @@ type historyChangesState struct {
 	draft        repository.HistoryChangeQuery
 	applied      repository.HistoryChangeQuery
 	page         repository.HistoryChangePage
-	previous     []repository.HistoryChangeCursor
-	started      bool
-	loading      bool
-	stopped      string
-	err          string
-	cancel       context.CancelFunc
+	// kept are the hits of the batches before the one on screen: going on into
+	// older history adds to them instead of replacing them.
+	kept    []repository.HistoryChangeHit
+	started bool
+	loading bool
+	stopped string
+	err     string
+	cancel  context.CancelFunc
 	// carried is how many commits earlier pages of this search already checked
 	// without finding anything: a search that finds nothing goes on to older
 	// history by itself instead of waiting for a click on every page.
@@ -124,7 +126,8 @@ func (a *app) clearHistoryChanges() {
 	search.draft.Text = ""
 	search.applied = repository.HistoryChangeQuery{}
 	search.page = repository.HistoryChangePage{}
-	search.previous = nil
+	search.kept = nil
+	search.carried = 0
 	search.started, search.loading = false, false
 	search.err, search.stopped = "", ""
 	search.focusPending = true
@@ -140,9 +143,21 @@ func (a *app) startHistoryChanges() {
 		a.recordHistorySearch(search.applied)
 	}
 	search.showFilters = false
-	search.previous = nil
+	search.kept = nil
 	search.carried = 0
 	a.readHistoryChanges(repository.HistoryChangeCursor{})
+}
+
+// continueHistoryChanges goes on into older history. The hits found so far stay
+// on screen, and the new ones are added under them.
+func (a *app) continueHistoryChanges() {
+	search := &a.historyChanges
+	if search.loading || !search.page.More {
+		return
+	}
+	search.kept = append(search.kept, search.page.Hits...)
+	search.carried += search.page.Scanned
+	a.readHistoryChanges(search.page.Next)
 }
 
 func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
@@ -161,7 +176,9 @@ func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
 	search.page = repository.HistoryChangePage{}
 	search.started, search.loading = true, true
 	search.err, search.stopped = "", ""
-	scrollToTop(search.scroll)
+	if len(search.kept) == 0 {
+		scrollToTop(search.scroll)
+	}
 	if search.cancel != nil {
 		// A search started over a running one ends it: its Git processes must
 		// not go on reading history for results nobody will see.
@@ -193,8 +210,7 @@ func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
 				case err != nil:
 					search.err = safeError(err)
 				case page.More && len(page.Hits) == 0:
-					search.carried += page.Scanned
-					a.readHistoryChanges(page.Next)
+					a.continueHistoryChanges()
 				}
 			}
 			return search.open
@@ -243,13 +259,6 @@ func (a *app) historyChangesModal() {
 			panel.OnPressOutside(dismiss)
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-					if a.showCommandPalette != nil {
-						iconButton("Back to Command Palette", "Back to Command Palette", backIcon, nil, func() {
-							// Closing keeps the search, so the palette offers to resume it.
-							a.closeHistoryChanges()
-							a.showCommandPalette()
-						})
-					}
 					ui.Text(tr(historyChangesLabel)).Style(s.Grow(1), s.FontSize(19), s.FontWeight(s.Bold))
 					iconButton("Close", "Escape", closeIcon, nil, a.closeHistoryChanges)
 				})
@@ -419,7 +428,7 @@ func (a *app) historyChangesResults() {
 	}
 	ui.DynamicOn(live(func() shown {
 		return shown{search.started, search.loading, search.draft != search.applied, search.token,
-			len(search.page.Hits), search.carried + search.page.Scanned, search.stopped, search.err}
+			len(search.kept) + len(search.page.Hits), search.carried + search.page.Scanned, search.stopped, search.err}
 	}), func(now shown) {
 		if !now.started {
 			return
@@ -446,8 +455,17 @@ func (a *app) historyChangesResults() {
 		if !now.loading && now.stopped == "" && now.err == "" && now.hits == 0 {
 			ui.Text(tr("No matches in this batch.")).Style(muted)
 		}
+		for _, hit := range search.kept {
+			a.historyChangeHitRow(hit)
+		}
 		for _, hit := range search.page.Hits {
 			a.historyChangeHitRow(hit)
+		}
+		// A full batch means the text is common: say how to narrow it instead of
+		// leaving the user to page through every commit that has it.
+		if !now.loading && search.page.More && len(search.page.Hits) >= 50 {
+			ui.Text(tr("This text is in many commits. Search a file or folder, an author or a date range to narrow it down.")).
+				Style(muted, smallText(1))
 		}
 	})
 }
@@ -505,40 +523,23 @@ func (a *app) historyChangeHitRow(hit repository.HistoryChangeHit) {
 func (a *app) historyChangesFooter() {
 	search := &a.historyChanges
 	type shown struct {
-		visible, previous, next, stopped bool
+		visible, next, stopped bool
 	}
 	ui.DynamicOn(live(func() shown {
-		now := shown{previous: len(search.previous) > 0, next: search.page.More && search.err == "",
-			stopped: search.stopped != ""}
-		now.visible = !search.loading && search.started && search.draft == search.applied && (now.previous || now.next)
+		now := shown{next: search.page.More && search.err == "", stopped: search.stopped != ""}
+		now.visible = !search.loading && search.started && search.draft == search.applied && now.next
 		return now
 	}), func(now shown) {
 		if !now.visible {
 			return
 		}
 		ui.Row().Style(s.Wrap(true), s.Justify(s.End), s.Align(s.Center), s.Gap(8)).Children(func() {
-			if now.previous {
-				dialogSecondaryButton(tr("Previous batch")).OnClick(handler(func() {
-					if count := len(search.previous); count > 0 {
-						cursor := search.previous[count-1]
-						search.previous = search.previous[:count-1]
-						search.carried = 0
-						a.readHistoryChanges(cursor)
-					}
-				}))
-			}
 			if now.next {
 				label := "Continue into older history"
 				if now.stopped {
 					label = "Resume search"
 				}
-				navPrimaryButton(tr(label)).OnClick(handler(func() {
-					if search.page.Scanned > 0 {
-						search.previous = append(search.previous, search.page.Start)
-					}
-					search.carried = 0
-					a.readHistoryChanges(search.page.Next)
-				}))
+				navPrimaryButton(tr(label)).OnClick(handler(a.continueHistoryChanges))
 			}
 		})
 	})
