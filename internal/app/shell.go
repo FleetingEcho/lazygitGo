@@ -459,7 +459,7 @@ func (s *shell) newTab(path string) *tab {
 	}
 	a.shellOverlayOpen = func() bool { return s.palette.open || s.activity.open }
 	a.showActivityCenter = func() { s.openActivityCenter() }
-	a.showContributors = func() { s.openActivityCenterView(activityViewContributors) }
+	a.showContributors = s.openContributorsSearching
 	a.showCommandPalette = func() { s.openCommandPalette() }
 	a.showFileSearch = func() { s.openCommandPaletteWithQuery("/") }
 	a.recordHistorySearch = func(query repository.HistoryChangeQuery) {

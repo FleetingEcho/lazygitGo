@@ -509,7 +509,8 @@ func (c *commandCatalog) SearchWith(ctx commandContext, query string, hints comm
 	// command with a step that fixes why it cannot run counts as one that can.
 	unusable := func(c commandCandidate) int {
 		// A pinned command leads the empty list because the user put it there.
-		if c.Enabled || c.FixID != "" || c.emptyRank == -1 {
+		// The shell mode's hint is a line of help, not a command: it stays first.
+		if c.Enabled || c.FixID != "" || c.emptyRank == -1 || c.ID == "commands/run-hint" {
 			return 0
 		}
 		return 1

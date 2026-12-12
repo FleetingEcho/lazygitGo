@@ -44,7 +44,7 @@ func heatColor(theme *ui.Theme, level int) s.Color {
 func (a *app) cockpitHeatmapVisible() bool {
 	insights := &a.cockpit.insights
 	return !a.cockpit.contributors.unavailable && insights.heatErr == "" &&
-		(!insights.heatLoaded || insights.heatTotal > 0 && len(insights.heatmap.Weeks) > 0)
+		(!insights.heatLoaded || insights.heatTotal > 0 && len(insights.heatmap.Weeks) > 0 || insights.heatYear != 0)
 }
 
 // cockpitHeatmapCard draws the commits of the last weeks as one square per day,
@@ -59,6 +59,7 @@ func (a *app) cockpitHeatmapCard(width func() float32) {
 	line := func() bool { return insights.heatmapLine }
 	a.cockpitCardWithActions("heatmap", "Commit activity", historyIcon, func() {
 		ui.Show(loaded, func() {
+			a.cockpitYearButton()
 			a.cockpitFlatPicker(branchPickerSpec{
 				shown: func() string { return insights.heatSelLabel },
 				label: tr("Branch for Commit activity"), placeholder: tr("All branches"),
@@ -89,11 +90,32 @@ func (a *app) cockpitHeatmapCard(width func() float32) {
 					a.cockpitHeatGrid(weeks, heat.Max)
 				}
 				ui.Box().Style(s.Height(cockpitActivityRowExtra), s.NoShrink(true))
-				a.cockpitHeatSummary(heat, chart.line)
+				a.cockpitHeatSummary(heat, insights.heatShown, chart.line)
 			})
 		}, func() {
 			cockpitLoading(tr("Reading the history…"), 130)
 		})
+	})
+}
+
+// cockpitYearButton chooses the calendar year the card shows: this one, and
+// each one back to the year of the first commit.
+func (a *app) cockpitYearButton() {
+	label := tr("Year for Commit activity")
+	button := navButtonBase().Label(label).
+		Tooltip(live(func() string { return label + " · " + strconv.Itoa(a.heatmapYear()) }))
+	button.Style(s.Padding(4, 8), s.Gap(6), s.Align(s.Center), cockpitRadius(0), s.NoShrink(true),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	button.PopoverMenuButton(func(m *ui.Menu) {
+		for _, year := range a.heatmapYears() {
+			m.Item(strconv.Itoa(year)).Checked(year == a.heatmapYear()).OnClick(handler(func() { a.selectHeatYear(year) }))
+		}
+	})
+	keepStopArrows(button)
+	button.Children(func() {
+		ui.Text(live(func() string { return strconv.Itoa(a.heatmapYear()) })).
+			Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
@@ -157,9 +179,9 @@ func cockpitHeatMonths(count int, date func(int) time.Time, step float32) {
 	})
 }
 
-func (a *app) cockpitHeatSummary(heat commitHeatmap, line bool) {
+func (a *app) cockpitHeatSummary(heat commitHeatmap, year int, line bool) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
-		cockpitChip(trf("%s commits in the last year", groupedNumber(heat.Total)), s.Palette.Success, nil)
+		cockpitChip(trf("%[1]s commits in %[2]d", groupedNumber(heat.Total), year), s.Palette.Success, nil)
 		cockpitChip(trf("%d active days", heat.ActiveDays), s.Palette.TextMuted, nil)
 		if heat.LongestStreak > 1 {
 			cockpitChip(trf("longest streak %d days", heat.LongestStreak), s.Palette.TextMuted, nil)

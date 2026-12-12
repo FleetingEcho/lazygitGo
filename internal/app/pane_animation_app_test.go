@@ -88,3 +88,62 @@ func TestCollapsingAPaneSlidesWithoutJumping(t *testing.T) {
 		t.Fatalf("the details did not return to where they were: start=%.0f got=%.0f", start, got)
 	}
 }
+
+// Toggling a pane again and again, whatever stage its slide has reached, ends
+// with it where the last toggle says, and the details never leave the screen
+// or pass where they were.
+func TestTogglingAPaneRepeatedlyKeepsItsPlace(t *testing.T) {
+	paneCollapseDuration = 200 * time.Millisecond
+	t.Cleanup(func() { paneCollapseDuration = 0 })
+
+	h, _ := historyHarness(t)
+	h.waitFor(t, "the commit's files", func() bool { return len(h.app.commitFiles) > 0 })
+	for range 2 {
+		h.refresh()
+	}
+	detailsX := func() float32 {
+		r, ok := h.tester.Find("Commit files")
+		if !ok {
+			t.Fatalf("the details are gone: %q", h.tester.Texts())
+		}
+		return r.X
+	}
+	start := detailsX()
+	waits := []time.Duration{0, 20, 60, 100, 140, 190, 230, 15, 80, 120}
+	presses := 0
+	for i := 0; i < 40; i++ {
+		// Whichever button can be pressed turns the pane around; mid-slide the
+		// pane may be too narrow for either, and then there is nothing to press.
+		pressed := false
+		for _, label := range []string{"Collapse list pane", "Expand list pane"} {
+			if h.tester.Click(label) == nil {
+				pressed = true
+				presses++
+				break
+			}
+		}
+		_ = pressed
+		wait := waits[i%len(waits)] * time.Millisecond
+		for elapsed := time.Duration(0); elapsed <= wait; elapsed += 10 * time.Millisecond {
+			redraw()
+			h.tester.Frame()
+			if x := detailsX(); x > start+1 || x < 0 {
+				t.Fatalf("toggle %d: the details are at %.0f, started at %.0f", i, x, start)
+			}
+			h.tester.Advance(10 * time.Millisecond)
+		}
+	}
+	// Once it settles it is open or shut, in step with the turns made, never
+	// stuck between.
+	h.tester.Advance(time.Second)
+	h.refresh()
+	h.refresh()
+	open := presses%2 == 0
+	got := detailsX()
+	switch {
+	case open && (got < start-1 || got > start+1 || !h.tester.HasText("Collapse list pane") || h.tester.HasText("Expand list pane")):
+		t.Fatalf("after %d turns the pane should be open: start=%.0f got=%.0f %q", presses, start, got, h.tester.Texts())
+	case !open && (got > start-100 || !h.tester.HasText("Expand list pane") || h.tester.HasText("Collapse list pane")):
+		t.Fatalf("after %d turns the pane should be shut: start=%.0f got=%.0f %q", presses, start, got, h.tester.Texts())
+	}
+}

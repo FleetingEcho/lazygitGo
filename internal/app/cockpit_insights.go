@@ -91,6 +91,61 @@ func buildCommitHeatmap(summary repository.ContributorSummary, weeks int, now ti
 	return heat
 }
 
+// buildYearHeatmap counts commits per local day over the calendar year, a week
+// to a column from the Monday on or before 1 January. The current year stops
+// at the week of today; days outside the year, and after today, are not in range.
+func buildYearHeatmap(summary repository.ContributorSummary, year int, now time.Time) commitHeatmap {
+	loc := now.Location()
+	today := dayStart(now)
+	first := time.Date(year, time.January, 1, 0, 0, 0, 0, loc)
+	last := time.Date(year, time.December, 31, 0, 0, 0, 0, loc)
+	if year == today.Year() {
+		last = today
+	}
+	start := first.AddDate(0, 0, -weekdayIndex(first))
+	weeks := int(last.Sub(start).Hours()/24)/7 + 1
+	if weeks < 1 {
+		weeks = 1
+	}
+	counts := map[time.Time]int{}
+	for _, contributor := range summary.Contributors {
+		for _, at := range contributor.CommitTimes {
+			moment := time.Unix(at, 0).In(loc)
+			if moment.Year() == year {
+				counts[dayStart(moment)]++
+			}
+		}
+	}
+	heat := commitHeatmap{Weeks: make([][7]heatDay, weeks)}
+	streak := 0
+	for week := 0; week < weeks; week++ {
+		for index := 0; index < 7; index++ {
+			date := start.AddDate(0, 0, 7*week+index)
+			day := heatDay{Date: date, InRange: date.Year() == year && !date.After(last)}
+			if day.InRange {
+				day.Count = counts[date]
+			}
+			heat.Weeks[week][index] = day
+			if !day.InRange {
+				continue
+			}
+			heat.Total += day.Count
+			heat.Max = max(heat.Max, day.Count)
+			if day.Count > 0 {
+				heat.ActiveDays++
+				streak++
+				heat.LongestStreak = max(heat.LongestStreak, streak)
+				if day.Count > heat.Busiest.Count {
+					heat.Busiest = day
+				}
+			} else {
+				streak = 0
+			}
+		}
+	}
+	return heat
+}
+
 // heatLevel is the shade of a day, 0 for none and 1 to 4 by its share of the
 // busiest day.
 func heatLevel(count, most int) int {
@@ -186,6 +241,14 @@ type cockpitInsights struct {
 	heatSel      string
 	heatSelLabel string
 	heatChosen   bool
+	// heatYear is the calendar year shown, 0 for the current one; heatShown is
+	// the year the grid was read for. heatFirstYear is the year of the first
+	// commit (0 until it is read), which ends the list of years.
+	heatYear       int
+	heatShown      int
+	heatFirstYear  int
+	heatFirstFor   string
+	heatFirstKnown bool
 	// day is the list of one day's commits, opened from the grid.
 	day heatDayDetail
 	// lineFirst..lineLast is the zoomed window of weeks on the line view.
@@ -334,7 +397,7 @@ func (a *app) invalidateCockpit() {
 	insights.healthToken++
 	insights.langLoading, insights.langLoaded = false, false
 	insights.langToken++
-	insights.heatLoading, insights.heatLoaded = false, false
+	insights.heatLoading, insights.heatLoaded, insights.heatFirstKnown = false, false, false
 	insights.heatToken++
 }
 
@@ -364,6 +427,40 @@ func (a *app) cockpitRepositoryMoved(old repository.Snapshot) {
 	if a.workspaceTab == sectionOverview {
 		a.prepareCockpit()
 	}
+}
+
+// heatmapYear is the calendar year the Commit activity card shows.
+func (a *app) heatmapYear() int {
+	if year := a.cockpit.insights.heatYear; year != 0 {
+		return year
+	}
+	return time.Now().Year()
+}
+
+// heatmapYears lists the years the card can show, the current one first and
+// back to the year of the first commit, or just the current one while that is
+// not known or when the history began this year.
+func (a *app) heatmapYears() []int {
+	current := time.Now().Year()
+	years := []int{current}
+	for year := current - 1; year >= a.cockpit.insights.heatFirstYear && a.cockpit.insights.heatFirstYear > 0; year-- {
+		years = append(years, year)
+	}
+	return years
+}
+
+// selectHeatYear shows another calendar year on the Commit activity card.
+func (a *app) selectHeatYear(year int) {
+	insights := &a.cockpit.insights
+	if year == time.Now().Year() {
+		year = 0
+	}
+	if insights.heatYear == year {
+		return
+	}
+	insights.heatYear = year
+	insights.heatLoaded = false
+	a.loadCockpitHeatmap()
 }
 
 // syncHeatBranch makes the Commit activity card follow the checked-out branch
@@ -405,8 +502,9 @@ func (a *app) loadCockpitHeatmap() {
 		return
 	}
 	branch := a.syncHeatBranch()
+	year := a.heatmapYear()
 	if insights.heatLoaded && insights.heatBranch == branch && insights.heatGeneration == a.generation &&
-		time.Since(insights.heatLoadedAt) < cockpitContributorsMaxAge {
+		insights.heatShown == year && time.Since(insights.heatLoadedAt) < cockpitContributorsMaxAge {
 		return
 	}
 	insights.heatLoading, insights.heatLoaded = true, false
@@ -414,10 +512,26 @@ func (a *app) loadCockpitHeatmap() {
 	token := insights.heatToken
 	generation := a.generation
 	ctx := a.repositoryWork.Context()
-	since := time.Now().AddDate(0, 0, -7*heatmapMaxWeeks-7).Unix()
+	loc := time.Now().Location()
+	// A day of slack each side keeps commits near New Year, in any time zone.
+	since := time.Date(year, time.January, 1, 0, 0, 0, 0, loc).AddDate(0, 0, -1).Unix()
+	until := time.Date(year+1, time.January, 1, 0, 0, 0, 0, loc).AddDate(0, 0, 1).Unix()
+	needFirst := !insights.heatFirstKnown || insights.heatFirstFor != branch
 	go func() {
 		defer a.recoverBackground()
-		summary, err := readContributorSummary(ctx, session, branch, since)
+		var summary repository.ContributorSummary
+		var err error
+		if between, ok := session.(contributorBetweenSession); ok {
+			summary, err = between.ContributorSummaryBetween(ctx, branch, since, until)
+		} else {
+			summary, err = readContributorSummary(ctx, session, branch, since)
+		}
+		firstYear := 0
+		if finder, ok := session.(firstCommitSession); ok && needFirst && err == nil {
+			if at, _ := finder.FirstCommitTime(ctx, branch); at > 0 {
+				firstYear = time.Unix(at, 0).In(loc).Year()
+			}
+		}
 		a.update(func() {
 			current := &a.cockpit.insights
 			if generation != a.generation || current.heatToken != token {
@@ -430,7 +544,11 @@ func (a *app) loadCockpitHeatmap() {
 			}
 			now := time.Now()
 			current.heatErr = ""
-			current.heatmap = buildCommitHeatmap(summary, heatmapMaxWeeks, now)
+			current.heatmap = buildYearHeatmap(summary, year, now)
+			current.heatShown = year
+			if needFirst {
+				current.heatFirstYear, current.heatFirstFor, current.heatFirstKnown = firstYear, branch, true
+			}
 			current.heatTotal, current.heatLoaded = current.heatmap.Total, true
 			current.heatBranch, current.heatGeneration, current.heatLoadedAt = branch, generation, now
 		})
