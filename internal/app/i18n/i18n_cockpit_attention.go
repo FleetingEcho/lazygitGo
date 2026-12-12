@@ -24,7 +24,7 @@ var cockpitAttentionTranslations = map[string]map[string]string{
 		"%d Agent tasks are blocked":                              "%d 個 AI 代理任務受阻",
 		"%d Agent results are ready for review":                   "%d 個 AI 代理任務的結果可供審查",
 		"%d transfers failed or completed partially":              "%d 個傳輸失敗或部分完成",
-		"Open Remotes to inspect the failed or partial transfer.": "開啟遠端倉庫，檢查失敗或部分完成的傳輸。",
+		"Open Remotes to inspect the failed or partial transfer.": "開啟「遠端儲存庫」，檢查失敗或部分完成的傳輸。",
 		"Push %d local commits":                                   "推送 %d 個本機提交",
 		"Pull %d upstream commits":                                "拉取 %d 個上游提交",
 		"Commit %d staged files":                                  "提交 %d 個已暫存檔案",
@@ -55,7 +55,7 @@ var cockpitAttentionTranslations = map[string]map[string]string{
 		"Open Remotes to inspect the failed or partial transfer.": "Abre Remotos para inspeccionar las transferencias fallidas o parciales.",
 		"Push %d local commits":                                   "Hacer push de commits locales · total: %d",
 		"Pull %d upstream commits":                                "Hacer pull de commits upstream · total: %d",
-		"Commit %d staged files":                                  "Hacer commit de archivos preparados · total: %d",
+		"Commit %d staged files":                                  "Hacer commit de %d archivos preparados",
 	},
 	"fr": {
 		"Continue the interrupted %s":                             "Poursuivre l’opération %s interrompue",
@@ -69,7 +69,7 @@ var cockpitAttentionTranslations = map[string]map[string]string{
 		"Open Remotes to inspect the failed or partial transfer.": "Ouvrez Dépôts distants pour inspecter les transferts échoués ou partiels.",
 		"Push %d local commits":                                   "Pousser les commits locaux · total : %d",
 		"Pull %d upstream commits":                                "Tirer les commits de la branche amont · total : %d",
-		"Commit %d staged files":                                  "Committer les fichiers indexés · total : %d",
+		"Commit %d staged files":                                  "Créer un commit avec les %d fichiers indexés",
 	},
 }
 

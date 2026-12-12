@@ -49,7 +49,7 @@ func (a *app) confirmDropCommit(commit repository.Commit) {
 	a.confirmCommitHistoryAction(commit, commitHistoryAction{
 		title:        "Drop Commit",
 		message:      trf("Drop %s from the current branch?", commit.ShortHash),
-		detail:       tr("The commit and its changes are removed. It and every later commit will have new hashes."),
+		detail:       tr("The commit and its changes will be removed. All later commits will get new hashes."),
 		confirmLabel: "Drop commit",
 		success:      trf("Dropped %s", commit.ShortHash),
 		destructive:  true,

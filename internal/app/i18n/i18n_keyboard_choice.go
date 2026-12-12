@@ -2,7 +2,7 @@ package i18n
 
 var keyboardChoiceTranslations = map[string]map[string]string{
 	"zh-Hans": {
-		"Show keyboard regions": "显示键盘区域",
+		"Show keyboard regions": "显示键盘导航区域",
 		"Outline the regions the arrow keys move between, and where each arrow leads from the focused one": "标出方向键在其间移动的区域，以及从当前区域按各方向键会到哪里",
 		"Move down out of the list":  "向下移出列表",
 		"Move up out of the filter":  "向上移出筛选框",
@@ -13,7 +13,7 @@ var keyboardChoiceTranslations = map[string]map[string]string{
 		"Choose the next option":     "选择下一个选项",
 	},
 	"zh-Hant": {
-		"Show keyboard regions": "顯示鍵盤區域",
+		"Show keyboard regions": "顯示鍵盤導覽區域",
 		"Outline the regions the arrow keys move between, and where each arrow leads from the focused one": "標出方向鍵在其間移動的區域，以及從目前區域按各方向鍵會到哪裡",
 		"Move down out of the list":  "向下移出清單",
 		"Move up out of the filter":  "向上移出篩選框",
@@ -24,7 +24,7 @@ var keyboardChoiceTranslations = map[string]map[string]string{
 		"Choose the next option":     "選擇下一個選項",
 	},
 	"ja": {
-		"Show keyboard regions": "キーボード領域を表示",
+		"Show keyboard regions": "キーボードで移動できる領域を表示",
 		"Outline the regions the arrow keys move between, and where each arrow leads from the focused one": "矢印キーで移動する領域と、フォーカスのある領域から各矢印キーで移る先を表示します",
 		"Move down out of the list":  "リストの下へ移動",
 		"Move up out of the filter":  "フィルターの上へ移動",
@@ -35,7 +35,7 @@ var keyboardChoiceTranslations = map[string]map[string]string{
 		"Choose the next option":     "次の選択肢を選ぶ",
 	},
 	"es": {
-		"Show keyboard regions": "Mostrar regiones del teclado",
+		"Show keyboard regions": "Mostrar las zonas de navegación con el teclado",
 		"Outline the regions the arrow keys move between, and where each arrow leads from the focused one": "Resalta las regiones entre las que se mueven las flechas y adónde lleva cada flecha desde la región enfocada",
 		"Move down out of the list":  "Bajar fuera de la lista",
 		"Move up out of the filter":  "Subir fuera del filtro",
@@ -46,7 +46,7 @@ var keyboardChoiceTranslations = map[string]map[string]string{
 		"Choose the next option":     "Elegir la opción siguiente",
 	},
 	"fr": {
-		"Show keyboard regions": "Afficher les régions du clavier",
+		"Show keyboard regions": "Afficher les zones de navigation au clavier",
 		"Outline the regions the arrow keys move between, and where each arrow leads from the focused one": "Entoure les régions entre lesquelles se déplacent les flèches, et où mène chaque flèche depuis la région active",
 		"Move down out of the list":  "Descendre hors de la liste",
 		"Move up out of the filter":  "Monter hors du filtre",

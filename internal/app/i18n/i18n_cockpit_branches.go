@@ -34,8 +34,8 @@ var cockpitBranchTranslations = map[string]map[string]string{
 		"Branch for Commit activity":  "Branche de l'activité des commits",
 		"Branch for Collaboration":    "Branche de collaboration",
 		"Branch":                      "Branche",
-		"Show changes as bars":        "Afficher les changements en barres",
-		"Show changes as a pie chart": "Afficher les changements en secteurs",
+		"Show changes as bars":        "Afficher les modifications dans un diagramme en barres",
+		"Show changes as a pie chart": "Afficher les modifications dans un diagramme circulaire",
 	},
 }
 

@@ -13,7 +13,7 @@ var assistTranslations = []struct {
 	{"Cancel and discard this suggestion preview", "取消并丢弃此建议预览", "取消並捨棄此建議預覽", "この提案プレビューをキャンセルして破棄", "Cancelar y descartar esta vista previa de sugerencias", "Annuler et abandonner cet aperçu des suggestions"},
 	{"Suggestion preview", "建议预览", "建議預覽", "提案プレビュー", "Vista previa de sugerencias", "Aperçu des suggestions"},
 	{"Suggestion source:", "建议来源：", "建議來源：", "提案ソース：", "Origen de la sugerencia:", "Source de la suggestion :"},
-	{"Preview region substitutions on a clone. Accept writes Result only and saves V2 recovery.", "在克隆中预览各区域的替换。接受操作仅写入结果，并保存 V2 恢复数据。", "在複本中預覽各區域的替換。接受操作僅寫入結果，並儲存 V2 復原資料。", "クローン上で領域ごとの置換をプレビューします。受理すると結果のみが書き込まれ、V2 リカバリが保存されます。", "Previsualiza las sustituciones por región en un clon. Aceptar escribe solo el resultado y guarda la recuperación V2.", "Prévisualise les substitutions par région sur un clone. Accepter n’écrit que le résultat et enregistre la récupération V2."},
+	{"Preview region substitutions on a clone. Accept writes Result only and saves V2 recovery.", "在副本中预览各区域的替换效果。接受后只更新“结果”，并保存 V2 恢复数据。", "在複本中預覽各區域的替換。接受操作僅寫入結果，並儲存 V2 復原資料。", "クローン上で領域ごとの置換をプレビューします。受理すると結果のみが書き込まれ、V2 リカバリが保存されます。", "Previsualiza las sustituciones por región en un clon. Aceptar escribe solo el resultado y guarda la recuperación V2.", "Prévisualise les substitutions par région sur un clone. Accepter n’écrit que le résultat et enregistre la récupération V2."},
 	{"Conflicted path:", "冲突路径：", "衝突路徑：", "競合パス：", "Ruta en conflicto:", "Chemin en conflit :"},
 	{"Requesting suggestions…", "正在请求建议…", "正在請求建議…", "提案をリクエストしています…", "Solicitando sugerencias…", "Demande de suggestions…"},
 	{"The source Result and Git state are read-only while the helper runs.", "辅助程序运行期间，源结果和 Git 状态保持只读。", "輔助程式執行期間，來源結果與 Git 狀態保持唯讀。", "ヘルパーの実行中、元の結果と Git の状態は読み取り専用です。", "El resultado de origen y el estado de Git permanecen en solo lectura mientras se ejecuta el auxiliar.", "Le résultat source et l’état Git restent en lecture seule pendant l’exécution de l’utilitaire."},
@@ -34,10 +34,10 @@ var assistTranslations = []struct {
 	{"Request region suggestions from the configured JSON-file helper", "向已配置的 JSON 文件辅助程序请求区域建议", "向已設定的 JSON 檔案輔助程式請求區域建議", "設定済みの JSON ファイルヘルパーに領域の提案をリクエスト", "Solicitar sugerencias por región al auxiliar de archivos JSON configurado", "Demander des suggestions par région à l’utilitaire de fichiers JSON configuré"},
 	{"Add an AssistCommand above; no external helper runs without one", "请在上方添加 AssistCommand；未配置时不会运行外部辅助程序", "請在上方新增 AssistCommand；未設定時不會執行外部輔助程式", "上の AssistCommand を追加してください。未設定の場合、外部ヘルパーは実行されません", "Añade un AssistCommand arriba; sin él no se ejecuta ningún auxiliar externo", "Ajoutez un AssistCommand ci-dessus ; sans lui aucun utilitaire externe ne s’exécute"},
 	{"Get region suggestions", "获取区域建议", "取得區域建議", "領域の提案を取得", "Obtener sugerencias por región", "Obtenir des suggestions par région"},
-	{"Validate path, raw bytes, index stages, and operation fingerprint; then write Result only", "验证路径、原始字节、索引阶段和操作指纹，然后仅写入结果", "驗證路徑、原始位元組、索引階段與操作指紋，然後僅寫入結果", "パス、生バイト、インデックスステージ、操作フィンガープリントを検証し、結果のみを書き込みます", "Valida la ruta, los bytes sin procesar, las etapas del índice y la huella de la operación; después escribe solo el resultado", "Valide le chemin, los octets bruts, les étapes de l’index et l’empreinte de l’opération, puis n’écrit que le résultat"},
+	{"Validate path, raw bytes, index stages, and operation fingerprint; then write Result only", "验证路径、原始字节、索引阶段和操作指纹，然后仅写入结果", "驗證路徑、原始位元組、索引階段與操作指紋，然後僅寫入結果", "パス、生バイト、インデックスステージ、操作フィンガープリントを検証し、結果のみを書き込みます", "Valida la ruta, los bytes sin procesar, las etapas del índice y la huella de la operación; después escribe solo el resultado", "Vérifier le chemin, les octets bruts, les étapes de l’index et l’empreinte de l’opération, puis écrire uniquement le résultat"},
 	{"Accept is unavailable while any region is explicitly excluded", "存在显式排除的区域时，无法接受", "存在明確排除的區域時，無法接受", "明示的に除外された領域がある間は受理できません", "No se puede aceptar mientras alguna región esté excluida explícitamente", "Impossible d’accepter tant qu’une région est explicitement exclue"},
 	{"Accept Result only", "仅接受结果", "僅接受結果", "結果のみを受理", "Aceptar solo el resultado", "Accepter uniquement le résultat"},
-	{"Preview region suggestions on a clone; Accept writes Result only", "在克隆中预览区域建议；接受操作仅写入结果", "在複本中預覽區域建議；接受操作僅寫入結果", "クローンで領域の提案をプレビューします。受理すると結果のみが書き込まれます", "Previsualiza sugerencias por región en un clon; Aceptar escribe solo el resultado", "Prévisualise les suggestions par région sur un clone ; Accepter n’écrit que le résultat"},
+	{"Preview region suggestions on a clone; Accept writes Result only", "在副本中预览各区域的建议，接受后只更新“结果”", "在複本中預覽區域建議；接受操作僅寫入結果", "クローンで領域の提案をプレビューします。受理すると結果のみが書き込まれます", "Previsualiza sugerencias por región en un clon; Aceptar escribe solo el resultado", "Prévisualise les suggestions par région sur un clone ; Accepter n’écrit que le résultat"},
 
 	// Dynamic source and lifecycle labels.
 	{"Not configured", "未配置", "未設定", "未設定", "No configurado", "Non configuré"},
@@ -49,7 +49,7 @@ var assistTranslations = []struct {
 	{"Advice rejected", "建议已拒绝", "建議已拒絕", "提案を拒否しました", "Sugerencia rechazada", "Suggestion rejetée"},
 	{"Source changed", "来源已更改", "來源已變更", "ソースが変更されました", "El origen cambió", "La source a changé"},
 	{"Validated suggestions ready; no file or Git state changed", "建议已验证，可供预览；文件和 Git 状态均未更改", "建議已驗證，可供預覽；檔案和 Git 狀態均未變更", "検証済みの提案を表示できます。ファイルと Git の状態は変更されていません", "Sugerencias validadas disponibles; no se modificó ningún archivo ni el estado de Git", "Suggestions validées disponibles ; aucun fichier ni état Git n’a été modifié"},
-	{"Accept refused", "已拒绝接受", "已拒絕接受", "受理を拒否しました", "Aceptación rechazada", "Acceptation refusée"},
+	{"Accept refused", "无法接受结果", "無法接受結果", "受理を拒否しました", "Aceptación rechazada", "Acceptation refusée"},
 	{"Accept unavailable", "无法接受", "無法接受", "受理できません", "Aceptación no disponible", "Acceptation indisponible"},
 	{"Request canceled; nothing was written", "请求已取消；未写入任何内容", "請求已取消；未寫入任何內容", "リクエストをキャンセルしました。何も書き込まれていません", "Solicitud cancelada; no se escribió nada", "Demande annulée ; rien n’a été écrit"},
 
