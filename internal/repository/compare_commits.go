@@ -39,6 +39,10 @@ func (s *gitSession) CompareCommits(ctx context.Context, from, to string, limit 
 	if strings.HasPrefix(from, "-") || strings.HasPrefix(to, "-") {
 		return CommitComparison{}, fmt.Errorf("compare commits: invalid revision")
 	}
+	var err error
+	if from, to, err = s.jjCompareRevisions(ctx, from, to); err != nil {
+		return CommitComparison{}, err
+	}
 	if err := s.rejectAmbiguousRef(from); err != nil {
 		return CommitComparison{}, err
 	}
@@ -49,7 +53,6 @@ func (s *gitSession) CompareCommits(ctx context.Context, from, to string, limit 
 		limit = CompareCommitsLimit
 	}
 	var result CommitComparison
-	var err error
 	if result.Ahead, result.AheadMore, err = s.compareLog(from, to, limit); err != nil {
 		return CommitComparison{}, fmt.Errorf("compare commits: %w", err)
 	}

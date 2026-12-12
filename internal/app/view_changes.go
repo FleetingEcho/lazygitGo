@@ -420,6 +420,7 @@ func (a *app) filesView() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
 		a.changesHeader()
 		ui.Show(live(a.canMutateGitWorkspace), a.commitBox)
+		ui.Show(live(a.jjMode), a.jjCommitBox)
 		a.changesFilter()
 		ui.Show(live(func() bool { return a.review.mode }), a.reviewFilterRow)
 		ui.Show(live(func() bool { return a.snapshot.OperationState != nil }), a.operationContextView, func() {
@@ -1466,4 +1467,50 @@ func (a *app) shownChangeFiles() int {
 		}
 	}
 	return len(seen)
+}
+
+// jjCommitBox describes the working-copy commit or finishes it. jj has no
+// staging area: the commit is the working copy, so there is nothing to select.
+func (a *app) jjCommitBox() {
+	ui.Row().Style(s.Align(s.Center), s.Padding(8), s.Gap(8), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(2),
+		s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
+		input := ui.TextInputBase(bind(&a.commitSummary)).Placeholder(tr("Description"))
+		recordedField(input.Element).Label(tr("Description")).
+			Tooltip(tr("Description of the working-copy commit")).
+			Style(s.Grow(1), s.MinWidth(0), s.Height(34), s.Padding(0, 4, 0, 10))
+		navButton(tr("Describe")).Style(s.NoShrink(true)).Disabled(live(func() bool { return !a.canJJWrite() })).
+			Tooltip(tr("Set the description of the working-copy commit")).OnClick(handler(func() { a.jjWrite(false) }))
+		navPrimaryButton(tr("Commit")).Style(s.NoShrink(true)).Disabled(live(func() bool { return !a.canJJWrite() })).
+			Tooltip(tr("Finish the working-copy commit with this description and start a new one")).
+			OnClick(handler(func() { a.jjWrite(true) }))
+	})
+}
+
+// canJJWrite reports whether the description box can act.
+func (a *app) canJJWrite() bool {
+	return !a.actionBusy && strings.TrimSpace(a.commitSummary) != ""
+}
+
+// jjWrite describes the working-copy commit, or finishes it with the same
+// description and starts a new one.
+func (a *app) jjWrite(finish bool) {
+	if !a.canJJWrite() {
+		return
+	}
+	summary := strings.TrimSpace(a.commitSummary)
+	message := trf("Described %s", summary)
+	if finish {
+		message = trf("Committed %s", summary)
+	}
+	a.beginRepositoryActionMessage(message, "", func(ctx context.Context, session repository.Session) error {
+		writer, ok := session.(repository.JJWriteSession)
+		if !ok {
+			return repository.ErrJJReadOnly
+		}
+		if finish {
+			return writer.JJCommit(ctx, summary)
+		}
+		return writer.JJDescribe(ctx, summary)
+	}, func() { a.commitSummary = "" })
 }

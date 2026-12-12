@@ -73,6 +73,16 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 			t.Errorf("History has no %q: %q", label, h.texts())
 		}
 	}
+	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules, sectionPullRequests} {
+		if a.sectionVisible(section) {
+			t.Errorf("the sidebar shows %s in a jj repository", workspaceSections[section])
+		}
+	}
+	for section, want := range map[int]string{sectionBranches: "Bookmarks", sectionReflog: "Operation log"} {
+		if got := a.sectionLabel(section); got != want {
+			t.Errorf("the %s page is called %q in a jj repository; want %q", workspaceSections[section], got, want)
+		}
+	}
 	a.setWorkspaceTab(sectionGraph)
 	h.tester.Frame()
 	h.waitFor(t, "the jj graph", func() bool {
@@ -84,6 +94,18 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 	h.waitFor(t, "the jj working-copy diff", func() bool { return a.diffPatch != "" })
 	if !strings.Contains(a.diffPatch, "+changed in the working copy") || h.tester.HasText("Staged Changes") {
 		t.Fatalf("expected a working-copy diff without a staging section, got %q; text: %q", a.diffPatch, h.texts())
+	}
+
+	if !h.tester.HasText("Describe") || h.tester.HasText("Commit message") {
+		t.Errorf("Changes has no description box for jj: %q", h.texts())
+	}
+	a.commitSummary = "described in the window"
+	a.jjWrite(false)
+	h.waitFor(t, "the new description", func() bool {
+		return len(a.snapshot.Commits) > 0 && a.snapshot.Commits[0].Subject == "described in the window"
+	})
+	if a.commitSummary != "" {
+		t.Errorf("the description stays in the box: %q", a.commitSummary)
 	}
 
 	h.waitFor(t, "the jj operation log", func() bool { return len(a.snapshot.Reflog) > 0 })
@@ -129,5 +151,39 @@ func testJJHistoryFilter(t *testing.T, jj, allBranches bool) {
 	}
 	if graph := h.app.commitQueryFor(sectionGraph); graph.narrows() != true || graph.all != allBranches {
 		t.Errorf("jj %v, all branches %v: the Graph opened with all = %v, narrows = %v", jj, allBranches, graph.all, graph.narrows())
+	}
+}
+
+// A page that manages Git-only state leaves the sidebar of a jj repository,
+// and the one on screen gives way to another.
+func TestJJHidesPagesWithoutAJJCounterpart(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.setWorkspaceTab(sectionStash)
+	if h.app.workspaceTab != sectionStash {
+		t.Fatalf("a Git repository does not show the Stash page")
+	}
+	h.app.session = jjFakeSession{h.app.session}
+	h.app.ensureVisibleSection()
+	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules, sectionPullRequests} {
+		if h.app.sectionVisible(section) {
+			t.Errorf("%s is shown in a jj repository", workspaceSections[section])
+		}
+	}
+	if h.app.workspaceTab == sectionStash {
+		t.Errorf("the Stash page stays on screen in a jj repository")
+	}
+}
+
+// A jj directory with no Git beside it is a jj repository this app cannot read.
+func TestPlainFolderHasJJ(t *testing.T) {
+	dir := t.TempDir()
+	if plainFolderHasJJ(dir) {
+		t.Fatal("an empty folder is not a jj repository")
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".jj"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !plainFolderHasJJ(dir) {
+		t.Fatal("a folder with .jj is a jj repository")
 	}
 }

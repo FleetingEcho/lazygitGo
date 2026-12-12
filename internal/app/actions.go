@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -134,6 +135,10 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 						a.notifyCreatedFolderGitOffer(path)
 					}
 					a.checkGitAfterOpen(!created || missingGit)
+					if !missingGit && plainFolderHasJJ(path) {
+						a.notifyTranslated("info", "A jj repository without Git",
+							"This folder has a .jj directory but no Git repository next to it, so it opens as a plain folder. Only colocated jj repositories (jj git init --colocate) open with their history.")
+					}
 					return
 				}
 			}
@@ -463,6 +468,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.repositoryDetailsLoading = false
 	a.location = openedLocation(session, snapshot, a.path)
 	a.path = a.location.String()
+	a.ensureVisibleSection()
 	if a.editorOnlyWorkspace() {
 		a.rememberOpenedFolder(a.path)
 	} else {
@@ -1695,4 +1701,11 @@ func stashHashesChanged(before, after []repository.Stash) bool {
 		}
 	}
 	return false
+}
+
+// plainFolderHasJJ reports a jj repository that Git cannot read: a jj
+// workspace without a Git directory, or one made without --colocate.
+func plainFolderHasJJ(path string) bool {
+	info, err := os.Stat(filepath.Join(cleanRepoPath(path), ".jj"))
+	return err == nil && info.IsDir()
 }
