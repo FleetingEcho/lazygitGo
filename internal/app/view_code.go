@@ -151,6 +151,11 @@ func (a *app) codeTransferDrop(element ui.Element, directory func() string) {
 	a.workspaceTransferDropTarget(element, ui.Untrack(directory), ui.Untrack(ui.Current().Theme).Accent.Alpha(0.16))
 }
 
+// codeExplorerDragSlop is how far, in DIPs, the pointer must travel from a
+// press on a file tree row before it is a drag. Wavering of a hand within it is
+// still a click, so a click does not move an entry by accident.
+const codeExplorerDragSlop = 10
+
 // codeMoveIsNoop says dropping source into the directory destination changes
 // nothing: it is already there, or the drop is on itself or inside itself.
 func codeMoveIsNoop(source, destination string) bool {
@@ -278,7 +283,7 @@ func (a *app) codeFileTree(filtered bool) {
 					a.code.treeDirty = true
 				})
 				dragging := false
-				guides().decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).
+				guides().decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).DragSlop(codeExplorerDragSlop).
 					OnDragging(func(on bool) { dragging = on; directory.Repaint() })
 				if a.remoteTransfersAvailable() {
 					directory.Style(s.MinHeight(38))
@@ -292,7 +297,7 @@ func (a *app) codeFileTree(filtered bool) {
 			button := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center),
 				s.Padding(6, 8, 6, float32(8+16*item.depth))).
 				Label(tr("Open") + " " + item.path)
-			button.Drag(codeExplorerDrag{path: item.path})
+			button.Drag(codeExplorerDrag{path: item.path}).DragSlop(codeExplorerDragSlop)
 			observe := a.rightClickChooses(choose)
 			pin := handler(func() {
 				choose()
