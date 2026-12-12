@@ -708,37 +708,95 @@ to search them.
 
 ## jj repositories
 
-A colocated [jj](https://jj-vcs.github.io/jj/) repository (a folder with both
-`.jj` and `.git`) opens with jj when `jj` is on the `PATH`, on this computer or
-on the SSH host:
+A colocated [jj](https://github.com/jj-vcs/jj) repository has both `.jj` and
+`.git`. Install jj locally or on the SSH host, then open the repository.
+The **jj** badge in the header shows when jj is active. Each refresh asks jj
+to snapshot the working tree. Check **jj warning** if jj skipped a file, for
+example a large new file. A commit can succeed while that file stays outside
+the change.
 
-- A **jj** badge beside the repository name in the header shows that jj reads
-  the repository.
-- Each refresh records the working tree in the working-copy commit.
+### Work on a change
+
+- **Changes** shows the working-copy commit (`@`). For a merge, the diff uses
+  the automatic merge of its parents as the base. Conflicts are marked.
+- Edit the description, including its body. **Describe** updates the current
+  change. **Commit** finishes it and starts a new change. Right-click a
+  conflict-free file and choose **Commit only this file** to leave the other
+  edits in the next change. jj has no staging area.
+- If the working-copy version changes while you have a draft, review the
+  new change before choosing **Use draft for current change** or **Reset**.
 - **History** follows your `revsets.log` setting. **Graph** can show the
   working-copy ancestry, one bookmark's history, or all visible commits.
-  History and Graph filters read jj revisions.
-- **Changes** shows edits to `@` and marks jj conflicts. For a merge, the diff
-  is based on the automatic merge of its parents.
-- **Reflog** is named **Operation log** and lists jj operations. Select one to
-  see its summary. **Branches** is named **Bookmarks**.
-- **Changes** has no staging area. Its description box has **Describe**
-  (`jj describe`) and **Commit** (`jj commit`), which finish the working-copy
-  commit and start a new one.
-- **Compare refs** accepts `@`, bookmarks, tags and change IDs. **Search code
-  changes** and a file's history read jj's commits, and the history of a file
-  follows renames.
-- **Stash**, **Worktrees**, **Submodules** and **Pull Request** are hidden: jj
-  has no stash, its workspaces are not Git worktrees, and a pull request starts
-  from the current Git branch.
-- The header uses the bookmarks on the working-copy commit or its parents.
-- Fetch and tag actions are available. Git actions that change the history, the
-  index or the branches are turned off; use the jj CLI for them.
+  Right-click a commit to start a change on top, edit a mutable change or its
+  description, insert a change before or after it, or place a bookmark.
+- **Rewrite change** in the same menu rebases, squashes into the parent,
+  splits by file, restores files, abandons, duplicates, absorbs edits into
+  the changes that last wrote those lines, or simplifies a merge's parents.
+  Destructive choices list what they rewrite before you confirm.
+  **Evolution log** lists a change's earlier versions.
+- A conflicted file's menu opens its markers in the editor, keeps one side,
+  or runs the merge tool set in `ui.merge-editor`.
+- **Operation log** replaces **Reflog**. Select a row to inspect a past
+  operation. **Undo** and **Redo** apply to the current operation history.
+  Check the workspace and operation in the confirmation, including any
+  snapshots made by refreshes. Right-click an operation to revert only what
+  it did, or to restore the whole repository to that point. Both show what
+  they affect first.
 
-To open these repositories with Git only, turn off **Settings → Read jj
-repositories with jj**. The change applies to repositories that you open after
-it. A jj repository that is not colocated (no `.git` folder) is not supported
-and opens as a plain folder. Run `jj git colocation enable` in it first.
+### Share a bookmark
+
+**Bookmarks** replaces **Branches**. The `@` badge identifies a bookmark on
+the working copy. The header may also show a bookmark on a parent. Remote
+rows show tracking and pending deletion. Hover over a conflict badge to
+inspect its targets. Right-click a conflicted local bookmark and choose
+**Choose bookmark target** to keep one of the competing commits. Review the
+commit ID before confirming. This changes the local bookmark only.
+
+1. Use **Fetch** to update remote bookmarks with `jj git fetch`. Right-click
+   a remote bookmark to track or untrack it.
+2. Create a local bookmark or move an existing one to the commit to publish.
+   Right-click the bookmark, choose **Push bookmark**, then select the remote.
+3. Check the destination, commit and `jj git push --dry-run` output before
+   confirming. If the repository operation or destination changes, preview
+   the push again. This action publishes a single local bookmark.
+
+**Delete bookmark** can schedule the deletion of a tracked remote bookmark
+on a later push. **Forget bookmark** removes it locally without scheduling a
+remote deletion. Use the jj CLI to publish deletions.
+
+### Inspect history and switch modes
+
+**Compare refs** accepts `@`, `@-` for a single parent, bookmarks,
+`name@remote`, tags and change IDs. Comparisons involving conflicts use jj's
+diff. **Search code changes** and file history read jj commits. File history
+follows renames. **Line History** starts at the working-copy version and
+can also follow a bookmark. Resolve conflicts before using Line History.
+
+Git tag actions remain available. Git branch and index writes are disabled.
+**Stash**, **Worktrees**, **Submodules** and **Pull Request** are hidden.
+If jj cannot read the repository on open, a warning appears and Git
+repository actions are limited to browsing. Fix the configuration or jj
+installation and reopen the repository to retry.
+
+### Workspaces and setup
+
+The **jj** badge in the header opens a menu:
+
+- **Add workspace**, open another one in a new tab, or forget one. A forgotten
+  workspace keeps its files on disk.
+- **Update stale working copy** appears after another workspace rewrites this
+  one's change.
+- **Sparse paths** edits what the working copy keeps.
+- **jj diagnostics** shows the jj version and the settings this app relies on.
+
+A changed file's menu has **Stop tracking**; jj allows it only for a file an
+ignore rule matches. To add jj to a Git repository, run **Set up jj here**
+from the command palette. The clone form can set jj up in the new repository.
+
+To choose Git explicitly, turn off **Settings → Read jj repositories with
+jj** before opening the repository. A jj repository without a colocated
+`.git` opens as a plain folder. To enable colocation, run
+`jj git colocation enable` there.
 
 ## Large repositories and refresh
 

@@ -463,8 +463,8 @@ func TestACommitRowWithUncountedLinesExplainsItself(t *testing.T) {
 	counted := repository.Commit{Hash: strings.Repeat("b", 40), ShortHash: "bbbbbbb", Subject: "Small fix", LinesAdded: 3, LinesDeleted: 1}
 	tester := ui.NewTester(func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
-			a.commitDiffStatBlocks(skipped)
-			a.commitDiffStatBlocks(counted)
+			a.commitDiffStatBlocks(skipped, nil)
+			a.commitDiffStatBlocks(counted, nil)
 		})
 	}, 400, 200)
 	t.Cleanup(tester.Close)

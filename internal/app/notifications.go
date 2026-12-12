@@ -255,6 +255,15 @@ func safeError(err error) string {
 	if err == nil {
 		return ""
 	}
+	if errors.Is(err, repository.ErrJJLineConflict) {
+		return tr("Resolve jj conflicts before viewing line history.")
+	}
+	if errors.Is(err, repository.ErrJJOperationChanged) {
+		return tr("The jj operation changed. Refresh and try again.")
+	}
+	if errors.Is(err, repository.ErrJJWorkingCopyChanged) {
+		return tr("The working copy changed. Review your draft before applying it.")
+	}
 	return repository.RedactSecrets(err.Error())
 }
 

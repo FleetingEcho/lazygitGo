@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -11,16 +12,18 @@ import (
 // A view token pins reads of mutable jj names to the operation that supplied
 // the snapshot. Explicit commit IDs already identify immutable versions.
 type repositoryViewKey struct{}
+type jjView struct{ operation, head string }
 
 func (s Snapshot) ReadContext(ctx context.Context) context.Context {
 	if s.jjOperation == "" {
 		return ctx
 	}
-	return context.WithValue(ctx, repositoryViewKey{}, s.jjOperation)
+	return context.WithValue(ctx, repositoryViewKey{}, jjView{s.jjOperation, s.HeadHash})
 }
 
 func (s *gitSession) jjRead(ctx context.Context, args ...string) (string, error) {
-	operation, _ := ctx.Value(repositoryViewKey{}).(string)
+	view, _ := ctx.Value(repositoryViewKey{}).(jjView)
+	operation := view.operation
 	if operation == "" {
 		operation = "@"
 	}
@@ -180,18 +183,32 @@ func (s *gitSession) jjFiles(ctx context.Context, revision, template string) ([]
 }
 
 func (s *gitSession) jjCoreSnapshot(ctx context.Context, deferFileStats bool) (Snapshot, error) {
-	if err := s.jjSnapshot(ctx); err != nil {
+	warning, err := s.jjSnapshot(ctx)
+	// A workspace whose change was rewritten elsewhere can still be read, so
+	// that it can be brought up to date from here.
+	stale := errors.Is(err, errJJStale)
+	if stale {
+		warning, err = errJJStale.Error(), nil
+	}
+	if err != nil {
 		return Snapshot{}, fmt.Errorf("record the jj working copy: %w", err)
 	}
 	operation, err := s.jjOperationID(ctx)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	snapshot := Snapshot{Root: s.git.RepoPaths.WorktreePath(), Head: "@", jjOperation: operation}
+	snapshot := Snapshot{Root: s.git.RepoPaths.WorktreePath(), Head: "@", jjOperation: operation, JJStale: stale}
+	if warning != "" {
+		snapshot.Warnings = []string{warning}
+	}
 	ctx = snapshot.ReadContext(ctx)
-	snapshot.Branch, snapshot.HeadHash, err = s.jjHeadLabel(ctx)
+	snapshot.Branch, snapshot.HeadHash, snapshot.JJDescription, err = s.jjHeadLabel(ctx)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("read the jj working copy: %w", err)
+	}
+	snapshot.JJWorkspaces, err = s.JJWorkspaces(ctx)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("list jj workspaces: %w", err)
 	}
 	entries, err := s.jjFiles(ctx, "@", jjDiffFilesTemplate+" ++ "+jjConflictedFilesTemplate)
 	if err != nil {
@@ -345,42 +362,83 @@ func jjRefRevset(ref string) string {
 	return jjBranchRevset(ref)
 }
 
-// jjCompareRevisions turns the two ends of a comparison into commit IDs in a
-// jj repository, where `@`, bookmarks and change IDs name commits that Git
-// does not see as refs. A name jj does not know stays as it is for Git.
-func (s *gitSession) jjCompareRevisions(ctx context.Context, from, to string) (string, string, error) {
+// Resolve each endpoint once, including the conflict bit. Git can compare
+// ordinary trees by hash, but sees jj's storage format for unresolved trees.
+func (s *gitSession) jjCompareRevisions(ctx context.Context, from, to string) (string, string, bool, error) {
 	if !s.jj.enabled() {
-		return from, to, nil
+		return from, to, false, nil
 	}
+	native := false
 	resolve := func(ref string) (string, error) {
-		revset := jjCompareRevset(ref)
-		if revset == "" {
-			return ref, nil
+		ref = strings.TrimSpace(ref)
+		if ref == "" || strings.HasPrefix(ref, "-") {
+			return "", fmt.Errorf("invalid revision %q", ref)
 		}
-		output, err := s.jjRead(ctx, "log", "--no-graph", "--limit", "2", "-r", revset, "-T", `commit_id ++ "\n"`)
-		if err != nil {
-			if ctx.Err() != nil {
-				return "", ctx.Err()
+		if revset := jjCompareRevset(ref); revset != "" {
+			id, conflict, err := s.jjResolveOne(ctx, ref, revset)
+			if err != nil || id != "" {
+				native = native || conflict || id == jjRootCommit
+				return id, err
 			}
-			return ref, nil
 		}
-		ids := strings.Fields(output)
-		switch len(ids) {
-		case 0:
-			return ref, nil
-		case 1:
-			return ids[0], nil
+		// Retain Git revision expressions like HEAD~2.
+		if err := s.rejectAmbiguousRef(ref); err != nil {
+			return "", err
 		}
-		return "", fmt.Errorf("%s names more than one commit in jj; choose one", ref)
+		if id, err := s.gitText("rev-parse", "--verify", "--end-of-options", ref+"^{commit}"); err == nil {
+			native = true
+			return strings.TrimSpace(id), nil
+		}
+		// What neither names, jj reads as a revset.
+		id, conflict, err := s.jjResolveOne(ctx, ref, ref)
+		var several *AmbiguousRevisionError
+		if errors.As(err, &several) {
+			return "", err
+		}
+		if err != nil || id == "" {
+			return "", fmt.Errorf("invalid revision %q", ref)
+		}
+		native = native || conflict || id == jjRootCommit
+		return id, nil
 	}
-	var err error
-	if from, err = resolve(from); err != nil {
-		return "", "", err
+	from, err := resolve(from)
+	if err != nil {
+		return "", "", false, err
 	}
-	if to, err = resolve(to); err != nil {
-		return "", "", err
+	to, err = resolve(to)
+	return from, to, native, err
+}
+
+// AmbiguousRevisionError is an expression that names several commits. The
+// candidates let the user say which one they meant.
+type AmbiguousRevisionError struct {
+	Expression string
+	Candidates []Commit
+	More       bool
+}
+
+func (e *AmbiguousRevisionError) Error() string {
+	return fmt.Sprintf("%s names more than one commit in jj; choose one", e.Expression)
+}
+
+const jjCandidateLimit = 20
+
+// jjResolveOne is the commit a revset names: "" when it names none, and an
+// AmbiguousRevisionError when it names several.
+func (s *gitSession) jjResolveOne(ctx context.Context, expression, revset string) (string, bool, error) {
+	entries, err := s.jjLog(ctx, revset, jjCandidateLimit+1)
+	if err != nil {
+		return "", false, err
 	}
-	return from, to, nil
+	switch len(entries) {
+	case 0:
+		return "", false, nil
+	case 1:
+		return entries[0].Commit.CommitID, entries[0].Conflict, nil
+	}
+	failure := &AmbiguousRevisionError{Expression: expression, More: len(entries) > jjCandidateLimit}
+	failure.Candidates = jjEntryCommits(entries[:min(len(entries), jjCandidateLimit)])
+	return "", false, failure
 }
 
 // jjCompareRevset is the revset for a ref the user typed, or "" when it is
@@ -391,6 +449,8 @@ func jjCompareRevset(ref string) string {
 		return ""
 	case ref == "@" || ref == "HEAD":
 		return "@"
+	case strings.HasPrefix(ref, "@-") && strings.Trim(ref[1:], "-") == "":
+		return ref
 	case strings.HasPrefix(ref, "refs/"):
 		return strings.TrimPrefix(jjBranchRevset(ref), "::")
 	}
@@ -400,6 +460,9 @@ func jjCompareRevset(ref string) string {
 		}
 	}
 	revset := "bookmarks(exact:" + jjQuote(ref) + "), tags(exact:" + jjQuote(ref) + ")"
+	if name, remote, ok := strings.Cut(ref, "@"); ok && name != "" && remote != "" {
+		revset += ", remote_bookmarks(exact:" + jjQuote(name) + ", remote=exact:" + jjQuote(remote) + ")"
+	}
 	if remote, bookmark, ok := strings.Cut(ref, "/"); ok {
 		revset += ", remote_bookmarks(exact:" + jjQuote(bookmark) + ", remote=exact:" + jjQuote(remote) + ")"
 	}

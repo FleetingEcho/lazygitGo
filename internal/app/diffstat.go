@@ -11,8 +11,8 @@ import (
 )
 
 // commitDiffStatBlocks draws a commit row's change statistics, which arrive as
-// they are read.
-func (a *app) commitDiffStatBlocks(commit repository.Commit) {
+// they are read. selected says whether the row is highlighted; nil is never.
+func (a *app) commitDiffStatBlocks(commit repository.Commit, selected func() bool) {
 	if commit.IsInternalRecovery() {
 		// These are topology/archival nodes, not ordinary user commits. In
 		// particular, workspace metadata can contain the full index, worktree and
@@ -37,7 +37,7 @@ func (a *app) commitDiffStatBlocks(commit repository.Commit) {
 		case found.skipped:
 			skippedDiffStatBlocks(commit.ShortHash, size)
 		default:
-			commitDiffStatBlocksSized(commit.ShortHash, found.added, found.deleted, size)
+			commitDiffStatBlocksSized(commit.ShortHash, found.added, found.deleted, size, selected)
 		}
 	})
 }
@@ -82,7 +82,7 @@ func commitFileDiffStat(file repository.CommitFile, strong bool) {
 
 // commitDiffStatBlocksSized is commitDiffStatBlocks with squares of the given
 // size, for places where they are the main figure.
-func commitDiffStatBlocksSized(hash string, added, deleted int, size float32) {
+func commitDiffStatBlocksSized(hash string, added, deleted int, size float32, selected func() bool) {
 	green := 0
 	switch {
 	case added > 0 && deleted > 0:
@@ -94,13 +94,26 @@ func commitDiffStatBlocksSized(hash string, added, deleted int, size float32) {
 	row := ui.Row().Label(label).Description(label).Style(diffStatRow)
 	row.Children(func() {
 		for i := 0; i < 6; i++ {
-			color := s.Palette.Danger
-			if added == 0 && deleted == 0 {
-				color = s.Palette.TextMuted.Alpha(0.35)
-			} else if i < green {
-				color = s.Palette.Success
+			color, deep, pale := s.Palette.Danger, "#8a0f1f", "#ffe1e1"
+			if i < green {
+				color, deep, pale = s.Palette.Success, "#1c7c3c", "#d6fbe0"
 			}
-			block := diffStatBlock(size, s.Background(color)).Description(label)
+			fill := s.Background(color)
+			if added == 0 && deleted == 0 {
+				fill = s.Background(s.Palette.TextMuted.Alpha(0.35))
+			} else if selected != nil {
+				// On a highlighted row the squares take a shade that stands out.
+				fill = themed(func(t *ui.Theme) s.Attr {
+					if !selected() {
+						return s.Background(color)
+					}
+					if lightHighlight(t) {
+						return s.Background(s.Hex(deep))
+					}
+					return s.Background(s.Hex(pale))
+				})
+			}
+			block := diffStatBlock(size, fill).Description(label)
 			commitDiffStatTooltip(block, added, deleted)
 		}
 	})
@@ -125,16 +138,36 @@ func commitDiffStatTooltip(anchor ui.Element, added, deleted int) {
 // changed-file row as pure colored text. Zero counts stay visible so every row
 // reports both sides of its change, including untracked and binary files whose
 // loader has no textual line count. A selected row carries a highlight
-// background, so its text is drawn strong (bold) and stays clear over it.
+// background, so its text is drawn strong (bold) in a shade that stands out
+// from that background.
 func fileDiffStatCounts(path string, added, deleted int, strong bool) {
 	label := trf("Diff statistics for %s: %d additions, %d deletions", path, added, deleted)
 	ui.Row().Label(label).Tooltip(label).Style(s.Gap(6), s.NoShrink(true), s.Align(s.Center)).Children(func() {
 		additions := ui.Text(fmt.Sprintf("+%d", added)).Style(s.TextColor(s.Palette.Success), smallText(1))
 		deletions := ui.Text(fmt.Sprintf("−%d", deleted)).Style(s.TextColor(s.Palette.Danger), smallText(1))
 		if strong {
-			additions.Style(s.FontWeight(s.Bold))
-			deletions.Style(s.FontWeight(s.Bold))
+			additions.Style(s.FontWeight(s.Bold), onHighlight("#1c7c3c", "#d6fbe0"))
+			deletions.Style(s.FontWeight(s.Bold), onHighlight("#8a0f1f", "#ffe1e1"))
 		}
+	})
+}
+
+// lightHighlight reports whether the theme's highlight is light: it takes
+// dark text.
+func lightHighlight(t *ui.Theme) bool {
+	text := t.AccentText
+	return int(text.R)+int(text.G)+int(text.B) < 384
+}
+
+// onHighlight colors text on a highlighted row. A theme whose highlight takes
+// dark text has a light highlight, so it gets the deep shade, and the other
+// way round.
+func onHighlight(deep, pale string) s.Attr {
+	return themed(func(t *ui.Theme) s.Attr {
+		if lightHighlight(t) {
+			return s.TextColor(s.Hex(deep))
+		}
+		return s.TextColor(s.Hex(pale))
 	})
 }
 

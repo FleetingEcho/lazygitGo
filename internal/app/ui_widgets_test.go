@@ -134,7 +134,7 @@ func TestSharedPillsBadgesAndStats(t *testing.T) {
 		a.commitRefBadges(repository.Commit{Refs: []repository.CommitRef{
 			{Name: "main", Kind: repository.CommitRefBranch, Head: true},
 		}}, nil)
-		commitDiffStatBlocksSized("abc1234", 3, 1, 8)
+		commitDiffStatBlocksSized("abc1234", 3, 1, 8, nil)
 		pendingDiffStatBlocks("def5678", 8)
 		a.delayedSpinner("test", func() bool { return loading }, "Reading")
 	}, 600, 300)

@@ -18,7 +18,7 @@ import (
 // commit and the ref lists itself; only the object around them is built here.
 const jjCommitTemplate = `"{\"commit\":" ++ json(self) ++ ",\"local\":" ++ json(local_bookmarks) ++ ",\"remote\":" ++ json(remote_bookmarks) ++ ",\"tags\":" ++ json(tags) ++ ",\"wc\":" ++ json(current_working_copy) ++ ",\"empty\":" ++ json(empty) ++ ",\"conflict\":" ++ json(conflict) ++ ",\"immutable\":" ++ json(immutable) ++ "}\n"`
 
-const jjOperationTemplate = `"{\"id\":" ++ json(self.id()) ++ ",\"description\":" ++ json(self.description()) ++ ",\"user\":" ++ json(self.user()) ++ ",\"time\":" ++ json(self.time().end()) ++ "}\n"`
+const jjOperationTemplate = `"{\"id\":" ++ json(self.id()) ++ ",\"description\":" ++ json(self.description()) ++ ",\"user\":" ++ json(self.user()) ++ ",\"workspace\":" ++ json(self.workspace_name()) ++ ",\"time\":" ++ json(self.time().end()) ++ "}\n"`
 
 // jjRootCommit is the commit ID of jj's virtual root, which Git has not got.
 const jjRootCommit = "0000000000000000000000000000000000000000"
@@ -53,12 +53,18 @@ type jjOperation struct {
 	ID          string    `json:"id"`
 	Description string    `json:"description"`
 	User        string    `json:"user"`
+	Workspace   string    `json:"workspace"`
 	Time        time.Time `json:"time"`
 }
 
 // jjOutput runs one jj command in the repository, on this machine or on the
 // SSH host. Only stdout is returned: jj writes hints and warnings to stderr.
 func (s *gitSession) jjOutput(ctx context.Context, args ...string) (string, error) {
+	stdout, _, err := s.jjOutputs(ctx, args...)
+	return stdout, err
+}
+
+func (s *gitSession) jjOutputs(ctx context.Context, args ...string) (string, string, error) {
 	program := "jj"
 	if s.remote == nil {
 		// An app started from Finder or the Dock has no shell PATH.
@@ -68,7 +74,7 @@ func (s *gitSession) jjOutput(ctx context.Context, args ...string) (string, erro
 	}
 	command, err := s.commandContext(ctx, append([]string{program, "--no-pager", "--color=never"}, args...))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var stdout, stderr string
 	if s.remote != nil {
@@ -77,12 +83,12 @@ func (s *gitSession) jjOutput(ctx context.Context, args ...string) (string, erro
 		stdout, stderr, err = command.RunWithOutputs()
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return "", ctxErr
+		return "", "", ctxErr
 	}
 	if err != nil {
-		return "", fmt.Errorf("run jj: %w: %s", err, strings.TrimSpace(stderr))
+		return "", "", fmt.Errorf("run jj: %w: %s", err, strings.TrimSpace(stderr))
 	}
-	return stdout, nil
+	return stdout, strings.TrimSpace(stderr), nil
 }
 
 // jjDirectories are where jj is often installed when it is not on PATH: the
@@ -107,19 +113,39 @@ func (s *gitSession) detectJJ() {
 	// Compile the templates without walking any history. A jj version
 	// missing a method must take the warning path before a refresh fails.
 	template := jjCommitTemplate + " ++ " + jjDiffFilesTemplate + " ++ " + jjDiffStatsTemplate + " ++ " + jjConflictedFilesTemplate
-	if _, err := s.jjRead(context.Background(), "log", "--no-graph", "-r", "none()", "-T", template); err != nil {
-		warning := "This is a jj repository, but jj could not read it, so Git reads it (" + err.Error() + ")"
-		s.jj.warning.Store(&warning)
-		return
+	ctx := context.Background()
+	for _, probe := range [][]string{
+		{"log", "--no-graph", "-r", "none()", "-T", template},
+		{"bookmark", "list", "--all-remotes", "-T", jjBookmarkTemplate, "exact:lazygitgo-jj-probe"},
+		{"op", "log", "--no-graph", "-n", "1", "-T", jjOperationTemplate},
+	} {
+		_, err := s.jjRead(ctx, probe...)
+		if err != nil && strings.Contains(err.Error(), "resolved to more than one operation") {
+			// Concurrent writers can leave more than one operation head.
+			// Compile against the root operation without reconciling anything
+			// here. The normal working-copy snapshot lets jj reconcile them.
+			ctx = (Snapshot{jjOperation: strings.Repeat("0", 128)}).ReadContext(ctx)
+			_, err = s.jjRead(ctx, probe...)
+		}
+		if err != nil {
+			warning := "This is a jj repository, but jj could not read it, so Git reads it (" + RedactSecrets(err.Error()) + ")"
+			s.jj.warning.Store(&warning)
+			return
+		}
 	}
 	s.jj.on.Store(true)
 }
 
 // jjSnapshot records the working tree in the working-copy commit, so the
 // reads that follow, and Git's index, which jj keeps in step, are current.
-func (s *gitSession) jjSnapshot(ctx context.Context) error {
-	_, err := s.jjOutput(ctx, "util", "snapshot")
-	return err
+func (s *gitSession) jjSnapshot(ctx context.Context) (string, error) {
+	// --quiet suppresses progress and hints, but keeps warnings, including
+	// files left out of the snapshot even when the command succeeded.
+	_, warning, err := s.jjOutputs(ctx, "--quiet", "util", "snapshot")
+	if err != nil && strings.Contains(err.Error(), "working copy is stale") {
+		return "", errJJStale
+	}
+	return RedactSecrets(warning), err
 }
 
 // jjLog reads up to limit commits of revset, or of the user's default log
@@ -169,6 +195,7 @@ func (entry jjLogEntry) commit() Commit {
 		Hash:          c.CommitID,
 		ShortHash:     utils.ShortHash(c.CommitID),
 		ChangeID:      c.ChangeID,
+		JJDescription: strings.TrimSuffix(c.Description, "\n"),
 		Subject:       subject,
 		AuthorName:    c.Author.Name,
 		AuthorEmail:   c.Author.Email,
@@ -204,13 +231,13 @@ func (entry jjLogEntry) commit() Commit {
 
 // jjHeadLabel names what the working copy is on: the bookmarks of the
 // working-copy commit, else those of its parents, else its change ID.
-func (s *gitSession) jjHeadLabel(ctx context.Context) (string, string, error) {
+func (s *gitSession) jjHeadLabel(ctx context.Context) (string, string, string, error) {
 	entries, err := s.jjLog(ctx, "@ | @-", 0)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	var own, parents []string
-	changeID, commitID := "", ""
+	changeID, commitID, description := "", "", ""
 	for _, entry := range entries {
 		for _, ref := range entry.Local {
 			if entry.WorkingCopy {
@@ -221,15 +248,16 @@ func (s *gitSession) jjHeadLabel(ctx context.Context) (string, string, error) {
 		}
 		if entry.WorkingCopy {
 			changeID, commitID = entry.Commit.ChangeID, entry.Commit.CommitID
+			description = strings.TrimSuffix(entry.Commit.Description, "\n")
 		}
 	}
 	switch {
 	case len(own) > 0:
-		return strings.Join(own, ", "), commitID, nil
+		return strings.Join(own, ", "), commitID, description, nil
 	case len(parents) > 0:
-		return strings.Join(parents, ", "), commitID, nil
+		return strings.Join(parents, ", "), commitID, description, nil
 	}
-	return shortChangeID(changeID), commitID, nil
+	return shortChangeID(changeID), commitID, description, nil
 }
 
 func shortChangeID(changeID string) string {
@@ -254,6 +282,7 @@ func (s *gitSession) jjOperations(ctx context.Context, limit, skip int) ([]Commi
 	for _, operation := range operations[skip:] {
 		commits = append(commits, Commit{
 			OperationID:   OperationID(operation.ID),
+			JJWorkspace:   operation.Workspace,
 			ShortHash:     operation.ID[:min(len(operation.ID), 12)],
 			Subject:       operation.Description,
 			AuthorName:    operation.User,

@@ -542,6 +542,7 @@ func (a *app) headerViewWithID(keyboardID string) {
 // headerCheckout is what the header says about the checkout.
 type headerCheckout struct {
 	root, owner, branch, branchTooltip, operation, ahead, behind string
+	warning                                                      string
 	editorOnly, linked, jj                                       bool
 	changes                                                      int
 }
@@ -554,6 +555,9 @@ func (a *app) headerCheckout() (headerCheckout, repository.Branch) {
 	}
 	h.linked = a.openedLinkedWorktree()
 	h.jj = a.jjMode()
+	if !a.canMutateGitWorkspace() {
+		h.warning = strings.Join(a.snapshot.Warnings, "\n")
+	}
 	if h.linked {
 		h.owner = a.openedMainWorktreePath()
 	}
@@ -625,12 +629,18 @@ func (a *app) headerSummary() {
 				}
 			}
 			if h.jj {
-				ui.Badge(tr("jj")).Style(s.TextColor(s.Palette.Accent)).
+				badge := ui.ButtonBase().Label(tr("jj")).Style(s.Padding(0)).
 					Tooltip(tr("jj reads this repository. Git actions that change history or the working copy are turned off."))
+				badge.PopoverMenuButton(a.jjRepositoryMenu)
+				badge.Children(func() {
+					ui.Badge(tr("jj")).Style(s.TextColor(s.Palette.Accent))
+				})
 			}
 			ui.Text(tr("●")).Style(s.TextColor(s.Palette.Success))
 			ui.Text(h.branch).Style(s.FontWeight(s.Bold)).Tooltip(h.branchTooltip)
-			if h.changes == 0 {
+			if h.warning != "" {
+				ui.Badge(tr("jj warning")).Style(s.TextColor(s.Palette.Warning)).Tooltip(h.warning)
+			} else if h.changes == 0 {
 				ui.Badge(tr("Clean"))
 			} else {
 				ui.Badge(trf("%d changed", h.changes))
@@ -701,7 +711,7 @@ func (a *app) headerButtons() {
 		})
 	})
 	group(2, func() {
-		remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch)
+		shown(a.canFetchAndTag, func() { remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch) })
 		shown(a.canSyncCurrentBranch, func() {
 			remoteButton("pull", "Pull", "Pull from the upstream branch", pullIcon, a.confirmPull)
 			remoteButton("push", "Push", "Push to the remote", pushIcon, a.confirmPush)
@@ -745,8 +755,7 @@ func (a *app) sectionVisible(section int) bool {
 }
 
 // jjUnsupportedSection names the pages that manage Git state jj has no
-// counterpart for: jj keeps no stash, its workspaces are not Git worktrees or
-// submodules, and a pull request starts from the current Git branch.
+// counterpart for, and Pull Request, which jj repositories do not offer.
 func jjUnsupportedSection(section int) bool {
 	return section == sectionStash || section == sectionWorktrees || section == sectionSubmodules ||
 		section == sectionPullRequests

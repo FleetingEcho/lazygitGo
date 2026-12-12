@@ -40,7 +40,7 @@ func (s *gitSession) CompareCommits(ctx context.Context, from, to string, limit 
 		return CommitComparison{}, fmt.Errorf("compare commits: invalid revision")
 	}
 	var err error
-	if from, to, err = s.jjCompareRevisions(ctx, from, to); err != nil {
+	if from, to, _, err = s.jjCompareRevisions(ctx, from, to); err != nil {
 		return CommitComparison{}, err
 	}
 	if err := s.rejectAmbiguousRef(from); err != nil {

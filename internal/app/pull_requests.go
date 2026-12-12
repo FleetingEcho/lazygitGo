@@ -42,14 +42,14 @@ func (a *app) withPullRequestSetup(onReady func()) {
 }
 
 func (a *app) confirmOpenPullRequest() {
-	if a.snapshot.Branch == "" {
+	if !a.canSyncCurrentBranch() || a.snapshot.Branch == "" {
 		return
 	}
 	a.withPullRequestSetup(a.confirmOpenPullRequestReady)
 }
 
 func (a *app) confirmOpenPullRequestReady() {
-	if a.actionBusy || a.session == nil || a.snapshot.Branch == "" {
+	if !a.canSyncCurrentBranch() || a.actionBusy || a.session == nil || a.snapshot.Branch == "" {
 		return
 	}
 	branch := a.snapshot.Branch

@@ -270,6 +270,7 @@ func (a *app) beginClone() {
 	options, err := repository.NormalizeCloneOptions(repository.CloneOptions{
 		URL: a.cloneURL, Destination: a.cloneDestination, Branch: a.cloneBranch,
 		Mode: a.cloneMode(), Depth: depth, SingleBranch: a.cloneSingleBranch, SparsePaths: sparse,
+		ColocateJJ: a.cloneJJ && !a.settings.DisableJJ,
 	})
 	if err != nil {
 		a.cloneError = cloneErrorMessage(err)
@@ -317,6 +318,13 @@ func (a *app) beginClone() {
 				a.path = options.Destination
 				a.beginOpen()
 				a.notify("warning", "Sparse checkout was not applied", repository.RedactSecrets(err.Error()))
+				return true
+			}
+			if err != nil && errors.Is(err, repository.ErrCloneJJ) {
+				a.state = stateEmpty
+				a.path = options.Destination
+				a.beginOpen()
+				a.notify("warning", "jj was not set up", repository.RedactSecrets(err.Error()))
 				return true
 			}
 			if err != nil {
@@ -496,6 +504,11 @@ func (a *app) cloneSpeedOptions() {
 	single := ui.Checkbox(bind(&a.cloneSingleBranch), tr("Fetch only the cloned branch"))
 	single.OnChange(handler(a.cloneFieldChanged))
 	recordedInput(single).Tooltip(tr("Skips other branches and their history (--single-branch)"))
+	if !a.settings.DisableJJ {
+		jj := ui.Checkbox(bind(&a.cloneJJ), tr("Set up jj beside Git"))
+		jj.OnChange(handler(a.cloneFieldChanged))
+		recordedInput(jj).Tooltip(tr("Runs jj git init --colocate in the new repository"))
+	}
 	ui.Field(tr("Sparse checkout folders (optional)"), func() {
 		input := ui.TextInput(bind(&a.cloneSparse)).Placeholder(tr("app, docs/api — empty checks out everything"))
 		input.OnChange(handler(a.cloneFieldChanged))

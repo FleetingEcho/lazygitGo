@@ -43,6 +43,12 @@ func (s *gitSession) BlameFile(ctx context.Context, file File) ([]BlameLine, err
 	if !file.Tracked || file.Deleted {
 		return nil, fmt.Errorf("blame requires a tracked file present at HEAD")
 	}
+	if s.jj.enabled() && file.jjCommit != "" {
+		if file.JJConflict {
+			return nil, ErrJJLineConflict
+		}
+		return s.blameRevision(ctx, file.jjCommit, file.Path)
+	}
 	lines, err := s.blameFile(ctx, file.Path, true)
 	if err != nil {
 		return nil, err

@@ -124,7 +124,7 @@ func workspaceSearchWordRune(r rune) bool {
 // Git tracks some of them in large repositories, so gitignore-aware discovery
 // alone does not keep their contents out of ripgrep's expensive file scan.
 var workspaceSearchDefaultExcludedDirectories = []string{
-	".git", ".hg", ".svn",
+	".git", ".jj", ".hg", ".svn",
 	"node_modules", "bower_components",
 	"dist", "build", ".build", "target", "coverage",
 	".next", ".nuxt", ".nx", ".turbo",
@@ -165,6 +165,9 @@ func workspaceSearchDirectoryExcluded(name string, directories []string) bool {
 	segments := strings.Split(name, "/")
 	// The final segment is a file name, not one of its parent folders.
 	for _, segment := range segments[:len(segments)-1] {
+		if strings.EqualFold(segment, ".jj") {
+			return true
+		}
 		index := sort.SearchStrings(directories, segment)
 		if index < len(directories) && directories[index] == segment {
 			return true

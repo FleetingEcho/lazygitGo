@@ -36,6 +36,8 @@ type CloneOptions struct {
 	// SparsePaths, when present, checks out only these directories with
 	// cone-mode sparse checkout. Every other path stays in history only.
 	SparsePaths []string
+	// ColocateJJ sets jj up beside Git in the new repository.
+	ColocateJJ bool
 }
 
 // CloneMode selects how much of the remote's history and objects Git fetches.
@@ -346,10 +348,15 @@ func cloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 	if err != nil {
 		return cloneFailure("clone repository", err, diagnostics.String())
 	}
-	if len(options.SparsePaths) == 0 {
-		return nil
+	if len(options.SparsePaths) > 0 {
+		if err := setSparseCheckout(ctx, options.Destination, options.SparsePaths); err != nil {
+			return err
+		}
 	}
-	return setSparseCheckout(ctx, options.Destination, options.SparsePaths)
+	if options.ColocateJJ {
+		return colocateJJ(ctx, options.Destination)
+	}
+	return nil
 }
 
 // setSparseCheckout narrows a --sparse clone to the chosen directories. The
@@ -501,4 +508,21 @@ func parseCloneProgress(line string) (CloneProgress, bool) {
 		progress.Current, _ = strconv.Atoi(match[1])
 	}
 	return progress, true
+}
+
+// ErrCloneJJ reports a clone that succeeded but could not be set up for jj.
+var ErrCloneJJ = errors.New("the repository was cloned, but jj could not be set up in it")
+
+func colocateJJ(ctx context.Context, directory string) error {
+	program := "jj"
+	if path, err := findHostingProgram("jj", jjDirectories()); err == nil {
+		program = path
+	}
+	command := exec.CommandContext(ctx, program, "--no-pager", "--color=never", "git", "init", "--colocate")
+	command.Dir = directory
+	configureBackgroundCommand(command)
+	if output, err := command.CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: %w: %s", ErrCloneJJ, err, strings.TrimSpace(RedactSecrets(string(output))))
+	}
+	return nil
 }

@@ -586,9 +586,11 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
 	if file.HasMergeConflicts {
 		a.conflictedFileMenu(m, file)
 	} else {
-		m.Item(tr("Send file to worktree")).Disabled(a.actionBusy || len(courierDestinations(a.snapshot)) == 0).
-			OnClick(handler(func() { a.beginWorkingTreeCourier(file, nil, trf("File · %s", file.Path)) }))
-		m.Separator()
+		if a.canMutateGitWorkspace() {
+			m.Item(tr("Send file to worktree")).Disabled(a.actionBusy || len(courierDestinations(a.snapshot)) == 0).
+				OnClick(handler(func() { a.beginWorkingTreeCourier(file, nil, trf("File · %s", file.Path)) }))
+			m.Separator()
+		}
 		a.workingTreeFileMenu(m, file, !change.staged, change.staged, func() { a.confirmDiscardFile(file) })
 	}
 	m.Separator()
@@ -632,28 +634,38 @@ func (a *app) commitFormModal() {
 					summary.Focus()
 					summary.ReplaceText(0, math.MaxInt, text)
 				})
-				summary = ui.TextInput(bind(&a.commitSummary)).Placeholder(tr("Describe the change"))
+				jj := a.jjMode()
+				title, body := bind(&a.commitSummary), bind(&a.commitBody)
+				if jj {
+					title, body = bindFunc(a.jjTitle, a.editJJTitle), bindFunc(a.jjBody, a.editJJBody)
+				}
+				summary = ui.TextInput(title).Placeholder(tr("Describe the change"))
 				recordedField(summary.Element).Label(tr("Summary")).AutoFocus().
 					DescribeShortcut(ui.ShortcutDescriptor{ID: "changes/commit-staged", Label: tr("Commit the staged changes")}, 0, ui.KeyEnter)
 				summary.OnSubmit(handler(func() {
-					if a.canCommit() {
-						a.beginCommit()
-					}
+					a.commitFromForm()
 				}))
 				a.commitSummaryCounter()
-				ui.TextArea(bind(&a.commitBody)).Placeholder(tr("Optional details")).Label(tr("Description")).Style(s.Height(240))
+				ui.TextArea(body).Placeholder(tr("Optional details")).Label(tr("Description")).Style(s.Height(240))
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Text(tr("Esc closes this form")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 					ui.Spacer()
 					dialogSecondaryButton(tr("Cancel")).Disabled(live(func() bool { return a.actionBusy })).
 						OnClick(handler(func() { a.showCommitForm = false }))
-					navPrimaryButton(tr("Commit")).Disabled(live(func() bool { return !a.canCommit() })).
-						OnClick(handler(a.beginCommit))
+					if jj {
+						dialogSecondaryButton(tr("Describe")).Disabled(live(func() bool { return !a.canJJWrite() })).
+							OnClick(handler(func() {
+								a.showCommitForm = false
+								a.jjWrite(false)
+							}))
+					}
+					navPrimaryButton(tr("Commit")).Disabled(live(func() bool { return !a.canCommitForm() })).
+						OnClick(handler(a.commitFromForm))
 				})
 			}, func(back ui.Element) {
 				back.OverlayShortcut(ui.Ctrl, ui.KeyEnter, handler(func() {
-					if !a.settings.DisableShortcuts && a.canCommit() {
-						a.beginCommit()
+					if !a.settings.DisableShortcuts {
+						a.commitFromForm()
 					}
 				}))
 			})
@@ -938,6 +950,19 @@ func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, un
 		}))
 		menu.Item(tr("Blame")).Shortcut(a.menuKey("Changes", 0, ui.KeyB)).Disabled(a.actionBusy).
 			OnClick(handler(a.beginBlame))
+	}
+	if a.jjMode() && file.Tracked {
+		menu.Item(tr("Stop tracking…")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.offerJJAction("Stop tracking…", file.Path, repository.JJAction{Kind: repository.JJUntrack, Paths: []string{file.Path}})
+		}))
+	}
+	if a.jjMode() && file.JJConflict {
+		a.jjConflictMenu(menu, file)
+	}
+	if a.jjMode() && !file.JJConflict {
+		menu.Item(tr("Commit only this file")).Disabled(a.actionBusy || a.jjDraftMoved()).OnClick(handler(func() {
+			a.offerJJAction("Commit only this file", file.Path, repository.JJAction{Kind: repository.JJCommitFile, File: file, Description: a.jjMessage()})
+		}))
 	}
 	if !a.canMutateGitWorkspace() {
 		return

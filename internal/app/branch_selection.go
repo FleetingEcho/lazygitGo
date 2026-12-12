@@ -18,7 +18,7 @@ import (
 
 // selectedLocalBranches are the checked local branches, in list order.
 func (a *app) selectedLocalBranches() []repository.Branch {
-	if !a.branchSelectionMode {
+	if !a.canMutateGitWorkspace() || !a.branchSelectionMode {
 		return nil
 	}
 	var selected []repository.Branch
@@ -32,7 +32,7 @@ func (a *app) selectedLocalBranches() []repository.Branch {
 
 // selectedRemoteBranches are the checked remote branches, in list order.
 func (a *app) selectedRemoteBranches() []remoteBranchEntry {
-	if !a.branchSelectionMode {
+	if !a.canMutateGitWorkspace() || !a.branchSelectionMode {
 		return nil
 	}
 	var selected []remoteBranchEntry
@@ -106,7 +106,7 @@ func (a *app) branchSelectionModeButton() {
 }
 
 func (a *app) branchSelectionCheckbox(selected func() bool, toggle func()) {
-	if !a.branchSelectionMode {
+	if !a.canMutateGitWorkspace() || !a.branchSelectionMode {
 		return
 	}
 	checked := bindFunc(selected, func(bool) { toggle() })

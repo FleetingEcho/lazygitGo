@@ -211,7 +211,7 @@ func (a *app) pageKeys(bind keyBinder) {
 	}
 	if a.showCommitForm {
 		if !a.settings.DisableShortcuts {
-			bind(ui.Ctrl, ui.KeyEnter, shortcut("changes/commit-staged", "Ctrl+Enter", tr("Commit the staged changes")), a.beginCommit)
+			bind(ui.Ctrl, ui.KeyEnter, shortcut("changes/commit-staged", "Ctrl+Enter", tr("Commit the staged changes")), a.commitFromForm)
 		}
 		bind(0, ui.KeyEscape, shortcut("changes/cancel-commit", "Escape", tr("Cancel")), func() { a.showCommitForm = false })
 		return
@@ -494,8 +494,14 @@ func (a *app) beginPushSelectedTag() {
 }
 
 func (a *app) openTagForm() {
+	if !a.canFetchAndTag() {
+		return
+	}
 	a.showTagForm = true
 	a.tagRef = "HEAD"
+	if a.jjMode() {
+		a.tagRef = a.snapshot.HeadHash
+	}
 }
 
 func (a *app) beginNewWorktree() {

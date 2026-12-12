@@ -318,7 +318,7 @@ func (a *app) readLineHistory(more bool) {
 	if state.cancel != nil {
 		state.cancel()
 	}
-	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	ctx, cancel := context.WithCancel(a.snapshot.ReadContext(a.repositoryWork.Context()))
 	state.token++
 	state.loading, state.err, state.cancel = true, "", cancel
 	var listed []repository.LineChange
@@ -338,11 +338,12 @@ func (a *app) readLineHistory(more bool) {
 			a.selectLineChange(0)
 		}
 	}
+	session := a.session
 	read := func(publish func([]repository.LineChange)) ([]repository.LineChange, error) {
-		if paged, ok := a.session.(repository.LineHistoryPagedSession); ok {
+		if paged, ok := session.(repository.LineHistoryPagedSession); ok {
 			return paged.LineHistoryFrom(ctx, path, first, last, ref, skip, sinceSplit, publish)
 		}
-		if on, ok := a.session.(repository.LineHistoryOnSession); ok && ref != "" {
+		if on, ok := session.(repository.LineHistoryOnSession); ok && ref != "" {
 			return on.LineHistoryOn(ctx, path, first, last, ref, publish)
 		}
 		return reader.LineHistory(ctx, path, first, last, publish)
@@ -388,6 +389,18 @@ func (a *app) readLineHistory(more bool) {
 // this branch's own history first, then the others and the remote branches.
 func (a *app) lineHistoryBranchChoices() []contributorBranchChoice {
 	choices := []contributorBranchChoice{{label: tr("Current branch")}}
+	if a.jjMode() {
+		choices[0].label = tr("Working copy")
+		for _, b := range a.snapshot.Branches {
+			choices = append(choices, contributorBranchChoice{label: b.Name, branch: "refs/heads/" + b.Name})
+		}
+		for _, r := range a.snapshot.Remotes {
+			for _, b := range r.Branches {
+				choices = append(choices, contributorBranchChoice{label: b.Name + "@" + r.Name, branch: "refs/remotes/" + r.Name + "/" + b.Name})
+			}
+		}
+		return choices
+	}
 	for _, choice := range a.contributorBranchChoices() {
 		if choice.branch != "" && choice.branch != a.currentBranchName() {
 			choices = append(choices, choice)

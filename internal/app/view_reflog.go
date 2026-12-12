@@ -32,6 +32,7 @@ func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services uiServ
 		m.Item(tr("Copy operation ID")).OnClick(handler(func() {
 			a.notifyCopied(services, "operation ID", entry.ReflogID())
 		}))
+		a.jjOperationMenu(m, entry)
 		return
 	}
 	m.Item(tr("Copy commit hash")).OnClick(handler(func() {
@@ -202,6 +203,7 @@ func (a *app) reflogListPane() {
 				func() bool { return a.reflogFilterApplied.active() }, a.openReflogFilter)
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionReflog], "Collapse list pane")
 		})
+		ui.Show(live(a.jjMode), a.jjUndoButtons)
 		a.commitSelectionBar()
 		ui.Show(live(func() bool { return len(a.snapshot.Reflog) == 0 }), func() {
 			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {

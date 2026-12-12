@@ -256,7 +256,7 @@ func (a *app) branchGroupHeader(group int, name string, count func() int, folded
 // remoteManageButtons are the remotes' own actions, on the REMOTE heading: add
 // one, and fetch, edit, open or remove each.
 func (a *app) remoteManageButtons() {
-	rowIconButton("Add remote", "Add a remote repository", stageIcon, a.openAddRemote)
+	ui.Show(live(a.canMutateGitWorkspace), func() { rowIconButton("Add remote", "Add a remote repository", stageIcon, a.openAddRemote) })
 	// The menu is built once, so it is built again whenever the remotes change:
 	// a remote added or removed later must be in it.
 	ui.DynamicOn(live(func() string {
@@ -289,12 +289,14 @@ func (a *app) manageRemotesButton() {
 
 // remoteManageMenu is what can be done with one remote.
 func (a *app) remoteManageMenu(m *ui.Menu, remote repository.Remote, services uiServices) {
-	m.Item(tr("Fetch remote")).Disabled(a.actionBusy).OnClick(handler(func() {
+	m.Item(tr("Fetch remote")).Disabled(a.actionBusy || !a.canFetchAndTag()).OnClick(handler(func() {
 		a.beginFetchRemote(remote)
 	}))
-	m.Item(tr("Edit remote")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.openEditRemote(remote)
-	}))
+	if a.canMutateGitWorkspace() {
+		m.Item(tr("Edit remote")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.openEditRemote(remote)
+		}))
+	}
 	m.Separator()
 	webURL := a.remoteWebAddress(remote)
 	m.Item(tr("Open in browser")).Disabled(webURL == "").OnClick(handler(func() {
@@ -310,6 +312,9 @@ func (a *app) remoteManageMenu(m *ui.Menu, remote repository.Remote, services ui
 		m.Item(tr("Copy URL")).OnClick(handler(func() {
 			a.notifyCopied(services, "remote URL", remote.URLs[0])
 		}))
+	}
+	if !a.canMutateGitWorkspace() {
+		return
 	}
 	m.Separator()
 	m.Item(tr("Remove remote")).Disabled(a.actionBusy).OnClick(handler(func() {
@@ -412,6 +417,10 @@ func (a *app) localBranchRow(branch repository.Branch, row ui.ListRow) {
 				}))
 		}
 		ui.Text(branchDisplay(branch)).Style(s.Grow(1), s.SingleLine(true))
+		if a.jjMode() {
+			jjBookmarkBadges(branch.JJBookmark, false)
+			return
+		}
 		ahead, behind, known := aheadBehind(branch)
 		if !known {
 			return
@@ -490,6 +499,13 @@ func (a *app) remoteBranchGroup(folded bool) {
 					ui.Icon(remotesIcon).Style(s.FontSize(13), themed(func(t *ui.Theme) s.Attr {
 						return s.TextColor(secondaryRowColor(t, row))
 					}))
+					if a.jjMode() {
+						if e, ok := entry(ref); ok {
+							ui.Text(e.branch.Name+"@"+e.remote.Name).Style(s.Grow(1), s.SingleLine(true)).Tooltip(ref)
+							jjBookmarkBadges(e.branch.JJBookmark, true)
+							return
+						}
+					}
 					ui.Text(ref).Style(s.Grow(1), s.SingleLine(true)).Tooltip(ref)
 				})
 				element.OnClick(handler(func() {
@@ -524,6 +540,22 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 	m.Item(tr("Open in graph")).OnClick(handler(func() {
 		a.openBranchInGraph(entry.ref())
 	}))
+	if !a.canMutateGitWorkspace() {
+		if a.jjMode() {
+			kind, label := repository.JJBookmarkTrack, "Track bookmark"
+			if entry.branch.JJBookmark.Tracked {
+				kind, label = repository.JJBookmarkUntrack, "Untrack bookmark"
+			}
+			m.Item(tr(label)).Disabled(a.actionBusy).OnClick(handler(func() {
+				a.offerJJAction(label, entry.branch.Name+"@"+entry.remote.Name, repository.JJAction{Kind: kind, Name: entry.branch.Name, Remote: entry.remote.Name})
+			}))
+		}
+		if a.canFetchAndTag() {
+			m.Item(tr("Fetch remote")).Disabled(a.actionBusy).OnClick(handler(func() { a.beginFetchRemote(entry.remote) }))
+		}
+		m.Item(tr("Copy branch name")).OnClick(handler(func() { a.notifyCopied(services, "branch name", entry.ref()) }))
+		return
+	}
 	m.Separator()
 	m.Item(tr("Checkout")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmCheckoutRemoteBranch(entry.remote, entry.branch)
@@ -589,8 +621,14 @@ func (a *app) remoteBranchPage(entry remoteBranchEntry) {
 				ui.Text(entry.ref()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(entry.ref()).
 					OnPointer(onDoubleClick(func() { a.notifyCopied(services, "title", entry.ref()) }))
 				ui.Badge(tr("Remote"))
+				if a.jjMode() {
+					jjBookmarkBadges(entry.branch.JJBookmark, true)
+				}
 				ui.Text(trf("On %s", entry.remote.Name)).Style(s.TextColor(s.Palette.TextMuted))
 				ui.Spacer()
+				if !a.canMutateGitWorkspace() {
+					return
+				}
 				iconButton("Rebase onto this", "Rebase onto this", rebaseIcon, busy, func() { a.confirmRebaseOntoBranch(branch) })
 				iconButton("Merge into current", "Merge into current", mergeIcon, busy, func() { a.confirmMergeBranch(branch) })
 				primaryIconButton("Checkout", "Check this branch out as a local branch", branchIcon, busy, func() {
@@ -624,4 +662,23 @@ func (a *app) branchSearchField(onChange func()) {
 		})).Placeholder(tr("Filter by name, upstream, or commit"))
 		a.sectionSearch[sectionBranches] = recordedField(field.Element).Label(tr("Search branches")).Style(s.Grow(1))
 	})
+}
+
+func jjBookmarkBadges(state repository.JJBookmarkState, remote bool) {
+	if state.WorkingCopy {
+		ui.Badge("@").Tooltip(tr("Working copy"))
+	}
+	if state.ConflictTargets != "" {
+		ui.Badge(tr("Conflict")).Tooltip(state.ConflictTargets)
+	}
+	if remote {
+		switch {
+		case state.PendingDeletion:
+			ui.Badge(tr("Pending deletion"))
+		case state.Tracked:
+			ui.Badge(tr("Tracked"))
+		default:
+			ui.Badge(tr("Untracked"))
+		}
+	}
 }

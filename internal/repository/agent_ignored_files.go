@@ -157,8 +157,8 @@ func validAgentIgnoredRelativePath(value string) (string, error) {
 		if component == "" || component == "." || component == ".." {
 			return "", fmt.Errorf("ignored-file path %q contains an unsafe component", value)
 		}
-		if strings.EqualFold(component, ".git") {
-			return "", fmt.Errorf("ignored-file path %q contains .git", value)
+		if strings.EqualFold(component, ".git") || strings.EqualFold(component, ".jj") {
+			return "", fmt.Errorf("ignored-file path %q contains %s", value, component)
 		}
 	}
 	return value, nil

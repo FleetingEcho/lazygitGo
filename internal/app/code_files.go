@@ -208,6 +208,11 @@ func validCodeRelativePath(path string) bool {
 	if path == "" || filepath.IsAbs(path) || strings.HasPrefix(path, "/") || strings.ContainsAny(path, "\x00\\") {
 		return false
 	}
+	for component := range strings.SplitSeq(path, "/") {
+		if strings.EqualFold(component, ".jj") {
+			return false
+		}
+	}
 	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(path)))
 	return clean == path && clean != "." && clean != ".." && !strings.HasPrefix(clean, "../")
 }

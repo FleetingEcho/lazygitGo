@@ -71,8 +71,56 @@ func (s *gitSession) LineHistoryOn(ctx context.Context, path string, first, last
 // LineHistoryFrom implements LineHistoryPagedSession.
 func (s *gitSession) LineHistoryFrom(ctx context.Context, path string, first, last int, ref string, skip int, sinceSplit bool, publish func([]LineChange)) ([]LineChange, error) {
 	ref = strings.TrimSpace(ref)
+	head := "HEAD"
+	if s.jj.enabled() {
+		// HEAD in a colocated repo normally points at @'s first parent.
+		// Resolve both ends against the operation that supplied the range.
+		if ref == "" || ref == "HEAD" {
+			ref = "@"
+		}
+		from, to, native, err := s.jjCompareRevisions(ctx, "@", ref)
+		if err != nil {
+			return nil, err
+		}
+		if native {
+			return nil, ErrJJLineConflict
+		}
+		head = from
+		if ref == "@" {
+			ref = ""
+		} else {
+			ref = to
+		}
+	}
+	changes, err := s.lineHistoryFromAt(ctx, path, first, last, head, ref, skip, sinceSplit, publish)
+	if err != nil || !s.jj.enabled() || len(changes) == 0 {
+		return changes, err
+	}
+	ids := make([]string, 0, len(changes))
+	for _, change := range changes {
+		ids = append(ids, jjIDRevset(change.Commit.Hash))
+	}
+	entries, err := s.jjLog(ctx, strings.Join(ids, " | "), len(ids))
+	if err != nil {
+		return nil, err
+	}
+	commits := make(map[string]Commit, len(entries))
+	for _, entry := range entries {
+		commits[entry.Commit.CommitID] = entry.commit()
+	}
+	for i, change := range changes {
+		if commit, ok := commits[change.Commit.Hash]; ok {
+			changes[i].Commit = commit
+		}
+	}
+	return changes, nil
+}
+
+var ErrJJLineConflict = errors.New("line history requires revisions without jj conflicts")
+
+func (s *gitSession) lineHistoryFromAt(ctx context.Context, path string, first, last int, head, ref string, skip int, sinceSplit bool, publish func([]LineChange)) ([]LineChange, error) {
 	if ref == "" || ref == "HEAD" {
-		return s.lineHistory(ctx, path, first, last, skip, publish)
+		return s.lineHistory(ctx, path, first, last, head, skip, publish)
 	}
 	if path == "" || strings.ContainsRune(path, 0) || first < 1 || last < first {
 		return nil, fmt.Errorf("line history: choose lines of a file")
@@ -92,9 +140,9 @@ func (s *gitSession) LineHistoryFrom(ctx context.Context, path string, first, la
 		return nil, fmt.Errorf("line history: %w", err)
 	}
 	if !sinceSplit {
-		return s.lineHistoryOfBranch(ctx, path, first, last, tip, skip, publish)
+		return s.lineHistoryOfBranch(ctx, path, first, last, head, tip, skip, publish)
 	}
-	base, err := read("merge-base", "HEAD", tip)
+	base, err := read("merge-base", head, tip)
 	if err != nil || base == "" {
 		return nil, ErrNoCommonBase
 	}
@@ -103,7 +151,7 @@ func (s *gitSession) LineHistoryFrom(ctx context.Context, path string, first, la
 		return nil, nil
 	}
 	// Working tree to HEAD, HEAD to the split, then the split to the branch.
-	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", path)
+	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", head, "--", path)
 	if err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}
@@ -111,7 +159,7 @@ func (s *gitSession) LineHistoryFrom(ctx context.Context, path string, first, la
 	if !ok {
 		return nil, ErrLinesNotCommitted
 	}
-	diff, err = s.historyChangeGit(ctx, "", diffArgs(base, "HEAD")...)
+	diff, err = s.historyChangeGit(ctx, "", diffArgs(base, head)...)
 	if err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}
@@ -141,16 +189,16 @@ func (s *gitSession) LineHistoryFrom(ctx context.Context, path string, first, la
 // LineHistory reads the commits reachable from HEAD that changed the lines,
 // newest first, following them as they moved within the file.
 func (s *gitSession) LineHistory(ctx context.Context, path string, first, last int, publish func([]LineChange)) ([]LineChange, error) {
-	return s.lineHistory(ctx, path, first, last, 0, publish)
+	return s.LineHistoryFrom(ctx, path, first, last, "", 0, false, publish)
 }
 
-func (s *gitSession) lineHistory(ctx context.Context, path string, first, last, skip int, publish func([]LineChange)) ([]LineChange, error) {
+func (s *gitSession) lineHistory(ctx context.Context, path string, first, last int, head string, skip int, publish func([]LineChange)) ([]LineChange, error) {
 	if path == "" || strings.ContainsRune(path, 0) || first < 1 || last < first {
 		return nil, fmt.Errorf("line history: choose lines of a file")
 	}
 	// Git reads the range in HEAD's copy of the file, so lines are carried
 	// back over what has not been committed.
-	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", path)
+	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", head, "--", path)
 	if err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}
@@ -162,7 +210,7 @@ func (s *gitSession) lineHistory(ctx context.Context, path string, first, last, 
 	err = s.historyChangeGitTo(ctx, "", stream, "log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature",
 		"--max-count="+strconv.Itoa(LineHistoryLimit), "--skip="+strconv.Itoa(max(skip, 0)),
 		"--format=%x01%x01%H%x02%h%x02%an%x02%ae%x02%at%x02%s%x02",
-		fmt.Sprintf("-L%d,%d:%s", first, last, path), "HEAD", "--")
+		fmt.Sprintf("-L%d,%d:%s", first, last, path), head, "--")
 	if err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}
@@ -273,8 +321,8 @@ func committedLines(diff string, first, last int) (int, int, bool) {
 // lineHistoryOfBranch reads the whole history of the lines on the branch whose
 // tip is given: they are carried from the working tree to HEAD, then to the
 // tip's copy of the file, and followed back from there.
-func (s *gitSession) lineHistoryOfBranch(ctx context.Context, path string, first, last int, tip string, skip int, publish func([]LineChange)) ([]LineChange, error) {
-	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", path)
+func (s *gitSession) lineHistoryOfBranch(ctx context.Context, path string, first, last int, head, tip string, skip int, publish func([]LineChange)) ([]LineChange, error) {
+	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", head, "--", path)
 	if err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}
@@ -284,7 +332,7 @@ func (s *gitSession) lineHistoryOfBranch(ctx context.Context, path string, first
 	}
 	// The diff from the tip to HEAD names HEAD's lines on its new side and the
 	// tip's on its old side.
-	diff, err = s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", tip, "HEAD", "--", path)
+	diff, err = s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", tip, head, "--", path)
 	if err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}

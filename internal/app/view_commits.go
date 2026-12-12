@@ -71,7 +71,9 @@ func (a *app) commitActionIconsWithHistory(commit repository.Commit, historyEdit
 		button("Hard reset to this commit", "Hard reset: move the branch here and discard every change",
 			hardResetIcon, offline, func() { a.confirmResetCommit(commit, repository.ResetHard) })
 	}
-	button("Create a tag here", "Create a tag at this commit", tagsIcon, offline, func() { a.openCommitTagForm(commit) })
+	if a.canFetchAndTag() {
+		button("Create a tag here", "Create a tag at this commit", tagsIcon, offline, func() { a.openCommitTagForm(commit) })
+	}
 	if a.canMutateGitWorkspace() {
 		button("Create a branch here", "Create a branch at this commit and check it out",
 			branchIcon, offline, func() { a.openCommitBranchForm(commit) })
@@ -134,18 +136,22 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 
 	// Always listed: an entry that vanishes leaves the user guessing, so a commit
 	// that cannot be edited shows why instead.
-	editReason := ""
-	switch {
-	case !historyEditable:
-		editReason = tr("Only commits on the checked-out branch can be edited. Check out the branch that contains this commit first.")
-	case a.snapshot.Operation != "":
-		editReason = tr("Finish or abort the operation in progress first.")
-	case a.snapshot.Branch == "":
-		editReason = tr("HEAD is detached. Check out a branch to edit its commits.")
-	}
-	edit := item(m, tr("Edit commit message"), busy || editReason != "", func() { a.openCommitRewordForm(commit) })
-	if editReason != "" {
-		edit.Tooltip(editReason)
+	if a.jjMode() && commit.ChangeID != "" {
+		a.jjRevisionMenu(m, commit)
+	} else {
+		editReason := ""
+		switch {
+		case !historyEditable:
+			editReason = tr("Only commits on the checked-out branch can be edited. Check out the branch that contains this commit first.")
+		case a.snapshot.Operation != "":
+			editReason = tr("Finish or abort the operation in progress first.")
+		case a.snapshot.Branch == "":
+			editReason = tr("HEAD is detached. Check out a branch to edit its commits.")
+		}
+		edit := item(m, tr("Edit commit message"), busy || editReason != "", func() { a.openCommitRewordForm(commit) })
+		if editReason != "" {
+			edit.Tooltip(editReason)
+		}
 	}
 	m.Separator()
 
@@ -218,7 +224,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	}
 	m.Separator()
 	m.Submenu(tr("Create"), func(sub *ui.Menu) {
-		item(sub, tr("Create a tag here"), busy, func() { a.openCommitTagForm(commit) })
+		item(sub, tr("Create a tag here"), busy || !a.canFetchAndTag(), func() { a.openCommitTagForm(commit) })
 		item(sub, tr("Create a branch here"), busy || !canMutate, func() { a.openCommitBranchForm(commit) })
 		item(sub, tr("Create worktree here"), busy || !canMutate, func() { a.beginWorktreeAtCommit(commit) })
 		item(sub, tr("Export as mailbox patch"), busy, func() { a.openExportPatchForm([]repository.Commit{commit}) })

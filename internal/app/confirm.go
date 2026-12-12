@@ -23,6 +23,8 @@ type confirmRequest struct {
 	// disabled holds acceptance while the modal's read-only preflight runs.
 	// It does not hide the question or present the preflight as repository work.
 	disabled         bool
+	checkingLabel    string
+	cancelCheck      func()
 	alternativeLabel string
 	alternative      func()
 	destructive      bool
@@ -32,6 +34,7 @@ type confirmRequest struct {
 	// line, and Ctrl/Cmd+Enter confirms.
 	input      *string
 	inputLabel string
+	fields     func()
 	// choice, when set, adds the choices under the message, bound to the
 	// chosen index that run reads.
 	choice      *int
@@ -99,6 +102,9 @@ func (a *app) askConfirm(request confirmRequest) {
 }
 
 func (a *app) cancelConfirm() {
+	if a.confirm != nil && a.confirm.cancelCheck != nil {
+		a.confirm.cancelCheck()
+	}
 	a.confirm = nil
 }
 
@@ -148,7 +154,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 	a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("confirmation/cancel-overlay", "Escape", tr("Cancel")), a.cancelConfirm)
 	back.Children(func() {
 		width := float32(470)
-		if request.input != nil || request.choice != nil {
+		if request.input != nil || request.choice != nil || request.fields != nil {
 			width = 560
 		}
 		panel := ui.Column().Role(ui.RoleDialog).Label(request.title).
@@ -170,6 +176,9 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			ui.Text(live(func() string { return request.message })).Style(s.FontSize(15))
 			if request.input != nil {
 				ui.TextArea(bind(request.input)).Label(tr(request.inputLabel)).Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(200))
+			}
+			if request.fields != nil {
+				request.fields()
 			}
 			if flow := request.flow; flow != nil {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
@@ -202,7 +211,11 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			ui.Show(liveBool(func() bool { return request.disabled }), func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
-					ui.Text(tr("Checking stacked branches…")).Style(muted)
+					label := request.checkingLabel
+					if label == "" {
+						label = tr("Checking stacked branches…")
+					}
+					ui.Text(label).Style(muted)
 				})
 			})
 			ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Padding(4, 0)).Children(func() {
