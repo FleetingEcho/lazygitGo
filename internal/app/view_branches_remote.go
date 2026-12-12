@@ -372,13 +372,6 @@ func (a *app) localBranchGroup(folded bool) {
 			return
 		}
 		ui.DynamicOn(live(func() bool { return a.branchSelectionMode }), func(batch bool) {
-			a.branchList.RowHighlighted = nil
-			if batch {
-				a.branchList.RowHighlighted = func(row int) bool {
-					shown := locals()
-					return row >= 0 && row < len(shown) && a.branchSelection[shown[row].Name]
-				}
-			}
 			a.branchList.Chosen = func(row int) {
 				a.selectBranchRow(row)
 				a.resetBranchCommits()
@@ -402,6 +395,7 @@ func (a *app) localBranchGroup(folded bool) {
 func (a *app) localBranchRow(branch repository.Branch, row ui.ListRow) {
 	services := currentServices()
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(7, 8))
+	tintChecked(row, func() bool { return a.branchSelectionMode && a.branchSelection[branch.Name] })
 	element.Children(func() {
 		a.branchSelectionCheckbox(func() bool { return a.branchSelection[branch.Name] }, func() {
 			a.toggleBranchForBatch(branch.Name)
@@ -479,52 +473,48 @@ func (a *app) remoteBranchGroup(folded bool) {
 		if folded {
 			return
 		}
-		ui.DynamicOn(live(func() bool { return a.branchSelectionMode }), func(batch bool) {
-			a.branchRemoteList.RowHighlighted = nil
-			if batch {
-				a.branchRemoteList.RowHighlighted = func(row int) bool {
-					shown := refs()
-					return row >= 0 && row < len(shown) && a.remoteBranchSelection[shown[row]]
-				}
-			}
-			a.branchRemoteList.Chosen = func(row int) {
-				a.selectBranchRemoteRow(row)
-				a.resetBranchCommits()
-				a.showRenameForm = false
-			}
-			list := a.keyboardList(&a.branchRemoteList, refs, func(ref string) string { return ref },
-				func(ref string, row ui.ListRow) {
-					services := currentServices()
-					element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(7, 8))
-					element.Children(func() {
-						a.branchSelectionCheckbox(func() bool { return a.remoteBranchSelection[ref] }, func() {
-							a.toggleRemoteBranchForBatch(ref)
-						})
-						ui.Icon(remotesIcon).Style(s.FontSize(13), themed(func(t *ui.Theme) s.Attr {
-							return s.TextColor(secondaryRowColor(t, row))
-						}))
-						ui.Text(ref).Style(s.Grow(1), s.SingleLine(true)).Tooltip(ref)
+		a.branchRemoteList.Chosen = func(row int) {
+			a.selectBranchRemoteRow(row)
+			a.resetBranchCommits()
+			a.showRenameForm = false
+		}
+		list := a.keyboardList(&a.branchRemoteList, refs, func(ref string) string { return ref },
+			func(ref string, row ui.ListRow) {
+				services := currentServices()
+				element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(7, 8))
+				tintChecked(row, func() bool { return a.branchSelectionMode && a.remoteBranchSelection[ref] })
+				element.Children(func() {
+					a.branchSelectionCheckbox(func() bool { return a.remoteBranchSelection[ref] }, func() {
+						a.toggleRemoteBranchForBatch(ref)
 					})
-					element.OnClick(handler(func() {
-						a.branchRemoteList.chooseRow(row.Index())
-						a.branchRemoteList.Focus()
-						if a.branchSelectionMode {
-							a.toggleRemoteBranchForBatch(ref)
-						}
+					ui.Icon(remotesIcon).Style(s.FontSize(13), themed(func(t *ui.Theme) s.Attr {
+						return s.TextColor(secondaryRowColor(t, row))
 					}))
-					element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseRemoteBranchRow(row.Index()) })))
-					row.Element().PopoverMenu(func(m *ui.Menu) {
-						if e, ok := entry(ref); ok {
-							a.remoteBranchMenu(m, e, services)
-						}
-						redraw()
-					})
+					ui.Text(ref).Style(s.Grow(1), s.SingleLine(true)).Tooltip(ref)
 				})
-			list.Style(s.Grow(1), s.MinHeight(0))
-			if batch {
-				list.Style(s.Gap(4))
+				element.OnClick(handler(func() {
+					a.branchRemoteList.chooseRow(row.Index())
+					a.branchRemoteList.Focus()
+					if a.branchSelectionMode {
+						a.toggleRemoteBranchForBatch(ref)
+					}
+				}))
+				element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseRemoteBranchRow(row.Index()) })))
+				row.Element().PopoverMenu(func(m *ui.Menu) {
+					if e, ok := entry(ref); ok {
+						a.remoteBranchMenu(m, e, services)
+					}
+					redraw()
+				})
+			})
+		list.Style(s.Grow(1), s.MinHeight(0))
+		// Checked rows are tinted, so batch mode spaces them apart.
+		list.Style(restyled(func(*ui.Theme) s.Attr {
+			if !a.branchSelectionMode {
+				return s.Of()
 			}
-		})
+			return s.Of(s.Gap(4))
+		}))
 	})
 }
 

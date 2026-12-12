@@ -15,7 +15,7 @@ func TestBatchMenuButtonAndClearSelection(t *testing.T) {
 	if err := h.tester.Click("Batch actions"); err != nil {
 		t.Fatal(err)
 	}
-	h.requireMenuLabels(t, "Cherry-pick selected commits", "Squash selected commits")
+	h.requireMenuLabels(t, "Cherry-pick onto current branch", "Squash")
 	h.tester.Key(0, ui.KeyEscape)
 	h.tester.Frame()
 	if err := h.tester.Click("Clear selection"); err != nil {
@@ -166,8 +166,8 @@ func TestBatchContextMenuConfirmsAndRunsSelection(t *testing.T) {
 				t.Fatal("selection was not retained")
 			}
 			h.rightClick(t, "Second commit")
-			h.requireMenuLabels(t, "Cherry-pick selected commits", "Squash selected commits", "Fixup selected commits", "Drop selected commits", "Move selected commits toward HEAD", "Move selected commits toward older history")
-			h.chooseMenuItem(t, "Squash selected commits")
+			h.requireMenuLabels(t, "Cherry-pick onto current branch", "Squash", "Fixup", "Drop", "Move toward HEAD", "Move toward older history")
+			h.chooseMenuItem(t, "Squash")
 			if h.app.confirm == nil || calls.has("batch-edit:squash") {
 				t.Fatal("batch action bypassed confirmation")
 			}
@@ -263,7 +263,9 @@ func TestBatchSelectionClickingCommitTextTogglesCheckmark(t *testing.T) {
 	}
 }
 
-func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
+// In batch mode the commit looked at keeps the solid highlight and a checked
+// one is only tinted, so the two are told apart.
+func TestBatchSelectionTintsCheckedCommitsBesideTheHighlight(t *testing.T) {
 	for _, section := range []int{sectionHistory, sectionGraph} {
 		t.Run(workspaceSectionIDs[section], func(t *testing.T) {
 			h, _ := historyHarness(t)
@@ -286,16 +288,27 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 			if h.app.selectedCommit != 0 {
 				t.Fatal("batch highlighting moved the commit-detail cursor")
 			}
-			if got := commitRowBackground(t, h, topSubject); got != unselected {
-				t.Fatalf("the unchecked detail-selected row background = %v, want transparent-list background %v (accent %v)", got, unselected, accent)
+			if got := commitRowBackground(t, h, topSubject); got != accent {
+				t.Fatalf("the unchecked row being viewed has background %v, want the highlight %v", got, accent)
 			}
 			top, topOK := h.tester.AccessByRole(ui.RoleListItem, topSubject)
 			initial, initialOK := h.tester.AccessByRole(ui.RoleListItem, "Initial commit")
 			if !topOK || !initialOK || initial.Bounds.Y-top.Bounds.Y-top.Bounds.H != 4 {
 				t.Fatalf("batch rows do not have a 4 DIP gap: top=%+v initial=%+v", top, initial)
 			}
-			if got := commitRowBackground(t, h, "Initial commit"); got != accent {
-				t.Fatalf("checked commit has background %v, want selected background %v", got, accent)
+			tint := commitRowBackground(t, h, "Initial commit")
+			if tint == accent || tint == unselected {
+				t.Fatalf("the checked row has background %v, want a tint between %v and %v", tint, unselected, accent)
+			}
+			// A row both checked and viewed shows the highlight.
+			h.app.commitSelection = map[string]bool{"c2c2c2c2": true}
+			h.refresh()
+			h.tester.Frame()
+			if got := commitRowBackground(t, h, topSubject); got != accent {
+				t.Fatalf("the checked row being viewed has background %v, want the highlight %v", got, accent)
+			}
+			if got := commitRowBackground(t, h, "Initial commit"); got != unselected {
+				t.Fatalf("an unchecked row kept its tint: %v", got)
 			}
 
 			if err := h.tester.Click("Select multiple commits"); err != nil {
@@ -304,7 +317,7 @@ func TestBatchSelectionHighlightsCheckedCommitsNotDetailCursor(t *testing.T) {
 			h.refresh()
 			h.tester.Frame() // the Graph paints its selection a frame late
 			if got := commitRowBackground(t, h, topSubject); got != accent {
-				t.Fatal("leaving batch mode did not restore the detail-selected row background")
+				t.Fatalf("leaving batch mode lost the highlight: %v", got)
 			}
 		})
 	}

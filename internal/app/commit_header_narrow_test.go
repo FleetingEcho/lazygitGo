@@ -48,7 +48,7 @@ func TestChangesHeaderInSelectionModeKeepsToTheBatchMenu(t *testing.T) {
 	if _, ok := h.tester.AccessNamed("Stage all changes"); !ok {
 		t.Fatal("the Changes header lost its stage-all icon outside selection mode")
 	}
-	h.app.changeSelectionMode = true
+	h.app.changesBatch.mode = true
 	for i := 0; i < 4; i++ {
 		h.refresh()
 	}
@@ -65,7 +65,8 @@ func TestChangesHeaderInSelectionModeKeepsToTheBatchMenu(t *testing.T) {
 func TestChangesRowClickTogglesInSelectionMode(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.workspaceTab = sectionChanges
-	h.app.changeSelectionMode = true
+	// The fixture's file is staged, so it is the staged section's to check.
+	h.app.stagedBatch.mode = true
 	for i := 0; i < 6; i++ {
 		h.refresh()
 	}
@@ -79,14 +80,14 @@ func TestChangesRowClickTogglesInSelectionMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if !h.app.changeSelection[path] {
-		t.Fatalf("clicking the row of %s did not check it: %v", path, h.app.changeSelection)
+	if !h.app.stagedBatch.paths[path] {
+		t.Fatalf("clicking the row of %s did not check it: %v", path, h.app.stagedBatch.paths)
 	}
 	if err := h.tester.Click(name); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.app.changeSelection[path] {
+	if h.app.stagedBatch.paths[path] {
 		t.Fatal("clicking the row again did not uncheck it")
 	}
 }
@@ -127,8 +128,9 @@ func TestBranchListHeaderDropsViewButtonsWhenNarrow(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		h.refresh()
 	}
-	if _, ok := h.tester.AccessNamed("Select multiple branches"); ok {
-		t.Fatal("a narrow list still draws the selection button")
+	// Batch selection is an action, not a view setting: it stays.
+	if _, ok := h.tester.AccessNamed("Select multiple branches"); !ok {
+		t.Fatal("a narrow list lost its selection button")
 	}
 	if _, ok := h.tester.AccessNamed("Filter commits"); !ok {
 		t.Fatal("a narrow list lost its filter button")

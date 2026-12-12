@@ -171,6 +171,9 @@ func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 		a.showTagPushForm = true
 	}))
 	m.Separator()
+	m.Item(tr("Toggle batch selection")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.toggleTagForBatch(tag.Name)
+	}))
 	m.Item(tr("Copy tag name")).OnClick(handler(func() {
 		a.notifyCopied(services, "tag name", tag.Name)
 	}))
@@ -236,12 +239,13 @@ func (a *app) tagListPane() {
 			}, func() {
 				flatIconButton("Fetch tags", "Fetch every tag the remotes have (git fetch --tags)", fetchIcon, 14, 3,
 					func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }, a.beginFetchTags)
-			}, func() {
+			}, a.tagSelectionModeButton, func() {
 				a.listFilterButton(&a.tagFilterState, a.tagFilterSpec())
 			}, func() {
 				paneCollapseButton(&a.workspacePaneCollapsed[sectionTags], "Collapse list pane")
 			})
 		a.listFilterChip(&a.tagFilterState, a.tagFilterSpec())
+		a.tagSelectionBar()
 		ui.Show(live(func() bool { return len(a.snapshot.Tags) == 0 }), func() {
 			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Text(tr("No tags")).Style(s.TextColor(s.Palette.TextMuted))
@@ -265,15 +269,21 @@ func (a *app) tagListPane() {
 					a.selectTagRow(row)
 					a.showTagPushForm = false
 				}
-				list := a.keyboardList(&a.tagList, func() []repository.Tag {
+				shown := func() []repository.Tag {
 					rows := a.visibleTags()
 					tags := make([]repository.Tag, len(rows))
 					for i, row := range rows {
 						tags[i] = row.tag
 					}
 					return tags
-				}, func(tag repository.Tag) repository.Tag { return tag }, a.tagListRow)
-				list.Style(s.Grow(1), s.MinHeight(0))
+				}
+				list := a.keyboardList(&a.tagList, shown, func(tag repository.Tag) repository.Tag { return tag }, a.tagListRow)
+				list.Style(s.Grow(1), s.MinHeight(0), restyled(func(*ui.Theme) s.Attr {
+					if !a.tagSelectionMode {
+						return s.Of()
+					}
+					return s.Of(s.Gap(batchRowGap))
+				}))
 			})
 		})
 	})
@@ -286,15 +296,26 @@ func (a *app) tagListRow(tag repository.Tag, row ui.ListRow) {
 			a.selectTagRow(row.Index())
 		}
 	}
-	element := ui.Column().Style(s.Width(s.Fill), s.Gap(2), themed(func(t *ui.Theme) s.Attr {
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(7, 8+scrollbarGutter(t), 7, 8)
 	}))
+	tintChecked(row, func() bool { return a.tagSelectionMode && a.tagSelection[tag.Name] })
 	element.Children(func() {
-		ui.Text(tag.Name)
-		if tag.Message != "" {
-			ui.Text(tag.Message).Style(themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
-		}
+		a.tagSelectionCheckbox(tag.Name)
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(tag.Name)
+			if tag.Message != "" {
+				ui.Text(tag.Message).Style(themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
+			}
+		})
 	})
+	element.OnClick(handler(func() {
+		choose()
+		a.tagList.Focus()
+		if a.tagSelectionMode {
+			a.toggleTagForBatch(tag.Name)
+		}
+	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
 	row.Element().PopoverMenu(func(m *ui.Menu) {
 		a.tagRowMenu(m, row.Index(), services)

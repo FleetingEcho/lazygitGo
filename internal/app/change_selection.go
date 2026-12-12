@@ -10,39 +10,62 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// The Changes page can check several files and act on them together. Checking
-// is only a set of paths: nothing is read from Git and no row is rebuilt for
-// it, and the files are looked up in the snapshot when an action runs, so a
-// path that has since gone is simply skipped.
-
-// cancelChangeSelection leaves the mode and forgets every checked file.
-func (a *app) cancelChangeSelection() {
-	a.changeSelectionMode = false
-	a.changeSelection = nil
+// The Changes page can check several files and act on them together. The
+// staged and the changes sections are checked apart, a file staged in part
+// being in both. Checking is only a set of paths: nothing is read from Git and
+// no row is rebuilt for it, and the files are looked up in the snapshot when
+// an action runs, so a path that has since left the section is simply skipped.
+type changeBatch struct {
+	mode  bool
+	paths map[string]bool
 }
 
-// selectedChangeFiles are the checked files that still have changes, in the
-// order the snapshot lists them.
-func (a *app) selectedChangeFiles() []repository.File {
-	if !a.changeSelectionMode || len(a.changeSelection) == 0 {
+// changeBatchOf is the batch of the staged section, or of the changes one.
+func (a *app) changeBatchOf(staged bool) *changeBatch {
+	if staged {
+		return &a.stagedBatch
+	}
+	return &a.changesBatch
+}
+
+// cancelChangeSelection leaves a section's mode and forgets its checked files.
+func (a *app) cancelChangeSelection(staged bool) {
+	*a.changeBatchOf(staged) = changeBatch{}
+}
+
+// selectedChangeFiles are the checked files a section lists, so that one a
+// search or a filter hides is never acted on.
+func (a *app) selectedChangeFiles(staged bool) []repository.File {
+	batch := a.changeBatchOf(staged)
+	if !batch.mode || len(batch.paths) == 0 {
 		return nil
 	}
 	var files []repository.File
-	for _, file := range a.snapshot.Files {
-		if a.changeSelection[file.Path] {
+	for _, file := range a.sectionFiles(staged) {
+		if batch.paths[file.Path] {
 			files = append(files, file)
 		}
 	}
 	return files
 }
 
-// changeSelectionCheckbox is the check at the start of a file row while the
-// mode is on.
-func (a *app) changeSelectionCheckbox(path string) {
-	ui.Show(live(func() bool { return a.changeSelectionMode }), func() {
-		checked := bindFunc(func() bool { return a.changeSelection[path] }, func(value bool) {
-			if a.changeSelection[path] != value {
-				a.toggleChangeForBatch(path)
+// changeCheckable reports whether a row can be checked. A conflicted file is
+// resolved on its own, and a resolved placeholder has nothing to act on.
+func changeCheckable(change changeRow) bool {
+	return change.isFile() && !change.merge && !change.file.Resolved && !change.file.HasMergeConflicts
+}
+
+// changeSelectionCheckbox is the check at the start of a file row while its
+// section's mode is on.
+func (a *app) changeSelectionCheckbox(change changeRow) {
+	if !changeCheckable(change) {
+		return
+	}
+	staged, path := change.staged, change.file.Path
+	ui.Show(live(func() bool { return a.changeBatchOf(staged).mode }), func() {
+		checked := bindFunc(func() bool { return a.changeBatchOf(staged).paths[path] }, func(value bool) {
+			if a.changeBatchOf(staged).paths[path] != value {
+				a.toggleChangeForBatch(staged, path)
 			}
 		})
 		recordedInput(ui.Checkbox(checked, "")).Label(tr("Select file for batch actions")).
@@ -50,26 +73,46 @@ func (a *app) changeSelectionCheckbox(path string) {
 	})
 }
 
-// toggleChangeForBatch checks or unchecks one file of the batch.
-func (a *app) toggleChangeForBatch(path string) {
-	if a.changeSelection == nil {
-		a.changeSelection = map[string]bool{}
+// toggleChangeForBatch checks or unchecks one file of a section's batch.
+func (a *app) toggleChangeForBatch(staged bool, path string) {
+	batch := a.changeBatchOf(staged)
+	if batch.paths == nil {
+		batch.paths = map[string]bool{}
 	}
-	a.changeSelection[path] = !a.changeSelection[path]
+	batch.paths[path] = !batch.paths[path]
 }
 
-// changeSelectionControls are the header's button that turns the mode on and,
-// while it is on, the count and the menu of actions.
-func (a *app) changeSelectionControls(roomy bool) {
-	on := live(func() bool { return a.changeSelectionMode })
-	navButton("").Label(tr("Select multiple files")).Tooltip(tr("Show or hide file selection checkboxes")).Checked(on).
+// changeSelectionControls are a section header's button that turns its mode on
+// and, while it is on, the count and the menu of actions before it.
+func (a *app) changeSelectionControls(staged, roomy bool) {
+	on := live(func() bool { return a.changeBatchOf(staged).mode })
+	label := "Select multiple files"
+	if staged {
+		label = "Select multiple staged files"
+	}
+	ui.Show(on, func() {
+		count := func() int { return len(a.selectedChangeFiles(staged)) }
+		counted := live(func() string { return trf("%d selected", count()) })
+		if roomy {
+			ui.Text(counted).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+		}
+		batch := compactTextButton(navButton(tr("Batch actions")))
+		if !roomy {
+			batch.Tooltip(counted)
+		}
+		batch.Disabled(live(func() bool { return a.actionBusy || count() == 0 })).
+			PopoverMenuButton(func(m *ui.Menu) { a.changeBatchMenu(m, staged) })
+		keepStopArrows(batch)
+	})
+	// The close button comes last, as in every other selection bar.
+	navButton("").Label(tr(label)).Tooltip(tr("Show or hide file selection checkboxes")).Checked(on).
 		Disabled(live(func() bool { return a.actionBusy })).Style(s.Padding(3, 5),
 		s.Checked(s.Background(s.Palette.Accent.Alpha(0.14))), s.Hover(s.Background(s.Palette.SurfaceHover))).
 		OnClick(handler(func() {
-			if a.changeSelectionMode {
-				a.cancelChangeSelection()
+			if a.changeBatchOf(staged).mode {
+				a.cancelChangeSelection(staged)
 			} else {
-				a.changeSelectionMode = true
+				a.changeBatchOf(staged).mode = true
 			}
 		})).Children(func() {
 		ui.Icon(func() *ui.SVG {
@@ -79,52 +122,58 @@ func (a *app) changeSelectionControls(roomy bool) {
 			return selectCommitsIcon
 		}).Style(s.FontSize(13))
 	})
-	ui.Show(on, func() {
-		count := func() int { return len(a.selectedChangeFiles()) }
-		label := live(func() string { return trf("%d selected", count()) })
-		if roomy {
-			ui.Text(label).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
-		}
-		batch := compactTextButton(navButton(tr("Batch actions")))
-		if !roomy {
-			batch.Tooltip(label)
-		}
-		batch.Disabled(live(func() bool { return a.actionBusy || count() == 0 })).PopoverMenuButton(a.changeBatchMenu)
-		keepStopArrows(batch)
-	})
 }
 
-func (a *app) changeBatchMenu(m *ui.Menu) {
-	selected := a.selectedChangeFiles()
+func (a *app) changeBatchMenu(m *ui.Menu, staged bool) {
+	selected := a.selectedChangeFiles(staged)
 	if len(selected) == 0 {
 		return
 	}
-	var stageable, unstageable, ignorable bool
+	if staged {
+		m.Item(tr("Unstage")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.beginBatchStage(selected, false)
+		}))
+		m.Item(tr("Stash")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.confirmBatchStash(true, selected)
+		}))
+		return
+	}
+	ignorable := false
 	for _, file := range selected {
-		stageable = stageable || file.Unstaged || !file.Tracked
-		unstageable = unstageable || file.Staged
 		ignorable = ignorable || (!file.Tracked && !file.Staged)
 	}
-	m.Item(tr("Stage selected files")).Disabled(a.actionBusy || !stageable).OnClick(handler(func() {
+	m.Item(tr("Stage")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.beginBatchStage(selected, true)
 	}))
-	m.Item(tr("Unstage selected files")).Disabled(a.actionBusy || !unstageable).OnClick(handler(func() {
-		a.beginBatchStage(selected, false)
-	}))
 	m.Separator()
-	m.Item(tr("Stash selected files")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmBatchStash(selected)
+	m.Item(tr("Stash")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.confirmBatchStash(false, selected)
 	}))
-	m.Item(tr("Discard selected files")).Disabled(a.actionBusy).OnClick(handler(func() {
+	m.Item(tr("Discard")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmBatchDiscard(selected)
 	}))
 	m.Separator()
-	m.Item(tr("Add selected files to .gitignore")).Disabled(a.actionBusy || !ignorable).OnClick(handler(func() {
+	m.Item(tr("Add to .gitignore")).Disabled(a.actionBusy || !ignorable).OnClick(handler(func() {
 		a.beginBatchIgnore(selected, false)
 	}))
-	m.Item(tr("Add selected files to .git/info/exclude")).Disabled(a.actionBusy || !ignorable).OnClick(handler(func() {
+	m.Item(tr("Add to .git/info/exclude")).Disabled(a.actionBusy || !ignorable).OnClick(handler(func() {
 		a.beginBatchIgnore(selected, true)
 	}))
+}
+
+// partlyStaged names the files with changes both staged and not. Stashing or
+// discarding such a file takes both, whichever section it was checked in.
+func partlyStaged(files []repository.File, warning string) string {
+	var names []string
+	for _, file := range files {
+		if file.Staged && file.Unstaged {
+			names = append(names, file.Path)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "\n\n" + tr(warning) + "\n" + branchNameList(names)
 }
 
 func (a *app) beginBatchStage(files []repository.File, stage bool) {
@@ -151,18 +200,20 @@ func (a *app) stageBatch(files []repository.File, stage bool) {
 			return requireChangesSession(s).StageFiles(ctx, files)
 		}
 		return requireChangesSession(s).UnstageFiles(ctx, files)
-	}, a.cancelChangeSelection)
+	}, func() { a.cancelChangeSelection(!stage) })
 }
 
-func (a *app) confirmBatchStash(files []repository.File) {
+func (a *app) confirmBatchStash(staged bool, files []repository.File) {
 	if a.actionBusy || a.session == nil || len(files) == 0 {
 		return
 	}
 	message := a.defaultStashMessage()
-	a.confirmAttention("Stash", message, "Only the selected files are saved and removed. Other changed files stay exactly as they are.", func() {
+	detail := tr("Only the selected files are saved and removed. Other changed files stay exactly as they are.") +
+		partlyStaged(files, "These files have both staged and unstaged changes, and both are stashed:")
+	a.confirmAttention("Stash", message, detail, func() {
 		a.beginRepositoryActionMessage(trf("Stashed %d files", len(files)), "", func(ctx context.Context, s repository.Session) error {
 			return requireStashSession(s).StashSelectedFiles(ctx, message, files, true)
-		}, a.cancelChangeSelection)
+		}, func() { a.cancelChangeSelection(staged) })
 	})
 }
 
@@ -171,9 +222,10 @@ func (a *app) confirmBatchDiscard(files []repository.File) {
 		return
 	}
 	a.askConfirm(confirmRequest{
-		title:        "Discard Changes",
-		message:      trf("Discard all changes to %d selected files?", len(files)),
-		detail:       a.discardWarning(files, discardDetail("One recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored.")),
+		title:   "Discard Changes",
+		message: trf("Discard all changes to %d selected files?", len(files)),
+		detail: tr(a.discardWarning(files, discardDetail("One recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored."))) +
+			partlyStaged(files, "These files have both staged and unstaged changes, and both are discarded:"),
 		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {
@@ -181,7 +233,7 @@ func (a *app) confirmBatchDiscard(files []repository.File) {
 				return requireChangesSession(s).DiscardFiles(ctx, files)
 			}, func() {
 				a.syncDiscardedCodeFiles(files)
-				a.cancelChangeSelection()
+				a.cancelChangeSelection(false)
 			})
 		},
 	})
@@ -222,7 +274,7 @@ func (a *app) beginBatchIgnore(files []repository.File, local bool) {
 			return &batchIgnoreError{lines: failed}
 		}
 		return nil
-	}, a.cancelChangeSelection)
+	}, func() { a.cancelChangeSelection(false) })
 }
 
 type batchIgnoreError struct{ lines []string }

@@ -826,7 +826,7 @@ func (a *app) branchListView() {
 				flatIconButton(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), cloudSyncIcon, 14, 6,
 					func() bool { return a.actionBusy || len(a.snapshot.Branches) == 0 }, a.openStackSync)
 			})
-			ui.Show(live(func() bool { return roomy() || a.branchSelectionMode }), a.branchSelectionModeButton)
+			a.branchSelectionModeButton()
 			ui.Show(live(roomy), a.branchSortButton)
 			commitFilterButton("Filter branches by name, remote, author, last commit and state",
 				func() bool { return a.branchListFilterApplied.active() }, a.openBranchListFilter)
@@ -1291,6 +1291,7 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 			ui.Icon(branchIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
 			ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
 			a.commitRefreshButton()
+			a.commitSelectionModeButton()
 			ui.DynamicOn(live(func() int {
 				switch {
 				case a.branchCommitsLoading && len(a.branchCommits) > 0:
@@ -1322,6 +1323,10 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionBranches) })
 			})
 			paneCollapseButton(&a.branchCommitsCollapsed, "Collapse commit list")
+		})
+		// Clear of the pane's divider, as the header above it is.
+		ui.Show(live(a.commitSelecting), func() {
+			ui.Row().Style(s.Padding(0, 6, 0, 0)).Children(a.commitSelectionBar)
 		})
 		ui.DynamicOn(live(func() int {
 			switch {
@@ -1358,9 +1363,8 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 						ui.Text(tr("No commits on this branch yet.")).Style(s.TextColor(s.Palette.TextMuted))
 					})
 			default:
-				list := a.keyboardList(&a.branchCommitList, func() []repository.Commit { return a.branchCommits }, commitRowKey,
+				a.selectableCommitList(&a.branchCommitList, func() []repository.Commit { return a.branchCommits },
 					func(commit repository.Commit, row ui.ListRow) { a.branchCommitRow(commit, row, branch.Head) })
-				list.Style(s.Grow(1), s.MinHeight(0))
 				a.branchCommitListFooter()
 			}
 		})
@@ -1368,12 +1372,12 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 }
 
 func (a *app) branchCommitRow(commit repository.Commit, row ui.ListRow, head bool) {
-	services := currentServices()
 	secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
 	}))
 	element.Children(func() {
+		a.commitSelectionCheckbox(commit)
 		a.authorAvatar(commit, 18)
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(commit.Subject).Style(s.SingleLine(true))
@@ -1388,14 +1392,10 @@ func (a *app) branchCommitRow(commit repository.Commit, row ui.ListRow, head boo
 		})
 		a.commitDiffStatBlocks(commit)
 	})
-	choose := func() { a.branchCommitList.chooseRow(row.Index()) }
-	element.ObserveInput(a.rightClickChooses(handler(choose)))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
-		choose()
+	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
 		// History edits move the checked-out branch, so offer those only
 		// while this list shows it. Every other action uses commit directly.
 		a.commitRowMenuWithHistory(m, commit, services, head)
-		redraw()
 	})
 }
 

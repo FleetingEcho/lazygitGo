@@ -685,6 +685,26 @@ const changeHeaderHeight float32 = 34
 // the column that holds them lays it out.
 const changeSectionGap float32 = 4
 
+// changeSectionOf is the section a row is listed in.
+func changeSectionOf(change changeRow) changeSection {
+	switch {
+	case change.merge:
+		return changeSectionMerge
+	case change.staged:
+		return changeSectionStaged
+	}
+	return changeSectionChanges
+}
+
+// changeRowGap is the space between a section's rows: none, but while it takes
+// checks. A merge conflict is never checked.
+func (a *app) changeRowGap(section changeSection) float32 {
+	if section == changeSectionMerge || !a.changeBatchOf(section == changeSectionStaged).mode {
+		return 0
+	}
+	return batchRowGap
+}
+
 // changeDividerHeight is the room a line between two of the changes sections
 // takes: one DIP, as the split lays it out.
 const changeDividerHeight float32 = 1
@@ -807,6 +827,9 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 				}
 				a.changeFileRow(row, change, state, a.changeGuides(section, rows))
 			}).RowHeight(changeRowHeight)
+			list.Style(restyled(func(*ui.Theme) s.Attr {
+				return s.Of(s.Gap(a.changeRowGap(section)))
+			}))
 			if fill {
 				list.Style(s.Grow(1), s.MinHeight(0))
 			} else {
@@ -816,7 +839,8 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 				}
 				list.Style(s.Dynamic(func() s.Attr {
 					trackUI()
-					return s.Height(float32(min(len(items()), limit)) * changeRowHeight)
+					shown := float32(min(len(items()), limit))
+					return s.Height(shown*changeRowHeight + max(shown-1, 0)*a.changeRowGap(section))
 				}))
 			}
 		}, func() {
@@ -1067,7 +1091,7 @@ func (a *app) reviewFilterRow() {
 
 // changeHeaderRoomyWidth is the width a section header needs to show the count of
 // the chosen files beside the batch menu.
-const changeHeaderRoomyWidth = float32(340)
+const changeHeaderRoomyWidth = float32(320)
 
 // changeHeaderRow keeps the section chevron, title, file count and actions
 // visible while the list scrolls.
@@ -1097,22 +1121,31 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 			}
 			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
 			ui.Spacer()
-			ui.Badge(live(func() string { return fmt.Sprint(count()) }))
+			// The count of files makes way for the count of checked ones.
+			ui.Show(live(func() bool {
+				return section == changeSectionMerge || !a.changeBatchOf(section == changeSectionStaged).mode
+			}), func() {
+				ui.Badge(live(func() string { return fmt.Sprint(count()) }))
+			})
 		})
 		if section == changeSectionMerge {
 			return
 		}
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(5, 8, 5, 0)).Children(func() {
-			if section == changeSectionStaged {
-				a.stagedChangesActions()
-			} else {
-				size := header.Size()
-				ui.DynamicOn(func() bool {
-					width := size.Get().Width
-					return width <= 0 || width >= changeHeaderRoomyWidth
-				}, a.changeSelectionControls)
-				ui.Show(live(func() bool { return !a.changeSelectionMode }), func() { a.workingTreeChangesActions(count) })
-			}
+			staged := section == changeSectionStaged
+			size := header.Size()
+			ui.DynamicOn(func() bool {
+				width := size.Get().Width
+				return width <= 0 || width >= changeHeaderRoomyWidth
+			}, func(roomy bool) { a.changeSelectionControls(staged, roomy) })
+			// The section's own actions make way for the batch's.
+			ui.Show(live(func() bool { return !a.changeBatchOf(staged).mode }), func() {
+				if staged {
+					a.stagedChangesActions()
+				} else {
+					a.workingTreeChangesActions(count)
+				}
+			})
 		})
 	})
 }
@@ -1176,7 +1209,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 				choose()
 				a.resetFileDiff()
 			})
-			guides.decorate(directory, item, row)
+			guides.decorateSpaced(directory, item, row, func() float32 { return a.changeRowGap(changeSectionOf(change)) })
 			directory.ObserveInput(a.rightClickChooses(handler(func() {
 				choose()
 				a.resetFileDiff()
@@ -1195,11 +1228,15 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		themed(func(theme *ui.Theme) s.Attr {
 			return s.Padding(5, 8+scrollbarGutter(theme), 5, float32(8+16*change.depth))
 		}))
-	guides.decorate(element, item, row)
+	guides.decorateSpaced(element, item, row, func() float32 { return a.changeRowGap(changeSectionOf(change)) })
+	tintChecked(row, func() bool {
+		batch := a.changeBatchOf(change.staged)
+		return changeCheckable(change) && batch.mode && batch.paths[file.Path]
+	})
 	hover := ui.NewSignal(false)
 	element.OnHover(func(in bool) { hover.Set(in) })
 	element.Children(func() {
-		a.changeSelectionCheckbox(file.Path)
+		a.changeSelectionCheckbox(change)
 		fileTypeMark(file.Path, 13, row.Selected)
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -1254,8 +1291,8 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 	element.OnClick(handler(func() {
 		choose()
 		state.Focus()
-		if a.changeSelectionMode && !a.actionBusy {
-			a.toggleChangeForBatch(file.Path)
+		if changeCheckable(change) && a.changeBatchOf(change.staged).mode && !a.actionBusy {
+			a.toggleChangeForBatch(change.staged, file.Path)
 		}
 	}))
 	a.pinDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(choose)))

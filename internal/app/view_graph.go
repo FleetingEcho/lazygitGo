@@ -98,7 +98,7 @@ func (a *app) graphListHeader() {
 			// A narrow list drops the buttons that only tune the view; a mode
 			// that is on keeps its way out.
 			roomy := func() bool { return a.headerHasRoom(size, commitHeaderRoomyWidth+extra()) }
-			ui.Show(live(func() bool { return roomy() || a.commitSelectionMode }), a.commitSelectionModeButton)
+			ui.Show(live(func() bool { return roomy() || a.commitSelecting() }), a.commitSelectionModeButton)
 			ui.Show(live(roomy), a.graphRowStyleButton)
 			commitFilterButton("Search and filter the commit graph", func() bool { return chosen() && filtered() },
 				func() { a.openCommitFilter(sectionGraph) })
