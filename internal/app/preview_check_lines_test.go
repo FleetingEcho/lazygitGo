@@ -109,3 +109,172 @@ func TestLineHistoryReadsTheSelectedLines(t *testing.T) {
 		t.Fatal("the layout toggle did not reach the line history's diff")
 	}
 }
+
+func (g guardedSession) LineHistoryOn(_ context.Context, path string, first, last int, ref string, _ func([]repository.LineChange)) ([]repository.LineChange, error) {
+	g.calls.record(fmt.Sprintf("lines-on:%s:%d-%d:%s", path, first, last, ref))
+	if ref == "origin/gone" {
+		return nil, repository.ErrLinesGone
+	}
+	return []repository.LineChange{{Commit: repository.Commit{Hash: "b2", ShortHash: "b2", Subject: "Upstream rework", AuthorName: "Ada"},
+		Patch: "diff --git a/up.go b/up.go\n--- a/up.go\n+++ b/up.go\n@@ -2,1 +2,1 @@\n-three\n+UPSTREAM"}}, nil
+}
+
+// The line history lists commits on the left and the change on the right, the
+// list can be searched and folded away, and another branch can be chosen.
+func TestLineHistoryListsSearchesFoldsAndFollowsABranch(t *testing.T) {
+	h, calls := guardedTestApp(t, nil)
+	state := &editor.State{Buffer: editor.NewBuffer("one\ntwo\nthree\nfour\n")}
+	state.SetSelections(editor.Selection{Anchor: 4, Head: 14})
+	h.app.openLineHistory(&codeDocument{path: "up.go", state: state})
+	h.waitFor(t, "the line history", func() bool { return len(h.app.lineHistory.changes) == 1 })
+	h.refresh()
+	list, found := h.tester.Find("Search these commits")
+	if !found {
+		t.Fatal("the commit list has no search")
+	}
+	diff, found := h.tester.Find("Toggle diff layout")
+	if !found || diff.X <= list.X {
+		t.Fatalf("the diff is not to the right of the commit list: list %v, diff %v", list, diff)
+	}
+
+	h.app.lineHistory.query = "no such commit"
+	if rows := h.app.lineHistoryVisible(); len(rows) != 0 {
+		t.Fatalf("a search that matches nothing shows %v", rows)
+	}
+	h.app.lineHistory.query = "three" // the change itself is searched too
+	if rows := h.app.lineHistoryVisible(); len(rows) != 1 {
+		t.Fatalf("a search of the change shows %v", rows)
+	}
+	h.app.lineHistory.query = ""
+
+	h.refresh()
+	h.clickButton(t, "Hide the commit list")
+	h.refresh()
+	if !h.app.lineHistory.listCollapsed {
+		t.Fatal("the commit list was not folded")
+	}
+	if _, found := h.tester.Find("Search these commits"); found {
+		t.Fatal("a folded commit list still shows its search")
+	}
+	h.clickButton(t, "Show the commit list")
+	h.refresh()
+	if h.app.lineHistory.listCollapsed {
+		t.Fatal("the commit list did not come back")
+	}
+
+	h.app.lineHistory.ref, h.app.lineHistory.refLabel = "origin/main", "origin/main"
+	h.app.runLineHistory()
+	h.waitFor(t, "the history on the branch", func() bool {
+		return len(h.app.lineHistory.changes) == 1 && h.app.lineHistory.changes[0].Commit.Subject == "Upstream rework"
+	})
+	if !calls.has("lines-on:up.go:2-3:origin/main") {
+		t.Fatalf("asked for the wrong branch: %q", calls.all())
+	}
+	h.app.lineHistory.ref = "origin/gone"
+	h.app.runLineHistory()
+	h.waitFor(t, "the removed lines", func() bool { return h.app.lineHistory.err != "" })
+	if !strings.Contains(h.app.lineHistory.err, "origin/gone") {
+		t.Fatalf("the error does not name the branch: %q", h.app.lineHistory.err)
+	}
+}
+
+// A history read once shows again without asking Git, the dialog saves what it
+// opened for the Recent list, and a commit's context menu has the usual actions.
+func TestLineHistoryIsRememberedRecordedAndHasAContextMenu(t *testing.T) {
+	h, calls := guardedTestApp(t, nil)
+	var recorded []string
+	h.app.recordLineHistory = func(path string, first, last int, ref string) {
+		recorded = append(recorded, fmt.Sprintf("%s:%d-%d:%s", path, first, last, ref))
+	}
+	state := &editor.State{Buffer: editor.NewBuffer("one\ntwo\nthree\nfour\n")}
+	state.SetSelections(editor.Selection{Anchor: 4, Head: 14})
+	document := &codeDocument{path: "up.go", state: state}
+	h.app.openLineHistory(document)
+	h.waitFor(t, "the line history", func() bool {
+		return len(h.app.lineHistory.changes) == 1 && !h.app.lineHistory.loading
+	})
+	h.app.closeLineHistory()
+	h.app.openLineHistory(document)
+	if len(h.app.lineHistory.changes) != 1 || h.app.lineHistory.loading {
+		t.Fatalf("the remembered history did not show at once: %d changes, loading %v",
+			len(h.app.lineHistory.changes), h.app.lineHistory.loading)
+	}
+	reads := 0
+	for _, call := range calls.all() {
+		if call == "lines:up.go:2-3" {
+			reads++
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("Git was asked %d times: %q", reads, calls.all())
+	}
+	h.app.openLineHistoryWith("up.go", 2, 3, "", false)
+	if len(recorded) != 2 || recorded[0] != "up.go:2-3:" {
+		t.Fatalf("recorded %q", recorded)
+	}
+
+	h.refresh()
+	h.rightClick(t, "a1 Add upload")
+	menu := h.texts()
+	for _, want := range []string{"Show in History", "Show in Graph", "Open file in Editor", "Copy", "Compare"} {
+		if !slices.Contains(menu, want) {
+			t.Errorf("the commit menu has no %q: %q", want, menu)
+		}
+	}
+}
+
+// The command palette's entry opens the dialog with its fields empty, and what
+// is typed there is read.
+func TestLineHistoryFormTakesTheFileAndLinesTyped(t *testing.T) {
+	h, calls := guardedTestApp(t, nil)
+	h.app.openLineHistoryForm()
+	if !h.app.lineHistory.open || h.app.lineHistory.loading || h.app.lineHistory.path != "" {
+		t.Fatalf("the form did not open empty: %+v", h.app.lineHistory)
+	}
+	h.refresh()
+	for _, label := range []string{"File", "From line", "To line", "Search"} {
+		if _, found := h.tester.Find(label); !found {
+			t.Errorf("the form has no %q: %q", label, h.texts())
+		}
+	}
+	h.app.code.files, h.app.code.filesLoaded = []string{"cmd/main.go", "internal/upload/up.go", "README.md"}, true
+	h.app.lineHistory.pathDraft = "iuu"
+	if got := h.app.lineHistoryFileChoices(); len(got) != 1 || got[0] != "internal/upload/up.go" {
+		t.Fatalf("the fuzzy choices for iuu: %q", got)
+	}
+	h.app.lineHistory.pathDraft = "README.md"
+	if got := h.app.lineHistoryFileChoices(); len(got) != 0 {
+		t.Fatalf("a typed file still offers choices: %q", got)
+	}
+	h.app.code.files, h.app.code.filesLoaded = nil, false
+	h.app.lineHistory.pathDraft, h.app.lineHistory.firstDraft, h.app.lineHistory.lastDraft = "up.go", "3", "2"
+	h.app.searchLineHistory()
+	h.waitFor(t, "the typed lines", func() bool { return len(h.app.lineHistory.changes) == 1 && !h.app.lineHistory.loading })
+	if !calls.has("lines:up.go:2-3") {
+		t.Fatalf("read the wrong lines: %q", calls.all())
+	}
+	h.app.lineHistory.pathDraft, h.app.lineHistory.firstDraft = "up.go", "x"
+	h.app.searchLineHistory()
+	if h.app.lineHistory.err == "" {
+		t.Fatal("a bad line number was accepted")
+	}
+}
+
+// Every file the field matches can be reached, not only the first few.
+func TestLineHistoryFileChoicesReachPastTheFirstScreen(t *testing.T) {
+	h, _ := guardedTestApp(t, nil)
+	h.app.openLineHistoryForm()
+	var files []string
+	for i := 0; i < 40; i++ {
+		files = append(files, fmt.Sprintf("src/module%02d/file.go", i))
+	}
+	h.app.code.files, h.app.code.filesLoaded = files, true
+	h.app.lineHistory.pathDraft = "file.go"
+	if got := h.app.lineHistoryFileChoices(); len(got) != 40 {
+		t.Fatalf("%d choices, want all 40", len(got))
+	}
+	h.refresh()
+	if _, found := h.tester.Find("Matching files"); !found {
+		t.Fatalf("no list of matching files: %q", h.texts())
+	}
+}

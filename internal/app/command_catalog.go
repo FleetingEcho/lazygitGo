@@ -687,6 +687,8 @@ func buildStaticCommandSpecs() []commandSpec {
 			},
 			Run: func(ctx commandContext) { ctx.App.openHistoryChanges(nil) }},
 		{ID: "history/search-code-changes", Label: historyChangesLabel, Keywords: []string{"git log", "pickaxe", "diff", "history", "code"}, Group: commandGroupHistory, Glyph: searchIcon, Resolve: historyChangesCommandState, Run: func(ctx commandContext) { ctx.App.openHistoryChanges(nil) }},
+		{ID: "history/search-line-history", Label: "Search line history", Detail: "Pick a file and lines, or paste path/to/file.go:12-30 here", Keywords: []string{"lines", "line history", "log -L", "blame", "history", "file", "range"}, Group: commandGroupHistory, Glyph: historyIcon, Resolve: lineHistoryCommandState,
+			Run: func(ctx commandContext) { ctx.App.openLineHistoryForm() }},
 		{ID: "history/search-file-history", Label: "Search file history", Detail: "Find a file and open its history (type ^ in the palette)", Keywords: []string{"file history", "log", "blame", "history", "file"}, Group: commandGroupHistory, Glyph: historyIcon, KeepOpen: true, Resolve: repositoryStateAllowBusy,
 			Run: func(ctx commandContext) {
 				ctx.Shell.palette.query = "^"
