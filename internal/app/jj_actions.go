@@ -33,6 +33,10 @@ func (a *app) offerJJAction(title, subject string, action repository.JJAction) {
 				action.Path = view.Root + "-" + action.Name
 			}
 		}
+	case repository.JJTrack:
+		request.detail = "jj keeps this file from now on, although an ignore rule matches it."
+	case repository.JJParallelize:
+		request.detail = "The chosen changes become siblings instead of a chain. Their descendants then follow all of them."
 	case repository.JJUntrack:
 		request.detail = "The file stays on disk. jj refuses unless an ignore rule matches it."
 	case repository.JJBookmarkCreate:

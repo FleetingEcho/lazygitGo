@@ -160,6 +160,13 @@ func parseContributors(output string) []Contributor {
 		}
 		name, email := strings.TrimSpace(fields[0]), strings.TrimSpace(fields[1])
 		at, _ := strconv.ParseInt(strings.TrimSpace(fields[2]), 10, 64)
+		// jj writes this into Git for an author nobody configured.
+		if name == "JJ_EMPTY_STRING" {
+			name = ""
+		}
+		if email == "JJ_EMPTY_STRING" {
+			email = ""
+		}
 		key := strings.ToLower(email)
 		if key == "" {
 			key = "name:" + strings.ToLower(name)

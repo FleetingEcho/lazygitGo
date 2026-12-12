@@ -563,8 +563,10 @@ func TestJJBlameAcrossAForkAndAConflict(t *testing.T) {
 	runJJ(t, dir, "new", `subject(exact:"base")`, "-m", "other")
 	write("O\n2\n3\n4\n5\n6\n7\n")
 	runJJ(t, dir, "new", `subject(exact:"left")`, "@", "-m", "clash")
-	if _, err := blame(); !errors.Is(err, ErrJJLineConflict) {
-		t.Fatalf("blame of a conflict = %v", err)
+	// jj annotates a conflicted file, markers and all.
+	lines, err = blame()
+	if err != nil || len(lines) < 8 || !strings.HasPrefix(lines[0].Text, "<<<<<<<") || lines[0].Hash == "" {
+		t.Fatalf("blame of a conflict = %+v, %v", lines, err)
 	}
 }
 

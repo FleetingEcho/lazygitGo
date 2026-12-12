@@ -50,10 +50,6 @@ func (s *gitSession) withCommitLineStats(ctx context.Context, commits []Commit) 
 	s.commitTotalsMu.Lock()
 	defer s.commitTotalsMu.Unlock()
 	for i := range commits {
-		if s.jj.enabled() && commitUsesJJDiff(commits[i]) {
-			commits[i].StatsSkipped, commits[i].StatsPending = true, false
-			continue
-		}
 		if stat, ok := s.commitTotals[commits[i].Hash]; ok {
 			commits[i].LinesAdded, commits[i].LinesDeleted = stat.added, stat.deleted
 			commits[i].StatsSkipped = stat.skipped
@@ -87,10 +83,14 @@ func (s *gitSession) readCommitLineStats(ctx context.Context, commits []Commit) 
 	}
 	var input strings.Builder
 	uncached := make(map[string]bool, len(commits))
-	var pending []string
+	var pending, jjPending []string
 	for _, commit := range commits {
 		if s.jj.enabled() && commitUsesJJDiff(commit) {
-			s.commitTotals[commit.Hash] = commitLineStats{skipped: true}
+			// Git sees no useful diff for these, so jj counts them below.
+			if _, ok := s.commitTotals[commit.Hash]; !ok && !uncached[commit.Hash] {
+				uncached[commit.Hash] = true
+				jjPending = append(jjPending, commit.Hash)
+			}
 			continue
 		}
 		if uncached[commit.Hash] {
@@ -132,6 +132,19 @@ func (s *gitSession) readCommitLineStats(ctx context.Context, commits []Commit) 
 			// Only newly fetched keys may be replaced. A cache hit was omitted
 			// from this command's input and must never be overwritten by the
 			// zero value of a missing parsed entry.
+			s.commitTotals[hash] = stats[hash]
+		}
+	}
+	if len(jjPending) > 0 {
+		stats, err := s.jjCommitTotals(ctx, jjPending)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			clearStatsPending(commits)
+			return commits, nil
+		}
+		for _, hash := range jjPending {
 			s.commitTotals[hash] = stats[hash]
 		}
 	}
@@ -204,4 +217,29 @@ func parseCommitTotals(output string) map[string]commitLineStats {
 		}
 	}
 	return stats
+}
+
+// jjCommitTotals counts changes the way their files are listed: against the
+// merged parents, with conflicts as their markers.
+func (s *gitSession) jjCommitTotals(ctx context.Context, hashes []string) (map[string]commitLineStats, error) {
+	revsets := make([]string, len(hashes))
+	for i, hash := range hashes {
+		revsets[i] = jjIDRevset(hash)
+	}
+	template := fmt.Sprintf(`commit_id ++ if(self.diff().files().len() > %d, " - -", " " ++ self.diff().stat().total_added() ++ " " ++ self.diff().stat().total_removed()) ++ "\n"`, LargeCommitFileLimit)
+	output, err := s.jjRead(ctx, "log", "--no-graph", "-r", strings.Join(revsets, "|"), "-T", template)
+	if err != nil {
+		return nil, err
+	}
+	totals := make(map[string]commitLineStats, len(hashes))
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 3 {
+			continue
+		}
+		added, addedErr := strconv.Atoi(fields[1])
+		deleted, deletedErr := strconv.Atoi(fields[2])
+		totals[fields[0]] = commitLineStats{added: added, deleted: deleted, skipped: addedErr != nil || deletedErr != nil}
+	}
+	return totals, nil
 }

@@ -469,12 +469,16 @@ func (a *app) comparePage() {
 				})
 				a.compareModeTabs()
 			})
+			fromExample, toExample := "main or HEAD~1", "feature or HEAD"
+			if a.jjMode() {
+				fromExample, toExample = "main or @-", "feature or @"
+			}
 			ui.Row().Style(s.Align(s.End), s.Gap(8)).Children(func() {
 				a.compareRefField(func() string { from, _ := a.compareRefCaptions(); return from },
-					"From ref", "main or HEAD~1", &a.compare.from, begin)
+					"From ref", fromExample, &a.compare.from, begin)
 				compareHeaderIconButton("Swap refs", swapRefsTooltip, swapIcon, unnamed, a.swapCompare)
 				a.compareRefField(func() string { _, to := a.compareRefCaptions(); return to },
-					"To ref", "feature or HEAD", &a.compare.to, begin)
+					"To ref", toExample, &a.compare.to, begin)
 				compactTextButton(navPrimaryButton(tr("Compare"))).Style(s.Height(compareControlHeight)).
 					Tooltip(tr("Read the changed files and their diffs")).
 					Disabled(liveBool(cannot)).OnClick(handler(begin))
@@ -713,7 +717,11 @@ func (a *app) compareFileResults() {
 		case now.unread:
 			a.emptyRegion("empty-compare", tr("Choose two refs, then Compare."), ui.Column().Style(center, s.Gap(6))).Children(func() {
 				ui.Text(tr("Choose two refs, then Compare.")).Style(s.FontWeight(s.Bold))
-				ui.Text(tr("Use branch names, tags, commit hashes, or revisions such as HEAD~3.")).Style(muted)
+				help := "Use branch names, tags, commit hashes, or revisions such as HEAD~3."
+				if a.jjMode() {
+					help = "Use bookmark names, change IDs, commit hashes, or revsets such as @--."
+				}
+				ui.Text(tr(help)).Style(muted)
 			})
 		case now.none:
 			a.emptyRegion("empty-compare", tr("No changes between these refs."), ui.Column().Style(center)).Children(func() {

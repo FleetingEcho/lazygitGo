@@ -22,8 +22,11 @@ type confirmRequest struct {
 	confirmLabel string
 	// disabled holds acceptance while the modal's read-only preflight runs.
 	// It does not hide the question or present the preflight as repository work.
-	disabled         bool
-	checkingLabel    string
+	disabled      bool
+	checkingLabel string
+	// settled says the read is over and only the user's choices keep the
+	// confirm button disabled, so no spinner shows.
+	settled          bool
 	cancelCheck      func()
 	alternativeLabel string
 	alternative      func()
@@ -157,7 +160,9 @@ func (a *app) confirmDialog(request *confirmRequest) {
 		if request.input != nil || request.choice != nil || request.fields != nil {
 			width = 560
 		}
-		panel := ui.Column().Role(ui.RoleDialog).Label(request.title).
+		// A menu entry's ellipsis says a dialog follows; the dialog drops it.
+		title := strings.TrimSuffix(request.title, "…")
+		panel := ui.Column().Role(ui.RoleDialog).Label(title).
 			Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
@@ -168,7 +173,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 					s.Background(color.Alpha(0.14))).Children(func() {
 					ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
 				})
-				ui.Text(request.title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
+				ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
 				if request.informational || request.closable {
 					iconButton("Close", "Escape", closeIcon, nil, a.cancelConfirm)
 				}
@@ -208,7 +213,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			if request.choice != nil {
 				a.confirmChoiceList(back, request)
 			}
-			ui.Show(liveBool(func() bool { return request.disabled }), func() {
+			ui.Show(liveBool(func() bool { return request.disabled && !request.settled }), func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
 					label := request.checkingLabel
@@ -219,7 +224,10 @@ func (a *app) confirmDialog(request *confirmRequest) {
 				})
 			})
 			ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Padding(4, 0)).Children(func() {
-				dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.cancelConfirm))
+				// A statement has one way out besides its close button.
+				if !request.informational {
+					dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.cancelConfirm))
+				}
 				if request.alternativeLabel != "" {
 					dialogSecondaryButton(request.alternativeLabel).OnClick(handler(func() {
 						a.confirm = nil

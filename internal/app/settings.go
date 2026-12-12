@@ -133,6 +133,9 @@ type appSettings struct {
 	// DisableJJ makes colocated jj repositories open with Git only. Its zero
 	// value keeps jj on, also for settings files written before the switch.
 	DisableJJ bool `json:"disableJJ,omitempty"`
+	// JJGitRepositories are the colocated jj repositories, by working-tree
+	// root, that the user chose to open with Git.
+	JJGitRepositories []string `json:"jjGitRepositories,omitempty"`
 	// CustomCommands are user-defined shell commands bound to keys, run in
 	// the repository root.
 	CustomCommands []customCommandSetting `json:"customCommands,omitempty"`
@@ -770,6 +773,7 @@ func (a *app) loadSettings() {
 	a.settingsLoaded = true
 	applyHostingToolPaths(a.settings)
 	repository.SetJJEnabled(!a.settings.DisableJJ)
+	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
 	setCodeSearchIndexLimitGiB(a.settings.CodeSearchIndexLimitGiB)
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose
@@ -792,6 +796,7 @@ func (a *app) saveSettings() {
 func (a *app) applySettingsChange() {
 	repository.SetSafetyJournalEnabled(a.settings.EnableSafetyJournal)
 	repository.SetJJEnabled(!a.settings.DisableJJ)
+	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
 	applyHostingToolPaths(a.settings)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap

@@ -1,8 +1,8 @@
 package app
 
 import (
+	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -20,9 +20,7 @@ var listCodeFiles = func(root string) ([]string, error) {
 	// the untracked files, which Git cannot describe, and the tracked files
 	// Git reports as deleted need a look.
 	run := func(args ...string) ([]byte, error) {
-		command := exec.Command("git", append([]string{"-C", root}, args...)...)
-		repository.ConfigureBackgroundCommand(command)
-		return command.Output()
+		return repository.GitCommand(context.Background(), root, args...).Output()
 	}
 	cached, err := run("ls-files", "-z", "--stage")
 	if err != nil {
@@ -74,8 +72,7 @@ var listCodeFiles = func(root string) ([]string, error) {
 // Explorer could synthesize them. Failure only omits this supplementary view;
 // listCodeFiles remains authoritative for the index itself.
 func listCodeEmptyDirectories(root string) []string {
-	command := exec.Command("git", "-C", root, "ls-files", "-z", "--others", "--exclude-standard", "--directory")
-	repository.ConfigureBackgroundCommand(command)
+	command := repository.GitCommand(context.Background(), root, "ls-files", "-z", "--others", "--exclude-standard", "--directory")
 	output, err := command.Output()
 	if err != nil {
 		return nil

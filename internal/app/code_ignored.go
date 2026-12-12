@@ -1,8 +1,8 @@
 package app
 
 import (
+	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -18,7 +18,7 @@ const ignoredFolderEntryLimit = 5000
 // contents are read only when the user opens them. VS Code shows these too,
 // dimmed, so .env and .venv are there to open.
 func listCodeIgnored(root string) (files, directories []string) {
-	command := exec.Command("git", "-C", root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	command := repository.GitCommand(context.Background(), root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
 	repository.ConfigureBackgroundCommand(command)
 	output, err := command.Output()
 	if err != nil {

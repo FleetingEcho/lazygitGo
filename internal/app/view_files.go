@@ -336,6 +336,19 @@ func (a *app) diffLineButton() {
 	busy := live(func() bool { return a.actionBusy })
 	staged := live(func() bool { return a.diffKind == "Staged" })
 	ui.DynamicOn(staged, func(staged bool) {
+		if a.jjHunks() {
+			navPrimaryButton(tr("Move")).Style(compact).Label(tr("Move selected lines into parent")).
+				Disabled(busy).OnClick(handler(a.beginLineAction))
+			navButton(tr("Split")).Style(compact).Label(tr("Split off selected lines")).
+				Disabled(busy).OnClick(handler(func() { a.offerJJLines(repository.JJHunkSplit) }))
+			navButton(tr("Discard")).Style(compact).Label(tr("Discard selected lines")).
+				Disabled(busy).OnClick(handler(a.confirmDiscardSelectedLines))
+			return
+		}
+		// jj over SSH can show the lines but not move them.
+		if a.jjMode() {
+			return
+		}
 		label, caption := tr("Stage selected lines"), tr("Stage")
 		tooltip := tr("Stage only the selected lines, leaving the rest of the file in the working tree")
 		if staged {
@@ -359,6 +372,10 @@ func (a *app) diffLineButton() {
 // changes after asking, the way Discard hunk does for a hunk: the index is left
 // alone and a recovery copy is kept.
 func (a *app) confirmDiscardSelectedLines() {
+	if a.jjHunks() {
+		a.offerJJLines(repository.JJHunkDiscard)
+		return
+	}
 	if !a.canMutateGitWorkspace() {
 		return
 	}
@@ -474,6 +491,10 @@ func (a *app) openLineStash() {
 // whole: a file that is wholly added or deleted is described by its diff, not
 // by taking its lines one way or the other.
 func (a *app) beginLineAction() {
+	if a.jjHunks() {
+		a.offerJJLines(repository.JJHunkSquash)
+		return
+	}
 	if !a.canMutateGitWorkspace() {
 		return
 	}

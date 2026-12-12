@@ -247,7 +247,7 @@ func (a *app) cockpitCommitRows(state *cockpitCommitBranch) {
 				commits = commits[:min(len(commits), cockpitCommitHistoryLimit)]
 				rows := make([]commitRow, 0, len(commits))
 				for _, commit := range commits {
-					subject := strings.TrimSpace(commit.Subject)
+					subject := strings.TrimSpace(commitSubject(commit))
 					if subject == "" {
 						subject = commit.ShortHash
 					}

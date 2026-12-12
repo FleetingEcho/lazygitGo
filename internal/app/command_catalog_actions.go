@@ -83,7 +83,9 @@ func hunkActionControlsForCatalog(a *app) []commandSpec {
 	}
 	status, _ := a.hunkMutationAvailability()
 	label := "Stage hunk"
-	if status.staged {
+	if a.jjHunks() {
+		label = "Move hunk into parent"
+	} else if status.staged {
 		label = "Unstage hunk"
 	}
 	mutation := func(*app) actionControl {

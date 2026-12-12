@@ -52,9 +52,7 @@ func scopedCodeSearchPaths(ctx context.Context, root string, paths []string, opt
 	var output []byte
 	var err error
 	if client == nil {
-		command := exec.CommandContext(ctx, "git", args...)
-		repository.ConfigureBackgroundCommand(command)
-		command.Dir = root
+		command := repository.GitCommand(ctx, root, args...)
 		output, err = command.Output()
 	} else {
 		result, runErr := client.Run(ctx, root, "git", args...)

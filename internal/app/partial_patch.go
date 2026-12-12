@@ -23,6 +23,10 @@ func diffSupportsLineStaging(file repository.File, kind string) bool {
 	switch kind {
 	case "Unstaged", "Untracked":
 		return true
+	case "Working copy":
+		// jj's working copy. A conflicted file is resolved whole, and a patch
+		// of a renamed one cannot be applied to the parent's side.
+		return !file.JJConflict && file.PreviousPath == ""
 	case "Staged":
 		// A file deleted in the index has no entry there to take lines back
 		// into, so a partial unstage can only fail; undoing a deletion is

@@ -216,15 +216,36 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 	if len(selected) == 0 {
 		return
 	}
-	m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmBatchCommits("", true)
-	}))
+	jj := a.jjMode()
+	if !jj {
+		m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.confirmBatchCommits("", true)
+		}))
+	}
 	m.Item(tr("Export as mailbox patches")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.openExportPatchForm(selected)
 	}))
-	m.Item(tr("Revert on current branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmRevertSelectedCommits()
-	}))
+	if !jj {
+		m.Item(tr("Revert on current branch")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.confirmRevertSelectedCommits()
+		}))
+	} else if a.workspaceTab != sectionReflog {
+		m.Item(tr("Parallelize…")).Disabled(a.actionBusy || len(selected) < 2).OnClick(handler(func() {
+			action := repository.JJAction{Kind: repository.JJParallelize}
+			for _, commit := range selected {
+				action.Revisions = append(action.Revisions, commit.Hash)
+			}
+			a.offerJJAction("Parallelize…", trf("%d changes", len(selected)), action)
+			// The rewritten changes get new hashes, so the checks go.
+			if request := a.confirm; request != nil {
+				run := request.run
+				request.run = func() {
+					a.commitSelection = nil
+					run()
+				}
+			}
+		}))
+	}
 	m.Separator()
 	m.Item(tr("Copy commit hashes")).OnClick(handler(func() {
 		hashes := make([]string, 0, len(selected))
@@ -245,7 +266,8 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 	}))
 	// The reflog's entries are places the branch has been, not a run of its
 	// commits to rewrite.
-	if a.workspaceTab == sectionReflog {
+	// jj rewrites history with its own actions, not Git's.
+	if a.workspaceTab == sectionReflog || jj {
 		return
 	}
 	m.Separator()

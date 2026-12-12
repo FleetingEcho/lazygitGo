@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	pathpkg "path"
 	"path/filepath"
 	"strings"
@@ -208,8 +207,7 @@ func (s *gitSession) checkAgentIgnored(ctx context.Context, sourceWorktree, rela
 	if s.sshClient != nil {
 		_, err = s.sshClient.Run(ctx, sourceWorktree, "git", "check-ignore", "--quiet", "--", relative)
 	} else {
-		command := exec.CommandContext(ctx, "git", "-C", sourceWorktree, "check-ignore", "--quiet", "--", relative)
-		configureBackgroundCommand(command)
+		command := GitCommand(ctx, sourceWorktree, "check-ignore", "--quiet", "--", relative)
 		err = command.Run()
 	}
 	if err == nil {
