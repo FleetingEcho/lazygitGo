@@ -848,6 +848,10 @@ type app struct {
 	diffZenFiles bool
 	// paneMax is the details pane given the whole content area.
 	paneMax paneMaximize
+	// graphMax is the Graph given the whole content area, and
+	// graphDetailCollapsed folds the Graph's commit details away.
+	graphMax             graphMaximize
+	graphDetailCollapsed bool
 	// diffTabs are the files open above the diff of the page in front.
 	diffTabs diffTabsState
 	// diffFullscreenDetailsHeight starts at the title card's compact
