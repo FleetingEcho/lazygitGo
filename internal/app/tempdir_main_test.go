@@ -18,5 +18,7 @@ func TestMain(m *testing.M) {
 	pinGitLineEndings()
 	detachStandardHandles()
 	spinnerAfter = func(time.Duration, func()) {}
+	// Panes switch at once unless a test asks for the slide.
+	paneCollapseDuration = 0
 	os.Exit(m.Run())
 }

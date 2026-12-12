@@ -286,12 +286,12 @@ func collapsiblePaneSplit(size *float32, collapsed *bool, expandLabel string, fi
 // whose panes are island cards: its rail spans what those cards do.
 func (a *app) collapsibleContentPaneSplit(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithInset(collapsed, expandLabel, islandGap/2, second,
-		func() { paneSplit(size, first, second) })
+		paneSplitter{size, false, func(v *float32) { paneSplit(v, first, second) }})
 }
 
 func collapsiblePaneSplitLane(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithInset(collapsed, expandLabel, 0, second,
-		func() { paneSplit(size, first, second) })
+		paneSplitter{size, false, func(v *float32) { paneSplit(v, first, second) }})
 }
 
 // collapsiblePaneSplitSidebar is collapsiblePaneSplitLane for the workspace
@@ -300,7 +300,7 @@ func collapsiblePaneSplitLane(size *float32, collapsed *bool, expandLabel string
 func collapsiblePaneSplitSidebar(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
 		railInset{top: islandGap / 2, bottom: islandGap / 2}, second,
-		func() { paneSplit(size, first, second) })
+		paneSplitter{size, false, func(v *float32) { paneSplit(v, first, second) }})
 }
 
 // collapsiblePaneSplitNested is collapsiblePaneSplit for a split inside an
@@ -308,7 +308,7 @@ func collapsiblePaneSplitSidebar(size *float32, collapsed *bool, expandLabel str
 // darker backdrop that shows between cards.
 func collapsiblePaneSplitNested(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithInset(collapsed, expandLabel, 0, second,
-		func() { paneSplitInCard(size, first, second) })
+		paneSplitter{size, false, func(v *float32) { paneSplitInCard(v, first, second) }})
 }
 
 // collapsiblePaneSplitPercent keeps a responsive percentage split while using
@@ -319,12 +319,12 @@ func collapsiblePaneSplitPercent(percent *float32, collapsed *bool, expandLabel 
 
 func (a *app) collapsibleContentPaneSplitPercent(percent *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithInset(collapsed, expandLabel, islandGap/2, second,
-		func() { paneSplitPercent(percent, first, second) })
+		paneSplitter{percent, true, func(v *float32) { paneSplitPercent(v, first, second) }})
 }
 
 func collapsiblePaneSplitPercentLane(percent *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithInset(collapsed, expandLabel, 0, second,
-		func() { paneSplitPercent(percent, first, second) })
+		paneSplitter{percent, true, func(v *float32) { paneSplitPercent(v, first, second) }})
 }
 
 const (
@@ -546,7 +546,7 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 // collapsiblePaneSplitWithInset shows split, or while *collapsed a slim rail
 // with the restore button beside the second pane. inset is the room the rail
 // leaves above and below, as the cards beside it carry.
-func collapsiblePaneSplitWithInset(collapsed *bool, expandLabel string, inset float32, second, split func()) {
+func collapsiblePaneSplitWithInset(collapsed *bool, expandLabel string, inset float32, second func(), split paneSplitter) {
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
 		railInset{side: inset, top: inset, bottom: inset}, second, split)
 }
@@ -580,15 +580,43 @@ func collapsiblePaneSplitInCard(size *float32, collapsed *bool, expandLabel stri
 	// cardRailGap clear of the divider above it.
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
 		railInset{top: -(10 - cardRailGap), bottom: cardRailGap}, second,
-		func() { paneSplitInCard(size, first, second) })
+		paneSplitter{size, false, func(v *float32) { paneSplitInCard(v, first, second) }})
 }
 
 func collapsiblePaneSplitVertical(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, true, railInset{}, second,
-		func() { paneSplitVerticalInCard(size, first, second) })
+		paneSplitter{size, false, func(v *float32) { paneSplitVerticalInCard(v, first, second) }})
 }
 
-func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical bool, inset railInset, second, split func()) {
+// paneSplitter is a split the collapsible panes draw: value is its size in the
+// unit it keeps (DIPs, or a percent of the host when percent), and draw makes
+// the split over a size it is given, which is value itself while it rests.
+type paneSplitter struct {
+	value   *float32
+	percent bool
+	draw    func(value *float32)
+}
+
+// paneSlide is the slide of a pane shutting or opening: pos eases the split's
+// size between the open size and the rail's, while the split, kept as it is,
+// follows it frame by frame.
+type paneSlide struct {
+	pos        *ui.Animated
+	active     *ui.Signal[bool]
+	value      float32
+	rail, open float32
+	hostWidth  float32
+}
+
+// fraction is how open the pane is, from 0 (the rail) to 1.
+func (p *paneSlide) fraction() float32 {
+	if p.open <= p.rail {
+		return 1
+	}
+	return min(max((p.pos.Get()-p.rail)/(p.open-p.rail), 0), 1)
+}
+
+func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical bool, inset railInset, second func(), split paneSplitter) {
 	host := ui.Box().Style(s.Grow(1))
 	if vertical {
 		host.Style(s.Width(s.Fill))
@@ -607,11 +635,79 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 			ui.Icon(paneCollapsedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
 		})
 	}
+	// Side by side panes slide over when toggled; stacked ones switch at once,
+	// as does everything while the desktop asks for less motion or in a test
+	// that turns the motion off.
+	var slide *paneSlide
+	if !vertical && paneCollapseDuration > 0 {
+		slide = &paneSlide{active: ui.NewSignal(false)}
+		slide.pos = ui.NewAnimated(0, ui.Animation{Duration: paneCollapseDuration, Ease: ui.EaseInOut})
+		room := host.Size()
+		last := *collapsed
+		ui.Watch(func() bool { trackUI(); return *collapsed }, func(now, _ bool) {
+			if now == last {
+				return
+			}
+			last = now
+			width := room.Peek().Width
+			if width <= paneMinSize*2 || split.value == nil {
+				return
+			}
+			units := func(px float32) float32 {
+				if split.percent {
+					return px * 100 / (width - 1)
+				}
+				return px
+			}
+			slide.hostWidth = width
+			slide.rail, slide.open = units(max(paneRailWidth, paneMinSize)), *split.value
+			from, to := slide.open, slide.rail
+			if !now {
+				from, to = to, from
+			}
+			slide.value = from
+			slide.pos.Jump(from)
+			slide.active.Set(true)
+			slide.pos.Animate(to, ui.Animation{Duration: paneCollapseDuration, Ease: ui.EaseInOut})
+			redraw()
+		})
+		ui.Watch(func() float32 { return slide.pos.Get() }, func(v, _ float32) {
+			if slide.active.Peek() {
+				slide.value = v
+				redraw()
+			}
+		})
+		ui.Watch(func() bool { return slide.pos.Settled() }, func(settled, _ bool) {
+			if settled && slide.active.Peek() {
+				slide.active.Set(false)
+				redraw()
+			}
+		})
+	}
+	type shown struct{ shut, sliding bool }
 	host.Children(func() {
-		ui.DynamicOn(live(func() bool { return *collapsed }), func(shut bool) {
+		ui.DynamicOn(live(func() shown {
+			return shown{*collapsed, slide != nil && slide.active.Get()}
+		}), func(now shown) {
 			switch {
-			case !shut:
-				split()
+			case now.sliding:
+				split.draw(&slide.value)
+				// Narrow, the pane is its rail: drawn over the squeezed content,
+				// so it turns into the rail as it shrinks and the rail never pops
+				// in at the end.
+				ui.Show(liveBool(func() bool { return slide.fraction() < paneRailShowsBelow }), func() {
+					ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Top(inset.top), s.Bottom(inset.bottom),
+						s.Dynamic(func() s.Attr {
+							width := slide.pos.Get()
+							if split.percent {
+								width = width * (slide.hostWidth - 1) / 100
+							}
+							return s.Width(max(width, paneRailWidth) - inset.side)
+						}))
+					restore(s.Of(s.Left(islandGap/2), s.Top(paneToggleTopInset)))
+				})
+			case !now.shut:
+				split.draw(split.value)
 			case vertical:
 				const restoreHeight = paneToggleHeight + islandGap
 				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Right(inset.side),

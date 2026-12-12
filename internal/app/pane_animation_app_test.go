@@ -29,10 +29,11 @@ func TestCollapsingAPaneSlidesWithoutJumping(t *testing.T) {
 		t.Fatal(err)
 	}
 	var xs []float32
-	for range 12 {
-		h.refresh()
+	for range 30 {
+		redraw()
+		h.tester.Frame()
 		xs = append(xs, detailsX())
-		h.tester.Advance(20 * time.Millisecond)
+		h.tester.Advance(8 * time.Millisecond)
 	}
 	h.tester.Advance(time.Second)
 	h.refresh()
@@ -46,9 +47,19 @@ func TestCollapsingAPaneSlidesWithoutJumping(t *testing.T) {
 		if xs[i] > xs[i-1]+0.5 {
 			t.Fatalf("the details moved back while the pane collapsed: %v", xs)
 		}
-		if xs[i-1]-xs[i] > 150 {
+		if xs[i-1]-xs[i] > (start-end)*0.6 {
 			t.Fatalf("the details jumped %.0f DIPs in one step: %v", xs[i-1]-xs[i], xs)
 		}
+	}
+	// A slide has steps in between, not a jump from the start to the end.
+	steps := 0
+	for _, x := range xs {
+		if x < start-2 && x > end+2 {
+			steps++
+		}
+	}
+	if steps < 2 {
+		t.Fatalf("the pane did not slide: %v", xs)
 	}
 	if !h.tester.HasText("Expand list pane") || h.tester.HasText("Collapse list pane") {
 		t.Fatalf("only the rail should remain: %q", h.tester.Texts())
@@ -59,16 +70,17 @@ func TestCollapsingAPaneSlidesWithoutJumping(t *testing.T) {
 		t.Fatal(err)
 	}
 	xs = xs[:0]
-	for range 12 {
-		h.refresh()
+	for range 30 {
+		redraw()
+		h.tester.Frame()
 		xs = append(xs, detailsX())
-		h.tester.Advance(20 * time.Millisecond)
+		h.tester.Advance(8 * time.Millisecond)
 	}
 	h.tester.Advance(time.Second)
 	h.refresh()
 	xs = append(xs, detailsX())
 	for i := 1; i < len(xs); i++ {
-		if xs[i] < xs[i-1]-0.5 || xs[i]-xs[i-1] > 150 {
+		if xs[i] < xs[i-1]-0.5 || xs[i]-xs[i-1] > (start-end)*0.6 {
 			t.Fatalf("expanding was not a smooth slide: %v", xs)
 		}
 	}
