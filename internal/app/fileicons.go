@@ -189,13 +189,13 @@ func fileTypeMark(path string, size float32, selected func() bool) {
 		return s.TextColor(visual.color)
 	})
 	slot := ui.Box().Style(s.Width(size+4), s.Height(size), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
-	// The chip's tint belongs to the surface behind it, so a chosen row shows
-	// the letters alone in the selection's text color, and a glyph never takes
-	// a chip at all.
+	// A glyph never takes a chip; letters keep theirs on a chosen row too.
 	if visual.label != "" {
 		slot.Style(s.Dynamic(func() s.Attr {
 			if chosen() {
-				return s.Attr{}
+				// On the selection's fill the chip stays, tinted by the
+				// selection's own text color, so the type is still readable.
+				return s.Of(s.Radius(3), s.Background(s.Palette.AccentText.Alpha(0.2)))
 			}
 			return s.Of(s.Radius(3), s.Background(visual.color.Alpha(0.16)))
 		}))
