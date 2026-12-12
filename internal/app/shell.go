@@ -450,6 +450,28 @@ func (s *shell) newTab(path string) *tab {
 	a.recordHistorySearch = func(query repository.HistoryChangeQuery) {
 		s.recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryCode, Text: query.Text, CodeQuery: &query})
 	}
+	a.recordLineHistory = func(path string, first, last int, ref string) {
+		text := lineReference(path, first, last)
+		if ref != "" {
+			text += " · " + ref
+		}
+		s.loadPaletteHistory(a)
+		entries := s.palette.history.Entries
+		if count := len(entries); count > 0 && entries[count-1].Kind == paletteHistoryLines && entries[count-1].Text == text &&
+			entries[count-1].Workspace == paletteHistoryWorkspace(a) {
+			return
+		}
+		s.recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryLines, Text: text,
+			Lines: &paletteLineQuery{Path: path, First: first, Last: last, Ref: ref}})
+	}
+	a.showLineHistoryRecent = func() {
+		s.openCommandPalette()
+		if !s.palette.open {
+			return
+		}
+		s.togglePaletteHistory(true)
+		s.palette.history.kind = paletteHistoryLines
+	}
 	a.invokeCommand = func(id commandID) commandInvokeResult { return s.invokeCommand(id) }
 	a.resolveCommand = s.commandStateFor
 	a.openActivityTarget = func(target activityTarget) activityOpenResult {
