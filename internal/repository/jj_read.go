@@ -70,7 +70,12 @@ func (s *gitSession) jjOutput(ctx context.Context, args ...string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	stdout, stderr, err := command.RunWithOutputs()
+	var stdout, stderr string
+	if s.remote != nil {
+		stdout, stderr, err = s.remote.runWithOutputsContext(ctx, command)
+	} else {
+		stdout, stderr, err = command.RunWithOutputs()
+	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return "", ctxErr
 	}
@@ -99,7 +104,10 @@ func (s *gitSession) detectJJ() {
 	if info, err := s.fileService().Stat(s.joinPath(s.git.RepoPaths.WorktreePath(), ".jj")); err != nil || !info.IsDir() {
 		return
 	}
-	if _, err := s.jjOutput(context.Background(), "--ignore-working-copy", "root"); err != nil {
+	// Compile the templates without walking any history. A jj version
+	// missing a method must take the warning path before a refresh fails.
+	template := jjCommitTemplate + " ++ " + jjDiffFilesTemplate + " ++ " + jjDiffStatsTemplate + " ++ " + jjConflictedFilesTemplate
+	if _, err := s.jjRead(context.Background(), "log", "--no-graph", "-r", "none()", "-T", template); err != nil {
 		warning := "This is a jj repository, but jj could not read it, so Git reads it (" + err.Error() + ")"
 		s.jj.warning.Store(&warning)
 		return
@@ -117,14 +125,14 @@ func (s *gitSession) jjSnapshot(ctx context.Context) error {
 // jjLog reads up to limit commits of revset, or of the user's default log
 // revset when it is empty, in jj's order.
 func (s *gitSession) jjLog(ctx context.Context, revset string, limit int) ([]jjLogEntry, error) {
-	args := []string{"--ignore-working-copy", "log", "--no-graph", "-T", jjCommitTemplate}
+	args := []string{"log", "--no-graph", "-T", jjCommitTemplate}
 	if revset != "" {
 		args = append(args, "-r", revset)
 	}
 	if limit > 0 {
 		args = append(args, "-n", fmt.Sprint(limit))
 	}
-	output, err := s.jjOutput(ctx, args...)
+	output, err := s.jjRead(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -133,20 +141,25 @@ func (s *gitSession) jjLog(ctx context.Context, revset string, limit int) ([]jjL
 
 // jjCommits reads a page of the log as the app's commits.
 func (s *gitSession) jjCommits(ctx context.Context, limit, skip int) ([]Commit, error) {
-	entries, err := s.jjLog(ctx, "", limit+skip)
+	entries, err := s.jjLog(ctx, "", limit+skip+1)
 	if err != nil {
 		return nil, err
 	}
+	commits := jjEntryCommits(entries)
+	if skip >= len(commits) {
+		return nil, nil
+	}
+	return commits[skip:min(len(commits), skip+limit)], nil
+}
+
+func jjEntryCommits(entries []jjLogEntry) []Commit {
 	commits := make([]Commit, 0, len(entries))
 	for _, entry := range entries {
 		if entry.Commit.CommitID != jjRootCommit {
 			commits = append(commits, entry.commit())
 		}
 	}
-	if skip >= len(commits) {
-		return nil, nil
-	}
-	return commits[skip:], nil
+	return commits
 }
 
 func (entry jjLogEntry) commit() Commit {
@@ -191,13 +204,13 @@ func (entry jjLogEntry) commit() Commit {
 
 // jjHeadLabel names what the working copy is on: the bookmarks of the
 // working-copy commit, else those of its parents, else its change ID.
-func (s *gitSession) jjHeadLabel(ctx context.Context) (string, error) {
+func (s *gitSession) jjHeadLabel(ctx context.Context) (string, string, error) {
 	entries, err := s.jjLog(ctx, "@ | @-", 0)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var own, parents []string
-	changeID := ""
+	changeID, commitID := "", ""
 	for _, entry := range entries {
 		for _, ref := range entry.Local {
 			if entry.WorkingCopy {
@@ -207,16 +220,16 @@ func (s *gitSession) jjHeadLabel(ctx context.Context) (string, error) {
 			}
 		}
 		if entry.WorkingCopy {
-			changeID = entry.Commit.ChangeID
+			changeID, commitID = entry.Commit.ChangeID, entry.Commit.CommitID
 		}
 	}
 	switch {
 	case len(own) > 0:
-		return strings.Join(own, ", "), nil
+		return strings.Join(own, ", "), commitID, nil
 	case len(parents) > 0:
-		return strings.Join(parents, ", "), nil
+		return strings.Join(parents, ", "), commitID, nil
 	}
-	return shortChangeID(changeID), nil
+	return shortChangeID(changeID), commitID, nil
 }
 
 func shortChangeID(changeID string) string {
@@ -226,7 +239,7 @@ func shortChangeID(changeID string) string {
 // jjOperations reads a page of the operation log, newest first, as commits:
 // the operation ID is the hash and its description the subject.
 func (s *gitSession) jjOperations(ctx context.Context, limit, skip int) ([]Commit, error) {
-	output, err := s.jjOutput(ctx, "--ignore-working-copy", "op", "log", "--no-graph", "-T", jjOperationTemplate, "-n", fmt.Sprint(limit+skip))
+	output, err := s.jjRead(ctx, "op", "log", "--no-graph", "-T", jjOperationTemplate, "-n", fmt.Sprint(limit+skip))
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +253,7 @@ func (s *gitSession) jjOperations(ctx context.Context, limit, skip int) ([]Commi
 	commits := make([]Commit, 0, len(operations)-skip)
 	for _, operation := range operations[skip:] {
 		commits = append(commits, Commit{
-			Hash:          operation.ID,
+			OperationID:   OperationID(operation.ID),
 			ShortHash:     operation.ID[:min(len(operation.ID), 12)],
 			Subject:       operation.Description,
 			AuthorName:    operation.User,
@@ -253,7 +266,7 @@ func (s *gitSession) jjOperations(ctx context.Context, limit, skip int) ([]Commi
 // jjOperationID names the current operation. Any jj change, including a new
 // working-copy snapshot, gives a new one.
 func (s *gitSession) jjOperationID(ctx context.Context) (string, error) {
-	return s.jjOutput(ctx, "--ignore-working-copy", "op", "log", "--no-graph", "-n", "1", "-T", "self.id()")
+	return s.jjRead(ctx, "op", "log", "--no-graph", "-n", "1", "-T", "self.id()")
 }
 
 func parseJSONLines[T any](output string) ([]T, error) {

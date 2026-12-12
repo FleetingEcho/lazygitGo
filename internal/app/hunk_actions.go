@@ -48,7 +48,7 @@ func (a *app) changedFileNavigation(direction int) {
 // the existing conflict editor at narrow widths.
 func (a *app) changedFileAndHunkNavigationControls() {
 	window := ui.Current()
-	ui.Show(live(a.selectionToolsAvailable), func() {
+	ui.Show(live(func() bool { return a.canMutateGitWorkspace() && a.selectionToolsAvailable() }), func() {
 		type layout struct{ active, narrow, leading bool }
 		ui.DynamicOn(live(func() layout {
 			narrow := window.Size().Get().Width < 1000
@@ -76,6 +76,8 @@ func (a *app) changedFileAndHunkNavigationControls() {
 				}
 			})
 		})
+	}, func() {
+		ui.Show(live(func() bool { return !a.canMutateGitWorkspace() }), a.changedFileNavigationControls)
 	})
 }
 
@@ -241,6 +243,9 @@ func (a *app) currentHunkPatch(discard bool) (repository.File, string, bool, boo
 }
 
 func (a *app) beginCurrentHunkAction() {
+	if !a.canMutateGitWorkspace() {
+		return
+	}
 	if a.actionBusy || a.session == nil {
 		return
 	}
@@ -272,6 +277,9 @@ func (a *app) beginCurrentHunkAction() {
 // confirmation protects a destructive click; ApplyPatch's later CAS protects
 // against repository changes between the loaded diff and the actual mutation.
 func (a *app) confirmDiscardCurrentHunk() {
+	if !a.canMutateGitWorkspace() {
+		return
+	}
 	if a.actionBusy || a.session == nil || a.currentHunkActionStatus().staged {
 		return
 	}
@@ -411,7 +419,7 @@ func (a *app) selectionToolsAvailable() bool {
 // on shows the hunk actions and starts picking lines; off hides both and drops
 // the selection.
 func (a *app) toggleSelectionMode() {
-	if !a.selectionToolsAvailable() {
+	if !a.canMutateGitWorkspace() || !a.selectionToolsAvailable() {
 		return
 	}
 	if a.hunkMode || a.lineSelectMode {

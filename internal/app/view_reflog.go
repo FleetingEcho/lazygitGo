@@ -12,7 +12,7 @@ import (
 func (a *app) visibleReflog() []int {
 	rows := filteredCached(&a.reflogVisibleCache, a.snapshotSeq, len(a.snapshot.Reflog), a.reflogFilter, func(source int) string {
 		entry := a.snapshot.Reflog[source]
-		return strings.Join([]string{entry.Subject, entry.Hash, entry.ShortHash,
+		return strings.Join([]string{entry.Subject, entry.ReflogID(), entry.ShortHash,
 			entry.AuthorName, entry.AuthorEmail}, "\x00")
 	})
 	return a.filterReflogRows(rows, a.reflogFilter)
@@ -27,15 +27,21 @@ func (a *app) syncReflogRow() {
 }
 
 func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services uiServices) {
+	if entry.OperationID != "" {
+		m.Item(tr("Copy operation ID")).OnClick(handler(func() {
+			a.notifyCopied(services, "operation ID", entry.ReflogID())
+		}))
+		return
+	}
 	m.Item(tr("Copy commit hash")).OnClick(handler(func() {
-		a.notifyCopied(services, "commit hash", entry.Hash)
+		a.notifyCopied(services, "commit hash", entry.ReflogID())
 	}))
 	m.Separator()
 	m.Item(tr("Show in History")).Disabled(!a.sectionVisible(sectionHistory)).OnClick(handler(func() {
-		a.showCommitInSection(sectionHistory, entry.Hash)
+		a.showCommitInSection(sectionHistory, entry.ReflogID())
 	}))
 	m.Item(tr("Show in Graph")).Disabled(!a.sectionVisible(sectionGraph)).OnClick(handler(func() {
-		a.showCommitInSection(sectionGraph, entry.Hash)
+		a.showCommitInSection(sectionGraph, entry.ReflogID())
 	}))
 	m.Separator()
 	m.Item(tr("Checkout commit (detached)")).Disabled(a.actionBusy).OnClick(handler(func() {
@@ -97,7 +103,7 @@ func (a *app) requestMoreReflog() {
 	a.reflogLoading = true
 	a.reflogError = ""
 	skip := len(a.snapshot.Reflog)
-	ctx := a.repositoryWork.Context()
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
 	go func() {
 		defer a.recoverBackground()
 		entries, err := requireReflogSession(session).Reflog(ctx, repository.SnapshotCommitLimit, skip)
@@ -154,7 +160,14 @@ func (a *app) reflogView() {
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionReflog],
 			"Expand list pane", a.reflogListPane, func() {
-				a.commitDetailCard(chosen, "Select a reflog entry", a.reflogActionIcons)
+				ui.Show(live(func() bool {
+					entry, _ := chosen()
+					return entry.OperationID != ""
+				}), func() {
+					a.operationDetailCard(chosen)
+				}, func() {
+					a.commitDetailCard(chosen, "Select a reflog entry", a.reflogActionIcons)
+				})
 			})
 	})
 }
@@ -169,7 +182,11 @@ type reflogItem struct {
 func (a *app) reflogListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-			paneTitle(reflogIcon, "Recent reference movements")
+			if a.jjMode() {
+				paneTitle(reflogIcon, "jj operation log")
+			} else {
+				paneTitle(reflogIcon, "Recent reference movements")
+			}
 			ui.Spacer()
 			listRefreshButton(a.repositoryRefresh("Refresh reflog", "Read the reflog again (F5)"))
 			commitFilterButton("Filter reflog by operation, text, author, hash and time",
@@ -265,4 +282,75 @@ func (a *app) reflogCountTooltip(loaded int) string {
 		return trf("%d reflog entries loaded so far. Scroll down to load more, or use the filter to search by operation, hash or author.", loaded)
 	}
 	return trf("%d reflog entries shown. This is the whole reflog.", loaded)
+}
+
+type operationDetail struct {
+	id            repository.OperationID
+	generation    uint64
+	loading       bool
+	text, failure string
+}
+
+func (a *app) operationDetailCard(chosen func() (repository.Commit, bool)) {
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		entry, ok := chosen()
+		if ok && a.requestOperationDetail(entry.OperationID) {
+			redraw()
+		}
+	})
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).Children(func() {
+		ui.Text(tr("A jj operation")).Style(s.FontWeight(s.Bold))
+		ui.DynamicOn(live(func() operationDetail {
+			entry, _ := chosen()
+			if a.operationDetail.id != entry.OperationID || a.operationDetail.generation != a.generation {
+				return operationDetail{loading: true}
+			}
+			return a.operationDetail
+		}), func(detail operationDetail) {
+			switch {
+			case detail.loading:
+				ui.Spinner().Label(tr("Loading…"))
+			case detail.failure != "":
+				ui.Text(detail.failure).Style(s.TextColor(s.Palette.Danger)).Selectable()
+				navButton(tr("Retry")).OnClick(handler(func() {
+					a.operationDetail = operationDetail{}
+					a.requestOperationDetail(detail.id)
+				}))
+			default:
+				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+					ui.Text(detail.text).Selectable()
+				})
+			}
+		})
+	})
+}
+
+func (a *app) requestOperationDetail(id repository.OperationID) bool {
+	generation := a.generation
+	if id == "" || (a.operationDetail.id == id && a.operationDetail.generation == generation) {
+		return false
+	}
+	session, ok := a.session.(repository.OperationDetailsSession)
+	if !ok {
+		return false
+	}
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
+	a.operationDetail = operationDetail{id: id, generation: generation, loading: true}
+	go func() {
+		defer a.recoverBackground()
+		detail, err := session.OperationDetails(ctx, id)
+		a.updateChanged(func() bool {
+			if a.generation != generation || a.operationDetail.id != id || ctx.Err() != nil {
+				return false
+			}
+			a.operationDetail.loading = false
+			if err != nil {
+				a.operationDetail.failure = safeError(err)
+			} else {
+				a.operationDetail.text = detail
+			}
+			return a.workspaceTab == sectionReflog
+		})
+	}()
+	return true
 }

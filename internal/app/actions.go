@@ -1186,10 +1186,11 @@ type reflogSelection struct {
 }
 
 type repositorySelection struct {
-	path   string
-	staged bool
-	branch string
-	commit string
+	path     string
+	staged   bool
+	branch   string
+	commit   string
+	changeID string
 	// commitRow is where that commit was, to tell apart rows that show the
 	// same hash (a rebase lists its pending picks beside the real commits).
 	commitRow    int
@@ -1218,6 +1219,9 @@ func (a *app) captureSelection(keepPath string) repositorySelection {
 		selected.branch = a.snapshot.Branches[a.selectedBranch].Name
 	}
 	selected.commit = commitHashAt(a.visibleCommits(), a.selectedCommit)
+	if !isCommitSection(a.workspaceTab) || !a.commitQueryFor(a.workspaceTab).applied.OnlyCommit {
+		selected.changeID = commitChangeIDAt(a.visibleCommits(), a.selectedCommit)
+	}
 	selected.commitRow = a.selectedCommit
 	if a.selectedRemote >= 0 && a.selectedRemote < len(a.snapshot.Remotes) {
 		selected.remote = a.snapshot.Remotes[a.selectedRemote].Name
@@ -1240,7 +1244,7 @@ func (a *app) captureSelection(keepPath string) repositorySelection {
 	}
 	if a.selectedReflog >= 0 && a.selectedReflog < len(a.snapshot.Reflog) {
 		entry := a.snapshot.Reflog[a.selectedReflog]
-		selected.reflog = reflogSelection{entry.Hash, entry.Subject, entry.UnixTimestamp}
+		selected.reflog = reflogSelection{entry.ReflogID(), entry.Subject, entry.UnixTimestamp}
 	}
 	return selected
 }
@@ -1256,7 +1260,7 @@ func (a *app) restoreSelection(selected repositorySelection) {
 	a.selectedBranch = selectedBranchIndex(a.snapshot.Branches, selected.branch)
 	a.syncBranchRow()
 	commits := a.visibleCommits()
-	a.selectedCommit = a.commitRowAfter(commits, selected.commit, selectedCommitIndexNear(commits, selected.commit, selected.commitRow))
+	a.selectedCommit = a.commitRowAfter(commits, selected.commit, selectedRevisionIndex(commits, selected.commit, selected.changeID, selected.commitRow))
 	a.selectedRemote = selectedRemoteIndex(a.snapshot.Remotes, selected.remote)
 	if a.selectedRemote >= 0 {
 		a.selectedRemoteBranch = selectedRemoteBranchIndex(a.snapshot.Remotes[a.selectedRemote].Branches, selected.remoteBranch)
@@ -1287,6 +1291,37 @@ func selectedBranchIndex(branches []repository.Branch, name string) int {
 		return 0
 	}
 	return -1
+}
+
+func commitChangeIDAt(commits []repository.Commit, index int) string {
+	if index >= 0 && index < len(commits) {
+		return commits[index].ChangeID
+	}
+	return ""
+}
+
+func selectedRevisionIndex(commits []repository.Commit, hash, changeID string, near int) int {
+	index := selectedCommitIndexNear(commits, hash, near)
+	if changeID == "" || commitHashAt(commits, index) == hash {
+		return index
+	}
+	match := -1
+	for i, commit := range commits {
+		if commit.ChangeID == changeID {
+			if match >= 0 {
+				// Divergence is ambiguous. Keep the previous row where possible.
+				if near >= 0 && near < len(commits) && commits[near].ChangeID != changeID {
+					return near
+				}
+				return -1
+			}
+			match = i
+		}
+	}
+	if match >= 0 {
+		return match
+	}
+	return index
 }
 
 // selectedCommitIndexNear is selectedCommitIndex for a list that may show one
@@ -1393,7 +1428,7 @@ func selectedSubmoduleIndex(submodules []repository.Submodule, path string) int 
 
 func selectedReflogIndex(entries []repository.Commit, selected reflogSelection) int {
 	for i, entry := range entries {
-		if entry.Hash == selected.hash && entry.Subject == selected.subject &&
+		if entry.ReflogID() == selected.hash && entry.Subject == selected.subject &&
 			entry.UnixTimestamp == selected.timestamp {
 			return i
 		}

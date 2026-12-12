@@ -12,7 +12,7 @@ import (
 var jjOn atomic.Bool
 
 // SetJJEnabled turns jj support on or off for repositories opened after the
-// call. It is off by default, so a session opens with Git unless the app asks.
+// call. The application initializes this from its persisted setting.
 func SetJJEnabled(enabled bool) { jjOn.Store(enabled) }
 
 // ErrJJReadOnly is the reason a Git action is refused in a jj repository: jj
@@ -144,4 +144,17 @@ func gitSubcommand(args []string) (string, []string) {
 		}
 	}
 	return "", nil
+}
+
+// RepositoryCapabilities describes the native actions the session exposes.
+// Git fetches and tag actions remain available on a colocated repository;
+// actions addressed to the current Git branch need an attached Git checkout.
+type RepositoryCapabilities struct {
+	MutateGitWorkspace bool
+	SyncCurrentBranch  bool
+}
+
+func (s *gitSession) Capabilities() RepositoryCapabilities {
+	gitWorkspace := !s.jj.enabled()
+	return RepositoryCapabilities{MutateGitWorkspace: gitWorkspace, SyncCurrentBranch: gitWorkspace}
 }

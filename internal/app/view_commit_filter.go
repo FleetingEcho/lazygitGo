@@ -154,6 +154,9 @@ func (a *app) currentBranchName() string {
 // out, or HEAD itself while it is detached, so the list always starts where the
 // checkout is. It is "" only before any commit exists.
 func (a *app) followedRef() string {
+	if a.jjMode() {
+		return "@"
+	}
 	if name := a.currentBranchName(); name != "" {
 		return name
 	}
@@ -171,6 +174,10 @@ func (a *app) followedRef() string {
 // the Graph on its branch and the other way round. It reads each list as it
 // sets it, so the page shows its commits the first time it is drawn.
 func (a *app) applyDefaultCommitFilters(snapshot repository.Snapshot) {
+	if a.jjMode() {
+		a.applyGraphDefaultScope()
+		return
+	}
 	branch := ""
 	for _, candidate := range snapshot.Branches {
 		if candidate.Head {
@@ -236,6 +243,10 @@ func (a *app) applyGraphDefaultScope() {
 }
 
 func (a *app) openDefaultCommitFilters(branch string) {
+	if a.jjMode() {
+		a.applyGraphDefaultScope()
+		return
+	}
 	targets := []int{sectionHistory, sectionGraph}
 	if a.overviewCommitTarget.Hash != "" {
 		targets = targets[1:]
@@ -245,6 +256,7 @@ func (a *app) openDefaultCommitFilters(branch string) {
 		targets = slices.DeleteFunc(targets, func(target int) bool { return target == sectionGraph })
 		a.openGraphAllBranches()
 	}
+
 	for _, target := range targets {
 		query := a.commitQueryFor(target)
 		query.applied = repository.CommitFilter{Branch: branch}
@@ -267,6 +279,9 @@ func (a *app) openDefaultCommitFilters(branch string) {
 // action is picked up on the next frame rather than by each of them having to
 // say so.
 func (a *app) keepCommitFilterDefault(target int) {
+	if a.jjMode() {
+		return
+	}
 	query := a.commitQueryFor(target)
 	if query.pending && a.followedRef() != "" && !commitFilterNarrows(query.applied) && !query.all {
 		query.pending, query.defaulted = false, true
@@ -457,7 +472,7 @@ func (a *app) runCommitFilterMode(target int, selectedHash string, resetScroll b
 // The two default pages can share one initial query. Each page owns its token
 // and can change its filter or page size while that read is in flight.
 func (a *app) runCommitFilterQueries(selectedHash string, resetScroll bool, targets ...int) {
-	if a.session == nil {
+	if a.session == nil || len(targets) == 0 {
 		return
 	}
 	query := a.commitQueryFor(targets[0])
@@ -484,7 +499,7 @@ func (a *app) runCommitFilterQueries(selectedHash string, resetScroll bool, targ
 	}
 	session := a.session
 	repositoryGeneration := a.generation
-	ctx := a.repositoryWork.Context()
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
 	tokens := make([]uint64, len(targets))
 	for i, target := range targets {
 		query := a.commitQueryFor(target)
@@ -540,6 +555,10 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 		return
 	}
 	currentSelection := commitHashAt(a.visibleCommits(), a.selectedCommit)
+	changeID := commitChangeIDAt(a.visibleCommits(), a.selectedCommit)
+	if query.applied.OnlyCommit {
+		changeID = ""
+	}
 	query.matches = commits
 	query.more = len(commits) >= limit
 	if a.workspaceTab != target {
@@ -574,10 +593,10 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 	}
 	// A newer choice wins while the previous query was running.
 	if selectedHash != "" && currentSelection != "" && currentSelection != selectedHash {
-		a.commitList.Choose(selectedCommitIndex(commits, currentSelection))
+		a.commitList.Choose(selectedRevisionIndex(commits, currentSelection, changeID, a.selectedCommit))
 		return
 	}
-	a.commitList.Choose(a.commitRowAfter(commits, selectedHash, selectedCommitIndex(commits, selectedHash)))
+	a.commitList.Choose(a.commitRowAfter(commits, selectedHash, selectedRevisionIndex(commits, selectedHash, changeID, -1)))
 	if resetScroll {
 		a.commitList.ScrollTo(0, s.Start)
 	}
@@ -607,7 +626,7 @@ func (a *app) loadCommitAuthors() {
 	}
 	session := a.session
 	repositoryGeneration := a.generation
-	ctx := a.repositoryWork.Context()
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
 	a.authorsToken++
 	token := a.authorsToken
 	a.authorsLoading = true

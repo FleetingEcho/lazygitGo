@@ -550,9 +550,7 @@ func (a *app) headerCheckout() (headerCheckout, repository.Branch) {
 		return h, head
 	}
 	h.linked = a.openedLinkedWorktree()
-	if session, ok := a.session.(interface{ JJ() bool }); ok {
-		h.jj = session.JJ()
-	}
+	h.jj = a.jjMode()
 	if h.linked {
 		h.owner = a.openedMainWorktreePath()
 	}
@@ -701,8 +699,10 @@ func (a *app) headerButtons() {
 	})
 	group(2, func() {
 		remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch)
-		remoteButton("pull", "Pull", "Pull from the upstream branch", pullIcon, a.confirmPull)
-		remoteButton("push", "Push", "Push to the remote", pushIcon, a.confirmPush)
+		shown(a.canSyncCurrentBranch, func() {
+			remoteButton("pull", "Pull", "Pull from the upstream branch", pullIcon, a.confirmPull)
+			remoteButton("push", "Push", "Push to the remote", pushIcon, a.confirmPush)
+		})
 	})
 	group(3, func() {
 		shown(action("refresh"), func() {
@@ -1233,4 +1233,10 @@ func noRemoteTip(a *app, tip string) string {
 		return tr("This repository has no remote yet. Add one in Remotes first.")
 	}
 	return tip
+}
+
+// jjMode reports whether jj reads the open repository.
+func (a *app) jjMode() bool {
+	session, ok := a.session.(interface{ JJ() bool })
+	return ok && session.JJ()
 }

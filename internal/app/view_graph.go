@@ -178,7 +178,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		if compact {
 			// One line: labels and subject, then who and when, at the right.
 			a.commitRefBadges(commit, row.Selected)
-			ui.Text(commit.Subject).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(commit.Subject)
+			ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(commitSubject(commit))
 			ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.Width(130), s.NoShrink(true))
 			return
 		}
@@ -186,7 +186,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				a.commitRefBadges(commit, row.Selected)
-				ui.Text(commit.Subject).Style(s.SingleLine(true), s.MinWidth(0))
+				ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.MinWidth(0))
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				ui.Text(commit.ShortHash).Style(secondary)

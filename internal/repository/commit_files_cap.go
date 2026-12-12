@@ -32,6 +32,9 @@ type AllCommitFilesSession interface {
 // CommitFilesAll is CommitFiles without the cap on a big commit, for a user who
 // asked for it. A commit over LoadAllCommitFilesLimit files is refused.
 func (s *gitSession) CommitFilesAll(ctx context.Context, commit Commit) ([]CommitFile, error) {
+	if commit.OperationID != "" {
+		return []CommitFile{}, nil
+	}
 	_, total, err := s.nameStatus(ctx, commit, 0)
 	if err != nil {
 		return nil, err
@@ -69,6 +72,9 @@ func commitDiffBase(commit Commit) string {
 // even for a commit that touches a hundred thousand files, and cancelling ctx
 // stops it.
 func (s *gitSession) CommitFileCount(ctx context.Context, commit Commit) (int, error) {
+	if commit.OperationID != "" {
+		return 0, nil
+	}
 	_, total, err := s.nameStatus(ctx, commit, 0)
 	return total, err
 }
@@ -93,6 +99,14 @@ func (s *gitSession) cappedNameStatus(ctx context.Context, commit Commit) ([]Com
 func (s *gitSession) nameStatus(ctx context.Context, commit Commit, keep int) ([]CommitFile, int, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
+	}
+	if s.jj.enabled() && commitUsesJJDiff(commit) {
+		files, err := s.jjCommitFiles(ctx, commit)
+		total := len(files)
+		if keep >= 0 && keep < total {
+			files = files[:keep]
+		}
+		return files, total, err
 	}
 	command, err := s.commandContext(ctx, []string{
 		"git", "diff-tree", "-r", "--no-renames", "--name-status", "-z",
@@ -143,6 +157,9 @@ func parseCommitNameStatus(output string, keep int) ([]CommitFile, int) {
 // CommitFilesCapped lists the files of a commit, never working out the diff of
 // one that changes more than LargeCommitFileLimit files.
 func (s *gitSession) CommitFilesCapped(ctx context.Context, commit Commit) ([]CommitFile, bool, error) {
+	if commit.OperationID != "" {
+		return []CommitFile{}, false, nil
+	}
 	capped, large, err := s.cappedNameStatus(ctx, commit)
 	if err != nil {
 		return nil, false, err
