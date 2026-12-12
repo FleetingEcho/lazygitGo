@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -95,4 +97,67 @@ func TestHistoryChangesPalettePrefillsTheSearch(t *testing.T) {
 		t.Fatalf("palette submitted %+v; want %+v", query, search.draft)
 	}
 	h.waitFor(t, "palette code search", func() bool { return !h.app.historyChanges.loading })
+}
+
+// A search that finds nothing in a page goes on to older history by itself,
+// counting what every page checked, and stops where it finds something.
+func TestHistoryChangesSearchContinuesWhileItFindsNothing(t *testing.T) {
+	h := menuTestApp(t)
+	calls := make(chan repository.HistoryChangeQuery, 8)
+	var pages atomic.Int32
+	h.app.session = historyChangesTestSession{
+		fakeSession: h.app.session.(fakeSession), calls: calls,
+		search: func(context.Context, func(repository.HistoryChangePage)) (repository.HistoryChangePage, error) {
+			n := pages.Add(1)
+			page := repository.HistoryChangePage{Scanned: 100, More: true}
+			if n == 3 {
+				page.Hits = []repository.HistoryChangeHit{{Commit: repository.Commit{Hash: "abc"}}}
+			}
+			return page, nil
+		},
+	}
+	h.app.openHistoryChanges(&repository.HistoryChangeQuery{Text: "needle"})
+	h.app.startHistoryChanges()
+	h.waitFor(t, "the search to finish", func() bool {
+		return pages.Load() == 3 && !h.app.historyChanges.loading
+	})
+	search := h.app.historyChanges
+	if len(search.page.Hits) != 1 || search.carried != 200 || search.stopped != "" || search.err != "" {
+		t.Fatalf("state after the search: hits %d, carried %d, stopped %q, err %q",
+			len(search.page.Hits), search.carried, search.stopped, search.err)
+	}
+}
+
+// Starting a search over a running one ends the running one.
+func TestHistoryChangesNewSearchEndsTheRunningOne(t *testing.T) {
+	h := menuTestApp(t)
+	calls := make(chan repository.HistoryChangeQuery, 8)
+	ended := make(chan struct{}, 1)
+	var runs atomic.Int32
+	h.app.session = historyChangesTestSession{
+		fakeSession: h.app.session.(fakeSession), calls: calls,
+		search: func(ctx context.Context, _ func(repository.HistoryChangePage)) (repository.HistoryChangePage, error) {
+			if runs.Add(1) == 1 {
+				<-ctx.Done()
+				ended <- struct{}{}
+				return repository.HistoryChangePage{}, ctx.Err()
+			}
+			return repository.HistoryChangePage{}, nil
+		},
+	}
+	h.app.openHistoryChanges(&repository.HistoryChangeQuery{Text: "needle"})
+	h.app.startHistoryChanges()
+	for deadline := time.Now().Add(5 * time.Second); runs.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if runs.Load() != 1 {
+		t.Fatal("the first search did not start")
+	}
+	h.app.historyChanges.loading = false
+	h.app.startHistoryChanges()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first search was left running")
+	}
 }
