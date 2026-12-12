@@ -757,7 +757,7 @@ func (d *paletteDialog) listView() {
 			changedOnly: mode == '/' && s.palette.filesChangedOnly}
 	}
 	ui.DynamicOn(live(head), func(h paletteHead) {
-		ui.Row().Style(st.Align(st.Center), st.Gap(8)).Children(func() {
+		ui.Row().Style(st.Width(st.Fill), st.Align(st.Center), st.Gap(8)).Children(func() {
 			headerLabel := "Commands"
 			if h.mode == 'a' {
 				headerLabel = "Actions"
@@ -789,6 +789,7 @@ func (d *paletteDialog) listView() {
 		})
 		if h.hints {
 			ui.Show(liveBool(func() bool { return s.palette.hintsOpen }), paletteModeGrid)
+			s.paletteRecentPreview()
 		}
 	})
 	ui.Divider()
@@ -1335,7 +1336,8 @@ var paletteModes = []paletteMode{
 func paletteModeToggle(open *bool, title string) {
 	toggle := navButtonBase().Label(tr("Search prefixes")).Tooltip(tr("Show or hide the characters that narrow the search")).
 		Expanded(liveBool(func() bool { return *open }))
-	toggle.Style(st.Direction(st.Horizontal), st.Align(st.Center), st.Grow(1), st.Gap(4), st.Padding(2, 4), paletteRadius(0))
+	toggle.Style(st.Direction(st.Horizontal), st.Align(st.Center), st.Grow(1), st.Width(st.Fill), st.Gap(4), st.Padding(4, 6), paletteRadius(0),
+		st.Hover(st.Background(st.Palette.SurfaceHover)))
 	toggle.OnClick(handler(func() { *open = !*open }))
 	toggle.Children(func() {
 		ui.Icon(live(func() *ui.SVG {

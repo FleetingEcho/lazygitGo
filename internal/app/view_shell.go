@@ -1003,7 +1003,7 @@ func (a *app) contentView() {
 	}
 	ui.DynamicOn(func() content {
 		trackUI()
-		return content{a.workspaceTab, isCommitSection(a.workspaceTab) && a.snapshot.Bisect != nil && a.snapshot.Bisect.Active}
+		return content{a.workspaceTab, a.snapshot.Bisect != nil && a.snapshot.Bisect.Active}
 	}, func(key content) {
 		if !key.bisect {
 			a.workspaceContentView(key.section)

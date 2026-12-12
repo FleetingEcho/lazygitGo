@@ -572,3 +572,28 @@ func TestSubmoduleSetURLAndDeinit(t *testing.T) {
 		t.Fatal("deinit all left a checkout")
 	}
 }
+
+func TestBisectStartThatCannotCheckOutLeavesNoSession(t *testing.T) {
+	t.Parallel()
+	dir, session := newHistoryEditingSession(t)
+	ctx := context.Background()
+	for i := 1; i <= 8; i++ {
+		writeHistoryCommit(t, dir, "file.txt", strings.Repeat("x", i)+"\n", fmt.Sprintf("c%d", i))
+	}
+	root := strings.TrimSpace(gitOutput(t, dir, "rev-list", "--max-parents=0", "HEAD"))
+	// A change to the file every commit rewrites cannot be carried to another.
+	if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := session.BisectStart(ctx, "HEAD", root)
+	if err == nil || !strings.Contains(err.Error(), "Commit or stash") {
+		t.Fatalf("start over a conflicting change = %v, want the advice to commit or stash", err)
+	}
+	state, stateErr := session.(*gitSession).BisectState(ctx)
+	if stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if state.Active {
+		t.Fatal("a bisect session was left running after its checkout failed")
+	}
+}

@@ -278,3 +278,61 @@ func TestLineHistoryFileChoicesReachPastTheFirstScreen(t *testing.T) {
 		t.Fatalf("no list of matching files: %q", h.texts())
 	}
 }
+
+// Start over empties the form and what it showed.
+func TestLineHistoryFormStartsOver(t *testing.T) {
+	h, _ := guardedTestApp(t, nil)
+	h.app.openLineHistoryForm()
+	h.app.lineHistory.pathDraft, h.app.lineHistory.firstDraft, h.app.lineHistory.lastDraft = "up.go", "2", "3"
+	h.app.searchLineHistory()
+	h.waitFor(t, "the lines", func() bool { return len(h.app.lineHistory.changes) == 1 && !h.app.lineHistory.loading })
+	h.refresh()
+	h.clickButton(t, "Start over")
+	h.refresh()
+	state := h.app.lineHistory
+	if state.pathDraft != "" || state.firstDraft != "" || state.path != "" || len(state.changes) != 0 || state.loading {
+		t.Fatalf("the form was not emptied: %+v", state)
+	}
+	if !h.tester.HasText("Type a file and the lines to look at, then press Search.") {
+		t.Fatalf("no prompt after starting over: %q", h.texts())
+	}
+}
+
+// A file named in the form shows in a read-only editor, and the lines typed
+// are shaded in it before any search.
+func TestLineHistoryFormPreviewsTheNamedFileAndShadesTheLines(t *testing.T) {
+	h, _ := guardedTestApp(t, nil)
+	h.app.openLineHistoryForm()
+	h.refresh()
+	state := &h.app.lineHistory
+	h.app.code.files, h.app.code.filesLoaded = []string{"up.go"}, true
+	state.pathDraft, state.firstDraft, state.lastDraft = "up.go", "2", "3"
+	h.refresh()
+	h.waitFor(t, "the preview", func() bool { return state.preview != nil })
+	h.refresh()
+	if !state.preview.ReadOnly {
+		t.Fatal("the preview can be edited")
+	}
+	if got := state.preview.LineBackgrounds; len(got) != 1 || got[0].First != 1 || got[0].Last != 2 {
+		t.Fatalf("lines 2-3 are not shaded: %+v", got)
+	}
+}
+
+// Selecting code in the preview fills the line fields.
+func TestLineHistoryPreviewSelectionFillsTheLines(t *testing.T) {
+	h, _ := guardedTestApp(t, nil)
+	h.app.openLineHistoryForm()
+	h.refresh()
+	state := &h.app.lineHistory
+	h.app.code.files, h.app.code.filesLoaded = []string{"up.go"}, true
+	state.pathDraft = "up.go"
+	h.refresh()
+	h.waitFor(t, "the preview", func() bool { return state.preview != nil })
+	h.refresh()
+	state.preview.Buffer.Reset("a\nb\nc\nd\ne\n")
+	state.preview.Select(2, 5)
+	h.refresh()
+	if state.firstDraft != "2" || state.lastDraft != "3" {
+		t.Fatalf("the selection filled %q-%q", state.firstDraft, state.lastDraft)
+	}
+}

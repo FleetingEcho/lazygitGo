@@ -50,6 +50,21 @@ const (
 // maximized, so a second, rounder corner inside it leaves a dark sliver there.
 var windowCornerRadius = surfaceCornerRadius(runtime.GOOS)
 
+// surfaceRadius is the surface's corner radius, which a window that fills the
+// screen does not have: rounded corners there leave blank corners of the
+// screen. The window's state changes with its size.
+func (s *shell) surfaceRadius() st.Attr {
+	size := ui.Current().Size()
+	return st.Dynamic(func() st.Attr {
+		trackUI()
+		size.Get()
+		if windowCornerRadius > 0 && (s.isFullScreen() || s.isMaximized()) {
+			return st.Radius(0)
+		}
+		return st.Radius(windowCornerRadius)
+	})
+}
+
 func surfaceCornerRadius(goos string) float32 {
 	if goos == "windows" {
 		return 0
@@ -591,7 +606,7 @@ func (s *shell) chromeView(chrome float32) {
 }
 
 func (s *shell) surfaceView(chrome float32) {
-	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Radius(windowCornerRadius), st.Overflow(st.Clip),
+	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), s.surfaceRadius(), st.Overflow(st.Clip),
 		st.Background(st.Palette.Background)).
 		OnFileDragOver(func(over bool) {
 			if s.fileDragOver != over {
@@ -637,7 +652,7 @@ func (s *shell) recoverView(fault any) {
 // crashView keeps the window useful when its chrome failed: the message, and
 // a way to try again.
 func (s *shell) crashView(retry func()) {
-	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Radius(windowCornerRadius), st.Overflow(st.Clip),
+	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), s.surfaceRadius(), st.Overflow(st.Clip),
 		st.Background(st.Palette.Background)).Children(func() {
 		faultScreen("", s.crash, func() {
 			ui.PrimaryButton(tr("Try again")).OnClick(handler(func() {

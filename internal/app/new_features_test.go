@@ -180,16 +180,14 @@ func TestBisectStartAndMarksReachSession(t *testing.T) {
 	h.app.openBisectStartForm(h.app.snapshot.Commits[0])
 	h.app.bisectGoodRef = "v1-good"
 	h.app.confirmBisectStart()
-	if h.app.confirm == nil {
-		t.Fatal("no start confirmation")
+	if h.app.confirm != nil {
+		t.Fatal("the form asked again before starting")
 	}
-	h.app.acceptConfirm()
 	h.waitFor(t, "bisect start", func() bool {
 		return calls.has("bisect-start:c2c2c2c2:v1-good") && !h.app.actionBusy
 	})
 	h.app.snapshot.Bisect = &repository.BisectState{Active: true}
 	h.app.confirmBisectMark("good", "")
-	h.app.acceptConfirm()
 	h.waitFor(t, "bisect mark", func() bool {
 		return calls.has("bisect-mark:good:") && !h.app.actionBusy
 	})

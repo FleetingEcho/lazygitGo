@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -298,7 +299,11 @@ func (s *shell) deletePaletteHistory(clearAll bool) {
 	}
 	before := h.Entries
 	if clearAll {
-		h.Entries = nil
+		// Clearing empties what this repository shows; another repository's
+		// history is its own and stays.
+		h.Entries = slices.DeleteFunc(slices.Clone(before), func(entry paletteHistoryEntry) bool {
+			return len(s.inThisWorkspace([]paletteHistoryEntry{entry})) == 1
+		})
 	} else {
 		h.Entries = slices.DeleteFunc(slices.Clone(before), func(entry paletteHistoryEntry) bool { return h.selected[entry.ID] })
 	}
@@ -347,7 +352,7 @@ func (s *shell) paletteHistoryView() {
 		ui.Text(live(func() string { return h.err })).Style(st.TextColor(st.Palette.Danger))
 	})
 	ui.Divider()
-	ui.DynamicOn(live(func() bool { return len(h.visibleEntries()) == 0 }), func(empty bool) {
+	ui.DynamicOn(live(func() bool { return len(s.visibleHistory()) == 0 }), func(empty bool) {
 		if empty {
 			ui.Column().Style(st.Grow(1), st.Align(st.Center), st.Justify(st.Center)).Children(func() {
 				ui.Text(tr("No history entries")).Style(st.TextColor(st.Palette.TextMuted))
@@ -415,14 +420,14 @@ func (s *shell) paletteHistoryToolbar(multi bool) {
 			// In selection mode the sort and count give way to the one control
 			// that matters first: choose every entry the search leaves showing.
 			all := func() bool {
-				shown := h.visibleEntries()
+				shown := s.visibleHistory()
 				return len(shown) > 0 && !slices.ContainsFunc(shown, func(e paletteHistoryEntry) bool { return !h.selected[e.ID] })
 			}
 			// The same checkbox the rows wear, so one box above the list
 			// chooses every row the search leaves showing.
 			checked := bindFunc(all, func(on bool) {
 				if !on {
-					for _, entry := range h.visibleEntries() {
+					for _, entry := range s.visibleHistory() {
 						delete(h.selected, entry.ID)
 					}
 					return
@@ -430,7 +435,7 @@ func (s *shell) paletteHistoryToolbar(multi bool) {
 				if h.selected == nil {
 					h.selected = map[uint64]bool{}
 				}
-				for _, entry := range h.visibleEntries() {
+				for _, entry := range s.visibleHistory() {
 					h.selected[entry.ID] = true
 				}
 			})
@@ -444,7 +449,7 @@ func (s *shell) paletteHistoryToolbar(multi bool) {
 					return tr("Clear the selection of the entries shown")
 				}
 				return tr("Select every entry shown")
-			})).Disabled(liveBool(func() bool { return h.loadFailed || len(h.visibleEntries()) == 0 }))
+			})).Disabled(liveBool(func() bool { return h.loadFailed || len(s.visibleHistory()) == 0 }))
 			ui.Text(live(func() string { return trf("%d selected", len(h.selected)) })).Style(st.TextColor(st.Palette.TextMuted))
 		} else {
 			selectButton := compactIconButton(navButtonBase()).Label(tr("Select history entries")).Tooltip(tr("Select history entries")).
@@ -479,7 +484,7 @@ func (s *shell) paletteHistoryList() {
 	h.list.Key = nil
 	h.list.RowHighlighted = func(int) bool { return false }
 	var list *ui.ListElement[paletteHistoryEntry, uint64]
-	list = appList(&h.list, h.visibleEntries,
+	list = appList(&h.list, s.visibleHistory,
 		func(entry paletteHistoryEntry) uint64 { return entry.ID },
 		func(entry paletteHistoryEntry, row ui.ListRow) {
 			s.paletteHistoryRow(row, entry, func() bool { return list.FocusWithin() })
@@ -496,7 +501,7 @@ func (s *shell) paletteHistoryList() {
 		list.Element.AutoFocus()
 	}
 	// The cursor stays on a row that shows, and takes the keyboard when asked.
-	ui.Watch(func() int { trackUI(); return len(h.visibleEntries()) }, func(n, _ int) {
+	ui.Watch(func() int { trackUI(); return len(s.visibleHistory()) }, func(n, _ int) {
 		if cursor := min(max(h.cursor, 0), max(n-1, 0)); cursor != h.cursor {
 			h.cursor = cursor
 			redraw()
@@ -734,6 +739,116 @@ func (h *paletteHistoryState) visibleEntries() []paletteHistoryEntry {
 			continue
 		}
 		if needle == "" || strings.Contains(strings.ToLower(paletteHistoryText(entry)+" "+entry.Text+" "+entry.Workspace), needle) {
+			shown = append(shown, entry)
+		}
+	}
+	return shown
+}
+
+// paletteRecentPreviewCount is how many of the latest searches the empty
+// palette lists itself, before the Recent view has the rest.
+const paletteRecentPreviewCount = 3
+
+// paletteRecentPreview lists the last few searches and runs under the palette's
+// field, so the usual ones are a click away, with a link to all of them.
+func (s *shell) paletteRecentPreview() {
+	h := &s.palette.history
+	latest := func() []paletteHistoryEntry {
+		var shown []paletteHistoryEntry
+		seen := map[string]bool{}
+		newest := make([]paletteHistoryEntry, 0, len(h.Entries))
+		for i := len(h.Entries) - 1; i >= 0; i-- {
+			newest = append(newest, h.Entries[i])
+		}
+		for _, entry := range s.inThisWorkspace(newest) {
+			if len(shown) == paletteRecentPreviewCount {
+				break
+			}
+			// The same thing run again is listed once, at its latest time.
+			if key := paletteHistoryKey(entry); !seen[key] {
+				seen[key] = true
+				shown = append(shown, entry)
+			}
+		}
+		return shown
+	}
+	ui.DynamicOn(live(func() string {
+		var ids []string
+		for _, entry := range latest() {
+			ids = append(ids, fmt.Sprint(entry.ID))
+		}
+		return strings.Join(ids, ",")
+	}), func(string) {
+		entries := ui.Untrack(latest)
+		if len(entries) == 0 {
+			return
+		}
+		ui.Column().Style(st.Width(st.Fill), st.Gap(2), st.NoShrink(true)).Children(func() {
+			ui.Row().Style(st.Align(st.Center), st.Padding(0, 4)).Children(func() {
+				ui.Text(tr("Recent")).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.FontWeight(st.Bold), st.Grow(1))
+				link := compactTextButton(navButtonBase()).Label(tr("Check more")).
+					Style(st.Gap(4), st.Background(st.RGBA(0, 0, 0, 0)), st.TextColor(st.Palette.Accent), smallText(1))
+				link.OnClick(handler(func() { s.togglePaletteHistory(true) }))
+				link.Children(func() {
+					ui.Text(tr("Check more")).Style(st.SingleLine(true))
+					ui.Icon(chevronRightIcon).Style(st.FontSize(11))
+				})
+			})
+			for _, entry := range entries {
+				text := paletteHistoryText(entry)
+				glyph := searchIcon
+				switch entry.Kind {
+				case paletteHistoryShell:
+					glyph = terminalIcon
+				case paletteHistoryCommand:
+					glyph = commandIcon
+				case paletteHistoryLines:
+					glyph = historyIcon
+				}
+				row := navButtonBase().Label(text)
+				row.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.Align(st.Center), st.Gap(8), st.Padding(4, 8),
+					paletteRadius(0), st.Hover(st.Background(st.Palette.SurfaceHover)))
+				row.OnClick(handler(func() { s.recallPaletteHistory(entry) }))
+				row.Children(func() {
+					ui.Icon(glyph).Style(st.FontSize(13), st.TextColor(st.Palette.TextMuted))
+					ui.Text(text).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true)).Tooltip(text)
+					if !entry.At.IsZero() {
+						ui.Text(relTime(entry.At.Unix())).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.SingleLine(true))
+					}
+				})
+			}
+		})
+	})
+}
+
+// paletteHistoryKey is what makes two history entries the same search or run:
+// everything but when and which one.
+func paletteHistoryKey(entry paletteHistoryEntry) string {
+	hash := ""
+	if entry.Commit != nil {
+		hash = entry.Commit.Hash
+	}
+	return fmt.Sprintf("%s|%s|%s|%d|%s|%s|%+v|%+v|%s", entry.Kind, entry.Text, entry.Query, entry.Action, entry.Command, hash,
+		entry.Lines, entry.CodeQuery, entry.Workspace)
+}
+
+// visibleHistory is visibleEntries of the repository the active tab shows: what
+// was run in another repository could not run here. An entry with no
+// repository, from before they were kept, shows everywhere.
+func (s *shell) visibleHistory() []paletteHistoryEntry {
+	return s.inThisWorkspace(s.palette.history.visibleEntries())
+}
+
+// inThisWorkspace keeps the entries of the repository the active tab shows.
+func (s *shell) inThisWorkspace(all []paletteHistoryEntry) []paletteHistoryEntry {
+	a := s.activeApp()
+	if a == nil {
+		return all
+	}
+	workspace := paletteHistoryWorkspace(a)
+	shown := all[:0:0]
+	for _, entry := range all {
+		if entry.Workspace == "" || entry.Workspace == workspace {
 			shown = append(shown, entry)
 		}
 	}
