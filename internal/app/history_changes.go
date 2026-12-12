@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -30,10 +31,14 @@ type historyChangesState struct {
 	stopped      string
 	err          string
 	cancel       context.CancelFunc
-	token        uint64
-	showFilters  bool
-	filterDraft  repository.HistoryChangeQuery
-	scroll       *ui.ScrollState
+	// carried is how many commits earlier pages of this search already checked
+	// without finding anything: a search that finds nothing goes on to older
+	// history by itself instead of waiting for a click on every page.
+	carried     int
+	token       uint64
+	showFilters bool
+	filterDraft repository.HistoryChangeQuery
+	scroll      *ui.ScrollState
 }
 
 func historyChangesCommandState(ctx commandContext) commandState {
@@ -136,6 +141,7 @@ func (a *app) startHistoryChanges() {
 	}
 	search.showFilters = false
 	search.previous = nil
+	search.carried = 0
 	a.readHistoryChanges(repository.HistoryChangeCursor{})
 }
 
@@ -156,8 +162,17 @@ func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
 	search.started, search.loading = true, true
 	search.err, search.stopped = "", ""
 	scrollToTop(search.scroll)
-	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), 15*time.Second)
-	search.cancel = cancel
+	if search.cancel != nil {
+		// A search started over a running one ends it: its Git processes must
+		// not go on reading history for results nobody will see.
+		search.cancel()
+	}
+	// The search ends when it stops making progress, not after a fixed time:
+	// a large repository can take minutes and still be moving.
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	var idle atomic.Bool
+	timer := time.AfterFunc(historyChangesIdleTimeout, func() { idle.Store(true); cancel() })
+	search.cancel = func() { timer.Stop(); cancel() }
 
 	publish := func(page repository.HistoryChangePage, finished bool, err error) {
 		a.updateChanged(func() bool {
@@ -169,12 +184,17 @@ func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
 				search.loading = false
 				search.cancel = nil
 				switch {
+				case idle.Load():
+					search.stopped = "Search timed out. Results are partial."
 				case errors.Is(err, context.Canceled):
 					search.stopped = "Search stopped. Results are partial."
 				case errors.Is(err, context.DeadlineExceeded):
 					search.stopped = "Search timed out. Results are partial."
 				case err != nil:
 					search.err = safeError(err)
+				case page.More && len(page.Hits) == 0:
+					search.carried += page.Scanned
+					a.readHistoryChanges(page.Next)
 				}
 			}
 			return search.open
@@ -183,12 +203,18 @@ func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
+		defer timer.Stop()
 		page, err := session.SearchHistoryChanges(ctx, query, cursor, func(progress repository.HistoryChangePage) {
+			timer.Reset(historyChangesIdleTimeout)
 			publish(progress, false, nil)
 		})
 		publish(page, true, err)
 	}()
 }
+
+// historyChangesIdleTimeout ends a search that has made no progress for this
+// long.
+const historyChangesIdleTimeout = 45 * time.Second
 
 func (a *app) historyChangesModal() {
 	search := &a.historyChanges
@@ -393,7 +419,7 @@ func (a *app) historyChangesResults() {
 	}
 	ui.DynamicOn(live(func() shown {
 		return shown{search.started, search.loading, search.draft != search.applied, search.token,
-			len(search.page.Hits), search.page.Scanned, search.stopped, search.err}
+			len(search.page.Hits), search.carried + search.page.Scanned, search.stopped, search.err}
 	}), func(now shown) {
 		if !now.started {
 			return
@@ -496,6 +522,7 @@ func (a *app) historyChangesFooter() {
 					if count := len(search.previous); count > 0 {
 						cursor := search.previous[count-1]
 						search.previous = search.previous[:count-1]
+						search.carried = 0
 						a.readHistoryChanges(cursor)
 					}
 				}))
@@ -509,6 +536,7 @@ func (a *app) historyChangesFooter() {
 					if search.page.Scanned > 0 {
 						search.previous = append(search.previous, search.page.Start)
 					}
+					search.carried = 0
 					a.readHistoryChanges(search.page.Next)
 				}))
 			}

@@ -3,6 +3,7 @@ package i18n
 // jj support: the Settings switch and the marks of jj commits in History.
 var jjTranslations = map[string]map[string]string{
 	"zh-Hans": {
+		"Loading the operation":         "正在读取操作",
 		"%d more commits are not shown": "还有 %d 个提交未显示",
 		"%d more files are not shown":   "还有 %d 个文件未显示",
 		"Loading the operation…":        "正在读取操作…",
@@ -34,6 +35,7 @@ var jjTranslations = map[string]map[string]string{
 		"Immutable":            "不可变",
 	},
 	"zh-Hant": {
+		"Loading the operation":         "正在讀取操作",
 		"%d more commits are not shown": "還有 %d 個提交未顯示",
 		"%d more files are not shown":   "還有 %d 個檔案未顯示",
 		"Loading the operation…":        "正在讀取操作…",
@@ -65,6 +67,7 @@ var jjTranslations = map[string]map[string]string{
 		"Immutable":            "不可變",
 	},
 	"ja": {
+		"Loading the operation":         "操作を読み込んでいます",
 		"%d more commits are not shown": "他に %d 件のコミットは表示されていません",
 		"%d more files are not shown":   "他に %d 件のファイルは表示されていません",
 		"Loading the operation…":        "操作を読み込んでいます…",
@@ -96,6 +99,7 @@ var jjTranslations = map[string]map[string]string{
 		"Immutable":            "変更不可",
 	},
 	"es": {
+		"Loading the operation":         "Cargando la operación",
 		"%d more commits are not shown": "%d commits más no se muestran",
 		"%d more files are not shown":   "%d archivos más no se muestran",
 		"Loading the operation…":        "Cargando la operación…",
@@ -127,6 +131,7 @@ var jjTranslations = map[string]map[string]string{
 		"Immutable":            "Inmutable",
 	},
 	"fr": {
+		"Loading the operation":         "Chargement de l’opération",
 		"%d more commits are not shown": "%d commits de plus ne sont pas affichés",
 		"%d more files are not shown":   "%d fichiers de plus ne sont pas affichés",
 		"Loading the operation…":        "Chargement de l’opération…",

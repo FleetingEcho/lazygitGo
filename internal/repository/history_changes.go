@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -19,12 +20,24 @@ const (
 	// ends with a manual "Continue", so a small window made a rare string cost
 	// hundreds of clicks. The page timeout still ends a slow one gracefully
 	// with a resumable partial result.
-	historyChangeWindow = 2000
+	historyChangeWindow = 20000
 	historyChangeLimit  = 50
-	historyChangeBatch  = 25
-	// Over SSH every batch is a round trip, so batches are larger.
-	historyChangeRemoteBatch = 100
+	// A chunk is the commits one Git process searches. Git's diff-based search
+	// reads about two thousand commits a second on one core, so chunks run side
+	// by side, up to historyChangeWorkers at a time, and their hits are taken in
+	// history order. Over SSH every chunk is a round trip, so fewer run at once.
+	historyChangeBatch       = 1000
+	historyChangeRemoteBatch = 2000
+	historyChangeRemoteWorks = 2
 )
+
+// historyChangeWorkers is how many chunks are searched at once.
+func historyChangeWorkers(remote bool) int {
+	if remote {
+		return historyChangeRemoteWorks
+	}
+	return max(2, min(runtime.NumCPU(), 8))
+}
 
 type HistoryChangeQuery struct {
 	Text        string
@@ -106,12 +119,17 @@ func (s *gitSession) SearchHistoryChanges(ctx context.Context, query HistoryChan
 			cursor.revisions = revisions
 			page.Start, page.Next = cursor, cursor
 		}
-		args := []string{"rev-list", "--stdin", "--no-merges", "--max-count=" + strconv.Itoa(historyChangeWindow+1), "--skip=" + strconv.Itoa(cursor.offset)}
+		args := []string{"--literal-pathspecs", "rev-list", "--stdin", "--no-merges", "--max-count=" + strconv.Itoa(historyChangeWindow+1), "--skip=" + strconv.Itoa(cursor.offset)}
 		if !query.Since.IsZero() {
 			args = append(args, "--since-as-filter="+query.Since.Format(time.RFC3339))
 		}
 		if !query.Until.IsZero() {
 			args = append(args, "--until="+query.Until.Format(time.RFC3339))
+		}
+		if scope != "." {
+			// Only the commits that touch the path can hold a hit, and Git finds
+			// them from its commit-graph without reading the others.
+			args = append(args, "--", scope)
 		}
 		output, err := s.historyChangeGit(ctx, cursor.revisions, args...)
 		if err != nil {
@@ -137,18 +155,59 @@ func (s *gitSession) SearchHistoryChanges(ctx context.Context, query HistoryChan
 	if scope != "." {
 		args = append(args, scope)
 	}
+	remote := s.remote != nil
 	batchSize := historyChangeBatch
-	if s.remote != nil {
+	if remote {
 		batchSize = historyChangeRemoteBatch
 	}
-	for page.Scanned < min(historyChangeWindow, len(candidates)) {
-		end := min(page.Scanned+batchSize, historyChangeWindow, len(candidates))
-		batch := candidates[page.Scanned:end]
-		output, err := s.historyChangeGit(ctx, strings.Join(batch, "\n")+"\n", args...)
-		if err != nil {
+	total := min(historyChangeWindow, len(candidates))
+	chunks := (total + batchSize - 1) / batchSize
+	type chunkResult struct {
+		output string
+		err    error
+	}
+	results := make([]chan chunkResult, chunks)
+	for i := range results {
+		results[i] = make(chan chunkResult, 1)
+	}
+	searchCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	// A permit is held from a chunk's start until the page has taken its
+	// result, so the search never runs further ahead than the workers.
+	permits := make(chan struct{}, historyChangeWorkers(remote))
+	go func() {
+		for i := 0; i < chunks; i++ {
+			select {
+			case permits <- struct{}{}:
+			case <-searchCtx.Done():
+				return
+			}
+			go func(i int) {
+				batch := candidates[i*batchSize : min((i+1)*batchSize, total)]
+				output, err := s.historyChangeGit(searchCtx, strings.Join(batch, "\n")+"\n", args...)
+				results[i] <- chunkResult{output, err}
+			}(i)
+		}
+	}()
+	for i := 0; i < chunks; i++ {
+		if err := ctx.Err(); err != nil {
 			return page, err
 		}
-		hits := historyChangeHits(output)
+		var result chunkResult
+		select {
+		case result = <-results[i]:
+		case <-ctx.Done():
+			return page, ctx.Err()
+		}
+		<-permits
+		if err := ctx.Err(); err != nil {
+			return page, err
+		}
+		if result.err != nil {
+			return page, result.err
+		}
+		batch := candidates[i*batchSize : min((i+1)*batchSize, total)]
+		hits := historyChangeHits(result.output)
 		for _, hash := range batch {
 			page.Scanned++
 			if hit, ok := hits[hash]; ok {
@@ -161,7 +220,7 @@ func (s *gitSession) SearchHistoryChanges(ctx context.Context, query HistoryChan
 		page.Next.offset = cursor.offset + page.Scanned
 		page.More = page.Scanned < len(candidates)
 		if publish != nil {
-			// Later batches only append. Restrict capacity for the consumer.
+			// Later chunks only append. Restrict capacity for the consumer.
 			progress := page
 			progress.Hits = progress.Hits[:len(progress.Hits):len(progress.Hits)]
 			publish(progress)
