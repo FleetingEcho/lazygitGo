@@ -10,11 +10,20 @@ func (a *app) repositoryCapabilities() repository.RepositoryCapabilities {
 			return session.Capabilities()
 		}
 	}
+	if a != nil && a.jjMode() {
+		return repository.RepositoryCapabilities{}
+	}
 	return repository.RepositoryCapabilities{MutateGitWorkspace: true, SyncCurrentBranch: true}
 }
 
 func (a *app) canMutateGitWorkspace() bool {
 	return a.repositoryCapabilities().MutateGitWorkspace
+}
+
+// A failed jj probe permits browsing only. Active jj sessions still support
+// native fetch and the explicit tag actions.
+func (a *app) canFetchAndTag() bool {
+	return a.canMutateGitWorkspace() || a.jjMode()
 }
 
 func (a *app) canSyncCurrentBranch() bool {
@@ -36,10 +45,14 @@ func (a *app) allowsRepositoryShortcut(command keyboardCommand) bool {
 		return false
 	case "History and graph", "Historical files":
 		switch command.keys {
-		case "y", "h", "H", "T", "Ctrl+Space":
+		case "T":
+			return a.canFetchAndTag()
+		case "y", "h", "H":
 			return true
 		}
 		return false
+	case "Tags":
+		return a.canFetchAndTag()
 	case "Branches":
 		return command.keys == "y" || command.keys == "Shift+G"
 	case "Remote branches", "Stash", "Submodules":

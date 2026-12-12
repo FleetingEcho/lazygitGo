@@ -618,7 +618,7 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 
 func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	item, ok := a.selectedChangeRequest()
-	if !ok || a.session == nil || a.changeRequests.mutationBusy {
+	if !ok || a.session == nil || !a.canMutateGitWorkspace() || a.changeRequests.mutationBusy {
 		return
 	}
 	runner, ok := a.session.(forgeCommandSession)
@@ -823,39 +823,9 @@ func (a *app) changeRequestRemoteProject() (provider, project string) {
 		}
 	}
 	for _, remote := range a.snapshot.Remotes {
-		web := a.remoteWebAddress(remote)
-		parsed, err := url.Parse(web)
-		if err != nil || !strings.Contains(strings.Trim(parsed.Path, "/"), "/") {
+		remoteProvider, remoteProject := a.requestRemoteProject(remote, account, bound)
+		if remoteProject == "" {
 			continue
-		}
-		parsed.Path = remoteWebRepositoryPath(parsed.Path)
-		parsed.RawPath, parsed.RawQuery, parsed.Fragment = "", "", ""
-		parsed.ForceQuery = false
-		remoteProject := parsed.String()
-		var remoteProvider string
-		if bound {
-			host := strings.ToLower(parsed.Hostname())
-			if host != hostingHostname(account.URL) && !slices.Contains(account.Aliases, host) {
-				continue
-			}
-			remoteProject, err = url.JoinPath(account.URL, parsed.EscapedPath())
-			if err != nil {
-				continue
-			}
-			remoteProvider = account.Provider
-		} else {
-			switch strings.ToLower(parsed.Hostname()) {
-			case "github.com":
-				remoteProvider = hostingProviderGitHub
-			case "gitlab.com":
-				remoteProvider = hostingProviderGitLab
-			case "bitbucket.org":
-				remoteProvider = hostingProviderBitbucket
-			case "codeberg.org":
-				remoteProvider = hostingProviderGitea
-			default:
-				continue
-			}
 		}
 		if remote.Name == upstream {
 			return remoteProvider, remoteProject
@@ -865,6 +835,44 @@ func (a *app) changeRequestRemoteProject() (provider, project string) {
 		}
 	}
 	return provider, project
+}
+
+func (a *app) requestRemoteProject(remote repository.Remote, account hostingAccount, bound bool) (string, string) {
+	web := a.remoteWebAddress(remote)
+	parsed, err := url.Parse(web)
+	if err != nil || !strings.Contains(strings.Trim(parsed.Path, "/"), "/") {
+		return "", ""
+	}
+	parsed.Path = remoteWebRepositoryPath(parsed.Path)
+	parsed.RawPath, parsed.RawQuery, parsed.Fragment = "", "", ""
+	parsed.ForceQuery = false
+	remoteProject := parsed.String()
+	var remoteProvider string
+	if bound {
+		host := strings.ToLower(parsed.Hostname())
+		if host != hostingHostname(account.URL) && !slices.Contains(account.Aliases, host) {
+			return "", ""
+		}
+		remoteProject, err = url.JoinPath(account.URL, parsed.EscapedPath())
+		if err != nil {
+			return "", ""
+		}
+		remoteProvider = account.Provider
+	} else {
+		switch strings.ToLower(parsed.Hostname()) {
+		case "github.com":
+			remoteProvider = hostingProviderGitHub
+		case "gitlab.com":
+			remoteProvider = hostingProviderGitLab
+		case "bitbucket.org":
+			remoteProvider = hostingProviderBitbucket
+		case "codeberg.org":
+			remoteProvider = hostingProviderGitea
+		default:
+			return "", ""
+		}
+	}
+	return remoteProvider, remoteProject
 }
 
 func (a *app) changeRequestProjectLabel() string {
@@ -1035,8 +1043,13 @@ func (a *app) changeRequestListPane() {
 			ui.Box().Style(s.Grow(1))
 			listRefreshButton(listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
 				busy: func() bool { return cr.loading }, run: a.refreshChangeRequests})
-			a.requestPageButton("New pull request", "Open the page that creates a pull or merge request", plusIcon,
-				func() string { create, _ := a.changeRequestToolbarURLs(); return create })
+			if a.jjMode() {
+				flatIconButton("New pull request", "Open the page that creates a pull or merge request", plusIcon, 14, 3,
+					func() bool { return a.actionBusy || a.openExternalURL == nil }, a.openJJRequestForm)
+			} else if a.canMutateGitWorkspace() {
+				a.requestPageButton("New pull request", "Open the page that creates a pull or merge request", plusIcon,
+					func() string { create, _ := a.changeRequestToolbarURLs(); return create })
+			}
 			a.requestPageButton("Issues", "Open this project's issues in your browser", issueIcon,
 				func() string { _, issues := a.changeRequestToolbarURLs(); return issues })
 			flatIconButton("Connect host", "Set the server address and access token", settingsIcon, 14, 3,
@@ -1443,6 +1456,9 @@ func (a *app) changeRequestUpdateNotice(item forge.ChangeRequest) {
 	}
 	ui.Row().Style(s.Gap(10), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		ui.Text(message).Style(s.TextColor(color), s.FontWeight(s.Bold))
+		if !a.canMutateGitWorkspace() {
+			return
+		}
 		navButton(tr("Update branch")).
 			Disabled(liveBool(func() bool { return a.actionBusy || a.session == nil || a.requestRemoteName() == "" })).
 			Tooltip(tr("Check the branch out and rebase it onto the target branch")).
@@ -2993,6 +3009,9 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services uiServices) {
 		sub.Item(tr("Source branch name")).Disabled(item.SourceBranch == "").OnClick(handler(func() {
 			a.notifyCopied(services, "branch name", item.SourceBranch)
 		}))
+		if !a.canMutateGitWorkspace() {
+			return
+		}
 		sub.Item(tr("Checkout command")).Disabled(command == "").OnClick(handler(func() {
 			a.notifyCopied(services, "checkout command", command)
 		}))

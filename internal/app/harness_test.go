@@ -311,6 +311,8 @@ func (h *harness) requireMenuLabels(t *testing.T, want ...string) {
 var commitMenuGroups = func() map[string]string {
 	groups := map[string][]string{
 		"Custom Patch": {"Add all files to Custom Patch", "Review Custom Patch"},
+		"Rewrite change": {"Rebase change…", "Squash into parent…", "Split change…", "Restore files from parent…",
+			"Abandon change…", "Duplicate change", "Absorb into ancestors", "Evolution log…"},
 		"Copy": {"Copy commit hash", "Copy short hash", "Copy subject", "Copy commit message",
 			"Copy author", "Copy web URL", "Copy patch"},
 		"Rewrite history": {"Mark as base commit for rebase", "Cancel marked base commit", "Open Rebase TODO",

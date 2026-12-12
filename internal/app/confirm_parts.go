@@ -17,8 +17,9 @@ type confirmChoice struct {
 // the files a merge would conflict on. Its text is already translated.
 type confirmNotice struct {
 	// title is the finding in one line; items are listed under it.
-	title string
-	items []string
+	title      string
+	items      []string
+	commitRows bool
 	// warn colors the box as a warning rather than as good news.
 	warn bool
 	// busy shows the title beside a spinner while the finding is looked for.
@@ -119,7 +120,7 @@ func confirmNoticeBox(notice func() confirmNotice) {
 				})
 			}
 			if len(now.items) > 0 {
-				confirmNoticeItems(now.items)
+				confirmNoticeItems(now.items, now.commitRows)
 			}
 		})
 	})
@@ -133,14 +134,18 @@ const (
 
 // confirmNoticeItems lists a notice's items, building only the rows in view: a
 // merge can conflict on thousands of files.
-func confirmNoticeItems(items []string) {
+func confirmNoticeItems(items []string, commits bool) {
+	icon := fileIcon
+	if commits {
+		icon = commitIcon
+	}
 	rows := make([]int, len(items))
 	for i := range rows {
 		rows[i] = i
 	}
 	ui.List(rows, func(row int) int { return row }, func(row int, _ ui.ListRow) {
 		ui.Row().Style(s.Width(s.Fill), s.Height(confirmNoticeRowHeight), s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Icon(fileIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 			ui.Text(items[row]).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), smallText(1)).Tooltip(items[row])
 		})
 	}).RowHeight(confirmNoticeRowHeight).Label(tr("Details")).Style(s.Width(s.Fill), s.NoShrink(true),

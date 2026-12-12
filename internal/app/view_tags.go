@@ -108,7 +108,7 @@ func (a *app) confirmDeleteSelectedTag() {
 }
 
 func (a *app) confirmDeleteTag(tag repository.Tag) {
-	if a.actionBusy || a.session == nil {
+	if a.actionBusy || a.session == nil || !a.canFetchAndTag() {
 		return
 	}
 	a.askConfirm(confirmRequest{
@@ -163,7 +163,7 @@ func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 		a.openTagAction(tag, tagActionShowInGraph)
 	}))
 	m.Separator()
-	m.Item(tr("Push tag")).Shortcut(a.menuKey("Tags", ui.Shift, ui.KeyP)).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
+	m.Item(tr("Push tag")).Shortcut(a.menuKey("Tags", ui.Shift, ui.KeyP)).Disabled(a.actionBusy || !a.canFetchAndTag() || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
 		a.selectedTag, a.selectedTagRow = item.source, at
 		if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
 			a.tagRemote = a.snapshot.Remotes[0].Name
@@ -178,11 +178,11 @@ func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 		a.notifyCopied(services, "tag name", tag.Name)
 	}))
 	m.Separator()
-	m.Item(tr("Delete tag")).Shortcut(a.menuKey("Tags", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
+	m.Item(tr("Delete tag")).Shortcut(a.menuKey("Tags", 0, ui.KeyD)).Disabled(a.actionBusy || !a.canFetchAndTag()).OnClick(handler(func() {
 		a.selectedTag, a.selectedTagRow = item.source, at
 		a.confirmDeleteTag(tag)
 	}))
-	m.Item(tr("Delete remote tag")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
+	m.Item(tr("Delete remote tag")).Disabled(a.actionBusy || !a.canFetchAndTag() || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
 		a.openDeleteRemoteTag(tag)
 	}))
 }
@@ -230,15 +230,12 @@ func (a *app) tagsView() {
 }
 
 func (a *app) tagListPane() {
-	busy := func() bool { return a.actionBusy }
+	busy := func() bool { return a.actionBusy || !a.canFetchAndTag() }
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
 		paneTitleAction(tagsIcon, "Repository tags", a.repositoryRefresh("Refresh tags", "Read the tags again (F5)"),
-			"Create tag", "Tag a commit", busy, func() {
-				a.showTagForm = true
-				a.tagRef = "HEAD"
-			}, func() {
+			"Create tag", "Tag a commit", busy, a.openTagForm, func() {
 				flatIconButton("Fetch tags", "Fetch every tag the remotes have (git fetch --tags)", fetchIcon, 14, 3,
-					func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }, a.beginFetchTags)
+					func() bool { return a.actionBusy || !a.canFetchAndTag() || len(a.snapshot.Remotes) == 0 }, a.beginFetchTags)
 			}, a.tagSelectionModeButton, func() {
 				a.listFilterButton(&a.tagFilterState, a.tagFilterSpec())
 			}, func() {
@@ -355,7 +352,7 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 			redraw()
 		}
 	})
-	busy := func() bool { return a.actionBusy }
+	busy := func() bool { return a.actionBusy || !a.canFetchAndTag() }
 	detail := func() (repository.TagDetails, bool) { return a.selectedTagDetail(tag) }
 	run := func(action tagAction) func() {
 		return func() {
@@ -371,7 +368,7 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 		}
 		return ""
 	}
-	noRemote := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }
+	noRemote := func() bool { return a.actionBusy || !a.canFetchAndTag() || len(a.snapshot.Remotes) == 0 }
 	defaultRemote := func() {
 		if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
 			a.tagRemote = a.snapshot.Remotes[0].Name
@@ -388,14 +385,14 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 		}, run(tagActionCompare))
 		iconTextButtonState("Merge tag", "Merge this tag into the current branch", mergeIcon, true, func() bool {
 			_, ready := detail()
-			return !ready || mergeReason() != ""
+			return !a.canMutateGitWorkspace() || a.actionBusy || !ready || mergeReason() != ""
 		}, run(tagActionMerge)).Tooltip(live(func() string {
 			if reason := mergeReason(); reason != "" {
 				return reason
 			}
 			return tr("Merge this tag into the current branch")
 		}))
-		iconTextButtonState("Create branch", "Create and check out a branch at this tag", branchIcon, false, notReady,
+		iconTextButtonState("Create branch", "Create and check out a branch at this tag", branchIcon, false, func() bool { return !a.canMutateGitWorkspace() || notReady() },
 			run(tagActionCreateBranch))
 		iconButton("Show target in Graph", "Show this tag's target commit in Graph", graphIcon, func() bool {
 			return notReady() || !a.sectionVisible(sectionGraph)
@@ -468,7 +465,7 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 // beginFetchTags downloads the tags the remotes have. It only adds tags, so it
 // runs at once, as Fetch does.
 func (a *app) beginFetchTags() {
-	if a.actionBusy || a.session == nil {
+	if a.actionBusy || a.session == nil || !a.canFetchAndTag() {
 		return
 	}
 	if _, ok := a.session.(repository.TagFetchSession); !ok {

@@ -149,6 +149,24 @@ func (s *shell) dynamicCommandSpecs(ctx commandContext) []commandSpec {
 			})
 		}
 	case '@':
+		if !a.canMutateGitWorkspace() {
+			add := func(name, ref string) {
+				specs = append(specs, commandSpec{
+					ID: commandID("branches/graph/" + ref), Label: name, Detail: "Open in graph", Group: commandGroupBranches, Prefix: '@', Glyph: graphIcon, Resolve: repositoryState,
+					Run: func(ctx commandContext) { ctx.App.openBranchInGraph(ref) },
+				})
+			}
+			for _, b := range a.snapshot.Branches {
+				add(branchDisplay(b), b.Name)
+			}
+			for _, r := range a.snapshot.Remotes {
+				for _, b := range r.Branches {
+					name := r.Name + "/" + b.Name
+					add(name, "refs/remotes/"+name)
+				}
+			}
+			break
+		}
 		for _, branch := range a.snapshot.Branches {
 			branch := branch
 			name := branchDisplay(branch)
@@ -314,7 +332,7 @@ func (a *app) revealChangedFile(path string) {
 // commands: apply or pop a stash, fetch or browse a remote. They resolve like
 // any command, so a busy repository disables them with the usual reason.
 func workspaceObjectSpecs(a *app) []commandSpec {
-	var specs []commandSpec
+	specs := jjSetupSpecs(a)
 	stashes := a.snapshot.Stashes
 	if len(stashes) > 20 {
 		stashes = stashes[:20]
@@ -521,7 +539,7 @@ func firstWord(line string) string {
 // mode and offers to search the host for text the loaded page may not hold.
 func changeRequestPaletteSpecs(a *app, rest string) []commandSpec {
 	state := &a.changeRequests
-	if a.session == nil {
+	if a.session == nil || a.jjMode() {
 		return nil
 	}
 	if !state.loaded && !state.loading {
@@ -573,4 +591,16 @@ func changeRequestPaletteSpecs(a *app, rest string) []commandSpec {
 		})
 	}
 	return specs
+}
+
+// jjSetupSpecs offers to add jj to a Git repository that has none.
+func jjSetupSpecs(a *app) []commandSpec {
+	if a.settings.DisableJJ || a.jjMode() || len(a.snapshot.Warnings) > 0 {
+		return nil
+	}
+	return []commandSpec{{
+		ID: "jj/init", Label: "Set up jj here…", Keywords: []string{"jj", "jujutsu", "init", "colocate"},
+		Group: commandGroupRepository, Glyph: historyIcon, Resolve: repositoryState,
+		Run: func(ctx commandContext) { ctx.App.initJJ() },
+	}}
 }

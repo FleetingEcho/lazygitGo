@@ -78,10 +78,10 @@ func (a *app) commitTypeChips(setSummary func(string)) {
 	ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 		for _, kind := range commitTypes {
 			chip := settingsChoiceChip(kind.Name, tr(kind.Hint), func() bool {
-				return summaryCommitType(a.commitSummary) == kind.Name
+				return summaryCommitType(a.commitTitle()) == kind.Name
 			})
 			chip.Children(func() { ui.Text(kind.Name).Style(s.SingleLine(true)) })
-			chip.OnClick(handler(func() { setSummary(withCommitType(a.commitSummary, kind.Name)) }))
+			chip.OnClick(handler(func() { setSummary(withCommitType(a.commitTitle(), kind.Name)) }))
 		}
 	})
 }
@@ -99,7 +99,7 @@ func (a *app) commitSummaryCounter() {
 		ui.Spacer()
 		flatIconButton("Commit format check", tr("Check summaries against this repository's own pattern"), filterIcon, 13, 4,
 			nil, a.openCommitPattern)
-		length := live(func() int { return summaryLength(a.commitSummary) })
+		length := live(func() int { return summaryLength(a.commitTitle()) })
 		ui.Text(func() string { return fmt.Sprintf("%d/%d", length(), commitSummaryLimit) }).Style(smallText(1), s.Dynamic(func() s.Attr {
 			if length() > commitSummaryLimit {
 				return s.Of(s.TextColor(s.Palette.Danger), s.FontWeight(s.Bold))

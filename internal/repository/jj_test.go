@@ -19,8 +19,13 @@ func TestGitCommandAllowedInJJ(t *testing.T) {
 		{[]string{"git", "status", "--porcelain=v2"}, true},
 		{[]string{"git", "-c", "core.quotepath=false", "log", "--all"}, true},
 		{[]string{"git", "--no-optional-locks", "diff", "HEAD"}, true},
-		{[]string{"git", "fetch", "origin"}, true},
-		{[]string{"git", "push", "origin", "main"}, true},
+		{[]string{"git", "fetch", "origin"}, false},
+		{[]string{"git", "push", "origin", "main"}, false},
+		{[]string{"git", "push", "origin", "--delete", "main"}, false},
+		{[]string{"git", "push", "origin", "tag", "v1"}, true},
+		{[]string{"git", "fetch", "origin", "refs/heads/main:refs/heads/main"}, false},
+		{[]string{"git", "remote", "remove", "origin"}, false},
+		{[]string{"git", "remote", "-v"}, true},
 		{[]string{"git", "tag", "-a", "v1", "-m", "v1"}, true},
 		{[]string{"git", "config", "--local", "--get-regexp", "^remote"}, true},
 		{[]string{"git", "config", "user.name", "x"}, false},
@@ -309,6 +314,29 @@ func TestJJChangesUsesMergedParentsAndNativeConflicts(t *testing.T) {
 	if len(snapshot.Files) != 2 {
 		t.Fatalf("got %+v, want only the merge edit and conflict", snapshot.Files)
 	}
+	view := snapshot.ReadContext(ctx)
+	compared, err := session.CompareFiles(view, "main", "@", DiffOptions{})
+	if err != nil || len(compared) != 4 {
+		t.Fatalf("conflict comparison paths %+v, %v", compared, err)
+	}
+	for _, file := range compared {
+		if file.LinesSkipped || file.LinesAdded == 0 {
+			t.Errorf("missing stats %+v", file)
+		}
+		if file.Path == "a.txt" {
+			patch, err := session.CompareFileDiff(view, "main", "@", file, DiffOptions{})
+			if err != nil || !strings.Contains(patch.Patch, "left") || !strings.Contains(patch.Patch, "right") || strings.Contains(patch.Patch, "left.txt") {
+				t.Fatalf("single conflict %v %s", err, patch.Patch)
+			}
+		}
+	}
+	patch, err := session.CompareDiff(view, "main", "@", DiffOptions{})
+	if err != nil || strings.Contains(patch.Patch, ".jjconflict-") || strings.Contains(patch.Patch, "JJ-CONFLICT-README") || !strings.Contains(patch.Patch, "right") {
+		t.Fatalf("conflict comparison %v %s", err, patch.Patch)
+	}
+	if _, err := session.CompareFiles(view, "@-", "@", DiffOptions{}); err == nil {
+		t.Error("accepted ambiguous parents")
+	}
 	for _, file := range snapshot.Files {
 		diff, err := session.Diff(ctx, file, DiffOptions{ContextLines: 3})
 		if err != nil {
@@ -401,7 +429,7 @@ func TestJJCompareNamesCommitsWithJJ(t *testing.T) {
 		t.Fatal(err)
 	}
 	comparer := session.(*gitSession)
-	for _, ends := range [][2]string{{"main", "@"}, {"main", "side"}, {"refs/heads/main", "HEAD"}} {
+	for _, ends := range [][2]string{{"main", "@"}, {"@-", "@"}, {"main", "side"}, {"refs/heads/main", "HEAD"}} {
 		comparison, err := comparer.CompareCommits(snapshot.ReadContext(ctx), ends[0], ends[1], 10)
 		if err != nil || len(comparison.Ahead) != 1 || comparison.Ahead[0].Subject != "side" || len(comparison.Behind) != 0 {
 			t.Errorf("compare %v: %+v, %v; want one commit, side, ahead", ends, comparison, err)
@@ -451,10 +479,14 @@ func TestJJWriteDescribesAndCommitsTheWorkingCopy(t *testing.T) {
 	session := openJJ(t, dir, true)
 	ctx := context.Background()
 	writer := session.(JJWriteSession)
-	if err := writer.JJDescribe(ctx, ""); err == nil {
+	before := jjTestView(t, session.(*gitSession)).ReadContext(ctx)
+	if err := writer.JJDescribe(ctx, "missing view"); !errors.Is(err, ErrJJWorkingCopyChanged) {
+		t.Fatalf("unguarded describe = %v", err)
+	}
+	if err := writer.JJDescribe(before, ""); err == nil {
 		t.Error("an empty description was accepted")
 	}
-	if err := writer.JJDescribe(ctx, "add the new file"); err != nil {
+	if err := writer.JJDescribe(before, "add the new file"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err := session.Snapshot(ctx)
@@ -465,7 +497,7 @@ func TestJJWriteDescribesAndCommitsTheWorkingCopy(t *testing.T) {
 	if !wc.WorkingCopy || wc.Subject != "add the new file" || wc.Empty {
 		t.Fatalf("after Describe the working copy is %+v", wc)
 	}
-	if err := writer.JJCommit(ctx, "add the new file, finished"); err != nil {
+	if err := writer.JJCommit(snapshot.ReadContext(ctx), "add the new file, finished"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err = session.Snapshot(ctx)
@@ -547,7 +579,8 @@ func TestJJOperationChangesReadsAnOperation(t *testing.T) {
 	dir := newJJRepository(t)
 	session := openJJ(t, dir, true)
 	ctx := context.Background()
-	if err := session.(JJWriteSession).JJDescribe(ctx, "a new description"); err != nil {
+	before := jjTestView(t, session.(*gitSession))
+	if err := session.(JJWriteSession).JJDescribe(before.ReadContext(ctx), "a new description"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err := session.Snapshot(ctx)
@@ -613,5 +646,99 @@ func TestLimitOperationChangesBoundsAHugeOperation(t *testing.T) {
 	}
 	if len(first.Files[0].Patch) > MaxOperationPatch || !strings.HasSuffix(first.Files[0].Patch, "\n") {
 		t.Errorf("patch is %d bytes", len(first.Files[0].Patch))
+	}
+}
+
+func TestJJSnapshotReportsSkippedFiles(t *testing.T) {
+	dir := newJJRepository(t)
+	writeFile(t, filepath.Join(dir, "big.bin"), strings.Repeat("a", 1048577))
+	s := openJJ(t, dir, true)
+	ctx := context.Background()
+	snap, err := s.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(snap.Warnings, " "), "big.bin") {
+		t.Errorf("skipped file not reported: %v", snap.Warnings)
+	}
+	if err := s.(JJWriteSession).JJCommit(snap.ReadContext(ctx), "small file"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := s.Snapshot(ctx)
+	if err != nil || !strings.Contains(strings.Join(after.Warnings, " "), "big.bin") {
+		t.Fatalf("after commit: warnings %v, error %v", after.Warnings, err)
+	}
+}
+
+func TestJJStaleWrite(t *testing.T) {
+	dir := newJJRepository(t)
+	s := openJJ(t, dir, true).(*gitSession)
+	ctx := context.Background()
+	snap, err := s.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runJJ(t, dir, "new", "main", "-m", "new target")
+	before, err := s.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, write := range []func(context.Context, string) error{s.JJDescribe, s.JJCommit} {
+		if err := write(snap.ReadContext(ctx), "old draft"); err == nil {
+			t.Error("write to a different @ was accepted")
+		}
+	}
+	after, err := s.Snapshot(ctx)
+	if err != nil || before.HeadHash != after.HeadHash {
+		t.Fatalf("target changed %s -> %s: %v", before.HeadHash, after.HeadHash, err)
+	}
+}
+
+func TestJJProbeFailureKeepsGitReadOnly(t *testing.T) {
+	dir := newJJRepository(t)
+	runJJ(t, dir, "config", "set", "--repo", "revset-aliases.'immutable_heads()'", `"nonexistentref()"`)
+	s := openJJ(t, dir, true).(*gitSession)
+	snap, err := s.Snapshot(context.Background())
+	if err != nil || len(snap.Warnings) == 0 || s.JJ() {
+		t.Fatalf("fallback: warning=%v jj=%v err=%v", snap.Warnings, s.JJ(), err)
+	}
+	if caps := s.Capabilities(); caps.MutateGitWorkspace || caps.SyncCurrentBranch {
+		t.Errorf("fallback allows mutations: %+v", caps)
+	}
+	for _, args := range [][]string{{"git", "add", "a.txt"}, {"git", "tag", "v1"}, {"git", "fetch", "origin"}, {"git", "remote", "remove", "origin"}} {
+		if !errors.Is(s.jj.guard(args), ErrJJReadOnly) {
+			t.Errorf("fallback allowed %v", args)
+		}
+	}
+}
+
+func TestJJNativeRemoteFetch(t *testing.T) {
+	dir := newJJRepository(t)
+	src := newJJRepository(t)
+	runJJ(t, src, "bookmark", "create", "topic", "-r", "@")
+	runJJ(t, dir, "git", "remote", "add", "origin", src)
+	s := openJJ(t, dir, true).(*gitSession)
+	ctx := context.Background()
+	if err := s.FetchRemote(ctx, "origin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FetchPrune(ctx); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := s.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"topic@origin", "origin/topic", "refs/remotes/origin/topic"} {
+		files, err := s.CompareFiles(snap.ReadContext(ctx), "main", ref, DiffOptions{})
+		if err != nil || len(files) != 1 || files[0].Path != "new.txt" {
+			t.Errorf("compare %s: %+v %v", ref, files, err)
+		}
+	}
+	if err := s.FetchRemoteBranchToLocal(ctx, "origin", "topic"); err == nil || s.localBranchExists("topic") {
+		t.Error("fetch to local wrote a branch in jj mode")
 	}
 }

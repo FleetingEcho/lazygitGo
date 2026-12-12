@@ -127,7 +127,7 @@ func buildChangeRows(files []repository.File, search string, ignoreUntracked, me
 		if !pathMatches(query, file.Path) && !pathMatches(query, file.PreviousPath) {
 			continue
 		}
-		if file.HasMergeConflicts {
+		if file.HasMergeConflicts || file.JJConflict {
 			merge = append(merge, changeRow{file: file, merge: true})
 			continue
 		}
@@ -419,6 +419,10 @@ func (a *app) filesView() {
 	})
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
 		a.changesHeader()
+		ui.Show(live(func() bool { return !a.canMutateGitWorkspace() && len(a.snapshot.Warnings) > 0 }), func() {
+			warning := live(func() string { return strings.Join(a.snapshot.Warnings, "\n") })
+			ui.Text(warning).Style(s.TextColor(s.Palette.Warning), s.MaxHeight(68)).Tooltip(warning)
+		})
 		ui.Show(live(a.canMutateGitWorkspace), a.commitBox)
 		ui.Show(live(a.jjMode), a.jjCommitBox)
 		a.changesFilter()
@@ -1171,6 +1175,12 @@ func (a *app) stagedChangesActions() {
 }
 
 func (a *app) workingTreeChangesActions(count func() int) {
+	if a.jjMode() {
+		flatIconButton("New change on top", "New change on top", plusIcon, 14, 4, func() bool { return a.actionBusy || a.jjDraft.head != "" }, func() {
+			a.offerJJAction("New change on top", "@ "+shortJJHead(a.snapshot), repository.JJAction{Kind: repository.JJNew, Target: a.snapshot.HeadHash})
+		})
+		return
+	}
 	if !a.canMutateGitWorkspace() {
 		return
 	}
@@ -1509,13 +1519,28 @@ func (a *app) shownChangeFiles() int {
 // jjCommitBox describes the working-copy commit or finishes it. jj has no
 // staging area: the commit is the working copy, so there is nothing to select.
 func (a *app) jjCommitBox() {
+	ui.Show(live(a.jjDraftMoved), func() {
+		ui.Text(tr("The working copy changed. Review your draft before applying it.")).Style(s.TextColor(s.Palette.Warning))
+		ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+			navButton(tr("Use draft for current change")).OnClick(handler(func() { a.jjDraft.head = a.snapshot.HeadHash }))
+			navButton(tr("Reset")).OnClick(handler(func() { a.jjDraft = jjDraft{} }))
+		})
+	})
+	// One line, as in Git's box: the title, with the full form behind the icon.
 	ui.Row().Style(s.Align(s.Center), s.Padding(8), s.Gap(8), s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(2),
 		s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
-		input := ui.TextInputBase(bind(&a.commitSummary)).Placeholder(tr("Description"))
-		recordedField(input.Element).Label(tr("Description")).
-			Tooltip(tr("Description of the working-copy commit")).
-			Style(s.Grow(1), s.MinWidth(0), s.Height(34), s.Padding(0, 4, 0, 10))
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Padding(0, 4, 0, 10),
+			s.Height(34), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			cockpitRadius(0), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
+			input := ui.TextInputBase(bindFunc(a.jjTitle, a.editJJTitle)).Placeholder(tr("Description"))
+			input.Disabled(liveBool(func() bool { return a.actionBusy }))
+			recordedField(input.Element).Label(tr("Description")).
+				Tooltip(tr("Description of the working-copy commit")).
+				Style(s.Grow(1), s.MinWidth(0), s.Background(s.Transparent), s.BorderWidth(0), s.Padding(0), s.Height(30))
+			flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 5,
+				live(func() bool { return a.actionBusy }), func() { a.showCommitForm = true })
+		})
 		navButton(tr("Describe")).Style(s.NoShrink(true)).Disabled(live(func() bool { return !a.canJJWrite() })).
 			Tooltip(tr("Set the description of the working-copy commit")).OnClick(handler(func() { a.jjWrite(false) }))
 		navPrimaryButton(tr("Commit")).Style(s.NoShrink(true)).Disabled(live(func() bool { return !a.canJJWrite() })).
@@ -1524,9 +1549,82 @@ func (a *app) jjCommitBox() {
 	})
 }
 
+// jj keeps one description; its first line is the title and the rest, past the
+// blank line between them, the details.
+func (a *app) jjTitle() string {
+	title, _, _ := strings.Cut(a.jjMessage(), "\n")
+	return title
+}
+
+func (a *app) jjBody() string {
+	_, body, _ := strings.Cut(a.jjMessage(), "\n")
+	return strings.TrimPrefix(body, "\n")
+}
+
+func (a *app) editJJTitle(title string) { a.editJJParts(title, a.jjBody()) }
+
+func (a *app) editJJBody(body string) { a.editJJParts(a.jjTitle(), body) }
+
+func (a *app) editJJParts(title, body string) {
+	if body != "" {
+		title += "\n\n" + body
+	}
+	a.editJJMessage(title)
+}
+
+// commitTitle is the summary line being written, Git's or jj's.
+func (a *app) commitTitle() string {
+	if a.jjMode() {
+		return a.jjTitle()
+	}
+	return a.commitSummary
+}
+
+// commitFromForm is the form's primary action: Git's commit, or finishing the
+// jj working-copy commit.
+func (a *app) commitFromForm() {
+	if !a.jjMode() {
+		a.beginCommit()
+		return
+	}
+	if a.canJJWrite() {
+		a.showCommitForm = false
+		a.jjWrite(true)
+	}
+}
+
+func (a *app) canCommitForm() bool {
+	if a.jjMode() {
+		return a.canJJWrite()
+	}
+	return a.canCommit()
+}
+
+// A draft belongs to the immutable version first edited. Quiet refreshes may
+// replace the snapshot while the editor is open.
+type jjDraft struct{ head, message string }
+
+func (a *app) jjMessage() string {
+	if a.jjDraft.head != "" {
+		return a.jjDraft.message
+	}
+	return a.snapshot.JJDescription
+}
+
+func (a *app) editJJMessage(message string) {
+	if a.jjDraft.head == "" {
+		a.jjDraft.head = a.snapshot.HeadHash
+	}
+	a.jjDraft.message = message
+}
+
+func (a *app) jjDraftMoved() bool {
+	return a.jjDraft.head != "" && a.jjDraft.head != a.snapshot.HeadHash
+}
+
 // canJJWrite reports whether the description box can act.
 func (a *app) canJJWrite() bool {
-	return !a.actionBusy && strings.TrimSpace(a.commitSummary) != ""
+	return !a.actionBusy && a.jjMode() && a.snapshot.HeadHash != "" && !a.jjDraftMoved() && strings.TrimSpace(a.jjMessage()) != ""
 }
 
 // jjWrite describes the working-copy commit, or finishes it with the same
@@ -1535,7 +1633,9 @@ func (a *app) jjWrite(finish bool) {
 	if !a.canJJWrite() {
 		return
 	}
-	summary := strings.TrimSpace(a.commitSummary)
+	view := a.snapshot
+	description := strings.TrimSpace(a.jjMessage())
+	summary, _, _ := strings.Cut(description, "\n")
 	message := trf("Described %s", summary)
 	if finish {
 		message = trf("Committed %s", summary)
@@ -1546,8 +1646,11 @@ func (a *app) jjWrite(finish bool) {
 			return repository.ErrJJReadOnly
 		}
 		if finish {
-			return writer.JJCommit(ctx, summary)
+			return writer.JJCommit(view.ReadContext(ctx), description)
 		}
-		return writer.JJDescribe(ctx, summary)
-	}, func() { a.commitSummary = "" })
+		return writer.JJDescribe(view.ReadContext(ctx), description)
+	}, func() {
+		a.jjDraft = jjDraft{}
+		a.showJJWarnings()
+	})
 }

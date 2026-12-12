@@ -86,7 +86,7 @@ func (a *app) requestQuietRefresh() {
 			was, now := signSnapshotForWorkspace(a.snapshot, remote), signSnapshotForWorkspace(snapshot, remote)
 			// Worktree counts can change on their own, for example when the
 			// current branch starts tracking a different upstream.
-			if was == now && slices.Equal(a.snapshot.Worktrees, snapshot.Worktrees) {
+			if was == now && slices.Equal(a.snapshot.Warnings, snapshot.Warnings) && slices.Equal(a.snapshot.Worktrees, snapshot.Worktrees) {
 				// Empty directories do not alter the Git signature. Their matching
 				// quiet snapshot still completes the operation's refresh cycle.
 				a.code.filesOperationRefresh = false
@@ -131,7 +131,7 @@ func (a *app) fetchWithSetting(ctx context.Context, session repository.Session) 
 // fetchSuccessMessage names what the fetch did, so the toast matches the
 // action the user actually took.
 func (a *app) fetchSuccessMessage() string {
-	if a.settings.FetchPrune {
+	if a.settings.FetchPrune && !a.jjMode() {
 		return "Fetched from the remotes and pruned stale branches"
 	}
 	return "Fetched from the remotes"
@@ -145,7 +145,7 @@ func (a *app) fetchSuccessMessage() string {
 // more often than they asked for.
 func (a *app) maybeAutoFetch() {
 	interval := a.settings.AutoFetchInterval
-	if interval <= 0 {
+	if interval <= 0 || !a.canFetchAndTag() {
 		return
 	}
 	if a.session == nil || a.state != stateReady || a.actionBusy || a.repositoryDetailsLoading {
@@ -544,7 +544,7 @@ func refsSignature(snapshot repository.Snapshot) string {
 	for _, remote := range snapshot.Remotes {
 		fmt.Fprintf(&b, "%s\x00%v\x00%v\x00", remote.Name, remote.URLs, remote.PushURLs)
 		for _, branch := range remote.Branches {
-			fmt.Fprintf(&b, "%s\x00%s\x00", branch.Name, branch.RemoteName)
+			fmt.Fprintf(&b, "%s\x00%s\x00%+v\x00", branch.Name, branch.RemoteName, branch.JJBookmark)
 		}
 	}
 	for _, stash := range snapshot.Stashes {

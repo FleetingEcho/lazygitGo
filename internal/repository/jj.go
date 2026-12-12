@@ -48,24 +48,30 @@ func (j *jjState) fallbackWarning() string {
 // guard returns ErrJJReadOnly for a Git command that would change the
 // repository, when the session is in jj mode.
 func (j *jjState) guard(args []string) error {
-	if !j.enabled() || gitCommandAllowedInJJ(args) {
+	if j.fallbackWarning() != "" && len(args) > 0 && args[0] == "git" {
+		sub, _ := gitSubcommand(args[1:])
+		if sub == "fetch" || sub == "push" || sub == "tag" {
+			return ErrJJReadOnly
+		}
+	} else if !j.enabled() {
+		return nil
+	}
+	if gitCommandAllowedInJJ(args) {
 		return nil
 	}
 	return ErrJJReadOnly
 }
 
-// gitReadCommands never change refs, the index or the working tree. fetch,
-// push, tag and remote are allowed too: jj imports their ref changes on its
-// next command, which is what a user gets when they run them in a terminal.
+// Commands with both read and write forms are checked separately below.
 var gitReadCommands = map[string]bool{
 	"annotate": true, "archive": true, "blame": true, "cat-file": true, "check-attr": true,
 	"check-ignore": true, "check-ref-format": true, "cherry": true, "count-objects": true,
 	"describe": true, "diff": true, "diff-files": true, "diff-index": true, "diff-tree": true,
-	"fetch": true, "for-each-ref": true, "format-patch": true, "fsck": true, "grep": true,
+	"for-each-ref": true, "format-patch": true, "fsck": true, "grep": true,
 	"help": true, "interpret-trailers": true, "log": true, "ls-files": true, "ls-remote": true,
 	"ls-tree": true, "merge-base": true, "merge-tree": true, "name-rev": true, "patch-id": true,
-	"push": true, "range-diff": true, "remote": true, "rev-list": true, "rev-parse": true,
-	"shortlog": true, "show": true, "show-ref": true, "status": true, "tag": true, "var": true,
+	"range-diff": true, "rev-list": true, "rev-parse": true,
+	"shortlog": true, "show": true, "show-ref": true, "status": true, "var": true,
 	"verify-commit": true, "verify-tag": true, "version": true, "whatchanged": true,
 }
 
@@ -88,6 +94,21 @@ func gitCommandAllowedInJJ(args []string) bool {
 	case "":
 		// "git --version" and similar.
 		return true
+	case "tag":
+		return true
+	case "fetch":
+		// Native jj fetch handles branches. Keep the dedicated tag action.
+		return slices.Equal(rest, []string{"--tags"})
+	case "push":
+		// Only the explicit tag forms used by PushTag and DeleteRemoteTag.
+		if len(rest) < 2 || strings.HasPrefix(rest[0], "-") {
+			return false
+		}
+		return len(rest) == 3 && rest[1] == "tag" && !strings.HasPrefix(rest[2], "-") ||
+			len(rest) == 2 && rest[1] == "--tags" ||
+			len(rest) == 2 && strings.HasPrefix(rest[1], ":refs/tags/") && !strings.Contains(rest[1][1:], ":")
+	case "remote":
+		return first == "" || first == "get-url" || first == "show"
 	case "config":
 		return slices.ContainsFunc(rest, func(arg string) bool {
 			switch arg {
@@ -147,7 +168,7 @@ func gitSubcommand(args []string) (string, []string) {
 }
 
 // RepositoryCapabilities describes the native actions the session exposes.
-// Git fetches and tag actions remain available on a colocated repository;
+// Native jj fetch and explicit Git tag actions remain available in jj mode;
 // actions addressed to the current Git branch need an attached Git checkout.
 type RepositoryCapabilities struct {
 	MutateGitWorkspace bool
@@ -155,6 +176,6 @@ type RepositoryCapabilities struct {
 }
 
 func (s *gitSession) Capabilities() RepositoryCapabilities {
-	gitWorkspace := !s.jj.enabled()
+	gitWorkspace := !s.jj.enabled() && s.jj.fallbackWarning() == ""
 	return RepositoryCapabilities{MutateGitWorkspace: gitWorkspace, SyncCurrentBranch: gitWorkspace}
 }

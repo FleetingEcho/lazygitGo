@@ -22,7 +22,7 @@ const (
 // cleanCodeEntryName validates a single path component supplied by the Editor.
 func cleanCodeEntryName(name string) (string, bool) {
 	name = strings.TrimSpace(name)
-	if name == "" || name == "." || name == ".." || strings.EqualFold(name, ".git") {
+	if name == "" || name == "." || name == ".." || strings.EqualFold(name, ".git") || strings.EqualFold(name, ".jj") {
 		return "", false
 	}
 	if strings.ContainsAny(name, "/\\\x00") {

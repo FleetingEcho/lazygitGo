@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	s "github.com/egoist/mygo/style"
 	"strconv"
 	"strings"
@@ -34,6 +35,8 @@ type comparisonState struct {
 	files        []repository.CommitFile
 	filesLoading bool
 	filesError   string
+	// ambiguous is a ref that named several commits, to choose one of.
+	ambiguous *repository.AmbiguousRevisionError
 
 	fileSearch  string
 	fileRows    []fileTreeRow
@@ -103,6 +106,7 @@ func (a *app) resetComparison() {
 	a.compare.appliedOptions = repository.DiffOptions{}
 	a.compare.files = nil
 	a.compare.filesError = ""
+	a.compare.ambiguous = nil
 	a.compare.fileSearch = ""
 	a.compare.fileRows = nil
 	a.compare.selected = -1
@@ -150,6 +154,7 @@ func (a *app) beginCompare() {
 	a.resetCompareCommits()
 	a.compare.filesLoading = true
 	a.compare.filesError = ""
+	a.compare.ambiguous = nil
 	a.compare.selected = -1
 	a.compare.selectedRow = -1
 	a.compare.diffKey = ""
@@ -193,6 +198,7 @@ func (a *app) beginCompare() {
 			a.compare.filesLoading = false
 			if err != nil {
 				a.compare.filesError = safeError(err)
+				errors.As(err, &a.compare.ambiguous)
 				return a.workspaceTab == sectionCompare
 			}
 			if files == nil {
@@ -701,6 +707,7 @@ func (a *app) compareFileResults() {
 			ui.Column().Style(center, s.Gap(10)).Children(func() {
 				ui.Text(tr("The comparison could not be read.")).Style(s.FontWeight(s.Bold))
 				ui.Text(now.err).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
+				a.compareCandidates()
 				navButton(tr("Try again")).OnClick(handler(a.beginCompare))
 			})
 		case now.unread:
@@ -1012,5 +1019,28 @@ func comboEmpty(combo *ui.ComboboxParts, text string) {
 		ui.Row().Style(s.Padding(7, 10)).Children(func() {
 			ui.Text(text).Style(s.TextColor(s.Palette.TextMuted))
 		})
+	})
+}
+
+// compareCandidates lists what an ambiguous ref can mean. Choosing one puts
+// its full hash in the field that held the ref, and compares again.
+func (a *app) compareCandidates() {
+	failure := a.compare.ambiguous
+	if failure == nil {
+		return
+	}
+	ui.ScrollView().Label(tr("Choose a commit")).Style(s.Width(s.Percent(80)), s.MaxHeight(260), s.MinHeight(0)).Children(func() {
+		for _, commit := range failure.Candidates {
+			label := commit.ShortHash + " · " + commitSubject(commit)
+			navButton(label).Style(s.SingleLine(true), s.NoShrink(true)).Tooltip(commit.Hash).OnClick(handler(func() {
+				if strings.TrimSpace(a.compare.from) == failure.Expression {
+					a.compare.from = commit.Hash
+				}
+				if strings.TrimSpace(a.compare.to) == failure.Expression {
+					a.compare.to = commit.Hash
+				}
+				a.beginCompare()
+			}))
+		}
 	})
 }

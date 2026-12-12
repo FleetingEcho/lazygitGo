@@ -87,8 +87,12 @@ type ConflictStages struct {
 
 type Snapshot struct {
 	jjOperation string
-	Root        string
-	Branch      string
+	// JJStale is a jj workspace whose files are behind its recorded change.
+	JJStale       bool
+	JJWorkspaces  []JJWorkspace
+	JJDescription string
+	Root          string
+	Branch        string
 	// Warnings carries non-fatal problems found while reading the
 	// repository: optional data that could not be produced, like line
 	// statistics or the operation model, while the repository itself is
@@ -155,11 +159,13 @@ type Commit struct {
 	// reads. ChangeID stays the same when jj rewrites the commit.
 	ChangeID string
 	// OperationID is set on jj operation log entries. Such a row has no Commit ID.
-	OperationID OperationID
-	WorkingCopy bool
-	Empty       bool
-	Conflict    bool
-	Immutable   bool
+	OperationID   OperationID
+	JJWorkspace   string
+	JJDescription string
+	WorkingCopy   bool
+	Empty         bool
+	Conflict      bool
+	Immutable     bool
 }
 
 // IsInternalRecoveryMetadata reports whether the commit is the private archive
@@ -252,6 +258,7 @@ type CommitFile struct {
 }
 
 type Branch struct {
+	JJBookmark     JJBookmarkState
 	Name           string
 	DisplayName    string
 	Head           bool
@@ -275,6 +282,7 @@ type Remote struct {
 }
 
 type RemoteBranch struct {
+	JJBookmark JJBookmarkState
 	Name       string
 	RemoteName string
 }
@@ -1131,30 +1139,9 @@ func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publis
 	if _, err := s.withCommitLineStats(ctx, commits); err != nil {
 		return Snapshot{}, err
 	}
-	modelBranches, err := s.localBranches()
+	branches, remotes, err := s.snapshotBranches(ctx)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("load local branches: %w", err)
-	}
-	branches := make([]Branch, 0, len(modelBranches))
-	for _, branch := range modelBranches {
-		branches = append(branches, snapshotBranch(branch))
-	}
-	modelRemotes := s.git.Loaders.RemoteLoader.GetRemotes()
-	// These metadata power optional tabs, never whether the repository opens.
-	// A bad auxiliary read degrades only that pane; keep the earlier commits and
-	// branch data. The essential history/HEAD reads above still return errors.
-	remoteBranches, _ := s.git.Loaders.RemoteLoader.GetRemoteBranchesByRemoteName()
-	remotes := make([]Remote, 0, len(modelRemotes))
-	for _, remote := range modelRemotes {
-		item := Remote{
-			Name:     remote.Name,
-			URLs:     redactURLs(remote.Urls),
-			PushURLs: redactURLs(remote.PushUrls),
-		}
-		for _, branch := range remoteBranches[remote.Name] {
-			item.Branches = append(item.Branches, RemoteBranch{Name: branch.Name, RemoteName: branch.RemoteName})
-		}
-		remotes = append(remotes, item)
+		return Snapshot{}, fmt.Errorf("load branches: %w", err)
 	}
 	modelStashes := s.git.Loaders.StashLoader.GetStashEntries("")
 	stashes := make([]Stash, 0, len(modelStashes))
@@ -1237,6 +1224,40 @@ func (s *gitSession) RecentCommits(ctx context.Context, limit, skip int) ([]Comm
 		return nil, nil
 	}
 	return s.withCommitLineStats(ctx, commits)
+}
+
+func (s *gitSession) snapshotBranches(ctx context.Context) ([]Branch, []Remote, error) {
+	modelRemotes := s.git.Loaders.RemoteLoader.GetRemotes()
+	remotes := make([]Remote, 0, len(modelRemotes))
+	for _, remote := range modelRemotes {
+		item := Remote{
+			Name:     remote.Name,
+			URLs:     redactURLs(remote.Urls),
+			PushURLs: redactURLs(remote.PushUrls),
+		}
+		remotes = append(remotes, item)
+	}
+
+	if s.jj.enabled() {
+		return s.jjBookmarks(ctx, remotes)
+	}
+	modelBranches, err := s.localBranches()
+	if err != nil {
+		return nil, nil, err
+	}
+	branches := make([]Branch, 0, len(modelBranches))
+	for _, branch := range modelBranches {
+		branches = append(branches, snapshotBranch(branch))
+	}
+
+	remoteBranches, _ := s.git.Loaders.RemoteLoader.GetRemoteBranchesByRemoteName()
+	for i := range remotes {
+		item := &remotes[i]
+		for _, branch := range remoteBranches[item.Name] {
+			item.Branches = append(item.Branches, RemoteBranch{Name: branch.Name, RemoteName: branch.RemoteName})
+		}
+	}
+	return branches, remotes, nil
 }
 
 // snapshotCommits reads a page of the history: jj's log in a jj repository,
@@ -2104,6 +2125,9 @@ func (s *gitSession) Fetch(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if s.jj.enabled() {
+		return s.jjFetch(ctx, "--all-remotes")
+	}
 	if err := s.git.Sync.Fetch(nil); err != nil {
 		return fmt.Errorf("fetch: %w", safeNetworkError(err, false))
 	}
@@ -2117,6 +2141,9 @@ func (s *gitSession) FetchRemote(ctx context.Context, name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return fmt.Errorf("fetch: remote name is required")
+	}
+	if s.jj.enabled() {
+		return s.jjFetch(ctx, "--remote=exact:"+jjQuote(name))
 	}
 	if err := s.git.Sync.FetchRemote(gocui.NewFakeTask(), name); err != nil {
 		return fmt.Errorf("fetch %s: %w", name, safeNetworkError(err, false))
@@ -2414,6 +2441,9 @@ func (s *gitSession) pushRemoteName() (string, error) {
 func (s *gitSession) FetchPrune(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if s.jj.enabled() {
+		return s.jjFetch(ctx, "--all-remotes")
 	}
 	if err := s.cmd.New([]string{"git", "fetch", "--all", "--prune", "--no-write-fetch-head"}).PromptOnCredentialRequest(nil).Run(); err != nil {
 		return fmt.Errorf("fetch: %w", safeNetworkError(err, false))
@@ -4371,14 +4401,10 @@ func (s *gitSession) CommitFileDiff(ctx context.Context, commit Commit, file Com
 // compareArgs builds the common, option-safe part of a tree-to-tree diff.
 // --end-of-options keeps a ref that starts with a dash from becoming a Git
 // option; command arguments are never interpolated into a shell command.
-func (s *gitSession) compareArgs(ctx context.Context, from, to, outputMode string, options DiffOptions) ([]string, error) {
+func (s *gitSession) compareArgs(from, to, outputMode string, options DiffOptions) ([]string, error) {
 	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
 	if from == "" || to == "" {
 		return nil, fmt.Errorf("choose both refs to compare")
-	}
-	from, to, err := s.jjCompareRevisions(ctx, from, to)
-	if err != nil {
-		return nil, err
 	}
 	if err := s.rejectAmbiguousRef(from); err != nil {
 		return nil, err
@@ -4405,7 +4431,15 @@ func (s *gitSession) CompareFiles(ctx context.Context, from, to string, options 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	nameArgs, err := s.compareArgs(ctx, from, to, "--name-status", diffFileListOptions(options))
+	from, to, native, err := s.jjCompareRevisions(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	if native {
+		return s.jjCompareFiles(ctx, from, to, options)
+	}
+
+	nameArgs, err := s.compareArgs(from, to, "--name-status", diffFileListOptions(options))
 	if err != nil {
 		return nil, fmt.Errorf("load comparison files: %w", err)
 	}
@@ -4421,7 +4455,7 @@ func (s *gitSession) CompareFiles(ctx context.Context, from, to string, options 
 		return nil, fmt.Errorf("load comparison files: %w", err)
 	}
 
-	statArgs, err := s.compareArgs(ctx, from, to, "--numstat", options)
+	statArgs, err := s.compareArgs(from, to, "--numstat", options)
 	if err != nil {
 		return nil, fmt.Errorf("load comparison line statistics: %w", err)
 	}
@@ -4442,7 +4476,15 @@ func (s *gitSession) CompareDiff(ctx context.Context, from, to string, options D
 	if err := ctx.Err(); err != nil {
 		return Diff{}, err
 	}
-	args, err := s.compareArgs(ctx, from, to, "", options)
+	from, to, native, err := s.jjCompareRevisions(ctx, from, to)
+	if err != nil {
+		return Diff{}, err
+	}
+	if native {
+		return s.jjComparePatch(ctx, from, to, options, nil)
+	}
+
+	args, err := s.compareArgs(from, to, "", options)
 	if err != nil {
 		return Diff{}, fmt.Errorf("load comparison diff: %w", err)
 	}
@@ -4457,7 +4499,15 @@ func (s *gitSession) CompareFileDiff(ctx context.Context, from, to string, file 
 	if err := ctx.Err(); err != nil {
 		return Diff{}, err
 	}
-	args, err := s.compareArgs(ctx, from, to, "", options)
+	from, to, native, err := s.jjCompareRevisions(ctx, from, to)
+	if err != nil {
+		return Diff{}, err
+	}
+	if native {
+		return s.jjComparePatch(ctx, from, to, options, &file)
+	}
+
+	args, err := s.compareArgs(from, to, "", options)
 	if err != nil {
 		return Diff{}, fmt.Errorf("load comparison file diff: %w", err)
 	}

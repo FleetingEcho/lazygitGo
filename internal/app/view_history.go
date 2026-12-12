@@ -561,7 +561,7 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 				}
 			})
 		})
-		a.commitDiffStatBlocks(commit)
+		a.commitDiffStatBlocks(commit, row.Selected)
 	})
 	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
 		a.commitRowMenu(m, commit, services)

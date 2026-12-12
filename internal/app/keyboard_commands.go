@@ -31,7 +31,7 @@ func keyboardCommands() []keyboardCommand {
 		{"Everywhere", "Z", "Redo the latest undone Git operation", ui.Shift, ui.KeyZ, (*app).confirmRedo},
 		{"Changes", "Space", "Stage or unstage the chosen file, or the lines picked in its diff", 0, ui.KeySpace, (*app).toggleStageSelected},
 		{"Changes", "c", "Write a commit message", 0, ui.KeyC, func(a *app) {
-			if hasStagedFiles(a.snapshot.Files) {
+			if a.jjMode() || hasStagedFiles(a.snapshot.Files) {
 				a.showCommitForm = true
 			}
 		}},

@@ -11,6 +11,9 @@ import (
 // beginFetch is the single repository-fetch entry shared by toolbar,
 // keyboard and Command Catalog actions.
 func (a *app) beginFetch() {
+	if !a.canFetchAndTag() {
+		return
+	}
 	a.beginRepositoryActionMessage(tr(a.fetchSuccessMessage()), "", func(ctx context.Context, session repository.Session) error {
 		return a.fetchWithSetting(ctx, session)
 	}, nil)

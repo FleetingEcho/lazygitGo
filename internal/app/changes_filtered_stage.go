@@ -24,7 +24,7 @@ func (a *app) shownSectionFiles(staged bool) (files []repository.File, narrowed 
 func (a *app) sectionFiles(staged bool) (files []repository.File) {
 	query := strings.TrimSpace(a.fileSearch)
 	for _, file := range a.visibleReviewFiles(a.snapshot.Files) {
-		if file.HasMergeConflicts {
+		if file.HasMergeConflicts || file.JJConflict {
 			continue
 		}
 		if !pathMatches(query, file.Path) && !pathMatches(query, file.PreviousPath) {

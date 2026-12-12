@@ -131,6 +131,9 @@ type commandBadge struct {
 
 func (spec commandSpec) resolve(ctx commandContext) commandState {
 	if ctx.App != nil {
+		if !ctx.App.canFetchAndTag() && (spec.ID == commandOpenFetch || strings.HasPrefix(string(spec.ID), "remotes/fetch/") || strings.HasPrefix(string(spec.ID), "tags/")) {
+			return commandState{}
+		}
 		switch spec.ID {
 		case commandOpenPull, commandOpenPush, "branches/force-push-lease":
 			if !ctx.App.canSyncCurrentBranch() {
@@ -923,7 +926,7 @@ func pullRequestCommandState(ctx commandContext) commandState {
 	if ctx.App == nil || ctx.App.state != stateReady {
 		return state
 	}
-	if currentKeyboardGroup(ctx.App) == "Branches" {
+	if !ctx.App.canSyncCurrentBranch() || currentKeyboardGroup(ctx.App) == "Branches" {
 		state.Visible = false
 		return state
 	}

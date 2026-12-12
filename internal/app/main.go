@@ -201,6 +201,7 @@ type app struct {
 	cloneModeChoice   string
 	cloneDepth        string
 	cloneSingleBranch bool
+	cloneJJ           bool
 	cloneSparse       string
 	cloneDepthError   string
 	cloneSparseError  string
@@ -961,6 +962,7 @@ type app struct {
 	commitKeys    []string
 	commitKeysFor unsafe.Pointer
 	commitSummary string
+	jjDraft       jjDraft
 	commitBody    string
 	commitAmend   bool
 	// commitChecking holds a second commit back while the staged changes are

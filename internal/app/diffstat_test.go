@@ -13,7 +13,7 @@ func TestCommitDiffStatBlocksUseTheCountsPalette(t *testing.T) {
 	var success s.Color
 	tester := ui.NewTester(func() {
 		success = s.Palette.Success
-		commitDiffStatBlocksSized("f0aca5c", 2, 0, 6)
+		commitDiffStatBlocksSized("f0aca5c", 2, 0, 6, nil)
 	}, 100, 40)
 	t.Cleanup(tester.Close)
 	tester.SetDark(true)
@@ -49,7 +49,7 @@ func TestInternalRecoveryHelperDoesNotQueueDiffStatistics(t *testing.T) {
 		t.Run(commit.Subject, func(t *testing.T) {
 			a := newApp(fakeOpener{})
 			tester := ui.NewTester(func() {
-				a.commitDiffStatBlocks(commit)
+				a.commitDiffStatBlocks(commit, nil)
 			}, 140, 40)
 			t.Cleanup(tester.Close)
 			tester.Frame()

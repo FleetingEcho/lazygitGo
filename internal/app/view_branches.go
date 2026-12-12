@@ -333,7 +333,7 @@ func (a *app) confirmUpdateFromBase(branch repository.Branch) {
 // from the remote when it is not local), then runs the same backup-and-rebase
 // as the Branches menu. Uncommitted changes can block the checkout.
 func (a *app) confirmUpdateRequestBranch(item forge.ChangeRequest, remote string) {
-	if a.actionBusy || a.session == nil || remote == "" || item.SourceBranch == "" || item.TargetBranch == "" {
+	if !a.canMutateGitWorkspace() || a.actionBusy || a.session == nil || remote == "" || item.SourceBranch == "" || item.TargetBranch == "" {
 		return
 	}
 	if _, ok := a.session.(repository.BaseUpdateSession); !ok {
@@ -512,6 +512,9 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 		a.openBranchInGraph(branch.Name)
 	}))
 	if !a.canMutateGitWorkspace() {
+		if a.jjMode() {
+			a.jjBookmarkMenu(m, branch)
+		}
 		m.Item(tr("Copy branch name")).OnClick(handler(func() {
 			a.notifyCopied(services, "branch name", branch.Name)
 		}))
@@ -804,35 +807,52 @@ func (a *app) branchListView() {
 		busy := func() bool { return a.actionBusy }
 		header.Children(func() {
 			ui.Icon(branchesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			ui.Text(tr("Branches")).Style(s.FontWeight(s.Bold), s.Grow(1))
+			ui.Text(tr(a.sectionLabel(sectionBranches))).Style(s.FontWeight(s.Bold), s.Grow(1))
 			listRefreshButton(listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
 				busy: busy, run: func() {
 					a.beginRefresh()
 					a.requestBranchTips(true)
 				}})
-			ui.DynamicOn(live(func() int {
-				if !roomy() {
-					return 0
-				}
-				return len(a.staleGoneBranches())
-			}), func(stale int) {
-				if stale > 0 {
-					flatIconButton(trf("Delete %d stale branch%s", stale, pluralS(stale)),
-						tr("Delete branches whose upstream is gone"), trashIcon, 14, 6, busy, a.confirmDeleteStaleBranches)
-				}
+			ui.Show(live(a.jjMode), func() {
+				rowIconButton("Create bookmark", "Create bookmark", stageIcon, func() {
+					a.offerJJAction("Create bookmark", "@ "+shortJJHead(a.snapshot), repository.JJAction{Kind: repository.JJBookmarkCreate, Target: a.snapshot.HeadHash})
+				})
 			})
-			rowIconButton("New branch", "Create a branch from a local branch", stageIcon, func() { a.openBranchForm("") })
-			ui.Show(live(roomy), func() {
-				flatIconButton(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), cloudSyncIcon, 14, 6,
-					func() bool { return a.actionBusy || len(a.snapshot.Branches) == 0 }, a.openStackSync)
+			ui.Show(live(a.canMutateGitWorkspace), func() {
+				ui.DynamicOn(live(func() int {
+					if !roomy() {
+						return 0
+					}
+					return len(a.staleGoneBranches())
+				}), func(stale int) {
+					if stale > 0 {
+						flatIconButton(trf("Delete %d stale branch%s", stale, pluralS(stale)),
+							tr("Delete branches whose upstream is gone"), trashIcon, 14, 6, busy, a.confirmDeleteStaleBranches)
+					}
+				})
+				rowIconButton("New branch", "Create a branch from a local branch", stageIcon, func() { a.openBranchForm("") })
+				ui.Show(live(roomy), func() {
+					flatIconButton(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), cloudSyncIcon, 14, 6,
+						func() bool { return a.actionBusy || len(a.snapshot.Branches) == 0 }, a.openStackSync)
+				})
+				a.branchSelectionModeButton()
 			})
-			a.branchSelectionModeButton()
 			ui.Show(live(roomy), a.branchSortButton)
 			commitFilterButton("Filter branches by name, remote, author, last commit and state",
 				func() bool { return a.branchListFilterApplied.active() }, a.openBranchListFilter)
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionBranches], "Collapse list pane")
 		})
-		ui.Show(live(func() bool { return len(a.snapshot.Branches) == 0 }), func() {
+		ui.Show(live(func() bool {
+			if len(a.snapshot.Branches) > 0 {
+				return false
+			}
+			for _, r := range a.snapshot.Remotes {
+				if len(r.Branches) > 0 {
+					return false
+				}
+			}
+			return true
+		}), func() {
 			ui.Show(live(func() bool { return a.repositoryDetailsLoading }), func() {
 				// The branches arrive with the deferred details; saying "No
 				// branches" until then would read as an empty repository.
@@ -856,7 +876,7 @@ func (a *app) branchListView() {
 					clearFilterButton("Clear every filter and show all branches", a.clearBranchListFilter)
 				})
 			})
-			a.branchSelectionBar()
+			ui.Show(live(a.canMutateGitWorkspace), a.branchSelectionBar)
 			a.branchSearchField(func() {
 				a.syncBranchRow()
 				a.resetBranchCommits()
@@ -885,6 +905,14 @@ func (a *app) branchListView() {
 // branchHeaderView is what the branch is and what can be done to it: the
 // actions, the rename form, and the upstream state.
 func (a *app) branchHeaderView(branch repository.Branch) {
+	if !a.canMutateGitWorkspace() {
+		ui.Text(branchDisplay(branch)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true))
+		jjBookmarkBadges(branch.JJBookmark, false)
+		if branch.Subject != "" {
+			ui.Text(branch.Subject).Style(s.TextColor(s.Palette.TextMuted))
+		}
+		return
+	}
 	busy := func() bool { return a.actionBusy }
 	services := currentServices()
 	// The name, the Current mark, where the branch stands against its upstream and
@@ -1390,7 +1418,7 @@ func (a *app) branchCommitRow(commit repository.Commit, row ui.ListRow, head boo
 				}
 			})
 		})
-		a.commitDiffStatBlocks(commit)
+		a.commitDiffStatBlocks(commit, row.Selected)
 	})
 	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
 		// History edits move the checked-out branch, so offer those only

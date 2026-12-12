@@ -93,7 +93,7 @@ func (a *app) tagBatchMenu(m *ui.Menu, services uiServices) {
 	for i, tag := range selected {
 		names[i] = tag.Name
 	}
-	offline := a.actionBusy
+	offline := a.actionBusy || !a.canFetchAndTag()
 	remoteless := offline || len(a.snapshot.Remotes) == 0
 	// One item for the only remote, or a choice among several.
 	perRemote := func(label, into string, run func(remote string)) {
@@ -138,7 +138,7 @@ func tagBatch(names []string, verb string, run func(name string) error) error {
 }
 
 func (a *app) confirmDeleteSelectedTags(names []string) {
-	if len(names) == 0 || a.actionBusy || a.session == nil {
+	if len(names) == 0 || a.actionBusy || a.session == nil || !a.canFetchAndTag() {
 		return
 	}
 	names = slices.Clone(names)
@@ -157,7 +157,7 @@ func (a *app) confirmDeleteSelectedTags(names []string) {
 }
 
 func (a *app) confirmPushSelectedTags(remote string, names []string) {
-	if remote == "" || len(names) == 0 || a.actionBusy || a.session == nil {
+	if remote == "" || len(names) == 0 || a.actionBusy || a.session == nil || !a.canFetchAndTag() {
 		return
 	}
 	names = slices.Clone(names)
@@ -177,7 +177,7 @@ func (a *app) confirmPushSelectedTags(remote string, names []string) {
 }
 
 func (a *app) confirmDeleteSelectedRemoteTags(remote string, names []string) {
-	if remote == "" || len(names) == 0 || a.actionBusy || a.session == nil {
+	if remote == "" || len(names) == 0 || a.actionBusy || a.session == nil || !a.canFetchAndTag() {
 		return
 	}
 	names = slices.Clone(names)

@@ -235,7 +235,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 					}
 				})
 			})
-			a.commitDiffStatBlocks(commit)
+			a.commitDiffStatBlocks(commit, row.Selected)
 		})
 	})
 	// A click on the dot follows the commit; anywhere else only chooses it.
