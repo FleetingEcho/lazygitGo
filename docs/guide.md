@@ -708,9 +708,12 @@ to search them.
 
 ## jj repositories
 
-A colocated [jj](https://github.com/jj-vcs/jj) repository has both `.jj` and
-`.git`. Install jj locally or on the SSH host, then open the repository.
-The **jj** badge in the header shows when jj is active. Each refresh asks jj
+The app works with [jj](https://github.com/jj-vcs/jj) repositories, both
+those with only `.jj` and colocated ones that also have `.git`. Both can be
+read and changed. Install jj locally or on the SSH host, then open the
+repository. A repository with only `.jj` also needs local Git, which the app
+reads its object store with; over SSH only colocated repositories open this
+way. The **jj** badge in the header shows when jj is active. Each refresh asks jj
 to snapshot the working tree. Check **jj warning** if jj skipped a file, for
 example a large new file. A commit can succeed while that file stays outside
 the change.
@@ -723,6 +726,10 @@ the change.
   change. **Commit** finishes it and starts a new change. Right-click a
   conflict-free file and choose **Commit only this file** to leave the other
   edits in the next change. jj has no staging area.
+- **Select changes** above a diff acts on one hunk or on chosen lines: move
+  them into the parent, split them off as a new change with its own
+  description, or discard them. This is not offered for renamed or conflicted
+  files, or over SSH.
 - If the working-copy version changes while you have a draft, review the
   new change before choosing **Use draft for current change** or **Reset**.
 - **History** follows your `revsets.log` setting. **Graph** can show the
@@ -734,6 +741,8 @@ the change.
   the changes that last wrote those lines, or simplifies a merge's parents.
   Destructive choices list what they rewrite before you confirm.
   **Evolution log** lists a change's earlier versions.
+- Select several commits and choose **Batch actions → Parallelize** to make
+  them siblings instead of a chain.
 - A conflicted file's menu opens its markers in the editor, keeps one side,
   or runs the merge tool set in `ui.merge-editor`.
 - **Operation log** replaces **Reflog**. Select a row to inspect a past
@@ -790,13 +799,22 @@ The **jj** badge in the header opens a menu:
 - **jj diagnostics** shows the jj version and the settings this app relies on.
 
 A changed file's menu has **Stop tracking**; jj allows it only for a file an
-ignore rule matches. To add jj to a Git repository, run **Set up jj here**
+ignore rule matches. In **Editor**, an ignored file's menu has **Track file**.
+To add jj to a Git repository, run **Set up jj here**
 from the command palette. The clone form can set jj up in the new repository.
 
-To choose Git explicitly, turn off **Settings → Read jj repositories with
-jj** before opening the repository. A jj repository without a colocated
-`.git` opens as a plain folder. To enable colocation, run
-`jj git colocation enable` there.
+### Open a colocated repository with Git or jj
+
+A colocated repository opens with jj. Choose **Open with Git…** in the **jj**
+badge menu to use the Git interface instead; the header then shows a **Git**
+badge whose menu switches back. The choice is remembered for that repository.
+jj leaves HEAD detached, so check out a branch before committing with Git, and
+resolve jj conflicts in jj, because Git cannot read them. You cannot switch
+back while a Git merge or rebase is in progress.
+
+A repository with only `.jj` is always used with jj. Turning off
+**Settings → Read jj repositories with jj** opens colocated repositories with
+Git and does not affect it.
 
 ## Large repositories and refresh
 

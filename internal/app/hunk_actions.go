@@ -48,7 +48,7 @@ func (a *app) changedFileNavigation(direction int) {
 // the existing conflict editor at narrow widths.
 func (a *app) changedFileAndHunkNavigationControls() {
 	window := ui.Current()
-	ui.Show(live(func() bool { return a.canMutateGitWorkspace() && a.selectionToolsAvailable() }), func() {
+	ui.Show(live(func() bool { return a.canPickChanges() && a.selectionToolsAvailable() }), func() {
 		type layout struct{ active, narrow, leading bool }
 		ui.DynamicOn(live(func() layout {
 			narrow := window.Size().Get().Width < 1000
@@ -77,7 +77,7 @@ func (a *app) changedFileAndHunkNavigationControls() {
 			})
 		})
 	}, func() {
-		ui.Show(live(func() bool { return !a.canMutateGitWorkspace() }), a.changedFileNavigationControls)
+		ui.Show(live(func() bool { return !a.canPickChanges() }), a.changedFileNavigationControls)
 	})
 }
 
@@ -243,6 +243,10 @@ func (a *app) currentHunkPatch(discard bool) (repository.File, string, bool, boo
 }
 
 func (a *app) beginCurrentHunkAction() {
+	if a.jjHunks() {
+		a.offerJJHunk(repository.JJHunkSquash)
+		return
+	}
 	if !a.canMutateGitWorkspace() {
 		return
 	}
@@ -277,6 +281,10 @@ func (a *app) beginCurrentHunkAction() {
 // confirmation protects a destructive click; ApplyPatch's later CAS protects
 // against repository changes between the loaded diff and the actual mutation.
 func (a *app) confirmDiscardCurrentHunk() {
+	if a.jjHunks() {
+		a.offerJJHunk(repository.JJHunkDiscard)
+		return
+	}
 	if !a.canMutateGitWorkspace() {
 		return
 	}
@@ -358,7 +366,20 @@ func (a *app) hunkActionControls() {
 			actions := make([]actionControl, 0, 4)
 			disabled := view.reason != ""
 			stageKey := a.keyText("diff/Stage or unstage the current diff hunk", "s")
-			if view.status.staged {
+			if a.jjHunks() {
+				actions = append(actions, actionControl{
+					label: "Move hunk into parent", shortcut: stageKey, description: "Move only the current hunk into the parent change",
+					icon: stageIcon, disabled: disabled, disabledReason: view.reason, run: a.beginCurrentHunkAction,
+				}, actionControl{
+					label: "Split off hunk", description: "Make the current hunk a change of its own",
+					icon: branchIcon, disabled: disabled, disabledReason: view.reason,
+					run: func() { a.offerJJHunk(repository.JJHunkSplit) },
+				}, actionControl{
+					label: "Discard hunk", shortcut: a.keyText("diff/Discard the current working-tree diff hunk after confirmation", "d"),
+					description: "Discard the current hunk after confirmation", icon: revertIcon,
+					disabled: disabled, disabledReason: view.reason, run: a.confirmDiscardCurrentHunk,
+				})
+			} else if view.status.staged {
 				actions = append(actions, actionControl{
 					label: "Unstage hunk", shortcut: stageKey, description: "Unstage only the current hunk; leave it in the working tree",
 					icon: unstageIcon, disabled: disabled, disabledReason: view.reason, run: a.beginCurrentHunkAction,
@@ -412,6 +433,9 @@ func selectionToolGroup() ui.Element {
 // hunk and line. A file in conflict cannot: it is resolved, then staged whole.
 func (a *app) selectionToolsAvailable() bool {
 	change, ok := a.selectedChange()
+	if ok && a.jjMode() && (change.file.JJConflict || change.file.PreviousPath != "") {
+		return false
+	}
 	return !ok || !change.file.HasMergeConflicts
 }
 
@@ -419,7 +443,7 @@ func (a *app) selectionToolsAvailable() bool {
 // on shows the hunk actions and starts picking lines; off hides both and drops
 // the selection.
 func (a *app) toggleSelectionMode() {
-	if !a.canMutateGitWorkspace() || !a.selectionToolsAvailable() {
+	if !a.canPickChanges() || !a.selectionToolsAvailable() {
 		return
 	}
 	if a.hunkMode || a.lineSelectMode {

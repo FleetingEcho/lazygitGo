@@ -42,10 +42,14 @@ func newGitCommand(
 
 const internalHistoryRefExclusion = "--exclude=refs/lazygitgo/*"
 
+// loaderRefExclusion keeps this app's refs and jj's keep refs out of lazygit's
+// loader, which takes a single argument: one pattern for both namespaces.
+const loaderRefExclusion = "--exclude=refs/[jl][ja]*"
+
 // allUserHistoryArgs includes every ordinary ref except this app's private
 // recovery snapshots. Keep plain History, search, hash reachability and author
 // discovery on the same scope so none can expose or repeatedly walk snapshots.
-var allUserHistoryArgs = []string{internalHistoryRefExclusion, "--all"}
+var allUserHistoryArgs = []string{internalHistoryRefExclusion, "--exclude=refs/jj/*", "--all"}
 
 // newDateOrderCommitLoader copies the loader with a configuration that keeps
 // Git's default order. Git must walk a whole history to put parents after their
@@ -89,7 +93,7 @@ func (s *gitSession) recentCommits(limit int) ([]*models.Commit, error) {
 		IncludeRebaseCommits: s.sshClient == nil,
 		// Internal recovery objects are reachable from refs, but are not user
 		// history. Git's exclusion applies together with --all below.
-		RefName:      internalHistoryRefExclusion,
+		RefName:      loaderRefExclusion,
 		All:          true,
 		MainBranches: s.commitMainBranches,
 		HashPool:     s.hashPool,

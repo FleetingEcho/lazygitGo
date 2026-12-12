@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,46 @@ func (a *app) jjRepositoryMenu(m *ui.Menu) {
 	m.Separator()
 	m.Item(tr("Sparse paths…")).Disabled(a.actionBusy || a.snapshot.JJStale).OnClick(handler(a.offerJJSparse))
 	m.Item(tr("jj diagnostics…")).OnClick(handler(a.showJJDiagnostics))
+	if session, ok := a.session.(interface{ JJColocated() bool }); ok && session.JJColocated() {
+		m.Separator()
+		m.Item(tr("Open with Git…")).Disabled(a.actionBusy).OnClick(handler(a.offerGitOpen))
+	}
+}
+
+// offerGitOpen says what mixing the two costs before a colocated repository
+// reopens with Git.
+func (a *app) offerGitOpen() {
+	detail := tr("jj leaves HEAD detached, so check out a branch before committing. A commit that Git rewrites can show up in jj as a divergent change.")
+	if a.jjHasConflicts() {
+		detail += "\n\n" + tr("This repository has jj conflicts. Git cannot read them, so those commits will look wrong until you resolve them in jj.")
+	}
+	a.askConfirm(confirmRequest{
+		title: "Open with Git…", message: a.snapshot.Root, detail: detail,
+		confirmLabel: "Open with Git",
+		run:          func() { a.openRepositoryWith(true) },
+	})
+}
+
+func (a *app) jjHasConflicts() bool {
+	return slices.ContainsFunc(a.snapshot.Files, func(f repository.File) bool { return f.JJConflict }) ||
+		slices.ContainsFunc(a.snapshot.Commits, func(c repository.Commit) bool { return c.Conflict })
+}
+
+// openRepositoryWith remembers which of Git and jj reads this colocated
+// repository, and reopens it.
+func (a *app) openRepositoryWith(git bool) {
+	root := a.snapshot.Root
+	if root == "" || a.actionBusy {
+		return
+	}
+	chosen := slices.DeleteFunc(slices.Clone(a.settings.JJGitRepositories), func(path string) bool { return path == root })
+	if git {
+		chosen = append(chosen, root)
+	}
+	a.settings.JJGitRepositories = chosen
+	a.saveSettings()
+	repository.SetJJGitRepositories(chosen)
+	a.beginOpenWithPolicy(openAllowPlainEditor)
 }
 
 func (a *app) offerJJWorkspaceAdd() {

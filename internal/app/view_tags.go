@@ -138,27 +138,31 @@ func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 	m.Item(tr("Compare with current branch")).Disabled(detailsDisabled).OnClick(handler(func() {
 		a.openTagAction(tag, tagActionCompare)
 	}))
-	mergeReason := ""
-	if detail, ready := a.selectedTagDetail(tag); ready {
-		mergeReason = a.tagMergeBlockedReason(detail)
-	} else if a.snapshot.Branch == "" {
-		mergeReason = tr("HEAD is detached. Check out a branch first.")
-	} else if a.snapshot.Operation != "" {
-		mergeReason = trf("Finish or abort the %s operation first.", a.snapshot.Operation)
+	if !a.jjMode() {
+		mergeReason := ""
+		if detail, ready := a.selectedTagDetail(tag); ready {
+			mergeReason = a.tagMergeBlockedReason(detail)
+		} else if a.snapshot.Branch == "" {
+			mergeReason = tr("HEAD is detached. Check out a branch first.")
+		} else if a.snapshot.Operation != "" {
+			mergeReason = trf("Finish or abort the %s operation first.", a.snapshot.Operation)
+		}
+		mergeItem := m.Item(tr("Merge into current branch")).Disabled(detailsDisabled || !a.canMutateGitWorkspace() || mergeReason != "")
+		if mergeReason != "" {
+			mergeItem.Tooltip(mergeReason)
+		}
+		mergeItem.OnClick(handler(func() {
+			a.openTagAction(tag, tagActionMerge)
+		}))
 	}
-	mergeItem := m.Item(tr("Merge into current branch")).Disabled(detailsDisabled || !a.canMutateGitWorkspace() || mergeReason != "")
-	if mergeReason != "" {
-		mergeItem.Tooltip(mergeReason)
+	if !a.jjMode() {
+		m.Item(tr("Create branch from tag")).Disabled(detailsDisabled || !a.canMutateGitWorkspace()).OnClick(handler(func() {
+			a.openTagAction(tag, tagActionCreateBranch)
+		}))
+		m.Item(tr("Checkout tag")).Disabled(detailsDisabled || !a.canMutateGitWorkspace()).OnClick(handler(func() {
+			a.openTagAction(tag, tagActionCheckout)
+		}))
 	}
-	mergeItem.OnClick(handler(func() {
-		a.openTagAction(tag, tagActionMerge)
-	}))
-	m.Item(tr("Create branch from tag")).Disabled(detailsDisabled || !a.canMutateGitWorkspace()).OnClick(handler(func() {
-		a.openTagAction(tag, tagActionCreateBranch)
-	}))
-	m.Item(tr("Checkout tag")).Disabled(detailsDisabled || !a.canMutateGitWorkspace()).OnClick(handler(func() {
-		a.openTagAction(tag, tagActionCheckout)
-	}))
 	m.Item(tr("Show target in Graph")).Disabled(detailsDisabled || !a.sectionVisible(sectionGraph)).OnClick(handler(func() {
 		a.openTagAction(tag, tagActionShowInGraph)
 	}))
@@ -383,17 +387,19 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 			d, ready := detail()
 			return a.actionBusy || !ready || d.HeadHash == ""
 		}, run(tagActionCompare))
-		iconTextButtonState("Merge tag", "Merge this tag into the current branch", mergeIcon, true, func() bool {
-			_, ready := detail()
-			return !a.canMutateGitWorkspace() || a.actionBusy || !ready || mergeReason() != ""
-		}, run(tagActionMerge)).Tooltip(live(func() string {
-			if reason := mergeReason(); reason != "" {
-				return reason
-			}
-			return tr("Merge this tag into the current branch")
-		}))
-		iconTextButtonState("Create branch", "Create and check out a branch at this tag", branchIcon, false, func() bool { return !a.canMutateGitWorkspace() || notReady() },
-			run(tagActionCreateBranch))
+		if !a.jjMode() {
+			iconTextButtonState("Merge tag", "Merge this tag into the current branch", mergeIcon, true, func() bool {
+				_, ready := detail()
+				return !a.canMutateGitWorkspace() || a.actionBusy || !ready || mergeReason() != ""
+			}, run(tagActionMerge)).Tooltip(live(func() string {
+				if reason := mergeReason(); reason != "" {
+					return reason
+				}
+				return tr("Merge this tag into the current branch")
+			}))
+			iconTextButtonState("Create branch", "Create and check out a branch at this tag", branchIcon, false, func() bool { return !a.canMutateGitWorkspace() || notReady() },
+				run(tagActionCreateBranch))
+		}
 		iconButton("Show target in Graph", "Show this tag's target commit in Graph", graphIcon, func() bool {
 			return notReady() || !a.sectionVisible(sectionGraph)
 		}, run(tagActionShowInGraph))
@@ -448,7 +454,10 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 		default:
 			d := ui.Untrack(func() repository.TagDetails { current, _ := detail(); return current })
 			a.tagMetadata(d)
-			a.tagRelationCard(d)
+			// What a tag means for the checked-out branch is a Git question.
+			if !a.jjMode() {
+				a.tagRelationCard(d)
+			}
 			ui.Divider().Style(s.Width(s.Fill))
 			ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
 				ui.Icon(commitIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))

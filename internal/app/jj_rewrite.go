@@ -155,7 +155,7 @@ func (a *app) offerJJRewrite(title string, kind repository.JJActionKind, c repos
 			if kind == repository.JJRebaseRevision && form.follow {
 				action.Kind = repository.JJRebaseSource
 			}
-			a.beginRepositoryActionMessage(tr(title), "", func(ctx context.Context, session repository.Session) error {
+			a.beginRepositoryActionMessage(strings.TrimSuffix(tr(title), "…"), "", func(ctx context.Context, session repository.Session) error {
 				writer, ok := session.(repository.JJActionSession)
 				if !ok {
 					return repository.ErrJJReadOnly
@@ -170,10 +170,15 @@ func (a *app) offerJJRewrite(title string, kind repository.JJActionKind, c repos
 		return
 	}
 	generation := a.generation
+	// Squashing changes the parent, so everything on the parent moves.
+	rewritten := c.Hash
+	if kind == repository.JJSquashParent && len(c.Parents) == 1 {
+		rewritten = c.Parents[0]
+	}
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		preview, err := reader.PreviewJJRewrite(ctx, c.Hash)
+		preview, err := reader.PreviewJJRewrite(ctx, rewritten)
 		a.update(func() {
 			if a.generation != generation || a.confirm != request {
 				return
@@ -184,6 +189,7 @@ func (a *app) offerJJRewrite(title string, kind repository.JJActionKind, c repos
 				return
 			}
 			form.preview, form.loaded = preview, true
+			request.settled = true
 			if kind == repository.JJRebaseRevision {
 				form.destinations(c, commits)
 				if len(form.labels) > 0 {
@@ -222,7 +228,11 @@ func jjRewriteDetail(kind repository.JJActionKind) string {
 func jjRewriteNotice(p repository.JJRewritePreview) confirmNotice {
 	n := confirmNotice{title: tr("Changes this rewrites"), commitRows: true}
 	for _, row := range p.Affected {
-		n.items = append(n.items, row.Hash[:min(12, len(row.Hash))]+"  "+row.Subject)
+		subject := row.Subject
+		if subject == "" {
+			subject = tr("(no description set)")
+		}
+		n.items = append(n.items, row.Hash[:min(12, len(row.Hash))]+"  "+subject)
 	}
 	if p.More {
 		n.items = append(n.items, trf("Only the first %d commits are shown", len(p.Affected)))
@@ -237,6 +247,7 @@ func (a *app) jjRewriteFields(kind repository.JJActionKind, form *jjRewriteForm,
 			form.description = value
 			update()
 		})
+		mutedNote(tr("Description"))
 		ui.TextArea(text).Label(tr("Description")).
 			Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(160))
 	}
@@ -320,7 +331,7 @@ func (a *app) offerJJOperation(title string, kind repository.JJActionKind, entry
 		cancelCheck: cancel,
 		notice:      func() confirmNotice { return notice },
 		run: func() {
-			a.beginRepositoryActionMessage(tr(title), "", func(ctx context.Context, session repository.Session) error {
+			a.beginRepositoryActionMessage(strings.TrimSuffix(tr(title), "…"), "", func(ctx context.Context, session repository.Session) error {
 				writer, ok := session.(repository.JJActionSession)
 				if !ok {
 					return repository.ErrJJReadOnly
@@ -350,8 +361,15 @@ func (a *app) offerJJOperation(title string, kind repository.JJActionKind, entry
 			var text string
 			text, err = details.OperationDetails(ctx, entry.OperationID)
 			next = confirmNotice{title: tr("What this operation changed")}
+			// The dialog already names the operation; its header ends at the
+			// first blank line.
+			if _, changes, found := strings.Cut(text, "\n\n"); found {
+				text = changes
+			}
 			for line := range strings.SplitSeq(strings.TrimSpace(text), "\n") {
-				next.items = append(next.items, line)
+				if strings.TrimSpace(line) != "" {
+					next.items = append(next.items, line)
+				}
 			}
 		}
 		a.update(func() {

@@ -127,7 +127,9 @@ func buildChangeRows(files []repository.File, search string, ignoreUntracked, me
 		if !pathMatches(query, file.Path) && !pathMatches(query, file.PreviousPath) {
 			continue
 		}
-		if file.HasMergeConflicts || file.JJConflict {
+		// A jj conflict stays among the changes: jj has no merge section,
+		// and its list is the only one a jj repository draws.
+		if file.HasMergeConflicts {
 			merge = append(merge, changeRow{file: file, merge: true})
 			continue
 		}
@@ -422,6 +424,13 @@ func (a *app) filesView() {
 		ui.Show(live(func() bool { return !a.canMutateGitWorkspace() && len(a.snapshot.Warnings) > 0 }), func() {
 			warning := live(func() string { return strings.Join(a.snapshot.Warnings, "\n") })
 			ui.Text(warning).Style(s.TextColor(s.Palette.Warning), s.MaxHeight(68)).Tooltip(warning)
+		})
+		// A stale workspace blocks every change, so the way out is here too.
+		ui.Show(live(func() bool { return a.jjMode() && a.snapshot.JJStale }), func() {
+			ui.Row().Children(func() {
+				compactTextButton(navButton(tr("Update stale working copy…"))).
+					Disabled(liveBool(func() bool { return a.actionBusy })).OnClick(handler(a.offerJJUpdateStale))
+			})
 		})
 		ui.Show(live(a.canMutateGitWorkspace), a.commitBox)
 		ui.Show(live(a.jjMode), a.jjCommitBox)

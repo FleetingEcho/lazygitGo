@@ -208,8 +208,13 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			keyed(item(sub, tr("Move commit toward older history"), busy, func() { a.confirmMoveCommit(commit, repository.MoveCommitOlder) }), ui.Ctrl, ui.KeyJ)
 		})
 	}
-	item(m, tr("Checkout to this commit (detached)"), busy || !canMutate, func() { a.confirmCheckoutCommit(commit) })
-	item(m, tr("Checkout as a new branch"), busy || !canMutate, func() { a.checkoutCommitAsBranch(commit) })
+	// Git's checkout, branch, worktree, bisect and cherry-pick have no place
+	// in a jj repository, so they are left out instead of greyed.
+	jj := a.jjMode()
+	if !jj {
+		item(m, tr("Checkout to this commit (detached)"), busy || !canMutate, func() { a.confirmCheckoutCommit(commit) })
+		item(m, tr("Checkout as a new branch"), busy || !canMutate, func() { a.checkoutCommitAsBranch(commit) })
+	}
 	if historyEditable {
 		m.Submenu(tr("Reset"), func(sub *ui.Menu) {
 			if a.canUndoLatestCommit(commit) {
@@ -222,26 +227,32 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			item(sub, tr("Hard reset to this commit"), busy, func() { a.confirmResetCommit(commit, repository.ResetHard) })
 		})
 	}
-	m.Separator()
+	if !jj {
+		m.Separator()
+	}
 	m.Submenu(tr("Create"), func(sub *ui.Menu) {
 		item(sub, tr("Create a tag here"), busy || !a.canFetchAndTag(), func() { a.openCommitTagForm(commit) })
-		item(sub, tr("Create a branch here"), busy || !canMutate, func() { a.openCommitBranchForm(commit) })
-		item(sub, tr("Create worktree here"), busy || !canMutate, func() { a.beginWorktreeAtCommit(commit) })
+		if !jj {
+			item(sub, tr("Create a branch here"), busy || !canMutate, func() { a.openCommitBranchForm(commit) })
+			item(sub, tr("Create worktree here"), busy || !canMutate, func() { a.beginWorktreeAtCommit(commit) })
+		}
 		item(sub, tr("Export as mailbox patch"), busy, func() { a.openExportPatchForm([]repository.Commit{commit}) })
 	})
-	m.Submenu(tr("Bisect"), func(sub *ui.Menu) {
-		if a.snapshot.Bisect != nil && a.snapshot.Bisect.Active {
-			item(sub, tr("Mark commit good (bisect)"), busy, func() { a.confirmBisectMark("good", commit.Hash) })
-			keyed(item(sub, tr("Mark commit bad (bisect)"), busy, func() { a.confirmBisectMark("bad", commit.Hash) }), 0, ui.KeyB)
-			keyed(item(sub, tr("Skip commit (bisect)"), busy, func() { a.confirmBisectMark("skip", commit.Hash) }), 0, ui.KeyK)
-		} else {
-			keyed(item(sub, tr("Start bisect from this commit"), busy || !canMutate, func() { a.openBisectStartForm(commit) }), 0, ui.KeyB)
-		}
-	})
-	m.Separator()
-	item(m, tr("Cherry-pick onto current branch"), busy || !canMutate, func() { a.confirmCommitActionFor(commit, false) })
-	item(m, tr("Revert commit"), busy || !canMutate, func() { a.confirmCommitActionFor(commit, true) })
-	m.Separator()
+	if !jj {
+		m.Submenu(tr("Bisect"), func(sub *ui.Menu) {
+			if a.snapshot.Bisect != nil && a.snapshot.Bisect.Active {
+				item(sub, tr("Mark commit good (bisect)"), busy, func() { a.confirmBisectMark("good", commit.Hash) })
+				keyed(item(sub, tr("Mark commit bad (bisect)"), busy, func() { a.confirmBisectMark("bad", commit.Hash) }), 0, ui.KeyB)
+				keyed(item(sub, tr("Skip commit (bisect)"), busy, func() { a.confirmBisectMark("skip", commit.Hash) }), 0, ui.KeyK)
+			} else {
+				keyed(item(sub, tr("Start bisect from this commit"), busy || !canMutate, func() { a.openBisectStartForm(commit) }), 0, ui.KeyB)
+			}
+		})
+		m.Separator()
+		item(m, tr("Cherry-pick onto current branch"), busy || !canMutate, func() { a.confirmCommitActionFor(commit, false) })
+		item(m, tr("Revert commit"), busy || !canMutate, func() { a.confirmCommitActionFor(commit, true) })
+		m.Separator()
+	}
 	m.Submenu(tr("Compare"), func(sub *ui.Menu) {
 		keyed(item(sub, tr("Compare commit with HEAD"), a.session == nil, func() { a.compareCommit(commit, false) }), 0, ui.KeyH)
 		keyed(item(sub, tr("Compare first parent with commit"), a.session == nil || len(commit.Parents) == 0,
@@ -496,7 +507,7 @@ func (a *app) commitActionModals() {
 			ui.Icon(icon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 			ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold))
-				ui.Text(trf(at, commit.ShortHash, commit.Subject)).Tooltip(commit.Subject).
+				ui.Text(trf(at, commit.ShortHash, commitSubject(commit))).Tooltip(commit.Subject).
 					Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true))
 			})
 			iconButton(closeLabel, "Escape", closeIcon, nil, closeForms)

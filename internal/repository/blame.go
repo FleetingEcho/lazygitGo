@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -44,8 +45,10 @@ func (s *gitSession) BlameFile(ctx context.Context, file File) ([]BlameLine, err
 		return nil, fmt.Errorf("blame requires a tracked file present at HEAD")
 	}
 	if s.jj.enabled() && file.jjCommit != "" {
+		// Git cannot blame a conflicted change: its tree holds the sides,
+		// not the marked-up file that is on screen. jj can.
 		if file.JJConflict {
-			return nil, ErrJJLineConflict
+			return s.jjAnnotate(ctx, file.jjCommit, file.Path)
 		}
 		return s.blameRevision(ctx, file.jjCommit, file.Path)
 	}
@@ -138,6 +141,49 @@ func (s *gitSession) blameFile(ctx context.Context, path string, head bool) ([]B
 		revision = "HEAD"
 	}
 	return s.blameRevision(ctx, revision, path)
+}
+
+const jjAnnotateTemplate = `json(commit.commit_id()) ++ "\t" ++ json(commit.author().name()) ++ "\t" ++
+	json(commit.author().email()) ++ "\t" ++ json(commit.author().timestamp().format("%Y-%m-%d")) ++ "\t" ++
+	json(commit.author().timestamp().format("%s")) ++ "\t" ++ json(commit.description().first_line()) ++ "\t" ++
+	json(original_line_number) ++ "\n"`
+
+// jjAnnotate attributes a file's lines with jj. It does not follow renames, so
+// it is only used where Git blame cannot read the file.
+func (s *gitSession) jjAnnotate(ctx context.Context, revision, path string) ([]BlameLine, error) {
+	content, err := s.jjRead(ctx, "file", "show", "-r", jjIDRevset(revision), "--", "root-file:"+jjQuote(path))
+	if err != nil {
+		return nil, fmt.Errorf("read annotated file: %w", err)
+	}
+	if len(content) > blameMaxFileBytes {
+		return nil, ErrBlameTooLarge
+	}
+	output, err := s.jjRead(ctx, "file", "annotate", "-r", jjIDRevset(revision), "-T", jjAnnotateTemplate, "--", path)
+	if err != nil {
+		return nil, fmt.Errorf("annotate file: %w", err)
+	}
+	text := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
+	rows := strings.Split(strings.TrimSuffix(output, "\n"), "\n")
+	lines := make([]BlameLine, 0, len(rows))
+	for at, row := range rows {
+		fields := strings.Split(row, "\t")
+		if len(fields) != 7 {
+			return nil, fmt.Errorf("annotate file: unexpected line %q", row)
+		}
+		line := BlameLine{CommitPath: path}
+		var unix string
+		for index, target := range []any{&line.Hash, &line.Author, &line.AuthorEmail, &line.Date, &unix, &line.Subject, &line.CommitLine} {
+			if err := json.Unmarshal([]byte(fields[index]), target); err != nil {
+				return nil, fmt.Errorf("annotate file: %w", err)
+			}
+		}
+		line.UnixTimestamp, _ = strconv.ParseInt(unix, 10, 64)
+		if at < len(text) {
+			line.Text = text[at]
+		}
+		lines = append(lines, line)
+	}
+	return lines, nil
 }
 
 // blameMaxFileBytes is the largest file that is blamed. Blame keeps a record

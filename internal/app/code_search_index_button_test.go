@@ -234,7 +234,7 @@ func TestClickingTheReadyIndexIconOnlyShowsAStatement(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if !h.tester.HasText("This repository is already indexed") || !h.tester.HasText("Cancel") || !h.tester.HasText("Close") {
+	if !h.tester.HasText("This repository is already indexed") || h.tester.HasText("Cancel") || !h.tester.HasText("Close") {
 		t.Fatalf("no statement dialog: %q", h.texts())
 	}
 	if a.code.searchIndex.busy != busyBefore || a.code.searchIndex.requested != requestedBefore {

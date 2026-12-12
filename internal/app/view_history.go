@@ -551,13 +551,14 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 		a.authorAvatar(commit, 18)
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(commitSubject(commit)).Style(s.SingleLine(true))
-			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true))
+			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+				// The IDs stay whole in a narrow list; the author gives way.
+				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.Shrink(0))
 				jjCommitMarks(commit, secondary)
 				ui.Show(marked, func() { ui.Badge(tr("Rebase base")) })
-				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true))
+				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.MinWidth(0))
 				if relTime(commit.UnixTimestamp) != "" {
-					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true))
+					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true), s.Shrink(0))
 				}
 			})
 		})
@@ -581,18 +582,18 @@ func jjCommitMarks(commit repository.Commit, secondary s.Attr) {
 	if commit.ChangeID == "" {
 		return
 	}
-	ui.Text(commit.ChangeID[:min(len(commit.ChangeID), 8)]).Style(secondary, s.SingleLine(true)).Tooltip(tr("jj change ID"))
+	ui.Text(commit.ChangeID[:min(len(commit.ChangeID), 8)]).Style(secondary, s.SingleLine(true), s.Shrink(0)).Tooltip(tr("jj change ID"))
 	if commit.WorkingCopy {
-		ui.Badge(tr("Working copy"))
+		ui.Badge(tr("Working copy")).Style(s.Shrink(0))
 	}
 	if commit.Conflict {
-		ui.Badge(tr("Conflict"))
+		ui.Badge(tr("Conflict")).Style(s.Shrink(0))
 	}
 	if commit.Empty {
-		ui.Badge(tr("Empty"))
+		ui.Badge(tr("Empty")).Style(s.Shrink(0))
 	}
 	if commit.Immutable {
-		ui.Badge(tr("Immutable"))
+		ui.Badge(tr("Immutable")).Style(s.Shrink(0))
 	}
 }
 

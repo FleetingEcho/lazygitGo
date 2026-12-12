@@ -504,6 +504,9 @@ func InitRepository(ctx context.Context, path string) error {
 // for example because its .git directory was deleted. It says false whenever
 // it cannot tell, so a missing folder or an absent git never counts as gone.
 func RepositoryGone(ctx context.Context, path string) bool {
+	if findJJOwnGit(path) != nil {
+		return false
+	}
 	ok, err := isRepository(ctx, path)
 	return err == nil && !ok
 }
@@ -542,12 +545,15 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 		return nil, ErrGitNotInstalled
 	}
 
-	ok, err := isRepository(ctx, path)
-	if err != nil {
-		return nil, fmt.Errorf("open repository: %w", err)
-	}
-	if !ok {
-		return nil, ErrNotRepository
+	own := findJJOwnGit(path)
+	if own == nil {
+		ok, err := isRepository(ctx, path)
+		if err != nil {
+			return nil, fmt.Errorf("open repository: %w", err)
+		}
+		if !ok {
+			return nil, ErrNotRepository
+		}
 	}
 
 	cmn := common.NewDummyCommon()
@@ -574,7 +580,10 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	// The focus callback schedules a refresh, so a snapshot's own Git commands
 	// can keep the app in an endless refresh/console-flash loop.
 	osCommand.Cmd = backgroundCmdBuilder(osCommand.Cmd)
-	jj := &jjState{}
+	jj := &jjState{own: own}
+	if own != nil {
+		jjOwnRoots.Store(own.root, own.env())
+	}
 	osCommand.Cmd = osCommand.Cmd.CloneWithNewRunner(func(runner oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
 		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj}
 	})
@@ -592,7 +601,11 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 
 	// Commands the library has no wrapper for run through this builder, which
 	// pins them to the repository the way the library's own commands are.
-	cmd := commands.NewGitCmdObjBuilder(cmn.Log, osCommand.Cmd, repoPaths.WorktreePath(), repoPaths.GitLocationEnvVars())
+	location := repoPaths.GitLocationEnvVars()
+	if own != nil {
+		location = append(slices.Clone(location), own.env()...)
+	}
+	cmd := commands.NewGitCmdObjBuilder(cmn.Log, osCommand.Cmd, repoPaths.WorktreePath(), location)
 
 	// Commit status enrichment asks Git which loaded commits are reachable
 	// from a main branch. lazygitGo drops that status when it makes its own
@@ -613,6 +626,15 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 		renameSimilarityThreshold: cmn.UserConfig().Git.RenameSimilarityThreshold,
 	}
 	session.detectJJ()
+	if own != nil && !jj.enabled() {
+		// Git alone cannot record changes here, so there is nothing to fall
+		// back to.
+		reason := jj.fallbackWarning()
+		if reason == "" {
+			return nil, errJJOwnNeedsJJ
+		}
+		return nil, fmt.Errorf("%w: %s", errJJOwnNeedsJJ, reason)
+	}
 	return session, nil
 }
 

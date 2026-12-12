@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -141,6 +142,12 @@ func (a *app) codeExplorerMenu(m *ui.Menu, item fileTreeRow, services uiServices
 	if !a.editorOnlyWorkspace() && !item.isDirectory() {
 		m.Item(tr("View File History")).OnClick(a.on(func() {
 			a.openFileHistory(item.path)
+		}))
+	}
+	// jj tracks new files by itself, so only an ignored one needs asking.
+	if a.jjMode() && !item.isDirectory() && a.codePathIgnored(item.path) {
+		m.Item(tr("Track file")).Disabled(a.actionBusy).OnClick(a.on(func() {
+			a.offerJJAction("Track file", item.path, repository.JJAction{Kind: repository.JJTrack, Paths: []string{item.path}})
 		}))
 	}
 	if !a.editorOnlyWorkspace() && !item.isDirectory() {
@@ -655,4 +662,17 @@ func relocateCodePath(path, source, destination string) string {
 		return destination
 	}
 	return joinCodePath(destination, strings.TrimPrefix(strings.TrimPrefix(path, source), "/"))
+}
+
+// codePathIgnored reports whether the tree lists the file as ignored.
+func (a *app) codePathIgnored(file string) bool {
+	if slices.Contains(a.code.ignoredFiles, file) {
+		return true
+	}
+	for directory := range a.code.ignoredDirs {
+		if strings.HasPrefix(file, strings.TrimSuffix(directory, "/")+"/") {
+			return true
+		}
+	}
+	return false
 }

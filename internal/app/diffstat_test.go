@@ -68,6 +68,11 @@ func rectHasColor(tester *ui.Tester, label string, want s.Color) bool {
 	if !ok {
 		return false
 	}
+	return areaHasColor(tester, rect, want)
+}
+
+// areaHasColor reports whether any pixel in rect is close to want.
+func areaHasColor(tester *ui.Tester, rect ui.Rect, want s.Color) bool {
 	want = want.SRGB()
 	ink := color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}
 	image := tester.Image()

@@ -21,6 +21,11 @@ type registeredCommandRunner struct {
 }
 
 func (r *registeredCommandRunner) start(cmd *oscommands.CmdObj) func() {
+	if r.jj != nil && r.jj.own != nil {
+		if args := cmd.Args(); len(args) > 0 && args[0] == "git" {
+			cmd.AddEnvVars(r.jj.own.env()...)
+		}
+	}
 	// Lazygit treats credential-aware commands as streams even without an
 	// explicit StreamOutput flag. They use runAndStreamAux and require the
 	// same owner token and serialization as explicitly streamed commands.

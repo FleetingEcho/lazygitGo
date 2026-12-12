@@ -137,7 +137,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 					a.checkGitAfterOpen(!created || missingGit)
 					if !missingGit && plainFolderHasJJ(path) {
 						a.notifyTranslated("info", "A jj repository without Git",
-							"This folder has a .jj directory but no Git repository next to it, so it opens as a plain folder. Only colocated jj repositories (jj git init --colocate) open with their history.")
+							"This folder has a .jj directory that Git cannot read, so it opens as a plain folder.")
 					}
 					return
 				}
@@ -1707,8 +1707,8 @@ func stashHashesChanged(before, after []repository.Stash) bool {
 	return false
 }
 
-// plainFolderHasJJ reports a jj repository that Git cannot read: a jj
-// workspace without a Git directory, or one made without --colocate.
+// plainFolderHasJJ reports a .jj directory in a folder that did not open as a
+// repository.
 func plainFolderHasJJ(path string) bool {
 	info, err := os.Stat(filepath.Join(cleanRepoPath(path), ".jj"))
 	return err == nil && info.IsDir()

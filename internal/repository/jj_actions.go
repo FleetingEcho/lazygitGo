@@ -50,8 +50,13 @@ const (
 	JJWorkspaceAdd     // Name, and Path for its directory
 	JJWorkspaceForget  // Name
 	JJUpdateStale
-	JJSparseSet // Paths are what the working copy keeps
-	JJUntrack   // Paths stop being tracked; each must be ignored
+	JJSparseSet   // Paths are what the working copy keeps
+	JJUntrack     // Paths stop being tracked; each must be ignored
+	JJHunkSquash  // move part of one file into the parent; Patch, or Whole
+	JJHunkSplit   // make part of one file a change before the rest
+	JJHunkDiscard // take part of one file out of the change
+	JJTrack       // Paths are tracked although an ignore rule matches them
+	JJParallelize // Revisions become siblings instead of a chain
 )
 
 func validJJOperationID(id OperationID) bool {
@@ -164,6 +169,12 @@ type JJAction struct {
 	Paths                 []string // the files a split or a restore takes
 	Operation             OperationID
 	Path                  string // where a new workspace goes
+	// Patch is the chosen lines of the one file in Paths, and Whole says they
+	// are all of its change.
+	Patch string
+	// Revisions are the commits an action on several takes.
+	Revisions []string
+	Whole     bool
 }
 
 var ErrJJOperationChanged = errors.New("the jj operation changed; refresh and try again")
@@ -191,6 +202,28 @@ func (a JJAction) args() ([]string, error) {
 		args := []string{"sparse", "set", "--clear"}
 		for _, path := range a.Paths {
 			args = append(args, "--add="+path)
+		}
+		return args, nil
+	case JJTrack:
+		if len(a.Paths) == 0 {
+			return nil, errors.New("choose a file")
+		}
+		args := []string{"file", "track", "--include-ignored", "--"}
+		for _, path := range a.Paths {
+			args = append(args, "root-file:"+jjQuote(path))
+		}
+		return args, nil
+	case JJParallelize:
+		if len(a.Revisions) < 2 {
+			return nil, errors.New("choose at least two changes")
+		}
+		args := []string{"parallelize"}
+		for _, revision := range a.Revisions {
+			set := jjIDRevset(revision)
+			if set == "" {
+				return nil, errors.New("choose a change")
+			}
+			args = append(args, set)
 		}
 		return args, nil
 	case JJUntrack:
@@ -354,9 +387,13 @@ func (s *gitSession) ApplyJJAction(ctx context.Context, action JJAction) error {
 	if action.Kind == JJCommitFile && action.File.jjCommit != view.head {
 		return ErrJJWorkingCopyChanged
 	}
-	args, err := action.args()
-	if err != nil {
-		return err
+	hunk := action.Kind == JJHunkSquash || action.Kind == JJHunkSplit || action.Kind == JJHunkDiscard
+	var args []string
+	var err error
+	if !hunk {
+		if args, err = action.args(); err != nil {
+			return err
+		}
 	}
 	unlock := s.lockWorktreeMutation()
 	defer unlock()
@@ -367,6 +404,9 @@ func (s *gitSession) ApplyJJAction(ctx context.Context, action JJAction) error {
 	}
 	if err := s.checkJJOperation(ctx, view); err != nil {
 		return err
+	}
+	if hunk {
+		return s.applyJJHunk(ctx, action)
 	}
 	if action.Kind == JJResolveTool {
 		// jj's own editor draws in a terminal, which the app does not give it.

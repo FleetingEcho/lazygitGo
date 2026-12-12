@@ -101,13 +101,18 @@ func jjDirectories() []string {
 	return dirs
 }
 
-// detectJJ turns jj mode on for a colocated jj repository: one whose Git
-// worktree root also holds the .jj directory.
+// detectJJ turns jj mode on for a jj repository: one whose worktree root holds
+// the .jj directory. A colocated one opens with Git instead when the user chose
+// that, or turned jj off.
 func (s *gitSession) detectJJ() {
-	if !jjOn.Load() || s.jj == nil || s.git == nil {
+	if s.jj == nil || s.git == nil || s.jj.own == nil && !jjOn.Load() {
 		return
 	}
 	if info, err := s.fileService().Stat(s.joinPath(s.git.RepoPaths.WorktreePath(), ".jj")); err != nil || !info.IsDir() {
+		return
+	}
+	if s.jj.own == nil && jjGitChosen(s.git.RepoPaths.WorktreePath()) {
+		s.jj.gitChosen = true
 		return
 	}
 	// Compile the templates without walking any history. A jj version
@@ -144,6 +149,9 @@ func (s *gitSession) jjSnapshot(ctx context.Context) (string, error) {
 	_, warning, err := s.jjOutputs(ctx, "--quiet", "util", "snapshot")
 	if err != nil && strings.Contains(err.Error(), "working copy is stale") {
 		return "", errJJStale
+	}
+	if err == nil && s.jj.own != nil {
+		err = s.syncJJOwnGit(ctx)
 	}
 	return RedactSecrets(warning), err
 }

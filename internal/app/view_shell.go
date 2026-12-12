@@ -543,7 +543,7 @@ func (a *app) headerViewWithID(keyboardID string) {
 type headerCheckout struct {
 	root, owner, branch, branchTooltip, operation, ahead, behind string
 	warning                                                      string
-	editorOnly, linked, jj                                       bool
+	editorOnly, linked, jj, jjGit                                bool
 	changes                                                      int
 }
 
@@ -555,6 +555,9 @@ func (a *app) headerCheckout() (headerCheckout, repository.Branch) {
 	}
 	h.linked = a.openedLinkedWorktree()
 	h.jj = a.jjMode()
+	if session, ok := a.session.(interface{ JJColocatedGit() bool }); ok {
+		h.jjGit = session.JJColocatedGit()
+	}
 	if !a.canMutateGitWorkspace() {
 		h.warning = strings.Join(a.snapshot.Warnings, "\n")
 	}
@@ -634,6 +637,20 @@ func (a *app) headerSummary() {
 				badge.PopoverMenuButton(a.jjRepositoryMenu)
 				badge.Children(func() {
 					ui.Badge(tr("jj")).Style(s.TextColor(s.Palette.Accent))
+				})
+			}
+			if h.jjGit {
+				badge := ui.ButtonBase().Label(tr("Git")).Style(s.Padding(0)).
+					Tooltip(tr("Git reads this repository; jj is set up in it too."))
+				badge.PopoverMenuButton(func(m *ui.Menu) {
+					item := m.Item(tr("Open with jj")).Disabled(a.actionBusy || a.snapshot.Operation != "").
+						OnClick(handler(func() { a.openRepositoryWith(false) }))
+					if a.snapshot.Operation != "" {
+						item.Tooltip(tr("Finish or abort the operation in progress first."))
+					}
+				})
+				badge.Children(func() {
+					ui.Badge(tr("Git")).Style(s.TextColor(s.Palette.TextMuted))
 				})
 			}
 			ui.Text(tr("●")).Style(s.TextColor(s.Palette.Success))

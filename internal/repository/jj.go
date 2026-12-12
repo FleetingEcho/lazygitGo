@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -15,19 +16,52 @@ var jjOn atomic.Bool
 // call. The application initializes this from its persisted setting.
 func SetJJEnabled(enabled bool) { jjOn.Store(enabled) }
 
+// jjGitRoots are the colocated repositories the user chose to open with Git,
+// by working-tree root.
+var jjGitRoots atomic.Pointer[map[string]bool]
+
+// SetJJGitRepositories chooses which colocated repositories open with Git
+// instead of jj, for repositories opened after the call.
+func SetJJGitRepositories(roots []string) {
+	chosen := make(map[string]bool, len(roots))
+	for _, root := range roots {
+		chosen[root] = true
+	}
+	jjGitRoots.Store(&chosen)
+}
+
+func jjGitChosen(root string) bool {
+	chosen := jjGitRoots.Load()
+	return chosen != nil && (*chosen)[root]
+}
+
 // ErrJJReadOnly is the reason a Git action is refused in a jj repository: jj
 // owns the working-copy commit and the history, and a Git rewrite there leaves
 // jj to reconcile changes the user did not make with jj.
 var ErrJJReadOnly = errors.New("this action is turned off in a jj repository; use jj to change history or the working copy")
 
-// jjState marks a session that reads a colocated jj repository with jj. The
+// jjState marks a session that reads a jj repository with jj. The
 // command runner and the session share it, so the runner can refuse Git
 // mutations for the library's commands as well as for the session's own.
 type jjState struct {
 	on atomic.Bool
 	// warning tells the user why a repository with .jj opened with Git only.
 	warning atomic.Pointer[string]
+	// gitChosen marks a colocated repository the user opened with Git.
+	gitChosen bool
+	// own says how Git reads a repository that is not colocated. It is set
+	// before any command runs and does not change.
+	own       *jjOwnGit
+	ownMu     sync.Mutex
+	ownParent string
 }
+
+// JJColocatedGit reports a colocated jj repository opened with Git by choice,
+// which can be switched back to jj.
+func (s *gitSession) JJColocatedGit() bool { return s.jj != nil && s.jj.gitChosen }
+
+// JJColocated reports a jj repository that Git could open too.
+func (s *gitSession) JJColocated() bool { return s.jj.enabled() && s.jj.own == nil }
 
 func (j *jjState) enabled() bool { return j != nil && j.on.Load() }
 
