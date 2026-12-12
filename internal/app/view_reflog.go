@@ -304,16 +304,26 @@ func (a *app) operationDetailCard(chosen func() (repository.Commit, bool)) {
 	})
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).Children(func() {
 		ui.Text(tr("A jj operation")).Style(s.FontWeight(s.Bold))
-		ui.DynamicOn(live(func() operationDetail {
+		type shown struct {
+			operationDetail
+			spinner bool
+		}
+		ui.DynamicOn(live(func() shown {
 			entry, _ := chosen()
-			if a.operationDetail.id != entry.OperationID || a.operationDetail.generation != a.generation {
-				return operationDetail{loading: true}
+			detail := a.operationDetail
+			if detail.id != entry.OperationID || detail.generation != a.generation {
+				detail = operationDetail{loading: true}
 			}
-			return a.operationDetail
-		}), func(detail operationDetail) {
+			// The gate follows the read itself, so each new read waits its
+			// 250ms again instead of showing at once.
+			return shown{detail, a.loadingVisible("operation-detail-pane", detail.loading)}
+		}), func(now shown) {
+			detail := now.operationDetail
 			switch {
+			case detail.loading && !now.spinner:
+				ui.Column().Style(s.Grow(1))
 			case detail.loading:
-				ui.Spinner().Label(tr("Loading…"))
+				loadingPane("Loading the operation", "Loading the operation…")
 			case detail.failure != "":
 				ui.Text(detail.failure).Style(s.TextColor(s.Palette.Danger)).Selectable()
 				navButton(tr("Retry")).OnClick(handler(func() {
@@ -344,11 +354,17 @@ func (a *app) requestOperationDetail(id repository.OperationID) bool {
 	a.operationDetail = operationDetail{id: id, generation: generation, loading: true}
 	go func() {
 		defer a.recoverBackground()
-		detail, err := session.OperationDetails(ctx, id)
+		// The parts are read first; the plain text is only the fallback, so a
+		// huge operation is not read twice.
+		var detail string
+		var err error
 		var changes repository.OperationChanges
 		var changesErr error = errNoOperationChanges
-		if reader, ok := any(session).(repository.OperationChangesSession); ok && err == nil {
+		if reader, ok := any(session).(repository.OperationChangesSession); ok {
 			changes, changesErr = reader.OperationChanges(ctx, id)
+		}
+		if changesErr != nil || changes.ID == "" {
+			detail, err = session.OperationDetails(ctx, id)
 		}
 		a.updateChanged(func() bool {
 			if a.generation != generation || a.operationDetail.id != id || ctx.Err() != nil {

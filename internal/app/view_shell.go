@@ -509,7 +509,7 @@ func (a *app) workspaceView() {
 			content()
 			return
 		}
-		collapsiblePaneSplitLane(&a.navPaneWidth, &a.navPaneCollapsed,
+		collapsiblePaneSplitSidebar(&a.navPaneWidth, &a.navPaneCollapsed,
 			"Expand workspace sidebar", a.navView, content)
 	})
 }

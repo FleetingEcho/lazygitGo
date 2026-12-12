@@ -19,6 +19,9 @@ type OperationChanges struct {
 	// that made it, when jj recorded one.
 	Description, Args string
 	Commits           []OperationChange
+	// MoreCommits is how many commits the operation changed beyond the
+	// MaxOperationCommits kept.
+	MoreCommits int
 	// Sections are the other lists the operation reports, such as the working
 	// copy and bookmarks that moved, each as the lines jj printed.
 	Sections []OperationSection
@@ -34,6 +37,9 @@ type OperationChange struct {
 	// Files are the commit's changes against the version it replaced. A
 	// commit with no files of its own, a removed one, has none.
 	Files []OperationFile
+	// MoreFiles is how many files the commit changed beyond the
+	// MaxOperationFiles kept.
+	MoreFiles int
 }
 
 // OperationFile is one file's patch of an operation's commit. A commit's
@@ -48,6 +54,16 @@ type OperationSection struct {
 	Title string
 	Lines []string
 }
+
+const (
+	// An operation can rewrite thousands of commits or add thousands of files.
+	// The window keeps this many of each and counts the rest, and cuts a patch
+	// that is longer than MaxOperationPatch, so a huge operation stays quick to
+	// draw and light to hold.
+	MaxOperationCommits = 300
+	MaxOperationFiles   = 200
+	MaxOperationPatch   = 512 << 10
+)
 
 // OperationDescriptionFile is the name jj gives a commit's description when it
 // shows the change to it as a file.
@@ -65,7 +81,30 @@ func (s *gitSession) OperationChanges(ctx context.Context, id OperationID) (Oper
 	if err != nil {
 		return OperationChanges{}, err
 	}
-	return parseOperationChanges(output), nil
+	return limitOperationChanges(parseOperationChanges(output)), nil
+}
+
+// limitOperationChanges keeps the commits, files and patch text a window can
+// draw at once and counts what it leaves out.
+func limitOperationChanges(changes OperationChanges) OperationChanges {
+	if extra := len(changes.Commits) - MaxOperationCommits; extra > 0 {
+		changes.MoreCommits = extra
+		changes.Commits = changes.Commits[:MaxOperationCommits]
+	}
+	for i := range changes.Commits {
+		commit := &changes.Commits[i]
+		if extra := len(commit.Files) - MaxOperationFiles; extra > 0 {
+			commit.MoreFiles = extra
+			commit.Files = commit.Files[:MaxOperationFiles]
+		}
+		for j := range commit.Files {
+			if patch := commit.Files[j].Patch; len(patch) > MaxOperationPatch {
+				cut := strings.LastIndexByte(patch[:MaxOperationPatch], '\n') + 1
+				commit.Files[j].Patch = patch[:cut]
+			}
+		}
+	}
+	return changes
 }
 
 var (

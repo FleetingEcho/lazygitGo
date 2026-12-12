@@ -91,15 +91,23 @@ func (a *app) operationDetailBody(id repository.OperationID, view *operationView
 					for i, commit := range changes.Commits {
 						a.operationCommitRow(view, i, commit)
 					}
+					if changes.MoreCommits > 0 {
+						ui.Text(trf("%d more commits are not shown", changes.MoreCommits)).
+							Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Padding(2, 8))
+					}
 				})
 			})
 			a.operationFiles(view)
 		}
 		for _, section := range changes.Sections {
+			// The working copy's move repeats the commit rows above it.
+			if strings.HasPrefix(section.Title, "Changed working copy") && len(changes.Commits) > 0 {
+				continue
+			}
 			if section.Title != "" {
 				ui.Text(section.Title).Style(s.FontWeight(s.Bold), smallText(1))
 			}
-			ui.Text(strings.Join(section.Lines, "\n")).Selectable().Style(mono, muted, smallText(1))
+			a.operationSectionLines(section.Lines)
 		}
 	})
 }
@@ -170,6 +178,9 @@ func (a *app) operationFiles(view *operationView) {
 				chip.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
 			}
 		})
+		if more := view.changes.Commits[commit].MoreFiles; more > 0 {
+			ui.Text(trf("%d more files are not shown", more)).Style(muted, smallText(1))
+		}
 		ui.DynamicOn(live(func() *editor.DiffState { return view.diff }), func(state *editor.DiffState) {
 			if state == nil {
 				ui.Text(tr("No textual diff")).Style(muted)
@@ -177,5 +188,36 @@ func (a *app) operationFiles(view *operationView) {
 			}
 			a.keyboardDiffViewer(state)
 		})
+	})
+}
+
+// operationSectionLines draws the lines of a report section such as the
+// bookmarks an operation moved: a name, then what it pointed at before (-)
+// and after (+), each with a coloured marker.
+func (a *app) operationSectionLines(lines []string) {
+	mono := s.Font(a.settings.BufferFont)
+	muted := s.TextColor(s.Palette.TextMuted)
+	ui.Column().Style(s.Gap(2)).Children(func() {
+		for _, line := range lines {
+			switch {
+			case strings.HasPrefix(line, "+ ") || strings.HasPrefix(line, "- "):
+				color := s.Palette.Success
+				if line[0] == '-' {
+					color = s.Palette.Danger
+				}
+				text := line[2:]
+				if text == "(absent)" {
+					text = tr("(none)")
+				}
+				ui.Row().Style(s.Gap(8), s.Padding(0, 0, 0, 12)).Children(func() {
+					ui.Text(string(line[0])).Style(s.FontWeight(s.Bold), s.TextColor(color), s.NoShrink(true), s.Width(10))
+					ui.Text(text).Selectable().Style(mono, smallText(1), s.Grow(1), s.MinWidth(0))
+				})
+			case strings.HasSuffix(line, ":"):
+				ui.Text(strings.TrimSuffix(line, ":")).Selectable().Style(mono, s.FontWeight(s.Bold), smallText(1))
+			default:
+				ui.Text(line).Selectable().Style(mono, muted, smallText(1))
+			}
+		}
 	})
 }

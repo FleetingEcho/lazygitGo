@@ -588,3 +588,30 @@ func TestJJOperationChangesReadsAnOperation(t *testing.T) {
 		t.Errorf("replaced commit = %+v", hidden)
 	}
 }
+
+// An operation that changed thousands of commits and files keeps a bounded
+// part of them, and counts the rest.
+func TestLimitOperationChangesBoundsAHugeOperation(t *testing.T) {
+	var changes OperationChanges
+	for i := 0; i < MaxOperationCommits+25; i++ {
+		commit := OperationChange{Added: true, ChangeID: "x", CommitID: "deadbeef"}
+		if i == 0 {
+			for f := 0; f < MaxOperationFiles+10; f++ {
+				commit.Files = append(commit.Files, OperationFile{Path: "f", Patch: "p"})
+			}
+			commit.Files[0].Patch = strings.Repeat("line\n", MaxOperationPatch)
+		}
+		changes.Commits = append(changes.Commits, commit)
+	}
+	got := limitOperationChanges(changes)
+	if len(got.Commits) != MaxOperationCommits || got.MoreCommits != 25 {
+		t.Errorf("commits = %d, more %d", len(got.Commits), got.MoreCommits)
+	}
+	first := got.Commits[0]
+	if len(first.Files) != MaxOperationFiles || first.MoreFiles != 10 {
+		t.Errorf("files = %d, more %d", len(first.Files), first.MoreFiles)
+	}
+	if len(first.Files[0].Patch) > MaxOperationPatch || !strings.HasSuffix(first.Files[0].Patch, "\n") {
+		t.Errorf("patch is %d bytes", len(first.Files[0].Patch))
+	}
+}
