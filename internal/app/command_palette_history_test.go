@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -159,5 +160,39 @@ func TestPaletteHistoryKeepsOnlyTheNewestEntriesWithinItsLimit(t *testing.T) {
 	again.loadPaletteHistory(a)
 	if len(again.palette.history.Entries) != 100 || again.palette.history.Limit != 100 {
 		t.Fatalf("limit was not persisted: %d entries, limit %d", len(again.palette.history.Entries), again.palette.history.Limit)
+	}
+}
+
+// What was run in another repository is not offered in this one.
+func TestPaletteHistoryIsKeptPerRepository(t *testing.T) {
+	s, _, a := readyPaletteShell(t)
+	here := paletteHistoryWorkspace(a)
+	s.palette.history.Entries = []paletteHistoryEntry{
+		{ID: 1, Kind: paletteHistorySearch, Text: "here", Workspace: here},
+		{ID: 2, Kind: paletteHistorySearch, Text: "elsewhere", Workspace: "/some/other/repo"},
+		{ID: 3, Kind: paletteHistorySearch, Text: "old"},
+	}
+	var got []string
+	for _, entry := range s.visibleHistory() {
+		got = append(got, entry.Text)
+	}
+	if len(got) != 2 || got[0] != "old" && got[1] != "old" || got[0] == "elsewhere" || got[1] == "elsewhere" {
+		t.Fatalf("history of this repository = %v", got)
+	}
+}
+
+// Clearing the history empties this repository's, not every repository's.
+func TestClearingPaletteHistoryKeepsOtherRepositories(t *testing.T) {
+	s, _, a := readyPaletteShell(t)
+	a.pathUserData = t.TempDir()
+	here := paletteHistoryWorkspace(a)
+	s.palette.history.Entries = []paletteHistoryEntry{
+		{ID: 1, Kind: paletteHistorySearch, Text: "here", Workspace: here},
+		{ID: 2, Kind: paletteHistorySearch, Text: "elsewhere", Workspace: "/some/other/repo"},
+	}
+	s.palette.history.path = filepath.Join(a.pathUserData, "history.json")
+	s.deletePaletteHistory(true)
+	if got := s.palette.history.Entries; len(got) != 1 || got[0].Text != "elsewhere" {
+		t.Fatalf("after clearing, entries = %+v", got)
 	}
 }

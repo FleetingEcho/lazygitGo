@@ -791,6 +791,8 @@ func (a *app) behaviorSettings() {
 				a.settings.DiffWrap, a.settings.DiffWrapConfigured = on, true
 			})
 			field("Mark moved lines in diffs", &a.settings.ShowMovedLines)
+			preference("Show the line ending in the Editor", "Show whether a file's lines end in LF or CRLF in the Editor's header, where it can be converted. The palette's Convert line endings commands work either way.",
+				func() bool { return a.settings.ShowLineEndings }, func(on bool) { a.settings.ShowLineEndings = on })
 			preference("Open the Graph on every branch", "The Graph shows all branches when it opens, not only the one checked out. History always shows the checked-out branch.",
 				func() bool { return a.settings.GraphAllBranches }, func(on bool) {
 					a.settings.GraphAllBranches = on

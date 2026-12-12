@@ -505,8 +505,18 @@ func (c *commandCatalog) SearchWith(ctx commandContext, query string, hints comm
 			recentRank: recentRank, emptyRank: emptyRank,
 		})
 	}
+	// What cannot run now comes after what can, however well it matches; a
+	// command with a step that fixes why it cannot run counts as one that can.
+	unusable := func(c commandCandidate) int {
+		// A pinned command leads the empty list because the user put it there.
+		if c.Enabled || c.FixID != "" || c.emptyRank == -1 {
+			return 0
+		}
+		return 1
+	}
 	slices.SortStableFunc(candidates, func(a, b commandCandidate) int {
 		for _, comparison := range []int{
+			unusable(a) - unusable(b),
 			a.emptyRank - b.emptyRank,
 			a.matchRank - b.matchRank,
 			b.contextRank - a.contextRank,
@@ -686,8 +696,22 @@ func buildStaticCommandSpecs() []commandSpec {
 				return state
 			},
 			Run: func(ctx commandContext) { ctx.App.openHistoryChanges(nil) }},
-		{ID: "history/search-code-changes", Label: historyChangesLabel, Keywords: []string{"git log", "pickaxe", "diff", "history", "code"}, Group: commandGroupHistory, Glyph: searchIcon, Resolve: historyChangesCommandState, Run: func(ctx commandContext) { ctx.App.openHistoryChanges(nil) }},
-		{ID: "history/search-line-history", Label: "Search line history", Detail: "Pick a file and lines, or paste path/to/file.go:12-30 here", Keywords: []string{"lines", "line history", "log -L", "blame", "history", "file", "range"}, Group: commandGroupHistory, Glyph: historyIcon, Resolve: lineHistoryCommandState,
+		{ID: "history/search-code-changes", Label: historyChangesLabel, Keywords: []string{"git log", "pickaxe", "diff", "history", "code", "bisect", "regression", "introduced", "find commit"}, Group: commandGroupHistory, Glyph: searchIcon, Resolve: historyChangesCommandState, Run: func(ctx commandContext) { ctx.App.openHistoryChanges(nil) }},
+		{ID: "editor/line-endings-lf", Label: "Convert line endings to LF", Detail: "Every line of the open file ends in LF, as on macOS and Linux", Keywords: []string{"line ending", "eol", "newline", "lf", "unix"}, Group: commandGroupNavigation, Glyph: editIcon,
+			Resolve: lineEndingCommandState, Run: func(ctx commandContext) { ctx.App.convertCodeLineEndings(ctx.App.activeCodeDocument(), "\n") }},
+		{ID: "editor/line-endings-crlf", Label: "Convert line endings to CRLF", Detail: "Every line of the open file ends in CRLF, as on Windows", Keywords: []string{"line ending", "eol", "newline", "crlf", "windows"}, Group: commandGroupNavigation, Glyph: editIcon,
+			Resolve: lineEndingCommandState, Run: func(ctx commandContext) { ctx.App.convertCodeLineEndings(ctx.App.activeCodeDocument(), "\r\n") }},
+		{ID: "bisect/start", Label: "Git Bisect", Detail: "Find the commit that introduced a bug: start from the checked-out commit and name a good one", Keywords: []string{"bisect", "regression", "bug", "good", "bad", "introduced", "find commit"}, Group: commandGroupHistory, Glyph: searchIcon,
+			Resolve: bisectCommandState(false), Run: func(ctx commandContext) { ctx.App.openBisectStartFromHead() }},
+		{ID: "bisect/good", Label: "Bisect: mark this commit good", Keywords: []string{"bisect", "good"}, Group: commandGroupHistory, Glyph: thumbUpIcon,
+			Resolve: bisectCommandState(true), Run: func(ctx commandContext) { ctx.App.confirmBisectMark("good", "") }},
+		{ID: "bisect/bad", Label: "Bisect: mark this commit bad", Keywords: []string{"bisect", "bad"}, Group: commandGroupHistory, Glyph: thumbDownIcon,
+			Resolve: bisectCommandState(true), Run: func(ctx commandContext) { ctx.App.confirmBisectMark("bad", "") }},
+		{ID: "bisect/skip", Label: "Bisect: skip this commit", Keywords: []string{"bisect", "skip"}, Group: commandGroupHistory, Glyph: skipIcon,
+			Resolve: bisectCommandState(true), Run: func(ctx commandContext) { ctx.App.confirmBisectMark("skip", "") }},
+		{ID: "bisect/reset", Label: "Bisect: stop and return to my checkout", Keywords: []string{"bisect", "reset", "stop", "end"}, Group: commandGroupHistory, Glyph: undoIcon,
+			Resolve: bisectCommandState(true), Run: func(ctx commandContext) { ctx.App.confirmBisectReset() }},
+		{ID: "history/search-line-history", Label: "Search line history", Detail: "Pick a file and lines, or paste path/to/file.go:12-30 here", Keywords: []string{"lines", "line history", "log -L", "blame", "history", "file", "range", "bisect", "regression", "introduced", "find commit"}, Group: commandGroupHistory, Glyph: historyIcon, Resolve: lineHistoryCommandState,
 			Run: func(ctx commandContext) { ctx.App.openLineHistoryForm() }},
 		{ID: "history/search-file-history", Label: "Search file history", Detail: "Find a file and open its history (type ^ in the palette)", Keywords: []string{"file history", "log", "blame", "history", "file"}, Group: commandGroupHistory, Glyph: historyIcon, KeepOpen: true, Resolve: repositoryStateAllowBusy,
 			Run: func(ctx commandContext) {
@@ -1264,4 +1288,25 @@ func sectionKeywords(section int) []string {
 		words = append(words, "pull request", "pull requests", "merge request", "merge requests", "pr", "mr", "github", "gitlab", "review")
 	}
 	return words
+}
+
+// bisectCommandState enables a bisect command while a bisect is running (when
+// running is true) or while none is (when it is false).
+func bisectCommandState(running bool) func(commandContext) commandState {
+	return func(ctx commandContext) commandState {
+		state := repositoryState(ctx)
+		if !state.Enabled {
+			return state
+		}
+		active := ctx.App.snapshot.Bisect != nil && ctx.App.snapshot.Bisect.Active
+		switch {
+		case running && !active:
+			state.Enabled, state.DisabledReason = false, "No bisect is running. Start one with Git Bisect."
+		case !running && active:
+			state.Enabled, state.DisabledReason = false, "A bisect is already running."
+		case !ctx.App.canMutateGitWorkspace():
+			state.Enabled, state.DisabledReason = false, "This workspace cannot be changed."
+		}
+		return state
+	}
 }

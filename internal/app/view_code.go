@@ -151,11 +151,22 @@ func (a *app) codeTransferDrop(element ui.Element, directory func() string) {
 	a.workspaceTransferDropTarget(element, ui.Untrack(directory), ui.Untrack(ui.Current().Theme).Accent.Alpha(0.16))
 }
 
+// codeMoveIsNoop says dropping source into the directory destination changes
+// nothing: it is already there, or the drop is on itself or inside itself.
+func codeMoveIsNoop(source, destination string) bool {
+	return destination == source || destination == codeParentDirectory(source) || strings.HasPrefix(destination, source+"/")
+}
+
 // codeMoveDrop lets an explorer entry be dragged onto element, which moves it
 // into the directory target names.
 func (a *app) codeMoveDrop(element ui.Element, target func() string) {
 	element.OnDrop(func(dragged codeExplorerDrag, _ ui.Point) {
 		if a.code.fileOperationBusy {
+			return
+		}
+		// Letting go where the entry already is, or inside itself, moves
+		// nothing: a click that wavered must not end as an error.
+		if codeMoveIsNoop(dragged.path, target()) {
 			return
 		}
 		a.code.pendingMoveSource = dragged.path
@@ -1078,6 +1089,7 @@ func (a *app) codeDocumentHeader(document *codeDocument) {
 			a.codeHistoryButton("Navigate forward", "→", "Alt+Right", false)
 		})
 		a.codeBlameNavigation(document)
+		ui.Show(live(func() bool { return a.settings.ShowLineEndings }), func() { a.codeLineEndingButton(document) })
 		flatIconButton("Outline", "Symbols in the current document", fileBracesIcon, 14, 4, nil, func() {
 			a.openLanguageSymbols(document)
 		})
@@ -1167,7 +1179,10 @@ func (a *app) codeBlameButton(document *codeDocument) {
 	}), func(current state) {
 		if current.available {
 			flatToggleIconButton("Git Blame", current.tooltip, blameIcon, 15, 4,
-				func() bool { return document.blameFull }, func() { a.toggleCodeBlame(document) })
+				func() bool { return document.blameFull }, func() {
+					a.toggleCodeBlame(document)
+					a.code.keepBlame = document.blameFull
+				})
 		}
 	})
 }

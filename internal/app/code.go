@@ -56,11 +56,14 @@ const (
 )
 
 type codeDocument struct {
-	path     string
-	diskPath string
-	readOnly bool
-	state    *editor.State
-	markdown *codeMarkdownEditor
+	// diffBaseToken numbers the reads of the index text the gutter compares
+	// the file with, so a slow one cannot replace a newer one.
+	diffBaseToken uint64
+	path          string
+	diskPath      string
+	readOnly      bool
+	state         *editor.State
+	markdown      *codeMarkdownEditor
 	// discardedVersion is the buffer version the user chose Don't Save for:
 	// at that version the buffer is kept out of the recovery file.
 	discardedVersion uint64
@@ -204,10 +207,13 @@ type codeState struct {
 	selectedSource       int
 	// treeDirty is set by folder folding. Stable frames retain the already
 	// sorted rows instead of rebuilding a large repository tree every frame.
-	treeDirty      bool
-	appliedFilter  string
-	filter         string
-	filesLoading   bool
+	treeDirty     bool
+	appliedFilter string
+	filter        string
+	filesLoading  bool
+	// keepBlame is the full-file blame the user left on in the Editor, which
+	// each file opened next shows too.
+	keepBlame      bool
 	filesLoaded    bool
 	filesError     string
 	filesTruncated bool
@@ -970,9 +976,18 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 		document.pendingColumn = max(0, column)
 		document.pendingUTF16 = false
 	}
+	// Blame is a mode of the Editor: once the user turned it on, the next file
+	// opens with it showing, and it is on again when that file has loaded.
+	keepBlame := a.code.keepBlame && !document.readOnly && !document.blameFull
 	if document.loaded {
 		a.revealCodeLine(document)
+		if keepBlame {
+			a.showFullCodeBlame(document)
+		}
 		return
+	}
+	if keepBlame {
+		document.pendingFullBlame = true
 	}
 	if !document.loading {
 		a.requestCodeDocument(document)

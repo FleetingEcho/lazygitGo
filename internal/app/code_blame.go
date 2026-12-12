@@ -348,6 +348,7 @@ func (a *app) showFullCodeBlame(document *codeDocument) {
 }
 
 func (a *app) requestCodeBlame(document *codeDocument) {
+	a.requestCodeDiffBase(document)
 	defer a.guardCodeBlame(document)
 	if !codeBlameAvailable(document) || !document.blameEnabled {
 		return

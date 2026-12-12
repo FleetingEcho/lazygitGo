@@ -51,6 +51,10 @@ type lineHistoryState struct {
 	// fileCursor is the file chosen in the list of fuzzy matches.
 	fileCursor int
 	fileList   listState
+	// preview is the read-only editor of the file the form names, and
+	// previewPath the file it holds.
+	preview     *editor.State
+	previewPath string
 	// fileChoices caches the fuzzy matches for fileChoicesFor, which fzf spends
 	// real time on in a large repository.
 	fileChoices    []string
@@ -63,8 +67,13 @@ type lineHistoryState struct {
 // from 1: the caret's line when nothing is selected. A selection that ends at
 // the start of a line does not take that line.
 func codeSelectedLines(document *codeDocument) (first, last int) {
-	selection := document.state.Selection()
-	buffer := document.state.Buffer
+	return editorSelectedLines(document.state)
+}
+
+// editorSelectedLines is codeSelectedLines of an editor on its own.
+func editorSelectedLines(state *editor.State) (first, last int) {
+	selection := state.Selection()
+	buffer := state.Buffer
 	start, end := buffer.Pos(selection.Start()), buffer.Pos(selection.End())
 	first, last = start.Line+1, end.Line+1
 	if !selection.Empty() && end.Col == 0 && last > first {
@@ -226,6 +235,22 @@ func (a *app) lineHistoryFileChoices() []string {
 	}
 	state.fileChoices, state.fileChoicesFor = matches, key
 	return matches
+}
+
+// resetLineHistoryForm empties the fields and what they showed, so another file
+// can be looked up from nothing.
+func (a *app) resetLineHistoryForm() {
+	state := &a.lineHistory
+	if state.cancel != nil {
+		state.cancel()
+	}
+	state.token++
+	state.path, state.first, state.last = "", 0, 0
+	state.pathDraft, state.firstDraft, state.lastDraft = "", "", ""
+	state.ref, state.refLabel, state.query = "", "", ""
+	state.changes, state.selected, state.diff, state.diffHash, state.diffFault = nil, 0, nil, "", ""
+	state.loading, state.err, state.fileCursor = false, "", 0
+	state.preview, state.previewPath = nil, ""
 }
 
 // searchLineHistory makes the typed file and lines the ones the dialog is
@@ -461,23 +486,8 @@ func (a *app) lineHistoryModal() {
 					f.OnShortcut(0, ui.KeyUp, move(-1))
 				}
 			}
-			field(&state.pathDraft, tr("File"), 0, pathEnter, func() { state.fileCursor = 0 })
-			a.ensureCodeFiles()
-			field(&state.firstDraft, tr("From line"), 90, search, nil)
-			field(&state.lastDraft, tr("To line"), 90, search, nil)
-			navPrimaryButton(tr("Search")).OnClick(search)
-		})
-		// The files the typed text fuzzily matches, best first, in the look of
-		// Quick open: a scrolling list of a type mark and the whole path.
-		ui.DynamicOn(live(func() bool { return len(a.lineHistoryFileChoices()) > 0 }), func(any bool) {
-			if !any {
-				return
-			}
-			a.lineHistoryFileList()
-		})
-		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.NoShrink(true), s.Wrap(true)).Children(func() {
 			a.branchPickerWith(branchPickerSpec{
-				width: 230, shown: func() string { return state.refLabel },
+				width: 260, height: 32, shown: func() string { return state.refLabel },
 				label: tr("Branch to search"), placeholder: tr("Current branch"),
 				choices: a.lineHistoryBranchChoices,
 				choose: func(branch, label string) {
@@ -488,15 +498,33 @@ func (a *app) lineHistoryModal() {
 					a.runLineHistory()
 				},
 			})
-			ui.Show(liveBool(func() bool { return state.ref != "" }), func() {
-				ui.Text(live(func() string {
-					return trf("What %s changed in these lines since it split from this branch. Nothing is checked out.", state.ref)
-				})).Style(muted, smallText(1), s.Grow(1), s.MinWidth(0))
-			})
-			ui.Show(liveBool(func() bool { return state.loading }), func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-					ui.Spinner().Label(tr("Searching Git…"))
-					ui.Text(tr("Searching Git…")).Style(muted)
+			field(&state.pathDraft, tr("File"), 0, pathEnter, func() { state.fileCursor = 0 })
+			a.ensureCodeFiles()
+			field(&state.firstDraft, tr("From line"), 90, search, nil)
+			field(&state.lastDraft, tr("To line"), 90, search, nil)
+			iconButton("Start over", "Clear the file, the lines and the results, and start over", undoIcon, nil, a.resetLineHistoryForm)
+			navPrimaryButton(tr("Search")).OnClick(search)
+		})
+		// The files the typed text fuzzily matches, best first, in the look of
+		// Quick open: a scrolling list of a type mark and the whole path.
+		ui.DynamicOn(live(func() bool { return len(a.lineHistoryFileChoices()) > 0 }), func(any bool) {
+			if !any {
+				return
+			}
+			a.lineHistoryFileList()
+		})
+		ui.Show(liveBool(func() bool { return state.ref != "" || state.loading }), func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.NoShrink(true), s.Wrap(true)).Children(func() {
+				ui.Show(liveBool(func() bool { return state.ref != "" }), func() {
+					ui.Text(live(func() string {
+						return trf("What %s changed in these lines since it split from this branch. Nothing is checked out.", state.ref)
+					})).Style(muted, smallText(1), s.Grow(1), s.MinWidth(0))
+				})
+				ui.Show(liveBool(func() bool { return state.loading }), func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Spinner().Label(tr("Searching Git…"))
+						ui.Text(tr("Searching Git…")).Style(muted)
+					})
 				})
 			})
 		})
@@ -523,11 +551,12 @@ func (a *app) lineHistoryModal() {
 				})
 				return
 			}
+			if kind == 1 {
+				a.lineHistoryPreview(tr("Type a file and the lines to look at, then press Search."))
+				return
+			}
 			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				switch kind {
-				case 1:
-					ui.Text(tr("Type a file and the lines to look at, then press Search.")).Style(muted)
-				case 2:
+				if kind == 2 {
 					ui.Text(tr("No commit changed these lines.")).Style(muted)
 				}
 			})
@@ -735,7 +764,10 @@ func (a *app) lineHistoryFileList() {
 				})).Tooltip(file)
 			})
 		})
-	list.Label(tr("Matching files")).Style(s.Width(s.Fill), s.Height(280), s.NoShrink(true), s.Padding(4),
+	// The rows draw which is chosen themselves; the list's own paint of it would
+	// be a second highlight, on the row it last held.
+	list.SelectionColor(s.RGBA(0, 0, 0, 0)).SelectionTextColor(s.RGBA(0, 0, 0, 0))
+	list.Label(tr("Matching files")).Style(s.Width(s.Fill), s.Height(280), s.NoShrink(true), s.Padding(4), s.Margin(0, 0, 6, 0),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 }

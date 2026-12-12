@@ -297,8 +297,10 @@ func (a *app) cockpitBranchPicker() {
 // offers and what choosing one does. Each card has its own, so choosing in one
 // never moves another.
 type branchPickerSpec struct {
-	// width is the input's; 0 sizes it to the name shown.
+	// width is the input's; 0 sizes it to the name shown. height, when set,
+	// makes it as tall as a text field beside it, with that field's corners.
 	width       float32
+	height      float32
 	shown       func() string
 	flat        bool
 	label       string
@@ -308,6 +310,20 @@ type branchPickerSpec struct {
 	// label, with none for every branch.
 	text   func(choice contributorBranchChoice) string
 	choose func(branch, label string)
+	// haystack is what typing is matched against, in place of the label; render
+	// draws a row in place of the label's text; limit caps the rows shown; typed
+	// hears what is typed, as for a name that is no choice yet.
+	haystack func(choice contributorBranchChoice) string
+	render   func(choice contributorBranchChoice)
+	limit    int
+	typed    func(text string)
+	// icon is drawn before the input, in place of the branch mark.
+	icon *ui.SVG
+	// popupWidth, when set, is the list's width rather than the input's. With a
+	// limit the list shows that many rows more each time it is scrolled to its end.
+	popupWidth float32
+	// fill makes the picker take the row's free width, shared with other fillers.
+	fill bool
 }
 
 // branchPicker is the contributor views' picker, over the shared contributor
@@ -332,8 +348,16 @@ func (a *app) cockpitFlatPicker(spec branchPickerSpec) {
 // style.
 func (a *app) branchPickerWith(spec branchPickerSpec) {
 	text := ui.NewSignal(spec.shown())
-	ui.Row().Style(s.Align(s.Center), s.Gap(flatGap(spec.flat)), s.NoShrink(true)).Children(func() {
-		ui.Icon(branchIcon).Style(s.FontSize(flatIcon(spec.flat)), s.TextColor(s.Palette.TextMuted))
+	outer := ui.Row().Style(s.Align(s.Center), s.Gap(flatGap(spec.flat)), s.NoShrink(true))
+	if spec.fill {
+		outer.Style(s.Grow(1), s.MinWidth(0), s.NoShrink(false))
+	}
+	outer.Children(func() {
+		mark := branchIcon
+		if spec.icon != nil {
+			mark = spec.icon
+		}
+		ui.Icon(mark).Style(s.FontSize(flatIcon(spec.flat)), s.TextColor(s.Palette.TextMuted))
 		combo := ui.ComboboxBase(text)
 		input := combo.Input.Element
 		input.Label(spec.label)
@@ -348,8 +372,15 @@ func (a *app) branchPickerWith(spec branchPickerSpec) {
 					return s.Width(min(max(float32(len([]rune(shown)))*theme.FontSize*0.5+22, 64), 320))
 				}))
 		} else {
-			input.Style(s.Width(spec.width), s.Padding(3, 10), s.Background(s.Palette.Surface), s.BorderWidth(1),
+			width := s.Width(spec.width)
+			if spec.fill {
+				width = s.Grow(1)
+			}
+			input.Style(width, s.MinWidth(0), s.Padding(3, 10), s.Background(s.Palette.Surface), s.BorderWidth(1),
 				s.BorderColor(s.Palette.Border), s.Radius(999))
+			if spec.height > 0 {
+				input.Style(s.Height(spec.height), s.MinHeight(spec.height), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+			}
 		}
 		recordedField(input)
 		// The input follows what it names, unless the user is typing in it.
@@ -357,16 +388,47 @@ func (a *app) branchPickerWith(spec branchPickerSpec) {
 			shown   string
 			focused bool
 		}
+		if spec.typed != nil {
+			ui.Watch(func() string { return text.Get() }, func(now, _ string) {
+				if input.Focused() {
+					spec.typed(now)
+				}
+			})
+		}
 		ui.Watch(func() picked { trackUI(); return picked{spec.shown(), input.Focused()} }, func(now, _ picked) {
 			if !now.focused && text.Peek() != now.shown {
 				text.Set(now.shown)
 			}
 		})
+		more := ui.NewSignal(0)
+		scroll := ui.NewScrollState()
 		combo.Popup(func(panel ui.Element) {
 			panel.Style(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(0))
+			if spec.popupWidth > 0 {
+				panel.Style(s.Width(spec.popupWidth))
+			}
 			theme := ui.Untrack(ui.Current().Theme)
-			ui.ScrollView().Style(s.MaxHeight(theme.Space(70))).Children(func() {
-				ui.DynamicOn(combo.Filter, func(filter string) { a.branchPickerOptions(combo, spec, filter) })
+			if spec.limit > 0 {
+				// Typing starts the list over; its end brings the next rows.
+				ui.Watch(func() string { return combo.Filter() }, func(string, string) { more.Set(0); scroll.ScrollTo(0, 0) })
+				ui.Watch(func() bool { return scroll.MaxY() > 0 && scroll.Y() >= scroll.MaxY()-160 }, func(atEnd, _ bool) {
+					if atEnd {
+						more.Set(more.Peek() + spec.limit)
+					}
+				})
+			}
+			ui.ScrollView().TrackScroll(scroll).Style(s.MaxHeight(theme.Space(70))).Children(func() {
+				type shown struct {
+					filter string
+					more   int
+				}
+				ui.DynamicOn(live(func() shown { return shown{combo.Filter(), more.Get()} }), func(now shown) {
+					extended := spec
+					if spec.limit > 0 {
+						extended.limit = spec.limit + now.more
+					}
+					a.branchPickerOptions(combo, extended, now.filter)
+				})
 				combo.Empty(func() {
 					ui.Row().Style(s.Padding(7, 10)).Children(func() {
 						ui.Text(tr("No branches match")).Style(s.TextColor(s.Palette.TextMuted))
@@ -383,11 +445,19 @@ func (a *app) branchPickerOptions(combo *ui.ComboboxParts, spec branchPickerSpec
 	needle := strings.ToLower(strings.TrimSpace(filter))
 	var matches []contributorBranchChoice
 	for _, choice := range spec.choices() {
-		if needle == "" || strings.Contains(strings.ToLower(choice.label), needle) {
+		hay := choice.label
+		if spec.haystack != nil {
+			hay = spec.haystack(choice)
+		}
+		if needle == "" || strings.Contains(strings.ToLower(hay), needle) {
 			matches = append(matches, choice)
 		}
 	}
-	shown := matches[:min(len(matches), contributorBranchChoiceLimit)]
+	limit := contributorBranchChoiceLimit
+	if spec.limit > 0 {
+		limit = spec.limit
+	}
+	shown := matches[:min(len(matches), limit)]
 	for _, choice := range shown {
 		label := choice.label
 		if choice.branch == "" {
@@ -398,8 +468,15 @@ func (a *app) branchPickerOptions(combo *ui.ComboboxParts, spec branchPickerSpec
 			value = spec.text(choice)
 		}
 		item := combo.Item(value).Style(s.Padding(7, 10), s.Checked(s.Background(s.Palette.SurfaceHover)))
+		if spec.render != nil {
+			item.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8))
+		}
 		item.OnClick(handler(func() { spec.choose(choice.branch, label) }))
 		item.Children(func() {
+			if spec.render != nil {
+				spec.render(choice)
+				return
+			}
 			ui.Text(choice.label).Style(s.SingleLine(true)).Tooltip(choice.label)
 		})
 	}
