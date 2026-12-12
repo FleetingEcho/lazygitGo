@@ -29,12 +29,12 @@ func (a *app) confirmCommitActionFor(commit repository.Commit, revert bool) {
 		return
 	}
 	title := "Cherry-pick Commit"
-	message := trf("Cherry-pick %s onto %s?", commit.ShortHash, a.snapshot.Branch)
+	message := trf("Cherry-pick %s onto %s?", commit.ShortHash, a.checkoutName())
 	detail := commit.Subject
 	button := "Cherry-pick"
 	if revert {
 		title = "Revert Commit"
-		message = trf("Create a commit that reverts %s?", commit.ShortHash)
+		message = trf("Create a commit on %s that reverts %s?", a.checkoutName(), commit.ShortHash)
 		button = "Revert"
 	}
 	a.askConfirm(confirmRequest{
@@ -605,12 +605,14 @@ func (a *app) commitRowInput(element ui.Element, commit repository.Commit, row u
 // commitRowClick is commitRowInput for a row that does something more on a
 // click, after choosing the commit.
 func (a *app) commitRowClick(element ui.Element, commit repository.Commit, row ui.ListRow, clicked func(), menu func(*ui.Menu, uiServices)) {
-	choose := func() { a.commitList.chooseRow(row.Index()) }
+	list := a.batchList()
+	choose := func() { list.chooseRow(row.Index()) }
 	services := currentServices()
+	tintChecked(row, func() bool { return a.commitSelecting() && a.commitSelection[commit.Hash] })
 	element.OnClick(handler(func() {
 		choose()
-		a.commitList.Focus()
-		if a.commitSelectionMode {
+		list.Focus()
+		if a.commitSelecting() {
 			a.toggleCommitForBatch(commit)
 		}
 		if clicked != nil {
@@ -666,7 +668,7 @@ func (a *app) historyListHeader() {
 			ui.Show(live(func() bool { return roomy() && a.canMutateGitWorkspace() }), func() {
 				commitHeaderButton("Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
 			})
-			ui.Show(live(func() bool { return roomy() || a.commitSelectionMode }), a.commitSelectionModeButton)
+			ui.Show(live(func() bool { return roomy() || a.commitSelecting() }), a.commitSelectionModeButton)
 			ui.Show(live(func() bool { return roomy() && a.historyChangesAvailable() }), func() {
 				commitHeaderButton(historyChangesLabel, "Find text added or removed in commit history", fileCodeIcon, func() {
 					a.openHistoryChanges(nil)

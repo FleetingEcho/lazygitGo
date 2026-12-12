@@ -131,14 +131,14 @@ func (a *app) branchSelectionBar() {
 
 func (a *app) branchBatchMenu(m *ui.Menu) {
 	local, remote := a.deletableSelectedBranches(), a.selectedRemoteBranches()
-	m.Item(tr("Delete selected branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(handler(func() {
+	m.Item(tr("Delete branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(handler(func() {
 		a.confirmDeleteSelectedBranches(false)
 	}))
-	m.Item(tr("Force delete selected branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(handler(func() {
+	m.Item(tr("Force delete branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(handler(func() {
 		a.confirmDeleteSelectedBranches(true)
 	}))
 	m.Separator()
-	m.Item(tr("Delete selected remote branches")).Disabled(a.actionBusy || len(remote) == 0).OnClick(handler(func() {
+	m.Item(tr("Delete remote branches")).Disabled(a.actionBusy || len(remote) == 0).OnClick(handler(func() {
 		a.confirmDeleteSelectedRemoteBranches()
 	}))
 }

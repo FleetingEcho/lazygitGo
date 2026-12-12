@@ -931,11 +931,11 @@ func TestBatchMenuSquashAsksBeforeRewriting(t *testing.T) {
 	}
 	h.tester.Frame()
 	// Not chooseMenuItem: its settling redraws, which the app itself must do.
-	if err := chooseMenuPath(h.tester, "Squash selected commits"); err != nil {
+	if err := chooseMenuPath(h.tester, "Squash"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
-	if !h.tester.HasText("Apply this action to 2 selected commits?") {
+	if !h.tester.HasText("Apply this action to 2 selected commits on main?") {
 		t.Fatalf("no confirmation drawn: %q", h.texts())
 	}
 }

@@ -37,6 +37,12 @@ func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services uiServ
 	m.Item(tr("Copy commit hash")).OnClick(handler(func() {
 		a.notifyCopied(services, "commit hash", entry.ReflogID())
 	}))
+	m.Item(tr("Toggle batch selection")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.toggleCommitForBatch(entry)
+	}))
+	if a.commitSelecting() && a.commitSelection[entry.Hash] {
+		a.commitBatchMenu(m, services)
+	}
 	m.Separator()
 	m.Item(tr("Show in History")).Disabled(!a.sectionVisible(sectionHistory)).OnClick(handler(func() {
 		a.showCommitInSection(sectionHistory, entry.ReflogID())
@@ -190,10 +196,13 @@ func (a *app) reflogListPane() {
 			}
 			ui.Spacer()
 			listRefreshButton(a.repositoryRefresh("Refresh reflog", "Read the reflog again (F5)"))
+			// The operation log's entries are not commits to act on.
+			ui.Show(live(func() bool { return !a.jjMode() }), a.commitSelectionModeButton)
 			commitFilterButton("Filter reflog by operation, text, author, hash and time",
 				func() bool { return a.reflogFilterApplied.active() }, a.openReflogFilter)
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionReflog], "Collapse list pane")
 		})
+		a.commitSelectionBar()
 		ui.Show(live(func() bool { return len(a.snapshot.Reflog) == 0 }), func() {
 			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Text(tr("No reflog entries")).Style(s.TextColor(s.Palette.TextMuted))
@@ -233,14 +242,15 @@ func (a *app) reflogListPane() {
 				a.reflogList.Chosen = a.selectReflogRow
 				// Every entry is two lines tall, with a gap between entries: a long
 				// message ends in an ellipsis, and the whole of it shows on hover.
-				list := a.keyboardList(&a.reflogList, func() []reflogItem {
+				items := func() []reflogItem {
 					rows := a.visibleReflog()
 					items := make([]reflogItem, 0, len(rows))
 					for _, source := range rows {
 						items = append(items, reflogItem{a.snapshot.Reflog[source], reflogRowIdentity(a.snapshot.Reflog, source)})
 					}
 					return items
-				}, func(item reflogItem) reflogItemIdentity { return item.id }, a.reflogListRow)
+				}
+				list := a.keyboardList(&a.reflogList, items, func(item reflogItem) reflogItemIdentity { return item.id }, a.reflogListRow)
 				list.Style(s.Grow(1), s.MinHeight(0), s.Gap(4))
 			})
 			a.reflogListFooter()
@@ -256,19 +266,34 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 			a.selectReflogRow(row.Index())
 		}
 	}
-	element := ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.MinWidth(0), themed(func(t *ui.Theme) s.Attr {
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.MinWidth(0), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(7, 8+scrollbarGutter(t), 7, 8)
 	}))
+	tintChecked(row, func() bool {
+		return entry.OperationID == "" && a.commitSelecting() && a.commitSelection[entry.Hash]
+	})
 	element.Children(func() {
-		ui.Text(entry.Subject).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(entry.Subject)
-		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
-		ui.Row().Style(s.Gap(8)).Children(func() {
-			ui.Text(entry.ShortHash).Style(secondary)
-			if entry.UnixTimestamp != 0 {
-				ui.Text(live(func() string { return relTime(entry.UnixTimestamp) })).Style(secondary)
-			}
+		if entry.OperationID == "" {
+			a.commitSelectionCheckbox(entry)
+		}
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(entry.Subject).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(entry.Subject)
+			secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Text(entry.ShortHash).Style(secondary)
+				if entry.UnixTimestamp != 0 {
+					ui.Text(live(func() string { return relTime(entry.UnixTimestamp) })).Style(secondary)
+				}
+			})
 		})
 	})
+	element.OnClick(handler(func() {
+		choose()
+		a.reflogList.Focus()
+		if a.commitSelecting() && entry.OperationID == "" {
+			a.toggleCommitForBatch(entry)
+		}
+	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
 	row.Element().PopoverMenu(func(m *ui.Menu) {
 		a.reflogRowMenu(m, entry, services)

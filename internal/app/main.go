@@ -566,6 +566,9 @@ type app struct {
 	rebasePlanError      string
 	rebasePlanToken      uint64
 	commitSelectionMode  bool
+	commitSelectionScope string
+	tagSelectionMode     bool
+	tagSelection         map[string]bool
 	commitSelection      map[string]bool
 	// Batch selection on the Branches page: the local branch names and the
 	// remote branches (as origin/main) that are checked.
@@ -1071,10 +1074,10 @@ type app struct {
 	submodulePath           string
 	submoduleURL            string
 	showSubmoduleEdit       bool
-	// changeSelectionMode shows checkboxes on the Changes rows; changeSelection
-	// holds the checked paths.
-	changeSelectionMode bool
-	changeSelection     map[string]bool
+	// changesBatch and stagedBatch are the files checked in the Changes and
+	// the Staged Changes sections.
+	changesBatch changeBatch
+	stagedBatch  changeBatch
 	// branchDetailIsHead is whether the Branches page is showing commits of the
 	// checked-out branch, set as its detail is drawn.
 	branchDetailIsHead bool

@@ -112,15 +112,21 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 		}
 		item(m, label, false, func() { a.toggleGraphTrace(commit.Hash) })
 	}
-	if a.workspaceTab == sectionHistory || a.workspaceTab == sectionGraph {
-		m.Submenu(tr("Custom Patch"), func(sub *ui.Menu) {
-			keyed(item(sub, tr("Add all files to Custom Patch"), busy, func() { a.beginAddCustomPatchCommit(commit) }), ui.Ctrl, ui.KeyB)
-			if len(a.customPatch.entries) > 0 {
-				keyed(item(sub, tr("Review Custom Patch"), busy, a.openCustomPatchBuilder), ui.Shift, ui.KeyB)
-			}
-		})
-		keyed(item(m, tr("Toggle batch selection"), busy, func() { a.toggleCommitForBatch(commit) }), ui.Ctrl, ui.KeySpace)
-		if a.commitSelection[commit.Hash] {
+	commits := a.workspaceTab == sectionHistory || a.workspaceTab == sectionGraph
+	if canMutate && (commits || a.workspaceTab == sectionBranches) {
+		if commits {
+			m.Submenu(tr("Custom Patch"), func(sub *ui.Menu) {
+				keyed(item(sub, tr("Add all files to Custom Patch"), busy, func() { a.beginAddCustomPatchCommit(commit) }), ui.Ctrl, ui.KeyB)
+				if len(a.customPatch.entries) > 0 {
+					keyed(item(sub, tr("Review Custom Patch"), busy, a.openCustomPatchBuilder), ui.Shift, ui.KeyB)
+				}
+			})
+		}
+		toggle := item(m, tr("Toggle batch selection"), busy, func() { a.toggleCommitForBatch(commit) })
+		if commits {
+			keyed(toggle, ui.Ctrl, ui.KeySpace)
+		}
+		if a.commitSelecting() && a.commitSelection[commit.Hash] {
 			a.commitBatchMenu(m, services)
 		}
 		m.Separator()

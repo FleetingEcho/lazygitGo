@@ -16,6 +16,13 @@ func (a *app) shownSectionFiles(staged bool) (files []repository.File, narrowed 
 	if query == "" && !a.changesFileFiltersActive() {
 		return nil, false
 	}
+	return a.sectionFiles(staged), true
+}
+
+// sectionFiles are the files the staged or the changes section lists. A file
+// staged in part is in both.
+func (a *app) sectionFiles(staged bool) (files []repository.File) {
+	query := strings.TrimSpace(a.fileSearch)
 	for _, file := range a.visibleReviewFiles(a.snapshot.Files) {
 		if file.HasMergeConflicts {
 			continue
@@ -32,7 +39,7 @@ func (a *app) shownSectionFiles(staged bool) (files []repository.File, narrowed 
 		}
 		files = append(files, file)
 	}
-	return files, true
+	return files
 }
 
 // stageAllShown stages every change, or only the files the list shows while a

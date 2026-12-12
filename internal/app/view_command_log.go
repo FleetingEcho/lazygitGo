@@ -387,7 +387,6 @@ func (a *app) commandLogFooter() {
 			}
 			return ""
 		})).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
-		dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeCommandLog))
 		navPrimaryButton(tr("Done")).OnClick(handler(a.closeCommandLog))
 	})
 }

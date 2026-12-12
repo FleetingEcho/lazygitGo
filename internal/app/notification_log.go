@@ -112,7 +112,14 @@ func (a *app) notificationLog() {
 		})
 	})
 	ui.Divider()
-	ui.Row().Style(s.Justify(s.End)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		// The count is of what is listed, as the commands' is.
+		ui.Text(live(func() string {
+			if count := len(visible.Get()); count != 1 {
+				return trf("%d notifications", count)
+			}
+			return tr("1 notification")
+		})).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
 		navPrimaryButton(tr("Done")).OnClick(handler(a.closeCommandLog))
 	})
 }

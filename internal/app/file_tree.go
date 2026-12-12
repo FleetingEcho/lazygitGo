@@ -689,6 +689,23 @@ func (groups treeGuideLayout) decorate(element ui.Element, item fileTreeRow, row
 // dragged row sets it, so the copy that follows the pointer is the row alone,
 // not the branch lines of the tree it was taken from.
 func (groups treeGuideLayout) decorateUnless(element ui.Element, item fileTreeRow, row ui.ListRow, hidden *bool) ui.Element {
+	return groups.draw(element, item, row, hidden, nil)
+}
+
+// decorateSpaced is decorate for a list that may put space between its rows:
+// gap says how much there is above each, and the branches cross it.
+func (groups treeGuideLayout) decorateSpaced(element ui.Element, item fileTreeRow, row ui.ListRow, gap func() float32) ui.Element {
+	return groups.draw(element, item, row, nil, gap)
+}
+
+func (groups treeGuideLayout) draw(element ui.Element, item fileTreeRow, row ui.ListRow, hidden *bool, gap func() float32) ui.Element {
+	var above float32
+	if gap != nil {
+		ui.Watch(func() float32 { trackUI(); return gap() }, func(space, _ float32) {
+			above = space
+			element.Repaint()
+		})
+	}
 	var segments []treeGuideSegment
 	var color s.Color
 	window := ui.Current()
@@ -714,7 +731,12 @@ func (groups treeGuideLayout) decorateUnless(element ui.Element, item fileTreeRo
 				if line.Y1 == 0 && line.Y2 == 0.5 {
 					height++
 				}
-				p.Fill(ui.Rect{X: r.X + line.X1, Y: r.Y + line.Y1*r.H, W: 1, H: height}, color, 0)
+				y := r.Y + line.Y1*r.H
+				if line.Y1 == 0 {
+					// Only upwards, so no stretch is painted twice.
+					y, height = y-above, height+above
+				}
+				p.Fill(ui.Rect{X: r.X + line.X1, Y: y, W: 1, H: height}, color, 0)
 			} else {
 				p.Fill(ui.Rect{X: r.X + line.X1, Y: r.Y + line.Y1*r.H, W: line.X2 - line.X1, H: 1}, color, 0)
 			}
