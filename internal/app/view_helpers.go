@@ -294,6 +294,15 @@ func collapsiblePaneSplitLane(size *float32, collapsed *bool, expandLabel string
 		func() { paneSplit(size, first, second) })
 }
 
+// collapsiblePaneSplitSidebar is collapsiblePaneSplitLane for the workspace
+// sidebar. Its rail is as tall as the rails of the panes beside it, which keep
+// half a gap above and below, rather than running the whole lane.
+func collapsiblePaneSplitSidebar(size *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
+		railInset{top: islandGap / 2, bottom: islandGap / 2}, second,
+		func() { paneSplit(size, first, second) })
+}
+
 // collapsiblePaneSplitNested is collapsiblePaneSplit for a split inside an
 // island card: its divider's masked ends take the card's color, not the
 // darker backdrop that shows between cards.
