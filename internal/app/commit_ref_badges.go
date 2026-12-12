@@ -11,6 +11,12 @@ import (
 // commitRefBadges draws a commit's branches and tags in its row. selected
 // reports whether the row is chosen; nil never is.
 func (a *app) commitRefBadges(commit repository.Commit, selected func() bool) {
+	a.commitRefBadgesFollowing(commit, selected, nil)
+}
+
+// commitRefBadgesFollowing is commitRefBadges where a click on a branch's name
+// runs follow, as the Graph's does to highlight that branch.
+func (a *app) commitRefBadgesFollowing(commit repository.Commit, selected func() bool, follow func()) {
 	const shown = 3
 	refs := commit.Refs
 	for index, ref := range refs {
@@ -41,7 +47,11 @@ func (a *app) commitRefBadges(commit repository.Commit, selected func() bool) {
 			}
 			return s.Of(s.Background(fill), s.BorderWidth(1), s.BorderColor(border), s.TextColor(text))
 		})
-		ui.Row().Style(s.Padding(0, 6), s.Radius(4), s.NoShrink(true), s.Align(s.Center), look).Tooltip(ref.Name).Children(func() {
+		badge := ui.Row().Style(s.Padding(0, 6), s.Radius(4), s.NoShrink(true), s.Align(s.Center), look).Tooltip(ref.Name)
+		if follow != nil && ref.Kind != repository.CommitRefTag {
+			badge.Style(s.Cursor(s.CursorPointer)).OnClick(handler(follow))
+		}
+		badge.Children(func() {
 			ui.Text(label).Style(smallText(2), s.SingleLine(true), s.FontWeight(s.Bold))
 		})
 	}

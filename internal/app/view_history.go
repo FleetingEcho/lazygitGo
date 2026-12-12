@@ -599,6 +599,12 @@ func jjCommitMarks(commit repository.Commit, secondary s.Attr) {
 // commitRowInput gives a commit row its batch click and its context menu. A
 // right click chooses the row first, so the highlight and the menu agree.
 func (a *app) commitRowInput(element ui.Element, commit repository.Commit, row ui.ListRow, menu func(*ui.Menu, uiServices)) {
+	a.commitRowClick(element, commit, row, nil, menu)
+}
+
+// commitRowClick is commitRowInput for a row that does something more on a
+// click, after choosing the commit.
+func (a *app) commitRowClick(element ui.Element, commit repository.Commit, row ui.ListRow, clicked func(), menu func(*ui.Menu, uiServices)) {
 	choose := func() { a.commitList.chooseRow(row.Index()) }
 	services := currentServices()
 	element.OnClick(handler(func() {
@@ -606,6 +612,9 @@ func (a *app) commitRowInput(element ui.Element, commit repository.Commit, row u
 		a.commitList.Focus()
 		if a.commitSelectionMode {
 			a.toggleCommitForBatch(commit)
+		}
+		if clicked != nil {
+			clicked()
 		}
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))

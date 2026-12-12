@@ -123,7 +123,7 @@ func TestEveryDetailPageCollapsesAndRestoresItsListPane(t *testing.T) {
 		title   string
 	}{
 		{"history", sectionHistory, "Commits"},
-		{"graph", sectionGraph, "Commit graph"},
+		{"graph", sectionGraph, "Compact rows"},
 		{"branches", sectionBranches, "Local"},
 		{"stash", sectionStash, "Saved work"},
 		{"tags", sectionTags, "Repository tags"},
@@ -252,7 +252,7 @@ func TestDetailPagesRememberCollapseStateIndependently(t *testing.T) {
 
 	h.app.workspaceTab = sectionGraph
 	h.refresh()
-	if !h.tester.HasText("Commit graph") || !h.tester.HasText("Collapse list pane") {
+	if !h.tester.HasText("Compact rows") || !h.tester.HasText("Collapse list pane") {
 		t.Fatalf("collapsing History also hid Graph's list: %q", h.texts())
 	}
 

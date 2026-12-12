@@ -144,7 +144,7 @@ func TestGraphTabDrawsTheGraph(t *testing.T) {
 	if h.app.workspaceTab != sectionGraph {
 		t.Fatalf("the graph shortcut landed on section %d", h.app.workspaceTab)
 	}
-	if !slices.Contains(h.texts(), "Commit graph") {
+	if !slices.Contains(h.texts(), "Compact rows") {
 		t.Fatalf("the graph section shows no graph: %q", h.texts())
 	}
 	if !slices.Contains(h.texts(), "Second commit") {

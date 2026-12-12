@@ -592,6 +592,13 @@ type app struct {
 	// graphHeadSeen is the HEAD commit the Graph last selected and scrolled to,
 	// so a checkout moves the selection once and the user's own choices stay.
 	graphHeadSeen string
+	// graphTrace is the commit whose line the Graph highlights, if any.
+	graphTrace graphTraceState
+	// graphPan and graphPaneSize place the Graph's window onto its lanes,
+	// and graphFocused is what it last panned to show.
+	graphPan      float32
+	graphPaneSize ui.Reader[ui.Size]
+	graphFocused  graphFocus
 	// terminalDockHandle identifies the terminal dock's root control across
 	// frames, so the app can tell whether the dock owns the keyboard.
 	terminalDockHandle ui.Element

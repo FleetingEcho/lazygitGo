@@ -17,6 +17,7 @@ func (a *app) graphView() {
 		a.keepCommitFilterDefault(sectionGraph)
 		seen := a.graphHeadSeen
 		a.selectGraphHead(a.visibleCommits())
+		a.followGraphLane()
 		if seen != a.graphHeadSeen {
 			redraw()
 		}
@@ -31,12 +32,13 @@ func (a *app) graphView() {
 	})
 }
 
-// graphFocusWidth is the room of the button that gives the graph the window.
-const graphFocusWidth = paneToggleSize + 4
-
 func (a *app) graphListPane() {
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
+	card := islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12)))
+	// The lanes take a share of the list, whatever it is dragged to.
+	a.graphPaneSize = card.Size()
+	card.Children(func() {
 		a.graphListHeader()
+		a.graphTraceBar()
 		a.commitSelectionBar()
 		ui.Show(live(func() bool { return len(a.visibleCommits()) > 0 }), func() {
 			ui.DynamicOn(live(func() string { return a.graphFilter.err }), func(err string) {
@@ -63,16 +65,9 @@ func (a *app) graphListHeader() {
 	userFiltered := func() bool { return chosen() && commitFilterNarrows(a.graphFilter.applied) }
 	ui.Column().Style(s.Gap(6)).Children(func() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
-		// A narrow list drops the buttons that only tune the view, rather than
-		// letting the row run past the pane's edge.
+		// A narrow list drops its buttons rather than letting the row run past
+		// the pane's edge.
 		size := header.Size()
-		roomy := func() bool {
-			need := commitHeaderRoomyWidth
-			if userFiltered() {
-				need += 32 // the button that clears the filter is one more
-			}
-			return a.headerHasRoom(size, need)
-		}
 		extra := func() float32 { // the clear-filter button is one more
 			if userFiltered() {
 				return 32
@@ -80,7 +75,7 @@ func (a *app) graphListHeader() {
 			return 0
 		}
 		header.Children(func() {
-			paneTitle(graphIcon, "Commit graph")
+			paneTitle(graphIcon, "Graph")
 			type status struct{ filtered, loading, failed, some, room bool }
 			ui.DynamicOn(live(func() status {
 				return status{filtered(), a.graphFilter.loading, a.graphFilter.err != "", len(a.visibleCommits()) > 0,
@@ -97,50 +92,56 @@ func (a *app) graphListHeader() {
 				}
 			})
 			ui.Spacer().Style(s.Grow(1))
-			type reading struct {
-				all bool
-				ref string
+			fits := func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }
+			ui.Show(live(fits), a.commitRefreshButton)
+			ui.Show(live(func() bool { return fits() || a.graphTracing() }), a.graphHighlightButton)
+			// A narrow list drops the buttons that only tune the view; a mode
+			// that is on keeps its way out.
+			roomy := func() bool { return a.headerHasRoom(size, commitHeaderRoomyWidth+extra()) }
+			ui.Show(live(func() bool { return roomy() || a.commitSelectionMode }), a.commitSelectionModeButton)
+			ui.Show(live(roomy), a.graphRowStyleButton)
+			commitFilterButton("Search and filter the commit graph", func() bool { return chosen() && filtered() },
+				func() { a.openCommitFilter(sectionGraph) })
+			ui.Show(live(userFiltered), func() {
+				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionGraph) })
+			})
+			ui.Show(live(func() bool { return roomy() || a.graphMax.on }), func() { a.maximizeGraphButton() })
+			paneCollapseButton(&a.workspacePaneCollapsed[sectionGraph], "Collapse list pane")
+		})
+		// What the graph reads, and the filter narrowing it, have a line of
+		// their own.
+		type reading struct {
+			all          bool
+			ref, summary string
+		}
+		ui.DynamicOn(live(func() reading {
+			var state reading
+			ref := a.graphFilter.applied.Branch
+			switch {
+			case ref == "" && chosen():
+				state.all = true
+			case ref != "" && !userFiltered():
+				state.ref = ref
 			}
-			ui.DynamicOn(live(func() reading {
-				ref := a.graphFilter.applied.Branch
-				switch {
-				case ref == "" && chosen():
-					return reading{all: true}
-				case ref != "" && !userFiltered():
-					return reading{ref: ref}
-				}
-				return reading{}
-			}), func(state reading) {
+			if userFiltered() {
+				state.summary = commitFilterSummary(a.graphFilter.applied)
+			}
+			return state
+		}), func(state reading) {
+			if state == (reading{}) {
+				return
+			}
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
 				if state.all {
 					ui.Badge(tr("All branches")).Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 				} else if state.ref != "" {
 					// Following the checkout: say which ref the graph is reading.
 					ui.Badge(state.ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
 				}
+				if state.summary != "" {
+					ui.Badge(state.summary)
+				}
 			})
-			ui.Show(live(func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }), a.commitRefreshButton)
-			ui.Show(live(func() bool { return roomy() || a.commitSelectionMode }), a.commitSelectionModeButton)
-			ui.Show(live(func() bool { return a.headerHasRoom(size, commitHeaderRoomyWidth+extra()+graphFocusWidth) }), a.graphRowStyleButton)
-			commitFilterButton("Search and filter the commit graph", func() bool { return chosen() && filtered() },
-				func() { a.openCommitFilter(sectionGraph) })
-			ui.Show(live(userFiltered), func() {
-				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionGraph) })
-			})
-			// The row style button makes way for this one in a narrower list.
-			ui.Show(live(roomy), func() {
-				a.maximizeGraphButton()
-			})
-			paneCollapseButton(&a.workspacePaneCollapsed[sectionGraph], "Collapse list pane")
-		})
-		ui.DynamicOn(live(func() string {
-			if userFiltered() {
-				return commitFilterSummary(a.graphFilter.applied)
-			}
-			return ""
-		}), func(summary string) {
-			if summary != "" {
-				ui.Row().Children(func() { ui.Badge(summary) })
-			}
 		})
 	})
 }
@@ -168,14 +169,31 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(pad, 6+scrollbarGutter(t), pad, 6)
 	}))
+	element.OnScroll(func(ev ui.ScrollEvent) bool { return a.panGraph(ev, lanes.Peek().count) })
+	ui.Watch(live(func() float32 { return a.graphPan }), func(_, _ float32) { element.Repaint() })
 	hovered := false
 	element.OnHover(func(in bool) {
 		hovered = in
 		element.Repaint()
 	})
+	traced := func() *graphTraced {
+		commits := a.visibleCommits()
+		rows, _ := a.graphLayoutFor(commits)
+		return a.graphTraceFor(commits, rows)
+	}
 	element.Draw(func(p *ui.Painter, r ui.Rect) {
 		graph := lanes.Peek()
-		drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, p.Theme())
+		drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, p.Theme(), traced(), a.graphWindowNow(graph.count))
+	})
+	ui.Watch(live(func() graphTraceCache { traced(); return a.graphTrace.cache }), func(_, _ graphTraceCache) { element.Repaint() })
+	ui.Watch(live(a.graphTraceHash), func(_, _ string) { element.Repaint() })
+	// The text of a commit that is not followed fades with its dot. The lanes
+	// are painted on the row itself, so the row as a whole cannot.
+	faded := restyled(func(*ui.Theme) s.Attr {
+		if traced().commit(commit.Hash) {
+			return s.Opacity(1)
+		}
+		return s.Opacity(graphTraceDim)
 	})
 	ui.Watch(lanes.Get, func(_, _ rowLanes) { element.Repaint() })
 	ui.Watch(row.Selected, func(_, _ bool) { element.Repaint() })
@@ -185,34 +203,94 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		// would leave a single-lane commit's text marooned far right.
 		ui.Box().Style(s.NoShrink(true), s.Width(func() s.Length {
 			graph := lanes.Get()
-			return s.Px(graphRowInset(graph.row.width, graph.count))
+			trackUI()
+			return s.Px(graphRowInset(graph.row.width, graph.count, a.graphWindowNow(graph.count)))
 		}))
 		a.commitSelectionCheckbox(commit)
+		follow := func() {
+			a.commitList.chooseRow(row.Index())
+			a.toggleGraphTrace(commit.Hash)
+		}
 		if compact {
 			// One line: labels and subject, then who and when, at the right.
-			a.commitRefBadges(commit, row.Selected)
-			ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(commitSubject(commit))
-			ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.Width(130), s.NoShrink(true))
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), faded).Children(func() {
+				a.commitRefBadgesFollowing(commit, row.Selected, follow)
+				ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(commitSubject(commit))
+				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.Width(130), s.NoShrink(true))
+			})
 			return
 		}
-		a.authorAvatar(commit, 18)
-		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				a.commitRefBadges(commit, row.Selected)
-				ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.MinWidth(0))
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), faded).Children(func() {
+			a.authorAvatar(commit, 18)
+			ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					a.commitRefBadgesFollowing(commit, row.Selected, follow)
+					ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.MinWidth(0))
+				})
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Text(commit.ShortHash).Style(secondary)
+					ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true))
+					if relTime(commit.UnixTimestamp) != "" {
+						ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true))
+					}
+				})
 			})
-			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Text(commit.ShortHash).Style(secondary)
-				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true))
-				if relTime(commit.UnixTimestamp) != "" {
-					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true))
-				}
-			})
+			a.commitDiffStatBlocks(commit)
 		})
-		a.commitDiffStatBlocks(commit)
 	})
-	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
+	// A click on the dot follows the commit; anywhere else only chooses it.
+	onDot := false
+	element.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Button == 0 {
+			graph := lanes.Peek()
+			onDot = graphDotHit(ev.X, ev.Y, element.Bounds().H, *graph.row, graph.count, a.graphWindowNow(graph.count))
+		}
+	})
+	a.commitRowClick(element, commit, row, func() {
+		if !onDot {
+			return
+		}
+		// A dot held at the edge takes the column to its lane first.
+		graph := lanes.Peek()
+		window := a.graphWindowNow(graph.count)
+		if _, beyond := graphDotX(graph.row.pos, graph.count, window); beyond {
+			a.graphPan = window.revealing(graph.row.pos, graph.count).pan
+			redraw()
+			return
+		}
+		a.toggleGraphTrace(commit.Hash)
+	}, func(m *ui.Menu, services uiServices) {
 		a.commitRowMenu(m, commit, services)
+	})
+}
+
+// graphHighlightButton makes the highlight follow the chosen commit, and
+// takes any highlight off again.
+func (a *app) graphHighlightButton() {
+	on := liveBool(a.graphTracing)
+	button := navButton("").Label(tr("Highlight this branch")).Checked(on)
+	button.Tooltip(live(func() string {
+		if a.graphTracing() {
+			return tr("Stop highlighting (Esc)")
+		}
+		return tr("Highlight the branch of the chosen commit")
+	}))
+	button.Style(s.Padding(3, 5), restyled(func(t *ui.Theme) s.Attr {
+		if a.graphTracing() {
+			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
+				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
+		}
+		return s.Hover(s.Background(t.SurfaceHover))
+	}))
+	button.OnClick(handler(func() {
+		if a.graphTracing() {
+			a.clearGraphTrace()
+			return
+		}
+		a.graphTrace.follow = true
+	}))
+	button.Children(func() {
+		ui.Icon(branchIcon).Style(s.FontSize(13))
 	})
 }
 

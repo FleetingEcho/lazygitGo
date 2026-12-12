@@ -43,6 +43,8 @@ type graphPipe struct {
 // graphRow is the graph beside one commit: the pipes to paint, the lane the
 // commit's dot sits in, and how wide the graph is in this row.
 type graphRow struct {
+	// hash is the commit whose dot the row draws.
+	hash  string
 	pipes []graphPipe
 	pos   int
 	merge bool
@@ -72,7 +74,9 @@ func graphLayout(commits []repository.Commit) []graphRow {
 	rows := make([]graphRow, 0, len(commits))
 	for _, commit := range commits {
 		pipes = graphNextPipes(pipes, commit)
-		rows = append(rows, graphRowOf(pipes))
+		row := graphRowOf(pipes)
+		row.hash = commit.Hash
+		rows = append(rows, row)
 	}
 	return rows
 }
@@ -318,24 +322,29 @@ func graphLaneCount(rows []graphRow) int {
 // lanes instead of pushing the commit's text off the row.
 const (
 	graphLanePitch = 18
+	graphMinPitch  = 14
+	// graphRowPadX mirrors a graph row's horizontal padding: the lanes start
+	// where the row's content does.
+	graphRowPadX   = 6
 	graphLanePad   = 10
 	graphGutterMax = 420
 )
 
-// graphGutterWidth is the width the lanes take, in DIPs: room for every lane
-// at a comfortable pitch, bounded so a very busy graph compresses instead of
-// widening without limit.
+// graphGutterWidth is the width the lanes take, in DIPs: room for every lane,
+// bounded so a very busy graph shows a window of its lanes (graphWindow)
+// instead of widening without limit.
 func graphGutterWidth(lanes int) float32 {
-	lanes = max(1, lanes)
-	return min(float32(lanes)*graphLanePitch+2*graphLanePad, float32(graphGutterMax))
+	return graphWindow{}.width(lanes)
 }
 
 // graphPitch is the distance between neighbouring lanes, in DIPs: the pitch
-// above, or what the bound leaves when the graph is too busy for it. Every
-// row shares it, so a lane keeps its column down the whole list.
+// above, or a little less where that alone would not fit, but never so little
+// that they run together. Every row shares it, so a lane keeps its column down
+// the whole list.
 func graphPitch(lanes int) float32 {
 	lanes = max(1, lanes)
-	return (graphGutterWidth(lanes) - 2*graphLanePad) / float32(lanes)
+	fits := float32(graphGutterMax-2*graphLanePad) / float32(lanes)
+	return max(graphMinPitch, min(graphLanePitch, fits))
 }
 
 // graphRowInset is where one row's text starts, in DIPs from the row's
@@ -343,8 +352,9 @@ func graphPitch(lanes int) float32 {
 // single lane puts its commit's text beside that lane instead of at the
 // widest row's column, which would leave the row's own graph marooned in an
 // empty gutter.
-func graphRowInset(rowLanes, lanes int) float32 {
-	return graphLanePad + float32(max(1, rowLanes))*graphPitch(lanes)
+func graphRowInset(rowLanes, lanes int, window graphWindow) float32 {
+	right := graphLanePad + float32(max(1, rowLanes))*graphPitch(lanes) - window.pan
+	return max(graphLanePad, min(right, window.width(lanes)))
 }
 
 // drawGraphRow paints the row's lanes over the list row r, in the style of
@@ -353,21 +363,18 @@ func graphRowInset(rowLanes, lanes int) float32 {
 // background. Lines run from the row's top edge to its bottom edge, so
 // consecutive rows connect, and the horizontal runs meet at the commit's dot
 // on the row's centre.
-func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, hovered bool, theme *ui.Theme) {
-	// rowPadX mirrors the row's horizontal padding: the lanes start where
-	// the row's content does. bend is how much of the row a lane transition
+func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, hovered bool, theme *ui.Theme, traced *graphTraced, window graphWindow) {
+	// bend is how much of the row a lane transition
 	// takes: VS Code sweeps 80% of it, so a branch leaves its lane in a
 	// long S rather than a short elbow.
-	const (
-		rowPadX = 6
-		bend    = 0.8
-	)
+	const bend = 0.8
 	lanes = max(1, lanes)
 	pitch := graphPitch(lanes)
 	if pitch <= 0 {
 		return
 	}
-	originX := r.X + rowPadX + graphLanePad
+	window = window.clamped(lanes)
+	originX := r.X + graphRowPadX + graphLanePad - window.pan
 	laneX := func(lane int) float32 {
 		return originX + (float32(lane)+0.5)*pitch
 	}
@@ -391,57 +398,103 @@ func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, h
 	case hovered:
 		bg = theme.SurfaceHover
 	}
-	path := &ui.Path{}
-	for _, pipe := range row.pipes {
-		if pipe.from == graphStartHash && pipe.fromPos == pipe.toPos {
-			continue
+	dim := theme.TextMuted.Alpha(graphTraceDim)
+	column := ui.Rect{X: r.X + graphRowPadX, Y: r.Y, W: window.width(lanes), H: r.H}
+	p.Clip(column, 0, func() {
+		// What is not followed is greyed and drawn first, so a followed line that
+		// crosses it stays whole.
+		litPipe := func(pipe graphPipe) bool { return traced.edge(pipe.from, pipe.to) }
+		pipes := row.pipes
+		if traced != nil {
+			pipes = slices.Clone(pipes)
+			slices.SortStableFunc(pipes, func(a, b graphPipe) int {
+				switch {
+				case litPipe(a) == litPipe(b):
+					return 0
+				case litPipe(b):
+					return -1
+				}
+				return 1
+			})
 		}
-		if pipe.kind == graphPipeStarts && pipe.to == "" {
-			// A root commit: nothing runs below it.
-			continue
+		path := &ui.Path{}
+		for _, pipe := range pipes {
+			if pipe.from == graphStartHash && pipe.fromPos == pipe.toPos {
+				continue
+			}
+			if pipe.kind == graphPipeStarts && pipe.to == "" {
+				// A root commit: nothing runs below it.
+				continue
+			}
+			lane := laneX(pipe.fromPos)
+			to := laneX(pipe.toPos)
+			// Transitions bend through most of the row, so a branch sweeps into
+			// its lane rather than cornering on the commit's line.
+			// Butt caps, as SVG's default and as VS Code draws its graph: a
+			// round cap reaches half a stroke past the row's edge, so the wide
+			// shadow under one row's line paints over the line the row above it
+			// drew. Reset restores the round cap, so set it for each pipe.
+			path.Reset().Cap(ui.ButtCap)
+			switch pipe.kind {
+			case graphPipeTerminates:
+				path.MoveTo(lane, top)
+				if pipe.fromPos == pipe.toPos {
+					path.LineTo(to, midY)
+					break
+				}
+				d := (midY - top) * bend
+				path.CubeTo(lane, top+d, to, midY-d, to, midY)
+			case graphPipeStarts:
+				if pipe.fromPos == pipe.toPos {
+					path.MoveTo(lane, midY).LineTo(to, bottom)
+					break
+				}
+				d := (bottom - midY) * bend
+				path.MoveTo(lane, midY).CubeTo(lane, midY+d, to, bottom-d, to, bottom)
+			case graphPipeContinues:
+				if pipe.fromPos == pipe.toPos {
+					path.MoveTo(lane, top).LineTo(to, bottom)
+					break
+				}
+				d := (bottom - top) * bend
+				path.MoveTo(lane, top).CubeTo(lane, top+d, to, bottom-d, to, bottom)
+			}
+			p.StrokePath(path, 4, bg.Alpha(0.75))
+			color := colorOf(pipe)
+			if !litPipe(pipe) {
+				color = dim
+			}
+			p.StrokePath(path, lineWidth, color)
 		}
-		lane := laneX(pipe.fromPos)
-		to := laneX(pipe.toPos)
-		// Transitions bend through most of the row, so a branch sweeps into
-		// its lane rather than cornering on the commit's line.
-		// Butt caps, as SVG's default and as VS Code draws its graph: a
-		// round cap reaches half a stroke past the row's edge, so the wide
-		// shadow under one row's line paints over the line the row above it
-		// drew. Reset restores the round cap, so set it for each pipe.
-		path.Reset().Cap(ui.ButtCap)
-		switch pipe.kind {
-		case graphPipeTerminates:
-			path.MoveTo(lane, top)
-			if pipe.fromPos == pipe.toPos {
-				path.LineTo(to, midY)
-				break
+		// The lines fade out where the column goes on beyond its edge.
+		const step, steps = 3, 6
+		for i := range steps {
+			alpha := 1 - float32(i)/steps
+			if window.pan > 0 {
+				p.Fill(ui.Rect{X: column.X + float32(i)*step, Y: r.Y, W: step, H: r.H}, bg.Alpha(alpha), 0)
 			}
-			d := (midY - top) * bend
-			path.CubeTo(lane, top+d, to, midY-d, to, midY)
-		case graphPipeStarts:
-			if pipe.fromPos == pipe.toPos {
-				path.MoveTo(lane, midY).LineTo(to, bottom)
-				break
+			if window.pan < window.maxPan(lanes) {
+				p.Fill(ui.Rect{X: column.X + column.W - float32(i+1)*step, Y: r.Y, W: step, H: r.H}, bg.Alpha(alpha), 0)
 			}
-			d := (bottom - midY) * bend
-			path.MoveTo(lane, midY).CubeTo(lane, midY+d, to, bottom-d, to, bottom)
-		case graphPipeContinues:
-			if pipe.fromPos == pipe.toPos {
-				path.MoveTo(lane, top).LineTo(to, bottom)
-				break
-			}
-			d := (bottom - top) * bend
-			path.MoveTo(lane, top).CubeTo(lane, top+d, to, bottom-d, to, bottom)
 		}
-		p.StrokePath(path, 4, bg.Alpha(0.75))
-		p.StrokePath(path, lineWidth, colorOf(pipe))
-	}
+	})
 	// The dot sits on top of the lines it joins, ringed by the background so
-	// a lane passing behind it does not touch the disc.
+	// a lane passing behind it does not touch the disc. Every commit has one:
+	// a commit whose lane is beyond the column shows a hollow one at that
+	// edge, pointing the way to it.
 	radius := min(4.5, max(3, pitch*0.28))
-	centerX, centerY := laneX(row.pos), midY
+	x, beyond := graphDotX(row.pos, lanes, window)
+	centerX, centerY := r.X+x, midY
 	color := graphLaneColor(row.color)
+	if !traced.commit(row.hash) {
+		color = dim
+	}
 	disc := ui.Rect{X: centerX - radius, Y: centerY - radius, W: 2 * radius, H: 2 * radius}
+	if beyond {
+		p.Fill(disc, bg, radius)
+		p.Border(disc, color, 2, radius)
+		return
+	}
 	p.Fill(disc, color, radius)
 	p.Border(disc, bg.Alpha(0.75), 1, radius)
 }
@@ -475,4 +528,24 @@ func paletteIndex(lane, n int) int {
 		lane += n
 	}
 	return lane
+}
+
+// graphDotX is where a row draws the dot of lane pos, from the row's left
+// edge: on its lane, or held at the column's edge with beyond set where the
+// lane is slid out of view.
+func graphDotX(pos, lanes int, window graphWindow) (x float32, beyond bool) {
+	window = window.clamped(lanes)
+	at := graphRowPadX + graphLanePad + (float32(pos)+0.5)*graphPitch(max(1, lanes)) - window.pan
+	const inside = 6
+	left, right := float32(graphRowPadX+inside), graphRowPadX+window.width(lanes)-inside
+	held := max(left, min(at, right))
+	return held, held != at
+}
+
+// graphDotHit reports whether a point of a row, in the row's own box, is on
+// its commit's dot: a generous square about it, the dot being small.
+func graphDotHit(x, y, height float32, row graphRow, lanes int, window graphWindow) bool {
+	center, _ := graphDotX(row.pos, lanes, window)
+	reach := max(8, graphPitch(max(1, lanes))/2)
+	return x >= center-reach && x <= center+reach && y >= height/2-10 && y <= height/2+10
 }
