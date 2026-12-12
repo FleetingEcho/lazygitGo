@@ -5,7 +5,7 @@ var requestSearchTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Recent searches":           "最近搜索",
 		"Show your recent searches": "查看最近搜索过的记录",
-		"No recent searches":        "没有最近搜索",
+		"No recent searches":        "暂无最近搜索记录",
 		"Pin":                       "固定",
 		"Remove search":             "移除这条搜索",
 		"Clear search history":      "清除搜索记录",
@@ -14,7 +14,7 @@ var requestSearchTranslations = map[string]map[string]string{
 	"zh-Hant": {
 		"Recent searches":           "最近搜尋",
 		"Show your recent searches": "查看最近搜尋過的記錄",
-		"No recent searches":        "沒有最近搜尋",
+		"No recent searches":        "尚無最近搜尋紀錄",
 		"Pin":                       "釘選",
 		"Remove search":             "移除這筆搜尋",
 		"Clear search history":      "清除搜尋記錄",

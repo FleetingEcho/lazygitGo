@@ -24,8 +24,8 @@ var keyboardNavigationTranslations = map[string]map[string]string{
 		"Tick every shortcut the filter shows":      "勾选筛选结果中的所有快捷键",
 		"Unselect all":                              "取消全选",
 		"Untick every shortcut the filter shows":    "取消勾选筛选结果中的所有快捷键",
-		"Enable selected":                           "启用所选",
-		"Disable selected":                          "停用所选",
+		"Enable selected":                           "启用所选项",
+		"Disable selected":                          "禁用所选项",
 		"%d shortcuts are off":                      "%d 个快捷键已关闭",
 	},
 	"zh-Hant": {
@@ -49,8 +49,8 @@ var keyboardNavigationTranslations = map[string]map[string]string{
 		"Tick every shortcut the filter shows":      "勾選篩選結果中的所有快速鍵",
 		"Unselect all":                              "取消全選",
 		"Untick every shortcut the filter shows":    "取消勾選篩選結果中的所有快速鍵",
-		"Enable selected":                           "啟用所選",
-		"Disable selected":                          "停用所選",
+		"Enable selected":                           "啟用所選項目",
+		"Disable selected":                          "停用所選項目",
 		"%d shortcuts are off":                      "%d 個快速鍵已關閉",
 	},
 	"ja": {
@@ -74,8 +74,8 @@ var keyboardNavigationTranslations = map[string]map[string]string{
 		"Tick every shortcut the filter shows":      "絞り込み結果のショートカットをすべてチェック",
 		"Unselect all":                              "すべて選択解除",
 		"Untick every shortcut the filter shows":    "絞り込み結果のショートカットのチェックをすべて外す",
-		"Enable selected":                           "選択を有効化",
-		"Disable selected":                          "選択を無効化",
+		"Enable selected":                           "選択した項目を有効化",
+		"Disable selected":                          "選択した項目を無効化",
 		"%d shortcuts are off":                      "%d 個のショートカットがオフ",
 	},
 	"es": {
@@ -124,8 +124,8 @@ var keyboardNavigationTranslations = map[string]map[string]string{
 		"Tick every shortcut the filter shows":      "Cocher tous les raccourcis du filtre",
 		"Unselect all":                              "Tout désélectionner",
 		"Untick every shortcut the filter shows":    "Décocher tous les raccourcis du filtre",
-		"Enable selected":                           "Activer la sélection",
-		"Disable selected":                          "Désactiver la sélection",
+		"Enable selected":                           "Activer les éléments sélectionnés",
+		"Disable selected":                          "Désactiver les éléments sélectionnés",
 		"%d shortcuts are off":                      "%d raccourcis désactivés",
 	},
 }

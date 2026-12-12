@@ -8,8 +8,8 @@ var filteredStageTranslations = map[string]map[string]string{
 		"Stage the files this filter shows": "暫存目前篩選顯示的檔案", "Unstage the files this filter shows": "取消暫存目前篩選顯示的檔案"},
 	"ja": {"Staged %d matching file%s": "一致する %d 件のファイル%sをステージしました", "Unstaged %d matching file%s": "一致する %d 件のファイル%sのステージを解除しました",
 		"Stage the files this filter shows": "このフィルターで表示されているファイルをステージ", "Unstage the files this filter shows": "このフィルターで表示されているファイルのステージを解除"},
-	"es": {"Staged %d matching file%s": "Preparados %d archivo%s del filtro", "Unstaged %d matching file%s": "Quitados de preparación %d archivo%s del filtro",
-		"Stage the files this filter shows": "Preparar los archivos que muestra este filtro", "Unstage the files this filter shows": "Quitar de preparación los archivos que muestra este filtro"},
+	"es": {"Staged %d matching file%s": "Preparados %d archivo%s del filtro", "Unstaged %d matching file%s": "Retirada del área de preparación completada: %d archivo%s del filtro",
+		"Stage the files this filter shows": "Preparar los archivos que muestra este filtro", "Unstage the files this filter shows": "Quitar del área de preparación los archivos que muestra este filtro"},
 	"fr": {"Staged %d matching file%s": "Indexé : %d fichier%s correspondant au filtre", "Unstaged %d matching file%s": "Retiré de l'index : %d fichier%s correspondant au filtre",
 		"Stage the files this filter shows": "Indexer les fichiers affichés par ce filtre", "Unstage the files this filter shows": "Retirer de l'index les fichiers affichés par ce filtre"},
 }

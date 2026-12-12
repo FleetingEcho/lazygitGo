@@ -14,7 +14,7 @@ var lazygitParityForkTranslations = map[string]map[string]string{
 	"es": {"Add fork remote…": "Añadir remoto del fork…", "Add fork remote": "Añadir remoto del fork", "Add Fork Remote": "Añadir remoto del fork",
 		"Name the account that owns the fork. The remote takes its name and this repository's address.": "Indica la cuenta propietaria del fork. El remoto toma su nombre y la dirección de este repositorio.",
 		"Fork owner": "Propietario del fork", "octocat": "octocat"},
-	"fr": {"Add fork remote…": "Ajouter le remote du fork…", "Add fork remote": "Ajouter le remote du fork", "Add Fork Remote": "Ajouter le remote du fork",
+	"fr": {"Add fork remote…": "Ajouter le dépôt distant du fork…", "Add fork remote": "Ajouter le dépôt distant du fork", "Add Fork Remote": "Ajouter le dépôt distant du fork",
 		"Name the account that owns the fork. The remote takes its name and this repository's address.": "Indiquez le compte propriétaire du fork. Le remote porte son nom et reprend l’adresse de ce dépôt.",
 		"Fork owner": "Propriétaire du fork", "octocat": "octocat"},
 }

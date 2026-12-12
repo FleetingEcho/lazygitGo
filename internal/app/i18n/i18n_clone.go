@@ -148,7 +148,7 @@ var cloneTranslations = map[string]map[string]string{
 		"Choose a parent folder; the repository name comes from the remote URL": "Choisissez un dossier parent ; le nom du dépôt provient de l’URL distante",
 		"Remote repository URL": "URL du dépôt distant",
 		"https://example.com/owner/repository.git or git@example.com:owner/repository.git": "https://example.com/owner/repository.git ou git@example.com:owner/repository.git",
-		"Branch (optional)": "Branche (facultatif)", "Default branch": "Branche par défaut", "Destination folder": "Dossier de destination",
+		"Branch (optional)": "Branche (facultative)", "Default branch": "Branche par défaut", "Destination folder": "Dossier de destination",
 		"Parent folder / repository name": "Dossier parent / nom du dépôt",
 		"Use HTTPS, SSH, or scp-like syntax. URLs containing credentials or tokens are rejected; Git uses your credential helper or SSH agent.": "Utilisez la syntaxe HTTPS, SSH ou de type scp. Les URL contenant des identifiants ou jetons sont refusées ; Git utilise votre assistant d’identification ou agent SSH.",
 		"Could not clone repository":         "Impossible de cloner le dépôt",

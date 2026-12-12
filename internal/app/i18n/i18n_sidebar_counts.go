@@ -4,7 +4,7 @@ package i18n
 var sidebarCountTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Sidebar counts": "侧边栏计数",
-		"Choose which tabs show their item count": "选择哪些标签显示数量",
+		"Choose which tabs show their item count": "选择要显示项目数量的标签页",
 		"Show %s count": "显示%s数量",
 	},
 	"zh-Hant": {

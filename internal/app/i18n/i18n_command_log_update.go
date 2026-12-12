@@ -7,7 +7,7 @@ var commandLogUpdateTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"Git, hosting and custom commands run in this workspace, with what they printed.": "在此工作區執行的 Git 命令、託管平台命令和自訂命令，以及它們的輸出。",
-		"Stage, commit, fetch, push, or run a custom command to put it here.":             "暫存、提交、取得、推送或執行自訂命令後，相關記錄會顯示在這裡。",
+		"Stage, commit, fetch, push, or run a custom command to put it here.":             "暫存、提交、擷取、推送或執行自訂命令後，相關記錄會顯示在這裡。",
 	},
 	"ja": {
 		"Git, hosting and custom commands run in this workspace, with what they printed.": "このワークスペースで実行した Git、ホスティング、カスタムコマンドとその出力を一覧表示します。",
