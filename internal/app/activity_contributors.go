@@ -22,7 +22,9 @@ const (
 	activityViewFeed = iota
 	activityViewContributors
 
-	contributorRecentLimit = 20
+	// contributorRecentLimit is how many of a contributor's commits are read at
+	// first, and how many more each "show more" adds.
+	contributorRecentLimit = 50
 
 	// contributorPageSize is how many contributors are drawn at first and how
 	// many each "show more" adds.
@@ -53,22 +55,28 @@ type contributorsState struct {
 	token       uint64
 
 	selected int
+	// period is how far back commits count, an index of contributorRanges: the
+	// list shows each person's commits in it, and leaves out those with none.
+	period int
 	// sortBy orders the list; limit is how many rows are drawn (0 is one page),
 	// so a repository with hundreds of contributors stays quick to draw.
 	sortBy int
 	limit  int
 	// The filtered, sorted list is kept until the search, order or data change.
-	cache      []repository.Contributor
-	cacheQuery string
-	cacheSort  int
-	cacheToken uint64
-	cacheValid bool
+	cache       []repository.Contributor
+	cacheQuery  string
+	cacheSort   int
+	cachePeriod int
+	cacheToken  uint64
+	cacheValid  bool
 	// expanded is the key of the contributor whose recent commits are shown.
 	expanded       string
 	commits        []repository.Commit
 	commitsLoading bool
 	commitsErr     string
 	commitsToken   uint64
+	// commitsLimit is how many of their commits were asked for.
+	commitsLimit int
 }
 
 func contributorKey(c repository.Contributor) string {
@@ -102,7 +110,7 @@ func (s *shell) ensureContributors() {
 		return
 	}
 	token := state.token + 1
-	*state = contributorsState{app: a, token: token, branch: branch}
+	*state = contributorsState{app: a, token: token, branch: branch, period: state.period}
 	var read func(context.Context) ([]repository.Contributor, error)
 	switch session := a.session.(type) {
 	case contributorSummarySession:
@@ -149,11 +157,12 @@ func (s *shell) ensureContributors() {
 func (s *shell) visibleContributors() []repository.Contributor {
 	state := &s.activity.contributors
 	needle := strings.ToLower(strings.TrimSpace(s.activity.query))
-	if state.cacheValid && state.cacheQuery == needle && state.cacheSort == state.sortBy && state.cacheToken == state.token {
+	if state.cacheValid && state.cacheQuery == needle && state.cacheSort == state.sortBy && state.cacheToken == state.token &&
+		state.cachePeriod == state.period {
 		return state.cache
 	}
 	matched := make([]repository.Contributor, 0, len(state.list))
-	for _, contributor := range state.list {
+	for _, contributor := range contributorsInPeriod(state.list, state.period, time.Now()) {
 		if needle == "" || strings.Contains(strings.ToLower(contributor.Name), needle) ||
 			strings.Contains(strings.ToLower(contributor.Email), needle) {
 			matched = append(matched, contributor)
@@ -167,8 +176,40 @@ func (s *shell) visibleContributors() []repository.Contributor {
 			return strings.ToLower(authorLabel(matched[i].Name, matched[i].Email)) < strings.ToLower(authorLabel(matched[j].Name, matched[j].Email))
 		})
 	}
-	state.cache, state.cacheQuery, state.cacheSort, state.cacheToken, state.cacheValid = matched, needle, state.sortBy, state.token, true
+	state.cache, state.cacheQuery, state.cacheSort, state.cacheToken, state.cachePeriod, state.cacheValid = matched, needle, state.sortBy, state.token, state.period, true
 	return matched
+}
+
+// contributorsInPeriod counts each person's commits within the period ending
+// at now, and leaves out those with none. A list read without the times of the
+// commits cannot be narrowed, and stays whole.
+func contributorsInPeriod(list []repository.Contributor, period int, now time.Time) []repository.Contributor {
+	if period < 0 || period >= len(contributorRanges) || contributorRanges[period].days == 0 {
+		return list
+	}
+	spec := contributorRanges[period]
+	end := now.Unix() + 1
+	start := end - int64(spec.buckets)*spec.bucketSeconds
+	narrowed := make([]repository.Contributor, 0, len(list))
+	for _, contributor := range list {
+		if len(contributor.CommitTimes) == 0 {
+			narrowed = append(narrowed, contributor)
+			continue
+		}
+		inPeriod := countTimesBetween(contributor.CommitTimes, start, end)
+		if inPeriod == 0 {
+			continue
+		}
+		contributor.Commits = inPeriod
+		for i := len(contributor.CommitTimes) - 1; i >= 0; i-- {
+			if contributor.CommitTimes[i] < end {
+				contributor.LastCommit = contributor.CommitTimes[i]
+				break
+			}
+		}
+		narrowed = append(narrowed, contributor)
+	}
+	return narrowed
 }
 
 // shownContributors is the part of the list that is drawn: one page, and as
@@ -194,8 +235,16 @@ func (s *shell) toggleContributor(contributor repository.Contributor) {
 		state.expanded = ""
 		return
 	}
-	a := state.app
 	state.expanded, state.commits, state.commitsErr = key, nil, ""
+	s.loadContributorCommits(contributor, contributorRecentLimit)
+}
+
+// loadContributorCommits reads limit of a contributor's commits, within the
+// chosen period and branch, newest first.
+func (s *shell) loadContributorCommits(contributor repository.Contributor, limit int) {
+	state := &s.activity.contributors
+	a := state.app
+	state.commitsLimit = limit
 	state.commitsToken++
 	token := state.commitsToken
 	if a == nil || a.session == nil {
@@ -205,7 +254,12 @@ func (s *shell) toggleContributor(contributor repository.Contributor) {
 	session := a.session
 	generation := a.generation
 	ctx := a.repositoryWork.Context()
-	filter := repository.CommitFilter{Author: contributorAuthorFilter(contributor), Branch: state.branch, Limit: contributorRecentLimit}
+	filter := repository.CommitFilter{Author: contributorAuthorFilter(contributor), Branch: state.branch, Limit: limit}
+	if state.period >= 0 && state.period < len(contributorRanges) {
+		if spec := contributorRanges[state.period]; spec.days != 0 {
+			filter.Since = time.Now().Add(-time.Duration(spec.buckets) * time.Duration(spec.bucketSeconds) * time.Second)
+		}
+	}
 	go func() {
 		defer a.recoverBackground()
 		commits, err := requireCommitSearchSession(session).SearchCommits(ctx, filter)
@@ -296,9 +350,9 @@ func (s *shell) contributorsList() {
 		}
 	})
 	ui.DynamicOn(live(func() string {
-		return fmt.Sprintf("%t %t %q %d %d %d %d %q %t %q %d %d %q", state.unavailable, state.loading, state.err,
+		return fmt.Sprintf("%t %t %q %d %d %d %d %q %t %q %d %d %q %d", state.unavailable, state.loading, state.err,
 			state.selected, len(s.visibleContributors()), len(s.shownContributors()), state.sortBy, state.expanded,
-			state.commitsLoading, state.commitsErr, len(state.commits), state.token, s.activity.query)
+			state.commitsLoading, state.commitsErr, len(state.commits), state.token, s.activity.query, state.period)
 	}), func(string) {
 		message := func(title, detail string) {
 			ui.Column().Style(st.Grow(1), st.Align(st.Center), st.Justify(st.Center), st.Gap(8), st.Padding(24)).Children(func() {
@@ -350,12 +404,22 @@ func (s *shell) contributorsList() {
 	})
 }
 
+// contributorAvatar draws a contributor's photo from the repository's host,
+// by their email, and their initial until it arrives or where there is none.
+func (s *shell) contributorAvatar(contributor repository.Contributor, size float32) {
+	if a := s.activity.contributors.app; a != nil {
+		a.authorAvatar(repository.Commit{AuthorName: contributor.Name, AuthorEmail: contributor.Email}, size)
+		return
+	}
+	drawAuthorAvatar(contributor.Name, contributor.Email, size, nil)
+}
+
 func (s *shell) contributorRow(contributor repository.Contributor, top int, selected, expanded, reveal bool, toggle func()) {
 	label := authorLabel(contributor.Name, contributor.Email) + " — " + contributorCountLabel(contributor.Commits)
 	row := activityOptionRow(label, selected, reveal)
 	muted := st.TextColor(st.Palette.TextMuted)
 	row.Children(func() {
-		drawAuthorAvatar(contributor.Name, contributor.Email, 28, nil)
+		s.contributorAvatar(contributor, 28)
 		ui.Column().Style(st.Gap(2), st.Grow(1), st.MinWidth(0)).Children(func() {
 			ui.Text(authorLabel(contributor.Name, contributor.Email)).Style(st.FontWeight(st.Bold), st.SingleLine(true))
 			if contributor.Email != "" && contributor.Name != "" {
@@ -430,6 +494,13 @@ func (s *shell) contributorCommits(contributor repository.Contributor) {
 				}
 			})
 			item.OnClick(handler(func() { s.openContributorCommit(commit) }))
+		}
+		// A full page means there may be more: ask for the next page.
+		if !state.commitsLoading && len(state.commits) >= state.commitsLimit && len(state.commits) < contributor.Commits {
+			navButton(trf("Show more (%d of %d)", len(state.commits), contributor.Commits)).
+				Label(tr("Show more of this author's commits")).OnClick(handler(func() {
+				s.loadContributorCommits(contributor, state.commitsLimit+contributorRecentLimit)
+			}))
 		}
 	})
 }

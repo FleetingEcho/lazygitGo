@@ -122,13 +122,30 @@ func restyled(attr func(theme *ui.Theme) style.Attr) style.Attr {
 // follows the field after a change, and writes the user's edits back and
 // redraws. Call it in a view, not in a binding or a handler.
 func bind[T comparable](p *T) *ui.Signal[T] {
-	return bindFunc(func() T { return *p }, func(v T) { *p = v })
+	var tick func()
+	if size, ok := any(p).(*float32); ok {
+		if signal := slideTicks[size]; signal != nil {
+			tick = func() { signal.Get() }
+		}
+	}
+	return bindFuncTicking(func() T { return *p }, func(v T) { *p = v }, tick)
 }
+
+// slideTicks are the signals that tell a pane's split that its size, kept in
+// the float32 they name, moves frame by frame in a slide. They let the split
+// follow without the whole window being shown again each frame.
+var slideTicks = map[*float32]*ui.Signal[int]{}
 
 // bindFunc is bind over a getter and a setter, as for a field of a value that
 // is replaced, or one whose change has work of its own. set runs for the
 // user's edits alone.
 func bindFunc[T comparable](get func() T, set func(T)) *ui.Signal[T] {
+	return bindFuncTicking(get, set, nil)
+}
+
+// bindFuncTicking is bindFunc that also follows tick, a read of a signal the
+// app changes on its own, where the field moves without the window changing.
+func bindFuncTicking[T comparable](get func() T, set func(T), tick func()) *ui.Signal[T] {
 	signal := ui.NewSignal(ui.Untrack(get))
 	// seen is what the field and the signal last agreed on, which tells the
 	// user's edits from the app's own writes.
@@ -145,7 +162,13 @@ func bindFunc[T comparable](get func() T, set func(T)) *ui.Signal[T] {
 		set(v)
 		return true
 	}
-	ui.Watch(func() T { trackUI(); return get() }, func(v, _ T) {
+	ui.Watch(func() T {
+		trackUI()
+		if tick != nil {
+			tick()
+		}
+		return get()
+	}, func(v, _ T) {
 		seen = v
 		signal.Set(v)
 	})
