@@ -143,6 +143,7 @@ func parseOperationChanges(output string) OperationChanges {
 				i++
 			}
 			flush()
+			shareOperationPatches(changes.Commits)
 			continue
 		}
 		section := OperationSection{Title: title}
@@ -255,4 +256,22 @@ func operationPatchPath(lines []string) string {
 		}
 	}
 	return ""
+}
+
+// shareOperationPatches gives a commit the patch of the version it replaced.
+// jj prints the change of a rewritten commit once, under the old version, so
+// the new version, which is the one people look at, would show none.
+func shareOperationPatches(commits []OperationChange) {
+	base := func(id string) string { return strings.SplitN(id, "/", 2)[0] }
+	for i := range commits {
+		if !commits[i].Added || len(commits[i].Files) > 0 {
+			continue
+		}
+		for _, old := range commits {
+			if !old.Added && base(old.ChangeID) == base(commits[i].ChangeID) && len(old.Files) > 0 {
+				commits[i].Files = old.Files
+				break
+			}
+		}
+	}
 }
