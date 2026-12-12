@@ -352,7 +352,7 @@ func (a *app) failChangeRequests(err error) {
 		errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(detail, "add a bitbucket access token"),
 		errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(detail, "add a gitea access token"):
 		a.changeRequests.errorTitle = "Sign in to view pull requests"
-	case errors.Is(err, repository.ErrPullRequestSetup):
+	case errors.Is(err, repository.ErrPullRequestSetup), unsupportedHost(err):
 		a.changeRequests.errorTitle = "Git hosting setup required"
 	default:
 		a.changeRequests.errorTitle = "Unable to load pull requests"
@@ -546,10 +546,16 @@ func (a *app) chooseChangeRequestFilter() {
 	a.showChangeRequests()
 }
 
+// unsupportedHost reports a repository whose remotes no hosting service is set
+// up for.
+func unsupportedHost(err error) bool {
+	return strings.Contains(err.Error(), "pull request actions support")
+}
+
 // changeRequestErrorMessage turns "cannot tell the provider" into what to do
 // about it; any other failure keeps its own (redacted) text.
 func changeRequestErrorMessage(err error) string {
-	if strings.Contains(err.Error(), "pull request actions support") {
+	if unsupportedHost(err) {
 		return tr("This repository's git remote uses a host the app cannot match to GitHub or GitLab. Open “Connect host”, enter your server address, and put this remote's host name in “Git remote host”.")
 	}
 	return safeError(err)
