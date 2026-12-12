@@ -1166,8 +1166,8 @@ var themeChoices = map[string]themeChoice{
 	// dark foreground, navy contrast borders, and blue interactive accents.
 	"High Contrast Light": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
-			background: "#ffffff", surface: "#ffffff", surfaceHover: "#f2f2f2",
-			surfacePressed: "#e5e5e5", border: "#0f4a85", text: "#292929",
+			background: "#ffffff", surface: "#ffffff", surfaceHover: "#dcdcdc",
+			surfacePressed: "#c8c8c8", border: "#0f4a85", text: "#292929",
 			textMuted: "#515151", accent: "#3f6f9f", accentHover: "#345f8b",
 			accentPressed: "#284c70", accentText: "#ffffff", danger: "#b5200d",
 			warning: "#795e26", success: "#096d48",
@@ -1178,8 +1178,8 @@ var themeChoices = map[string]themeChoice{
 	// white foreground, cyan contrast borders, and blue interactive accents.
 	"High Contrast": {build: func() *ui.Theme {
 		return palette(ui.DarkTheme(), paletteColors{
-			background: "#000000", surface: "#000000", surfaceHover: "#0a0a0a",
-			surfacePressed: "#141414", border: "#6fc3df", text: "#ffffff",
+			background: "#000000", surface: "#000000", surfaceHover: "#2b2b2b",
+			surfacePressed: "#404040", border: "#6fc3df", text: "#ffffff",
 			textMuted: "#b3b3b3", accent: "#7fb4d6", accentHover: "#96c3e0",
 			accentPressed: "#639cc0", accentText: "#000000", danger: "#f48771",
 			warning: "#ffff00", success: "#7ca668",

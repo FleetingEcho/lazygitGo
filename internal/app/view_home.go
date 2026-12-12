@@ -195,10 +195,12 @@ func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
 		if anyHistory {
 			a.recentToggleButton()
 		}
+		flatIconButton("Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon, 16, 8, nil, a.openKeybindings)
+		// An element joins its parent where it is made, so the theme button is
+		// made after the one it follows.
 		theme := navButtonBase().Style(s.Width(32), s.Height(32), s.Radius(6), s.Padding(0), s.Align(s.Center),
 			s.Justify(s.Center), s.TextColor(s.Palette.TextMuted), homeButtonHover(s.Palette.SurfaceHover))
 		a.themeMenuButton(theme)
-		flatIconButton("Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon, 16, 8, nil, a.openKeybindings)
 		flatIconButton("Settings", "Settings (Ctrl+,)", settingsIcon, 16, 8, nil, a.openSettings)
 	})
 }

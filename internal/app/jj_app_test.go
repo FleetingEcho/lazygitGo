@@ -111,7 +111,7 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 	h.waitFor(t, "the jj operation log", func() bool { return len(a.snapshot.Reflog) > 0 })
 	a.setWorkspaceTab(sectionReflog)
 	h.tester.Frame()
-	h.waitFor(t, "the jj operation detail", func() bool { return a.operationDetail.text != "" || a.operationDetail.failure != "" })
+	h.waitFor(t, "the jj operation detail", func() bool { return a.operationDetail.view != nil || a.operationDetail.text != "" || a.operationDetail.failure != "" })
 	h.tester.Frame()
 	if a.operationDetail.failure != "" || !h.tester.HasText("A jj operation") {
 		t.Fatalf("operation detail failed: %+v; text: %q", a.operationDetail, h.texts())
