@@ -65,6 +65,16 @@ func (l *listState) ScrollTo(row int, align style.Alignment) {
 // ScrollIntoView scrolls as little as shows the row.
 func (l *listState) ScrollIntoView(row int) { l.ScrollTo(row, 0) }
 
+// keepPlace has the list made next for this state open at the row now on top.
+// A view that is about to be rebuilt, as when the panes around it change,
+// would otherwise start again from the first row.
+func (l *listState) keepPlace() {
+	if first, _ := l.Visible(); first > 0 {
+		l.scroll = nil
+		l.pending, l.pendingRow, l.pendingAlign = true, first, style.Start
+	}
+}
+
 // Visible are the rows the list showed last, 0, 0 before it is made.
 func (l *listState) Visible() (first, last int) {
 	if l.visible == nil {

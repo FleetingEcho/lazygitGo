@@ -631,3 +631,38 @@ func hasTimer(tester *ui.Tester) bool {
 	_, waiting := tester.NextTimer()
 	return waiting
 }
+
+// A long scroll asks for more authors than load at once. A photo already on
+// disk still shows: the waiting ones give up their places, and the disk is not
+// behind the network.
+func TestAvatarCacheSurvivesABacklogOfAuthors(t *testing.T) {
+	store, source, requests := repaintAvatarStore(t)
+	store.beginFrame(true)
+	if loadAvatarForRepaintTest(store, source, nil).bitmap == nil {
+		t.Fatal("failed to prepare a cached photo")
+	}
+	before := requests.Load()
+	// Every network slot is taken and every place in memory is waiting.
+	for range cap(store.slots) {
+		store.slots <- struct{}{}
+	}
+	store.mu.Lock()
+	clear(store.entries)
+	for i := range avatarMemoryLimit {
+		store.entries[fmt.Sprintf("waiting-%d", i)] = &avatarEntry{pending: true, used: time.Unix(int64(i), 0)}
+	}
+	store.mu.Unlock()
+	deadline := time.Now().Add(5 * time.Second)
+	for store.lookup(source, nil) == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the cached photo never came back")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if requests.Load() != before {
+		t.Fatal("a fresh photo on disk asked the network again")
+	}
+	for range cap(store.slots) {
+		<-store.slots
+	}
+}

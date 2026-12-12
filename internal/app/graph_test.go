@@ -191,8 +191,34 @@ func TestGraphGutterFitsItsLanes(t *testing.T) {
 	if got, want := graphPitch(10), float32(graphLanePitch); got != want {
 		t.Errorf("ten lanes: pitch = %v, want %v", got, want)
 	}
-	if got, want := graphPitch(40), float32(graphGutterMax-2*graphLanePad)/40; got != want {
-		t.Errorf("forty lanes: pitch = %v, want the compressed %v", got, want)
+	// Past what fits, the lanes keep their distance and the column shows a
+	// window of them.
+	if got, want := graphPitch(40), float32(graphMinPitch); got != want {
+		t.Errorf("forty lanes: pitch = %v, want the floor %v", got, want)
+	}
+	window := graphWindow{}.revealing(39, 40)
+	if window.pan != window.maxPan(40) || window.pan <= 0 {
+		t.Errorf("the last lane was revealed at pan %v of %v", window.pan, window.maxPan(40))
+	}
+	// A wide list shows every lane it has the room for.
+	if wide := (graphWindow{limit: 1000}); wide.width(40) != graphContentWidth(40) || wide.maxPan(40) != 0 {
+		t.Errorf("a wide list shows %v of %v", wide.width(40), graphContentWidth(40))
+	}
+	// A lane out of view still has its dot, held at that edge.
+	if x, beyond := graphDotX(39, 40, graphWindow{}); !beyond || x > graphRowPadX+graphGutterMax {
+		t.Errorf("the dot of a lane past the column is at %v, beyond %v", x, beyond)
+	}
+	if x, beyond := graphDotX(0, 40, window); !beyond || x < graphRowPadX {
+		t.Errorf("the dot of a lane before the column is at %v, beyond %v", x, beyond)
+	}
+	if _, beyond := graphDotX(39, 40, window); beyond {
+		t.Error("a revealed lane's dot is still held at the edge")
+	}
+	if back := window.revealing(0, 40); back.pan != 0 {
+		t.Errorf("the first lane was revealed at pan %v", back.pan)
+	}
+	if narrow := (graphWindow{limit: 200}); narrow.width(40) != 200 || graphRowInset(40, 40, narrow) != 200 {
+		t.Errorf("a narrow list's column is %v wide", narrow.width(40))
 	}
 }
 
@@ -200,10 +226,10 @@ func TestGraphGutterFitsItsLanes(t *testing.T) {
 // keeps its text near that lane, while a row that fans out into several lanes
 // makes room for all of them.
 func TestGraphRowInsetFollowsTheRow(t *testing.T) {
-	if got, want := graphRowInset(1, 1), float32(graphLanePad+graphLanePitch); got != want {
+	if got, want := graphRowInset(1, 1, graphWindow{}), float32(graphLanePad+graphLanePitch); got != want {
 		t.Errorf("one lane of one: inset = %v, want %v", got, want)
 	}
-	narrow, wide := graphRowInset(1, 8), graphRowInset(8, 8)
+	narrow, wide := graphRowInset(1, 8, graphWindow{}), graphRowInset(8, 8, graphWindow{})
 	if !(narrow < wide) {
 		t.Errorf("one lane's inset %v is not left of eight lanes' %v", narrow, wide)
 	}
@@ -215,7 +241,7 @@ func TestGraphRowInsetFollowsTheRow(t *testing.T) {
 	if got, want := wide, float32(graphGutterMax); got > want {
 		t.Errorf("eight lanes' inset %v exceeds the bound %v", got, want)
 	}
-	if got := graphRowInset(40, 40); got > float32(graphGutterMax) {
+	if got := graphRowInset(40, 40, graphWindow{}); got > float32(graphGutterMax) {
 		t.Errorf("forty lanes' inset %v exceeds the bound %v", got, graphGutterMax)
 	}
 }

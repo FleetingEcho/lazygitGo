@@ -176,15 +176,16 @@ func (s *authorAvatarStore) lookup(source avatarSource, invalidate func()) *ui.B
 	entry := s.entries[key]
 	if entry == nil {
 		if len(s.entries) >= avatarMemoryLimit {
+			// The least recently wanted goes, one still waiting included: a
+			// long scroll queues far more authors than load at once, and were
+			// they kept, the photos on screen would be the ones turned out, or
+			// turned away. A waiting job that lost its place is dropped.
 			oldestKey := ""
 			var oldest time.Time
 			for candidate, value := range s.entries {
-				if !value.pending && (oldestKey == "" || value.used.Before(oldest)) {
+				if oldestKey == "" || value.used.Before(oldest) {
 					oldestKey, oldest = candidate, value.used
 				}
-			}
-			if oldestKey == "" {
-				return nil
 			}
 			delete(s.entries, oldestKey)
 		}
@@ -201,14 +202,6 @@ func (s *authorAvatarStore) lookup(source avatarSource, invalidate func()) *ui.B
 }
 
 func (s *authorAvatarStore) load(source avatarSource, key string, entry *avatarEntry, invalidate func()) {
-	select {
-	case s.slots <- struct{}{}:
-		defer func() { <-s.slots }()
-	case <-s.ctx.Done():
-		return
-	}
-	ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
-	defer cancel()
 	publish := func(bitmap *ui.Bitmap, encoded []byte, done bool, retryAt time.Time) {
 		s.mu.Lock()
 		active := s.ctx.Err() == nil && s.entries[key] == entry
@@ -252,6 +245,21 @@ func (s *authorAvatarStore) load(source avatarSource, key string, entry *avatarE
 			}
 		}
 	}
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-s.ctx.Done():
+		return
+	}
+	// Scrolled past long ago: not worth a request.
+	s.mu.Lock()
+	wanted := s.entries[key] == entry
+	s.mu.Unlock()
+	if !wanted {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+	defer cancel()
 	bitmap, data := s.fetch(ctx, source)
 	if bitmap != nil && ctx.Err() == nil && path != "" {
 		writeAvatarFile(path, data)

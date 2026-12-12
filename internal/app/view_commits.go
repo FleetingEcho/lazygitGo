@@ -105,6 +105,13 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	busy := a.actionBusy
 	canMutate := a.canMutateGitWorkspace()
 	historyEditable = historyEditable && canMutate
+	if a.workspaceTab == sectionGraph {
+		label := tr("Highlight this branch")
+		if a.graphTraceHash() == commit.Hash {
+			label = tr("Stop highlighting")
+		}
+		item(m, label, false, func() { a.toggleGraphTrace(commit.Hash) })
+	}
 	if a.workspaceTab == sectionHistory || a.workspaceTab == sectionGraph {
 		m.Submenu(tr("Custom Patch"), func(sub *ui.Menu) {
 			keyed(item(sub, tr("Add all files to Custom Patch"), busy, func() { a.beginAddCustomPatchCommit(commit) }), ui.Ctrl, ui.KeyB)

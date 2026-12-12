@@ -16,6 +16,7 @@ type graphMaximize struct {
 // toggleMaximizeGraph gives the graph the whole content area by folding away
 // the sidebar and the commit details, and puts them back.
 func (a *app) toggleMaximizeGraph() {
+	a.commitList.keepPlace()
 	if a.graphMax.on {
 		a.restoreMaximizedGraph()
 		return
@@ -30,6 +31,7 @@ func (a *app) restoreMaximizedGraph() {
 	if !a.graphMax.on {
 		return
 	}
+	a.commitList.keepPlace()
 	a.navPaneCollapsed, a.graphDetailCollapsed = a.graphMax.nav, a.graphMax.detail
 	a.graphMax = graphMaximize{}
 }

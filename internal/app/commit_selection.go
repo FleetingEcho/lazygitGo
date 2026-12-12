@@ -55,6 +55,7 @@ func commitRowKey(commit repository.Commit) commitRowIdentity {
 // cancelCommitSelection leaves batch mode and discards every checked commit;
 // the independent commit-detail cursor stays where it is.
 func (a *app) cancelCommitSelection() {
+	a.commitList.keepPlace()
 	a.commitSelectionMode = false
 	a.commitSelection = nil
 }
@@ -76,6 +77,7 @@ func (a *app) commitSelectionModeButton() {
 		if a.commitSelectionMode {
 			a.cancelCommitSelection()
 		} else {
+			a.commitList.keepPlace()
 			a.commitSelectionMode = true
 		}
 	}))

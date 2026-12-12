@@ -477,7 +477,7 @@ func TestGraphFilterBranchUsesTheSecondHeaderLine(t *testing.T) {
 	tt := ui.NewTester(a.graphView, 600, 240)
 	t.Cleanup(tt.Close)
 	tt.Frame()
-	title, found := tt.Find("Commit graph")
+	title, found := tt.Find("Graph")
 	if !found {
 		t.Fatal("the graph title is missing")
 	}

@@ -66,6 +66,7 @@ func (a *app) toggleReviewMode() {
 // toggleGraphRows switches the Graph between compact one-line rows and roomy
 // two-line ones.
 func (a *app) toggleGraphRows() {
+	a.commitList.keepPlace()
 	a.settings.GraphRowsCompact = !a.settings.GraphRowsCompact
 	a.saveSettings()
 }
