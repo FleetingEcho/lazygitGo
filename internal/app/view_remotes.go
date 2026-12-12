@@ -404,7 +404,7 @@ func (a *app) remoteRowMenu(m *ui.Menu, at int, services uiServices) {
 	}))
 	if len(remote.URLs) > 0 {
 		if _, ok := forkRemoteURL(remote.URLs[0], "owner"); ok {
-			m.Item(tr("Add fork remote…")).Disabled(a.actionBusy).OnClick(handler(func() {
+			m.Item(tr("Add fork remote")).Disabled(a.actionBusy).OnClick(handler(func() {
 				a.selectRemoteRow(at)
 				a.forkRemoteBase, a.forkRemoteOwner, a.showForkRemote = remote.URLs[0], "", true
 			}))

@@ -23,22 +23,22 @@ func (a *app) jjRepositoryMenu(m *ui.Menu) {
 			sub.Item(tr("Open in new tab")).Disabled(workspace.Current || workspace.Path == "").OnClick(handler(func() {
 				a.openWorktree(repository.Worktree{Path: workspace.Path})
 			}))
-			sub.Item(tr("Forget workspace…")).Disabled(a.actionBusy || workspace.Current).OnClick(handler(func() {
-				a.offerJJAction("Forget workspace…", workspace.Name+" · "+workspace.Path,
+			sub.Item(tr("Forget workspace")).Disabled(a.actionBusy || workspace.Current).OnClick(handler(func() {
+				a.offerJJAction("Forget workspace", workspace.Name+" · "+workspace.Path,
 					repository.JJAction{Kind: repository.JJWorkspaceForget, Name: workspace.Name})
 			}))
 		})
 	}
-	m.Item(tr("Add workspace…")).Disabled(a.actionBusy).OnClick(handler(a.offerJJWorkspaceAdd))
+	m.Item(tr("Add workspace")).Disabled(a.actionBusy).OnClick(handler(a.offerJJWorkspaceAdd))
 	if a.snapshot.JJStale {
-		m.Item(tr("Update stale working copy…")).Disabled(a.actionBusy).OnClick(handler(a.offerJJUpdateStale))
+		m.Item(tr("Update stale working copy")).Disabled(a.actionBusy).OnClick(handler(a.offerJJUpdateStale))
 	}
 	m.Separator()
-	m.Item(tr("Sparse paths…")).Disabled(a.actionBusy || a.snapshot.JJStale).OnClick(handler(a.offerJJSparse))
-	m.Item(tr("jj diagnostics…")).OnClick(handler(a.showJJDiagnostics))
+	m.Item(tr("Sparse paths")).Disabled(a.actionBusy || a.snapshot.JJStale).OnClick(handler(a.offerJJSparse))
+	m.Item(tr("jj diagnostics")).OnClick(handler(a.showJJDiagnostics))
 	if session, ok := a.session.(interface{ JJColocated() bool }); ok && session.JJColocated() {
 		m.Separator()
-		m.Item(tr("Open with Git…")).Disabled(a.actionBusy).OnClick(handler(a.offerGitOpen))
+		m.Item(tr("Open with Git")).Disabled(a.actionBusy).OnClick(handler(a.offerGitOpen))
 	}
 }
 
@@ -50,7 +50,7 @@ func (a *app) offerGitOpen() {
 		detail += "\n\n" + tr("This repository has jj conflicts. Git cannot read them, so those commits will look wrong until you resolve them in jj.")
 	}
 	a.askConfirm(confirmRequest{
-		title: "Open with Git…", message: a.snapshot.Root, detail: detail,
+		title: "Open with Git", message: a.snapshot.Root, detail: detail,
 		confirmLabel: "Open with Git",
 		run:          func() { a.openRepositoryWith(true) },
 	})
@@ -79,11 +79,11 @@ func (a *app) openRepositoryWith(git bool) {
 }
 
 func (a *app) offerJJWorkspaceAdd() {
-	a.offerJJAction("Add workspace…", a.snapshot.Root, repository.JJAction{Kind: repository.JJWorkspaceAdd})
+	a.offerJJAction("Add workspace", a.snapshot.Root, repository.JJAction{Kind: repository.JJWorkspaceAdd})
 }
 
 func (a *app) offerJJUpdateStale() {
-	a.offerJJAction("Update stale working copy…", a.snapshot.Root, repository.JJAction{Kind: repository.JJUpdateStale})
+	a.offerJJAction("Update stale working copy", a.snapshot.Root, repository.JJAction{Kind: repository.JJUpdateStale})
 }
 
 func jjWorkspaceFields(action *repository.JJAction) func() {
@@ -109,7 +109,7 @@ func (a *app) offerJJSparse() {
 		return func() {
 			text := strings.Join(paths, "\n")
 			a.askConfirm(confirmRequest{
-				title: "Sparse paths…", message: view.Root, confirmLabel: "Apply",
+				title: "Sparse paths", message: view.Root, confirmLabel: "Apply",
 				detail: "One path on each line. A dot keeps everything. Files outside these paths leave the working copy but stay in history.",
 				input:  &text, inputLabel: "Paths",
 				run: func() {
@@ -119,7 +119,7 @@ func (a *app) offerJJSparse() {
 							keep = append(keep, line)
 						}
 					}
-					a.beginRepositoryActionMessage(tr("Sparse paths…"), "", func(ctx context.Context, session repository.Session) error {
+					a.beginRepositoryActionMessage(tr("Sparse paths"), "", func(ctx context.Context, session repository.Session) error {
 						writer, ok := session.(repository.JJActionSession)
 						if !ok {
 							return repository.ErrJJReadOnly
@@ -141,7 +141,7 @@ func (a *app) showJJDiagnostics() {
 		root := a.snapshot.Root
 		return func() {
 			a.askConfirm(confirmRequest{
-				title: "jj diagnostics…", message: root, confirmLabel: "Close", informational: true,
+				title: "jj diagnostics", message: root, confirmLabel: "Close", informational: true,
 				notice: func() confirmNotice { return confirmNotice{title: tr("Version and settings"), items: lines} },
 				run:    func() {},
 			})
@@ -185,10 +185,10 @@ func (a *app) initJJ() {
 		return
 	}
 	a.askConfirm(confirmRequest{
-		title: "Set up jj here…", message: a.snapshot.Root, confirmLabel: "Set up jj",
+		title: "Set up jj here", message: a.snapshot.Root, confirmLabel: "Set up jj",
 		detail: "Runs jj git init --colocate. Git keeps working, and history is then changed with jj.",
 		run: func() {
-			a.beginRepositoryActionMessage(tr("Set up jj here…"), "", func(ctx context.Context, session repository.Session) error {
+			a.beginRepositoryActionMessage(tr("Set up jj here"), "", func(ctx context.Context, session repository.Session) error {
 				setup, ok := session.(repository.JJSetupSession)
 				if !ok {
 					return repository.ErrJJReadOnly

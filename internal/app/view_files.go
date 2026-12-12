@@ -973,8 +973,8 @@ func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, un
 			OnClick(handler(a.beginBlame))
 	}
 	if a.jjMode() && file.Tracked {
-		menu.Item(tr("Stop tracking…")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.offerJJAction("Stop tracking…", file.Path, repository.JJAction{Kind: repository.JJUntrack, Paths: []string{file.Path}})
+		menu.Item(tr("Stop tracking")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.offerJJAction("Stop tracking", file.Path, repository.JJAction{Kind: repository.JJUntrack, Paths: []string{file.Path}})
 		}))
 	}
 	if a.jjMode() && file.JJConflict {

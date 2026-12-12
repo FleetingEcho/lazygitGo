@@ -230,12 +230,12 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 			a.confirmRevertSelectedCommits()
 		}))
 	} else if a.workspaceTab != sectionReflog {
-		m.Item(tr("Parallelize…")).Disabled(a.actionBusy || len(selected) < 2).OnClick(handler(func() {
+		m.Item(tr("Parallelize")).Disabled(a.actionBusy || len(selected) < 2).OnClick(handler(func() {
 			action := repository.JJAction{Kind: repository.JJParallelize}
 			for _, commit := range selected {
 				action.Revisions = append(action.Revisions, commit.Hash)
 			}
-			a.offerJJAction("Parallelize…", trf("%d changes", len(selected)), action)
+			a.offerJJAction("Parallelize", trf("%d changes", len(selected)), action)
 			// The rewritten changes get new hashes, so the checks go.
 			if request := a.confirm; request != nil {
 				run := request.run
@@ -261,7 +261,7 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 		}
 		a.notifyCopied(services, "commit list", strings.Join(lines, "\n"))
 	}))
-	m.Item(tr("Create tags…")).Disabled(a.actionBusy).OnClick(handler(func() {
+	m.Item(tr("Create tags")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.openBatchCommitAttributeForm(commitAttributeTagPrefix)
 	}))
 	// The reflog's entries are places the branch has been, not a run of its
@@ -273,10 +273,10 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 	m.Separator()
 	// Another branch's commits may be copied, not rewritten.
 	rewrite := a.batchCanRewrite()
-	m.Item(tr("Add co-author…")).Disabled(a.actionBusy || !rewrite).OnClick(handler(func() {
+	m.Item(tr("Add co-author")).Disabled(a.actionBusy || !rewrite).OnClick(handler(func() {
 		a.openBatchCommitAttributeForm(commitAttributeCoAuthor)
 	}))
-	m.Item(tr("Change author…")).Disabled(a.actionBusy || !rewrite).OnClick(handler(func() {
+	m.Item(tr("Change author")).Disabled(a.actionBusy || !rewrite).OnClick(handler(func() {
 		a.openBatchCommitAttributeForm(commitAttributeAuthor)
 	}))
 	m.Item(tr("Reset author")).Disabled(a.actionBusy || !rewrite).OnClick(handler(func() {

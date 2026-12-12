@@ -1450,7 +1450,7 @@ var zhHant = map[string]string{
 	"Export as mailbox patches":                                                  "匯出為郵件修補檔",
 	"Copy commit hashes":                                                         "複製提交雜湊",
 	"Copy as a list":                                                             "複製為清單",
-	"Create tags…":                                                               "建立標籤…",
+	"Create tags":                                                                "建立標籤",
 	"Squash":                                                                     "壓縮合併（squash）",
 	"Fixup":                                                                      "修補合併（fixup）",
 	"Move toward HEAD":                                                           "向 HEAD 方向移動",

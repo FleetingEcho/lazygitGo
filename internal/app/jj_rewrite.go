@@ -20,17 +20,17 @@ func (a *app) jjRewriteMenu(m *ui.Menu, c repository.Commit) {
 			sub.Item(tr(label)).Disabled(a.actionBusy || blocked).OnClick(handler(func() { a.offerJJRewrite(label, kind, c) }))
 		}
 		parent, hasParent := a.jjParent(c)
-		add("Rebase change…", repository.JJRebaseRevision, c.Immutable)
-		add("Squash into parent…", repository.JJSquashParent, c.Immutable || len(c.Parents) != 1 || (hasParent && parent.Immutable))
-		add("Split change…", repository.JJSplit, c.Immutable || c.Empty || len(c.Parents) > 1)
-		add("Restore files from parent…", repository.JJRestore, c.Immutable || c.Empty)
-		add("Abandon change…", repository.JJAbandon, c.Immutable)
+		add("Rebase change", repository.JJRebaseRevision, c.Immutable)
+		add("Squash into parent", repository.JJSquashParent, c.Immutable || len(c.Parents) != 1 || (hasParent && parent.Immutable))
+		add("Split change", repository.JJSplit, c.Immutable || c.Empty || len(c.Parents) > 1)
+		add("Restore files from parent", repository.JJRestore, c.Immutable || c.Empty)
+		add("Abandon change", repository.JJAbandon, c.Immutable)
 		add("Duplicate change", repository.JJDuplicate, false)
 		add("Absorb into ancestors", repository.JJAbsorb, c.Immutable || c.Empty || len(c.Parents) != 1)
 		if len(c.Parents) > 1 {
 			add("Simplify parents", repository.JJSimplifyParents, c.Immutable)
 		}
-		sub.Item(tr("Evolution log…")).Disabled(a.actionBusy).OnClick(handler(func() { a.showJJEvolution(c) }))
+		sub.Item(tr("Evolution log")).Disabled(a.actionBusy).OnClick(handler(func() { a.showJJEvolution(c) }))
 	})
 }
 
@@ -155,7 +155,7 @@ func (a *app) offerJJRewrite(title string, kind repository.JJActionKind, c repos
 			if kind == repository.JJRebaseRevision && form.follow {
 				action.Kind = repository.JJRebaseSource
 			}
-			a.beginRepositoryActionMessage(strings.TrimSuffix(tr(title), "…"), "", func(ctx context.Context, session repository.Session) error {
+			a.beginRepositoryActionMessage(tr(title), "", func(ctx context.Context, session repository.Session) error {
 				writer, ok := session.(repository.JJActionSession)
 				if !ok {
 					return repository.ErrJJReadOnly
@@ -300,11 +300,11 @@ func (a *app) jjConflictMenu(m *ui.Menu, file repository.File) {
 // everything done since.
 func (a *app) jjOperationMenu(m *ui.Menu, entry repository.Commit) {
 	m.Separator()
-	m.Item(tr("Revert this operation…")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.offerJJOperation("Revert this operation…", repository.JJOperationRevert, entry)
+	m.Item(tr("Revert this operation")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.offerJJOperation("Revert this operation", repository.JJOperationRevert, entry)
 	}))
-	m.Item(tr("Restore repository to here…")).Disabled(a.actionBusy || a.snapshot.CurrentJJOperation(entry.OperationID)).OnClick(handler(func() {
-		a.offerJJOperation("Restore repository to here…", repository.JJOperationRestore, entry)
+	m.Item(tr("Restore repository to here")).Disabled(a.actionBusy || a.snapshot.CurrentJJOperation(entry.OperationID)).OnClick(handler(func() {
+		a.offerJJOperation("Restore repository to here", repository.JJOperationRestore, entry)
 	}))
 }
 
@@ -331,7 +331,7 @@ func (a *app) offerJJOperation(title string, kind repository.JJActionKind, entry
 		cancelCheck: cancel,
 		notice:      func() confirmNotice { return notice },
 		run: func() {
-			a.beginRepositoryActionMessage(strings.TrimSuffix(tr(title), "…"), "", func(ctx context.Context, session repository.Session) error {
+			a.beginRepositoryActionMessage(tr(title), "", func(ctx context.Context, session repository.Session) error {
 				writer, ok := session.(repository.JJActionSession)
 				if !ok {
 					return repository.ErrJJReadOnly
@@ -396,7 +396,7 @@ func (a *app) showJJEvolution(c repository.Commit) {
 	ctx, cancel := context.WithTimeout(a.snapshot.ReadContext(a.repositoryWork.Context()), 30*time.Second)
 	notice := confirmNotice{title: tr("Loading…"), busy: true}
 	a.askConfirm(confirmRequest{
-		title: "Evolution log…", message: c.ShortHash + " · " + commitSubject(c),
+		title: "Evolution log", message: c.ShortHash + " · " + commitSubject(c),
 		confirmLabel: "Close", informational: true, cancelCheck: cancel,
 		notice: func() confirmNotice { return notice },
 	})

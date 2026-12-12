@@ -20,10 +20,6 @@ func (a *app) offerJJAction(title, subject string, action repository.JJAction) {
 	request := confirmRequest{title: title, message: subject, confirmLabel: title}
 	// prepare turns what was typed into the action.
 	var prepare func()
-	// A title that opened a menu ends in an ellipsis; its button does not.
-	if strings.HasSuffix(title, "…") {
-		request.confirmLabel = "Apply"
-	}
 	switch action.Kind {
 	case repository.JJWorkspaceAdd:
 		request.fields = jjWorkspaceFields(&action)

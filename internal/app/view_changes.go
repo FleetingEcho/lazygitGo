@@ -428,7 +428,7 @@ func (a *app) filesView() {
 		// A stale workspace blocks every change, so the way out is here too.
 		ui.Show(live(func() bool { return a.jjMode() && a.snapshot.JJStale }), func() {
 			ui.Row().Children(func() {
-				compactTextButton(navButton(tr("Update stale working copy…"))).
+				compactTextButton(navButton(tr("Update stale working copy"))).
 					Disabled(liveBool(func() bool { return a.actionBusy })).OnClick(handler(a.offerJJUpdateStale))
 			})
 		})

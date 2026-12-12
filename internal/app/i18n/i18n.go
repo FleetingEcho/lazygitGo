@@ -1547,7 +1547,7 @@ var ZhHans = map[string]string{
 	"Export as mailbox patches":                                                  "导出为邮件补丁",
 	"Copy commit hashes":                                                         "复制提交哈希",
 	"Copy as a list":                                                             "复制为列表",
-	"Create tags…":                                                               "创建标签…",
+	"Create tags":                                                                "创建标签",
 	"Squash":                                                                     "压缩合并（squash）",
 	"Fixup":                                                                      "修补合并（fixup）",
 	"Move toward HEAD":                                                           "向 HEAD 方向移动",

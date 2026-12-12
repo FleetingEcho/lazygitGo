@@ -1450,7 +1450,7 @@ var japanese = map[string]string{
 	"Export as mailbox patches":                                                  "メールボックスパッチとして書き出す",
 	"Copy commit hashes":                                                         "コミットハッシュをコピー",
 	"Copy as a list":                                                             "一覧としてコピー",
-	"Create tags…":                                                               "タグを作成…",
+	"Create tags":                                                                "タグを作成",
 	"Squash":                                                                     "スカッシュ",
 	"Fixup":                                                                      "フィックスアップ",
 	"Move toward HEAD":                                                           "HEAD 側へ移動",

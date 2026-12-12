@@ -45,6 +45,8 @@ var i18nIdentitySourceKeys = map[string]string{
 	"origin":                           "conventional Git remote name",
 	"jj":                               "tool name",
 	"Git":                              "tool name",
+	"Git-repo":                         "tool name",
+	"Jujutsu-repo":                     "tool name",
 	"v1.0.0":                           "version example",
 	"v1.2.0":                           "version example",
 	"vendor/library":                   "repository path example",

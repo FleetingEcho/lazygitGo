@@ -78,7 +78,7 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 	if a.errMessage != "" || a.snapshot.Branch != "main" {
 		t.Fatalf("error %q, branch %q; want no error and the bookmark main", a.errMessage, a.snapshot.Branch)
 	}
-	for _, label := range []string{"jj", "Working copy", "(no description set)", "first"} {
+	for _, label := range []string{"Jujutsu-repo", "Working copy", "(no description set)", "first"} {
 		if !h.tester.HasText(label) {
 			t.Errorf("History has no %q: %q", label, h.texts())
 		}
@@ -378,7 +378,7 @@ func TestJJSplitInWindow(t *testing.T) {
 	})
 	a := h.app
 	h.rightClick(t, "both files")
-	h.chooseMenuItem(t, "Split change…")
+	h.chooseMenuItem(t, "Split change")
 	if a.confirm == nil || !a.confirm.disabled {
 		t.Fatal("split ready before its files were read")
 	}
@@ -398,19 +398,19 @@ func TestJJSplitInWindow(t *testing.T) {
 func TestJJBadgeMenuInWindow(t *testing.T) {
 	h := openJJApp(t, func(string) {})
 	a := h.app
-	if err := h.tester.Click("jj"); err != nil {
+	if err := h.tester.Click("Jujutsu-repo"); err != nil {
 		t.Fatalf("%v: %q", err, h.texts())
 	}
 	h.tester.Frame()
-	h.chooseMenuItem(t, "Add workspace…")
+	h.chooseMenuItem(t, "Add workspace")
 	h.waitFor(t, "workspace form", func() bool { return a.confirm != nil && h.tester.HasText("Workspace name") })
 	a.cancelConfirm()
 	h.refresh()
-	if err := h.tester.Click("jj"); err != nil {
+	if err := h.tester.Click("Jujutsu-repo"); err != nil {
 		t.Fatalf("%v: %q", err, h.texts())
 	}
 	h.tester.Frame()
-	h.chooseMenuItem(t, "jj diagnostics…")
+	h.chooseMenuItem(t, "jj diagnostics")
 	h.waitFor(t, "diagnostics", func() bool { return a.confirm != nil && h.tester.HasText("Version and settings") })
 }
 

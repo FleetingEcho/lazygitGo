@@ -1450,7 +1450,7 @@ var spanish = map[string]string{
 	"Export as mailbox patches":                                                  "Exportar como parches mailbox",
 	"Copy commit hashes":                                                         "Copiar hashes",
 	"Copy as a list":                                                             "Copiar como lista",
-	"Create tags…":                                                               "Crear etiquetas…",
+	"Create tags":                                                                "Crear etiquetas",
 	"Squash":                                                                     "Squash",
 	"Fixup":                                                                      "Fixup",
 	"Move toward HEAD":                                                           "Mover hacia HEAD",
