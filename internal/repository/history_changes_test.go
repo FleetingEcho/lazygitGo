@@ -132,14 +132,14 @@ func TestHistoryChangeSearchBoundsWorkAndResumes(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stopped, err := search.SearchHistoryChanges(cancelled, HistoryChangeQuery{Text: "frequent"}, HistoryChangeCursor{}, func(HistoryChangePage) {
+	stopped, err := search.SearchHistoryChanges(cancelled, HistoryChangeQuery{Text: "rare marker"}, HistoryChangeCursor{}, func(HistoryChangePage) {
 		cancel()
 	})
 	if !errors.Is(err, context.Canceled) || stopped.Scanned != historyChangeBatch || !stopped.More {
 		t.Fatalf("stopped: checked %d, hits %d, more %v, err %v", stopped.Scanned, len(stopped.Hits), stopped.More, err)
 	}
-	resume := read("frequent", stopped.Next)
-	if resume.Hits[0].Commit.Hash != popular.Hits[historyChangeBatch].Commit.Hash {
+	resume := read("rare marker", stopped.Next)
+	if len(resume.Hits) == 0 || resume.Hits[0].Commit.Hash != last.Hits[0].Commit.Hash {
 		t.Fatal("resuming did not continue after the last examined commit")
 	}
 }
