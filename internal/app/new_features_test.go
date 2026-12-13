@@ -129,23 +129,40 @@ func TestOneOffCommandRunsAndRecordsOutput(t *testing.T) {
 	}
 }
 
-func TestAutoFetchPruneRunsOncePerInterval(t *testing.T) {
+func TestAutoFetchFollowsItsInterval(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	// Opening a repository fetches at once.
+	h.app.fetchAfterOpen()
+	h.waitFor(t, "the fetch on opening", func() bool { return !h.app.lastFetched.IsZero() })
+	h.settle(t)
+	opened := countOf(calls.all(), "fetch")
+	h.app.settings.AutoFetchInterval = 5
+	h.app.fetchInBackground()
+	if n := countOf(calls.all(), "fetch"); n != opened {
+		t.Fatalf("fetched again within the interval: %v", calls.all())
+	}
+	for _, off := range []func(){
+		func() { h.app.settings.AutoFetchInterval = 0 },
+		func() { h.app.settings.AutoFetchInterval, h.app.autoFetchStopped = 5, true },
+	} {
+		off()
+		h.app.lastAutoFetch = time.Time{}
+		h.app.fetchInBackground()
+		if !h.app.lastAutoFetch.IsZero() {
+			t.Fatal("a fetch ran while automatic fetching was off or stopped")
+		}
+	}
+	h.app.beginFetch()
+	h.waitFor(t, "a fetch by hand", func() bool { return !h.app.autoFetchStopped })
+}
+
+func TestAutoFetchPrunes(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.settings.AutoFetchInterval = 1
 	h.app.settings.AutoFetchConfigured = true
 	h.app.settings.FetchPrune = true
-	h.app.maybeAutoFetch()
+	h.app.fetchInBackground()
 	h.waitFor(t, "fetch prune", func() bool { return calls.has("fetch-prune") })
-	h.app.maybeAutoFetch()
-	if countOf(calls.all(), "fetch-prune") != 1 {
-		t.Fatalf("auto fetch duplicated: %v", calls.all())
-	}
-	h.app.settings.AutoFetchInterval = 0
-	before := len(calls.all())
-	h.app.maybeAutoFetch()
-	if got := len(calls.all()); got != before {
-		t.Fatalf("disabled auto-fetch did work: %v", calls.all())
-	}
 }
 
 func countOf(calls []string, wanted string) int {

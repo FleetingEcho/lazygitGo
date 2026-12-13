@@ -132,6 +132,7 @@ func (s *shell) restoreTabs() bool {
 	for index, entry := range saved {
 		t := s.newTab(entry.Path)
 		t.pinned = entry.Pinned
+		t.app.fetchWhenShown = !entry.Active
 		tabs = append(tabs, t)
 		if entry.Active {
 			active = index

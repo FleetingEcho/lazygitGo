@@ -2,6 +2,7 @@ package app
 
 import (
 	s "github.com/egoist/mygo/style"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,7 +34,9 @@ type branchGroups struct {
 	seq         uint64
 	search      string
 	version     int
-	locals      []int // indices into the snapshot's branches
+	locals      []int // indices into the snapshot's branches; negative for a folder
+	folders     []branchFolder
+	shown       int // local branches listed, folded ones included
 	remotes     []remoteBranchEntry
 	remoteTotal int
 }
@@ -69,13 +72,14 @@ func (a *app) branchLists() *branchGroups {
 		}
 	}
 	a.sortBranchGroups(cache)
+	a.arrangeLocalBranches(cache)
 	return cache
 }
 
 // branchAt is the local branch on row of the local list.
 func (a *app) branchAt(row int) (repository.Branch, bool) {
 	locals := a.branchLists().locals
-	if row < 0 || row >= len(locals) || locals[row] >= len(a.snapshot.Branches) {
+	if row < 0 || row >= len(locals) || locals[row] < 0 || locals[row] >= len(a.snapshot.Branches) {
 		return repository.Branch{}, false
 	}
 	return a.snapshot.Branches[locals[row]], true
@@ -108,6 +112,11 @@ func (a *app) chosenTrackingBranch() (remoteBranchEntry, bool) {
 
 // selectBranchRow chooses the local branch on row, and drops a remote choice.
 func (a *app) selectBranchRow(row int) {
+	// A folder takes the highlight and leaves the page on the branch it shows.
+	if _, folder := a.branchFolderAt(row); folder {
+		a.selectedBranchRow, a.branchRemoteSel = row, -1
+		return
+	}
 	a.selectedBranchRow, a.selectedBranch, a.selectedRemoteRef, a.branchRemoteSel = -1, -1, "", -1
 	locals := a.branchLists().locals
 	if row >= 0 && row < len(locals) {
@@ -181,14 +190,14 @@ func (a *app) syncBranchRow() {
 				return
 			}
 		}
-		if a.selectedBranch < len(a.snapshot.Branches) && a.branchListFilterApplied.active() {
+		if a.selectedBranch < len(a.snapshot.Branches) && (a.branchListFilterApplied.active() || a.branchesGrouped()) {
 			a.selectedBranchRow, a.branchRemoteSel = -1, -1
 			return
 		}
 	}
 	switch {
-	case len(lists.locals) > 0:
-		a.selectBranchRow(0)
+	case slices.ContainsFunc(lists.locals, func(source int) bool { return source >= 0 }):
+		a.selectBranchRow(slices.IndexFunc(lists.locals, func(source int) bool { return source >= 0 }))
 	case len(lists.remotes) > 0:
 		a.selectBranchRemoteRow(0)
 	default:
@@ -247,9 +256,34 @@ func (a *app) branchGroupHeader(group int, name string, count func() int, folded
 		ui.Icon(arrow).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
 		ui.Text(strings.ToUpper(tr(name))).Style(s.FontWeight(s.Bold), smallText(2), s.Grow(1))
 		ui.Badge(live(func() string { return strconv.Itoa(count()) }))
-		if group == 1 {
+		if group == 0 {
+			a.localManageButtons()
+		} else {
 			a.remoteManageButtons()
 		}
+	})
+}
+
+// localManageButtons creates a branch, or a bookmark in a jj repository, from
+// the LOCAL heading.
+func (a *app) localManageButtons() {
+	ui.Show(live(a.jjMode), func() {
+		rowIconButton("Create bookmark", "Create bookmark", stageIcon, func() {
+			a.offerJJAction("Create bookmark", "@ "+shortJJHead(a.snapshot), repository.JJAction{Kind: repository.JJBookmarkCreate, Target: a.snapshot.HeadHash})
+		})
+	})
+	ui.Show(live(a.canMutateGitWorkspace), func() {
+		rowIconButton("New branch", "Create a branch from a local branch", stageIcon, func() { a.openBranchForm("") })
+	})
+	ui.Show(live(a.canMutateGitWorkspace), func() {
+		more := navButtonBase().Label(tr("Branch tools")).Tooltip(tr("Update, clean up and arrange branches"))
+		more.Style(s.Padding(rowIconButtonPadding), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+			s.Hover(s.Background(s.Palette.SurfaceHover)))
+		more.Children(func() {
+			ui.Icon(settingsIcon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
+		})
+		more.PopoverMenuButton(a.branchToolsMenu)
+		keepStopArrows(more)
 	})
 }
 
@@ -270,14 +304,20 @@ func (a *app) remoteManageButtons() {
 
 func (a *app) manageRemotesButton() {
 	more := navButtonBase().Label(tr("Manage remotes")).Tooltip(tr("Fetch, edit or remove a remote"))
-	more.Style(s.Padding(2), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	more.Style(s.Padding(rowIconButtonPadding), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
 	more.Children(func() {
-		ui.Text("⋯").Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+		ui.Icon(settingsIcon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
 	})
 	services := currentServices()
 	more.PopoverMenuButton(func(m *ui.Menu) {
 		if len(a.snapshot.Remotes) == 0 {
 			m.Item(tr("No remotes")).Disabled(true)
+			return
+		}
+		// One remote needs no level to choose it from.
+		if len(a.snapshot.Remotes) == 1 {
+			a.remoteManageMenu(m, a.snapshot.Remotes[0], services)
 			return
 		}
 		for _, remote := range a.snapshot.Remotes {
@@ -322,15 +362,59 @@ func (a *app) remoteManageMenu(m *ui.Menu, remote repository.Remote, services ui
 	}))
 }
 
+// noRemoteBranches says the repository has nothing to list under Remote: no
+// remote yet, or remotes with no branch read from them. The group is still
+// shown then, since its heading and its body are where a remote is added.
+func (a *app) noRemoteBranches() bool {
+	if !a.canMutateGitWorkspace() || a.repositoryDetailsLoading {
+		return false
+	}
+	for _, remote := range a.snapshot.Remotes {
+		if len(remote.Branches) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// showEmptyRemoteGroup is whether that bare Remote group is drawn: a search
+// lists matches only.
+func (a *app) showEmptyRemoteGroup() bool {
+	return strings.TrimSpace(a.branchSearch) == "" && a.noRemoteBranches()
+}
+
+// emptyRemoteGroup says what is missing and offers to add the first remote.
+func (a *app) emptyRemoteGroup() {
+	ui.DynamicOn(live(func() bool { return len(a.snapshot.Remotes) == 0 }), func(none bool) {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(10, 8)).Children(func() {
+			message := tr("No remote branches yet. Push or fetch to see them.")
+			if none {
+				message = tr("Add a remote to push this repository and share it.")
+			}
+			ui.Text(message).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+			if none {
+				dialogSecondaryButton(tr("Add remote")).Label(tr("Add the first remote")).
+					Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border)).OnClick(handler(a.openAddRemote))
+			}
+		})
+	})
+}
+
 // branchListsPane lays out the two groups: stacked with a divider to drag
 // between them while both are open, and a folded one as just its heading.
 func (a *app) branchListsPane() {
-	type layout struct{ hasLocal, hasRemote, localFolded, remoteFolded bool }
+	// bare is in the key so that the hint of an empty Remote group gives way
+	// to the branches a fetch brings.
+	type layout struct{ hasLocal, hasRemote, localFolded, remoteFolded, bare bool }
 	ui.DynamicOn(live(func() layout {
 		lists := a.branchLists()
 		searching := strings.TrimSpace(a.branchSearch) != ""
-		return layout{len(lists.locals) > 0, len(lists.remotes) > 0,
-			a.branchGroupCollapsed[0] && !searching, a.branchGroupCollapsed[1] && !searching}
+		bare := len(lists.remotes) == 0 && a.showEmptyRemoteGroup()
+		// A filter that hides every local branch keeps the heading, and with
+		// it the way to make a new one.
+		hasLocal := len(lists.locals) > 0 || !searching && len(a.snapshot.Branches) > 0
+		return layout{hasLocal, len(lists.remotes) > 0 || bare,
+			a.branchGroupCollapsed[0] && !searching, a.branchGroupCollapsed[1] && !searching, bare}
 	}), func(l layout) {
 		local := func() { a.localBranchGroup(l.localFolded) }
 		remote := func() { a.remoteBranchGroup(l.remoteFolded) }
@@ -361,18 +445,23 @@ func branchGroupStyle(folded bool) s.Attr {
 
 // localBranchGroup is the local heading and list.
 func (a *app) localBranchGroup(folded bool) {
-	locals := func() []repository.Branch {
+	locals := func() []localBranchItem {
 		lists := a.branchLists()
-		out := make([]repository.Branch, 0, len(lists.locals))
+		out := make([]localBranchItem, 0, len(lists.locals))
 		for _, index := range lists.locals {
-			if index < len(a.snapshot.Branches) {
-				out = append(out, a.snapshot.Branches[index])
+			switch {
+			case index < 0:
+				// A folder's row, told apart by the trailing slash no branch has.
+				folder := lists.folders[-index-1]
+				out = append(out, localBranchItem{Branch: repository.Branch{Name: folder.name + "/"}, folder: folder})
+			case index < len(a.snapshot.Branches):
+				out = append(out, a.localBranchItem(a.snapshot.Branches[index]))
 			}
 		}
 		return out
 	}
 	ui.Column().Style(branchGroupStyle(folded)).Children(func() {
-		a.branchGroupHeader(0, "Local", func() int { return len(a.branchLists().locals) }, folded)
+		a.branchGroupHeader(0, "Local", func() int { return a.branchLists().shown }, folded)
 		if folded {
 			return
 		}
@@ -382,7 +471,7 @@ func (a *app) localBranchGroup(folded bool) {
 				a.resetBranchCommits()
 				a.showRenameForm = false
 			}
-			list := a.keyboardList(&a.branchList, locals, func(b repository.Branch) repository.Branch { return b }, a.localBranchRow)
+			list := a.keyboardList(&a.branchList, locals, func(item localBranchItem) localBranchItem { return item }, a.localBranchRow)
 			list.Style(s.Grow(1), s.MinHeight(0))
 			if batch {
 				// Checked rows are tinted, so batch mode spaces them apart.
@@ -397,7 +486,50 @@ func (a *app) localBranchGroup(folded bool) {
 	})
 }
 
-func (a *app) localBranchRow(branch repository.Branch, row ui.ListRow) {
+// localBranchItem is what one row of the local list draws. A row is redrawn
+// only when its item changes, so the marks that arrive late are part of it.
+type localBranchItem struct {
+	repository.Branch
+	folder           branchFolder
+	pinned, foldered bool
+	conflict         branchConflict
+}
+
+func (a *app) localBranchItem(branch repository.Branch) localBranchItem {
+	item := localBranchItem{Branch: branch, pinned: a.branchPinned(branch.Name)}
+	if prefix := branchPrefix(branch.Name); prefix != "" && !item.pinned && a.branchesGrouped() {
+		item.foldered = slices.ContainsFunc(a.branchLists().folders, func(f branchFolder) bool { return f.name == prefix })
+	}
+	if a.settings.BranchConflictMarks {
+		item.conflict = a.branchTools.conflicts[branch.Name]
+	}
+	return item
+}
+
+// markInk colours a mark at the end of a row. On the chosen row it takes
+// chosen, or, for the warning, a shade of it that stands out on the highlight.
+func markInk(row ui.ListRow, color, chosen s.Color) s.Attr {
+	if row.Selected() {
+		return s.TextColor(chosen)
+	}
+	return s.TextColor(color)
+}
+
+// chosenWarning is the warning color on the highlight: deep amber on a light
+// highlight and pale amber on a dark one, told apart by the highlight's text.
+var (
+	deepAmber = s.Hex("#9a4d00")
+	paleAmber = s.Hex("#ffd479")
+)
+
+func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
+	branch := item.Branch
+	// The item says what the row is: a list row follows its item, not the
+	// lists, which it must not read while drawing.
+	if folder := item.folder; folder.name != "" {
+		a.branchFolderRow(folder, row)
+		return
+	}
 	services := currentServices()
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(7, 8))
 	tintChecked(row, func() bool { return a.branchSelectionMode && a.branchSelection[branch.Name] })
@@ -416,7 +548,28 @@ func (a *app) localBranchRow(branch repository.Branch, row ui.ListRow) {
 					return s.BorderWidth(0)
 				}))
 		}
-		ui.Text(branchDisplay(branch)).Style(s.Grow(1), s.SingleLine(true))
+		name := branchDisplay(branch)
+		if item.foldered {
+			ui.Box().Style(s.Width(12), s.NoShrink(true))
+			name = strings.TrimPrefix(name, branchPrefix(branch.Name)+"/")
+		}
+		ui.Text(name).Style(s.Grow(1), s.SingleLine(true))
+		if item.pinned {
+			ui.Icon(pinMarkIcon).Label(tr("Pinned")).Style(s.FontSize(12), themed(func(t *ui.Theme) s.Attr {
+				return markInk(row, s.Palette.TextMuted, t.AccentText)
+			}))
+		}
+		if found := item.conflict; found.files > 0 {
+			ui.Box().Label(tr("Merge conflicts")).Tooltip(trf("Merging into %s would conflict in %d files", found.base, found.files)).Children(func() {
+				ui.Icon(conflictMarkIcon).Style(s.FontSize(13), themed(func(t *ui.Theme) s.Attr {
+					// A dark highlight text means the highlight itself is light.
+					if int(t.AccentText.R)+int(t.AccentText.G)+int(t.AccentText.B) < 384 {
+						return markInk(row, s.Palette.Warning, deepAmber)
+					}
+					return markInk(row, s.Palette.Warning, paleAmber)
+				}))
+			})
+		}
 		if a.jjMode() {
 			jjBookmarkBadges(branch.JJBookmark, false, row.Selected)
 			return
@@ -477,9 +630,14 @@ func (a *app) remoteBranchGroup(folded bool) {
 		}
 		return remoteBranchEntry{}, false
 	}
+	bare := len(a.branchLists().remotes) == 0 && a.showEmptyRemoteGroup()
 	ui.Column().Style(branchGroupStyle(folded)).Children(func() {
 		a.branchGroupHeader(1, "Remote", func() int { return len(a.branchLists().remotes) }, folded)
 		if folded {
+			return
+		}
+		if bare {
+			a.emptyRemoteGroup()
 			return
 		}
 		a.branchRemoteList.Chosen = func(row int) {

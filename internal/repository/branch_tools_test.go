@@ -1,0 +1,152 @@
+package repository
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestBranchTools(t *testing.T) {
+	root := t.TempDir()
+	origin, work, other := filepath.Join(root, "origin.git"), filepath.Join(root, "work"), filepath.Join(root, "other")
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	commit := func(dir, name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		git(dir, "add", name)
+		git(dir, "commit", "-m", name)
+	}
+	git(root, "init", "--bare", "-b", "main", origin)
+	git(root, "clone", origin, work)
+	commit(work, "one")
+	git(work, "push", "-u", "origin", "main")
+	for _, name := range []string{"behind", "split"} {
+		git(work, "switch", "-c", name, "main")
+		git(work, "push", "-u", "origin", name)
+	}
+	git(work, "switch", "main")
+	// The remote gains a commit on every branch; split gains its own too.
+	git(root, "clone", origin, other)
+	for _, name := range []string{"main", "behind", "split"} {
+		git(other, "switch", name)
+		commit(other, "remote-"+name)
+		git(other, "push", "origin", name)
+	}
+	git(work, "switch", "split")
+	commit(work, "local")
+	git(work, "switch", "main")
+
+	session, err := (Opener{}).Open(context.Background(), work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := session.(BranchToolsSession)
+	ctx := context.Background()
+
+	// An uncommitted file in the way of the checked-out branch is kept.
+	if err := os.WriteFile(filepath.Join(work, "remote-main"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := tools.UpdateAllBranches(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(report.Updated, []string{"behind"}) || !slices.Equal(report.Diverged, []string{"split"}) || len(report.Failed) != 1 {
+		t.Fatalf("report = %+v", report)
+	}
+	if data, _ := os.ReadFile(filepath.Join(work, "remote-main")); string(data) != "mine" {
+		t.Fatalf("uncommitted file = %q", data)
+	}
+	if err := os.Remove(filepath.Join(work, "remote-main")); err != nil {
+		t.Fatal(err)
+	}
+	if report, err = tools.UpdateAllBranches(ctx); err != nil || !slices.Equal(report.Updated, []string{"main"}) {
+		t.Fatalf("second update = %+v, %v", report, err)
+	}
+
+	if err := tools.SetBranchNote(ctx, "behind", "first line\nsecond"); err != nil {
+		t.Fatal(err)
+	}
+	if notes, err := tools.BranchNotes(ctx); err != nil || notes["behind"] != "first line\nsecond" {
+		t.Fatalf("notes = %q, %v", notes, err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := tools.SetBranchNote(ctx, "behind", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if notes, err := tools.BranchNotes(ctx); err != nil || len(notes) != 0 {
+		t.Fatalf("notes after removing = %q, %v", notes, err)
+	}
+}
+
+func TestSnapshotSaysWhenHeadIsUnborn(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-b", "main")
+	session, err := (Opener{}).Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unborn := func() bool {
+		snapshot, err := session.Snapshot(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return snapshot.Unborn
+	}
+	if !unborn() {
+		t.Fatal("a new repository is not reported unborn")
+	}
+	runGit(t, dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "first")
+	if unborn() {
+		t.Fatal("a repository with a commit is still reported unborn")
+	}
+}
+
+func TestRemoteAddressIsCheckedBeforeItIsSaved(t *testing.T) {
+	dir, empty := t.TempDir(), t.TempDir()
+	runGit(t, dir, "init", "-b", "main")
+	runGit(t, empty, "init", "--bare")
+	session, err := (Opener{}).Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remotes, ok := session.(BranchRemoteSession)
+	if !ok {
+		t.Fatal("no remote operations")
+	}
+	ctx, missing := context.Background(), filepath.Join(dir, "no-such-repository")
+	configured := func() string {
+		out, err := exec.Command("git", "-C", dir, "remote", "-v").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	if err := remotes.AddRemote(ctx, "origin", missing); err == nil || configured() != "" {
+		t.Fatalf("an unreachable remote was added: %v\n%s", err, configured())
+	}
+	// A repository with no branches yet is reachable.
+	if err := remotes.AddRemote(ctx, "origin", empty); err != nil {
+		t.Fatal(err)
+	}
+	before := configured()
+	if err := remotes.UpdateRemote(ctx, "origin", "renamed", missing); err == nil || configured() != before {
+		t.Fatalf("an unreachable address was saved: %v\n%s", err, configured())
+	}
+}

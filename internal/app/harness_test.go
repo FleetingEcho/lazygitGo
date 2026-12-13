@@ -265,7 +265,12 @@ func menuTestAppWithCalls(t *testing.T) (*harness, *callRecorder) {
 	t.Cleanup(h.tester.Close)
 	a.update = h.updates.update
 	a.path = "/work/project"
+	// Opening fetches in the background, which would add a call of its own to
+	// what a test counts. The setting is back once the repository is open.
+	interval := a.settings.AutoFetchInterval
+	a.settings.AutoFetchInterval = 0
 	h.open(t)
+	a.settings.AutoFetchInterval = interval
 	return h, calls
 }
 

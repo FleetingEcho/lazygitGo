@@ -441,6 +441,8 @@ type app struct {
 	commandPromptText string
 	// lastAutoFetch throttles background fetches per app instance.
 	lastAutoFetch time.Time
+	// lastFetched is when every remote was last fetched successfully.
+	lastFetched time.Time
 	// confirm is the question a destructive action asked, drawn over the
 	// window until the user answers it.
 	confirm *confirmRequest
@@ -676,6 +678,8 @@ type app struct {
 	branchListDraft         branchListFilter
 	branchListFilterApplied branchListFilter
 	branchRowsVersion       int
+	branchTools             branchToolsState
+	descriptionModal        commitDescriptionModalState
 	branchTips              map[string]repository.BranchTip
 	branchTipsSeq           uint64
 	branchTipsLoading       bool
@@ -974,9 +978,12 @@ type app struct {
 	// arrives: the action's own read comes before the tags are listed.
 	wantTag    string
 	rewriteRow int
-	// autoFetchWarned says the automatic fetch already told the user it cannot
-	// sign in, so it does not say so again until a fetch works.
-	autoFetchWarned bool
+	// autoFetchStopped holds automatic fetching back after a failure, until a
+	// fetch by hand succeeds.
+	autoFetchStopped bool
+	// fetchWhenShown holds a restored background tab's fetch until it is on
+	// screen: restoring many repositories must not fetch them all at once.
+	fetchWhenShown bool
 	// commitKeys are the list keys of the commits on screen (commitRowKey),
 	// made again when the list is another slice.
 	commitKeys    []string
@@ -1504,6 +1511,9 @@ func newApp(opener repositoryOpener) *app {
 	}
 	a.branchList.Selected = &a.selectedBranchRow
 	a.branchList.Key = func(row int) any {
+		if folder, ok := a.branchFolderAt(row); ok {
+			return "folder:" + folder.name
+		}
 		branch, ok := a.branchAt(row)
 		if !ok {
 			return row
@@ -1511,6 +1521,9 @@ func newApp(opener repositoryOpener) *app {
 		return branch.Name
 	}
 	a.branchList.Label = func(row int) string {
+		if folder, ok := a.branchFolderAt(row); ok {
+			return folder.name + "/"
+		}
 		branch, ok := a.branchAt(row)
 		if !ok {
 			return ""

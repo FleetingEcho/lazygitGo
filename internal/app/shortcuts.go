@@ -464,6 +464,10 @@ func (a *app) focusActiveSearch() {
 }
 
 func (a *app) checkoutSelectedBranch() {
+	if folder, ok := a.branchFolderAt(a.selectedBranchRow); ok {
+		a.setBranchFolderClosed(folder.name, !folder.closed)
+		return
+	}
 	if a.selectedBranch < 0 || a.selectedBranch >= len(a.snapshot.Branches) {
 		return
 	}

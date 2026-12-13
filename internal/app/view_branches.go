@@ -86,6 +86,14 @@ func (a *app) branchFormModal() {
 			}))
 			recordedField(input.Element).Label(tr("Branch name")).AutoFocus()
 			fieldProblem(func() string { return refNameProblem(a.newBranchName) })
+			ui.Row().Style(s.Gap(6)).Children(func() {
+				offered := a.branchNamePrefixes()
+				for _, prefix := range offered {
+					compactTextButton(navButton(prefix)).OnClick(handler(func() {
+						a.newBranchName = withBranchPrefix(a.newBranchName, prefix, offered)
+					}))
+				}
+			})
 		})
 		ui.Column().Style(s.Gap(4)).Children(func() {
 			mutedNote(tr("From branch"))
@@ -511,6 +519,19 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 	m.Item(tr("Open in graph")).OnClick(handler(func() {
 		a.openBranchInGraph(branch.Name)
 	}))
+	if a.canMutateGitWorkspace() {
+		pin := tr("Pin to top")
+		if a.branchPinned(branch.Name) {
+			pin = tr("Unpin")
+		}
+		m.Item(pin).OnClick(handler(func() { a.togglePinnedBranch(branch.Name) }))
+		m.Item(tr("Compare with current branch")).Disabled(branch.Head).OnClick(handler(func() {
+			a.compareBranchWithCurrent(branch.Name)
+		}))
+		if _, ok := a.branchToolsSession(); ok && !branch.DetachedHead {
+			m.Item(tr("Edit note…")).Disabled(a.actionBusy).OnClick(handler(func() { a.openBranchNote(branch.Name) }))
+		}
+	}
 	if !a.canMutateGitWorkspace() {
 		if a.jjMode() {
 			a.jjBookmarkMenu(m, branch)
@@ -657,13 +678,17 @@ func (a *app) branchesView() {
 const branchPageMinSideBySide = float32(640)
 
 func (a *app) branchPageView() {
-	type page struct{ remote, local string }
+	type page struct {
+		remote, local string
+		unborn        bool
+	}
 	ui.DynamicOn(live(func() page {
 		if entry, ok := a.chosenTrackingBranch(); ok {
 			return page{remote: entry.ref()}
 		}
 		if a.selectedBranch >= 0 && a.selectedBranch < len(a.snapshot.Branches) {
-			return page{local: a.snapshot.Branches[a.selectedBranch].Name}
+			branch := a.snapshot.Branches[a.selectedBranch]
+			return page{local: branch.Name, unborn: branch.Head && a.snapshot.Unborn}
 		}
 		return page{}
 	}), func(shown page) {
@@ -680,6 +705,15 @@ func (a *app) branchPageView() {
 				a.emptyRegion("empty-branch", tr("Select a branch"),
 					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
 					ui.Text(tr("Select a branch")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+				return
+			}
+			// Before the first commit there is no summary, list or diff to lay out.
+			if shown.unborn {
+				message := tr("No commits yet. Make the first commit in Changes.")
+				a.emptyRegion("unborn-branch", message,
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+					ui.Text(message).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 				})
 				return
 			}
@@ -813,11 +847,6 @@ func (a *app) branchListView() {
 					a.beginRefresh()
 					a.requestBranchTips(true)
 				}})
-			ui.Show(live(a.jjMode), func() {
-				rowIconButton("Create bookmark", "Create bookmark", stageIcon, func() {
-					a.offerJJAction("Create bookmark", "@ "+shortJJHead(a.snapshot), repository.JJAction{Kind: repository.JJBookmarkCreate, Target: a.snapshot.HeadHash})
-				})
-			})
 			ui.Show(live(a.canMutateGitWorkspace), func() {
 				ui.DynamicOn(live(func() int {
 					if !roomy() {
@@ -830,7 +859,6 @@ func (a *app) branchListView() {
 							tr("Delete branches whose upstream is gone"), trashIcon, 14, 6, busy, a.confirmDeleteStaleBranches)
 					}
 				})
-				rowIconButton("New branch", "Create a branch from a local branch", stageIcon, func() { a.openBranchForm("") })
 				ui.Show(live(roomy), func() {
 					flatIconButton(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), cloudSyncIcon, 14, 6,
 						func() bool { return a.actionBusy || len(a.snapshot.Branches) == 0 }, a.openStackSync)
@@ -884,10 +912,19 @@ func (a *app) branchListView() {
 			})
 			ui.Show(live(func() bool {
 				lists := a.branchLists()
-				return len(lists.locals) == 0 && len(lists.remotes) == 0
+				return len(lists.locals) == 0 && len(lists.remotes) == 0 && !a.showEmptyRemoteGroup()
 			}), func() {
 				listSearchEmpty("No branches match this search")
 			}, a.branchListsPane)
+			ui.Show(live(func() bool { return a.canFetchAndTag() && len(a.snapshot.Remotes) > 0 }), func() {
+				ui.Text(live(a.fetchFreshness)).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.NoShrink(true))
+			})
+			// Notes and conflict marks are read when the page opens, and again
+			// when the repository has been.
+			ui.DynamicOn(live(func() uint64 { return a.snapshotSeq }), func(uint64) {
+				a.loadBranchNotes()
+				a.loadBranchConflicts()
+			})
 			// A chosen local branch that is still listed keeps its highlight when
 			// a search or a refresh changes the rows.
 			ui.Watch(uiRevision().Get, func(_, _ int) {
@@ -923,7 +960,7 @@ func (a *app) branchHeaderView(branch repository.Branch) {
 			OnPointer(onDoubleClick(func() { a.notifyCopied(services, "title", branchDisplay(branch)) }))
 		// The rename button sits by the name, so a long note after the badges
 		// cannot push it onto a row of its own.
-		iconButton("Rename", "Rename", editIcon, busy, func() {
+		flatIconButton("Rename", "Rename", editIcon, 14, 3, busy, func() {
 			a.showRenameForm = true
 			a.renameBranch = branch.Name
 		})
@@ -956,11 +993,12 @@ func (a *app) branchHeaderView(branch repository.Branch) {
 				}
 			}))
 			recordedField(field.Element).Label(tr("New branch name")).Style(s.Grow(1))
-			navButton(tr("Cancel rename")).Disabled(liveBool(busy)).OnClick(handler(func() { a.showRenameForm = false }))
+			navButton(tr("Cancel")).Disabled(liveBool(busy)).OnClick(handler(func() { a.showRenameForm = false }))
 			navPrimaryButton(tr("Rename")).Disabled(liveBool(invalid)).OnClick(handler(a.beginRenameBranch))
 		})
 		fieldProblem(func() string { return refNameProblem(a.renameBranch) })
 	})
+	a.branchNoteView(branch.Name)
 	if branch.Subject != "" {
 		ui.Text(branch.Subject).Style(s.TextColor(s.Palette.TextMuted))
 	}

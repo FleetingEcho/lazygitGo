@@ -111,6 +111,12 @@ type appSettings struct {
 	// ContributorsList shows the Overview's most active people as a list
 	// rather than cards.
 	ContributorsList bool `json:"contributorsList,omitempty"`
+	// GroupBranches folds local branches sharing a name prefix, and
+	// BranchConflictMarks flags the ones that would not merge cleanly.
+	GroupBranches       bool `json:"groupBranches,omitempty"`
+	BranchConflictMarks bool `json:"branchConflictMarks,omitempty"`
+	// PinnedBranches are kept at the top of the local list, by repository.
+	PinnedBranches map[string][]string `json:"pinnedBranches,omitempty"`
 	// RestoreWorkspace remembers the reading position even for a tab opened by hand.
 	RestoreWorkspace bool `json:"restoreWorkspace,omitempty"`
 	// DisableShortcuts switches the window's keyboard shortcuts off. The

@@ -129,6 +129,17 @@ func (a *app) restoreRemoteEdit() {
 	a.remoteURL = a.remoteOriginalURL
 }
 
+// removeEditedRemote removes the remote the edit form is open on, after the
+// usual confirmation: the way back to having none.
+func (a *app) removeEditedRemote() {
+	for _, remote := range a.snapshot.Remotes {
+		if remote.Name == a.remoteOriginalName {
+			a.confirmRemoveRemote(remote)
+			return
+		}
+	}
+}
+
 func (a *app) editSelectedRemote() {
 	if a.selectedRemote >= 0 && a.selectedRemote < len(a.snapshot.Remotes) {
 		a.openEditRemote(a.snapshot.Remotes[a.selectedRemote])
@@ -153,6 +164,10 @@ func (a *app) beginUpdateRemote() {
 			func(ctx context.Context, session repository.Session) error {
 				return requireBranchRemoteSession(session).UpdateRemote(ctx, oldName, newName, url)
 			}, func() {
+				// A changed address is fetched at once: its branches are what
+				// the user wants to see next.
+				a.autoFetchStopped = false
+				a.fetchRemotes()
 				a.moveRemoteWebURLOverride(oldName, newName)
 				a.selectedRemote = selectedRemoteIndex(a.snapshot.Remotes, newName)
 				a.syncRemoteRow()
@@ -172,6 +187,9 @@ func (a *app) beginAddRemote() {
 		func(ctx context.Context, session repository.Session) error {
 			return requireBranchRemoteSession(session).AddRemote(ctx, name, url)
 		}, func() {
+			// A remote's branches show only once fetched.
+			a.autoFetchStopped = false
+			a.fetchRemotes()
 			a.selectedRemote = selectedRemoteIndex(a.snapshot.Remotes, name)
 			a.syncRemoteRow()
 			a.remoteOriginalName = ""
@@ -379,7 +397,13 @@ func (a *app) confirmRemoveRemote(remote repository.Remote) {
 			a.beginRepositoryActionMessage(trf("Removed remote %s", remote.Name), "",
 				func(ctx context.Context, session repository.Session) error {
 					return requireBranchRemoteSession(session).RemoveRemote(ctx, remote.Name)
-				}, func() { a.moveRemoteWebURLOverride(remote.Name, "") })
+				}, func() {
+					a.autoFetchStopped = false
+					a.moveRemoteWebURLOverride(remote.Name, "")
+					if a.remoteOriginalName == remote.Name {
+						a.showRemoteForm = false
+					}
+				})
 		},
 	})
 }
@@ -465,9 +489,16 @@ func (a *app) remoteFormModal() {
 			busy := liveBool(func() bool { return a.actionBusy })
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				if editing {
-					dialogSecondaryButton(tr("Restore original")).
-						Tooltip(tr("Restore the remote name and fetch URL saved in Git.")).
-						Disabled(busy).OnClick(handler(a.restoreRemoteEdit))
+					dialogSecondaryButton(tr("Remove remote")).Style(s.TextColor(s.Palette.Danger)).
+						Disabled(busy).OnClick(handler(a.removeEditedRemote))
+					// Only an edited form has anything to restore.
+					ui.Show(live(func() bool {
+						return a.remoteName != a.remoteOriginalName || a.remoteURL != a.remoteOriginalURL
+					}), func() {
+						dialogSecondaryButton(tr("Restore original")).
+							Tooltip(tr("Restore the remote name and fetch URL saved in Git.")).
+							Disabled(busy).OnClick(handler(a.restoreRemoteEdit))
+					})
 				}
 				ui.Spacer()
 				dialogSecondaryButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() { a.showRemoteForm = false }))

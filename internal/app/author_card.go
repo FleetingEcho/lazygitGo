@@ -190,14 +190,18 @@ func (a *app) authorCardModal(listed bool) {
 	}
 	a.actionDialog(func() bool { return card.open && card.listed == listed && a.confirm == nil }, 380, "Author details", closeCard,
 		func(_, _ ui.Element) {
-			a.dialogHeader(personIcon, tr("Author details"), func() string {
-				if card.listed {
+			// The heading says who this person is to what the card was opened from.
+			role := func() string {
+				switch {
+				case card.listed:
 					return tr("Contributor")
+				case card.coAuthor:
+					return tr("Co-author")
 				}
-				if card.coAuthor {
-					return tr("Co-author of this commit")
-				}
-				return tr("Author of this commit")
+				return tr("Author")
+			}
+			a.dialogHeaderWith(personIcon, func() {
+				ui.Text(live(role)).Style(s.FontSize(17), s.FontWeight(s.Bold))
 			}, "Close author details", closeCard)
 			// The header stays put; what is under it scrolls in a short window.
 			ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0)).Children(func() {

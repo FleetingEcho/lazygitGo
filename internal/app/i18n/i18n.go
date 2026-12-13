@@ -783,7 +783,6 @@ var ZhHans = map[string]string{
 	"The new branch starts at this branch and is checked out.": "新分支将从该分支创建，并自动检出。",
 	"Create a branch from a local branch":                      "从本地分支创建分支",
 	"Rename":                                                   "重命名",
-	"Cancel rename":                                            "取消重命名",
 	"Delete":                                                   "删除",
 	"Delete branch":                                            "删除分支",
 	"Merge into current":                                       "合并到当前分支",

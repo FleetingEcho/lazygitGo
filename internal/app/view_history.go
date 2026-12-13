@@ -999,10 +999,9 @@ func (a *app) commitDetailMetadataBody(chosen func() (repository.Commit, bool), 
 // reports whether one changed what the pane shows.
 func (a *app) requestCommitDetailReads(commit repository.Commit, state commitDetailViewState, metadataOnly bool) bool {
 	before := commitDetailReadState(state)
-	folded := !metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata()
-	if !folded {
-		state.requestMessage(commit)
-	}
+	// Read even while the details are folded: the header offers the description
+	// only when there is one.
+	state.requestMessage(commit)
 	if !metadataOnly && !commit.IsInternalRecoveryMetadata() {
 		state.requestDetails(commit)
 		files := *state.files
@@ -1146,7 +1145,21 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		if metadataOnly {
 			a.commitHashRow(commit, copyLabel)
 		} else {
-			a.commitHashRowWith(commit, copyLabel, a.commitInfoToggle)
+			row := func() {
+				a.commitHashRowWith(commit, copyLabel, func() {
+					a.commitDescriptionButton(commit, state.message)
+					a.commitInfoToggle()
+				})
+			}
+			// Folded, the row is all that is left of the details: a faint band
+			// marks it off from the files below.
+			if shown.folded {
+				ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(4, 8), themed(func(t *ui.Theme) s.Attr {
+					return s.Of(s.Radius(t.Radius), s.Background(t.Text.Alpha(0.025)))
+				})).Children(row)
+			} else {
+				row()
+			}
 		}
 		if shown.folded {
 			return
@@ -1495,6 +1508,24 @@ func internalRecoveryMetadataNotice() {
 
 func shortParentHash(hash string) string {
 	return hash[:min(len(hash), 7)]
+}
+
+// commitDescriptionButton opens the whole description, whether or not the
+// details that show it are folded away. A commit without one has no button.
+func (a *app) commitDescriptionButton(commit repository.Commit, message *commitMessageDetailState) {
+	description := func() string {
+		if message.hash != commit.Hash {
+			return ""
+		}
+		return message.message.Description
+	}
+	ui.DynamicOn(live(func() bool { return description() != "" }), func(described bool) {
+		if described {
+			flatIconButton("Expand description", "Read the whole description", descriptionIcon, 14, 3, nil, func() {
+				a.openCommitDescription(commit, description(), message.raw)
+			})
+		}
+	})
 }
 
 // commitInfoToggle folds or unfolds the author, time and description of the

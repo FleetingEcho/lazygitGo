@@ -376,8 +376,11 @@ func (a *app) revealBranch(name string) {
 	// The local group is unfolded and unsearched, so the branch has a row.
 	a.branchGroupCollapsed[0] = false
 	a.branchSearch = ""
+	if prefix := branchPrefix(name); a.branchTools.closed[prefix] {
+		a.setBranchFolderClosed(prefix, false)
+	}
 	for row, source := range a.branchLists().locals {
-		if a.snapshot.Branches[source].Name == name {
+		if source >= 0 && a.snapshot.Branches[source].Name == name {
 			a.selectBranchRow(row)
 			a.branchList.ScrollIntoView(row)
 			return

@@ -175,6 +175,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			a.resume = resume
 			a.installOpenedRepository(session, snapshot)
 			a.checkGitAfterOpen(false)
+			a.fetchAfterOpen()
 		})
 		return
 	}
@@ -245,6 +246,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		}
 		a.repositoryDetailsLoading = false
 		defer func() {
+			a.fetchAfterOpen()
 			if a.changeRequests.waitingDetails {
 				a.changeRequests.waitingDetails = false
 				a.changeRequests.loading = false
@@ -466,7 +468,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.attachRepositoryCommandLog(commandLog)
 	a.commandLogVisible.Store(false)
 	a.commandLogOpen = false
-	a.lastAutoFetch = time.Time{}
+	a.lastAutoFetch, a.lastFetched = time.Time{}, time.Time{}
 	a.prSetupBusy = false
 	a.confirm = nil
 	a.commitSelectionMode = false
@@ -586,7 +588,7 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	a.selectedBranchRow, a.selectedBranch, a.selectedRemoteRef, a.branchRemoteSel = -1, -1, "", -1
 	a.branchGroupCollapsed = [2]bool{}
 	a.branchGroupsCache.valid = false
-	a.autoFetchWarned = false
+	a.autoFetchStopped = false
 	if len(snapshot.Branches) > 0 {
 		a.selectedBranchRow, a.selectedBranch = 0, 0
 	}

@@ -1016,6 +1016,8 @@ func (a *app) closeAllForms() {
 	a.showCommitForm = false
 	a.showCommitPattern = false
 	a.showBranchForm = false
+	a.branchTools.noteOpen = false
+	a.closeCommitDescription()
 	a.showRenameForm = false
 	a.showBackupForm = false
 	a.backupStashed = backupStashNotice{}
@@ -1086,6 +1088,8 @@ func (a *app) openFormName(inline bool) string {
 		{!inline && a.showCommitForm, "showCommitForm"},
 		{a.showCommitPattern, "showCommitPattern"},
 		{a.showBranchForm, "showBranchForm"},
+		{a.branchTools.noteOpen, "branchNote"},
+		{a.descriptionModal.open, "commitDescription"},
 		{a.showRenameForm, "showRenameForm"},
 		{a.showBackupForm, "showBackupForm"},
 		{a.backupStashed.open, "backupStashed"},

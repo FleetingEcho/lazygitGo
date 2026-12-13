@@ -16,7 +16,9 @@ func (a *app) beginFetch() {
 	}
 	a.beginRepositoryActionMessage(tr(a.fetchSuccessMessage()), "", func(ctx context.Context, session repository.Session) error {
 		return a.fetchWithSetting(ctx, session)
-	}, nil)
+	}, func() {
+		a.lastFetched, a.lastAutoFetch, a.autoFetchStopped = time.Now(), time.Now(), false
+	})
 }
 
 // reversibleWithoutConfirmation names the attention actions that run at once:
@@ -47,8 +49,27 @@ func (a *app) confirmAttention(title, target, detail string, run func()) {
 	})
 }
 
+// pushNeedsRemote is whether the checked-out branch has no upstream and the
+// repository no remote to give it one.
+func (a *app) pushNeedsRemote() bool {
+	if len(a.snapshot.Remotes) > 0 || !a.noRemoteBranches() {
+		return false
+	}
+	for _, branch := range a.snapshot.Branches {
+		if branch.Head {
+			return !branch.DetachedHead && branch.UpstreamRemote == ""
+		}
+	}
+	return false
+}
+
 func (a *app) confirmPush() {
 	if a.actionBusy || a.session == nil || a.confirm != nil {
+		return
+	}
+	// A new local repository has nowhere to push: ask for the remote first.
+	if a.pushNeedsRemote() {
+		a.openAddRemote()
 		return
 	}
 	session := a.session

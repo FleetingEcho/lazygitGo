@@ -100,8 +100,10 @@ type Snapshot struct {
 	Warnings []string
 	// Head remains nonempty only for detached HEAD. HeadHash is the resolved
 	// commit on both attached and detached HEAD, independent of all-ref order.
-	Head              string
-	HeadHash          string
+	Head     string
+	HeadHash string
+	// Unborn says HEAD names a branch that has no commit yet.
+	Unborn            bool
 	Files             []File
 	FileStatsDeferred bool
 	partialUntracked  bool
@@ -1004,6 +1006,7 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 		Branch:            branch,
 		Head:              head,
 		HeadHash:          headHash,
+		Unborn:            status.oid == "(initial)",
 		Files:             files,
 		FileStatsDeferred: deferFileStats && countFiles,
 		partialUntracked:  status.partialUntracked,
@@ -2653,6 +2656,16 @@ func (s *gitSession) ForceCheckoutBranch(ctx context.Context, name string) error
 	})
 }
 
+// reachRemote asks the repository at url for its branches, so that an address
+// that cannot be used is never written to the configuration. An empty
+// repository answers with none, which is fine.
+func (s *gitSession) reachRemote(url string) error {
+	if err := s.cmd.New([]string{"git", "ls-remote", "--heads", "--end-of-options", url}).PromptOnCredentialRequest(nil).Run(); err != nil {
+		return safeNetworkError(err, false)
+	}
+	return nil
+}
+
 func (s *gitSession) AddRemote(ctx context.Context, name string, url string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -2664,6 +2677,9 @@ func (s *gitSession) AddRemote(ctx context.Context, name string, url string) err
 	}
 	if urlContainsCredentials(url) {
 		return fmt.Errorf("add remote: %w", ErrCredentialsInURL)
+	}
+	if err := s.reachRemote(url); err != nil {
+		return fmt.Errorf("add remote: %w", err)
 	}
 	if err := s.git.Remote.AddRemote(name, url); err != nil {
 		return fmt.Errorf("add remote: %w", err)
@@ -2695,6 +2711,9 @@ func (s *gitSession) UpdateRemote(ctx context.Context, oldName string, newName s
 	if !unchangedURL {
 		if urlContainsCredentials(url) {
 			return fmt.Errorf("update remote: %w", ErrCredentialsInURL)
+		}
+		if err := s.reachRemote(url); err != nil {
+			return fmt.Errorf("update remote URL: %w", err)
 		}
 		// Change the URL while the old name still identifies the remote. If the
 		// subsequent rename fails, the user can retry the same edit by old name.

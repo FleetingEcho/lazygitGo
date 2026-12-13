@@ -263,6 +263,16 @@ func TestCommitInformationCanBeFoldedAway(t *testing.T) {
 	if !a.settings.CommitInfoCollapsed || h.tester.HasText("Long description line") {
 		t.Fatalf("folding must hide the description: collapsed=%v texts=%q", a.settings.CommitInfoCollapsed, h.texts())
 	}
+	// Folded, the header still opens it.
+	if err := h.tester.Click("Expand description"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Frame()
+	if !a.descriptionModal.open || a.descriptionModal.description != body {
+		t.Fatalf("the folded button did not open the description: %+v", a.descriptionModal)
+	}
+	a.closeCommitDescription()
+	h.refresh()
 	if err := h.tester.Click("Show commit information"); err != nil {
 		t.Fatal(err)
 	}

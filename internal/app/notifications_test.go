@@ -236,6 +236,8 @@ func TestDivergedPullOffersMergeAndRebaseRecovery(t *testing.T) {
 			t.Cleanup(h.tester.Close)
 			a.update = h.updates.update
 			a.path = "/work/project"
+			// Opening would fetch, and the test counts the calls.
+			a.settings.AutoFetchInterval = 0
 			h.open(t)
 
 			if err := h.tester.Click("Pull"); err != nil {

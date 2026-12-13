@@ -37,13 +37,20 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 
 // dialogHeader names a dialog and closes it.
 func (a *app) dialogHeader(icon *ui.SVG, title string, subtitle func() string, closeLabel string, closeForm func()) {
+	a.dialogHeaderWith(icon, func() {
+		ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold))
+		ui.Text(live(subtitle)).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true))
+	}, closeLabel, closeForm)
+}
+
+// dialogHeaderWith is dialogHeader with a heading of the caller's own.
+func (a *app) dialogHeaderWith(icon *ui.SVG, heading func(), closeLabel string, closeForm func()) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 		if icon != nil {
 			ui.Icon(icon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 		}
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold))
-			ui.Text(live(subtitle)).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true))
+			heading()
 		})
 		iconButton(closeLabel, "Escape", closeIcon, func() bool { return a.actionBusy }, closeForm)
 	})

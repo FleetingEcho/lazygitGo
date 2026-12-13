@@ -52,6 +52,7 @@ func (a *app) beginAddForkRemote() {
 		func(ctx context.Context, session repository.Session) error {
 			return requireBranchRemoteSession(session).AddRemote(ctx, owner, forkURL)
 		}, func() {
+			a.fetchRemotes()
 			a.selectedRemote = selectedRemoteIndex(a.snapshot.Remotes, owner)
 			a.syncRemoteRow()
 			a.showForkRemote = false

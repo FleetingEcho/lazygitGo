@@ -210,6 +210,7 @@ func (a *app) bodyView(topInset float32) {
 	a.commitActionModals()
 	a.rebasePlanModal()
 	a.branchFormModal()
+	a.branchNoteModal()
 	a.backupBranchModal()
 	a.backupStashedModal()
 	a.stackSyncModal()
@@ -218,7 +219,6 @@ func (a *app) bodyView(topInset float32) {
 	a.recoveryModal()
 	a.stashFormModal()
 	a.stashRenameModal()
-	a.authorCardModal(false)
 	a.reflogFilterModal()
 	a.listFilterModals()
 	a.remoteFormModal()
@@ -270,6 +270,8 @@ func (a *app) bodyView(topInset float32) {
 	a.branchListFilterModal()
 	a.historyChangesModal()
 	a.lineHistoryModal()
+	a.commitDescriptionModal()
+	a.authorCardModal(false)
 	a.confirmModal()
 	a.sshHostKeyModal()
 	// Last of the dialogs: the switch that raises it sits in Settings and in
@@ -727,7 +729,7 @@ func (a *app) headerButtons() {
 		shown(a.canFetchAndTag, func() { remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch) })
 		shown(a.canSyncCurrentBranch, func() {
 			remoteButton("pull", "Pull", "Pull from the upstream branch", pullIcon, a.confirmPull)
-			remoteButton("push", "Push", "Push to the remote", pushIcon, a.confirmPush)
+			a.pushButton(action("push"))
 		})
 	})
 	group(3, func() {
@@ -739,6 +741,21 @@ func (a *app) headerButtons() {
 	group(4, func() {
 		shown(theme, a.themeButton)
 		shown(settings, func() { iconButton("Settings", "Settings (Ctrl+,)", settingsIcon, nil, a.openSettings) })
+	})
+}
+
+// pushButton is the header's Push. Unlike Fetch and Pull it stays usable in a
+// repository with no remote yet, where pressing it asks for one.
+func (a *app) pushButton(shown func() bool) {
+	ui.Show(liveBool(shown), func() {
+		disabled := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 && !a.pushNeedsRemote() }
+		iconButton("Push", "Push to the remote", pushIcon, disabled, a.confirmPush).
+			Tooltip(live(func() string {
+				if a.pushNeedsRemote() {
+					return tr("Add a remote to push this repository and share it.")
+				}
+				return noRemoteTip(a, tr("Push to the remote"))
+			}))
 	})
 }
 
