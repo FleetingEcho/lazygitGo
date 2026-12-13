@@ -179,7 +179,7 @@ func TestShortcutNotificationPreferenceDoesNotSilenceAuditOrResults(t *testing.T
 	if control.Checked {
 		t.Fatal("shortcut notifications should be disabled by default, including for older settings files")
 	}
-	if err := h.tester.Click("Shortcut notifications"); err != nil {
+	if err := clickScrolledIntoView(h, "Shortcut notifications"); err != nil {
 		t.Fatalf("enable shortcut notifications: %v", err)
 	}
 	h.refresh()

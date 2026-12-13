@@ -466,6 +466,21 @@ func TestTerminalDockDefaultsNormalizeAndPersist(t *testing.T) {
 	}
 }
 
+// clickScrolledIntoView scrolls the settings page down until the control takes
+// a click. How far that is depends on the fonts of the system running the test.
+func clickScrolledIntoView(h *harness, label string) error {
+	err := h.tester.Click(label)
+	for range 40 {
+		if err == nil {
+			break
+		}
+		h.tester.Scroll(ui.Point{X: 700, Y: 300}, 0, 60)
+		h.refresh()
+		err = h.tester.Click(label)
+	}
+	return err
+}
+
 func TestSettingsChooseDefaultTerminalDockWithoutRelocatingExistingSessions(t *testing.T) {
 	h := menuTestApp(t)
 	// A live session is enough to make the current dock independent of the
@@ -478,9 +493,7 @@ func TestSettingsChooseDefaultTerminalDockWithoutRelocatingExistingSessions(t *t
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 500)
-	h.refresh()
-	if err := h.tester.Click("Default terminal position: Right"); err != nil {
+	if err := clickScrolledIntoView(h, "Default terminal position: Right"); err != nil {
 		t.Fatalf("choose the right-side default: %v; texts=%q", err, h.texts())
 	}
 	h.refresh()
