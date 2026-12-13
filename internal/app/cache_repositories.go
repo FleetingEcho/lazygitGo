@@ -283,6 +283,12 @@ func (a *app) clearRepositoryCache(row cacheRepositoryRow, forget bool) {
 		return
 	}
 	ownership := a.repositoryCacheOwnership()
+	// A row listed as unused no longer says what is deleted once something
+	// takes its index up. One listed as in use was cleared knowing that.
+	if row.kind == cachePublishedUnlisted && !row.protected && ownership.keepSearchKeys()[row.indexKey] {
+		a.notify("info", "Index cache kept", "This index is still used by a recent entry or open tab.")
+		return
+	}
 	a.cacheCleanupBusy = true
 	a.cacheCleanupSerial++
 	// Clearing is what was asked for, so it takes an index in use too: stop
