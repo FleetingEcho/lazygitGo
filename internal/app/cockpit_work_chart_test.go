@@ -81,3 +81,44 @@ func TestOverviewWorkingTreePieStaysInsideItsCard(t *testing.T) {
 		})
 	}
 }
+
+// Switching between the bars and the pie leaves the card as high as it was,
+// also where the card is stacked on its own and takes only what it needs.
+func TestOverviewWorkingTreeCardKeepsItsHeight(t *testing.T) {
+	for _, test := range []struct {
+		conflicts bool
+		fontSize  float64
+	}{{false, 0}, {true, 0}, {false, 18}, {true, 18}} {
+		conflicts := test.conflicts
+		var heights [2]float32
+		for i, pie := range []bool{false, true} {
+			h, _ := menuTestAppWithCalls(t)
+			h.app.setWorkspaceTab(sectionOverview)
+			h.app.cockpit.workPie = pie
+			if test.fontSize > 0 {
+				h.app.settings.FontSize = test.fontSize
+			}
+			if conflicts {
+				h.app.snapshot.Files = append(h.app.snapshot.Files, repository.File{Path: "three.txt", HasMergeConflicts: true})
+			}
+			h.tester.Resize(720, 480)
+			for range 4 {
+				h.refresh()
+			}
+			for range 100 {
+				for _, info := range h.tester.AccessAll() {
+					// The card comes before the chart inside it.
+					if info.Name == tr("Working tree") && info.Role == ui.RoleGroup {
+						heights[i] = max(heights[i], info.Bounds.H)
+						break
+					}
+				}
+				h.tester.Scroll(ui.Point{X: 360, Y: 240}, 0, 30)
+				h.refresh()
+			}
+		}
+		if heights[0] == 0 || heights[0] != heights[1] {
+			t.Errorf("conflicts %t font %g: the card is %v high with bars and %v with the pie", conflicts, test.fontSize, heights[0], heights[1])
+		}
+	}
+}
