@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -144,6 +145,39 @@ func TestTheHighlightButtonFollowsTheChosenCommit(t *testing.T) {
 	h.refresh()
 	if h.app.graphTracing() {
 		t.Fatal("the button did not take the highlight off")
+	}
+}
+
+// Neither a long subject nor a narrow list pane pushes the highlight's close
+// button out of the pane.
+func TestTheHighlightBarStaysInThePane(t *testing.T) {
+	h, _ := historyHarness(t)
+	h.app.workspaceTab = sectionGraph
+	h.app.graphFilter.applied, h.app.graphFilter.defaulted = repository.CommitFilter{}, false
+	h.app.snapshot.Commits = traceHistory()
+	h.app.snapshot.Commits[4].Subject = strings.Repeat("git://git.kernel.org/pub/scm/", 6)
+	h.app.snapshotSeq++
+	for range 4 {
+		h.refresh()
+	}
+	h.app.toggleGraphTrace("t1")
+	for _, percent := range []float32{25, 55} {
+		h.app.graphListPercent = percent
+		redraw()
+		for _, width := range []float32{900, 1150, 1500, 2200} {
+			h.tester.Resize(width, 700)
+			for range 4 {
+				h.refresh()
+			}
+			row, ok := h.tester.AccessByRole(ui.RoleListItem, "subject m3")
+			closing, found := h.tester.AccessByRole(ui.RoleButton, "Stop highlighting")
+			if !ok || !found {
+				t.Fatalf("at %v%% of %v: row %v, close button %v", percent, width, ok, found)
+			}
+			if end, edge := closing.Bounds.X+closing.Bounds.W, row.Bounds.X+row.Bounds.W; end > edge+1 {
+				t.Errorf("at %v%% of %v the close button ends at %v, past the pane at %v", percent, width, end, edge)
+			}
+		}
 	}
 }
 

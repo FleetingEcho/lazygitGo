@@ -1189,7 +1189,7 @@ func (a *app) paletteBlockReason() string {
 func (a *app) dialogOpen(includeDiffFullscreen, inline bool) bool {
 	return a.confirm != nil ||
 		a.settingsUI.open ||
-		a.keybindingsOpen ||
+		a.keybindingsOpen || a.docsOpen ||
 		a.commandLogOpen ||
 		a.commandPromptOpen ||
 		a.patchPreviewOpen ||

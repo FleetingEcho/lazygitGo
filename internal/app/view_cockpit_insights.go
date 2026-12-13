@@ -195,12 +195,16 @@ func (a *app) cockpitHeatSummary(heat commitHeatmap, year int, line bool) {
 			return
 		}
 		ui.Spacer()
-		ui.Text(tr("Less")).Style(smallText(2), s.TextColor(s.Palette.TextMuted))
-		for level := 0; level <= 4; level++ {
-			ui.Box().Style(s.Width(heatCell), s.Height(heatCell), s.Radius(2),
-				themed(func(t *ui.Theme) s.Attr { return s.Background(heatColor(t, level)) }))
-		}
-		ui.Text(tr("More")).Style(smallText(2), s.TextColor(s.Palette.TextMuted))
+		// The legend is one piece: a line with no room for it takes all of it
+		// to the next one.
+		ui.Row().Style(s.NoShrink(true), s.NoWrap(true), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(tr("Less")).Style(smallText(2), s.TextColor(s.Palette.TextMuted))
+			for level := 0; level <= 4; level++ {
+				ui.Box().Style(s.Width(heatCell), s.Height(heatCell), s.Radius(2),
+					themed(func(t *ui.Theme) s.Attr { return s.Background(heatColor(t, level)) }))
+			}
+			ui.Text(tr("More")).Style(smallText(2), s.TextColor(s.Palette.TextMuted))
+		})
 	})
 }
 

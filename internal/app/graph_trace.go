@@ -252,19 +252,45 @@ func traceLine(commits []repository.Commit, rows []graphRow, hash string) *graph
 const graphTraceDim = 0.38
 
 // graphTraceBar says that the Graph is following a commit, switches between
-// the two readings, and stops it.
+// the two readings, and stops it. It is one tinted strip, so that the commit,
+// the choice and the close button read as the same thing.
 func (a *app) graphTraceBar() {
 	ui.Show(live(a.graphTracing), func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.MinWidth(0)).Children(func() {
-			recordedChoice(ui.Segmented(bind(&a.graphTrace.mode), tr("Branch line"), tr("All related")).Element,
-				&a.graphTrace.mode, 2).Label(tr("Highlight"))
-			ui.DynamicOn(live(a.graphTraceHash), func(hash string) {
-				ui.Text(shortCommitHash(hash)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true), s.MinWidth(0), s.Padding(3, 4, 3, 10), s.Radius(8),
+			tintedChip(s.Palette.Accent, 0.09, 0.28)).Children(func() {
+			// The commit takes what the choice leaves. With too little for it,
+			// the choice and the close button go to a second line.
+			ui.Row().Style(s.Grow(1), s.Basis(130), s.MinWidth(0), s.Gap(8), s.Align(s.Center), s.Overflow(s.Clip)).Children(func() {
+				ui.Icon(branchIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+				ui.DynamicOn(live(a.graphTraceHash), func(hash string) {
+					if hash == "" {
+						return
+					}
+					subject := a.graphTraceSubject(hash)
+					ui.Text(shortCommitHash(hash)).
+						Style(smallText(1), s.Font(a.settings.BufferFont), s.TextColor(s.Palette.Accent), s.SingleLine(true), s.NoShrink(true))
+					ui.Text(subject).Tooltip(subject).
+						Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
+				})
 			})
-			ui.Spacer().Style(s.Grow(1))
-			commitHeaderButton("Stop highlighting", "Stop highlighting (Esc)", closeIcon, a.clearGraphTrace)
+			// Its own width, unless the pane is narrower than the two of
+			// them, where the close button drops below the choice.
+			ui.Row().Style(s.Wrap(true), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+				recordedChoice(ui.Segmented(bind(&a.graphTrace.mode), tr("Branch line"), tr("All related")).Element,
+					&a.graphTrace.mode, 2).Label(tr("Highlight")).Style(smallText(1))
+				commitHeaderButton("Stop highlighting", "Stop highlighting (Esc)", closeIcon, a.clearGraphTrace)
+			})
 		})
 	})
+}
+
+func (a *app) graphTraceSubject(hash string) string {
+	for _, commit := range a.visibleCommits() {
+		if commit.Hash == hash {
+			return commit.Subject
+		}
+	}
+	return ""
 }
 
 func shortCommitHash(hash string) string {

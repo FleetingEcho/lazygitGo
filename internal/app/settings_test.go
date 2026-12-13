@@ -431,7 +431,7 @@ func TestSettingsSearchExclusionsDefaultNormalizeAndPersistEmpty(t *testing.T) {
 func TestSettingsStoreToleratesMissingAndDamagedFiles(t *testing.T) {
 	dir := t.TempDir()
 	missing := loadAppSettings(dir)
-	if missing.Theme != "Tokyo Night" || missing.Font != "System" || missing.BufferFont != "System" ||
+	if missing.Theme != defaultTheme || missing.Font != "System" || missing.BufferFont != "System" ||
 		missing.BufferFontSize != defaultBufferFontSize || missing.DiffFontSize != defaultBufferFontSize || missing.BufferLineHeight != defaultBufferLineHeight {
 		t.Fatalf("a missing file must give the defaults, got %+v", missing)
 	}

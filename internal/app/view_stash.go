@@ -552,6 +552,12 @@ func (a *app) stashRowMenu(m *ui.Menu, at int) {
 	m.Item(tr("Download patch")).Disabled(a.session == nil).OnClick(handler(func() {
 		a.downloadStashPatch(stash)
 	}))
+	m.Item(tr("Toggle batch selection")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.toggleStashForBatch(stash.Hash)
+	}))
+	if a.stashSelectionMode && a.stashChecked[stash.Hash] {
+		a.stashBatchMenu(m, currentServices())
+	}
 	m.Separator()
 	m.Item(tr("Rename")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.selectStashRow(at)
@@ -588,10 +594,12 @@ func (a *app) stashListPane() {
 				a.showRecoveryModal = true
 			})
 			rowIconButton("Stash changes", "Save the working tree away", stashIcon, a.openStashForm)
+			a.stashSelectionModeButton()
 			a.listFilterButton(&a.stashFilterState, a.stashFilterSpec())
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionStash], "Collapse list pane")
 		})
 		a.listFilterChip(&a.stashFilterState, a.stashFilterSpec())
+		a.stashSelectionBar()
 		ui.Show(live(func() bool { return len(a.snapshot.Stashes) == 0 }), func() {
 			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Text(tr("No stashes")).Style(s.TextColor(s.Palette.TextMuted))
@@ -620,7 +628,12 @@ func (a *app) stashListPane() {
 					}
 					return stashes
 				}, func(stash repository.Stash) repository.Stash { return stash }, a.stashListRow)
-				list.Style(s.Grow(1), s.MinHeight(0))
+				list.Style(s.Grow(1), s.MinHeight(0), restyled(func(*ui.Theme) s.Attr {
+					if !a.stashSelectionMode {
+						return s.Of()
+					}
+					return s.Of(s.Gap(batchRowGap))
+				}))
 			})
 		})
 	})
@@ -640,7 +653,9 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 	}))
 	hover := ui.NewSignal(false)
 	element.OnHover(func(in bool) { hover.Set(in) })
+	tintChecked(row, func() bool { return a.stashSelectionMode && a.stashChecked[stash.Hash] })
 	element.Children(func() {
+		a.stashSelectionCheckbox(stash.Hash)
 		a.authorAvatar(stashCommit(stash), 18)
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 		detail := func(text string) ui.Element {
@@ -660,7 +675,7 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 				}
 			})
 		})
-		ui.Show(func() bool { return hover.Get() || row.Selected() }, func() {
+		ui.Show(func() bool { trackUI(); return !a.stashSelectionMode && (hover.Get() || row.Selected()) }, func() {
 			rowIconButton("Apply "+stash.Name, "Apply this saved work to the working tree", cherryPickIcon, func() {
 				a.selectStashRow(row.Index())
 				a.applyStash(stash)
@@ -671,6 +686,13 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 			})
 		})
 	})
+	element.OnClick(handler(func() {
+		choose()
+		a.stashList.Focus()
+		if a.stashSelectionMode {
+			a.toggleStashForBatch(stash.Hash)
+		}
+	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
 	row.Element().PopoverMenu(func(m *ui.Menu) {
 		a.stashRowMenu(m, row.Index())
