@@ -1214,14 +1214,10 @@ func (a *app) codeTabs() {
 						s.Checked(s.Background(s.Palette.Surface)), s.Hover(s.Background(s.Palette.SurfaceHover))).
 						Label(tr("Editor tab") + " " + path)
 					tab.PopoverMenu(func(m *ui.Menu) { a.codeTabMenu(m, path, index, services) })
-					keep := handler(func() {
-						if a.code.preview == path {
-							a.code.preview = ""
-						}
-					})
+					toggle := handler(func() { a.toggleCodeTabPreview(path) })
 					tab.ObserveInput(func(event ui.InputEvent) {
-						if event.Kind == ui.InputPointerDown && event.Clicks == 2 {
-							keep()
+						if event.Kind == ui.InputPointerDown && event.Button == 0 && event.Clicks == 2 {
+							toggle()
 						}
 					})
 					var closeButton ui.Element

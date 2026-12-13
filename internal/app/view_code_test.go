@@ -322,6 +322,24 @@ func TestCodePreviewTabIsReusedUntilDoubleClicked(t *testing.T) {
 	if h.app.code.preview != "" {
 		t.Fatalf("double-clicking the tab left %q as the preview", h.app.code.preview)
 	}
+
+	// Double-clicking a kept tab makes it temporary again; the temporary tab
+	// there was closes, and the next file replaces this one.
+	h.app.openCodeFile("first.go", 0)
+	waitForCodeDocument(t, h, "first.go")
+	if err := h.tester.Click("Editor tab third.go"); err != nil {
+		t.Fatal(err)
+	}
+	doubleClickAt(t, h.tester, "Editor tab third.go")
+	h.refresh()
+	if h.app.code.preview != "third.go" || !slices.Equal(h.app.code.tabs, []string{"second.go", "third.go"}) || h.app.code.active != "third.go" {
+		t.Fatalf("unpinning left tabs %q, preview %q, showing %q", h.app.code.tabs, h.app.code.preview, h.app.code.active)
+	}
+	h.app.openCodeFile("first.go", 0)
+	waitForCodeDocument(t, h, "first.go")
+	if !slices.Equal(h.app.code.tabs, []string{"second.go", "first.go"}) {
+		t.Fatalf("the next file produced tabs %q", h.app.code.tabs)
+	}
 }
 
 func TestCodeWorkspaceSearchOpensTheMatchedLine(t *testing.T) {

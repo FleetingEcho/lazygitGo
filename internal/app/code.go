@@ -1295,6 +1295,37 @@ func (a *app) pinModifiedCodePreview() {
 	}
 }
 
+// toggleCodeTabPreview keeps the temporary tab, or makes a kept tab the
+// temporary one that the next file replaces. There is one temporary tab at most,
+// so the one there was closes. A file with unsaved text stays kept.
+func (a *app) toggleCodeTabPreview(path string) {
+	if a.code.preview == path {
+		a.code.preview = ""
+		return
+	}
+	a.pinModifiedCodePreview()
+	if a.code.fileOperationBusy || !slices.Contains(a.code.tabs, path) || codeDocumentModified(a.code.documents[path]) {
+		return
+	}
+	previous := a.code.preview
+	a.code.preview = path
+	index := slices.Index(a.code.tabs, previous)
+	if index < 0 {
+		return
+	}
+	a.code.tabs = slices.Delete(a.code.tabs, index, index+1)
+	if document := a.code.documents[previous]; document != nil {
+		a.closeCodeBlameDetailsFor(document)
+		invalidateCodeBlame(document)
+		a.code.cachedPreviews = append(a.code.cachedPreviews, document)
+		a.trimCodePreviewCache()
+	}
+	if a.code.active == previous {
+		a.code.active = path
+	}
+	a.code.activeTab = max(0, slices.Index(a.code.tabs, a.code.active))
+}
+
 // confirmCodeChanges never writes implicitly: Save, Don't Save and Cancel are
 // explicit choices. The continuation owns removal of the approved documents.
 func (a *app) confirmCodeChanges(paths []string, run func()) {
