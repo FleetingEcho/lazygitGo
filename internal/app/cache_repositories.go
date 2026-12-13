@@ -233,9 +233,6 @@ func (a *app) confirmRepositoryCache(row cacheRepositoryRow, forget bool) {
 		return
 	}
 	if row.kind == cachePublishedUnlisted {
-		if row.protected {
-			return
-		}
 		a.askConfirm(confirmRequest{
 			title:        "Clear unlisted search index",
 			message:      trf("Clear the complete search index for %s?", cacheRepositoryRowName(row)),
@@ -258,9 +255,6 @@ func (a *app) confirmRepositoryCache(row cacheRepositoryRow, forget bool) {
 		run:          func() { a.clearRepositoryCache(row, forget) },
 	}
 	if !forget {
-		if row.protected {
-			return
-		}
 		request.message = trf("Clear search cache for %s?", target.displayName())
 		request.detail = target.Path + "\n" + trf("Approximately %s will be reclaimed. Working files, the recent entry, editor recovery and Git safety journals are kept; the index is rebuilt on demand.", formatRemoteTransferBytes(row.bytes))
 		request.confirmLabel = "Clear cache"
@@ -289,24 +283,35 @@ func (a *app) clearRepositoryCache(row cacheRepositoryRow, forget bool) {
 		return
 	}
 	ownership := a.repositoryCacheOwnership()
-	if row.kind == cachePublishedUnlisted && ownership.keepSearchKeys()[row.indexKey] {
-		a.notify("info", "Index cache kept", "This index is still used by a recent entry or open tab.")
-		return
-	}
 	a.cacheCleanupBusy = true
 	a.cacheCleanupSerial++
+	// Clearing is what was asked for, so it takes an index in use too: stop
+	// what builds it first. Removing a recent entry keeps what others use.
+	if !forget {
+		a.invalidateSearchIndexBeforeCacheClear()
+	}
 	cacheCleanupAsync(func() {
 		defer a.recoverBackground()
-		freed := clearRepositorySearchIndex(ownership, target)
-		if row.kind == cachePublishedUnlisted {
-			freed = clearSearchIndexByKey(ownership.cacheDir, row.indexKey)
+		var freed int64
+		switch {
+		case forget:
+			freed = clearRepositorySearchIndex(ownership, target)
+		case row.kind == cachePublishedUnlisted:
+			withCodeSearchIndexMaintenance(func() { freed = clearSearchIndexByKey(ownership.cacheDir, row.indexKey) })
+		default:
+			withCodeSearchIndexMaintenance(func() {
+				for _, key := range codeSearchIndexKeysFor(target.Path) {
+					freed += clearSearchIndexByKey(ownership.cacheDir, key)
+				}
+			})
 		}
 		a.update(func() {
 			a.cacheCleanupBusy = false
 			if forget {
 				a.forgetRecentKeepingRecovery(target.Path, target.EditorOnly)
 			}
-			if freed > 0 && a.onCachesCleared != nil {
+			// An explicit clear reset the tabs before it deleted.
+			if forget && freed > 0 && a.onCachesCleared != nil {
 				a.onCachesCleared()
 			}
 			a.invalidateCacheUsage()

@@ -469,3 +469,30 @@ func TestRepositoryCacheModalRejectsStaleScansAfterClose(t *testing.T) {
 		t.Fatalf("a closed cache dialog accepted its former scan: %+v", a.cacheRepositories)
 	}
 }
+
+// An explicit clear takes the index of a repository that is open, or that
+// another recent entry shares: it is built again when wanted.
+func TestRepositoryCacheClearTakesAnIndexInUse(t *testing.T) {
+	root := cacheTestRepository(t, t.TempDir(), "open")
+	a, updated := cacheRepositoriesTestApp(t, recentRepository{Path: root, Name: "Open"})
+	index, recovery := writeCacheForRepository(t, a, root)
+	a.snapshot.Root = root
+	a.openRepositoryCaches()
+	updated.runPending()
+	row := a.cacheRepositories.rows[0]
+	if !row.protected || row.bytes == 0 {
+		t.Fatalf("an open repository's cache is not told in use: %+v", row)
+	}
+	a.confirmRepositoryCache(row, false)
+	if a.confirm == nil {
+		t.Fatal("an index in use could not be cleared")
+	}
+	a.acceptConfirm()
+	updated.runPending()
+	if _, err := os.Stat(index); !os.IsNotExist(err) {
+		t.Fatalf("the index in use survived its clearing: %v", err)
+	}
+	if _, err := os.Stat(recovery); err != nil {
+		t.Fatalf("clearing the index removed editor recovery: %v", err)
+	}
+}
