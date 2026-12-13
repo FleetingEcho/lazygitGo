@@ -1,26 +1,26 @@
 ## Points forts
 
-Les fonctions à retenir, avec l’endroit où les trouver.
+Voici les principales fonctionnalités. Les chapitres suivants expliquent comment les utiliser.
 
 ### L’histoire de quelques lignes seulement
 
-Dans l’**Éditeur**, sélectionnez des lignes (ou placez le curseur sur l’une), clic droit puis **Historique de ces lignes**. Seuls les commits qui les ont modifiées sont listés, du plus récent au plus ancien, chacun avec son changement ; **Afficher dans l’historique** ouvre le commit. Enregistrez d’abord le fichier.
+Dans l’**Éditeur**, sélectionnez quelques lignes, faites un clic droit et choisissez **Historique de ces lignes**. Seuls les commits qui les ont modifiées apparaissent, avec le détail des modifications. Vous comprendrez ainsi leur évolution plus vite qu’avec un blame du fichier entier.
 
 ### Indexer et abandonner ligne par ligne
 
-Cliquez sur les numéros de ligne d’un diff pour indexer, abandonner ou copier ces lignes seulement. `m` ouvre **Sélectionner des modifications**, bloc par bloc. Deux changements mêlés dans un fichier deviennent deux commits propres.
+Cliquez sur les numéros de ligne du diff pour indexer, abandonner ou copier uniquement les lignes choisies. Vous pouvez ainsi répartir deux modifications indépendantes entre deux commits.
 
 ### Modifier dans le diff
 
-Un problème à la relecture ? Cliquez sur le code de droite, corrigez, puis `Cmd/Ctrl+S`.
+Vous repérez une erreur pendant la relecture ? Corrigez-la directement dans le diff et appuyez sur `Cmd/Ctrl+S`.
 
 ### Connaître les conflits avant de fusionner
 
-La boîte de fusion indique si un fast-forward est possible et quels fichiers seraient en conflit, sans toucher à l’arbre de travail.
+La boîte de dialogue de fusion indique les fichiers qui seraient en conflit sans modifier l’arbre de travail.
 
 ### Commit sur la mauvaise branche
 
-Clic droit sur la branche courante, **Déplacer les commits non poussés vers une nouvelle branche**.
+Faites un clic droit sur la branche actuelle et choisissez **Déplacer les commits non poussés vers une nouvelle branche**.
 
 ### Annuler ses erreurs
 
@@ -28,7 +28,7 @@ Clic droit sur la branche courante, **Déplacer les commits non poussés vers un
 
 ### Une palette pour tout
 
-`Cmd/Ctrl+Shift+P` : `@` branches, `#` commits (`#fix by:alice path:src`), `/` fichiers, `~` dépôts, `!` commandes.
+Appuyez sur `Cmd/Ctrl+Shift+P` pour rechercher des commandes, des branches, des commits, des fichiers et des dépôts.
 
 ### Chercher dans le code modifié
 
@@ -36,9 +36,9 @@ Clic droit sur la branche courante, **Déplacer les commits non poussés vers un
 
 ### Patchs sur mesure
 
-Prenez fichiers, blocs ou lignes d’anciens commits (`Ctrl+B` ajoute, `B` relit), puis appliquez-les ici ou dans un autre arbre de travail, sans réécrire l’historique.
+Extrayez des fichiers, des blocs ou des lignes de n’importe quel commit antérieur sans réécrire l’historique.
 
-### Secrets et gros fichiers arrêtés
+### Alertes en cas de données sensibles ou de fichiers volumineux
 
 Clé privée, jeton, `.env` ou fichier de plus de 10 Mo sont signalés avant le commit.
 
@@ -48,7 +48,7 @@ Les **arbres de travail** ouvrent plusieurs branches ; les **tâches d’agent**
 
 ### Git et jj
 
-Les dépôts jj se lisent et s’écrivent ; les dépôts partagés basculent entre jj et Git par le badge du titre.
+Les dépôts jj sont également pris en charge. Si jj et Git partagent le répertoire de travail, passez de l’un à l’autre depuis la barre de titre.
 
 ## Prise en main
 
@@ -58,13 +58,15 @@ lazygitGo est un client Git de bureau : historique, diffs et conflits en images,
 
 | Pour | Faites |
 | --- | --- |
-| Ouvrir un dépôt local | Parcourez depuis l’accueil ou choisissez un récent |
+| Ouvrir un dépôt local | Sur la page d’accueil, cliquez sur **Choisir un dossier** ou choisissez un dépôt récent |
 | Un autre onglet | `Cmd/Ctrl+T` |
 | Cloner un dépôt distant | **Cloner le dépôt** sur l’accueil, ou `C` |
-| Ouvrir un simple dossier | Passez le mode d’ouverture sur **Éditeur**. `git init` n’est pas lancé |
+| Ouvrir un simple dossier | Ouvrez-le comme un dépôt. L’**Éditeur** vous propose d’**initialiser Git**. Le dépôt n’est créé que si vous acceptez |
 | Travailler sur un Linux distant | **Se connecter en SSH** |
 | Suivre plusieurs dépôts | **Vue d’ensemble** sur l’accueil |
-| Depuis un terminal | `lazygitGo .` ou `lazygitGo "chemin"` |
+| Depuis un terminal | `lazygitGo .` ou `lazygitGo "path/to/repository"` |
+
+Activez **Reprendre mon espace de travail** dans **Paramètres → Comportement** pour retrouver, à la réouverture de chaque dépôt, la dernière page consultée, ses filtres, la sélection et la position de défilement.
 
 Sur macOS, si la commande `lazygitGo` manque, lancez **Installer la commande de terminal lazygitGo** depuis la palette.
 
@@ -89,7 +91,7 @@ Vue d’ensemble, Éditeur, Modifications, Historique, Graphe, Branches, Stash, 
 
 ### Barre d’état
 
-- À gauche : le badge du dossier (survol pour le chemin complet, clic pour le copier). Une erreur tient sur une ligne ; cliquez pour la sortie complète.
+- À gauche, cliquez sur le badge du dossier pour copier le chemin du dépôt. Survolez un chemin abrégé pour le voir en entier. En cas d’échec, cliquez sur le résumé de l’erreur pour afficher la sortie complète.
 - À droite : les ressources et les tâches en cours, puis le terminal, l’activité et la récupération, les réglages de l’hébergement Git, les raccourcis, la documentation (la boussole) et le journal des commandes.
 
 Un clic droit masque ou rétablit les boutons.
@@ -103,6 +105,8 @@ Un par dépôt. `Cmd/Ctrl+W` ferme ; `Ctrl+Tab` / `Ctrl+Shift+Tab` changent.
 ### Palette de commandes
 
 `Cmd/Ctrl+Shift+P`, saisissez, puis `Enter`. Une commande destructive n’ouvre que sa confirmation. `Ctrl+B` épingle.
+
+Utilisez les préfixes suivants pour modifier la portée de la recherche :
 
 | Préfixe | Recherche |
 | --- | --- |
@@ -118,7 +122,7 @@ Un par dépôt. `Cmd/Ctrl+W` ferme ; `Ctrl+Tab` / `Ctrl+Shift+Tab` changent.
 | Touches | Action |
 | --- | --- |
 | `p` / `P` | Pull / push |
-| `z` / `Z` | Annuler / rétablir |
+| `z` / `Z` | Annuler / rétablir (dépôts Git) |
 | `F5` | Actualiser |
 | `j` / `k` ou flèches | Se déplacer dans une liste |
 | `/` | Chercher dans la liste |
@@ -172,7 +176,7 @@ Un contenu ressemblant à une clé, un `.env` ou un fichier de plus de 10 Mo dem
 - **Historique** : les commits de la branche courante, leurs fichiers et diffs.
 - **Graphe** : l’arbre des branches, la courante ou toutes.
 
-Le filtre porte sur message, auteur, branche et chemin. **Rechercher dans les changements de code** cherche dans le code modifié.
+Filtrez les commits par message, auteur, branche et chemin. Conservez vos critères habituels dans **Filtres enregistrés**. Avec **Rechercher dans les changements de code**, recherchez directement dans le code ajouté ou supprimé.
 
 ### Réécrire l’historique
 
@@ -196,7 +200,9 @@ Sélectionnez-en plusieurs avec les cases ou `Ctrl+Space`, puis **Actions group�
 
 ### Bisect
 
-Clic droit sur un commit défectueux, indiquez une révision saine, puis jugez chaque essai **Bon** (`g`), **Mauvais** (`b`) ou **Ignorer** (`k`) ; `R` termine.
+Faites un clic droit sur un commit qui présente le problème et indiquez une révision qui fonctionne. Après chaque test, choisissez **Bon** (`g`), **Mauvais** (`b`) ou **Ignorer** (`k`). Appuyez sur `R` pour terminer et revenir à la révision initiale.
+
+Pour automatiser les tests, saisissez une commande dans **Commande de test** et cliquez sur **Exécuter les tests**. Le code de sortie 0 indique un bon commit, 1–124 un mauvais commit et 125 un commit à ignorer. Tout autre code arrête les tests. La commande s’exécute à la racine du dépôt à chaque changement de révision. N’utilisez que des commandes de confiance.
 
 ### Patch sur mesure
 
@@ -228,11 +234,19 @@ Le menu d’un fichier propose historique et blame. Dans l’éditeur, sélectio
 
 Fusion par défaut, fast-forward seul, commit de fusion ou squash. Les conflits sont annoncés avant confirmation (Git 2.38 ou plus).
 
-**Déplacer les commits non poussés vers une nouvelle branche** répare un commit mal placé.
+Le menu contextuel d’une branche propose aussi les actions suivantes.
+
+- Si vous avez effectué un commit sur la mauvaise branche, choisissez **Déplacer les commits non poussés vers une nouvelle branche** sur la branche actuelle.
+- **Rebaser sur la dernière version (avec sauvegarde)** sauvegarde la branche actuelle et la rebase sur le dernier commit de sa branche de base.
+- **Sauvegarde** crée une copie de la branche sous un autre nom sans changer de branche.
+
+En haut de la liste, **Sélectionner plusieurs branches** permet de supprimer plusieurs branches locales ou distantes à la fois. Avec **Synchroniser la pile de branches**, vous pouvez prévisualiser les mises à jour des branches empilées et les appliquer ensemble. Si une branche amont disparaît, l’option **Supprimer les branches dont la branche amont a disparu** apparaît.
 
 ### Dépôts distants
 
-Ajouter (`n`), récupérer (`f`), modifier (`e`), retirer (`d`), ouvrir (`o`), copier l’URL (`c`). Sur une branche distante, `Space` l’extrait, `u` la définit comme amont.
+Dans **Branches**, le bouton à côté de **Distant** permet d’ajouter un dépôt distant. Le menu `⋯` permet de récupérer ses modifications, de le modifier, de l’ouvrir ou de le retirer.
+
+Sur une branche distante, appuyez sur `Space` et confirmez pour passer en mode HEAD détachée. Pour travailler sur une branche locale, choisissez **Récupérer la branche et basculer dessus** dans le menu. Appuyez sur `u` pour définir cette branche distante comme branche amont.
 
 La récupération se fait aussi en arrière-plan ; réglez-la dans **Paramètres → Comportement**.
 
@@ -278,7 +292,7 @@ Le style des boutons se choisit dans **Paramètres → Comportement**.
 
 ## Annuler et récupérer
 
-- **Annuler / rétablir** : `z` / `Z`.
+- **Annuler / rétablir**. Appuyez sur `z` pour annuler la dernière opération Git réversible et sur `Z` pour la rétablir. Dans jj, utilisez **Annuler** et **Rétablir** dans le **Journal des opérations**.
 - **Journal des références** : revenir aux états passés.
 - **Journal de sécurité** : points de restauration des commits, fusions, abandons et resets. Désactivé par défaut ; activez-le dans **Activité et récupération** ou les paramètres.
 
@@ -302,30 +316,30 @@ Dépôts `.jj` seuls ou partagés avec `.git`. Installez jj au préalable.
 
 ### Basculer entre jj et Git
 
-Le badge **Jujutsu-repo** indique que jj est utilisé. Sur un dépôt partagé, **Ouvrir avec Git** donne **Git-repo**, d’où l’on revient. Le choix est mémorisé.
+Le badge **Jujutsu-repo** dans la barre de titre indique que jj est actif. Si Git et jj partagent le même répertoire de travail, choisissez **Ouvrir avec Git** dans le menu du badge. Cliquez ensuite sur **Git-repo** pour revenir à jj. Ce choix est mémorisé pour chaque dépôt. Les dépôts qui ne contiennent que `.jj` utilisent toujours jj.
 
 ### Au quotidien
 
-- **Modifications** montre le commit de travail `@`, sans index. **Modifier la description** puis **Commit**.
-- **Sélectionner des modifications** déplace des blocs ou lignes vers le parent, les sépare ou les abandonne.
-- **Réécrire le changement** : rebase, squash, split, abandon, duplicate, absorb…
-- **Signets** remplace Branches et **Journal des opérations** le reflog, avec annulation.
-- Pour publier, créez ou déplacez un signet, **Pousser le signet**, confirmez le dry-run.
+- **Modifications** affiche le commit de la copie de travail `@`. Il n’y a pas d’index. **Modifier la description** permet de changer la description du commit. **Commit** termine le changement en cours et en crée un autre.
+- Au-dessus du diff, **Sélectionner des modifications** permet de déplacer des blocs ou des lignes vers le changement parent, d’en faire un changement distinct ou de les abandonner.
+- Dans le menu d’un commit, **Réécrire le changement** propose notamment les opérations rebase, squash, split, abandon, duplicate et absorb.
+- **Signets** remplace Branches et **Journal des opérations** remplace Reflog. Le journal permet d’annuler et de rétablir des opérations.
+- Pour publier, créez ou déplacez un signet, choisissez **Pousser le signet**, vérifiez le résultat de la simulation et confirmez l’envoi.
 
-Le menu du badge gère espaces de travail, chemins sparse et diagnostics. Pour ajouter jj, lancez **Configurer jj ici**.
+Le menu du badge permet aussi de gérer les espaces de travail et les chemins inclus dans la copie de travail, et de consulter les diagnostics de jj. Pour ajouter jj à un dépôt Git, lancez **Configurer jj ici** depuis la palette de commandes.
 
 ## Éditeur et recherche
 
 ### Éditeur
 
-- `Ctrl+P` ouverture rapide, `Cmd/Ctrl+S` enregistrer, `Ctrl+W` fermer l’onglet.
+- `Cmd/Ctrl+P` ouverture rapide, `Cmd/Ctrl+S` enregistrer, `Cmd/Ctrl+W` fermer l’onglet.
 - Coloration, serveurs de langage (**Paramètres → LSP**), blame, Markdown.
 - Clic droit dans l’arbre pour créer, renommer, supprimer ; glissez pour déplacer.
 - **Mettre le document en forme** dans le menu ; `Cmd/Ctrl+Alt+C` copie une référence de ligne.
 
 ### Recherche dans le projet
 
-`Ctrl+Shift+F`, avec casse, mot entier, expression régulière et dossiers. Les dépôts locaux sont indexés par Zoekt ; désactivable dans **Paramètres → Éditeur**.
+`Cmd/Ctrl+Shift+F`, avec casse, mot entier, expression régulière et dossiers. Les dépôts locaux sont indexés par Zoekt ; désactivable dans **Paramètres → Éditeur**.
 
 ## Terminal et SSH
 
@@ -374,7 +388,7 @@ La première page : à faire, état, contributeurs, carte de chaleur, volume de 
 | Profils SSH | Connexions |
 | Mises à jour | Version |
 
-Les **commandes personnelles** acceptent `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` et des raccourcis.
+Les **Commandes personnalisées** acceptent `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` et des raccourcis.
 
 Si un gros dépôt est lent, lancez **Optimiser les performances du dépôt**.
 

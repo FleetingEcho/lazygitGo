@@ -1,46 +1,46 @@
 ## Highlights
 
-The features worth remembering, each with where to find it.
+The features worth remembering. The later chapters have the details.
 
 ### The history of just these lines
 
-In the **Editor**, select a few lines (or put the cursor on one), right-click and choose **History of these lines**. Only the commits that changed them are listed, newest first, each with its change to those lines; **Show in History** opens the commit. It answers "why is this code like this" faster than blaming a whole file. Save the file first.
+In the **Editor**, select a few lines, right-click and choose **History of these lines**: only the commits that changed them, each with its change. It answers "why is this code like this" faster than blaming the whole file.
 
 ### Stage and discard by line
 
-Click line numbers in a diff to stage, discard or copy just those lines. Press `m` for **Select changes** to go hunk by hunk. Two unrelated edits in one file become two clean commits.
+Click line numbers in a diff to stage, discard or copy just those lines, so two unrelated edits become two clean commits.
 
 ### Edit inside the diff
 
-See a problem while reviewing? Click the code on the new side, fix it and press `Cmd/Ctrl+S`.
+Spot a problem while reviewing? Fix it right there and press `Cmd/Ctrl+S`.
 
 ### Know about conflicts before merging
 
-The merge dialog says whether a fast-forward is possible and lists the files that would conflict, without touching the working tree.
+The merge dialog lists the files that would conflict, without touching the working tree.
 
 ### Committed on the wrong branch
 
-Right-click the current branch, **Move unpushed commits to new branch**: the new branch takes them and the old one goes back.
+Right-click the current branch, **Move unpushed commits to new branch**.
 
 ### Undo mistakes
 
-`z` undoes, `Z` redoes. With the **Safety Journal** on, discards, resets and rebases keep restore points.
+`z` undoes and `Z` redoes. With the **Safety Journal** on, discards, resets and rebases keep restore points.
 
 ### One palette for everything
 
-`Cmd/Ctrl+Shift+P`: `@` branches, `#` commits (`#fix by:alice path:src`), `/` files, `~` repositories, `!` commands.
+`Cmd/Ctrl+Shift+P` finds commands, branches, commits, files and repositories.
 
 ### Search the changed code
 
-**Search code changes** in the History filter finds the commit that added or removed some code.
+**Search code changes** finds the commit that added or removed some code.
 
 ### Custom patches
 
-Pick files, hunks or lines from any old commit (`Ctrl+B` adds, `B` reviews), then apply them here or send them to another worktree. History is not rewritten.
+Lift files, hunks or lines out of any old commit, without rewriting history.
 
 ### Secrets and huge files are stopped
 
-A private key, token, `.env` or a file over 10 MB in the staged changes is pointed out before you commit.
+A private key, token, `.env` or a file over 10 MB is pointed out before you commit.
 
 ### Several things at once
 
@@ -48,7 +48,7 @@ A private key, token, `.env` or a file over 10 MB in the staged changes is point
 
 ### Git and jj
 
-jj repositories can be read and written; colocated ones switch between jj and Git from the title bar badge.
+jj repositories work too; colocated ones switch between jj and Git from the title bar.
 
 ## Getting started
 
@@ -58,13 +58,15 @@ lazygitGo is a desktop Git client: history, diffs and conflicts are visual, and 
 
 | To | Do this |
 | --- | --- |
-| Open a local repository | Browse on Home, or pick a recent one |
+| Open a local repository | **Browse folder** on Home, or pick a recent one |
 | Open another tab | `Cmd/Ctrl+T` |
 | Clone a remote | **Clone repository** on Home, or press `C` |
-| Open a plain folder | Switch the open mode at the top of Home to **Editor**. Only the editor appears, and `git init` is not run |
+| Open a plain folder | Open it like a repository. It opens in the **Editor** and offers **Initialize Git**; nothing is created unless you accept |
 | Work on a remote Linux host | **Open SSH** on Home, then choose or edit a profile |
 | Watch several repositories | **Overview** on Home |
 | Open from a system terminal | `lazygitGo .` or `lazygitGo "path/to/repository"` |
+
+**Resume my workspace** in **Settings → Behavior** reopens each repository on its last page, with its filters, selection and scroll position.
 
 On macOS, if the `lazygitGo` command is missing, run **Install the lazygitGo terminal command** from the Command Palette.
 
@@ -89,7 +91,7 @@ Switches between Overview, Editor, Changes, History, Graph, Branches, Stash, Tag
 
 ### Status bar
 
-- Left: a repository folder badge (hover for the full path, click to copy). A failed action shows one line here; click it for the full output.
+- Left: a repository folder badge; click to copy the path. A deep path is shortened, and hovering it shows all of it. A failed action shows one line here; click it for the full output.
 - Right: resource use and running work, then terminal, activity and recovery, Git host settings, keyboard shortcuts, documentation (the compass) and the command log.
 
 Right-click the status bar to hide or restore its buttons.
@@ -120,7 +122,7 @@ Start with a symbol to search something else:
 | Keys | Action |
 | --- | --- |
 | `p` / `P` | Pull / push |
-| `z` / `Z` | Undo / redo |
+| `z` / `Z` | Undo / redo (Git repositories) |
 | `F5` | Refresh |
 | `j` / `k` or arrows | Move in a list |
 | `/` | Search the current list |
@@ -174,7 +176,7 @@ If the staged changes look like a key or token, include `.env`, or a file over 1
 - **History**: the commits of the current branch, with their files and diffs.
 - **Graph**: the branch graph, for the current branch or all branches.
 
-The filter takes message, author, branch and path. **Search code changes** searches the changed code itself.
+The filter takes message, author, branch and path; keep the ones you repeat under **Saved filters**. **Search code changes** searches the changed code itself.
 
 ### Rewrite history
 
@@ -199,6 +201,8 @@ Select several with checkboxes or `Ctrl+Space`, then use **Batch actions**. Rewr
 ### Bisect
 
 Right-click a bad commit to start, naming a good revision. Mark each tested commit **Good** (`g`), **Bad** (`b`) or **Skip** (`k`); `R` resets.
+
+Or let a command do the testing: enter it under **Test command** and press **Run tests**. Exit 0 means good, 1–124 bad, 125 skip, and anything else stops. It runs in the repository root on each checkout, so use only commands you trust.
 
 ### Custom Patch
 
@@ -230,11 +234,19 @@ File context menus offer history and blame. In the editor, select lines, right-c
 
 A merge can be default, fast-forward only, merge commit or squash. Before you confirm, the dialog says whether a fast-forward is possible and which files would conflict (Git 2.38 or newer).
 
-**Move unpushed commits to new branch** in the current branch's menu fixes "I committed on the wrong branch".
+Also in a branch's menu:
+
+- **Move unpushed commits to new branch** (current branch) fixes "I committed on the wrong branch".
+- **Rebase onto latest (with backup)** (current branch) updates it from its base and keeps a backup.
+- **Backup** copies a branch under a new name without switching to it.
+
+At the top of the list, **Select multiple branches** deletes several local or remote branches at once, **Sync stack** previews and updates stacked branches together, and **Delete stale branches** appears when an upstream is gone.
 
 ### Remotes
 
-Add (`n`), fetch (`f`), edit (`e`), remove (`d`), open in browser (`o`), copy web URL (`c`). On a remote branch, `Space` checks out and `u` sets the upstream.
+On the **Remote** heading of the Branches page, one button adds a remote and `⋯` fetches, edits, opens or removes each one.
+
+On a remote branch, `Space` asks and then checks out a detached HEAD; for a local branch use **Fetch and checkout** in its menu. `u` sets it as the upstream.
 
 The app fetches in the background while idle; set the interval and pruning in **Settings → Behavior**.
 
@@ -280,7 +292,7 @@ Choose icons, labels or guided mode in **Settings → Behavior**.
 
 ## Undo and recovery
 
-- **Undo / redo**: `z` / `Z` for the latest eligible Git operation.
+- **Undo / redo**: `z` / `Z` for the latest eligible Git operation. In a jj repository use **Undo** and **Redo** in the **Operation log**.
 - **Reflog**: see earlier states; create a branch, check out or reset from them.
 - **Safety Journal**: restore points around commits, merges, discards, resets and more, each undoable. It is off by default; turn it on from **Activity & recovery** or Settings.
 
@@ -320,14 +332,14 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 
 ### Editor
 
-- `Ctrl+P` quick open, `Cmd/Ctrl+S` save, `Ctrl+W` close the file tab.
+- `Cmd/Ctrl+P` quick open, `Cmd/Ctrl+S` save, `Cmd/Ctrl+W` close the file tab.
 - Syntax highlighting, language servers (**Settings → LSP**), blame, Markdown preview and editing.
 - Right-click the file tree to create, rename or delete; drag to move.
 - Right-click code for **Format Document**; `Cmd/Ctrl+Alt+C` copies a line reference.
 
 ### Search the workspace
 
-`Ctrl+Shift+F` in the editor, with case, whole word, regular expression and folder filters. Local repositories are indexed with Zoekt by default; turn it off or exclude folders in **Settings → Editor**.
+`Cmd/Ctrl+Shift+F` in the editor, with case, whole word, regular expression and folder filters. Local repositories are indexed with Zoekt by default; turn it off or exclude folders in **Settings → Editor**.
 
 ## Terminal and SSH
 

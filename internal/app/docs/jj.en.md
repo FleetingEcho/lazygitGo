@@ -5,7 +5,7 @@
 | In Git | In jj |
 | --- | --- |
 | Files are staged, then committed. | There is no staging area. The working copy already is a change, marked **@**. |
-| Branches move on their own. | **Bookmarks** stay where you put them until you move them. |
+| Branches move on their own. | **Bookmarks** do not move when you commit; you move them. |
 | Reflog | **Operation log**: every operation can be undone. |
 | Commit hash | A **change ID** that stays the same when a change is rewritten. |
 
@@ -16,8 +16,8 @@ The **Jujutsu-repo** badge in the title bar shows that jj reads the repository. 
 1. Edit files. They appear under **Changes**; jj has already recorded them in **@**.
 2. Write what you are doing and press **Describe** (`jj describe`).
 3. When the work is finished, press **Commit** (`jj commit`). A new empty change starts on top.
-4. On **Bookmarks**, right-click your bookmark and choose **Advance bookmark to @**.
-5. Right-click it again, choose **Push bookmark** and the remote.
+4. In **History**, right-click the change you just finished (below **@**) and choose **Move bookmark here**, then your bookmark. For a new one, choose **Create bookmark**.
+5. On **Bookmarks**, right-click it, choose **Push bookmark** and the remote.
 
 Changed your mind at any step? Open **Operation log** and press **Undo**.
 
@@ -37,9 +37,9 @@ If the working copy changes while you have a draft, choose **Use draft for curre
 
 Open a file's diff and press **Select changes**, then pick one hunk or some lines:
 
-- **Move into parent** puts them into the change below (`jj squash`).
-- **Split into new change** makes a change of its own with its own description (`jj split`).
-- **Discard from this change** removes them. Undo in the operation log brings them back.
+- **Move** puts them into the change below (`jj squash`).
+- **Split** makes a change of their own, with its own description (`jj split`).
+- **Discard** removes them. Undo in the operation log brings them back.
 
 This is not offered for renamed or conflicted files, or over SSH.
 
@@ -92,7 +92,7 @@ Press **Fetch** (`jj git fetch`). On a remote bookmark, right-click and choose *
 ### Move and push a bookmark
 
 - On a commit: **Create bookmark** or **Move bookmark here**.
-- On a bookmark: **Advance bookmark to @** or **Move bookmark to @**.
+- On a bookmark: **Advance bookmark to @** or **Move bookmark to @**. Right after **Commit**, **@** is empty and has no description, and jj will not push it: use **Move bookmark here** on the finished change instead.
 - To publish: right-click the bookmark, **Push bookmark**, choose the remote. The dialog shows the dry run first; check the commits being added or dropped.
 
 A bookmark in conflict has **Choose bookmark target**.
@@ -130,7 +130,7 @@ In a repository with both `.jj` and `.git`, choose **Open with Git** in the badg
 
 ### Set up jj in a Git repository
 
-Run **Set up jj here** from the Command Palette, or choose jj in the clone form.
+Run **Set up jj here** from the Command Palette, or tick **Set up jj beside Git** in the clone form.
 
 ### What is different here
 
