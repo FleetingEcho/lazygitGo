@@ -12,8 +12,9 @@ import (
 
 // Diff tabs keep the files of a commit (or of the working tree) open beside one
 // another above their diff. Clicking a file shows it in the one temporary
-// ("preview") tab, in italics, which the next file replaces. Double-clicking a
-// tab pins it, so it stays while others come and go. Tabs are not saved: they
+// ("preview") tab, in italics, which the next file replaces. A pinned tab stays
+// while others come and go; double-clicking a tab pins or unpins it, and
+// double-clicking a file in the list pins its tab. Tabs are not saved: they
 // belong to what is on screen and start again with another commit.
 
 const diffTabLimit = 20
@@ -233,8 +234,8 @@ func (s *diffTabsState) sync(src diffFileSource) {
 	}
 }
 
-// pin keeps a tab: it moves to the end of the pinned tabs. unpin lets it be
-// replaced again, at the front of the unpinned ones.
+// setPinned pins a tab, moving it to the end of the pinned ones, or unpins it,
+// making it the temporary tab just after them.
 func (s *diffTabsState) setPinned(label string, pinned bool) {
 	i := s.index(label)
 	if i < 0 || s.tabs[i].pinned == pinned {
@@ -246,10 +247,10 @@ func (s *diffTabsState) setPinned(label string, pinned bool) {
 	at := s.pinnedCount()
 	s.tabs = slices.Insert(s.tabs, at, tab)
 	if pinned {
-		// Only one tab is temporary: unpinning another one replaces it.
 		return
 	}
-	// A second temporary tab would never be replaced; the older one goes.
+	// Only one tab is temporary, as a second would never be replaced: the one
+	// there was closes.
 	for j := range s.tabs {
 		if !s.tabs[j].pinned && s.tabs[j].label != label {
 			s.tabs = slices.Delete(s.tabs, j, j+1)
@@ -313,6 +314,46 @@ func (a *app) pinDiffTabOnDoubleClick(row ui.Element, path string, also ...func(
 		}
 		a.diffTabs.setPinned(path, true)
 		redraw()
+	})
+}
+
+// setDiffTabPinned is setPinned for a tab of the page in front. Unpinning closes
+// the temporary tab there was; if that one's file was on screen, the unpinned
+// tab's file is shown instead, or the next sync would put the closed file in its
+// place. A file with unsaved text stays pinned.
+func (a *app) setDiffTabPinned(label string, pinned bool) {
+	if !pinned && a.diffTabHeld(label) {
+		return
+	}
+	src, ok := a.diffFileSource()
+	if ok {
+		a.diffTabs.sync(src)
+	}
+	current, onScreen := src.currentLabel()
+	a.diffTabs.setPinned(label, pinned)
+	if i := a.diffTabs.index(label); i >= 0 && onScreen && a.diffTabs.index(current) < 0 {
+		if row := src.indexOf(label, a.diffTabs.tabs[i].staged); row >= 0 {
+			src.choose(row)
+		}
+	}
+	redraw()
+}
+
+// diffTabHeld says a tab cannot be unpinned: replacing it would hide text that
+// is not saved.
+func (a *app) diffTabHeld(label string) bool {
+	return a.workspaceTab == sectionChanges && a.unsavedFile(label)
+}
+
+// toggleDiffTabOnDoubleClick pins or unpins a tab that is double clicked.
+func (a *app) toggleDiffTabOnDoubleClick(tab ui.Element, label string) {
+	tab.ObserveInput(func(event ui.InputEvent) {
+		if event.Kind != ui.InputPointerDown || event.Button != 0 || event.Clicks != 2 {
+			return
+		}
+		if i := a.diffTabs.index(label); i >= 0 {
+			a.setDiffTabPinned(label, !a.diffTabs.tabs[i].pinned)
+		}
 	})
 }
 
@@ -471,12 +512,12 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 		a.diffTabs.move(dragged.label, label)
 		redraw()
 	})
-	a.pinDiffTabOnDoubleClick(tab, label)
+	a.toggleDiffTabOnDoubleClick(tab, label)
 	services := currentServices()
 	tab.PopoverMenu(func(m *ui.Menu) { a.diffTabMenu(m, label, pinned, services) })
 	hint := "Preview tab. Double-click to keep it open."
 	if pinned {
-		hint = "Pinned tab. It stays open until you close it."
+		hint = "Pinned tab. Double-click to unpin it."
 	}
 	richTooltip(tab, richTip{Title: name, Body: tr(hint), Mono: []string{label}, Font: a.settings.BufferFont})
 	tab.Children(func() {
@@ -589,8 +630,8 @@ func (a *app) diffTabMenu(m *ui.Menu, label string, pinned bool, services uiServ
 	if pinned {
 		pin = "Unpin tab"
 	}
-	m.Item(tr(pin)).OnClick(handler(func() {
-		st.setPinned(label, !pinned)
+	m.Item(tr(pin)).Disabled(pinned && a.diffTabHeld(label)).OnClick(handler(func() {
+		a.setDiffTabPinned(label, !pinned)
 	}))
 	m.Separator()
 	m.Item(tr("Close Tab")).OnClick(handler(func() {
