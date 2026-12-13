@@ -86,10 +86,10 @@ func (a *app) cockpitHeatmapCard(width func() float32) {
 				weeks := heat.Weeks[max(len(heat.Weeks)-chart.fit, 0):]
 				if chart.line {
 					a.cockpitHeatLine(weeks, heatCellStep)
+					ui.Box().Style(s.Height(cockpitActivityRowExtra), s.NoShrink(true))
 				} else {
 					a.cockpitHeatGrid(weeks, heat.Max)
 				}
-				ui.Box().Style(s.Height(cockpitActivityRowExtra), s.NoShrink(true))
 				a.cockpitHeatSummary(heat, insights.heatShown, chart.line)
 			})
 		}, func() {
@@ -127,7 +127,8 @@ const (
 
 func (a *app) cockpitHeatGrid(weeks [][7]heatDay, most int) {
 	dayNames := []string{tr("Mon"), "", tr("Wed"), "", tr("Fri"), "", ""}
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.NoShrink(true), s.Align(s.Center), s.Gap(6)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
+		s.Padding(cockpitActivityRowExtra/2, 0)).Children(func() {
 		ui.Column().Style(s.Gap(heatCellGap), s.Padding(15, 0, 0, 0), s.NoShrink(true)).Children(func() {
 			for _, name := range dayNames {
 				ui.Box().Style(s.Height(heatCell), s.Width(26)).Children(func() {

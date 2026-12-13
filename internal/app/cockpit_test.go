@@ -659,6 +659,55 @@ func TestOverviewHeatmapFillsItsCard(t *testing.T) {
 	}
 }
 
+// A wide window leaves room beside a year of weeks: the grid sits in the middle
+// of its card, not against its left edge.
+func TestOverviewHeatmapIsCentredInAWideCard(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	now := time.Now().Unix()
+	h.app.session = insightsSession{
+		summarySession: summarySession{fakeSession: h.app.session.(fakeSession), summary: repository.ContributorSummary{
+			Contributors: []repository.Contributor{{Name: "Alice", Email: "a@x", Commits: 1, CommitTimes: []int64{now}}},
+			TotalCommits: 1, FirstCommit: now, LastCommit: now,
+		}},
+	}
+	h.app.setWorkspaceTab(sectionOverview)
+	h.tester.Resize(2560, 2400)
+	h.refresh()
+	h.waitFor(t, "the history reads", func() bool { return h.app.cockpit.insights.heatLoaded })
+	h.refresh()
+	grid, ok := h.tester.AccessNamed("Commits per day")
+	if !ok {
+		t.Fatal("the heat map is missing")
+	}
+	// The card carries its title as its name, so this is its whole width.
+	card, ok := h.tester.Find("Commit activity")
+	if !ok {
+		t.Fatal("the card is missing")
+	}
+	// The day names, 26 wide and 6 apart from the weeks, belong to the grid.
+	before := grid.Bounds.X - 32 - card.X
+	after := card.X + card.W - (grid.Bounds.X + grid.Bounds.W)
+	if before-after > 2 || after-before > 2 {
+		t.Errorf("the heat map has %.0f DIP before it and %.0f after it", before, after)
+	}
+	// Up and down it sits between the header and the chips. The month names,
+	// 12 high and 3 apart from the days, belong to it.
+	toggle, ok := h.tester.AccessNamed("Show commits as a line over the weeks")
+	if !ok {
+		t.Fatal("the view toggle is missing")
+	}
+	chip, ok := h.tester.Find("1 commits in 2026")
+	if !ok {
+		t.Fatalf("the commit count is missing: %q", h.texts())
+	}
+	above := grid.Bounds.Y - 15 - (toggle.Bounds.Y + toggle.Bounds.H)
+	below := chip.Y - (grid.Bounds.Y + grid.Bounds.H)
+	t.Logf("toggle %+v grid %+v chip %+v: %.0f above, %.0f below", toggle.Bounds, grid.Bounds, chip, above, below)
+	if above-below > 6 || below-above > 6 {
+		t.Errorf("the heat map has %.0f DIP above it and %.0f below it", above, below)
+	}
+}
+
 // The Overview reads its data only once it is opened, and its refresh button
 // reads everything again.
 func TestOverviewLoadsOnlyWhenOpenedAndRefreshes(t *testing.T) {
