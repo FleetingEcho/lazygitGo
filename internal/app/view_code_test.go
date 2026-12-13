@@ -1682,7 +1682,8 @@ func TestCodeLanguageServerOffersDownloadInsteadOfErrorWhenMissing(t *testing.T)
 	h.tester.MoveTo(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
 	h.refresh()
 	_, hasError := h.tester.Find("Error")
-	if !h.tester.HasText("Download required") || hasError {
+	// The Download button is all that says so.
+	if h.tester.HasText("Download required") || hasError {
 		t.Fatalf("missing language server is not presented as downloadable: %q", h.texts())
 	}
 	if _, found := h.tester.Find("Download Tailwind CSS Language Server"); !found {
