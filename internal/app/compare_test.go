@@ -523,8 +523,8 @@ func TestCompareFileTreeSearchKeepsSourceIndicesAndFoldsDirectories(t *testing.T
 	if got := visibleCommitTreePaths(h.app.compare.fileRows); len(got) != 1 || got[0] != "src" {
 		t.Fatalf("collapsed comparison rows = %v", got)
 	}
-	if h.app.compare.selected != -1 || h.app.compare.diffState != nil || h.app.compare.diffPatch != "" {
-		t.Fatal("a directory selection retained the previous file diff")
+	if h.app.compare.selected != 2 || h.app.compare.diffState == nil {
+		t.Fatalf("folding dropped the file shown: selected=%d", h.app.compare.selected)
 	}
 	if err := h.tester.Click("Expand directory src"); err != nil {
 		t.Fatal(err)

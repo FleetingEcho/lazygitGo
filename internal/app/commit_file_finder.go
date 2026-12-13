@@ -3,6 +3,7 @@ package app
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"slices"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -37,14 +38,12 @@ func (a *app) syncCommitFileRows(state commitDetailViewState, files []repository
 			rows[index].source = visible[rows[index].source]
 		}
 	}
-	if directory := selectedFileTreeDirectory(*state.fileRows, *state.selectedFileRow); directory != "" {
-		*state.selectedFileRow = fileTreeDirectoryIndex(rows, directory)
-		*state.selectedFile = -1
-	}
 	previous := *state.selectedFile
-	syncFileTreeRow(rows, state.selectedFileRow, state.selectedFile)
-	if *state.selectedFile != previous && *state.selectedFile >= 0 {
-		// The old file was filtered out; the first match takes over.
+	keepFileTreeRow(rows, a.pathsForFiles(files), func(source int) bool { return slices.Contains(visible, source) },
+		selectedFileTreeDirectory(*state.fileRows, *state.selectedFileRow), state.selectedFileRow, state.selectedFile)
+	if *state.selectedFile != previous {
+		// The old file was filtered out: the first match takes over, or
+		// nothing shows.
 		state.selectFileRow(*state.selectedFileRow)
 	}
 	return rows

@@ -161,7 +161,7 @@ func (a *app) requestWorktreeFiles(commit repository.Commit) {
 
 func (a *app) selectWorktreeFileRow(row int) {
 	state := &a.worktreeChanges
-	selectFileTreeRow(state.fileRows, row, &state.selectedRow, &state.selected)
+	chooseFileTreeRow(state.fileRows, row, &state.selectedRow, &state.selected)
 	if state.selected >= 0 {
 		return
 	}

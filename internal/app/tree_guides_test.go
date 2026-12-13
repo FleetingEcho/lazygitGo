@@ -214,7 +214,7 @@ func newTreeGuideFixture(paths []string, selected, width, listHeight int) *treeG
 					}
 					// Deliberately vary adjacent row heights: normalized intervals
 					// must meet at the same absolute Y, not assume a fixed 64 DIP stroke.
-					treeGuideGroups(f.rows).decorate(element, item, row).Style(s.Height(float32(20 + 4*(r.index%3))))
+					treeGuidesOf(func() []fileTreeRow { return f.rows }).decorate(element, item, row).Style(s.Height(float32(20 + 4*(r.index%3))))
 				})
 			list.Style(s.Position(s.Absolute), s.Left(treeGuideTestListX), s.Top(treeGuideTestListY),
 				s.Width(float32(width-2*treeGuideTestListX)), s.Height(float32(listHeight)))

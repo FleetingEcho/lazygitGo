@@ -830,11 +830,13 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 		}
 		ui.Show(live(func() bool { return len(items()) != 0 }), func() {
 			list := a.keyboardList(state, items, func(change changeRow) changeRow { return change }, func(change changeRow, row ui.ListRow) {
-				rows, _, _ := current()
-				if len(rows) == 0 {
-					return
-				}
-				a.changeFileRow(row, change, state, a.changeGuides(section, rows))
+				a.changeFileRow(row, change, state, func() treeGuideLayout {
+					rows, _, _ := current()
+					if len(rows) == 0 {
+						return nil
+					}
+					return a.changeGuides(section, rows)
+				})
 			}).RowHeight(changeRowHeight)
 			list.Style(restyled(func(*ui.Theme) s.Attr {
 				return s.Of(s.Gap(changeRowGap))
@@ -1213,7 +1215,7 @@ func (a *app) workingTreeChangesActions(count func() int) {
 // or discard it, and its status at the row's end. A conflicted file offers a
 // side instead, and staging it marks it resolved. A click on the row opens its
 // diff.
-func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, guides treeGuideLayout) {
+func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, guides treeGuideSource) {
 	item := change.fileTreeRow()
 	choose := func() { state.chooseRow(row.Index()) }
 	services := currentServices()

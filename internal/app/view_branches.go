@@ -1503,7 +1503,7 @@ func (a *app) branchCommitListFooter() {
 }
 
 func (a *app) selectBranchCommitFileRow(row int) {
-	selectFileTreeRow(a.branchCommitFileRows, row, &a.selectedBranchCommitFileRow, &a.selectedBranchCommitFile)
+	chooseFileTreeRow(a.branchCommitFileRows, row, &a.selectedBranchCommitFileRow, &a.selectedBranchCommitFile)
 	if a.selectedBranchCommitFile >= 0 {
 		return
 	}

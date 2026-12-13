@@ -290,7 +290,7 @@ func (a *app) resetStashDetails() {
 }
 
 func (a *app) selectStashFileRow(row int) {
-	selectFileTreeRow(a.stashFileRows, row, &a.selectedStashFileRow, &a.selectedStashFile)
+	chooseFileTreeRow(a.stashFileRows, row, &a.selectedStashFileRow, &a.selectedStashFile)
 	if a.selectedStashFile >= 0 {
 		return
 	}

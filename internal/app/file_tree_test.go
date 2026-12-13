@@ -107,6 +107,7 @@ func TestCommitFileTreeKeepsTheChosenDiffOnItsSourceFile(t *testing.T) {
 		h.tester.HasText("Collapse all directories") {
 		t.Fatalf("commit files have the wrong directory controls: %q", h.texts())
 	}
+	shown := h.app.selectedCommitFile
 	if err := h.tester.Click("Collapse directory src"); err != nil {
 		t.Fatal(err)
 	}
@@ -114,17 +115,17 @@ func TestCommitFileTreeKeepsTheChosenDiffOnItsSourceFile(t *testing.T) {
 	if got := visibleCommitTreePaths(h.app.commitFileRows); !reflect.DeepEqual(got, []string{"src", "README.md", "z.txt"}) {
 		t.Fatalf("collapsed commit rows = %v", got)
 	}
-	if h.app.selectedCommitFile != -1 || selectedFileTreeDirectory(h.app.commitFileRows, h.app.selectedCommitFileRow) != "src" {
-		t.Fatalf("collapsed directory was not the safe selection: row=%d source=%d",
-			h.app.selectedCommitFileRow, h.app.selectedCommitFile)
+	// The click only folds: no folder is highlighted, and the file stays shown.
+	if selectedFileTreeDirectory(h.app.commitFileRows, h.app.selectedCommitFileRow) != "" || h.app.selectedCommitFile != shown {
+		t.Fatalf("folding dropped the file shown: row=%d source=%d, was %d",
+			h.app.selectedCommitFileRow, h.app.selectedCommitFile, shown)
 	}
 	if err := h.tester.Click("Expand directory src"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.app.selectedCommitFile != -1 || h.app.commitDiffPath != "" || h.app.commitDiffState != nil {
-		t.Fatalf("directory retained a file diff: source=%d path=%q state=%v",
-			h.app.selectedCommitFile, h.app.commitDiffPath, h.app.commitDiffState != nil)
+	if h.app.selectedCommitFile != shown || h.app.commitDiffPath == "" {
+		t.Fatalf("unfolding dropped the file shown: source=%d path=%q", h.app.selectedCommitFile, h.app.commitDiffPath)
 	}
 	if err := h.tester.Click("app.go"); err != nil {
 		t.Fatal(err)
@@ -176,9 +177,8 @@ func TestBranchAndStashFileTreesFoldDirectories(t *testing.T) {
 		if got := visibleCommitTreePaths(h.app.stashFileRows); !reflect.DeepEqual(got, []string{"src", "README.md", "z.txt"}) {
 			t.Fatalf("collapsed stash rows = %v", got)
 		}
-		if h.app.selectedStashFile != -1 || h.app.stashDiffPath != "" || h.app.stashDiffState != nil {
-			t.Fatalf("stash directory retained a file target: source=%d path=%q",
-				h.app.selectedStashFile, h.app.stashDiffPath)
+		if h.app.selectedStashFile != 0 {
+			t.Fatalf("folding dropped the stash file shown: source=%d", h.app.selectedStashFile)
 		}
 	})
 }

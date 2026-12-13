@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	s "github.com/egoist/mygo/style"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -263,15 +264,12 @@ func (a *app) syncCompareFileRows() []fileTreeRow {
 			rows[index].source = visible[rows[index].source]
 		}
 	}
-	if directory := selectedFileTreeDirectory(a.compare.fileRows, a.compare.selectedRow); directory != "" {
-		a.compare.selectedRow = fileTreeDirectoryIndex(rows, directory)
-		a.compare.selected = -1
-		if a.compare.selectedRow < 0 {
-			syncFileTreeRow(rows, &a.compare.selectedRow, &a.compare.selected)
-		}
-	} else {
-		syncFileTreeRow(rows, &a.compare.selectedRow, &a.compare.selected)
+	all := make([]string, len(a.compare.files))
+	for index, file := range a.compare.files {
+		all[index] = file.Path
 	}
+	keepFileTreeRow(rows, all, func(source int) bool { return slices.Contains(visible, source) },
+		selectedFileTreeDirectory(a.compare.fileRows, a.compare.selectedRow), &a.compare.selectedRow, &a.compare.selected)
 	if a.compare.selected != previous {
 		a.clearCompareDiff()
 	}
@@ -282,7 +280,7 @@ func (a *app) syncCompareFileRows() []fileTreeRow {
 // directory has no diff, so choosing one also drops any old file patch.
 func (a *app) selectCompareFileRow(row int) {
 	previous := a.compare.selected
-	selectFileTreeRow(a.compare.fileRows, row, &a.compare.selectedRow, &a.compare.selected)
+	chooseFileTreeRow(a.compare.fileRows, row, &a.compare.selectedRow, &a.compare.selected)
 	if a.compare.selected != previous || a.compare.selected < 0 {
 		a.clearCompareDiff()
 	}
@@ -801,13 +799,11 @@ func (a *app) compareFilesView() {
 }
 
 func (a *app) compareFileListRow(item commitFileRow, row ui.ListRow) {
-	guides := treeGuideGroups(a.compare.fileRows)
+	guides := treeGuidesOf(func() []fileTreeRow { return a.compare.fileRows })
 	if item.tree.isDirectory() {
 		ui.DynamicOn(row.Selected, func(selected bool) {
-			directory := a.fileTreeDirectoryRow(fileTreeCompareScope, item.tree, selected, func() {
-				a.compare.list.Choose(row.Index())
-				a.selectCompareFileRow(row.Index())
-			})
+			directory := a.fileTreeDirectoryRow(fileTreeCompareScope, item.tree, selected, foldOnly)
+			noContextMenu(directory)
 			guides.decorate(directory, item.tree, row)
 		})
 		return
