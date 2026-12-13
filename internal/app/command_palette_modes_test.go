@@ -84,14 +84,14 @@ func TestStashRemoteAndWorkspaceFileCommands(t *testing.T) {
 	s := newShell(nil)
 	s.tabs = []*tab{{app: h.app}}
 	s.active = 0
-	h.app.snapshot.Stashes = []repository.Stash{{Index: 0, Name: "stash@{0}: WIP on main", Recency: "2 hours ago"}}
+	h.app.snapshot.Stashes = []repository.Stash{{Index: 0, Name: "stash@{0}: WIP on main", Hash: "abc123", Recency: "2 hours ago"}}
 	h.app.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"https://example.com/team/project.git"}}}
 	h.app.code.files = []string{"README.md", "internal/app/palette.go", "docs/guide.md"}
 	h.app.code.filesLoaded = true
 	ctx := commandContext{Shell: s, App: h.app}
 	for query, id := range map[string]commandID{
-		"apply stash":  "stash/apply/0",
-		"pop stash":    "stash/pop/0",
+		"apply stash":  "stash/apply/abc123",
+		"pop stash":    "stash/pop/abc123",
 		"fetch remote": "remotes/fetch/origin",
 		"browser":      "remotes/open-web/origin",
 	} {
