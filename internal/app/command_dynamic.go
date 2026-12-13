@@ -292,17 +292,38 @@ func (s *shell) dynamicCommandSpecs(ctx commandContext) []commandSpec {
 				Group: commandGroupChanges, Prefix: '/', Glyph: editIcon,
 				Resolve: repositoryStateAllowBusy,
 				Run:     func(ctx commandContext) { ctx.App.revealChangedFile(file.Path) },
-				Actions: []commandAction{
-					{Label: "Stage or unstage this file", Run: func(ctx commandContext) {
-						ctx.App.revealChangedFile(file.Path)
-						ctx.App.toggleStageSelected()
-					}},
-					{Label: "Copy file path", Run: func(ctx commandContext) { ctx.App.notifyCopied(ctx.App.services, "file path", file.Path) }},
-				},
+				Actions: changedFileActions(a, file.Path),
 			})
 		}
 	}
 	return specs
+}
+
+func changedFileActions(a *app, path string) []commandAction {
+	copyPath := commandAction{Label: "Copy file path", Run: func(ctx commandContext) { ctx.App.notifyCopied(ctx.App.services, "file path", path) }}
+	// jj has no index to stage into.
+	if !a.canMutateGitWorkspace() {
+		return []commandAction{copyPath}
+	}
+	return []commandAction{
+		{Label: "Stage or unstage this file", Run: func(ctx commandContext) {
+			ctx.App.revealChangedFile(path)
+			ctx.App.stageOrUnstageFile(path)
+		}},
+		copyPath,
+	}
+}
+
+// stageOrUnstageFile stages the whole file when any of it is unstaged, and
+// unstages it otherwise. It goes by the path, not by the Changes list, which
+// can be filtered or folded so that the file has no row to select.
+func (a *app) stageOrUnstageFile(path string) {
+	for _, file := range a.snapshot.Files {
+		if file.Path == path {
+			a.beginStageFile(file, file.Unstaged || file.HasMergeConflicts)
+			return
+		}
+	}
 }
 
 // revealCommit selects a commit in History when that list currently shows it.
@@ -340,14 +361,20 @@ func workspaceObjectSpecs(a *app) []commandSpec {
 	for _, stash := range stashes {
 		stash := stash
 		keywords := []string{"stash", stash.Name, stash.Recency}
+		// Pins and Recent keep the ID, and a stash's position changes with
+		// every stash added or dropped; its commit does not.
+		key := stash.Hash
+		if key == "" {
+			key = stash.Name
+		}
 		specs = append(specs,
 			commandSpec{
-				ID: commandID(fmt.Sprintf("stash/apply/%d", stash.Index)), Label: "Apply stash: " + stash.Name, Format: "Apply stash: %s", FormatArgs: []string{stash.Name}, Detail: "Apply the saved changes and keep the stash",
+				ID: commandID("stash/apply/" + key), Label: "Apply stash: " + stash.Name, Format: "Apply stash: %s", FormatArgs: []string{stash.Name}, Detail: "Apply the saved changes and keep the stash",
 				Keywords: keywords, Group: commandGroupStash, Glyph: stashIcon, Resolve: repositoryState,
 				Run: func(ctx commandContext) { ctx.App.applyStash(stash) },
 			},
 			commandSpec{
-				ID: commandID(fmt.Sprintf("stash/pop/%d", stash.Index)), Label: "Pop stash: " + stash.Name, Format: "Pop stash: %s", FormatArgs: []string{stash.Name}, Detail: "Apply the saved changes and remove the stash",
+				ID: commandID("stash/pop/" + key), Label: "Pop stash: " + stash.Name, Format: "Pop stash: %s", FormatArgs: []string{stash.Name}, Detail: "Apply the saved changes and remove the stash",
 				Keywords: keywords, Group: commandGroupStash, Glyph: stashIcon, Resolve: repositoryState,
 				Run: func(ctx commandContext) { ctx.App.confirmStashMutationFor(stash, true) },
 			})

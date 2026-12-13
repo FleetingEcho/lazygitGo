@@ -143,7 +143,8 @@ func (spec commandSpec) resolve(ctx commandContext) commandState {
 			"changes/apply-patch", "changes/apply-mailbox-patch", "changes/discard-all", "changes/discard-unstaged",
 			"changes/stash-staged", "changes/stash-unstaged", "changes/stash-keep-staged",
 			"changes/hunk-stage-stage-or-unstage", "changes/hunk-discard",
-			"branches/backup", "branches/delete-stale", "branches/move-commits", "history/rebase-plan":
+			"branches/backup", "branches/delete-stale", "branches/move-commits", "history/rebase-plan",
+			"history/checkout-as-branch":
 			if !ctx.App.canMutateGitWorkspace() {
 				return commandState{}
 			}
