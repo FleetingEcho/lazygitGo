@@ -887,7 +887,7 @@ func (a *app) changedFileDiffBody(file repository.File) {
 		case current.blame != nil:
 			a.changedFileBlame(current.blame, current.uncommitted)
 		case current.diffLoading && current.slow:
-			loadingPane("Loading diff", "Loading diff…")
+			loadingPaneNow("Loading diff", "Loading diff…")
 		case current.diffLoading && current.stale != nil:
 			a.keyboardDiffViewer(current.stale)
 		case current.diffLoading:

@@ -1324,7 +1324,16 @@ func (a *app) commitRefreshButton() {
 // loadingPane centers one spinner and its message in the pane's remaining
 // space. Inline progress in toolbars, forms, and footers deliberately stays
 // compact instead of using this full-pane placeholder.
+// It waits for the read to prove slow: until then the pane is simply empty, so
+// switching between quick reads does not flicker.
 func loadingPane(label, message string) {
+	afterDelay(func() { loadingPaneNow(label, message) }, func() {
+		ui.Column().Style(s.Grow(1))
+	})
+}
+
+// loadingPaneNow is loadingPane for a caller that has already waited.
+func loadingPaneNow(label, message string) {
 	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 		ui.Spinner().Label(tr(label))
 		ui.Text(tr(message)).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.AlignSelf(s.Center))

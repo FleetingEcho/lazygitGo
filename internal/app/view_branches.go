@@ -907,7 +907,7 @@ func (a *app) branchListView() {
 func (a *app) branchHeaderView(branch repository.Branch) {
 	if !a.canMutateGitWorkspace() {
 		ui.Text(branchDisplay(branch)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true))
-		jjBookmarkBadges(branch.JJBookmark, false)
+		jjBookmarkBadges(branch.JJBookmark, false, nil)
 		if branch.Subject != "" {
 			ui.Text(branch.Subject).Style(s.TextColor(s.Palette.TextMuted))
 		}
@@ -1335,7 +1335,7 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 			}), func(state int) {
 				switch state {
 				case 1:
-					ui.Spinner().Label(tr("Loading commits"))
+					afterDelay(func() { ui.Spinner().Label(tr("Loading commits")) })
 				case 2:
 					commitCountBadge(func() (int, bool) { return len(a.branchCommits), a.branchCommitsMore })
 				}
@@ -1443,9 +1443,11 @@ func (a *app) branchCommitListFooter() {
 	}), func(state footer) {
 		switch {
 		case state.loading:
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Spinner().Label(tr("Loading older commits"))
-				mutedNote(tr("Loading older commits…"))
+			afterDelay(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Spinner().Label(tr("Loading older commits"))
+					mutedNote(tr("Loading older commits…"))
+				})
 			})
 		case state.err != "":
 			ui.Column().Style(s.Gap(2)).Children(func() {

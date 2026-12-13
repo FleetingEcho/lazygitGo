@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/egoist/mygo/ui"
 	"testing"
 	"time"
 )
@@ -44,5 +45,33 @@ func TestLoadingVisibleWaitsAndHolds(t *testing.T) {
 	// And it starts over for the next read.
 	if a.loadingVisible("k", true) {
 		t.Fatal("the next read's spinner skipped its delay")
+	}
+}
+
+// A loading pane stays empty until its read proves slow, the second time as
+// much as the first: switching between quick reads never flickers.
+func TestLoadingPaneWaitsEveryTime(t *testing.T) {
+	reading := true
+	tt := ui.NewTester(func() {
+		newUI()
+		ui.Show(live(func() bool { return reading }), func() { loadingPane("Loading diff", "Loading diff…") })
+	}, 300, 200)
+	t.Cleanup(tt.Close)
+	for read := 1; read <= 2; read++ {
+		reading = true
+		redraw()
+		tt.Frame()
+		if tt.HasText(tr("Loading diff…")) {
+			t.Fatalf("read %d showed loading at once: %v", read, tt.Texts())
+		}
+		tt.Advance(spinnerDelay)
+		tt.Frame()
+		if !tt.HasText(tr("Loading diff…")) {
+			t.Fatalf("read %d never showed loading: %v", read, tt.Texts())
+		}
+		reading = false
+		redraw()
+		tt.Frame()
+		tt.Advance(time.Second)
 	}
 }

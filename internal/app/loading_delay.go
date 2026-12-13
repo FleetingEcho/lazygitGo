@@ -3,7 +3,6 @@ package app
 import (
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -87,12 +86,12 @@ func (a *app) delayedSpinner(key string, loading func() bool, label string) {
 	})
 }
 
-// delayedLoadingPane is loadingPane that waits for the read to prove slow: until
-// then the pane is simply empty. Make it only while the read runs.
-func (a *app) delayedLoadingPane(key, label, message string) {
-	ui.Show(live(func() bool { return a.loadingVisible(key, true) }), func() {
-		loadingPane(label, message)
-	}, func() {
-		ui.Column().Style(s.Grow(1))
-	})
+// afterDelay draws content only once it has been on screen for spinnerDelay,
+// and placeholder, if any, until then. The wait starts anew each time it is
+// made, so make it only while the read runs.
+func afterDelay(content func(), placeholder ...func()) {
+	window := ui.Current()
+	due := ui.NewSignal(false)
+	window.After(spinnerDelay, func() { due.Set(true) })
+	ui.Show(due.Get, content, placeholder...)
 }

@@ -84,7 +84,7 @@ func (a *app) graphListHeader() {
 				switch {
 				case !state.room:
 				case state.filtered && state.loading:
-					ui.Spinner().Label(tr("Searching commits"))
+					afterDelay(func() { ui.Spinner().Label(tr("Searching commits")) })
 				case state.filtered && !state.failed:
 					commitCountBadge(func() (int, bool) { return len(a.visibleCommits()), a.graphFilter.more })
 				case !state.filtered && state.some:
