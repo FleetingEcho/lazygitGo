@@ -159,12 +159,21 @@ func (a *app) openListedAuthorCard(author repository.Commit, stats authorStats, 
 	card.period = period
 }
 
+// authorIdentity is the author as the row shows them, name and email, so the
+// button's name says both.
+func authorIdentity(author repository.Commit) string {
+	if author.AuthorName != "" && author.AuthorEmail != "" {
+		return fmt.Sprintf("%s <%s>", author.AuthorName, author.AuthorEmail)
+	}
+	return authorLabel(author.AuthorName, author.AuthorEmail)
+}
+
 // authorCardTrigger is the row naming an author, lit under the pointer and
 // opening their card when pressed.
 func (a *app) authorCardTrigger(author repository.Commit, coAuthor bool) ui.Element {
-	row := ui.Row().Focusable().Role(ui.RoleButton).
-		Label(trf("Show details for %s", authorLabel(author.AuthorName, author.AuthorEmail))).FocusRing(true)
-	row.Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(8), s.Padding(3, 8, 3, 4),
+	// A nav button, so Tab and the arrows reach it like the page's others.
+	row := navButtonBase().Label(trf("Show details for %s", authorIdentity(author)))
+	row.Style(s.Direction(s.Horizontal), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(8), s.Padding(3, 8, 3, 4),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 	row.OnClick(handler(func() { a.openAuthorCard(author, coAuthor) }))

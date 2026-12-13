@@ -30,7 +30,7 @@ func TestClickingTheAuthorOpensTheirDetails(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
 	commit := h.app.snapshot.Commits[0]
-	label := "Show details for " + authorLabel(commit.AuthorName, commit.AuthorEmail)
+	label := "Show details for " + authorIdentity(commit)
 	if err := h.tester.Click(label); err != nil {
 		t.Fatalf("%v: %q", err, h.texts())
 	}
