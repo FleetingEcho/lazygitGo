@@ -25,7 +25,9 @@ type codeMarkdownEditor struct {
 	doc     *mdeditor.Document
 	source  *richtext.MarkdownSource
 	// base is the document's folder on disk, empty for a revision.
-	base string
+	base     string
+	mdx      bool
+	spelling *markdownSpelling
 }
 
 func (a *app) codeMarkdownPreview(document *codeDocument) {
@@ -81,7 +83,7 @@ func (a *app) codeMarkdownState(document *codeDocument, buffer *editor.Buffer) (
 	if err != nil {
 		return nil, err
 	}
-	state := &codeMarkdownEditor{buffer: buffer, doc: doc, source: source}
+	state := &codeMarkdownEditor{buffer: buffer, doc: doc, source: source, mdx: mdx}
 	state.base = a.markdownBase(document)
 	state.doc.SetImageSettings(markdownImageSettingsIn(a.markdownImageSettings(), state.base))
 	if err := state.read(); err != nil {
@@ -108,6 +110,7 @@ func (m *codeMarkdownEditor) read() error {
 		rich.SetScrollAnchor(viewport.Anchor)
 	}
 	m.version = snapshot.Version()
+	m.spelling = newMarkdownSpelling(snapshot.String(), m.mdx)
 	return nil
 }
 
@@ -130,6 +133,7 @@ func (m *codeMarkdownEditor) write() error {
 	}
 	after = markdownWithoutNewEmpties(before, after)
 	after = markdownWithoutNewEdgeSpaces(before, after)
+	after = m.spelling.keep(m.doc.Rich().Text().Markdown(), after)
 	if before != after {
 		m.buffer.Edit(markdownBufferEdit(before, after))
 		m.version = m.buffer.Version()
