@@ -29,7 +29,7 @@ func (a *app) remoteAccessToast(err error, openLog func()) (appToast, bool) {
 		toast.title = "The remote repository was not found"
 		toast.description = tr("The address may be wrong, or your account may not have access to it. Check the remote's address, or add an access token for the host.")
 		toast.action, toast.onAction = "Set up access", a.openHostingAccess
-		toast.moreActions = append(toast.moreActions, appToastAction{label: "Manage remotes", onAction: func() { a.setWorkspaceTab(sectionBranches) }})
+		toast.moreActions = append(toast.moreActions, appToastAction{label: "Manage remotes", onAction: a.openRemoteManager})
 	case errors.Is(err, repository.ErrRemoteUnreachable):
 		toast.title = "Could not reach the remote"
 		toast.description = tr("Check your network connection, VPN or proxy, and the remote's address, then try again.")

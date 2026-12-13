@@ -23,6 +23,27 @@ func MonthLabel(t time.Time, lang string) string {
 	return t.Format("Jan")
 }
 
+// DayLabel is a month and day, for chart axes.
+func DayLabel(t time.Time, lang string) string {
+	switch Normalize(lang) {
+	case "zh-Hans", "zh-Hant", "ja":
+		return fmt.Sprintf("%d月%d日", t.Month(), t.Day())
+	case "es", "fr":
+		return fmt.Sprintf("%d %s", t.Day(), MonthLabel(t, lang))
+	default:
+		return t.Format("Jan 2")
+	}
+}
+
+// MonthYearLabel is a month and its year, for axes spanning several.
+func MonthYearLabel(t time.Time, lang string) string {
+	switch Normalize(lang) {
+	case "zh-Hans", "zh-Hant", "ja":
+		return fmt.Sprintf("%d年%d月", t.Year(), t.Month())
+	}
+	return fmt.Sprintf("%s %d", MonthLabel(t, lang), t.Year())
+}
+
 // DateTimeLabel formats a date and time without a year for recent activity.
 func DateTimeLabel(t time.Time, lang string) string {
 	lang = Normalize(lang)

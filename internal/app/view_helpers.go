@@ -1022,6 +1022,7 @@ func (a *app) closeAllForms() {
 	a.showBackupForm = false
 	a.backupStashed = backupStashNotice{}
 	a.showSafetyJournalWarning = false
+	a.remoteManager.open = false
 	a.showRemoteForm = false
 	a.showForkRemote = false
 	a.showRemoteWebURLForm = false
@@ -1094,6 +1095,7 @@ func (a *app) openFormName(inline bool) string {
 		{a.showBackupForm, "showBackupForm"},
 		{a.backupStashed.open, "backupStashed"},
 		{a.showSafetyJournalWarning, "safetyJournalWarning"},
+		{a.remoteManager.open, "remoteManager"},
 		{a.showRemoteForm, "showRemoteForm"},
 		{a.showForkRemote, "showForkRemote"},
 		{a.showRemoteWebURLForm, "showRemoteWebURLForm"},
@@ -1389,6 +1391,14 @@ func (a *app) repositoryFormModal(open *bool, width float32, title, subtitle str
 // modal's backdrop, for a shortcut the form needs while it is open.
 func (a *app) repositoryFormModalWith(open *bool, width float32, title, subtitle string,
 	icon *ui.SVG, body func(), onBackdrop func(back ui.Element)) {
+	a.repositoryFormModalUnder(open, nil, width, title, subtitle, icon, body, onBackdrop)
+}
+
+// repositoryFormModalUnder is for a dialog that opens others over itself:
+// while covered reports true, a press outside its panel belongs to the one on
+// top and does not close it.
+func (a *app) repositoryFormModalUnder(open *bool, covered func() bool, width float32, title, subtitle string,
+	icon *ui.SVG, body func(), onBackdrop func(back ui.Element)) {
 	shown := func() bool { return *open }
 	closeForm := func() { *open = false }
 	modalOverlay(shown, func() {
@@ -1404,7 +1414,11 @@ func (a *app) repositoryFormModalWith(open *bool, width float32, title, subtitle
 			panel.Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
-			panel.OnPressOutside(handler(closeForm))
+			panel.OnPressOutside(handler(func() {
+				if covered == nil || !covered() {
+					closeForm()
+				}
+			}))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),

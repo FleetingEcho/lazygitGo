@@ -293,70 +293,7 @@ func (a *app) remoteManageButtons() {
 	ui.Show(live(a.canMutateGitWorkspace), func() {
 		rowIconButton("Add remote", "Add a remote. A repository can have several.", stageIcon, a.openAddRemote)
 	})
-	// The menu is built once, so it is built again whenever the remotes change:
-	// a remote added or removed later must be in it.
-	ui.DynamicOn(live(func() string {
-		var key strings.Builder
-		for _, remote := range a.snapshot.Remotes {
-			key.WriteString(remote.Name + "\x00" + strings.Join(remote.URLs, "\x00") + "\x01")
-		}
-		return key.String()
-	}), func(string) { a.manageRemotesButton() })
-}
-
-func (a *app) manageRemotesButton() {
-	more := navButtonBase().Label(tr("Manage remotes")).Tooltip(tr("Fetch, edit or remove a remote"))
-	more.Style(s.Padding(rowIconButtonPadding), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-		s.Hover(s.Background(s.Palette.SurfaceHover)))
-	more.Children(func() {
-		ui.Icon(settingsIcon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
-	})
-	services := currentServices()
-	more.PopoverMenuButton(func(m *ui.Menu) {
-		if len(a.snapshot.Remotes) == 0 {
-			m.Item(tr("No remotes")).Disabled(true)
-			return
-		}
-		for _, remote := range a.snapshot.Remotes {
-			m.Submenu(remote.Name, func(sub *ui.Menu) { a.remoteManageMenu(sub, remote, services) })
-		}
-	})
-	keepStopArrows(more)
-}
-
-// remoteManageMenu is what can be done with one remote.
-func (a *app) remoteManageMenu(m *ui.Menu, remote repository.Remote, services uiServices) {
-	m.Item(tr("Fetch remote")).Disabled(a.actionBusy || !a.canFetchAndTag()).OnClick(handler(func() {
-		a.beginFetchRemote(remote)
-	}))
-	if a.canMutateGitWorkspace() {
-		m.Item(tr("Edit remote")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.openEditRemote(remote)
-		}))
-	}
-	m.Separator()
-	webURL := a.remoteWebAddress(remote)
-	m.Item(tr("Open in browser")).Disabled(webURL == "").OnClick(handler(func() {
-		a.openRemoteWebURL(services, remote)
-	}))
-	m.Item(tr("Copy web URL")).Disabled(webURL == "").OnClick(handler(func() {
-		a.copyRemoteWebURL(services, remote)
-	}))
-	m.Item(tr("Edit web URL")).OnClick(handler(func() {
-		a.openEditRemoteWebURL(remote)
-	}))
-	if len(remote.URLs) > 0 {
-		m.Item(tr("Copy URL")).OnClick(handler(func() {
-			a.notifyCopied(services, "remote URL", remote.URLs[0])
-		}))
-	}
-	if !a.canMutateGitWorkspace() {
-		return
-	}
-	m.Separator()
-	m.Item(tr("Remove remote")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmRemoveRemote(remote)
-	}))
+	rowIconButton("Manage remotes", "Fetch, edit or remove a remote", settingsIcon, a.openRemoteManager)
 }
 
 // noRemoteBranches says the repository has nothing to list under Remote: no
@@ -740,6 +677,9 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 	}))
 	m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.toggleRemoteBranchForBatch(entry.ref())
+	}))
+	m.Item(tr("Remove from list")).Disabled(a.actionBusy || a.jjMode()).OnClick(handler(func() {
+		a.confirmForgetRemoteBranch(entry.remote, entry.branch)
 	}))
 	m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmDeleteRemoteBranch(entry.remote, entry.branch)

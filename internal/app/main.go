@@ -1028,9 +1028,14 @@ type app struct {
 	showSafetyJournalWarning bool
 	// actionStarted and actionTitle describe the repository action running now,
 	// for the status bar's tooltip.
-	actionStarted         time.Time
-	actionTitle           string
-	renameBranch          string
+	actionStarted time.Time
+	actionTitle   string
+	renameBranch  string
+	remoteManager remoteManager
+	// remoteListWidth and remoteListCollapsed are the Manage Remotes list
+	// pane, kept while the app runs.
+	remoteListWidth       float32
+	remoteListCollapsed   bool
 	showRemoteForm        bool
 	showForkRemote        bool
 	forkRemoteOwner       string
@@ -1364,6 +1369,7 @@ func newApp(opener repositoryOpener) *app {
 		commitDetailMessage: commitMessageDetailState{height: commitMessageDefaultHeight},
 		commitFilesHeight:   150,
 		commitFilesWidth:    300,
+		remoteListWidth:     220,
 		stashFilesHeight:    180,
 		stashFilesWidth:     300,
 		stashDetailMessage:  commitMessageDetailState{height: commitMessageDefaultHeight},

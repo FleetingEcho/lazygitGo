@@ -285,7 +285,8 @@ func (a *app) confirmDeleteSelectedRemoteBranches() {
 				func(ctx context.Context, session repository.Session) error {
 					var failures []string
 					for _, entry := range entries {
-						if err := requireBranchRemoteSession(session).DeleteRemoteBranch(ctx, entry.remote.Name, entry.branch.Name); err != nil {
+						err := requireBranchRemoteSession(session).DeleteRemoteBranch(ctx, entry.remote.Name, entry.branch.Name)
+						if err = remoteDeleteError(err, entry.remote.Name, entry.branch.Name); err != nil {
 							failures = append(failures, entry.ref()+": "+safeError(err))
 						}
 					}

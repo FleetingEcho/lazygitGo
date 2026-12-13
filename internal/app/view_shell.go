@@ -221,6 +221,8 @@ func (a *app) bodyView(topInset float32) {
 	a.stashRenameModal()
 	a.reflogFilterModal()
 	a.listFilterModals()
+	// Below the forms and confirmations it opens.
+	a.remoteManagerModal()
 	a.remoteFormModal()
 	a.forkRemoteModal()
 	a.remoteWebURLFormModal()

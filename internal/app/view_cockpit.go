@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -1532,7 +1533,7 @@ func cockpitCommitChart(stats contributorRangeStats) {
 				if index == len(stats.Buckets)-1 {
 					color = s.Palette.Accent
 				}
-				from := time.Unix(stats.BucketStart+int64(index)*stats.BucketSeconds, 0).Local()
+				from := bucketDate(stats, index)
 				tip := from.Format("2006-01-02")
 				if stats.BucketSeconds > secondsPerDay {
 					tip += " – " + from.Add(time.Duration(stats.BucketSeconds-1)*time.Second).Format("2006-01-02")
@@ -1545,8 +1546,64 @@ func cockpitCommitChart(stats contributorRangeStats) {
 				})
 			}
 		})
-		ui.Text(tr("Commits over the period")).Style(smallText(2), s.TextColor(s.Palette.TextMuted))
+		cockpitChartDates(stats)
 	})
+}
+
+// bucketDate is the day a bar starts on. Half a day is added so that a change
+// of clocks does not turn a midnight into the evening before.
+func bucketDate(stats contributorRangeStats, index int) time.Time {
+	return time.Unix(stats.BucketStart+int64(index)*stats.BucketSeconds+secondsPerDay/2, 0).Local()
+}
+
+// cockpitChartDateCount is about how many dates fit under the bars.
+const cockpitChartDateCount = 7
+
+// cockpitChartDates writes dates under the bars: every bar's when there are
+// few, else every few bars'. They count back from the newest.
+func cockpitChartDates(stats contributorRangeStats) {
+	count := len(stats.Buckets)
+	step := max(1, (count+cockpitChartDateCount-1)/cockpitChartDateCount)
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(3)).Children(func() {
+		for index := 0; index < count; {
+			// The oldest slot takes what does not divide, and has no date.
+			width, label := step, ""
+			if rest := count % step; index == 0 && rest != 0 {
+				width = rest
+			} else {
+				label = chartDateLabel(stats, index)
+			}
+			ui.Column().Style(s.Width(0), s.Grow(float32(width)), s.MinWidth(0)).Children(func() {
+				text := ui.Text(label).Style(smallText(3), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				if step == 1 {
+					text.Style(s.TextAlign(s.Center))
+				}
+			})
+			index += width
+		}
+	})
+}
+
+// chartDateLabel names a bar's start as finely as the bars are wide: the day
+// for days and weeks, the month for months, with the year for longer ones.
+func chartDateLabel(stats contributorRangeStats, index int) string {
+	date := bucketDate(stats, index)
+	// Over more than a year, a day or a month alone would not say which.
+	span := int64(len(stats.Buckets)) * stats.BucketSeconds
+	switch {
+	case span > 367*secondsPerDay:
+		return i18n.MonthYearLabel(date, currentLanguage)
+	case stats.BucketSeconds <= 7*secondsPerDay:
+		return i18n.DayLabel(date, currentLanguage)
+	case stats.BucketSeconds <= 45*secondsPerDay:
+		// A bar of about a month is named by the month most of it is in.
+		middle := date.Add(time.Duration(stats.BucketSeconds/2) * time.Second)
+		if middle.Month() == time.January {
+			return strconv.Itoa(middle.Year())
+		}
+		return i18n.MonthLabel(middle, currentLanguage)
+	}
+	return i18n.MonthLabel(date, currentLanguage)
 }
 
 // cockpitDivergenceBadges shows how far the branch leads and trails its

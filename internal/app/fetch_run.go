@@ -202,7 +202,10 @@ func (a *app) fetchStatus() fetchLine {
 
 // fetchStatusLine draws fetchStatus, with the way to stop a running fetch.
 func (a *app) fetchStatusLine() {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+	// A faint band marks the line off from the list or dialog it sits under.
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true), s.Padding(6, 10), themed(func(t *ui.Theme) s.Attr {
+		return s.Of(s.Radius(t.Radius), s.Background(t.Text.Alpha(0.025)))
+	})).Children(func() {
 		muted := []s.Attr{s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true)}
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
 			ui.Text(live(func() string { return a.fetchStatus().before })).Style(muted...).Style(s.NoShrink(true))

@@ -96,6 +96,9 @@ func (a *app) reflogActionIcons(entry repository.Commit) {
 	button("Mixed reset to reflog commit", "Move the current branch here and keep changes unstaged", softResetIcon, func() {
 		a.confirmResetCommit(entry, repository.ResetMixed)
 	})
+	button("Copy as Markdown", "Copy the commit's details, message and changed files as Markdown", copyIcon, func() {
+		a.copyCommitMarkdown(entry)
+	})
 }
 
 // requestMoreReflog appends Git's next page after the last entry already
