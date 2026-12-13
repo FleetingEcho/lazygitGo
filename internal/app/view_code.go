@@ -1095,7 +1095,7 @@ func (a *app) codeDocumentHeader(document *codeDocument, column int) {
 		flatIconButton("Outline", "Symbols in the current document", fileBracesIcon, 14, 4, nil, func() {
 			a.openLanguageSymbols(document)
 		})
-		a.codeBlameButton(document)
+		a.codeBlameButton(document, column)
 		if isMarkdownDocument(document.path) {
 			// One switch for every Markdown file, so it stays on as files change.
 			shown := live(func() bool { return a.settings.MarkdownPreview })
@@ -1173,7 +1173,11 @@ func (a *app) codeHistoryButton(label, arrow, keys string, back bool) {
 
 // codeBlameButton switches between the selected-line annotation and a full
 // file blame gutter. The selected-line annotation stays visible in both modes.
-func (a *app) codeBlameButton(document *codeDocument) {
+func (a *app) codeBlameButton(document *codeDocument, column int) {
+	full := func() bool {
+		view := a.codeViewState(document, column)
+		return view != nil && document.viewBlameFull(view)
+	}
 	type state struct {
 		available bool
 		tooltip   string
@@ -1190,14 +1194,14 @@ func (a *app) codeBlameButton(document *codeDocument) {
 			tooltip = trf("Git blame failed: %s. Click to retry.", document.blameError)
 		case document.blameLoading:
 			tooltip = tr("Loading Git blame…")
-		case document.blameFull:
+		case full():
 			tooltip = tr("Hide full-file Git blame; keep the selected-line annotation")
 		}
 		return state{true, tooltip}
 	}), func(current state) {
 		if current.available {
 			flatToggleIconButton("Git Blame", current.tooltip, blameIcon, 15, 4,
-				func() bool { return document.blameFull }, func() {
+				full, func() {
 					a.toggleCodeBlame(document)
 					a.code.keepBlame = document.blameFull
 				})
@@ -1324,7 +1328,7 @@ func (a *app) codeDocumentShape(document *codeDocument, viewOnly bool, column in
 			minimap: settings.EditorMinimap, sticky: settings.EditorStickyScroll,
 			// While the file's blame shows, the source is all there is: neither
 			// preview layout has a blame column.
-			markdown: a.settings.MarkdownPreview && isMarkdownDocument(document.path) && !codeBlameShown(document),
+			markdown: a.settings.MarkdownPreview && isMarkdownDocument(document.path) && !codeBlameShown(document, a.codeViewState(document, column)),
 		}
 	}), func(current shape) {
 		switch {

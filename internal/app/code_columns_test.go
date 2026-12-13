@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func columnTabs(a *app) [][]string {
@@ -339,5 +342,73 @@ func TestCodeDropZoneTakesTheNearestEdge(t *testing.T) {
 		if got := codeDropAt(bounds, ui.Point{X: test.x, Y: test.y}).side; got != test.want {
 			t.Errorf("side at %v,%v = %d, want %d", test.x, test.y, got, test.want)
 		}
+	}
+}
+
+// Full-file blame is turned on for one column, not for the file in all of them.
+func TestCodeColumnsHaveTheirOwnFullBlame(t *testing.T) {
+	hash := strings.Repeat("a", 40)
+	session := &codeBlameTestSession{lines: []repository.BlameLine{
+		{Hash: hash, Author: "Ada", Subject: "First", Date: "2026-01-02", Text: "one"},
+		{Hash: hash, Author: "Ada", Subject: "First", Date: "2026-01-02", Text: "two"},
+	}}
+	h, document := openCodeBlameTextDocument(t, session, "one\ntwo\n")
+	h.waitFor(t, "blame", func() bool { return document.blameLoaded })
+	h.app.splitCodeRight()
+	h.refresh()
+	h.refresh()
+	views := func() (left, right *editor.State) {
+		return document.views[h.app.code.columnAt(0).id], document.views[h.app.code.columnAt(1).id]
+	}
+	press := func(column int) {
+		t.Helper()
+		var buttons []ui.Rect
+		for _, node := range h.tester.AccessAll() {
+			if node.Name == "Git Blame" {
+				buttons = append(buttons, node.Bounds)
+			}
+		}
+		if len(buttons) != 2 {
+			t.Fatalf("%d blame buttons", len(buttons))
+		}
+		b := buttons[column]
+		h.tester.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+		h.refresh()
+		h.refresh()
+	}
+	check := func(when string, wantLeft, wantRight bool) {
+		t.Helper()
+		left, right := views()
+		for _, view := range []struct {
+			name  string
+			state *editor.State
+			want  bool
+		}{{"left", left, wantLeft}, {"right", right, wantRight}} {
+			shown := len(view.state.LineAnnotations()) > 0 && view.state.LineAnnotationWidth > 0
+			hidden := len(view.state.LineAnnotations()) == 0 && view.state.LineAnnotationWidth == 0
+			if view.want && !shown || !view.want && !hidden {
+				t.Fatalf("%s: the %s column has %d annotations, width %v", when, view.name,
+					len(view.state.LineAnnotations()), view.state.LineAnnotationWidth)
+			}
+		}
+	}
+	check("at first", false, false)
+	press(0)
+	check("left on", true, false)
+	if os.Getenv("COLUMN_SHOT") != "" {
+		f, _ := os.Create(os.Getenv("COLUMN_SHOT"))
+		png.Encode(f, h.tester.Image())
+		f.Close()
+	}
+	press(1)
+	check("both on", true, true)
+	press(0)
+	check("right only", false, true)
+	// Closing the other column leaves the blame as this one has it.
+	h.app.focusCodeColumn(h.app.code.columnAt(0).id)
+	h.app.closeCodeFile("notes.txt")
+	h.refresh()
+	if !document.blameFull || len(document.state.LineAnnotations()) == 0 {
+		t.Fatal("the column that stayed lost its blame")
 	}
 }

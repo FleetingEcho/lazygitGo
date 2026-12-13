@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,8 +78,8 @@ func codeBlameAvailable(document *codeDocument) bool {
 
 // codeBlameShown says whether the document is showing its blame: the whole
 // file's, or an earlier revision reached by following a line back.
-func codeBlameShown(document *codeDocument) bool {
-	return document != nil && (document.blameFull || document.blameRevision != "" || document.blameNavigationLoading)
+func codeBlameShown(document *codeDocument, view *editor.State) bool {
+	return document != nil && (document.viewBlameFull(view) || document.blameRevision != "" || document.blameNavigationLoading)
 }
 
 func clearCodeBlameAnnotations(document *codeDocument) {
@@ -188,9 +189,8 @@ func (a *app) syncCodeBlameGutter(document *codeDocument) {
 		return
 	}
 	document.blameGutterOffsets = nil
-	if !codeBlameAvailable(document) || !document.blameEnabled || !document.blameFull ||
+	if !codeBlameAvailable(document) || !document.blameEnabled || !document.anyViewBlameFull() ||
 		!document.blameLoaded || document.state.Buffer.Modified() {
-		document.state.LineAnnotationWidth = 0
 		setCodeLineAnnotations(document, nil)
 		return
 	}
@@ -230,11 +230,6 @@ func (a *app) syncCodeBlameGutter(document *codeDocument) {
 		previousHash = blame.Hash
 	}
 	document.blameGutterOffsets = offsets
-	width := document.blameGutterWidth
-	if width <= 0 {
-		width = codeBlameGutterWidth
-	}
-	document.state.LineAnnotationWidth = width
 	setCodeLineAnnotations(document, annotations)
 }
 
@@ -267,7 +262,13 @@ func syncCodeDocumentInlays(document *codeDocument) {
 	inlays := make([]editor.Inlay, 0, len(document.languageInlays)+len(document.blameInlays))
 	inlays = append(inlays, document.languageInlays...)
 	inlays = append(inlays, document.blameInlays...)
-	document.eachView(func(view *editor.State) { view.SetInlays(inlays) })
+	document.eachView(func(view *editor.State) {
+		if view == document.state {
+			view.SetInlays(inlays)
+		} else {
+			view.SetInlays(slices.Clone(document.languageInlays))
+		}
+	})
 }
 
 func (a *app) toggleCodeBlame(document *codeDocument) {
@@ -532,6 +533,7 @@ func (a *app) disableCodeBlameAfterFault(document *codeDocument, reason string) 
 	if document != nil {
 		document.blameEnabled = false
 		document.blameFull = false
+		document.blameViews = nil
 		document.blameToken++
 		document.blameError = reason
 		document.blameNavigationLoading = false

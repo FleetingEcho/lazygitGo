@@ -128,6 +128,7 @@ type codeDocument struct {
 	blameGutterOffsets   map[int]int
 	blameGutterWidth     float32
 	blameFull            bool
+	blameViews           map[*editor.State]bool
 	// pendingFullBlame asks for the full-file blame once the file has loaded,
 	// for a document opened by the context menu's Blame action.
 	pendingFullBlame bool
@@ -982,7 +983,7 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	}
 	// Blame is a mode of the Editor: once the user turned it on, the next file
 	// opens with it showing, and it is on again when that file has loaded.
-	keepBlame := a.code.keepBlame && !document.readOnly && !document.blameFull
+	keepBlame := a.code.keepBlame && !document.readOnly && !document.blameFull && len(document.views) == 0
 	if document.loaded {
 		a.revealCodeLine(document)
 		if keepBlame {
