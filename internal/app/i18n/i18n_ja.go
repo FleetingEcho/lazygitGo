@@ -123,10 +123,10 @@ var japanese = map[string]string{
 	"The upstream has commits this branch does not. Pull to bring them in.": "上流にはこのブランチにないコミットがあります。プルして取り込んでください。",
 
 	// Picker.
-	"A native Git client, built on Lazygit":                "Lazygit ベースのネイティブ Git クライアント",
-	"Open a repository":                                    "リポジトリを開く",
+	"A native Git and Jujutsu client, built on Lazygit": "Lazygit ベースのネイティブ Git / Jujutsu クライアント",
+	"Open a repository": "リポジトリを開く",
 	"Point at a folder and press Enter, or browse to one.": "フォルダーのパスを入力して Enter を押すか、「参照」から選択してください。",
-	"YOUR GIT WORKSPACE":                                   "あなたの Git ワークスペース",
+	"YOUR GIT WORKSPACE": "あなたの Git ワークスペース",
 	"Your changes, history, branches, and remotes — all in one focused place.": "変更、履歴、ブランチ、リモートを、集中できる一つの場所に。",
 	"Open %s in editor":                                      "%s をエディターで開く",
 	"Search recent repositories":                             "最近のリポジトリを検索",

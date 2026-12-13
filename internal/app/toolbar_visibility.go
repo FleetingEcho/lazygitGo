@@ -25,10 +25,11 @@ var headerToolbarActions = []toolbarAction{
 }
 
 var statusToolbarActions = []toolbarAction{
-	{id: "pull-requests", label: "Git hosting settings"},
-	{id: "activity", label: "Activity & recovery"},
 	{id: "terminal", label: "Toggle terminal"},
+	{id: "activity", label: "Activity & recovery"},
+	{id: "pull-requests", label: "Git hosting settings"},
 	{id: "keyboard-shortcuts", label: "Keyboard shortcuts"},
+	{id: "docs", label: "Documentation"},
 	{id: "command-log", label: "Command log"},
 	{id: "resource-usage", label: "CPU and memory usage"},
 }

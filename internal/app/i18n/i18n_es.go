@@ -123,10 +123,10 @@ var spanish = map[string]string{
 	"The upstream has commits this branch does not. Pull to bring them in.": "La rama upstream tiene commits que esta rama no tiene. Haz pull para incorporarlos.",
 
 	// Picker.
-	"A native Git client, built on Lazygit":                "Un cliente nativo de Git, basado en Lazygit",
-	"Open a repository":                                    "Abrir un repositorio",
+	"A native Git and Jujutsu client, built on Lazygit": "Un cliente nativo de Git y Jujutsu, basado en Lazygit",
+	"Open a repository": "Abrir un repositorio",
 	"Point at a folder and press Enter, or browse to one.": "Indica una carpeta y pulsa Enter, o elige una con Examinar.",
-	"YOUR GIT WORKSPACE":                                   "TU ESPACIO DE TRABAJO DE GIT",
+	"YOUR GIT WORKSPACE": "TU ESPACIO DE TRABAJO DE GIT",
 	"Your changes, history, branches, and remotes — all in one focused place.": "Tus cambios, historial, ramas y remotos, todo en un solo lugar sin distracciones.",
 	"Open %s in editor":                                      "Abrir %s en el editor",
 	"Search recent repositories":                             "Buscar repositorios recientes",

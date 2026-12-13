@@ -337,7 +337,7 @@ const settingsFile = "settings.json"
 
 // defaultTheme is the palette a fresh install starts on and the fallback for
 // a stored name no theme answers to.
-const defaultTheme = "Tokyo Night"
+const defaultTheme = "Nord"
 
 const defaultHomeBackgroundOpacity = 0.24
 
@@ -349,7 +349,7 @@ const (
 	defaultFontWeight       = 400
 )
 
-// defaultSettings starts on the Tokyo Night palette, the appearance the app
+// defaultSettings starts on the Nord palette, the appearance the app
 // ships with; the settings modal tunes the theme and its metrics from there.
 func defaultSettings() appSettings {
 	base := themeChoices[defaultTheme].build()

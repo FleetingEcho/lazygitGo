@@ -471,6 +471,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.commitSelectionMode = false
 	a.commitSelection = nil
 	a.cancelTagSelection()
+	a.cancelStashSelection()
 	a.cancelChangeSelection(false)
 	a.cancelChangeSelection(true)
 	a.keyboardCopied = nil

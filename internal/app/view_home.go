@@ -184,7 +184,7 @@ func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
 		// the Home button, so the header carries the name alone.
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(appName).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true))
-			ui.Text(tr("A native Git client, built on Lazygit")).
+			ui.Text(tr("A native Git and Jujutsu client, built on Lazygit")).
 				Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 		ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), a.homeFill(homeBackdrop),

@@ -5,7 +5,7 @@
 <h1 align="center">lazygitGo</h1>
 
 <p align="center">
-  <strong>A native desktop Git client with Lazygit's engine, a visual history, and a built-in code editor.</strong>
+  <strong>A native desktop client for Git and Jujutsu, with Lazygit's engine, a visual history, and a built-in code editor.</strong>
 </p>
 
 <p align="center">
@@ -38,10 +38,12 @@
 leave the keyboard. A graphical client is easier when you need to *see* a
 history, a conflict, or a diff. lazygitGo gives you both: Lazygit's Git
 command layer, wrapped in a native window with visual tools where they help.
+[Jujutsu (jj)](https://github.com/jj-vcs/jj) repositories open in the same window.
 
 |  |  |
 | --- | --- |
 | 🎯 **Precise commits** | Stage, unstage, discard or stash individual lines across hunks. The rest of your changes stay untouched. |
+| 🥋 **Jujutsu too** | Read and change `.jj` and colocated repositories: working-copy changes, rewrites, bookmarks and the operation log. A colocated repository switches between jj and Git. |
 | 🌳 **Visual history** | Follow the commit graph and file history. Cherry-pick, squash, fix up, drop and reorder commits in batches. |
 | 🧩 **Safer conflicts** | Resolve each hunk beside the diff with Keep HEAD, Take Incoming or Both, compare Base, Current and Incoming, edit the result, and undo or reset before staging. |
 | 🔀 **Review PRs in the app** | List and filter pull and merge requests, then read their discussions, diffs and checks in the app. |
@@ -84,7 +86,7 @@ repeat them](docs/performance.md#opening-a-very-large-repository).
 
 ## Install
 
-Install [Git](https://git-scm.com/), then download the package for your system from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases).
+Install [Git](https://git-scm.com/), then download the package for your system from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases). For Jujutsu repositories, also install [jj](https://github.com/jj-vcs/jj).
 
 | System | Package |
 | --- | --- |
@@ -100,14 +102,66 @@ Then open a local repository, choose **Open SSH** for a remote Linux one, or **C
 
 ## What you can do
 
-- **Commit exactly what you mean.** Line-level staging, unified, side-by-side and image diffs, Custom Patch, and Change Courier to copy a patch to another worktree.
-- **Understand history.** Commit graph, file history, blame in a tab or the editor, bisect, Compare refs, Reflog, Branches and Worktrees pages.
-- **Reshape it safely.** Reword, squash, fixup, drop, reorder, edit an older commit, rebase `--onto`, a real Rebase TODO editor, and Undo that goes beyond commits.
-- **Resolve conflicts where you review diffs.** A side-by-side resolver, guided mode, continue preflight checks, and durable recovery of each file's original conflict.
-- **See the state at a glance.** Overview, contributors, commit heat map, branch health, Command Palette (`Ctrl/Cmd+Shift+P`), Activity Center and a Command Log of every Git command.
-- **Code without leaving Git.** Editor with language servers, fzf quick open, content search (Zoekt, ripgrep or built-in), a docked terminal and SSH workspaces on a remote Linux host.
-- **Review pull requests and use your own Git host.** Read-only in-app review for GitHub, GitLab, Bitbucket, Gitea and Forgejo, including self-hosted servers. Tokens stay in the system keychain.
-- **Automate and customize.** Agent tasks in isolated worktrees with a local CLI/RPC, custom commands, 20 colour palettes and six interface languages: English, 简体中文, 繁體中文, 日本語, Español and Français.
+### Commit exactly what you mean
+
+- Stage, unstage, discard or stash single lines and hunks, in unified, side-by-side or image diffs.
+- Fix code right inside the diff and save, without opening another editor.
+- Be warned before committing a private key, a token, `.env` or a very large file.
+- Collect files, hunks or lines from old commits into a **Custom Patch**, or send changes to another worktree. Apply and export patch and mailbox files.
+
+### Understand history
+
+- Commit list and branch graph with filters by message, author, branch and path, and search through the changed code itself.
+- **History of these lines:** select lines in the editor and list only the commits that changed them.
+- File history that follows renames, blame in a tab or in the editor, bisect, and Compare refs.
+
+### Reshape history safely
+
+- Reword, squash, fixup, drop, reorder, edit an older commit, cherry-pick and revert, one commit or many at once.
+- Rebase `--onto`, a real Rebase TODO editor, and push for branches stacked on each other.
+- Move unpushed commits to a new branch when they landed on the wrong one.
+
+### Branches, tags, stashes and worktrees
+
+- See before merging whether it can fast-forward and which files would conflict.
+- Batch actions on branches, tags, stashes, commits and reflog entries; background fetch and cleanup of branches whose upstream is gone.
+- Manage remotes, stashes, submodules and linked worktrees: open, lock, move, repair and prune.
+- Clone in full, blobless, treeless or shallow form, with sparse folders if you like.
+
+### Resolve conflicts and recover
+
+- A side-by-side resolver with Base, Current and Incoming, a guided mode and checks before you continue.
+- Undo and redo, Reflog, an optional **Safety Journal** with restore points, and recovery of each file's original conflict.
+
+### Work with Jujutsu
+
+- Open `.jj`-only and colocated repositories; switch a colocated one between jj and Git from the title bar.
+- Describe and commit the working-copy change; move, split or discard single hunks and lines.
+- Rebase, squash, split, restore, abandon, duplicate, absorb and parallelize changes.
+- Push bookmarks after a dry run, undo and redo from the operation log, and manage workspaces and sparse paths.
+- Over SSH, only colocated repositories open with jj. See the [limits](docs/guide.md#jj-repositories).
+
+### Review pull requests on your own Git host
+
+- List, filter and read pull and merge requests with their discussions, diffs and checks. The review is read-only.
+- GitHub, GitLab, Bitbucket, Gitea and Forgejo, self-hosted servers included. Tokens stay in the system keychain.
+
+### Code without leaving the app
+
+- An editor with language servers, formatting, Markdown preview and editing, and quick open.
+- Content search through a Zoekt index, ripgrep or a built-in scanner.
+- A terminal docked on any side, and SSH workspaces where Git, files, search and terminals run on the remote Linux host.
+
+### See the state at a glance
+
+- An Overview page with contributors, commit heat map, code changes and branch health, and another that watches several repositories together.
+- A Command Palette (`Ctrl/Cmd+Shift+P`) for commands, branches, commits, files and repositories, an Activity Center, and a log of every Git command.
+
+### Automate and customize
+
+- Agent tasks in isolated worktrees with a local CLI and RPC, and custom commands with placeholders and shortcuts.
+- Rebindable shortcuts, built-in and custom colour themes, and six interface languages: English, 简体中文, 繁體中文, 日本語, Español and Français.
+- A searchable user guide inside the app: the compass in the status bar.
 
 Every workflow is described in the [guide](docs/guide.md).
 
@@ -191,15 +245,17 @@ Requires Go **1.27.3** and Git. On Linux, packages use GTK 3 and AppIndicator.
 ```sh
 git clone https://github.com/FleetingEcho/lazygitGo.git
 cd lazygitGo
-go tool mygo dev      # run in development mode
-go tool mygo build    # build on macOS or Linux
+make                  # macOS and Linux: run in development mode
+make build            # macOS and Linux: build into build/
 go tool mygo build -platform windows/amd64   # build the Windows installer
 ```
+
+Without `make`, use `go tool mygo dev` and `go tool mygo build`. `make help` lists the other commands, such as `make test` (packages with uncommitted changes) and `make clean`.
 
 Before opening a pull request:
 
 ```sh
-gofmt -l . && go vet ./... && go tool mygo vet . && CGO_ENABLED=0 go test ./...
+make check && make full-test
 ```
 
 New UI strings go through `tr(...)` and need a translation in every catalog under

@@ -264,6 +264,7 @@ func (a *app) bodyView(topInset float32) {
 	a.settingsModal()
 	a.themeEditorModal()
 	a.keybindingsModal()
+	a.docsModal()
 	a.commitFilterModal()
 	a.branchListFilterModal()
 	a.historyChangesModal()
@@ -1076,10 +1077,22 @@ func (a *app) workspaceContentView(section int) {
 // repository path after a double click copies it.
 const pathCopiedFor = 500 * time.Millisecond
 
-// repositoryPathView shows the path of the open repository at the bar's left,
-// with a copy icon after it. A click on either the icon or the path copies
-// the path and puts "Copied" in its place for half a second, then the path
-// again, so it can go to a terminal or another app without a menu.
+// shortPath is the last two folders of a longer path, with "..." for the rest.
+func shortPath(path string) string {
+	separator := "/"
+	if !strings.Contains(path, "/") && strings.Contains(path, `\`) {
+		separator = `\`
+	}
+	parts := strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' })
+	if len(parts) <= 2 {
+		return path
+	}
+	return "..." + separator + strings.Join(parts[len(parts)-2:], separator)
+}
+
+// repositoryPathView shows the open repository's folder at the bar's left, as
+// a badge of its last two folders. The tooltip says the whole path, and a
+// click copies it and puts "Copied" in its place for half a second.
 func (a *app) repositoryPathView() {
 	window := ui.Current()
 	copied := func() bool { return !a.pathCopiedAt.IsZero() }
@@ -1095,26 +1108,25 @@ func (a *app) repositoryPathView() {
 		})
 	})
 	ui.Show(liveBool(func() bool { return a.snapshot.Root != "" }), func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
-			// A single click copies as a double click does: the path is one
-			// piece of text, so both are the same act and neither needs a menu.
+		button := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Padding(2, 9), s.Radius(999),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover))).
+			Label(tr("Copy repository path")).OnClick(copyPath)
+		richTooltipFunc(button, tr("Repo path"), func() richTip {
+			title := tr("Repo path")
+			if copied() {
+				title = tr("Copied repository path")
+			}
+			return richTip{Title: title, Icon: folderIcon, Mono: []string{a.snapshot.Root}}
+		})
+		button.Children(func() {
+			ui.Icon(folderIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 			ui.Text(live(func() string {
 				if copied() {
 					return tr("Copied")
 				}
-				return a.snapshot.Root
-			})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(380)).
-				Tooltip(live(func() string {
-					if copied() {
-						return tr("Copied repository path")
-					}
-					return a.snapshot.Root
-				})).OnClick(copyPath)
-			button := navButtonBase().Style(s.Padding(1), s.Hover(s.Background(s.Palette.SurfaceHover))).
-				Label(tr("Copy repository path")).Tooltip(tr("Copy the repository path to the clipboard")).OnClick(copyPath)
-			button.Children(func() {
-				ui.Icon(copyIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			})
+				return shortPath(a.snapshot.Root)
+			})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(320))
+			ui.Icon(copyIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 		})
 	})
 }
@@ -1166,16 +1178,20 @@ func (a *app) statusBar() {
 				})
 				// What is running is read only as the tip shows: the command
 				// log is copied for it.
-				richTooltipFunc(badge, a.workingTip)
+				richTooltipFunc(badge, tr("Working in the background"), a.workingTip)
 			})
-			shown(repositoryAction("pull-requests"), a.hostingSettingsButton)
+			// What is used while working comes first; setting up and help after.
 			shown(action("terminal"), a.terminalButton)
-			shown(action("keyboard-shortcuts"), func() {
-				iconButton("Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon, nil, a.openKeybindings)
-			})
 			shown(repositoryAction("activity"), func() {
 				iconButton("Activity & recovery", "Review repository operations and safely restore supported actions",
 					historyIcon, nil, a.openActivityRecovery)
+			})
+			shown(repositoryAction("pull-requests"), a.hostingSettingsButton)
+			shown(action("keyboard-shortcuts"), func() {
+				iconButton("Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon, nil, a.openKeybindings)
+			})
+			shown(action("docs"), func() {
+				iconButton("Documentation", "Documentation: features and how to use them", compassIcon, nil, a.openDocs)
 			})
 			shown(repositoryAction("command-log"), func() {
 				button := navButtonBase().Style(s.Align(s.Center), s.Gap(5), s.Padding(2, 7), radius,

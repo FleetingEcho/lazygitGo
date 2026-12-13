@@ -5,7 +5,7 @@
 <h1 align="center">lazygitGo</h1>
 
 <p align="center">
-  <strong>原生桌面 Git 客户端：Lazygit 的引擎、可视化的提交历史，以及内置代码编辑器。</strong>
+  <strong>原生桌面 Git 与 Jujutsu 客户端：Lazygit 的引擎、可视化的提交历史，以及内置代码编辑器。</strong>
 </p>
 
 <p align="center">
@@ -37,10 +37,12 @@
 [Lazygit](https://github.com/jesseduffield/lazygit) 之所以快，是因为手不用离开键盘；
 而当你需要*看清*一段历史、一处冲突或一份差异时，图形界面更直观。
 lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口，并在真正需要的地方提供可视化工具。
+[Jujutsu（jj）](https://github.com/jj-vcs/jj) 仓库也在同一个窗口里打开。
 
 |  |  |
 | --- | --- |
 | 🎯 **精确提交** | 跨多个差异块，按行暂存、取消暂存、丢弃或储藏，其余修改保持不动。 |
+| 🥋 **支持 Jujutsu** | 读写 `.jj` 仓库和与 Git 共存的仓库：工作副本改动、历史改写、书签和操作日志。共存仓库可在 jj 与 Git 之间切换。 |
 | 🌳 **直观历史** | 沿着提交图和文件历史追踪变化，批量拣选、压缩、修正、丢弃和重排提交。 |
 | 🧩 **更安全的冲突处理** | 在差异旁用 Keep HEAD、Take Incoming 或 Both 逐块解决，对照 Base、Current 和 Incoming，编辑结果，暂存前还能撤销或重置。 |
 | 🔀 **在应用内评审 PR** | 列出和筛选拉取请求与合并请求，在应用内查看讨论、差异和检查。 |
@@ -73,7 +75,7 @@ Graph 和跟随重命名的文件历史花的就是 Git 的时间：它们要遍
 
 ## 安装
 
-先安装 [Git](https://git-scm.com/)，再从[发布页](https://github.com/FleetingEcho/lazygitGo/releases)下载适合你系统的安装包。
+先安装 [Git](https://git-scm.com/)，再从[发布页](https://github.com/FleetingEcho/lazygitGo/releases)下载适合你系统的安装包。要使用 Jujutsu 仓库，还需安装 [jj](https://github.com/jj-vcs/jj)。
 
 | 系统 | 安装包 |
 | --- | --- |
@@ -89,14 +91,66 @@ Graph 和跟随重命名的文件历史花的就是 Git 的时间：它们要遍
 
 ## 你可以做什么
 
-- **准确提交你想提交的内容。** 逐行暂存，统一、左右对照和图片差异，自定义补丁，以及把补丁复制到另一个工作树的 Change Courier。
-- **看懂历史。** 提交图、文件历史、在标签页或编辑器里 blame、二分查找、比较引用、引用日志，以及分支和工作树页面。
-- **安全地整理历史。** 改写提交信息、squash、fixup、丢弃、重排、编辑较早的提交、`rebase --onto`、真实的 Rebase TODO 编辑器，以及不止于提交的撤销。
-- **在审查差异的地方解决冲突。** 左右对照的解决器、引导模式、继续前的预检，以及对每个文件原始冲突的持久恢复。
-- **一眼看清状态。** 概览、贡献者、提交热力图、分支健康、命令面板（`Ctrl/Cmd+Shift+P`）、活动中心，以及记录每条 Git 命令的命令日志。
-- **不离开 Git 也能写代码。** 带语言服务器的编辑器、fzf 快速打开、内容搜索（Zoekt、ripgrep 或内置）、可停靠的终端，以及远程 Linux 主机上的 SSH 工作区。
-- **评审拉取请求，并使用你自己的 Git 服务器。** 支持 GitHub、GitLab、Bitbucket、Gitea 和 Forgejo（含自建服务器）的只读应用内评审，令牌保存在系统钥匙串。
-- **自动化与自定义。** 在独立工作树里运行的 Agent 任务及本地 CLI/RPC、自定义命令、20 套配色，以及六种界面语言：English、简体中文、繁體中文、日本語、Español 和 Français。
+### 准确提交你想提交的内容
+
+- 在统一、左右对照或图片差异里，按行、按代码块暂存、取消暂存、丢弃或储藏。
+- 直接在差异里改代码并保存，不用切到别的编辑器。
+- 提交前发现私钥、令牌、`.env` 或超大文件会先提醒。
+- 从旧提交里挑文件、代码块或几行组成**自定义补丁**，或把改动发送到另一个工作树。可应用和导出补丁与邮件补丁。
+
+### 看懂历史
+
+- 提交列表和分支图，可按说明、作者、分支、路径过滤，也能搜索改动过的代码本身。
+- **所选行的历史：** 在编辑器里选中几行，只列出改过它们的提交。
+- 跟随重命名的文件历史、在标签页或编辑器里 blame、二分查找、比较引用。
+
+### 安全地整理历史
+
+- 改说明、squash、fixup、丢弃、重排、编辑较早的提交、cherry-pick 和 revert，单个或批量。
+- `rebase --onto`、真实的 Rebase TODO 编辑器，以及层叠分支的一并推送。
+- 提交错分支时，把未推送的提交移到新分支。
+
+### 分支、标签、储藏与工作树
+
+- 合并前就能看到能否快进、哪些文件会冲突。
+- 分支、标签、储藏、提交和引用日志支持批量操作；后台自动 fetch，批量清理上游已删除的分支。
+- 管理远程、储藏、子模块和关联工作树：打开、锁定、移动、修复、清理。
+- 克隆可选完整、blobless、treeless 或浅克隆，也可只检出指定目录。
+
+### 解决冲突与找回
+
+- 左右对照的解决器（Base、Current、Incoming）、引导模式，继续前先做检查。
+- 撤销与重做、引用日志、可开启的**安全日志**恢复点，以及每个文件原始冲突的恢复。
+
+### 使用 Jujutsu
+
+- 打开只有 `.jj` 的仓库和共存仓库；共存仓库在标题栏切换 jj 与 Git。
+- 编辑描述、提交工作副本改动；按代码块或按行移动、拆分、丢弃。
+- rebase、squash、拆分、恢复、abandon、duplicate、absorb、parallelize。
+- 先 dry-run 再推送书签，在操作日志里撤销重做，管理工作区和 sparse 路径。
+- 通过 SSH 时只有共存仓库能用 jj 打开。限制见[指南](docs/guide.md#jj-repositories)（英文）。
+
+### 在自己的 Git 服务器上看拉取请求
+
+- 列出、筛选并查看拉取请求与合并请求的讨论、差异和检查。应用内评审为只读。
+- 支持 GitHub、GitLab、Bitbucket、Gitea 和 Forgejo，含自建服务器。令牌保存在系统钥匙串。
+
+### 不离开应用也能写代码
+
+- 编辑器支持语言服务器、格式化、Markdown 预览与编辑、快速打开。
+- 内容搜索使用 Zoekt 索引、ripgrep 或内置扫描器。
+- 终端可停靠在任意一边；SSH 工作区里 Git、文件、搜索和终端都在远程 Linux 主机上运行。
+
+### 一眼看清状态
+
+- 仓库概览页显示贡献者、提交热力图、代码增减和分支健康；另有多仓库概览。
+- 命令面板（`Ctrl/Cmd+Shift+P`）查命令、分支、提交、文件和仓库，还有活动中心和每条 Git 命令的日志。
+
+### 自动化与自定义
+
+- 在独立工作树里运行的 Agent 任务及本地 CLI/RPC，带占位符和快捷键的自定义命令。
+- 可改键的快捷键、内置与自定义配色，以及六种界面语言：English、简体中文、繁體中文、日本語、Español 和 Français。
+- 应用内置可搜索的使用文档：点状态栏的指南针。
 
 各个工作流的说明见[指南](docs/guide.md)（英文）。
 
@@ -179,15 +233,17 @@ Git 快捷键作用于当前聚焦的面板，文本输入框保留正常输入�
 ```sh
 git clone https://github.com/FleetingEcho/lazygitGo.git
 cd lazygitGo
-go tool mygo dev      # 开发模式
-go tool mygo build    # 在 macOS 或 Linux 上构建
+make                  # macOS 和 Linux：开发模式运行
+make build            # macOS 和 Linux：构建到 build/
 go tool mygo build -platform windows/amd64   # 构建 Windows 安装包
 ```
+
+没有 `make` 时用 `go tool mygo dev` 和 `go tool mygo build`。`make help` 列出其他命令，例如 `make test`（测试有未提交改动的包）和 `make clean`。
 
 提交拉取请求之前：
 
 ```sh
-gofmt -l . && go vet ./... && go tool mygo vet . && CGO_ENABLED=0 go test ./...
+make check && make full-test
 ```
 
 新增的界面文字需用 `tr(...)` 包裹，并在 `internal/app/i18n*.go` 的每个语言目录中补充翻译。

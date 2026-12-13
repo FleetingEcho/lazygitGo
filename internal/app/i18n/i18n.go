@@ -204,10 +204,10 @@ var ZhHans = map[string]string{
 	"The upstream has commits this branch does not. Pull to bring them in.": "上游有此分支尚未包含的提交。拉取后即可同步。",
 
 	// Picker.
-	"A native Git client, built on Lazygit":                "基于 Lazygit 的原生 Git 客户端",
-	"Open a repository":                                    "打开仓库",
+	"A native Git and Jujutsu client, built on Lazygit": "基于 Lazygit 的原生 Git 与 Jujutsu 客户端",
+	"Open a repository": "打开仓库",
 	"Point at a folder and press Enter, or browse to one.": "输入文件夹路径并按回车，或浏览选择。",
-	"YOUR GIT WORKSPACE":                                   "你的 Git 工作区",
+	"YOUR GIT WORKSPACE": "你的 Git 工作区",
 	"Your changes, history, branches, and remotes — all in one focused place.": "你的更改、历史、分支和远程仓库，尽在一个专注的工作空间中。",
 	"Open %s in editor":                                      "在编辑器中打开 %s",
 	"Search recent repositories":                             "搜索最近的仓库",

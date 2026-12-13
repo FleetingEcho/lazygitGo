@@ -366,7 +366,17 @@ type app struct {
 	updateInfo      func() appUpdateInfo
 	// keybindingsOpen shows the shortcut reference, with the switch that
 	// turns every shortcut off; keybindingFilter narrows its list.
-	keybindingsOpen        bool
+	keybindingsOpen bool
+	// docsOpen shows the documentation, at docsPage, in docsLanguage (empty
+	// follows the interface). The rest is the state of its chapter list.
+	docsOpen               bool
+	docsGuide              int
+	docsPage               docsPage
+	docsLanguage           string
+	docsQuery              string
+	docsNavWidth           float32
+	docsNavCollapsed       bool
+	docsOpenChapters       map[int]*ui.Signal[bool]
 	keybindingsCurrentOnly bool
 	// keybindingsFocusFilter takes the keyboard into the list's filter as it
 	// opens, from the Home folder path, whose focus would else stay behind it.
@@ -571,6 +581,8 @@ type app struct {
 	commitSelectionScope string
 	tagSelectionMode     bool
 	tagSelection         map[string]bool
+	stashSelectionMode   bool
+	stashChecked         map[string]bool
 	commitSelection      map[string]bool
 	// Batch selection on the Branches page: the local branch names and the
 	// remote branches (as origin/main) that are checked.

@@ -60,29 +60,40 @@ func TestClickingTheRepositoryPathCopiesIt(t *testing.T) {
 	}
 }
 
-// The copy icon after the path copies it as the path does, so the action does
-// not depend on finding the text and the reading order stays path, action.
-func TestTheRepositoryPathCopyIconCopiesIt(t *testing.T) {
+// A long path shows its last two folders; a click still copies all of it.
+func TestTheRepositoryPathBadgeIsShort(t *testing.T) {
+	for path, want := range map[string]string{
+		"/work/project":                 "/work/project",
+		"/private/tmp/scratchpad/jj":    ".../scratchpad/jj",
+		`C:\Users\someone\code\project`: `...\code\project`,
+	} {
+		if got := shortPath(path); got != want {
+			t.Errorf("shortPath(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
+// Resting the pointer on the badge shows the whole path. The toolkit shows no
+// tip for an element without a description, which is easy to leave out.
+func TestHoveringTheRepositoryPathShowsAllOfIt(t *testing.T) {
 	h := menuTestApp(t)
-
-	path, ok := h.tester.Find("/work/project")
+	const full = "/private/tmp/scratchpad/tmp/linux"
+	h.app.snapshot.Root = full
+	redraw()
+	for range 4 {
+		h.refresh()
+	}
+	badge, ok := h.tester.Find(".../tmp/linux")
 	if !ok {
-		t.Fatalf("the status bar shows no repository path: %q", h.texts())
+		t.Fatalf("no path badge: %q", h.texts())
 	}
-	button, ok := h.tester.Find("Copy repository path")
-	if !ok {
-		t.Fatalf("the bar shows no copy icon: %q", h.texts())
-	}
-	if button.X < path.X+path.W {
-		t.Fatalf("the copy icon is at x=%v, before the path's right edge %v", button.X, path.X+path.W)
-	}
-	h.tester.ClickAt(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
+	h.tester.MoveTo(ui.Point{X: badge.X + 4, Y: badge.Y + badge.H/2})
 	h.refresh()
-
-	if got := h.tester.Clipboard(); got != "/work/project" {
-		t.Fatalf("the copy icon copied %q", got)
+	h.tester.Advance(2 * time.Second)
+	for range 3 {
+		h.refresh()
 	}
-	if _, ok := h.tester.Find("Copied"); !ok {
-		t.Fatalf("the bar does not say the path was copied: %q", h.texts())
+	if !h.tester.HasText(full) {
+		t.Fatalf("hovering the badge shows no full path: %q", h.texts())
 	}
 }

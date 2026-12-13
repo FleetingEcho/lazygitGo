@@ -20,6 +20,9 @@ type richTip struct {
 	// Notice is a warning set apart from the body, in the warning color with
 	// an icon, for the one thing the reader must not miss.
 	Notice string
+	// Icon makes the tip a colourful one: the icon, the title, the border
+	// and the Mono badges take the accent colour.
+	Icon *ui.SVG
 }
 
 // richTooltip gives anchor a tooltip of several parts. The tip is made each
@@ -31,9 +34,11 @@ func richTooltip(anchor ui.Element, tip richTip) {
 	richTooltipBase(anchor, tip.Title, func() richTip { return tip })
 }
 
-// richTooltipFunc is richTooltip for a tip read each time it shows.
-func richTooltipFunc(anchor ui.Element, tip func() richTip) {
-	richTooltipBase(anchor, "", tip)
+// richTooltipFunc is richTooltip for a tip read each time it shows. name
+// describes the anchor; without one the toolkit shows no tooltip at all.
+func richTooltipFunc(anchor ui.Element, name string, tip func() richTip) {
+	anchor.Description(name)
+	richTooltipBase(anchor, name, tip)
 }
 
 func richTooltipBase(anchor ui.Element, name string, read func() richTip) {
@@ -44,12 +49,20 @@ func richTooltipBase(anchor ui.Element, name string, read func() richTip) {
 		t.Style(s.Padding(8, 10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 2, Blur: 10, Color: s.RGBA(0, 0, 0, 0.25)}), s.Margin(0, 0, 6, 0), s.MaxWidth(440),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
+		title, mono, fill, border := s.Palette.Text, s.Palette.Text, float32(0.12), float32(0.3)
+		if tip.Icon != nil {
+			title, mono, fill, border = s.Palette.Accent, s.Palette.Accent, 0.2, 0.65
+			t.Style(s.BorderColor(s.Palette.Accent.Alpha(0.7)))
+		}
 		t.Children(func() {
 			ui.Column().Style(s.Gap(6)).Children(func() {
 				if tip.Title != "" || tip.Shortcut != "" {
 					ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+						if tip.Icon != nil {
+							ui.Icon(tip.Icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+						}
 						if tip.Title != "" {
-							ui.Text(tip.Title).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.Grow(1))
+							ui.Text(tip.Title).Style(s.FontWeight(s.Bold), s.TextColor(title), s.Grow(1))
 						}
 						if tip.Shortcut != "" {
 							pickerKeyHint(tip.Shortcut)
@@ -69,9 +82,9 @@ func richTooltipBase(anchor ui.Element, name string, read func() richTip) {
 				if len(tip.Mono) > 0 {
 					ui.Column().Style(s.Gap(4)).Children(func() {
 						for _, value := range tip.Mono {
-							ui.Box().Style(s.Padding(2, 7), rounded, s.Background(s.Palette.Accent.Alpha(0.12)),
-								s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.3))).Children(func() {
-								text := ui.Text(value).Style(small, s.TextColor(s.Palette.Text))
+							ui.Box().Style(s.Padding(2, 7), rounded, s.Background(s.Palette.Accent.Alpha(fill)),
+								s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(border))).Children(func() {
+								text := ui.Text(value).Style(small, s.TextColor(mono))
 								if tip.Font != "" {
 									text.Style(s.Font(tip.Font))
 								}
