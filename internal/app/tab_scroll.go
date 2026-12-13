@@ -93,24 +93,25 @@ func stripTabFace(chosen bool) s.Attr {
 	return s.Hover(s.Background(s.Palette.Background.Alpha(0.45)))
 }
 
-// tabFoot is how wide the curve is on each side of a tab's foot, and the room
-// a tab keeps there so the curve stays inside it.
+// tabFoot is how far the curve at each side of a tab's foot reaches. It is
+// painted over the tabs beside it and takes no room of its own.
 const tabFoot = tabRadius
 
-// tabPadding is a tab's padding: its own, and the room of the curves of its
-// foot. The first tab of a strip has none on the left.
+// tabPadding is a tab's padding and the rounding of its hover shade. The first
+// tab of a strip is square on the left, where it meets the strip's end.
 func tabPadding(first bool, top, right, bottom, left float32) s.Attr {
 	if first {
-		return s.Of(s.Padding(top, right+tabFoot, bottom, left), s.Radius(0, tabRadius, 0, 0))
+		return s.Of(s.Padding(top, right, bottom, left), s.Radius(0, tabRadius, 0, 0))
 	}
-	return s.Of(s.Padding(top, right+tabFoot, bottom, left+tabFoot), s.Radius(tabRadius, tabRadius, 0, 0))
+	return s.Of(s.Padding(top, right, bottom, left), s.Radius(tabRadius, tabRadius, 0, 0))
 }
 
 // drawShapedTab paints the chosen tab of a strip in the pane's color, its
 // outline curving out at the foot into the rule under the strip, as one piece
-// with what it shows. The first of a strip that starts at its pane's edge takes
-// that edge for its left side, and rounds as the pane does when atCorner says
-// the strip is in the pane's corner.
+// with what it shows. The first of a strip stands against its left end. With
+// atCorner, the strip starts at its pane's edge, which is that tab's left side,
+// and the tab rounds as the pane does while atCorner says it is in the corner.
+// Without, the tab draws a straight left side of its own.
 func drawShapedTab(tab ui.Element, first bool, chosen, atCorner func() bool) {
 	ui.Watch(chosen, func(_, _ bool) { tab.Repaint() })
 	tab.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -119,26 +120,40 @@ func drawShapedTab(tab ui.Element, first bool, chosen, atCorner func() bool) {
 		}
 		theme := p.Theme()
 		corner := float32(tabRadius)
-		left, right := r.X+tabFoot+0.5, r.X+r.W-tabFoot-0.5
-		// The top edge runs just above the strip, where the pane's edge is.
-		top, foot := r.Y-0.5, r.Y+r.H-0.5
+		left, right := r.X+0.5, r.X+r.W-0.5
+		// At a pane's edge the top runs just above the strip, on the pane's
+		// border; elsewhere nothing is there, and it is drawn inside.
+		top, foot := r.Y+0.5, r.Y+r.H-0.5
+		if atCorner != nil {
+			top = r.Y - 0.5
+		}
 		outline := func(path *ui.Path) {
 			if first {
-				if ui.Untrack(atCorner) {
+				switch {
+				case atCorner == nil:
+					path.MoveTo(left, r.Y+r.H).LineTo(left, top+corner).
+						QuadTo(left, top, left+corner, top)
+				case ui.Untrack(atCorner):
 					corner = theme.Radius + 3
+					path.MoveTo(r.X+corner, top)
+				default:
+					path.MoveTo(r.X+corner, top)
 				}
-				path.MoveTo(r.X+corner, top)
 			} else {
-				path.MoveTo(r.X, foot).QuadTo(left, foot, left, foot-tabFoot).
+				path.MoveTo(left-tabFoot, foot).QuadTo(left, foot, left, foot-tabFoot).
 					LineTo(left, top+corner).QuadTo(left, top, left+corner, top)
 			}
 			path.LineTo(right-tabRadius, top).QuadTo(right, top, right, top+tabRadius).
-				LineTo(right, foot-tabFoot).QuadTo(right, foot, r.X+r.W, foot)
+				LineTo(right, foot-tabFoot).QuadTo(right, foot, right+tabFoot, foot)
 		}
 		var face, edge ui.Path
 		outline(&face)
-		face.LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H)
-		if first {
+		start := r.X
+		if !first {
+			start = left - tabFoot
+		}
+		face.LineTo(right+tabFoot, r.Y+r.H).LineTo(start, r.Y+r.H)
+		if first && atCorner != nil {
 			face.LineTo(r.X, top+corner).QuadTo(r.X, top, r.X+corner, top)
 		}
 		face.Close()

@@ -562,7 +562,7 @@ func (a *app) commitSubject(index int) string {
 const (
 	diffFullscreenDetailsMinHeight  = float32(60)
 	diffFullscreenDetailsSplitInset = float32(2)
-	diffRegionMinHeight             = float32(236) // 200 for the diff plus the tab strip above it
+	diffRegionMinHeight             = float32(200 + diffTabHeight + 2) // 200 for the diff plus the tab strip above it
 )
 
 // openDiffFullscreen shows the active diff over the whole window, for reading

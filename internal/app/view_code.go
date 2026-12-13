@@ -1228,7 +1228,7 @@ func (a *app) codeTabs(id int) {
 			})
 			tabs := ui.TabsBase(selected)
 			barTab(tabs.List)
-			tabs.List.Style(s.Direction(s.Horizontal), s.Gap(0), s.Padding(0, 4, 0, 0))
+			tabs.List.Style(s.Direction(s.Horizontal), s.Gap(0), s.Padding(0, tabFoot, 0, 0))
 			var made []ui.Element
 			tabs.List.Children(func() {
 				for index, path := range column().tabs {
@@ -1239,7 +1239,7 @@ func (a *app) codeTabs(id int) {
 						a.closeCodeFile(path)
 					})
 					chosen := func() bool { return column().activeTab == index }
-					tab := tabs.Tab().Style(s.Gap(6), s.Align(s.Center), tabPadding(index == 0, 8, 8, 9, 10),
+					tab := tabs.Tab().Style(s.Gap(6), s.Align(s.Center), tabPadding(index == 0, 8, 4, 9, 10),
 						s.Dynamic(func() s.Attr {
 							trackUI()
 							return stripTabFace(chosen())
