@@ -804,6 +804,8 @@ func (a *app) behaviorSettings() {
 			a.hotkeysSwitch()
 			preference("Reopen my repositories when the app starts", "Remember the open repository tabs, and open them all again the next time the app starts",
 				func() bool { return a.settings.RestoreTabs }, func(on bool) { a.settings.RestoreTabs = on })
+			preference("Resume my workspace", "Reopen each repository on its last page with its filters, selection and scroll position",
+				func() bool { return a.settings.RestoreWorkspace }, func(on bool) { a.settings.RestoreWorkspace = on })
 			ui.Divider()
 			a.closeBehaviorSetting()
 			ui.Divider()

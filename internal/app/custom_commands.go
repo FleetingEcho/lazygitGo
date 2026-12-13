@@ -280,14 +280,19 @@ func runTrustedShellCommand(ctx context.Context, root, command string) (string, 
 // to emit as it arrives. One writer serves stdout and stderr, so they stay
 // interleaved in order exactly as CombinedOutput would keep them.
 type lockedOutput struct {
-	mu   sync.Mutex
-	buf  bytes.Buffer
-	emit func(string)
+	mu    sync.Mutex
+	buf   bytes.Buffer
+	emit  func(string)
+	limit int
 }
 
 func (o *lockedOutput) Write(p []byte) (int, error) {
 	o.mu.Lock()
-	o.buf.Write(p)
+	if o.limit > 0 {
+		o.buf.Write(p[:min(len(p), o.limit-o.buf.Len())])
+	} else {
+		o.buf.Write(p)
+	}
 	o.mu.Unlock()
 	if o.emit != nil {
 		o.emit(string(p))
@@ -304,11 +309,14 @@ func (o *lockedOutput) String() string {
 // runTrustedShellCommandStream is runTrustedShellCommand that also reports
 // output while the command runs.
 func runTrustedShellCommandStream(ctx context.Context, root, command string, emit func(string)) (string, error) {
+	return runShellWithOutput(ctx, root, command, &lockedOutput{emit: emit})
+}
+
+func runShellWithOutput(ctx context.Context, root, command string, output *lockedOutput) (string, error) {
 	cmd := repository.ShellCommand(ctx, command)
 	cmd.Dir = root
 	repository.ConfigureBackgroundCommand(cmd)
 	proc.ConfigureCustomCancellation(cmd)
-	output := &lockedOutput{emit: emit}
 	cmd.Stdout = output
 	cmd.Stderr = output
 	err := cmd.Run()

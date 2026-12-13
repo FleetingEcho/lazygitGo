@@ -81,6 +81,8 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 		return
 	}
 
+	a.saveWorkspacePosition()
+	a.resume = workspaceResume{}
 	a.overviewCommitTarget = commit
 	a.stopRepositoryWatch()
 	a.repositoryWork.Cancel()
@@ -103,10 +105,14 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	generation := a.generation
 	a.state = stateLoading
 	a.errMessage = ""
+	resumeDir := ""
+	if a.settings.RestoreWorkspace && a.startSectionOnce == 0 && commit.Hash == "" {
+		resumeDir = a.pathUserData
+	}
 
 	go func() {
 		defer a.recoverBackground()
-		a.openRepository(ctx, path, generation, policy)
+		a.openRepository(ctx, path, generation, policy, resumeDir)
 	}()
 }
 
@@ -114,7 +120,7 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 // its core read completes, then fills history and ancillary data in a second
 // read. Sessions that do not offer the progressive path keep their original
 // one-snapshot behavior, including the fakes used by actions and UI tests.
-func (a *app) openRepository(ctx context.Context, path string, generation uint64, policy openPolicy) {
+func (a *app) openRepository(ctx context.Context, path string, generation uint64, policy openPolicy, resumeDir string) {
 	session, err := a.opener.Open(ctx, path)
 	if err != nil {
 		a.update(func() {
@@ -153,6 +159,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			return session.Snapshot(ctx)
 		})
 		readTime := time.Since(readStart)
+		resume := loadWorkspacePosition(resumeDir, session, snapshot, path)
 		a.update(func() {
 			if generation != a.generation {
 				closeRepositorySession(session)
@@ -165,6 +172,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			}
 			a.cancelOpen = nil
 			a.performance.statusRead = readTime
+			a.resume = resume
 			a.installOpenedRepository(session, snapshot)
 			a.checkGitAfterOpen(false)
 		})
@@ -180,6 +188,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		return progressive.CoreSnapshot(ctx)
 	})
 	coreTime := time.Since(coreStart)
+	resume := loadWorkspacePosition(resumeDir, session, core, path)
 	branchFromCore := core.Head == "" && core.HeadHash != "" && core.Branch != ""
 	coreReady := make(chan uint64, 1)
 	a.update(func() {
@@ -195,13 +204,14 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			return
 		}
 		a.performance.statusRead = coreTime
+		a.resume = resume
 		a.installOpenedRepository(session, core)
 		if canDeferFileStats && core.FileStatsDeferred {
 			a.loadOpeningFileStats(a.repositoryWork.Context(), opening, core.Files, generation)
 		}
 		a.checkGitAfterOpen(false)
 		a.repositoryDetailsLoading = true
-		if branchFromCore && !a.graphFilter.defaulted {
+		if branchFromCore && !a.graphFilter.defaulted && !a.resume.active {
 			a.openDefaultCommitFilters(core.Branch)
 		}
 		coreReady <- a.snapshotSeq
@@ -269,7 +279,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		// The lightweight core has no worktree metadata. Now that the current
 		// checkout is known, retain its identity on its recent-repository card.
 		a.rememberOpened(a.path)
-		if !branchFromCore {
+		if !branchFromCore && !a.resume.active {
 			a.applyDefaultCommitFilters(a.snapshot)
 		}
 		a.snapshotSeq++
@@ -278,6 +288,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		}
 		a.resetReflogPaging(a.snapshot)
 		a.restoreSelection(selected)
+		a.resumeBranch()
 	})
 }
 
@@ -470,6 +481,9 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.repositoryDetailsLoading = false
 	a.location = openedLocation(session, snapshot, a.path)
 	a.path = a.location.String()
+	if !a.settings.RestoreWorkspace || a.startSectionOnce != 0 || a.overviewCommitTarget.Hash != "" || a.editorOnlyWorkspace() {
+		a.resume = workspaceResume{}
+	}
 	a.ensureVisibleSection()
 	if a.editorOnlyWorkspace() {
 		a.rememberOpenedFolder(a.path)
@@ -487,6 +501,8 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 		switch start := a.repositoryStartSection(); {
 		case a.overviewCommitTarget.Hash != "":
 			a.openOverviewCommitInHistory(a.overviewCommitTarget)
+		case a.resume.active:
+			a.resumeWorkspace(start)
 		case start == sectionCode:
 			if a.startSectionOnce == sectionCode+1 {
 				a.setWorkspaceTab(sectionCode)
@@ -515,6 +531,9 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 // resetRepositoryState clears everything a frame would read from the
 // repository that was open before, so a new one starts with its own choices.
 func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
+	a.bisectRun = bisectRunUI{}
+	a.bisectStashed = false
+	a.savedFilters = savedFilterUI{}
 	a.jjDraft = jjDraft{}
 	a.resetHistoryChanges()
 	a.shutdownLocalTransfers()
@@ -534,7 +553,9 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	// default to, and keeps every commit.
 	a.historyFilter.reset()
 	a.graphFilter.reset()
-	a.applyDefaultCommitFilters(snapshot)
+	if !a.resume.active {
+		a.applyDefaultCommitFilters(snapshot)
+	}
 	a.filterOpen = false
 	a.authorsToken++
 	a.authors = nil
@@ -1604,6 +1625,8 @@ func (a *app) prepareShutdown(done func(bool)) {
 // shutdown releases everything the open repository held, leaving the app on
 // the picker, so another repository can be opened without restarting.
 func (a *app) shutdown() {
+	a.saveWorkspacePosition()
+	a.resume = workspaceResume{}
 	a.openTerminalOnReady = false
 	a.stopOverview()
 	a.generation++
@@ -1612,7 +1635,10 @@ func (a *app) shutdown() {
 		a.customCommandCancel()
 		a.customCommandCancel = nil
 	}
-	if done := a.customCommandDone; done != nil {
+	for _, done := range []<-chan struct{}{a.customCommandDone, a.bisectRun.done} {
+		if done == nil {
+			continue
+		}
 		// Cancellation and joining are different operations. The UI must not
 		// return from shutdown while context cancellation is still unwinding
 		// a descendant. Every successful job closes this channel before exit.

@@ -533,6 +533,7 @@ type app struct {
 	// active section on screen and a narrow restore rail within reach.
 	navPaneCollapsed bool
 	workspaceTab     int
+	resume           workspaceResume
 	cockpit          cockpitUIState
 	changeRequests   changeRequestsUIState
 	// smallToolbarActions makes the buttons drawn through renderActionControl
@@ -637,6 +638,7 @@ type app struct {
 	historyChanges historyChangesState
 	lineHistory    lineHistoryState
 	filterOpen     bool
+	savedFilters   savedFilterUI
 	filterTarget   int
 	// authors are the repository's commit authors the filter offers, read
 	// when the modal opens or is refreshed.
@@ -1101,6 +1103,7 @@ type app struct {
 	// a slower message read after the form closes or switches to another commit.
 	showCommitRewordForm bool
 	showBisectForm       bool
+	bisectRun            bisectRunUI
 	bisectBadCommit      repository.Commit
 	bisectBadRef         string
 	bisectStash          bool

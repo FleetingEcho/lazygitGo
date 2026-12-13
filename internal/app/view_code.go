@@ -1331,8 +1331,19 @@ func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdo
 		return document.state.CursorPos().Line
 	}, func(_, _ int) { follow() })
 	view := func() {
-		a.keyboardPane("code-editor", editor.View(document.state)).Label(tr("Code editor")).
+		element := a.keyboardPane("code-editor", editor.View(document.state)).Label(tr("Code editor")).
 			Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
+		if document.path == a.resume.Code {
+			// The first layout replaces estimated line heights. Apply the
+			// saved offset once the editor has measured its viewport.
+			ui.AfterFrame(func() {
+				if document.path == a.resume.Code && document.loaded && document.state.ViewportHeight() > 0 {
+					document.state.SetScrollY(max(0, a.resume.CodeY))
+					a.resume.Code = ""
+					element.Repaint()
+				}
+			})
+		}
 	}
 	source := view
 	if minimap {
