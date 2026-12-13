@@ -113,6 +113,7 @@ Then open a local repository, choose **Open SSH** for a remote Linux one, or **C
 - Commit list and branch graph with filters by message, author, branch and path, and search through the changed code itself.
 - **History of these lines:** select lines in the editor and list only the commits that changed them.
 - File history that follows renames, blame in a tab or in the editor, bisect, and Compare refs.
+- Author details: press an author or a contributor for their photo, email address and share of the history, and count their commits over any period.
 
 ### Reshape history safely
 
@@ -168,7 +169,8 @@ Every workflow is described in the [guide](docs/guide.md).
 
 <table>
   <tr>
-    <td colspan="2" align="center"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="Overview: contributors, commit activity, languages, branch health and the working tree" width="50%"></a><br><sub>Overview</sub></td>
+    <td width="50%"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="Overview: contributors, commit activity, languages, branch health and the working tree"></a><br><sub>Overview</sub></td>
+    <td width="50%"><a href="docs/screenshots/contributor.png"><img src="docs/screenshots/contributor.png" alt="Author details over a commit: a large photo, the email address and their share of the history"></a><br><sub>Author details</sub></td>
   </tr>
   <tr>
     <td width="50%"><a href="docs/screenshots/changes.png"><img src="docs/screenshots/changes.png" alt="Changes: staged and unstaged files, a commit box and a side-by-side diff"></a><br><sub>Changes</sub></td>
