@@ -827,6 +827,140 @@ func TestOverviewHeatmapIsCentredInAWideCard(t *testing.T) {
 	}
 }
 
+// overviewWithPeople opens the Overview of a repository with this many active
+// contributors, named Person 1 (the most active) upwards.
+func overviewWithPeople(t *testing.T, people int, width, height float32) *harness {
+	t.Helper()
+	h, _ := menuTestAppWithCalls(t)
+	now := time.Now().Unix()
+	summary := repository.ContributorSummary{FirstCommit: now - 100, LastCommit: now}
+	for i := range people {
+		times := make([]int64, people-i)
+		for j := range times {
+			times[j] = now - int64(j+1)
+		}
+		summary.Contributors = append(summary.Contributors, repository.Contributor{
+			Name: fmt.Sprintf("Person %d", i+1), Email: fmt.Sprintf("p%d@x", i+1), Commits: len(times), CommitTimes: times,
+		})
+		summary.TotalCommits += len(times)
+	}
+	h.app.session = insightsSession{summarySession: summarySession{fakeSession: h.app.session.(fakeSession), summary: summary}}
+	h.app.setWorkspaceTab(sectionOverview)
+	h.tester.Resize(width, height)
+	h.refresh()
+	h.waitFor(t, "the history reads", func() bool { return h.app.cockpit.contributors.loaded })
+	h.refresh()
+	return h
+}
+
+// personCard is where the card or row of the person at this rank is.
+func personCard(t *testing.T, h *harness, rank, people int) ui.Rect {
+	t.Helper()
+	label := fmt.Sprintf("Person %d — %s", rank, contributorCountLabel(people-rank+1))
+	info, ok := h.tester.AccessNamed(label)
+	if !ok {
+		t.Fatalf("%q is missing: %q", label, h.texts())
+	}
+	return info.Bounds
+}
+
+// The people cards keep the same gap between them at any size of window.
+func TestOverviewContributorCardsKeepTheirGaps(t *testing.T) {
+	for _, size := range [][2]float32{{1040, 700}, {1280, 560}, {1280, 800}, {1600, 2400}, {2560, 1300}} {
+		h := overviewWithPeople(t, 4, size[0], size[1])
+		one, two, three, four := personCard(t, h, 1, 4), personCard(t, h, 2, 4), personCard(t, h, 3, 4), personCard(t, h, 4, 4)
+		card, ok := h.tester.Find("Contributors")
+		if !ok || four.Y+four.H > card.Y+card.H {
+			t.Errorf("%.0fx%.0f: the people run out of their card: %+v, card %+v", size[0], size[1], four, card)
+		}
+		for name, gap := range map[string]float32{
+			"between 1 and 2": two.X - (one.X + one.W), "between 3 and 4": four.X - (three.X + three.W),
+			"between 1 and 3": three.Y - (one.Y + one.H), "between 2 and 4": four.Y - (two.Y + two.H),
+		} {
+			if gap < 7.5 || gap > 8.5 {
+				t.Errorf("%.0fx%.0f: the gap %s is %.1f, want 8 (%+v %+v %+v)", size[0], size[1], name, gap, one, two, three)
+			}
+		}
+	}
+}
+
+// Fewer than four people sit in the middle of the room the cards have.
+func TestOverviewFewContributorCardsAreCentred(t *testing.T) {
+	full := overviewWithPeople(t, 4, 1600, 2400)
+	left, right := personCard(t, full, 1, 4), personCard(t, full, 4, 4)
+	midX, midY := (left.X+right.X+right.W)/2, (left.Y+right.Y+right.H)/2
+	for people := 1; people <= 3; people++ {
+		h := overviewWithPeople(t, people, 1600, 2400)
+		first := personCard(t, h, 1, people)
+		last := personCard(t, h, people, people)
+		x := (first.X + first.W/2)
+		if people == 2 {
+			x = (first.X + last.X + last.W) / 2
+		}
+		if people == 3 {
+			x = last.X + last.W/2
+		}
+		y := (first.Y + last.Y + last.H) / 2
+		if x < midX-3 || x > midX+3 || y < midY-3 || y > midY+3 {
+			t.Errorf("%d people are centred on %.0f,%.0f, want %.0f,%.0f (%+v %+v)", people, x, y, midX, midY, first, last)
+		}
+		if first.H > cockpitContributorCardHeight+1 || first.W > left.W+14 {
+			t.Errorf("%d people: a card grew to %+v, four have %+v", people, first, left)
+		}
+	}
+}
+
+// The list view names the twenty most active people and scrolls them inside
+// the card, without making it taller.
+func TestOverviewContributorsSwitchToAList(t *testing.T) {
+	h := overviewWithPeople(t, 25, 1600, 1300)
+	h.app.pathUserData = t.TempDir()
+	chart, _ := h.tester.AccessNamed("Commits over the period")
+	if err := h.tester.Click("Show contributors as a list"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !h.tester.HasText("Top 20 of 25 active") {
+		t.Fatalf("the list has no heading: %q", h.texts())
+	}
+	one, two := personCard(t, h, 1, 25), personCard(t, h, 2, 25)
+	if two.Y < one.Y+one.H || one.W < 500 {
+		t.Errorf("the people are not rows: %+v %+v", one, two)
+	}
+	personCard(t, h, 20, 25)
+	if !loadAppSettings(h.app.pathUserData).ContributorsList {
+		t.Error("the list view was not remembered")
+	}
+	if _, ok := h.tester.AccessNamed("Person 21 — " + contributorCountLabel(5)); ok {
+		t.Error("the list names more than twenty people")
+	}
+	if after, _ := h.tester.AccessNamed("Commits over the period"); after.Bounds.H != chart.Bounds.H {
+		t.Errorf("the list changed the card's height: chart %.0f, was %.0f", after.Bounds.H, chart.Bounds.H)
+	}
+	if err := h.tester.Click("Show contributors as cards"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	personCard(t, h, 4, 25)
+	if loadAppSettings(h.app.pathUserData).ContributorsList {
+		t.Error("going back to cards was not remembered")
+	}
+}
+
+// The first read of a repository has the checked-out branch but not yet the
+// list of branches: the cards follow it rather than count every branch.
+func TestOverviewFollowsTheCheckoutBeforeTheBranchListArrives(t *testing.T) {
+	a := newApp(nil)
+	a.snapshot.HeadBranch = &repository.Branch{Name: "main", Head: true}
+	a.syncCockpitBranch()
+	if a.cockpit.contributors.branch != "main" || a.cockpit.contributors.branchInput == "" {
+		t.Errorf("Contributors counts %q (%q)", a.cockpit.contributors.branch, a.cockpit.contributors.branchInput)
+	}
+	if got := a.syncHeatBranch(); got != "main" || a.cockpit.insights.heatSelLabel == "" {
+		t.Errorf("Commit activity counts %q (%q)", got, a.cockpit.insights.heatSelLabel)
+	}
+}
+
 // The Overview reads its data only once it is opened, and its refresh button
 // reads everything again.
 func TestOverviewLoadsOnlyWhenOpenedAndRefreshes(t *testing.T) {

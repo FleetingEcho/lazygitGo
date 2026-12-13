@@ -48,6 +48,9 @@ var contributorRanges = []contributorRange{
 // cockpitTopContributors is how many people the overview names; more crowd it.
 const cockpitTopContributors = 4
 
+// cockpitListContributors is how many the card's list names.
+const cockpitListContributors = 20
+
 type contributorShare struct {
 	Contributor repository.Contributor
 	Commits     int

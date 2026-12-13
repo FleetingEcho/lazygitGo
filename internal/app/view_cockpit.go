@@ -97,6 +97,19 @@ func contributorReadSince(period int, now time.Time) int64 {
 	return now.AddDate(0, 0, -2*contributorRanges[period].days).Unix()
 }
 
+// cockpitCurrentBranch is the checked-out branch the Overview's cards follow,
+// "" while HEAD is detached. The first read of a repository names it before the
+// branch list arrives; known is false while neither has.
+func (a *app) cockpitCurrentBranch() (name string, known bool) {
+	if len(a.snapshot.Branches) > 0 {
+		return a.currentBranchName(), true
+	}
+	if a.snapshot.HeadBranch != nil {
+		return a.snapshot.HeadBranch.Name, true
+	}
+	return "", false
+}
+
 // syncCockpitBranch makes the Overview follow the checked-out branch until the
 // user picks another one in the branch menu.
 func (a *app) syncCockpitBranch() {
@@ -104,12 +117,12 @@ func (a *app) syncCockpitBranch() {
 	if state.branchChosen {
 		return
 	}
-	// While the branches are still being read there is no checked-out branch to
-	// follow, and an empty name would mean "every branch": keep what was chosen.
-	if len(a.snapshot.Branches) == 0 {
+	// While the checkout is unknown, an empty name would mean "every branch":
+	// keep what was chosen.
+	current, known := a.cockpitCurrentBranch()
+	if !known {
 		return
 	}
-	current := a.currentBranchName()
 	label := ""
 	if current != "" {
 		label = current + " (" + tr("current") + ")"
@@ -1220,13 +1233,23 @@ type cockpitContributorsKey struct {
 	previous, people, ranked int
 	share                    int
 	buckets, top             string
+	list                     bool
+}
+
+// shownContributors is how many people the Contributors card names in its
+// current view.
+func (a *app) shownContributors() int {
+	if a.settings.ContributorsList {
+		return cockpitListContributors
+	}
+	return cockpitTopContributors
 }
 
 func (a *app) cockpitContributorsKey() cockpitContributorsKey {
 	state := &a.cockpit.contributors
 	stats := state.stats
 	var top strings.Builder
-	for _, share := range stats.Top[:min(len(stats.Top), cockpitTopContributors)] {
+	for _, share := range stats.Top[:min(len(stats.Top), a.shownContributors())] {
 		fmt.Fprintf(&top, "%s\x00%s\x00%d\x00", contributorKey(share.Contributor), share.Contributor.Name, share.Commits)
 	}
 	return cockpitContributorsKey{
@@ -1234,8 +1257,17 @@ func (a *app) cockpitContributorsKey() cockpitContributorsKey {
 		total: state.summary.TotalCommits, first: state.summary.FirstCommit, loadedAt: state.loadedAt,
 		period: stats.Range, commits: stats.Commits, active: stats.Active,
 		previous: stats.PreviousCommits, people: stats.Total, ranked: len(stats.Top), share: stats.TopShare,
-		buckets: fmt.Sprint(stats.Buckets, stats.BucketStart), top: top.String(),
+		buckets: fmt.Sprint(stats.Buckets, stats.BucketStart), top: top.String(), list: a.settings.ContributorsList,
 	}
+}
+
+// showContributorsAsList picks the card's view and keeps it for the next time.
+func (a *app) showContributorsAsList(list bool) {
+	if a.settings.ContributorsList == list {
+		return
+	}
+	a.settings.ContributorsList = list
+	a.saveSettings()
 }
 
 // cockpitContributorsCard shows who has been working in a period the user
@@ -1254,6 +1286,16 @@ func (a *app) cockpitContributorsCard(wide bool) {
 			a.recomputeContributorStats()
 			a.loadCockpitContributors()
 		})
+		// A narrow card leaves the people out, so it has nothing to switch.
+		if wide {
+			list := func() bool { return a.settings.ContributorsList }
+			cockpitToggleGroup(func() {
+				cockpitViewToggle("Show contributors as cards", heatGridIcon, func() bool { return !list() },
+					func() { a.showContributorsAsList(false) })
+				cockpitViewToggle("Show contributors as a list", contributorListIcon, list,
+					func() { a.showContributorsAsList(true) })
+			})
+		}
 		if a.showContributors != nil {
 			cockpitTextLink(tr("All"), tr("View all contributors"), func() string {
 				state := &a.cockpit.contributors
@@ -1326,38 +1368,57 @@ func (a *app) cockpitContributorsBody(wide bool) {
 			ui.Text(tr("No commits in this period")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 			return
 		}
-		heading := tr("Most active")
-		if len(stats.Top) > cockpitTopContributors {
-			heading = trf("Top 4 of %d active · their share of commits %s", len(stats.Top), fmt.Sprintf("%d%%", stats.TopShare))
-		}
-		ui.Text(heading).Style(s.FontWeight(s.Bold), smallText(1))
-		// The people are small cards, two across when their names and metrics
-		// both have room, and one across in a narrower Contributors card.
-		people := stats.Top[:min(len(stats.Top), cockpitTopContributors)]
-		card := func(rank int, share contributorShare) {
-			name := authorLabel(share.Contributor.Name, share.Contributor.Email)
-			button := navButtonBase().Role(ui.RoleOption).Label(name + " — " + contributorCountLabel(share.Commits))
-			button.Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(68), s.Gap(12), s.Padding(10, 12),
-				s.Align(s.Center), s.Justify(s.Center), cockpitRadius(2), s.Background(s.Palette.SurfaceHover.Alpha(0.22)),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.7)),
-				s.Hover(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.Accent.Alpha(0.45))))
-			// The list opens on this person: the search finds them by their
-			// email, which no one else shares.
+		// open shows the whole list on one person: the search finds them by
+		// their email, which no one else shares.
+		open := func(share contributorShare) {
 			query := share.Contributor.Email
 			if query == "" {
 				query = share.Contributor.Name
 			}
-			button.OnClick(handler(func() {
-				if a.showContributors != nil {
-					a.showContributors(query)
-				}
-			}))
+			if a.showContributors != nil {
+				a.showContributors(query)
+			}
+		}
+		heading := tr("Most active")
+		switch {
+		case a.settings.ContributorsList && len(stats.Top) > cockpitListContributors:
+			heading = trf("Top %d of %d active", cockpitListContributors, len(stats.Top))
+		case !a.settings.ContributorsList && len(stats.Top) > cockpitTopContributors:
+			heading = trf("Top 4 of %d active · their share of commits %s", len(stats.Top), fmt.Sprintf("%d%%", stats.TopShare))
+		}
+		ui.Text(heading).Style(s.FontWeight(s.Bold), smallText(1))
+		if a.settings.ContributorsList {
+			a.cockpitContributorList(stats.Top[:min(len(stats.Top), cockpitListContributors)], open)
+			return
+		}
+		// The people are small cards, two across. A narrow Contributors card
+		// makes them compact rather than stacking more than it can show.
+		people := stats.Top[:min(len(stats.Top), cockpitTopContributors)]
+		const columns = 2
+		compact := a.cockpit.width < 1100
+		avatar, numberSize := float32(44), float32(20)
+		padding, gap := s.Padding(10, 12), float32(11)
+		if compact {
+			avatar, numberSize = 30, 16
+			padding, gap = s.Padding(6, 8), 7
+		}
+		card := func(rank int, share contributorShare, grow float32) {
+			name := authorLabel(share.Contributor.Name, share.Contributor.Email)
+			button := navButtonBase().Role(ui.RoleOption).Label(name + " — " + contributorCountLabel(share.Commits))
+			button.Style(s.Width(0), s.Grow(grow), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(cockpitContributorCardMinHeight), s.Gap(gap), padding,
+				s.Align(s.Center), s.Justify(s.Center), cockpitRadius(2), s.Background(s.Palette.SurfaceHover.Alpha(0.22)),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.7)),
+				s.Hover(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.Accent.Alpha(0.45))))
+			button.OnClick(handler(func() { open(share) }))
 			button.Children(func() {
-				ui.Row().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(11), s.Align(s.Center)).Children(func() {
-					a.authorAvatar(repository.Commit{AuthorName: share.Contributor.Name, AuthorEmail: share.Contributor.Email}, 44)
+				ui.Row().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(gap), s.Align(s.Center)).Children(func() {
+					a.authorAvatar(repository.Commit{AuthorName: share.Contributor.Name, AuthorEmail: share.Contributor.Email}, avatar)
 					ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 						ui.Text(name).Style(s.SingleLine(true), s.Width(s.Fill), s.MinWidth(0))
-						ui.Text(trf("Rank #%d", rank)).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+						ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+							ui.Text(trf("Rank #%d", rank)).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+							rankTrophy(rank)
+						})
 					})
 				})
 				// A large, quiet total replaces the activity bar: the exact number
@@ -1366,27 +1427,35 @@ func (a *app) cockpitContributorsBody(wide bool) {
 				if share.Commits == 1 {
 					unit = tr("commit")
 				}
-				ui.Column().Style(s.MinWidth(56), s.NoShrink(true), s.Gap(1), s.Align(s.End)).Children(func() {
-					ui.Text(groupedNumber(share.Commits)).Style(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.SingleLine(true))
-					ui.Text(unit).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+				ui.Column().Style(s.NoShrink(true), s.Gap(1), s.Align(s.End)).Children(func() {
+					ui.Text(groupedNumber(share.Commits)).Style(s.FontSize(numberSize), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.SingleLine(true))
+					// A compact card gives the room to the name; the button's own
+					// name still says what the number counts.
+					if !compact {
+						ui.Text(unit).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+					}
 				})
 			})
 		}
-		columns := 2
-		if a.cockpit.width < 1100 {
-			columns = 1
-		}
-		for start := 0; start < len(people); start += columns {
-			pair := people[start:min(start+columns, len(people))]
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Gap(8), s.Align(s.Stretch)).Children(func() {
-				for offset, share := range pair {
-					card(start+offset+1, share)
-				}
-				if len(pair) < columns {
-					ui.Box().Style(s.Width(0), s.Grow(1))
-				}
-			})
-		}
+		// The cards sit in the middle of the room they have, however few they
+		// are: a card alone on its row keeps the width of the others.
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Justify(s.Center), s.Gap(8)).Children(func() {
+			for start := 0; start < len(people); start += columns {
+				pair := people[start:min(start+columns, len(people))]
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.NoShrink(true),
+					s.MinHeight(cockpitContributorCardMinHeight), s.MaxHeight(cockpitContributorCardHeight), s.Gap(8), s.Align(s.Stretch)).Children(func() {
+					if len(pair) < columns {
+						ui.Box().Style(s.Width(0), s.Grow(1))
+						card(start+1, pair[0], 2)
+						ui.Box().Style(s.Width(0), s.Grow(1))
+						return
+					}
+					for offset, share := range pair {
+						card(start+offset+1, share, 1)
+					}
+				})
+			}
+		})
 	}
 	if wide {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Gap(16), s.Align(s.Stretch)).Children(func() {
@@ -1399,6 +1468,49 @@ func (a *app) cockpitContributorsBody(wide bool) {
 		// opens the whole list.
 		statsColumn()
 	}
+}
+
+// A row of people is never shorter than its cards, which would then cover the
+// gap to the next row, and a lone row does not stretch down the whole card.
+const (
+	cockpitContributorCardMinHeight = 68
+	cockpitContributorCardHeight    = 110
+)
+
+// trophyColors are gold, silver and bronze, for the first three places.
+var trophyColors = [...]s.Color{s.Hex("#e8b31d"), s.Hex("#a9b4c2"), s.Hex("#c9783a")}
+
+// rankTrophy draws the cup of one of the first three places after its rank.
+func rankTrophy(rank int) {
+	if rank < 1 || rank > len(trophyColors) {
+		return
+	}
+	ui.Icon(trophyIcon).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(trophyColors[rank-1]))
+}
+
+// cockpitContributorList is the most active people as rows that scroll inside
+// the card, without making it any taller.
+func (a *app) cockpitContributorList(people []contributorShare, open func(contributorShare)) {
+	ui.ScrollView().Label(tr("Most active")).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(0), s.Grow(1), s.MinHeight(144)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
+			for index, share := range people {
+				name := authorLabel(share.Contributor.Name, share.Contributor.Email)
+				row := navButtonBase().Role(ui.RoleOption).Label(name + " — " + contributorCountLabel(share.Commits))
+				row.Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(10), s.Padding(4, 10), s.Align(s.Center),
+					cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover)))
+				row.OnClick(handler(func() { open(share) }))
+				row.Children(func() {
+					ui.Row().Style(s.Width(40), s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
+						ui.Text(fmt.Sprintf("#%d", index+1)).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+						rankTrophy(index + 1)
+					})
+					a.authorAvatar(repository.Commit{AuthorName: share.Contributor.Name, AuthorEmail: share.Contributor.Email}, 24)
+					ui.Text(name).Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+					ui.Text(contributorCountLabel(share.Commits)).Style(s.NoShrink(true), smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				})
+			}
+		})
+	})
 }
 
 // cockpitCommitChart draws the period's commits as small bars, newest last,

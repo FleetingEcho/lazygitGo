@@ -108,6 +108,9 @@ type appSettings struct {
 	// RestoreTabs reopens the repositories that were open when the app last
 	// closed. It is off until the user turns it on.
 	RestoreTabs bool `json:"restoreTabs,omitempty"`
+	// ContributorsList shows the Overview's most active people as a list
+	// rather than cards.
+	ContributorsList bool `json:"contributorsList,omitempty"`
 	// RestoreWorkspace remembers the reading position even for a tab opened by hand.
 	RestoreWorkspace bool `json:"restoreWorkspace,omitempty"`
 	// DisableShortcuts switches the window's keyboard shortcuts off. The
