@@ -103,6 +103,7 @@ Git 按拓扑顺序排列提交或追踪文件重命名时，可能需要遍历�
 - 提交列表和分支图，可按说明、作者、分支、路径过滤，也能搜索改动过的代码本身。
 - **所选行的历史：** 在编辑器里选中几行，只列出改过它们的提交。
 - 跟随重命名的文件历史、在标签页或编辑器里 blame、二分查找、比较引用。
+- **作者信息：** 点提交作者或贡献者，查看头像、邮箱和在历史中的占比，还能按任意时间段统计提交数。
 
 ### 安全地整理历史
 
@@ -158,7 +159,8 @@ Git 按拓扑顺序排列提交或追踪文件重命名时，可能需要遍历�
 
 <table>
   <tr>
-    <td colspan="2" align="center"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="概览：贡献者、提交活动、语言、分支健康和工作区" width="50%"></a><br><sub>概览</sub></td>
+    <td width="50%"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="概览：贡献者、提交活动、语言、分支健康和工作区"></a><br><sub>概览</sub></td>
+    <td width="50%"><a href="docs/screenshots/contributor.png"><img src="docs/screenshots/contributor.png" alt="提交上的作者信息：大头像、邮箱地址以及在历史中的占比"></a><br><sub>作者信息</sub></td>
   </tr>
   <tr>
     <td width="50%"><a href="docs/screenshots/changes.png"><img src="docs/screenshots/changes.png" alt="变更：已暂存和未暂存的文件、提交框与左右对照的差异"></a><br><sub>变更</sub></td>
