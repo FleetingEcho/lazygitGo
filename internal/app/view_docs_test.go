@@ -139,3 +139,49 @@ func TestDocumentationOpensTheGuideOfTheRepository(t *testing.T) {
 		t.Fatalf("guide %d: %q", h.app.docsGuide, h.texts())
 	}
 }
+
+// A section of the chapter being read is scrolled to in the text on screen,
+// which is not made again: that would flash the chapter's top.
+func TestDocumentationKeepsTheTextWithinAChapter(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.settings.Language = "en"
+	h.app.openDocs()
+	settle := func() {
+		for range 6 {
+			redraw()
+			h.refresh()
+			h.tester.Advance(300 * time.Millisecond)
+		}
+	}
+	click := func(label string) {
+		if err := h.tester.Click(label); err != nil {
+			t.Fatalf("click %q: %v: %q", label, err, h.texts())
+		}
+		settle()
+	}
+	top := func() int {
+		view, ok := h.app.docsDocument.Rich().ScrollViewport()
+		if !ok {
+			t.Fatal("the text is not laid out")
+		}
+		return view.Anchor.Start
+	}
+	settle()
+	first := h.app.docsDocument
+	chapter := documentation(docsGit, "en")[0]
+	section := docsSectionLabel("1", 5, chapter.sections[4])
+	click(section)
+	at := top()
+	if h.app.docsDocument != first || at == 0 {
+		t.Fatalf("section: same text %v, top %d", h.app.docsDocument == first, at)
+	}
+	// Its chapter's row goes back to the top of the same text.
+	click("1. " + chapter.title)
+	if h.app.docsDocument != first || top() != 0 {
+		t.Fatalf("chapter: same text %v, top %d", h.app.docsDocument == first, top())
+	}
+	click("2. Getting started")
+	if h.app.docsDocument == first {
+		t.Fatal("another chapter kept the old text")
+	}
+}

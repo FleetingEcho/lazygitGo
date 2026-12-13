@@ -427,28 +427,45 @@ func docsTextPosition(text string, page docsPage) (start, end int, ok bool) {
 	return start, start + utf8.RuneCountInString(find), true
 }
 
+// docsReader makes the text again only when the chapter changes: a place in
+// the chapter being read is scrolled to, as making it again would show the
+// chapter's top for a frame.
 func (a *app) docsReader(chapters []docsChapter) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-		ui.DynamicOn(func() docsPage { trackUI(); return a.docsPage }, func(page docsPage) {
-			if page.chapter < 0 || page.chapter >= len(chapters) {
+		ui.DynamicOn(func() int { trackUI(); return a.docsPage.chapter }, func(chapter int) {
+			if chapter < 0 || chapter >= len(chapters) {
 				return
 			}
-			doc := mdeditor.NewDocument(chapters[page.chapter].text)
-			mdeditor.Editor(doc, mdeditor.Options{
-				Toolbar:    &mdeditor.ToolbarOptions{},
-				ReadOnly:   true,
-				Label:      tr("Documentation text"),
-				LineHeight: a.markdownLineHeight(),
-				FontSize:   a.markdownFontSize(),
-				Messages:   markdownEditorMessages(),
+			doc := mdeditor.NewDocument(chapters[chapter].text)
+			a.docsDocument = doc
+			// A new chapter stays unseen until it is at the place asked for.
+			placed := a.docsPage.find == ""
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Dynamic(func() s.Attr {
+				trackUI()
+				if placed {
+					return s.Opacity(1)
+				}
+				return s.Opacity(0)
+			})).Children(func() {
+				mdeditor.Editor(doc, mdeditor.Options{
+					Toolbar:    &mdeditor.ToolbarOptions{},
+					ReadOnly:   true,
+					Label:      tr("Documentation text"),
+					LineHeight: a.markdownLineHeight(),
+					FontSize:   a.markdownFontSize(),
+					Messages:   markdownEditorMessages(),
+				})
 			})
-			if page.find == "" {
-				return
-			}
 			window := ui.Current()
-			done, tries := false, 0
+			pending, tries := false, 0
+			// Runs now and for every place asked for in this chapter.
+			ui.Watch(func() int { trackUI(); return a.docsPage.jump }, func(int, int) {
+				pending, tries = true, 0
+				redraw()
+			})
 			ui.AfterFrame(func() {
-				if done {
+				page := a.docsPage
+				if !pending || page.chapter != chapter {
 					return
 				}
 				rich := doc.Rich()
@@ -456,14 +473,23 @@ func (a *app) docsReader(chapters []docsChapter) {
 					// The text is laid out a frame or two after it is made.
 					if tries++; tries < 20 {
 						window.After(16*time.Millisecond, redraw)
+					} else {
+						placed = true
+						redraw()
 					}
 					return
 				}
-				done = true
-				if start, end, ok := docsTextPosition(rich.Text().String(), page); ok {
+				pending = false
+				// With nothing to find, the chapter's top.
+				start, end, ok := 0, 0, page.find == ""
+				if !ok {
+					start, end, ok = docsTextPosition(rich.Text().String(), page)
+				}
+				if ok {
 					rich.SetSelection(start, end)
 					rich.RevealTextPosition(start, func() (float64, bool) { return 0, true })
 				}
+				placed = true
 				redraw()
 			})
 		})
