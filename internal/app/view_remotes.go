@@ -218,15 +218,11 @@ func (a *app) beginCheckoutRemoteBranch() {
 	})
 }
 
+// currentRemoteBranchSelection is the remote branch chosen on the Branches
+// page, the one the remote-branch shortcuts act on.
 func (a *app) currentRemoteBranchSelection() (repository.Remote, repository.RemoteBranch, bool) {
-	if a.selectedRemote < 0 || a.selectedRemote >= len(a.snapshot.Remotes) {
-		return repository.Remote{}, repository.RemoteBranch{}, false
-	}
-	remote := a.snapshot.Remotes[a.selectedRemote]
-	if a.selectedRemoteBranch < 0 || a.selectedRemoteBranch >= len(remote.Branches) {
-		return repository.Remote{}, repository.RemoteBranch{}, false
-	}
-	return remote, remote.Branches[a.selectedRemoteBranch], true
+	entry, ok := a.chosenTrackingBranch()
+	return entry.remote, entry.branch, ok
 }
 
 func (a *app) openRemoteBranchCheckout(remote repository.Remote, branch repository.RemoteBranch) {
@@ -253,10 +249,10 @@ func (a *app) setSelectedRemoteBranchUpstream() {
 	}
 }
 
+// checkoutSelectedRemoteBranch does what the Checkout button of the chosen
+// remote branch does.
 func (a *app) checkoutSelectedRemoteBranch() {
-	if remote, branch, ok := a.currentRemoteBranchSelection(); ok {
-		a.openRemoteBranchCheckout(remote, branch)
-	}
+	a.confirmCheckoutSelectedRemoteBranch()
 }
 
 func (a *app) confirmCheckoutRemoteBranch(remote repository.Remote, branch repository.RemoteBranch) {
