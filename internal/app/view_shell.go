@@ -218,6 +218,7 @@ func (a *app) bodyView(topInset float32) {
 	a.recoveryModal()
 	a.stashFormModal()
 	a.stashRenameModal()
+	a.authorCardModal(false)
 	a.reflogFilterModal()
 	a.listFilterModals()
 	a.remoteFormModal()

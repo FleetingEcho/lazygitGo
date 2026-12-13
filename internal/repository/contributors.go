@@ -34,9 +34,9 @@ type ContributorSummary struct {
 	LastCommit   int64
 }
 
-// contributorCommitLimit bounds the history read, so a very large repository
+// ContributorCommitLimit bounds the history read, so a very large repository
 // cannot make the contributor list a long scan.
-const contributorCommitLimit = 200000
+const ContributorCommitLimit = 200000
 
 // Contributors lists everyone who authored commits on any branch, most commits
 // first. Several names under one email are one contributor, shown under their
@@ -74,7 +74,7 @@ func (s *gitSession) ContributorSummaryBetween(ctx context.Context, branch strin
 	if !s.historyReadable(branch) {
 		return ContributorSummary{}, nil
 	}
-	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", contributorCommitLimit), "--format=%aN%x1f%aE%x1f%at"}
+	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", ContributorCommitLimit), "--format=%aN%x1f%aE%x1f%at"}
 	if since > 0 {
 		args = append(args, fmt.Sprintf("--since=%d", since))
 	}

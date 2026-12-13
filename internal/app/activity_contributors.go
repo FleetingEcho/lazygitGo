@@ -29,6 +29,10 @@ const (
 	// contributorPageSize is how many contributors are drawn at first and how
 	// many each "show more" adds.
 	contributorPageSize = 50
+
+	// contributorProfileLimit is the most search results that still get the
+	// highlighted one's picture and figures below them.
+	contributorProfileLimit = 3
 )
 
 // How the contributor list is ordered.
@@ -77,6 +81,10 @@ type contributorsState struct {
 	commitsToken   uint64
 	// commitsLimit is how many of their commits were asked for.
 	commitsLimit int
+	// commitsOf is the person whose commits the dialog over a profile lists,
+	// counted over the period it was opened for.
+	commitsOf   repository.Contributor
+	showCommits bool
 }
 
 func contributorKey(c repository.Contributor) string {
@@ -288,7 +296,33 @@ func (s *shell) moveContributor(delta int) {
 	s.activity.reveal = true
 }
 
+// searchedContributor is the one person a search names, counted over the whole
+// history so that changing the period does not change who is shown.
+func (s *shell) searchedContributor() (repository.Contributor, bool) {
+	state := &s.activity.contributors
+	needle := strings.ToLower(strings.TrimSpace(s.activity.query))
+	if needle == "" || state.unavailable || state.loading || state.err != "" {
+		return repository.Contributor{}, false
+	}
+	var found repository.Contributor
+	matches := 0
+	for _, contributor := range state.list {
+		if strings.Contains(strings.ToLower(contributor.Name), needle) ||
+			strings.Contains(strings.ToLower(contributor.Email), needle) {
+			found = contributor
+			if matches++; matches > 1 {
+				break
+			}
+		}
+	}
+	return found, matches == 1
+}
+
 func (s *shell) toggleSelectedContributor() {
+	// A profile already shows the person's commits.
+	if _, alone := s.searchedContributor(); alone {
+		return
+	}
 	list := s.shownContributors()
 	state := &s.activity.contributors
 	if state.selected >= 0 && state.selected < len(list) {
@@ -350,6 +384,11 @@ func (s *shell) contributorsList() {
 		}
 	})
 	ui.DynamicOn(live(func() string {
+		// One person's profile is made once: what follows the period inside
+		// it is redrawn on its own.
+		if contributor, alone := s.searchedContributor(); alone {
+			return fmt.Sprintf("one %q %d", contributorKey(contributor), state.token)
+		}
 		return fmt.Sprintf("%t %t %q %d %d %d %d %q %t %q %d %d %q %d", state.unavailable, state.loading, state.err,
 			state.selected, len(s.visibleContributors()), len(s.shownContributors()), state.sortBy, state.expanded,
 			state.commitsLoading, state.commitsErr, len(state.commits), state.token, s.activity.query, state.period)
@@ -362,6 +401,10 @@ func (s *shell) contributorsList() {
 					ui.Text(detail).Style(st.TextColor(st.Palette.TextMuted), st.TextAlign(st.Center), st.MaxWidth(460))
 				}
 			})
+		}
+		if contributor, alone := s.searchedContributor(); alone {
+			s.contributorProfile(contributor, true)
+			return
 		}
 		all, list := s.visibleContributors(), s.shownContributors()
 		switch {
@@ -392,7 +435,7 @@ func (s *shell) contributorsList() {
 					s.toggleContributor(contributor)
 				})
 				if expanded {
-					s.contributorCommits(contributor)
+					s.contributorCommits(contributor, true)
 				}
 			}
 			if len(all) > len(list) {
@@ -400,6 +443,166 @@ func (s *shell) contributorsList() {
 					Tooltip(trf("%d of %d contributors are shown", len(list), len(all))).
 					OnClick(handler(func() { state.limit = len(list) + contributorPageSize }))
 			}
+		})
+		// A search narrowed to a few people leaves room to show the highlighted
+		// one properly.
+		if strings.TrimSpace(s.activity.query) != "" && len(all) <= contributorProfileLimit &&
+			state.selected >= 0 && state.selected < len(list) {
+			s.contributorProfile(list[state.selected], false)
+		}
+	})
+}
+
+// contributorProfile is a contributor's picture, large, beside what the whole
+// history that was read says about them. alone stands in for their row in the
+// list: it adds their figures and commits in the period chosen above.
+func (s *shell) contributorProfile(shown repository.Contributor, alone bool) {
+	state := &s.activity.contributors
+	a := state.app
+	if a == nil {
+		return
+	}
+	author := repository.Commit{AuthorName: shown.Name, AuthorEmail: shown.Email}
+	stats := s.contributorStats(author)
+	ui.Row().Style(st.Width(st.Fill), st.Wrap(true), st.Gap(24), st.Align(st.Center), st.Justify(st.Center),
+		st.Padding(20, 8), st.NoShrink(true)).Children(func() {
+		a.authorCardPicture(author)
+		ui.Column().Style(st.Gap(10), st.Width(320), st.MaxWidth(st.Percent(100))).Children(func() {
+			ui.Text(authorLabel(shown.Name, shown.Email)).Style(st.FontSize(20), st.FontWeight(st.Bold))
+			a.authorEmailRow(shown.Email)
+			if stats.commits == 0 {
+				return
+			}
+			ui.Divider().Style(st.Width(st.Fill))
+			ui.Text(tr("All history")).Style(st.FontWeight(st.Bold))
+			authorStatLines(stats)
+			if alone {
+				s.contributorPeriodLines(shown)
+			}
+		})
+	})
+}
+
+// contributorStats counts an author against the whole history the list was
+// read from.
+func (s *shell) contributorStats(author repository.Commit) authorStats {
+	summary := repository.ContributorSummary{Contributors: s.activity.contributors.list}
+	for _, contributor := range summary.Contributors {
+		summary.TotalCommits += contributor.Commits
+	}
+	return authorStatsFor(summary, author, time.Now())
+}
+
+func (s *shell) openContributorCard(contributor repository.Contributor) {
+	a := s.activity.contributors.app
+	if a == nil {
+		return
+	}
+	author := repository.Commit{AuthorName: contributor.Name, AuthorEmail: contributor.Email}
+	a.openListedAuthorCard(author, s.contributorStats(author))
+}
+
+func (s *shell) contributorCardOpen() bool {
+	a := s.activity.contributors.app
+	return a != nil && a.authorCard.open && a.authorCard.listed
+}
+
+// contributorInPeriod is shown with only what they did in the chosen period.
+func (s *shell) contributorInPeriod(shown repository.Contributor) (repository.Contributor, bool) {
+	list := contributorsInPeriod([]repository.Contributor{shown}, s.activity.contributors.period, time.Now())
+	if len(list) == 0 {
+		return repository.Contributor{}, false
+	}
+	return list[0], true
+}
+
+func (s *shell) contributorPeriodLines(shown repository.Contributor) {
+	state := &s.activity.contributors
+	ui.DynamicOn(live(func() int { return state.period }), func(period int) {
+		if period < 0 || period >= len(contributorRanges) {
+			return
+		}
+		ui.Column().Style(st.Width(st.Fill), st.Gap(6)).Children(func() {
+			ui.Divider().Style(st.Width(st.Fill))
+			ui.Text(tr(contributorRanges[period].label)).Style(st.FontWeight(st.Bold))
+			within, ok := s.contributorInPeriod(shown)
+			if !ok {
+				mutedNote(tr("No commits in this period"))
+				return
+			}
+			row := func(label string, value func()) {
+				ui.Row().Style(st.Width(st.Fill), st.Gap(12), st.Align(st.Center)).Children(func() {
+					ui.Text(label).Style(st.TextColor(st.Palette.TextMuted), st.Grow(1))
+					value()
+				})
+			}
+			row(tr("Commits"), func() {
+				link := ui.Row().Focusable().Role(ui.RoleButton).Label(tr("Show these commits")).FocusRing(true)
+				link.Style(st.Padding(0, 4), st.Cursor(st.CursorPointer), st.Hover(st.Background(st.Palette.SurfaceHover)),
+					themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius) }))
+				link.Tooltip(tr("Show these commits"))
+				link.OnClick(handler(func() { s.showContributorCommits(within) }))
+				link.Children(func() {
+					ui.Text(fmt.Sprintf("%d", within.Commits)).
+						Style(st.TextColor(st.Palette.Accent), st.Underline(true), st.SingleLine(true))
+				})
+			})
+			row(tr("Latest commit"), func() {
+				ui.Text(contributorDate(within.LastCommit)).Style(st.SingleLine(true), st.Padding(0, 4, 0, 0))
+			})
+		})
+	})
+}
+
+// showContributorCommits reads a person's commits in the chosen period and
+// lists them in a dialog over the profile.
+func (s *shell) showContributorCommits(contributor repository.Contributor) {
+	state := &s.activity.contributors
+	state.commitsOf, state.showCommits = contributor, true
+	state.expanded, state.commits, state.commitsErr = contributorKey(contributor), nil, ""
+	s.loadContributorCommits(contributor, contributorRecentLimit)
+}
+
+func (s *shell) closeContributorCommits() {
+	state := &s.activity.contributors
+	if !state.showCommits {
+		return
+	}
+	state.showCommits, state.commitsLoading = false, false
+	state.expanded, state.commits, state.commitsErr = "", nil, ""
+	// A read still under way is for a dialog that is gone.
+	state.commitsToken++
+}
+
+func (s *shell) contributorCommitsModal() {
+	state := &s.activity.contributors
+	dismiss := handler(s.closeContributorCommits)
+	back := modalBackdrop()
+	modalEnter(back)
+	back.OverlayShortcut(0, ui.KeyEscape, dismiss)
+	back.Children(func() {
+		panel := ui.Column().Role(ui.RoleDialog).Label(tr("Commits")).Style(st.Width(720), st.MaxWidth(st.Percent(92)),
+			st.Height(520), st.MaxHeight(st.Percent(86)), st.Padding(18), st.Gap(12), st.Background(st.Palette.Background),
+			st.BorderWidth(1), st.BorderColor(st.Palette.Border), themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + 4) }))
+		panel.Children(func() {
+			a := state.app
+			if a == nil {
+				return
+			}
+			shown := state.commitsOf
+			a.dialogHeader(commitIcon, trf("Recent commits by %s", authorLabel(shown.Name, shown.Email)), func() string {
+				if state.period < 0 || state.period >= len(contributorRanges) {
+					return ""
+				}
+				return tr(contributorRanges[state.period].label)
+			}, "Close commit list", s.closeContributorCommits)
+			ui.ScrollView().Style(st.Grow(1), st.MinHeight(0)).Children(func() {
+				ui.DynamicOn(live(func() string {
+					return fmt.Sprintf("%t %q %d %d", state.commitsLoading, state.commitsErr, len(state.commits), state.commitsToken)
+				}), func(string) {
+					s.contributorCommits(state.commitsOf, false)
+				})
+			})
 		})
 	})
 }
@@ -419,8 +622,15 @@ func (s *shell) contributorRow(contributor repository.Contributor, top int, sele
 	row := activityOptionRow(label, selected, reveal)
 	muted := st.TextColor(st.Palette.TextMuted)
 	row.Children(func() {
-		s.contributorAvatar(contributor, 28)
-		ui.Column().Style(st.Gap(2), st.Grow(1), st.MinWidth(0)).Children(func() {
+		// The picture and name open the person's card; the rest of the row
+		// shows their commits.
+		person := ui.Row().Role(ui.RoleButton).
+			Label(trf("Show details for %s", authorLabel(contributor.Name, contributor.Email))).
+			Style(st.MinWidth(0), st.Shrink(1), st.Align(st.Center), st.Gap(8), st.Padding(2, 8, 2, 2),
+				st.Cursor(st.CursorPointer), st.Hover(st.Background(st.Palette.SurfaceHover)),
+				themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius) }))
+		person.OnClick(handler(func() { s.openContributorCard(contributor) }))
+		details := func() {
 			ui.Text(authorLabel(contributor.Name, contributor.Email)).Style(st.FontWeight(st.Bold), st.SingleLine(true))
 			if contributor.Email != "" && contributor.Name != "" {
 				ui.Text(contributor.Email).Style(smallText(1), st.SingleLine(true), st.MinWidth(0), muted)
@@ -428,7 +638,12 @@ func (s *shell) contributorRow(contributor repository.Contributor, top int, sele
 			// A bar against the top contributor, so the spread reads at a glance.
 			ui.Box().Style(st.Height(3), st.Width(float32(max(4, 200*contributor.Commits/top))), st.Radius(2),
 				st.Background(st.Palette.Accent.Alpha(0.55)))
+		}
+		person.Children(func() {
+			s.contributorAvatar(contributor, 36)
+			ui.Column().Style(st.Gap(2), st.MinWidth(200), st.Shrink(1)).Children(details)
 		})
+		ui.Box().Style(st.Grow(1))
 		ui.Column().Style(st.Gap(2), st.NoShrink(true), st.Align(st.End)).Children(func() {
 			ui.Text(contributorCountLabel(contributor.Commits)).Style(smallText(1), st.SingleLine(true))
 			if last := contributorDate(contributor.LastCommit); last != "" {
@@ -446,14 +661,19 @@ func (s *shell) contributorRow(contributor repository.Contributor, top int, sele
 
 // contributorCommits is the expanded part of a contributor's row: their
 // recent commits, and the ways to go on from them.
-func (s *shell) contributorCommits(contributor repository.Contributor) {
+func (s *shell) contributorCommits(contributor repository.Contributor, inList bool) {
 	state := &s.activity.contributors
 	small := smallText(1)
 	muted := st.TextColor(st.Palette.TextMuted)
-	ui.Column().Style(st.Width(st.Fill), st.Gap(2), st.Padding(0, 0, 6, 38), st.NoShrink(true)).Children(func() {
+	// Under a row of the list it is indented and names whose it is; a dialog
+	// says that in its title.
+	indent, title := float32(0), ""
+	if inList {
+		indent, title = 38, trf("Recent commits by %s", authorLabel(contributor.Name, contributor.Email))
+	}
+	ui.Column().Style(st.Width(st.Fill), st.Gap(2), st.Padding(0, 0, 6, indent), st.NoShrink(true)).Children(func() {
 		ui.Row().Style(st.Align(st.Center), st.Gap(8), st.Padding(2, 0)).Children(func() {
-			ui.Text(trf("Recent commits by %s", authorLabel(contributor.Name, contributor.Email))).
-				Style(small, muted, st.Grow(1), st.SingleLine(true), st.MinWidth(0))
+			ui.Text(title).Style(small, muted, st.Grow(1), st.SingleLine(true), st.MinWidth(0))
 			author := contributorAuthorFilter(contributor)
 			navButton(tr("Show in History")).Label(tr("Show this author's commits in History")).
 				Tooltip(tr("Narrow History to this author")).OnClick(handler(func() {
@@ -474,7 +694,7 @@ func (s *shell) contributorCommits(contributor repository.Contributor) {
 			}))
 		})
 		switch {
-		case state.commitsLoading:
+		case state.commitsLoading && len(state.commits) == 0:
 			ui.Text(tr("Reading their commits…")).Style(small, muted)
 		case state.commitsErr != "":
 			ui.Text(state.commitsErr).Style(small, st.TextColor(st.Palette.Danger))

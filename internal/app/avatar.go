@@ -39,6 +39,10 @@ var avatarTextColor = s.RGB(255, 255, 255)
 // caller owns the non-blocking cache lookup and supplies only its redraw hook,
 // never a Context or Element, so painter and widget callers share one store.
 func (a *app) authorAvatarBitmap(commit repository.Commit, invalidate func()) *ui.Bitmap {
+	return a.authorPicture(commit, false, invalidate)
+}
+
+func (a *app) authorPicture(commit repository.Commit, large bool, invalidate func()) *ui.Bitmap {
 	if a.authorAvatars == nil {
 		return nil
 	}
@@ -51,6 +55,7 @@ func (a *app) authorAvatarBitmap(commit repository.Commit, invalidate func()) *u
 				continue
 			}
 			if source, ok := avatarSourceFor(a.remoteWebAddress(remote), commit); ok {
+				source.large = large
 				bitmap := a.authorAvatars.lookup(source, invalidate)
 				found = true
 				if bitmap != nil {
