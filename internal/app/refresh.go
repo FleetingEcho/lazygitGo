@@ -151,7 +151,7 @@ func (a *app) fetchAfterOpen() {
 // closed to the tray, fetch nothing.
 func (a *app) fetchInBackground() {
 	interval := a.settings.AutoFetchInterval
-	if interval <= 0 || a.autoFetchStopped || !a.canFetchAndTag() {
+	if interval <= 0 || a.autoFetchStopped || a.fetching != nil || !a.canFetchAndTag() {
 		return
 	}
 	if a.session == nil || a.state != stateReady || a.actionBusy || a.repositoryDetailsLoading {
@@ -169,22 +169,20 @@ func (a *app) fetchInBackground() {
 // fetchRemotes fetches every remote behind the window, without the limits of
 // the automatic fetch: for when the user has just said where to fetch from.
 func (a *app) fetchRemotes() {
+	if a.fetching != nil {
+		a.fetchAgain = true
+		return
+	}
 	a.lastAutoFetch = time.Now()
 	session := a.session
 	prune := a.settings.FetchPrune
-	parent := a.repositoryWork.Context()
+	run := a.newFetchRun("")
 	go func() {
-		ctx, cancel := context.WithTimeout(parent, 3*time.Minute)
-		defer cancel()
-		var err error
-		if prune {
-			err = requireBranchRemoteSession(session).FetchPrune(ctx)
-		} else {
-			err = requireBranchRemoteSession(session).Fetch(ctx)
-		}
+		defer a.recoverBackground()
+		err := a.performFetch(run, session, prune)
 		if err != nil {
-			if parent.Err() != nil {
-				// The repository was closed under the fetch.
+			if errors.Is(err, errFetchCancelled) || errors.Is(err, context.Canceled) {
+				// Stopped by the user, or by closing the tab or the window.
 				return
 			}
 			// Trying again would only repeat the failure against the server.
@@ -193,6 +191,8 @@ func (a *app) fetchRemotes() {
 			// also announced: nothing will fetch until it is set up.
 			a.updateChanged(func() bool {
 				a.autoFetchStopped = true
+				a.stoppedRemote, a.stoppedByFailure = a.fetchName(run), true
+				a.fetchNoticeClosed = false
 				if errors.Is(err, repository.ErrAuthentication) || errors.Is(err, repository.ErrRemoteNotFound) ||
 					errors.Is(err, repository.ErrHostKeyVerification) {
 					a.notifyError(err)
@@ -207,17 +207,6 @@ func (a *app) fetchRemotes() {
 			return true
 		})
 	}()
-}
-
-// fetchFreshness says how current the ahead and behind counts are.
-func (a *app) fetchFreshness() string {
-	switch {
-	case a.autoFetchStopped:
-		return tr("Automatic fetch stopped after a failure. Press Fetch to try again.")
-	case a.lastFetched.IsZero():
-		return tr("Not fetched yet")
-	}
-	return trf("Last fetched %s", relativeTime(a.lastFetched))
 }
 
 // recoverQuietRefresh contains a failed repository read just like the generic

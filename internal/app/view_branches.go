@@ -916,9 +916,10 @@ func (a *app) branchListView() {
 			}), func() {
 				listSearchEmpty("No branches match this search")
 			}, a.branchListsPane)
-			ui.Show(live(func() bool { return a.canFetchAndTag() && len(a.snapshot.Remotes) > 0 }), func() {
-				ui.Text(live(a.fetchFreshness)).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.NoShrink(true))
-			})
+			ui.Show(live(func() bool {
+				return a.fetching != nil ||
+					a.canFetchAndTag() && len(a.snapshot.Remotes) > 0 && a.fetchStatus().text() != ""
+			}), a.fetchStatusLine)
 			// Notes and conflict marks are read when the page opens, and again
 			// when the repository has been.
 			ui.DynamicOn(live(func() uint64 { return a.snapshotSeq }), func(uint64) {
