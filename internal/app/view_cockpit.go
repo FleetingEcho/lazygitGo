@@ -883,8 +883,10 @@ func cockpitTextLink(text, label string, tooltip func() string, run func()) {
 func cockpitLoading(text string, height float32) {
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(height), s.Grow(1), s.Align(s.Center), s.Justify(s.Center),
 		s.Gap(8)).Children(func() {
-		ui.Spinner().Label(text)
-		ui.Text(text).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		afterDelay(func() {
+			ui.Spinner().Label(text)
+			ui.Text(text).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
 	})
 }
 

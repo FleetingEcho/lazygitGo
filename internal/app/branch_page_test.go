@@ -46,6 +46,8 @@ func TestBranchHistoryLoadingIsCentered(t *testing.T) {
 	}, 400, 420)
 	t.Cleanup(tester.Close)
 	tester.Frame()
+	tester.Advance(spinnerDelay)
+	tester.Frame()
 	spinner, spinnerOK := tester.Find("Loading commits")
 	message, messageOK := tester.Find("Reading the branch's history…")
 	if !spinnerOK || !messageOK {

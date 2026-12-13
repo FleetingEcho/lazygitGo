@@ -418,7 +418,7 @@ func (a *app) localBranchRow(branch repository.Branch, row ui.ListRow) {
 		}
 		ui.Text(branchDisplay(branch)).Style(s.Grow(1), s.SingleLine(true))
 		if a.jjMode() {
-			jjBookmarkBadges(branch.JJBookmark, false)
+			jjBookmarkBadges(branch.JJBookmark, false, row.Selected)
 			return
 		}
 		ahead, behind, known := aheadBehind(branch)
@@ -502,7 +502,7 @@ func (a *app) remoteBranchGroup(folded bool) {
 					if a.jjMode() {
 						if e, ok := entry(ref); ok {
 							ui.Text(e.branch.Name+"@"+e.remote.Name).Style(s.Grow(1), s.SingleLine(true)).Tooltip(ref)
-							jjBookmarkBadges(e.branch.JJBookmark, true)
+							jjBookmarkBadges(e.branch.JJBookmark, true, row.Selected)
 							return
 						}
 					}
@@ -622,7 +622,7 @@ func (a *app) remoteBranchPage(entry remoteBranchEntry) {
 					OnPointer(onDoubleClick(func() { a.notifyCopied(services, "title", entry.ref()) }))
 				ui.Badge(tr("Remote"))
 				if a.jjMode() {
-					jjBookmarkBadges(entry.branch.JJBookmark, true)
+					jjBookmarkBadges(entry.branch.JJBookmark, true, nil)
 				}
 				ui.Text(trf("On %s", entry.remote.Name)).Style(s.TextColor(s.Palette.TextMuted))
 				ui.Spacer()
@@ -664,21 +664,21 @@ func (a *app) branchSearchField(onChange func()) {
 	})
 }
 
-func jjBookmarkBadges(state repository.JJBookmarkState, remote bool) {
+func jjBookmarkBadges(state repository.JJBookmarkState, remote bool, selected func() bool) {
 	if state.WorkingCopy {
-		ui.Badge("@").Tooltip(tr("Working copy"))
+		rowBadge("@", selected).Tooltip(tr("Working copy"))
 	}
 	if state.ConflictTargets != "" {
-		ui.Badge(tr("Conflict")).Tooltip(state.ConflictTargets)
+		rowBadge(tr("Conflict"), selected).Tooltip(state.ConflictTargets)
 	}
 	if remote {
 		switch {
 		case state.PendingDeletion:
-			ui.Badge(tr("Pending deletion"))
+			rowBadge(tr("Pending deletion"), selected)
 		case state.Tracked:
-			ui.Badge(tr("Tracked"))
+			rowBadge(tr("Tracked"), selected)
 		default:
-			ui.Badge(tr("Untracked"))
+			rowBadge(tr("Untracked"), selected)
 		}
 	}
 }

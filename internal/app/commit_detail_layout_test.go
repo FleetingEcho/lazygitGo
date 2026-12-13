@@ -100,7 +100,8 @@ func TestEmptyRecoveryPointExplainsWhereItsSavedContentLives(t *testing.T) {
 	}
 }
 
-func TestEmptyCommitHidesTheFileListPane(t *testing.T) {
+// An empty commit keeps the two panes, so moving to it and on does not jump.
+func TestEmptyCommitKeepsBothPanes(t *testing.T) {
 	a := newApp(fakeOpener{})
 	commit := repository.Commit{
 		Hash:          "recovery-snapshot",
@@ -116,10 +117,37 @@ func TestEmptyCommitHidesTheFileListPane(t *testing.T) {
 	}, 860, 620)
 	t.Cleanup(tester.Close)
 	tester.Frame()
-	if tester.HasText(tr("Commit files")) {
-		t.Fatal("an empty commit still reserves a file-list pane")
+	if !tester.HasText(tr("Commit files")) {
+		t.Fatal("an empty commit dropped the file-list pane")
 	}
 	if !tester.HasText(tr("Recovery snapshot")) {
-		t.Fatal("hiding the empty file-list pane also hid the recovery explanation")
+		t.Fatal("the empty commit lost its recovery explanation")
+	}
+}
+
+// While the commit after an empty one is read, the message stays where it is,
+// and gives way to a loading indicator only if the read proves slow.
+func TestEmptyCommitNoticeHoldsWhileTheNextIsRead(t *testing.T) {
+	a := newApp(fakeOpener{})
+	commit := repository.Commit{Hash: "empty", ShortHash: "empty", Subject: "nothing"}
+	a.commitFilesHash = commit.Hash
+	a.commitFiles = []repository.CommitFile{}
+	tester := ui.NewTester(func() {
+		a.commitDetailBody(chosenCommit(&commit), "Select a commit", nil, a.historyCommitDetailViewState())
+	}, 860, 620)
+	t.Cleanup(tester.Close)
+	tester.Frame()
+
+	commit = repository.Commit{Hash: "next", ShortHash: "next", Subject: "something"}
+	a.commitFilesHash, a.commitFilesLoading = commit.Hash, true
+	redraw()
+	tester.Frame()
+	if !tester.HasText(tr("This commit changes no files")) || tester.HasText(tr("Loading diff…")) {
+		t.Fatalf("the message did not hold while reading: %q", tester.Texts())
+	}
+	tester.Advance(spinnerDelay)
+	tester.Frame()
+	if !tester.HasText(tr("Loading diff…")) {
+		t.Fatalf("a slow read shows no loading: %q", tester.Texts())
 	}
 }

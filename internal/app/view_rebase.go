@@ -143,10 +143,10 @@ func (a *app) rebaseStepRow(row ui.ListRow, step repository.OperationStep) {
 	narrow := width < 900 || (len(step.Hash) > 40 && width < 1200)
 	muted := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 	badge := func() {
-		ui.Badge(strings.ToUpper(step.Action)).Tooltip(step.Raw)
-		ui.Badge(tr(status)).Style(s.Dynamic(func() s.Attr {
+		rowBadge(strings.ToUpper(step.Action), row.Selected).Tooltip(step.Raw)
+		rowBadge(tr(status), row.Selected).Style(s.Dynamic(func() s.Attr {
 			if row.Selected() {
-				return s.TextColor(s.Palette.AccentText)
+				return s.Attr{}
 			}
 			return s.TextColor(rebaseStepStatusColor(window.Theme(), step.Status))
 		}))

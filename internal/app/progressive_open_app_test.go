@@ -65,6 +65,8 @@ func TestProgressiveOpenShowsHistoryLoadingInsteadOfEmpty(t *testing.T) {
 			t.Cleanup(tester.Close)
 			redraw()
 			tester.Frame()
+			tester.Advance(spinnerDelay)
+			tester.Frame()
 			if !tester.HasText("Reading the branch's history…") || tester.HasText("No commits yet") {
 				t.Fatalf("deferred history does not look like loading: %q", tester.Texts())
 			}

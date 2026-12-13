@@ -141,9 +141,11 @@ func (a *app) reflogListFooter() {
 	ui.DynamicOn(live(func() state { return state{a.reflogLoading, a.reflogError} }), func(now state) {
 		switch {
 		case now.loading:
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Spinner().Label(tr("Loading older reflog entries"))
-				ui.Text(tr("Loading older reflog entries…")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			afterDelay(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Spinner().Label(tr("Loading older reflog entries"))
+					ui.Text(tr("Loading older reflog entries…")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+				})
 			})
 		case now.err != "":
 			ui.Column().Style(s.Gap(2)).Children(func() {

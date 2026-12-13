@@ -336,6 +336,23 @@ func (a *app) requestStateColor(state forge.State) s.Color {
 	return s.Palette.Success
 }
 
+// rowBadge is ui.Badge in a list row. On the chosen row's accent fill the
+// badge's own grey would vanish, so its colors turn over there, as the worktree
+// list's Current mark does. selected reports whether the row is chosen; nil is for a
+// badge outside a list.
+func rowBadge[T ui.StringValue](text T, selected func() bool) ui.Element {
+	badge := ui.Badge(text)
+	if selected != nil {
+		badge.Style(themed(func(t *ui.Theme) s.Attr {
+			if !selected() {
+				return s.Attr{}
+			}
+			return s.Of(s.Background(t.AccentText), s.TextColor(t.Accent))
+		}))
+	}
+	return badge
+}
+
 // tintedChip is the outline and tint a chip takes from a colour or a token.
 func tintedChip(color s.Color, fill, border float32) s.Attr {
 	return themed(func(t *ui.Theme) s.Attr {

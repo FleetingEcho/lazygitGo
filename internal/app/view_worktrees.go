@@ -944,20 +944,20 @@ func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Eleme
 				ui.Icon(lockIcon).Style(s.FontSize(13), muted).Tooltip(tr("Locked"))
 			}
 			if worktree.Prunable {
-				ui.Badge(tr("Stale"))
+				rowBadge(tr("Stale"), row.Selected)
 			}
 			if worktree.StatusDeferred {
-				ui.Badge(live(a.deferredWorktreeStatusLabel))
+				rowBadge(live(a.deferredWorktreeStatusLabel), row.Selected)
 				return
 			}
 			if dirty := worktree.Staged + worktree.Modified + worktree.Untracked; dirty > 0 {
-				ui.Badge(trf("%d changes", dirty))
+				rowBadge(trf("%d changes", dirty), row.Selected)
 			}
 			if worktree.Ahead > 0 {
-				ui.Badge(trf("↑%d", worktree.Ahead))
+				rowBadge(trf("↑%d", worktree.Ahead), row.Selected)
 			}
 			if worktree.Behind > 0 {
-				ui.Badge(trf("↓%d", worktree.Behind))
+				rowBadge(trf("↓%d", worktree.Behind), row.Selected)
 			}
 		})
 	})

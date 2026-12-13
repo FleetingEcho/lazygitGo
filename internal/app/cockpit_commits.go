@@ -192,7 +192,9 @@ func (a *app) cockpitCommitHistoryCard() {
 		return state.branch != a.snapshot.Branch && state.loading
 	})
 	actions := func() {
-		ui.Show(loading, func() { ui.Spinner().Label(tr("Reading the history…")) })
+		ui.Show(loading, func() {
+			afterDelay(func() { ui.Spinner().Label(tr("Reading the history…")) })
+		})
 		a.cockpitCommitBranchButton()
 		ui.Show(live(func() bool { return a.sectionVisible(sectionHistory) }), func() {
 			cockpitTextLink(tr("View all"), tr("View all commit history"),

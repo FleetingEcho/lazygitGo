@@ -100,7 +100,12 @@ func commitDiffStatBlocksSized(hash string, added, deleted int, size float32, se
 			}
 			fill := s.Background(color)
 			if added == 0 && deleted == 0 {
-				fill = s.Background(s.Palette.TextMuted.Alpha(0.35))
+				fill = themed(func(t *ui.Theme) s.Attr {
+					if selected != nil && selected() {
+						return s.Background(t.AccentText.Alpha(0.55))
+					}
+					return s.Background(t.TextMuted.Alpha(0.35))
+				})
 			} else if selected != nil {
 				// On a highlighted row the squares take a shade that stands out.
 				fill = themed(func(t *ui.Theme) s.Attr {

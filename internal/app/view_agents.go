@@ -204,10 +204,10 @@ func (a *app) agentTaskListPane() {
 			}
 		}
 		list := a.keyboardList(&state.list, rows, func(r agentTaskRow) agentTaskRow { return r },
-			func(task agentTaskRow, _ ui.ListRow) {
+			func(task agentTaskRow, row ui.ListRow) {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(7, 8), s.Align(s.Center)).Children(func() {
 					ui.Text(task.title).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-					ui.Badge(tr(agentTaskStatusLabel(task.status)))
+					rowBadge(tr(agentTaskStatusLabel(task.status)), row.Selected)
 					if task.status == agentwork.StatusRunning {
 						ui.Text(tr("●")).Style(s.TextColor(s.Palette.Success))
 					}

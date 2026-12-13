@@ -487,9 +487,11 @@ func (a *app) commitListFooter(target int) {
 		muted := s.Of(s.TextColor(s.Palette.TextMuted), smallText(1))
 		switch {
 		case state.loading:
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Spinner().Label(tr(loading))
-				ui.Text(tr(loading + "…")).Style(muted)
+			afterDelay(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Spinner().Label(tr(loading))
+					ui.Text(tr(loading + "…")).Style(muted)
+				})
 			})
 		case state.err != "":
 			ui.Column().Style(s.Gap(2)).Children(func() {
@@ -554,8 +556,8 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
 				// The IDs stay whole in a narrow list; the author gives way.
 				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.Shrink(0))
-				jjCommitMarks(commit, secondary)
-				ui.Show(marked, func() { ui.Badge(tr("Rebase base")) })
+				jjCommitMarks(commit, secondary, row.Selected)
+				ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
 				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.MinWidth(0))
 				if relTime(commit.UnixTimestamp) != "" {
 					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true), s.Shrink(0))
@@ -578,22 +580,22 @@ func commitSubject(commit repository.Commit) string {
 }
 
 // jjCommitMarks shows what jj knows about a commit and Git does not.
-func jjCommitMarks(commit repository.Commit, secondary s.Attr) {
+func jjCommitMarks(commit repository.Commit, secondary s.Attr, selected func() bool) {
 	if commit.ChangeID == "" {
 		return
 	}
 	ui.Text(commit.ChangeID[:min(len(commit.ChangeID), 8)]).Style(secondary, s.SingleLine(true), s.Shrink(0)).Tooltip(tr("jj change ID"))
 	if commit.WorkingCopy {
-		ui.Badge(tr("Working copy")).Style(s.Shrink(0))
+		rowBadge(tr("Working copy"), selected).Style(s.Shrink(0))
 	}
 	if commit.Conflict {
-		ui.Badge(tr("Conflict")).Style(s.Shrink(0))
+		rowBadge(tr("Conflict"), selected).Style(s.Shrink(0))
 	}
 	if commit.Empty {
-		ui.Badge(tr("Empty")).Style(s.Shrink(0))
+		rowBadge(tr("Empty"), selected).Style(s.Shrink(0))
 	}
 	if commit.Immutable {
-		ui.Badge(tr("Immutable")).Style(s.Shrink(0))
+		rowBadge(tr("Immutable"), selected).Style(s.Shrink(0))
 	}
 }
 
@@ -659,7 +661,7 @@ func (a *app) historyListHeader() {
 				case !state.room:
 				case !state.filtered:
 				case state.loading:
-					ui.Spinner().Label(tr("Searching commits"))
+					afterDelay(func() { ui.Spinner().Label(tr("Searching commits")) })
 				case !state.failed:
 					commitCountBadge(func() (int, bool) { return len(a.historyFilter.matches), a.historyFilter.more })
 				}
@@ -1199,26 +1201,22 @@ func (a *app) commitFilesAndDiff(chosen func() (repository.Commit, bool), state 
 		commit, _ := chosen()
 		return commit
 	}
+	// A commit with no files keeps both panes, the list saying 0: swapping them
+	// for one message made moving between commits jump.
 	type shape struct {
-		waiting, unread, empty bool
-		err                    string
-		commit                 string
+		waiting, unread bool
+		err             string
 	}
 	ui.DynamicOn(live(func() shape {
 		files := *state.files
-		now := shape{
+		return shape{
 			waiting: *state.filesLoading && files == nil,
 			unread:  files == nil,
-			empty:   files != nil && len(files) == 0 && !*state.filesLoading && *state.filesError == "",
 			err:     *state.filesError,
 		}
-		if now.empty {
-			now.commit = commit().Hash
-		}
-		return now
 	}), func(now shape) {
 		if now.waiting {
-			a.delayedLoadingPane("commit-files-pane", "Loading commit details", "Loading commit details…")
+			loadingPane("Loading commit details", "Loading commit details…")
 			return
 		}
 		if now.err != "" {
@@ -1232,12 +1230,6 @@ func (a *app) commitFilesAndDiff(chosen func() (repository.Commit, bool), state 
 					state.requestDetails(commit())
 				}))
 			})
-			return
-		}
-		if now.empty {
-			// Once an empty result is final, a zero-row file list and its
-			// divider have nothing to offer. The explanation takes the pane.
-			emptyCommitNotice(ui.Untrack(commit))
 			return
 		}
 		a.commitDetailsSplitWith(state.filesWidth, state.filesHeight, state.filesCollapsed,
@@ -1421,12 +1413,19 @@ func (a *app) commitDiffBody(commit func() repository.Commit, state commitDetail
 	{
 		type shown struct {
 			loading, empty bool
+			holding        bool
 			err, path      string
 			diff           *editor.DiffState
 			media          *mediaReview
 			commit         string
 		}
+		// The last commit this pane said changes nothing: its message stays
+		// while the next one is read, unless that proves slow.
+		var said repository.Commit
 		ui.DynamicOn(live(func() shown {
+			if said.Hash != "" && *state.filesLoading && *state.files != nil && len(*state.files) == 0 {
+				return shown{holding: true}
+			}
 			hasDiff := *state.diffState != nil || *state.diffMedia != nil
 			now := shown{
 				loading: (*state.filesLoading || *state.diffLoading) && !hasDiff,
@@ -1442,14 +1441,18 @@ func (a *app) commitDiffBody(commit func() repository.Commit, state commitDetail
 			return now
 		}), func(now shown) {
 			switch {
+			case now.holding:
+				held := said
+				afterDelay(func() { loadingPaneNow("Loading diff", "Loading diff…") }, func() { emptyCommitNotice(held) })
 			case now.loading:
-				a.delayedLoadingPane("commit-diff-pane", "Loading diff", "Loading diff…")
+				loadingPane("Loading diff", "Loading diff…")
 			case now.err != "":
 				ui.Text(now.err).Style(s.TextColor(s.Palette.Danger))
 			case now.diff != nil:
 				a.keyboardDiffViewer(now.diff)
 			case now.empty:
-				emptyCommitNotice(ui.Untrack(commit))
+				said = ui.Untrack(commit)
+				emptyCommitNotice(said)
 			default:
 				noTextualDiffOrMedia(now.media, now.path)
 			}
