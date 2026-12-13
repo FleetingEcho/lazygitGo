@@ -103,7 +103,9 @@ func (a *app) listedRemotes() []repository.Remote {
 	query := strings.ToLower(strings.TrimSpace(a.remoteManager.query))
 	var listed []repository.Remote
 	for _, remote := range a.snapshot.Remotes {
-		if query == "" || strings.Contains(strings.ToLower(remote.Name+"\x00"+strings.Join(remote.URLs, "\x00")), query) {
+		// By name, which is what the list shows: nearly every URL has any
+		// short word somewhere in it.
+		if query == "" || strings.Contains(strings.ToLower(remote.Name), query) {
 			listed = append(listed, remote)
 		}
 	}
@@ -119,36 +121,43 @@ func (a *app) remoteManagerList() {
 			recordedField(field.Element).Label(tr("Search remotes")).Style(s.Grow(1), s.MinWidth(0))
 			paneCollapseButton(&a.remoteListCollapsed, "Collapse remote list")
 		})
-		ui.ScrollView().Label(tr("Remotes")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.DynamicOn(live(func() string {
-				listed := a.listedRemotes()
-				names := make([]string, len(listed))
-				for i, remote := range listed {
-					names[i] = remote.Name
-				}
-				return strings.Join(names, "\x00")
-			}), func(string) {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-					listed := ui.Untrack(a.listedRemotes)
-					if len(listed) == 0 {
-						ui.Text(tr("No remotes match")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Padding(7, 10))
-					}
-					for _, remote := range listed {
-						name := remote.Name
-						row := navButtonBase().Key(name).Label(name)
-						docsRow(row, func() bool {
-							chosen, ok := a.managedRemote()
-							return ok && chosen.Name == name
-						}).Style(s.Padding(7, 10)).OnClick(handler(func() { a.remoteManager.selected = name }))
-						row.Children(func() {
-							ui.Icon(remotesIcon).Style(s.FontSize(14), s.NoShrink(true))
-							ui.Text(name).Style(s.SingleLine(true), s.MinWidth(0))
-						})
-					}
-				})
+		ui.Show(live(func() bool { return len(a.listedRemotes()) == 0 }), func() {
+			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("No remotes match")).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
 			})
+		}, func() {
+			a.remoteManagerRows()
 		})
 		ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(a.remoteManagerAdd)
+	})
+}
+
+// remoteManagerRows are the listed remotes, which scroll.
+func (a *app) remoteManagerRows() {
+	ui.ScrollView().Label(tr("Remotes")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.DynamicOn(live(func() string {
+			listed := a.listedRemotes()
+			names := make([]string, len(listed))
+			for i, remote := range listed {
+				names[i] = remote.Name
+			}
+			return strings.Join(names, "\x00")
+		}), func(string) {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+				for _, remote := range ui.Untrack(a.listedRemotes) {
+					name := remote.Name
+					row := navButtonBase().Key(name).Label(name)
+					docsRow(row, func() bool {
+						chosen, ok := a.managedRemote()
+						return ok && chosen.Name == name
+					}).Style(s.Padding(7, 10)).OnClick(handler(func() { a.remoteManager.selected = name }))
+					row.Children(func() {
+						ui.Icon(remotesIcon).Style(s.FontSize(14), s.NoShrink(true))
+						ui.Text(name).Style(s.SingleLine(true), s.MinWidth(0))
+					})
+				}
+			})
+		})
 	})
 }
 

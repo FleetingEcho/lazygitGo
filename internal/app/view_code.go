@@ -967,7 +967,8 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 	case status.canEnable:
 		label, color = tr("Disabled"), theme.TextMuted
 	case status.missing:
-		label, color = tr("Download required"), theme.Warning
+		// The Download button says it.
+		label, color = "", theme.Warning
 	case status.analyzing:
 		label, color = tr("Analyzing…"), theme.Warning
 	case status.starting:
@@ -978,7 +979,9 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 	row.Children(func() {
 		ui.Text("●").Style(s.TextColor(color), smallText(2))
 		ui.Text(status.name).Style(s.Grow(1), s.SingleLine(true))
-		ui.Text(label).Style(s.TextColor(color), smallText(1))
+		if label != "" {
+			ui.Text(label).Style(s.TextColor(color), smallText(1))
+		}
 		if status.stopped {
 			compactTextButton(navButton(tr("Start"))).Label(tr("Start") + " " + status.name).
 				OnClick(handler(func() { a.startLanguageServerByUser(status.id) }))

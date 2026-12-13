@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image/png"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -64,16 +66,22 @@ func TestManageRemotesDialogEmptyAndFolded(t *testing.T) {
 	h.app.snapshotSeq++
 	h.refresh()
 	h.refresh()
-	// The search narrows the list by name or URL.
-	h.app.remoteManager.query = "nothing"
+	// The search narrows the list by name: a letter the URL alone has finds
+	// nothing.
+	h.app.remoteManager.query = "x"
 	h.refresh()
 	h.refresh()
 	if len(h.app.listedRemotes()) != 0 || !h.tester.HasText("No remotes match") {
 		t.Fatalf("the search kept %v", h.app.listedRemotes())
 	}
-	h.app.remoteManager.query = "a/origin"
+	if path := os.Getenv("REMOTE_SHOT"); path != "" {
+		f, _ := os.Create(path)
+		png.Encode(f, h.tester.Image())
+		f.Close()
+	}
+	h.app.remoteManager.query = "Orig"
 	if len(h.app.listedRemotes()) != 1 {
-		t.Fatal("the search did not find the URL")
+		t.Fatal("the search did not find the name")
 	}
 	h.app.remoteManager.query = ""
 	h.refresh()
