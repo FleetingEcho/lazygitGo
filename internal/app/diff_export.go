@@ -85,7 +85,11 @@ func (a *app) saveStashFileDiff(stash repository.Stash, file repository.CommitFi
 		return
 	}
 	a.saveFileDiff(file.Path, func(ctx context.Context) (string, error) {
-		return patcher.StashFilePatch(ctx, stash.Index, file)
+		index, err := stashIndexNow(ctx, a.session, stash)
+		if err != nil {
+			return "", err
+		}
+		return patcher.StashFilePatch(ctx, index, file)
 	})
 }
 

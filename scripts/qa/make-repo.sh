@@ -1,9 +1,9 @@
 #!/bin/sh
 # Builds a throwaway repository for testing the Changes view by hand.
-# Usage: scripts/qa/make-repo.sh NEW_DIR [changes|merge|rebase|history|branches|jj|jj-only|jj-conflict]
+# Usage: scripts/qa/make-repo.sh NEW_DIR [changes|merge|rebase|history|branches|stash|jj|jj-only|jj-conflict]
 # NEW_DIR must not exist yet: nothing is ever overwritten.
 set -e
-[ -n "$1" ] || { echo "usage: $0 NEW_DIR [changes|merge|rebase|history|branches|jj|jj-only|jj-conflict]" >&2; exit 2; }
+[ -n "$1" ] || { echo "usage: $0 NEW_DIR [changes|merge|rebase|history|branches|stash|jj|jj-only|jj-conflict]" >&2; exit 2; }
 mode=${2:-changes}
 mkdir -p "$(dirname "$1")"
 mkdir "$1"
@@ -189,6 +189,43 @@ if [ "$mode" = branches ]; then
 	printf 'note 4 unstaged\n' >note4.txt
 	printf 'untracked\n' >untracked.txt
 	git branch -avv
+	git status --short
+	exit 0
+fi
+
+if [ "$mode" = stash ]; then
+	# Saved work of every shape, oldest first; the working tree ends up clean.
+	# stash@{4}: taken on another branch, by another author.
+	git switch -q side
+	printf 'keep on side\n' >keep.txt
+	git -c user.name='Other Person' -c user.email=other@example.invalid stash push -qm 'from the side branch'
+	git switch -q main
+	# stash@{3}: a rename, a deletion, a binary file and a non-ASCII name.
+	python3 - <<'PY'
+open('bin.dat', 'wb').write(bytes(reversed(range(256))) * 4)
+open('dir/sub/中文 文件.txt', 'w').write('一\n二 改\n三\n')
+PY
+	git mv old-name.txt new-name.txt
+	git rm -q gone.txt
+	git add -A
+	git stash push -qm 'rename delete binary'
+	# stash@{2}: staged and unstaged content of one file, and a staged new file.
+	printf 'note 5\nstaged line\n' >note5.txt
+	printf 'added\n' >added.txt
+	git add note5.txt added.txt
+	printf 'note 5\nstaged line\nunstaged line\n' >note5.txt
+	git stash push -qm 'partly staged'
+	# stash@{1}: only untracked files.
+	mkdir -p extra
+	printf 'untracked one\n' >untracked.txt
+	printf 'untracked two\n' >'extra/odd [1].txt'
+	git stash push -qu -m 'untracked only'
+	# stash@{0}: two hunks of one file and two other files.
+	sed -e 's/^line 2$/line 2 stashed/' -e 's/^line 50$/line 50 stashed/' lines.txt >lines.tmp && mv lines.tmp lines.txt
+	printf 'keep stashed\n' >keep.txt
+	printf 'note 2 stashed\n' >note2.txt
+	git stash push -qm 'three files'
+	git stash list
 	git status --short
 	exit 0
 fi

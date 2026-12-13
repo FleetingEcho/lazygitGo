@@ -1046,6 +1046,7 @@ type app struct {
 	fileRecoveryRefreshSeq  uint64
 	checkpointName          string
 	showStashRenameForm     bool
+	stashRenameTarget       repository.Stash
 	stashRename             string
 	stashDiffState          *editor.DiffState
 	stashDiffMedia          *mediaReview

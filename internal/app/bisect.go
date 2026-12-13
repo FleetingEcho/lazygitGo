@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"strings"
@@ -72,7 +73,13 @@ func (a *app) confirmBisectStart() {
 	a.beginRepositoryActionMessage(tr("Started bisect"), "",
 		func(ctx context.Context, session repository.Session) error {
 			if stash {
-				if err := requireStashSession(session).StashChanges(ctx, bisectStashMessage, false); err != nil {
+				err := requireStashSession(session).StashChanges(ctx, bisectStashMessage, false)
+				switch {
+				case errors.Is(err, repository.ErrNothingStashed):
+					// Only untracked files: nothing was saved, so there is
+					// nothing of ours to bring back.
+					stash = false
+				case err != nil:
 					return err
 				}
 			}

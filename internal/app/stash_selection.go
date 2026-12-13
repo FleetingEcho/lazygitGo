@@ -139,7 +139,11 @@ func (a *app) confirmApplySelectedStashes(selected []repository.Stash) {
 			a.beginRepositoryActionMessage(trf("Applied %d saved change%s", len(stashes), pluralS(len(stashes))), "",
 				func(ctx context.Context, session repository.Session) error {
 					for done, stash := range stashes {
-						if err := requireStashSession(session).ApplyStash(ctx, stash.Index, false); err != nil {
+						index, err := stashIndexNow(ctx, session, stash)
+						if err == nil {
+							err = requireStashSession(session).ApplyStash(ctx, index, false)
+						}
+						if err != nil {
 							return fmt.Errorf("applied %d of %d stashes, then %s failed: %w", done, len(stashes), stash.Name, err)
 						}
 					}
@@ -165,7 +169,11 @@ func (a *app) confirmDropSelectedStashes(selected []repository.Stash) {
 					// A failure leaves later numbers unchanged only while the
 					// ones below them are gone, so it stops here.
 					for done, stash := range stashes {
-						if err := requireStashSession(session).DropStash(ctx, stash.Index); err != nil {
+						index, err := stashIndexNow(ctx, session, stash)
+						if err == nil {
+							err = requireStashSession(session).DropStash(ctx, index)
+						}
+						if err != nil {
 							return fmt.Errorf("dropped %d of %d stashes, then %s failed: %w", done, len(stashes), stash.Name, err)
 						}
 					}

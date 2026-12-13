@@ -218,14 +218,38 @@ func (a *app) stashRenameModal() {
 		})
 }
 
-func (a *app) beginRenameStash() {
-	if a.selectedStash < 0 || a.selectedStash >= len(a.snapshot.Stashes) {
-		return
+type stashLocator interface {
+	LocateStash(context.Context, string) (int, error)
+}
+
+// stashIndexNow is the number stash has at this moment. Every read and write
+// of a chosen stash goes through it: a stash made or dropped since the list
+// was read shifts the numbers. It runs off the UI goroutine.
+func stashIndexNow(ctx context.Context, session any, stash repository.Stash) (int, error) {
+	locator, ok := session.(stashLocator)
+	if !ok || stash.Hash == "" {
+		return stash.Index, nil
 	}
-	index := a.snapshot.Stashes[a.selectedStash].Index
+	return locator.LocateStash(ctx, stash.Hash)
+}
+
+// openStashRename remembers which stash the form is for, so the name goes to
+// it even if the list changes while the form is open.
+func (a *app) openStashRename(stash repository.Stash) {
+	a.stashRenameTarget = stash
+	a.stashRename = stash.Name
+	a.showStashRenameForm = true
+}
+
+func (a *app) beginRenameStash() {
+	target := a.stashRenameTarget
 	name := strings.TrimSpace(a.stashRename)
 	a.beginRepositoryActionMessage(trf("Renamed stash to %s", name), "",
 		func(ctx context.Context, session repository.Session) error {
+			index, err := stashIndexNow(ctx, session, target)
+			if err != nil {
+				return err
+			}
 			return requireStashSession(session).RenameStash(ctx, index, name)
 		}, func() {
 			a.stashRename = ""
@@ -306,7 +330,11 @@ func (a *app) requestStashDetails(stash repository.Stash) {
 
 	go func() {
 		defer a.recoverBackground()
-		files, err := requireStashSession(session).StashFiles(ctx, stash.Index)
+		var files []repository.CommitFile
+		index, err := stashIndexNow(ctx, session, stash)
+		if err == nil {
+			files, err = requireStashSession(session).StashFiles(ctx, index)
+		}
 		a.updateChanged(func() bool {
 			if repositoryGeneration != a.generation {
 				// An action rewrote the repository: drop the request so the
@@ -363,8 +391,12 @@ func (a *app) requestStashFileDiff(stash repository.Stash, file repository.Commi
 	whole := a.diffWholeFile
 	go func() {
 		defer a.recoverBackground()
+		index, locateErr := stashIndexNow(ctx, session, stash)
 		diff, used, tooLarge, err := readWholeDiff(options, whole, func(options repository.DiffOptions) (repository.Diff, error) {
-			return requireStashSession(session).StashFileDiff(ctx, stash.Index, file, options)
+			if locateErr != nil {
+				return repository.Diff{}, locateErr
+			}
+			return requireStashSession(session).StashFileDiff(ctx, index, file, options)
 		})
 		var state *editor.DiffState
 		var media *mediaReview
@@ -372,7 +404,7 @@ func (a *app) requestStashFileDiff(stash repository.Stash, file repository.Commi
 			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, used)
 			if err == nil && state == nil && isMediaPath(file.Path) {
 				media, err = loadMediaReview(ctx, session, repository.MediaRequest{
-					Source: repository.MediaStash, StashIndex: stash.Index, CommitFile: file,
+					Source: repository.MediaStash, StashIndex: index, CommitFile: file,
 				})
 			}
 		}
@@ -446,10 +478,14 @@ func (a *app) confirmStashMutationFor(stash repository.Stash, pop bool) {
 			}
 			a.beginRepositoryActionMessage(message, "",
 				func(ctx context.Context, session repository.Session) error {
-					if pop {
-						return requireStashSession(session).ApplyStash(ctx, stash.Index, true)
+					index, err := stashIndexNow(ctx, session, stash)
+					if err != nil {
+						return err
 					}
-					return requireStashSession(session).DropStash(ctx, stash.Index)
+					if pop {
+						return requireStashSession(session).ApplyStash(ctx, index, true)
+					}
+					return requireStashSession(session).DropStash(ctx, index)
 				}, nil)
 		},
 	})
@@ -459,7 +495,11 @@ func (a *app) applyStash(stash repository.Stash) {
 	a.confirmAttention("Apply", stash.Name, "This applies saved changes to the working tree and may cause conflicts. Applying one stash file can replace its current working-tree contents.", func() {
 		a.beginRepositoryActionMessage(trf("Applied %s", stash.Name), "",
 			func(ctx context.Context, session repository.Session) error {
-				return requireStashSession(session).ApplyStash(ctx, stash.Index, false)
+				index, err := stashIndexNow(ctx, session, stash)
+				if err != nil {
+					return err
+				}
+				return requireStashSession(session).ApplyStash(ctx, index, false)
 			}, nil)
 	})
 }
@@ -470,7 +510,11 @@ func (a *app) applyStashFile(stash repository.Stash, file repository.CommitFile)
 	a.confirmAttention("Apply", file.Path+"\n"+stash.Name, "This applies saved changes to the working tree and may cause conflicts. Applying one stash file can replace its current working-tree contents.", func() {
 		a.beginRepositoryActionMessage(trf("Applied %s", file.Path), file.Path,
 			func(ctx context.Context, session repository.Session) error {
-				return requireStashSession(session).ApplyStashFile(ctx, stash.Index, file)
+				index, err := stashIndexNow(ctx, session, stash)
+				if err != nil {
+					return err
+				}
+				return requireStashSession(session).ApplyStashFile(ctx, index, file)
 			}, nil)
 	})
 }
@@ -491,10 +535,25 @@ func (a *app) confirmDiscardStashFile(stash repository.Stash, file repository.Co
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Discarded %s from %s", file.Path, stash.Name), "",
 				func(ctx context.Context, session repository.Session) error {
-					return requireStashSession(session).DiscardStashFile(ctx, stash.Index, file, stash.Name)
+					index, err := stashIndexNow(ctx, session, stash)
+					if err != nil {
+						return err
+					}
+					return requireStashSession(session).DiscardStashFile(ctx, index, file, stash.Name)
 				}, nil)
 		},
 	})
+}
+
+// chosenStashFile is the saved file the file list has the keyboard on. The
+// keys of the other historical file lists are not for saved work.
+func (a *app) chosenStashFile() (repository.Stash, repository.CommitFile, bool) {
+	if a.focusedKeyboardPane() != "stash-files" ||
+		a.selectedStash < 0 || a.selectedStash >= len(a.snapshot.Stashes) ||
+		a.selectedStashFile < 0 || a.selectedStashFile >= len(a.stashFiles) {
+		return repository.Stash{}, repository.CommitFile{}, false
+	}
+	return a.snapshot.Stashes[a.selectedStash], a.stashFiles[a.selectedStashFile], true
 }
 
 // stashFileMenu is the right-click menu of one saved file: the row's own
@@ -567,8 +626,7 @@ func (a *app) stashRowMenu(m *ui.Menu, at int) {
 	m.Separator()
 	m.Item(tr("Rename")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.selectStashRow(at)
-		a.stashRename = stash.Name
-		a.showStashRenameForm = true
+		a.openStashRename(stash)
 	}))
 	m.Item(tr("Drop")).Shortcut(a.menuKey("Stash", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.selectStashRow(at)
@@ -726,8 +784,7 @@ func (a *app) stashDetailPane() {
 			busy := func() bool { return a.actionBusy }
 			iconButton("Rename", "Rename this saved work", editIcon, busy, func() {
 				if stash, ok := chosen(); ok {
-					a.showStashRenameForm = true
-					a.stashRename = stash.Name
+					a.openStashRename(stash)
 				}
 			})
 			iconButton("Apply", "Apply this saved work and keep it", cherryPickIcon, busy, func() {
@@ -827,7 +884,11 @@ func (a *app) downloadStashPatch(stash repository.Stash) {
 		return
 	}
 	a.downloadWholePatch(stash.Name, func(ctx context.Context) (string, error) {
-		return reader.StashDiffPatch(ctx, stash.Index)
+		index, err := stashIndexNow(ctx, a.session, stash)
+		if err != nil {
+			return "", err
+		}
+		return reader.StashDiffPatch(ctx, index)
 	})
 }
 

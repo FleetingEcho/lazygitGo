@@ -177,7 +177,7 @@ func keyboardCommands() []keyboardCommand {
 		{"Stash", "Space", "Apply the chosen stash", 0, ui.KeySpace, (*app).applySelectedStash},
 		{"Stash", "r", "Rename stash", 0, ui.KeyR, func(a *app) {
 			if a.selectedStash >= 0 && a.selectedStash < len(a.snapshot.Stashes) {
-				a.showStashRenameForm = true
+				a.openStashRename(a.snapshot.Stashes[a.selectedStash])
 			}
 		}},
 		{"Stash", "g", "Pop (apply and drop)", 0, ui.KeyG, func(a *app) { a.confirmStashMutation(true) }},
@@ -217,6 +217,16 @@ func keyboardCommands() []keyboardCommand {
 		)
 	}
 	commands = append(commands,
+		keyboardCommand{"Historical files", "Space", "Apply this file", 0, ui.KeySpace, func(a *app) {
+			if stash, file, ok := a.chosenStashFile(); ok {
+				a.applyStashFile(stash, file)
+			}
+		}},
+		keyboardCommand{"Historical files", "d", "Discard this file", 0, ui.KeyD, func(a *app) {
+			if stash, file, ok := a.chosenStashFile(); ok {
+				a.confirmDiscardStashFile(stash, file)
+			}
+		}},
 		keyboardCommand{"Historical files", "Ctrl+B", "Add the chosen historical file to Custom Patch", ui.Ctrl, ui.KeyB, (*app).addSelectedCustomPatchFile},
 	)
 	return commands
