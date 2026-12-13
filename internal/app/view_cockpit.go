@@ -1331,19 +1331,16 @@ func (a *app) cockpitContributorsBody(wide bool) {
 			heading = trf("Top 4 of %d active · their share of commits %s", len(stats.Top), fmt.Sprintf("%d%%", stats.TopShare))
 		}
 		ui.Text(heading).Style(s.FontWeight(s.Bold), smallText(1))
-		most := 1
-		for _, share := range stats.Top {
-			most = max(most, share.Commits)
-		}
-		// The people are small cards, two across, which take little height.
+		// The people are small cards, two across when their names and metrics
+		// both have room, and one across in a narrower Contributors card.
 		people := stats.Top[:min(len(stats.Top), cockpitTopContributors)]
 		card := func(rank int, share contributorShare) {
 			name := authorLabel(share.Contributor.Name, share.Contributor.Email)
 			button := navButtonBase().Role(ui.RoleOption).Label(name + " — " + contributorCountLabel(share.Commits))
-			button.Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Gap(6), s.Padding(8, 10),
-				s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), cockpitRadius(2),
+			button.Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(68), s.Gap(12), s.Padding(10, 12),
+				s.Align(s.Center), s.Justify(s.Center), cockpitRadius(2), s.Background(s.Palette.SurfaceHover.Alpha(0.22)),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.7)),
-				s.Hover(s.Background(s.Palette.SurfaceHover)))
+				s.Hover(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.Accent.Alpha(0.45))))
 			// The list opens on this person: the search finds them by their
 			// email, which no one else shares.
 			query := share.Contributor.Email
@@ -1356,31 +1353,36 @@ func (a *app) cockpitContributorsBody(wide bool) {
 				}
 			}))
 			button.Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
-					a.authorAvatar(repository.Commit{AuthorName: share.Contributor.Name, AuthorEmail: share.Contributor.Email}, 22)
-					ui.Text(name).Style(s.SingleLine(true), s.Width(0), s.Grow(1), s.MinWidth(0))
-					// Their place among the most active.
-					ui.Text(fmt.Sprintf("#%d", rank)).Style(smallText(1), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted),
-						s.SingleLine(true), s.NoShrink(true), s.Padding(1, 8), s.Radius(999),
-						s.BorderWidth(1), s.BorderColor(s.Palette.Border))
-				})
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Box().Style(s.Height(4), s.Width(0), s.Grow(1), s.Radius(2), s.Background(s.Palette.Border.Alpha(0.35))).Children(func() {
-						ui.Box().Style(s.Height(4), s.Width(s.Percent(float32(max(4, 100*share.Commits/most)))), s.Radius(2),
-							s.Background(s.Palette.Accent.Alpha(0.7)))
+				ui.Row().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(11), s.Align(s.Center)).Children(func() {
+					a.authorAvatar(repository.Commit{AuthorName: share.Contributor.Name, AuthorEmail: share.Contributor.Email}, 44)
+					ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+						ui.Text(name).Style(s.SingleLine(true), s.Width(s.Fill), s.MinWidth(0))
+						ui.Text(trf("Rank #%d", rank)).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					})
-					ui.Text(contributorCountLabel(share.Commits)).Style(smallText(1), s.TextColor(s.Palette.TextMuted),
-						s.SingleLine(true), s.NoShrink(true))
+				})
+				// A large, quiet total replaces the activity bar: the exact number
+				// is useful here, while a relative bar only added visual noise.
+				unit := tr("commits")
+				if share.Commits == 1 {
+					unit = tr("commit")
+				}
+				ui.Column().Style(s.MinWidth(56), s.NoShrink(true), s.Gap(1), s.Align(s.End)).Children(func() {
+					ui.Text(groupedNumber(share.Commits)).Style(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.SingleLine(true))
+					ui.Text(unit).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 				})
 			})
 		}
-		for start := 0; start < len(people); start += 2 {
-			pair := people[start:min(start+2, len(people))]
+		columns := 2
+		if a.cockpit.width < 1100 {
+			columns = 1
+		}
+		for start := 0; start < len(people); start += columns {
+			pair := people[start:min(start+columns, len(people))]
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Gap(8), s.Align(s.Stretch)).Children(func() {
 				for offset, share := range pair {
 					card(start+offset+1, share)
 				}
-				if len(pair) == 1 {
+				if len(pair) < columns {
 					ui.Box().Style(s.Width(0), s.Grow(1))
 				}
 			})

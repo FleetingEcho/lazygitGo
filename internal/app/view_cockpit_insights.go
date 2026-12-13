@@ -328,8 +328,9 @@ func (a *app) cockpitBranchHealth() {
 				}
 			})
 			ui.Box().Style(s.Width(1), s.AlignSelf(s.Stretch), s.Background(s.Palette.Border.Alpha(0.6)), s.NoShrink(true))
-			// The list scrolls when there are many.
-			ui.ScrollView().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxHeight(158)).Children(func() {
+			// Keep the card's height independent of the chosen category; the
+			// ScrollView shows a scrollbar when the branches do not all fit.
+			ui.ScrollView().Label(tr("Branch health branches")).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(158), s.MaxHeight(158)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 					for _, branch := range health.Groups[selected] {
 						row := navButtonBase().Role(ui.RoleOption).Label(branch.Name).

@@ -112,6 +112,9 @@ func (s *shell) ensureContributors() {
 		*state = contributorsState{token: state.token, unavailable: true}
 		return
 	}
+	// Opening this view before the Overview must still start on the checked-out
+	// branch, just as the Overview does. An explicit All branches choice is kept.
+	a.syncCockpitBranch()
 	// The list follows the branch chosen on the Overview's card.
 	branch := a.cockpit.contributors.branch
 	if state.app == a && state.branch == branch && (state.loading || state.list != nil || state.err != "" || state.unavailable) {

@@ -180,6 +180,13 @@ func (s contributorTestSession) Contributors(context.Context) ([]repository.Cont
 	return s.contributors, nil
 }
 
+// Match the real session's branch-aware capability. The fixture's data is the
+// same for every branch; individual tests supply branch-specific data when
+// branch selection itself is under test.
+func (s contributorTestSession) ContributorSummary(_ context.Context, _ string) (repository.ContributorSummary, error) {
+	return repository.ContributorSummary{Contributors: s.contributors}, nil
+}
+
 func TestContributorsListLoadsExpandsAndFiltersHistory(t *testing.T) {
 	s, h, filters := commitSearchShell(t)
 	h.app.session = contributorTestSession{
@@ -302,6 +309,39 @@ func TestOverviewScreenshots(t *testing.T) {
 		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "overview-"+size.name+"-dark", tt)
+	}
+}
+
+func TestContributorsDefaultToCheckedOutBranchBeforeOverviewOpens(t *testing.T) {
+	s, h, _ := commitSearchShell(t)
+	h.app.workspaceTab = sectionHistory
+	h.app.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}, {Name: "topic"}}
+	var reads []string
+	var mu sync.Mutex
+	h.app.session = summarySession{
+		fakeSession: h.app.session.(searchSession).fakeSession,
+		summary: repository.ContributorSummary{
+			Contributors: []repository.Contributor{{Name: "Alice", Email: "alice@example.com", Commits: 1}},
+			TotalCommits: 1,
+		},
+		reads: &reads,
+		mu:    &mu,
+	}
+
+	s.openActivityCenterView(activityViewContributors)
+	s.ensureContributors()
+	h.waitFor(t, "the checked-out branch's contributors", func() bool { return s.activity.contributors.list != nil })
+	mu.Lock()
+	gotReads := append([]string(nil), reads...)
+	mu.Unlock()
+	if len(gotReads) != 1 || gotReads[0] != "main" {
+		t.Fatalf("contributor history reads = %q, want only the checked-out branch", gotReads)
+	}
+	if got := s.activity.contributors.branch; got != "main" {
+		t.Fatalf("contributor branch = %q, want main", got)
+	}
+	if got := h.app.cockpit.contributors.branch; got != "main" {
+		t.Fatalf("the shared branch picker was left on %q, want main", got)
 	}
 }
 
