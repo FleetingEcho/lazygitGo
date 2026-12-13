@@ -1215,6 +1215,7 @@ func (a *app) codeTabs(id int) {
 	scroll := column().tabScroll
 	strip := tabScroller(&scroll)
 	column().tabScroll = scroll
+	paintTabStrip(strip)
 	strip.Style(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 		// Tabs take their numbers from the order they are made in, so the strip
 		// is made again whole when a file opens, closes or is pinned.
@@ -1227,7 +1228,7 @@ func (a *app) codeTabs(id int) {
 			})
 			tabs := ui.TabsBase(selected)
 			barTab(tabs.List)
-			tabs.List.Style(s.Direction(s.Horizontal), s.Gap(2), s.Padding(4), s.Background(s.Palette.Background))
+			tabs.List.Style(s.Direction(s.Horizontal), s.Gap(0), s.Padding(0, 4, 0, 0))
 			var made []ui.Element
 			tabs.List.Children(func() {
 				for index, path := range column().tabs {
@@ -1237,9 +1238,16 @@ func (a *app) codeTabs(id int) {
 						a.focusCodeColumn(id)
 						a.closeCodeFile(path)
 					})
-					tab := tabs.Tab().Style(s.Gap(6), s.Align(s.Center), s.Padding(5, 8), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-						s.Checked(s.Background(s.Palette.Surface)), s.Hover(s.Background(s.Palette.SurfaceHover))).
+					chosen := func() bool { return column().activeTab == index }
+					tab := tabs.Tab().Style(s.Gap(6), s.Align(s.Center), tabPadding(index == 0, 8, 8, 9, 10),
+						s.Dynamic(func() s.Attr {
+							trackUI()
+							return stripTabFace(chosen())
+						})).
 						Label(tr("Editor tab") + " " + path)
+					drawShapedTab(tab, index == 0, chosen, func() bool { return a.code.columnAt(0).id == id })
+					overTab := ui.NewSignal(false)
+					tab.OnHover(overTab.Set)
 					made = append(made, tab)
 					tab.PopoverMenu(func(m *ui.Menu) { a.codeTabMenu(m, id, path, index, services) })
 					tab.Drag(codeTabDrag{path: path, column: id})
@@ -1258,7 +1266,7 @@ func (a *app) codeTabs(id int) {
 						// The columns without the focus show their file quieter.
 						title.Style(s.Dynamic(func() s.Attr {
 							trackUI()
-							if a.code.columnCount() > 1 && a.code.id != id {
+							if !chosen() || a.code.columnCount() > 1 && a.code.id != id {
 								return s.TextColor(s.Palette.TextMuted)
 							}
 							return s.Attr{}
@@ -1270,10 +1278,19 @@ func (a *app) codeTabs(id int) {
 							ui.Icon(conflictIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 						})
 						closeButton = compactIconButton(navButtonBase()).Label(tr("Close") + " " + path).
-							Tooltip(tr("Close tab")).Disabled(live(func() bool { return !idle() }))
+							Tooltip(tr("Close tab")).Disabled(live(func() bool { return !idle() })).Style(tabCloseFace())
 						hovered := ui.NewSignal(false)
 						closeButton.OnHover(hovered.Set)
 						closeButton.OnClick(closeFile)
+						// Only the chosen tab and the one under the pointer offer to
+						// close; the others keep the room, and show unsaved changes.
+						closeButton.Style(s.Dynamic(func() s.Attr {
+							trackUI()
+							if chosen() || overTab.Get() || hovered.Get() || codeDocumentModified(document()) {
+								return s.Opacity(1)
+							}
+							return s.Opacity(0)
+						}))
 						closeButton.Children(func() {
 							ui.DynamicOn(live(func() bool { return codeDocumentModified(document()) && !hovered.Get() }), func(dirty bool) {
 								if dirty {
@@ -1290,7 +1307,6 @@ func (a *app) codeTabs(id int) {
 			revealChosenTab(selected, made)
 		})
 	})
-	ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
 }
 
 func (a *app) codeEmptyEditor() {

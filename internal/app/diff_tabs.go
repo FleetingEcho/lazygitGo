@@ -414,7 +414,9 @@ func (a *app) diffTabStripBody(trailing func()) {
 	// The tabs and the line under them are one unit: a pane that spaces its
 	// children apart must not put its own gap between them.
 	ui.Column().Style(s.Width(s.Fill), s.Gap(0), s.NoShrink(true)).Role(ui.RoleGroup).Label(tr("Open diffs")).Children(func() {
-		a.keyboardBar("tabs", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)), func() {
+		row := ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(6))
+		paintTabStrip(row)
+		a.keyboardBar("tabs", row, func() {
 			tabScroller(&st.scroll).Style(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0)).Children(func() {
 				selected := bindFunc(func() int {
 					src, ok := a.diffFileSource()
@@ -430,8 +432,7 @@ func (a *app) diffTabStripBody(trailing func()) {
 					}
 				})
 				parts := ui.TabsBase(selected)
-				// Room under the tabs: the line below the strip is not to touch them.
-				parts.List.Style(s.Direction(s.Horizontal), s.Gap(2), s.Padding(1, 4, 5, 4), s.Background(s.Palette.Background))
+				parts.List.Style(s.Direction(s.Horizontal), s.Gap(0), s.Padding(4, 4, 0, 4))
 				made := make([]ui.Element, len(tabs))
 				parts.List.Children(func() {
 					for index, tab := range tabs {
@@ -446,7 +447,6 @@ func (a *app) diffTabStripBody(trailing func()) {
 				trailing()
 			}
 		})
-		ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
 	})
 }
 
@@ -477,21 +477,17 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 	}
 	over := ui.NewSignal(false)
 	tab.Label(tr("Diff tab") + " " + label)
-	tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true), s.Gap(6), s.Padding(2, 8), s.MinHeight(diffTabHeight),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+	tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true), s.Gap(6), s.MinHeight(diffTabHeight),
+		tabPadding(false, 1, 8, 2, 10),
 		s.Dynamic(func() s.Attr {
-			var face s.Attr
 			trackUI()
-			if selected.Get() == index && !a.blameTabShown {
-				face = s.Background(s.Palette.Surface)
-			} else {
-				face = s.Hover(s.Background(s.Palette.SurfaceHover))
-			}
+			face := stripTabFace(selected.Get() == index && !a.blameTabShown)
 			if over.Get() {
 				return s.Of(face, s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
 			}
 			return face
 		}))
+	drawShapedTab(tab, false, func() bool { return selected.Get() == index && !a.blameTabShown }, nil)
 	barTab(tab)
 	// This takes the place of the tabs' own click handler, so it chooses the
 	// file itself.
@@ -532,7 +528,7 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 			return
 		}
 		closeButton := compactIconButton(navButtonBase()).Label(tr("Close") + " " + label).Tooltip(tr("Close tab")).
-			OnClick(handler(closeTab))
+			OnClick(handler(closeTab)).Style(tabCloseFace())
 		hovered := ui.NewSignal(false)
 		closeButton.OnHover(hovered.Set)
 		closeButton.Children(func() {
@@ -648,15 +644,13 @@ func (a *app) blameTabView(index int, selected *ui.Signal[int], shown diffTab) {
 	}), func() {
 		name := "Blame-" + path.Base(label)
 		// Rebuilt as the tab is chosen or not, so its face is always the one of
-		// the file tabs beside it: the surface color while it is the one shown.
+		// the file tabs beside it: the pane's color while it is the one shown.
 		ui.DynamicOn(liveBool(func() bool { return a.blameTabShown }), func(chosen bool) {
-			face := s.Hover(s.Background(s.Palette.SurfaceHover))
-			if chosen {
-				face = s.Background(s.Palette.Surface)
-			}
-			ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Gap(4), s.Padding(2, 4, 2, 8), s.MinHeight(diffTabHeight),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), face).
-				Role(ui.RoleTab).Checked(chosen).Label(tr("Blame tab") + " " + label).Children(func() {
+			row := ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Gap(4), s.MinHeight(diffTabHeight),
+				tabPadding(false, 1, 4, 2, 8), stripTabFace(chosen)).
+				Role(ui.RoleTab).Checked(chosen).Label(tr("Blame tab") + " " + label)
+			drawShapedTab(row, false, func() bool { return chosen }, nil)
+			row.Children(func() {
 				pick := navButtonBase().Label(name).Tooltip(trf("The blame of %s", label)).
 					Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6))
 				pick.OnClick(handler(func() { a.blameTabShown = true }))
@@ -665,7 +659,7 @@ func (a *app) blameTabView(index int, selected *ui.Signal[int], shown diffTab) {
 					ui.Text(name).Style(s.SingleLine(true), s.MaxWidth(200))
 				})
 				closeButton := compactIconButton(navButtonBase()).Label(tr("Close blame")).Tooltip(tr("Close blame")).
-					OnClick(handler(a.closeBlameTab))
+					OnClick(handler(a.closeBlameTab)).Style(tabCloseFace())
 				closeButton.Children(func() {
 					ui.Icon(closeIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				})

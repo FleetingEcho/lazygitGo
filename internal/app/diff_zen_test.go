@@ -101,9 +101,10 @@ func TestZenModeFillsTheWholeWindow(t *testing.T) {
 	}
 }
 
-// The tabs above a diff keep a small gap from the line under them, the same on
-// every page: a pane that spaces its children apart adds nothing to it.
-func TestDiffTabsKeepASmallGapFromTheLineBelowThem(t *testing.T) {
+// The tabs above a diff stand on the foot of their strip, where the chosen one
+// opens into what it shows: a pane that spaces its children apart adds nothing
+// under them.
+func TestDiffTabsStandOnTheFootOfTheStrip(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
 	h.refresh()
@@ -120,10 +121,9 @@ func TestDiffTabsKeepASmallGapFromTheLineBelowThem(t *testing.T) {
 	if tab == nil || strip == nil {
 		t.Fatalf("no diff tab strip: tab=%v strip=%v", tab != nil, strip != nil)
 	}
-	// The strip ends with its line: 5 DIP of room and the 1 DIP line itself.
 	gap := strip.Bounds.Y + strip.Bounds.H - (tab.Bounds.Y + tab.Bounds.H)
-	if gap < 5 || gap > 8 {
-		t.Fatalf("%.1f DIP from the tab to the end of the strip, want about 6 (tab %+v, strip %+v)", gap, tab.Bounds, strip.Bounds)
+	if gap < 0 || gap > 1 {
+		t.Fatalf("%.1f DIP from the tab to the foot of the strip (tab %+v, strip %+v)", gap, tab.Bounds, strip.Bounds)
 	}
 }
 
