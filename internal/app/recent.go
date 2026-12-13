@@ -887,8 +887,9 @@ func (a *app) confirmMissingPickerFolder(policy openPolicy) bool {
 	return true
 }
 
-// applyPendingRecent applies a context menu's deferred removal at the top of
-// a build pass, before anything reads the list again.
+// applyPendingRecent applies a context menu's deferred removal, or the name a
+// dialog gave, as the page follows a change of its state. The views may have
+// read the old list by then, so a change asks for another redraw.
 func (a *app) applyPendingRecent() {
 	if a.pendingForget != "" {
 		a.forgetRecent(a.pendingForget, a.pendingForgetEditorOnly)
@@ -897,6 +898,7 @@ func (a *app) applyPendingRecent() {
 		if a.selectedRecent >= len(a.recentRepositories) {
 			a.selectedRecent = len(a.recentRepositories) - 1
 		}
+		redraw()
 	}
 	if a.pendingRename {
 		path := a.pendingRenamePath
@@ -908,6 +910,7 @@ func (a *app) applyPendingRecent() {
 		a.pendingRenamePath = ""
 		a.pendingRenameName = ""
 		a.pendingRename = false
+		redraw()
 	}
 }
 
