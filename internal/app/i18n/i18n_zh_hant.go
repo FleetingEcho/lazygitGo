@@ -1226,7 +1226,6 @@ var zhHant = map[string]string{
 	"Check out another branch beside this repository.":       "在此儲存庫旁檢出另一個分支。",
 	"Close Create Worktree":                                  "關閉建立工作樹視窗",
 	"/path/to/worktree":                                      "/path/to/worktree",
-	"Recent reference movements":                             "參照日誌",
 	"Remote branches":                                        "遠端分支",
 	"Repository tags":                                        "儲存庫標籤",
 	"Review this diff in the whole window":                   "以整個視窗檢視此差異",

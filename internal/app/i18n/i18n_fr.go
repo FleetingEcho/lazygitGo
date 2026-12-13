@@ -1226,7 +1226,6 @@ var french = map[string]string{
 	"Check out another branch beside this repository.":       "Créer un autre worktree pour une autre branche de ce dépôt.",
 	"Close Create Worktree":                                  "Fermer la création d’un worktree",
 	"/path/to/worktree":                                      "/path/to/worktree",
-	"Recent reference movements":                             "Déplacements récents des références",
 	"Remote branches":                                        "Branches distantes",
 	"Repository tags":                                        "Tags du dépôt",
 	"Review this diff in the whole window":                   "Examiner ce diff dans toute la fenêtre",

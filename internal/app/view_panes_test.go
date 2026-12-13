@@ -129,7 +129,7 @@ func TestEveryDetailPageCollapsesAndRestoresItsListPane(t *testing.T) {
 		{"tags", sectionTags, "Repository tags"},
 		{"worktrees", sectionWorktrees, "Linked worktrees"},
 		{"submodules", sectionSubmodules, "Configured submodules"},
-		{"reflog", sectionReflog, "Recent reference movements"},
+		{"reflog", sectionReflog, "Refresh reflog"},
 	}
 
 	for _, page := range pages {
