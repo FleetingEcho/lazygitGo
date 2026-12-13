@@ -1012,6 +1012,10 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 	if document.state == nil {
 		document.state = newCodeEditorState(document.path, nil)
 	}
+	// The index's text is read after the file: the room for its change marks
+	// is kept from the start, so the code does not move as it arrives.
+	_, compares := a.session.(repository.IndexTextSession)
+	document.state.ChangeColumn = compares && !document.readOnly && document.diskPath == ""
 	if a.location.IsRemote() {
 		a.requestRemoteCodeDocument(document)
 		return
