@@ -1433,13 +1433,14 @@ func (a *app) diffZenView() {
 					if systemWindowControls {
 						ui.Box().Style(s.NoShrink(true), s.Dynamic(func() s.Attr { return s.Width(max(bar.Get().Left-8, 0)) }))
 					}
-					a.diffZenFilesToggle()
+					// Halfway up the tabs beside it, as the close button is.
+					ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Height(diffTabHeight)).Children(a.diffZenFilesToggle)
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						a.drawDiffTabStripWith(closeButton)
 					})
 				})
 			}, func() {
-				ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.NoShrink(true)).Children(closeButton)
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.NoShrink(true), s.Padding(0, 8, 0, 0)).Children(closeButton)
 				ui.Divider()
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Gap(6), s.Align(s.Stretch)).Children(func() {

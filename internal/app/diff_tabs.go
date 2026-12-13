@@ -429,7 +429,9 @@ func (a *app) diffTabStripBody(trailing func(), corner ...float32) {
 	}
 	strip.Children(func() {
 		row := ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(6))
-		if flush && trailing != nil {
+		// The control at the right end stands off the edge of the pane, or of
+		// the window.
+		if trailing != nil {
 			row.Style(s.Padding(0, 8, 0, 0))
 		}
 		paintTabStrip(row)
