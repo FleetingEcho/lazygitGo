@@ -27,4 +27,6 @@ settings="$qa/home/Library/Application Support/lazygitGo/settings.json"
 # The safety journal is off by default; most recovery checks need it on.
 [ -f "$settings" ] || printf '{"enableSafetyJournal": true}\n' >"$settings"
 [ -f "$qa/home/.gitconfig" ] || printf '[user]\n\tname = QA Tester\n\temail = qa@example.invalid\n' >"$qa/home/.gitconfig"
+mkdir -p "$qa/home/.config/jj"
+[ -f "$qa/home/.config/jj/config.toml" ] || printf '[user]\nname = "QA Tester"\nemail = "qa@example.invalid"\n' >"$qa/home/.config/jj/config.toml"
 echo "run: open -n --env HOME=\"$qa/home\" \"$app\" --args REPO_DIR"

@@ -4,7 +4,8 @@ For whoever picks this up next, person or agent: every test point the Changes
 view should cover, how to set up, and how to decide pass or fail. UI labels are
 written as they appear in the app. Update this file when you add or change a
 feature of the Changes view. See also [history-view.md](history-view.md) and
-[reflog-view.md](reflog-view.md).
+[reflog-view.md](reflog-view.md), [branches-view.md](branches-view.md) and, for
+Jujutsu repositories, [jj.md](jj.md).
 
 ## 1. Ground rules
 
@@ -32,7 +33,7 @@ scripts/qa/make-app.sh "$QA"                # builds a separate lazygitGo QA.app
 scripts/qa/make-repo.sh "$QA/changes"       # ordinary changes
 scripts/qa/make-repo.sh "$QA/merge" merge   # merge conflicts, including modify/delete
 scripts/qa/make-repo.sh "$QA/rebase" rebase # rebase conflict with an autostash
-scripts/qa/make-repo.sh "$QA/jj" jj         # colocated jj repository (needs jj)
+scripts/qa/make-repo.sh "$QA/jj" jj         # colocated jj repository; see jj.md
 open -n --env HOME="$QA/home" "$QA/lazygitGo QA.app" --args "$QA/changes"
 ```
 
@@ -176,10 +177,7 @@ Must hold: cancel leaves no difference; confirm touches only the target; undo ma
 
 ### 3.13 jj repository
 
-- [ ] Description box; Describe (`Ctrl+Z` undoes typing); Commit
-- [ ] Commit only this file; Split off selected lines; Move selected lines into parent
-- [ ] Discard; Stop tracking; Update stale working copy
-- [ ] Git-only features (staging, stash) do not appear
+Covered separately in [jj.md](jj.md), for Changes and every other view.
 
 ## 4. Shortcuts
 
