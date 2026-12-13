@@ -709,14 +709,9 @@ func changeSectionOf(change changeRow) changeSection {
 	return changeSectionChanges
 }
 
-// changeRowGap is the space between a section's rows: none, but while it takes
-// checks. A merge conflict is never checked.
-func (a *app) changeRowGap(section changeSection) float32 {
-	if section == changeSectionMerge || !a.changeBatchOf(section == changeSectionStaged).mode {
-		return 0
-	}
-	return batchRowGap
-}
+// changeRowGap is the space between a section's rows, so the fill of the
+// chosen row and of the hovered one next to it stay apart.
+const changeRowGap = batchRowGap
 
 // changeDividerHeight is the room a line between two of the changes sections
 // takes: one DIP, as the split lays it out.
@@ -733,7 +728,7 @@ func changeChangesMinHeight(theme *ui.Theme, files int) float32 {
 		// follows the theme's font size.
 		return changeHeaderHeight + changeSectionGap + theme.Rem(1.4) + 8
 	}
-	return changeHeaderHeight + 2*changeRowHeight + 6
+	return changeHeaderHeight + 2*changeRowHeight + changeRowGap + 6
 }
 
 // changeTopLimit is the tallest the merge and staged sections may be above
@@ -763,7 +758,8 @@ func changeSectionHeight(theme *ui.Theme, files, capRows int, open bool) float32
 		// follows the theme's font size.
 		return height + theme.Rem(1.4) + 8
 	}
-	return height + float32(min(files, capRows))*changeRowHeight
+	shown := float32(min(files, capRows))
+	return height + shown*changeRowHeight + max(shown-1, 0)*changeRowGap
 }
 
 // changeTopHeight is the room the merge and staged sections take when the
@@ -841,7 +837,7 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 				a.changeFileRow(row, change, state, a.changeGuides(section, rows))
 			}).RowHeight(changeRowHeight)
 			list.Style(restyled(func(*ui.Theme) s.Attr {
-				return s.Of(s.Gap(a.changeRowGap(section)))
+				return s.Of(s.Gap(changeRowGap))
 			}))
 			if fill {
 				list.Style(s.Grow(1), s.MinHeight(0))
@@ -853,7 +849,7 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 				list.Style(s.Dynamic(func() s.Attr {
 					trackUI()
 					shown := float32(min(len(items()), limit))
-					return s.Height(shown*changeRowHeight + max(shown-1, 0)*a.changeRowGap(section))
+					return s.Height(shown*changeRowHeight + max(shown-1, 0)*changeRowGap)
 				}))
 			}
 		}, func() {
@@ -1227,7 +1223,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 				choose()
 				a.resetFileDiff()
 			})
-			guides.decorateSpaced(directory, item, row, func() float32 { return a.changeRowGap(changeSectionOf(change)) })
+			guides.decorateSpaced(directory, item, row, func() float32 { return changeRowGap })
 			directory.ObserveInput(a.rightClickChooses(handler(func() {
 				choose()
 				a.resetFileDiff()
@@ -1246,7 +1242,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		themed(func(theme *ui.Theme) s.Attr {
 			return s.Padding(5, 8+scrollbarGutter(theme), 5, float32(8+16*change.depth))
 		}))
-	guides.decorateSpaced(element, item, row, func() float32 { return a.changeRowGap(changeSectionOf(change)) })
+	guides.decorateSpaced(element, item, row, func() float32 { return changeRowGap })
 	tintChecked(row, func() bool {
 		batch := a.changeBatchOf(change.staged)
 		return changeCheckable(change) && batch.mode && batch.paths[file.Path]
