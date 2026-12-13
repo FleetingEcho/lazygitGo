@@ -451,6 +451,7 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 // from an older snapshot cannot land over it.
 func (a *app) installOpenedRepository(session repository.Session, snapshot repository.Snapshot) {
 	a.stopRepositoryWatch()
+	a.repositoryWatchRetryAt = time.Time{}
 	a.repositoryWork.Replace()
 	a.state = stateReady
 	a.session = session

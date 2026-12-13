@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -295,5 +296,78 @@ func TestShutdownCancelsRepositoryWatchDuringSetup(t *testing.T) {
 	case <-opener.cancelled:
 	case <-time.After(4 * time.Second):
 		t.Fatal("shutdown did not interrupt repository watch setup")
+	}
+}
+
+type failingWatchOpener struct {
+	*liveOpener
+	attempts chan struct{}
+}
+
+func (o failingWatchOpener) Open(ctx context.Context, path string) (repository.Session, error) {
+	session, err := o.liveOpener.Open(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	return failingWatchSession{liveSession: session.(liveSession), attempts: o.attempts}, nil
+}
+
+type failingWatchSession struct {
+	liveSession
+	attempts chan struct{}
+}
+
+func (s failingWatchSession) Watch(context.Context) (<-chan struct{}, error) {
+	s.attempts <- struct{}{}
+	return nil, errors.New("too many open files")
+}
+
+// Setting up a watch can walk a whole tree, so one that failed is not tried
+// again every time the window is focused.
+func TestFailedRepositoryWatchIsNotRetriedOnFocus(t *testing.T) {
+	opener := failingWatchOpener{
+		liveOpener: &liveOpener{snapshot: repository.Snapshot{Root: "/work/repo", Branch: "main"}},
+		attempts:   make(chan struct{}, 8),
+	}
+	s, _, updated := newLiveShell(t, opener)
+	a := openLiveRepo(t, s, updated, "/work/repo")
+	t.Cleanup(s.shutdown)
+	for a.repositoryWatchRetryAt.IsZero() {
+		updated.waitForUpdate(t)
+	}
+	<-opener.attempts
+	warnings := func() (n int) {
+		for _, toast := range a.pendingToasts {
+			if toast.title == "Live updates are off" {
+				n++
+			}
+		}
+		return n
+	}
+	if warnings() != 1 {
+		t.Fatalf("a failed watch was announced %d times: %+v", warnings(), a.pendingToasts)
+	}
+
+	for range 3 {
+		s.setWindowActivity(windowBackground)
+		s.setWindowActivity(windowForeground)
+		if a.cancelRepositoryWatch != nil {
+			t.Fatal("focus retried a watch that had just failed")
+		}
+	}
+
+	a.repositoryWatchRetryAt = time.Now().Add(-time.Second)
+	s.setWindowActivity(windowBackground)
+	s.setWindowActivity(windowForeground)
+	select {
+	case <-opener.attempts:
+	case <-time.After(4 * time.Second):
+		t.Fatal("the watch was not tried again after the delay")
+	}
+	for a.repositoryWatchRetryAt.Before(time.Now()) {
+		updated.waitForUpdate(t)
+	}
+	if warnings() != 1 {
+		t.Fatalf("a failed retry was announced again: %+v", a.pendingToasts)
 	}
 }
