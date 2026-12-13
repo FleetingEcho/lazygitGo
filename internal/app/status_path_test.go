@@ -60,12 +60,14 @@ func TestClickingTheRepositoryPathCopiesIt(t *testing.T) {
 	}
 }
 
-// A long path shows its last two folders; a click still copies all of it.
-func TestTheRepositoryPathBadgeIsShort(t *testing.T) {
+// A path up to five folders deep shows in full, a deeper one only its last two.
+func TestOnlyADeepRepositoryPathIsShortened(t *testing.T) {
 	for path, want := range map[string]string{
-		"/work/project":                 "/work/project",
-		"/private/tmp/scratchpad/jj":    ".../scratchpad/jj",
-		`C:\Users\someone\code\project`: `...\code\project`,
+		"/work/project":                       "/work/project",
+		"/private/tmp/linux":                  "/private/tmp/linux",
+		"/Users/someone/work/code/project":    "/Users/someone/work/code/project",
+		"/Users/someone/work/code/go/project": ".../go/project",
+		`C:\Users\someone\work\code\go\app`:   `...\go\app`,
 	} {
 		if got := shortPath(path); got != want {
 			t.Errorf("shortPath(%q) = %q, want %q", path, got, want)
@@ -77,7 +79,7 @@ func TestTheRepositoryPathBadgeIsShort(t *testing.T) {
 // tip for an element without a description, which is easy to leave out.
 func TestHoveringTheRepositoryPathShowsAllOfIt(t *testing.T) {
 	h := menuTestApp(t)
-	const full = "/private/tmp/scratchpad/tmp/linux"
+	const full = "/private/tmp/scratchpad/clones/tmp/linux"
 	h.app.snapshot.Root = full
 	redraw()
 	for range 4 {
