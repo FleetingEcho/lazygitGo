@@ -15,11 +15,14 @@ type cockpitWorkPart struct {
 
 // The Working tree card is narrow below cockpitWorkNarrowWidth: the total then
 // takes only the room its text needs, so the chart keeps the rest. The pie box
-// never goes under the two minimums.
+// never goes under its minimum width. Bars and pie share one minimum height, so
+// switching between them leaves the card as high as it was.
 const (
 	cockpitWorkNarrowWidth = 460
 	cockpitWorkPieMinWidth = 72
 	cockpitWorkPieMinSize  = 96
+	cockpitWorkRowHeight   = 26
+	cockpitWorkRowGap      = 4
 )
 
 // cockpitWorkChart shows how many changed files stand in each state, as bars or
@@ -32,7 +35,7 @@ func cockpitWorkChart(parts []cockpitWorkPart, total int, pie bool) {
 		return part.color, s.Palette.Text
 	}
 	if pie {
-		ui.Row().Style(s.Grow(1), s.Width(0), s.MinWidth(0), s.Align(s.Stretch), s.Gap(12)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Width(0), s.MinWidth(0), s.MinHeight(cockpitWorkPieMinSize), s.Align(s.Stretch), s.Gap(12)).Children(func() {
 			ui.Box().Label(tr("Working tree")).Style(s.Width(0), s.Grow(1), s.MinWidth(cockpitWorkPieMinWidth), s.MinHeight(cockpitWorkPieMinSize)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
@@ -49,7 +52,7 @@ func cockpitWorkChart(parts []cockpitWorkPart, total int, pie bool) {
 					}
 				})
 			// A long legend gives way before the pie does: its names are cut short.
-			ui.Column().Style(s.Gap(6), s.Justify(s.Center), s.MinWidth(0), s.Padding(0, 8, 0, 0)).Children(func() {
+			ui.Column().Style(s.Gap(cockpitWorkRowGap), s.Justify(s.Center), s.MinWidth(0), s.Padding(0, 8, 0, 0)).Children(func() {
 				for _, part := range parts {
 					dot, text := quiet(part)
 					ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -69,10 +72,13 @@ func cockpitWorkChart(parts []cockpitWorkPart, total int, pie bool) {
 	for _, part := range parts {
 		most = max(most, part.count)
 	}
-	ui.Column().Style(s.Grow(1), s.Width(0), s.MinWidth(0), s.Justify(s.SpaceEvenly), s.Gap(4), s.Padding(0, 10)).Children(func() {
+	// Four rows are shorter each, so they need no more room than the pie does.
+	rows := float32(len(parts))
+	rowHeight := min(cockpitWorkRowHeight, (cockpitWorkPieMinSize-(rows-1)*cockpitWorkRowGap)/rows)
+	ui.Column().Style(s.Grow(1), s.Width(0), s.MinWidth(0), s.MinHeight(cockpitWorkPieMinSize), s.Justify(s.SpaceEvenly), s.Gap(cockpitWorkRowGap), s.Padding(0, 10)).Children(func() {
 		for _, part := range parts {
 			_, text := quiet(part)
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(26), s.MaxHeight(64), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(rowHeight), s.MaxHeight(64), s.Align(s.Center), s.Gap(10)).Children(func() {
 				ui.Text(part.label).Style(smallText(1), s.TextColor(text), s.SingleLine(true), s.Width(84), s.NoShrink(true))
 				ui.Box().Label(part.label).Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 					theme := p.Theme()
