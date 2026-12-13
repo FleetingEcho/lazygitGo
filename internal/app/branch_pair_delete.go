@@ -79,6 +79,12 @@ func (a *app) confirmDeleteLocalAndRemote(branch repository.Branch, entry remote
 		detail = "Commits that are not merged into HEAD or its upstream are discarded with the local branch. The remote branch is deleted on the server, and anyone tracking it will lose it."
 		done = trf("Force deleted %s and %s", branchDisplay(branch), entry.ref())
 	}
+	// The server is likely to refuse its default branch, so that is asked
+	// first: the local branch must not go when the remote one cannot.
+	remoteFirst := isRemoteDefault(entry.remote, entry.branch)
+	if remoteFirst {
+		detail, label = defaultBranchWarning(entry.remote, entry.branch), "Delete anyway"
+	}
 	a.askConfirm(confirmRequest{
 		title:        title,
 		message:      message,
@@ -88,10 +94,19 @@ func (a *app) confirmDeleteLocalAndRemote(branch repository.Branch, entry remote
 		run: func() {
 			a.beginRepositoryActionMessage(done, "", func(ctx context.Context, session repository.Session) error {
 				branches := requireBranchRemoteSession(session)
+				deleteRemote := func() error {
+					return remoteDeleteError(branches.DeleteRemoteBranch(ctx, entry.remote.Name, entry.branch.Name), entry.remote.Name, entry.branch.Name)
+				}
+				if remoteFirst {
+					if err := deleteRemote(); err != nil {
+						return err
+					}
+					return branches.DeleteBranch(ctx, branch.Name, force)
+				}
 				if err := branches.DeleteBranch(ctx, branch.Name, force); err != nil {
 					return fmt.Errorf("%w (the remote branch %s was not touched)", err, entry.ref())
 				}
-				return branches.DeleteRemoteBranch(ctx, entry.remote.Name, entry.branch.Name)
+				return deleteRemote()
 			}, nil)
 		},
 	})

@@ -193,6 +193,7 @@ func (a *app) beginAddRemote() {
 			a.autoFetchStopped = false
 			a.fetchRemotes()
 			a.selectedRemote = selectedRemoteIndex(a.snapshot.Remotes, name)
+			a.remoteManager.selected = name
 			a.syncRemoteRow()
 			a.remoteOriginalName = ""
 			a.remoteOriginalURL = ""
@@ -311,16 +312,21 @@ func (a *app) confirmDeleteRemoteBranch(remote repository.Remote, branch reposit
 		return
 	}
 	qualifiedName := remote.Name + "/" + branch.Name
+	detail := trf("This deletes the branch on the remote. Local branch %s is kept, but anyone tracking the remote branch will lose it.", branch.Name)
+	label := "Delete remote branch"
+	if isRemoteDefault(remote, branch) {
+		detail, label = defaultBranchWarning(remote, branch), "Delete anyway"
+	}
 	a.askConfirm(confirmRequest{
 		title:        "Delete Remote Branch",
 		message:      trf("Delete %s on %s?", qualifiedName, remote.Name),
-		detail:       trf("This deletes the branch on the remote. Local branch %s is kept, but anyone tracking the remote branch will lose it.", branch.Name),
-		confirmLabel: "Delete remote branch",
+		detail:       detail,
+		confirmLabel: label,
 		destructive:  true,
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Deleted remote branch %s", qualifiedName), "",
 				func(ctx context.Context, session repository.Session) error {
-					return requireBranchRemoteSession(session).DeleteRemoteBranch(ctx, remote.Name, branch.Name)
+					return remoteDeleteError(requireBranchRemoteSession(session).DeleteRemoteBranch(ctx, remote.Name, branch.Name), remote.Name, branch.Name)
 				}, nil)
 		},
 	})
@@ -372,6 +378,10 @@ func (a *app) remoteBranchRowMenu(m *ui.Menu, at int, services uiServices, remot
 		a.notifyCopied(services, "remote branch", remote.Name+"/"+branch.Name)
 	}))
 	m.Separator()
+	m.Item(tr("Remove from list")).Disabled(a.actionBusy || a.jjMode()).OnClick(handler(func() {
+		a.selectRemoteBranchRow(at)
+		a.confirmForgetRemoteBranch(remote, branch)
+	}))
 	m.Item(tr("Delete remote branch")).Shortcut(a.menuKey("Remote branches", ui.Shift, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.selectRemoteBranchRow(at)
 		a.confirmDeleteRemoteBranch(remote, branch)

@@ -281,6 +281,9 @@ type Remote struct {
 	URLs     []string
 	PushURLs []string
 	Branches []RemoteBranch
+	// DefaultBranch is the branch the remote's HEAD was last seen pointing
+	// at; empty when the repository has not recorded it.
+	DefaultBranch string
 }
 
 type RemoteBranch struct {
@@ -1280,8 +1283,10 @@ func (s *gitSession) snapshotBranches(ctx context.Context) ([]Branch, []Remote, 
 	}
 
 	remoteBranches, _ := s.git.Loaders.RemoteLoader.GetRemoteBranchesByRemoteName()
+	defaults := s.remoteDefaultBranches(remotes)
 	for i := range remotes {
 		item := &remotes[i]
+		item.DefaultBranch = defaults[item.Name]
 		for _, branch := range remoteBranches[item.Name] {
 			item.Branches = append(item.Branches, RemoteBranch{Name: branch.Name, RemoteName: branch.RemoteName})
 		}

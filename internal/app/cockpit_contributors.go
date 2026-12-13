@@ -103,6 +103,12 @@ func computeContributorRange(summary repository.ContributorSummary, period int, 
 		buckets = 24
 		bucketSeconds = max(span/int64(buckets)+1, secondsPerDay)
 	} else {
+		// Bars of whole days or weeks are calendar ones, so that the dates
+		// under them hold.
+		if bucketSeconds%secondsPerDay == 0 {
+			year, month, day := now.Date()
+			end = time.Date(year, month, day+1, 0, 0, 0, 0, now.Location()).Unix()
+		}
 		start = end - int64(buckets)*bucketSeconds
 	}
 	stats.Buckets = make([]int, buckets)

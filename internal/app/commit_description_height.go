@@ -10,6 +10,9 @@ import (
 
 const commitDescriptionMaxAutoHeight = float32(320)
 
+// commitDescriptionBandPadding is the room under a banded description.
+const commitDescriptionBandPadding = float32(8)
+
 // commitDescriptionFullscreenMaxHeight bounds the message in the maximized view.
 const commitDescriptionFullscreenMaxHeight = float32(6000)
 
@@ -34,9 +37,10 @@ func commitDescriptionAutomaticHeight(room float32, measured commitDescriptionMe
 }
 
 // commitDescriptionView shows the message of the chosen commit, rendered or
-// raw, and returns what measures it once it is laid out.
+// raw, and returns what measures it once it is laid out. banded continues the
+// band of the commit's facts above it.
 func (a *app) commitDescriptionView(chosen func() (repository.Commit, bool), state commitDetailViewState,
-	scrollState *ui.ScrollState) func() commitDescriptionMeasurement {
+	scrollState *ui.ScrollState, banded bool) func() commitDescriptionMeasurement {
 	message := state.message
 	var measure func() commitDescriptionMeasurement
 	type shown struct {
@@ -75,6 +79,13 @@ func (a *app) commitDescriptionView(chosen func() (repository.Commit, bool), sta
 			column := ui.Column().Style(s.Width(s.Fill), s.Gap(4))
 			if !whole {
 				column.Style(s.Height(s.Fill), s.MinHeight(0))
+			}
+			padding := float32(0)
+			if banded {
+				padding = commitDescriptionBandPadding
+				column.Style(s.Padding(0, 8, padding, 8), themed(func(t *ui.Theme) s.Attr {
+					return s.Of(s.Radius(0, 0, t.Radius, t.Radius), s.Background(t.Text.Alpha(0.025)))
+				}))
 			}
 			var header, document ui.Element
 			column.Children(func() {
@@ -116,7 +127,7 @@ func (a *app) commitDescriptionView(chosen func() (repository.Commit, bool), sta
 					return commitDescriptionMeasurement{}
 				}
 				return commitDescriptionMeasurement{
-					height: top.Height + 4 + content.Height + commitDetailsPaneGap/2,
+					height: top.Height + 4 + content.Height + padding + commitDetailsPaneGap/2,
 					width:  content.Width,
 				}
 			}
@@ -146,7 +157,7 @@ func (a *app) commitDescriptionSplit(chosen func() (repository.Commit, bool), st
 		message.height = height
 	}
 	element := paneSplitVerticalReserve(&message.height, diffRegionMinHeight, commitDetailsPaneGap/2,
-		func() { measure = a.commitDescriptionView(chosen, state, lazyScroll(&message.scroll)) }, filesAndDiff)
+		func() { measure = a.commitDescriptionView(chosen, state, lazyScroll(&message.scroll), true) }, filesAndDiff)
 	element.Style(s.Grow(1), s.MinHeight(0))
 	room := element.Size()
 	type wanted struct {

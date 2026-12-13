@@ -84,6 +84,8 @@ func (a *app) commitActionIconsWithHistory(commit repository.Commit, historyEdit
 		compareIcon, offline, func() { a.compareCommit(commit, false) })
 	button("Compare parent with commit", "Shift+H · Compare this commit's first parent with the commit",
 		compareParentIcon, func() bool { return offline() || len(commit.Parents) == 0 }, func() { a.compareCommit(commit, true) })
+	button("Copy as Markdown", "Copy the commit's details, message and changed files as Markdown",
+		copyIcon, offline, func() { a.copyCommitMarkdown(commit) })
 }
 
 // commitRowMenu adds the commit actions to a row's context menu, so they are

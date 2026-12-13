@@ -978,7 +978,7 @@ const commitMessageDefaultHeight = float32(120)
 // commitMessageBody shows the message read-only. When a body is present,
 // commitDetailBody places this view above a draggable middle divider.
 func (a *app) commitMessageBody(commit func() (repository.Commit, bool), state commitDetailViewState) {
-	a.commitDescriptionView(commit, state, lazyScroll(&state.message.scroll))
+	a.commitDescriptionView(commit, state, lazyScroll(&state.message.scroll), true)
 }
 
 // commitDetailBody is the one presentation used by History, Graph, Reflog,
@@ -1052,7 +1052,7 @@ func (a *app) commitDetailBodyWithOptions(chosen func() (repository.Commit, bool
 		}), func(now shape) {
 			switch {
 			case metadataOnly:
-				a.commitDescriptionView(chosen, state, scrollState)
+				a.commitDescriptionView(chosen, state, scrollState, false)
 			case now.folded:
 				a.commitFilesAndDiff(chosen, state)
 			case now.internal:
@@ -1079,7 +1079,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 	state commitDetailViewState, metadataOnly bool) {
 	type identity struct {
 		hash, subject, tags, coAuthors string
-		folded                         bool
+		folded, described              bool
 		tab                            int
 	}
 	coAuthorsOf := func(commit repository.Commit) []coAuthor {
@@ -1096,7 +1096,8 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 			labels = append(labels, other.label())
 		}
 		return identity{commit.Hash, commit.Subject, strings.Join(commit.Tags, ", "), strings.Join(labels, "\n"),
-			!metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata(), a.workspaceTab}
+			!metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata(),
+			state.message.message.Description != "", a.workspaceTab}
 	}), func(shown identity) {
 		commit, ok := ui.Untrack(func() commitChoice {
 			commit, ok := chosen()
@@ -1144,58 +1145,74 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		// files and the diff below get the room; the choice is kept between runs.
 		if metadataOnly {
 			a.commitHashRow(commit, copyLabel)
-		} else {
-			row := func() {
+		}
+		facts := func() {
+			if !metadataOnly {
 				a.commitHashRowWith(commit, copyLabel, func() {
 					a.commitDescriptionButton(commit, state.message)
 					a.commitInfoToggle()
 				})
 			}
-			// Folded, the row is all that is left of the details: a faint band
-			// marks it off from the files below.
 			if shown.folded {
-				ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(4, 8), themed(func(t *ui.Theme) s.Attr {
-					return s.Of(s.Radius(t.Radius), s.Background(t.Text.Alpha(0.025)))
-				})).Children(row)
-			} else {
-				row()
+				return
 			}
-		}
-		if shown.folded {
-			return
-		}
-		muted := s.TextColor(s.Palette.TextMuted)
-		if commit.AuthorName != "" || commit.AuthorEmail != "" {
-			person := func(avatar repository.Commit, label, tooltip string, coAuthor bool) {
-				a.authorCardTrigger(avatar, coAuthor).Children(func() {
-					a.authorAvatar(avatar, 24)
-					ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(tooltip)
+			muted := s.TextColor(s.Palette.TextMuted)
+			if commit.AuthorName != "" || commit.AuthorEmail != "" {
+				person := func(avatar repository.Commit, label, tooltip string, coAuthor bool) {
+					a.authorCardTrigger(avatar, coAuthor).Children(func() {
+						a.authorAvatar(avatar, 24)
+						ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(tooltip)
+					})
+				}
+				// The co-authors follow the author, on the same line while they fit.
+				coAuthors := ui.Untrack(func() []coAuthor { return coAuthorsOf(commit) })
+				ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+					switch {
+					case commit.AuthorName == "":
+						person(commit, commit.AuthorEmail, commit.AuthorEmail, false)
+					case commit.AuthorEmail == "":
+						person(commit, commit.AuthorName, commit.AuthorName, false)
+					default:
+						who := fmt.Sprintf("%s <%s>", commit.AuthorName, commit.AuthorEmail)
+						person(commit, who, who, false)
+					}
+					for _, other := range coAuthors {
+						person(repository.Commit{Hash: commit.Hash, AuthorName: other.Name, AuthorEmail: other.Email},
+							other.label(), trf("Co-author: %s", other.label()), true)
+					}
 				})
 			}
-			// The co-authors follow the author, on the same line while they fit.
-			coAuthors := ui.Untrack(func() []coAuthor { return coAuthorsOf(commit) })
-			ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
-				switch {
-				case commit.AuthorName == "":
-					person(commit, commit.AuthorEmail, commit.AuthorEmail, false)
-				case commit.AuthorEmail == "":
-					person(commit, commit.AuthorName, commit.AuthorName, false)
-				default:
-					who := fmt.Sprintf("%s <%s>", commit.AuthorName, commit.AuthorEmail)
-					person(commit, who, who, false)
-				}
-				for _, other := range coAuthors {
-					person(repository.Commit{Hash: commit.Hash, AuthorName: other.Name, AuthorEmail: other.Email},
-						other.label(), trf("Co-author: %s", other.label()), true)
-				}
-			})
+			if relTime(commit.UnixTimestamp) != "" {
+				ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(muted)
+			}
+			if len(commit.Tags) > 0 {
+				ui.Text(trf("Tags: %s", shown.tags)).Style(muted)
+			}
 		}
-		if relTime(commit.UnixTimestamp) != "" {
-			ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(muted)
+		if metadataOnly {
+			facts()
+			return
 		}
-		if len(commit.Tags) > 0 {
-			ui.Text(trf("Tags: %s", shown.tags)).Style(muted)
+		// The hash and what it heads are one band, open or folded. With a
+		// description below, the band runs on into it.
+		described := shown.described && !shown.folded
+		band := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(10), s.Padding(4, 8), commitFactsBand(!described))
+		if described {
+			band.Style(s.Padding(4, 8, 8, 8), s.MarginBottom(-10))
 		}
+		band.Children(facts)
+	})
+}
+
+// commitFactsBand is the faint background of the hash, author, time and
+// description. closed rounds its bottom, where nothing runs on from it.
+func commitFactsBand(closed bool) s.Attr {
+	return themed(func(t *ui.Theme) s.Attr {
+		bottom := float32(0)
+		if closed {
+			bottom = t.Radius
+		}
+		return s.Of(s.Radius(t.Radius, t.Radius, bottom, bottom), s.Background(t.Text.Alpha(0.025)))
 	})
 }
 

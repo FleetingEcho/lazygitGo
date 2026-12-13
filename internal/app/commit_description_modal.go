@@ -57,8 +57,8 @@ func (a *app) commitDescriptionModal() {
 					}
 					flatIconButton(label, label, icon, 14, 3, nil, func() { shown.raw = !shown.raw })
 				})
-				flatIconButton("Copy description", "Copy description", copyIcon, 14, 3, nil, func() {
-					a.copyToClipboard("description", shown.description)
+				flatIconButton("Copy as Markdown", "Copy the commit's details, message and changed files as Markdown", copyIcon, 14, 3, nil, func() {
+					a.copyCommitMarkdown(shown.commit)
 				})
 			})
 		})

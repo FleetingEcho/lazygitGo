@@ -3,9 +3,11 @@ package app
 import (
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/egoist/mygo/ui"
 )
 
 // A repository created locally has no remote and so no remote branch: the
@@ -44,31 +46,104 @@ func TestBranchesOfferTheFirstRemote(t *testing.T) {
 	}
 }
 
-// With one remote its actions are the menu; with more, each has its own.
-func TestManageRemotesMenuNamesEachRemote(t *testing.T) {
+// With no remote the dialog holds only the way to add one; with some, the list
+// can be folded away and brought back.
+func TestManageRemotesDialogEmptyAndFolded(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
+	h.app.settings.AutoFetchInterval = 0
 	h.app.setWorkspaceTab(sectionBranches)
-	menu := func(names ...string) []string {
-		h.app.snapshot.Remotes = nil
-		for _, name := range names {
-			h.app.snapshot.Remotes = append(h.app.snapshot.Remotes, repository.Remote{Name: name, URLs: []string{"git@example.com:a/" + name}})
+	h.app.snapshot.Remotes = nil
+	h.app.snapshotSeq++
+	h.app.openRemoteManager()
+	h.refresh()
+	h.refresh()
+	if _, ok := h.tester.Find("Collapse remote list"); ok {
+		t.Fatal("an empty dialog has a list pane")
+	}
+	h.app.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"git@example.com:a/origin.git"}}}
+	h.app.snapshotSeq++
+	h.refresh()
+	h.refresh()
+	// The search narrows the list by name or URL.
+	h.app.remoteManager.query = "nothing"
+	h.refresh()
+	h.refresh()
+	if len(h.app.listedRemotes()) != 0 || !h.tester.HasText("No remotes match") {
+		t.Fatalf("the search kept %v", h.app.listedRemotes())
+	}
+	h.app.remoteManager.query = "a/origin"
+	if len(h.app.listedRemotes()) != 1 {
+		t.Fatal("the search did not find the URL")
+	}
+	h.app.remoteManager.query = ""
+	h.refresh()
+	for _, label := range []string{"Collapse remote list", "Show the remote list"} {
+		if err := h.tester.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+		h.tester.Advance(time.Second)
+		h.refresh()
+	}
+	if h.app.remoteListCollapsed {
+		t.Fatal("the list did not come back")
+	}
+}
+
+// The gear opens a dialog listing each remote beside the chosen one's settings
+// and actions.
+func TestManageRemotesDialogShowsTheChosenRemote(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.settings.AutoFetchInterval = 0
+	h.app.setWorkspaceTab(sectionBranches)
+	h.app.snapshot.Remotes = []repository.Remote{
+		{Name: "origin", URLs: []string{"git@example.com:a/origin.git"}},
+		{Name: "upstream", URLs: []string{"git@example.com:b/upstream.git"}},
+	}
+	h.app.snapshotSeq++
+	h.refresh()
+	click := func(label string) {
+		t.Helper()
+		if err := h.tester.Click(label); err != nil {
+			t.Fatalf("click %q: %v: %q", label, err, h.texts())
 		}
 		h.refresh()
-		if err := h.tester.Click("Manage remotes"); err != nil {
-			t.Fatal(err)
+		h.refresh()
+	}
+	click("Manage remotes")
+	if h.app.remoteManager.url != "git@example.com:a/origin.git" {
+		t.Fatalf("the first remote is not shown: %+v", h.app.remoteManager)
+	}
+	click("upstream")
+	if h.app.remoteManager.name != "upstream" || h.app.remoteManager.url != "git@example.com:b/upstream.git" {
+		t.Fatalf("the chosen remote is not shown: %+v", h.app.remoteManager)
+	}
+	for _, label := range []string{"Fetch remote", "Remove remote", "Copy URL", "Open in browser", "Copy web URL", "Edit web URL", "Add remote"} {
+		if _, ok := h.tester.Find(label); !ok {
+			t.Errorf("no %q in the dialog", label)
 		}
-		// The popover's items are drawn in the window.
-		h.refresh()
-		items := h.texts()
-		h.press(t, ui.KeyEscape)
-		h.refresh()
-		return items
 	}
-	if items := menu("origin"); !slices.Contains(items, "origin") || slices.Contains(items, "Fetch remote") {
-		t.Errorf("one remote: %q", items)
+	// A confirmation opened from the dialog leaves it open underneath.
+	click("Remove remote")
+	click("Cancel")
+	if !h.app.remoteManager.open {
+		t.Fatal("cancelling the confirmation closed the dialog")
 	}
-	if items := menu("origin", "upstream"); !slices.Contains(items, "origin") || !slices.Contains(items, "upstream") {
-		t.Errorf("two remotes: %q", items)
+	// So does closing a form opened above it, by its button or by Escape.
+	click("Edit web URL")
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	h.refresh()
+	if h.app.showRemoteWebURLForm || !h.app.remoteManager.open {
+		t.Fatalf("Escape on the web URL form: form %v, dialog %v", h.app.showRemoteWebURLForm, h.app.remoteManager.open)
+	}
+	h.app.remoteManager.url = "git@example.com:b/moved.git"
+	h.refresh()
+	if !h.tester.HasText("Save changes") {
+		t.Fatalf("an edit offers no way to save it: %q", h.texts())
+	}
+	click("Restore original")
+	if h.app.remoteManager.url != "git@example.com:b/upstream.git" || h.tester.HasText("Save changes") {
+		t.Fatalf("the edit stayed: %+v", h.app.remoteManager)
 	}
 }
 

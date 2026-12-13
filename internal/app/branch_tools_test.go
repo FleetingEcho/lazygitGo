@@ -129,7 +129,7 @@ func TestCommitDescriptionOpensInADialog(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if !h.app.descriptionModal.open || h.app.descriptionModal.description == "" || !h.tester.HasText("Copy description") {
+	if !h.app.descriptionModal.open || h.app.descriptionModal.description == "" || !h.tester.HasText("Copy as Markdown") {
 		t.Fatalf("the dialog did not open: %+v", h.app.descriptionModal)
 	}
 	commit := h.app.descriptionModal.commit
