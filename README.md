@@ -54,9 +54,9 @@ command layer, wrapped in a native window with visual tools where they help.
 
 ## Performance
 
-Opening and browsing a very large history, measured on the Linux kernel
-repository (1,509,958 commits, 97,399 files, `.git` 6.7 GB), which anyone can
-clone and repeat. Times are medians of five runs on a warm cache.
+We measured a Linux kernel checkout at local commit `3d773864`
+(1,509,956 commits, 97,400 tracked files, 7.1 GiB in `.git`). After one
+warm-up run, we took the median of five runs with a warm cache.
 
 **What is timed.** The time from asking lazygitGo's repository layer for the
 data to having it parsed and ready to show. Most of it is Git's own
@@ -65,24 +65,23 @@ the window is not included.
 
 | Step | lazygitGo |
 | --- | ---: |
-| Open the repository | 46 ms |
-| First page of commits (History) | 47 ms |
-| Scroll to the next page | 51 ms |
-| Page at depth 5,000 | 101 ms |
-| Search commit messages | 43 ms |
-| Commits, files and diff of the newest commit | 110 ms |
-| Open the Graph (every parent after its children) | 0.71 s |
-| File history, first 300 commits (the drawer opens with these) | 115 ms |
-| File history following renames (replaces the list when done) | 1.1 s |
+| Open the repository | 19 ms |
+| Load the first 300 commits in History | 37 ms |
+| Scroll to the next 300 commits | 41 ms |
+| Load 300 commits at depth 5,000 | 89 ms |
+| Search commit messages | 36 ms |
+| Load the newest commit, its files and the first file’s diff | 73 ms |
+| Open the Graph (300 commits in topological order) | 673 ms |
+| Load the first 300 commits for `Makefile` | 104 ms |
+| Load the first 300 commits for `Makefile`, following renames | 1.051 s |
 
-The Graph and the rename-following file history take as long as Git takes: they
-walk the whole history, and a file with a long history takes far longer
-(`drivers/extcon/devres.c` took 146 s in Git itself). That is why the file history
-shows the quick list first and swaps in the followed one in the background.
+Git may need to walk the entire history to order the Graph or follow
+renames. The file history drawer shows results for the current path first,
+then updates the list when Git finishes following renames in the background.
 
-Tested with lazygitGo commit `4d0ba8f2`, Git 2.56.0 and a MacBook with an Apple M3 Pro (12 cores,
-18 GB), after `git commit-graph write --reachable`. [How these were measured, and how to
-repeat them](docs/performance.md#opening-a-very-large-repository).
+Tested with lazygitGo `771a94d`, Git 2.56.0 and Go 1.27.3 on a MacBook
+with an Apple M3 Pro (12 cores, 18 GB) running macOS 27.2.1. The repository
+already had a split commit-graph. [Benchmark method and earlier results](docs/performance.md#opening-a-very-large-repository).
 
 ## Install
 
