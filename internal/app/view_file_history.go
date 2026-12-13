@@ -895,7 +895,7 @@ func (a *app) fileHistoryFileListRow(file repository.CommitFile, row ui.ListRow)
 			return s.TextColor(diffFileStyle(window.Theme(), file.Status))
 		}))
 	})
-	a.pinDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(func() {
+	a.keepDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(func() {
 		if a.fileHistoryFileRow != row.Index() {
 			a.chooseFileHistoryFileRow(row.Index())
 		}

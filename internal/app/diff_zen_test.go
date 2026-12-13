@@ -7,13 +7,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestDiffMiddleClickClosesPinnedTabAndLastZenPreview(t *testing.T) {
+func TestDiffMiddleClickClosesKeptTabAndLastZenPreview(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
 	src, _ := h.app.diffFileSource()
 	src.choose(src.indexOf("one.txt", true))
 	h.refresh()
-	h.app.diffTabs.setPinned("one.txt", true)
+	h.app.diffTabs.setKept("one.txt", true)
 	src.choose(src.indexOf("two.txt", false))
 	h.refresh()
 	middleClickTab(t, h.tester, "Diff tab one.txt")
@@ -22,7 +22,7 @@ func TestDiffMiddleClickClosesPinnedTabAndLastZenPreview(t *testing.T) {
 	}
 	src, _ = h.app.diffFileSource()
 	if path, _ := src.currentLabel(); path != "two.txt" || len(h.app.diffTabs.tabs) != 1 || h.app.diffTabs.index("one.txt") >= 0 {
-		t.Fatalf("closing the inactive pinned diff left %v, showing %q", h.app.diffTabs.tabs, path)
+		t.Fatalf("closing the inactive kept diff left %v, showing %q", h.app.diffTabs.tabs, path)
 	}
 	h.app.openDiffZen()
 	h.refresh()

@@ -1309,7 +1309,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 			a.toggleChangeForBatch(change.staged, file.Path)
 		}
 	}))
-	a.pinDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(choose)))
+	a.keepDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(choose)))
 	row.Element().PopoverMenu(func(menu *ui.Menu) {
 		_, base, _ := a.changeSectionRows(state)
 		a.fileRowMenu(menu, base+row.Index(), services)

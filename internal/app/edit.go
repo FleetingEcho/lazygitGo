@@ -261,14 +261,14 @@ func (a *app) resetFileEdit() {
 	a.fileEditToken++
 }
 
-// flushEdits synchronizes the existing Changes/conflict editors and pins dirty
+// flushEdits synchronizes the existing Changes/conflict editors and keeps dirty
 // Editor preview tabs. Code documents are saved only by explicit user actions.
 func (a *app) flushEdits() {
 	a.saveFileEdits()
 	a.pinModifiedCodePreview()
 	// A tab with unsaved text is kept rather than replaced by the next file.
 	if path, editing := a.diffEditing(); editing && a.unsavedFile(path) {
-		a.diffTabs.setPinned(path, true)
+		a.diffTabs.setKept(path, true)
 	}
 	a.syncConflictEdits()
 }

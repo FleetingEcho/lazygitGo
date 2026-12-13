@@ -831,7 +831,7 @@ func (a *app) compareFileListRow(item commitFileRow, row ui.ListRow) {
 			return s.TextColor(window.Theme().Warning)
 		}))
 	})
-	a.pinDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(func() {
+	a.keepDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(func() {
 		a.compare.list.Choose(row.Index())
 		a.selectCompareFileRow(row.Index())
 	})))

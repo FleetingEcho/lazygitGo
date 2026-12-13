@@ -594,13 +594,13 @@ func TestChangesDiffStaysWhileTheNextIsRead(t *testing.T) {
 
 // A temporary tab is replaced by the next file, so one with unsaved text cannot
 // become one.
-func TestDiffTabWithUnsavedTextStaysPinned(t *testing.T) {
+func TestDiffTabWithUnsavedTextStaysKept(t *testing.T) {
 	f := newDiffEditFixture(t)
 	f.edit(t)
 	f.replace("mine\n")
 	f.app.flushEdits()
-	f.app.setDiffTabPinned("notes.txt", false)
-	if i := f.app.diffTabs.index("notes.txt"); i < 0 || !f.app.diffTabs.tabs[i].pinned {
-		t.Fatalf("the unsaved file's tab was unpinned: %+v", f.app.diffTabs.tabs)
+	f.app.setDiffTabKept("notes.txt", false)
+	if i := f.app.diffTabs.index("notes.txt"); i < 0 || !f.app.diffTabs.tabs[i].kept {
+		t.Fatalf("the unsaved file's tab was released: %+v", f.app.diffTabs.tabs)
 	}
 }
