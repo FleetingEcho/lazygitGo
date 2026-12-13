@@ -1095,7 +1095,7 @@ func shortPath(path string) string {
 }
 
 // repositoryPathView shows the open repository's folder at the bar's left, as
-// a badge, shortened by shortPath when it is deep. The tooltip says the whole path, and a
+// a badge, shortened by shortPath when it is deep, with the whole path in a tooltip. A
 // click copies it and puts "Copied" in its place for half a second.
 func (a *app) repositoryPathView() {
 	window := ui.Current()
@@ -1112,23 +1112,33 @@ func (a *app) repositoryPathView() {
 		})
 	})
 	ui.Show(liveBool(func() bool { return a.snapshot.Root != "" }), func() {
-		button := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Padding(2, 9), s.Radius(999),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover))).
-			Label(tr("Copy repository path")).OnClick(copyPath)
+		// The badge is built anew when the path stops or starts being shortened.
+		deep := func() bool { return shortPath(a.snapshot.Root) != a.snapshot.Root }
+		ui.DynamicOn(live(deep), func(shortened bool) { a.repositoryPathBadge(shortened, copied, copyPath) })
+	})
+}
+
+// repositoryPathBadge is the badge itself. Only a shortened path has a tooltip:
+// one shown in full would only be said twice.
+func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath func()) {
+	button := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Padding(2, 9), s.Radius(999),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover))).
+		Label(tr("Copy repository path")).OnClick(copyPath)
+	if shortened {
 		// Only the path: with no title, the icon gives the tip its colour alone.
 		richTooltipFunc(button, tr("Repo path"), func() richTip {
 			return richTip{Icon: folderIcon, Mono: []string{a.snapshot.Root}, Borderless: true}
 		})
-		button.Children(func() {
-			ui.Icon(folderIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Accent))
-			ui.Text(live(func() string {
-				if copied() {
-					return tr("Copied")
-				}
-				return shortPath(a.snapshot.Root)
-			})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(520))
-			ui.Icon(copyIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
-		})
+	}
+	button.Children(func() {
+		ui.Icon(folderIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Accent))
+		ui.Text(live(func() string {
+			if copied() {
+				return tr("Copied")
+			}
+			return shortPath(a.snapshot.Root)
+		})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(520))
+		ui.Icon(copyIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
