@@ -467,8 +467,7 @@ func (a *app) selectHeatYear(year int) {
 // until the user picks another one in its own menu.
 func (a *app) syncHeatBranch() string {
 	insights := &a.cockpit.insights
-	if !insights.heatChosen && len(a.snapshot.Branches) > 0 {
-		current := a.currentBranchName()
+	if current, known := a.cockpitCurrentBranch(); !insights.heatChosen && known {
 		insights.heatSel, insights.heatSelLabel = current, ""
 		if current != "" {
 			insights.heatSelLabel = current + " (" + tr("current") + ")"
