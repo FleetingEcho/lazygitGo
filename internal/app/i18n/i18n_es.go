@@ -1226,7 +1226,6 @@ var spanish = map[string]string{
 	"Check out another branch beside this repository.":       "Crea un worktree para otra rama de este repositorio.",
 	"Close Create Worktree":                                  "Cerrar el formulario de worktree",
 	"/path/to/worktree":                                      "/path/to/worktree",
-	"Recent reference movements":                             "Movimientos recientes de referencias",
 	"Remote branches":                                        "Ramas remotas",
 	"Repository tags":                                        "Etiquetas del repositorio",
 	"Review this diff in the whole window":                   "Revisar este diff en toda la ventana",

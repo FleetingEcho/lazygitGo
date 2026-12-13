@@ -22,7 +22,7 @@ func TestReflogChineseLabelsAndSearch(t *testing.T) {
 	} {
 		t.Run(test.code, func(t *testing.T) {
 			currentLanguage = test.code
-			if got := tr("Recent reference movements"); got != test.title {
+			if got := tr("Reflog"); got != test.title {
 				t.Errorf("localized Reflog title = %q, want %q", got, test.title)
 			}
 			if got := tr("Filter by operation, hash, or author"); got != test.placeholder {

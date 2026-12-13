@@ -1323,7 +1323,6 @@ var ZhHans = map[string]string{
 	"Check out another branch beside this repository.":       "为此仓库创建另一个工作树并检出分支。",
 	"Close Create Worktree":                                  "关闭创建工作树窗口",
 	"/path/to/worktree":                                      "/path/to/worktree",
-	"Recent reference movements":                             "引用日志",
 	"Remote branches":                                        "远程分支",
 	"Repository tags":                                        "仓库标签",
 	"Review this diff in the whole window":                   "在全窗口模式下查看此差异",

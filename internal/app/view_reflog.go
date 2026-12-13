@@ -193,7 +193,7 @@ func (a *app) reflogListPane() {
 			if a.jjMode() {
 				paneTitle(reflogIcon, "jj operation log")
 			} else {
-				paneTitle(reflogIcon, "Recent reference movements")
+				paneTitle(reflogIcon, "Reflog")
 			}
 			ui.Spacer()
 			listRefreshButton(a.repositoryRefresh("Refresh reflog", "Read the reflog again (F5)"))

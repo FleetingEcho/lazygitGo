@@ -229,7 +229,7 @@ func TestViewOpensRepository(t *testing.T) {
 	if err := tt.Click("Reflog"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Recent reference movements") || !tt.HasText("checkout: moving from feature to main") {
+	if !tt.HasText("Reflog") || !tt.HasText("checkout: moving from feature to main") {
 		t.Fatalf("reflog not shown in texts %q", tt.Texts())
 	}
 }

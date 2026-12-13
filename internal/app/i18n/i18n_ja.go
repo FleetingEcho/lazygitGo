@@ -1226,7 +1226,6 @@ var japanese = map[string]string{
 	"Check out another branch beside this repository.":       "このリポジトリとは別の場所に別のブランチをチェックアウトします。",
 	"Close Create Worktree":                                  "ワークツリー作成を閉じる",
 	"/path/to/worktree":                                      "/path/to/worktree",
-	"Recent reference movements":                             "最近の参照の移動",
 	"Remote branches":                                        "リモートブランチ",
 	"Repository tags":                                        "リポジトリのタグ",
 	"Review this diff in the whole window":                   "この差分をウィンドウ全体で確認",
