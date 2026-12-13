@@ -20,6 +20,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/mdeditor"
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/term"
@@ -369,9 +370,11 @@ type app struct {
 	keybindingsOpen bool
 	// docsOpen shows the documentation, at docsPage, in docsLanguage (empty
 	// follows the interface). The rest is the state of its chapter list.
-	docsOpen               bool
-	docsGuide              int
-	docsPage               docsPage
+	docsOpen  bool
+	docsGuide int
+	docsPage  docsPage
+	// docsDocument is the chapter's text on screen.
+	docsDocument           *mdeditor.Document
 	docsLanguage           string
 	docsQuery              string
 	docsNavWidth           float32
