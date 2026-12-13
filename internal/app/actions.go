@@ -180,6 +180,11 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		return
 	}
 
+	// The history does not wait for the status, which is the slower of the two
+	// in a large repository.
+	if prefetch, ok := session.(repository.CommitPrefetchSession); ok {
+		prefetch.PrefetchCommits(ctx)
+	}
 	opening, canDeferFileStats := session.(repository.OpeningFileStatsSession)
 	coreStart := time.Now()
 	core, coreErr := readBeforeInstall(session, func() (repository.Snapshot, error) {

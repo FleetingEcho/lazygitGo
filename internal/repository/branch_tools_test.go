@@ -185,3 +185,29 @@ func TestFetchWithProgressFetchesAndCancels(t *testing.T) {
 		t.Fatal("the branch was not fetched")
 	}
 }
+
+// The history read ahead of the first details is used once: later reads see
+// what was committed since.
+func TestPrefetchedCommitsAreUsedOnce(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-b", "main")
+	commit := func(subject string) {
+		runGit(t, dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", subject)
+	}
+	commit("first")
+	session, err := (Opener{}).Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahead := session.(*gitSession)
+	ahead.PrefetchCommits(context.Background())
+	read := ahead.prefetched.Load()
+	<-read.done
+	commit("second")
+	for _, want := range []int{1, 2} {
+		commits, err := ahead.openingCommits(context.Background())
+		if err != nil || len(commits) != want {
+			t.Fatalf("got %d commits, want %d: %v", len(commits), want, err)
+		}
+	}
+}
