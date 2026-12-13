@@ -1089,6 +1089,10 @@ func (a *app) requestBranchCommits(branch string) {
 			// chose another commit.
 			if keep != "" {
 				a.selectedBranchCommit = selectedCommitIndex(commits, keep)
+				if keep == a.resume.Commit && a.resume.branchCommitPending {
+					a.resume.branchCommitPending = false
+					a.resumeCommit(sectionBranches, commits, &a.branchCommitList)
+				}
 			}
 			if a.selectedBranchCommit < 0 && len(commits) > 0 {
 				a.selectedBranchCommit = 0

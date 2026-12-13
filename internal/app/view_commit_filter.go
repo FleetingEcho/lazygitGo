@@ -337,6 +337,7 @@ func (a *app) commitFilterDraft() *repository.CommitFilter {
 // the filter it already applies. The author choices are read afresh, so a
 // fetch that added authors does not leave them out.
 func (a *app) openCommitFilter(target int) {
+	a.savedFilters = savedFilterUI{}
 	a.filterTarget = target
 	a.filterOpen = true
 	if target == sectionBranches {
@@ -564,6 +565,12 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 	if a.workspaceTab != target {
 		return
 	}
+	if a.resume.commitToken != 0 && a.resume.commitToken == query.token && a.resume.Section == workspaceSectionIDs[target] {
+		a.resume.commitToken = 0
+		if a.resumeCommit(target, commits, &a.commitList) {
+			return
+		}
+	}
 	if a.revealChosenCommit {
 		// Coming back from a jump, the commit chosen is scrolled into view
 		// whichever way the choice below goes.
@@ -710,12 +717,17 @@ func (a *app) commitFilterModal() {
 						ui.Text(tr(title)).Style(s.FontSize(19), s.FontWeight(s.Bold))
 						ui.Text(tr(subtitle)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 					})
+					ui.Show(live(func() bool { return !a.savedFilters.open }), func() {
+						navButton(tr("Saved filters")).OnClick(handler(a.showSavedFilters))
+					})
 					iconButton("Close filter", "Escape", closeIcon, nil, a.closeCommitFilter)
 				})
 				ui.Divider()
-				a.commitFilterBody(draft)
-				ui.Divider()
-				a.commitFilterFooter()
+				ui.Show(live(func() bool { return a.savedFilters.open }), a.savedFilterPanel, func() {
+					a.commitFilterBody(draft)
+					ui.Divider()
+					a.commitFilterFooter()
+				})
 			})
 		})
 	})

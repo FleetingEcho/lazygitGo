@@ -85,6 +85,7 @@ func (a *app) confirmBisectStart() {
 			}
 			return nil
 		}, func() {
+			a.bisectRun = bisectRunUI{}
 			a.showBisectForm = false
 			a.bisectGoodRef = ""
 			a.bisectStashed = stash
@@ -131,6 +132,7 @@ func (a *app) confirmBisectReset() {
 				func(ctx context.Context, session repository.Session) error {
 					return requireHistorySession(session).BisectReset(ctx)
 				}, func() {
+					a.bisectRun = bisectRunUI{}
 					if a.bisectStashed {
 						a.bisectStashed = false
 						a.notify("info", tr("Your changes are in a stash"), trf("They were stashed as %q when the bisect started. Apply it from Stash to get them back.", bisectStashMessage))
@@ -162,6 +164,9 @@ func (a *app) bisectBanner() {
 						Style(s.TextColor(s.Palette.Accent), s.FontWeight(s.Bold))
 				}, func() {
 					ui.Text(live(func() string {
+						if a.bisectRun.cancel != nil {
+							return trf("Test %d · %s", a.bisectRun.step, short(a.bisectRun.current))
+						}
 						if current := state().Current; current != "" {
 							return trf("Testing %s", short(current))
 						}
@@ -169,7 +174,7 @@ func (a *app) bisectBanner() {
 					})).Style(s.TextColor(s.Palette.TextMuted))
 				})
 				ui.Spacer()
-				ui.Show(live(func() bool { return !found() }), func() {
+				ui.Show(live(func() bool { return !found() && a.bisectRun.cancel == nil }), func() {
 					for _, mark := range []struct {
 						label, term, tip string
 						icon             *ui.SVG
@@ -189,10 +194,13 @@ func (a *app) bisectBanner() {
 				iconTextButtonState("Reset", "End the bisect and return to your original checkout", undoIcon, false, func() bool { return a.actionBusy },
 					a.confirmBisectReset)
 			})
-			ui.Text(live(func() string {
-				marks := state()
-				return trf("Marks: %d bad · %d good · %d skipped", len(marks.Bad), len(marks.Good), len(marks.Skipped))
-			})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			a.bisectRunControls()
+			ui.Show(live(func() bool { return a.bisectRun.cancel == nil }), func() {
+				ui.Text(live(func() string {
+					marks := state()
+					return trf("Marks: %d bad · %d good · %d skipped", len(marks.Bad), len(marks.Good), len(marks.Skipped))
+				})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			})
 		})
 	})
 }

@@ -954,27 +954,42 @@ func (a *app) restoreLastCodeFile() {
 	// the window down.
 	defer func() { _ = recover() }()
 	r := a.recentEntryForOpenFolder()
-	if r == nil || r.LastFile == "" || len(a.code.tabs) > 0 || a.snapshot.Root == "" {
+	if len(a.code.tabs) > 0 || a.snapshot.Root == "" {
 		return
 	}
-	file := r.LastFile
+	file := a.resume.Code
+	if file == "" && r != nil {
+		file = r.LastFile
+	}
+	if file == "" {
+		return
+	}
+	forget := func() {
+		a.resume.Code = ""
+		if r != nil && r.LastFile == file {
+			r.LastFile = ""
+			_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
+		}
+	}
 	if !validCodeRelativePath(file) || !slices.Contains(a.code.files, file) {
 		// The file left the folder (or the history names nonsense): forget it.
-		r.LastFile = ""
-		_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
+		forget()
 		return
 	}
 	if !a.location.IsRemote() {
 		info, err := os.Stat(filepath.Join(a.snapshot.Root, filepath.FromSlash(file)))
 		if err != nil || !info.Mode().IsRegular() {
-			r.LastFile = ""
-			_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
+			forget()
 			return
 		}
 		if info.Size() > restoreLastFileLimit {
 			return
 		}
 	}
-	a.openCodeFile(file, 0)
+	if file == a.resume.Code {
+		a.openCodeLocation(file, a.resume.Line, a.resume.Column)
+	} else {
+		a.openCodeFile(file, 0)
+	}
 	a.revealCodeFile(file)
 }

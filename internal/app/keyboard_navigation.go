@@ -811,6 +811,7 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 			a.keyboardDiffCanSelect = selectable()
 			a.keyboardDiffCanMutateHunks = changesHunks()
 		}
+		a.resumeDiff(state, e)
 		a.restoreReadingPlace(state, e)
 		// A line asked for by name, below, takes the place of the first change.
 		if state == a.commitDiffState && a.historyDiffTarget != nil {

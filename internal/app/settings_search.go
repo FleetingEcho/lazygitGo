@@ -95,6 +95,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 
 	{settingsPageBehavior, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution"},
 	{settingsPageBehavior, "Show diffs side by side", "Diff reading"},
+	{settingsPageBehavior, "Resume my workspace", "Reopen each repository on its last page with its filters, selection and scroll position"},
 	{settingsPageBehavior, "Wrap long diff lines", "Diff reading"},
 	{settingsPageBehavior, "Ignore untracked files", "Changes and file lists"},
 	{settingsPageBehavior, "Fold folders that hold only one folder", "Changes and file lists"},
