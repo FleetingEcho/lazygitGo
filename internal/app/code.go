@@ -263,6 +263,8 @@ type codeState struct {
 	// preview is the one temporary tab replaced by the next ordinary open.
 	// Editing or explicitly pinning that document clears this marker.
 	preview string
+	// tabScroll is how far the strip of tabs is scrolled.
+	tabScroll *ui.ScrollState
 	// cachedPreviews holds detached preview documents, oldest first.
 	cachedPreviews []*codeDocument
 	back           []codeNavigationLocation

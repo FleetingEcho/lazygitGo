@@ -1374,7 +1374,7 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 			return s.TextColor(window.Theme().Warning)
 		}))
 	})
-	a.pinDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(func() {
+	a.keepDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(func() {
 		state.fileList.Choose(row.Index())
 		choose()
 	})))

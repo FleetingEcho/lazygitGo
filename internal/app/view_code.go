@@ -1194,17 +1194,19 @@ func (a *app) codeBlameButton(document *codeDocument) {
 
 func (a *app) codeTabs() {
 	services := currentServices()
-	ui.ScrollView().Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+	tabScroller(&a.code.tabScroll).Style(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 		// Tabs take their numbers from the order they are made in, so the strip
 		// is made again whole when a file opens, closes or is pinned.
 		type strip struct{ paths, preview string }
 		ui.DynamicOn(live(func() strip { return strip{strings.Join(a.code.tabs, "\x00"), a.code.preview} }), func(strip) {
-			tabs := ui.TabsBase(bindFunc(func() int { return a.code.activeTab }, func(index int) {
+			selected := bindFunc(func() int { return a.code.activeTab }, func(index int) {
 				a.code.activeTab = index
 				a.keepActiveCodeTab()
-			}))
+			})
+			tabs := ui.TabsBase(selected)
 			barTab(tabs.List)
 			tabs.List.Style(s.Direction(s.Horizontal), s.Gap(2), s.Padding(4), s.Background(s.Palette.Background))
+			var made []ui.Element
 			tabs.List.Children(func() {
 				for index, path := range a.code.tabs {
 					document := func() *codeDocument { return a.code.documents[path] }
@@ -1213,6 +1215,7 @@ func (a *app) codeTabs() {
 					tab := tabs.Tab().Style(s.Gap(6), s.Align(s.Center), s.Padding(5, 8), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 						s.Checked(s.Background(s.Palette.Surface)), s.Hover(s.Background(s.Palette.SurfaceHover))).
 						Label(tr("Editor tab") + " " + path)
+					made = append(made, tab)
 					tab.PopoverMenu(func(m *ui.Menu) { a.codeTabMenu(m, path, index, services) })
 					toggle := handler(func() { a.toggleCodeTabPreview(path) })
 					tab.ObserveInput(func(event ui.InputEvent) {
@@ -1248,6 +1251,7 @@ func (a *app) codeTabs() {
 					onMiddleClick(idle, closeFile, tab, closeButton)
 				}
 			})
+			revealChosenTab(selected, made)
 		})
 	})
 	ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))

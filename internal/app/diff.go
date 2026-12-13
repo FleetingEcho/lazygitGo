@@ -1673,7 +1673,7 @@ func (a *app) diffZenFileList() {
 				}
 			}))
 			// As in the other file lists, a double click keeps the tab.
-			a.pinDiffTabOnDoubleClick(row, item.path)
+			a.keepDiffTabOnDoubleClick(row, item.path)
 			row.Children(func() {
 				fileTypeMark(item.path, 13, selected)
 				ui.Text(item.name).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0),
