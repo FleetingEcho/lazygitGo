@@ -816,7 +816,7 @@ func (a *app) behaviorSettings() {
 				Style(s.MaxWidth(480))
 			ui.Divider()
 			ui.Text(tr("Background fetch")).Style(s.FontWeight(s.Bold))
-			settingsNote(tr("Fetches every remote while the window is open so branches, ahead/behind counts and tags stay current. Your working tree is not touched."), 1).
+			settingsNote(tr("Fetches every remote of the tab on screen in the background, at the chosen interval, while the window is focused. Closing the tab or the window stops it, even with the app in the tray. Your working tree is not touched."), 1).
 				Style(s.MaxWidth(480))
 			fetchOn := func() bool { return a.settings.AutoFetchInterval > 0 }
 			preference("Fetch remotes in the background", "", fetchOn, func(on bool) {

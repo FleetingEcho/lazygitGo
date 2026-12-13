@@ -112,7 +112,6 @@ func (a *app) requestQuietRefresh() {
 // continue to use requestQuietRefresh directly because a save can land after
 // an in-flight snapshot has read the changed file.
 func (a *app) requestAmbientRefresh() {
-	a.maybeAutoFetch()
 	if a.refreshBusy || a.actionBusy || a.repositoryDetailsLoading {
 		return
 	}
@@ -137,15 +136,22 @@ func (a *app) fetchSuccessMessage() string {
 	return "Fetched from the remotes"
 }
 
-// maybeAutoFetch fetches every remote when the configured interval elapsed.
-// It stays quiet: no toast on success and no error dialog on failure, because
-// this runs without the user asking; the command log records either outcome.
-// The refresh timer calls it while the window is visible, so a window left
-// open keeps the branch list honest without fetching behind the user's back
-// more often than they asked for.
-func (a *app) maybeAutoFetch() {
+// fetchAfterOpen fetches once a repository is on screen, so it runs behind the
+// pages and costs the opening nothing. A background tab waits until shown.
+func (a *app) fetchAfterOpen() {
+	if !a.fetchWhenShown {
+		a.fetchInBackground()
+	}
+}
+
+// fetchInBackground fetches every remote when the configured interval has
+// elapsed. It stays quiet, and after a failure waits for a fetch by hand. Only
+// the tab on screen calls it: when its repository opens, when it is shown, and
+// on the refresh timer while the window is focused. A closed tab, and a window
+// closed to the tray, fetch nothing.
+func (a *app) fetchInBackground() {
 	interval := a.settings.AutoFetchInterval
-	if interval <= 0 || !a.canFetchAndTag() {
+	if interval <= 0 || a.autoFetchStopped || !a.canFetchAndTag() {
 		return
 	}
 	if a.session == nil || a.state != stateReady || a.actionBusy || a.repositoryDetailsLoading {
@@ -157,6 +163,12 @@ func (a *app) maybeAutoFetch() {
 	if !a.lastAutoFetch.IsZero() && time.Since(a.lastAutoFetch) < time.Duration(interval)*time.Minute {
 		return
 	}
+	a.fetchRemotes()
+}
+
+// fetchRemotes fetches every remote behind the window, without the limits of
+// the automatic fetch: for when the user has just said where to fetch from.
+func (a *app) fetchRemotes() {
 	a.lastAutoFetch = time.Now()
 	session := a.session
 	prune := a.settings.FetchPrune
@@ -171,28 +183,41 @@ func (a *app) maybeAutoFetch() {
 			err = requireBranchRemoteSession(session).Fetch(ctx)
 		}
 		if err != nil {
-			// The command log holds the failure, and a lost connection is not
-			// worth a toast every few minutes. A missing sign-in or access is
-			// different: nothing will fetch until it is set up, so say so once.
-			if errors.Is(err, repository.ErrAuthentication) || errors.Is(err, repository.ErrRemoteNotFound) ||
-				errors.Is(err, repository.ErrHostKeyVerification) {
-				a.updateChanged(func() bool {
-					if a.autoFetchWarned {
-						return false
-					}
-					a.autoFetchWarned = true
-					a.notifyError(err)
-					return true
-				})
+			if parent.Err() != nil {
+				// The repository was closed under the fetch.
+				return
 			}
+			// Trying again would only repeat the failure against the server.
+			// The command log holds it, and the Branches page says that
+			// automatic fetching has stopped. A missing sign-in or access is
+			// also announced: nothing will fetch until it is set up.
+			a.updateChanged(func() bool {
+				a.autoFetchStopped = true
+				if errors.Is(err, repository.ErrAuthentication) || errors.Is(err, repository.ErrRemoteNotFound) ||
+					errors.Is(err, repository.ErrHostKeyVerification) {
+					a.notifyError(err)
+				}
+				return true
+			})
 			return
 		}
 		a.updateChanged(func() bool {
-			a.autoFetchWarned = false
+			a.lastFetched = time.Now()
 			a.requestQuietRefresh()
-			return false
+			return true
 		})
 	}()
+}
+
+// fetchFreshness says how current the ahead and behind counts are.
+func (a *app) fetchFreshness() string {
+	switch {
+	case a.autoFetchStopped:
+		return tr("Automatic fetch stopped after a failure. Press Fetch to try again.")
+	case a.lastFetched.IsZero():
+		return tr("Not fetched yet")
+	}
+	return trf("Last fetched %s", relativeTime(a.lastFetched))
 }
 
 // recoverQuietRefresh contains a failed repository read just like the generic

@@ -1,0 +1,192 @@
+package app
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
+)
+
+// A repository created locally has no remote and so no remote branch: the
+// Remote group is still there, and it is where the first remote is added.
+func TestBranchesOfferTheFirstRemote(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.snapshot.Remotes = nil
+	h.app.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}}
+	h.app.setWorkspaceTab(sectionBranches)
+	h.refresh()
+	for _, want := range []string{"REMOTE", "Add a remote to push this repository and share it."} {
+		if !slices.Contains(h.texts(), want) {
+			t.Fatalf("Branches is missing %q: %q", want, h.texts())
+		}
+	}
+	if _, ok := h.tester.Find("Add remote"); !ok {
+		t.Fatal("the Remote heading lost its add button")
+	}
+	if err := h.tester.Click("Add the first remote"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !h.app.showRemoteForm {
+		t.Fatal("the button did not open the form")
+	}
+	h.app.showRemoteForm = false
+
+	// A remote with nothing read from it keeps the group, to edit or remove it.
+	h.app.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"git@example.com:a/b.git"}}}
+	h.refresh()
+	if _, ok := h.tester.Find("Manage remotes"); !ok {
+		t.Fatalf("a remote without branches cannot be managed: %q", h.texts())
+	}
+	if _, ok := h.tester.Find("Add the first remote"); ok {
+		t.Fatal("a repository with a remote still asks for its first one")
+	}
+}
+
+// With one remote its actions are the menu; with more, each has its own.
+func TestManageRemotesMenuSkipsTheOnlyRemote(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.setWorkspaceTab(sectionBranches)
+	menu := func(names ...string) []string {
+		h.app.snapshot.Remotes = nil
+		for _, name := range names {
+			h.app.snapshot.Remotes = append(h.app.snapshot.Remotes, repository.Remote{Name: name, URLs: []string{"git@example.com:a/" + name}})
+		}
+		h.refresh()
+		if err := h.tester.Click("Manage remotes"); err != nil {
+			t.Fatal(err)
+		}
+		// The popover's items are drawn in the window.
+		h.refresh()
+		items := h.texts()
+		h.press(t, ui.KeyEscape)
+		h.refresh()
+		return items
+	}
+	if items := menu("origin"); !slices.Contains(items, "Fetch remote") || slices.Contains(items, "origin") {
+		t.Errorf("one remote: %q", items)
+	}
+	if items := menu("origin", "upstream"); !slices.Contains(items, "origin") || !slices.Contains(items, "upstream") {
+		t.Errorf("two remotes: %q", items)
+	}
+}
+
+// New branch sits on the LOCAL heading, at its right end.
+func TestNewBranchSitsOnTheLocalHeading(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.setWorkspaceTab(sectionBranches)
+	h.refresh()
+	button, ok := h.tester.Find("New branch")
+	if !ok {
+		t.Fatalf("New branch is missing: %q", h.texts())
+	}
+	heading, ok := h.tester.Find("Local")
+	if !ok {
+		t.Fatal("the LOCAL heading is missing")
+	}
+	if button.Y < heading.Y || button.Y+button.H > heading.Y+heading.H ||
+		button.X < heading.X+heading.W/2 || button.X+button.W > heading.X+heading.W {
+		t.Errorf("New branch %+v is not at the right of the LOCAL heading %+v", button, heading)
+	}
+	if err := h.tester.Click("New branch"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if h.app.branchGroupCollapsed[0] {
+		t.Error("pressing New branch folded the group")
+	}
+}
+
+// Before the first commit the branch page has nothing to list beside the
+// branches, so it only says so.
+func TestBranchPageBeforeTheFirstCommitIsEmpty(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.snapshot.HeadHash, h.app.snapshot.Unborn = "", true
+	h.app.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}}
+	h.app.setWorkspaceTab(sectionBranches)
+	h.app.selectBranchRow(0)
+	h.refresh()
+	if !h.tester.HasText("No commits yet. Make the first commit in Changes.") {
+		t.Fatalf("the page does not say there are no commits: %q", h.texts())
+	}
+	for _, gone := range []string{"Commits", "Select a commit to see its files and diff.", "No commits on this branch yet."} {
+		if slices.Contains(h.texts(), gone) {
+			t.Errorf("the empty page still shows %q", gone)
+		}
+	}
+}
+
+// Push with nowhere to push to asks for the remote instead of failing.
+func TestPushWithoutARemoteAsksForOne(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.snapshot.Remotes = nil
+	h.app.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}}
+	h.refresh()
+	if err := h.tester.Click("Push"); err != nil {
+		t.Fatal(err)
+	}
+	if !h.app.showRemoteForm || h.app.confirm != nil {
+		t.Fatalf("form %v, confirmation %+v", h.app.showRemoteForm, h.app.confirm)
+	}
+
+	h.app.showRemoteForm = false
+	h.app.snapshot.Remotes = []repository.Remote{{Name: "origin"}}
+	h.app.confirmPush()
+	if h.app.showRemoteForm || h.app.confirm == nil {
+		t.Fatal("a repository with a remote did not ask to confirm the push")
+	}
+}
+
+// The edit dialog is also the way back to having no remote.
+func TestEditRemoteDialogCanRemoveTheRemote(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.openEditRemote(h.app.snapshot.Remotes[0])
+	h.refresh()
+	if h.tester.HasText("Restore original") {
+		t.Error("an unchanged form offers to restore it")
+	}
+	h.app.remoteURL = "git@example.com:other.git"
+	h.refresh()
+	if !h.tester.HasText("Restore original") {
+		t.Error("an edited form cannot be restored")
+	}
+	if err := h.tester.Click("Remove remote"); err != nil {
+		t.Fatal(err)
+	}
+	if h.app.confirm == nil || h.app.confirm.title != "Remove Remote" {
+		t.Fatalf("no confirmation before removing: %+v", h.app.confirm)
+	}
+}
+
+// A new remote's branches show without the user having to fetch.
+func TestAddingARemoteFetchesIt(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	h.app.settings.AutoFetchInterval = 0
+	h.app.openAddRemote()
+	h.app.remoteName, h.app.remoteURL = "upstream", "git@example.com:team/project.git"
+	h.app.beginAddRemote()
+	h.waitFor(t, "a fetch of the new remote", func() bool { return calls.has("fetch") })
+}
+
+// The branches a fetch brings replace the empty group's hint.
+func TestFetchedBranchesReplaceTheEmptyRemoteHint(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.settings.AutoFetchInterval = 0
+	h.app.setWorkspaceTab(sectionBranches)
+	remotes := h.app.snapshot.Remotes
+	h.app.snapshot.Remotes = []repository.Remote{{Name: "origin"}}
+	h.app.snapshotSeq++
+	h.refresh()
+	const hint = "No remote branches yet. Push or fetch to see them."
+	if !h.tester.HasText(hint) {
+		t.Fatalf("no hint for a remote with no branches: %q", h.texts())
+	}
+	h.app.snapshot.Remotes = remotes
+	h.app.snapshotSeq++
+	h.refresh()
+	h.refresh()
+	if h.tester.HasText(hint) || len(h.app.branchLists().remotes) == 0 {
+		t.Fatalf("the hint stayed over %d branches: %q", len(h.app.branchLists().remotes), h.texts())
+	}
+}

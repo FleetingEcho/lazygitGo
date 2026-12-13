@@ -951,6 +951,7 @@ func (s *shell) syncRepositoryWatches() {
 // refreshActiveTab reads the repository of the page on screen again.
 func (s *shell) refreshActiveTab() {
 	if a := s.activeApp(); a != nil {
+		a.fetchInBackground()
 		a.requestAmbientRefresh()
 	}
 }
@@ -960,11 +961,12 @@ func (s *shell) refreshActiveTab() {
 func (s *shell) refreshForegroundTab() {
 	if a := s.activeApp(); a != nil {
 		if a.cancelRepositoryWatch == nil && a.foregroundRepositoryWatcher() != nil {
-			a.maybeAutoFetch()
 			a.requestQuietRefresh()
 		} else {
 			a.requestAmbientRefresh()
 		}
+		a.fetchWhenShown = false
+		a.fetchInBackground()
 	}
 	s.syncRepositoryWatches()
 }

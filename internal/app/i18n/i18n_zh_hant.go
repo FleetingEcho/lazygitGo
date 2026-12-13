@@ -702,7 +702,6 @@ var zhHant = map[string]string{
 	"The new branch starts at this branch and is checked out.": "新分支會從這個分支建立，並立即檢出。",
 	"Create a branch from a local branch":                      "從本機分支建立分支",
 	"Rename":                                                   "重新命名",
-	"Cancel rename":                                            "取消重新命名",
 	"Delete":                                                   "刪除",
 	"Delete branch":                                            "刪除分支",
 	"Merge into current":                                       "合併到目前分支",

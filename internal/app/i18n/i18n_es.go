@@ -702,7 +702,6 @@ var spanish = map[string]string{
 	"The new branch starts at this branch and is checked out.": "La nueva rama se creará a partir de esta y se convertirá en la rama activa.",
 	"Create a branch from a local branch":                      "Crear una rama a partir de una rama local",
 	"Rename":                                                   "Renombrar",
-	"Cancel rename":                                            "Cancelar cambio de nombre",
 	"Delete":                                                   "Eliminar",
 	"Delete branch":                                            "Eliminar rama",
 	"Merge into current":                                       "Fusionar en la rama actual",

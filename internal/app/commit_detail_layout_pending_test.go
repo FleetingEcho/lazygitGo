@@ -23,6 +23,9 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	a.session = session
 	a.workspaceTab = sectionHistory
 	a.settings.CommitInfoCollapsed = true
+	// The messages are already read: only the files and the diff are waited for.
+	a.commitDetailMessage.cacheGeneration = a.generation
+	a.commitDetailMessage.cachedMessages = map[string]repository.CommitMessage{"first": {}, "second": {}}
 	updates, repainted := queuePerformancePublications(a)
 	a.commitFilesHash = "first"
 	a.commitFiles = []repository.CommitFile{{Path: "old.go"}}

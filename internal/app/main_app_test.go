@@ -126,7 +126,7 @@ func TestViewOpensRepository(t *testing.T) {
 	if err := tt.Click("Rename"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("New branch name") || !tt.HasText("Cancel rename") {
+	if !tt.HasText("New branch name") || !tt.HasText("Cancel") {
 		t.Fatalf("branch actions not shown in texts %q", tt.Texts())
 	}
 	if err := tt.Click("New branch"); err != nil {

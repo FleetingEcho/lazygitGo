@@ -35,14 +35,14 @@ func TestClickingTheAuthorOpensTheirDetails(t *testing.T) {
 		t.Fatalf("%v: %q", err, h.texts())
 	}
 	h.settle(t)
-	if !h.app.authorCard.open || !h.tester.HasText("Author of this commit") {
+	if !h.app.authorCard.open || !h.tester.HasText("Author") {
 		t.Fatalf("the author details did not open: %q", h.texts())
 	}
 	if err := h.tester.Click("Close author details"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.app.authorCard.open || h.tester.HasText("Author of this commit") {
+	if h.app.authorCard.open || h.tester.HasText("Copy author email") {
 		t.Fatal("the author details did not close")
 	}
 }

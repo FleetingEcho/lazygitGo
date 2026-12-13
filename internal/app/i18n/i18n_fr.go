@@ -702,7 +702,6 @@ var french = map[string]string{
 	"The new branch starts at this branch and is checked out.": "La nouvelle branche part de cette branche et devient la branche active.",
 	"Create a branch from a local branch":                      "Créer une branche à partir d’une branche locale",
 	"Rename":                                                   "Renommer",
-	"Cancel rename":                                            "Annuler le renommage",
 	"Delete":                                                   "Supprimer",
 	"Delete branch":                                            "Supprimer la branche",
 	"Merge into current":                                       "Fusionner dans la branche actuelle",

@@ -702,7 +702,6 @@ var japanese = map[string]string{
 	"The new branch starts at this branch and is checked out.": "新しいブランチはこのブランチから作成され、チェックアウトされます。",
 	"Create a branch from a local branch":                      "ローカルブランチからブランチを作成",
 	"Rename":                                                   "名前を変更",
-	"Cancel rename":                                            "名前の変更をキャンセル",
 	"Delete":                                                   "削除",
 	"Delete branch":                                            "ブランチを削除",
 	"Merge into current":                                       "現在のブランチにマージ",
