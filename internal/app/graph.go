@@ -157,6 +157,11 @@ func graphNextPipes(prev []graphPipe, commit repository.Commit) []graphPipe {
 		kind:    graphPipeStarts,
 		color:   color,
 	})
+	// The line to the first parent goes straight down the dot's lane. No other
+	// parent may share it, or the next row would keep only one of the two.
+	if parent != "" {
+		taken[pos] = true
+	}
 
 	// Lines waiting for this commit end here, joined to its dot; lines on a
 	// lane left of the dot continue on that lane.
