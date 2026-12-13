@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -55,9 +56,12 @@ func (a *app) stageAllShown() {
 
 func (a *app) stageShown(files []repository.File, narrowed bool) {
 	if !narrowed {
+		all := a.snapshot.Files
 		a.beginRepositoryAction("", func(ctx context.Context, s repository.Session) error {
 			return requireChangesSession(s).StageAll(ctx)
-		}, func() { a.notifyUndoable(tr("Staged all changes")) })
+		}, func() {
+			a.notifyStaged(all, func() { a.notifyUndoable(tr("Staged all changes")) })
+		})
 		return
 	}
 	if len(files) == 0 {
@@ -66,7 +70,43 @@ func (a *app) stageShown(files []repository.File, narrowed bool) {
 	count := len(files)
 	a.beginRepositoryAction("", func(ctx context.Context, s repository.Session) error {
 		return requireChangesSession(s).StageFiles(ctx, files)
-	}, func() { a.notifyUndoable(trf("Staged %d matching file%s", count, pluralS(count))) })
+	}, func() {
+		a.notifyStaged(files, func() { a.notifyUndoable(trf("Staged %d matching file%s", count, pluralS(count))) })
+	})
+}
+
+// notifyStaged reports a stage that Git accepted, after the status was read
+// again. git add can succeed and still leave a file unstaged: two names that
+// differ only in letter case share one file on a case-insensitive disk, and a
+// submodule's own changes are not the parent's to stage. done, the success
+// notice, is only for when nothing was left behind.
+func (a *app) notifyStaged(files []repository.File, done func()) {
+	asked := make(map[string]bool, len(files))
+	for _, file := range files {
+		if file.Unstaged && !file.HasMergeConflicts {
+			asked[file.Path] = true
+		}
+	}
+	left := 0
+	for _, file := range a.snapshot.Files {
+		if asked[file.Path] && file.Unstaged && !file.HasMergeConflicts {
+			left++
+		}
+	}
+	if left == 0 {
+		done()
+		return
+	}
+	toast := appToast{
+		kind:        "error",
+		title:       trf("Not staged: %d files", left),
+		description: tr("Git left them unstaged. This happens when names differ only in letter case on this disk, or a submodule has changes of its own."),
+		timeout:     12 * time.Second,
+	}
+	if left < len(asked) {
+		toast.action, toast.onAction = tr("Undo")+" (Ctrl+Z)", a.confirmUndo
+	}
+	a.pendingToasts = append(a.pendingToasts, toast)
 }
 
 // unstageAllShown is stageAllShown for the staged section.

@@ -191,16 +191,22 @@ func (a *app) stageBatch(files []repository.File, stage bool) {
 	if a.actionBusy || a.session == nil {
 		return
 	}
+	// A stage is only confirmed once the new status shows it happened.
 	message := tr("Unstaged the selected files")
 	if stage {
-		message = tr("Staged the selected files")
+		message = ""
 	}
 	a.beginRepositoryActionMessage(message, "", func(ctx context.Context, s repository.Session) error {
 		if stage {
 			return requireChangesSession(s).StageFiles(ctx, files)
 		}
 		return requireChangesSession(s).UnstageFiles(ctx, files)
-	}, func() { a.cancelChangeSelection(!stage) })
+	}, func() {
+		a.cancelChangeSelection(!stage)
+		if stage {
+			a.notifyStaged(files, func() { a.notifyUndoable(tr("Staged the selected files")) })
+		}
+	})
 }
 
 func (a *app) confirmBatchStash(staged bool, files []repository.File) {

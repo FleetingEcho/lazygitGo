@@ -1487,7 +1487,7 @@ func (a *app) stageFile(file repository.File, stage bool) {
 		return requireChangesSession(session).Unstage(ctx, file)
 	}, func() {
 		if stage {
-			a.notifyUndoable(trf("Staged %s", file.Path))
+			a.notifyStaged([]repository.File{file}, func() { a.notifyUndoable(trf("Staged %s", file.Path)) })
 		} else {
 			a.notifyUndoable(trf("Unstaged %s", file.Path))
 		}
