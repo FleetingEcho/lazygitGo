@@ -945,9 +945,7 @@ func (a *app) beginBlame() {
 	if document == nil {
 		return
 	}
-	if a.code.preview == path {
-		a.code.preview = ""
-	}
+	a.keepCodeTab(path)
 	document.blameEnabled = true
 	if document.state != nil {
 		document.state.HoverDelay = codeBlameHoverDelay

@@ -297,8 +297,16 @@ var ZhHans = map[string]string{
 	"Tabs":                         "标签页",
 	"Open a new tab or the picker": "新建标签页或打开选择页",
 	"Close the active tab":         "关闭当前标签页",
-	"Switch to the next tab":       "切换到下一个标签页",
-	"Switch to the previous tab":   "切换到上一个标签页",
+	"Split the editor right":       "向右分栏编辑器",
+	"Split the editor down":        "向下分屏编辑器",
+	"Split Down":                   "向下拆分",
+	"Split the editor right (Alt-click: down)": "向右分屏编辑器（按住 Alt 点击：向下）",
+	"Split Right":                "向右分栏",
+	"Close column":               "关闭分栏",
+	"Editor column":              "编辑器分栏",
+	"Resize editor columns":      "调整编辑器分栏宽度",
+	"Switch to the next tab":     "切换到下一个标签页",
+	"Switch to the previous tab": "切换到上一个标签页",
 
 	// Crash screen.
 	"This window hit an unexpected problem": "此窗口遇到了意外问题",

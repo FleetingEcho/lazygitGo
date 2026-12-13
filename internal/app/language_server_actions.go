@@ -56,10 +56,18 @@ type languageServerReferenceParams struct {
 }
 
 func codeLanguageOffset(document *codeDocument) (int, bool) {
-	if document == nil || document.state == nil || document.state.Buffer == nil {
+	if document == nil {
 		return 0, false
 	}
-	selections := document.state.Selections()
+	return codeViewOffset(document.state)
+}
+
+// codeViewOffset is where the caret of a view is.
+func codeViewOffset(view *editor.State) (int, bool) {
+	if view == nil || view.Buffer == nil {
+		return 0, false
+	}
+	selections := view.Selections()
 	if len(selections) == 0 {
 		return 0, false
 	}

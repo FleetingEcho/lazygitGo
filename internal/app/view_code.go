@@ -1018,30 +1018,23 @@ func (a *app) codeEditorPane() {
 	a.codeEditorOutlineShortcuts(pane)
 	pane.Children(func() {
 		ui.Watch(uiRevision().Get, func(_, _ int) { a.keepActiveCodeTab() })
-		ui.Show(live(func() bool { return len(a.code.tabs) > 0 }), func() {
-			a.codeTabs()
-			ui.DynamicOn(live(a.activeCodeDocument), func(document *codeDocument) {
-				if document == nil {
-					a.codeEmptyEditor()
-					return
-				}
-				a.codeDocumentHeader(document)
-				ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
-				a.codeDocumentView(document)
-			})
-		}, a.codeEmptyEditor)
+		ui.DynamicOn(live(a.codeColumnsKey), func(string) { a.codeColumnsView() })
 	})
 }
 
 // keepActiveCodeTab holds the chosen tab inside the open ones, and the open
 // document to the one it names.
 func (a *app) keepActiveCodeTab() {
-	if len(a.code.tabs) == 0 {
-		return
-	}
-	a.code.activeTab = max(0, min(len(a.code.tabs)-1, a.code.activeTab))
-	if a.code.tabs[a.code.activeTab] != a.code.active {
-		a.code.active = a.code.tabs[a.code.activeTab]
+	defer a.adoptFocusedCodeView()
+	for i := range a.code.columnCount() {
+		column := a.code.columnAt(i)
+		if len(column.tabs) == 0 {
+			continue
+		}
+		column.activeTab = max(0, min(len(column.tabs)-1, column.activeTab))
+		if column.tabs[column.activeTab] != column.active {
+			column.active = column.tabs[column.activeTab]
+		}
 	}
 }
 
@@ -1069,18 +1062,19 @@ func followEditor(read func() string) *ui.Signal[string] {
 
 // codeDocumentHeader is the line above the editor: where the reader is, the
 // document's buttons, and what is wrong with it.
-func (a *app) codeDocumentHeader(document *codeDocument) {
+func (a *app) codeDocumentHeader(document *codeDocument, column int) {
 	location := live(func() string {
-		if document.state != nil {
-			document.state.CursorPos() // follows the caret and the edits
+		view := a.codeViewState(document, column)
+		if view != nil {
+			view.CursorPos() // follows the caret and the edits
 		}
 		out := currentCodeBlamePath(document)
 		if document.blameRevision != "" {
 			out += " @ " + shortBlameHash(document.blameRevision)
 		}
-		if document.state != nil && document.state.Buffer != nil {
-			if offset, ok := codeLanguageOffset(document); ok {
-				if crumb := document.breadcrumbMemo.cachedSymbolBreadcrumb(document.state.Buffer, document.symbols, offset); crumb != "" {
+		if view != nil && view.Buffer != nil {
+			if offset, ok := codeViewOffset(view); ok {
+				if crumb := document.breadcrumbMemo.cachedSymbolBreadcrumb(view.Buffer, document.symbols, offset); crumb != "" {
 					out += "  ›  " + crumb
 				}
 			}
@@ -1099,7 +1093,6 @@ func (a *app) codeDocumentHeader(document *codeDocument) {
 			a.openLanguageSymbols(document)
 		})
 		a.codeBlameButton(document)
-		a.codeLanguageServersButton()
 		if isMarkdownDocument(document.path) {
 			// One switch for every Markdown file, so it stays on as files change.
 			shown := live(func() bool { return a.settings.MarkdownPreview })
@@ -1108,7 +1101,7 @@ func (a *app) codeDocumentHeader(document *codeDocument) {
 				if on {
 					tooltip = "Hide Markdown preview"
 				}
-				flatToggleIconButton("Toggle Markdown preview", tooltip, splitIcon, 15, 4, shown, func() {
+				flatToggleIconButton("Toggle Markdown preview", tooltip, markdownPreviewIcon, 15, 4, shown, func() {
 					a.settings.MarkdownPreview = !a.settings.MarkdownPreview
 					a.saveSettings()
 				})
@@ -1142,6 +1135,23 @@ func (a *app) codeDocumentHeader(document *codeDocument) {
 				func() s.Attr { return s.TextColor(s.Palette.Danger) },
 			}[state.problem]()
 			ui.Text(state.text).Style(color, smallText(1), s.SingleLine(true), s.Ellipsis("…")).Tooltip(state.text)
+		})
+		// Last, as in VS Code, with its icon.
+		// Option-click splits downwards, as in VS Code.
+		down := false
+		split := flatIconButton("Split the editor right", "Split the editor right", splitIcon, 15, 4,
+			func() bool { return a.code.columnCount() >= maxCodeColumns }, func() {
+				side := codeSideRight
+				if down {
+					side = codeSideDown
+				}
+				a.splitCode(side)
+				a.focusPane("code-editor")
+			}).Tooltip(tr("Split the editor right (Alt-click: down)"))
+		split.ObserveInput(func(event ui.InputEvent) {
+			if event.Kind == ui.InputPointerDown || event.Kind == ui.InputKeyDown {
+				down = event.Mods&ui.Alt != 0
+			}
 		})
 	})
 }
@@ -1192,14 +1202,19 @@ func (a *app) codeBlameButton(document *codeDocument) {
 	})
 }
 
-func (a *app) codeTabs() {
+func (a *app) codeTabs(id int) {
 	services := currentServices()
-	tabScroller(&a.code.tabScroll).Style(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+	column := func() *codeColumn { return a.code.columnByID(id) }
+	scroll := column().tabScroll
+	strip := tabScroller(&scroll)
+	column().tabScroll = scroll
+	strip.Style(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 		// Tabs take their numbers from the order they are made in, so the strip
 		// is made again whole when a file opens, closes or is pinned.
-		type strip struct{ paths, preview string }
-		ui.DynamicOn(live(func() strip { return strip{strings.Join(a.code.tabs, "\x00"), a.code.preview} }), func(strip) {
-			selected := bindFunc(func() int { return a.code.activeTab }, func(index int) {
+		type shown struct{ paths, preview string }
+		ui.DynamicOn(live(func() shown { return shown{strings.Join(column().tabs, "\x00"), column().preview} }), func(shown) {
+			selected := bindFunc(func() int { return column().activeTab }, func(index int) {
+				a.focusCodeColumn(id)
 				a.code.activeTab = index
 				a.keepActiveCodeTab()
 			})
@@ -1208,15 +1223,21 @@ func (a *app) codeTabs() {
 			tabs.List.Style(s.Direction(s.Horizontal), s.Gap(2), s.Padding(4), s.Background(s.Palette.Background))
 			var made []ui.Element
 			tabs.List.Children(func() {
-				for index, path := range a.code.tabs {
+				for index, path := range column().tabs {
 					document := func() *codeDocument { return a.code.documents[path] }
 					idle := func() bool { return !a.code.fileOperationBusy }
-					closeFile := handler(func() { a.closeCodeFile(path) })
+					closeFile := handler(func() {
+						a.focusCodeColumn(id)
+						a.closeCodeFile(path)
+					})
 					tab := tabs.Tab().Style(s.Gap(6), s.Align(s.Center), s.Padding(5, 8), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 						s.Checked(s.Background(s.Palette.Surface)), s.Hover(s.Background(s.Palette.SurfaceHover))).
 						Label(tr("Editor tab") + " " + path)
 					made = append(made, tab)
-					tab.PopoverMenu(func(m *ui.Menu) { a.codeTabMenu(m, path, index, services) })
+					tab.PopoverMenu(func(m *ui.Menu) { a.codeTabMenu(m, id, path, index, services) })
+					tab.Drag(codeTabDrag{path: path, column: id})
+					// Dropped on a tab, a tab goes before it.
+					tab.OnDrop(func(dragged codeTabDrag, _ ui.Point) { a.moveCodeTab(dragged.path, dragged.column, id, path) })
 					toggle := handler(func() { a.toggleCodeTabPreview(path) })
 					tab.ObserveInput(func(event ui.InputEvent) {
 						if event.Kind == ui.InputPointerDown && event.Button == 0 && event.Clicks == 2 {
@@ -1227,7 +1248,15 @@ func (a *app) codeTabs() {
 					tab.Children(func() {
 						fileTypeMark(path, 12, nil)
 						title := ui.Text(filepath.Base(path)).Style(s.SingleLine(true), s.MaxWidth(180)).Tooltip(path)
-						if a.code.preview == path {
+						// The columns without the focus show their file quieter.
+						title.Style(s.Dynamic(func() s.Attr {
+							trackUI()
+							if a.code.columnCount() > 1 && a.code.id != id {
+								return s.TextColor(s.Palette.TextMuted)
+							}
+							return s.Attr{}
+						}))
+						if column().preview == path {
 							title.Style(s.Italic(true))
 						}
 						ui.Show(live(func() bool { d := document(); return d != nil && d.saveError != "" }), func() {
@@ -1270,6 +1299,15 @@ func (a *app) codeDocumentView(document *codeDocument) { a.codeDocumentViewMode(
 // codeDocumentViewMode is codeDocumentView, optionally as a view that only
 // reads: the Blame tab of Changes shows the file without letting it be typed in.
 func (a *app) codeDocumentViewMode(document *codeDocument, viewOnly bool) {
+	a.codeDocumentShape(document, viewOnly, -1)
+}
+
+// codeDocumentViewIn is the view of a document in the Editor's column of id.
+func (a *app) codeDocumentViewIn(document *codeDocument, column int) {
+	a.codeDocumentShape(document, false, column)
+}
+
+func (a *app) codeDocumentShape(document *codeDocument, viewOnly bool, column int) {
 	type shape struct {
 		binary, loading, minimap, sticky, markdown bool
 		failed                                     string
@@ -1278,7 +1316,7 @@ func (a *app) codeDocumentViewMode(document *codeDocument, viewOnly bool) {
 	ui.DynamicOn(live(func() shape {
 		settings := effectiveBuiltInEditorPreferences(a.settings)
 		return shape{
-			binary: document.binary, failed: document.loadError, state: document.state,
+			binary: document.binary, failed: document.loadError, state: a.codeViewState(document, column),
 			loading: document.loading && document.state == nil,
 			minimap: settings.EditorMinimap, sticky: settings.EditorStickyScroll,
 			// While the file's blame shows, the source is all there is: neither
@@ -1300,14 +1338,14 @@ func (a *app) codeDocumentViewMode(document *codeDocument, viewOnly bool) {
 				loadingPane("Loading file", "Loading file…")
 			}
 		default:
-			a.codeDocumentEditor(document, current.minimap, current.sticky, current.markdown, viewOnly)
+			a.codeDocumentEditor(document, current.state, current.minimap, current.sticky, current.markdown, viewOnly, column)
 		}
 	})
 }
 
 // codeDocumentEditor is a read document's editor, with the minimap, the sticky
 // symbol line and the Markdown preview beside it as they are turned on.
-func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdown, viewOnly bool) {
+func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, minimap, sticky, markdown, viewOnly bool, column int) {
 	services := currentServices()
 	document.blameAvatarInvalidate = func() { services.Post(redraw) }
 	follow := func() {
@@ -1319,26 +1357,30 @@ func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdo
 		a.syncLanguageDocumentFeatures(document)
 		a.syncCodeBlame(document)
 		document.state.Refresh()
+		followCodeMirror(document, state)
 	}
 	follow()
 	ui.Watch(uiRevision().Get, func(_, _ int) { follow() })
 	// The caret's line is the editor's own signal: the blame note beside the
 	// current line follows it without any other change asking the app to look.
 	ui.Watch(func() int {
-		if document.state == nil {
-			return 0
-		}
-		return document.state.CursorPos().Line
+		return state.CursorPos().Line
 	}, func(_, _ int) { follow() })
 	view := func() {
-		element := a.keyboardPane("code-editor", editor.View(document.state)).Label(tr("Code editor")).
+		element := a.keyboardPane("code-editor", editor.View(state)).Label(tr("Code editor")).
 			Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
+		if column >= 0 {
+			if a.code.editors == nil {
+				a.code.editors = map[int]ui.Element{}
+			}
+			a.code.editors[column] = element
+		}
 		if document.path == a.resume.Code {
 			// The first layout replaces estimated line heights. Apply the
 			// saved offset once the editor has measured its viewport.
 			ui.AfterFrame(func() {
-				if document.path == a.resume.Code && document.loaded && document.state.ViewportHeight() > 0 {
-					document.state.SetScrollY(max(0, a.resume.CodeY))
+				if document.path == a.resume.Code && document.loaded && state.ViewportHeight() > 0 {
+					state.SetScrollY(max(0, a.resume.CodeY))
 					a.resume.Code = ""
 					element.Repaint()
 				}
@@ -1350,7 +1392,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdo
 		source = func() {
 			ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 				view()
-				a.codeMinimap(document)
+				codeMinimap(state)
 			})
 		}
 	}
@@ -1358,7 +1400,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdo
 	if sticky {
 		content = func() {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-				a.codeStickySymbolHeader(document)
+				codeStickySymbolHeader(document, state)
 				source()
 			})
 		}
@@ -1383,16 +1425,16 @@ func (a *app) codeDocumentEditor(document *codeDocument, minimap, sticky, markdo
 	})
 }
 
-func (a *app) codeStickySymbolHeader(document *codeDocument) {
-	if document == nil || document.state == nil {
+func codeStickySymbolHeader(document *codeDocument, state *editor.State) {
+	if document == nil || state == nil {
 		return
 	}
 	crumb := func() string {
-		buffer := document.state.Buffer
+		buffer := state.Buffer
 		if buffer == nil || buffer.LineCount() == 0 {
 			return ""
 		}
-		first, _ := document.state.VisibleLines()
+		first, _ := state.VisibleLines()
 		if first <= 0 {
 			return ""
 		}
@@ -1408,11 +1450,11 @@ func (a *app) codeStickySymbolHeader(document *codeDocument) {
 	})
 }
 
-func (a *app) codeMinimap(document *codeDocument) {
-	if document == nil || document.state == nil {
+func codeMinimap(state *editor.State) {
+	if state == nil {
 		return
 	}
-	editor.Minimap(document.state).Style(s.Width(86), s.Height(s.Fill), s.Background(s.Palette.Surface.Alpha(0.55))).Label(tr("Minimap"))
+	editor.Minimap(state).Style(s.Width(86), s.Height(s.Fill), s.Background(s.Palette.Surface.Alpha(0.55))).Label(tr("Minimap"))
 }
 
 func isMDXDocument(name string) bool {

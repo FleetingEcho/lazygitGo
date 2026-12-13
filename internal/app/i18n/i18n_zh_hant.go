@@ -216,8 +216,16 @@ var zhHant = map[string]string{
 	"Tabs":                         "分頁",
 	"Open a new tab or the picker": "新增分頁或開啟選擇頁",
 	"Close the active tab":         "關閉目前分頁",
-	"Switch to the next tab":       "切換到下一個分頁",
-	"Switch to the previous tab":   "切換到上一個分頁",
+	"Split the editor right":       "向右分割編輯器",
+	"Split the editor down":        "向下分割編輯器",
+	"Split Down":                   "向下分割",
+	"Split the editor right (Alt-click: down)": "向右分割編輯器（按住 Alt 點擊：向下）",
+	"Split Right":                "向右分割",
+	"Close column":               "關閉分欄",
+	"Editor column":              "編輯器分欄",
+	"Resize editor columns":      "調整編輯器分欄寬度",
+	"Switch to the next tab":     "切換到下一個分頁",
+	"Switch to the previous tab": "切換到上一個分頁",
 
 	// Crash screen.
 	"This window hit an unexpected problem": "此視窗發生未預期的問題",

@@ -7,7 +7,6 @@ package app
 // on disk is not overwritten silently, and a crash does not lose the text.
 
 import (
-	"slices"
 	"strings"
 	"time"
 
@@ -431,7 +430,7 @@ func (a *app) diffEditViewer(path string) *editor.DiffState {
 
 // diffEditPane draws the editable diff in place of the read-only one.
 func (a *app) diffEditPane(path string) {
-	if a.code.documents[path] == nil || !slices.Contains(a.code.tabs, path) {
+	if a.code.documents[path] == nil || a.code.tabColumn(path) < 0 {
 		a.openCodeFile(path, 0)
 	}
 	ui.Watch(live(func() string { return a.diffPatch }), func(_, _ string) { a.requestDiffEditBase(path) })

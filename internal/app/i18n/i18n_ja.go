@@ -216,8 +216,16 @@ var japanese = map[string]string{
 	"Tabs":                         "タブ",
 	"Open a new tab or the picker": "新しいタブまたは選択画面を開く",
 	"Close the active tab":         "アクティブなタブを閉じる",
-	"Switch to the next tab":       "次のタブに切り替える",
-	"Switch to the previous tab":   "前のタブに切り替える",
+	"Split the editor right":       "エディターを右に分割",
+	"Split the editor down":        "エディターを下に分割",
+	"Split Down":                   "下に分割",
+	"Split the editor right (Alt-click: down)": "エディターを右に分割（Alt+クリック：下）",
+	"Split Right":                "右に分割",
+	"Close column":               "列を閉じる",
+	"Editor column":              "エディターの列",
+	"Resize editor columns":      "エディターの列幅を変更",
+	"Switch to the next tab":     "次のタブに切り替える",
+	"Switch to the previous tab": "前のタブに切り替える",
 
 	// Crash screen.
 	"This window hit an unexpected problem": "このウィンドウで予期しない問題が発生しました",

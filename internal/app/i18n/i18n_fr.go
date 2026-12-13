@@ -216,8 +216,16 @@ var french = map[string]string{
 	"Tabs":                         "Onglets",
 	"Open a new tab or the picker": "Ouvrir un nouvel onglet ou le sélecteur",
 	"Close the active tab":         "Fermer l’onglet actif",
-	"Switch to the next tab":       "Passer à l’onglet suivant",
-	"Switch to the previous tab":   "Passer à l’onglet précédent",
+	"Split the editor right":       "Diviser l’éditeur vers la droite",
+	"Split the editor down":        "Scinder l’éditeur vers le bas",
+	"Split Down":                   "Scinder vers le bas",
+	"Split the editor right (Alt-click: down)": "Scinder l’éditeur à droite (Alt+clic : vers le bas)",
+	"Split Right":                "Diviser à droite",
+	"Close column":               "Fermer la colonne",
+	"Editor column":              "Colonne de l’éditeur",
+	"Resize editor columns":      "Redimensionner les colonnes de l’éditeur",
+	"Switch to the next tab":     "Passer à l’onglet suivant",
+	"Switch to the previous tab": "Passer à l’onglet précédent",
 
 	// Crash screen.
 	"This window hit an unexpected problem": "Cette fenêtre a rencontré un problème inattendu",

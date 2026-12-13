@@ -171,14 +171,14 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 			document.loading = false
 			if readErr != nil {
 				document.loadError = safeError(readErr)
-				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+				return a.workspaceTab == sectionCode && a.codeInColumn(document)
 			}
 			document.remoteStamp, document.remoteStampKnown = stamp, true
 			if binary {
 				document.binary = true
 				document.imagePreview = preview
 				document.loaded = true
-				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+				return a.workspaceTab == sectionCode && a.codeInColumn(document)
 			}
 			position, scrollY := document.state.CursorPos(), document.state.ScrollY()
 			document.state.Buffer.Reset(string(content))
@@ -195,7 +195,7 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 			a.revealCodeLine(document)
 			a.requestCodeBlame(document)
 			a.applyPendingFullBlame(document)
-			return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+			return a.workspaceTab == sectionCode && a.codeInColumn(document)
 		})
 	}()
 }
@@ -294,7 +294,7 @@ func (a *app) saveRemoteCodeDocumentWithClient(client remoteWorkspaceClient, doc
 				for _, callback := range callbacks {
 					callback(false)
 				}
-				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+				return a.workspaceTab == sectionCode && a.codeInColumn(document)
 			}
 			document.remoteStamp, document.remoteStampKnown = stamp, true
 			unchanged := document.state == state && state.Buffer.Version() == version
@@ -307,7 +307,7 @@ func (a *app) saveRemoteCodeDocumentWithClient(client remoteWorkspaceClient, doc
 				document.remoteSave.pending = false
 				document.saveError = ""
 				a.saveRemoteCodeDocumentWithClient(client, document, nil)
-				return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+				return a.workspaceTab == sectionCode && a.codeInColumn(document)
 			}
 			document.saveError = ""
 			if unchanged {
@@ -319,7 +319,7 @@ func (a *app) saveRemoteCodeDocumentWithClient(client remoteWorkspaceClient, doc
 			for _, callback := range callbacks {
 				callback(!codeDocumentModified(document))
 			}
-			return a.workspaceTab == sectionCode && a.activeCodeDocument() == document
+			return a.workspaceTab == sectionCode && a.codeInColumn(document)
 		})
 	}()
 }

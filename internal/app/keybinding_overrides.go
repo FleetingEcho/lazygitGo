@@ -224,6 +224,8 @@ func reservedKeys() []reservedKey {
 		{boundKey{cmdShift, ui.KeyA}, "Open Activity Center"},
 		{boundKey{cmd, ui.KeyT}, "Open a new tab or the picker"},
 		{boundKey{cmd, ui.KeyW}, "Close the active tab"},
+		{boundKey{cmd, ui.KeyBackslash}, "Split the editor right"},
+		{boundKey{cmd | ui.Alt, ui.KeyBackslash}, "Split the editor down"},
 		{boundKey{ui.Ctrl, ui.KeyTab}, "Switch to the next tab"},
 		{boundKey{ui.Ctrl | ui.Shift, ui.KeyTab}, "Switch to the previous tab"},
 		{boundKey{ui.Ctrl, ui.KeyBackquote}, "Toggle the terminal"},

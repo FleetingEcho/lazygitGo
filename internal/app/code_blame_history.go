@@ -68,7 +68,7 @@ func (a *app) installCodeBlameSnapshot(document *codeDocument, snapshot codeBlam
 	document.blameGutterOffsets = nil
 	document.blameAnnotationSet = false
 	state.LineAnnotationWidth = 0
-	state.SetLineAnnotations(nil)
+	setCodeLineAnnotations(document, nil)
 	state.GoTo(snapshot.position)
 	state.SetScrollY(snapshot.scrollY)
 	a.syncCodeBlameActiveLine(document)

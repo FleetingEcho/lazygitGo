@@ -378,7 +378,22 @@ func (a *app) pageKeys(bind keyBinder) {
 		}
 		bind(ui.Cmd|ui.Shift, ui.KeyF, shortcut("code/search", cmdShortcutChord()+"+Shift+F", tr("Search files")), a.focusCodeSearch)
 		bind(ui.Cmd|ui.Shift, ui.KeyH, shortcut("code/replace", cmdShortcutChord()+"+Shift+H", tr("Search files")), a.focusCodeReplace)
-		bind(ui.Cmd, ui.KeyW, shortcut("code/close-file", cmdShortcutChord()+"+W", tr("Close the active tab")), func() { a.closeCodeFile(a.code.active) })
+		bind(ui.Cmd, ui.KeyW, shortcut("code/close-file", cmdShortcutChord()+"+W", tr("Close the active tab")), func() {
+			// An empty column has no tab to close, only itself.
+			if a.code.active == "" {
+				a.closeCodeColumn(a.code.id)
+				return
+			}
+			a.closeCodeFile(a.code.active)
+		})
+		bind(ui.Cmd, ui.KeyBackslash, shortcut("code/split-right", cmdShortcutChord()+"+\\", tr("Split the editor right")), func() {
+			a.splitCodeRight()
+			a.focusPane("code-editor")
+		})
+		bind(ui.Cmd|ui.Alt, ui.KeyBackslash, shortcut("code/split-down", cmdShortcutChord()+"+Alt+\\", tr("Split the editor down")), func() {
+			a.splitCode(codeSideDown)
+			a.focusPane("code-editor")
+		})
 	}
 	a.onGlobalKey(bind, "global/search-next", func() { a.navigateActiveSearch(1) })
 	a.onGlobalKey(bind, "global/search-previous", func() { a.navigateActiveSearch(-1) })

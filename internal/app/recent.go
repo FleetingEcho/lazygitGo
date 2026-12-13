@@ -957,7 +957,7 @@ func (a *app) restoreLastCodeFile() {
 	// the window down.
 	defer func() { _ = recover() }()
 	r := a.recentEntryForOpenFolder()
-	if len(a.code.tabs) > 0 || a.snapshot.Root == "" {
+	if len(a.code.allTabs()) > 0 || a.snapshot.Root == "" {
 		return
 	}
 	file := a.resume.Code

@@ -59,6 +59,8 @@ func keyBindingGroupsFor(keys keyResolution, customCommands []customCommandSetti
 			bindings: []keyBinding{
 				{keys: "Cmd/Ctrl+T", label: "Open a new tab or the picker"},
 				{keys: "Cmd/Ctrl+W", label: "Close the active tab"},
+				{keys: "Cmd/Ctrl+\\", label: "Split the editor right"},
+				{keys: "Cmd/Ctrl+Alt+\\", label: "Split the editor down"},
 				{keys: "Ctrl+Tab", label: "Switch to the next tab"},
 				{keys: "Ctrl+Shift+Tab", label: "Switch to the previous tab"},
 			},

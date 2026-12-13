@@ -92,7 +92,7 @@ func clearCodeBlameAnnotations(document *codeDocument) {
 	document.blameAnnotationSet = false
 	if document.state != nil {
 		document.state.LineAnnotationWidth = 0
-		document.state.SetLineAnnotations(nil)
+		setCodeLineAnnotations(document, nil)
 		syncCodeDocumentInlays(document)
 	}
 }
@@ -191,7 +191,7 @@ func (a *app) syncCodeBlameGutter(document *codeDocument) {
 	if !codeBlameAvailable(document) || !document.blameEnabled || !document.blameFull ||
 		!document.blameLoaded || document.state.Buffer.Modified() {
 		document.state.LineAnnotationWidth = 0
-		document.state.SetLineAnnotations(nil)
+		setCodeLineAnnotations(document, nil)
 		return
 	}
 	snapshot := document.state.Buffer.Snapshot()
@@ -235,7 +235,7 @@ func (a *app) syncCodeBlameGutter(document *codeDocument) {
 		width = codeBlameGutterWidth
 	}
 	document.state.LineAnnotationWidth = width
-	document.state.SetLineAnnotations(annotations)
+	setCodeLineAnnotations(document, annotations)
 }
 
 // codeBlameRangeColor colors a blame range by its commit, not its author, so
@@ -267,7 +267,7 @@ func syncCodeDocumentInlays(document *codeDocument) {
 	inlays := make([]editor.Inlay, 0, len(document.languageInlays)+len(document.blameInlays))
 	inlays = append(inlays, document.languageInlays...)
 	inlays = append(inlays, document.blameInlays...)
-	document.state.SetInlays(inlays)
+	document.eachView(func(view *editor.State) { view.SetInlays(inlays) })
 }
 
 func (a *app) toggleCodeBlame(document *codeDocument) {
@@ -321,7 +321,7 @@ func (a *app) openGitFileBlameInBuiltInEditor(root, relative string) {
 // its active file, or in a Blame tab beside a diff. What finishes reading for
 // it must repaint then, or its loading note stays until something else does.
 func (a *app) codeDocumentShown(document *codeDocument) bool {
-	if a.workspaceTab == sectionCode && a.activeCodeDocument() == document {
+	if a.workspaceTab == sectionCode && a.codeInColumn(document) {
 		return true
 	}
 	return document != nil && a.blameTabPath != "" && a.blameTabPath == document.path
@@ -549,7 +549,7 @@ func (a *app) disableCodeBlameAfterFault(document *codeDocument, reason string) 
 				document.state.ShowHover(-1, -1, "", nil)
 			}()
 			document.state.LineAnnotationWidth = 0
-			document.state.SetLineAnnotations(nil)
+			setCodeLineAnnotations(document, nil)
 			syncCodeDocumentInlays(document)
 		}
 	}
