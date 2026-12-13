@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,9 @@ import (
 
 const (
 	avatarImageLimit  = 1 << 20
+	avatarFileLimit   = 4 << 20
+	avatarPixels      = 96
+	avatarLargePixels = 600
 	avatarMemoryLimit = 256
 	avatarDiskLimit   = 512
 	avatarFreshFor    = 24 * time.Hour
@@ -38,6 +42,9 @@ type avatarSource struct {
 	// direct is a picture address already known, as a merge request lists its
 	// author's; no account lookup is needed then.
 	direct string
+	// large asks for a picture big enough for the author card; it is cached
+	// beside the small one the lists draw.
+	large bool
 }
 
 // Custom remote hosts are tried as GitLab instances. An unsupported server
@@ -77,14 +84,18 @@ func avatarCommitHash(hash string) bool {
 }
 
 func (s avatarSource) key() string {
+	suffix := ""
+	if s.large {
+		suffix = "\x00large"
+	}
 	if s.direct != "" {
-		return s.origin + "\x00url:" + s.direct
+		return s.origin + "\x00url:" + s.direct + suffix
 	}
 	identity := s.email
 	if identity == "" {
 		identity = s.project + "/" + s.hash
 	}
-	return s.origin + "\x00" + identity
+	return s.origin + "\x00" + identity + suffix
 }
 
 func (s avatarSource) endpoint() (apiURL, endpoint, tool, host string) {
@@ -103,8 +114,16 @@ func (s avatarSource) endpoint() (apiURL, endpoint, tool, host string) {
 		endpoint = "repos/" + url.PathEscape(parts[0]) + "/" + url.PathEscape(parts[1]) + "/commits?" + query.Encode()
 		return "https://api.github.com/" + endpoint, endpoint, "gh", host
 	}
-	endpoint = "avatar?" + url.Values{"email": {s.email}, "size": {"96"}}.Encode()
+	endpoint = "avatar?" + url.Values{"email": {s.email}, "size": {strconv.Itoa(s.pixels())}}.Encode()
 	return s.origin + "/api/v4/" + endpoint, endpoint, "glab", host
+}
+
+// pixels is the side of the square picture the source is drawn from.
+func (s avatarSource) pixels() int {
+	if s.large {
+		return avatarLargePixels
+	}
+	return avatarPixels
 }
 
 type avatarEntry struct {
@@ -232,7 +251,7 @@ func (s *authorAvatarStore) load(source avatarSource, key string, entry *avatarE
 	}
 	if path != "" {
 		if data, err := readAvatarFile(path); err == nil {
-			if bitmap, encoded, err := decodeAuthorAvatar(data); err == nil {
+			if bitmap, encoded, err := decodeAuthorAvatar(data, source.pixels()); err == nil {
 				if info, err := os.Stat(path); err == nil {
 					freshUntil := info.ModTime().Add(avatarFreshFor)
 					if s.now().Before(freshUntil) {
@@ -277,7 +296,7 @@ func (s *authorAvatarStore) fetch(ctx context.Context, source avatarSource) (*ui
 		if err != nil {
 			return nil, nil
 		}
-		bitmap, encoded, err := decodeAuthorAvatar(data)
+		bitmap, encoded, err := decodeAuthorAvatar(data, source.pixels())
 		if err != nil {
 			return nil, nil
 		}
@@ -331,7 +350,7 @@ func (s *authorAvatarStore) fetch(ctx context.Context, source avatarSource) (*ui
 	if err != nil {
 		return nil, nil
 	}
-	bitmap, encoded, err := decodeAuthorAvatar(data)
+	bitmap, encoded, err := decodeAuthorAvatar(data, source.pixels())
 	if err != nil {
 		return nil, nil
 	}
@@ -426,7 +445,7 @@ func normalizeAvatarURL(origin, value string) string {
 	return u.String()
 }
 
-func decodeAuthorAvatar(data []byte) (*ui.Bitmap, []byte, error) {
+func decodeAuthorAvatar(data []byte, pixels int) (*ui.Bitmap, []byte, error) {
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || config.Width <= 0 || config.Height <= 0 || int64(config.Width) > 4_000_000/int64(config.Height) {
 		return nil, nil, fmt.Errorf("invalid avatar image")
@@ -435,10 +454,14 @@ func decodeAuthorAvatar(data []byte) (*ui.Bitmap, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	thumb := image.NewRGBA(image.Rect(0, 0, 96, 96))
 	// Crop to a square before scaling so photos never stretch in round avatars.
 	bounds := source.Bounds()
 	side := min(bounds.Dx(), bounds.Dy())
+	// A large picture is not blown up past what was downloaded.
+	if pixels > avatarPixels {
+		pixels = max(avatarPixels, min(pixels, side))
+	}
+	thumb := image.NewRGBA(image.Rect(0, 0, pixels, pixels))
 	start := image.Pt(bounds.Min.X+(bounds.Dx()-side)/2, bounds.Min.Y+(bounds.Dy()-side)/2)
 	draw.CatmullRom.Scale(thumb, thumb.Bounds(), source, image.Rectangle{Min: start, Max: start.Add(image.Pt(side, side))}, draw.Src, nil)
 	var encoded bytes.Buffer
@@ -454,8 +477,9 @@ func readAvatarFile(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, avatarImageLimit+1))
-	if err != nil || len(data) > avatarImageLimit {
+	// A large picture saved as PNG outgrows the limit on what is downloaded.
+	data, err := io.ReadAll(io.LimitReader(file, avatarFileLimit+1))
+	if err != nil || len(data) > avatarFileLimit {
 		return nil, fmt.Errorf("invalid avatar cache")
 	}
 	return data, nil

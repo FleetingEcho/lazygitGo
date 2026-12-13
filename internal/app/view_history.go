@@ -1153,8 +1153,8 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		}
 		muted := s.TextColor(s.Palette.TextMuted)
 		if commit.AuthorName != "" || commit.AuthorEmail != "" {
-			person := func(avatar repository.Commit, label, tooltip string) {
-				ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(8)).Children(func() {
+			person := func(avatar repository.Commit, label, tooltip string, coAuthor bool) {
+				a.authorCardTrigger(avatar, coAuthor).Children(func() {
 					a.authorAvatar(avatar, 24)
 					ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(tooltip)
 				})
@@ -1164,16 +1164,16 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 			ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
 				switch {
 				case commit.AuthorName == "":
-					person(commit, commit.AuthorEmail, commit.AuthorEmail)
+					person(commit, commit.AuthorEmail, commit.AuthorEmail, false)
 				case commit.AuthorEmail == "":
-					person(commit, commit.AuthorName, commit.AuthorName)
+					person(commit, commit.AuthorName, commit.AuthorName, false)
 				default:
 					who := fmt.Sprintf("%s <%s>", commit.AuthorName, commit.AuthorEmail)
-					person(commit, who, who)
+					person(commit, who, who, false)
 				}
 				for _, other := range coAuthors {
 					person(repository.Commit{Hash: commit.Hash, AuthorName: other.Name, AuthorEmail: other.Email},
-						other.label(), trf("Co-author: %s", other.label()))
+						other.label(), trf("Co-author: %s", other.label()), true)
 				}
 			})
 		}

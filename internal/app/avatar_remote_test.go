@@ -407,7 +407,7 @@ func TestAvatarLimitedOutputAndImageValidation(t *testing.T) {
 		t.Fatal("CLI output limit was bypassed")
 	}
 	for _, data := range [][]byte{nil, []byte("<svg/>"), []byte("not an image")} {
-		if bitmap, _, err := decodeAuthorAvatar(data); bitmap != nil || err == nil {
+		if bitmap, _, err := decodeAuthorAvatar(data, avatarPixels); bitmap != nil || err == nil {
 			t.Fatal("invalid image accepted")
 		}
 	}

@@ -116,7 +116,7 @@ func (s *shell) openActivityCenterView(view int) {
 		s.closeCommandPalette(false)
 	}
 	s.activity = activityCenterState{open: true, reveal: true, view: view}
-	s.activity.contributors.period = contributorRangeAll
+	s.activity.contributors.period = contributorRangeWeek
 	if a != nil {
 		s.activity.restore = focusRestoreTarget{app: a, pane: a.keyboardLastPane}
 	}
@@ -137,6 +137,10 @@ func (s *shell) openContributorsSearching(query string) {
 }
 
 func (s *shell) closeActivityCenter(restore bool) {
+	s.closeContributorCommits()
+	if s.contributorCardOpen() {
+		s.activity.contributors.app.closeAuthorCard()
+	}
 	if s == nil || !s.activity.open {
 		return
 	}
@@ -194,6 +198,14 @@ func activityTimeLabel(at, now time.Time) string {
 
 func (s *shell) activityCenterView() {
 	modalOverlay(func() bool { return s.activity.open }, s.activityCenterModal)
+	modalOverlay(func() bool { return s.activity.open && s.activity.contributors.showCommits }, s.contributorCommitsModal)
+	// The author card of a listed contributor covers the center, so it is
+	// made here rather than with the page's dialogs.
+	ui.DynamicOn(live(func() *app { return s.activity.contributors.app }), func(a *app) {
+		if a != nil {
+			a.authorCardModal(true)
+		}
+	})
 }
 
 // activityItems is the feed as it is filtered now.
@@ -275,7 +287,12 @@ func (s *shell) activityCenterModal() {
 		panel := ui.Column().Role(ui.RoleDialog).Label(tr("Activity Center")).Style(st.Width(820), st.MaxWidth(st.Percent(94)),
 			st.Height(620), st.MaxHeight(st.Percent(90)), st.Padding(18), st.Gap(12), st.Background(st.Palette.Background),
 			st.BorderWidth(1), st.BorderColor(st.Palette.Border), themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + 4) }))
-		panel.OnPressOutside(dismiss)
+		// A press in a dialog over this one is outside this panel too.
+		panel.OnPressOutside(handler(func() {
+			if !s.activity.contributors.showCommits && !s.contributorCardOpen() {
+				s.closeActivityCenter(true)
+			}
+		}))
 		panel.Children(func() {
 			muted := st.TextColor(st.Palette.TextMuted)
 			ui.Row().Style(st.Align(st.Center), st.Gap(10)).Children(func() {
