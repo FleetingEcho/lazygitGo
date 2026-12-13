@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package repository
 
@@ -7,8 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
+	"time"
 
 	"github.com/fsnotify/fsnotify"
 )
@@ -20,24 +20,22 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 	}
 
 	paths := s.git.RepoPaths
-	var modes watchModes
-	if runtime.GOOS == "darwin" {
-		modes = make(watchModes)
-	}
 	worktreeGitDir := cleanWatchPath(paths.WorktreeGitDirPath())
 	commonGitDir := cleanWatchPath(paths.RepoGitDirPath())
+	var tree *worktreeWatch
 	if worktree := cleanWatchPath(paths.WorktreePath()); worktree != "" {
-		err = addWatchTree(ctx, watcher, modes, worktree, func(path string, entry fs.DirEntry) bool {
+		tree = newWorktreeWatch(worktree, func(path string, entry fs.DirEntry) bool {
 			clean := filepath.Clean(path)
 			// jj takes locks under .jj on every read; its real changes also reach .git.
 			return clean == worktreeGitDir || clean == commonGitDir || entry.Name() == ".git" || entry.Name() == ".jj"
-		})
+		}, watcher.Add)
+		_, err = tree.walk(ctx, []string{worktree})
 	}
 	if err == nil && worktreeGitDir != "" {
-		err = addWatchTree(ctx, watcher, modes, worktreeGitDir, gitMetadataWatchExcluded(worktreeGitDir))
+		err = addWatchTree(ctx, watcher, worktreeGitDir, gitMetadataWatchExcluded(worktreeGitDir))
 	}
 	if err == nil && commonGitDir != "" && commonGitDir != worktreeGitDir {
-		err = addWatchTree(ctx, watcher, modes, commonGitDir, gitMetadataWatchExcluded(commonGitDir))
+		err = addWatchTree(ctx, watcher, commonGitDir, gitMetadataWatchExcluded(commonGitDir))
 	}
 	if err != nil {
 		_ = watcher.Close()
@@ -45,38 +43,12 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 	}
 
 	changes := make(chan struct{}, 1)
-	go runRepositoryWatcher(ctx, watcher, modes, changes, func(path string, entry fs.DirEntry) bool {
-		clean := filepath.Clean(path)
-		return entry.Name() == ".git" || entry.Name() == ".jj" ||
-			(worktreeGitDir != "" && (clean == filepath.Join(worktreeGitDir, "objects") ||
-				clean == filepath.Join(worktreeGitDir, fsmonitorDaemonDir))) ||
-			(commonGitDir != "" && (clean == filepath.Join(commonGitDir, "objects") ||
-				clean == filepath.Join(commonGitDir, fsmonitorDaemonDir)))
-	})
-	return debounceRepositoryEvents(changes), nil
-}
-
-// On macOS kqueue reports access-time changes as Chmod events. Comparing
-// modes keeps Git reads from triggering another refresh while still observing
-// real permission changes, including Git's executable bit.
-type watchModes map[string]fs.FileMode
-
-func (m watchModes) record(path string, info fs.FileInfo) bool {
-	previous, known := m[path]
-	m[path] = info.Mode()
-	return !known || previous != info.Mode()
-}
-
-func (m watchModes) remove(path string) {
-	if m[path].IsDir() {
-		prefix := path + string(filepath.Separator)
-		for name := range m {
-			if strings.HasPrefix(name, prefix) {
-				delete(m, name)
-			}
-		}
+	loop := &repositoryWatcher{
+		watcher: watcher, tree: tree, changes: changes,
+		metadata: []string{worktreeGitDir, commonGitDir},
 	}
-	delete(m, path)
+	go loop.run(ctx)
+	return debounceRepositoryEvents(changes), nil
 }
 
 // addWatchTree includes existing directories and skips excluded subtrees. New
@@ -86,7 +58,6 @@ func (m watchModes) remove(path string) {
 func addWatchTree(
 	ctx context.Context,
 	watcher *fsnotify.Watcher,
-	modes watchModes,
 	root string,
 	excluded func(string, fs.DirEntry) bool,
 ) error {
@@ -99,11 +70,6 @@ func addWatchTree(
 		}
 		if entry.IsDir() && path != root && excluded(path, entry) {
 			return filepath.SkipDir
-		}
-		if modes != nil {
-			if info, err := entry.Info(); err == nil {
-				modes.record(path, info)
-			}
 		}
 		if !entry.IsDir() {
 			return nil
@@ -121,20 +87,29 @@ func gitMetadataWatchExcluded(root string) func(string, fs.DirEntry) bool {
 	}
 }
 
-// runRepositoryWatcher owns watcher after Watch returns. Notification errors
-// only lose the immediate path: the app's existing timer remains the fallback.
-func runRepositoryWatcher(
-	ctx context.Context,
-	watcher *fsnotify.Watcher,
-	modes watchModes,
-	changes chan<- struct{},
-	excluded func(string, fs.DirEntry) bool,
-) {
-	defer close(changes)
-	defer watcher.Close()
+// watchBatchDelay gathers the directories one operation creates, so that Git
+// is asked about them together.
+const watchBatchDelay = 50 * time.Millisecond
 
-	events := watcher.Events
-	errors := watcher.Errors
+// repositoryWatcher owns watcher after Watch returns. Notification errors only
+// lose the immediate path: the app's existing timer remains the fallback.
+type repositoryWatcher struct {
+	watcher  *fsnotify.Watcher
+	tree     *worktreeWatch
+	metadata []string // the private and the common Git directory
+	changes  chan<- struct{}
+
+	created []string // working-tree directories waiting to be watched
+	recheck bool     // whether the skipped ones may be wanted now
+}
+
+func (w *repositoryWatcher) run(ctx context.Context) {
+	defer close(w.changes)
+	defer w.watcher.Close()
+
+	events := w.watcher.Events
+	errors := w.watcher.Errors
+	var batch <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -144,33 +119,34 @@ func runRepositoryWatcher(
 				events = nil
 				continue
 			}
-			if modes != nil {
-				if event.Has(fsnotify.Remove) || event.Has(fsnotify.Rename) {
-					modes.remove(event.Name)
-				}
-				if event.Has(fsnotify.Create) || event.Has(fsnotify.Chmod) {
-					if info, err := os.Lstat(event.Name); err == nil {
-						changed := modes.record(event.Name, info)
-						if event.Op == fsnotify.Chmod && !changed {
-							continue
-						}
-					}
-				}
-			}
 			// Chmod matters too: on filesystems with executable-bit support,
 			// it can be the only notification for a change to Git's status.
 			if event.Op&(fsnotify.Create|fsnotify.Rename) != 0 {
-				// A directory created later, such as the file system monitor's
-				// cookie folder, is subject to the same exclusions as the
-				// initial walk.
-				if info, err := os.Stat(event.Name); err == nil && info.IsDir() &&
-					!excluded(event.Name, fs.FileInfoToDirEntry(info)) {
-					_ = addWatchTree(ctx, watcher, modes, event.Name, excluded)
+				w.follow(ctx, event.Name)
+			}
+			if w.changesRules(event.Name) {
+				w.recheck = true
+			}
+			if batch == nil && (len(w.created) > 0 || w.recheck) {
+				batch = time.After(watchBatchDelay)
+			}
+			w.notify()
+		case <-batch:
+			batch = nil
+			dirs := w.created
+			if w.recheck {
+				for dir := range w.tree.skipped {
+					if info, err := os.Lstat(dir); err == nil && info.IsDir() {
+						dirs = append(dirs, dir)
+					} else {
+						delete(w.tree.skipped, dir)
+					}
 				}
 			}
-			select {
-			case changes <- struct{}{}:
-			default:
+			w.created, w.recheck = nil, false
+			// A file may have been written before its directory was watched.
+			if added, _ := w.tree.walk(ctx, dirs); added > 0 {
+				w.notify()
 			}
 		case _, ok := <-errors:
 			if !ok {
@@ -178,4 +154,43 @@ func runRepositoryWatcher(
 			}
 		}
 	}
+}
+
+func (w *repositoryWatcher) notify() {
+	select {
+	case w.changes <- struct{}{}:
+	default:
+	}
+}
+
+// follow watches a directory created or moved in after the first walk. It is
+// subject to the same exclusions, such as the file system monitor's cookies.
+func (w *repositoryWatcher) follow(ctx context.Context, path string) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		return
+	}
+	for _, dir := range w.metadata {
+		if dir != "" && (path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))) {
+			excluded := gitMetadataWatchExcluded(dir)
+			if !excluded(path, fs.FileInfoToDirEntry(info)) {
+				_ = addWatchTree(ctx, w.watcher, path, excluded)
+			}
+			return
+		}
+	}
+	if w.tree != nil && !w.tree.excluded(path, fs.FileInfoToDirEntry(info)) {
+		w.created = append(w.created, path)
+	}
+}
+
+// changesRules reports whether a change to path can bring a skipped directory
+// into view: a forced add, a checkout or an edited ignore rule.
+func (w *repositoryWatcher) changesRules(path string) bool {
+	if w.tree == nil || len(w.tree.skipped) == 0 {
+		return false
+	}
+	return filepath.Base(path) == ".gitignore" ||
+		path == filepath.Join(w.metadata[0], "index") ||
+		path == filepath.Join(w.metadata[1], "info", "exclude")
 }

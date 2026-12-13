@@ -948,6 +948,12 @@ type app struct {
 	refreshToken             uint64
 	snapshotSeq              uint64
 	cancelRepositoryWatch    context.CancelFunc
+	// repositoryWatchRetryAt holds off another attempt after a watch could not
+	// start. Zero means none has failed.
+	repositoryWatchRetryAt time.Time
+	// repositoryWatchWarnedRoot is the repository the user was last told has no
+	// live updates, so retries do not repeat it.
+	repositoryWatchWarnedRoot string
 
 	showCommitForm bool
 	// showCommitPattern is the modal that sets the commit format check; the
