@@ -99,3 +99,42 @@ func TestHoveringTheRepositoryPathShowsAllOfIt(t *testing.T) {
 		t.Fatalf("hovering the badge shows no full path: %q", h.texts())
 	}
 }
+
+// A path shown in full has no tooltip to repeat it, and the badge gains one
+// again when a deeper repository is opened.
+func TestOnlyAShortenedRepositoryPathHasATooltip(t *testing.T) {
+	h := menuTestApp(t)
+	hover := func(root, badge string) int {
+		t.Helper()
+		h.app.snapshot.Root = root
+		redraw()
+		for range 4 {
+			h.refresh()
+		}
+		found, ok := h.tester.Find(badge)
+		if !ok {
+			t.Fatalf("no path badge %q: %q", badge, h.texts())
+		}
+		h.tester.MoveTo(ui.Point{X: found.X + 4, Y: found.Y + found.H/2})
+		h.refresh()
+		h.tester.Advance(2 * time.Second)
+		for range 3 {
+			h.refresh()
+		}
+		said := 0
+		for _, text := range h.tester.Texts() {
+			if text == root {
+				said++
+			}
+		}
+		h.tester.MoveTo(ui.Point{X: 1, Y: 300})
+		h.refresh()
+		return said
+	}
+	if said := hover("/private/tmp/linux", "/private/tmp/linux"); said != 1 {
+		t.Errorf("a full path is shown %d times, want only on the badge", said)
+	}
+	if said := hover("/private/tmp/scratchpad/clones/tmp/linux", ".../tmp/linux"); said != 1 {
+		t.Errorf("a shortened path's tooltip shows it %d times, want 1", said)
+	}
+}
