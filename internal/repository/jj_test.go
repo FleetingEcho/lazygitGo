@@ -214,8 +214,16 @@ func TestJJSessionOffReadsWithGit(t *testing.T) {
 // package manager folders; jj must still be found there.
 func TestJJSessionFindsJJOutsidePATH(t *testing.T) {
 	dir := newJJRepository(t)
-	found, err := findHostingProgram("jj", jjDirectories())
-	if err != nil {
+	// Only a jj in a fallback folder counts: one reached through PATH alone,
+	// as CI installs it, is not found once PATH is cut.
+	found := ""
+	for _, directory := range jjDirectories() {
+		if path, err := exec.LookPath(filepath.Join(directory, "jj")); err == nil {
+			found = path
+			break
+		}
+	}
+	if found == "" {
 		t.Skip("jj is not in a fallback folder")
 	}
 	git, err := exec.LookPath("git")
