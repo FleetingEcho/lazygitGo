@@ -13,6 +13,25 @@ import (
 // focus last, so what acts on "the document's editor" acts where the user is.
 // The others are its mirrors.
 
+// Full-file blame is each view's own: blameFull is that of document.state, and
+// blameViews of the mirrors. The note beside the caret's line shows only in
+// document.state.
+
+// viewBlameFull reports whether view shows the whole file's blame.
+func (d *codeDocument) viewBlameFull(view *editor.State) bool {
+	if view == d.state {
+		return d.blameFull
+	}
+	return d.blameViews[view]
+}
+
+// anyViewBlameFull reports whether some view does, so its gutter is wanted.
+func (d *codeDocument) anyViewBlameFull() bool {
+	wanted := false
+	d.eachView(func(view *editor.State) { wanted = wanted || d.viewBlameFull(view) })
+	return wanted
+}
+
 // codeColumnsHolding is the ids of the columns with a tab for path.
 func (a *app) codeColumnsHolding(path string) []int {
 	var ids []int
@@ -72,11 +91,11 @@ func dropCodeViewRequests(view *editor.State) {
 }
 
 // copyCodeViewSettings gives a view everything the app set on another, its
-// buffer aside.
+// buffer and the room for its own blame aside.
 func copyCodeViewSettings(to, from *editor.State) {
 	source, target := reflect.ValueOf(from).Elem(), reflect.ValueOf(to).Elem()
 	for i := range source.NumField() {
-		if field := source.Type().Field(i); field.IsExported() && field.Name != "Buffer" {
+		if field := source.Type().Field(i); field.IsExported() && field.Name != "Buffer" && field.Name != "LineAnnotationWidth" {
 			target.Field(i).Set(source.Field(i))
 		}
 	}
@@ -108,7 +127,19 @@ func adoptCodeView(document *codeDocument, view *editor.State) {
 	}
 	copyCodeViewSettings(view, previous)
 	dropCodeViewRequests(previous)
+	full := document.blameViews[view]
+	delete(document.blameViews, view)
+	if document.blameFull {
+		if document.blameViews == nil {
+			document.blameViews = map[*editor.State]bool{}
+		}
+		document.blameViews[previous] = true
+	}
+	document.blameFull = full
 	document.state = view
+	// The caret's line is now this view's.
+	document.blameInlays, document.blameOffsets, document.blameAnnotationSet = nil, nil, false
+	syncCodeDocumentInlays(document)
 	previous.Refresh()
 	view.Refresh()
 }
@@ -174,7 +205,20 @@ func (a *app) moveCodeView(path string, from, to int) {
 	}
 }
 
+// setCodeLineAnnotations gives the blame gutter to the views that show it.
 func setCodeLineAnnotations(document *codeDocument, annotations []editor.LineAnnotation) {
 	document.lineAnnotations = annotations
-	document.eachView(func(view *editor.State) { view.SetLineAnnotations(annotations) })
+	width := document.blameGutterWidth
+	if width <= 0 {
+		width = codeBlameGutterWidth
+	}
+	document.eachView(func(view *editor.State) {
+		if annotations != nil && document.viewBlameFull(view) {
+			view.LineAnnotationWidth = width
+			view.SetLineAnnotations(annotations)
+		} else {
+			view.LineAnnotationWidth = 0
+			view.SetLineAnnotations(nil)
+		}
+	})
 }
