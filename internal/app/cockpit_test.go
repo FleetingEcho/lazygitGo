@@ -396,6 +396,59 @@ func TestOverviewShowsContributorStatistics(t *testing.T) {
 	}
 }
 
+func TestOverviewContributorCardsUseBalancedIdentityAndCounts(t *testing.T) {
+	a := newApp(fakeOpener{})
+	now := time.Now()
+	state := &a.cockpit.contributors
+	state.loaded = true
+	state.summary = repository.ContributorSummary{
+		Contributors: []repository.Contributor{
+			{Name: "Alice", Email: "alice@example.com"},
+			{Name: "Bob", Email: "bob@example.com"},
+			{Name: "Chen", Email: "chen@example.com"},
+			{Name: "Dana", Email: "dana@example.com"},
+		},
+	}
+	for index, at := range []int{20, 7, 2, 0} {
+		for commit := 0; commit <= at; commit++ {
+			state.summary.Contributors[index].CommitTimes = append(state.summary.Contributors[index].CommitTimes,
+				now.Add(-time.Duration(commit+1)*time.Hour).Unix())
+		}
+		state.summary.Contributors[index].Commits = at + 1
+		state.summary.TotalCommits += at + 1
+	}
+	state.stats = computeContributorRange(state.summary, contributorRangeWeek, now)
+	a.cockpit.width = 1200
+	tester := ui.NewTester(func() { a.cockpitContributorsBody(true) }, 1200, 300)
+	t.Cleanup(tester.Close)
+	tester.Frame()
+
+	avatar, ok := tester.Find("Alice")
+	if !ok {
+		t.Fatal("the top contributor avatar is missing")
+	}
+	if avatar.W != 44 || avatar.H != 44 {
+		t.Fatalf("contributor avatar is %gx%g, want 44x44", avatar.W, avatar.H)
+	}
+	commits, ok := tester.Find("21")
+	if !ok {
+		t.Fatal("the top contributor commit count is missing")
+	}
+	if commits.H < 20 {
+		t.Fatalf("the commit total is not visually emphasized: bounds=%+v", commits)
+	}
+	if commits.X < avatar.X+avatar.W || commits.Y >= avatar.Y+avatar.H || commits.Y+commits.H <= avatar.Y {
+		t.Fatalf("identity and count are not side by side: avatar=%+v commits=%+v", avatar, commits)
+	}
+	for _, item := range []struct {
+		name, label string
+	}{{"Alice", "Alice — 21 commits"}, {"Bob", "Bob — 8 commits"}, {"Chen", "Chen — 3 commits"}, {"Dana", "Dana — 1 commit"}} {
+		if _, ok := tester.Find(item.label); !ok {
+			t.Errorf("missing contributor card for %s", item.name)
+		}
+	}
+}
+
 func TestContributorRangeCountsPeriodsAndTrend(t *testing.T) {
 	now := time.Unix(100_000_000, 0)
 	day := int64(24 * 3600)
@@ -622,6 +675,72 @@ func TestOverviewShowsHeatmapCommitHistoryAndBranchHealth(t *testing.T) {
 	h.refresh()
 	if _, ok := h.tester.Find("old"); !ok {
 		t.Fatalf("the stale branch is not listed: %q", h.texts())
+	}
+}
+
+func TestOverviewBranchHealthKeepsHeightAcrossGroupsAndScrolls(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	a := h.app
+	insights := &a.cockpit.insights
+	insights.healthLoaded = true
+	insights.health = branchHealthStats{
+		Default: "main",
+		Groups: [3][]repository.BranchHealthEntry{
+			branchCategoryMerged: {{Name: "merged"}},
+			branchCategoryBehind: {
+				{Name: "behind-1", Behind: 1200}, {Name: "behind-2", Behind: 1100},
+				{Name: "behind-3", Behind: 1000}, {Name: "behind-4", Behind: 900},
+				{Name: "behind-5", Behind: 800}, {Name: "behind-6", Behind: 700},
+				{Name: "behind-7", Behind: 600}, {Name: "behind-8", Behind: 500},
+				{Name: "behind-9", Behind: 400}, {Name: "behind-10", Behind: 350},
+				{Name: "behind-11", Behind: 300}, {Name: "behind-12", Behind: 200},
+			},
+		},
+	}
+	tester := ui.NewTester(a.cockpitBranchHealthCard, 800, 400)
+	t.Cleanup(tester.Close)
+	tester.Frame()
+
+	cardHeight := func() float32 {
+		t.Helper()
+		card, ok := tester.AccessNamed("Branch health")
+		if !ok {
+			t.Fatal("the Branch health card is missing")
+		}
+		return card.Bounds.H
+	}
+	listBounds := func() ui.Rect {
+		t.Helper()
+		list, ok := tester.Find("Branch health branches")
+		if !ok {
+			t.Fatal("the branch health scroll view is missing")
+		}
+		return list
+	}
+	mergedHeight, mergedList := cardHeight(), listBounds()
+	if mergedList.H != 158 {
+		t.Fatalf("a short group changed the list height to %g, want 158", mergedList.H)
+	}
+	if err := tester.Click("12 Far behind"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if behindHeight := cardHeight(); behindHeight != mergedHeight {
+		t.Fatalf("Branch health changed height from %g to %g when the category changed", mergedHeight, behindHeight)
+	}
+	list := listBounds()
+	if list.H != mergedList.H {
+		t.Fatalf("the list changed height from %g to %g when the category changed", mergedList.H, list.H)
+	}
+	lastBefore, ok := tester.Find("behind-12")
+	if !ok || lastBefore.Y < list.Y+list.H {
+		t.Fatalf("the longest branch list fits without scrolling: last=%+v list=%+v", lastBefore, list)
+	}
+	tester.Scroll(list.Center(), 0, 10000)
+	tester.Frame()
+	lastAfter, ok := tester.Find("behind-12")
+	if !ok || lastAfter.Y >= lastBefore.Y || lastAfter.Y >= list.Y+list.H || lastAfter.Y+lastAfter.H <= list.Y {
+		t.Fatalf("scrolling did not reveal the last far-behind branch: before=%+v after=%+v list=%+v", lastBefore, lastAfter, list)
 	}
 }
 
