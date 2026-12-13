@@ -989,7 +989,6 @@ var ZhHans = map[string]string{
 	"Copied path":                                         "已复制路径",
 	"Copied absolute path":                                "已复制绝对路径",
 	"Copied relative path":                                "已复制相对路径",
-	"Copied repository path":                              "已复制仓库路径",
 	"Copied tag name":                                     "已复制标签名称",
 	"Copied URL":                                          "已复制 URL",
 	"Abort the current %s?":                               "中止当前的 %s？",

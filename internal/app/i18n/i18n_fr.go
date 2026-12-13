@@ -892,7 +892,6 @@ var french = map[string]string{
 	"Copied path":                                         "Chemin copié",
 	"Copied absolute path":                                "Chemin absolu copié",
 	"Copied relative path":                                "Chemin relatif copié",
-	"Copied repository path":                              "Chemin du dépôt copié",
 	"Copied tag name":                                     "Nom du tag copié",
 	"Copied URL":                                          "URL copiée",
 	"Abort the current %s?":                               "Abandonner l’opération %s en cours ?",

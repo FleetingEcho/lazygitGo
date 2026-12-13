@@ -1115,12 +1115,9 @@ func (a *app) repositoryPathView() {
 		button := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Padding(2, 9), s.Radius(999),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover))).
 			Label(tr("Copy repository path")).OnClick(copyPath)
+		// Only the path: with no title, the icon gives the tip its colour alone.
 		richTooltipFunc(button, tr("Repo path"), func() richTip {
-			title := tr("Repo path")
-			if copied() {
-				title = tr("Copied repository path")
-			}
-			return richTip{Title: title, Icon: folderIcon, Mono: []string{a.snapshot.Root}}
+			return richTip{Icon: folderIcon, Mono: []string{a.snapshot.Root}, Borderless: true}
 		})
 		button.Children(func() {
 			ui.Icon(folderIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Accent))

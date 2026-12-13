@@ -892,7 +892,6 @@ var japanese = map[string]string{
 	"Copied path":                                         "パスをコピーしました",
 	"Copied absolute path":                                "絶対パスをコピーしました",
 	"Copied relative path":                                "相対パスをコピーしました",
-	"Copied repository path":                              "リポジトリのパスをコピーしました",
 	"Copied tag name":                                     "タグ名をコピーしました",
 	"Copied URL":                                          "URL をコピーしました",
 	"Abort the current %s?":                               "現在の %s を中止しますか？",
