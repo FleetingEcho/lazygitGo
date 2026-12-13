@@ -83,6 +83,7 @@ var systemWindowControls = runtime.GOOS == "darwin"
 // terminal without touching its neighbours.
 type tab struct {
 	app    *app
+	id     uint64
 	pinned bool
 }
 
@@ -232,8 +233,9 @@ type shell struct {
 	pathCache      string
 	authorAvatars  *authorAvatarStore
 
-	tabs   []*tab
-	active int
+	tabs      []*tab
+	active    int
+	nextTabID uint64
 
 	// tabFocus holds each tab pill's focus handle, so Up from a page's top
 	// row and Left and Right along the strip can move the focus to a pill.
@@ -504,7 +506,8 @@ func (s *shell) newTab(path string) *tab {
 	a.code.searchIndexActive = foreground
 	a.loadHistory()
 	s.pushSettings(a)
-	return &tab{app: a}
+	s.nextTabID++
+	return &tab{app: a, id: s.nextTabID}
 }
 
 // updateAppChanged paints page content only when its tab is active. A hidden
@@ -623,8 +626,11 @@ func (s *shell) surfaceView(chrome float32) {
 			s.titleBarView()
 			ui.Divider()
 			ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0)).Children(func() {
-				ui.DynamicOn(func() *app { trackUI(); return s.activeApp() }, func(a *app) {
-					if a != nil {
+				// A pointer key makes the remake inspector print both pointees to
+				// compare them. An app owns repository-scale Editor and index state,
+				// so that development check can freeze a large tab as it leaves the screen.
+				ui.DynamicOn(func() uint64 { trackUI(); return s.activeTabID() }, func(_ uint64) {
+					if a := s.activeApp(); a != nil {
 						a.frame(chrome)
 					}
 				})
@@ -767,6 +773,22 @@ func (s *shell) activeApp() *app {
 		return t.app
 	}
 	return nil
+}
+
+// activeTabID identifies the page without making its app state part of a UI
+// key. Tests manually assembled tabs may have no ID; their position still
+// distinguishes them until the normal constructor assigns one.
+func (s *shell) activeTabID() uint64 {
+	t := s.activeTab()
+	if t == nil {
+		return 0
+	}
+	if t.id == 0 {
+		// Only test fixtures construct tabs directly. Keep an unidentified page
+		// from colliding with the no-page value or another fixture at this index.
+		return ^uint64(s.active)
+	}
+	return t.id
 }
 
 // indexOf finds a page after the tabs moved, so a queued action still names
