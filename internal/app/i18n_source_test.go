@@ -67,6 +67,8 @@ var i18nIdentityRawUIStrings = map[string]string{
 	"VS Code":                        "product name",
 	"Zed":                            "product name",
 	"git":                            "command name",
+	"Git":                            "tool name",
+	"Jujutsu":                        "tool name",
 	"Go":                             "programming language/product name",
 	"gopls, /path/to/gopls":          "command/path placeholder",
 	"HEAD":                           "Git ref",

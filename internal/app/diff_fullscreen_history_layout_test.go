@@ -49,7 +49,7 @@ func TestWholeWindowDiffExpandedDetailsKeepMetadataReachable(t *testing.T) {
 	if !found {
 		t.Fatal("expanded commit details lost the commit hash action")
 	}
-	author, found := h.tester.AccessNamed("Ada <ada@example.com>")
+	author, found := h.tester.AccessNamed("Show details for Ada <ada@example.com>")
 	if !found {
 		t.Fatal("expanded commit details lost the author metadata")
 	}
@@ -68,7 +68,7 @@ func TestWholeWindowDiffExpandedDetailsKeepMetadataReachable(t *testing.T) {
 		h.refresh()
 		h.refresh()
 		details, _ = h.tester.Find("Commit details")
-		author, _ = h.tester.AccessNamed("Ada <ada@example.com>")
+		author, _ = h.tester.AccessNamed("Show details for Ada <ada@example.com>")
 		if h.app.diffFullscreenDetailsScroll.Y() <= 0 {
 			t.Fatalf("the details scroll did not move: state=%+v", h.app.diffFullscreenDetailsScroll)
 		}

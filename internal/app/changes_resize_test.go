@@ -24,7 +24,7 @@ func TestStagedSectionHeightFollowsItsFiles(t *testing.T) {
 	}
 	one := show(file("s1.txt", true), file("c.txt", false))
 	four := show(file("s1.txt", true), file("s2.txt", true), file("s3.txt", true), file("s4.txt", true), file("c.txt", false))
-	if want := one + 3*changeRowHeight; four != want {
+	if want := one + 3*(changeRowHeight+changeRowGap); four != want {
 		t.Fatalf("height with four staged files = %v, want %v", four, want)
 	}
 	if again := show(file("s1.txt", true), file("c.txt", false)); again != one {
