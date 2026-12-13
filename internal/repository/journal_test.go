@@ -928,3 +928,35 @@ func TestDeleteOperationKeepsRecoverySnapshots(t *testing.T) {
 		t.Fatalf("restored file = %q, %v", data, err)
 	}
 }
+
+// A mixed reset leaves the newer commit's content in the files. Undo moves HEAD
+// back over them, but refuses once a file holds something else.
+func TestMixedResetUndoNeverOverwritesEdits(t *testing.T) {
+	t.Parallel()
+	dir, session := recoveryRepository(t)
+	ctx := context.Background()
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.txt", "second\n")
+	write("added.txt", "added\n")
+	runGit(t, dir, "add", "a.txt", "added.txt")
+	runGit(t, dir, "commit", "-m", "second")
+	older := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD^"))
+	if err := session.ResetToCommit(ctx, Commit{Hash: older, ShortHash: older[:7]}, ResetMixed); err != nil {
+		t.Fatal(err)
+	}
+	write("a.txt", "newer\n")
+	if err := session.UndoOperation(ctx, onlyOperation(t, session).ID); err == nil {
+		t.Fatal("Undo went ahead over an edit made after the reset")
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "a.txt")); err != nil || string(got) != "newer\n" {
+		t.Fatalf("a.txt = %q, %v", got, err)
+	}
+	if got := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD")); got != older {
+		t.Fatalf("HEAD moved to %s", got)
+	}
+}

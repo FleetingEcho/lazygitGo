@@ -17,14 +17,24 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-func (a *app) beginCommit() { a.commitStaged(false) }
+func (a *app) beginCommit() { a.commitStaged(false, false) }
+
+// beginAmendLastCommit commits the staged changes into the latest commit.
+func (a *app) beginAmendLastCommit() { a.commitStaged(false, true) }
+
+// openCommitForm shows the commit editor. Whether it amends belongs to this
+// opening only, so a form closed without committing leaves nothing behind.
+func (a *app) openCommitForm(amend bool) {
+	a.commitAmend = amend
+	a.showCommitForm = true
+}
 
 // beginCommitWithoutHooks commits like beginCommit but skips the pre-commit and
 // commit-msg hooks. It asks first, because a hook usually guards something
 // the team agreed on, and it is never reached from the ordinary Commit button.
-func (a *app) beginCommitWithoutHooks() { a.commitStaged(true) }
+func (a *app) beginCommitWithoutHooks() { a.commitStaged(true, false) }
 
-func (a *app) commitStaged(skipHooks bool) {
+func (a *app) commitStaged(skipHooks, amendLast bool) {
 	if a.commitBlockedByOperation() {
 		a.notifyToast(appToast{
 			kind:        "warning",
@@ -39,7 +49,7 @@ func (a *app) commitStaged(skipHooks bool) {
 	}
 	summary := strings.TrimSpace(a.commitSummary)
 	body := strings.TrimSpace(a.commitBody)
-	amend := a.commitAmend && !skipHooks
+	amend := (amendLast || a.showCommitForm && a.commitAmend) && !skipHooks
 	message := trf("Committed %s", summary)
 	if amend {
 		message = trf("Amended %s", summary)
@@ -533,9 +543,10 @@ func (a *app) confirmDiscardFile(file repository.File) {
 		return
 	}
 	a.askConfirm(confirmRequest{
-		title:        "Discard Changes",
-		message:      trf("Discard all changes to %s?", file.Path),
-		detail:       a.discardWarning([]repository.File{file}, discardDetail("A recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored.")),
+		title:   "Discard Changes",
+		message: trf("Discard all changes to %s?", file.Path),
+		detail: a.discardWarning([]repository.File{file}, discardDetail("A recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored.")) +
+			partlyStaged([]repository.File{file}, "These files have both staged and unstaged changes, and both are discarded:"),
 		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {
@@ -656,6 +667,9 @@ func (a *app) commitFormModal() {
 					summary.ReplaceText(0, math.MaxInt, text)
 				})
 				jj := a.jjMode()
+				ui.Show(liveBool(func() bool { return a.commitAmend }), func() {
+					ui.Text(tr("Amend the latest commit")).Style(s.TextColor(s.Palette.Warning), s.FontWeight(s.Bold))
+				})
 				title, body := bind(&a.commitSummary), bind(&a.commitBody)
 				if jj {
 					title, body = bindFunc(a.jjTitle, a.editJJTitle), bindFunc(a.jjBody, a.editJJBody)

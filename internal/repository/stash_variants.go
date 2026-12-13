@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -14,10 +15,12 @@ func (s *gitSession) StashKeepingIndex(ctx context.Context, message string) erro
 		return err
 	}
 	message = stashMessageOrDefault(message)
-	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
-		if err := s.unmarkIntentToAdd(); err != nil {
+	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() (failed error) {
+		remark, err := s.unmarkIntentToAdd()
+		if err != nil {
 			return err
 		}
+		defer func() { failed = errors.Join(failed, remark()) }()
 		staged, err := s.gitText("diff", "--cached", "--name-only")
 		if err != nil {
 			return fmt.Errorf("stash and keep staged changes: %w", err)
@@ -42,10 +45,15 @@ func (s *gitSession) StashUnstagedChanges(ctx context.Context, message string) e
 		return err
 	}
 	message = stashMessageOrDefault(message)
-	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash unstaged "+message, true, func() error {
+	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash unstaged "+message, true, func() (failed error) {
 		if state := s.workingTreeState(); state.Any() {
 			return fmt.Errorf("finish or abort the %s in progress first", state.Effective().CommandName())
 		}
+		remark, err := s.unmarkIntentToAdd()
+		if err != nil {
+			return err
+		}
+		defer func() { failed = errors.Join(failed, remark()) }()
 		staged, err := s.gitText("diff", "--cached", "--name-only")
 		if err != nil {
 			return fmt.Errorf("stash unstaged changes: %w", err)
@@ -84,29 +92,56 @@ func stashMessageOrDefault(message string) string {
 	return "Desktop stash"
 }
 
-// unmarkIntentToAdd turns the files added with "git add -N" back into plain
-// untracked files. git stash fails on an index that holds one ("Entry not
-// uptodate"), and such an entry has no content to lose; the file itself is
-// untouched and an --include-untracked stash then takes it like any other.
-func (s *gitSession) unmarkIntentToAdd() error {
+// intentToAddPaths lists the files added with "git add -N": the index names
+// them without any content, so no tree and no stash can carry that mark.
+func (s *gitSession) intentToAddPaths() ([]string, error) {
 	output, err := s.cmd.New([]string{"git", "diff-files", "--raw", "-z", "--no-renames", "--diff-filter=A"}).RunWithOutput()
 	if err != nil {
-		return fmt.Errorf("look for intent-to-add files: %w: %s", err, strings.TrimSpace(output))
+		return nil, fmt.Errorf("look for intent-to-add files: %w: %s", err, strings.TrimSpace(output))
 	}
 	fields := strings.Split(output, "\x00")
-	args := []string{"git", "--literal-pathspecs", "reset", "-q", "--"}
-	count := 0
+	var paths []string
 	for index := 0; index+1 < len(fields); index += 2 {
 		if strings.HasPrefix(fields[index], ":000000 ") {
-			args = append(args, fields[index+1])
-			count++
+			paths = append(paths, fields[index+1])
 		}
 	}
-	if count == 0 {
+	return paths, nil
+}
+
+// markIntentToAdd marks the named files again, those that are now untracked. A
+// file that is gone, or is in the index, is left as it is.
+func (s *gitSession) markIntentToAdd(paths []string) error {
+	if len(paths) == 0 {
 		return nil
 	}
-	if output, err := s.cmd.New(args).RunWithOutput(); err != nil {
-		return fmt.Errorf("unmark intent-to-add files: %w: %s", err, strings.TrimSpace(output))
+	left, err := s.cmd.New(append([]string{"git", "--literal-pathspecs", "ls-files", "--others", "-z", "--"}, paths...)).RunWithOutput()
+	if err != nil {
+		return fmt.Errorf("look for the intent-to-add files: %w: %s", err, strings.TrimSpace(left))
+	}
+	if left = strings.TrimSuffix(left, "\x00"); left == "" {
+		return nil
+	}
+	add := append([]string{"git", "--literal-pathspecs", "add", "--force", "--intent-to-add", "--"}, strings.Split(left, "\x00")...)
+	if output, err := s.cmd.New(add).RunWithOutput(); err != nil {
+		return fmt.Errorf("mark the intent-to-add files again: %w: %s", err, strings.TrimSpace(output))
 	}
 	return nil
+}
+
+// unmarkIntentToAdd turns the intent-to-add files back into plain untracked
+// files, because git stash fails on an index that holds one ("Entry not
+// uptodate"). The function it returns marks the ones still there again, once
+// the stash is taken: a file the stash did not take keeps its mark.
+func (s *gitSession) unmarkIntentToAdd() (func() error, error) {
+	nothing := func() error { return nil }
+	paths, err := s.intentToAddPaths()
+	if err != nil || len(paths) == 0 {
+		return nothing, err
+	}
+	args := append([]string{"git", "--literal-pathspecs", "reset", "-q", "--"}, paths...)
+	if output, err := s.cmd.New(args).RunWithOutput(); err != nil {
+		return nothing, fmt.Errorf("unmark intent-to-add files: %w: %s", err, strings.TrimSpace(output))
+	}
+	return func() error { return s.markIntentToAdd(paths) }, nil
 }

@@ -68,9 +68,12 @@ type OperationState struct {
 	Steps []OperationStep
 	// StepsError keeps plan corruption visible without making the underlying
 	// operation (and especially Abort) unreadable.
-	StepsError  string
-	Actions     []OperationAction
-	Fingerprint string
+	StepsError string
+	// AutostashHeld says Git set uncommitted changes aside when the operation
+	// started, so they are out of the working tree until it ends.
+	AutostashHeld bool
+	Actions       []OperationAction
+	Fingerprint   string
 	// HistoryPatch links a rebase stop to its durable Custom Patch state. It is
 	// also populated for the post-rebase index/stash stop, where Git itself has
 	// no rebase metadata left.
@@ -447,6 +450,13 @@ func (s *gitSession) readOperationState(ctx context.Context, workingTreeState mo
 	state.Fingerprint, err = operationFingerprint(state, headSHA, unmerged, metadata)
 	if err != nil {
 		return OperationState{}, err
+	}
+	for _, name := range [][]string{{"rebase-merge", "autostash"}, {"rebase-apply", "autostash"}, {"MERGE_AUTOSTASH"}} {
+		held, err := s.optionalOperationMetadataFile(name...)
+		if err != nil {
+			return OperationState{}, err
+		}
+		state.AutostashHeld = state.AutostashHeld || held != ""
 	}
 	return s.attachHistoryPatchState(ctx, state, headSHA, unmerged)
 }

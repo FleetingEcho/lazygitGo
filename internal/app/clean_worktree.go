@@ -97,7 +97,7 @@ func (a *app) askCleanWorktree(paths []string, includeIgnored bool) {
 		request.title = "Remove untracked and ignored files"
 		message = trf("Remove %d untracked and ignored files and folders?", len(paths))
 		request.detail = discardDetail(
-			"This also deletes the files .gitignore hides, such as dependencies, build output and local settings. Untracked files are kept for 7 days in Saved work; ignored files cannot be recovered.",
+			"This also deletes the files .gitignore hides, such as dependencies, build output and local settings. One recovery copy is kept for 7 days in Saved work.",
 			"This also deletes the files .gitignore hides, such as dependencies, build output and local settings. Nothing can be recovered because the Safety Journal is off.")
 		done = tr("Removed untracked and ignored files")
 	} else {

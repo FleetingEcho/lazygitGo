@@ -18,9 +18,12 @@ type registeredCommandRunner struct {
 	streamMu sync.Mutex
 	// jj refuses Git mutations once the session reads the repository with jj.
 	jj *jjState
+	// staging keeps what was staged across a rebase.
+	staging *stagingKeeper
 }
 
 func (r *registeredCommandRunner) start(cmd *oscommands.CmdObj) func() {
+	useLiteralPathspecs(cmd)
 	if r.jj != nil && r.jj.own != nil {
 		if args := cmd.Args(); len(args) > 0 && args[0] == "git" {
 			cmd.AddEnvVars(r.jj.own.env()...)
@@ -50,27 +53,38 @@ func (r *registeredCommandRunner) Run(cmd *oscommands.CmdObj) error {
 	if err := r.jj.guard(cmd.Args()); err != nil {
 		return err
 	}
-	finish := r.start(cmd)
-	defer finish()
-	return r.run.Run(cmd)
+	return r.staging.around(cmd, func() error {
+		defer r.start(cmd)()
+		return r.run.Run(cmd)
+	})
 }
 
 func (r *registeredCommandRunner) RunWithOutput(cmd *oscommands.CmdObj) (string, error) {
 	if err := r.jj.guard(cmd.Args()); err != nil {
 		return "", err
 	}
-	finish := r.start(cmd)
-	defer finish()
-	return r.run.RunWithOutput(cmd)
+	var output string
+	err := r.staging.around(cmd, func() error {
+		defer r.start(cmd)()
+		var err error
+		output, err = r.run.RunWithOutput(cmd)
+		return err
+	})
+	return output, err
 }
 
 func (r *registeredCommandRunner) RunWithOutputs(cmd *oscommands.CmdObj) (string, string, error) {
 	if err := r.jj.guard(cmd.Args()); err != nil {
 		return "", "", err
 	}
-	finish := r.start(cmd)
-	defer finish()
-	return r.run.RunWithOutputs(cmd)
+	var stdout, stderr string
+	err := r.staging.around(cmd, func() error {
+		defer r.start(cmd)()
+		var err error
+		stdout, stderr, err = r.run.RunWithOutputs(cmd)
+		return err
+	})
+	return stdout, stderr, err
 }
 
 func (r *registeredCommandRunner) RunAndProcessLines(cmd *oscommands.CmdObj, onLine func(string) (bool, error)) error {

@@ -32,7 +32,7 @@ func keyboardCommands() []keyboardCommand {
 		{"Changes", "Space", "Stage or unstage the chosen file, or the lines picked in its diff", 0, ui.KeySpace, (*app).toggleStageSelected},
 		{"Changes", "c", "Write a commit message", 0, ui.KeyC, func(a *app) {
 			if a.jjMode() || hasStagedFiles(a.snapshot.Files) {
-				a.showCommitForm = true
+				a.openCommitForm(false)
 			}
 		}},
 		{"Changes", "Ctrl+Enter", "Commit the staged changes", ui.Ctrl, ui.KeyEnter, (*app).beginCommit},
@@ -40,8 +40,7 @@ func keyboardCommands() []keyboardCommand {
 		{"Changes", "M", "Apply a mailbox patch with a three-way fallback", ui.Shift, ui.KeyM, (*app).beginMailboxPatchImport},
 		{"Changes", "A", "Amend the chosen commit with staged changes", ui.Shift, ui.KeyA, func(a *app) {
 			if hasStagedFiles(a.snapshot.Files) {
-				a.commitAmend = true
-				a.showCommitForm = true
+				a.openCommitForm(true)
 			}
 		}},
 		{"Changes", "a", "Stage or unstage all changes", 0, ui.KeyA, (*app).toggleStageAllShown},

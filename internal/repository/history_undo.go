@@ -185,7 +185,19 @@ func (s *gitSession) replayReflog(ctx context.Context, redo bool, expected *stri
 		// index. Reapplying it is a hard reset to the recorded post-action hash.
 		target, mode := action.from, ResetSoft
 		if redo {
-			target, mode = action.to, ResetHard
+			target = action.to
+			// The soft undo left the action's changes in the index, and moving
+			// HEAD back is then all there is to do: a hard reset would set the
+			// work aside only to merge it onto itself. Only when those paths are
+			// clean, because the changes were discarded since, does the reset
+			// have to write them again.
+			clean, err := s.pathsCleanSince(target)
+			if err != nil {
+				return fmt.Errorf("redo commit, reset, or pull: %w", err)
+			}
+			if clean {
+				mode = ResetHard
+			}
 		}
 		if err := s.resetForReflogReplay(target, mode, marker); err != nil {
 			return fmt.Errorf("%s commit, reset, or pull: %w", verb, err)
@@ -286,6 +298,12 @@ func (s *gitSession) resetForReflogReplay(ref string, mode ResetMode, marker str
 		return reset()
 	}
 
+	// A hard reset writes over an untracked file that stands where the target
+	// has one, and the automatic stash holds no untracked files.
+	if err := s.refuseToOverwriteUntracked(ref); err != nil {
+		return err
+	}
+
 	dirty, err := s.hasTrackedChangesExceptSubmodules()
 	if err != nil {
 		return fmt.Errorf("inspect working tree: %w", err)
@@ -305,6 +323,47 @@ func (s *gitSession) resetForReflogReplay(ref string, mode ResetMode, marker str
 	}
 	if err := s.git.Stash.Pop(0); err != nil {
 		return fmt.Errorf("restore auto-stash: %w", err)
+	}
+	return nil
+}
+
+// changedPaths lists the paths that differ between HEAD and ref.
+func (s *gitSession) changedPaths(ref, filter string) ([]string, error) {
+	output, err := s.cmd.New([]string{"git", "diff", "--name-only", "-z", "--no-renames", "--diff-filter=" + filter, "HEAD", ref, "--"}).RunWithOutput()
+	if err != nil {
+		return nil, fmt.Errorf("compare with %s: %w: %s", ref, err, strings.TrimSpace(output))
+	}
+	if output = strings.TrimSuffix(output, "\x00"); output == "" {
+		return nil, nil
+	}
+	return strings.Split(output, "\x00"), nil
+}
+
+// pathsCleanSince reports whether neither the index nor the working tree has a
+// change on any path that moving to ref would change.
+func (s *gitSession) pathsCleanSince(ref string) (bool, error) {
+	paths, err := s.changedPaths(ref, "ACDMT")
+	if err != nil || len(paths) == 0 {
+		return false, err
+	}
+	output, err := s.cmd.New(append([]string{"git", "--literal-pathspecs", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--"}, paths...)).RunWithOutput()
+	if err != nil {
+		return false, fmt.Errorf("inspect working tree: %w: %s", err, strings.TrimSpace(output))
+	}
+	return output == "", nil
+}
+
+func (s *gitSession) refuseToOverwriteUntracked(ref string) error {
+	paths, err := s.changedPaths(ref, "A")
+	if err != nil || len(paths) == 0 {
+		return err
+	}
+	output, err := s.cmd.New(append([]string{"git", "--literal-pathspecs", "ls-files", "--others", "-z", "--"}, paths...)).RunWithOutput()
+	if err != nil {
+		return fmt.Errorf("inspect untracked files: %w: %s", err, strings.TrimSpace(output))
+	}
+	if output = strings.TrimSuffix(output, "\x00"); output != "" {
+		return fmt.Errorf("these untracked files would be overwritten; move them away first: %s", strings.Join(strings.Split(output, "\x00"), ", "))
 	}
 	return nil
 }

@@ -413,6 +413,11 @@ func (a *app) confirmStashMutation(pop bool) {
 	a.confirmStashMutationFor(a.snapshot.Stashes[a.selectedStash], pop)
 }
 
+const (
+	stashDropRecoverable = "The saved changes will be removed. A recovery copy is kept for 7 days in Saved work."
+	stashDropFinal       = "The saved changes will be removed. This operation cannot be undone from the app."
+)
+
 // confirmStashMutationFor previews a pop or drop of stash before running it.
 func (a *app) confirmStashMutationFor(stash repository.Stash, pop bool) {
 	if a.actionBusy || a.session == nil {
@@ -420,7 +425,7 @@ func (a *app) confirmStashMutationFor(stash repository.Stash, pop bool) {
 	}
 	title := "Drop Stash"
 	message := trf("Drop %s?", stash.Name)
-	detail := "The saved changes will be removed. This operation cannot be undone from the app."
+	detail := discardDetail(stashDropRecoverable, stashDropFinal)
 	button := "Drop"
 	if pop {
 		title = "Pop Stash"
@@ -477,9 +482,10 @@ func (a *app) confirmDiscardStashFile(stash repository.Stash, file repository.Co
 		return
 	}
 	a.askConfirm(confirmRequest{
-		title:        "Discard Saved File",
-		message:      trf("Discard %s from %s?", file.Path, stash.Name),
-		detail:       "The file's change will be removed from the saved work. This operation cannot be undone.",
+		title:   "Discard Saved File",
+		message: trf("Discard %s from %s?", file.Path, stash.Name),
+		detail: discardDetail("The file's change will be removed from the saved work. A recovery copy is kept for 7 days in Saved work.",
+			"The file's change will be removed from the saved work. This operation cannot be undone."),
 		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {

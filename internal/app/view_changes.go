@@ -1001,10 +1001,9 @@ func (a *app) changesMoreActions() {
 			menu.Item(tr("Apply mailbox patch")).Disabled(busy).OnClick(handler(a.beginMailboxPatchImport))
 			menu.Separator()
 			menu.Item(tr("Commit with a description")).Disabled(stashUnavailable).
-				OnClick(handler(func() { a.showCommitForm = true }))
+				OnClick(handler(func() { a.openCommitForm(false) }))
 			menu.Item(tr("Commit (amend last)")).Disabled(!a.canCommit()).OnClick(handler(func() {
-				a.commitAmend = true
-				a.beginCommit()
+				a.beginAmendLastCommit()
 			}))
 			menu.Item(tr("Stash unstaged changes")).Tooltip(tr("Stash the unstaged changes of tracked files, leaving the staged ones in the index")).
 				Disabled(stashUnavailable || !hasUnstagedFiles(a.snapshot.Files)).OnClick(handler(a.stashUnstagedChanges))
@@ -1050,7 +1049,7 @@ func (a *app) commitBox() {
 				return trf("Commits on '%s'", branch)
 			})).Style(s.Grow(1), s.MinWidth(0), s.Background(s.Transparent), s.BorderWidth(0), s.Padding(0), s.Height(30))
 			flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 5,
-				live(func() bool { return a.actionBusy }), func() { a.showCommitForm = true })
+				live(func() bool { return a.actionBusy }), func() { a.openCommitForm(false) })
 		})
 		navPrimaryButton(tr("Commit")).Style(s.NoShrink(true)).Disabled(live(func() bool { return !a.canCommit() })).
 			Tooltip(live(func() string {
@@ -1548,7 +1547,7 @@ func (a *app) jjCommitBox() {
 				Tooltip(tr("Description of the working-copy commit")).
 				Style(s.Grow(1), s.MinWidth(0), s.Background(s.Transparent), s.BorderWidth(0), s.Padding(0), s.Height(30))
 			flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 5,
-				live(func() bool { return a.actionBusy }), func() { a.showCommitForm = true })
+				live(func() bool { return a.actionBusy }), func() { a.openCommitForm(false) })
 		})
 		navButton(tr("Describe")).Style(s.NoShrink(true)).Disabled(live(func() bool { return !a.canJJWrite() })).
 			Tooltip(tr("Set the description of the working-copy commit")).OnClick(handler(func() { a.jjWrite(false) }))

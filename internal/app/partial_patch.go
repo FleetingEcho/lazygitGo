@@ -112,11 +112,23 @@ func partialPatchForIdentities(patchText string, file repository.File, lines []p
 	if splitsFinalNewlineChange(filePatch, unique, reverse) {
 		return "", false, errors.New(tr("This change touches the end of a file that has no final newline, so only part of it cannot be moved safely. Select the whole change, or the whole file."))
 	}
-	return filePatch.Transform(patch.TransformOpts{
+	text := filePatch.Transform(patch.TransformOpts{
 		Reverse:             reverse,
 		IncludedLineIndices: unique,
 		FileNameOverride:    file.Path,
-	}).FormatPlain(), false, nil
+	}).FormatPlain()
+	return quotePatchNames(text, file.Path), false, nil
+}
+
+// quotePatchNames quotes a name with a tab or a line break in the patch's
+// header as Git does: git apply reads a bare name only up to it.
+func quotePatchNames(text, path string) string {
+	if !strings.ContainsAny(path, "\t\n\r") {
+		return text
+	}
+	escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\t", `\t`, "\n", `\n`, "\r", `\r`).Replace(path)
+	return strings.Replace(text, "--- a/"+path+"\n+++ b/"+path+"\n",
+		`--- "a/`+escaped+"\"\n+++ \"b/"+escaped+"\"\n", 1)
 }
 
 // splitsFinalNewlineChange reports a selection that Git's partial patches

@@ -832,11 +832,16 @@ func (s *gitSession) collectRepositoryOperationState(includeConfig bool) (worksp
 			return err
 		}
 		if info.IsDir() {
-			manifest.Directories = append(manifest.Directories, workspaceStatePathMode{Path: name, Mode: uint32(info.Mode().Perm())})
 			entries, err := s.fileService().ReadDir(filename)
 			if err != nil {
 				return err
 			}
+			// A rebase leaves empty ref folders behind. They hold no state, and
+			// counting them made a complete undo report itself as incomplete.
+			if len(entries) == 0 && (name == "refs/rewritten" || name == "refs/bisect") {
+				return nil
+			}
+			manifest.Directories = append(manifest.Directories, workspaceStatePathMode{Path: name, Mode: uint32(info.Mode().Perm())})
 			for _, entry := range entries {
 				// A metadata name is slash-separated on every system; only the file
 				// it stands for takes the local separator.

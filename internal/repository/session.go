@@ -584,8 +584,9 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	if own != nil {
 		jjOwnRoots.Store(own.root, own.env())
 	}
+	staging := &stagingKeeper{}
 	osCommand.Cmd = osCommand.Cmd.CloneWithNewRunner(func(runner oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
-		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj}
+		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj, staging: staging}
 	})
 	version, err := git_commands.GetGitVersion(osCommand)
 	if err != nil {
@@ -625,6 +626,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 		hashPool:                  &utils.StringPool{},
 		renameSimilarityThreshold: cmn.UserConfig().Git.RenameSimilarityThreshold,
 	}
+	staging.session = session
 	session.detectJJ()
 	if own != nil && !jj.enabled() {
 		// Git alone cannot record changes here, so there is nothing to fall
@@ -2031,8 +2033,8 @@ func (s *gitSession) CleanPreview(ctx context.Context, includeIgnored bool) ([]s
 }
 
 // CleanWorktree deletes the untracked files and directories, and with
-// includeIgnored the ignored ones, as `git clean -fd` and `-fdx` do. The
-// untracked ones are saved first like any discard; the ignored ones are not.
+// includeIgnored the ignored ones, as `git clean -fd` and `-fdx` do. Both are
+// saved first like any discard when the safety journal is on.
 func (s *gitSession) CleanWorktree(ctx context.Context, includeIgnored bool) error {
 	summary := "Remove untracked files"
 	args := []string{"git", "clean", "-fd"}
@@ -2758,11 +2760,12 @@ func (s *gitSession) StashChanges(ctx context.Context, message string, includeUn
 	if message == "" {
 		message = "Desktop stash"
 	}
-	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
-		if err := s.unmarkIntentToAdd(); err != nil {
+	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() (failed error) {
+		remark, err := s.unmarkIntentToAdd()
+		if err != nil {
 			return err
 		}
-		var err error
+		defer func() { failed = errors.Join(failed, remark()) }()
 		if includeUntracked {
 			err = s.git.Stash.StashIncludeUntrackedChanges(message)
 		} else {
@@ -2801,6 +2804,11 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 			unstageFirst = append(unstageFirst, file.PreviousPath, file.Path)
 			includeUntracked = true
 		}
+		// A staged deletion is not in the index either: git saves the stash and
+		// then fails to clear it, so it is taken back out first too.
+		if file.PreviousPath == "" && file.Staged && strings.HasPrefix(file.Status, "D") {
+			unstageFirst = append(unstageFirst, file.Path)
+		}
 	}
 	args := []string{"git", "stash", "push", "-m", message}
 	if includeUntracked {
@@ -2817,10 +2825,12 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 			args = append(args, ":(literal)"+path)
 		}
 	}
-	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
-		if err := s.unmarkIntentToAdd(); err != nil {
+	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() (failed error) {
+		remark, err := s.unmarkIntentToAdd()
+		if err != nil {
 			return err
 		}
+		defer func() { failed = errors.Join(failed, remark()) }()
 		if len(unstageFirst) > 0 {
 			reset := append([]string{"git", "--literal-pathspecs", "reset", "-q", "--"}, unstageFirst...)
 			if output, err := s.cmd.New(reset).RunWithOutput(); err != nil {
@@ -2972,11 +2982,137 @@ func (s *gitSession) StashStagedChanges(ctx context.Context, message string) err
 		message = "Desktop stash"
 	}
 	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
+		before, stateErr := s.changeState()
+		top := s.topStash()
 		if err := s.saveStagedChanges(message); err != nil {
+			// Git saves the entry first and can then fail to take the changes out
+			// of the files, when one was changed again after staging. Nothing
+			// left the files, so the entry is only a confusing second copy.
+			saved := s.topStash()
+			after, afterErr := s.changeState()
+			if stateErr == nil && afterErr == nil && after == before && saved != "" && saved != top {
+				if dropErr := s.git.Stash.Drop(0); dropErr == nil {
+					return errors.New("stash staged changes: a staged file was changed again after staging, so git cannot take only the staged part out of it. Nothing was changed")
+				}
+			}
 			return fmt.Errorf("stash staged changes: %w", err)
 		}
 		return nil
 	}, s.changesCapture("Stash "+message, true))
+}
+
+// changeState is everything an index or working tree change would show up in.
+func (s *gitSession) changeState() (string, error) {
+	var state strings.Builder
+	for _, args := range [][]string{
+		{"git", "status", "--porcelain=v1", "-z", "--untracked-files=all"},
+		{"git", "diff", "--binary", "--no-ext-diff"},
+		{"git", "diff", "--binary", "--no-ext-diff", "--cached"},
+	} {
+		output, err := s.cmd.New(args).RunWithOutput()
+		if err != nil {
+			return "", err
+		}
+		state.WriteString(output)
+		state.WriteByte(0)
+	}
+	return state.String(), nil
+}
+
+func (s *gitSession) topStash() string {
+	hash, err := s.gitText("rev-parse", "--verify", "--quiet", "refs/stash")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(hash)
+}
+
+// applyStashKeepingStaged applies or pops a stash so that what was staged
+// comes back staged. A plain apply leaves only the merged file, so a staged
+// version that differed from it is gone once popped; "git stash apply --index"
+// gives up as soon as anything else is staged. So the stashed staged entries
+// are put back one by one, into the index only, and only where the index
+// still holds what the stash was taken from.
+func (s *gitSession) applyStashKeepingStaged(index int, pop bool) error {
+	// Read before applying: popping drops the name, and applying stages the
+	// files the stash adds.
+	staged, stagedErr := s.stashedStaging(fmt.Sprintf("refs/stash@{%d}", index))
+	var err error
+	if pop {
+		err = s.git.Stash.Pop(index)
+	} else {
+		err = s.git.Stash.Apply(index)
+	}
+	if err != nil || stagedErr != nil {
+		return err
+	}
+	if err := s.updateIndex(staged); err != nil {
+		return fmt.Errorf("the changes are back in the files, but what was staged could not be staged again: %w", err)
+	}
+	return nil
+}
+
+// stashedStaging is the "update-index --index-info" input that stages again
+// what a stash held staged, for the paths the index has not changed since.
+func (s *gitSession) stashedStaging(ref string) (string, error) {
+	output, err := s.cmd.New([]string{"git", "diff-tree", "-r", "-z", "--no-renames", ref + "^1", ref + "^2"}).RunWithOutput()
+	if err != nil {
+		return "", err
+	}
+	fields := strings.Split(strings.TrimSuffix(output, "\x00"), "\x00")
+	if len(fields) < 2 {
+		return "", nil
+	}
+	list := []string{"git", "--literal-pathspecs", "ls-files", "--stage", "-z", "--"}
+	for i := 1; i < len(fields); i += 2 {
+		list = append(list, fields[i])
+	}
+	listed, err := s.cmd.New(list).RunWithOutput()
+	if err != nil {
+		return "", err
+	}
+	current := map[string]string{}
+	for _, record := range strings.Split(listed, "\x00") {
+		if entry, name, ok := strings.Cut(record, "\t"); ok {
+			current[name] = entry
+		}
+	}
+	// Applying stages the files a stash adds as they are in the working tree,
+	// so for those that is the other state the index may be in.
+	tree := []string{"git", "--literal-pathspecs", "ls-tree", "-r", "-z", ref, "--"}
+	tree = append(tree, list[len(list)-len(fields)/2:]...)
+	saved, err := s.cmd.New(tree).RunWithOutput()
+	if err != nil {
+		return "", err
+	}
+	added := map[string]string{}
+	for _, record := range strings.Split(saved, "\x00") {
+		if entry, name, ok := strings.Cut(record, "\t"); ok {
+			if parts := strings.Fields(entry); len(parts) == 3 {
+				added[name] = parts[0] + " " + parts[2] + " 0"
+			}
+		}
+	}
+	var input strings.Builder
+	for i := 0; i+1 < len(fields); i += 2 {
+		change, name := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
+		if len(change) < 5 {
+			continue
+		}
+		base := ""
+		if change[0] != "000000" {
+			base = change[0] + " " + change[2] + " 0"
+		}
+		if current[name] != base && (base != "" || current[name] != added[name]) {
+			continue
+		}
+		mode := change[1]
+		if mode == "000000" {
+			mode = "0"
+		}
+		fmt.Fprintf(&input, "%s %s\t%s\x00", mode, change[3], name)
+	}
+	return input.String(), nil
 }
 
 func (s *gitSession) ApplyStash(ctx context.Context, index int, pop bool) error {
@@ -2985,14 +3121,14 @@ func (s *gitSession) ApplyStash(ctx context.Context, index int, pop bool) error 
 		action = "Pop"
 	}
 	summary := fmt.Sprintf("%s stash@{%d}", action, index)
-	return s.withWorkspaceMutation(ctx, OperationStashApply, summary, false, func() error {
-		var err error
-		if pop {
-			err = s.git.Stash.Pop(index)
-		} else {
-			err = s.git.Stash.Apply(index)
-		}
+	return s.withWorkspaceMutation(ctx, OperationStashApply, summary, false, func() (failed error) {
+		// Git refuses to apply a stash over an intent-to-add entry.
+		remark, err := s.unmarkIntentToAdd()
 		if err != nil {
+			return err
+		}
+		defer func() { failed = errors.Join(failed, remark()) }()
+		if err := s.applyStashKeepingStaged(index, pop); err != nil {
 			return fmt.Errorf("apply stash: %w", err)
 		}
 		return nil
@@ -3091,6 +3227,18 @@ func (s *gitSession) StashFiles(ctx context.Context, index int) ([]CommitFile, e
 	files, err := parseNameStatus(output)
 	if err != nil {
 		return nil, fmt.Errorf("load stash files: %w", err)
+	}
+	counted, err := s.cmd.New([]string{
+		"git", "stash", "show", "--numstat", "-z", "-u",
+		fmt.Sprintf("refs/stash@{%d}", index),
+	}).RunWithOutput()
+	if err != nil {
+		return nil, fmt.Errorf("load stash line counts: %w", err)
+	}
+	stats := parseCommitLineStats(counted)
+	for i := range files {
+		stat := stats[files[i].Path]
+		files[i].LinesAdded, files[i].LinesDeleted = stat.added, stat.deleted
 	}
 	return files, nil
 }

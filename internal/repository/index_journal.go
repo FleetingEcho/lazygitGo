@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -63,6 +64,10 @@ func (s *gitSession) mutateIndexLocked(ctx context.Context, kind, summary string
 	if err != nil {
 		return mutate()
 	}
+	intent, err := s.intentToAddPaths()
+	if err != nil {
+		return mutate()
+	}
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return mutate()
@@ -71,7 +76,7 @@ func (s *gitSession) mutateIndexLocked(ctx context.Context, kind, summary string
 		Version: journalVersion, ID: hex.EncodeToString(random[:]), Kind: kind,
 		Summary: RedactSecrets(strings.TrimSpace(summary)), Status: OperationPending,
 		CreatedAt: time.Now().Unix(), Sequence: time.Now().UnixNano(), Worktree: s.git.RepoPaths.WorktreePath(),
-		Branch: branch, HeadBefore: head, UndoKind: UndoRestoreIndex, IndexBefore: before,
+		Branch: branch, HeadBefore: head, UndoKind: UndoRestoreIndex, IndexBefore: before, IntentBefore: intent,
 	}
 	ref, err := s.pinJournalObject(record.ID, before)
 	if err != nil {
@@ -89,7 +94,8 @@ func (s *gitSession) mutateIndexLocked(ctx context.Context, kind, summary string
 	actionErr := mutate()
 
 	after, afterErr := s.indexTree()
-	if afterErr == nil && after == before {
+	intentAfter, intentErr := s.intentToAddPaths()
+	if afterErr == nil && after == before && intentErr == nil && slices.Equal(intent, intentAfter) {
 		// Nothing changed (already staged, or the action failed early): there
 		// is nothing to undo, so leave no entry for Ctrl+Z to offer.
 		s.discardSmallRecord(record)
@@ -154,5 +160,5 @@ func (s *gitSession) undoIndexOperation(record OperationRecord) error {
 	if err != nil || restored != record.IndexBefore {
 		return fmt.Errorf("undo did not reproduce the original index")
 	}
-	return nil
+	return s.markIntentToAdd(record.IntentBefore)
 }

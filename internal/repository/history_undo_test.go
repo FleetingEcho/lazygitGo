@@ -466,6 +466,9 @@ func TestFailedHardResetReplayRestoresAutoStash(t *testing.T) {
 	if err := session.Undo(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	// With what the soft undo left staged thrown away, Redo has to write those
+	// paths again, which takes the hard reset.
+	runGit(t, dir, "restore", "--staged", "--worktree", "--source=HEAD", "--", "three.txt")
 
 	// A directory at the branch lock path makes Git fail to update main after
 	// the auto-stash. It is deterministic even in tests running as root.

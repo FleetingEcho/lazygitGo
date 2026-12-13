@@ -276,7 +276,21 @@ func safeError(err error) string {
 	if errors.Is(err, repository.ErrJJWorkingCopyChanged) {
 		return tr("The working copy changed. Review your draft before applying it.")
 	}
-	return repository.RedactSecrets(err.Error())
+	return repository.RedactSecrets(dropRepeatedOutput(err.Error()))
+}
+
+// dropRepeatedOutput removes git's output when a message carries it twice: a
+// failed command's error already is its output, and wrappers append it again.
+func dropRepeatedOutput(message string) string {
+	i := strings.LastIndex(message, "\n: ")
+	if i < 0 {
+		return message
+	}
+	head := strings.TrimSpace(message[:i])
+	if !strings.HasSuffix(head, strings.TrimSpace(message[i+len("\n: "):])) {
+		return message
+	}
+	return head
 }
 
 // notifyCopied writes text to the clipboard and says so, so a copy is never

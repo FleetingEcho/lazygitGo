@@ -328,7 +328,7 @@ func (s *gitSession) checkHistorySource(patch, source string, reverse bool) erro
 		return err
 	}
 	defer approval.close()
-	args := []string{"git", "apply", "--cached", "--check"}
+	args := []string{"git", "apply", "--cached", "--whitespace=nowarn", "--check"}
 	if reverse {
 		args = append(args, "--reverse")
 	}
@@ -411,7 +411,7 @@ func (s *gitSession) copyHistorySourceWithPatchInParent(commit *models.Commit, p
 		return "", err
 	}
 	defer approval.close()
-	if output, err := s.cmd.New([]string{"git", "apply", "--cached", approval.temporary}).AddEnvVars(env...).RunWithOutput(); err != nil {
+	if output, err := s.cmd.New([]string{"git", "apply", "--cached", "--whitespace=nowarn", approval.temporary}).AddEnvVars(env...).RunWithOutput(); err != nil {
 		return "", fmt.Errorf("history patch: apply patch in temporary index: %w: %s", err, strings.TrimSpace(RedactSecrets(output)))
 	}
 	tree, _, err := s.cmd.New([]string{"git", "write-tree"}).AddEnvVars(env...).RunWithOutputs()
@@ -740,7 +740,7 @@ func (s *gitSession) expectedHistoryAppliedTree(record OperationRecord, compensa
 		return "", err
 	}
 	defer source.close()
-	args := []string{"git", "apply", "--cached", "--3way"}
+	args := []string{"git", "apply", "--cached", "--whitespace=nowarn", "--3way"}
 	if reverse {
 		args = append(args, "--reverse")
 	}
@@ -1044,7 +1044,7 @@ func (s *gitSession) restoreHistoryStagedIndex(record OperationRecord) error {
 		return fmt.Errorf("history patch: prepare final index: %w: %s", err, strings.TrimSpace(output))
 	}
 	apply := func(name string) error {
-		output, err := s.cmd.New([]string{"git", "apply", "--cached", "--3way", name}).AddEnvVars(env...).RunWithOutput()
+		output, err := s.cmd.New([]string{"git", "apply", "--cached", "--whitespace=nowarn", "--3way", name}).AddEnvVars(env...).RunWithOutput()
 		if err != nil {
 			return fmt.Errorf("history patch: rebuild staged index: %w: %s", err, strings.TrimSpace(output))
 		}

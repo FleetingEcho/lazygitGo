@@ -125,6 +125,10 @@ func (a *app) operationContextView() {
 						rowIconButton(tr("Conflict recovery"), tr("Restore an original unresolved file and its index stages"), softResetIcon, a.openConflictRecovery)
 					})
 				})
+				if state.AutostashHeld {
+					ui.Text(tr("Uncommitted changes are set aside and will return when this operation finishes or is aborted.")).
+						Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Padding(0, 10, 8, 10))
+				}
 				a.operationControls()
 			})
 		})
