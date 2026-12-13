@@ -2766,6 +2766,7 @@ func (s *gitSession) StashChanges(ctx context.Context, message string, includeUn
 			return err
 		}
 		defer func() { failed = errors.Join(failed, remark()) }()
+		before := s.topStash()
 		if includeUntracked {
 			err = s.git.Stash.StashIncludeUntrackedChanges(message)
 		} else {
@@ -2774,7 +2775,7 @@ func (s *gitSession) StashChanges(ctx context.Context, message string, includeUn
 		if err != nil {
 			return fmt.Errorf("stash changes: %w", err)
 		}
-		return nil
+		return s.requireNewStash(before)
 	}, s.changesCapture("Stash "+message, true))
 }
 
@@ -2837,11 +2838,7 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 				return fmt.Errorf("unstage the renamed files: %w: %s", err, strings.TrimSpace(output))
 			}
 		}
-		output, err := s.cmd.New(args).RunWithOutput()
-		if err != nil {
-			return fmt.Errorf("stash selected files: %w: %s", err, strings.TrimSpace(output))
-		}
-		return nil
+		return s.pushSelectedStash(args, seen)
 	}, s.changesCapture("Stash "+message, true))
 }
 
