@@ -746,19 +746,7 @@ func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string)
 }
 
 func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) ui.Element {
-	id := "diff"
-	switch state {
-	case a.commitDiffState:
-		id = "history-diff"
-	case a.branchCommitDiffState:
-		id = "branch-diff"
-	case a.stashDiffState:
-		id = "stash-diff"
-	case a.fileHistoryDiffState:
-		id = "file-history-diff"
-	case a.compare.diffState:
-		id = "comparison-diff"
-	}
+	id := a.diffViewerID(state)
 	if override != "" {
 		id = override
 	}

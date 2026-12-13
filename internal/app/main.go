@@ -120,8 +120,8 @@ type app struct {
 	// keyboardHadChangesList is the Changes list that held the keyboard at
 	// the last frame, to take it back if its rows moved away with it.
 	keyboardHadChangesList string
-	// narrowDiffs holds the diffs whose pane is too narrow for two columns.
-	narrowDiffs          map[*editor.DiffState]bool
+	// narrowDiffs holds the diff panes too narrow for two columns.
+	narrowDiffs          map[diffPane]bool
 	keyboardCurrentGroup string
 	keybindingsScope     string
 	keybindingsReveal    string
