@@ -16,7 +16,7 @@ The repository has: several commits on `main`, a merge commit, an empty commit,
 a side branch and an unmerged branch, a lightweight and an annotated tag, a
 local bare remote (so force push goes nowhere real), reflog entries from
 checkouts and a reset, and one staged plus one unstaged change for the amend,
-fixup and reset tests. Use the `jj` repository for section 12.
+fixup and reset tests. For Jujutsu repositories see [jj.md](jj.md).
 
 Snapshot before and after with `scripts/qa/snapshot.py`. Its `log` entries show
 each commit's tree, author and subject, so a rewrite can be checked even though
@@ -126,12 +126,7 @@ Each with a clean tree and again with staged plus unstaged work.
 - [ ] Blame from a commit; Open in History
 - [ ] Line history: by line numbers, another branch, a file that no longer exists
 
-## 12. jj repository
-
-- [ ] Git-only actions (checkout, branch, worktree, bisect, cherry-pick) are absent
-- [ ] Revision actions from the menu work and can be undone
-
-## 13. Safety and edge cases
+## 12. Safety and edge cases
 
 - [ ] Undo (`z`) and redo (`Z`) after each rewrite; refused if the repository changed since
 - [ ] Make a commit in a terminal while a confirmation is open, then confirm: the new commit is not lost

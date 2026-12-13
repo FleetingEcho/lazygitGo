@@ -14,8 +14,7 @@ open -n --env HOME="$QA/home" "$QA/lazygitGo QA.app" --args "$QA/history"
 ```
 
 The `history` repository has checkouts, commits, a merge and a reset in its
-reflog; the reset leaves one commit reachable only from there. Use the `jj`
-repository for section 6.
+reflog; the reset leaves one commit reachable only from there. The jj operation log is covered in [jj.md](jj.md).
 
 ## 1. List
 
@@ -56,13 +55,7 @@ Snapshot before and after. Each must act on the chosen entry's commit.
 - [ ] Toggle batch selection; select entries including two of the same commit
 - [ ] Each batch action applies each commit once, in the right order
 
-## 6. jj operation log
-
-- [ ] The pane is titled "jj operation log" and lists `jj op log`
-- [ ] No commit actions or batch selection; Copy operation ID works
-- [ ] Operation actions from the menu and the undo buttons do what they say, and nothing is lost
-
-## 7. Recovery round trips
+## 6. Recovery round trips
 
 These are the point of the view; run all of them.
 

@@ -2,7 +2,8 @@
 """Records everything a user could lose in a repository, and compares it.
 
 Files on disk (ignored ones too), the index, HEAD and its history, stashes,
-branches, tags and any operation in progress.
+branches, tags and any operation in progress; for jj also changes, bookmarks
+and workspaces.
 
     snapshot.py REPO save FILE    write the current state to FILE
     snapshot.py REPO diff FILE    print what changed since FILE
@@ -18,6 +19,9 @@ def state(repo):
     env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_OPTIONAL_LOCKS="0")
 
     def git(*args):
+        # Without its own .git, Git would read a repository further up.
+        if not os.path.exists(os.path.join(repo, ".git")):
+            return ""
         return subprocess.run(
             ["git", "-C", repo, "-c", "core.quotepath=false", *args],
             capture_output=True, text=True, env=env).stdout
@@ -41,7 +45,28 @@ def state(repo):
         index[path if stage == "0" else f"{path} (stage {stage})"] = f"{mode} {blob[:10]}"
     gitdir = git("rev-parse", "--absolute-git-dir").strip()
     markers = ("rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG")
+    jj = {}
+    if os.path.isdir(os.path.join(repo, ".jj")):
+        def jj_lines(*args):
+            # --ignore-working-copy: looking must not snapshot the working copy.
+            done = subprocess.run(
+                ["jj", "-R", repo, "--ignore-working-copy", "--no-pager", "--color=never", *args],
+                capture_output=True, text=True, env=env)
+            if done.returncode:
+                sys.exit("jj " + " ".join(args) + ": " + done.stderr)
+            return done.stdout.splitlines()
+
+        jj = {
+            "jj_changes": jj_lines(
+                "log", "-r", "all()", "--no-graph", "-T",
+                'change_id.short() ++ " " ++ commit_id.short() ++ " parents " '
+                '++ parents.map(|p| p.change_id().short()).join(",") ++ " | " '
+                '++ description.first_line() ++ if(conflict, " [conflict]") ++ "\\n"'),
+            "jj_bookmarks": jj_lines("bookmark", "list", "--all-remotes"),
+            "jj_workspaces": jj_lines("workspace", "list", "-T", 'name ++ "\\n"'),
+        }
     return {
+        **jj,
         "operation": [m for m in markers if os.path.exists(os.path.join(gitdir, m))],
         "log": git("log", "-n", "200", "--format=tree %t | %an <%ae> | %s | %h").splitlines(),
         "head": git("log", "-1", "--format=%h %s").strip(),
