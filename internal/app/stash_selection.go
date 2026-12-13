@@ -157,7 +157,7 @@ func (a *app) confirmDropSelectedStashes(selected []repository.Stash) {
 	a.askConfirm(confirmRequest{
 		title:        "Drop Stashes",
 		message:      trf("Drop %d saved change%s?", len(stashes), pluralS(len(stashes))),
-		detail:       stashNameList(stashes) + "\n\n" + tr("The saved changes will be removed. This operation cannot be undone from the app."),
+		detail:       stashNameList(stashes) + "\n\n" + tr(discardDetail(stashDropRecoverable, stashDropFinal)),
 		confirmLabel: "Drop", destructive: true,
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Dropped %d saved change%s", len(stashes), pluralS(len(stashes))), "",

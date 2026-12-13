@@ -89,8 +89,9 @@ func OpenSSHWorkspace(ctx context.Context, client *sshworkspace.Client, location
 		logCmd: commandLog.logCommand, newWriter: commandLog.newWriter,
 	}
 	jj := &jjState{}
+	staging := &stagingKeeper{}
 	osCommand.Cmd = osCommand.Cmd.CloneWithNewRunner(func(oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
-		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj}
+		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj, staging: staging}
 	})
 	version, err := git_commands.GetGitVersion(osCommand)
 	if err != nil {
@@ -128,6 +129,7 @@ func OpenSSHWorkspace(ctx context.Context, client *sshworkspace.Client, location
 		client:      client,
 		scratchRoot: path.Join(repoPaths.WorktreeGitDirPath(), "lazygitgo", "tmp"),
 	}
+	staging.session = result
 	result.detectJJ()
 	session = result
 	return result, nil

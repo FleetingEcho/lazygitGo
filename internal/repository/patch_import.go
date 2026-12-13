@@ -58,7 +58,9 @@ func (r PatchRequest) validate() error {
 // both derive their Git commands from this private copy, never public display
 // metadata on PatchPreview.
 func (r PatchRequest) args() []string {
-	var args []string
+	// What was previewed is what is applied: apply.whitespace=fix would strip
+	// trailing blanks from the lines, and =error would refuse them.
+	args := []string{"--whitespace=nowarn"}
 	switch r.Target {
 	case PatchIndex:
 		args = append(args, "--cached")
@@ -360,7 +362,7 @@ func (s *gitSession) previewPatchSource(source patchSource, preview PatchPreview
 
 	// Successful Git commands can still write warnings to stderr. Keep it out
 	// of the NUL-delimited numstat stream (RunWithOutput combines both).
-	numstatArgs := []string{"git", "--no-optional-locks", "apply", "--numstat", "-z"}
+	numstatArgs := []string{"git", "--no-optional-locks", "apply", "--whitespace=nowarn", "--numstat", "-z"}
 	if request.Reverse {
 		numstatArgs = append(numstatArgs, "--reverse")
 	}
@@ -372,7 +374,7 @@ func (s *gitSession) previewPatchSource(source patchSource, preview PatchPreview
 		}
 	}
 
-	summaryArgs := []string{"git", "--no-optional-locks", "apply", "--summary"}
+	summaryArgs := []string{"git", "--no-optional-locks", "apply", "--whitespace=nowarn", "--summary"}
 	if request.Reverse {
 		summaryArgs = append(summaryArgs, "--reverse")
 	}

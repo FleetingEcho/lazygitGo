@@ -78,6 +78,14 @@ type OperationRecord struct {
 	// IndexBefore stays pinned at RefName until the record is pruned.
 	IndexBefore string `json:"index_before,omitempty"`
 	IndexAfter  string `json:"index_after,omitempty"`
+	// IntentBefore names the "git add -N" files of the index before the
+	// action, which the tree does not hold.
+	IntentBefore []string `json:"intent_before,omitempty"`
+	// UntrackedBefore names the untracked files there were when the operation
+	// started, and Resumed says it stopped for the user before finishing: a file
+	// written meanwhile is theirs, which Undo must not remove.
+	UntrackedBefore []string `json:"untracked_before,omitempty"`
+	Resumed         bool     `json:"resumed,omitempty"`
 	// FilePath, FileExisted and FileAfter describe a single-file change: the
 	// copy it replaced is kept beside the record as <id>.before.
 	FilePath    string `json:"file_path,omitempty"`
@@ -307,6 +315,11 @@ func (s *gitSession) beginOperation(kind, summary string, undoKind string, snaps
 		CreatedAt: time.Now().Unix(), Sequence: time.Now().UnixNano(), Worktree: s.git.RepoPaths.WorktreePath(),
 		Branch: branch, HeadBefore: head, BeforeState: state,
 		UndoKind: undoKind, Snapshot: snapshot,
+	}
+	if !refOnlyJournalOperation(kind, snapshot) {
+		if record.UntrackedBefore, err = s.untrackedFiles(); err != nil {
+			return OperationRecord{}, fmt.Errorf("record operation start: %w", err)
+		}
 	}
 	if enabled {
 		current, err := s.currentWorkspaceScope(scope)
@@ -794,7 +807,7 @@ func (s *gitSession) restoreJournalWorkSnapshotContext(ctx context.Context, snap
 
 // UndoOperation performs only the operation-specific plan stored with id.
 // It never replays an older reflog entry by accident and refuses stale state.
-func (s *gitSession) UndoOperation(ctx context.Context, id string) error {
+func (s *gitSession) UndoOperation(ctx context.Context, id string) (failed error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -846,6 +859,14 @@ func (s *gitSession) UndoOperation(ctx context.Context, id string) error {
 		}
 	}
 
+	if record.Resumed {
+		putBack, err := s.holdNewUntracked(record.UntrackedBefore)
+		if err != nil {
+			return fmt.Errorf("undo operation: keep the files written while it was stopped; nothing was changed: %w", err)
+		}
+		defer func() { failed = errors.Join(failed, putBack()) }()
+	}
+
 	switch record.UndoKind {
 	case UndoRestoreWork:
 		if record.Snapshot == nil {
@@ -875,7 +896,12 @@ func (s *gitSession) UndoOperation(ctx context.Context, id string) error {
 				return s.failJournalOperation(record, err)
 			}
 		} else {
-			if err := s.git.Commit.ResetToCommit(record.HeadBefore, string(ResetHard), nil); err != nil {
+			if record.Snapshot == nil {
+				// No work was saved with this record, so none may be discarded.
+				if err := s.resetKeepingWork(record.HeadBefore); err != nil {
+					return fmt.Errorf("restore previous HEAD: %w", err)
+				}
+			} else if err := s.git.Commit.ResetToCommit(record.HeadBefore, string(ResetHard), nil); err != nil {
 				return fmt.Errorf("restore previous HEAD: %w", err)
 			}
 			if record.Snapshot != nil {
@@ -996,6 +1022,7 @@ func (s *gitSession) finalizeActiveOperationJournal(ctx context.Context, finishe
 				return fmt.Errorf("operation finished on %s instead of the original branch %s", branch, record.Branch)
 			}
 			record.Error = ""
+			record.Resumed = true
 			// Completion is no longer the paused state. Refresh the durable
 			// post snapshot and both guard fingerprints before offering Undo.
 			return s.completeJournalOperation(record, nil)
