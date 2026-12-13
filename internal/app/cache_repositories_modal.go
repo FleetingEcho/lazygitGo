@@ -182,7 +182,7 @@ func (a *app) cacheRepositoryRow(row cacheRepositoryRow) {
 					label, action = tr("Clear unfinished indexes"), tr("Stop index builds and delete only unfinished temporary indexes")
 				}
 				navButton(label).Tooltip(action).Label(trf("Clear cache for %s", cacheRepositoryRowName(row))).
-					Disabled(live(func() bool { return a.cacheCleanupBusy || a.confirm != nil || row.bytes == 0 || row.protected })).
+					Disabled(live(func() bool { return a.cacheCleanupBusy || a.confirm != nil || row.bytes == 0 })).
 					OnClick(handler(func() { a.confirmRepositoryCache(row, false) }))
 				if row.kind != cachePublishedRecent {
 					return
