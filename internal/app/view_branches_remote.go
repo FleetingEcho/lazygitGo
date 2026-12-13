@@ -290,7 +290,9 @@ func (a *app) localManageButtons() {
 // remoteManageButtons are the remotes' own actions, on the REMOTE heading: add
 // one, and fetch, edit, open or remove each.
 func (a *app) remoteManageButtons() {
-	ui.Show(live(a.canMutateGitWorkspace), func() { rowIconButton("Add remote", "Add a remote repository", stageIcon, a.openAddRemote) })
+	ui.Show(live(a.canMutateGitWorkspace), func() {
+		rowIconButton("Add remote", "Add a remote. A repository can have several.", stageIcon, a.openAddRemote)
+	})
 	// The menu is built once, so it is built again whenever the remotes change:
 	// a remote added or removed later must be in it.
 	ui.DynamicOn(live(func() string {
@@ -313,11 +315,6 @@ func (a *app) manageRemotesButton() {
 	more.PopoverMenuButton(func(m *ui.Menu) {
 		if len(a.snapshot.Remotes) == 0 {
 			m.Item(tr("No remotes")).Disabled(true)
-			return
-		}
-		// One remote needs no level to choose it from.
-		if len(a.snapshot.Remotes) == 1 {
-			a.remoteManageMenu(m, a.snapshot.Remotes[0], services)
 			return
 		}
 		for _, remote := range a.snapshot.Remotes {
@@ -393,8 +390,7 @@ func (a *app) emptyRemoteGroup() {
 			}
 			ui.Text(message).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 			if none {
-				dialogSecondaryButton(tr("Add remote")).Label(tr("Add the first remote")).
-					Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border)).OnClick(handler(a.openAddRemote))
+				lineButton(tr("Add remote")).Label(tr("Add the first remote")).OnClick(handler(a.openAddRemote))
 			}
 		})
 	})

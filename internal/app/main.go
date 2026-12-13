@@ -981,6 +981,16 @@ type app struct {
 	// autoFetchStopped holds automatic fetching back after a failure, until a
 	// fetch by hand succeeds.
 	autoFetchStopped bool
+	// fetching is the fetch in progress, and fetchAgain asks for another once
+	// it ends, for a remote added meanwhile.
+	fetching   *fetchRun
+	fetchAgain bool
+	// stoppedRemote names whose fetch stopped, and stoppedByFailure says it
+	// was not the user who stopped it.
+	stoppedRemote    string
+	stoppedByFailure bool
+	// fetchNoticeClosed hides the stopped-fetch line until the next fetch.
+	fetchNoticeClosed bool
 	// fetchWhenShown holds a restored background tab's fetch until it is on
 	// screen: restoring many repositories must not fetch them all at once.
 	fetchWhenShown bool

@@ -45,7 +45,7 @@ func TestBranchesOfferTheFirstRemote(t *testing.T) {
 }
 
 // With one remote its actions are the menu; with more, each has its own.
-func TestManageRemotesMenuSkipsTheOnlyRemote(t *testing.T) {
+func TestManageRemotesMenuNamesEachRemote(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	h.app.setWorkspaceTab(sectionBranches)
 	menu := func(names ...string) []string {
@@ -64,7 +64,7 @@ func TestManageRemotesMenuSkipsTheOnlyRemote(t *testing.T) {
 		h.refresh()
 		return items
 	}
-	if items := menu("origin"); !slices.Contains(items, "Fetch remote") || slices.Contains(items, "origin") {
+	if items := menu("origin"); !slices.Contains(items, "origin") || slices.Contains(items, "Fetch remote") {
 		t.Errorf("one remote: %q", items)
 	}
 	if items := menu("origin", "upstream"); !slices.Contains(items, "origin") || !slices.Contains(items, "upstream") {
@@ -188,5 +188,67 @@ func TestFetchedBranchesReplaceTheEmptyRemoteHint(t *testing.T) {
 	h.refresh()
 	if h.tester.HasText(hint) || len(h.app.branchLists().remotes) == 0 {
 		t.Fatalf("the hint stayed over %d branches: %q", len(h.app.branchLists().remotes), h.texts())
+	}
+}
+
+// A running fetch says so and can be stopped, which holds automatic fetching.
+func TestARunningFetchCanBeCancelled(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.settings.AutoFetchInterval = 0
+	h.app.setWorkspaceTab(sectionBranches)
+	run := h.app.newFetchRun("")
+	run.progress = repository.FetchProgress{Remote: "linux", Phase: "Receiving objects", Percent: 45, Known: true, Size: "2.30 GiB"}
+	h.app.fetchAgain = true
+	h.refresh()
+	if got := h.app.fetchStatus().text(); got != "Fetching linux · Receiving objects 45% · 2.30 GiB" || !h.tester.HasText("linux") {
+		t.Fatalf("no progress line: %q %q", got, h.texts())
+	}
+	if err := h.tester.Click("Cancel fetch"); err != nil {
+		t.Fatal(err)
+	}
+	if run.ctx.Err() == nil || !h.app.autoFetchStopped || h.app.fetchAgain {
+		t.Fatalf("cancel: ctx=%v stopped=%v again=%v", run.ctx.Err(), h.app.autoFetchStopped, h.app.fetchAgain)
+	}
+	// The worker ends the run; then the line offers to fetch again.
+	h.app.fetching = nil
+	h.refresh()
+	for _, want := range []string{"Fetch cancelled", "Stopped fetching", "linux"} {
+		if !h.tester.HasText(want) {
+			t.Fatalf("no %q after cancelling: %q", want, h.texts())
+		}
+	}
+	if _, ok := h.tester.Find("Continue"); !ok {
+		t.Fatalf("no way to fetch again: %q", h.texts())
+	}
+	// The line can be put away, until another fetch.
+	if err := h.tester.Click("Dismiss"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if h.tester.HasText("Stopped fetching") {
+		t.Fatalf("the closed line stayed: %q", h.texts())
+	}
+	// Another fetch puts the old line away for good.
+	h.app.fetchNoticeClosed = false
+	h.app.newFetchRun("origin")
+	h.app.fetching = nil
+	h.refresh()
+	if h.tester.HasText("Stopped fetching") || !h.app.autoFetchStopped {
+		t.Fatalf("the old line came back: stopped=%v %q", h.app.autoFetchStopped, h.texts())
+	}
+	// Continue fetches again, without holding up other actions.
+	h.app.fetchNoticeClosed = false
+	h.refresh()
+	if err := h.tester.Click("Continue"); err != nil {
+		t.Fatal(err)
+	}
+	if h.app.autoFetchStopped || h.app.fetching == nil || h.app.actionBusy {
+		t.Fatalf("continue: stopped=%v fetching=%v busy=%v", h.app.autoFetchStopped, h.app.fetching != nil, h.app.actionBusy)
+	}
+	h.app.fetching = nil
+	h.app.newFetchRun("")
+	h.refresh()
+	if _, ok := h.tester.Find("Cancel fetch"); !ok {
+		t.Fatalf("no line for the next fetch: %q", h.texts())
 	}
 }

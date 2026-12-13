@@ -909,6 +909,12 @@ func (s *shell) setWindowActivity(activity windowActivity) bool {
 	}
 	s.windowActivity = activity
 	if activity == windowHidden {
+		// Closed to the tray, nothing is fetched on the app's own account.
+		for _, t := range s.tabs {
+			if t.app != nil && t.app.fetching != nil && !t.app.fetching.manual {
+				t.app.cancelFetch(false)
+			}
+		}
 		s.refreshAllOnFocus = true
 		s.syncTrayMenu(false)
 		if s.authorAvatars != nil {

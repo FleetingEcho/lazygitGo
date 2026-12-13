@@ -91,12 +91,14 @@ func (a *app) syncRemoteBranchRow() {
 }
 
 func (a *app) beginFetchRemote(remote repository.Remote) {
-	if a.actionBusy || a.session == nil {
+	if a.actionBusy || a.session == nil || a.fetchBusy() {
 		return
 	}
+	run := a.newFetchRun(remote.Name)
+	run.manual = true
 	a.beginRepositoryActionMessage(trf("Fetched remote %s", remote.Name), "",
-		func(ctx context.Context, session repository.Session) error {
-			return requireBranchRemoteSession(session).FetchRemote(ctx, remote.Name)
+		func(_ context.Context, session repository.Session) error {
+			return a.performFetch(run, session, false)
 		}, nil)
 }
 
@@ -460,7 +462,7 @@ func (a *app) remoteRowMenu(m *ui.Menu, at int, services uiServices) {
 func (a *app) remoteFormModal() {
 	// The title follows what the form opened for.
 	ui.DynamicOn(live(func() bool { return a.remoteOriginalName != "" }), func(editing bool) {
-		title, subtitle, label := "Add Remote", "Connect another repository with a short name.", "Add remote"
+		title, subtitle, label := "Add Remote", "Connect a repository with a short name. You can add several remotes.", "Add"
 		if editing {
 			title, subtitle, label = "Edit Remote", "Change this remote's name or fetch URL.", "Save changes"
 		}

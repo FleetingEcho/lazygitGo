@@ -11,11 +11,13 @@ import (
 // beginFetch is the single repository-fetch entry shared by toolbar,
 // keyboard and Command Catalog actions.
 func (a *app) beginFetch() {
-	if !a.canFetchAndTag() {
+	if !a.canFetchAndTag() || a.actionBusy || a.session == nil || a.fetchBusy() {
 		return
 	}
-	a.beginRepositoryActionMessage(tr(a.fetchSuccessMessage()), "", func(ctx context.Context, session repository.Session) error {
-		return a.fetchWithSetting(ctx, session)
+	run, prune := a.newFetchRun(""), a.settings.FetchPrune
+	run.manual = true
+	a.beginRepositoryActionMessage(tr(a.fetchSuccessMessage()), "", func(_ context.Context, session repository.Session) error {
+		return a.performFetch(run, session, prune)
 	}, func() {
 		a.lastFetched, a.lastAutoFetch, a.autoFetchStopped = time.Now(), time.Now(), false
 	})

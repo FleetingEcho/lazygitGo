@@ -469,6 +469,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.commandLogVisible.Store(false)
 	a.commandLogOpen = false
 	a.lastAutoFetch, a.lastFetched = time.Time{}, time.Time{}
+	a.fetching, a.fetchAgain, a.fetchNoticeClosed = nil, false, false
 	a.prSetupBusy = false
 	a.confirm = nil
 	a.commitSelectionMode = false
@@ -1100,7 +1101,8 @@ func (a *app) beginRepositoryActionMessage(
 				a.beginDiff()
 				a.resetStashDetails()
 			}
-			if err != nil {
+			cancelled := errors.Is(err, errFetchCancelled)
+			if err != nil && !cancelled {
 				a.actionError = safeError(err)
 				start, end := actionStart, actionEnd
 				if snapshotFailed {

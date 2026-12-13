@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -148,5 +149,39 @@ func TestRemoteAddressIsCheckedBeforeItIsSaved(t *testing.T) {
 	before := configured()
 	if err := remotes.UpdateRemote(ctx, "origin", "renamed", missing); err == nil || configured() != before {
 		t.Fatalf("an unreachable address was saved: %v\n%s", err, configured())
+	}
+}
+
+func TestFetchProgressNamesTheRemoteAndSize(t *testing.T) {
+	var got []FetchProgress
+	w := &fetchProgressWriter{report: func(p FetchProgress) { got = append(got, p) }}
+	_, _ = w.Write([]byte("Fetching linux\nremote: Counting objects:  10% (1/10)\rReceiving objects:  45% (5/11), 2.30 GiB | 20.00 MiB/s\r"))
+	want := FetchProgress{Remote: "linux", Phase: "Receiving objects", Percent: 45, Known: true, Size: "2.30 GiB"}
+	if len(got) != 3 || got[2] != want {
+		t.Fatalf("progress = %+v", got)
+	}
+}
+
+func TestFetchWithProgressFetchesAndCancels(t *testing.T) {
+	origin, dir := t.TempDir(), t.TempDir()
+	runGit(t, origin, "init", "-b", "main")
+	runGit(t, origin, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "first")
+	runGit(t, dir, "init", "-b", "main")
+	runGit(t, dir, "remote", "add", "origin", origin)
+	session, err := (Opener{}).Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetcher := session.(ProgressFetchSession)
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := fetcher.FetchWithProgress(cancelled, "", false, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled fetch = %v", err)
+	}
+	if err := fetcher.FetchWithProgress(context.Background(), "origin", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("git", "-C", dir, "rev-parse", "--verify", "refs/remotes/origin/main").Run(); err != nil {
+		t.Fatal("the branch was not fetched")
 	}
 }
