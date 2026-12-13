@@ -1077,21 +1077,25 @@ func (a *app) workspaceContentView(section int) {
 // repository path after a double click copies it.
 const pathCopiedFor = 500 * time.Millisecond
 
-// shortPath is the last two folders of a longer path, with "..." for the rest.
+// fullPathLevels is the deepest path the status bar writes out in full.
+const fullPathLevels = 5
+
+// shortPath is path as it is up to fullPathLevels folders deep, and the last two
+// folders of a deeper one, with "..." for the rest.
 func shortPath(path string) string {
 	separator := "/"
 	if !strings.Contains(path, "/") && strings.Contains(path, `\`) {
 		separator = `\`
 	}
 	parts := strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' })
-	if len(parts) <= 2 {
+	if len(parts) <= fullPathLevels {
 		return path
 	}
 	return "..." + separator + strings.Join(parts[len(parts)-2:], separator)
 }
 
 // repositoryPathView shows the open repository's folder at the bar's left, as
-// a badge of its last two folders. The tooltip says the whole path, and a
+// a badge, shortened by shortPath when it is deep. The tooltip says the whole path, and a
 // click copies it and puts "Copied" in its place for half a second.
 func (a *app) repositoryPathView() {
 	window := ui.Current()
@@ -1125,7 +1129,7 @@ func (a *app) repositoryPathView() {
 					return tr("Copied")
 				}
 				return shortPath(a.snapshot.Root)
-			})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(320))
+			})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(520))
 			ui.Icon(copyIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 		})
 	})
