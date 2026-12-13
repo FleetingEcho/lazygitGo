@@ -393,6 +393,11 @@ func (a *app) shownDiffTabs() string {
 	if !ok || src.count == 0 {
 		return ""
 	}
+	// Nothing to show, as when a filter lists no file, has no tabs over it.
+	// The Changes page chooses rows, folders among them, and keeps its own.
+	if a.workspaceTab != sectionChanges && src.current < 0 {
+		return ""
+	}
 	st := &a.diffTabs
 	st.sync(src)
 	if len(st.tabs) == 0 {

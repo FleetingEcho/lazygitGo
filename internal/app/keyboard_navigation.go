@@ -1143,6 +1143,13 @@ func (a *app) keyboardListMenu(s *listState, m *ui.Menu, services uiServices) {
 	if s.Selected == nil || *s.Selected < 0 {
 		return
 	}
+	// A folder of a list that only shows files has nothing to offer.
+	switch id := a.keyboardListID(s); id {
+	case "commit-files", "branch-files", "stash-files", "comparison-commit-files":
+		if _, folder := a.keyboardDirectory(id); folder != "" {
+			return
+		}
+	}
 	index := *s.Selected
 	switch s {
 	case &a.commitList:

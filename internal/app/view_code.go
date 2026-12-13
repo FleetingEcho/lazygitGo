@@ -257,7 +257,7 @@ func (a *app) codeFileTree(filtered bool) {
 	services := currentServices()
 	a.code.list.Selected = &a.code.selectedRow
 	a.code.list.Chosen = func(index int) { a.selectCodeRow(index) }
-	guides := func() treeGuideLayout { return treeGuideGroups(a.code.rows) }
+	guides := treeGuidesOf(func() []fileTreeRow { return a.code.rows })
 	theme := ui.Untrack(ui.Current().Theme)
 	list := a.keyboardList(&a.code.list, func() []codeTreeItem { return a.codeTreeItems(theme) },
 		func(item codeTreeItem) codeTreeItem {
@@ -283,7 +283,7 @@ func (a *app) codeFileTree(filtered bool) {
 					a.code.treeDirty = true
 				})
 				dragging := false
-				guides().decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).DragSlop(codeExplorerDragSlop).
+				guides.decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).DragSlop(codeExplorerDragSlop).
 					OnDragging(func(on bool) { dragging = on; directory.Repaint() })
 				if a.remoteTransfersAvailable() {
 					directory.Style(s.MinHeight(38))
@@ -320,7 +320,7 @@ func (a *app) codeFileTree(filtered bool) {
 			button.OnDragging(func(on bool) { dragging = on; button.Repaint() })
 			// Dropped on a file, an entry joins that file's folder.
 			a.codeMoveDrop(button, func() string { return codeParentDirectory(item.path) })
-			guides().decorateUnless(button, item, row, &dragging).Children(func() {
+			guides.decorateUnless(button, item, row, &dragging).Children(func() {
 				fileTypeMark(item.path, 13, row.Selected)
 				name := ui.Text(item.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 				if entry.tinted {

@@ -304,7 +304,7 @@ func (a *app) requestCompareCommitFileDiff(commit repository.Commit, file reposi
 
 func (a *app) selectCompareCommitFileRow(row int) {
 	state := &a.compare.commits
-	selectFileTreeRow(state.fileRows, row, &state.selectedFileRow, &state.selectedFile)
+	chooseFileTreeRow(state.fileRows, row, &state.selectedFileRow, &state.selectedFile)
 	if state.selectedFile >= 0 {
 		return
 	}

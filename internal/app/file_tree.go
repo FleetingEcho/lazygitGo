@@ -2,9 +2,12 @@ package app
 
 import (
 	"hash/fnv"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
+	"unsafe"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -243,6 +246,51 @@ func selectFileTreeRow(rows []fileTreeRow, row int, selectedRow, selectedSource 
 	*selectedRow, *selectedSource = row, rows[row].source
 }
 
+// foldOnly is what a click on a folder chooses in a list that only shows
+// files: nothing. The keyboard still walks over folders.
+func foldOnly() {}
+
+// noContextMenu keeps a right click on element from opening its list's menu,
+// which is about the chosen file, not what was clicked.
+func noContextMenu(element ui.Element) { element.PopoverMenu(func(*ui.Menu) {}) }
+
+// chooseFileTreeRow is a choice in a list whose pane shows the chosen file: a
+// folder is only highlighted, and the file shown stays.
+func chooseFileTreeRow(rows []fileTreeRow, row int, selectedRow, selectedSource *int) {
+	if row >= 0 && row < len(rows) && rows[row].isDirectory() {
+		*selectedRow = row
+		return
+	}
+	selectFileTreeRow(rows, row, selectedRow, selectedSource)
+}
+
+// keepFileTreeRow follows the file shown and the folder highlighted onto rows
+// built again after a fold or a filter. A file a fold hides stays shown, with
+// no row highlighted; one the filter leaves out, which shows
+// says, gives way to the first file listed. directory is the folder that was
+// highlighted, "" when a file was.
+func keepFileTreeRow(rows []fileTreeRow, paths []string, shows func(int) bool, directory string, selectedRow, selectedSource *int) {
+	source := *selectedSource
+	listed := source >= 0 && source < len(paths) && shows(source)
+	if source >= 0 && !listed {
+		*selectedRow, *selectedSource = -1, -1
+		syncFileTreeRow(rows, selectedRow, selectedSource)
+		return
+	}
+	if directory != "" {
+		if at := fileTreeDirectoryIndex(rows, directory); at >= 0 {
+			*selectedRow = at
+			return
+		}
+		*selectedRow = -1
+	}
+	if listed && !slices.ContainsFunc(rows, func(item fileTreeRow) bool { return item.source == source }) {
+		*selectedRow = -1
+		return
+	}
+	syncFileTreeRow(rows, selectedRow, selectedSource)
+}
+
 // syncFileTreeRow follows source-file selection after a reload or mode swap.
 // A directory selection remains a directory; an absent or newly loaded file
 // falls back to the first visible file, never to a directory action target.
@@ -262,7 +310,8 @@ func syncFileTreeRow(rows []fileTreeRow, selectedRow, selectedSource *int) {
 }
 
 func normalizeFileTreeRow(rows []fileTreeRow, selectedRow, selectedSource *int) {
-	if len(rows) > 0 && (*selectedRow < 0 || *selectedRow >= len(rows)) {
+	// No row is highlighted while a fold hides the file shown.
+	if len(rows) > 0 && (*selectedRow >= len(rows) || *selectedRow < 0 && *selectedSource < 0) {
 		selectFileTreeRow(rows, firstFileTreeFile(rows), selectedRow, selectedSource)
 	}
 }
@@ -350,11 +399,7 @@ func (a *app) syncFileTreeRows(scope string, files []repository.CommitFile, prev
 	paths := a.pathsForFiles(files)
 	directory := selectedFileTreeDirectory(previous, *selectedRow)
 	rows := a.fileTreeRowsFor(scope, files, paths)
-	if directory != "" {
-		*selectedRow = fileTreeDirectoryIndex(rows, directory)
-		*selectedSource = -1
-	}
-	syncFileTreeRow(rows, selectedRow, selectedSource)
+	keepFileTreeRow(rows, paths, func(int) bool { return true }, directory, selectedRow, selectedSource)
 	return rows
 }
 
@@ -630,6 +675,29 @@ func treeGuideGroups(rows []fileTreeRow) treeGuideLayout {
 	return groups
 }
 
+// treeGuideSource gives the layout of a tree's rows as they are now. Every
+// built row asks it each frame, so it must keep the layout until the rows
+// change (treeGuidesOf).
+type treeGuideSource func() treeGuideLayout
+
+// treeGuidesOf lays out the rows of rows, again only when they are others.
+func treeGuidesOf(rows func() []fileTreeRow) treeGuideSource {
+	var layout treeGuideLayout
+	var first *fileTreeRow
+	length := 0
+	return func() treeGuideLayout {
+		now := rows()
+		var head *fileTreeRow
+		if len(now) > 0 {
+			head = &now[0]
+		}
+		if layout == nil || head != first || len(now) != length {
+			layout, first, length = treeGuideGroups(now), head, len(now)
+		}
+		return layout
+	}
+}
+
 // treeGuideSegment is in one row's coordinates. X values are DIPs; Y values
 // are fractions of that row's height. Adjacent rows therefore meet at exactly
 // the same absolute Y even when their heights differ.
@@ -681,24 +749,25 @@ func (groups treeGuideLayout) segments(item fileTreeRow, row int) []treeGuideSeg
 // decorate paints only this row's portion of the shared parent branches.
 // There is one uniform-alpha stroke at any pixel, and an off-screen parent
 // is unnecessary: every built descendant carries the same extracted branch.
-func (groups treeGuideLayout) decorate(element ui.Element, item fileTreeRow, row ui.ListRow) ui.Element {
-	return groups.decorateUnless(element, item, row, nil)
+// It takes the layout from a source, as a row outlives a fold that changes it.
+func (guides treeGuideSource) decorate(element ui.Element, item fileTreeRow, row ui.ListRow) ui.Element {
+	return guides.decorateUnless(element, item, row, nil)
 }
 
 // decorateUnless is decorate that draws no guides while *hidden is true. A
 // dragged row sets it, so the copy that follows the pointer is the row alone,
 // not the branch lines of the tree it was taken from.
-func (groups treeGuideLayout) decorateUnless(element ui.Element, item fileTreeRow, row ui.ListRow, hidden *bool) ui.Element {
-	return groups.draw(element, item, row, hidden, nil)
+func (guides treeGuideSource) decorateUnless(element ui.Element, item fileTreeRow, row ui.ListRow, hidden *bool) ui.Element {
+	return guides.draw(element, item, row, hidden, nil)
 }
 
 // decorateSpaced is decorate for a list that may put space between its rows:
 // gap says how much there is above each, and the branches cross it.
-func (groups treeGuideLayout) decorateSpaced(element ui.Element, item fileTreeRow, row ui.ListRow, gap func() float32) ui.Element {
-	return groups.draw(element, item, row, nil, gap)
+func (guides treeGuideSource) decorateSpaced(element ui.Element, item fileTreeRow, row ui.ListRow, gap func() float32) ui.Element {
+	return guides.draw(element, item, row, nil, gap)
 }
 
-func (groups treeGuideLayout) draw(element ui.Element, item fileTreeRow, row ui.ListRow, hidden *bool, gap func() float32) ui.Element {
+func (guides treeGuideSource) draw(element ui.Element, item fileTreeRow, row ui.ListRow, hidden *bool, gap func() float32) ui.Element {
 	var above float32
 	if gap != nil {
 		ui.Watch(func() float32 { trackUI(); return gap() }, func(space, _ float32) {
@@ -709,8 +778,17 @@ func (groups treeGuideLayout) draw(element ui.Element, item fileTreeRow, row ui.
 	var segments []treeGuideSegment
 	var color s.Color
 	window := ui.Current()
-	ui.Watch(row.Index, func(index, _ int) {
-		segments = groups.segments(item, index)
+	// Where the row is and which layout it is in: either changing moves its
+	// lines. A layout made again is another map.
+	type place struct {
+		index  int
+		layout unsafe.Pointer
+	}
+	ui.Watch(func() place {
+		trackUI()
+		return place{row.Index(), reflect.ValueOf(guides()).UnsafePointer()}
+	}, func(at, _ place) {
+		segments = guides().segments(item, at.index)
 		element.Repaint()
 	})
 	type appearance struct {

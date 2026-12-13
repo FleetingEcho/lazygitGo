@@ -763,7 +763,7 @@ func (a *app) commitDetailPane() {
 
 // selectCommitFileRow chooses a row of the commit's file list.
 func (a *app) selectCommitFileRow(row int) {
-	selectFileTreeRow(a.commitFileRows, row, &a.selectedCommitFileRow, &a.selectedCommitFile)
+	chooseFileTreeRow(a.commitFileRows, row, &a.selectedCommitFileRow, &a.selectedCommitFile)
 	if a.selectedCommitFile >= 0 {
 		return
 	}
@@ -1305,20 +1305,12 @@ func (a *app) commitFileColumn(commit func() repository.Commit, state commitDeta
 		ui.Show(live(func() bool { return len(*state.fileRows) == 0 && a.commitFileFinderQuery() != "" }), func() {
 			listSearchEmpty("No files match this filter")
 		}, func() {
-			var guides treeGuideLayout
-			var guidesFor []fileTreeRow
-			guidesOf := func() treeGuideLayout {
-				rows := *state.fileRows
-				if guides == nil || len(rows) != len(guidesFor) || len(rows) > 0 && &rows[0] != &guidesFor[0] {
-					guides, guidesFor = treeGuideGroups(rows), rows
-				}
-				return guides
-			}
+			guides := treeGuidesOf(func() []fileTreeRow { return *state.fileRows })
 			state.fileList.Chosen = state.selectFileRow
 			list := a.keyboardList(state.fileList,
 				func() []commitFileRow { return commitFileRows(commit().Hash, files(), *state.fileRows) },
 				commitFileRow.key,
-				func(item commitFileRow, row ui.ListRow) { a.commitFileListRow(item, row, commit, state, guidesOf()) })
+				func(item commitFileRow, row ui.ListRow) { a.commitFileListRow(item, row, commit, state, guides) })
 			list.Style(s.Grow(1), s.MinHeight(0))
 			// A programmatic choice has no list input for MyGo to reveal.
 			ui.Watch(live(func() int { return *state.selectedFileRow }), func(row, _ int) {
@@ -1367,16 +1359,14 @@ func commitFileRows(hash string, files []repository.CommitFile, rows []fileTreeR
 }
 
 func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func() repository.Commit,
-	state commitDetailViewState, guides treeGuideLayout) {
+	state commitDetailViewState, guides treeGuideSource) {
 	choose := func() {
 		state.selectFileRow(row.Index())
 	}
 	if item.tree.isDirectory() {
 		ui.DynamicOn(row.Selected, func(selected bool) {
-			directory := a.fileTreeDirectoryRow(state.scope, item.tree, selected, func() {
-				state.fileList.Choose(row.Index())
-				choose()
-			})
+			directory := a.fileTreeDirectoryRow(state.scope, item.tree, selected, foldOnly)
+			noContextMenu(directory)
 			guides.decorate(directory, item.tree, row)
 		})
 		return

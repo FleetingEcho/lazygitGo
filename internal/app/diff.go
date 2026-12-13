@@ -1651,7 +1651,7 @@ func (a *app) diffZenFileList() {
 		}
 		appList(&a.diffZenFileTree, items, key, func(item zenRow, _ ui.ListRow) {
 			if item.isDirectory() {
-				a.fileTreeDirectoryRow(item.scope, item.fileTreeRow, false, nil)
+				a.fileTreeDirectoryRow(item.scope, item.fileTreeRow, false, foldOnly)
 				return
 			}
 			selected := liveBool(func() bool {
