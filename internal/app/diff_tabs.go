@@ -374,6 +374,14 @@ func (a *app) diffTabStripWith(trailing func()) {
 	})
 }
 
+// diffTabStripInCorner is diffTabStripWith for a strip at the top of a card
+// padded by inset: it reaches the card's edges, the first tab in its corner.
+func (a *app) diffTabStripInCorner(inset float32, trailing func()) {
+	ui.Show(liveBool(func() bool { return !a.diffFullscreen }), func() {
+		a.drawDiffTabStripWith(trailing, inset)
+	})
+}
+
 // drawDiffTabStrip draws the open files above a diff. It draws nothing for a
 // page with no files.
 func (a *app) drawDiffTabStrip() { a.drawDiffTabStripWith(nil) }
@@ -398,23 +406,32 @@ func (a *app) shownDiffTabs() string {
 	return shown.String()
 }
 
-func (a *app) drawDiffTabStripWith(trailing func()) {
+func (a *app) drawDiffTabStripWith(trailing func(), corner ...float32) {
 	ui.DynamicOn(func() string { trackUI(); return a.shownDiffTabs() }, func(shown string) {
 		if shown != "" {
-			a.diffTabStripBody(trailing)
+			a.diffTabStripBody(trailing, corner...)
 		}
 	})
 }
 
 // diffTabStripBody makes the strip of the tabs there are now.
-func (a *app) diffTabStripBody(trailing func()) {
+// corner, when given, is the padding of the card whose top the strip is at.
+func (a *app) diffTabStripBody(trailing func(), corner ...float32) {
 	st := &a.diffTabs
 	tabs := slices.Clone(st.tabs)
 	names := diffTabNames(tabs)
 	// The tabs and the line under them are one unit: a pane that spaces its
 	// children apart must not put its own gap between them.
-	ui.Column().Style(s.Width(s.Fill), s.Gap(0), s.NoShrink(true)).Role(ui.RoleGroup).Label(tr("Open diffs")).Children(func() {
+	strip := ui.Column().Style(s.Width(s.Fill), s.Gap(0), s.NoShrink(true)).Role(ui.RoleGroup).Label(tr("Open diffs"))
+	flush := len(corner) > 0
+	if flush {
+		strip.Style(s.Margin(-corner[0], -corner[0], 0, -corner[0]), s.Width(s.Auto), s.Align(s.Stretch))
+	}
+	strip.Children(func() {
 		row := ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(6))
+		if flush && trailing != nil {
+			row.Style(s.Padding(0, 8, 0, 0))
+		}
 		paintTabStrip(row)
 		a.keyboardBar("tabs", row, func() {
 			tabScroller(&st.scroll).Style(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -432,19 +449,20 @@ func (a *app) diffTabStripBody(trailing func()) {
 					}
 				})
 				parts := ui.TabsBase(selected)
-				parts.List.Style(s.Direction(s.Horizontal), s.Gap(0), s.Padding(4, 4, 0, 4))
+				parts.List.Style(s.Direction(s.Horizontal), s.Gap(0), s.Padding(0, tabFoot, 0, 0))
 				made := make([]ui.Element, len(tabs))
 				parts.List.Children(func() {
 					for index, tab := range tabs {
 						made[index] = parts.Tab()
-						a.diffTabView(made[index], index, selected, tab, names[index])
+						a.diffTabView(made[index], index, selected, tab, names[index], flush)
 						a.blameTabView(index, selected, tab)
 					}
 				})
 				revealChosenTab(selected, made)
 			})
 			if trailing != nil {
-				trailing()
+				// Halfway up the tabs beside it.
+				ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Height(diffTabHeight)).Children(trailing)
 			}
 		})
 	})
@@ -466,9 +484,9 @@ func (a *app) showDiffTab(tab diffTab) {
 
 // diffTabHeight is a tab's height: the close button's 26 and the padding
 // around it, kept when a lone tab has no button.
-const diffTabHeight = 30
+const diffTabHeight = 43
 
-func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], shown diffTab, name string) {
+func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], shown diffTab, name string, flush bool) {
 	label, staged, kept := shown.label, shown.staged, shown.kept
 	closeTab := func() {
 		if src, ok := a.diffFileSource(); ok {
@@ -477,8 +495,13 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 	}
 	over := ui.NewSignal(false)
 	tab.Label(tr("Diff tab") + " " + label)
+	// A lone tab has no close button to stand off its right edge.
+	end := float32(4)
+	if len(a.diffTabs.tabs) <= 1 {
+		end = 10
+	}
 	tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true), s.Gap(6), s.MinHeight(diffTabHeight),
-		tabPadding(false, 1, 8, 2, 10),
+		tabPadding(index == 0, 1, end, 2, 10),
 		s.Dynamic(func() s.Attr {
 			trackUI()
 			face := stripTabFace(selected.Get() == index && !a.blameTabShown)
@@ -487,7 +510,11 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 			}
 			return face
 		}))
-	drawShapedTab(tab, false, func() bool { return selected.Get() == index && !a.blameTabShown }, nil)
+	var atCorner func() bool
+	if flush {
+		atCorner = func() bool { return true }
+	}
+	drawShapedTab(tab, index == 0, func() bool { return selected.Get() == index && !a.blameTabShown }, atCorner)
 	barTab(tab)
 	// This takes the place of the tabs' own click handler, so it chooses the
 	// file itself.

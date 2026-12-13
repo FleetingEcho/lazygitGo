@@ -732,7 +732,8 @@ func (a *app) fileDetailsView() {
 			a.followBlameTab()
 		}
 	})
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16))).
+	// Clipped, so the tabs at its top keep to its rounded corners.
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(changedFileInset))).Style(s.Overflow(s.Clip)).
 		Label(tr("File details")).Children(func() {
 		ui.DynamicOn(selected, func(current choice) {
 			if !current.valid {
@@ -748,12 +749,15 @@ func (a *app) fileDetailsView() {
 	})
 }
 
+// changedFileInset is the padding of the card that shows a changed file.
+const changedFileInset = 16
+
 func (a *app) changedFileHeader(change changeRow) {
 	file := change.file
 	editing := live(func() bool { return a.fileEditing })
 	tabbed := live(a.diffTabsVisible)
 	expand := func() { ui.Show(func() bool { return !editing() }, a.expandDiffButton) }
-	a.diffTabStripWith(expand)
+	a.diffTabStripInCorner(changedFileInset, expand)
 	a.blameTabs(file)
 	ui.Show(func() bool { return !tabbed() || file.PreviousPath != "" }, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
