@@ -369,6 +369,16 @@ func (a *app) showCommitInSection(section int, hash string) {
 	}
 
 	// The file's commits can be older than the loaded History page or outside its filter.
+	a.searchCommitInSection(section, hash)
+}
+
+// searchCommitInSection narrows a commit list to one commit by its hash,
+// whether or not the list already holds it.
+func (a *app) searchCommitInSection(section int, hash string) {
+	if !a.sectionVisible(section) {
+		return
+	}
+	a.setWorkspaceTab(section)
 	query := a.commitQueryFor(section)
 	query.reset()
 	query.applied = repository.CommitFilter{Query: hash}

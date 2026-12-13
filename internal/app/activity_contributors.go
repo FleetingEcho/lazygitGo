@@ -346,17 +346,12 @@ func (a *app) filterHistoryByAuthor(author, branch string) {
 	a.runCommitFilter(sectionHistory, selected)
 }
 
-// openContributorCommit closes the center and lists the commit's actions in the
-// palette.
+// openContributorCommit closes the center and narrows History to the commit.
 func (s *shell) openContributorCommit(commit repository.Commit) {
 	a := s.activity.contributors.app
 	s.closeActivityCenter(false)
-	if a == nil {
-		return
-	}
-	s.openCommandPalette()
-	if s.palette.open {
-		s.openCommitActions(a, commit)
+	if a != nil {
+		a.searchCommitInSection(sectionHistory, commit.Hash)
 	}
 }
 
@@ -470,15 +465,16 @@ func (s *shell) contributorProfile(shown repository.Contributor, alone bool) {
 		ui.Column().Style(st.Gap(10), st.Width(320), st.MaxWidth(st.Percent(100))).Children(func() {
 			ui.Text(authorLabel(shown.Name, shown.Email)).Style(st.FontSize(20), st.FontWeight(st.Bold))
 			a.authorEmailRow(shown.Email)
+			// The period chosen above comes first, the whole history after.
+			if alone {
+				s.contributorPeriodLines(shown)
+			}
 			if stats.commits == 0 {
 				return
 			}
 			ui.Divider().Style(st.Width(st.Fill))
 			ui.Text(tr("All history")).Style(st.FontWeight(st.Bold))
 			authorStatLines(stats)
-			if alone {
-				s.contributorPeriodLines(shown)
-			}
 		})
 	})
 }
@@ -490,7 +486,7 @@ func (s *shell) contributorStats(author repository.Commit) authorStats {
 	for _, contributor := range summary.Contributors {
 		summary.TotalCommits += contributor.Commits
 	}
-	return authorStatsFor(summary, author, time.Now())
+	return authorStatsFor(summary, author, s.activity.contributors.period, time.Now())
 }
 
 func (s *shell) openContributorCard(contributor repository.Contributor) {
@@ -589,13 +585,7 @@ func (s *shell) contributorCommitsModal() {
 			if a == nil {
 				return
 			}
-			shown := state.commitsOf
-			a.dialogHeader(commitIcon, trf("Recent commits by %s", authorLabel(shown.Name, shown.Email)), func() string {
-				if state.period < 0 || state.period >= len(contributorRanges) {
-					return ""
-				}
-				return tr(contributorRanges[state.period].label)
-			}, "Close commit list", s.closeContributorCommits)
+			s.contributorCommitsHeader(a)
 			ui.ScrollView().Style(st.Grow(1), st.MinHeight(0)).Children(func() {
 				ui.DynamicOn(live(func() string {
 					return fmt.Sprintf("%t %q %d %d", state.commitsLoading, state.commitsErr, len(state.commits), state.commitsToken)
@@ -604,6 +594,32 @@ func (s *shell) contributorCommitsModal() {
 				})
 			})
 		})
+	})
+}
+
+// contributorCommitsHeader says whose commits the dialog lists, in which
+// period and how many there are in all, though the list reads them by pages.
+func (s *shell) contributorCommitsHeader(a *app) {
+	state := &s.activity.contributors
+	shown := state.commitsOf
+	muted := st.TextColor(st.Palette.TextMuted)
+	ui.Row().Style(st.Align(st.Center), st.Gap(12)).Children(func() {
+		s.contributorAvatar(shown, 52)
+		ui.Column().Style(st.Gap(2), st.Grow(1), st.MinWidth(0)).Children(func() {
+			ui.Text(trf("Recent commits by %s", authorLabel(shown.Name, shown.Email))).
+				Style(st.FontSize(17), st.FontWeight(st.Bold), st.SingleLine(true))
+			if shown.Email != "" && shown.Name != "" {
+				ui.Text(shown.Email).Style(smallText(1), muted, st.SingleLine(true))
+			}
+			ui.Row().Style(st.Gap(6)).Children(func() {
+				if state.period >= 0 && state.period < len(contributorRanges) {
+					ui.Text(tr(contributorRanges[state.period].label)).Style(smallText(1), muted, st.SingleLine(true))
+					ui.Text("·").Style(smallText(1), muted)
+				}
+				ui.Text(contributorCountLabel(shown.Commits)).Style(smallText(1), st.FontWeight(st.Bold), st.SingleLine(true))
+			})
+		})
+		iconButton("Close commit list", "Escape", closeIcon, func() bool { return a.actionBusy }, s.closeContributorCommits)
 	})
 }
 
@@ -667,11 +683,12 @@ func (s *shell) contributorCommits(contributor repository.Contributor, inList bo
 	muted := st.TextColor(st.Palette.TextMuted)
 	// Under a row of the list it is indented and names whose it is; a dialog
 	// says that in its title.
-	indent, title := float32(0), ""
+	// The dialog also keeps its dates clear of the scroll bar.
+	indent, edge, title := float32(0), float32(14), ""
 	if inList {
-		indent, title = 38, trf("Recent commits by %s", authorLabel(contributor.Name, contributor.Email))
+		indent, edge, title = 38, 0, trf("Recent commits by %s", authorLabel(contributor.Name, contributor.Email))
 	}
-	ui.Column().Style(st.Width(st.Fill), st.Gap(2), st.Padding(0, 0, 6, indent), st.NoShrink(true)).Children(func() {
+	ui.Column().Style(st.Width(st.Fill), st.Gap(2), st.Padding(0, edge, 6, indent), st.NoShrink(true)).Children(func() {
 		ui.Row().Style(st.Align(st.Center), st.Gap(8), st.Padding(2, 0)).Children(func() {
 			ui.Text(title).Style(small, muted, st.Grow(1), st.SingleLine(true), st.MinWidth(0))
 			author := contributorAuthorFilter(contributor)

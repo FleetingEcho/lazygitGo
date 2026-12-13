@@ -34,11 +34,13 @@ type authorCardState struct {
 // authorStats is one author's part in the history of every branch.
 type authorStats struct {
 	// commits is 0 when the history holds none under this name or email.
-	commits, total, rank, contributors, lastYear int
-	first, last                                  int64
+	commits, total, rank, contributors int
+	first, last                        int64
+	// inPeriod counts the commits in period, an index of contributorRanges.
+	period, inPeriod int
 }
 
-func authorStatsFor(summary repository.ContributorSummary, author repository.Commit, now time.Time) authorStats {
+func authorStatsFor(summary repository.ContributorSummary, author repository.Commit, period int, now time.Time) authorStats {
 	found := -1
 	// The email says who; the name is the fallback for a mailmapped address.
 	for i, contributor := range summary.Contributors {
@@ -58,12 +60,10 @@ func authorStatsFor(summary repository.ContributorSummary, author repository.Com
 		commits: contributor.Commits, total: summary.TotalCommits,
 		rank: found + 1, contributors: len(summary.Contributors),
 		first: contributor.FirstCommit, last: contributor.LastCommit,
+		period: period,
 	}
-	yearAgo := now.AddDate(-1, 0, 0).Unix()
-	for _, at := range contributor.CommitTimes {
-		if at >= yearAgo {
-			stats.lastYear++
-		}
+	if within := contributorsInPeriod([]repository.Contributor{contributor}, period, now); len(within) > 0 {
+		stats.inPeriod = within[0].Commits
 	}
 	return stats
 }
@@ -93,7 +93,7 @@ func (a *app) openAuthorCard(author repository.Commit, coAuthor bool) {
 			// The card stands without the figures, so a failed read only
 			// leaves them out.
 			if err == nil {
-				card.stats = authorStatsFor(summary, author, time.Now())
+				card.stats = authorStatsFor(summary, author, contributorRangeWeek, time.Now())
 			}
 			return card.open
 		})
@@ -137,7 +137,7 @@ func (a *app) authorCardModal(listed bool) {
 		func(_, _ ui.Element) {
 			a.dialogHeader(personIcon, tr("Author details"), func() string {
 				if card.listed {
-					return tr("All history")
+					return tr("Contributor")
 				}
 				if card.coAuthor {
 					return tr("Co-author of this commit")
@@ -202,6 +202,17 @@ func (a *app) authorCardStats() {
 			return
 		}
 		ui.Divider().Style(s.Width(s.Fill))
+		if period := now.stats.period; period >= 0 && period < len(contributorRanges) && contributorRanges[period].days != 0 {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				ui.Text(tr(contributorRanges[period].label)).Style(s.FontWeight(s.Bold))
+				ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+					ui.Text(tr("Commits")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
+					ui.Text(fmt.Sprintf("%d", now.stats.inPeriod)).Style(s.SingleLine(true))
+				})
+				ui.Divider().Style(s.Width(s.Fill))
+				ui.Text(tr("All history")).Style(s.FontWeight(s.Bold))
+			})
+		}
 		authorStatLines(now.stats)
 	})
 }
@@ -218,7 +229,6 @@ func authorStatLines(stats authorStats) {
 		share := 100 * float64(stats.commits) / float64(max(stats.total, 1))
 		line(tr("Commits"), fmt.Sprintf("%d (%.1f%%)", stats.commits, share))
 		line(tr("Contributor rank"), trf("#%d of %d", stats.rank, stats.contributors))
-		line(tr("Commits in the last year"), fmt.Sprintf("%d", stats.lastYear))
 		// The read stops at a limit, so in a longer history the oldest commit
 		// found is not the author's first.
 		cut := stats.total >= repository.ContributorCommitLimit

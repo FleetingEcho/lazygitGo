@@ -390,7 +390,7 @@ func (s *shell) activityViewChips(contributorsView func() bool) {
 			if a := s.activeApp(); a != nil {
 				a.contributorBranchPicker(190)
 			}
-			cockpitPeriodButton(func() int { return s.activity.contributors.period }, tr("Contributor period"), func(index int) {
+			cockpitPeriodButton(func() int { return s.activity.contributors.period }, tr("Contributor period"), true, func(index int) {
 				s.activity.contributors.period = index
 				s.activity.contributors.expanded = ""
 				s.activity.contributors.limit = 0

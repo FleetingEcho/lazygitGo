@@ -835,7 +835,8 @@ func (a *app) cockpitCardWithBadge(id, title string, icon *ui.SVG, badge, action
 // current period in words, as a button whose menu lists the periods, the
 // current one checked. Each card keeps its own period. choose gets the new
 // period's index when the user picked another one.
-func cockpitPeriodButton(period func() int, label string, choose func(int)) {
+// picked draws it as a chosen chip, where it sits among other chips.
+func cockpitPeriodButton(period func() int, label string, picked bool, choose func(int)) {
 	current := func() int {
 		if index := period(); index >= 0 && index < len(contributorRanges) {
 			return index
@@ -846,6 +847,13 @@ func cockpitPeriodButton(period func() int, label string, choose func(int)) {
 		Tooltip(live(func() string { return label + " · " + tr(contributorRanges[current()].label) }))
 	button.Style(s.Padding(4, 8), s.Gap(6), s.Align(s.Center), cockpitRadius(0), s.NoShrink(true),
 		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	color := s.Palette.TextMuted
+	if picked {
+		color = s.Palette.Accent
+		button.Style(s.Padding(3, 10), s.Radius(999), s.BorderWidth(1),
+			s.BorderColor(s.Palette.Accent.Alpha(0.6)), s.Background(s.Palette.Accent.Alpha(0.18)),
+			s.Hover(s.Background(s.Palette.Accent.Alpha(0.28))))
+	}
 	button.PopoverMenuButton(func(m *ui.Menu) {
 		for index, spec := range contributorRanges {
 			m.Item(tr(spec.label)).Checked(index == current()).OnClick(handler(func() {
@@ -858,9 +866,10 @@ func cockpitPeriodButton(period func() int, label string, choose func(int)) {
 	keepStopArrows(button)
 	// The icon is followed by the period in words, so the card says what it shows.
 	button.Children(func() {
-		ui.Icon(historyIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+		ui.Icon(historyIcon).Style(s.FontSize(15), s.TextColor(color))
 		ui.Text(live(func() string { return tr(contributorRanges[current()].label) })).
-			Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			Style(smallText(1), s.TextColor(color), s.SingleLine(true))
+		ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.TextColor(color))
 	})
 }
 
@@ -1238,7 +1247,7 @@ func (a *app) cockpitContributorsCard(wide bool) {
 	}
 	actions := func() {
 		a.cockpitBranchPicker()
-		cockpitPeriodButton(func() int { return a.cockpit.contributors.period }, tr("Contributor period"), func(index int) {
+		cockpitPeriodButton(func() int { return a.cockpit.contributors.period }, tr("Contributor period"), false, func(index int) {
 			a.cockpit.contributors.period = index
 			// The read covers twice the period, so a longer one needs a new read
 			// (kept per branch and period, so going back is instant).
