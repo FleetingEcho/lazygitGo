@@ -480,6 +480,11 @@ func TestShellTabMenuRenamesTheRepository(t *testing.T) {
 	if err := tt.Click("Save name"); err != nil {
 		t.Fatal(err)
 	}
+	// The pill takes the name from the click alone, with no redraw asked for.
+	tt.Frame()
+	if _, ok := tt.Find("Close tab Client site"); !ok {
+		t.Fatalf("the pill was not redrawn with the new name: %v", tt.Texts())
+	}
 	redraw()
 	tt.Frame()
 	redraw()
