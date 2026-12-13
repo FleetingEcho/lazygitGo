@@ -214,13 +214,14 @@ func TestContributorsListLoadsExpandsAndFiltersHistory(t *testing.T) {
 	if len(s.activity.contributors.commits) != 1 || s.activity.contributors.commits[0].Subject != "Fix the ancient parser" {
 		t.Fatalf("recent commits = %+v", s.activity.contributors.commits)
 	}
-	// A commit opens its actions in the palette.
-	s.openContributorCommit(s.activity.contributors.commits[0])
-	if s.activity.open || !s.palette.open || s.palette.target == nil || s.palette.target.commit.ShortHash != "deadbee" {
-		t.Fatalf("commit did not open its palette actions: activity=%v palette=%v target=%+v", s.activity.open, s.palette.open, s.palette.target)
+	// A commit narrows History to itself by its hash.
+	picked := s.activity.contributors.commits[0]
+	s.openContributorCommit(picked)
+	if s.activity.open || s.palette.open || h.app.workspaceTab != sectionHistory || h.app.historyFilter.applied.Query != picked.Hash {
+		t.Fatalf("the commit was not searched in History: activity=%v palette=%v tab=%d filter=%+v",
+			s.activity.open, s.palette.open, h.app.workspaceTab, h.app.historyFilter.applied)
 	}
 	// Show in History narrows the list to the author.
-	s.closeCommandPalette(false)
 	h.app.filterHistoryByAuthor("alice@example.com", s.activity.contributors.branch)
 	if h.app.workspaceTab != sectionHistory || h.app.historyFilter.applied.Author != "alice@example.com" || h.app.historyFilter.applied.Branch != "main" {
 		t.Fatalf("history was not narrowed: tab=%d filter=%+v", h.app.workspaceTab, h.app.historyFilter.applied)
@@ -461,6 +462,10 @@ func TestContributorSearchShowsTheAuthorProfile(t *testing.T) {
 	if !tt.HasText("Recent commits by Bob Builder") || !tt.HasText("Show in History") {
 		t.Fatal("the commit list did not open")
 	}
+	// It says who they are and how many commits there are in all.
+	if !tt.HasText("bob@example.com") || !tt.HasText(contributorCountLabel(state.commitsOf.Commits)) {
+		t.Fatal("the commit list lacks the author's email or the count")
+	}
 	// A press inside the list reaches neither dialog's dismissal.
 	if err := tt.Click("Recent commits by Bob Builder"); err != nil {
 		t.Fatal(err)
@@ -526,7 +531,9 @@ func TestContributorListDefaultsToAWeekAndNamesOpenTheCard(t *testing.T) {
 	}
 	a := state.app
 	open()
-	if !a.authorCard.open || !tt.HasText("Author details") || !tt.HasText("#2 of 2") {
+	// It counts the list's period first, and nothing by the year.
+	if !a.authorCard.open || !tt.HasText("Author details") || !tt.HasText("#2 of 2") || !tt.HasText("Last week") ||
+		tt.HasText("Commits in the last year") {
 		t.Fatal("the card did not open over the list")
 	}
 	if state.expanded != "" {

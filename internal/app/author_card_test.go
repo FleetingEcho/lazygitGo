@@ -14,12 +14,13 @@ func TestAuthorStatsFindTheAuthorByEmailBeforeName(t *testing.T) {
 		{Name: "Sam", Email: "other@example.invalid", Commits: 3},
 		{Name: "Sam", Email: "sam@example.invalid", Commits: 2, FirstCommit: old, LastCommit: recent, CommitTimes: []int64{old, recent}},
 	}}
-	got := authorStatsFor(summary, repository.Commit{AuthorName: "Sam", AuthorEmail: "SAM@example.invalid"}, now)
-	want := authorStats{commits: 2, total: 4, rank: 2, contributors: 2, lastYear: 1, first: old, last: recent}
+	got := authorStatsFor(summary, repository.Commit{AuthorName: "Sam", AuthorEmail: "SAM@example.invalid"}, contributorRangeYear, now)
+	want := authorStats{commits: 2, total: 4, rank: 2, contributors: 2, first: old, last: recent,
+		period: contributorRangeYear, inPeriod: 1}
 	if got != want {
 		t.Fatalf("stats = %+v, want %+v", got, want)
 	}
-	if got := authorStatsFor(summary, repository.Commit{AuthorName: "Nobody"}, now); got != (authorStats{}) {
+	if got := authorStatsFor(summary, repository.Commit{AuthorName: "Nobody"}, contributorRangeWeek, now); got != (authorStats{}) {
 		t.Fatalf("an author not in the history got %+v", got)
 	}
 }
