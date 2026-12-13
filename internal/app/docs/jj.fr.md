@@ -5,7 +5,7 @@
 | Avec Git | Avec jj |
 | --- | --- |
 | On indexe les fichiers, puis on valide. | Pas d’index. La copie de travail est déjà un changement, noté **@**. |
-| Les branches avancent seules. | Les **signets** restent où vous les posez tant que vous ne les déplacez pas. |
+| La branche actuelle avance à chaque commit. | Les **signets** n’avancent pas lors d’un commit. Vous devez les déplacer vous-même. |
 | Reflog | **Journal des opérations** : chaque opération peut être annulée. |
 | Hash du commit | Un **identifiant de changement** qui ne varie pas quand on le réécrit. |
 
@@ -15,9 +15,9 @@ L’insigne **Jujutsu-repo** dans la barre de titre indique que jj lit le dépô
 
 1. Modifiez des fichiers. Ils apparaissent dans **Modifications** ; jj les a déjà enregistrés dans **@**.
 2. Écrivez ce que vous faites et cliquez sur **Modifier la description** (`jj describe`).
-3. Une fois terminé, cliquez sur **Commit** (`jj commit`). Un changement vide commence au-dessus.
-4. Dans **Signets**, clic droit sur votre signet, puis **Avancer le signet vers @**.
-5. Nouveau clic droit : **Pousser le signet**, puis le dépôt distant.
+3. Une fois le travail terminé, cliquez sur **Commit** (`jj commit`). jj crée un changement vide au-dessus de celui que vous venez de terminer.
+4. Dans **Historique**, faites un clic droit sur le changement que vous venez de terminer, sous **@**. Choisissez **Déplacer un signet ici**, puis sélectionnez votre signet. Pour en créer un, choisissez **Créer un signet**.
+5. Dans **Signets**, faites un clic droit sur le signet, choisissez **Pousser le signet**, puis sélectionnez le dépôt distant.
 
 Une erreur ? Ouvrez le **Journal des opérations** et cliquez sur **Annuler**.
 
@@ -37,9 +37,9 @@ Si la copie de travail change pendant qu’un brouillon existe, choisissez **Uti
 
 Ouvrez le diff d’un fichier, cliquez sur **Sélectionner des modifications** et choisissez un bloc ou quelques lignes :
 
-- **Déplacer dans le parent** les place dans le changement du dessous (`jj squash`).
-- **Séparer en un nouveau changement** crée un changement avec sa description (`jj split`).
-- **Retirer de ce changement** les supprime. Le journal des opérations les rétablit.
+- **Déplacer** intègre la sélection au changement situé juste en dessous (`jj squash`).
+- **Séparer** crée à partir de la sélection un changement distinct avec sa propre description (`jj split`).
+- **Abandonner** supprime les modifications sélectionnées. Pour les récupérer, cliquez sur **Annuler** dans le journal des opérations.
 
 Indisponible pour les fichiers renommés ou en conflit, et par SSH.
 
@@ -92,7 +92,7 @@ Cliquez sur **Récupérer** (`jj git fetch`). Sur un signet distant, clic droit 
 ### Déplacer et pousser un signet
 
 - Sur un commit : **Créer un signet** ou **Déplacer un signet ici**.
-- Sur un signet : **Avancer le signet vers @** ou **Déplacer le signet vers @**.
+- Sur un signet : **Avancer le signet vers @** ou **Déplacer le signet vers @**. Juste après avoir cliqué sur **Commit**, **@** désigne un changement vide sans description que jj ne poussera pas. Choisissez **Déplacer un signet ici** sur le changement que vous venez de terminer.
 - Pour publier : clic droit, **Pousser le signet**, puis le dépôt distant. La boîte de dialogue montre d’abord la simulation ; vérifiez les commits ajoutés ou retirés.
 
 Un signet en conflit propose **Choisir la cible du signet**.
@@ -120,7 +120,7 @@ L’insigne **Jujutsu-repo** ouvre un menu : **Ajouter un espace de travail**, *
 - **Chemins partiels**, dans le menu de l’insigne, choisit ce que garde la copie de travail.
 - **Ne plus suivre** vaut pour les fichiers couverts par une règle d’exclusion.
 - **Suivre le fichier** sur un fichier ignoré dans l’**Éditeur** commence à le suivre.
-- Un **avertissement jj** signale un fichier ignoré par jj, par exemple un très gros nouveau fichier. Le commit peut réussir sans lui.
+- Le message **Avertissement de jj** indique que jj a ignoré un fichier, par exemple un nouveau fichier très volumineux. Le commit peut réussir sans inclure ce fichier.
 
 ## Git et jj ensemble
 
@@ -130,7 +130,7 @@ Dans un dépôt avec `.jj` et `.git`, choisissez **Ouvrir avec Git** dans le men
 
 ### Activer jj dans un dépôt Git
 
-Lancez **Configurer jj ici** depuis la palette de commandes, ou choisissez jj au clonage.
+Exécutez **Configurer jj ici** dans la palette de commandes ou cochez **Configurer jj à côté de Git** dans le formulaire de clonage.
 
 ### Ce qui diffère
 

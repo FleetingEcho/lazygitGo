@@ -5,7 +5,7 @@
 | En Git | En jj |
 | --- | --- |
 | Se preparan los archivos y después se confirman. | No hay área de preparación. La copia de trabajo ya es un cambio, marcado **@**. |
-| Las ramas avanzan solas. | Los **marcadores** se quedan donde los dejas hasta que los mueves. |
+| La rama actual avanza al hacer un commit. | Los **marcadores** no avanzan al hacer un commit. Debes moverlos tú. |
 | Reflog | **Registro de operaciones**: cualquier operación se puede deshacer. |
 | Hash del commit | Un **ID de cambio** que no varía al reescribir el cambio. |
 
@@ -15,9 +15,9 @@ La insignia **Jujutsu-repo** de la barra de título indica que jj lee el reposit
 
 1. Edita archivos. Aparecen en **Cambios**; jj ya los ha registrado en **@**.
 2. Escribe lo que estás haciendo y pulsa **Editar descripción** (`jj describe`).
-3. Al terminar, pulsa **Commit** (`jj commit`). Encima empieza un cambio vacío.
-4. En **Marcadores**, haz clic derecho en tu marcador y elige **Avanzar el marcador a @**.
-5. Vuelve a hacer clic derecho, elige **Enviar marcador** y el remoto.
+3. Cuando termines, pulsa **Commit** (`jj commit`). jj crea un cambio vacío sobre el que acabas de completar.
+4. En **Historial**, haz clic derecho en el cambio que acabas de completar, debajo de **@**. Elige **Mover marcador aquí** y selecciona tu marcador. Si necesitas uno nuevo, elige **Crear marcador**.
+5. En **Marcadores**, haz clic derecho en el marcador, elige **Enviar marcador** y selecciona el remoto.
 
 ¿Te arrepientes? Abre **Registro de operaciones** y pulsa **Deshacer**.
 
@@ -37,9 +37,9 @@ Si la copia de trabajo cambia mientras tienes un borrador, elige **Usar el borra
 
 Abre la diferencia de un archivo, pulsa **Seleccionar cambios** y elige un bloque o algunas líneas:
 
-- **Mover al padre** las pone en el cambio de abajo (`jj squash`).
-- **Separar en un cambio nuevo** crea un cambio con su propia descripción (`jj split`).
-- **Descartar de este cambio** las elimina. El registro de operaciones las recupera.
+- **Mover** incorpora la selección al cambio que aparece debajo (`jj squash`).
+- **Separar** crea un cambio independiente con su propia descripción a partir de la selección (`jj split`).
+- **Descartar** elimina la selección. Puedes recuperarla con **Deshacer** en el registro de operaciones.
 
 No está disponible para archivos renombrados o en conflicto, ni por SSH.
 
@@ -92,7 +92,7 @@ Pulsa **Fetch** (`jj git fetch`). En un marcador remoto, clic derecho: **Seguir 
 ### Mover y enviar un marcador
 
 - En un commit: **Crear marcador** o **Mover marcador aquí**.
-- En un marcador: **Avanzar el marcador a @** o **Mover marcador a @**.
+- En un marcador: **Avanzar el marcador a @** o **Mover marcador a @**. Justo después de pulsar **Commit**, **@** es un cambio vacío sin descripción y jj no lo enviará. Usa **Mover marcador aquí** en el cambio que acabas de completar.
 - Para publicar: clic derecho, **Enviar marcador** y el remoto. El diálogo muestra primero la simulación; revisa los commits que se añaden o se pierden.
 
 Un marcador en conflicto ofrece **Elegir destino del marcador**.
@@ -120,7 +120,7 @@ La insignia **Jujutsu-repo** abre un menú: **Añadir espacio de trabajo**, **Ab
 - **Rutas dispersas**, en el menú de la insignia, elige qué conserva la copia de trabajo.
 - **Dejar de rastrear** sirve para archivos que una regla de ignorados cubre.
 - **Seguir el archivo** en un archivo ignorado del **Editor** empieza a rastrearlo.
-- Un **aviso de jj** significa que jj omitió un archivo, por ejemplo uno nuevo muy grande. El commit puede salir bien sin él.
+- El mensaje **Advertencia de jj** indica que jj omitió un archivo, por ejemplo porque era nuevo y muy grande. El commit puede completarse sin incluirlo.
 
 ## Git y jj juntos
 
@@ -130,7 +130,7 @@ En un repositorio con `.jj` y `.git`, elige **Abrir con Git** en el menú de la 
 
 ### Activar jj en un repositorio Git
 
-Ejecuta **Configurar jj aquí** desde la paleta de comandos, o elige jj al clonar.
+Ejecuta **Configurar jj aquí** desde la paleta de comandos o marca **Configurar jj junto a Git** en el formulario de clonación.
 
 ### Qué cambia aquí
 
