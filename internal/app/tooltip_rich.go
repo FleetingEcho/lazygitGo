@@ -23,6 +23,9 @@ type richTip struct {
 	// Icon makes the tip a colourful one: the icon, the title, the border
 	// and the Mono badges take the accent colour.
 	Icon *ui.SVG
+	// Borderless draws the Mono badges as tints alone, for a tip that is one
+	// badge and nothing else, where a second outline only boxes the first.
+	Borderless bool
 }
 
 // richTooltip gives anchor a tooltip of several parts. The tip is made each
@@ -54,6 +57,10 @@ func richTooltipBase(anchor ui.Element, name string, read func() richTip) {
 			title, mono, fill, border = s.Palette.Accent, s.Palette.Accent, 0.2, 0.65
 			t.Style(s.BorderColor(s.Palette.Accent.Alpha(0.7)))
 		}
+		edge := float32(1)
+		if tip.Borderless {
+			edge = 0
+		}
 		t.Children(func() {
 			ui.Column().Style(s.Gap(6)).Children(func() {
 				if tip.Title != "" || tip.Shortcut != "" {
@@ -83,7 +90,7 @@ func richTooltipBase(anchor ui.Element, name string, read func() richTip) {
 					ui.Column().Style(s.Gap(4)).Children(func() {
 						for _, value := range tip.Mono {
 							ui.Box().Style(s.Padding(2, 7), rounded, s.Background(s.Palette.Accent.Alpha(fill)),
-								s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(border))).Children(func() {
+								s.BorderWidth(edge), s.BorderColor(s.Palette.Accent.Alpha(border))).Children(func() {
 								text := ui.Text(value).Style(small, s.TextColor(mono))
 								if tip.Font != "" {
 									text.Style(s.Font(tip.Font))

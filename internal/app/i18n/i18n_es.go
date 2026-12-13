@@ -892,7 +892,6 @@ var spanish = map[string]string{
 	"Copied path":                                         "Ruta copiada",
 	"Copied absolute path":                                "Ruta absoluta copiada",
 	"Copied relative path":                                "Ruta relativa copiada",
-	"Copied repository path":                              "Ruta del repositorio copiada",
 	"Copied tag name":                                     "Nombre de la etiqueta copiado",
 	"Copied URL":                                          "URL copiada",
 	"Abort the current %s?":                               "¿Abortar el %s actual?",

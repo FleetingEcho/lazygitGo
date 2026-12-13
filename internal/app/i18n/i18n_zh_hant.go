@@ -892,7 +892,6 @@ var zhHant = map[string]string{
 	"Copied path":                                         "已複製路徑",
 	"Copied absolute path":                                "已複製絕對路徑",
 	"Copied relative path":                                "已複製相對路徑",
-	"Copied repository path":                              "已複製儲存庫路徑",
 	"Copied tag name":                                     "已複製標籤名稱",
 	"Copied URL":                                          "已複製 URL",
 	"Abort the current %s?":                               "中止目前的 %s？",
