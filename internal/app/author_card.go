@@ -17,6 +17,10 @@ import (
 
 const authorCardPicture = 300
 
+// authorPeriodCustom counts the days between two chosen dates, where the other
+// periods are indexes of contributorRanges.
+const authorPeriodCustom = -1
+
 type authorCardState struct {
 	open     bool
 	coAuthor bool
@@ -29,6 +33,13 @@ type authorCardState struct {
 	cancel  context.CancelFunc
 	loading bool
 	stats   authorStats
+	// times are the author's commit times, oldest first, which the chosen
+	// period counts: period, or from and to, both days included.
+	times    []int64
+	period   int
+	from, to time.Time
+	// picking shows the dialog that chooses the period.
+	picking bool
 }
 
 // authorStats is one author's part in the history of every branch.
@@ -36,11 +47,9 @@ type authorStats struct {
 	// commits is 0 when the history holds none under this name or email.
 	commits, total, rank, contributors int
 	first, last                        int64
-	// inPeriod counts the commits in period, an index of contributorRanges.
-	period, inPeriod int
 }
 
-func authorStatsFor(summary repository.ContributorSummary, author repository.Commit, period int, now time.Time) authorStats {
+func authorStatsFor(summary repository.ContributorSummary, author repository.Commit) (authorStats, []int64) {
 	found := -1
 	// The email says who; the name is the fallback for a mailmapped address.
 	for i, contributor := range summary.Contributors {
@@ -53,19 +62,45 @@ func authorStatsFor(summary repository.ContributorSummary, author repository.Com
 		}
 	}
 	if found < 0 {
-		return authorStats{}
+		return authorStats{}, nil
 	}
 	contributor := summary.Contributors[found]
 	stats := authorStats{
 		commits: contributor.Commits, total: summary.TotalCommits,
 		rank: found + 1, contributors: len(summary.Contributors),
 		first: contributor.FirstCommit, last: contributor.LastCommit,
-		period: period,
 	}
-	if within := contributorsInPeriod([]repository.Contributor{contributor}, period, now); len(within) > 0 {
-		stats.inPeriod = within[0].Commits
+	return stats, contributor.CommitTimes
+}
+
+// inPeriod counts the author's commits in the period chosen on the card.
+func (card *authorCardState) inPeriod(now time.Time) int {
+	if card.period == authorPeriodCustom {
+		day := func(t time.Time) time.Time {
+			year, month, date := t.Date()
+			return time.Date(year, month, date, 0, 0, 0, 0, time.Local)
+		}
+		from, to := day(card.from), day(card.to).AddDate(0, 0, 1)
+		return max(countTimesBetween(card.times, from.Unix(), to.Unix()), 0)
 	}
-	return stats
+	contributor := repository.Contributor{CommitTimes: card.times}
+	if within := contributorsInPeriod([]repository.Contributor{contributor}, card.period, now); len(within) > 0 {
+		return within[0].Commits
+	}
+	return 0
+}
+
+// choosePeriod changes what the card counts. A custom range starts as the last
+// week, to be moved from there.
+func (card *authorCardState) choosePeriod(period int, now time.Time) {
+	if period == authorPeriodCustom && card.period != authorPeriodCustom {
+		days := contributorRanges[contributorRangeWeek].days
+		if card.period >= 0 && card.period < len(contributorRanges) {
+			days = contributorRanges[card.period].days
+		}
+		card.from, card.to = now.AddDate(0, 0, 1-days), now
+	}
+	card.period = period
 }
 
 func (a *app) openAuthorCard(author repository.Commit, coAuthor bool) {
@@ -73,7 +108,8 @@ func (a *app) openAuthorCard(author repository.Commit, coAuthor bool) {
 	card := &a.authorCard
 	card.seq++
 	card.open, card.coAuthor, card.author, card.listed = true, coAuthor, author, false
-	card.stats, card.loading = authorStats{}, false
+	card.stats, card.times, card.loading = authorStats{}, nil, false
+	card.period = contributorRangeWeek
 	session, ok := a.session.(contributorSummarySession)
 	if !ok {
 		return
@@ -93,7 +129,7 @@ func (a *app) openAuthorCard(author repository.Commit, coAuthor bool) {
 			// The card stands without the figures, so a failed read only
 			// leaves them out.
 			if err == nil {
-				card.stats = authorStatsFor(summary, author, contributorRangeWeek, time.Now())
+				card.stats, card.times = authorStatsFor(summary, author)
 			}
 			return card.open
 		})
@@ -106,16 +142,21 @@ func (a *app) closeAuthorCard() {
 		card.cancel()
 		card.cancel = nil
 	}
-	card.open = false
+	card.open, card.picking = false, false
 }
 
 // openListedAuthorCard shows a card whose figures the caller already has.
-func (a *app) openListedAuthorCard(author repository.Commit, stats authorStats) {
+func (a *app) openListedAuthorCard(author repository.Commit, stats authorStats, times []int64, period int) {
 	a.closeAuthorCard()
 	card := &a.authorCard
 	card.seq++
 	card.open, card.coAuthor, card.author, card.listed = true, false, author, true
-	card.stats, card.loading = stats, false
+	card.stats, card.times, card.loading = stats, times, false
+	// The whole history is shown anyway, so the card opens on a week then.
+	if period < 0 || period >= len(contributorRanges) || contributorRanges[period].days == 0 {
+		period = contributorRangeWeek
+	}
+	card.period = period
 }
 
 // authorCardTrigger is the row naming an author, lit under the pointer and
@@ -132,7 +173,12 @@ func (a *app) authorCardTrigger(author repository.Commit, coAuthor bool) ui.Elem
 
 func (a *app) authorCardModal(listed bool) {
 	card := &a.authorCard
-	closeCard := a.closeAuthorCard
+	// A press in the period dialog is outside this one, and must not close it.
+	closeCard := func() {
+		if !card.picking {
+			a.closeAuthorCard()
+		}
+	}
 	a.actionDialog(func() bool { return card.open && card.listed == listed && a.confirm == nil }, 380, "Author details", closeCard,
 		func(_, _ ui.Element) {
 			a.dialogHeader(personIcon, tr("Author details"), func() string {
@@ -144,18 +190,24 @@ func (a *app) authorCardModal(listed bool) {
 				}
 				return tr("Author of this commit")
 			}, "Close author details", closeCard)
-			// A commit holds slices, so the card is remade by its number.
-			ui.DynamicOn(live(func() uint64 { return card.seq }), func(uint64) {
-				author := card.author
-				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-					a.authorCardPicture(author)
-					ui.Text(authorLabel(author.AuthorName, author.AuthorEmail)).
-						Style(s.FontSize(18), s.FontWeight(s.Bold), s.MaxWidth(s.Percent(100)))
-					a.authorEmailRow(author.AuthorEmail)
+			// The header stays put; what is under it scrolls in a short window.
+			ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 12, 0, 12), s.NoShrink(true)).Children(func() {
+					// A commit holds slices, so the card is remade by its number.
+					ui.DynamicOn(live(func() uint64 { return card.seq }), func(uint64) {
+						author := card.author
+						ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+							a.authorCardPicture(author)
+							ui.Text(authorLabel(author.AuthorName, author.AuthorEmail)).
+								Style(s.FontSize(18), s.FontWeight(s.Bold), s.MaxWidth(s.Percent(100)))
+							a.authorEmailRow(author.AuthorEmail)
+						})
+					})
+					a.authorCardStats()
 				})
 			})
-			a.authorCardStats()
 		})
+	a.authorPeriodDialog(listed)
 }
 
 // authorCardPicture is the photo at its largest, with the one the lists already
@@ -202,18 +254,92 @@ func (a *app) authorCardStats() {
 			return
 		}
 		ui.Divider().Style(s.Width(s.Fill))
-		if period := now.stats.period; period >= 0 && period < len(contributorRanges) && contributorRanges[period].days != 0 {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-				ui.Text(tr(contributorRanges[period].label)).Style(s.FontWeight(s.Bold))
-				ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-					ui.Text(tr("Commits")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
-					ui.Text(fmt.Sprintf("%d", now.stats.inPeriod)).Style(s.SingleLine(true))
-				})
-				ui.Divider().Style(s.Width(s.Fill))
-				ui.Text(tr("All history")).Style(s.FontWeight(s.Bold))
-			})
-		}
+		a.authorCardPeriod()
+		ui.Divider().Style(s.Width(s.Fill))
+		ui.Text(tr("All history")).Style(s.FontWeight(s.Bold), s.AlignSelf(s.Start))
 		authorStatLines(now.stats)
+	})
+}
+
+// periodLabel names what the card counts.
+func (card *authorCardState) periodLabel() string {
+	if card.period >= 0 && card.period < len(contributorRanges) {
+		return tr(contributorRanges[card.period].label)
+	}
+	return card.from.Format(time.DateOnly) + " → " + card.to.Format(time.DateOnly)
+}
+
+// authorCardPeriod is the count for the chosen period, whose underlined name
+// opens the dialog that changes it.
+func (a *app) authorCardPeriod() {
+	card := &a.authorCard
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		name := navButtonBase().Label(tr("Contributor period")).OnClick(handler(func() { card.picking = true }))
+		name.Style(s.AlignSelf(s.Start), s.Padding(0), s.Cursor(s.CursorPointer), cockpitRadius(0),
+			s.Hover(s.Background(s.Palette.SurfaceHover)))
+		name.Children(func() {
+			ui.Text(live(card.periodLabel)).Style(s.FontWeight(s.Bold), s.Underline(true), s.SingleLine(true))
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+			ui.Text(tr("Commits")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
+			ui.Text(live(func() string { return fmt.Sprintf("%d", card.inPeriod(time.Now())) })).Style(s.SingleLine(true))
+		})
+	})
+}
+
+// authorPeriodDialog chooses the card's period: a button for each usual one,
+// and two dates for any other.
+func (a *app) authorPeriodDialog(listed bool) {
+	card := &a.authorCard
+	done := func() { card.picking = false }
+	shown := func() bool { return card.open && card.picking && card.listed == listed && a.confirm == nil }
+	a.actionDialog(shown, 360, "Time range", done, func(_, _ ui.Element) {
+		a.dialogHeader(historyIcon, tr("Time range"), func() string {
+			return contributorCountLabel(card.inPeriod(time.Now()))
+		}, "Close time range", done)
+		ui.DynamicOn(live(func() int { return card.period }), func(current int) {
+			choice := func(period int, name string) {
+				active := period == current
+				button := navButtonBase().Label(name).Selected(active)
+				button.Style(s.Padding(5, 14), s.Radius(999), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+				color := s.Palette.TextMuted
+				if active {
+					color = s.Palette.Accent
+					look := s.Of(s.Background(s.Palette.Accent.Alpha(0.18)), s.BorderColor(s.Palette.Accent.Alpha(0.6)))
+					button.Style(look, s.Checked(look))
+				} else {
+					button.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+				}
+				button.Children(func() { ui.Text(name).Style(s.TextColor(color), s.SingleLine(true)) })
+				button.OnClick(handler(func() {
+					card.choosePeriod(period, time.Now())
+					// The dates are still to be set for a range of one's own.
+					if period != authorPeriodCustom {
+						done()
+					}
+				}))
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+				for index, spec := range contributorRanges {
+					if spec.days != 0 {
+						choice(index, tr(spec.label))
+					}
+				}
+				choice(authorPeriodCustom, tr("Custom range"))
+			})
+			if current != authorPeriodCustom {
+				return
+			}
+			date := func(caption string, value *time.Time) {
+				recordedInput(ui.DateInput(bind(value))).Label(trf("%s date", caption)).Tooltip(caption).
+					Style(s.Grow(1), s.MinWidth(0))
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				date(tr("From"), &card.from)
+				ui.Text("→").Style(s.TextColor(s.Palette.TextMuted))
+				date(tr("To"), &card.to)
+			})
+		})
 	})
 }
 

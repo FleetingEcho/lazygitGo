@@ -458,7 +458,7 @@ func (s *shell) contributorProfile(shown repository.Contributor, alone bool) {
 		return
 	}
 	author := repository.Commit{AuthorName: shown.Name, AuthorEmail: shown.Email}
-	stats := s.contributorStats(author)
+	stats, _ := s.contributorStats(author)
 	ui.Row().Style(st.Width(st.Fill), st.Wrap(true), st.Gap(24), st.Align(st.Center), st.Justify(st.Center),
 		st.Padding(20, 8), st.NoShrink(true)).Children(func() {
 		a.authorCardPicture(author)
@@ -481,12 +481,12 @@ func (s *shell) contributorProfile(shown repository.Contributor, alone bool) {
 
 // contributorStats counts an author against the whole history the list was
 // read from.
-func (s *shell) contributorStats(author repository.Commit) authorStats {
+func (s *shell) contributorStats(author repository.Commit) (authorStats, []int64) {
 	summary := repository.ContributorSummary{Contributors: s.activity.contributors.list}
 	for _, contributor := range summary.Contributors {
 		summary.TotalCommits += contributor.Commits
 	}
-	return authorStatsFor(summary, author, s.activity.contributors.period, time.Now())
+	return authorStatsFor(summary, author)
 }
 
 func (s *shell) openContributorCard(contributor repository.Contributor) {
@@ -495,7 +495,8 @@ func (s *shell) openContributorCard(contributor repository.Contributor) {
 		return
 	}
 	author := repository.Commit{AuthorName: contributor.Name, AuthorEmail: contributor.Email}
-	a.openListedAuthorCard(author, s.contributorStats(author))
+	stats, times := s.contributorStats(author)
+	a.openListedAuthorCard(author, stats, times, s.activity.contributors.period)
 }
 
 func (s *shell) contributorCardOpen() bool {
