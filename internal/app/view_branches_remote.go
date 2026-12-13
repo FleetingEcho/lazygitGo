@@ -383,11 +383,12 @@ func (a *app) showEmptyRemoteGroup() bool {
 // emptyRemoteGroup says what is missing and offers to add the first remote.
 func (a *app) emptyRemoteGroup() {
 	ui.DynamicOn(live(func() bool { return len(a.snapshot.Remotes) == 0 }), func(none bool) {
-		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(10, 8)).Children(func() {
-			message := tr("No remote branches yet. Push or fetch to see them.")
-			if none {
-				message = tr("Add a remote to push this repository and share it.")
-			}
+		message := tr("No remote branches yet. Push or fetch to see them.")
+		if none {
+			message = tr("Add a remote to push this repository and share it.")
+		}
+		// A region of its own, or the arrows cannot reach the button.
+		a.emptyRegion("empty-remotes", message, ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(10, 8))).Children(func() {
 			ui.Text(message).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 			if none {
 				lineButton(tr("Add remote")).Label(tr("Add the first remote")).OnClick(handler(a.openAddRemote))
