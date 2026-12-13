@@ -63,7 +63,11 @@ type codeDocument struct {
 	diskPath      string
 	readOnly      bool
 	state         *editor.State
-	markdown      *codeMarkdownEditor
+	// views are the columns\' editor states while several show the file, state
+	// among them. See code_views.go.
+	views           map[int]*editor.State
+	lineAnnotations []editor.LineAnnotation
+	markdown        *codeMarkdownEditor
 	// discardedVersion is the buffer version the user chose Don't Save for:
 	// at that version the buffer is kept out of the recovery file.
 	discardedVersion uint64
@@ -257,14 +261,9 @@ type codeState struct {
 	pendingMoveTarget   string
 
 	documents map[string]*codeDocument
-	tabs      []string
-	active    string
-	activeTab int
-	// preview is the one temporary tab replaced by the next ordinary open.
-	// Editing or explicitly pinning that document clears this marker.
-	preview string
-	// tabScroll is how far the strip of tabs is scrolled.
-	tabScroll *ui.ScrollState
+	// codeColumn is the focused column: its tabs and active file.
+	codeColumn
+	codeColumns
 	// cachedPreviews holds detached preview documents, oldest first.
 	cachedPreviews []*codeDocument
 	back           []codeNavigationLocation
@@ -406,11 +405,8 @@ func (a *app) resetCode() {
 	a.code.recoveryEntries = nil
 	a.code.recoveryInput = nil
 	a.code.recoveryInputValid = false
-	a.code.tabs = nil
+	a.code.codeColumn, a.code.codeColumns = codeColumn{}, codeColumns{}
 	a.code.lastFileRestored = false
-	a.code.active = ""
-	a.code.activeTab = 0
-	a.code.preview = ""
 	a.code.back = nil
 	a.code.forward = nil
 	a.code.sidebar = codeSidebarFiles
@@ -915,6 +911,10 @@ func (a *app) openCodeLocationMode(path string, line, column int, pinned bool) {
 
 func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, line, column int, pinned bool) {
 	a.pinModifiedCodePreview()
+	// A file open in another column is shown there.
+	if !slices.Contains(a.code.tabs, path) {
+		a.code.setFocus(a.code.tabColumn(path))
+	}
 	if a.code.documents == nil {
 		a.code.documents = make(map[string]*codeDocument)
 	}
@@ -963,6 +963,8 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	document.pendingSelection = false
 	document.pendingSearchOptions = workspaceSearchOptions{}
 	a.code.active = path
+	// A jump to a line goes to the view in this column.
+	a.adoptFocusedCodeView()
 	if diskPath == "" && !readOnly {
 		a.rememberCodeFile(path)
 	}
@@ -1296,8 +1298,10 @@ func codeDocumentModified(document *codeDocument) bool {
 }
 
 func (a *app) pinModifiedCodePreview() {
-	if codeDocumentModified(a.code.documents[a.code.preview]) {
-		a.code.preview = ""
+	for i := range a.code.columnCount() {
+		if column := a.code.columnAt(i); codeDocumentModified(a.code.documents[column.preview]) {
+			column.preview = ""
+		}
 	}
 }
 
@@ -1305,6 +1309,9 @@ func (a *app) pinModifiedCodePreview() {
 // temporary one that the next file replaces. There is one temporary tab at most,
 // so the one there was closes. A file with unsaved text stays kept.
 func (a *app) toggleCodeTabPreview(path string) {
+	if !slices.Contains(a.code.tabs, path) {
+		a.code.setFocus(a.code.tabColumn(path))
+	}
 	if a.code.preview == path {
 		a.code.preview = ""
 		return
@@ -1381,7 +1388,7 @@ func (a *app) confirmCodeChanges(paths []string, run func()) {
 
 func (a *app) dirtyCodePaths() []string {
 	var paths []string
-	for _, path := range a.code.tabs {
+	for _, path := range a.code.allTabs() {
 		if codeDocumentModified(a.code.documents[path]) {
 			paths = append(paths, path)
 		}
@@ -1393,8 +1400,18 @@ func (a *app) closeCodeFiles(paths []string) {
 	if a.code.fileOperationBusy {
 		return
 	}
-	a.confirmCodeChanges(paths, func() {
-		for _, path := range paths {
+	// A file another column also holds only loses this column's tab: nothing of
+	// it is lost, so there is nothing to ask.
+	var last []string
+	for _, path := range paths {
+		if holding := a.codeColumnsHolding(path); len(holding) > 1 && slices.Contains(a.code.tabs, path) {
+			a.closeCodeTab(path, a.code.id)
+		} else {
+			last = append(last, path)
+		}
+	}
+	a.confirmCodeChanges(last, func() {
+		for _, path := range last {
 			a.removeCodeDocument(path)
 		}
 	})
@@ -1421,34 +1438,34 @@ func (a *app) removeCodeDocument(path string) {
 	a.closeCodeBlameDetailsFor(document)
 	invalidateCodeBlame(document)
 	delete(a.code.documents, path)
-	if a.code.preview == path {
-		a.code.preview = ""
+	for _, column := range a.codeColumnsHolding(path) {
+		a.dropCodeTab(path, column)
 	}
-	for index, candidate := range a.code.tabs {
-		if candidate != path {
-			continue
-		}
-		activeRemoved := a.code.active == path
-		a.code.tabs = append(a.code.tabs[:index], a.code.tabs[index+1:]...)
-		if len(a.code.tabs) == 0 {
-			a.code.active = ""
-			a.code.activeTab = 0
-			// Nothing is open: the next visit starts at the folder, not at a file.
-			a.rememberCodeFile("")
-			return
-		}
-		if activeRemoved {
-			a.code.active = a.code.tabs[min(index, len(a.code.tabs)-1)]
-		}
-		// Removing an inactive tab to the active one's left shifts activeTab;
-		// resolve it by path instead of accidentally switching documents.
-		for activeTab, tab := range a.code.tabs {
-			if tab == a.code.active {
-				a.code.activeTab = activeTab
-				return
-			}
-		}
+}
+
+// closeCodeTab takes a file's tab out of one column, leaving the file open in
+// the others.
+func (a *app) closeCodeTab(path string, column int) {
+	a.dropCodeTab(path, column)
+	a.trimCodeViews(path)
+	a.adoptFocusedCodeView()
+	redraw()
+}
+
+func (a *app) dropCodeTab(path string, column int) {
+	index := a.code.columnIndex(column)
+	if index < 0 {
 		return
+	}
+	held := a.code.columnAt(index)
+	held.dropTab(path)
+	if len(held.tabs) > 0 {
+		return
+	}
+	a.code.removeColumn(index)
+	if len(a.code.allTabs()) == 0 {
+		// Nothing is open: the next visit starts at the folder, not at a file.
+		a.rememberCodeFile("")
 	}
 }
 

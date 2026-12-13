@@ -216,8 +216,16 @@ var spanish = map[string]string{
 	"Tabs":                         "Pestañas",
 	"Open a new tab or the picker": "Abrir una pestaña nueva o el selector",
 	"Close the active tab":         "Cerrar la pestaña activa",
-	"Switch to the next tab":       "Cambiar a la pestaña siguiente",
-	"Switch to the previous tab":   "Cambiar a la pestaña anterior",
+	"Split the editor right":       "Dividir el editor a la derecha",
+	"Split the editor down":        "Dividir el editor hacia abajo",
+	"Split Down":                   "Dividir abajo",
+	"Split the editor right (Alt-click: down)": "Dividir el editor a la derecha (Alt+clic: abajo)",
+	"Split Right":                "Dividir a la derecha",
+	"Close column":               "Cerrar columna",
+	"Editor column":              "Columna del editor",
+	"Resize editor columns":      "Cambiar el ancho de las columnas del editor",
+	"Switch to the next tab":     "Cambiar a la pestaña siguiente",
+	"Switch to the previous tab": "Cambiar a la pestaña anterior",
 
 	// Crash screen.
 	"This window hit an unexpected problem": "Esta ventana tuvo un problema inesperado",

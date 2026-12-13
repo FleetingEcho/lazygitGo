@@ -21,7 +21,8 @@ func (a *app) trimCodePreviewCache() {
 	var bytes int64
 	for i := len(a.code.cachedPreviews) - 1; i >= 0; i-- {
 		document := a.code.cachedPreviews[i]
-		if a.code.documents[document.path] != document {
+		// A column may still show a file that another one's preview let go.
+		if a.code.documents[document.path] != document || a.code.tabColumn(document.path) >= 0 {
 			a.forgetCachedCodePreview(document)
 			continue
 		}

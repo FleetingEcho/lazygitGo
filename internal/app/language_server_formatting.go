@@ -229,9 +229,7 @@ func (a *app) completeCodeFormatting(request codeFormattingRequest, name string,
 		}
 		if len(edits) > 0 {
 			document.state.Buffer.Edit(edits...)
-			if a.code.preview == document.path {
-				a.code.preview = ""
-			}
+			a.keepCodeTab(document.path)
 		}
 		return true
 	})

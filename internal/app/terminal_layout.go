@@ -147,6 +147,11 @@ func (a *app) terminalLayoutNodeView(layout *terminalLayoutNode, node int) {
 // The transparent grip retains its pointer area while nothing is painted.
 func terminalSplitWithGrip(value *float32, vertical bool, reset float32,
 	node int, first, second func()) ui.Element {
+	return splitWithGrip(trf("%s %d", tr("Resize terminal split"), node+1), value, vertical, reset, first, second)
+}
+
+// splitWithGrip is two panes and the seam between them, which its grip drags.
+func splitWithGrip(label string, value *float32, vertical bool, reset float32, first, second func()) ui.Element {
 	host := ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
 	if vertical {
 		host.Style(s.Width(s.Fill))
@@ -213,7 +218,7 @@ func terminalSplitWithGrip(value *float32, vertical bool, reset float32,
 			return s.Attr{}
 		}))
 
-		grip := ui.Box().Label(trf("%s %d", tr("Resize terminal split"), node+1)).Tooltip(tr("Drag to resize"))
+		grip := ui.Box().Label(label).Tooltip(tr("Drag to resize"))
 		grip.Style(s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Dynamic(func() s.Attr {
 				at := shown() - paneResizeGripWidth/2

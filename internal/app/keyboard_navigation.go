@@ -77,6 +77,15 @@ func (a *app) focusPendingPane(settled bool) {
 		return
 	}
 	focus := func(id string) bool {
+		// Every column has an editor; the focused column's is the one meant.
+		if id == "code-editor" && a.code.columnCount() > 1 {
+			element, ok := a.code.editors[a.code.id]
+			if !ok || !element.Valid() {
+				return false
+			}
+			element.Focus()
+			return element.FocusWithin()
+		}
 		for _, p := range a.visibleKeyboardPanes() {
 			if p.id == id && p.handle != nil {
 				p.handle.Focus()

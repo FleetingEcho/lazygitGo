@@ -88,7 +88,18 @@ func (a *app) queueCodeTabClose(kind codeTabCloseKind, path string) {
 	a.applyPendingCodeActions()
 }
 
-func (a *app) codeTabMenu(m *ui.Menu, path string, index int, services uiServices) {
+func (a *app) codeTabMenu(m *ui.Menu, id int, path string, index int, services uiServices) {
+	// The menu is of the column whose tab was pressed.
+	a.focusCodeColumn(id)
+	m.Item(tr("Split Right")).Disabled(a.code.columnCount() >= maxCodeColumns).OnClick(a.on(func() {
+		a.splitCodeTab(path, id, codeSideRight)
+		a.focusPane("code-editor")
+	}))
+	m.Item(tr("Split Down")).Disabled(a.code.columnCount() >= maxCodeColumns).OnClick(a.on(func() {
+		a.splitCodeTab(path, id, codeSideDown)
+		a.focusPane("code-editor")
+	}))
+	m.Separator()
 	m.Item(tr("Close Tab")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() {
 		a.queueCodeTabClose(codeTabCloseOne, path)
 	}))
@@ -526,14 +537,14 @@ func (a *app) completeCodeFileOperation(kind codeFileOperationKind, source, dest
 		a.revealCodeDirectory(destination)
 		return
 	case codeFileDelete:
-		for _, candidate := range append([]string(nil), a.code.tabs...) {
+		for _, candidate := range a.code.allTabs() {
 			if codePathWithin(candidate, source) {
 				a.discardCodeDocument(candidate)
 			}
 		}
 		a.rekeyCodeDirectories(source, "")
 	case codeFileRename, codeFileMove:
-		for _, candidate := range append([]string(nil), a.code.tabs...) {
+		for _, candidate := range a.code.allTabs() {
 			if codePathWithin(candidate, source) {
 				a.rekeyCodeDocument(candidate, relocateCodePath(candidate, source, destination))
 			}
@@ -568,9 +579,6 @@ func (a *app) rekeyCodeDocument(source, destination string) {
 		return
 	}
 	delete(a.code.documents, source)
-	if a.code.preview == source {
-		a.code.preview = destination
-	}
 	a.closeCodeBlameDetailsFor(document)
 	document.path = destination
 	document.generation++
@@ -593,13 +601,19 @@ func (a *app) rekeyCodeDocument(source, destination string) {
 	} else {
 		a.requestCodeBlame(document)
 	}
-	for index, candidate := range a.code.tabs {
-		if candidate == source {
-			a.code.tabs[index] = destination
+	for i := range a.code.columnCount() {
+		column := a.code.columnAt(i)
+		for index, candidate := range column.tabs {
+			if candidate == source {
+				column.tabs[index] = destination
+			}
 		}
-	}
-	if a.code.active == source {
-		a.code.active = destination
+		if column.active == source {
+			column.active = destination
+		}
+		if column.preview == source {
+			column.preview = destination
+		}
 	}
 }
 

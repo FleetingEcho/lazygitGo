@@ -146,6 +146,8 @@ var (
 	terminalDockIconTop    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="2.5" width="11" height="11" rx="1.4"/><path d="M3.5 3.5h9v4h-9z" fill="currentColor" stroke="none"/></svg>`))
 	commandIcon            = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m8.7 1-5.7 8h4.4L6.3 15l6.7-9Z"/></svg>`))
 	splitIcon              = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1.4"/><path d="M8 2.5v11"/></svg>`))
+	// The preview of a document: a page with its heading boxed.
+	markdownPreviewIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="1.75" width="12.5" height="12.5" rx="2.2"/><rect x="4.25" y="4.5" width="7.5" height="2.5" rx=".6"/><path d="M4.5 10.75h3"/><circle cx="10.75" cy="10.75" r="1.1"/></svg>`))
 	// markdownEditIcon widens the preview into an editor.
 	markdownEditIcon = widenIcon
 	// markdownFoldIcon narrows the editor back to the side-by-side preview.

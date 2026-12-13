@@ -120,9 +120,7 @@ func (a *app) beginCommitBlame(commit repository.Commit, path string) {
 	if document == nil {
 		return
 	}
-	if a.code.preview == path {
-		a.code.preview = ""
-	}
+	a.keepCodeTab(path)
 	document.blameEnabled = true
 	if document.state != nil {
 		document.state.HoverDelay = codeBlameHoverDelay
