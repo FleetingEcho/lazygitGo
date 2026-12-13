@@ -154,7 +154,7 @@ func TestAttentionOperationsRequireConfirmationAndCancel(t *testing.T) {
 		{"apply stash file", func(a *app) {
 			a.applyStashFile(repository.Stash{Index: 0, Name: "saved work"}, repository.CommitFile{Path: "one.txt"})
 		}},
-		{"amend", func(a *app) { a.commitAmend = true; a.commitSummary = "amended"; a.beginCommit() }},
+		{"amend", func(a *app) { a.openCommitForm(true); a.commitSummary = "amended"; a.beginCommit() }},
 		{"remote edit", func(a *app) {
 			a.remoteOriginalName = "origin"
 			a.remoteName = "backup"
