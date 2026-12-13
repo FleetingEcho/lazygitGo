@@ -90,16 +90,40 @@ Use only harmless commands.
 - [ ] No mode or `Tab` action moves Git's HEAD, creates a Git branch or writes the index
 - [ ] `#` commit actions offer no checkout, cherry-pick or revert
 
-## Known issues
+## Last results
 
-All are fixed or did not reproduce, and covered by
-`internal/app/command_palette_safety_test.go`. Nothing here has been run by
-hand; sections 1 to 7 still apply.
+2026-12-12, macOS, isolated QA app, safety journal on. Snapshots of the
+`changes`, `branches` and `jj` repositories matched their baselines afterwards.
 
-| Issue | Status |
+Passed:
+
+- Open from the toolbar, search, disabled reasons, Up/Down, Tab, Enter
+- Discard all, pull and branch delete only opened a confirmation; Cancel changed nothing
+- Stash staged refused a partly edited staged file and changed nothing
+- `/` stage with the named file hidden by the Changes search: only that file was staged; Undo restored it
+- `@`, `#` with commit actions, `^`, `~`
+- `!`: run, live output, Cancel stops child processes
+- Recent, rerunning a delete entry (confirmation first), pin kept after a restart
+- jj: no stash, checkout or cherry-pick rows; `@` only opens the Graph
+
+Found and fixed:
+
+| Issue | Fix |
 | --- | --- |
-| jj repository: "Checkout the chosen commit as a new branch" was listed and enabled | Fixed: absent in jj |
-| jj repository: `@` remote branch checkout has no jj check | Not a bug: `@` offers only "Open in graph" rows, with no `Tab` actions |
-| jj repository: a `/` changed file offered "Stage or unstage this file", which writes the Git index | Fixed: absent in jj |
-| "Stage or unstage this file" acted on the selected file or diff lines when the named row was filtered out or folded away, and unstaged a partly staged file | Fixed: acts on the whole named file; stages it if any of it is unstaged |
-| Stash apply/pop entries were identified by position, so a pin or a Recent rerun could mean another stash | Fixed: identified by stash commit. Pins and Recent entries saved before the fix no longer run a stash command and must be pinned again |
+| `@` listed remote branches first, so `Enter` on an empty search meant a detached checkout | Local branches lead |
+| Cancelling a shell command reported "Command failed" | No failure notice after Cancel |
+| Recent counted every repository's entries while listing one | Counts the listed repository |
+| A Recent entry such as "Delete this branch" did not name its target | The entry names the branch, file or commit |
+
+Noticed, not changed: `%` without Git hosting set up says "No commands match
+your search", with a separate setup notice.
+
+Not run: `Cmd+Shift+P` and `Cmd+P` themselves, opening over dialogs and forms,
+PageUp/PageDown, narrow window, stash apply and pop, Save as command, history
+filter, multi-select, clear and pause, SSH workspaces, and most single commands
+in section 3.
+
+Earlier issues from code reading are fixed and covered by
+`internal/app/command_palette_safety_test.go`: jj offered branch checkout and
+index writes; `/` stage could act on another file; stash commands were
+identified by position (pins saved before the fix must be pinned again).
