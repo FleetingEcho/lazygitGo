@@ -685,6 +685,8 @@ type gitSession struct {
 	mainBranches       *git_commands.MainBranches
 	commitMainBranches *git_commands.MainBranches
 	hashPool           *utils.StringPool
+	// prefetched is the history being read ahead of the first details.
+	prefetched atomic.Pointer[commitPrefetch]
 	// reviewMu keeps a read-modify-write of the repository's review file together.
 	reviewMu sync.Mutex
 	// commitTotalsMu serializes immutable per-hash statistics reads and the
@@ -1154,7 +1156,7 @@ func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publis
 	if core != nil {
 		ctx = core.ReadContext(ctx)
 	}
-	commits, err := s.snapshotCommits(ctx, SnapshotCommitLimit, 0)
+	commits, err := s.openingCommits(ctx)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("load recent commits: %w", err)
 	}
