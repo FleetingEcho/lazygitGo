@@ -170,7 +170,9 @@ func (s *shell) dynamicCommandSpecs(ctx commandContext) []commandSpec {
 		for _, branch := range a.snapshot.Branches {
 			branch := branch
 			name := branchDisplay(branch)
-			score := 0
+			// Local branches lead: Enter on a remote one detaches HEAD, so it
+			// must not be what an empty search has selected.
+			score := 20
 			detail := "Check out this branch"
 			if branch.Head {
 				score = 1000

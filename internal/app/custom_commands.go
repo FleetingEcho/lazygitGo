@@ -363,6 +363,9 @@ func (a *app) startCustomCommand(command, label string) uint64 {
 	// already open; completion will replace Running with the command's result.
 	a.update(func() {})
 	done := func(output string, failed bool) {
+		// Read before the job's deferred cancel: only the user's Cancel, or a
+		// closing repository, has ended the context by now.
+		cancelled := ctx.Err() != nil
 		complete(output, failed)
 		a.update(func() {
 			if job == a.customCommandSeq {
@@ -370,6 +373,11 @@ func (a *app) startCustomCommand(command, label string) uint64 {
 				a.customCommandCancel = nil
 			}
 			if generation != a.generation || a.commandLog != commandLog || a.snapshot.Root != root {
+				return
+			}
+			// A command the user stopped did not fail.
+			if failed && cancelled {
+				a.requestQuietRefresh()
 				return
 			}
 			if failed {

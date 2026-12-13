@@ -326,7 +326,7 @@ func (s *shell) invokeCommandAction(id commandID, action int) commandInvokeResul
 		mode, _ := commandQueryMode(query)
 		if mode != '!' && result.Label != "" && !strings.HasPrefix(string(id), "commits/guide/") &&
 			id != "history/search-typed-code-changes" {
-			entry := paletteHistoryEntry{Kind: paletteHistoryCommand, Text: result.Label, Command: id, Query: query, Action: action}
+			entry := paletteHistoryEntry{Kind: paletteHistoryCommand, Text: paletteHistoryLabel(id, result.Label, action), Command: id, Query: query, Action: action}
 			if target != nil {
 				entry.Commit = &target.commit
 			} else if picked := s.palette.target; strings.HasPrefix(string(id), "history/commit/") && picked != nil {

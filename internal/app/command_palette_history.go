@@ -461,7 +461,7 @@ func (s *shell) paletteHistoryToolbar(multi bool) {
 				h.focusList = true
 			})).Children(func() { ui.Icon(selectCommitsIcon).Style(st.FontSize(14)) })
 			ui.Text(tr("Newest first")).Style(st.TextColor(st.Palette.TextMuted))
-			ui.Badge(live(func() string { return trf("%d items", len(h.Entries)) })).Tooltip(tr("Entries saved in Recent"))
+			ui.Badge(live(func() string { return trf("%d items", len(s.inThisWorkspace(h.Entries))) })).Tooltip(tr("Entries saved in Recent"))
 		}
 		ui.Spacer()
 		if multi {
@@ -543,6 +543,23 @@ func (s *shell) paletteHistoryLimitSelect() {
 	recordedInput(ui.Select(chosen, labels)).Label(tr("Entries to keep")).
 		Tooltip(live(func() string { return trf("Keep latest %d", h.limit()) })).
 		Style(st.Width(76), st.Height(26)).Disabled(liveBool(func() bool { return h.loadFailed }))
+}
+
+// paletteHistoryLabel names what a row's action was run on: "Delete this
+// branch" alone does not say which.
+func paletteHistoryLabel(id commandID, label string, action int) string {
+	if action == 0 {
+		return label
+	}
+	for _, prefix := range []string{"branches/checkout/", "branches/remote/", "files/select/", "files/history/", "files/open/"} {
+		if name, ok := strings.CutPrefix(string(id), prefix); ok {
+			return label + ": " + name
+		}
+	}
+	if hash, ok := strings.CutPrefix(string(id), "history/commit/"); ok {
+		return label + ": " + hash[:min(len(hash), 7)]
+	}
+	return label
 }
 
 func paletteHistoryText(entry paletteHistoryEntry) string {
