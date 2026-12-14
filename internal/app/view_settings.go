@@ -787,6 +787,7 @@ func (a *app) behaviorSettings() {
 			})
 			ui.Divider()
 			field("Show diffs side by side", &a.settings.DiffSplit)
+			inverted("Show tabs above diffs", "The files you have open, above the diff of Changes, commits and comparisons. Turn it off to give the code more room.", &a.settings.HideDiffTabs)
 			preference("Wrap long diff lines", "", func() bool { return a.settings.DiffWrap }, func(on bool) {
 				a.settings.DiffWrap, a.settings.DiffWrapConfigured = on, true
 			})

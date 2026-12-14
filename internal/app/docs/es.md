@@ -176,6 +176,8 @@ Si hay algo que parece una clave, `.env` o un archivo de más de 10 MB, se pregu
 - **Historial**: commits de la rama actual, con archivos y diffs.
 - **Grafo**: el árbol de ramas, de la actual o de todas.
 
+Los archivos que abres quedan como pestañas sobre el diff: un clic muestra la vista previa y un doble clic la conserva. **Modo zen**, el botón de arriba a la derecha del diff, lo muestra solo en una ventana grande. Desactiva **Configuración → Comportamiento → Mostrar pestañas sobre los diffs** para tener más espacio.
+
 Filtra por mensaje, autor, rama y ruta. Guarda las combinaciones que uses a menudo en **Filtros guardados**. Con **Buscar cambios de código** puedes buscar directamente en el código añadido o eliminado.
 
 ### Reescribir la historia

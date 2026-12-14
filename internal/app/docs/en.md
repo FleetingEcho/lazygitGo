@@ -176,6 +176,8 @@ If the staged changes look like a key or token, include `.env`, or a file over 1
 - **History**: the commits of the current branch, with their files and diffs.
 - **Graph**: the branch graph, for the current branch or all branches.
 
+The files you open stay as tabs above the diff: a click previews a file, a double click keeps it. **Zen mode**, the button at the top right of a diff, shows the diff on its own in a large window. Turn off **Settings → Behavior → Show tabs above diffs** for more room.
+
 The filter takes message, author, branch and path; keep the ones you repeat under **Saved filters**. **Search code changes** searches the changed code itself.
 
 ### Rewrite history

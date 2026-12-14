@@ -354,7 +354,7 @@ func diffTabNames(tabs []diffTab) []string {
 // diffTabsVisible says a strip names the file above the diff in a pane, so the
 // pane need not print the file's path again.
 func (a *app) diffTabsVisible() bool {
-	if a.diffFullscreen {
+	if a.diffFullscreen || a.settings.HideDiffTabs {
 		return false
 	}
 	src, ok := a.diffFileSource()
@@ -390,7 +390,9 @@ func (a *app) drawDiffTabStrip() { a.drawDiffTabStripWith(nil) }
 // one comparable value: "" when it shows nothing.
 func (a *app) shownDiffTabs() string {
 	src, ok := a.diffFileSource()
-	if !ok || src.count == 0 {
+	// Turned off, the panes go without; a diff over the whole window keeps
+	// the strip, which carries its file's name and its close button.
+	if !ok || src.count == 0 || a.settings.HideDiffTabs && !a.diffFullscreen {
 		return ""
 	}
 	// Nothing to show, as when a filter lists no file, has no tabs over it.

@@ -91,6 +91,9 @@ type appSettings struct {
 	// NoHighlightChanges leaves the names in the Code tree uncolored. Changed
 	// files and the folders that hold them are highlighted unless it is set.
 	NoHighlightChanges bool `json:"noHighlightChanges,omitempty"`
+	// HideDiffTabs leaves out the strip of open files above a pane's diff,
+	// for more room to read. Zen mode keeps it.
+	HideDiffTabs bool `json:"hideDiffTabs,omitempty"`
 	// GraphRowsCompact squeezes the Graph into one line a row, with the author
 	// at its right; the roomy two-line rows with avatars and details show
 	// unless it is set. (The older graphRowsRoomy key is ignored: it made the

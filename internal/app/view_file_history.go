@@ -947,6 +947,11 @@ func (a *app) fileHistoryDiffView() {
 			}
 			return a.fileHistoryCommits[a.fileHistorySelected].Hash
 		}
+		a.blameTabs(func() string {
+			source, _ := a.diffFileSource()
+			label, _ := source.currentLabel()
+			return label
+		})
 		// The Blame tab belongs to one file of one commit.
 		ui.Watch(live(func() string {
 			source, _ := a.diffFileSource()

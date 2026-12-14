@@ -758,7 +758,7 @@ func (a *app) changedFileHeader(change changeRow) {
 	tabbed := live(a.diffTabsVisible)
 	expand := func() { ui.Show(func() bool { return !editing() }, a.expandDiffButton) }
 	a.diffTabStripInCorner(changedFileInset, expand)
-	a.blameTabs(file)
+	a.blameTabs(func() string { return file.Path })
 	ui.Show(func() bool { return !tabbed() || file.PreviousPath != "" }, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Show(func() bool { return !tabbed() }, func() { fileTypeMark(file.Path, 18, nil) })
@@ -1400,8 +1400,10 @@ func (a *app) clearExtraSelectedLines() {
 // blameTabs draws the Diff and Blame tabs above a file's detail while its
 // Blame tab is open and the diff tab strip is not there to carry it: Diff shows
 // the changes, Blame-<file> the file's blame.
-func (a *app) blameTabs(file repository.File) {
-	ui.Show(liveBool(func() bool { return a.blameTabPath == file.Path && !a.diffTabsVisible() && a.blameTabDocumentLive() }), func() {
+func (a *app) blameTabs(path func() string) {
+	ui.Show(liveBool(func() bool {
+		return a.blameTabPath != "" && a.blameTabPath == path() && !a.diffTabsVisible() && a.blameTabDocumentLive()
+	}), func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Role(ui.RoleGroup).Label(tr("Diff and Blame")).Children(func() {
 			tab := func(label string, shown bool, pick func()) ui.Element {
 				button := navButtonBase().Style(s.Padding(3, 10), s.Hover(s.Background(s.Palette.SurfaceHover)),
@@ -1416,7 +1418,7 @@ func (a *app) blameTabs(file repository.File) {
 			ui.DynamicOn(liveBool(func() bool { return a.blameTabShown }), func(blame bool) {
 				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 					tab(tr("Diff"), !blame, func() { a.blameTabShown = false })
-					tab("Blame-"+filepath.Base(file.Path), blame, func() { a.blameTabShown = true })
+					tab("Blame-"+filepath.Base(a.blameTabPath), blame, func() { a.blameTabShown = true })
 					iconButton("Close blame", "Close blame", closeIcon, nil, a.closeBlameTab)
 				})
 			})
