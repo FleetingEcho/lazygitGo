@@ -730,10 +730,9 @@ func TestSearchCommitsPrefersLocalBranchOverSameNamedTag(t *testing.T) {
 	}
 }
 
-// A graph read keeps one side of a fork together even when the two branches'
-// commit times overlap. Without --topo-order, main-1 is separated from main-2
-// by the complete side branch and the graph draws a long line through it.
-func TestSearchCommitsTopologicalKeepsBranchBlocksTogether(t *testing.T) {
+// The branches overlap in time, and the base's clock is ahead of its
+// children. Both graph orders must still put the base last.
+func TestSearchCommitsGraphOrder(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--initial-branch=main")
@@ -747,7 +746,7 @@ func TestSearchCommitsTopologicalKeepsBranchBlocksTogether(t *testing.T) {
 			t.Fatalf("commit %q: %v: %s", subject, err, output)
 		}
 	}
-	commitAt("base", "2000-01-01T00:00:00Z")
+	commitAt("base", "2000-01-06T00:00:00Z")
 	runGit(t, dir, "branch", "side")
 	commitAt("main-1", "2000-01-02T00:00:00Z")
 	commitAt("main-2", "2000-01-05T00:00:00Z")
@@ -759,17 +758,26 @@ func TestSearchCommitsTopologicalKeepsBranchBlocksTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	commits, err := session.SearchCommits(context.Background(), CommitFilter{Limit: 10, Topological: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"main-2", "main-1", "side-2", "side-1", "base"}
-	got := make([]string, len(commits))
-	for i := range commits {
-		got[i] = commits[i].Subject
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("topological graph order = %v, want %v", got, want)
+	for _, test := range []struct {
+		order CommitOrder
+		want  []string
+	}{
+		{CommitOrderDate, []string{"main-2", "side-2", "side-1", "main-1", "base"}},
+		{CommitOrderTopological, []string{"main-2", "main-1", "side-2", "side-1", "base"}},
+	} {
+		for _, limit := range []int{2, len(test.want)} {
+			commits, err := session.SearchCommits(context.Background(), CommitFilter{Limit: limit, Order: test.order})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]string, len(commits))
+			for i := range commits {
+				got[i] = commits[i].Subject
+			}
+			if !slices.Equal(got, test.want[:limit]) {
+				t.Fatalf("order %d, limit %d = %v, want %v", test.order, limit, got, test.want[:limit])
+			}
+		}
 	}
 }
 

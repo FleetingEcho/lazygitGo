@@ -264,10 +264,10 @@ func TestJJViewKeepsHistoryAndReflogOnOneOperation(t *testing.T) {
 
 	filters := []CommitFilter{
 		{Query: "first", Limit: 10},
-		{Query: old.Hash, Limit: 10, Topological: true},
+		{Query: old.Hash, Limit: 10, Order: CommitOrderTopological},
 		{Query: "rewritten & kept", Author: "test user", Path: "a.txt", Limit: 10},
 		{Branch: "refs/heads/main", Limit: 10},
-		{Branch: "@", Limit: 10, Topological: true},
+		{Branch: "@", Limit: 10, Order: CommitOrderTopological},
 	}
 	want := []int{0, 0, 1, 1, 2}
 	search := session

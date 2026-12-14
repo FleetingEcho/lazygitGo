@@ -102,6 +102,9 @@ type appSettings struct {
 	// GraphAllBranches opens the Graph on every branch rather than the one
 	// checked out. History always follows the branch checked out.
 	GraphAllBranches bool `json:"graphAllBranches,omitempty"`
+	// GraphTopological groups commits by branch. By default the Graph
+	// interleaves branches by commit date.
+	GraphTopological bool `json:"graphTopological,omitempty"`
 	// QuitOnClose makes the window's close button quit the app. The zero value
 	// keeps the app running in the tray when there is one.
 	QuitOnClose bool `json:"quitOnClose,omitempty"`

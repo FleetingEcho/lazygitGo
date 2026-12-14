@@ -54,7 +54,7 @@ func (s *gitSession) jjSearchCommits(ctx context.Context, filter CommitFilter) (
 	scope := "visible()"
 	if branch := strings.TrimSpace(filter.Branch); branch != "" {
 		scope = jjBranchRevset(branch)
-	} else if !filter.Topological {
+	} else if filter.Order == CommitOrderDefault {
 		value, err := s.jjRead(ctx, "config", "get", "revsets.log")
 		if err != nil {
 			return nil, err
