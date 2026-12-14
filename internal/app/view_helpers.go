@@ -709,6 +709,10 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 		animation := ui.Animation{Duration: paneCollapseDuration, Ease: ui.EaseInOut}
 		slide.pos = ui.NewAnimated(0, animation)
 		slide.rail = axisRail
+		if split.percent {
+			// A percent until the room is measured.
+			slide.rail = 4
+		}
 		room := host.Size()
 		last := *collapsed
 		var seen float32
@@ -797,13 +801,23 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 			if vertical {
 				length = room.Get().Height
 			}
-			if split.percent && length > 1 {
-				return axisRail * 100 / (length - 1)
+			if !split.percent {
+				return axisRail
 			}
-			return axisRail
+			if length <= 1 {
+				// Not measured: the DIPs of the rail are no percent.
+				return 0
+			}
+			return axisRail * 100 / (length - 1)
 		}, func(rail, _ float32) {
-			if !slide.active.Peek() {
-				slide.rail = rail
+			if slide.active.Peek() || rail <= 0 {
+				return
+			}
+			slide.rail = rail
+			// A split made shut takes the rail's size once that is known.
+			if *collapsed && *view != rail {
+				*view, seen = rail, rail
+				slide.tick.Set(slide.tick.Peek() + 1)
 			}
 		})
 		ui.Watch(func() float32 { trackUI(); return *view + *split.value }, func(_, _ float32) {
