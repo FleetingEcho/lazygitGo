@@ -1412,6 +1412,11 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 func (a *app) commitDiffColumn(commit func() repository.Commit, state commitDetailViewState) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		a.diffTabStrip()
+		a.blameTabs(func() string {
+			source, _ := a.diffFileSource()
+			label, _ := source.currentLabel()
+			return label
+		})
 		// The Blame tab belongs to one file of one commit.
 		ui.Watch(live(func() string {
 			source, _ := a.diffFileSource()

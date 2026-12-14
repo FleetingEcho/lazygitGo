@@ -176,6 +176,8 @@ Un contenu ressemblant à une clé, un `.env` ou un fichier de plus de 10 Mo dem
 - **Historique** : les commits de la branche courante, leurs fichiers et diffs.
 - **Graphe** : l’arbre des branches, la courante ou toutes.
 
+Les fichiers ouverts restent en onglets au-dessus du diff : un clic affiche un aperçu, un double-clic le conserve. **Mode zen**, le bouton en haut à droite du diff, l’affiche seul dans une grande fenêtre. Désactivez **Paramètres → Comportement → Afficher les onglets au-dessus des diffs** pour gagner de la place.
+
 Filtrez les commits par message, auteur, branche et chemin. Conservez vos critères habituels dans **Filtres enregistrés**. Avec **Rechercher dans les changements de code**, recherchez directement dans le code ajouté ou supprimé.
 
 ### Réécrire l’historique
