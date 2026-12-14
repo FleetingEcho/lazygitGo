@@ -745,7 +745,11 @@ func (s *shell) pushSettings(a *app) {
 	if a == nil {
 		return
 	}
+	orderChanged := a.settings.GraphTopological != s.settings.GraphTopological
 	a.settings = s.settings
+	if orderChanged && a.graphFilter.narrows() {
+		a.reloadGraphOrder()
+	}
 	a.settingsLoaded = s.settingsLoaded
 	a.pathUserData = s.pathUserData
 	a.pathCache = s.pathCache

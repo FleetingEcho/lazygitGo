@@ -68,11 +68,15 @@ func (a *app) graphListHeader() {
 		// A narrow list drops its buttons rather than letting the row run past
 		// the pane's edge.
 		size := header.Size()
-		extra := func() float32 { // the clear-filter button is one more
-			if userFiltered() {
-				return 32
+		extra := func() float32 { // space for sort and clear-filter buttons
+			var width float32
+			if !a.jjMode() {
+				width += 32
 			}
-			return 0
+			if userFiltered() {
+				width += 32
+			}
+			return width
 		}
 		header.Children(func() {
 			paneTitle(graphIcon, "Graph")
@@ -100,6 +104,7 @@ func (a *app) graphListHeader() {
 			roomy := func() bool { return a.headerHasRoom(size, commitHeaderRoomyWidth+extra()) }
 			ui.Show(live(func() bool { return roomy() || a.commitSelecting() }), a.commitSelectionModeButton)
 			ui.Show(live(roomy), a.graphRowStyleButton)
+			ui.Show(live(func() bool { return !a.jjMode() }), a.graphOrderButton)
 			commitFilterButton("Search and filter the commit graph", func() bool { return chosen() && filtered() },
 				func() { a.openCommitFilter(sectionGraph) })
 			ui.Show(live(userFiltered), func() {
@@ -147,6 +152,53 @@ func (a *app) graphListHeader() {
 			})
 		})
 	})
+}
+
+// graphOrderButton picks the order of the Git walk independently of which
+// branches or filters the Graph is showing.
+func (a *app) graphOrderButton() {
+	button := navButtonBase().Label(tr("Sort graph")).Tooltip(live(func() string {
+		if a.settings.GraphTopological {
+			return tr("Topological order")
+		}
+		return tr("Date order")
+	}))
+	button.Style(s.Padding(3, 5), themed(func(t *ui.Theme) s.Attr {
+		return s.Of(s.Radius(t.Radius), s.Hover(s.Background(t.SurfaceHover)))
+	}))
+	button.Children(func() {
+		ui.Icon(sortAscendingIcon).Style(s.FontSize(14))
+	})
+	button.PopoverMenuButton(func(m *ui.Menu) {
+		m.Item(tr("Date order")).Radio(!a.settings.GraphTopological).
+			Tooltip(tr("Show newer commits first, keeping parents below their children")).
+			OnClick(handler(func() { a.setGraphTopological(false) }))
+		m.Item(tr("Topological order")).Radio(a.settings.GraphTopological).
+			Tooltip(tr("Keep commits on the same branch together")).
+			OnClick(handler(func() { a.setGraphTopological(true) }))
+	})
+	keepStopArrows(button)
+}
+
+func (a *app) setGraphTopological(on bool) {
+	if a.settings.GraphTopological == on {
+		return
+	}
+	a.settings.GraphTopological = on
+	a.saveSettings()
+	a.reloadGraphOrder()
+}
+
+// Reuse the current filter and page depth, keeping the selected commit by hash.
+func (a *app) reloadGraphOrder() {
+	if a.session == nil || a.jjMode() {
+		return
+	}
+	selected := commitHashAt(a.visibleCommits(), a.selectedCommit)
+	if !a.graphFilter.narrows() {
+		a.graphFilter.all = true
+	}
+	a.runCommitFilterMode(sectionGraph, selected, false)
 }
 
 // graphCommitRow is one commit of the Graph. The lanes are painted on the row

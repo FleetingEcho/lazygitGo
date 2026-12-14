@@ -111,6 +111,7 @@ Then open a local repository, choose **Open SSH** for a remote Linux one, or **C
 ### Understand history
 
 - Commit list and branch graph with filters by message, author, branch and path, and search through the changed code itself.
+- In Graph, use **Sort graph** to switch between **Date order** (the default) and **Topological order**. Date order shows newer commits first while keeping parents below their children. Topological order keeps each branch’s commits together. The app remembers your choice.
 - **History of these lines:** select lines in the editor and list only the commits that changed them.
 - File history that follows renames, blame in a tab or in the editor, bisect, and Compare refs.
 - Author details: press an author or a contributor for their photo, email address and share of the history, and count their commits over any period.

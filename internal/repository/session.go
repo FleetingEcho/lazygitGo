@@ -223,14 +223,23 @@ type CommitRef struct {
 	Head bool
 }
 
-// CommitFilter narrows the commits History and a branch's commit list show.
+// CommitOrder chooses how Git walks the history. Both graph orders put a
+// parent after all its children, even when commit clocks disagree.
+type CommitOrder uint8
+
+const (
+	CommitOrderDefault CommitOrder = iota
+	CommitOrderDate
+	CommitOrderTopological
+)
+
+// CommitFilter narrows the commits History, Graph and a branch's commit list show.
 // Query matches the commit message or hash, Author the author's name or email,
 // Path keeps the commits that change a file or directory (a bare name matches
 // at any depth, and globs work), Branch the history read, and Since and Until
 // an inclusive time window: a
 // zero time leaves that end open, and both are taken to the minute. Limit
-// bounds the result, which pages in as the list scrolls. Topological keeps a
-// graph's branch lines together rather than interleaving them by commit time.
+// bounds the result, which pages in as the list scrolls.
 // IncludeInternalRefs broadens an all-branch read to this app's private
 // refs/lazygitgo recovery history; an explicit Branch still names only that ref.
 type CommitFilter struct {
@@ -241,7 +250,7 @@ type CommitFilter struct {
 	Since               time.Time
 	Until               time.Time
 	Limit               int
-	Topological         bool
+	Order               CommitOrder
 	IncludeInternalRefs bool
 	// OnlyCommit makes a query that names a commit show that commit alone,
 	// not also the messages that mention its hash (a "Fixes:" line does).
@@ -5023,7 +5032,10 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	if filter.IncludeInternalRefs {
 		args = appendInternalCommitDecorations(args)
 	}
-	if filter.Topological {
+	switch filter.Order {
+	case CommitOrderDate:
+		args = append(args, "--date-order")
+	case CommitOrderTopological:
 		args = append(args, "--topo-order")
 	}
 	author := strings.TrimSpace(filter.Author)

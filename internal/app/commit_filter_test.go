@@ -19,25 +19,35 @@ type commitFilterOrderSession struct {
 
 func (s commitFilterOrderSession) SearchCommits(_ context.Context, filter repository.CommitFilter) ([]repository.Commit, error) {
 	s.filters <- filter
-	return nil, nil
+	commits := traceHistory()
+	if filter.Order == repository.CommitOrderTopological {
+		// Group t2 and t1. The page's first and last hashes stay the same.
+		commits[3], commits[4] = commits[4], commits[3]
+	}
+	return commits, nil
 }
 
-func TestGraphCommitQueriesRequestTopologicalOrder(t *testing.T) {
+func TestGraphCommitQueriesUseSelectedOrder(t *testing.T) {
 	for _, test := range []struct {
 		name            string
 		targets         []int
 		includeInternal bool
-		wantTopological bool
+		topological     bool
+		wantOrder       repository.CommitOrder
 		wantInternal    bool
 	}{
-		{name: "graph", targets: []int{sectionGraph}, wantTopological: true},
-		{name: "graph internal refs", targets: []int{sectionGraph}, includeInternal: true, wantTopological: true, wantInternal: true},
+		{name: "graph default", targets: []int{sectionGraph}, wantOrder: repository.CommitOrderDate},
+		{name: "graph topological", targets: []int{sectionGraph}, topological: true, wantOrder: repository.CommitOrderTopological},
+		{name: "graph internal refs", targets: []int{sectionGraph}, includeInternal: true, wantOrder: repository.CommitOrderDate, wantInternal: true},
 		{name: "history strips internal refs", targets: []int{sectionHistory}, includeInternal: true},
-		{name: "shared history and graph", targets: []int{sectionHistory, sectionGraph}, includeInternal: true, wantTopological: true, wantInternal: true},
+		{name: "history ignores graph order", targets: []int{sectionHistory}, topological: true},
+		{name: "shared history and graph", targets: []int{sectionHistory, sectionGraph}, wantOrder: repository.CommitOrderDate},
+		{name: "shared topological", targets: []int{sectionHistory, sectionGraph}, topological: true, wantOrder: repository.CommitOrderTopological},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			filters := make(chan repository.CommitFilter, 1)
 			a := newApp(fakeOpener{})
+			a.settings.GraphTopological = test.topological
 			a.session = commitFilterOrderSession{filters: filters}
 			a.updateChanged = func(fn func() bool) { fn() }
 			query := a.commitQueryFor(test.targets[0])
@@ -46,15 +56,66 @@ func TestGraphCommitQueriesRequestTopologicalOrder(t *testing.T) {
 			a.runCommitFilterQueries("", true, test.targets...)
 			select {
 			case filter := <-filters:
-				if filter.Topological != test.wantTopological || filter.IncludeInternalRefs != test.wantInternal {
-					t.Fatalf("query order/scope = %+v, want topological=%v internal=%v",
-						filter, test.wantTopological, test.wantInternal)
+				if filter.Order != test.wantOrder || filter.IncludeInternalRefs != test.wantInternal {
+					t.Fatalf("query order/scope = %+v, want order=%v internal=%v",
+						filter, test.wantOrder, test.wantInternal)
 				}
 			case <-time.After(time.Second):
 				t.Fatal("commit query was not sent")
 			}
 		})
 	}
+}
+
+func TestGraphOrderMenuPreservesSelectionAndScope(t *testing.T) {
+	h := menuTestApp(t)
+	h.press(t, ui.Key4)
+	a := h.app
+	h.waitFor(t, "the initial graph", func() bool { return !a.graphFilter.loading })
+	a.pathUserData = t.TempDir()
+	filters := make(chan repository.CommitFilter, 4)
+	a.session = commitFilterOrderSession{filters: filters}
+	a.graphFilter = commitQuery{all: true, limit: 2 * repository.SnapshotCommitLimit,
+		applied: repository.CommitFilter{Query: "subject"}, matches: traceHistory()}
+	a.selectedCommit = 3
+	h.refresh()
+	historyToken := a.historyFilter.token
+	for _, step := range []struct {
+		label string
+		order repository.CommitOrder
+		row   int
+	}{
+		{"Topological order", repository.CommitOrderTopological, 4},
+		{"Date order", repository.CommitOrderDate, 3},
+	} {
+		if err := h.tester.Click("Sort graph"); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+		h.requireMenuLabels(t, "Date order", "Topological order")
+		h.chooseMenuItem(t, step.label)
+		h.waitFor(t, "the reordered graph", func() bool { return !a.graphFilter.loading })
+		select {
+		case filter := <-filters:
+			if filter.Order != step.order || filter.Limit != 2*repository.SnapshotCommitLimit ||
+				filter.Query != "subject" || filter.Branch != "" {
+				t.Fatalf("%s sent %+v", step.label, filter)
+			}
+		default:
+			t.Fatalf("%s did not reload the graph", step.label)
+		}
+		rows, _ := a.graphLayoutFor(a.visibleCommits())
+		if a.selectedCommit != step.row || commitHashAt(a.visibleCommits(), step.row) != "m2" || rows[step.row].hash != "m2" {
+			t.Fatalf("%s lost the selected commit or its lane at row %d", step.label, step.row)
+		}
+		if !a.graphFilter.all || a.historyFilter.token != historyToken {
+			t.Fatalf("%s changed the branch scope or reloaded History", step.label)
+		}
+		if loadAppSettings(a.pathUserData).GraphTopological != (step.order == repository.CommitOrderTopological) {
+			t.Fatalf("%s was not saved", step.label)
+		}
+	}
+	requireClean(t, h.tester)
 }
 
 func TestCommitFilterTimeRangeDefaultsAndUpdatesState(t *testing.T) {

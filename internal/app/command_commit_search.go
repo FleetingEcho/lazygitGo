@@ -211,7 +211,9 @@ func (s *shell) ensureCommitSearch(a *app) {
 				continue
 			}
 			query.Limit = commitSearchLimit
-			query.Topological = useAllVisible
+			if useAllVisible {
+				query.Order = repository.CommitOrderTopological
+			}
 			commits, err := requireCommitSearchSession(session).SearchCommits(ctx, query)
 			if err != nil && firstErr == nil {
 				firstErr = err
