@@ -34,6 +34,8 @@ func (a *app) restoreMaximizedGraph() {
 	a.commitList.keepPlace()
 	a.navPaneCollapsed, a.graphDetailCollapsed = a.graphMax.nav, a.graphMax.detail
 	a.graphMax = graphMaximize{}
+	// The list was all there was to see: it does not come back shut.
+	a.workspacePaneCollapsed[sectionGraph] = false
 }
 
 // maximizeGraphButton folds the sidebar and the commit details at once.

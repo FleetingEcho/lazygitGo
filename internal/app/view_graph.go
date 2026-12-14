@@ -106,7 +106,10 @@ func (a *app) graphListHeader() {
 				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionGraph) })
 			})
 			ui.Show(live(func() bool { return roomy() || a.graphMax.on }), func() { a.maximizeGraphButton() })
-			paneCollapseButton(&a.workspacePaneCollapsed[sectionGraph], "Collapse list pane")
+			// With the details folded away the list is all there is to show.
+			ui.Show(live(func() bool { return !a.graphDetailCollapsed }), func() {
+				paneCollapseButton(&a.workspacePaneCollapsed[sectionGraph], "Collapse list pane")
+			})
 		})
 		// What the graph reads, and the filter narrowing it, have a line of
 		// their own.
