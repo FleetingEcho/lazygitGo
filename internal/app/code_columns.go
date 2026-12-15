@@ -484,7 +484,7 @@ func (a *app) codeColumnView(id int) {
 			a.codeTabs(id)
 			ui.DynamicOn(live(func() *codeDocument { return a.codeColumnDocument(id) }), func(document *codeDocument) {
 				if document == nil {
-					a.codeEmptyEditor()
+					a.codeEmptyEditor(id)
 					return
 				}
 				a.codeDocumentHeader(document, id)
@@ -492,7 +492,7 @@ func (a *app) codeColumnView(id int) {
 				a.codeDocumentViewIn(document, id)
 			})
 		}, func() {
-			a.codeEmptyEditor()
+			a.codeEmptyEditor(id)
 			ui.Show(live(func() bool { return a.code.columnCount() > 1 }), func() {
 				ui.Row().Style(s.Justify(s.Center), s.Padding(0, 0, 24)).Children(func() {
 					compactTextButton(navButton(tr("Close column"))).Label(tr("Close column")).

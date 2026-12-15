@@ -61,6 +61,11 @@ type codeDocument struct {
 	diffBaseToken uint64
 	path          string
 	diskPath      string
+	// language is the one chosen for the document, "" to go by its name.
+	language string
+	// saving says a Save As dialog is open for it, and saved that a new file
+	// was written as its tab closed, so it has nothing left to lose.
+	saving, saved bool
 	readOnly      bool
 	state         *editor.State
 	// views are the columns\' editor states while several show the file, state
@@ -171,6 +176,7 @@ type shutdownPreparation struct {
 }
 
 type codeState struct {
+	languagePicker       codeLanguagePickerState
 	changeMarks          changeMarks
 	shutdown             shutdownPreparation
 	languageEditSeq      uint64
@@ -497,7 +503,7 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 	a.code.searchCollapsed = nil
 	a.code.searchSelected, a.code.searchSelectedRow = -1, -1
 	for _, document := range a.code.documents {
-		if document == nil || document.readOnly {
+		if document == nil || document.readOnly || isScratchCodePath(document.path) {
 			continue
 		}
 		invalidateCodeBlame(document)
@@ -651,7 +657,7 @@ func (a *app) syncCodeTree() {
 	// Clearing Quick open returns to the document the user is actually viewing,
 	// rather than leaving whatever unrelated row the filter last selected.
 	clearingFilter := strings.TrimSpace(a.code.appliedFilter) != "" && strings.TrimSpace(a.code.filter) == ""
-	revealActive := clearingFilter && a.code.active != ""
+	revealActive := clearingFilter && a.code.active != "" && !isScratchCodePath(a.code.active)
 	if revealActive {
 		selectedPath, selectedDirectory = a.code.active, false
 		for directory := path.Dir(a.code.active); directory != "." && directory != "/"; directory = path.Dir(directory) {
@@ -966,7 +972,7 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	a.code.active = path
 	// A jump to a line goes to the view in this column.
 	a.adoptFocusedCodeView()
-	if diskPath == "" && !readOnly {
+	if diskPath == "" && !readOnly && !isScratchCodePath(path) {
 		a.rememberCodeFile(path)
 	}
 	a.trimCodePreviewCache()
@@ -983,7 +989,7 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	}
 	// Blame is a mode of the Editor: once the user turned it on, the next file
 	// opens with it showing, and it is on again when that file has loaded.
-	keepBlame := a.code.keepBlame && !document.readOnly && !document.blameFull && len(document.views) == 0
+	keepBlame := a.code.keepBlame && !document.readOnly && !isScratchCodePath(path) && !document.blameFull && len(document.views) == 0
 	if document.loaded {
 		a.revealCodeLine(document)
 		if keepBlame {
@@ -1009,17 +1015,18 @@ func newCodeEditorState(name string, content []byte) *editor.State {
 }
 
 func (a *app) requestCodeDocument(document *codeDocument) {
-	if document == nil || document.loading || a.snapshot.Root == "" {
+	if document == nil || document.loading || a.snapshot.Root == "" || isUntitledCodePath(document.path) {
 		return
 	}
 	if document.state == nil {
 		document.state = newCodeEditorState(document.path, nil)
+		document.state.Label = codePathLabel(document.path)
 	}
 	// The index's text is read after the file: the room for its change marks
 	// is kept from the start, so the code does not move as it arrives.
 	_, compares := a.session.(repository.IndexTextSession)
 	document.state.ChangeColumn = compares && !document.readOnly && document.diskPath == ""
-	if a.location.IsRemote() {
+	if a.location.IsRemote() && !isExternalCodePath(document.path) {
 		a.requestRemoteCodeDocument(document)
 		return
 	}
@@ -1096,7 +1103,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 			}
 			position, scrollY := document.state.CursorPos(), document.state.ScrollY()
 			document.state.Buffer.Reset(string(content))
-			document.state.Buffer.SetLanguage(editor.LanguageFor(path))
+			document.state.Buffer.SetLanguage(codeDocumentLanguage(document))
 			document.state.GoTo(position)
 			document.state.SetScrollY(scrollY)
 			document.loaded = true
@@ -1145,6 +1152,14 @@ func (a *app) saveCodeDocument(document *codeDocument) {
 }
 
 func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bool) {
+	if document != nil && isUntitledCodePath(document.path) {
+		a.saveUntitledCodeDocument(document, false, nil)
+		return
+	}
+	if document != nil && isExternalCodePath(document.path) {
+		a.saveExternalCodeDocument(document, overwrite)
+		return
+	}
 	if a.location.IsRemote() {
 		a.saveRemoteCodeDocument(document, nil)
 		return
@@ -1220,11 +1235,9 @@ func (a *app) confirmCodeDocumentConflict(document *codeDocument) {
 // clean one takes the new text in place, keeping the caret and the scroll, and
 // the Markdown preview follows its buffer.
 func (a *app) refreshCleanCodeDocuments() {
-	if a.location.IsRemote() {
-		return
-	}
+	remote := a.location.IsRemote()
 	for path, document := range a.code.documents {
-		if document == nil || document.readOnly || document.loading || !document.loaded ||
+		if document == nil || remote && !isExternalCodePath(path) || document.readOnly || document.loading || !document.loaded ||
 			document.binary || document.state == nil || document.state.Buffer == nil ||
 			!document.localStampKnown || codeDocumentModified(document) {
 			continue
@@ -1265,7 +1278,7 @@ func (a *app) refreshCleanCodeDocuments() {
 }
 
 func (a *app) reloadCodeDocument(document *codeDocument) {
-	if document == nil || document.readOnly || a.location.IsRemote() || a.code.documents[document.path] != document {
+	if document == nil || document.readOnly || a.location.IsRemote() && !isExternalCodePath(document.path) || a.code.documents[document.path] != document {
 		return
 	}
 	if document.state != nil {
@@ -1289,13 +1302,31 @@ func (a *app) reloadCodeDocument(document *codeDocument) {
 }
 
 func (a *app) saveCodeEdits() {
-	for _, document := range a.code.documents {
-		a.saveCodeDocument(document)
+	var untitled []*codeDocument
+	for _, path := range a.code.allTabs() {
+		if document := a.code.documents[path]; isUntitledCodePath(path) && codeDocumentModified(document) && !slices.Contains(untitled, document) {
+			untitled = append(untitled, document)
+		}
 	}
+	for _, document := range a.code.documents {
+		if !isUntitledCodePath(document.path) {
+			a.saveCodeDocument(document)
+		}
+	}
+	a.saveUntitledInTurn(untitled)
 }
 
 func codeDocumentModified(document *codeDocument) bool {
-	return document != nil && !document.readOnly && document.state != nil && document.state.Buffer != nil && document.state.Buffer.Modified()
+	if document == nil || document.readOnly || document.state == nil || document.state.Buffer == nil {
+		return false
+	}
+	// A new file is unsaved for as long as it holds anything, as in VS Code.
+	// One written as its tab closed, in a close that then stopped, is as any
+	// saved file until it is typed in again.
+	if isUntitledCodePath(document.path) && !document.saved {
+		return document.state.Buffer.Len() > 0
+	}
+	return document.state.Buffer.Modified()
 }
 
 func (a *app) pinModifiedCodePreview() {
@@ -1355,7 +1386,7 @@ func (a *app) confirmCodeChanges(paths []string, run func()) {
 	}
 	names := make([]string, len(dirty))
 	for i, document := range dirty {
-		names[i] = document.path
+		names[i] = codePathLabel(document.path)
 	}
 	a.askConfirm(confirmRequest{
 		title: "Unsaved changes", message: "Save your changes before closing?",
@@ -1365,26 +1396,47 @@ func (a *app) confirmCodeChanges(paths []string, run func()) {
 			run()
 		},
 		run: func() {
-			if a.location.IsRemote() {
-				a.saveRemoteCodeDocuments(dirty, func(ok bool) {
-					if ok {
-						run()
-					}
-				})
-				return
-			}
-			for _, document := range dirty {
-				if a.code.documents[document.path] != document {
-					return
+			a.saveUntitledThen(dirty, func(rest []*codeDocument, ok bool) {
+				if ok {
+					a.saveCodeDocumentsThen(rest, run)
 				}
-				a.saveCodeDocument(document)
-				if codeDocumentModified(document) {
-					return
-				}
-			}
-			run()
+			})
 		},
 	})
+}
+
+// saveCodeDocumentsThen saves documents that have a file, and runs run once all
+// of them are written.
+func (a *app) saveCodeDocumentsThen(documents []*codeDocument, run func()) {
+	// Files outside the workspace are on this computer even over SSH.
+	if a.location.IsRemote() {
+		var remote []*codeDocument
+		for _, document := range documents {
+			if !isExternalCodePath(document.path) {
+				remote = append(remote, document)
+				continue
+			}
+			if a.saveCodeDocument(document); codeDocumentModified(document) {
+				return
+			}
+		}
+		a.saveRemoteCodeDocuments(remote, func(ok bool) {
+			if ok {
+				run()
+			}
+		})
+		return
+	}
+	for _, document := range documents {
+		if a.code.documents[document.path] != document {
+			return
+		}
+		a.saveCodeDocument(document)
+		if codeDocumentModified(document) {
+			return
+		}
+	}
+	run()
 }
 
 func (a *app) dirtyCodePaths() []string {

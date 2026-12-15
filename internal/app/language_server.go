@@ -187,7 +187,7 @@ func (a *app) syncGoLanguageServer() {
 }
 
 func (a *app) syncGoLanguageServerDocument(path string, document *codeDocument) {
-	if a.lsp.goServer == nil || document == nil || !document.loaded || document.state == nil || document.state.Buffer == nil {
+	if a.lsp.goServer == nil || isScratchCodePath(path) || document == nil || !document.loaded || document.state == nil || document.state.Buffer == nil {
 		return
 	}
 	version := document.state.Buffer.Version()

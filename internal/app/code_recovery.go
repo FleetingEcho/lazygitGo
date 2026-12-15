@@ -23,6 +23,8 @@ type codeRecoveryEntry struct {
 	Path    string         `json:"path"`
 	Stamp   localFileStamp `json:"stamp"`
 	Content []byte         `json:"content"`
+	// Language is the one chosen for the file, "" to go by its name.
+	Language string `json:"language,omitempty"`
 }
 
 type codeRecoveryFile struct {
@@ -37,6 +39,7 @@ type codeRecoveryDocumentInput struct {
 	path     string
 	stamp    localFileStamp
 	version  uint64
+	language string
 }
 
 type codeRecoveryWriteGate struct {
@@ -142,18 +145,34 @@ func writeCodeRecovery(filename string, recovery codeRecoveryFile) error {
 	})
 }
 
+// codeRecoverable says a buffer holds work that a crash would lose, and that
+// recovery can put back: over a file as it was read, or as a new one.
+func codeRecoverable(document *codeDocument) bool {
+	return codeDocumentModified(document) && (document.localStampKnown || isUntitledCodePath(document.path)) &&
+		!codeRecoveryDiscarded(document)
+}
+
+func (a *app) restoreUntitledCodeFile(entry codeRecoveryEntry) {
+	if a.code.documents[entry.Path] != nil || len(entry.Content) == 0 {
+		return
+	}
+	document := a.openUntitledCodeDocument(entry.Path)
+	document.state.Buffer.Edit(editor.Edit{Text: string(entry.Content)})
+	a.setCodeDocumentLanguage(document, entry.Language)
+}
+
 // codeRecoveryInputChanged compares inexpensive document metadata on every
 // frame. Buffer contents and recovery JSON are materialized only after this
 // revision changes, not whenever a cursor, hover, or repaint rebuilds the UI.
 func (a *app) codeRecoveryInputChanged() bool {
 	inputs := make([]codeRecoveryDocumentInput, 0, len(a.code.documents))
 	for _, document := range a.code.documents {
-		if !codeDocumentModified(document) || !document.localStampKnown || codeRecoveryDiscarded(document) {
+		if !codeRecoverable(document) {
 			continue
 		}
 		inputs = append(inputs, codeRecoveryDocumentInput{
 			document: document, state: document.state, path: document.path,
-			stamp: document.localStamp, version: document.state.Buffer.Version(),
+			stamp: document.localStamp, version: document.state.Buffer.Version(), language: document.language,
 		})
 	}
 	sort.Slice(inputs, func(i, j int) bool { return inputs[i].path < inputs[j].path })
@@ -199,11 +218,17 @@ func (a *app) syncCodeRecovery() {
 				a.code.recoveryEntriesSeq++
 				a.code.recoveryInputValid = false
 				for _, entry := range recovery.Entries {
-					if !validCodeManagedPath(entry.Path) {
-						continue
+					switch {
+					case isUntitledCodePath(entry.Path):
+						// A new file has nothing on disk to wait for.
+						a.restoreUntitledCodeFile(entry)
+					case isExternalCodePath(entry.Path):
+						a.code.recoveryEntries[entry.Path] = entry
+						a.openCodeDocumentLocation(entry.Path, codePathLabel(entry.Path), false, 0, 0, true)
+					case validCodeManagedPath(entry.Path):
+						a.code.recoveryEntries[entry.Path] = entry
+						a.openPinnedCodeFile(entry.Path, 0)
 					}
-					a.code.recoveryEntries[entry.Path] = entry
-					a.openPinnedCodeFile(entry.Path, 0)
 				}
 				return len(recovery.Entries) > 0
 			})
@@ -216,10 +241,10 @@ func (a *app) syncCodeRecovery() {
 	entries := make([]codeRecoveryEntry, 0, len(a.code.documents))
 	seen := make(map[string]bool, len(a.code.documents))
 	for _, document := range a.code.documents {
-		if !codeDocumentModified(document) || !document.localStampKnown || codeRecoveryDiscarded(document) {
+		if !codeRecoverable(document) {
 			continue
 		}
-		entries = append(entries, codeRecoveryEntry{Path: document.path, Stamp: document.localStamp, Content: []byte(document.state.Buffer.String())})
+		entries = append(entries, codeRecoveryEntry{Path: document.path, Stamp: document.localStamp, Content: []byte(document.state.Buffer.String()), Language: document.language})
 		seen[document.path] = true
 	}
 	// Keep entries whose files are still loading. They are removed from this
@@ -340,6 +365,7 @@ func (a *app) restoreCodeRecoveryEntry(document *codeDocument) {
 		a.notify("warning", tr("Editor recovery skipped"), trf("%s changed on disk", document.path))
 		return
 	}
+	a.setCodeDocumentLanguage(document, entry.Language)
 	original := document.state.Buffer.String()
 	if string(entry.Content) == original {
 		return

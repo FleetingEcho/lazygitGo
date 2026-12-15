@@ -182,7 +182,7 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 			}
 			position, scrollY := document.state.CursorPos(), document.state.ScrollY()
 			document.state.Buffer.Reset(string(content))
-			document.state.Buffer.SetLanguage(editor.LanguageFor(name))
+			document.state.Buffer.SetLanguage(codeDocumentLanguage(document))
 			document.state.GoTo(position)
 			document.state.SetScrollY(scrollY)
 			document.loaded = true

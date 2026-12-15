@@ -111,7 +111,7 @@ type codeFormattingRequest struct {
 
 func (a *app) prepareCodeFormatting(document *codeDocument, selection bool) (codeFormattingRequest, bool) {
 	if document == nil || document.state == nil || document.state.Buffer == nil || document.formatting ||
-		document.readOnly || document.state.ReadOnly || a.code.documents[document.path] != document {
+		document.readOnly || document.state.ReadOnly || isScratchCodePath(document.path) || a.code.documents[document.path] != document {
 		return codeFormattingRequest{}, false
 	}
 	request := codeFormattingRequest{

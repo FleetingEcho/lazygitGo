@@ -72,7 +72,7 @@ type historyDiffTarget struct {
 }
 
 func codeBlameAvailable(document *codeDocument) bool {
-	return document != nil && !document.readOnly && !document.binary &&
+	return document != nil && !document.readOnly && !document.binary && !isScratchCodePath(document.path) &&
 		document.loadError == "" && document.state != nil && document.state.Buffer != nil
 }
 

@@ -1071,7 +1071,7 @@ func (a *app) codeDocumentHeader(document *codeDocument, column int) {
 		if view != nil {
 			view.CursorPos() // follows the caret and the edits
 		}
-		out := currentCodeBlamePath(document)
+		out := codePathLabel(currentCodeBlamePath(document))
 		if document.blameRevision != "" {
 			out += " @ " + shortBlameHash(document.blameRevision)
 		}
@@ -1092,10 +1092,12 @@ func (a *app) codeDocumentHeader(document *codeDocument, column int) {
 		})
 		a.codeBlameNavigation(document)
 		ui.Show(live(func() bool { return a.settings.ShowLineEndings }), func() { a.codeLineEndingButton(document) })
-		flatIconButton("Outline", "Symbols in the current document", fileBracesIcon, 14, 4, nil, func() {
-			a.openLanguageSymbols(document)
+		ui.Show(live(func() bool { return !isScratchCodePath(document.path) }), func() {
+			flatIconButton("Outline", "Symbols in the current document", fileBracesIcon, 14, 4, nil, func() {
+				a.openLanguageSymbols(document)
+			})
+			a.codeBlameButton(document, column)
 		})
-		a.codeBlameButton(document, column)
 		if isMarkdownDocument(document.path) {
 			// One switch for every Markdown file, so it stays on as files change.
 			shown := live(func() bool { return a.settings.MarkdownPreview })
@@ -1244,7 +1246,7 @@ func (a *app) codeTabs(id int) {
 							trackUI()
 							return stripTabFace(chosen())
 						})).
-						Label(tr("Editor tab") + " " + path)
+						Label(tr("Editor tab") + " " + codePathLabel(path))
 					drawShapedTab(tab, index == 0, chosen, func() bool { return a.code.columnAt(0).id == id })
 					overTab := ui.NewSignal(false)
 					tab.OnHover(overTab.Set)
@@ -1262,7 +1264,7 @@ func (a *app) codeTabs(id int) {
 					var closeButton ui.Element
 					tab.Children(func() {
 						fileTypeMark(path, 12, nil)
-						title := ui.Text(filepath.Base(path)).Style(s.SingleLine(true), s.MaxWidth(180)).Tooltip(path)
+						title := ui.Text(filepath.Base(path)).Style(s.SingleLine(true), s.MaxWidth(180)).Tooltip(codePathLabel(path))
 						// The columns without the focus show their file quieter.
 						title.Style(s.Dynamic(func() s.Attr {
 							trackUI()
@@ -1277,7 +1279,7 @@ func (a *app) codeTabs(id int) {
 						ui.Show(live(func() bool { d := document(); return d != nil && d.saveError != "" }), func() {
 							ui.Icon(conflictIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 						})
-						closeButton = compactIconButton(navButtonBase()).Label(tr("Close") + " " + path).
+						closeButton = compactIconButton(navButtonBase()).Label(tr("Close") + " " + codePathLabel(path)).
 							Tooltip(tr("Close tab")).Disabled(live(func() bool { return !idle() })).Style(tabCloseFace())
 						hovered := ui.NewSignal(false)
 						closeButton.OnHover(hovered.Set)
@@ -1306,11 +1308,28 @@ func (a *app) codeTabs(id int) {
 			})
 			revealChosenTab(selected, made)
 		})
+		// The room beside the tabs: a double click there starts a new file.
+		a.newFileOnDoubleClick(ui.Box().Style(s.Grow(1), s.MinWidth(36), s.MinHeight(24)).Label(tr("Empty tab bar")), id)
 	})
 }
 
-func (a *app) codeEmptyEditor() {
-	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
+// newFileOnDoubleClick opens a new file in the column of id, as VS Code does
+// from the blank part of a tab bar or of an empty editor.
+func (a *app) newFileOnDoubleClick(element ui.Element, id int) {
+	element.ObserveInput(func(event ui.InputEvent) {
+		if event.Kind == ui.InputPointerDown && event.Button == 0 && event.Clicks == 2 {
+			a.focusCodeColumn(id)
+			a.newUntitledCodeFile()
+			redraw()
+		}
+	})
+}
+
+func (a *app) codeEmptyEditor(id int) {
+	blank := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(24)).
+		Label(tr("Empty editor"))
+	a.newFileOnDoubleClick(blank, id)
+	blank.Children(func() {
 		ui.Icon(fileCodeIcon).Style(s.FontSize(30), s.TextColor(s.Palette.TextMuted))
 		ui.Text(tr("Open a file from the explorer")).Style(s.FontWeight(s.Bold))
 		ui.Text(tr("Use Quick open to filter paths, then press Enter")).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
