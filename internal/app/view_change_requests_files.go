@@ -304,22 +304,80 @@ func (a *app) changeRequestFiles(detail forge.Detail, maximized bool) {
 	// A plain split: no drawn divider and no rail, only an invisible edge to
 	// drag between the files and the diff.
 	host := ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(8, 0, 0, 0), s.Align(s.Stretch))
-	const railWidth = 34
+	// The folded list leaves a rail just wide enough for its button.
+	const railWidth = 26
+	const railGap = 6
+	// The list's own width: its column, the padding beside it and the edge.
+	openWidth := func() float32 { return cr.filesWidth + 4 + 10 }
+	animation := ui.Animation{Duration: paneCollapseDuration, Ease: ui.EaseInOut}
+	// width follows the list's size as it folds or opens; it only holds the
+	// clip while that runs, so dragging the edge resizes without a delay.
+	width := ui.NewAnimated(openWidth(), animation)
+	sliding := ui.NewSignal(false)
+	// railShown is what is drawn: the folded list keeps showing until it has
+	// slid away.
+	railShown := ui.NewSignal(cr.filesCollapsed)
+	window := ui.Current()
+	var cancel func()
+	ui.OnCleanup(safeEvent0(func() {
+		if cancel != nil {
+			cancel()
+		}
+	}))
+	last := cr.filesCollapsed
+	ui.Watch(func() bool { trackUI(); return cr.filesCollapsed }, func(now, _ bool) {
+		if now == last {
+			return
+		}
+		last = now
+		if cancel != nil {
+			cancel()
+		}
+		from, to := openWidth(), float32(railWidth+railGap)
+		if !now {
+			from, to = to, openWidth()
+			railShown.Set(false)
+		}
+		if paneCollapseDuration <= 0 {
+			railShown.Set(now)
+			return
+		}
+		if sliding.Peek() {
+			from = width.Get()
+		}
+		width.Jump(from)
+		sliding.Set(true)
+		width.Animate(to, animation)
+		cancel = window.After(paneCollapseDuration, safeEvent0(func() {
+			sliding.Set(false)
+			railShown.Set(cr.filesCollapsed)
+		}))
+	})
 	host.Children(func() {
-		ui.DynamicOn(live(func() bool { return cr.filesCollapsed }), func(collapsed bool) {
-			if collapsed {
-				// The folded file list leaves a slim rail with the way back.
-				ui.Column().Style(s.Width(railWidth), s.NoShrink(true), s.Align(s.Center), s.Padding(8, 0), s.Overflow(s.Clip),
-					s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
-					flatIconButton("Expand changed files", "Expand changed files", paneCollapsedIcon, 15, 4, nil,
-						func() { cr.filesCollapsed = false })
-				})
-				ui.Box().Style(s.Width(8), s.NoShrink(true))
-				return
-			}
-			a.changeRequestFileList(detail, item, maximized)
-			a.changeRequestFilesEdge()
+		wrap := ui.Row().Style(s.NoShrink(true), s.Align(s.Stretch), s.Overflow(s.Clip),
+			s.Dynamic(func() s.Attr {
+				trackUI()
+				if sliding.Get() {
+					return s.Width(width.Get())
+				}
+				return s.Attr{}
+			}))
+		wrap.Children(func() {
+			ui.DynamicOn(railShown.Get, func(collapsed bool) {
+				if collapsed {
+					// The folded file list leaves a slim rail with the way back.
+					ui.Column().Style(s.Width(railWidth), s.NoShrink(true), s.Align(s.Center), s.Padding(6, 0), s.Overflow(s.Clip),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+						themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
+						flatIconButton("Expand changed files", "Expand changed files", paneCollapsedIcon, 15, 3, nil,
+							func() { cr.filesCollapsed = false })
+					})
+					ui.Box().Style(s.Width(railGap), s.NoShrink(true))
+					return
+				}
+				a.changeRequestFileList(detail, item, maximized)
+				a.changeRequestFilesEdge()
+			})
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Padding(0, 0, 0, 4)).Children(func() {
 			a.requestDiffPane(detail, maximized)
