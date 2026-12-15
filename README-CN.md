@@ -5,7 +5,7 @@
 <h1 align="center">lazygitGo</h1>
 
 <p align="center">
-  <strong>高性能、功能丰富的原生 Git 与 Jujutsu 客户端：占用内存低，为超大仓库而生，有可视化的提交历史和内置代码编辑器。</strong>
+  <strong>极速、功能丰富的原生 Git 与 Jujutsu 客户端：占用内存低，为超大仓库而生，有可视化的提交历史和内置代码编辑器。</strong>
 </p>
 
 <p align="center">
