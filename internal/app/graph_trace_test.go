@@ -42,7 +42,7 @@ func litCommits(t *graphTraced) []string {
 
 func TestGraphTraceLineAndRelated(t *testing.T) {
 	commits := traceHistory()
-	rows := graphLayout(commits)
+	layout := newGraphLayout(commits)
 	for _, tc := range []struct {
 		from          string
 		line, related []string
@@ -54,7 +54,7 @@ func TestGraphTraceLineAndRelated(t *testing.T) {
 		{"m1", []string{"m0", "m1", "m2", "m3"}, []string{"m0", "m1", "m2", "m3", "open", "t1", "t2"}},
 		{"open", []string{"m0", "m1", "open"}, []string{"m0", "m1", "open"}},
 	} {
-		if got := litCommits(traceLine(commits, rows, tc.from)); !slices.Equal(got, tc.line) {
+		if got := litCommits(traceLine(commits, layout, tc.from)); !slices.Equal(got, tc.line) {
 			t.Errorf("line of %s = %v, want %v", tc.from, got, tc.line)
 		}
 		if got := litCommits(traceRelated(commits, tc.from)); !slices.Equal(got, tc.related) {
@@ -62,7 +62,7 @@ func TestGraphTraceLineAndRelated(t *testing.T) {
 		}
 	}
 	// The merge's other side is not part of main's line.
-	if line := traceLine(commits, rows, "m2"); line.edge("m3", "t2") || !line.edge("m3", "m2") {
+	if line := traceLine(commits, layout, "m2"); line.edge("m3", "t2") || !line.edge("m3", "m2") {
 		t.Errorf("edges of main's line = %v", line.edges)
 	}
 }

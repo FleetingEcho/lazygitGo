@@ -52,33 +52,87 @@ type graphRow struct {
 	width int
 }
 
-// graphLayout assigns every commit a lane and draws the pipes between them,
-// the way Git's graph does: a commit takes the lane waiting for it, or a new
-// lane at the right, and lanes that free up are filled from the left by the
-// lines still running, so the graph stays as narrow as it can.
+// graphLayoutData is the graph beside a list of commits. Git's way of drawing
+// it is followed: a commit takes the lane waiting for it, or a new lane at the
+// right, and lanes that free up are filled from the left by the lines still
+// running, so the graph stays as narrow as it can.
 //
-// The commits must arrive newest first in topological order, as Git's history
-// does, so a parent is always seen after its children.
-func graphLayout(commits []repository.Commit) []graphRow {
+// Keeping every row's pipes would cost a line per lane per commit, hundreds of
+// thousands of them on a long, busy history, for the few dozen rows on screen.
+// It keeps the lanes entering every graphBlockRows-th row instead, and makes
+// the rows of a block from them when one is asked for.
+type graphLayoutData struct {
+	// entering[k] is what enters row k*graphBlockRows.
+	entering [][]graphPipe
+	// dots is every row's dot, for what reads rows far from the screen.
+	dots  []graphDot
+	lanes int
+	// blocks are the last made, the newest first.
+	blocks []graphBlock
+}
+
+type graphDot struct{ pos, color uint16 }
+
+type graphBlock struct {
+	index int
+	rows  []graphRow
+}
+
+const (
+	graphBlockRows = 128
+	// graphBlocksKept covers the rows on screen, which may straddle two
+	// blocks, and the next ones either way.
+	graphBlocksKept = 6
+)
+
+// newGraphLayout lays out commits, which must arrive newest first in
+// topological order, as Git's history does, so a parent is always seen after
+// its children.
+func newGraphLayout(commits []repository.Commit) *graphLayoutData {
+	g := &graphLayoutData{dots: make([]graphDot, len(commits)), lanes: 1}
 	if len(commits) == 0 {
-		return nil
+		return g
 	}
 	pipes := []graphPipe{{
-		fromPos: 0,
-		toPos:   0,
-		from:    graphStartHash,
-		to:      commits[0].Hash,
-		kind:    graphPipeStarts,
-		color:   0,
+		from: graphStartHash,
+		to:   commits[0].Hash,
+		kind: graphPipeStarts,
 	}}
-	rows := make([]graphRow, 0, len(commits))
-	for _, commit := range commits {
+	for i, commit := range commits {
+		if i%graphBlockRows == 0 {
+			g.entering = append(g.entering, slices.Clone(pipes))
+		}
 		pipes = graphNextPipes(pipes, commit)
 		row := graphRowOf(pipes)
-		row.hash = commit.Hash
-		rows = append(rows, row)
+		g.dots[i] = graphDot{pos: uint16(row.pos), color: uint16(row.color)}
+		g.lanes = max(g.lanes, row.width)
 	}
-	return rows
+	return g
+}
+
+func (g *graphLayoutData) len() int { return len(g.dots) }
+
+// row is the graph beside commits[i], commits being those laid out.
+func (g *graphLayoutData) row(commits []repository.Commit, i int) *graphRow {
+	index := i / graphBlockRows
+	at := slices.IndexFunc(g.blocks, func(b graphBlock) bool { return b.index == index })
+	if at < 0 {
+		start := index * graphBlockRows
+		rows := make([]graphRow, min(graphBlockRows, len(commits)-start))
+		pipes := g.entering[index]
+		for n := range rows {
+			commit := commits[start+n]
+			pipes = graphNextPipes(pipes, commit)
+			rows[n] = graphRowOf(pipes)
+			rows[n].hash = commit.Hash
+		}
+		if len(g.blocks) == graphBlocksKept {
+			g.blocks = g.blocks[:graphBlocksKept-1]
+		}
+		g.blocks = slices.Insert(g.blocks, 0, graphBlock{index: index, rows: rows})
+		at = 0
+	}
+	return &g.blocks[at].rows[i%graphBlockRows]
 }
 
 // graphNextPipes runs the lanes through commit's row and returns the pipes
@@ -279,13 +333,12 @@ type graphLayoutCacheState struct {
 	length   int
 	first    string
 	last     string
-	rows     []graphRow
-	lanes    int
+	layout   *graphLayoutData
 }
 
-// graphLayoutFor returns the visible list's rows and the widest lane,
+// graphLayoutFor returns the visible list's layout and the widest lane,
 // recomputing only when the list, the filter or the repository changed.
-func (a *app) graphLayoutFor(commits []repository.Commit) ([]graphRow, int) {
+func (a *app) graphLayoutFor(commits []repository.Commit) (*graphLayoutData, int) {
 	narrows := a.graphFilter.narrows()
 	applied := a.graphFilter.applied
 	first, last := "", ""
@@ -298,27 +351,16 @@ func (a *app) graphLayoutFor(commits []repository.Commit) ([]graphRow, int) {
 		cached.internal == applied.IncludeInternalRefs &&
 		cached.limit == applied.Limit && cached.length == len(commits) &&
 		cached.first == first && cached.last == last {
-		return cached.rows, cached.lanes
+		return cached.layout, cached.layout.lanes
 	}
-	rows := graphLayout(commits)
-	lanes := graphLaneCount(rows)
+	layout := newGraphLayout(commits)
 	a.graphLayoutCache = graphLayoutCacheState{
 		set: true, snapshot: a.snapshotSeq, narrows: narrows,
 		query: applied.Query, author: applied.Author, branch: applied.Branch,
 		internal: applied.IncludeInternalRefs, limit: applied.Limit,
-		length: len(commits), first: first, last: last, rows: rows, lanes: lanes,
+		length: len(commits), first: first, last: last, layout: layout,
 	}
-	return rows, lanes
-}
-
-// graphLaneCount is the widest row's lane count, which every row pads to so
-// the commit columns line up.
-func graphLaneCount(rows []graphRow) int {
-	width := 1
-	for _, row := range rows {
-		width = max(width, row.width)
-	}
-	return width
+	return layout, layout.lanes
 }
 
 // The graph's geometry: lanes sit graphLanePitch apart, far enough that the

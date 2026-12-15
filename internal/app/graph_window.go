@@ -81,7 +81,7 @@ type graphFocus struct {
 // hand stays where it was put until then.
 func (a *app) followGraphLane() {
 	commits := a.visibleCommits()
-	rows, lanes := a.graphLayoutFor(commits)
+	layout, lanes := a.graphLayoutFor(commits)
 	hash := a.graphTraceHash()
 	if i := a.selectedCommit; hash == "" && i >= 0 && i < len(commits) {
 		hash = commits[i].Hash
@@ -91,10 +91,10 @@ func (a *app) followGraphLane() {
 	if focus == a.graphFocused {
 		return
 	}
-	for _, row := range rows {
-		if row.hash == hash {
+	for i := range layout.len() {
+		if commits[i].Hash == hash {
 			a.graphFocused = focus
-			if next := window.revealing(row.pos, lanes); next.pan != a.graphPan {
+			if next := window.revealing(int(layout.dots[i].pos), lanes); next.pan != a.graphPan {
 				a.graphPan = next.pan
 				redraw()
 			}

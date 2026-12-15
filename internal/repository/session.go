@@ -5262,6 +5262,9 @@ func parseCommitLog(output string) []Commit {
 		if line == "" {
 			continue
 		}
+		// Its fields are parts of it: a copy, so that the one hash or name
+		// still held later does not keep the whole log's output with it.
+		line = strings.Clone(line)
 		fields := strings.Split(line, "\x1f")
 		if len(fields) < 8 {
 			continue

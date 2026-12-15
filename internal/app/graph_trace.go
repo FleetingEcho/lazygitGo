@@ -29,8 +29,7 @@ type graphTraceState struct {
 
 // graphTraceCache keeps the last answer, which every visible row asks for.
 type graphTraceCache struct {
-	layout *graphRow
-	rows   int
+	layout *graphLayoutData
 	hash   string
 	mode   int
 	result *graphTraced
@@ -77,23 +76,23 @@ func (a *app) clearGraphTrace() { a.graphTrace.follow, a.graphTrace.hash = false
 // graphTraceFor returns what to light in the listed commits, or nil when
 // nothing is followed, the followed commit not being in the list included: a
 // filter that left it out must not grey out everything else.
-func (a *app) graphTraceFor(commits []repository.Commit, rows []graphRow) *graphTraced {
+func (a *app) graphTraceFor(commits []repository.Commit, layout *graphLayoutData) *graphTraced {
 	trace := &a.graphTrace
 	hash := a.graphTraceHash()
-	if hash == "" || len(rows) == 0 || len(rows) != len(commits) {
+	if hash == "" || layout.len() == 0 || layout.len() != len(commits) {
 		return nil
 	}
 	cached := &trace.cache
-	if cached.layout == &rows[0] && cached.rows == len(rows) && cached.hash == hash && cached.mode == trace.mode {
+	if cached.layout == layout && cached.hash == hash && cached.mode == trace.mode {
 		return cached.result
 	}
 	var result *graphTraced
 	if trace.mode == graphTraceRelated {
 		result = traceRelated(commits, hash)
 	} else {
-		result = traceLine(commits, rows, hash)
+		result = traceLine(commits, layout, hash)
 	}
-	*cached = graphTraceCache{layout: &rows[0], rows: len(rows), hash: hash, mode: trace.mode, result: result}
+	*cached = graphTraceCache{layout: layout, hash: hash, mode: trace.mode, result: result}
 	return result
 }
 
@@ -187,7 +186,7 @@ func traceTrunk(commits []repository.Commit, at map[string]int) map[string]bool 
 // that line: the trunk's next commit on the trunk, else the one drawn in the
 // same colour; where the line stops because it was merged, it goes on through
 // the merge.
-func traceLine(commits []repository.Commit, rows []graphRow, hash string) *graphTraced {
+func traceLine(commits []repository.Commit, layout *graphLayoutData, hash string) *graphTraced {
 	at := commitIndex(commits)
 	start, ok := at[hash]
 	if !ok {
@@ -224,7 +223,7 @@ func traceLine(commits []repository.Commit, rows []graphRow, hash string) *graph
 		for _, child := range firsts[current] {
 			// The last is the earliest made, unless one keeps the colour.
 			next = child
-			if rows[child].color == rows[i].color {
+			if layout.dots[child].color == layout.dots[i].color {
 				break
 			}
 		}
