@@ -1172,6 +1172,24 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 				return
 			}
 			muted := s.TextColor(s.Palette.TextMuted)
+			// When it was made follows who made it: how long ago, then the
+			// date itself, which a double click copies.
+			when := func() {
+				if relTime(commit.UnixTimestamp) == "" {
+					return
+				}
+				made := time.Unix(commit.UnixTimestamp, 0)
+				date := made.Format("2006-01-02 15:04:05")
+				text := ui.Text(live(func() string {
+					return relTime(commit.UnixTimestamp) + " (" + date + ")"
+				})).Style(muted, s.SingleLine(true)).Tooltip(made.Format("2006-01-02 15:04:05 MST -07:00"))
+				text.OnPointer(func(event ui.PointerEvent) {
+					if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
+						a.notifyCopied(services, "date", date)
+						redraw()
+					}
+				})
+			}
 			if commit.AuthorName != "" || commit.AuthorEmail != "" {
 				person := func(avatar repository.Commit, label, tooltip string, coAuthor bool) {
 					a.authorCardTrigger(avatar, coAuthor).Children(func() {
@@ -1195,10 +1213,10 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 						person(repository.Commit{Hash: commit.Hash, AuthorName: other.Name, AuthorEmail: other.Email},
 							other.label(), trf("Co-author: %s", other.label()), true)
 					}
+					when()
 				})
-			}
-			if relTime(commit.UnixTimestamp) != "" {
-				ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(muted)
+			} else {
+				when()
 			}
 			if len(commit.Tags) > 0 {
 				ui.Text(trf("Tags: %s", shown.tags)).Style(muted)

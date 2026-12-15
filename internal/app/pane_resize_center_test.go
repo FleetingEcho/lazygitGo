@@ -77,7 +77,26 @@ func TestPaneSplitCentersEllipsisWithinGrip(t *testing.T) {
 			if grip.W == 0 || grip.H == 0 {
 				t.Fatal("pane grip is missing")
 			}
-			x, y, found := glyphInkCenter(tester, grip, theme.TextMuted)
+			// The grip runs the whole divider; its button sits at the middle,
+			// wider than the strip the pointer takes hold of.
+			button := ui.Rect{X: grip.X + grip.W/2 - paneResizeGripWidth/2, Y: grip.Y + grip.H/2 - paneResizeGripLength/2,
+				W: paneResizeGripWidth, H: paneResizeGripLength}
+			if test.vertical {
+				button = ui.Rect{X: grip.X + grip.W/2 - paneResizeGripLength/2, Y: grip.Y + grip.H/2 - paneResizeGripWidth/2,
+					W: paneResizeGripLength, H: paneResizeGripWidth}
+			}
+			// The dots show only while the pointer is on the divider.
+			if _, _, shown := glyphInkCenter(tester, button, theme.TextMuted); shown {
+				t.Fatal("the grip's dots show without the pointer on the divider")
+			}
+			// Anywhere along the line, not only at its middle.
+			near := ui.Point{X: grip.X + 6, Y: grip.Y + grip.H/2}
+			if !test.vertical {
+				near = ui.Point{X: grip.X + grip.W/2, Y: grip.Y + 6}
+			}
+			tester.MoveTo(near)
+			tester.Frame()
+			x, y, found := glyphInkCenter(tester, button, theme.TextMuted)
 			if !found {
 				t.Fatalf("no ellipsis pixels inside grip: %+v", grip)
 			}

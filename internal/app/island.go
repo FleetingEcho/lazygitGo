@@ -10,7 +10,7 @@ import (
 	// designed for; the depth comes from the gap, the corner and the shadow.
 )
 
-const islandGap float32 = 5
+const islandGap float32 = 4
 
 // islandCard dresses a pane as an island: the card's face and outline,
 // a corner a step rounder than the controls', a soft shadow lifting it
