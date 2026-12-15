@@ -779,7 +779,7 @@ func (a *app) branchPagePanes(header func(), branch func() repository.Branch) {
 	}).Style(s.Grow(1), s.MinHeight(0))
 }
 
-func (a *app) branchFullscreenView(topInset float32) {
+func (a *app) branchFullscreenView(topInset s.Attr) {
 	valid := func() bool {
 		return a.state == stateReady && a.workspaceTab == sectionBranches &&
 			a.selectedBranch >= 0 && a.selectedBranch < len(a.snapshot.Branches)
@@ -791,7 +791,7 @@ func (a *app) branchFullscreenView(topInset float32) {
 		}
 	})
 	modalOverlay(func() bool { return a.branchFullscreen && valid() }, func() {
-		panel := ui.Column().Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(topInset), s.Right(0), s.Bottom(0),
+		panel := ui.Column().Modal().Style(s.Position(s.Absolute), s.Left(0), topInset, s.Right(0), s.Bottom(0),
 			s.Padding(islandGap/2), themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) }))
 		modalEnterGrow(panel)
 		a.registerTerminalModalShortcuts(panel)

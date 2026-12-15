@@ -918,7 +918,7 @@ func (a *app) fullscreenCommitDetail() (repository.Commit, commitDetailViewState
 // back at its top right and, beside the diff, the files it can switch between.
 // Commit diffs also have a compact details card above a draggable middle
 // divider; pulling it down reveals the shared metadata/Markdown renderer.
-func (a *app) diffFullscreenView(overlayTopInset float32) {
+func (a *app) diffFullscreenView(overlayTopInset s.Attr) {
 	const (
 		closed = iota
 		whole
@@ -944,8 +944,8 @@ func (a *app) diffFullscreenView(overlayTopInset float32) {
 }
 
 // diffFullscreenPanel is the whole-window diff, while it is open.
-func (a *app) diffFullscreenPanel(overlayTopInset float32) {
-	panel := ui.Column().Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(overlayTopInset), s.Right(0), s.Bottom(0),
+func (a *app) diffFullscreenPanel(overlayTopInset s.Attr) {
+	panel := ui.Column().Modal().Style(s.Position(s.Absolute), s.Left(0), overlayTopInset, s.Right(0), s.Bottom(0),
 		s.Padding(islandGap/2), s.Gap(0), themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) }))
 	modalEnterGrow(panel)
 	a.registerTerminalModalShortcuts(panel)
