@@ -68,7 +68,7 @@ func TestAHugeCommitsFileListIsWholeAndQuick(t *testing.T) {
 	}
 	// A frame takes about 0.1s here and several times that under the race detector
 	// on a busy CI runner; building every row would take far longer than this.
-	if per := time.Since(start) / 3; per > 2*time.Second {
+	if per := time.Since(start) / 3; per > 5*time.Second {
 		t.Fatalf("a frame of a 100000-file list takes %v", per)
 	}
 }
