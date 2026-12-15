@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -440,7 +441,7 @@ func TestOverviewContributorCardsUseBalancedIdentityAndCounts(t *testing.T) {
 	if commits.X < avatar.X+avatar.W || commits.Y >= avatar.Y+avatar.H || commits.Y+commits.H <= avatar.Y {
 		t.Fatalf("identity and count are not side by side: avatar=%+v commits=%+v", avatar, commits)
 	}
-	for _, text := range []string{"63%", "#4"} {
+	for _, text := range []string{"63.64%", "#4"} {
 		if !slices.ContainsFunc(tester.Texts(), func(shown string) bool { return strings.HasPrefix(shown, text) }) {
 			t.Errorf("missing %q: %q", text, tester.Texts())
 		}
@@ -929,10 +930,59 @@ func TestOverviewFewContributorsFillTheCard(t *testing.T) {
 		}
 	}
 	h = overviewWithPeople(t, 2, 1280, 800)
-	for _, text := range []string{"Most active · 2 people", "66%", "33%"} {
+	for _, text := range []string{"Most active · 2 people", "66.67%", "33.33%"} {
 		if !h.tester.HasText(text) {
 			t.Errorf("%q is missing: %q", text, h.texts())
 		}
+	}
+}
+
+func TestSharePercent(t *testing.T) {
+	for _, c := range []struct {
+		part, whole int
+		want        string
+	}{{1, 3, "33.33%"}, {1, 400, "0.25%"}, {1, 1000000, "<0.01%"}, {5, 5, "100%"}, {0, 7, "0.00%"}} {
+		if got := sharePercent(c.part, c.whole); got != c.want {
+			t.Errorf("sharePercent(%d, %d) = %q, want %q", c.part, c.whole, got, c.want)
+		}
+	}
+}
+
+func TestContributorBucketsMatchCountingEachCommit(t *testing.T) {
+	var times []int64
+	for at := int64(-50); at < 1300; at += 1 + (at*at)%17 {
+		times = append(times, at, at)
+	}
+	slices.Sort(times)
+	want, got := make([]int, 7), make([]int, 7)
+	for _, at := range times {
+		want[min(max(int((at-10)/100), 0), 6)]++
+	}
+	addToBuckets(got, times, 10, 100)
+	if !slices.Equal(got, want) {
+		t.Fatalf("buckets = %v, want %v", got, want)
+	}
+}
+
+func TestAllTimeBarsStartWhereTheReadCommitsDo(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	year := func(y int) int64 { return time.Date(y, 6, 1, 0, 0, 0, 0, time.UTC).Unix() }
+	// One commit dated long before the rest, which were made in two years.
+	times := []int64{year(1996)}
+	for i := range repository.ContributorCommitLimit - 1 {
+		times = append(times, year(2024)+int64(i)*300)
+	}
+	summary := repository.ContributorSummary{
+		Contributors: []repository.Contributor{{Name: "A", CommitTimes: times}},
+		TotalCommits: len(times), FirstCommit: times[0], Truncated: true,
+	}
+	stats := computeContributorRange(summary, contributorRangeAll, now)
+	if !stats.Truncated || time.Unix(stats.BucketStart, 0).Year() != 2024 {
+		t.Fatalf("truncated %v, bars start %v", stats.Truncated, time.Unix(stats.BucketStart, 0))
+	}
+	summary.Truncated = false
+	if stats := computeContributorRange(summary, contributorRangeAll, now); stats.Truncated || stats.BucketStart != year(1996) {
+		t.Fatalf("a whole history is cut: %v", time.Unix(stats.BucketStart, 0))
 	}
 }
 
@@ -1260,4 +1310,37 @@ func TestClickingTheStatusBarKeepsTheOverviewInPlace(t *testing.T) {
 			t.Fatalf("clicking the status bar at x=%g scrolled the Overview to %g", x, y)
 		}
 	}
+}
+
+// Another period can be chosen while all of a long history is still read.
+func TestChoosingAPeriodEndsTheReadInFlight(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	session := &stuckHistorySession{fakeSession: h.app.session.(fakeSession), ended: make(chan struct{})}
+	h.app.session = session
+	state := &h.app.cockpit.contributors
+	state.period = contributorRangeAll
+	h.app.loadCockpitContributors()
+	state.period = contributorRangeWeek
+	h.app.loadCockpitContributors()
+	select {
+	case <-session.ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the read of all history was not cancelled")
+	}
+	h.waitFor(t, "the week", func() bool { return state.loaded && !state.loading })
+}
+
+type stuckHistorySession struct {
+	fakeSession
+	ended chan struct{}
+}
+
+func (s *stuckHistorySession) ContributorSummary(context.Context, string) (repository.ContributorSummary, error) {
+	return repository.ContributorSummary{}, nil
+}
+
+func (s *stuckHistorySession) ContributorHistory(ctx context.Context, _ string, _ func(repository.ContributorSummary)) (repository.ContributorSummary, error) {
+	<-ctx.Done()
+	close(s.ended)
+	return repository.ContributorSummary{}, ctx.Err()
 }

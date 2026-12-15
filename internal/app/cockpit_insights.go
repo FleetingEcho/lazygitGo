@@ -399,6 +399,9 @@ func (a *app) invalidateCockpit() {
 	contributors.cache = nil
 	contributors.loading, contributors.loaded = false, false
 	contributors.token++
+	if contributors.cancel != nil {
+		contributors.cancel()
+	}
 	insights := &a.cockpit.insights
 	insights.healthLoading, insights.healthLoaded = false, false
 	insights.healthToken++
