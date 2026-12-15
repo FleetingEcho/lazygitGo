@@ -23,9 +23,9 @@ func (a *app) resetDiffView(state *editor.DiffState) {
 }
 
 // diffResetButton floats at the top right of a diff once lines are expanded,
-// right DIPs in from the edge.
+// right DIPs in from the edge. It makes way for the find bar.
 func (a *app) diffResetButton(state *editor.DiffState, right float32) {
-	ui.Show(liveBool(func() bool { return state.Expanded() }), func() {
+	ui.Show(liveBool(func() bool { return state.Expanded() && !state.BarOpen() }), func() {
 		button := navButtonBase().Label(tr("Reset diff view")).
 			Tooltip(tr("Fold the expanded lines again and clear the selection")).
 			OnClick(handler(func() { a.resetDiffView(state) }))

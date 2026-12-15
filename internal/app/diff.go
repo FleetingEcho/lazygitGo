@@ -28,6 +28,9 @@ func buildDiffState(layout editor.DiffLayout, wrap bool, file repository.File, d
 		Wrap:           wrap,
 		Inline:         editor.DiffInlineWordAlt,
 		Connectors:     diffConnectors.Load(),
+		// The find bar starts with what is selected, not what the caret
+		// happens to sit on.
+		NoCaretFind: true,
 	}
 	if diff.Patch != "" {
 		patches, err := editor.ParsePatch(diff.Patch)
