@@ -112,6 +112,15 @@ their package installer.
 | Resume work when reopening a repository | Enable **Settings → Behavior → Resume my workspace**. Closing a repository saves its current page, commit filters and selection locally. History, Graph and Branches restore the selected commit and file and the list position. Changes remembers its file, side and filters. The editor restores the active file and cursor. An explicit navigation request takes priority. To reopen the tabs themselves at launch, also enable **Reopen my repositories when the app starts**. |
 | Move work to a new branch | In Branches, right-click the checked-out branch and choose **Move unpushed commits to new branch…**. lazygitGo creates the new branch with those commits, rewinds the original branch to the fork point from its upstream or the default branch, and checks out the new branch. Commit or stash tracked changes first. This requires an upstream or a recognizable default branch. |
 | Review or open a pull request | Open **Pull Request** and select a request to read its details and checks. The current branch’s menu also has **Open pull request in browser** for its existing request. |
+| Review a push before it goes | **Push** opens a review first: the commits to be sent, their files and diffs on the History page's panes, and warnings. From there you can pull then push, or force push with lease. The dialog maximizes and its commit list folds. With nothing to send it says so at once, without fetching, in a short dialog with the push icon. Turn off **Settings → Behavior → Review commits and files before pushing** to get the plain confirmation back. |
+| Choose the Graph's order | The Graph's sort menu offers **Date order** (the default, fast on very large histories) and **Topological order** (every parent after its children, which Git needs to walk the whole history for). Changing the order lays the lanes out again; a further page or a re-read keeps where you had panned to. |
+| See which branches hold a commit | In the Graph, the highlighted commit lists the branches that contain it: those it was made on first, then the default branch and the checked-out one. |
+| Download changes as a patch file | In **Changes**, the **More** menu offers the staged, unstaged or all changes as a patch file, and a file's menu offers just that file. A comparison between two refs can be downloaded the same way. You choose where to save first; the output of Git is written straight to the file, so the work does not grow with the number of files. Binary files are carried, the patch keeps its `a/` and `b/` prefixes whatever `diff.noprefix` says, and Git's warnings are left out. |
+| Work in an unsaved file | Double-click the empty part of the editor's tab bar, or press `Ctrl/Cmd+N`, to open **Untitled-N**. Saving asks where to put it, inside the workspace or outside it, and the tab becomes that file. Closing one that holds text asks first, and recovery brings it back. The status bar names the language of the file in front; click it to choose another (for an unsaved file without a suffix this also sets the highlighting). |
+| Open a dropped file | Drop a file on any page to open it in **Editor**. Text, images or line counts too large to open are refused with a notice. A folder opened only for a dropped file is not indexed for search until you ask. |
+| Preview Markdown in each column | Every editor column has its own **Preview** and **Edit** switches, so two columns on the same Markdown file can show one rendered and the other as source. A new column starts like the one it was split from, and **Settings** keeps the last choice for the next file. |
+| Give code more room | **Settings → Behavior → Show tabs above diffs** turns the tabs above diffs off. Zen mode keeps its tabs, which carry the file's name and the close button. |
+| Change the language | **Settings → Appearance** switches the whole interface, the in-app guides, the Markdown editor and the date labels between English, 简体中文, 繁體中文, 日本語, 한국어 (Korean), Español and Français. Search in Settings scrolls to the setting you pick. |
 | Add custom commands | Use **Settings → Commands**. Each command runs in the repository root and can have an optional shortcut and workspace scopes. Placeholders such as `{{branch}}`, `{{commit}}`, `{{file}}`, `{{tag}}`, `{{stash}}`, `{{remote}}`, and `{{root}}` expand to shell-quoted values. Press `:` for a one-off command (locally, not for an SSH workspace); output is recorded in the command log. |
 | Edit files in lazygitGo | Open **Editor**, select or quick-open a file, and edit its persistent tab. Use Ctrl/Cmd+S to save; a dot marks unsaved tabs. Closing asks whether to save or discard changes. Right-click the code editor and choose **Format Document**, or select one non-empty range and choose **Format Selection**. Configure an optional **Formatter command** for the file's language in **Settings → Editor**—for example, `gofmt` or `prettier --stdin-filepath {{file}}`. Install the formatter yourself; lazygitGo never downloads it implicitly. The command is parsed without a shell, receives the document or selection on stdin, and replaces that range with stdout. `{{file}}` expands to the current absolute path for parser and configuration discovery. Formatter settings remain available when the language server is disabled. An external command takes precedence; otherwise lazygitGo uses an enabled language server advertising document or range formatting. Formatting runs asynchronously with a 10-second timeout. Errors, unexpected empty output, and further edits leave the buffer unchanged; successful formatting is one undoable edit. External commands run only in local workspaces. |
 | Search the workspace | Press `Ctrl+Shift+F` in **Editor**. Results appear after the first scan page, then continue loading in the background until all matching files and occurrences are included. Partial counts carry `+`; completed counts are exact. Use case, whole-word, regular-expression, folder, and include/exclude filters to narrow the search. Right-click a folder and choose **Search in folder** to scope the search to it. See [Code search backends, index and exclusions](#code-search-backends-index-and-exclusions). |
@@ -271,7 +280,11 @@ against the period before it, a chart of commits over the period, and the five
 most active contributors; in a large project it also says how many contributors
 were active and what share of the commits the top five made. Choosing a
 contributor, or **View all contributors**, opens the full list in the Activity
-Center. The history is read from Git once in the background when the Overview
+Center. Each contributor card shows its share of the period's commits to two
+decimals and a small trend of the period, and the list view adds a trend bar
+for everyone; every bar answers the pointer, however low. **All time** counts
+the whole history, not only the newest commits: Git's output is counted as it
+is written and the newest 200,000 commits are shown first. The history is read from Git once in the background when the Overview
 is entered, with every contributor's commit times, and reused for two minutes;
 switching the period recounts it instantly. Sessions that cannot read the
 history leave the card out.
@@ -820,6 +833,18 @@ A repository with only `.jj` is always used with jj. Turning off
 Git and does not affect it.
 
 ## Large repositories and refresh
+
+### Memory on a long history
+
+History and the Graph read further pages from only the commits after the ones
+already shown, so scrolling a million-commit history never starts again from the
+top. Leaving History or the Graph stops a read that is still running, keeps the
+newest 1,000 rows and gives the rest of the memory back within a few seconds; coming
+back shows the list at once. A commit record is also kept small. On the Linux
+kernel repository (about 1.5 million commits) the app holds about 38 MB after
+opening it and about 334 MB with more than 800,000 commits scrolled into view;
+see [Performance](../README.md#performance) for the measurements and what they
+count. The Git processes the app starts are not part of these numbers.
 
 ### Repository performance settings
 
