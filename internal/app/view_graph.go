@@ -121,6 +121,9 @@ func (a *app) graphListHeader() {
 		type reading struct {
 			all          bool
 			ref, summary string
+			// traced names the branches of the highlighted commit, so that
+			// their tags are made anew when another commit or read changes them.
+			traced string
 		}
 		ui.DynamicOn(live(func() reading {
 			var state reading
@@ -133,6 +136,9 @@ func (a *app) graphListHeader() {
 			}
 			if userFiltered() {
 				state.summary = commitFilterSummary(a.graphFilter.applied)
+			}
+			for _, ref := range a.graphTraceBranches() {
+				state.traced += ref.Name + "\n"
 			}
 			return state
 		}), func(state reading) {
@@ -148,6 +154,9 @@ func (a *app) graphListHeader() {
 				}
 				if state.summary != "" {
 					ui.Badge(state.summary)
+				}
+				if state.traced != "" {
+					a.graphBranchTags()
 				}
 			})
 		})

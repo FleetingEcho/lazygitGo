@@ -25,6 +25,8 @@ type graphTraceState struct {
 	hash   string
 	mode   int
 	cache  graphTraceCache
+	// branches are those holding the highlighted commit.
+	branches graphBranchesCache
 }
 
 // graphTraceCache keeps the last answer, which every visible row asks for.
