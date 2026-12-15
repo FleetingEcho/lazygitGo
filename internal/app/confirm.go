@@ -54,6 +54,8 @@ type confirmRequest struct {
 	informational bool
 	// closable adds a close button at the dialog's top right, as Escape.
 	closable bool
+	// icon, when set, stands for the action in place of the usual icon.
+	icon *ui.SVG
 }
 
 // confirmFlow is a source and a target joined by a word, each shown as a badge.
@@ -142,6 +144,9 @@ func (a *app) confirmDialog(request *confirmRequest) {
 	}
 	if request.informational {
 		icon, color = indexIcon, theme.Success
+	}
+	if request.icon != nil {
+		icon = request.icon
 	}
 	muted := s.TextColor(s.Palette.TextMuted)
 	// A modal-scoped command claims Enter before the focused button,

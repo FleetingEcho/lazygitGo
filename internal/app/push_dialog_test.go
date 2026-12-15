@@ -129,13 +129,24 @@ func TestPushDialogShowsAndPushes(t *testing.T) {
 	// With nothing left to send, a short answer takes the dialog's place.
 	a.beginRefresh()
 	h.waitFor(t, "the refresh", func() bool { return !a.actionBusy })
+	// The remote is not asked, which would keep the user waiting, and the
+	// dialog never shows while the branch is read.
+	git("remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
 	a.confirmPush()
+	h.refresh()
+	if a.confirm == nil && tt.HasText("Reading what will be pushed") {
+		t.Fatalf("the dialog showed: %q", tt.Texts())
+	}
 	h.waitFor(t, "the answer", func() bool { return a.confirm != nil })
 	h.refresh()
 	if a.pushReview.open || !tt.HasText("All clean. origin/main already has every commit of main.") {
 		t.Fatalf("open %v, %q", a.pushReview.open, tt.Texts())
 	}
+	if a.confirm.icon != pushIcon || a.confirm.detail != "" {
+		t.Fatalf("answer: %+v", a.confirm)
+	}
 	a.cancelConfirm()
+	git("remote", "set-url", "origin", remote)
 
 	// A branch the remote lacks, with no commit of its own, can still be made.
 	git("switch", "-q", "-c", "topic")
