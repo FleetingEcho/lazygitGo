@@ -1,8 +1,11 @@
 package repository
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,10 +35,14 @@ type ContributorSummary struct {
 	TotalCommits int
 	FirstCommit  int64
 	LastCommit   int64
+	// Truncated says that only the newest ContributorCommitLimit commits were
+	// read.
+	Truncated bool
 }
 
 // ContributorCommitLimit bounds the history read, so a very large repository
-// cannot make the contributor list a long scan.
+// cannot make the contributor list a long scan. ContributorHistory reads past
+// it, for someone who asks for all of the history.
 const ContributorCommitLimit = 200000
 
 // Contributors lists everyone who authored commits on any branch, most commits
@@ -74,7 +81,7 @@ func (s *gitSession) ContributorSummaryBetween(ctx context.Context, branch strin
 	if !s.historyReadable(branch) {
 		return ContributorSummary{}, nil
 	}
-	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", ContributorCommitLimit), "--format=%aN%x1f%aE%x1f%at"}
+	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", ContributorCommitLimit), contributorFormat}
 	if since > 0 {
 		args = append(args, fmt.Sprintf("--since=%d", since))
 	}
@@ -91,7 +98,70 @@ func (s *gitSession) ContributorSummaryBetween(ctx context.Context, branch strin
 	if err != nil {
 		return ContributorSummary{}, fmt.Errorf("read contributors: %w", err)
 	}
-	return summarizeContributors(output), nil
+	summary := summarizeContributors(output)
+	summary.Truncated = strings.Count(output, "\n")+1 >= ContributorCommitLimit
+	return summary, nil
+}
+
+// contributorFormat is one commit of the log contributors are counted from.
+const contributorFormat = "--format=%aN%x1f%aE%x1f%at"
+
+// ContributorHistory is ContributorSummary of the whole history, however long.
+// It counts the commits as Git writes them, so that the history is never held
+// in memory, and once the newest ContributorCommitLimit are counted it hands
+// them to publish, to show while the rest is read.
+func (s *gitSession) ContributorHistory(ctx context.Context, branch string, publish func(ContributorSummary)) (ContributorSummary, error) {
+	if err := ctx.Err(); err != nil {
+		return ContributorSummary{}, err
+	}
+	branch = strings.TrimSpace(branch)
+	if strings.HasPrefix(branch, "-") {
+		return ContributorSummary{}, fmt.Errorf("read contributors: invalid branch %q", branch)
+	}
+	if !s.historyReadable(branch) {
+		return ContributorSummary{}, nil
+	}
+	args := []string{"log", contributorFormat}
+	if branch == "" {
+		args = append(args, overviewHistoryScope...)
+	} else {
+		args = append(args, s.qualifyCommitFilterBranch(branch))
+	}
+	args = append(args, "--")
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	reader, writer := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := s.changesGitTo(ctx, nil, "", writer, args...)
+		writer.CloseWithError(err)
+		done <- err
+	}()
+	counted := newContributorCounter()
+	lines := bufio.NewScanner(reader)
+	lines.Buffer(nil, 1<<20)
+	for read := 1; lines.Scan(); read++ {
+		counted.add(lines.Text())
+		if read == ContributorCommitLimit && publish != nil {
+			partial := summarizeCounted(counted.contributors())
+			partial.Truncated = true
+			publish(partial)
+		}
+	}
+	// A line too long ends the scan with Git still writing: stop it.
+	reader.CloseWithError(io.ErrClosedPipe)
+	err := <-done
+	if ctx.Err() != nil {
+		return ContributorSummary{}, ctx.Err()
+	}
+	if scanErr := lines.Err(); scanErr != nil {
+		err = scanErr
+	}
+	if err != nil {
+		return ContributorSummary{}, fmt.Errorf("read contributors: %w", err)
+	}
+	return summarizeCounted(counted.contributors()), nil
 }
 
 // FirstCommitTime is the Unix time of the oldest commit in the history of
@@ -131,7 +201,12 @@ func (s *gitSession) FirstCommitTime(ctx context.Context, branch string) (int64,
 
 // summarizeContributors aggregates `git log` output into the summary.
 func summarizeContributors(output string) ContributorSummary {
-	summary := ContributorSummary{Contributors: parseContributors(output)}
+	return summarizeCounted(parseContributors(output))
+}
+
+// summarizeCounted adds up the totals of the contributors.
+func summarizeCounted(contributors []Contributor) ContributorSummary {
+	summary := ContributorSummary{Contributors: contributors}
 	for _, contributor := range summary.Contributors {
 		summary.TotalCommits += contributor.Commits
 		if contributor.LastCommit > summary.LastCommit {
@@ -147,55 +222,84 @@ func summarizeContributors(output string) ContributorSummary {
 // parseContributors aggregates `git log` lines of name, email and timestamp,
 // newest first, into contributors.
 func parseContributors(output string) []Contributor {
-	type entry struct {
-		Contributor
-		nameAt int64
+	counted := newContributorCounter()
+	for line := range strings.SplitSeq(output, "\n") {
+		counted.add(line)
 	}
-	byKey := map[string]*entry{}
-	var order []string
-	for _, line := range strings.Split(output, "\n") {
-		fields := strings.Split(strings.TrimRight(line, "\r"), "\x1f")
-		if len(fields) != 3 {
-			continue
-		}
-		name, email := strings.TrimSpace(fields[0]), strings.TrimSpace(fields[1])
-		at, _ := strconv.ParseInt(strings.TrimSpace(fields[2]), 10, 64)
-		// jj writes this into Git for an author nobody configured.
-		if name == "JJ_EMPTY_STRING" {
-			name = ""
-		}
-		if email == "JJ_EMPTY_STRING" {
-			email = ""
-		}
-		key := strings.ToLower(email)
-		if key == "" {
-			key = "name:" + strings.ToLower(name)
-		}
-		if name == "" && email == "" {
-			continue
-		}
-		current, ok := byKey[key]
-		if !ok {
-			current = &entry{Contributor: Contributor{Name: name, Email: email, FirstCommit: at, LastCommit: at}, nameAt: at}
-			byKey[key] = current
-			order = append(order, key)
-		}
-		current.Commits++
-		current.CommitTimes = append(current.CommitTimes, at)
-		if at > current.LastCommit {
-			current.LastCommit = at
-		}
-		if at != 0 && (current.FirstCommit == 0 || at < current.FirstCommit) {
-			current.FirstCommit = at
-		}
-		if name != "" && at >= current.nameAt {
-			current.Name, current.nameAt = name, at
-		}
+	return counted.contributors()
+}
+
+// contributorCounter counts commits by their author, a line at a time.
+type contributorCounter struct {
+	byKey map[string]*contributorEntry
+	order []*contributorEntry
+}
+
+type contributorEntry struct {
+	Contributor
+	nameAt int64
+}
+
+func newContributorCounter() *contributorCounter {
+	return &contributorCounter{byKey: map[string]*contributorEntry{}}
+}
+
+// add counts one commit. It keeps copies of what it keeps: a field cut from
+// line would hold all that line was cut from.
+func (c *contributorCounter) add(line string) {
+	name, rest, ok := strings.Cut(strings.TrimRight(line, "\r"), "\x1f")
+	email, stamp, both := strings.Cut(rest, "\x1f")
+	if !ok || !both || strings.Contains(stamp, "\x1f") {
+		return
 	}
-	contributors := make([]Contributor, 0, len(order))
-	for _, key := range order {
-		contributor := byKey[key].Contributor
-		sort.Slice(contributor.CommitTimes, func(i, j int) bool { return contributor.CommitTimes[i] < contributor.CommitTimes[j] })
+	name, email = strings.TrimSpace(name), strings.TrimSpace(email)
+	at, _ := strconv.ParseInt(strings.TrimSpace(stamp), 10, 64)
+	// jj writes this into Git for an author nobody configured.
+	if name == "JJ_EMPTY_STRING" {
+		name = ""
+	}
+	if email == "JJ_EMPTY_STRING" {
+		email = ""
+	}
+	if name == "" && email == "" {
+		return
+	}
+	key := strings.ToLower(email)
+	if key == "" {
+		key = "name:" + strings.ToLower(name)
+	}
+	current, ok := c.byKey[key]
+	if !ok {
+		current = &contributorEntry{Contributor: Contributor{Name: strings.Clone(name), Email: strings.Clone(email), FirstCommit: at, LastCommit: at}, nameAt: at}
+		c.byKey[strings.Clone(key)] = current
+		c.order = append(c.order, current)
+	}
+	current.Commits++
+	current.CommitTimes = append(current.CommitTimes, at)
+	if at > current.LastCommit {
+		current.LastCommit = at
+	}
+	if at != 0 && (current.FirstCommit == 0 || at < current.FirstCommit) {
+		current.FirstCommit = at
+	}
+	if name != "" && at >= current.nameAt {
+		if name != current.Name {
+			current.Name = strings.Clone(name)
+		}
+		current.nameAt = at
+	}
+}
+
+// contributors are those counted so far, most commits first. Their times are
+// their own, so counting may go on after.
+func (c *contributorCounter) contributors() []Contributor {
+	contributors := make([]Contributor, 0, len(c.order))
+	for _, entry := range c.order {
+		contributor := entry.Contributor
+		// Git wrote the newest first, so turning them round nearly sorts them.
+		contributor.CommitTimes = slices.Clone(contributor.CommitTimes)
+		slices.Reverse(contributor.CommitTimes)
+		slices.Sort(contributor.CommitTimes)
 		contributors = append(contributors, contributor)
 	}
 	sort.SliceStable(contributors, func(i, j int) bool {

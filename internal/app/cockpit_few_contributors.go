@@ -32,7 +32,7 @@ func (a *app) cockpitFewContributors(stats contributorRangeStats, days int, open
 		a.authorAvatar(repository.Commit{AuthorName: share.Contributor.Name, AuthorEmail: share.Contributor.Email}, size)
 	}
 	percent := func(share contributorShare) string {
-		return fmt.Sprintf("%d%%", share.Commits*100/max(stats.Commits, 1))
+		return sharePercent(share.Commits, stats.Commits)
 	}
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Justify(s.Center), s.Gap(6)).Children(func() {
 		if len(stats.Top) == 1 {
@@ -108,6 +108,19 @@ func (a *app) cockpitFewContributors(stats contributorRangeStats, days int, open
 			})
 		}
 	})
+}
+
+// sharePercent writes part of whole to two decimals, so that one commit among
+// hundreds does not read as none.
+func sharePercent(part, whole int) string {
+	percent := 100 * float64(part) / float64(max(whole, 1))
+	switch {
+	case part >= whole && part > 0:
+		return "100%"
+	case part > 0 && percent < 0.01:
+		return "<0.01%"
+	}
+	return fmt.Sprintf("%.2f%%", percent)
 }
 
 // contributorTotal is a person's commits as a large number over its unit.

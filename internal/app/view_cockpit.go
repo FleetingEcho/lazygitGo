@@ -81,6 +81,12 @@ type firstCommitSession interface {
 	FirstCommitTime(ctx context.Context, branch string) (int64, error)
 }
 
+// contributorHistorySession reads a whole history, past the limit of the
+// other reads, handing over the newest of it first.
+type contributorHistorySession interface {
+	ContributorHistory(ctx context.Context, branch string, publish func(repository.ContributorSummary)) (repository.ContributorSummary, error)
+}
+
 // readContributorSummary reads the history since a Unix time (0 for all of it),
 // as narrowly as the session allows.
 func readContributorSummary(ctx context.Context, session contributorSummarySession, branch string, since int64) (repository.ContributorSummary, error) {
@@ -170,6 +176,19 @@ type cockpitContributors struct {
 	generation uint64
 	loadedAt   time.Time
 	token      uint64
+	// reading is the cache key of the read in flight, and cancel stops it,
+	// as when another read replaces it.
+	reading string
+	cancel  context.CancelFunc
+}
+
+// apply shows a summary and counts the chosen period of it.
+func (a *app) applyContributorSummary(summary repository.ContributorSummary, generation uint64, at time.Time) {
+	current := &a.cockpit.contributors
+	current.err = ""
+	current.summary, current.loaded = summary, true
+	current.generation, current.loadedAt = generation, at
+	a.recomputeContributorStats()
 }
 
 // cockpitContributorsMaxAge is how long a read of the history is reused when
@@ -184,7 +203,9 @@ func (a *app) loadCockpitContributors() {
 		return
 	}
 	a.syncCockpitBranch()
-	if state.loading {
+	// A read of another period or branch gives way: all of a long history can
+	// take a while.
+	if state.loading && state.reading == contributorCacheKey(state.branch, state.period) {
 		return
 	}
 	session, ok := a.session.(contributorSummarySession)
@@ -203,17 +224,48 @@ func (a *app) loadCockpitContributors() {
 			state.summary, state.loaded, state.generation, state.loadedAt = entry.summary, true, entry.generation, entry.loadedAt
 		}
 		state.err = ""
+		if state.loading {
+			state.loading = false
+			state.token++
+			state.cancel()
+		}
 		a.recomputeContributorStats()
 		return
 	}
 	state.loading, state.loaded = true, false
+	state.reading = key
 	state.token++
 	token := state.token
 	generation := a.generation
-	ctx := a.repositoryWork.Context()
+	if state.cancel != nil {
+		state.cancel()
+	}
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	state.cancel = cancel
+	whole, streams := a.session.(contributorHistorySession)
+	streams = streams && since == 0
+	// An older read of the whole history shows while it is read again, which
+	// takes a while where it is long.
+	old, held := state.cache[key]
+	if held = held && streams && old.generation == a.generation; held {
+		a.applyContributorSummary(old.summary, generation, old.loadedAt)
+	}
 	go func() {
 		defer a.recoverBackground()
-		summary, err := readContributorSummary(ctx, session, branch, since)
+		defer cancel()
+		var summary repository.ContributorSummary
+		var err error
+		if streams {
+			summary, err = whole.ContributorHistory(ctx, branch, func(newest repository.ContributorSummary) {
+				a.update(func() {
+					if generation == a.generation && a.cockpit.contributors.token == token && !held {
+						a.applyContributorSummary(newest, generation, time.Now())
+					}
+				})
+			})
+		} else {
+			summary, err = readContributorSummary(ctx, session, branch, since)
+		}
 		a.update(func() {
 			current := &a.cockpit.contributors
 			if generation != a.generation || current.token != token {
@@ -224,15 +276,12 @@ func (a *app) loadCockpitContributors() {
 				current.err = safeError(err)
 				return
 			}
-			current.err = ""
 			if current.cache == nil {
 				current.cache = map[string]contributorCacheEntry{}
 			}
 			now := time.Now()
 			current.cache[key] = contributorCacheEntry{summary: summary, generation: generation, loadedAt: now}
-			current.summary, current.loaded = summary, true
-			current.generation, current.loadedAt = generation, now
-			a.recomputeContributorStats()
+			a.applyContributorSummary(summary, generation, now)
 		})
 	}()
 }
@@ -1230,6 +1279,7 @@ func (a *app) cockpitRecentCard() {
 
 // cockpitContributorsKey is what the Contributors card shows.
 type cockpitContributorsKey struct {
+	reading                  bool
 	err                      string
 	loaded, windowed         bool
 	total                    int
@@ -1259,7 +1309,7 @@ func (a *app) cockpitContributorsKey() cockpitContributorsKey {
 		fmt.Fprintf(&top, "%s\x00%s\x00%d\x00", contributorKey(share.Contributor), share.Contributor.Name, share.Commits)
 	}
 	return cockpitContributorsKey{
-		err: state.err, loaded: state.loaded, windowed: state.windowed,
+		err: state.err, loaded: state.loaded, windowed: state.windowed, reading: state.loading,
 		total: state.summary.TotalCommits, first: state.summary.FirstCommit, loadedAt: state.loadedAt,
 		period: stats.Range, commits: stats.Commits, active: stats.Active,
 		previous: stats.PreviousCommits, people: stats.Total, ranked: len(stats.Top), share: stats.TopShare,
@@ -1373,7 +1423,13 @@ func (a *app) cockpitContributorsBody(wide bool) {
 				}
 				cockpitChip(text, color, nil)
 			}
-			if first := contributorDate(summary.FirstCommit); first != "" && period.days == 0 {
+			switch first := contributorDate(summary.FirstCommit); {
+			case stats.Truncated:
+				cockpitChip(trf("latest %s commits read", groupedNumber(summary.TotalCommits)), s.Palette.TextMuted, nil)
+				if state.loading {
+					cockpitChip(tr("reading the rest of the history…"), s.Palette.TextMuted, nil)
+				}
+			case first != "" && period.days == 0:
 				cockpitChip(trf("since %s", first), s.Palette.TextMuted, nil)
 			}
 		})
@@ -1415,7 +1471,7 @@ func (a *app) cockpitContributorsBody(wide bool) {
 			return
 		}
 		if a.settings.ContributorsList {
-			a.cockpitContributorList(stats.Top[:min(len(stats.Top), cockpitListContributors)], open)
+			a.cockpitContributorList(stats, open)
 			return
 		}
 		// The people are small cards, two across. A narrow Contributors card
@@ -1450,7 +1506,7 @@ func (a *app) cockpitContributorsBody(wide bool) {
 						})
 						// A compact card has room for the name and the trend.
 						if !compact {
-							detail := fmt.Sprintf("%d%%", share.Commits*100/max(stats.Commits, 1)) + " · " + activeDaysLabel(share.ActiveDays, period.days)
+							detail := sharePercent(share.Commits, stats.Commits) + " · " + activeDaysLabel(share.ActiveDays, period.days)
 							ui.Text(detail).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(s.Fill), s.MinWidth(0))
 						}
 						contributorTrend(stats, share)
@@ -1521,7 +1577,10 @@ func rankTrophy(rank int) {
 
 // cockpitContributorList is the most active people as rows that scroll inside
 // the card, without making it any taller.
-func (a *app) cockpitContributorList(people []contributorShare, open func(contributorShare)) {
+func (a *app) cockpitContributorList(stats contributorRangeStats, open func(contributorShare)) {
+	people := stats.Top[:min(len(stats.Top), cockpitListContributors)]
+	// A narrow card has room for the names and totals only.
+	compact := a.cockpit.width < 1100
 	ui.ScrollView().Label(tr("Most active")).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(0), s.Grow(1), s.MinHeight(144)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
 			for index, share := range people {
@@ -1537,7 +1596,14 @@ func (a *app) cockpitContributorList(people []contributorShare, open func(contri
 					})
 					a.authorAvatar(repository.Commit{AuthorName: share.Contributor.Name, AuthorEmail: share.Contributor.Email}, 24)
 					ui.Text(name).Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-					ui.Text(contributorCountLabel(share.Commits)).Style(s.NoShrink(true), smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+					// Fixed widths, so that the bars line up down the list.
+					if !compact {
+						ui.Box().Style(s.Width(140), s.NoShrink(true)).Children(func() {
+							contributorTrend(stats, share)
+						})
+						ui.Text(sharePercent(share.Commits, stats.Commits)).Style(s.Width(52), s.NoShrink(true), s.TextAlign(s.End), smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+					}
+					ui.Text(contributorCountLabel(share.Commits)).Style(s.MinWidth(88), s.NoShrink(true), s.TextAlign(s.End), smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				})
 			}
 		})
@@ -1567,14 +1633,15 @@ func contributorTrend(stats contributorRangeStats, share contributorShare) {
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height), s.NoShrink(true), s.Align(s.End), s.Gap(2)).
 		Label(tr("Commits over the period")).Children(func() {
 		for index, count := range share.Buckets {
-			bar, color := float32(2), s.Palette.Border.Alpha(0.8)
+			bar, color := float32(3), s.Palette.Border.Alpha(0.8)
 			if count > 0 {
-				bar, color = max(4, height*float32(count)/float32(most)), s.Palette.Accent.Alpha(0.7)
+				bar, color = max(5, height*float32(count)/float32(most)), s.Palette.Accent.Alpha(0.7)
 			}
-			box := ui.Box().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(bar), s.Radius(1), s.Background(color))
-			if count > 0 {
-				box.Tooltip(bucketDate(stats, index).Format("2006-01-02") + " · " + contributorCountLabel(count))
-			}
+			// The whole slot answers the pointer, however low its bar.
+			ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(height), s.Justify(s.End)).
+				Tooltip(bucketTip(stats, index, count)).Children(func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(bar), s.Radius(1), s.Background(color))
+			})
 		}
 	})
 }
@@ -1598,21 +1665,25 @@ func cockpitCommitChart(stats contributorRangeStats) {
 				if index == len(stats.Buckets)-1 {
 					color = s.Palette.Accent
 				}
-				from := bucketDate(stats, index)
-				tip := from.Format("2006-01-02")
-				if stats.BucketSeconds > secondsPerDay {
-					tip += " – " + from.Add(time.Duration(stats.BucketSeconds-1)*time.Second).Format("2006-01-02")
-				}
 				// The bar and the space above it share the slot's height by ratio.
-				ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0)).Tooltip(bucketTip(stats, index, count)).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(0), s.Grow(100-percent))
-					ui.Box().Style(s.Width(s.Fill), s.Height(0), s.Grow(percent), s.Radius(2), s.Background(color)).
-						Tooltip(tip + " · " + contributorCountLabel(count))
+					ui.Box().Style(s.Width(s.Fill), s.Height(0), s.Grow(percent), s.Radius(2), s.Background(color))
 				})
 			}
 		})
 		cockpitChartDates(stats)
 	})
+}
+
+// bucketTip names the days of a bar and the commits made in them.
+func bucketTip(stats contributorRangeStats, index, count int) string {
+	from := bucketDate(stats, index)
+	tip := from.Format("2006-01-02")
+	if stats.BucketSeconds > secondsPerDay {
+		tip += " – " + from.Add(time.Duration(stats.BucketSeconds-1)*time.Second).Format("2006-01-02")
+	}
+	return tip + " · " + contributorCountLabel(count)
 }
 
 // bucketDate is the day a bar starts on. Half a day is added so that a change

@@ -1,7 +1,9 @@
 package app
 
 import (
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -84,6 +86,9 @@ type contributorRangeStats struct {
 	Buckets       []int
 	BucketStart   int64
 	BucketSeconds int64
+	// Truncated says that only the newest commits of a longer history were
+	// read, so the bars start where those do.
+	Truncated bool
 }
 
 // countTimesBetween counts the sorted times in [from, to).
@@ -93,22 +98,77 @@ func countTimesBetween(times []int64, from, to int64) int {
 	return high - low
 }
 
+// within is the part of the sorted times in [from, to), or all of them.
+func within(times []int64, from, to int64, all bool) []int64 {
+	if all {
+		return times
+	}
+	low, _ := slices.BinarySearch(times, from)
+	high, _ := slices.BinarySearch(times, to)
+	return times[low:high]
+}
+
+// addToBuckets adds the sorted times to the counts of the bars they fall in,
+// the first and last taking what lies outside. It searches for where each bar
+// ends rather than reading every time, so a long history costs what its bars
+// do.
+func addToBuckets(counts []int, times []int64, start, width int64) {
+	for len(times) > 0 {
+		index := min(max(int((times[0]-start)/width), 0), len(counts)-1)
+		n := len(times)
+		if index < len(counts)-1 {
+			n, _ = slices.BinarySearch(times, start+int64(index+1)*width)
+			n = max(n, 1)
+		}
+		counts[index] += n
+		times = times[n:]
+	}
+}
+
 // activeDays counts the calendar days of the sorted times in [from, to), and
-// returns the newest of those times.
+// returns the newest of those times. Like addToBuckets it goes from day to day.
 func activeDays(times []int64, from, to int64, zone *time.Location) (days int, last int64) {
-	var day, month, year int
-	for _, at := range times {
-		if at < from || at >= to {
-			continue
-		}
-		y, m, d := time.Unix(at, 0).In(zone).Date()
-		if y != year || int(m) != month || d != day {
-			year, month, day = y, int(m), d
-			days++
-		}
-		last = at
+	low, _ := slices.BinarySearch(times, from)
+	high, _ := slices.BinarySearch(times, to)
+	times = times[low:high]
+	for len(times) > 0 {
+		days++
+		last = times[len(times)-1]
+		year, month, day := time.Unix(times[0], 0).In(zone).Date()
+		next, _ := slices.BinarySearch(times, time.Date(year, month, day+1, 0, 0, 0, 0, zone).Unix())
+		times = times[max(next, 1):]
 	}
 	return days, last
+}
+
+// startOfMost is the time all but the oldest hundredth of the commits read
+// were made after, to a month. A history cut short has nothing before it, yet
+// holds a few commits dated years earlier, which would stretch the bars over
+// time that was never read.
+func startOfMost(summary repository.ContributorSummary) int64 {
+	const month = 30 * secondsPerDay
+	months := map[int64]int{}
+	for _, contributor := range summary.Contributors {
+		addByMonth(months, contributor.CommitTimes, month)
+	}
+	older := summary.TotalCommits / 100
+	for _, at := range slices.Sorted(maps.Keys(months)) {
+		if older -= months[at]; older < 0 {
+			return at * month
+		}
+	}
+	return summary.FirstCommit
+}
+
+// addByMonth counts the sorted times under the month each falls in.
+func addByMonth(months map[int64]int, times []int64, month int64) {
+	for len(times) > 0 {
+		at := times[0] / month
+		n, _ := slices.BinarySearch(times, (at+1)*month)
+		n = max(n, 1)
+		months[at] += n
+		times = times[n:]
+	}
 }
 
 // computeContributorRange counts one period of the history ending at now.
@@ -124,6 +184,9 @@ func computeContributorRange(summary repository.ContributorSummary, period int, 
 	if spec.days == 0 {
 		// The whole history, drawn as 24 bars of equal width.
 		start = summary.FirstCommit
+		if stats.Truncated = summary.Truncated; stats.Truncated {
+			start = max(start, startOfMost(summary))
+		}
 		span := end - start
 		buckets = 24
 		bucketSeconds = max(span/int64(buckets)+1, secondsPerDay)
@@ -149,40 +212,23 @@ func computeContributorRange(summary repository.ContributorSummary, period int, 
 		stats.Commits += inPeriod
 		stats.Active++
 		stats.Top = append(stats.Top, contributorShare{Contributor: contributor, Commits: inPeriod})
-		for _, at := range contributor.CommitTimes {
-			if at < start || at >= end {
-				if spec.days != 0 {
-					continue
-				}
-			}
-			index := int((at - start) / bucketSeconds)
-			if index < 0 {
-				index = 0
-			}
-			if index >= buckets {
-				index = buckets - 1
-			}
-			stats.Buckets[index]++
-		}
+		addToBuckets(stats.Buckets, within(contributor.CommitTimes, start, end, spec.days == 0), start, bucketSeconds)
 		if spec.days != 0 {
 			span := int64(buckets) * bucketSeconds
 			stats.PreviousCommits += countTimesBetween(contributor.CommitTimes, start-span, start)
 		}
 	}
 	sort.SliceStable(stats.Top, func(i, j int) bool { return stats.Top[i].Commits > stats.Top[j].Commits })
-	for i := range stats.Top[:min(len(stats.Top), cockpitTopContributors)] {
+	for i := range stats.Top[:min(len(stats.Top), cockpitListContributors)] {
 		share := &stats.Top[i]
 		from, to := start, end
 		if spec.days == 0 {
 			from, to = math.MinInt64, math.MaxInt64
 		}
-		share.ActiveDays, share.LastCommit = activeDays(share.Contributor.CommitTimes, from, to, now.Location())
+		times := within(share.Contributor.CommitTimes, start, end, spec.days == 0)
+		share.ActiveDays, share.LastCommit = activeDays(times, from, to, now.Location())
 		share.Buckets = make([]int, buckets)
-		for _, at := range share.Contributor.CommitTimes {
-			if at >= from && at < to {
-				share.Buckets[min(max(int((at-start)/bucketSeconds), 0), buckets-1)]++
-			}
-		}
+		addToBuckets(share.Buckets, times, start, bucketSeconds)
 	}
 	topCommits := 0
 	for index, share := range stats.Top {
