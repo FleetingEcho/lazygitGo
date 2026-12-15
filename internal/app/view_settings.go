@@ -317,7 +317,7 @@ func settingsGroup(icon *ui.SVG, title, hint string, actions ...func()) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(0, 0, 5)).Children(func() {
 		settingsBadge(icon, 30, 15, 2, 0.1)
 		ui.Column().Style(s.Gap(2)).Children(func() {
-			ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold))
+			revealSetting(ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold)), title)
 			if hint != "" {
 				settingsNote(tr(hint), 1)
 			}
@@ -417,6 +417,7 @@ func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
 			a.stopEditorShortcutRecording()
 		}
 		a.settingsUI.revealShortcuts = false
+		seekSetting("")
 		a.settingsUI.page = page
 		a.settingsUI.searchQuery = ""
 	}))
@@ -467,7 +468,7 @@ func (a *app) cacheSettings() {
 			default:
 				cacheUsageRow := func(label, description string, size func() int64) {
 					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(36)).Children(func() {
-						ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
+						revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold)), label)
 						cacheInfoBadge(label, description)
 						ui.Spacer()
 						ui.Text(live(func() string { return formatRemoteTransferBytes(size()) })).
@@ -519,7 +520,7 @@ func (a *app) indexLimitSelect() {
 	const label = "Index size limit"
 	const description = "The most source content one repository may put into its search index. Larger repositories use ripgrep instead. The index on disk is several times bigger than the source it covers."
 	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(36)).Children(func() {
-		ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
+		revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold)), label)
 		cacheInfoBadge(label, description)
 		ui.Spacer()
 		recordedInput(ui.Select(choice, options)).Label(tr("Index size limit per repository")).Style(s.Width(130))
@@ -817,7 +818,7 @@ func (a *app) behaviorSettings() {
 			settingsNote(tr("In a colocated jj repository, History shows the jj log and Reflog shows the jj operation log. Git actions that change history or the working copy are turned off. Fetch and tag actions are available. The change applies to repositories that you open after it."), 1).
 				Style(s.MaxWidth(480))
 			ui.Divider()
-			ui.Text(tr("Background fetch")).Style(s.FontWeight(s.Bold))
+			revealSetting(ui.Text(tr("Background fetch")).Style(s.FontWeight(s.Bold)), "Background fetch")
 			settingsNote(tr("Fetches every remote of the tab on screen in the background, at the chosen interval, while the window is focused. Closing the tab or the window stops it, even with the app in the tray. Your working tree is not touched."), 1).
 				Style(s.MaxWidth(480))
 			fetchOn := func() bool { return a.settings.AutoFetchInterval > 0 }
@@ -1052,7 +1053,7 @@ func (a *app) zoektSearchSettings() {
 // Entries are folder names rather than globs, which makes their behavior
 // consistent at every repository depth and across both backends.
 func (a *app) searchExclusionSettings() {
-	ui.Text(tr("Search exclusions")).Style(s.FontWeight(s.Bold), smallText(-1))
+	revealSetting(ui.Text(tr("Search exclusions")).Style(s.FontWeight(s.Bold), smallText(-1)), "Search exclusions")
 	settingsNote(tr("Folders skipped by content search and by the search index"), 1).Style(s.MaxWidth(480))
 	// Folders of other people's code and generated files, recognized by their
 	// names and by what they contain, so unknown ones are covered too.
@@ -1153,7 +1154,7 @@ func settingsChoiceChip(label, tooltip string, shown func() bool) ui.Element {
 func settingsChoiceCard(title, hint string, build func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(14), settingsCard(0.55, 4)).Children(func() {
 		ui.Column().Style(s.Gap(3)).Children(func() {
-			ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
+			revealSetting(ui.Text(tr(title)).Style(s.FontWeight(s.Bold)), title)
 			settingsNote(tr(hint), 1)
 		})
 		build()

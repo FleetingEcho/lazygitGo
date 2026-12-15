@@ -86,6 +86,7 @@ func TestSettingsSearchMatchesTermsAndCatalogPages(t *testing.T) {
 		{"prune", settingsPageBehavior, "Prune stale remote-tracking branches on fetch"},
 		{"zoekt", settingsPageCache, "Zoekt search indexes"},
 		{"remote login", settingsPageSSHProfiles, "Username"},
+		{"push", settingsPageBehavior, "Review commits and files before pushing"},
 	} {
 		matches := settingsSearchMatches(test.query)
 		found := false
@@ -109,4 +110,50 @@ func TestSettingsSearchFindsTheTerminalThemeSwitch(t *testing.T) {
 		}
 	}
 	t.Fatal("searching settings for \"dark terminal\" does not find the Terminal follows the app theme switch")
+}
+
+// Choosing a result scrolls the page to it, or to its heading while the page
+// does not show the option itself.
+func TestSettingsSearchScrollsToTheChosenOption(t *testing.T) {
+	language := currentLanguage
+	currentLanguage = defaultLanguage
+	t.Cleanup(func() {
+		currentLanguage = language
+		seekSetting("")
+	})
+	h := menuTestApp(t)
+	h.app.openSettings()
+	h.refresh()
+	choose := func(option settingsSearchOption) {
+		h.app.settingsUI.searchQuery = option.label
+		h.refresh()
+		h.app.chooseSettingsSearchResult(option)
+		h.refresh()
+		h.refresh()
+	}
+	for _, option := range settingsSearchCatalog {
+		choose(option)
+		missed := soughtSetting != ""
+		if _, sectioned := settingsSections[option.label]; sectioned {
+			missed = soughtSection != ""
+		}
+		if missed {
+			t.Errorf("page %d never scrolls to %q", option.page, option.label)
+		}
+		seekSetting("")
+	}
+
+	// The last switches of a long page are below what the dialog first shows.
+	const tray = "Keep running in the tray when the window is closed"
+	for _, option := range settingsSearchCatalog {
+		if option.label == tray {
+			choose(option)
+		}
+	}
+	shown, ok := h.tester.AccessNamed(tray)
+	closeSettings, found := h.tester.AccessNamed("Close settings")
+	// The harness window is 800 high.
+	if !ok || !found || shown.Bounds.Y < closeSettings.Bounds.Y || shown.Bounds.Y+shown.Bounds.H > 800 {
+		t.Fatalf("the chosen option is not on screen: %+v", shown.Bounds)
+	}
 }

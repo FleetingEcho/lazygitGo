@@ -76,6 +76,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAppearance, "Language", "Language of the interface"},
 	{settingsPageAppearance, "Theme", "Palettes for the whole window"},
 	{settingsPageAppearance, "Customize theme", "Build your own theme with a color picker"},
+	{settingsPageAppearance, "Recent repositories", "Show the recently opened list on Home"},
 	{settingsPageAppearance, "Accent color", "Buttons and highlights"},
 	{settingsPageAppearance, "Home background", "An image behind the repository picker"},
 	{settingsPageAppearance, "Background opacity", "How strongly the Home image shows"},
@@ -96,6 +97,13 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageBehavior, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution"},
 	{settingsPageBehavior, "Show diffs side by side", "Diff reading"},
 	{settingsPageBehavior, "Show tabs above diffs", "Diff reading"},
+	{settingsPageBehavior, "Review commits and files before pushing", "Show what a push will send, with its diffs, instead of a plain confirmation"},
+	{settingsPageBehavior, "Mark moved lines in diffs", "Diff reading"},
+	{settingsPageBehavior, "Show the line ending in the Editor", "Show whether a file's lines end in LF or CRLF in the Editor's header, where it can be converted. The palette's Convert line endings commands work either way."},
+	{settingsPageBehavior, "Open the Graph on every branch", "The Graph shows all branches when it opens, not only the one checked out. History always shows the checked-out branch."},
+	{settingsPageBehavior, "Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree"},
+	{settingsPageBehavior, "Reopen my repositories when the app starts", "Remember the open repository tabs, and open them all again the next time the app starts"},
+	{settingsPageBehavior, "Read jj repositories with jj", "Changes and file lists"},
 	{settingsPageBehavior, "Resume my workspace", "Reopen each repository on its last page with its filters, selection and scroll position"},
 	{settingsPageBehavior, "Wrap long diff lines", "Diff reading"},
 	{settingsPageBehavior, "Ignore untracked files", "Changes and file lists"},
@@ -108,9 +116,6 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageBehavior, "Fetch remotes in the background", "Background fetch"},
 	{settingsPageBehavior, "Background fetch interval", "Choose a preset or enter a custom interval in minutes"},
 	{settingsPageBehavior, "Prune stale remote-tracking branches on fetch", "Fetch pruning"},
-	{settingsPageBehavior, "Continue preflight", "Required safety checks and an optional quality gate"},
-	{settingsPageBehavior, "Required check command", "Blank disables Continue until configured"},
-	{settingsPageBehavior, "Optional check command", "Blank is skipped; failure needs explicit override"},
 
 	{settingsPageEditor, "Editor command", "Fills in {{filename}} and {{line}}"},
 	{settingsPageEditor, "Presets", "Choose the editor buttons' destination"},
@@ -215,6 +220,7 @@ func (a *app) chooseSettingsSearchResult(option settingsSearchOption) {
 		}
 	}
 	a.settingsUI.revealShortcuts = false
+	seekSetting(option.label)
 	a.settingsUI.searchQuery = ""
 }
 
