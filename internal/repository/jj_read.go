@@ -202,8 +202,7 @@ func (entry jjLogEntry) commit() Commit {
 	commit := Commit{
 		Hash:          c.CommitID,
 		ShortHash:     utils.ShortHash(c.CommitID),
-		ChangeID:      c.ChangeID,
-		JJDescription: strings.TrimSuffix(c.Description, "\n"),
+		JJ:            &CommitJJ{ChangeID: c.ChangeID, JJDescription: strings.TrimSuffix(c.Description, "\n")},
 		Subject:       subject,
 		AuthorName:    c.Author.Name,
 		AuthorEmail:   c.Author.Email,
@@ -218,22 +217,25 @@ func (entry jjLogEntry) commit() Commit {
 			commit.Parents = append(commit.Parents, parent)
 		}
 	}
+	var tags []string
+	var refs []CommitRef
 	if entry.WorkingCopy {
-		commit.Refs = append(commit.Refs, CommitRef{Name: "@", Kind: CommitRefHead, Head: true})
+		refs = append(refs, CommitRef{Name: "@", Kind: CommitRefHead, Head: true})
 	}
 	for _, ref := range entry.Local {
-		commit.Refs = append(commit.Refs, CommitRef{Name: ref.Name, Kind: CommitRefBranch})
+		refs = append(refs, CommitRef{Name: ref.Name, Kind: CommitRefBranch})
 	}
 	for _, ref := range entry.Remote {
 		// jj lists the colocated Git repository as the remote "git".
 		if ref.Remote != "git" {
-			commit.Refs = append(commit.Refs, CommitRef{Name: ref.Remote + "/" + ref.Name, Kind: CommitRefRemote})
+			refs = append(refs, CommitRef{Name: ref.Remote + "/" + ref.Name, Kind: CommitRefRemote})
 		}
 	}
 	for _, ref := range entry.Tags {
-		commit.Tags = append(commit.Tags, ref.Name)
-		commit.Refs = append(commit.Refs, CommitRef{Name: ref.Name, Kind: CommitRefTag})
+		tags = append(tags, ref.Name)
+		refs = append(refs, CommitRef{Name: ref.Name, Kind: CommitRefTag})
 	}
+	commit.Marks = commitMarks(tags, refs)
 	return commit
 }
 
@@ -289,8 +291,7 @@ func (s *gitSession) jjOperations(ctx context.Context, limit, skip int) ([]Commi
 	commits := make([]Commit, 0, len(operations)-skip)
 	for _, operation := range operations[skip:] {
 		commits = append(commits, Commit{
-			OperationID:   OperationID(operation.ID),
-			JJWorkspace:   operation.Workspace,
+			JJ:            &CommitJJ{OperationID: OperationID(operation.ID), JJWorkspace: operation.Workspace},
 			ShortHash:     operation.ID[:min(len(operation.ID), 12)],
 			Subject:       operation.Description,
 			AuthorName:    operation.User,

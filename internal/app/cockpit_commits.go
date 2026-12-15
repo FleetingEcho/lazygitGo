@@ -121,10 +121,10 @@ func (a *app) cockpitCommitBranchButton() {
 // cockpitCommitGlyph distinguishes merges, tagged releases, branch tips and
 // ordinary commits without inventing activity that is not in Git history.
 func cockpitCommitGlyph(commit repository.Commit) (*ui.SVG, s.Color) {
-	if len(commit.Tags) > 0 {
+	if len(commit.Tags()) > 0 {
 		return tagsIcon, s.Palette.Warning
 	}
-	for _, ref := range commit.Refs {
+	for _, ref := range commit.Refs() {
 		if ref.Kind == repository.CommitRefTag {
 			return tagsIcon, s.Palette.Warning
 		}
@@ -132,7 +132,7 @@ func cockpitCommitGlyph(commit repository.Commit) (*ui.SVG, s.Color) {
 	if len(commit.Parents) > 1 {
 		return mergeIcon, s.Palette.Accent
 	}
-	for _, ref := range commit.Refs {
+	for _, ref := range commit.Refs() {
 		if ref.Kind == repository.CommitRefBranch {
 			return branchIcon, s.Palette.Success
 		}
@@ -148,11 +148,11 @@ func cockpitCommitGlyph(commit repository.Commit) (*ui.SVG, s.Color) {
 // decoration; ordinary commits need only their time and hash.
 func cockpitCommitHistoryMeta(commit repository.Commit, currentBranch string) string {
 	parts := make([]string, 0, 3)
-	if len(commit.Tags) > 0 {
-		parts = append(parts, strings.Join(commit.Tags, ", "))
+	if len(commit.Tags()) > 0 {
+		parts = append(parts, strings.Join(commit.Tags(), ", "))
 	} else {
 		decoration := ""
-		for _, ref := range commit.Refs {
+		for _, ref := range commit.Refs() {
 			if ref.Kind != repository.CommitRefBranch || ref.Name == "" {
 				continue
 			}

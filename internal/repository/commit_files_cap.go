@@ -32,7 +32,7 @@ type AllCommitFilesSession interface {
 // CommitFilesAll is CommitFiles without the cap on a big commit, for a user who
 // asked for it. A commit over LoadAllCommitFilesLimit files is refused.
 func (s *gitSession) CommitFilesAll(ctx context.Context, commit Commit) ([]CommitFile, error) {
-	if commit.OperationID != "" {
+	if commit.OperationID() != "" {
 		return []CommitFile{}, nil
 	}
 	_, total, err := s.nameStatus(ctx, commit, 0)
@@ -72,7 +72,7 @@ func commitDiffBase(commit Commit) string {
 // even for a commit that touches a hundred thousand files, and cancelling ctx
 // stops it.
 func (s *gitSession) CommitFileCount(ctx context.Context, commit Commit) (int, error) {
-	if commit.OperationID != "" {
+	if commit.OperationID() != "" {
 		return 0, nil
 	}
 	_, total, err := s.nameStatus(ctx, commit, 0)
@@ -157,7 +157,7 @@ func parseCommitNameStatus(output string, keep int) ([]CommitFile, int) {
 // CommitFilesCapped lists the files of a commit, never working out the diff of
 // one that changes more than LargeCommitFileLimit files.
 func (s *gitSession) CommitFilesCapped(ctx context.Context, commit Commit) ([]CommitFile, bool, error) {
-	if commit.OperationID != "" {
+	if commit.OperationID() != "" {
 		return []CommitFile{}, false, nil
 	}
 	capped, large, err := s.cappedNameStatus(ctx, commit)

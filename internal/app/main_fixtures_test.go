@@ -460,7 +460,7 @@ func (f fakeSession) MergeBranchWith(_ context.Context, name string, method repo
 
 func (f fakeSession) TagDetails(_ context.Context, name string) (repository.TagDetails, error) {
 	for _, commit := range f.snapshot.Commits {
-		for _, tag := range commit.Tags {
+		for _, tag := range commit.Tags() {
 			if tag == name {
 				head := f.snapshot.HeadHash
 				if head == "" && f.snapshot.Branch != "" {

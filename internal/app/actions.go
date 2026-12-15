@@ -1367,7 +1367,7 @@ func selectedBranchIndex(branches []repository.Branch, name string) int {
 
 func commitChangeIDAt(commits []repository.Commit, index int) string {
 	if index >= 0 && index < len(commits) {
-		return commits[index].ChangeID
+		return commits[index].ChangeID()
 	}
 	return ""
 }
@@ -1379,10 +1379,10 @@ func selectedRevisionIndex(commits []repository.Commit, hash, changeID string, n
 	}
 	match := -1
 	for i, commit := range commits {
-		if commit.ChangeID == changeID {
+		if commit.ChangeID() == changeID {
 			if match >= 0 {
 				// Divergence is ambiguous. Keep the previous row where possible.
-				if near >= 0 && near < len(commits) && commits[near].ChangeID != changeID {
+				if near >= 0 && near < len(commits) && commits[near].ChangeID() != changeID {
 					return near
 				}
 				return -1

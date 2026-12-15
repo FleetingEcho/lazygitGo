@@ -131,9 +131,9 @@ func TestSharedPillsBadgesAndStats(t *testing.T) {
 		labelPill("kind::bug")
 		a.branchBadge("main", false)
 		a.noGitBadge()
-		a.commitRefBadges(repository.Commit{Refs: []repository.CommitRef{
+		a.commitRefBadges(repository.Commit{Marks: &repository.CommitMarks{Refs: []repository.CommitRef{
 			{Name: "main", Kind: repository.CommitRefBranch, Head: true},
-		}}, nil)
+		}}}, nil)
 		commitDiffStatBlocksSized("abc1234", 3, 1, 8, nil)
 		pendingDiffStatBlocks("def5678", 8)
 		a.delayedSpinner("test", func() bool { return loading }, "Reading")

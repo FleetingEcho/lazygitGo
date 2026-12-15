@@ -24,8 +24,8 @@ func TestCockpitCommitHistoryUsesSnapshotAndPreservesActivityCard(t *testing.T) 
 	h.app.snapshot.Commits = []repository.Commit{
 		{Hash: "merge-full", ShortHash: "m3rge00", Subject: "Merged feature/network-update", UnixTimestamp: now.Add(-12 * time.Minute).Unix(), Parents: []string{"parent-1", "parent-2"}},
 		{Hash: "fix-full", ShortHash: "a83f21c", Subject: "Fix session timeout handling", UnixTimestamp: now.Add(-8 * time.Minute).Unix(), Parents: []string{"parent"}},
-		{Hash: "branch-full", ShortHash: "br4nch0", Subject: "Created feature/api-v2", UnixTimestamp: now.Add(-35 * time.Minute).Unix(), Refs: []repository.CommitRef{{Kind: repository.CommitRefBranch, Name: "feature/api-v2"}}},
-		{Hash: "release-full", ShortHash: "r3l34s3", Subject: "Released v8.0.24", UnixTimestamp: now.Add(-2 * time.Hour).Unix(), Tags: []string{"v8.0.24"}},
+		{Hash: "branch-full", ShortHash: "br4nch0", Subject: "Created feature/api-v2", UnixTimestamp: now.Add(-35 * time.Minute).Unix(), Marks: &repository.CommitMarks{Refs: []repository.CommitRef{{Kind: repository.CommitRefBranch, Name: "feature/api-v2"}}}},
+		{Hash: "release-full", ShortHash: "r3l34s3", Subject: "Released v8.0.24", UnixTimestamp: now.Add(-2 * time.Hour).Unix(), Marks: &repository.CommitMarks{Tags: []string{"v8.0.24"}}},
 		{Hash: "older-full", ShortHash: "old1234", Subject: "Fifth commit, scrolled into view", UnixTimestamp: now.Add(-3 * time.Hour).Unix()},
 	}
 	// Keep the fake repository's searchable history in sync with the snapshot
@@ -90,7 +90,7 @@ func TestCockpitCommitHistoryKeepsLongSubjectsInsideCard(t *testing.T) {
 				a.snapshot.Commits = []repository.Commit{{
 					Hash: "four", ShortHash: "e4c0ef0", Subject: subject,
 					UnixTimestamp: time.Now().Add(-4 * 24 * time.Hour).Unix(),
-					Tags:          []string{"fm_7_6_fai_mgmtip_syntax_support_8467"},
+					Marks:         &repository.CommitMarks{Tags: []string{"fm_7_6_fai_mgmtip_syntax_support_8467"}},
 				}}
 				tester := ui.NewTester(func() {
 					ui.Row().Style(s.Width(s.Fill)).Children(func() {

@@ -150,7 +150,7 @@ func traceRelated(commits []repository.Commit, hash string) *graphTraced {
 func traceTrunk(commits []repository.Commit, at map[string]int) map[string]bool {
 	tip := -1
 	for i, commit := range commits {
-		for _, ref := range commit.Refs {
+		for _, ref := range commit.Refs() {
 			if ref.Kind == repository.CommitRefBranch && (ref.Name == "main" || ref.Name == "master") {
 				tip = i
 			}
@@ -161,7 +161,7 @@ func traceTrunk(commits []repository.Commit, at map[string]int) map[string]bool 
 	}
 	if tip < 0 {
 		for i, commit := range commits {
-			for _, ref := range commit.Refs {
+			for _, ref := range commit.Refs() {
 				if ref.Head && tip < 0 {
 					tip = i
 				}

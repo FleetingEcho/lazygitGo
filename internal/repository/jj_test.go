@@ -132,10 +132,10 @@ func TestJJSessionReadsHistoryWithJJ(t *testing.T) {
 		t.Fatalf("Commits = %+v, want the working-copy commit and its parent", snapshot.Commits)
 	}
 	wc, first := snapshot.Commits[0], snapshot.Commits[1]
-	if !wc.WorkingCopy || wc.ChangeID == "" || wc.Empty || !slices.Contains(wc.Parents, first.Hash) {
+	if !wc.WorkingCopy || wc.ChangeID() == "" || wc.Empty || !slices.Contains(wc.Parents, first.Hash) {
 		t.Errorf("working-copy commit = %+v", wc)
 	}
-	if first.Subject != "first" || !slices.Contains(first.Refs, CommitRef{Name: "main", Kind: CommitRefBranch}) {
+	if first.Subject != "first" || !slices.Contains(first.Refs(), CommitRef{Name: "main", Kind: CommitRefBranch}) {
 		t.Errorf("first commit = %+v", first)
 	}
 	if len(snapshot.Reflog) == 0 || snapshot.Reflog[0].Subject == "" {
@@ -147,7 +147,7 @@ func TestJJSessionReadsHistoryWithJJ(t *testing.T) {
 		t.Errorf("RecentCommits(1, 1) = %+v, %v; want the parent commit", page, err)
 	}
 	if len(snapshot.Reflog) > 0 {
-		if snapshot.Reflog[0].OperationID == "" || snapshot.Reflog[0].Hash != "" {
+		if snapshot.Reflog[0].OperationID() == "" || snapshot.Reflog[0].Hash != "" {
 			t.Errorf("Reflog[0] = %+v, want an operation entry", snapshot.Reflog[0])
 		}
 		// The ID of an operation names no Git object: no files, and no Git error.
@@ -201,7 +201,7 @@ func TestJJSessionOffReadsWithGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, commit := range snapshot.Commits {
-		if commit.ChangeID != "" {
+		if commit.ChangeID() != "" {
 			t.Fatalf("commit %+v has a change ID with jj turned off", commit)
 		}
 	}
@@ -258,7 +258,7 @@ func TestJJViewKeepsHistoryAndReflogOnOneOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.Commits[1].Hash == old.Hash || after.Commits[1].ChangeID != old.ChangeID {
+	if after.Commits[1].Hash == old.Hash || after.Commits[1].ChangeID() != old.ChangeID() {
 		t.Fatalf("rewrite did not retain the change ID: before %v, after %v", old, after.Commits[1])
 	}
 
@@ -289,10 +289,10 @@ func TestJJViewKeepsHistoryAndReflogOnOneOperation(t *testing.T) {
 		t.Errorf("older page moved after rewrite: %v, %v", page, err)
 	}
 	reflog, err := session.(ReflogSession).Reflog(before.ReadContext(ctx), 1, 0)
-	if err != nil || len(reflog) != 1 || reflog[0].OperationID != before.Reflog[0].OperationID {
+	if err != nil || len(reflog) != 1 || reflog[0].OperationID() != before.Reflog[0].OperationID() {
 		t.Fatalf("operation page moved after rewrite: %v, %v", reflog, err)
 	}
-	detail, err := session.(OperationDetailsSession).OperationDetails(after.ReadContext(ctx), reflog[0].OperationID)
+	detail, err := session.(OperationDetailsSession).OperationDetails(after.ReadContext(ctx), reflog[0].OperationID())
 	if err != nil || !strings.Contains(detail, reflog[0].Subject) {
 		t.Errorf("operation detail: %q, %v", detail, err)
 	}
@@ -471,7 +471,7 @@ func TestJJFileHistoryFollowsRenames(t *testing.T) {
 	var subjects []string
 	for _, commit := range commits {
 		subjects = append(subjects, commit.Subject)
-		if commit.ChangeID == "" {
+		if commit.ChangeID() == "" {
 			t.Errorf("commit %q has no jj change ID", commit.Subject)
 		}
 	}
@@ -513,7 +513,7 @@ func TestJJWriteDescribesAndCommitsTheWorkingCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(snapshot.Commits) < 3 || !snapshot.Commits[0].WorkingCopy || !snapshot.Commits[0].Empty ||
-		snapshot.Commits[1].Subject != "add the new file, finished" || snapshot.Commits[1].ChangeID != wc.ChangeID {
+		snapshot.Commits[1].Subject != "add the new file, finished" || snapshot.Commits[1].ChangeID() != wc.ChangeID() {
 		t.Fatalf("after Commit the log is %+v", snapshot.Commits)
 	}
 	SetJJEnabled(false)
@@ -602,10 +602,10 @@ func TestJJOperationChangesReadsAnOperation(t *testing.T) {
 			break
 		}
 	}
-	if describe.OperationID == "" {
+	if describe.OperationID() == "" {
 		t.Fatalf("no describe operation in %+v", snapshot.Reflog)
 	}
-	changes, err := session.(OperationChangesSession).OperationChanges(snapshot.ReadContext(ctx), describe.OperationID)
+	changes, err := session.(OperationChangesSession).OperationChanges(snapshot.ReadContext(ctx), describe.OperationID())
 	if err != nil {
 		t.Fatal(err)
 	}

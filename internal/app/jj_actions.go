@@ -85,7 +85,7 @@ func (a *app) jjRevisionMenu(m *ui.Menu, c repository.Commit) {
 		m.Item(tr(label)).Disabled(a.actionBusy || blocked).OnClick(handler(func() {
 			action := repository.JJAction{Kind: kind, Target: c.Hash}
 			if kind == repository.JJDescribeRevision {
-				action.Description = c.JJDescription
+				action.Description = c.JJDescription()
 			}
 			a.offerJJAction(label, subject, action)
 		}))
@@ -160,16 +160,16 @@ func (a *app) jjUndoButtons() {
 	ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 		add := func(label string, kind repository.JJActionKind) {
 			navButton(tr(label)).Disabled(liveBool(func() bool {
-				return a.actionBusy || len(a.snapshot.Reflog) == 0 || !a.snapshot.CurrentJJOperation(a.snapshot.Reflog[0].OperationID)
+				return a.actionBusy || len(a.snapshot.Reflog) == 0 || !a.snapshot.CurrentJJOperation(a.snapshot.Reflog[0].OperationID())
 			})).OnClick(handler(func() {
 				if len(a.snapshot.Reflog) == 0 {
 					return
 				}
 				op := a.snapshot.Reflog[0]
-				if !a.snapshot.CurrentJJOperation(op.OperationID) {
+				if !a.snapshot.CurrentJJOperation(op.OperationID()) {
 					return
 				}
-				a.offerJJAction(label, op.JJWorkspace+" · "+op.ShortHash+"\n"+op.Subject, repository.JJAction{Kind: kind})
+				a.offerJJAction(label, op.JJWorkspace()+" · "+op.ShortHash+"\n"+op.Subject, repository.JJAction{Kind: kind})
 			}))
 		}
 		add("Undo", repository.JJUndo)

@@ -49,7 +49,7 @@ func branchesHolding(commits []repository.Commit, hash string) []repository.Comm
 			}
 			steps[commit.Hash] = distance
 		}
-		for _, ref := range commit.Refs {
+		for _, ref := range commit.Refs() {
 			if ref.Kind != repository.CommitRefBranch && ref.Kind != repository.CommitRefRemote {
 				continue
 			}
@@ -131,7 +131,7 @@ func (a *app) graphBranchTags() {
 	ui.Row().Style(s.Gap(5), s.Align(s.Center), s.MinWidth(0), s.Shrink(1), s.Overflow(s.Clip)).
 		Label(tr("On branch") + ": " + strings.Join(names, ", ")).Tooltip(every).Children(func() {
 		ui.Text(tr("On branch")).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
-		a.commitRefBadges(repository.Commit{Refs: refs[:min(len(refs), shown)]}, nil)
+		a.commitRefBadges(repository.Commit{Marks: &repository.CommitMarks{Refs: refs[:min(len(refs), shown)]}}, nil)
 		if len(refs) > shown {
 			ui.Textf("+%d", len(refs)-shown).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}

@@ -68,7 +68,7 @@ func (a *app) codeBlameDetailsCard() {
 				open: hover.open, loading: hover.loading, statsLoading: hover.statsLoading, diffLoading: hover.lineDiffLoading,
 				totals: hover.totalsLoaded, counting: hover.filesCounting, countUnknown: hover.fileCountUnknown,
 				raw: hover.descriptionRaw, history: a.sectionVisible(sectionHistory), token: hover.token,
-				diff: len(hover.lineDiff), tags: len(hover.commit.Tags), parents: len(hover.commit.Parents),
+				diff: len(hover.lineDiff), tags: len(hover.commit.Tags()), parents: len(hover.commit.Parents),
 				count: hover.fileCount, added: hover.linesAdded, deleted: hover.linesDel,
 				subject: hover.commit.Subject, description: hover.description,
 				failed: hover.loadError, head: a.snapshot.HeadHash + a.snapshot.Branch,
@@ -172,7 +172,7 @@ func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 	if hover.description != "" {
 		a.codeBlameDescription(window)
 	}
-	if a.snapshot.HeadHash == hash || len(hover.commit.Tags) > 0 {
+	if a.snapshot.HeadHash == hash || len(hover.commit.Tags()) > 0 {
 		ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
 			badge := func(icon *ui.SVG, name string) {
 				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
@@ -183,7 +183,7 @@ func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 			if a.snapshot.HeadHash == hash && a.snapshot.Branch != "" {
 				badge(branchIcon, a.snapshot.Branch)
 			}
-			for _, tag := range hover.commit.Tags {
+			for _, tag := range hover.commit.Tags() {
 				badge(tagsIcon, tag)
 			}
 		})

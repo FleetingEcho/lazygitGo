@@ -299,8 +299,8 @@ type OperationID string
 
 // ReflogID identifies either a jj operation or a Git reflog entry's commit.
 func (c Commit) ReflogID() string {
-	if c.OperationID != "" {
-		return string(c.OperationID)
+	if c.OperationID() != "" {
+		return string(c.OperationID())
 	}
 	return c.Hash
 }

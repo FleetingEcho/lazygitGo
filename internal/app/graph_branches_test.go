@@ -9,7 +9,7 @@ import (
 
 func TestBranchesHoldingACommit(t *testing.T) {
 	commit := func(hash string, parents []string, refs ...repository.CommitRef) repository.Commit {
-		return repository.Commit{Hash: hash, Parents: parents, Refs: refs}
+		return repository.Commit{Hash: hash, Parents: parents, Marks: &repository.CommitMarks{Refs: refs}}
 	}
 	branch := func(name string) repository.CommitRef {
 		return repository.CommitRef{Name: name, Kind: repository.CommitRefBranch}

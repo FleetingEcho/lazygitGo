@@ -268,12 +268,12 @@ func (a *app) bisectResolve(ref string) (repository.Commit, bool) {
 		if (ref == a.snapshot.Branch && commit.Hash == a.snapshot.HeadHash) || strings.HasPrefix(commit.Hash, ref) {
 			return commit, true
 		}
-		for _, tag := range commit.Tags {
+		for _, tag := range commit.Tags() {
 			if tag == ref {
 				return commit, true
 			}
 		}
-		for _, r := range commit.Refs {
+		for _, r := range commit.Refs() {
 			if r.Name == ref {
 				return commit, true
 			}

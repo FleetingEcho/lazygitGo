@@ -57,7 +57,7 @@ func commitMarkdown(commit repository.Commit, description string, files []reposi
 		}
 	}
 	fact("Commit", "`"+commit.Hash+"`")
-	fact("Change ID", commit.ChangeID)
+	fact("Change ID", commit.ChangeID())
 	parents := make([]string, len(commit.Parents))
 	for i, parent := range commit.Parents {
 		parents[i] = "`" + parent + "`"
@@ -73,9 +73,9 @@ func commitMarkdown(commit repository.Commit, description string, files []reposi
 	if commit.UnixTimestamp > 0 {
 		fact("Date", time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04 -07:00"))
 	}
-	fact("Tags", strings.Join(commit.Tags, ", "))
+	fact("Tags", strings.Join(commit.Tags(), ", "))
 	var refs []string
-	for _, ref := range commit.Refs {
+	for _, ref := range commit.Refs() {
 		if ref.Kind == repository.CommitRefBranch || ref.Kind == repository.CommitRefRemote {
 			refs = append(refs, ref.Name)
 		}

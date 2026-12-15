@@ -18,7 +18,7 @@ func (a *app) commitRefBadges(commit repository.Commit, selected func() bool) {
 // runs follow, as the Graph's does to highlight that branch.
 func (a *app) commitRefBadgesFollowing(commit repository.Commit, selected func() bool, follow func()) {
 	const shown = 3
-	refs := commit.Refs
+	refs := commit.Refs()
 	for index, ref := range refs {
 		if index == shown {
 			ui.Text("+"+strconv.Itoa(len(refs)-shown)).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))

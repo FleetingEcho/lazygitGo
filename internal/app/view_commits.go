@@ -138,7 +138,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 
 	// Always listed: an entry that vanishes leaves the user guessing, so a commit
 	// that cannot be edited shows why instead.
-	if a.jjMode() && commit.ChangeID != "" {
+	if a.jjMode() && commit.ChangeID() != "" {
 		a.jjRevisionMenu(m, commit)
 	} else {
 		editReason := ""

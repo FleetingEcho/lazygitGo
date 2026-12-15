@@ -286,8 +286,8 @@ func TestOverviewScreenshots(t *testing.T) {
 		commits := []repository.Commit{
 			{Hash: "merge-full", ShortHash: "m3rge00", Subject: "Merged feature/network-update", UnixTimestamp: now.Add(-12 * time.Minute).Unix(), Parents: []string{"parent-1", "parent-2"}},
 			{Hash: "fix-full", ShortHash: "a83f21c", Subject: "Fix session timeout handling", UnixTimestamp: now.Add(-8 * time.Minute).Unix(), Parents: []string{"parent"}},
-			{Hash: "branch-full", ShortHash: "br4nch0", Subject: "Created feature/api-v2", UnixTimestamp: now.Add(-35 * time.Minute).Unix(), Refs: []repository.CommitRef{{Kind: repository.CommitRefBranch, Name: "feature/api-v2"}}},
-			{Hash: "release-full", ShortHash: "r3l34s3", Subject: "Released v8.0.24", UnixTimestamp: now.Add(-2 * time.Hour).Unix(), Tags: []string{"v8.0.24"}},
+			{Hash: "branch-full", ShortHash: "br4nch0", Subject: "Created feature/api-v2", UnixTimestamp: now.Add(-35 * time.Minute).Unix(), Marks: &repository.CommitMarks{Refs: []repository.CommitRef{{Kind: repository.CommitRefBranch, Name: "feature/api-v2"}}}},
+			{Hash: "release-full", ShortHash: "r3l34s3", Subject: "Released v8.0.24", UnixTimestamp: now.Add(-2 * time.Hour).Unix(), Marks: &repository.CommitMarks{Tags: []string{"v8.0.24"}}},
 		}
 		changes := []repository.File{
 			{Path: "internal/app/view_cockpit.go", Staged: true, Tracked: true},
