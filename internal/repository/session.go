@@ -18,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unique"
 
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
@@ -243,13 +244,16 @@ const (
 // IncludeInternalRefs broadens an all-branch read to this app's private
 // refs/lazygitgo recovery history; an explicit Branch still names only that ref.
 type CommitFilter struct {
-	Query               string
-	Author              string
-	Path                string
-	Branch              string
-	Since               time.Time
-	Until               time.Time
-	Limit               int
+	Query  string
+	Author string
+	Path   string
+	Branch string
+	Since  time.Time
+	Until  time.Time
+	Limit  int
+	// Skip leaves out the newest commits of the log, to read the page after
+	// them. jj's log takes none.
+	Skip                int
 	Order               CommitOrder
 	IncludeInternalRefs bool
 	// OnlyCommit makes a query that names a commit show that commit alone,
@@ -5016,6 +5020,10 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	if len(paths) > 0 {
 		hashSearch = ""
 	}
+	// The commit a query names leads the first page only.
+	if filter.Skip > 0 {
+		hashSearch = ""
+	}
 	if commits, hashQuery, err := s.searchCommitHash(ctx, filter, hashSearch, branch); hashQuery {
 		if err != nil && s.isUnbornBranch(branch) {
 			return nil, nil
@@ -5044,6 +5052,9 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", filter.Limit), "--decorate=full", commitLogFormat}
 	if filter.IncludeInternalRefs {
 		args = appendInternalCommitDecorations(args)
+	}
+	if filter.Skip > 0 {
+		args = append(args, fmt.Sprintf("--skip=%d", filter.Skip))
 	}
 	switch filter.Order {
 	case CommitOrderDate:
@@ -5090,14 +5101,19 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	if err != nil {
 		return nil, fmt.Errorf("search commits: %w", err)
 	}
-	output, err := s.runWithOutputContext(ctx, command)
+	// A further page is nearly always full: room for all of it at once.
+	expected := 0
+	if filter.Skip > 0 {
+		expected = filter.Limit
+	}
+	commits, err := s.readCommitLog(ctx, command, args, expected)
 	if err != nil {
 		if s.isUnbornBranch(branch) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("search commits: %w", err)
 	}
-	return pinCommitsFirst(pinned, parseCommitLog(output), filter.Limit), nil
+	return pinCommitsFirst(pinned, commits, filter.Limit), nil
 }
 
 // commitFilterPathspecs turns what was typed in the path field into Git
@@ -5276,43 +5292,88 @@ func (s *gitSession) commitInHistory(ctx context.Context, hash, branch string, i
 	return false, nil
 }
 
-// parseCommitLog reads the lines SearchCommits asked Git for.
+// readCommitLog runs a log in commitLogFormat, making each commit as Git
+// writes its line, so that a long log is never held as one string.
+func (s *gitSession) readCommitLog(ctx context.Context, command *oscommands.CmdObj, args []string, expected int) ([]Commit, error) {
+	if s.remote != nil {
+		output, err := s.runWithOutputContext(ctx, command)
+		if err != nil {
+			return nil, err
+		}
+		return parseCommitLog(output), nil
+	}
+	commits := make([]Commit, 0, expected)
+	err := command.RunAndProcessLines(func(line string) (bool, error) {
+		if commit, ok := parseCommitLine(line); ok {
+			commits = append(commits, commit)
+		}
+		return ctx.Err() != nil, nil
+	})
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		// The line reader drops what Git said: run it again for the words.
+		again, commandErr := s.commandContext(ctx, args)
+		if commandErr != nil {
+			return nil, commandErr
+		}
+		if _, runErr := s.runWithOutputContext(ctx, again); runErr != nil {
+			return nil, runErr
+		}
+		return nil, err
+	}
+	return commits, nil
+}
+
 func parseCommitLog(output string) []Commit {
-	lines := strings.Split(strings.TrimRight(output, "\n"), "\n")
-	commits := make([]Commit, 0, len(lines))
-	for _, line := range lines {
-		if line == "" {
-			continue
+	commits := make([]Commit, 0, strings.Count(output, "\n")+1)
+	for line := range strings.SplitSeq(output, "\n") {
+		if commit, ok := parseCommitLine(line); ok {
+			commits = append(commits, commit)
 		}
-		// Its fields are parts of it: a copy, so that the one hash or name
-		// still held later does not keep the whole log's output with it.
-		line = strings.Clone(line)
-		fields := strings.Split(line, "\x1f")
-		if len(fields) < 8 {
-			continue
-		}
-		timestamp := int64(0)
-		if _, err := fmt.Sscanf(fields[4], "%d", &timestamp); err != nil {
-			timestamp = 0
-		}
-		var parents []string
-		if fields[5] != "" {
-			parents = strings.Fields(fields[5])
-		}
-		commits = append(commits, Commit{
-			Hash:          fields[0],
-			ShortHash:     fields[1],
-			AuthorName:    fields[2],
-			AuthorEmail:   fields[3],
-			UnixTimestamp: timestamp,
-			Parents:       parents,
-			Tags:          commitLogTags(fields[6]),
-			Refs:          commitLogRefs(fields[6]),
-			Subject:       fields[7],
-			RecoveryPoint: commitLogRecoveryPoint(fields[6]),
-		})
 	}
 	return commits
+}
+
+// parseCommitLine reads one commit of commitLogFormat. A commit holds copies of
+// what it keeps, not the line, and shares the names many commits repeat: a list
+// holds hundreds of thousands of them.
+func parseCommitLine(line string) (Commit, bool) {
+	fields := strings.Split(strings.TrimRight(line, "\r"), "\x1f")
+	if len(fields) < 8 {
+		return Commit{}, false
+	}
+	timestamp, err := strconv.ParseInt(fields[4], 10, 64)
+	if err != nil {
+		timestamp = 0
+	}
+	// The hash and the subject share one string.
+	text := fields[0] + fields[7]
+	hash := text[:len(fields[0])]
+	short := ""
+	if strings.HasPrefix(hash, fields[1]) {
+		short = hash[:len(fields[1])]
+	} else {
+		short = strings.Clone(fields[1])
+	}
+	var parents []string
+	if fields[5] != "" {
+		parents = strings.Fields(strings.Clone(fields[5]))
+	}
+	decorations := strings.Clone(fields[6])
+	return Commit{
+		Hash:          hash,
+		ShortHash:     short,
+		AuthorName:    unique.Make(fields[2]).Value(),
+		AuthorEmail:   unique.Make(fields[3]).Value(),
+		UnixTimestamp: timestamp,
+		Parents:       parents,
+		Tags:          commitLogTags(decorations),
+		Refs:          commitLogRefs(decorations),
+		Subject:       text[len(fields[0]):],
+		RecoveryPoint: commitLogRecoveryPoint(decorations),
+	}, true
 }
 
 // appendInternalCommitDecorations keeps the ordinary branch/tag decorations
