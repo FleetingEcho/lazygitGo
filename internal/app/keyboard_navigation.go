@@ -748,7 +748,8 @@ func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string)
 		})
 		ui.Show(liveBool(func() bool {
 			target, ok := a.activeDiff()
-			return !a.diffFullscreen && ok && target.state == state
+			// The find bar takes the same corner.
+			return !a.diffFullscreen && ok && target.state == state && !state.BarOpen()
 		}), a.diffZenButton)
 	})
 	return column
@@ -792,7 +793,13 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 	lastRange, hadRange := state.SelectedLines()
 	lastHunk, _ := state.CurrentHunk()
 	lastExpanded := state.Expanded()
+	lastBarOpen := state.BarOpen()
 	ui.AfterFrame(func() {
+		// The corner buttons make way for the find bar.
+		if open := state.BarOpen(); open != lastBarOpen {
+			lastBarOpen = open
+			a.changed()
+		}
 		// The reset button comes and goes with the expanded lines.
 		if expanded := state.Expanded(); expanded != lastExpanded {
 			lastExpanded = expanded

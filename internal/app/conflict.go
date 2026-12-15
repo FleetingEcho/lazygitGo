@@ -686,7 +686,7 @@ func (a *app) refreshConflictDiff() {
 	}
 	state := a.conflictDiffState
 	if state == nil {
-		state = &editor.DiffState{ContextLines: 3, Inline: editor.DiffInlineWordAlt}
+		state = &editor.DiffState{ContextLines: 3, Inline: editor.DiffInlineWordAlt, NoCaretFind: true}
 		a.conflictDiffState = state
 	}
 	// Classic signs make additions and deletions as easy to scan as they are
