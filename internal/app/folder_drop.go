@@ -98,6 +98,15 @@ func (s *shell) openDroppedPaths(paths []string) {
 	}
 }
 
+// dropPaths takes what was dropped on the window: files open in the Editor
+// when it is the page in front, and everything else opens as a folder.
+func (s *shell) dropPaths(paths []string) {
+	if a := s.activeApp(); a != nil && a.takesDroppedFiles() {
+		paths = a.openDroppedFiles(paths)
+	}
+	s.openDroppedPaths(paths)
+}
+
 // openExternalPaths handles folders handed to the app by the OS (for example
 // dropped on the macOS Dock icon), opening each in a tab and bringing the
 // window forward.
@@ -126,7 +135,11 @@ func (s *shell) fileDropOverlayView() {
 				st.Background(st.Palette.Surface), st.BorderWidth(2), st.BorderColor(st.Palette.Accent),
 				themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + 6) }),
 			).Children(func() {
-				ui.Text(tr("Drop folder to open in a new tab")).
+				hint := "Drop folder to open in a new tab"
+				if a := s.activeApp(); a != nil && a.takesDroppedFiles() {
+					hint = "Drop a file to open it, or a folder for a new tab"
+				}
+				ui.Text(tr(hint)).
 					Style(st.FontSize(15), st.FontWeight(st.Bold), st.TextColor(st.Palette.Text))
 			})
 		})

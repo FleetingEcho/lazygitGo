@@ -202,3 +202,49 @@ func TestMacOSBundleDeclaresFolderDropSupport(t *testing.T) {
 		t.Fatal("mygo.json macos.infoPlist.CFBundleDocumentTypes does not declare public.folder")
 	}
 }
+
+// A file dropped anywhere on the Editor, over its text or its tab bar, opens.
+func TestDroppingAFileOnTheEditorOpensIt(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "repo")
+	runGitIn(t, filepath.Dir(root), "init", "--initial-branch=main", "repo")
+	inside := filepath.Join(root, "inside.txt")
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	for _, path := range []string{inside, outside} {
+		if err := os.WriteFile(path, []byte("text\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newShell(repository.Opener{})
+	updated := newUpdates()
+	s.update = updated.update
+	s.postMain = updated.update
+	s.invalidate = func() {}
+	s.start(root)
+	tester := ui.NewTester(s.view, 1280, 800)
+	t.Cleanup(func() { s.shutdown() })
+	waitForTabReady(t, tester, updated, s.activeApp())
+	a := s.activeApp()
+	a.setWorkspaceTab(sectionCode)
+	tester.Frame()
+
+	// Over the empty editor, then over a file's text and over its tab bar.
+	for _, at := range []struct {
+		point ui.Point
+		file  string
+		key   string
+	}{
+		{ui.Point{X: 800, Y: 400}, inside, "inside.txt"},
+		{ui.Point{X: 800, Y: 400}, outside, externalCodePrefix + outside},
+		{ui.Point{X: 900, Y: 90}, inside, "inside.txt"},
+	} {
+		if !tester.DropFiles(at.point, at.file) {
+			t.Fatalf("the drop of %s was not taken", at.file)
+		}
+		tester.Frame()
+		if a.code.active != at.key || len(s.tabs) != 1 {
+			t.Fatalf("after dropping %s: active %q, window tabs %d", at.file, a.code.active, len(s.tabs))
+		}
+		updated.flushPending()
+		tester.Frame()
+	}
+}

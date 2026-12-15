@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -157,8 +158,9 @@ func (a *app) saveUntitledCodeDocument(document *codeDocument, closing bool, don
 	}()
 }
 
-// savedCodeKey is the tab key of a file just written at chosen.
-func (a *app) savedCodeKey(chosen string) string {
+// codeKeyForFile is the tab key of the file at chosen, a full path on this
+// computer.
+func (a *app) codeKeyForFile(chosen string) string {
 	if !a.location.IsRemote() {
 		if relative, err := filepath.Rel(a.snapshot.Root, chosen); err == nil {
 			if relative = filepath.ToSlash(relative); validCodeManagedPath(relative) {
@@ -172,7 +174,7 @@ func (a *app) savedCodeKey(chosen string) string {
 // adoptSavedCodeDocument makes a new file's tab the tab of the file it became,
 // keeping the editor and its undo history.
 func (a *app) adoptSavedCodeDocument(document *codeDocument, chosen string, content []byte) {
-	source, destination := document.path, a.savedCodeKey(chosen)
+	source, destination := document.path, a.codeKeyForFile(chosen)
 	// Writing over a file that is open: its buffer is of what is gone.
 	if a.code.documents[destination] != nil {
 		a.removeCodeDocument(destination)
@@ -254,4 +256,36 @@ func (a *app) saveUntitledThen(documents []*codeDocument, done func(rest []*code
 		}
 		a.saveUntitledThen(rest, done)
 	})
+}
+
+// takesDroppedFiles says a file dropped on the window opens in the Editor.
+func (a *app) takesDroppedFiles() bool {
+	return a.state == stateReady && a.snapshot.Root != "" && a.workspaceTab == sectionCode && !a.settingsUI.open && a.confirm == nil
+}
+
+// openDroppedFiles opens the files among paths in the focused column and hands
+// back the rest, folders among them. Each file gets a tab of its own: a drop
+// replaces no tab, and no file opened later replaces the dropped one.
+func (a *app) openDroppedFiles(paths []string) (rest []string) {
+	var files []string
+	for _, path := range paths {
+		absolute, err := filepath.Abs(strings.TrimSpace(path))
+		if info, statErr := os.Stat(absolute); err != nil || statErr != nil || !info.Mode().IsRegular() {
+			rest = append(rest, path)
+			continue
+		}
+		files = append(files, absolute)
+	}
+	for _, file := range files {
+		key, diskPath := a.codeKeyForFile(file), ""
+		if isExternalCodePath(key) {
+			diskPath = file
+		}
+		a.openCodeDocumentLocation(key, diskPath, false, 0, 0, true)
+	}
+	if len(files) > 0 {
+		a.focusPane("code-editor")
+		redraw()
+	}
+	return rest
 }
