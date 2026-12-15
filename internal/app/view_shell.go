@@ -89,7 +89,7 @@ func followSettings(current func() *app) {
 	window.Root().Lang(func() string {
 		trackUI()
 		if a := current(); a != nil {
-			return hanTextLanguage(normalizeLanguage(a.settings.Language))
+			return cjkTextLanguage(normalizeLanguage(a.settings.Language))
 		}
 		return ""
 	})

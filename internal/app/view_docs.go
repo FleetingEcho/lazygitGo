@@ -206,7 +206,7 @@ func (a *app) docsModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Documentation")).Style(s.Width(1120), s.MaxWidth(s.Percent(94)),
 				s.Height(s.Percent(92)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4))
-			panel.Lang(func() string { trackUI(); return hanTextLanguage(a.docsLanguageCode()) })
+			panel.Lang(func() string { trackUI(); return cjkTextLanguage(a.docsLanguageCode()) })
 			panel.OnPressOutside(handler(a.closeDocs))
 			panel.Children(func() {
 				ui.Watch(func() int { trackUI(); return a.docsGuide }, func(now, was int) {

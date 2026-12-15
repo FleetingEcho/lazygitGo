@@ -24,6 +24,7 @@ var Choices = []Choice{
 	{Code: "zh-Hans", Name: "简体中文"},
 	{Code: "zh-Hant", Name: "繁體中文"},
 	{Code: "ja", Name: "日本語"},
+	{Code: "ko", Name: "한국어"},
 	{Code: "es", Name: "Español"},
 	{Code: "fr", Name: "Français"},
 }
@@ -77,6 +78,7 @@ var Translations = map[string]map[string]string{
 	"zh-Hans": ZhHans,
 	"zh-Hant": zhHant,
 	"ja":      japanese,
+	"ko":      korean,
 	"es":      spanish,
 	"fr":      french,
 }

@@ -50,7 +50,7 @@ command layer, wrapped in a native window with visual tools where they help.
 | 🏢 **Your own Git host** | GitHub, GitLab, Bitbucket and Gitea / Forgejo, including GitHub Enterprise, self-managed GitLab, Bitbucket Data Center and Codeberg. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
-| 🌏 **Your language** | The whole interface is translated into six languages: English, 简体中文, 繁體中文, 日本語, Español and Français. Switch any time in **Settings → Appearance**. |
+| 🌏 **Your language** | The whole interface is translated into seven languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français. Switch any time in **Settings → Appearance**. |
 
 ## Performance
 
@@ -160,7 +160,7 @@ Then open a local repository, choose **Open SSH** for a remote Linux one, or **C
 ### Automate and customize
 
 - Agent tasks in isolated worktrees with a local CLI and RPC, and custom commands with placeholders and shortcuts.
-- Rebindable shortcuts, built-in and custom colour themes, and six interface languages: English, 简体中文, 繁體中文, 日本語, Español and Français.
+- Rebindable shortcuts, built-in and custom colour themes, and seven interface languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français.
 - A searchable user guide inside the app: the compass in the status bar.
 
 Every workflow is described in the [guide](docs/guide.md).

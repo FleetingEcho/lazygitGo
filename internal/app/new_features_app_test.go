@@ -19,7 +19,7 @@ func TestNewFeatureSurfacesRenderInEveryLanguage(t *testing.T) {
 	previousLanguage := currentLanguage
 	t.Cleanup(func() { currentLanguage = previousLanguage })
 
-	for _, language := range []string{"zh-Hans", "zh-Hant", "ja", "es", "fr"} {
+	for _, language := range []string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"} {
 		h.app.settings.Language = language
 		h.app.settingsUI.open = false
 		h.refresh()
