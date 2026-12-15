@@ -981,9 +981,33 @@ func TestAllTimeBarsStartWhereTheReadCommitsDo(t *testing.T) {
 		t.Fatalf("truncated %v, bars start %v", stats.Truncated, time.Unix(stats.BucketStart, 0))
 	}
 	summary.Truncated = false
-	if stats := computeContributorRange(summary, contributorRangeAll, now); stats.Truncated || stats.BucketStart != year(1996) {
+	// A whole history starts at its first commits, but not at one stray commit
+	// dated long before the rest (Linux has one at the Unix epoch): that one
+	// still counts, in the first bar.
+	stats = computeContributorRange(summary, contributorRangeAll, now)
+	if stats.Truncated || time.Unix(stats.BucketStart, 0).Year() != 2024 {
+		t.Fatalf("a stray old commit stretches the bars from %v", time.Unix(stats.BucketStart, 0))
+	}
+	if total := sumInts(stats.Buckets); total != len(times) {
+		t.Fatalf("the bars hold %d commits of %d", total, len(times))
+	}
+	// A real early period, a ten-thousandth of the commits or more, is kept.
+	early := []int64{}
+	for i := range 30 {
+		early = append(early, year(1996)+int64(i)*86400)
+	}
+	summary.Contributors[0].CommitTimes = append(early, times[1:]...)
+	summary.FirstCommit = early[0]
+	if stats := computeContributorRange(summary, contributorRangeAll, now); stats.BucketStart > year(1996)+45*86400 {
 		t.Fatalf("a whole history is cut: %v", time.Unix(stats.BucketStart, 0))
 	}
+}
+
+func sumInts(values []int) (total int) {
+	for _, v := range values {
+		total += v
+	}
+	return total
 }
 
 func TestContributorActiveDays(t *testing.T) {
