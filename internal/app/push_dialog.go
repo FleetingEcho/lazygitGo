@@ -43,6 +43,9 @@ type pushReviewState struct {
 	token      uint64
 	review     repository.PushReview
 	followTags bool
+	// quiet holds the dialog back while the first read runs: the branch showed
+	// nothing ahead, so a short answer is all there is likely to be.
+	quiet bool
 
 	// tab is 0 for the commits to push, 1 for those only on the remote.
 	tab int
@@ -123,6 +126,9 @@ func (a *app) openPushReview(followTags bool) {
 	token := a.pushReview.token + 1
 	a.pushReview = pushReviewState{open: true, loading: true, token: token, followTags: followTags,
 		commit: pushAllCommits}
+	if branch := a.snapshot.HeadBranch; branch != nil {
+		a.pushReview.quiet = !followTags && branch.Ahead == "0"
+	}
 	d := &a.pushReview.detail
 	d.selectedRow, d.selected = -1, -1
 	d.filesHeight, d.filesWidth = 150, 300
@@ -148,17 +154,15 @@ func (a *app) readPushReview(token uint64, session repository.PushReviewSession,
 	go func() {
 		defer a.recoverBackground()
 		review, err := session.PushReview(ctx)
-		// With nothing to send, ask the remote first: only then is it sure
-		// enough to say so in place of the dialog.
+		// With nothing to send, say so at once, in place of the dialog: asking
+		// the remote first keeps the user waiting to be told the same.
 		clean := err == nil && !followTags && nothingToPush(review)
 		a.update(func() {
 			if !current() {
 				return
 			}
 			if clean {
-				if !fetch {
-					a.sayNothingToPush(session, review, nil)
-				}
+				a.sayNothingToPush(session, review)
 				return
 			}
 			a.pushReview.loading = false
@@ -169,7 +173,7 @@ func (a *app) readPushReview(token uint64, session repository.PushReviewSession,
 			a.showPushReview(review)
 			a.pushReview.fetching = fetch
 		})
-		if err != nil || !fetch {
+		if err != nil || clean || !fetch {
 			return
 		}
 		fetchCtx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -184,18 +188,6 @@ func (a *app) readPushReview(token uint64, session repository.PushReviewSession,
 				return
 			}
 			a.pushReview.fetching = false
-			if clean {
-				a.pushReview.loading = false
-				switch {
-				case err != nil:
-					a.pushReview.err = safeError(err)
-				case nothingToPush(after):
-					a.sayNothingToPush(session, after, fetchErr)
-				default:
-					a.showPushReview(after)
-				}
-				return
-			}
 			switch {
 			case fetchErr != nil:
 				// A branch the remote does not have yet has nothing to fetch.
@@ -218,7 +210,7 @@ func nothingToPush(r repository.PushReview) bool {
 
 // sayNothingToPush closes the dialog for a short answer. A branch the remote
 // does not have yet can still be created there.
-func (a *app) sayNothingToPush(session repository.PushReviewSession, review repository.PushReview, fetchErr error) {
+func (a *app) sayNothingToPush(session repository.PushReviewSession, review repository.PushReview) {
 	a.closePushReview()
 	if review.NewBranch {
 		a.askConfirm(confirmRequest{
@@ -226,6 +218,7 @@ func (a *app) sayNothingToPush(session repository.PushReviewSession, review repo
 			message:      trf("%s is not on %s yet, but every commit on it already is.", review.Branch, review.Remote),
 			detail:       trf("Pushing only creates %s.", review.Remote+"/"+review.Target),
 			confirmLabel: "Create remote branch",
+			icon:         pushIcon,
 			run: func() {
 				a.beginRepositoryActionMessage(tr("Pushed the branch"), "", func(ctx context.Context, _ repository.Session) error {
 					return session.PushReviewed(ctx, review, repository.PushOptions{})
@@ -234,16 +227,12 @@ func (a *app) sayNothingToPush(session repository.PushReviewSession, review repo
 		})
 		return
 	}
-	detail := ""
-	if fetchErr != nil {
-		detail = trf("The remote could not be checked, so this goes by the last fetch: %s", safeError(fetchErr))
-	}
 	a.askConfirm(confirmRequest{
 		title:         "Nothing to push",
 		message:       trf("All clean. %s already has every commit of %s.", review.Remote+"/"+review.Target, review.Branch),
-		detail:        detail,
 		confirmLabel:  "OK",
 		informational: true,
+		icon:          pushIcon,
 	})
 }
 
@@ -654,7 +643,10 @@ func (a *app) pushDialogSize() s.Attr {
 }
 
 func (a *app) pushDialog() {
-	shown := func() bool { return a.confirm == nil && a.pushReview.open }
+	shown := func() bool {
+		p := &a.pushReview
+		return a.confirm == nil && p.open && !(p.quiet && p.loading)
+	}
 	a.actionDialog(shown, 1240, "Push", a.closePushReview, func(panel, _ ui.Element) {
 		panel.Style(a.pushDialogSize())
 		a.dialogHeaderActions(pushIcon, a.pushHeading, func() {
