@@ -186,6 +186,13 @@ func (a *app) trimCodeViews(path string) {
 // duplicateCodeView opens a view of path for the column to, beside the one the
 // column from has.
 func (a *app) duplicateCodeView(path string, from, to int) {
+	// The new column opens as the one it comes from shows Markdown.
+	if shown, ok := a.code.markdownShown[from]; ok {
+		a.code.markdownShown[to] = shown
+	}
+	if editing, ok := a.code.markdownEditing[from]; ok {
+		a.code.markdownEditing[to] = editing
+	}
 	document := a.code.documents[path]
 	if document == nil || document.state == nil {
 		return

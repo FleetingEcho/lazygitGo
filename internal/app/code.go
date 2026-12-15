@@ -360,6 +360,11 @@ type codeState struct {
 	languageServersOpen         bool
 	languageServersHoverBlocked bool
 	markdownPreviewPercent      float32
+	// markdownShown says, by column, whether a column shows the Markdown
+	// preview, and markdownEditing whether it edits in it, where that is not
+	// the saved setting.
+	markdownShown   map[int]bool
+	markdownEditing map[int]bool
 	// markdownEditPath and markdownEditEpoch restart the editor's slide, so a
 	// change of file never animates.
 	markdownEditPath  string

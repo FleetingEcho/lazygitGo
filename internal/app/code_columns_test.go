@@ -412,3 +412,39 @@ func TestCodeColumnsHaveTheirOwnFullBlame(t *testing.T) {
 		t.Fatal("the column that stayed lost its blame")
 	}
 }
+
+// Each column has its own Markdown switches; a new column opens as the one it
+// was split from.
+func TestCodeColumnsSwitchMarkdownPreviewApart(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{"notes.md": "# Title\n\nbody\n"})
+	openRealCodeDocument(t, h, "notes.md")
+	h.app.settings.MarkdownPreview, h.app.settings.MarkdownEditing = false, false
+	left := h.app.code.id
+	h.app.toggleCodeMarkdown(left)
+	h.app.splitCodeRight()
+	h.refresh()
+	right := h.app.code.id
+	if right == left || !h.app.codeMarkdownShown(right) {
+		t.Fatal("the new column did not open as the one split")
+	}
+	h.app.toggleCodeMarkdown(right)
+	if !h.app.codeMarkdownShown(left) || h.app.codeMarkdownShown(right) {
+		t.Fatalf("shown: left %v, right %v", h.app.codeMarkdownShown(left), h.app.codeMarkdownShown(right))
+	}
+	h.app.toggleCodeMarkdown(right)
+	h.app.setCodeMarkdownEditing(right, true)
+	if h.app.codeMarkdownEditing(left) || !h.app.codeMarkdownEditing(right) {
+		t.Fatalf("editing: left %v, right %v", h.app.codeMarkdownEditing(left), h.app.codeMarkdownEditing(right))
+	}
+	for range 4 {
+		h.refresh()
+	}
+	// The left column is still source beside preview, the right one the editor.
+	if _, ok := h.tester.AccessNamed("Markdown preview"); !ok {
+		t.Fatal("no preview")
+	}
+	if !h.app.settings.MarkdownEditing || !h.app.settings.MarkdownPreview {
+		t.Fatal("the last choice was not saved")
+	}
+}
