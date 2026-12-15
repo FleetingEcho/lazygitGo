@@ -164,28 +164,31 @@ func graphNextPipes(prev []graphPipe, commit repository.Commit) []graphPipe {
 
 	// taken spots are those a line ends on, traversed ones those a line runs
 	// through. A new pipe may not end on a spot a continuing pipe already
-	// runs through, or it would read as that pipe's.
-	taken := map[int]bool{}
-	traversed := map[int]bool{}
-	continuing := map[int]bool{}
+	// runs through, or it would read as that pipe's. No spot lies further
+	// right than every line so far and every new parent together.
+	size := maxPos + len(commit.Parents) + 3
+	spots := make([]bool, 3*size)
+	taken, traversed, continuing := spots[:size], spots[size:2*size], spots[2*size:]
 	for _, pipe := range current {
 		if pipe.to != commit.Hash {
 			continuing[pipe.toPos] = true
 		}
 	}
+	// Spots are only ever filled within a row, so each search for a free one
+	// goes on from where the last stopped. Starting over each time cost the
+	// square of the lanes, seconds on a long, busy history.
+	nextContinuing, nextNew := 0, 0
 	freeForContinuing := func() int {
-		for i := 0; ; i++ {
-			if !traversed[i] {
-				return i
-			}
+		for traversed[nextContinuing] {
+			nextContinuing++
 		}
+		return nextContinuing
 	}
 	freeForNew := func() int {
-		for i := 0; ; i++ {
-			if !taken[i] && !continuing[i] {
-				return i
-			}
+		for taken[nextNew] || continuing[nextNew] {
+			nextNew++
 		}
+		return nextNew
 	}
 	traverse := func(from, to int) {
 		left, right := from, to
