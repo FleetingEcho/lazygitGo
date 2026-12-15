@@ -237,6 +237,7 @@ func (s *gitSession) blameRevision(ctx context.Context, revision, path string) (
 }
 
 type blameCommit struct {
+	hash         string
 	path         string
 	previousHash string
 	previousPath string
@@ -247,6 +248,9 @@ type blameCommit struct {
 	subject      string
 }
 
+// parseBlamePorcelain reads "git blame --line-porcelain". What it keeps are copies:
+// a field cut from the output would hold all of it in memory, many times the
+// size of the lines blamed, for as long as they are shown.
 func parseBlamePorcelain(output string) ([]BlameLine, error) {
 	commits := map[string]blameCommit{}
 	var result []BlameLine
@@ -274,7 +278,16 @@ func parseBlamePorcelain(output string) ([]BlameLine, error) {
 			return nil, fmt.Errorf("malformed blame result line %q", fields[2])
 		}
 
-		commit := commits[hash]
+		commit, known := commits[hash]
+		if !known {
+			commit.hash = strings.Clone(hash)
+		}
+		// keep copies value, once for each commit that names it.
+		keep := func(kept *string, value string) {
+			if *kept != value {
+				*kept = strings.Clone(value)
+			}
+		}
 		var unix int64
 		timezone := ""
 		content := ""
@@ -289,9 +302,9 @@ func parseBlamePorcelain(output string) ([]BlameLine, error) {
 			key, value, _ := strings.Cut(line, " ")
 			switch key {
 			case "author":
-				commit.author = value
+				keep(&commit.author, value)
 			case "author-mail":
-				commit.authorEmail = strings.Trim(value, "<>")
+				keep(&commit.authorEmail, strings.Trim(value, "<>"))
 			case "author-time":
 				parsed, err := strconv.ParseInt(value, 10, 64)
 				if err != nil {
@@ -301,11 +314,13 @@ func parseBlamePorcelain(output string) ([]BlameLine, error) {
 			case "author-tz":
 				timezone = value
 			case "summary":
-				commit.subject = value
+				keep(&commit.subject, value)
 			case "previous":
-				commit.previousHash, commit.previousPath, _ = strings.Cut(value, " ")
+				previousHash, previousPath, _ := strings.Cut(value, " ")
+				keep(&commit.previousHash, previousHash)
+				keep(&commit.previousPath, previousPath)
 			case "filename":
-				commit.path = value
+				keep(&commit.path, value)
 			}
 		}
 		if !foundContent {
@@ -315,12 +330,12 @@ func parseBlamePorcelain(output string) ([]BlameLine, error) {
 		if timezone != "" {
 			commit.date = blameAuthorDate(unix, timezone)
 		}
-		commits[hash] = commit
+		commits[commit.hash] = commit
 		result = append(result, BlameLine{
-			Hash: hash, CommitPath: commit.path, CommitLine: sourceLine,
+			Hash: commit.hash, CommitPath: commit.path, CommitLine: sourceLine,
 			PreviousHash: commit.previousHash, PreviousPath: commit.previousPath,
 			Author: commit.author, AuthorEmail: commit.authorEmail, Date: commit.date,
-			UnixTimestamp: commit.unix, Subject: commit.subject, Text: content,
+			UnixTimestamp: commit.unix, Subject: commit.subject, Text: strings.Clone(content),
 		})
 	}
 	return result, nil

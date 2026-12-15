@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unsafe"
 )
 
 func TestBlameReadsAllHEADLinesDespiteWorkingTreeChanges(t *testing.T) {
@@ -238,6 +239,26 @@ func TestBlameRefusesFilesTooLargeToBlame(t *testing.T) {
 		lines, err := session.BlameWorkingTreeFile(context.Background(), name)
 		if !errors.Is(err, ErrBlameTooLarge) || lines != nil {
 			t.Fatalf("%s: %d lines, %v; want ErrBlameTooLarge", name, len(lines), err)
+		}
+	}
+}
+
+// A field cut from Git's output holds all of the output in memory.
+func TestParseBlamePorcelainKeepsNoneOfTheOutput(t *testing.T) {
+	t.Parallel()
+	hash := strings.Repeat("a", 40)
+	input := hash + " 1 1 1\nauthor A\nauthor-mail <a@example.com>\nauthor-time 0\nauthor-tz +0000\n" +
+		"summary S\nprevious " + strings.Repeat("b", 40) + " old.txt\nfilename file.txt\n\tcontent\n"
+	lines, err := parseBlamePorcelain(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := uintptr(unsafe.Pointer(unsafe.StringData(input)))
+	line := lines[0]
+	for _, field := range []string{line.Hash, line.CommitPath, line.PreviousHash, line.PreviousPath,
+		line.Author, line.AuthorEmail, line.Subject, line.Text} {
+		if at := uintptr(unsafe.Pointer(unsafe.StringData(field))); field == "" || at >= start && at < start+uintptr(len(input)) {
+			t.Errorf("%q is cut from the output", field)
 		}
 	}
 }
