@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -40,8 +41,20 @@ func TestEditorDoubleClickOpensUntitledFiles(t *testing.T) {
 	if first == nil || codePathLabel(first.path) != "Untitled-1" {
 		t.Fatalf("after a double click on the empty editor: %+v", h.app.code.tabs)
 	}
-	// Then the room beside the tabs does.
-	doubleClickAt(t, h.tester, "Empty tab bar")
+	// Then any of the room right of the tabs does, far from them too.
+	tab, ok := h.tester.Find("Editor tab Untitled-1")
+	if !ok {
+		t.Fatal("the new file has no tab")
+	}
+	// A double click on a tab is the tab's own.
+	doubleClickAt(t, h.tester, "Editor tab Untitled-1")
+	h.refresh()
+	if len(h.app.code.tabs) != 1 {
+		t.Fatalf("a double click on a tab opened %q", h.app.code.tabs)
+	}
+	far := ui.Point{X: tab.X + tab.W + 400, Y: tab.Y + tab.H/2}
+	h.tester.PressButton(far, 0, 2)
+	h.tester.ReleaseButton(far, 0)
 	h.refresh()
 	second := h.app.activeCodeDocument()
 	if codePathLabel(second.path) != "Untitled-2" || len(h.app.code.tabs) != 2 || h.app.code.preview != "" {
@@ -229,5 +242,110 @@ func TestEditorLanguageModeByKeyboard(t *testing.T) {
 	}
 	if codeDocumentModified(document) || len(written) != 0 {
 		t.Fatal("choosing a language changed the file")
+	}
+}
+
+// Typing repaints the editor alone: the tab must hear of it too.
+func TestEditorTabMarksTypedTextUnsaved(t *testing.T) {
+	for _, path := range []string{"note.txt", ""} {
+		h, _ := newScratchTestApp(t)
+		if path == "" {
+			h.app.newUntitledCodeFile()
+		} else {
+			h.app.openPinnedCodeFile(path, 0)
+			waitForCodeDocument(t, h, path)
+		}
+		h.refresh()
+		h.app.focusPane("code-editor")
+		h.refresh()
+		if _, dot := h.tester.Find("Unsaved changes"); dot {
+			t.Fatalf("%q is marked before anything is typed", path)
+		}
+		h.tester.Type("cccc")
+		h.tester.Frame()
+		h.tester.Frame()
+		if _, dot := h.tester.Find("Unsaved changes"); !dot {
+			t.Fatalf("%q shows no mark after typing", path)
+		}
+	}
+}
+
+func TestEditorOpensADroppedFileInATabOfItsOwn(t *testing.T) {
+	h, written := newScratchTestApp(t)
+	outside := filepath.Join(t.TempDir(), "outside.json")
+	second := filepath.Join(filepath.Dir(outside), "second.txt")
+	for path, content := range map[string]string{outside: `{"a": 1}`, second: "two\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readStubbed := readWorkingFile
+	readWorkingFile = func(name string) ([]byte, error) {
+		if filepath.Dir(name) == filepath.Dir(outside) {
+			return os.ReadFile(name)
+		}
+		return readStubbed(name)
+	}
+	// A file already in the temporary tab stays there.
+	h.app.openCodeFile("note.txt", 0)
+	waitForCodeDocument(t, h, "note.txt")
+	folder := t.TempDir()
+	if rest := h.app.openDroppedFiles([]string{outside, folder}); len(rest) != 1 || rest[0] != folder {
+		t.Fatalf("left over: %q", rest)
+	}
+	key := externalCodePrefix + outside
+	document := waitForCodeDocument(t, h, key)
+	if h.app.code.active != key || h.app.code.preview != "note.txt" || len(h.app.code.tabs) != 2 || document.state.Buffer.String() != `{"a": 1}` || document.state.ReadOnly {
+		t.Fatalf("dropped file: tabs %q preview %q", h.app.code.tabs, h.app.code.preview)
+	}
+	if language := document.state.Buffer.Language(); language == nil || language.Name != "JSON" {
+		t.Fatalf("language: %+v", language)
+	}
+	// Neither a double click on its tab nor a later file makes it replaceable.
+	h.app.toggleCodeTabPreview(key)
+	if h.app.code.preview != "note.txt" || len(h.app.code.tabs) != 2 {
+		t.Fatalf("after a double click: tabs %q preview %q", h.app.code.tabs, h.app.code.preview)
+	}
+	// The next drop gets another tab, and saving writes the file it came from.
+	h.app.openDroppedFiles([]string{second})
+	document = waitForCodeDocument(t, h, externalCodePrefix+second)
+	if len(h.app.code.tabs) != 3 || h.app.code.preview != "note.txt" {
+		t.Fatalf("tabs %q preview %q", h.app.code.tabs, h.app.code.preview)
+	}
+	writeWorkingFileChecked = func(name string, data []byte, _ localFileStamp, _ bool) error {
+		return os.WriteFile(name, data, 0o600)
+	}
+	document.state.Insert("more ")
+	h.app.saveCodeDocument(document)
+	if content, err := os.ReadFile(second); err != nil || string(content) != "more two\n" || len(written) != 0 {
+		t.Fatalf("saved %q %v, workspace writes %v", content, err, written)
+	}
+}
+
+// Files dragged in one after another, or all at once, each keep a tab.
+func TestEditorKeepsATabForEveryDroppedFile(t *testing.T) {
+	for _, atOnce := range []bool{false, true} {
+		h, _ := newScratchTestApp(t)
+		dir := t.TempDir()
+		var files []string
+		for _, name := range []string{"one.txt", "two.txt", "three.txt"} {
+			files = append(files, filepath.Join(dir, name))
+			if err := os.WriteFile(files[len(files)-1], []byte(name), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if atOnce {
+			h.app.openDroppedFiles(files)
+		} else {
+			for _, file := range files {
+				h.app.openDroppedFiles([]string{file})
+				h.refresh()
+			}
+		}
+		h.refresh()
+		want := []string{externalCodePrefix + files[0], externalCodePrefix + files[1], externalCodePrefix + files[2]}
+		if !slices.Equal(h.app.code.tabs, want) || h.app.code.preview != "" {
+			t.Fatalf("at once %v: tabs %q preview %q", atOnce, h.app.code.tabs, h.app.code.preview)
+		}
 	}
 }

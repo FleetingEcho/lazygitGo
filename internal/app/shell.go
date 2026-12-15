@@ -619,7 +619,7 @@ func (s *shell) surfaceView(chrome float32) {
 		}).
 		OnFileDrop(func(paths []string) {
 			s.fileDragOver = false
-			s.openDroppedPaths(paths)
+			s.dropPaths(paths)
 			redraw()
 		}).
 		Children(func() {

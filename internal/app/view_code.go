@@ -1218,6 +1218,19 @@ func (a *app) codeTabs(id int) {
 	strip := tabScroller(&scroll)
 	column().tabScroll = scroll
 	paintTabStrip(strip)
+	// A double click right of the tabs starts a new file. The strip scrolls
+	// sideways, so nothing in it can stretch over that room: the strip itself
+	// listens.
+	var made []ui.Element
+	strip.ObserveInput(func(event ui.InputEvent) {
+		if len(made) > 0 {
+			last := made[len(made)-1].Bounds()
+			if strip.Bounds().X+event.X < last.X+last.W {
+				return
+			}
+		}
+		a.newFileOnDoubleClick(event, id)
+	})
 	strip.Style(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 		// Tabs take their numbers from the order they are made in, so the strip
 		// is made again whole when a file opens, closes or is pinned.
@@ -1231,7 +1244,7 @@ func (a *app) codeTabs(id int) {
 			tabs := ui.TabsBase(selected)
 			barTab(tabs.List)
 			tabs.List.Style(s.Direction(s.Horizontal), s.Gap(0), s.Padding(0, tabFoot, 0, 0))
-			var made []ui.Element
+			made = nil
 			tabs.List.Children(func() {
 				for index, path := range column().tabs {
 					document := func() *codeDocument { return a.code.documents[path] }
@@ -1308,27 +1321,25 @@ func (a *app) codeTabs(id int) {
 			})
 			revealChosenTab(selected, made)
 		})
-		// The room beside the tabs: a double click there starts a new file.
-		a.newFileOnDoubleClick(ui.Box().Style(s.Grow(1), s.MinWidth(36), s.MinHeight(24)).Label(tr("Empty tab bar")), id)
+		// Tabs that fill the strip still leave room to double click.
+		ui.Box().Style(s.NoShrink(true), s.Width(36), s.MinHeight(24)).Label(tr("Empty tab bar"))
 	})
 }
 
 // newFileOnDoubleClick opens a new file in the column of id, as VS Code does
 // from the blank part of a tab bar or of an empty editor.
-func (a *app) newFileOnDoubleClick(element ui.Element, id int) {
-	element.ObserveInput(func(event ui.InputEvent) {
-		if event.Kind == ui.InputPointerDown && event.Button == 0 && event.Clicks == 2 {
-			a.focusCodeColumn(id)
-			a.newUntitledCodeFile()
-			redraw()
-		}
-	})
+func (a *app) newFileOnDoubleClick(event ui.InputEvent, id int) {
+	if event.Kind == ui.InputPointerDown && event.Button == 0 && event.Clicks == 2 {
+		a.focusCodeColumn(id)
+		a.newUntitledCodeFile()
+		redraw()
+	}
 }
 
 func (a *app) codeEmptyEditor(id int) {
 	blank := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(24)).
 		Label(tr("Empty editor"))
-	a.newFileOnDoubleClick(blank, id)
+	blank.ObserveInput(func(event ui.InputEvent) { a.newFileOnDoubleClick(event, id) })
 	blank.Children(func() {
 		ui.Icon(fileCodeIcon).Style(s.FontSize(30), s.TextColor(s.Palette.TextMuted))
 		ui.Text(tr("Open a file from the explorer")).Style(s.FontWeight(s.Bold))
@@ -1408,6 +1419,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 	ui.Watch(func() int {
 		return state.CursorPos().Line
 	}, func(_, _ int) { follow() })
+	a.followCodeEdits(document, state)
 	view := func() {
 		element := a.keyboardPane("code-editor", editor.View(state)).Label(tr("Code editor")).
 			Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
@@ -1465,6 +1477,42 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 			a.codeMarkdownPreview(document)
 		})
 	})
+}
+
+// codeRecoveryIdle is how long typing rests before recovery takes the text.
+const codeRecoveryIdle = time.Second
+
+// followCodeEdits repaints as the file gains or loses unsaved changes, which
+// its tab's dot shows, and hands recovery the text once typing rests. Typing
+// repaints the editor alone, so neither would hear of it otherwise.
+func (a *app) followCodeEdits(document *codeDocument, state *editor.State) {
+	// Reading the caret is what follows the editor's edits.
+	ui.Watch(func() bool {
+		state.CursorPos()
+		return codeDocumentModified(document)
+	}, func(modified, was bool) {
+		if modified != was {
+			redraw()
+		}
+	})
+	window := ui.Current()
+	var cancel func()
+	stop := func() {
+		if cancel != nil {
+			cancel()
+		}
+	}
+	ui.Watch(func() uint64 {
+		state.CursorPos()
+		return state.Buffer.Version()
+	}, func(version, was uint64) {
+		if version == was {
+			return
+		}
+		stop()
+		cancel = window.After(codeRecoveryIdle, a.syncCodeRecovery)
+	})
+	ui.OnCleanup(stop)
 }
 
 func codeStickySymbolHeader(document *codeDocument, state *editor.State) {

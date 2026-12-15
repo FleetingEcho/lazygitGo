@@ -927,7 +927,8 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	}
 	document := a.code.documents[path]
 	if document == nil {
-		document = &codeDocument{path: path, diskPath: diskPath, readOnly: readOnly, blameEnabled: !readOnly, state: newCodeEditorState(path, nil)}
+		document = &codeDocument{path: path, diskPath: diskPath, readOnly: readOnly, blameEnabled: !readOnly && !isScratchCodePath(path), state: newCodeEditorState(path, nil)}
+		document.state.Label = codePathLabel(path)
 		a.code.documents[path] = document
 	}
 	a.forgetCachedCodePreview(document)
@@ -1341,6 +1342,11 @@ func (a *app) pinModifiedCodePreview() {
 // temporary one that the next file replaces. There is one temporary tab at most,
 // so the one there was closes. A file with unsaved text stays kept.
 func (a *app) toggleCodeTabPreview(path string) {
+	// A new file, or one from outside the workspace, is not to be found again
+	// in the explorer: its tab is never a preview, which another file replaces.
+	if isScratchCodePath(path) {
+		return
+	}
 	if !slices.Contains(a.code.tabs, path) {
 		a.code.setFocus(a.code.tabColumn(path))
 	}
