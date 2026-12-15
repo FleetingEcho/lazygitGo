@@ -44,6 +44,22 @@ func listCodeIgnored(root string) (files, directories []string) {
 	return files, directories
 }
 
+// ignoredFileSet is ignoredFiles as a set. The tree's rows are read many times
+// after every change, and a repository can ignore a great many files, so the
+// set is made again only when the list is replaced or grows.
+func (s *codeState) ignoredFileSet() map[string]bool {
+	files, of := s.ignoredFiles, s.ignoredSetOf
+	if s.ignoredSet != nil && len(files) == len(of) && (len(files) == 0 || &files[0] == &of[0]) {
+		return s.ignoredSet
+	}
+	s.ignoredSet = make(map[string]bool, len(files))
+	for _, file := range files {
+		s.ignoredSet[file] = true
+	}
+	s.ignoredSetOf = files
+	return s.ignoredSet
+}
+
 // loadOpenedIgnoredDirectories reads the entries of each ignored folder the
 // user has opened and not read yet.
 func (a *app) loadOpenedIgnoredDirectories() {

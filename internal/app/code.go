@@ -256,6 +256,9 @@ type codeState struct {
 	// folder's entries are read when it is first opened; the value is true once
 	// they were.
 	ignoredFiles []string
+	// ignoredSet is ignoredSetOf as a set, for ignoredFileSet.
+	ignoredSet   map[string]bool
+	ignoredSetOf []string
 	ignoredDirs  map[string]bool
 	// smartSkips are folders left out of search and indexing because they are
 	// probably other people's code or generated files.

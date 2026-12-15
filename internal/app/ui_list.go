@@ -31,6 +31,9 @@ type listState struct {
 	visible func() (first, last int)
 	scroll  func(row int, align style.Alignment)
 	focus   func()
+	// made counts the lists made, so a list that goes knows whether the
+	// three above are still its own.
+	made uint64
 
 	// A scroll asked for before the list was made.
 	pending      bool
@@ -161,6 +164,15 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 	state.visible = list.Visible
 	state.scroll = func(i int, align style.Alignment) { list.ScrollTo(i, align) }
 	state.focus = func() { list.Focus() }
+	state.made++
+	made := state.made
+	// The state outlives the list. Held on to, these would keep the list that
+	// is gone, and with it every row it showed.
+	ui.OnCleanup(func() {
+		if state.made == made {
+			state.visible, state.scroll, state.focus = nil, nil, nil
+		}
+	})
 	if state.pending {
 		state.pending = false
 		list.ScrollTo(state.pendingRow, state.pendingAlign)

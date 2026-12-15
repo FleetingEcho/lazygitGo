@@ -125,3 +125,24 @@ func TestBinaryFilesAreRecognisedWithoutReadingThem(t *testing.T) {
 		t.Fatal("the archive was not shown as binary")
 	}
 }
+
+func TestIgnoredFileSetFollowsTheList(t *testing.T) {
+	var state codeState
+	state.ignoredFiles = []string{".env"}
+	first := state.ignoredFileSet()
+	if !first[".env"] || testing.AllocsPerRun(10, func() { state.ignoredFileSet() }) != 0 {
+		t.Fatalf("the set was not kept: %v", first)
+	}
+	state.ignoredFiles = append(state.ignoredFiles, "cache/a")
+	if !state.ignoredFileSet()["cache/a"] {
+		t.Fatal("an appended file is not in the set")
+	}
+	state.ignoredFiles = []string{"other", "names"}
+	if set := state.ignoredFileSet(); set[".env"] || !set["other"] {
+		t.Fatalf("a replaced list left the old set: %v", set)
+	}
+	state.ignoredFiles = nil
+	if len(state.ignoredFileSet()) != 0 {
+		t.Fatal("an emptied list left files in the set")
+	}
+}

@@ -195,6 +195,12 @@ func (a *app) syncHomeBackground() {
 		}
 		return
 	}
+	// A picture that is turned off is not held. Settings still reads it, for
+	// its preview.
+	if a.settings.HomeBackgroundDisabled && !a.settingsUI.open {
+		a.releaseHomeBackground()
+		return
+	}
 	if a.settingsUI.homeBackgroundPath == path && a.settingsUI.homeBackground != nil {
 		return
 	}
@@ -224,6 +230,22 @@ func (a *app) syncHomeBackground() {
 			a.settingsUI.homeBackground = bitmap
 		})
 	}()
+}
+
+// releaseHomeBackground drops the decoded picture, and any read of it under
+// way, keeping the setting.
+func (a *app) releaseHomeBackground() {
+	if a.settingsUI.homeBackground == nil && a.settingsUI.homeBackgroundPending == "" {
+		return
+	}
+	a.settingsUI.homeBackgroundGeneration++
+	a.settingsUI.homeBackground = nil
+	a.settingsUI.homeBackgroundPath = ""
+	a.settingsUI.homeBackgroundPending = ""
+	sharedHomeBackground.Lock()
+	sharedHomeBackground.bitmap = nil
+	sharedHomeBackground.Unlock()
+	releaseMemory()
 }
 
 // homePanel is a launcher panel's fill. While a Home image is on screen the

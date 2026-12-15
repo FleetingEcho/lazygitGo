@@ -221,7 +221,7 @@ func TestHomeBackgroundOpacityControlPersistsAndChangesRendering(t *testing.T) {
 }
 
 func TestHomeBackgroundCanBeDisabledWithoutRemovingImage(t *testing.T) {
-	a, tt, _ := backgroundSettingsTester(t)
+	a, tt, updated := backgroundSettingsTester(t)
 	path := filepath.Join(t.TempDir(), "home.png")
 	writeHomeBackgroundPNG(t, path)
 	bitmap, err := readHomeBackground(path)
@@ -262,8 +262,14 @@ func TestHomeBackgroundCanBeDisabledWithoutRemovingImage(t *testing.T) {
 	if _, ok := tt.Find("Home background"); ok {
 		t.Fatal("Home still renders a disabled background")
 	}
+	if a.settingsUI.homeBackground != nil || sharedHomeBackground.bitmap != nil {
+		t.Fatal("a disabled background stayed in memory")
+	}
 
 	a.openSettings()
+	redraw()
+	tt.Frame()
+	updated.waitForUpdate(t)
 	redraw()
 	tt.Frame()
 	if err := tt.Click("Enable Home background"); err != nil {
@@ -282,8 +288,8 @@ func TestHomeBackgroundCanBeDisabledWithoutRemovingImage(t *testing.T) {
 	if _, ok := tt.Find("Home background"); !ok {
 		t.Fatal("re-enabling did not restore the retained Home image")
 	}
-	if a.settingsUI.homeBackground != bitmap || a.settings.HomeBackgroundOpacity != 0.37 {
-		t.Fatal("re-enabling did not restore the same bitmap and opacity")
+	if a.settingsUI.homeBackground == nil || a.settings.HomeBackgroundOpacity != 0.37 {
+		t.Fatal("re-enabling did not restore the picture and opacity")
 	}
 }
 

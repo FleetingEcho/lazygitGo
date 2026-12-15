@@ -52,6 +52,9 @@ var listCodeFiles = func(root string) ([]string, error) {
 			// A symlink (120000) or a submodule (160000).
 			continue
 		}
+		// A copy: the name is a slice of the whole listing, which would
+		// stay in memory for as long as the list does.
+		name = strings.Clone(name)
 		seen[name] = true
 		paths = append(paths, name)
 	}
@@ -63,6 +66,7 @@ var listCodeFiles = func(root string) ([]string, error) {
 		if statErr != nil || !info.Mode().IsRegular() {
 			continue
 		}
+		name = strings.Clone(name)
 		seen[name] = true
 		paths = append(paths, name)
 	}

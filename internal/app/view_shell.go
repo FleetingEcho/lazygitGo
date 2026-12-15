@@ -950,6 +950,9 @@ func (a *app) setWorkspaceTab(tab int) {
 	// the chosen commit across by hash rather than by position.
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
 	a.workspaceTab = tab
+	if tab != previous && isCommitSection(previous) {
+		a.trimCommitList(previous)
+	}
 	if tab == sectionGraph {
 		a.readHistoryTopologically()
 	}
@@ -968,7 +971,15 @@ func (a *app) setWorkspaceTab(tab int) {
 	a.syncNavSelection()
 	a.showCommitForm = false
 	a.showCommitPattern = false
-	if isCommitSection(tab) {
+	restoring := false
+	if tab != previous && isCommitSection(tab) {
+		carried := ""
+		if isCommitSection(previous) {
+			carried = selectedHash
+		}
+		restoring = a.restoreCommitList(tab, carried)
+	}
+	if isCommitSection(tab) && !restoring {
 		commits := a.visibleCommits()
 		// The first page can finish loading while another section is open.
 		// Select its first commit if there is no valid choice to carry over.
