@@ -755,7 +755,7 @@ func (a *app) branchSearchField(onChange func()) {
 			a.branchSearch = v
 			onChange()
 		})).Placeholder(tr("Filter by name, upstream, or commit"))
-		a.sectionSearch[sectionBranches] = recordedField(field.Element).Label(tr("Search branches")).Style(s.Grow(1))
+		a.sectionSearch[sectionBranches] = recordedField(field.Element).Label(tr("Search branches")).Style(s.Grow(1), s.Height(36))
 	})
 }
 
