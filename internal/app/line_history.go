@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -118,25 +119,37 @@ func (a *app) openLineHistoryAt(path string, first, last int, ref string) {
 
 // lineHistoryCached is a finished line history kept for the next opening.
 type lineHistoryCached struct {
-	changes  []repository.LineChange
-	selected string
+	changes   []repository.LineChange
+	selected  string
+	exhausted bool
 }
 
 const lineHistoryCacheLimit = 12
 
+// lineHistoryKey names what a history was read from, or is empty for one that
+// is read afresh every time. Line numbers mean what the file holds, so the file
+// on disk is part of the name; another branch can move with any fetch, and a
+// file over SSH cannot be looked at cheaply, so neither is kept.
 func (a *app) lineHistoryKey() string {
 	state := &a.lineHistory
-	return fmt.Sprintf("%d|%s|%s|%d-%d|%s", a.generation, a.snapshot.HeadHash, state.path, state.first, state.last, state.ref)
+	if state.ref != "" || a.location.IsRemote() {
+		return ""
+	}
+	info, err := os.Stat(a.workingFilePath(state.path))
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d|%s|%s|%d-%d|%d|%d", a.generation, a.snapshot.HeadHash, state.path, state.first, state.last,
+		info.Size(), info.ModTime().UnixNano())
 }
 
-// rememberLineHistory keeps the history just read, newest last, dropping the
-// oldest beyond lineHistoryCacheLimit.
-func (a *app) rememberLineHistory() {
+// rememberLineHistory keeps the history just read under key, newest last,
+// dropping the oldest beyond lineHistoryCacheLimit.
+func (a *app) rememberLineHistory(key string) {
 	state := &a.lineHistory
-	if state.loading || state.err != "" {
+	if key == "" || state.loading || state.err != "" {
 		return
 	}
-	key := a.lineHistoryKey()
 	if a.lineHistoryCache == nil {
 		a.lineHistoryCache = map[string]lineHistoryCached{}
 	}
@@ -147,7 +160,7 @@ func (a *app) rememberLineHistory() {
 	if state.selected < len(state.changes) {
 		selected = state.changes[state.selected].Commit.Hash
 	}
-	a.lineHistoryCache[key] = lineHistoryCached{changes: state.changes, selected: selected}
+	a.lineHistoryCache[key] = lineHistoryCached{changes: state.changes, selected: selected, exhausted: state.exhausted}
 	for len(a.lineHistoryOrder) > lineHistoryCacheLimit {
 		delete(a.lineHistoryCache, a.lineHistoryOrder[0])
 		a.lineHistoryOrder = a.lineHistoryOrder[1:]
@@ -179,7 +192,7 @@ func (a *app) openLineHistoryWith(path string, first, last int, ref string, reco
 		return
 	}
 	if cached, ok := a.lineHistoryCache[a.lineHistoryKey()]; ok {
-		state.changes = cached.changes
+		state.changes, state.exhausted = cached.changes, cached.exhausted
 		for i, change := range cached.changes {
 			if change.Commit.Hash == cached.selected {
 				state.selected = i
@@ -339,6 +352,8 @@ func (a *app) readLineHistory(more bool) {
 		}
 	}
 	session := a.session
+	// Taken before Git reads, so a file saved meanwhile is not filed under it.
+	key := a.lineHistoryKey()
 	read := func(publish func([]repository.LineChange)) ([]repository.LineChange, error) {
 		if paged, ok := session.(repository.LineHistoryPagedSession); ok {
 			return paged.LineHistoryFrom(ctx, path, first, last, ref, skip, sinceSplit, publish)
@@ -379,10 +394,21 @@ func (a *app) readLineHistory(more bool) {
 			default:
 				show(changes)
 				state.exhausted = len(changes) < repository.LineHistoryLimit
-				a.rememberLineHistory()
+				a.rememberLineHistory(key)
+				a.searchRestOfLineHistory()
 			}
 		})
 	}()
+}
+
+// searchRestOfLineHistory reads on while something is being searched for: a
+// search must cover every commit that changed the lines, not the pages that
+// happen to be listed.
+func (a *app) searchRestOfLineHistory() {
+	state := &a.lineHistory
+	if state.open && strings.TrimSpace(state.query) != "" && !state.loading && state.err == "" && a.lineHistoryMayHaveMore() {
+		a.readLineHistory(true)
+	}
 }
 
 // lineHistoryBranchChoices are the branches the lines can be followed onto:
@@ -410,21 +436,43 @@ func (a *app) lineHistoryBranchChoices() []contributorBranchChoice {
 }
 
 // lineHistoryVisible is the commits that match the search: its words in the
-// subject, the author, the hash or the change itself.
+// message, the author or the changed lines, or the start of the hash.
 func (a *app) lineHistoryVisible() []int {
 	state := &a.lineHistory
 	needle := strings.ToLower(strings.TrimSpace(state.query))
 	rows := make([]int, 0, len(state.changes))
 	for i, change := range state.changes {
-		if needle == "" ||
-			strings.Contains(strings.ToLower(change.Commit.Subject), needle) ||
-			strings.Contains(strings.ToLower(change.Commit.AuthorName), needle) ||
-			strings.Contains(change.Commit.Hash, needle) ||
-			strings.Contains(strings.ToLower(change.Patch), needle) {
+		if needle == "" || lineChangeMatches(change, needle) {
 			rows = append(rows, i)
 		}
 	}
 	return rows
+}
+
+// lineChangeMatches looks for needle, in lower case, in a commit.
+func lineChangeMatches(change repository.LineChange, needle string) bool {
+	for _, text := range []string{change.Commit.Subject, change.Body, change.Commit.AuthorName, change.Commit.AuthorEmail} {
+		if strings.Contains(strings.ToLower(text), needle) {
+			return true
+		}
+	}
+	if strings.HasPrefix(strings.ToLower(change.Commit.Hash), needle) {
+		return true
+	}
+	// The patch's headers name the file in every commit, and would match them
+	// all: only the lines of its hunks are searched.
+	inHunk := false
+	for line := range strings.SplitSeq(change.Patch, "\n") {
+		switch {
+		case strings.HasPrefix(line, "@@"):
+			inHunk = true
+		case strings.HasPrefix(line, "diff --git "):
+			inHunk = false
+		case inHunk && len(line) > 0 && strings.Contains(strings.ToLower(line[1:]), needle):
+			return true
+		}
+	}
+	return false
 }
 
 // selectLineChange shows the diff of the commit at index.
@@ -644,6 +692,7 @@ func (a *app) lineHistoryList() {
 		s.Padding(0, 8, 0, 0)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
 			input := ui.TextInput(bind(&state.query)).Placeholder(tr("Search these commits"))
+			input.OnChange(handler(a.searchRestOfLineHistory))
 			recordedField(input.Element).Label(tr("Search these commits")).Style(s.Grow(1), s.MinWidth(0), s.Height(32))
 			ui.Show(liveBool(func() bool { return state.query != "" }), func() {
 				iconButton("Clear search", "Clear the search", closeIcon, nil, func() { state.query = "" })
@@ -672,7 +721,7 @@ func (a *app) lineHistoryList() {
 			return shape{
 				waiting: state.loading && count == 0,
 				none:    count == 0 && !state.loading && state.err == "",
-				nomatch: count > 0 && visible == 0,
+				nomatch: count > 0 && visible == 0 && !state.loading,
 			}
 		}), func(now shape) {
 			switch {
