@@ -30,6 +30,7 @@ func TestSettingsDisableShortcutsSwitchesEveryKeyOff(t *testing.T) {
 	if !slices.Contains(h.texts(), "Enable keyboard shortcuts") {
 		t.Fatalf("the settings do not offer the switch: %q", h.texts())
 	}
+	scrollSettingIntoView(t, h.tester, h.refresh, "Enable keyboard shortcuts")
 	if err := h.tester.Click("Enable keyboard shortcuts"); err != nil {
 		t.Fatalf("click the disable switch: %v", err)
 	}
@@ -71,6 +72,7 @@ func TestQuestionMarkWorksAfterReenablingShortcutsInSettings(t *testing.T) {
 	}
 	h.refresh()
 	for i := 0; i < 2; i++ {
+		scrollSettingIntoView(t, h.tester, h.refresh, "Enable keyboard shortcuts")
 		if err := h.tester.Click("Enable keyboard shortcuts"); err != nil {
 			t.Fatalf("toggle the shortcut switch: %v", err)
 		}

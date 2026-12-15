@@ -16,6 +16,7 @@ func TestShortcutChangeNotificationStacksTitleAndDescription(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
+	scrollSettingIntoView(t, h.tester, h.refresh, "Enable keyboard shortcuts")
 	if err := h.tester.Click("Enable keyboard shortcuts"); err != nil {
 		t.Fatal(err)
 	}
