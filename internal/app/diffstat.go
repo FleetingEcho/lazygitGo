@@ -113,7 +113,10 @@ func commitDiffStatBlocksSized(hash string, added, deleted int, size float32, se
 					if !selected() {
 						return s.Background(color)
 					}
-					if lightHighlight(t) {
+					// The deep shades on a light theme: pale ones read there as
+					// empty boxes, and bright red on a blue highlight seems to
+					// float above the green.
+					if !t.Dark || lightHighlight(t) {
 						return s.Background(s.Hex(deep))
 					}
 					return s.Background(s.Hex(pale))

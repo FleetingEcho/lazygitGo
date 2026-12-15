@@ -208,6 +208,7 @@ func init() {
 		"Stage this file":                   "이 파일 스테이지",
 		"Staged all changes":                "모든 변경 사항을 스테이지했습니다",
 		"Not staged: %d files":              "스테이지되지 않음: 파일 %d개",
+		"date":                              "날짜",
 		"Collapse commits":                  "커밋 목록 접기",
 		"Expand commits":                    "커밋 목록 펼치기",
 		"Maximize dialog":                   "대화 상자 최대화",

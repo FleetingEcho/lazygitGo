@@ -593,7 +593,7 @@ func TestComparePanesKeepSpaceAroundTheDivider(t *testing.T) {
 	if !found {
 		t.Fatal("the selected comparison file heading is missing its region")
 	}
-	if margin := diffHeader.Bounds.X - (paneRight + 1); margin < comparePaneDividerInset || margin > comparePaneDividerInset+1 {
+	if margin := diffHeader.Bounds.X - paneRight; margin < comparePaneDividerInset || margin > comparePaneDividerInset+1 {
 		t.Fatalf("selected comparison file has %v DIP from the pane border, want %v",
 			margin, comparePaneDividerInset)
 	}

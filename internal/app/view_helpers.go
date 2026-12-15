@@ -348,7 +348,10 @@ var paneCollapseDuration = 200 * time.Millisecond
 const (
 	paneResizeGripWidth  float32 = 12
 	paneResizeGripLength float32 = 32
-	paneResizeLineInset  float32 = 12
+	// paneResizeHitWidth is how wide a strip along a divider the pointer
+	// takes hold of.
+	paneResizeHitWidth  float32 = 8
+	paneResizeLineInset float32 = 12
 )
 
 // paneSplit keeps MyGo's accessible split control and adds the small,
@@ -449,6 +452,10 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 			splitter.Limits(ui.SplitLimits{SecondMin: secondMin})
 		}
 		splitter.Style(s.Width(s.Fill), s.Height(s.Fill))
+		// The divider takes no room and draws no line at rest: the panes meet,
+		// their own margins between them, and the line shows only while the
+		// pointer is on it.
+		splitter.Gap(0)
 
 		room := host.Size()
 		total := func() float32 {
@@ -462,13 +469,13 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 			v, total := size.Get(), total()
 			if percent {
 				if total > 1 {
-					v = min(max(v, 0), 100) * (total - 1) / 100
+					v = min(max(v, 0), 100) * total / 100
 				}
 			} else if secondMin > 0 && total > 0 {
-				v = min(v, max(total-1-secondMin, paneMinSize))
+				v = min(v, max(total-secondMin, paneMinSize))
 			}
 			if total > 0 {
-				v = min(max(v, paneMinSize), max(total-1-paneMinSize, paneMinSize))
+				v = min(max(v, paneMinSize), max(total-paneMinSize, paneMinSize))
 			}
 			return v
 		}
@@ -492,18 +499,33 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 			}))
 		}
 
+		// The grip lies over the divider and takes its hover, so the line is
+		// drawn here too while the pointer is on the grip or drags it, made
+		// before the grip so that the button stays above it.
+		over := ui.NewSignal(false)
+		held := ui.NewSignal(false)
+		active := func() bool { return over.Get() || held.Get() }
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr {
+			if !active() {
+				return s.Of(s.Width(0), s.Height(0))
+			}
+			at := shown()
+			if vertical {
+				return s.Of(s.Top(at), s.Left(paneResizeLineInset), s.Right(paneResizeLineInset), s.Height(1), s.Background(s.Palette.Accent))
+			}
+			return s.Of(s.Left(at), s.Top(paneResizeLineInset), s.Bottom(paneResizeLineInset), s.Width(1), s.Background(s.Palette.Accent))
+		}))
+		// The grip is the whole divider, so the pointer anywhere along the
+		// line brings up the line and the button at its middle.
 		grip := ui.Box().Label(tr("Drag to resize")).Tooltip(tr("Drag to resize"))
-		grip.Style(s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-			s.Hover(s.Background(s.Palette.SurfaceHover)), s.Dynamic(func() s.Attr {
-				at := shown() - paneResizeGripWidth/2
-				if vertical {
-					return s.Of(s.Left(s.Percent(50)), s.Top(at), s.Width(paneResizeGripLength), s.Height(paneResizeGripWidth),
-						s.Translate(-paneResizeGripLength/2, 0), s.Cursor(s.CursorResizeNS))
-				}
-				return s.Of(s.Left(at), s.Top(s.Percent(50)), s.Width(paneResizeGripWidth), s.Height(paneResizeGripLength),
-					s.Translate(0, -paneResizeGripLength/2), s.Cursor(s.CursorResizeEW))
-			}))
+		grip.Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr {
+			at := shown() - paneResizeHitWidth/2
+			if vertical {
+				return s.Of(s.Left(0), s.Right(0), s.Top(at), s.Height(paneResizeHitWidth), s.Cursor(s.CursorResizeNS))
+			}
+			return s.Of(s.Left(at), s.Top(0), s.Bottom(0), s.Width(paneResizeHitWidth), s.Cursor(s.CursorResizeEW))
+		}))
+		grip.OnHover(func(in bool) { over.Set(in) })
 		var from, start float32
 		dragging := false
 		grip.OnPointer(func(event ui.PointerEvent) {
@@ -515,6 +537,7 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 			case ui.PointerPress:
 				if event.Button == 0 {
 					dragging, from, start = true, ui.Untrack(shown), along
+					held.Set(true)
 				}
 			case ui.PointerMove:
 				if !dragging || along == start {
@@ -523,27 +546,46 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 				total := ui.Untrack(total)
 				next := from + along - start
 				if total > 0 {
-					next = min(max(next, paneMinSize), max(total-1-paneMinSize, paneMinSize))
+					next = min(max(next, paneMinSize), max(total-paneMinSize, paneMinSize))
 				}
 				if percent {
 					if total > 1 {
-						size.Set(next * 100 / (total - 1))
+						size.Set(next * 100 / total)
 					}
 					return
 				}
 				if secondMin > 0 && total > 0 {
-					next = min(next, max(total-1-secondMin, paneMinSize))
+					next = min(next, max(total-secondMin, paneMinSize))
 				}
 				size.Set(next)
 			case ui.PointerRelease, ui.PointerCancel:
 				dragging = false
+				held.Set(false)
 			}
 		})
 		grip.Children(func() {
-			icon := ui.Icon(moreIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			if !vertical {
-				icon.Style(s.Rotate(90))
-			}
+			button := ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(s.Percent(50)), s.Top(s.Percent(50)),
+				s.Align(s.Center), s.Justify(s.Center),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Dynamic(func() s.Attr {
+					width, height := paneResizeGripWidth, paneResizeGripLength
+					if vertical {
+						width, height = height, width
+					}
+					// Centred by hand: it is wider than the strip it sits on.
+					middle := s.Translate(-width/2, -height/2)
+					if !active() {
+						return s.Of(s.Width(width), s.Height(height), middle, s.Opacity(0))
+					}
+					return s.Of(s.Width(width), s.Height(height), middle, s.Background(s.Palette.Surface),
+						// An outline that takes no room from the dots.
+						s.Shadow(s.BoxShadow{Spread: 1, Color: s.Palette.Border}))
+				}))
+			button.Children(func() {
+				icon := ui.Icon(moreIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				if !vertical {
+					icon.Style(s.Rotate(90))
+				}
+			})
 		})
 	})
 	return host
@@ -862,7 +904,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 			if slide.active.Get() {
 				px = slide.pos.Get()
 				if split.percent {
-					px = px * (slide.hostWidth - 1) / 100
+					px = px * (slide.hostWidth) / 100
 				}
 			} else if !*collapsed {
 				return 0
@@ -905,7 +947,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 					}
 					length := slide.pos.Get()
 					if split.percent {
-						length = length * (slide.hostWidth - 1) / 100
+						length = length * (slide.hostWidth) / 100
 					}
 					return max(length, axisRail)
 				}
@@ -945,7 +987,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 					length := func() float32 {
 						length := slide.pos.Get()
 						if split.percent {
-							length = length * (slide.hostWidth - 1) / 100
+							length = length * (slide.hostWidth) / 100
 						}
 						// Long enough to cover what the split still draws, which
 						// is never smaller than its smallest pane.
