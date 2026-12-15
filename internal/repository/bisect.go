@@ -3,7 +3,9 @@ package repository
 import (
 	"context"
 	"fmt"
+	"math/bits"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -31,6 +33,11 @@ type BisectState struct {
 	// `bisect reset`, so callers detect completion from command output, not
 	// from the files disappearing.
 	Done string
+	// DoneSubject is the title of the commit Done names.
+	DoneSubject string
+	// StepsLeft is how many more marks it takes, at most, to name the first
+	// bad commit; 0 once it is named, or before there is a range to search.
+	StepsLeft int
 }
 
 // firstBadCommit accepts both Git's historical unquoted term and the quoted
@@ -119,7 +126,29 @@ func (s *gitSession) BisectState(ctx context.Context) (*BisectState, error) {
 			}
 		}
 	}
+	s.describeBisect(state)
 	return state, nil
+}
+
+// describeBisect adds what Git's files do not hold: the found commit's title,
+// or how far the search still has to go.
+func (s *gitSession) describeBisect(state *BisectState) {
+	if state.Done != "" {
+		state.DoneSubject, _ = s.gitText("log", "-1", "--format=%s", state.Done)
+		return
+	}
+	if len(state.Bad) == 0 || len(state.Good) == 0 {
+		return
+	}
+	// The commits that can still be the first bad one; each mark halves them.
+	args := append([]string{"rev-list", "--count", state.Bad[0], "--not"}, state.Good...)
+	out, err := s.gitText(args...)
+	if err != nil {
+		return
+	}
+	if candidates, err := strconv.Atoi(strings.TrimSpace(out)); err == nil && candidates > 1 {
+		state.StepsLeft = bits.Len(uint(candidates - 1))
+	}
 }
 
 // BisectStart begins a bisect session marking start as the known-bad commit.

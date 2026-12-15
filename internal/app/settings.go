@@ -88,6 +88,9 @@ type appSettings struct {
 	// Editor's header, as a button that converts them. It is hidden unless set;
 	// the commands in the palette convert them too.
 	ShowLineEndings bool `json:"showLineEndings,omitempty"`
+	// SimplePushConfirm asks a plain question before pushing instead of showing
+	// the commits and files.
+	SimplePushConfirm bool `json:"simplePushConfirm,omitempty"`
 	// NoHighlightChanges leaves the names in the Code tree uncolored. Changed
 	// files and the folders that hold them are highlighted unless it is set.
 	NoHighlightChanges bool `json:"noHighlightChanges,omitempty"`

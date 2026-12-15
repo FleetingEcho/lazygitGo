@@ -879,7 +879,6 @@ func (d *paletteDialog) footer() {
 // commandPaletteRow draws one result. hovered holds the command the pointer is
 // on, which outlasts a row made anew under it.
 func (s *shell) commandPaletteRow(candidate commandCandidate, selected func() bool, hovered *ui.Signal[commandID], pinnable bool, invoke func()) {
-	window := ui.Current()
 	if hovered == nil {
 		hovered = ui.NewSignal(commandID(""))
 	}
@@ -908,12 +907,12 @@ func (s *shell) commandPaletteRow(candidate commandCandidate, selected func() bo
 		}
 	})
 	filePath := strings.HasPrefix(string(candidate.ID), "files/open/") ||
-		strings.HasPrefix(string(candidate.ID), "files/select/")
-	reduceMotion := ui.Untrack(func() bool { return window.Preferences().ReduceMotion })
+		strings.HasPrefix(string(candidate.ID), "files/select/") ||
+		strings.HasPrefix(string(candidate.ID), "files/history/")
 	if candidate.Group == commandGroupCustom && candidate.Detail != "" {
 		// The whole command, which the row may have cut short.
 		richTooltip(row, richTip{Title: candidate.Label, Mono: []string{candidate.Detail}})
-	} else if filePath && reduceMotion {
+	} else if filePath {
 		row.Tooltip(candidate.Label)
 	}
 	ui.Watch(selected, func(chosen, _ bool) {
@@ -943,7 +942,8 @@ func (s *shell) commandPaletteRow(candidate commandCandidate, selected func() bo
 			spans := commandLabelSpans(candidate.Label, candidate.MatchRanges, labelColor, st.Palette.Accent)
 			switch {
 			case filePath:
-				paletteFilePathLabel(over, spans)
+				short, ranges := shortFilePathRanges(candidate.Label, candidate.MatchRanges)
+				paletteFilePathLabel(over, commandLabelSpans(short, ranges, labelColor, st.Palette.Accent))
 			case len(candidate.MatchRanges) > 0 && len(spans) > 0:
 				ui.Spans(spans).Style(st.SingleLine(true))
 			default:

@@ -165,10 +165,23 @@ func (a *app) bisectBanner() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Icon(searchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
 				ui.Text(tr("Bisect in progress")).Style(s.FontWeight(s.Bold))
+				ui.Show(live(func() bool { return state().StepsLeft > 0 }), func() {
+					ui.Text(live(func() string { return trf("Steps left: %d", state().StepsLeft) })).
+						Style(smallText(1), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.SingleLine(true), s.NoShrink(true),
+							s.Padding(1, 8), s.Radius(999), s.Background(s.Palette.Accent.Alpha(0.16))).
+						Tooltip(tr("How many more marks it takes, at most, to find the first bad commit"))
+				})
 				// Once nothing is left to test, say which commit it found.
 				ui.Show(live(found), func() {
 					ui.Text(live(func() string { return trf("First bad commit: %s", short(state().Done)) })).
-						Style(s.TextColor(s.Palette.Accent), s.FontWeight(s.Bold))
+						Style(s.TextColor(s.Palette.Accent), s.FontWeight(s.Bold), s.NoShrink(true))
+					ui.Text(live(func() string { return state().DoneSubject })).
+						Style(s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
+					services := currentServices()
+					flatIconButton("Copy hash and title", "Copy the first bad commit's hash and title", copyIcon, 14, 4,
+						func() bool { return false }, func() {
+							a.notifyCopied(services, "hash and title", strings.TrimSpace(state().Done+" "+state().DoneSubject))
+						})
 				}, func() {
 					ui.Text(live(func() string {
 						if a.bisectRun.cancel != nil {
@@ -225,8 +238,10 @@ func (a *app) bisectFormModal() {
 		})
 		a.bisectSideForm("Known bad revision", &a.bisectBadKind, &a.bisectBadRef, &a.bisectBadTip, submit, false)
 		a.bisectRevisionLine(func() string { return bisectSideRef(a.bisectBadKind, a.bisectBadRef, a.bisectBadTip) })
+		a.bisectMissingLine(&a.bisectBadKind, &a.bisectBadRef)
 		a.bisectSideForm("Known good revision", &a.bisectGoodKind, &a.bisectGoodRef, &a.bisectGoodTip, submit, true)
 		a.bisectRevisionLine(func() string { return bisectSideRef(a.bisectGoodKind, a.bisectGoodRef, a.bisectGoodTip) })
+		a.bisectMissingLine(&a.bisectGoodKind, &a.bisectGoodRef)
 		ui.Show(live(func() bool { return len(a.snapshot.Files) > 0 }), func() {
 			ui.Checkbox(bind(&a.bisectStash), tr("Stash my changes first, so the checkouts cannot overwrite them (if any)"))
 		})
@@ -373,6 +388,12 @@ func (a *app) bisectSideForm(title string, kind, name, tip *string, submit func(
 				}
 				return all
 			}
+			// What is typed stays as the name, a choice or not; typed in
+			// another case, it becomes the choice it names.
+			typed := func(text string) {
+				*name = bisectChoiceNamed(choices(), strings.TrimSpace(text))
+				redraw()
+			}
 			placeholder := tr("Choose a branch")
 			if k == "Tag" {
 				placeholder = tr("Choose a tag")
@@ -382,11 +403,57 @@ func (a *app) bisectSideForm(title string, kind, name, tip *string, submit func(
 				label: tr(title), placeholder: placeholder, choices: choices,
 				text:   func(choice contributorBranchChoice) string { return choice.branch },
 				choose: func(branch, _ string) { *name = branch },
+				typed:  typed,
 			})
 			input := ui.TextInput(bind(tip)).Placeholder(tr("Commit on it (optional)"))
 			input.OnSubmit(handler(submit))
 			recordedField(input.Element).Label(tr(title)+" — "+tr("Commit on it (optional)")).Style(s.Grow(1), s.MinWidth(0), s.Height(32))
 		})
+	})
+}
+
+// bisectChoiceNamed is the choice text names, or text as it is.
+func bisectChoiceNamed(choices []contributorBranchChoice, text string) string {
+	named := text
+	for _, choice := range choices {
+		if choice.branch == text {
+			return text
+		}
+		if text != "" && strings.EqualFold(choice.branch, text) {
+			named = choice.branch
+		}
+	}
+	return named
+}
+
+// bisectMissingLine says under a side of the form that the branch or tag typed
+// there does not exist.
+func (a *app) bisectMissingLine(kind, name *string) {
+	missing := func() string {
+		text := strings.TrimSpace(*name)
+		if text == "" {
+			return ""
+		}
+		switch *kind {
+		case "Branch":
+			for _, choice := range a.contributorBranchChoices() {
+				if choice.branch == text {
+					return ""
+				}
+			}
+			return trf("No branch named %s", text)
+		case "Tag":
+			for _, tag := range a.snapshot.Tags {
+				if tag.Name == text {
+					return ""
+				}
+			}
+			return trf("No tag named %s", text)
+		}
+		return ""
+	}
+	ui.Show(live(func() bool { return missing() != "" }), func() {
+		ui.Text(live(missing)).Style(smallText(1), s.TextColor(s.Palette.Danger))
 	})
 }
 

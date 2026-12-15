@@ -1079,6 +1079,8 @@ func currentKeyboardGroup(a *app) string {
 		return "Agent tasks"
 	case sectionSubmodules:
 		return "Submodules"
+	case sectionTerminal:
+		return "Terminal"
 	default:
 		return ""
 	}
@@ -1174,6 +1176,8 @@ func localCommandState(ctx commandContext) commandState {
 
 func workspaceSectionGlyph(section int) *ui.SVG {
 	switch workspaceSectionIDs[section] {
+	case "terminal-page":
+		return terminalIcon
 	case "code":
 		return editIcon
 	case "changes":

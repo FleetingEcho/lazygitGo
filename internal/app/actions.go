@@ -40,7 +40,7 @@ func (a *app) beginOpenWithPolicy(policy openPolicy) {
 }
 
 func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
-	a.openTerminalOnReady = false
+	a.openTerminalOnReady, a.filesToOpenOnReady = false, nil
 	path := strings.TrimSpace(a.path)
 	if path == "" {
 		a.state = stateError
@@ -309,15 +309,29 @@ func readWorkspaceDetails(ctx context.Context, session repository.ProgressiveSes
 	return session.DetailsSnapshot(ctx)
 }
 
+// deferredStatsFiles is how many changed files make an action show its list
+// before counting their lines.
+const deferredStatsFiles = 500
+
 // A quiet refresh or action can replace the open's file list while counts are
 // running. Only publish into the original list, even if details arrived first.
+// A count still running for an earlier list is stopped.
 func (a *app) loadOpeningFileStats(ctx context.Context, session repository.OpeningFileStatsSession, files []repository.File, generation uint64) {
+	if a.fileStatsCancel != nil {
+		a.fileStatsCancel()
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	a.fileStatsCancel = cancel
 	go func() {
 		defer a.recoverBackground()
+		defer cancel()
 		filled, err := session.OpeningFileStats(ctx, files)
+		// Asked here: the update may run after this goroutine has ended, which
+		// cancels the context.
+		stopped := ctx.Err() != nil
 		a.updateChanged(func() bool {
 			current := a.snapshot.Files
-			if ctx.Err() != nil || a.generation != generation || !a.snapshot.FileStatsDeferred ||
+			if stopped || a.generation != generation || !a.snapshot.FileStatsDeferred ||
 				len(current) == 0 || len(files) != len(current) || &current[0] != &files[0] {
 				return false
 			}
@@ -420,7 +434,7 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 	if generation != a.generation {
 		return
 	}
-	a.openTerminalOnReady = false
+	a.openTerminalOnReady, a.filesToOpenOnReady = false, nil
 	a.startSectionOnce = 0
 	a.overviewCommitTarget = repository.Commit{}
 	a.cancelOpen = nil
@@ -536,6 +550,12 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	}
 	a.refreshWindowTitle()
 	a.finishOpeningTerminalIfRequested()
+	if files := a.filesToOpenOnReady; files != nil {
+		a.filesToOpenOnReady = nil
+		// The folder was opened for a file, not asked for: do not index it.
+		a.holdFirstCodeSearchIndex()
+		a.showDroppedFiles(files)
+	}
 }
 
 // resetRepositoryState clears everything a frame would read from the
@@ -1015,6 +1035,10 @@ func (a *app) beginRepositoryActionMessage(
 	a.actionError = ""
 	a.actionFailure = nil
 	ctx := a.repositoryWork.Context()
+	// Counting the changed lines reads every changed file. With many of them
+	// the list is shown as soon as the status is read, and counted after.
+	opening, deferStats := session.(repository.OpeningFileStatsSession)
+	deferStats = deferStats && len(a.snapshot.Files) >= deferredStatsFiles
 
 	go func() {
 		defer a.finishFileMutationAsync(mutationSerial, repositoryGeneration)
@@ -1025,6 +1049,9 @@ func (a *app) beginRepositoryActionMessage(
 		var snapshot repository.Snapshot
 		read := false
 		readSnapshot := func(ctx context.Context) (repository.Snapshot, error) {
+			if deferStats {
+				return opening.OpeningSnapshot(ctx)
+			}
 			if progressive, ok := session.(repository.ProgressiveSession); ok {
 				return progressive.CoreSnapshot(ctx)
 			}
@@ -1078,12 +1105,16 @@ func (a *app) beginRepositoryActionMessage(
 				a.resetCommitPaging(snapshot)
 				a.resetReflogPaging(snapshot)
 				a.restoreSelection(selected)
+				a.revealMovedChange(selected, oldSnapshot.Files)
 				// Branch details are refreshed with the deferred snapshot below.
 				// Legacy full-snapshot implementations retain their reset.
 				if _, progressive := session.(repository.ProgressiveSession); !progressive {
 					a.resetBranchCommits()
 				}
 				a.resetCommitDetails()
+				if deferStats && a.snapshot.FileStatsDeferred {
+					a.loadOpeningFileStats(ctx, opening, a.snapshot.Files, repositoryGeneration)
+				}
 				// A narrowed commit list is a snapshot of Git's search, so each
 				// page that is filtered must be read again for the action's
 				// commits to show.
@@ -1105,7 +1136,9 @@ func (a *app) beginRepositoryActionMessage(
 				a.resetStashDetails()
 			}
 			cancelled := errors.Is(err, errFetchCancelled)
-			if err != nil && !cancelled {
+			if partial, ok := repository.AsPartialStage(err); ok {
+				a.notifySkippedFiles(partial.Files)
+			} else if err != nil && !cancelled {
 				a.actionError = safeError(err)
 				start, end := actionStart, actionEnd
 				if snapshotFailed {
@@ -1636,7 +1669,7 @@ func (a *app) prepareShutdown(done func(bool)) {
 func (a *app) shutdown() {
 	a.saveWorkspacePosition()
 	a.resume = workspaceResume{}
-	a.openTerminalOnReady = false
+	a.openTerminalOnReady, a.filesToOpenOnReady = false, nil
 	a.stopOverview()
 	a.generation++
 	a.repositoryWork.Cancel()

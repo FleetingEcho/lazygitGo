@@ -820,7 +820,17 @@ func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected f
 		return button
 	}
 	ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(func() {
-		if !repo.EditorOnly {
+		if repo.EditorOnly {
+			// A plain folder has none, but keeps the button's place so that
+			// every row's columns line up. It is never a keyboard stop.
+			none := tr("This folder is not a Git repository, so it has no worktrees")
+			button := navButtonBase().Label(tr("Open worktree")+" "+repo.Path).Tooltip(none).Disabled(true).
+				Style(s.Width(28), s.Height(30), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
+					s.Background(s.Transparent), s.BorderWidth(0))
+			button.Children(func() {
+				ui.Icon(worktreesIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted.Alpha(0.35)))
+			})
+		} else {
 			// Existing checkouts are one click away from the row, without
 			// opening the source repository first or replacing the whole row.
 			worktrees := action(tr("Open worktree")+" "+repo.Path, tr("Choose a main or linked worktree to open"), worktreesIcon)

@@ -141,7 +141,7 @@ func (s *gitSession) syncJJOwnGit(ctx context.Context) error {
 	if parent == "" {
 		return run("read-tree", "--empty")
 	}
-	if err := run("read-tree", parent); err != nil {
+	if err := run("read-tree", "--reset", parent); err != nil {
 		return err
 	}
 	if own.internal {

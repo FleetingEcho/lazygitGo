@@ -155,10 +155,19 @@ func (a *app) adoptFocusedCodeView() {
 // trimCodeViews drops the views of columns that no longer hold the file.
 func (a *app) trimCodeViews(path string) {
 	document := a.code.documents[path]
-	if document == nil || len(document.views) == 0 {
+	if document == nil {
 		return
 	}
 	holding := a.codeColumnsHolding(path)
+	for column := range document.markdownViews {
+		if !slices.Contains(holding, column) {
+			delete(document.markdownViews, column)
+			delete(document.markdownPlaces, column)
+		}
+	}
+	if len(document.views) == 0 {
+		return
+	}
 	var kept *editor.State
 	for column, view := range document.views {
 		if !slices.Contains(holding, column) {
@@ -181,6 +190,9 @@ func (a *app) duplicateCodeView(path string, from, to int) {
 	if document == nil || document.state == nil {
 		return
 	}
+	if place, ok := document.markdownPlaces[from]; ok {
+		document.markdownPlaces[to] = place
+	}
 	if document.views == nil {
 		document.views = map[int]*editor.State{from: document.state}
 	}
@@ -196,7 +208,13 @@ func (a *app) duplicateCodeView(path string, from, to int) {
 // moveCodeView takes a column's view of path along as its tab moves.
 func (a *app) moveCodeView(path string, from, to int) {
 	document := a.code.documents[path]
-	if document == nil || len(document.views) == 0 {
+	if document == nil {
+		return
+	}
+	if place, ok := document.markdownPlaces[from]; ok {
+		document.markdownPlaces[to] = place
+	}
+	if len(document.views) == 0 {
 		return
 	}
 	if _, there := document.views[to]; !there && document.views[from] != nil {

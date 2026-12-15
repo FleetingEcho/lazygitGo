@@ -322,14 +322,19 @@ func (a *app) codeFileTree(filtered bool) {
 			a.codeMoveDrop(button, func() string { return codeParentDirectory(item.path) })
 			guides.decorateUnless(button, item, row, &dragging).Children(func() {
 				fileTypeMark(item.path, 13, row.Selected)
-				name := ui.Text(item.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-				if entry.tinted {
-					name.Style(s.Dynamic(func() s.Attr {
-						if row.Selected() {
-							return s.Attr{}
-						}
-						return s.TextColor(entry.tint)
-					}))
+				tint := s.Dynamic(func() s.Attr {
+					if !entry.tinted || row.Selected() {
+						return s.Attr{}
+					}
+					return s.TextColor(entry.tint)
+				})
+				if !filtered {
+					ui.Text(item.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), tint)
+				} else {
+					// A search lists whole paths. In a narrow pane the start
+					// gives way before the folders next to the file.
+					button.Tooltip(item.path)
+					foundPathLabel(item.path, tint)
 				}
 				if entry.status != "" {
 					ui.Text(entry.status).Style(smallText(1), s.FontWeight(s.Bold), s.Dynamic(func() s.Attr {
@@ -1363,13 +1368,15 @@ func (a *app) codeDocumentViewIn(document *codeDocument, column int) {
 func (a *app) codeDocumentShape(document *codeDocument, viewOnly bool, column int) {
 	type shape struct {
 		binary, loading, minimap, sticky, markdown bool
+		tooLarge                                   int64
+		longLine                                   bool
 		failed                                     string
 		state                                      *editor.State
 	}
 	ui.DynamicOn(live(func() shape {
 		settings := effectiveBuiltInEditorPreferences(a.settings)
 		return shape{
-			binary: document.binary, failed: document.loadError, state: a.codeViewState(document, column),
+			binary: document.binary, tooLarge: document.tooLarge, longLine: document.longLine, failed: document.loadError, state: a.codeViewState(document, column),
 			loading: document.loading && document.state == nil,
 			minimap: settings.EditorMinimap, sticky: settings.EditorStickyScroll,
 			// While the file's blame shows, the source is all there is: neither
@@ -1378,6 +1385,18 @@ func (a *app) codeDocumentShape(document *codeDocument, viewOnly bool, column in
 		}
 	}), func(current shape) {
 		switch {
+		case current.tooLarge > 0:
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(16)).Children(func() {
+				ui.Text(tr("This file is too large to open here.")).Style(s.FontWeight(s.Bold))
+				ui.Text(trf("It is %s; the editor opens text up to %s and images up to %s.", formatBytes(current.tooLarge),
+					formatBytes(maxEditorTextBytes), formatBytes(maxEditorImageBytes))).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+			})
+		case current.longLine:
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(16)).Children(func() {
+				ui.Text(tr("This file is too large to open here.")).Style(s.FontWeight(s.Bold))
+				ui.Text(trf("It has a line over %s, which the editor cannot lay out without using a great deal of memory.",
+					formatBytes(maxEditorLineBytes))).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+			})
 		case current.binary:
 			binaryFileView(document.path, document.imagePreview, nil)
 		case current.failed != "":
@@ -1469,12 +1488,12 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 	}), func(editing bool) {
 		if !editing {
 			paneSplitPercent(&a.code.markdownPreviewPercent, content, func() {
-				a.codeMarkdownPreview(document)
+				a.codeMarkdownPreview(document, column)
 			}).Style(s.Grow(1), s.MinHeight(0))
 			return
 		}
 		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-			a.codeMarkdownPreview(document)
+			a.codeMarkdownPreview(document, column)
 		})
 	})
 }

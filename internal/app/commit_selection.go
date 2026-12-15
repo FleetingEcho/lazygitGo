@@ -374,6 +374,11 @@ func (a *app) confirmForcePushWithLease() {
 	if a.actionBusy || a.session == nil || a.snapshot.Branch == "" {
 		return
 	}
+	// The dialog shows what a force push would remove.
+	if a.pushReviewAvailable() {
+		a.openPushReview(false)
+		return
+	}
 	branch := a.snapshot.Branch
 	a.askConfirm(confirmRequest{
 		title: "Force Push with Lease", message: trf("Force-push %s with a lease?", branch),

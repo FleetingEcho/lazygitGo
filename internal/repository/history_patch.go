@@ -1080,7 +1080,7 @@ func (s *gitSession) restoreHistoryStagedIndex(record OperationRecord) error {
 	if err != nil {
 		return fmt.Errorf("history patch: write final staged tree: %w", err)
 	}
-	if output, err := s.cmd.New([]string{"git", "read-tree", strings.TrimSpace(tree)}).RunWithOutput(); err != nil {
+	if output, err := s.cmd.New([]string{"git", "read-tree", "--reset", strings.TrimSpace(tree)}).RunWithOutput(); err != nil {
 		return fmt.Errorf("history patch: install final staged index: %w: %s", err, strings.TrimSpace(output))
 	}
 	return nil

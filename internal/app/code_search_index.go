@@ -320,7 +320,11 @@ func (a *app) ensureCodeSearchIndex() {
 	// replace it without leaving a stale timer able to retire the new request.
 	state.refreshScheduled = false
 	directory, paths := state.directory, append([]string(nil), a.code.files...)
-	a.noticeHugeCodeSearchIndex(len(paths))
+	// The user asked for this folder's index, however large it is.
+	asked := a.code.indexAskedRoot == a.currentZoektRepositoryRoot()
+	if asked {
+		a.noticeHugeCodeSearchIndex(len(paths))
+	}
 	excluded := a.searchExclusions()
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	state.cancel = cancel
@@ -332,6 +336,16 @@ func (a *app) ensureCodeSearchIndex() {
 		unlock := lockCodeSearchIndex(directory)
 		info, err := inspectCodeSearchIndex(ctx, root, paths, excluded, directory)
 		unlock()
+		if !asked && info.status == codeSearchIndexMissing && ctx.Err() == nil && hugeCodeBase(ctx, root, paths, excluded) {
+			a.updateChanged(func() bool {
+				if token != a.code.searchIndex.token || root != a.snapshot.Root {
+					return false
+				}
+				a.stopCodeSearchIndex()
+				return a.workspaceTab == sectionCode
+			})
+			return
+		}
 		if info.status == codeSearchIndexUnavailable && errors.Is(err, errCodeSearchIndexSourceBudget) {
 			// Indexes published by older releases may exceed the new budget.
 			// Reclaim them under the build lock instead of leaving several GiB
@@ -616,6 +630,43 @@ func normalizeCodeSearchIndexExclusions(excluded []string) []string {
 // deliberately conservative: binary files rejected later do not weaken the
 // build-time storage bound.
 func exceedsCodeSearchIndexSourceBudget(ctx context.Context, resolvedRoot string, paths, excluded []string) (bool, error) {
+	return exceedsSourceBytes(ctx, resolvedRoot, paths, excluded, codeSearchIndexSourceBytesLimit())
+}
+
+// codeSearchIndexHugeBytes is how much source, like codeSearchIndexHugeFiles
+// files, makes a folder too large to index without being asked.
+var codeSearchIndexHugeBytes int64 = 500 << 20
+
+// hugeCodeBase says a folder is large enough that its first index waits for
+// the user: building it reads all of it and takes memory and disk.
+func hugeCodeBase(ctx context.Context, root string, paths, excluded []string) bool {
+	if len(paths) >= codeSearchIndexHugeFiles {
+		return true
+	}
+	resolved, err := resolvedCodeSearchIndexRoot(root)
+	if err != nil {
+		return false
+	}
+	huge, err := exceedsSourceBytes(ctx, resolved, paths, excluded, codeSearchIndexHugeBytes)
+	return err == nil && huge
+}
+
+// holdFirstCodeSearchIndex leaves a folder that has no index yet without one
+// until the user starts it, as when they stopped it: the index icon turns red
+// and stays so across restarts. An existing index keeps itself current.
+func (a *app) holdFirstCodeSearchIndex() {
+	if a.location.IsRemote() || a.snapshot.Root == "" {
+		return
+	}
+	if directory := codeSearchIndexDirectory(a.pathCache, a.snapshot.Root); directory != "" {
+		if _, err := loadCodeSearchIndexManifest(directory); err == nil {
+			return
+		}
+	}
+	a.stopCodeSearchIndex()
+}
+
+func exceedsSourceBytes(ctx context.Context, resolvedRoot string, paths, excluded []string, limit int64) (bool, error) {
 	filter := workspaceSearchOptions{ExcludedDirectories: excluded}
 	var sourceBytes int64
 	for _, candidate := range paths {
@@ -641,7 +692,7 @@ func exceedsCodeSearchIndexSourceBudget(ctx context.Context, resolvedRoot string
 			// Not indexed, so it costs the index nothing.
 			continue
 		}
-		if info.Size() > codeSearchIndexSourceBytesLimit()-sourceBytes {
+		if info.Size() > limit-sourceBytes {
 			return true, nil
 		}
 		sourceBytes += info.Size()

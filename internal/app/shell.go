@@ -2019,7 +2019,15 @@ func (s *shell) windowControlsView() {
 				icon, tip = exitFullscreenIcon, "Exit full screen"
 			}
 			s.windowControlView("Full screen", tip, icon, false, func() {
-				if s.window != nil {
+				switch {
+				case s.window == nil:
+				case full:
+					// Always out to a window that can be dragged: one that was
+					// maximized before would come back maximized, which only a
+					// long pull downwards moves.
+					s.window.SetFullScreen(false)
+					s.window.Unmaximize()
+				default:
 					s.window.ToggleFullScreen()
 				}
 			})

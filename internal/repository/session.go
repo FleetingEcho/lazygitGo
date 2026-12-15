@@ -1563,7 +1563,13 @@ func (s *gitSession) diffLineStats(ctx context.Context, cached bool, base string
 	}
 	output, err := s.runWithOutputContext(ctx, cmd)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(output))
+		failed := fmt.Errorf("%w: %s", err, strings.TrimSpace(output))
+		// Git gives up on every count for one file it may not read. The counts
+		// are only shown beside the names, so the list does without them.
+		if _, denied := AsPermissionError(permissionFailure("git diff", failed)); denied {
+			return map[string]commitLineStats{}, nil
+		}
+		return nil, failed
 	}
 	return parseCommitLineStats(output), nil
 }
@@ -1754,8 +1760,9 @@ func (s *gitSession) StageAll(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("list conflicted files: %w", err)
 		}
-		if err := s.git.WorkingTree.StageAll(false); err != nil {
-			return fmt.Errorf("stage all files: %w", err)
+		added := s.addKeepingGoing("-A")
+		if _, partial := AsPartialStage(added); added != nil && !partial {
+			return fmt.Errorf("stage all files: %w", added)
 		}
 		if conflicts != "" {
 			var input strings.Builder
@@ -1771,7 +1778,7 @@ func (s *gitSession) StageAll(ctx context.Context) error {
 				return fmt.Errorf("keep conflicts unresolved: %w: %s", err, strings.TrimSpace(output))
 			}
 		}
-		return nil
+		return added
 	})
 }
 
@@ -1799,7 +1806,7 @@ func (s *gitSession) StageFiles(ctx context.Context, files []File) error {
 		names = append(names, stageNames(file)...)
 	}
 	return s.mutateIndex(ctx, OperationStage, fmt.Sprintf("Stage %d files", len(files)), func() error {
-		if err := s.git.WorkingTree.StageFiles(names, nil); err != nil {
+		if err := s.addKeepingGoing(append([]string{"--"}, names...)...); err != nil {
 			return fmt.Errorf("stage files: %w", err)
 		}
 		return nil
@@ -2275,33 +2282,24 @@ func (s *gitSession) push(ctx context.Context, force bool, followTags bool) erro
 // pushBranchRef pushes branch to its resolved remote, setting the upstream
 // when it has none. Every push path funnels through here so the resolution
 // rules stay identical.
-func (s *gitSession) pushBranchRef(ctx context.Context, branch *models.Branch, force bool, followTags bool) error {
+func (s *gitSession) pushBranchRef(ctx context.Context, branch *models.Branch, force bool, followTags bool, lease ...string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	name := branch.Name
-	remote := branch.PushRemote
-	target := branch.PushBranch
-	setUpstream := false
-	if remote == "" {
-		remote = branch.UpstreamRemote
-		if remote == "" {
-			remotes := s.git.Loaders.RemoteLoader.GetRemotes()
-			if len(remotes) == 0 {
-				return fmt.Errorf("push: repository has no remotes")
-			}
-			remote = remotes[0].Name
-		}
-		target = name
-		setUpstream = true
+	to, err := s.pushDestinationOf(name, branch.PushRemote, branch.PushBranch, branch.UpstreamRemote)
+	if err != nil {
+		return err
 	}
-	if target == "" {
-		target = name
-	}
+	remote, target, setUpstream := to.remote, to.target, to.setUpstream
 
 	args := []string{"git", "push"}
 	if force {
-		args = append(args, "--force-with-lease")
+		flag := "--force-with-lease"
+		if len(lease) > 0 {
+			flag += "=" + lease[0]
+		}
+		args = append(args, flag)
 	}
 	if followTags {
 		args = append(args, "--follow-tags")
@@ -2310,7 +2308,7 @@ func (s *gitSession) pushBranchRef(ctx context.Context, branch *models.Branch, f
 		args = append(args, "--set-upstream")
 	}
 	args = append(args, remote, fmt.Sprintf("refs/heads/%s:refs/heads/%s", name, target))
-	err := s.cmd.New(args).StreamOutput().PromptOnCredentialRequest(nil).Run()
+	err = s.cmd.New(args).StreamOutput().PromptOnCredentialRequest(nil).Run()
 	if err != nil {
 		// StreamOutput preserves mixed stdout/stderr and avoids classifying a
 		// local hook failure from an otherwise uninformative exit status.

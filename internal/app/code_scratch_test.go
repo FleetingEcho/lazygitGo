@@ -221,8 +221,9 @@ func TestUntitledFileStaysSavedAfterAStoppedClose(t *testing.T) {
 
 func TestEditorLanguageModeByKeyboard(t *testing.T) {
 	h, written := newScratchTestApp(t)
-	h.app.openPinnedCodeFile("note.txt", 0)
-	document := waitForCodeDocument(t, h, "note.txt")
+	h.app.newUntitledCodeFile()
+	h.refresh()
+	document := h.app.activeCodeDocument()
 	for _, step := range []struct{ query, want string }{{"yaml", "YAML"}, {"auto", ""}} {
 		if err := h.tester.Click("Select Language Mode"); err != nil {
 			t.Fatal(err)
@@ -346,6 +347,44 @@ func TestEditorKeepsATabForEveryDroppedFile(t *testing.T) {
 		want := []string{externalCodePrefix + files[0], externalCodePrefix + files[1], externalCodePrefix + files[2]}
 		if !slices.Equal(h.app.code.tabs, want) || h.app.code.preview != "" {
 			t.Fatalf("at once %v: tabs %q preview %q", atOnce, h.app.code.tabs, h.app.code.preview)
+		}
+	}
+}
+
+// Only a temporary file with no suffix is without a language of its own.
+func TestEditorOffersALanguageOnlyWithoutASuffix(t *testing.T) {
+	h, _ := newScratchTestApp(t)
+	offered := func() bool {
+		h.refresh()
+		_, found := h.tester.Find("Select Language Mode")
+		return found
+	}
+	h.app.newUntitledCodeFile()
+	if !offered() {
+		t.Fatal("no language for an untitled file")
+	}
+	h.app.openPinnedCodeFile("note.txt", 0)
+	waitForCodeDocument(t, h, "note.txt")
+	if offered() {
+		t.Fatal("a language is offered for note.txt")
+	}
+	dir := t.TempDir()
+	read := readWorkingFile
+	readWorkingFile = func(name string) ([]byte, error) {
+		if filepath.Dir(name) == dir {
+			return os.ReadFile(name)
+		}
+		return read(name)
+	}
+	for name, want := range map[string]bool{"test.js": false, "notes": true} {
+		file := filepath.Join(dir, name)
+		if err := os.WriteFile(file, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		h.app.openDroppedFiles([]string{file})
+		waitForCodeDocument(t, h, externalCodePrefix+file)
+		if got := offered(); got != want {
+			t.Fatalf("a language offered for %s: %v", name, got)
 		}
 	}
 }

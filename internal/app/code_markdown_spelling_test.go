@@ -32,7 +32,7 @@ Second paragraph.
 func openMarkdownSpellingSample(t *testing.T) *codeMarkdownEditor {
 	t.Helper()
 	h := menuTestApp(t)
-	state, err := h.app.codeMarkdownState(&codeDocument{path: "README.md"}, editor.NewBuffer(markdownSpellingSample))
+	state, err := h.app.codeMarkdownState(&codeDocument{path: "README.md"}, editor.NewBuffer(markdownSpellingSample), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

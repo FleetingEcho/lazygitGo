@@ -2,8 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -126,6 +129,25 @@ var listPlainCodeFiles = func(root string) (plainFileList, error) {
 	return scanPlainCodeFolder(root, plainFileLimit)
 }
 
+// readDirUpTo is os.ReadDir for no more than limit entries, so one folder of
+// millions is not read whole. more says it holds others.
+func readDirUpTo(path string, limit int) (entries []os.DirEntry, more bool, err error) {
+	folder, err := os.Open(path)
+	if err != nil {
+		return nil, false, err
+	}
+	defer folder.Close()
+	entries, err = folder.ReadDir(limit + 1)
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	if len(entries) > limit {
+		entries, more = entries[:limit], true
+	}
+	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return entries, more, err
+}
+
 // scanPlainCodeFolder lists shallow entries before descending, so a large
 // subtree cannot crowd its siblings out of the initial Explorer view.
 func scanPlainCodeFolder(root string, limit int) (plainFileList, error) {
@@ -135,9 +157,13 @@ func scanPlainCodeFolder(root string, limit int) (plainFileList, error) {
 		return found, err
 	}
 	directories := []string{""}
+	// A tree of countless folders is bounded as its files are, a few folders
+	// to a file.
+	more := false
 	for next := 0; next < len(directories); next++ {
 		directory := directories[next]
-		entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(directory)))
+		entries, cut, err := readDirUpTo(filepath.Join(root, filepath.FromSlash(directory)), 4*limit)
+		more = more || cut
 		if err != nil {
 			if directory == "" {
 				return plainFileList{}, err
@@ -166,6 +192,10 @@ func scanPlainCodeFolder(root string, limit int) (plainFileList, error) {
 			}
 			hasEntries = true
 			if entry.IsDir() {
+				if len(directories) > 4*limit {
+					more = true
+					continue
+				}
 				directories = append(directories, name)
 			} else if info.Mode().IsRegular() {
 				if len(found.Paths) == limit {
@@ -184,6 +214,7 @@ func scanPlainCodeFolder(root string, limit int) (plainFileList, error) {
 			break
 		}
 	}
+	found.Truncated = found.Truncated || more
 	sort.Strings(found.Paths)
 	sort.Strings(found.ExtraDirectories)
 	return found, nil

@@ -150,7 +150,7 @@ func TestCodePreviewCacheDropsOversizeDetachedRead(t *testing.T) {
 		if filepath.Base(name) == "large.txt" {
 			close(started)
 			<-release
-			return []byte(strings.Repeat("x", maxCachedCodePreviewBytes+1)), nil
+			return []byte(strings.Repeat("x\n", maxCachedCodePreviewBytes/2+1)), nil
 		}
 		return originalRead(name)
 	}

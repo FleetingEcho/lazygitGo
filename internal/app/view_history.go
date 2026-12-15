@@ -539,7 +539,6 @@ func (a *app) historyListPane() {
 // commit; the marks that change without it are bound.
 func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 	marked := live(func() bool { return a.markedBaseCommit.Hash != "" && a.markedBaseCommit.Hash == commit.Hash })
-	secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), restyled(func(t *ui.Theme) s.Attr {
 		padding := s.Padding(7, 8+scrollbarGutter(t), 7, 8)
 		if marked() {
@@ -551,23 +550,32 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 	element.Children(func() {
 		a.commitSelectionCheckbox(commit)
 		a.authorAvatar(commit, 18)
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(commitSubject(commit)).Style(s.SingleLine(true))
-			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
-				// The IDs stay whole in a narrow list; the author gives way.
-				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.Shrink(0))
-				jjCommitMarks(commit, secondary, row.Selected)
-				ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
-				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.MinWidth(0))
-				if relTime(commit.UnixTimestamp) != "" {
-					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true), s.Shrink(0))
-				}
-			})
+		commitRowText(commit, row, func() {
+			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
 		})
 		a.commitDiffStatBlocks(commit, row.Selected)
 	})
 	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
 		a.commitRowMenu(m, commit, services)
+	})
+}
+
+// commitRowText is a commit row's subject over its ID, author and age; marks
+// adds what a list says about the commit after the ID.
+func commitRowText(commit repository.Commit, row ui.ListRow, marks func()) {
+	secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
+	ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+		ui.Text(commitSubject(commit)).Style(s.SingleLine(true))
+		ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+			// The IDs stay whole in a narrow list; the author gives way.
+			ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.Shrink(0))
+			jjCommitMarks(commit, secondary, row.Selected)
+			marks()
+			ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.MinWidth(0))
+			if relTime(commit.UnixTimestamp) != "" {
+				ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true), s.Shrink(0))
+			}
+		})
 	})
 }
 
@@ -946,6 +954,11 @@ type commitDetailViewState struct {
 	// one. The Stash page uses both for applying and discarding one saved file.
 	fileMenu    func(m *ui.Menu, commit repository.Commit, file repository.CommitFile, services uiServices)
 	fileActions func(commit repository.Commit, file repository.CommitFile)
+	// fileNote, when set, adds to a file row what this source knows of it.
+	fileNote func(commit repository.Commit, path string)
+	// dialog says the panes are in a dialog, which leaves out what acts on
+	// the page behind it.
+	dialog bool
 }
 
 func (a *app) historyCommitDetailViewState() commitDetailViewState {
@@ -1121,7 +1134,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 					}
 				})
 			})
-			if !metadataOnly {
+			if !metadataOnly && !state.dialog {
 				if shown.tab == sectionCompare {
 					a.compareDetailMaxButton()
 				} else {
@@ -1135,7 +1148,9 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		}
 		if !metadataOnly {
 			a.diffViewOptionsWith(a.commitDetailsLayoutControl, false)
-			a.customPatchBar()
+			if !state.dialog {
+				a.customPatchBar()
+			}
 		}
 		copyLabel := "Copy commit hash"
 		if shown.tab == sectionReflog {
@@ -1381,6 +1396,9 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 	guides.decorate(element, item.tree, row).Children(func() {
 		fileTypeMark(file.Path, 13, row.Selected)
 		ui.Text(item.tree.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
+		if state.fileNote != nil {
+			state.fileNote(commit(), file.Path)
+		}
 		if state.fileActions != nil {
 			ui.Show(func() bool { return hover.Get() || row.Selected() }, func() {
 				state.fileActions(commit(), file)
@@ -1474,6 +1492,11 @@ func (a *app) commitDiffBody(commit func() repository.Commit, state commitDetail
 			case now.err != "":
 				ui.Text(now.err).Style(s.TextColor(s.Palette.Danger))
 			case now.diff != nil:
+				if state.dialog {
+					// No full-window control: it would open behind the dialog.
+					a.keyboardDiffViewerWithID(now.diff, "dialog-diff")
+					return
+				}
 				a.keyboardDiffViewer(now.diff)
 			case now.empty:
 				said = ui.Untrack(commit)

@@ -30,7 +30,7 @@ type codeMarkdownEditor struct {
 	spelling *markdownSpelling
 }
 
-func (a *app) codeMarkdownPreview(document *codeDocument) {
+func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 	type shape struct {
 		buffer           *editor.Buffer
 		canEdit, edit    bool
@@ -54,23 +54,26 @@ func (a *app) codeMarkdownPreview(document *codeDocument) {
 		if current.buffer == nil {
 			return
 		}
-		state, err := a.codeMarkdownState(document, current.buffer)
+		state, err := a.codeMarkdownState(document, current.buffer, column)
 		if err != nil {
 			// Construction is still part of the view: show an error already
 			// available here without writing a signal in the view's body.
 			ui.Text(safeError(err)).Style(s.TextColor(s.Palette.Danger))
 			return
 		}
-		a.codeMarkdownEditorView(document, state, current.canEdit, current.edit, func(err error) {
+		a.codeMarkdownEditorView(document, column, state, current.canEdit, current.edit, func(err error) {
+			delete(document.markdownViews, column)
 			document.markdown = nil
 			failed.Set(safeError(err))
 		})
 	})
 }
 
-// codeMarkdownState is the preview's editor of buffer, kept with its document.
-func (a *app) codeMarkdownState(document *codeDocument, buffer *editor.Buffer) (*codeMarkdownEditor, error) {
-	if state := document.markdown; state != nil && state.buffer == buffer {
+// codeMarkdownState is the preview's editor of buffer in a column, kept with
+// its document. Columns have one each: an editor scrolls for one view only.
+func (a *app) codeMarkdownState(document *codeDocument, buffer *editor.Buffer, column int) (*codeMarkdownEditor, error) {
+	if state := document.markdownViews[column]; state != nil && state.buffer == buffer {
+		document.markdown = state
 		return state, nil
 	}
 	// MDX shows its Markdown; the rest of its source stays as code.
@@ -89,7 +92,10 @@ func (a *app) codeMarkdownState(document *codeDocument, buffer *editor.Buffer) (
 	if err := state.read(); err != nil {
 		return nil, err
 	}
-	document.markdown = state
+	if document.markdownViews == nil {
+		document.markdownViews = map[int]*codeMarkdownEditor{}
+	}
+	document.markdownViews[column], document.markdown = state, state
 	return state, nil
 }
 
@@ -142,7 +148,7 @@ func (m *codeMarkdownEditor) write() error {
 	return nil
 }
 
-func (a *app) codeMarkdownEditorView(document *codeDocument, state *codeMarkdownEditor, canEdit, editing bool, fail func(error)) {
+func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *codeMarkdownEditor, canEdit, editing bool, fail func(error)) {
 	if a.markdownImages == nil {
 		a.markdownImages = newMarkdownImages()
 	}
@@ -157,6 +163,25 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, state *codeMarkdown
 		}
 		images.pump(services, state.doc, state.base)
 	}
+	// A view made anew, as every column's is when one opens or closes, goes
+	// back to where the column was reading.
+	place, restore := document.markdownPlaces[column]
+	ui.AfterFrame(func() {
+		rich := state.doc.Rich()
+		viewport, shown := rich.ScrollViewport()
+		switch {
+		case !shown:
+		case restore:
+			restore = false
+			rich.SetScrollAnchor(place)
+			redraw()
+		default:
+			if document.markdownPlaces == nil {
+				document.markdownPlaces = map[int]ui.TextScrollAnchor{}
+			}
+			document.markdownPlaces[column] = viewport.Anchor
+		}
+	})
 	type seen struct {
 		images  int
 		version uint64
@@ -592,8 +617,11 @@ func (a *app) keepMarkdownImageSettings(chosen mdeditor.ImageSettings, base stri
 	a.settings.MarkdownImages = &chosen
 	a.saveSettings()
 	for _, document := range a.code.documents {
-		if document != nil && document.markdown != nil {
-			document.markdown.doc.SetImageSettings(markdownImageSettingsIn(chosen, document.markdown.base))
+		if document == nil {
+			continue
+		}
+		for _, view := range document.markdownViews {
+			view.doc.SetImageSettings(markdownImageSettingsIn(chosen, view.base))
 		}
 	}
 }

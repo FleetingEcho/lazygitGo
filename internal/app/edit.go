@@ -150,9 +150,11 @@ func (a *app) requestFileEdit() {
 		defer a.recoverBackground()
 		// A binary file that is no image is not read (see sniffBinaryFile).
 		var content []byte
-		var err error
 		binary, unread := false, false
-		if !isMediaPath(path) && sniffBinaryFile(onDisk) {
+		tooLarge, err := editorFileSize(onDisk, editorLimit(path))
+		if err != nil || tooLarge > 0 {
+			unread = true
+		} else if !isMediaPath(path) && sniffBinaryFile(onDisk) {
 			binary, unread = true, true
 		} else {
 			content, err = readWorkingFile(onDisk)
@@ -168,7 +170,9 @@ func (a *app) requestFileEdit() {
 					binary = true
 				}
 			}
-			if !binary {
+			if !binary && hasHugeLine(content) {
+				tooLarge = int64(len(content))
+			} else if !binary {
 				buffer := editor.NewBuffer(string(content))
 				buffer.SetLanguage(editor.LanguageFor(path))
 				state = &editor.State{
@@ -184,6 +188,10 @@ func (a *app) requestFileEdit() {
 				return
 			}
 			a.fileEditLoading = false
+			if tooLarge > 0 {
+				a.fileEditError = tr("This file is too large to open here.")
+				return
+			}
 			if binary {
 				a.fileEditBinary = true
 				a.fileEditPreview = preview

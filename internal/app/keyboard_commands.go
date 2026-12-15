@@ -262,6 +262,8 @@ func (a *app) keyboardActionGroup() string {
 		return "Agent tasks"
 	case sectionSubmodules:
 		return "Submodules"
+	case sectionTerminal:
+		return "Terminal"
 	case sectionReflog:
 		return "Reflog"
 	}

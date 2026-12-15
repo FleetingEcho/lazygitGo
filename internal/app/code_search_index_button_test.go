@@ -69,6 +69,9 @@ func TestTruncatedPlainFolderSkipsCodeSearchIndex(t *testing.T) {
 	if _, found := h.tester.Find("Building the code search index"); found {
 		t.Fatal("the truncated listing still appears to be indexing")
 	}
+	if _, found := h.tester.Find("Code search index is not available"); !found {
+		t.Fatal("the truncated listing does not say it has no index")
+	}
 }
 
 func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
@@ -125,6 +128,37 @@ func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
 		t.Fatal("confirming did not lift the stop")
 	}
 	h.waitFor(t, "the restarted index", func() bool { return a.codeSearchIndexDirectory() != "" })
+}
+
+// A huge folder's first index waits for the user: the icon says it is stopped,
+// and starting it by hand builds it.
+func TestHugeFolderIsNotIndexedUnasked(t *testing.T) {
+	requireCodeSearchIndex(t)
+	previous := codeSearchIndexHugeBytes
+	codeSearchIndexHugeBytes = 4
+	t.Cleanup(func() { codeSearchIndexHugeBytes = previous })
+	h := menuTestApp(t)
+	a := h.app
+	a.snapshot.Root = t.TempDir()
+	a.pathCache = t.TempDir()
+	if err := os.WriteFile(filepath.Join(a.snapshot.Root, "main.txt"), []byte("searchable content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.code.replaceFiles([]string{"main.txt"})
+	a.code.filesLoaded = true
+	t.Cleanup(a.resetCodeSearchIndex)
+	a.setWorkspaceTab(sectionCode)
+	h.refresh()
+	h.waitFor(t, "the held index", a.codeSearchIndexStopped)
+	h.refresh()
+	if _, ok := h.tester.Find("Code search indexing is stopped"); !ok {
+		t.Fatal("the icon does not say the folder is not being indexed")
+	}
+	a.startCodeSearchIndexAgain()
+	h.waitFor(t, "the asked-for index", func() bool { return a.code.searchIndex.status == codeSearchIndexReady })
+	if a.codeSearchIndexStopped() {
+		t.Fatal("the index the user asked for was held again")
+	}
 }
 
 // A large repository's first build says it may take a while and how to stop it,

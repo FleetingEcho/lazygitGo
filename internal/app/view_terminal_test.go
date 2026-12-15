@@ -1401,7 +1401,7 @@ func TestTerminalWorkspaceSwitchPreservesSessionsSplitsAndSearch(t *testing.T) {
 	requireTerminalRunning(t, second)
 }
 
-func TestTerminalHasNoWorkspacePageAndShortcutReopensDock(t *testing.T) {
+func TestTerminalShortcutReopensDockWithoutTheTerminalPage(t *testing.T) {
 	original := newTerminal
 	newTerminal = func(terminal.Options) (*terminal.Terminal, error) {
 		return nil, errors.New("no shell here")
@@ -1409,16 +1409,13 @@ func TestTerminalHasNoWorkspacePageAndShortcutReopensDock(t *testing.T) {
 	defer func() { newTerminal = original }()
 
 	h := menuTestApp(t)
-	for _, section := range workspaceSections {
-		if section == "Terminal" {
-			t.Fatal("Terminal still has a standalone workspace page")
-		}
-	}
+	// The id of the Terminal page of an earlier version does not turn on the
+	// one there is now.
 	h.app.settings.VisibleSections = normalizeVisibleSections([]string{"terminal"})
 	h.app.applySettingsChange()
 	h.refresh()
 	if slices.Contains(h.app.settings.VisibleSections, "terminal") {
-		t.Fatal("the removed Terminal page was retained in workspace settings")
+		t.Fatal("an earlier version's page was retained in workspace settings")
 	}
 	h.app.setWorkspaceTab(sectionHistory)
 	h.tester.Key(ui.Ctrl, ui.KeyBackquote)

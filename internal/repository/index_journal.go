@@ -149,11 +149,15 @@ func (s *gitSession) requireUnchangedIndex(record OperationRecord) error {
 }
 
 // undoIndexOperation restores the saved index and verifies the result.
+//
+// Every restore of the real index uses read-tree --reset: a plain read-tree
+// forgets each file's size and times, and every status and diff after it reads
+// every file again, which is half a minute on thousands of built files.
 func (s *gitSession) undoIndexOperation(record OperationRecord) error {
 	if record.IndexBefore == "" {
 		return fmt.Errorf("undo operation: the saved index is unavailable")
 	}
-	if output, err := s.cmd.New([]string{"git", "read-tree", record.IndexBefore}).RunWithOutput(); err != nil {
+	if output, err := s.cmd.New([]string{"git", "read-tree", "--reset", record.IndexBefore}).RunWithOutput(); err != nil {
 		return fmt.Errorf("restore the index: %w: %s", err, strings.TrimSpace(output))
 	}
 	restored, err := s.indexTree()
