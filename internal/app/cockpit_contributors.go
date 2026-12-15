@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"time"
@@ -54,6 +55,10 @@ const cockpitListContributors = 20
 type contributorShare struct {
 	Contributor repository.Contributor
 	Commits     int
+	// ActiveDays and LastCommit, the days they committed on and the newest of
+	// their commits, are counted for the few the card draws in full.
+	ActiveDays int
+	LastCommit int64
 }
 
 // contributorRangeStats is everything the card shows for one period.
@@ -84,6 +89,24 @@ func countTimesBetween(times []int64, from, to int64) int {
 	low := sort.Search(len(times), func(i int) bool { return times[i] >= from })
 	high := sort.Search(len(times), func(i int) bool { return times[i] >= to })
 	return high - low
+}
+
+// activeDays counts the calendar days of the sorted times in [from, to), and
+// returns the newest of those times.
+func activeDays(times []int64, from, to int64, zone *time.Location) (days int, last int64) {
+	var day, month, year int
+	for _, at := range times {
+		if at < from || at >= to {
+			continue
+		}
+		y, m, d := time.Unix(at, 0).In(zone).Date()
+		if y != year || int(m) != month || d != day {
+			year, month, day = y, int(m), d
+			days++
+		}
+		last = at
+	}
+	return days, last
 }
 
 // computeContributorRange counts one period of the history ending at now.
@@ -145,6 +168,15 @@ func computeContributorRange(summary repository.ContributorSummary, period int, 
 		}
 	}
 	sort.SliceStable(stats.Top, func(i, j int) bool { return stats.Top[i].Commits > stats.Top[j].Commits })
+	if len(stats.Top) <= cockpitFewContributors {
+		for i := range stats.Top {
+			from, to := start, end
+			if spec.days == 0 {
+				from, to = math.MinInt64, math.MaxInt64
+			}
+			stats.Top[i].ActiveDays, stats.Top[i].LastCommit = activeDays(stats.Top[i].Contributor.CommitTimes, from, to, now.Location())
+		}
+	}
 	topCommits := 0
 	for index, share := range stats.Top {
 		if index == cockpitTopContributors {
