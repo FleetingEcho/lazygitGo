@@ -1340,8 +1340,9 @@ func (a *app) commitFileColumn(commit func() repository.Commit, state commitDeta
 		}, func() {
 			guides := treeGuidesOf(func() []fileTreeRow { return *state.fileRows })
 			state.fileList.Chosen = state.selectFileRow
+			var cache commitFileRowsCache
 			list := a.keyboardList(state.fileList,
-				func() []commitFileRow { return commitFileRows(commit().Hash, files(), *state.fileRows) },
+				func() []commitFileRow { return cache.get(commit().Hash, files(), *state.fileRows) },
 				commitFileRow.key,
 				func(item commitFileRow, row ui.ListRow) { a.commitFileListRow(item, row, commit, state, guides) })
 			list.Style(s.Grow(1), s.MinHeight(0))
@@ -1374,6 +1375,33 @@ func (r commitFileRow) key() commitFileKey {
 		return commitFileKey{commit: r.commit, name: r.tree.path, directory: true}
 	}
 	return commitFileKey{commit: r.commit, name: r.tree.name, file: r.file}
+}
+
+// commitFileRowsCache keeps a list's rows while what they are made of stays the
+// same. A list reads its rows again for each row it draws, so making them anew
+// each time cost the square of the files of a large commit.
+type commitFileRowsCache struct{ items []commitFileRow }
+
+func (c *commitFileRowsCache) get(hash string, files []repository.CommitFile, rows []fileTreeRow) []commitFileRow {
+	at := 0
+	for _, row := range rows {
+		item := commitFileRow{commit: hash, tree: row}
+		if !row.isDirectory() {
+			if row.source < 0 || row.source >= len(files) {
+				continue
+			}
+			item.file = files[row.source]
+		}
+		if at >= len(c.items) || c.items[at] != item {
+			c.items = commitFileRows(hash, files, rows)
+			return c.items
+		}
+		at++
+	}
+	if at != len(c.items) {
+		c.items = commitFileRows(hash, files, rows)
+	}
+	return c.items
 }
 
 func commitFileRows(hash string, files []repository.CommitFile, rows []fileTreeRow) []commitFileRow {

@@ -45,6 +45,11 @@ type commitQuery struct {
 	// headHash is the commit a detached HEAD sat on when the default last read:
 	// checking out another commit moves the default without a branch changing.
 	headHash string
+	// leftLimit and leftAt are set when the page is left with a commit picked
+	// deeper than the rows kept: how far to read again on return, and the
+	// commit that was chosen.
+	leftLimit int
+	leftAt    string
 }
 
 // narrows reports whether the list shows the log's own read rather than the
@@ -69,6 +74,7 @@ func (q *commitQuery) reset() {
 	q.defaulted = false
 	q.all = false
 	q.pending = false
+	q.leftLimit, q.leftAt = 0, ""
 }
 
 // commitQueryFor returns the list target narrows: History unless the target

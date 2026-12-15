@@ -757,9 +757,10 @@ func (a *app) compareFileResults() {
 // compareFilesView is the file tab: the changed files and the chosen diff.
 func (a *app) compareFilesView() {
 	key := func() string { return a.compare.appliedFrom + "..." + a.compare.appliedTo }
+	var cache commitFileRowsCache
 	files := func() []commitFileRow {
 		a.compare.fileRows = a.syncCompareFileRows()
-		return commitFileRows(key(), a.compare.files, a.compare.fileRows)
+		return cache.get(key(), a.compare.files, a.compare.fileRows)
 	}
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		a.compare.fileRows = a.syncCompareFileRows()

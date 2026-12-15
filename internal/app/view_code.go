@@ -215,10 +215,7 @@ func (a *app) codeTreeItems(theme *ui.Theme) []codeTreeItem {
 	marks := a.codeChangeMarks()
 	highlight := !a.settings.NoHighlightChanges
 	items := make([]codeTreeItem, len(a.code.rows))
-	ignoredFiles := make(map[string]bool, len(a.code.ignoredFiles))
-	for _, file := range a.code.ignoredFiles {
-		ignoredFiles[file] = true
-	}
+	ignoredFiles := a.code.ignoredFileSet()
 	ignored := func(p string) bool {
 		if ignoredFiles[p] {
 			return true
