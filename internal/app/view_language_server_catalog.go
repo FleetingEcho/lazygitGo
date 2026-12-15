@@ -10,7 +10,7 @@ import (
 
 func (a *app) languageServerCatalog() {
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
-		ui.Text(tr("Language Server Catalog")).Style(s.FontWeight(s.Bold), smallText(-1), s.Grow(1))
+		revealSetting(ui.Text(tr("Language Server Catalog")).Style(s.FontWeight(s.Bold), smallText(-1), s.Grow(1)), "Language servers")
 		flatIconButton("Add custom language server", "Add a custom language server", plusIcon, 15, 4, nil,
 			func() { a.openCustomLanguageServerForm("") })
 	})

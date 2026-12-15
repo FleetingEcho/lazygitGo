@@ -70,6 +70,7 @@ func (s *settingsUIState) closeCustomEditorForm() {
 func (s *settingsUIState) close() {
 	s.open = false
 	s.revealShortcuts = false
+	seekSetting("")
 	s.searchQuery = ""
 	s.closeCustomEditorForm()
 }

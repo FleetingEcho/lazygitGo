@@ -144,6 +144,7 @@ func (a *app) editorShortcutCaptureEvent(action editorShortcutAction, slot int, 
 func (a *app) editorShortcutSettings() {
 	muted := s.TextColor(s.Palette.TextMuted)
 	title := ui.Text(tr("Keyboard shortcuts")).Style(s.FontWeight(s.Bold), smallText(-1))
+	revealSetting(title, "Keyboard shortcuts")
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		if a.settingsUI.revealShortcuts {
 			title.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
