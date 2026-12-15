@@ -624,6 +624,10 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
 			m.Separator()
 		}
 		a.workingTreeFileMenu(m, file, !change.staged, change.staged, func() { a.confirmDiscardFile(file) })
+		if _, able := a.session.(changesPatchSession); able && a.canMutateGitWorkspace() {
+			m.Item(tr("Download as patch")).Disabled(a.actionBusy).
+				OnClick(handler(func() { a.downloadFileChanges(file, change.staged) }))
+		}
 	}
 	m.Separator()
 	m.Item(tr("Find file histories")).Disabled(a.actionBusy || a.session == nil).

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -146,19 +147,37 @@ func (a *app) exportCompareDiff() {
 	ctx := a.repositoryWork.Context()
 	go func() {
 		defer a.recoverBackground()
-		diff, err := requireHistorySession(session).CompareDiff(ctx, from, to, options)
+		// The place is asked for first, so the dialog opens at once however
+		// large the comparison is, and the patch is then written as Git makes it.
+		target, err := chooseSavePath(opts)
+		if err == nil && target != "" {
+			err = writeFileWhole(target, func(out io.Writer) error {
+				if writer, ok := session.(comparePatchWriter); ok {
+					return writer.WriteComparePatch(ctx, from, to, out)
+				}
+				diff, err := requireHistorySession(session).CompareDiff(ctx, from, to, options)
+				if err == nil {
+					_, err = io.WriteString(out, diff.Patch)
+				}
+				return err
+			})
+		}
 		a.update(func() {
 			if generation == a.generation && token == a.compare.token {
 				a.compare.wholeDiffLoading = false
 			}
-			if err != nil {
+			switch {
+			case err != nil:
 				a.notify("error", "Could not save the diff", safeError(err))
+			case target != "":
+				a.notifySaved("Saved the diff", target)
 			}
 		})
-		if err == nil {
-			a.writePatch(opts, diff.Patch)
-		}
 	}()
+}
+
+type comparePatchWriter interface {
+	WriteComparePatch(context.Context, string, string, io.Writer) error
 }
 
 // writePatch runs off the UI goroutine: both the desktop dialog and file write

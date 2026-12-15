@@ -26,6 +26,8 @@ func (s *gitSession) WorkingTreeFilePatch(ctx context.Context, file File) (strin
 	args := []string{
 		"git", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
 		"--binary", "--full-index", "--unified=3", "--submodule",
+		// Named, so that diff.noprefix writes no patch git apply cannot read.
+		"--src-prefix=a/", "--dst-prefix=b/",
 		fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
 	}
 	if file.Staged {
@@ -75,6 +77,8 @@ func (s *gitSession) untrackedFilePatch(file File) (string, error) {
 	args := []string{
 		"git", "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv",
 		"--binary", "--full-index", "--unified=3", "--submodule",
+		// Named, so that diff.noprefix writes no patch git apply cannot read.
+		"--src-prefix=a/", "--dst-prefix=b/",
 		"--", "/dev/null", file.Path,
 	}
 	output, stderr, err := s.output(s.cmd.New(args))

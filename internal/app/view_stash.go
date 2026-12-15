@@ -892,10 +892,21 @@ func (a *app) downloadStashPatch(stash repository.Stash) {
 	})
 }
 
-// downloadWholePatch asks where to save first, so cancelling costs nothing, then
-// reads the patch and stores it as a .patch file named after title. Both steps
-// run off the UI goroutine.
+// downloadWholePatch saves the patch read gives as a .patch file named after
+// title.
 func (a *app) downloadWholePatch(title string, read func(context.Context) (string, error)) {
+	a.downloadPatchTo(title, func(ctx context.Context, target string) error {
+		patch, err := read(ctx)
+		if err == nil {
+			err = os.WriteFile(target, []byte(patch), 0o644)
+		}
+		return err
+	})
+}
+
+// downloadPatchTo asks where to save first, so cancelling costs nothing, then
+// has save write the patch there. Both steps run off the UI goroutine.
+func (a *app) downloadPatchTo(title string, save func(ctx context.Context, target string) error) {
 	name := sanitizeOverviewFileName(title)
 	if name == "" {
 		name = "changes"
@@ -918,10 +929,7 @@ func (a *app) downloadWholePatch(title string, read func(context.Context) (strin
 		if target == "" {
 			return
 		}
-		patch, err := read(ctx)
-		if err == nil {
-			err = os.WriteFile(target, []byte(patch), 0o644)
-		}
+		err = save(ctx, target)
 		a.update(func() {
 			if err != nil {
 				a.notify("error", "Could not save the patch", safeError(err))
