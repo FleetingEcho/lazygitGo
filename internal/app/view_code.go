@@ -1086,7 +1086,7 @@ func (a *app) codeDocumentHeader(document *codeDocument, column int) {
 		}
 		return out
 	})
-	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(7, 14)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(3, 14)).Children(func() {
 		ui.Text(location).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(location)
 		ui.Show(live(func() bool { return len(a.code.back) > 0 || len(a.code.forward) > 0 }), func() {
 			a.codeHistoryButton("Navigate back", "←", "Alt+Left", true)
@@ -1255,7 +1255,7 @@ func (a *app) codeTabs(id int) {
 						a.closeCodeFile(path)
 					})
 					chosen := func() bool { return column().activeTab == index }
-					tab := tabs.Tab().Style(s.Gap(6), s.Align(s.Center), tabPadding(index == 0, 8, 4, 9, 10),
+					tab := tabs.Tab().Style(s.Gap(6), s.Align(s.Center), tabPadding(index == 0, 4, 4, 5, 10),
 						s.Dynamic(func() s.Attr {
 							trackUI()
 							return stripTabFace(chosen())
