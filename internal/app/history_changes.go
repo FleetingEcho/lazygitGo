@@ -497,13 +497,13 @@ func (a *app) historyChangeHitRow(hit repository.HistoryChangeHit) {
 				}
 				richTooltip(locationText, tip)
 			})
-			if hit.Commit.AuthorName != "" || len(hit.Commit.Tags) > 0 {
+			if hit.Commit.AuthorName != "" || len(hit.Commit.Tags()) > 0 {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 					if hit.Commit.AuthorName != "" {
 						icon(personIcon, 12)
 						ui.Text(hit.Commit.AuthorName).Style(s.SingleLine(true), muted, smallText(1)).Tooltip(hit.Commit.AuthorEmail)
 					}
-					for _, tag := range hit.Commit.Tags {
+					for _, tag := range hit.Commit.Tags() {
 						icon(tagsIcon, 12)
 						ui.Badge(tag).Tooltip(tr("Tag"))
 					}

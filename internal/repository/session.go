@@ -134,19 +134,21 @@ type Snapshot struct {
 }
 
 type Commit struct {
-	LinesAdded    int
-	LinesDeleted  int
 	Hash          string
 	ShortHash     string
 	Subject       string
 	AuthorName    string
 	AuthorEmail   string
 	UnixTimestamp int64
-	Tags          []string
-	// Refs are the branches, remote branches and HEAD that point at the commit,
-	// where the log was read with full decorations (SearchCommits).
-	Refs    []CommitRef
-	Parents []string
+	LinesAdded    int
+	LinesDeleted  int
+	Parents       []string
+	// Marks is nil on a commit with no tag or ref, and JJ on one that jj did
+	// not write: nearly all, in a list of hundreds of thousands. Read them
+	// with Tags, Refs, ChangeID and the other accessors. A commit's copies
+	// share them, so neither is changed once the commit is made.
+	Marks *CommitMarks `json:"-"`
+	JJ    *CommitJJ    `json:"-"`
 	// StatsPending is true on commits published before their line counts are
 	// read, so the list can show that the counts are on their way instead of
 	// a commit that changed nothing.
@@ -158,17 +160,11 @@ type Commit struct {
 	// directly at this commit. Such commits are stash-shaped containers whose
 	// additional parents retain the saved index, untracked files and metadata.
 	RecoveryPoint bool
-	// ChangeID and the flags after it come from jj, in a repository that jj
-	// reads. ChangeID stays the same when jj rewrites the commit.
-	ChangeID string
-	// OperationID is set on jj operation log entries. Such a row has no Commit ID.
-	OperationID   OperationID
-	JJWorkspace   string
-	JJDescription string
-	WorkingCopy   bool
-	Empty         bool
-	Conflict      bool
-	Immutable     bool
+	// The flags below come from jj, in a repository that jj reads.
+	WorkingCopy bool
+	Empty       bool
+	Conflict    bool
+	Immutable   bool
 }
 
 // IsInternalRecoveryMetadata reports whether the commit is the private archive
@@ -4401,7 +4397,7 @@ func (s *gitSession) currentBranch() (*models.Branch, error) {
 }
 
 func (s *gitSession) CommitFiles(ctx context.Context, commit Commit) ([]CommitFile, error) {
-	if commit.OperationID != "" {
+	if commit.OperationID() != "" {
 		// Empty, not nil: the pane reads nil as "not read yet".
 		return []CommitFile{}, nil
 	}
@@ -4419,7 +4415,7 @@ func (s *gitSession) commitFiles(ctx context.Context, commit Commit, includeStat
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if commit.OperationID != "" {
+	if commit.OperationID() != "" {
 		return []CommitFile{}, nil
 	}
 	if s.jj.enabled() && commitUsesJJDiff(commit) {
@@ -5323,7 +5319,18 @@ func (s *gitSession) readCommitLog(ctx context.Context, command *oscommands.CmdO
 		}
 		return nil, err
 	}
+	shareParentHashes(commits)
 	return commits, nil
+}
+
+// shareParentHashes makes a commit whose first parent is the one listed after
+// it, as most are, hold that commit's hash rather than a copy of it.
+func shareParentHashes(commits []Commit) {
+	for i := range len(commits) - 1 {
+		if parents := commits[i].Parents; len(parents) > 0 && parents[0] == commits[i+1].Hash {
+			parents[0] = commits[i+1].Hash
+		}
+	}
 }
 
 func parseCommitLog(output string) []Commit {
@@ -5333,6 +5340,7 @@ func parseCommitLog(output string) []Commit {
 			commits = append(commits, commit)
 		}
 	}
+	shareParentHashes(commits)
 	return commits
 }
 
@@ -5361,7 +5369,14 @@ func parseCommitLine(line string) (Commit, bool) {
 	if fields[5] != "" {
 		parents = strings.Fields(strings.Clone(fields[5]))
 	}
-	decorations := strings.Clone(fields[6])
+	// Most commits carry no decoration.
+	var marks *CommitMarks
+	recovery := false
+	if fields[6] != "" {
+		decorations := strings.Clone(fields[6])
+		marks = commitMarks(commitLogTags(decorations), commitLogRefs(decorations))
+		recovery = commitLogRecoveryPoint(decorations)
+	}
 	return Commit{
 		Hash:          hash,
 		ShortHash:     short,
@@ -5369,10 +5384,9 @@ func parseCommitLine(line string) (Commit, bool) {
 		AuthorEmail:   unique.Make(fields[3]).Value(),
 		UnixTimestamp: timestamp,
 		Parents:       parents,
-		Tags:          commitLogTags(decorations),
-		Refs:          commitLogRefs(decorations),
+		Marks:         marks,
 		Subject:       text[len(fields[0]):],
-		RecoveryPoint: commitLogRecoveryPoint(decorations),
+		RecoveryPoint: recovery,
 	}, true
 }
 
@@ -5779,7 +5793,7 @@ func snapshotCommit(commit *models.Commit) Commit {
 		AuthorName:    commit.AuthorName,
 		AuthorEmail:   commit.AuthorEmail,
 		UnixTimestamp: commit.UnixTimestamp,
-		Tags:          append([]string(nil), commit.Tags...),
+		Marks:         &CommitMarks{Tags: append([]string(nil), commit.Tags...)},
 		Parents:       append([]string(nil), commit.Parents()...),
 	}
 }

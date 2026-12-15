@@ -62,11 +62,11 @@ func TestHistoryReadsExcludeInternalSnapshotRefs(t *testing.T) {
 		t.Fatal("an ordinary branch commit was marked as a recovery point")
 	}
 	foundMain := false
-	for _, ref := range ordinary[0].Refs {
+	for _, ref := range ordinary[0].Refs() {
 		foundMain = foundMain || ref.Kind == CommitRefBranch && ref.Name == "main"
 	}
 	if !foundMain {
-		t.Fatalf("internal ref decorations hid the ordinary main branch: %#v", ordinary[0].Refs)
+		t.Fatalf("internal ref decorations hid the ordinary main branch: %#v", ordinary[0].Refs())
 	}
 	authors, err := session.Authors(ctx)
 	if err != nil {

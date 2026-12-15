@@ -109,7 +109,7 @@ func (f *jjRewriteForm) destinations(c repository.Commit, commits []repository.C
 		}
 		label := other.ShortHash + " · " + commitSubject(other)
 		var bookmarks []string
-		for _, ref := range other.Refs {
+		for _, ref := range other.Refs() {
 			if ref.Kind == repository.CommitRefBranch {
 				bookmarks = append(bookmarks, ref.Name)
 			}
@@ -131,7 +131,7 @@ func (a *app) offerJJRewrite(title string, kind repository.JJActionKind, c repos
 	form := &jjRewriteForm{paths: map[string]bool{}, follow: true}
 	if kind == repository.JJSquashParent {
 		if parent, ok := a.jjParent(c); ok {
-			form.description = strings.TrimSpace(parent.JJDescription + "\n\n" + c.JJDescription)
+			form.description = strings.TrimSpace(parent.JJDescription() + "\n\n" + c.JJDescription())
 		}
 	}
 	ctx, cancel := context.WithTimeout(view.ReadContext(a.repositoryWork.Context()), 30*time.Second)
@@ -303,7 +303,7 @@ func (a *app) jjOperationMenu(m *ui.Menu, entry repository.Commit) {
 	m.Item(tr("Revert this operation")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.offerJJOperation("Revert this operation", repository.JJOperationRevert, entry)
 	}))
-	m.Item(tr("Restore repository to here")).Disabled(a.actionBusy || a.snapshot.CurrentJJOperation(entry.OperationID)).OnClick(handler(func() {
+	m.Item(tr("Restore repository to here")).Disabled(a.actionBusy || a.snapshot.CurrentJJOperation(entry.OperationID())).OnClick(handler(func() {
 		a.offerJJOperation("Restore repository to here", repository.JJOperationRestore, entry)
 	}))
 }
@@ -336,7 +336,7 @@ func (a *app) offerJJOperation(title string, kind repository.JJActionKind, entry
 				if !ok {
 					return repository.ErrJJReadOnly
 				}
-				return writer.ApplyJJAction(view.ReadContext(ctx), repository.JJAction{Kind: kind, Operation: entry.OperationID})
+				return writer.ApplyJJAction(view.ReadContext(ctx), repository.JJAction{Kind: kind, Operation: entry.OperationID()})
 			}, a.showJJWarnings)
 		},
 	})
@@ -354,12 +354,12 @@ func (a *app) offerJJOperation(title string, kind repository.JJActionKind, entry
 		if restore {
 			var rows []repository.JJPushCommit
 			var more bool
-			rows, more, err = states.JJStateAt(ctx, entry.OperationID)
+			rows, more, err = states.JJStateAt(ctx, entry.OperationID())
 			next = jjRewriteNotice(repository.JJRewritePreview{Affected: rows, More: more})
 			next.title = tr("Working copy and bookmarks at that time")
 		} else {
 			var text string
-			text, err = details.OperationDetails(ctx, entry.OperationID)
+			text, err = details.OperationDetails(ctx, entry.OperationID())
 			next = confirmNotice{title: tr("What this operation changed")}
 			// The dialog already names the operation; its header ends at the
 			// first blank line.

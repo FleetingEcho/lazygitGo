@@ -253,7 +253,7 @@ func TestJJNewAndUndoInWindow(t *testing.T) {
 	}
 	h.clickButton(t, "New change on top")
 	h.waitFor(t, "new change", func() bool {
-		return a.snapshot.HeadHash != old && !a.actionBusy && !a.repositoryDetailsLoading && len(a.snapshot.Reflog) > 0 && a.snapshot.CurrentJJOperation(a.snapshot.Reflog[0].OperationID)
+		return a.snapshot.HeadHash != old && !a.actionBusy && !a.repositoryDetailsLoading && len(a.snapshot.Reflog) > 0 && a.snapshot.CurrentJJOperation(a.snapshot.Reflog[0].OperationID())
 	})
 	a.setWorkspaceTab(sectionReflog)
 	h.refresh()

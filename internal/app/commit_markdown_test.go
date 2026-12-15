@@ -10,7 +10,7 @@ import (
 func TestCommitMarkdownCarriesTheCommitsFacts(t *testing.T) {
 	got := commitMarkdown(repository.Commit{
 		Hash: "1eaf3cfb0000", Subject: "tools: keep arrays", AuthorName: "Ada",
-		AuthorEmail: "ada@example.com", UnixTimestamp: 1_700_000_000, Tags: []string{"v1.0"},
+		AuthorEmail: "ada@example.com", UnixTimestamp: 1_700_000_000, Marks: &repository.CommitMarks{Tags: []string{"v1.0"}},
 	}, "Why it changed.\n\nCo-authored-by: Bob <bob@example.com>\n",
 		[]repository.CommitFile{{Path: "new.go", PreviousPath: "old.go", Status: "R", LinesAdded: 3, LinesDeleted: 1}})
 	for _, want := range []string{

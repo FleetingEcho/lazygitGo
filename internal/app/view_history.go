@@ -594,7 +594,7 @@ func commitRowText(commit repository.Commit, row ui.ListRow, marks func()) {
 
 // commitSubject names a jj commit without a description the way jj does.
 func commitSubject(commit repository.Commit) string {
-	if commit.Subject == "" && commit.ChangeID != "" {
+	if commit.Subject == "" && commit.ChangeID() != "" {
 		return tr("(no description set)")
 	}
 	return commit.Subject
@@ -602,10 +602,10 @@ func commitSubject(commit repository.Commit) string {
 
 // jjCommitMarks shows what jj knows about a commit and Git does not.
 func jjCommitMarks(commit repository.Commit, secondary s.Attr, selected func() bool) {
-	if commit.ChangeID == "" {
+	if commit.ChangeID() == "" {
 		return
 	}
-	ui.Text(commit.ChangeID[:min(len(commit.ChangeID), 8)]).Style(secondary, s.SingleLine(true), s.Shrink(0)).Tooltip(tr("jj change ID"))
+	ui.Text(commit.ChangeID()[:min(len(commit.ChangeID()), 8)]).Style(secondary, s.SingleLine(true), s.Shrink(0)).Tooltip(tr("jj change ID"))
 	if commit.WorkingCopy {
 		rowBadge(tr("Working copy"), selected).Style(s.Shrink(0))
 	}
@@ -1121,7 +1121,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		for _, other := range coAuthorsOf(commit) {
 			labels = append(labels, other.label())
 		}
-		return identity{commit.Hash, commit.Subject, strings.Join(commit.Tags, ", "), strings.Join(labels, "\n"),
+		return identity{commit.Hash, commit.Subject, strings.Join(commit.Tags(), ", "), strings.Join(labels, "\n"),
 			!metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata(),
 			state.message.message.Description != "", a.workspaceTab}
 	}), func(shown identity) {
@@ -1231,7 +1231,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 			} else {
 				when()
 			}
-			if len(commit.Tags) > 0 {
+			if len(commit.Tags()) > 0 {
 				ui.Text(trf("Tags: %s", shown.tags)).Style(muted)
 			}
 		}
@@ -1578,7 +1578,7 @@ func emptyCommitNotice(commit repository.Commit) {
 	} else if commit.IsInternalRecoveryHelper() {
 		title = tr("Internal recovery structure")
 		detail = tr("This helper commit has no changes against its first parent. Nothing failed to load.")
-	} else if len(commit.Parents) > 1 && commit.ChangeID == "" {
+	} else if len(commit.Parents) > 1 && commit.ChangeID() == "" {
 		title = tr("No changes against the first parent")
 		detail = trf("This merge produced the same files as its first parent (%s), so nothing from the other parent changed the result. Its other parents differ from it, but those changes were not kept.",
 			shortParentHash(commit.Parents[0]))

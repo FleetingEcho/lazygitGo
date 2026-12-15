@@ -27,7 +27,7 @@ func traceHistory() []repository.Commit {
 		commit("m1", "m0"),
 		commit("m0"),
 	}
-	history[1].Refs = []repository.CommitRef{{Name: "main", Kind: repository.CommitRefBranch}}
+	history[1].Marks = &repository.CommitMarks{Refs: []repository.CommitRef{{Name: "main", Kind: repository.CommitRefBranch}}}
 	return history
 }
 

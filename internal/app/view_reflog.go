@@ -28,7 +28,7 @@ func (a *app) syncReflogRow() {
 }
 
 func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services uiServices) {
-	if entry.OperationID != "" {
+	if entry.OperationID() != "" {
 		m.Item(tr("Copy operation ID")).OnClick(handler(func() {
 			a.notifyCopied(services, "operation ID", entry.ReflogID())
 		}))
@@ -175,7 +175,7 @@ func (a *app) reflogView() {
 			"Expand list pane", a.reflogListPane, func() {
 				ui.Show(live(func() bool {
 					entry, _ := chosen()
-					return entry.OperationID != ""
+					return entry.OperationID() != ""
 				}), func() {
 					a.operationDetailCard(chosen)
 				}, func() {
@@ -277,10 +277,10 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 		return s.Padding(7, 8+scrollbarGutter(t), 7, 8)
 	}))
 	tintChecked(row, func() bool {
-		return entry.OperationID == "" && a.commitSelecting() && a.commitSelection[entry.Hash]
+		return entry.OperationID() == "" && a.commitSelecting() && a.commitSelection[entry.Hash]
 	})
 	element.Children(func() {
-		if entry.OperationID == "" {
+		if entry.OperationID() == "" {
 			a.commitSelectionCheckbox(entry)
 		}
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -297,7 +297,7 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 	element.OnClick(handler(func() {
 		choose()
 		a.reflogList.Focus()
-		if a.commitSelecting() && entry.OperationID == "" {
+		if a.commitSelecting() && entry.OperationID() == "" {
 			a.toggleCommitForBatch(entry)
 		}
 	}))
@@ -330,7 +330,7 @@ type operationDetail struct {
 func (a *app) operationDetailCard(chosen func() (repository.Commit, bool)) {
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		entry, ok := chosen()
-		if ok && a.requestOperationDetail(entry.OperationID) {
+		if ok && a.requestOperationDetail(entry.OperationID()) {
 			redraw()
 		}
 	})
@@ -343,7 +343,7 @@ func (a *app) operationDetailCard(chosen func() (repository.Commit, bool)) {
 		ui.DynamicOn(live(func() shown {
 			entry, _ := chosen()
 			detail := a.operationDetail
-			if detail.id != entry.OperationID || detail.generation != a.generation {
+			if detail.id != entry.OperationID() || detail.generation != a.generation {
 				detail = operationDetail{loading: true}
 			}
 			// The gate follows the read itself, so each new read waits its

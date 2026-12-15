@@ -39,7 +39,7 @@ func TestJJNewEditUndoRedo(t *testing.T) {
 	if a.HeadHash == b.HeadHash || !slices.Contains(b.Commits[0].Parents, a.HeadHash) {
 		t.Fatal("new working copy is not a child")
 	}
-	if len(b.Reflog) == 0 || !b.CurrentJJOperation(b.Reflog[0].OperationID) || b.Reflog[0].JJWorkspace == "" {
+	if len(b.Reflog) == 0 || !b.CurrentJJOperation(b.Reflog[0].OperationID()) || b.Reflog[0].JJWorkspace() == "" {
 		t.Fatal("missing operation identity")
 	}
 	c := jjApply(t, s, b, JJAction{Kind: JJUndo})
@@ -66,7 +66,7 @@ func TestJJInsertBeforeAndAfter(t *testing.T) {
 	a := jjTestView(t, s)
 	b := jjApply(t, s, a, JJAction{Kind: JJInsertBefore, Target: a.HeadHash})
 	if !slices.ContainsFunc(b.Commits, func(c Commit) bool {
-		return c.ChangeID == a.Commits[0].ChangeID && slices.Contains(c.Parents, b.HeadHash)
+		return c.ChangeID() == a.Commits[0].ChangeID() && slices.Contains(c.Parents, b.HeadHash)
 	}) {
 		t.Fatalf("original change did not move after inserted change: %+v", b.Commits)
 	}
@@ -108,8 +108,8 @@ func TestJJPartialCommitAndEditDescription(t *testing.T) {
 		t.Fatal(b.Files)
 	}
 	c := jjApply(t, s, b, JJAction{Kind: JJDescribeRevision, Target: b.Commits[1].Hash, Description: "new title\n\nbody"})
-	if c.Commits[1].JJDescription != "new title\n\nbody" {
-		t.Fatal(c.Commits[1].JJDescription)
+	if c.Commits[1].JJDescription() != "new title\n\nbody" {
+		t.Fatal(c.Commits[1].JJDescription())
 	}
 }
 
@@ -206,7 +206,7 @@ func TestJJLineHistoryStartsAtWorkingCopy(t *testing.T) {
 	snap := jjTestView(t, s)
 	ctx := snap.ReadContext(context.Background())
 	lines, err := s.LineHistoryFrom(ctx, "new.txt", 1, 1, "", 0, false, nil)
-	if err != nil || len(lines) != 1 || !lines[0].Commit.WorkingCopy || lines[0].Commit.ChangeID == "" || lines[0].Commit.Hash != snap.HeadHash {
+	if err != nil || len(lines) != 1 || !lines[0].Commit.WorkingCopy || lines[0].Commit.ChangeID() == "" || lines[0].Commit.Hash != snap.HeadHash {
 		t.Fatalf("new file: %+v, %v", lines, err)
 	}
 	blame, err := s.BlameFile(ctx, snap.Files[0])

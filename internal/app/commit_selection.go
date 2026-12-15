@@ -124,7 +124,7 @@ func (a *app) selectableCommitList(state *listState, items func() []repository.C
 type commitRowIdentity struct{ hash, subject, author, tags string }
 
 func commitRowKey(commit repository.Commit) commitRowIdentity {
-	return commitRowIdentity{commit.Hash, commit.Subject, commit.AuthorName, strings.Join(commit.Tags, "\n")}
+	return commitRowIdentity{commit.Hash, commit.Subject, commit.AuthorName, strings.Join(commit.Tags(), "\n")}
 }
 
 // cancelCommitSelection leaves batch mode and discards every checked commit;

@@ -1127,7 +1127,7 @@ func screenshotSnapshot() repository.Snapshot {
 			{Path: "old.go", PreviousPath: "new.go", Status: "R ", Staged: true, Tracked: true},
 		},
 		Commits: []repository.Commit{
-			{Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", ShortHash: "a1b2c3d", Subject: "Add native file diffs and staging", AuthorName: "Ada Lovelace", AuthorEmail: "ada@example.com", UnixTimestamp: 1_700_000_000, Tags: []string{"v0.2.0"}, Parents: []string{"b2c3d4e5f60718293a4b5c6d7e8f901234567890", "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3"}},
+			{Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", ShortHash: "a1b2c3d", Subject: "Add native file diffs and staging", AuthorName: "Ada Lovelace", AuthorEmail: "ada@example.com", UnixTimestamp: 1_700_000_000, Marks: &repository.CommitMarks{Tags: []string{"v0.2.0"}}, Parents: []string{"b2c3d4e5f60718293a4b5c6d7e8f901234567890", "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3"}},
 			{Hash: "b2c3d4e5f60718293a4b5c6d7e8f901234567890", ShortHash: "b2c3d4e", Subject: "Build the working tree on Lazygit commands", AuthorName: "Alan Turing", AuthorEmail: "alan@example.com", UnixTimestamp: 1_699_999_000, Parents: []string{"c3d4e5f60718293a4b5c6d7e8f90123456789012"}},
 			{Hash: "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3", ShortHash: "d4e5f6a", Subject: "Draw the graph in native lanes", AuthorName: "Grace Hopper", AuthorEmail: "grace@example.com", UnixTimestamp: 1_699_998_500, Parents: []string{"c3d4e5f60718293a4b5c6d7e8f90123456789012"}},
 			{Hash: "c3d4e5f60718293a4b5c6d7e8f90123456789012", ShortHash: "c3d4e5f", Subject: "Establish the native desktop foundation", AuthorName: "Ada Lovelace", AuthorEmail: "ada@example.com", UnixTimestamp: 1_699_998_000},

@@ -553,7 +553,7 @@ func TestConformanceSnapshotMatchesRefs(t *testing.T) {
 	bad := 0
 	for _, c := range recent {
 		w := append([]string(nil), pointing[c.Hash]...)
-		g := append([]string(nil), c.Tags...)
+		g := append([]string(nil), c.Tags()...)
 		sort.Strings(w)
 		sort.Strings(g)
 		if strings.Join(w, ",") != strings.Join(g, ",") {

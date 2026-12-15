@@ -550,7 +550,7 @@ func refsSignature(snapshot repository.Snapshot) string {
 	for _, commit := range commits {
 		fmt.Fprintf(&b, "%s\x00%s\x00%s\x00%s\x00%s\x00%d\x00%v\x00%v\x00",
 			commit.Hash, commit.ShortHash, commit.Subject, commit.AuthorName,
-			commit.AuthorEmail, commit.UnixTimestamp, commit.Tags, commit.Parents)
+			commit.AuthorEmail, commit.UnixTimestamp, commit.Tags(), commit.Parents)
 	}
 	for _, branch := range snapshot.Branches {
 		fmt.Fprintf(&b, "%+v\x00", branch)
