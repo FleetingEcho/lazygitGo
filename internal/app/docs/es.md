@@ -1,6 +1,6 @@
 ## Lo más destacado
 
-Estas son las funciones más útiles. En los capítulos siguientes encontrarás los detalles.
+Estas son las funciones que conviene recordar. En los capítulos siguientes encontrarás los detalles.
 
 ### La historia de solo unas líneas
 
@@ -32,7 +32,7 @@ Pulsa `Cmd/Ctrl+Shift+P` para buscar comandos, ramas, commits, archivos y reposi
 
 ### Buscar en el código cambiado
 
-**Buscar cambios de código** en el filtro del historial encuentra qué commit añadió o quitó un código.
+**Buscar cambios de código** en el filtro del historial encuentra el commit que añadió o quitó cierto código.
 
 ### Parches personalizados
 
@@ -40,7 +40,7 @@ Extrae archivos, bloques o líneas de cualquier commit anterior sin reescribir e
 
 ### Avisos sobre secretos y archivos grandes
 
-Una clave, un token, `.env` o un archivo de más de 10 MB se avisa antes del commit.
+La aplicación avisa antes de hacer el commit si detecta una clave privada, un token, un archivo `.env` o un archivo de más de 10 MB.
 
 ### Varias cosas a la vez
 
@@ -60,27 +60,27 @@ lazygitGo es un cliente Git de escritorio: historial, diffs y conflictos visuale
 | --- | --- |
 | Abrir un repositorio local | En Inicio, pulsa **Seleccionar carpeta** o elige un repositorio reciente |
 | Otra pestaña | `Cmd/Ctrl+T` |
-| Clonar un remoto | **Clonar repositorio** en Inicio, o `C` |
-| Abrir una carpeta normal | Ábrela como un repositorio. El **Editor** ofrece la opción **Inicializar Git**. Solo se crea el repositorio si aceptas |
-| Trabajar en un Linux remoto | **Conectar por SSH** en Inicio |
+| Clonar un remoto | **Clonar repositorio** en Inicio, o pulsa `C` |
+| Abrir una carpeta normal | Ábrela como un repositorio. Se abre en el **Editor** y te ofrece **Inicializar Git**; no se crea nada a menos que aceptes |
+| Trabajar en un Linux remoto | **Conectar por SSH** en Inicio; después, elige o edita un perfil |
 | Ver varios repositorios | **Resumen** en Inicio |
 | Desde una terminal | `lazygitGo .` o `lazygitGo "path/to/repository"` |
 
 Activa **Retomar mi espacio de trabajo** en **Configuración → Comportamiento** para volver a la última página de cada repositorio con los mismos filtros, la selección y la posición de desplazamiento.
 
-En macOS, si falta el comando `lazygitGo`, ejecuta **Instalar el comando de terminal lazygitGo** en la paleta.
+En macOS, si falta el comando `lazygitGo`, ejecuta **Instalar el comando de terminal lazygitGo** desde la Paleta de comandos.
 
 ### Tres entradas que conviene recordar
 
-1. **Paleta de comandos** `Cmd/Ctrl+Shift+P`: casi todo está ahí.
+1. **Paleta de comandos** `Cmd/Ctrl+Shift+P`: casi todas las acciones están aquí.
 2. **Menús contextuales** (teclado: `Shift+F10`): archivos, commits y ramas tienen el suyo.
-3. **Lista de atajos** `F1`; `?` muestra solo la página actual.
+3. **Lista de atajos** `F1`: completa y con búsqueda. `?` muestra solo la página actual.
 
 ## La ventana
 
 ### Barra de título
 
-Nombre, rama y estado, con botones de paleta, Fetch, Pull, Push, actualizar, editor externo, tema y configuración. Sin remoto, Pull y Push están desactivados; añade uno en la página de ramas.
+Nombre, rama y estado, con botones de paleta, Fetch, Pull, Push, actualizar, editor externo, tema y configuración. Sin remoto, Pull y Push están desactivados; añade uno en la sección de remotos de la página Ramas.
 
 ### Barra lateral
 
@@ -91,8 +91,8 @@ Resumen, Editor, Cambios, Historial, Grafo, Ramas, Stash, Etiquetas, Árboles de
 
 ### Barra de estado
 
-- A la izquierda, haz clic en el distintivo de la carpeta para copiar la ruta. Las rutas largas se abrevian. Pasa el puntero por encima para verlas completas. Si falla una operación, haz clic en el resumen del error para ver toda la salida.
-- Derecha: uso de recursos y tareas en curso; después terminal, actividad y recuperación, ajustes del alojamiento Git, atajos, documentación (la brújula) y registro de comandos.
+- A la izquierda, haz clic en el distintivo de la carpeta para copiar la ruta. Las rutas largas se abrevian. Pasa el puntero por encima para verlas completas. Si falla una acción, aparece una línea; haz clic en ella para ver la salida completa.
+- A la derecha: uso de recursos y tareas en curso; después terminal, actividad y recuperación, ajustes del alojamiento Git, atajos de teclado, documentación (la brújula) y registro de comandos.
 
 Clic derecho para ocultar o restaurar botones.
 
@@ -104,18 +104,18 @@ Una por repositorio. `Cmd/Ctrl+W` cierra; `Ctrl+Tab` / `Ctrl+Shift+Tab` cambian.
 
 ### Paleta de comandos
 
-`Cmd/Ctrl+Shift+P`, escribe y pulsa `Enter`. Un comando destructivo solo abre su confirmación. `Ctrl+B` fija un comando.
+Pulsa `Cmd/Ctrl+Shift+P`, escribe y pulsa `Enter`. Un comando destructivo solo abre su confirmación. `Ctrl+B` fija un comando.
 
 Usa estos prefijos para buscar otros elementos:
 
 | Prefijo | Busca |
 | --- | --- |
 | `>` | Solo comandos |
-| `@` | Ramas locales y remotas; Enter cambia |
+| `@` | Ramas locales y remotas; Enter cambia a esa rama |
 | `#` | Commits por mensaje, hash, autor, rama y ruta, p. ej. `#fix by:alice branch:main` |
-| `/` | Archivos cambiados e indexados |
+| `/` | Archivos cambiados y archivos indexados por el editor |
 | `~` | Repositorios recientes |
-| `!` | Comando de shell en la raíz |
+| `!` | Comando de shell en la raíz del repositorio |
 
 ### Teclas generales
 
@@ -126,7 +126,7 @@ Usa estos prefijos para buscar otros elementos:
 | `F5` | Actualizar |
 | `j` / `k` o flechas | Moverse en una lista |
 | `/` | Buscar en la lista |
-| `Tab` / `F6` | Entre controles / paneles |
+| `Tab` / `F6` | Moverse entre controles / paneles |
 | `Ctrl+,` | Configuración |
 | `Ctrl+L` | Registro de comandos |
 | `:` | Comando puntual |
@@ -140,18 +140,18 @@ Abre **Cambios**: archivos preparados y sin preparar, con el diff al lado.
 
 ### El flujo básico
 
-1. `Space` prepara o quita, `a` prepara todo.
+1. `Space` prepara el archivo elegido o lo quita de preparados; `a` prepara todo.
 2. `c` abre el formulario.
-3. `Ctrl+Enter` hace el commit; `A` enmienda el último.
+3. `Ctrl+Enter` hace el commit; `A` enmienda el último con lo preparado.
 4. `P` publica.
 
 ### Solo algunas líneas
 
-Haz clic en los números de línea (Shift para un rango) y **Preparar**. O pulsa `m` para **Seleccionar cambios**: preparar, descartar (con confirmación) o copiar como parche.
+Haz clic en los números de línea del diff (Shift+clic para un rango) y pulsa **Preparar**. O pulsa `m` para **Seleccionar cambios** y trabaja bloque a bloque o línea a línea: prepara, descarta (con confirmación) o copia como parche.
 
 ### Editar en el diff
 
-Haz clic en el lado nuevo de un diff sin preparar. `Cmd/Ctrl+S` guarda, `Esc` sale.
+Haz clic en el código del lado nuevo de un diff sin preparar y escribe. `Cmd/Ctrl+S` guarda, `Esc` sale.
 
 ### Otras acciones
 
@@ -164,17 +164,17 @@ Haz clic en el lado nuevo de un diff sin preparar. `Cmd/Ctrl+S` guarda, `Esc` sa
 | `e` | Abrir en el editor integrado |
 | `y` / `Y` | Copiar ruta relativa / absoluta |
 | `r` / `R` | Marcar revisado / siguiente sin revisar |
-| `Alt+J` / `Alt+K` | Archivo siguiente / anterior |
-| `Ctrl+I` / `M` | Aplicar parche / parche de correo |
+| `Alt+J` / `Alt+K` | Siguiente / anterior archivo con cambios |
+| `Ctrl+I` / `M` | Aplicar un archivo de parche / parche de correo |
 
 Al marcar varios archivos aparece la barra de lote.
 
-Si hay algo que parece una clave, `.env` o un archivo de más de 10 MB, se pregunta antes del commit.
+Si entre lo preparado hay algo que parece una clave o un token, un archivo `.env` o un archivo de más de 10 MB, se te pregunta antes de hacer el commit.
 
 ## Historial y grafo
 
 - **Historial**: commits de la rama actual, con archivos y diffs.
-- **Grafo**: el árbol de ramas, de la actual o de todas.
+- **Grafo**: el grafo de ramas, de la actual o de todas.
 
 Los archivos que abres quedan como pestañas sobre el diff: un clic muestra la vista previa y un doble clic la conserva. **Modo zen**, el botón de arriba a la derecha del diff, lo muestra solo en una ventana grande. Desactiva **Configuración → Comportamiento → Mostrar pestañas sobre los diffs** para tener más espacio.
 
@@ -192,13 +192,13 @@ Elige un commit y pulsa una tecla, o usa su menú. Todo se confirma antes.
 | `F` / `S` | Crear fixup / aplicar fixups |
 | `d` | Eliminar |
 | `Ctrl+J` / `Ctrl+K` | Reordenar |
-| `t` | Revert |
+| `t` | Revertir |
 | `C` y luego `V` | Copiar commits y hacer cherry-pick |
 | `n` / `T` | Rama / etiqueta desde aquí |
 | `Space` | Cambiar a este commit |
 | `y` | Copiar el hash |
 
-Selecciona varios con casillas o `Ctrl+Space` y usa **Acciones en lote**. Reescribir exige commits consecutivos de la rama actual.
+Selecciona varios con casillas o `Ctrl+Space` y usa **Acciones en lote**. Para reescribir, los commits deben ser consecutivos y estar en la rama actual.
 
 ### Bisect
 
@@ -208,7 +208,7 @@ Para automatizar las pruebas, escribe un comando en **Comando de prueba** y puls
 
 ### Parche personalizado
 
-`Ctrl+B` sobre un commit o archivo histórico lo añade; `B` lo revisa. Expórtalo, aplícalo o envíalo a otro árbol de trabajo.
+`Ctrl+B` sobre un commit o un archivo histórico lo añade al parche personalizado. `B` permite revisarlo; después, expórtalo, aplícalo al árbol de trabajo o envíalo a otro. El historial no se reescribe.
 
 ### Comparar dos revisiones
 
@@ -216,7 +216,7 @@ Abre **Comparar refs** (o `W`) y elige dos ramas, etiquetas o commits.
 
 ### Historia de archivos y líneas
 
-El menú de un archivo ofrece historial y blame. En el editor, selecciona líneas y elige **Historial de estas líneas**.
+El menú de un archivo ofrece historial y blame. En el editor, selecciona líneas, haz clic derecho y elige **Historial de estas líneas**.
 
 ## Ramas, remotos y etiquetas
 
@@ -234,7 +234,7 @@ El menú de un archivo ofrece historial y blame. En el editor, selecciona línea
 | `u` | Quitar upstream |
 | `Shift+G` | Abrir su pull request en el navegador |
 
-Se puede fusionar por defecto, solo fast-forward, con commit de fusión o squash. Antes de confirmar se indican los conflictos (Git 2.38 o superior).
+Se puede fusionar por defecto, solo fast-forward, con commit de fusión o squash. Antes de confirmar, el diálogo indica si es posible un fast-forward y qué archivos tendrían conflictos (Git 2.38 o superior).
 
 El menú contextual de una rama ofrece otras opciones.
 
@@ -242,31 +242,31 @@ El menú contextual de una rama ofrece otras opciones.
 - **Hacer rebase sobre el último commit (con copia de seguridad)** guarda una copia de la rama actual y la actualiza a partir de su rama base.
 - **Copia de seguridad** crea una copia de la rama con otro nombre sin cambiar de rama.
 
-En la parte superior de la lista, **Seleccionar varias ramas** permite eliminar varias ramas locales o remotas a la vez. Con **Sincronizar la pila de ramas** puedes revisar y actualizar en conjunto las ramas apiladas. Si desaparece una rama de seguimiento, aparece **Eliminar ramas cuyo upstream ya no existe**.
+En la parte superior de la lista, **Seleccionar varias ramas** permite eliminar varias ramas locales o remotas a la vez. Con **Sincronizar la pila de ramas** puedes revisar y actualizar en conjunto las ramas apiladas. Cuando una rama se queda sin upstream, aparece **Eliminar ramas cuyo upstream ya no existe**.
 
 ### Remotos
 
-En **Ramas**, usa el botón junto a **Remoto** para añadir un remoto. En el menú `⋯` puedes obtener los cambios de cada remoto, editarlo, abrirlo o eliminarlo.
+En el encabezado **Remoto** de la página Ramas, un botón añade un remoto; el menú `⋯` permite hacer fetch, editar, abrir o eliminar cada uno.
 
 En una rama remota, pulsa `Space` y confirma para pasar al estado de HEAD separado. Si quieres trabajar en una rama local, elige **Hacer fetch y cambiar de rama** en el menú. Pulsa `u` para establecer la rama remota como upstream.
 
-La aplicación hace fetch en segundo plano; ajústalo en **Configuración → Comportamiento**.
+La aplicación hace fetch en segundo plano cuando está inactiva; configura el intervalo y la poda en **Configuración → Comportamiento**.
 
 ### Etiquetas
 
-`n` crea, `d` elimina, `P` publica la elegida, `A` todas. Admite selección múltiple.
+`n` crea, `d` elimina, `P` publica la elegida, `A` publica todas. Admite selección múltiple.
 
 ## Stash, árboles de trabajo y submódulos
 
 ### Stash
 
-`s` en Cambios. En **Stash**: `Space` aplica, `g` hace pop, `d` descarta, `r` renombra.
+`s` en Cambios. En **Stash**: `Space` aplica, `g` hace pop, `d` elimina, `r` renombra.
 
 ### Árboles de trabajo
 
 Varias copias de un repositorio para trabajar en ramas en paralelo.
 
-`n` nuevo, `Space` abrir, `e` editor externo, `t` terminal, `m` mover, `l` bloquear, `r` reparar, `p` podar, `d` quitar, `Shift+D` forzar (se confirma aparte; revisa la ruta y los cambios sin commit).
+`n` nuevo, `Space` abrir, `e` editor externo, `t` terminal, `m` mover, `l` bloquear, `r` reparar, `p` podar, `d` quitar, `Shift+D` eliminar a la fuerza (se confirma aparte; revisa la ruta y los cambios sin commit).
 
 **Enviar archivo al worktree** copia un cambio a otro árbol, comprobando conflictos antes de escribir.
 
@@ -276,9 +276,9 @@ Varias copias de un repositorio para trabajar en ramas en paralelo.
 
 ## Resolver conflictos
 
-Cuando una fusión, rebase o cherry-pick choca:
+Cuando una fusión, un rebase o un cherry-pick genera conflictos:
 
-1. Abre el archivo en **Cambios**.
+1. Abre el archivo en conflicto en **Cambios**.
 2. En cada bloque toma el actual, el entrante o ambos, compara con la base o edita.
 3. Prepara cada archivo resuelto.
 4. Pulsa **Continuar**, o **Abortar**.
@@ -290,74 +290,74 @@ Cuando una fusión, rebase o cherry-pick choca:
 | `Alt+3` / `Alt+4` | Entrante / ambos |
 | `Alt+Z` | Deshacer la última elección |
 
-El estilo de los botones se elige en **Configuración → Comportamiento**.
+Elige iconos, etiquetas o modo guiado en **Configuración → Comportamiento**.
 
 ## Deshacer y recuperar
 
 - **Deshacer / rehacer**. Pulsa `z` para deshacer la última operación de Git que lo permita y `Z` para rehacerla. En jj, usa **Deshacer** y **Rehacer** en el **Registro de operaciones**.
-- **Reflog**: ver estados anteriores y crear rama, cambiar o resetear.
-- **Diario de seguridad**: puntos de restauración de commits, fusiones, descartes y resets. Desactivado por defecto; actívalo en **Actividad y recuperación** o en Configuración.
+- **Reflog**: consulta estados anteriores; crea una rama, haz checkout o restablece desde ellos.
+- **Diario de seguridad**: puntos de restauración de commits, fusiones, descartes, resets y más; todos se pueden deshacer. Desactivado por defecto; actívalo en **Actividad y recuperación** o en Configuración.
 
-Si el repositorio cambió desde entonces, no se deshace.
+No se puede deshacer si el repositorio ha cambiado desde entonces, para no sobrescribir trabajo más reciente.
 
-El **registro de comandos** (`Ctrl+L`) guarda cada comando Git. El **centro de actividad** (`Cmd/Ctrl+Shift+A`) reúne todos los repositorios.
+El **registro de comandos** (`Ctrl+L`) guarda cada comando de Git y su salida. El **Centro de actividad** (`Cmd/Ctrl+Shift+A`) reúne comandos, tareas y avisos de todos los repositorios.
 
 ## Pull requests
 
 GitHub, GitLab, Bitbucket y Gitea / Forgejo, incluidos servidores propios.
 
-1. En **Configuración del alojamiento de Git** (barra de estado) indica servidor, proyecto y token. El token se guarda en el llavero; también sirve tu sesión de `gh` / `glab`.
-2. En **Pull Request** filtra y lee conversación, diffs y comprobaciones.
+1. Abre **Configuración del alojamiento de Git** en la barra de estado e indica el servidor, el proyecto y el token. Los tokens se guardan en el llavero del sistema. GitHub y GitLab pueden reutilizar tu sesión de `gh` / `glab`.
+2. Abre **Pull Request** en la barra lateral para filtrar solicitudes y leer sus conversaciones, diffs y comprobaciones.
 3. `Shift+G` en una rama abre su solicitud en el navegador.
 
 Dentro de la aplicación sirven sobre todo para leer y revisar.
 
 ## Jujutsu (jj)
 
-Funciona con repositorios solo `.jj` y compartidos con `.git`. Instala jj antes.
+Funciona tanto con repositorios que solo tienen `.jj` como con los que también tienen `.git`. Instala jj antes.
 
 ### Cambiar entre jj y Git
 
-En un repositorio donde conviven Git y jj, el distintivo **Jujutsu-repo** de la barra de título indica que estás usando jj. Elige **Abrir con Git** en su menú. El distintivo cambiará a **Git-repo** y podrás usarlo para volver a jj. La aplicación recuerda tu elección para cada repositorio. Los repositorios que solo tienen `.jj` siempre usan jj.
+En un repositorio donde conviven Git y jj, la insignia **Jujutsu-repo** de la barra de título indica que estás usando jj. Elige **Abrir con Git** en su menú. La insignia cambiará a **Git-repo** y podrás usarla para volver a jj. La aplicación recuerda tu elección para cada repositorio. Los repositorios que solo tienen `.jj` siempre usan jj.
 
 ### Trabajo diario
 
-- **Cambios** muestra el commit de la copia de trabajo `@`. No hay área de preparación. Con **Editar descripción** puedes modificar la descripción. **Commit** finaliza el cambio actual e inicia uno nuevo.
+- **Cambios** muestra el commit de la copia de trabajo `@`. No hay área de preparación. **Editar descripción** la modifica. **Commit** finaliza el cambio actual e inicia uno nuevo.
 - Usa **Seleccionar cambios**, encima de la vista de diferencias, para mover bloques o líneas al cambio padre, separarlos en un cambio nuevo o descartarlos.
-- En el menú de un commit, **Reescribir cambio** ofrece opciones como rebase, squash, split, abandon, duplicate y absorb.
+- En el menú de un commit, **Reescribir cambio** ofrece opciones como hacer rebase o squash, dividir, abandonar, duplicar y absorber.
 - **Marcadores** sustituye a Ramas y **Registro de operaciones** a Reflog. Desde el registro puedes deshacer y rehacer operaciones.
 - Para publicar, crea o mueve un marcador, elige **Enviar marcador**, revisa el resultado de la simulación y confirma el envío.
 
-El menú de la insignia también permite gestionar los espacios de trabajo y las rutas de inclusión parcial, y consultar los diagnósticos de jj. Para añadir jj a un repositorio Git, ejecuta **Configurar jj aquí** desde la paleta de comandos.
+El menú de la insignia también permite gestionar los espacios de trabajo y las rutas dispersas, y consultar los diagnósticos de jj. Para añadir jj a un repositorio Git, ejecuta **Configurar jj aquí** desde la paleta de comandos.
 
 ## Editor y búsqueda
 
 ### Editor
 
 - `Cmd/Ctrl+P` apertura rápida, `Cmd/Ctrl+S` guardar, `Cmd/Ctrl+W` cerrar la pestaña.
-- Resaltado, servidores de lenguaje (**Configuración → LSP**), blame y Markdown.
+- Resaltado de sintaxis, servidores de lenguaje (**Configuración → LSP**), blame, vista previa y edición de Markdown.
 - Clic derecho en el árbol para crear, renombrar o eliminar; arrastra para mover.
-- **Dar formato al documento** en el menú del código; `Cmd/Ctrl+Alt+C` copia una referencia de línea.
+- Haz clic derecho en el código para **Dar formato al documento**; `Cmd/Ctrl+Alt+C` copia una referencia de línea.
 
 ### Buscar en el proyecto
 
-`Cmd/Ctrl+Shift+F`, con mayúsculas, palabra completa, expresiones regulares y carpetas. Los repositorios locales se indexan con Zoekt; se desactiva en **Configuración → Editor**.
+`Cmd/Ctrl+Shift+F` en el editor, con distinción de mayúsculas y minúsculas, palabra completa, expresiones regulares y carpetas. Los repositorios locales se indexan con Zoekt de forma predeterminada; desactívalo o excluye carpetas en **Configuración → Editor**.
 
 ## Terminal y SSH
 
 ### Terminal
 
-`` Ctrl+` `` o el botón de estado. Se acopla abajo, izquierda, derecha o arriba, con pestañas y divisiones; `Ctrl+F` busca. Sigue ejecutándose oculta.
+`` Ctrl+` `` o el botón de la barra de estado. Se acopla abajo, izquierda, derecha o arriba, con pestañas y divisiones; `Ctrl+F` busca. Los shells siguen ejecutándose aunque esté oculta.
 
 ### Espacios SSH
 
-Añade un perfil con **Conectar por SSH**: ssh-agent, clave privada o contraseña. Git, archivos, búsqueda y terminales corren en el host remoto. Una clave de host nueva debe confirmarse.
+Añade un perfil con **Conectar por SSH** en Inicio: ssh-agent, clave privada o contraseña. Git, archivos, búsqueda y terminales se ejecutan en el host remoto. Una clave de host nueva debe confirmarse.
 
 ## Tareas de agente
 
-Cada agente de programación con su propio árbol de trabajo.
+Da a cada agente de programación su propio árbol de trabajo.
 
-1. Muéstralas en **Configuración → Espacio de trabajo → Secciones del espacio de trabajo**.
+1. Muestra las **tareas de agente** en **Configuración → Espacio de trabajo → Secciones del espacio de trabajo**.
 2. `n` crea, `r` inicia o reanuda, `o` abre su árbol.
 3. Revisa los cambios en la aplicación.
 
@@ -367,11 +367,11 @@ Hay una CLI y RPC locales para automatizar.
 
 ### Resumen del repositorio
 
-La primera página: pendientes, estado, colaboradores, mapa de calor, cambios de código y salud de las ramas.
+La primera página de la barra lateral responde a «¿qué hay que hacer?»: elementos pendientes, estado del árbol de trabajo, colaboradores, mapa de calor de commits, cambios de código y salud de las ramas (fusionadas, obsoletas, muy atrasadas).
 
 ### Varios repositorios
 
-**Resumen** en Inicio muestra los commits recientes de varios a la vez. Solo lee.
+**Resumen** en Inicio muestra los commits recientes de varios repositorios a la vez. Solo lee; no cambia ni descarga nada.
 
 ## Configuración
 
@@ -379,29 +379,29 @@ La primera página: pendientes, estado, colaboradores, mapa de calor, cambios de
 
 | Página | Contenido |
 | --- | --- |
-| Apariencia | Tema, color, idioma, fondo de Inicio |
-| Tipografía | Fuentes, tamaños, espaciado |
-| Comportamiento | Diffs, fetch automático, atajos |
+| Apariencia | Tema, color de acento, idioma de la interfaz, fondo de Inicio |
+| Tipografía | Fuentes, tamaños, espaciado y radio |
+| Comportamiento | Presentación de diffs, fetch en segundo plano, atajos |
 | Editor | Integrado o externo |
 | LSP | Servidores de lenguaje |
-| Espacio de trabajo | Páginas, botones, terminal, página inicial |
-| Caché | Índices y avatares |
+| Espacio de trabajo | Páginas y su orden, botones de la barra de herramientas, posición del terminal y página inicial |
+| Caché | Índices de búsqueda y avatares |
 | Comandos | Comandos propios |
-| Perfiles SSH | Conexiones |
-| Actualizaciones | Versión |
+| Perfiles SSH | Conexiones SSH |
+| Actualizaciones | Versión y actualizaciones |
 
-Los **Comandos personalizados** admiten `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` y atajos.
+Los **Comandos personalizados** expanden `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` y más, y pueden tener atajos.
 
-Si un repositorio grande va lento, ejecuta **Optimizar el rendimiento del repositorio**.
+Si un repositorio muy grande va lento, ejecuta **Optimizar el rendimiento del repositorio** desde la Paleta de comandos.
 
 ## Preguntas frecuentes
 
-**¿Por qué falló una acción?** Haz clic en la línea roja o abre el registro con `Ctrl+L`.
+**¿Por qué falló una acción?** Haz clic en la línea roja de la barra de estado o abre el registro de comandos con `Ctrl+L`.
 
-**¿Un atajo no responde?** Comprueba que no haya un campo de texto activo, pulsa `?` y revisa que los atajos estén activados.
+**¿Un atajo no responde?** Comprueba que ningún campo de texto tenga el foco, pulsa `?` para ver las teclas del panel y revisa que los atajos estén activados en Configuración.
 
-**¿Falta una página o un botón?** Restáuralo en **Configuración → Espacio de trabajo**.
+**¿Falta una página o un botón?** Restáuralo en **Configuración → Espacio de trabajo**; los botones de la barra de estado, también con clic derecho.
 
-**¿La página de Pull Request pide configuración?** No es un error: configura una cuenta.
+**¿La página de Pull Request pide configuración?** No es un error: configura una cuenta de alojamiento de Git.
 
 **¿macOS dice que la app está dañada?** Aún no está notarizada. Muévela a Aplicaciones y elige **Abrir de todos modos** en **Ajustes del Sistema → Privacidad y seguridad**.

@@ -15,9 +15,9 @@ var koreanEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.EmojiList = "이모지"
 	m.Find, m.FindPlaceholder, m.ReplacePlaceholder = "찾기", "찾기", "바꿀 내용"
 	m.ReplaceOne, m.ReplaceAll = "바꾸기", "모두 바꾸기"
-	m.MatchCase, m.WholeWord, m.UseRegex = "대소문자 구분", "단어 단위 일치", "정규식"
-	m.PreviousMatch, m.NextMatch, m.CloseFind = "이전", "다음", "찾기 닫기"
-	m.ToggleReplace, m.NoMatches, m.InvalidRegex = "바꾸기 표시", "결과 없음", "잘못된 식"
+	m.MatchCase, m.WholeWord, m.UseRegex = "대소문자 구분", "단어 단위 일치", "정규식 사용"
+	m.PreviousMatch, m.NextMatch, m.CloseFind = "이전 결과", "다음 결과", "찾기 닫기"
+	m.ToggleReplace, m.NoMatches, m.InvalidRegex = "바꾸기 표시", "결과 없음", "잘못된 정규식"
 	m.MatchCount, m.MatchCountMore = "%d / %d", "%d / %d+"
 	m.Formula, m.FormulaPreview, m.EmptyFormula = "수식", "수식 미리보기", "빈 수식"
 	m.GoToFootnote, m.GoToReference, m.NoHeadings = "각주로 이동", "참조 위치로 돌아가기", "목차: 아직 제목이 없습니다"
@@ -34,10 +34,12 @@ var koreanEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.AlignLeft, m.AlignCenter, m.AlignRight, m.Justify = "왼쪽 맞춤", "가운데 맞춤", "오른쪽 맞춤", "양쪽 맞춤"
 	m.AddImage, m.Add = "이미지 추가", "추가"
 	m.ZoomOut, m.ZoomLevel, m.ResetZoom, m.ZoomIn = "축소", "확대 비율", "확대 비율 초기화", "확대"
+	m.LineHeight, m.DecreaseLineHeight, m.IncreaseLineHeight = "줄 높이", "줄 높이 줄이기", "줄 높이 늘리기"
+	m.FontSize, m.DecreaseFontSize, m.IncreaseFontSize = "글꼴 크기", "글꼴 크기 줄이기", "글꼴 크기 늘리기"
 
 	m.LinkURL, m.Apply, m.Open, m.Remove, m.Cancel = "URL", "적용", "열기", "제거", "취소"
 
-	m.TurnInto, m.CodeInline, m.TextAndHighlight = "바꾸기", "코드", "글자색 및 형광펜 색"
+	m.TurnInto, m.CodeInline, m.TextAndHighlight = "전환", "코드", "글자색과 형광펜 색"
 	m.SelectionFormatting = "선택 영역 서식"
 	m.HighlightColor, m.SetHighlightColor, m.DefaultYellow = "형광펜 색", "형광펜 색 설정", "기본 노랑"
 	m.TextColor, m.BackgroundColor = "글자색", "배경색"
@@ -46,10 +48,10 @@ var koreanEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 		Blue: "파랑", Purple: "보라", Pink: "분홍", Red: "빨강"}
 
 	m.PlainText, m.CodeLanguageOf, m.ChangeCodeLanguage = "일반 텍스트", "코드 언어: %s", "코드 언어 변경"
-	m.OtherLanguage, m.CodeLanguage, m.Language = "다른 언어", "코드 언어", "언어"
+	m.OtherLanguage, m.CodeLanguage, m.Language = "다른 언어…", "코드 언어", "언어"
 
-	m.BlockMenu, m.BlockMenuTip = "블록 메뉴 및 끌기", "클릭하면 옵션이 열리고, 누른 채로 끌면 이동합니다."
-	m.BlockColor, m.BlockTurnInto, m.ResetFormatting = "색", "바꾸기", "서식 지우기"
+	m.BlockMenu, m.BlockMenuTip = "블록 메뉴와 끌기", "클릭하면 옵션이 열리고, 누른 채로 끌면 이동합니다."
+	m.BlockColor, m.BlockTurnInto, m.ResetFormatting = "색", "전환", "서식 지우기"
 	m.DuplicateNode, m.CopyToClipboard, m.CopyAnchorLink = "블록 복제", "클립보드에 복사", "앵커 링크 복사"
 	m.Delete, m.InsertBlockBelow = "삭제", "아래에 블록 삽입"
 	m.SlashStyle, m.SlashFilterHint, m.SlashFilter = "스타일", "필터…", "필터"
@@ -59,18 +61,18 @@ var koreanEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 		{Title: "제목 1", Description: "큰 제목", Keywords: "h1 title heading 제목", Kind: mdeditor.SlashHeading, Level: 1},
 		{Title: "제목 2", Description: "중간 제목", Keywords: "h2 heading 제목", Kind: mdeditor.SlashHeading, Level: 2},
 		{Title: "제목 3", Description: "작은 제목", Keywords: "h3 heading 제목", Kind: mdeditor.SlashHeading, Level: 3},
-		{Title: "글머리 기호 목록", Description: "글머리 기호 목록 항목", Keywords: "bullet unordered 목록 글머리", Kind: mdeditor.SlashBullet},
-		{Title: "번호 매기기 목록", Description: "번호 목록 항목", Keywords: "number ordered 목록 번호", Kind: mdeditor.SlashNumbered},
+		{Title: "글머리 기호 목록", Description: "순서 없는 목록 항목", Keywords: "bullet unordered 목록 글머리", Kind: mdeditor.SlashBullet},
+		{Title: "번호 매기기 목록", Description: "순서 있는 목록 항목", Keywords: "number ordered 목록 번호", Kind: mdeditor.SlashNumbered},
 		{Title: "작업", Description: "할 일 항목", Keywords: "todo check task 작업 할일", Kind: mdeditor.SlashTask},
 		{Title: "인용", Description: "인용 블록", Keywords: "quote 인용", Kind: mdeditor.SlashQuote},
-		{Title: "코드", Description: "펜스 코드 블록", Keywords: "code pre monospace 코드", Kind: mdeditor.SlashCode},
+		{Title: "코드", Description: "펜스로 감싼 코드 블록", Keywords: "code pre monospace 코드", Kind: mdeditor.SlashCode},
 		{Title: "표", Description: "행과 열 수 선택", Keywords: "table 표", Kind: mdeditor.SlashTable},
 		{Title: "구분선", Description: "가로 구분선", Keywords: "divider rule hr separator 구분선", Kind: mdeditor.SlashRule},
 		{Title: "이미지", Description: "이미지를 선택하세요", Keywords: "image picture photo upload 이미지 사진", Kind: mdeditor.SlashImage},
 		{Title: "콜아웃", Description: "강조해 표시하는 메모", Keywords: "callout note alert info 콜아웃 메모", Kind: mdeditor.SlashCallout, Callout: "NOTE"},
 		{Title: "수식", Description: "TeX 수식", Keywords: "math equation latex tex 수식", Kind: mdeditor.SlashMath},
 		{Title: "각주", Description: "문서 끝의 주석", Keywords: "footnote reference 각주 주석", Kind: mdeditor.SlashFootnote},
-		{Title: "목차", Description: "각 제목으로 가는 링크", Keywords: "toc contents outline 목차 개요", Kind: mdeditor.SlashContents},
+		{Title: "목차", Description: "각 제목으로 이동하는 링크", Keywords: "toc contents outline 목차 개요", Kind: mdeditor.SlashContents},
 	}
 
 	m.TableSize, m.Rows, m.Columns = "표 크기", "행 수", "열 수"
@@ -89,10 +91,10 @@ var koreanEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.AddImageDialog, m.AddImagesDialog, m.AndMore = "이미지 추가", "이미지 %d개 추가", "외 %d개"
 	m.CopyIntoFolder, m.ImageFolder = "폴더에 복사", "이미지 폴더"
 	m.FolderHint, m.FolderCreated = "문서가 있는 폴더를 기준으로 하며, 없으면 자동으로 만듭니다.", "없으면 자동으로 만들며, 문서의 링크는 상대 경로를 유지합니다."
-	m.NameByContent, m.DontAskAgain = "내용 기준으로 이름 지정(같은 이미지는 하나만 저장)", "앞으로 묻지 않고 바로 추가"
+	m.NameByContent, m.DontAskAgain = "내용을 기준으로 이름 지정(같은 이미지는 하나만 저장)", "다시 묻지 않기"
 	m.Settings, m.Done, m.Save, m.AddWithoutAsking = "설정", "완료", "저장", "추가할 때 묻지 않기"
 	m.FolderNote = "이후에 붙여넣는 이미지와 복사해 넣는 파일에 사용합니다. 이미 추가한 것은 그대로 둡니다."
-	m.DocumentImages, m.SearchImages, m.NoImages = "문서의 이미지(%d)", "이미지 검색", "아직 이미지가 없습니다"
+	m.DocumentImages, m.SearchImages, m.NoImages = "이 문서의 이미지(%d)", "이미지 검색", "아직 이미지가 없습니다"
 	m.UnnamedImage, m.ShowInDocument, m.EditImage = "이름 없는 이미지", "문서에서 위치 보기", "이름과 주소 수정"
 	m.ImageName, m.ImageAddress = "이름", "주소"
 	m.NotAnImage, m.ImagesBusy = "%s은(는) 이미지가 아닙니다", "이미지를 아직 추가하는 중입니다"
