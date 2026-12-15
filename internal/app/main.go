@@ -135,7 +135,9 @@ type app struct {
 	keyboardPanes      []keyboardPane
 	keyboardHandles    map[string]*ui.Element
 	keyboardFocus      string
-	keyboardOrigin     map[string]string
+	// focusOptions are how focusPendingPane focuses; see focusPaneInPlace.
+	focusOptions   []ui.FocusOptions
+	keyboardOrigin map[string]string
 	// The panes and stops where they sat when last read (layoutKeys): each
 	// run of buttons side by side is one keyboard stop. paneEntries are the
 	// panes the views made, and keyWindow their window.

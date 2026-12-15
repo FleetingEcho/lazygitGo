@@ -68,6 +68,13 @@ func (a *app) focusPane(id string) {
 	a.focusPendingPane(false)
 }
 
+// focusPaneInPlace is focusPane without scrolling the pane into view.
+func (a *app) focusPaneInPlace(id string) {
+	a.focusOptions = []ui.FocusOptions{{PreventScroll: true}}
+	defer func() { a.focusOptions = nil }()
+	a.focusPane(id)
+}
+
 // focusPendingPane focuses the pane asked for. After a frame has drawn the page
 // (settled), a pane that is not there and not loading is given up for the
 // page's first one.
@@ -83,12 +90,12 @@ func (a *app) focusPendingPane(settled bool) {
 			if !ok || !element.Valid() {
 				return false
 			}
-			element.Focus()
+			element.Focus(a.focusOptions...)
 			return element.FocusWithin()
 		}
 		for _, p := range a.visibleKeyboardPanes() {
 			if p.id == id && p.handle != nil {
-				p.handle.Focus()
+				p.handle.Focus(a.focusOptions...)
 				return p.handle.FocusWithin()
 			}
 		}
