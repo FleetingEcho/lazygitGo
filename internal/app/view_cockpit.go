@@ -1348,8 +1348,15 @@ func (a *app) cockpitContributorsBody(wide bool) {
 	summary := state.summary
 	statsColumn := func() {
 		caption := trf("of %d contributors were active", stats.Total)
-		if state.windowed {
+		switch {
+		case state.windowed && stats.Active == 1:
+			caption = tr("contributor was active")
+		case state.windowed:
 			caption = tr("contributors were active")
+		case stats.Total == 1:
+			caption = tr("of 1 contributor was active")
+		case stats.Active == 1:
+			caption = trf("of %d contributors was active", stats.Total)
 		}
 		cockpitMetric(fmt.Sprintf("%d", stats.Active), caption, s.Palette.Text)
 		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
@@ -1395,7 +1402,18 @@ func (a *app) cockpitContributorsBody(wide bool) {
 		case !a.settings.ContributorsList && len(stats.Top) > cockpitTopContributors:
 			heading = trf("Top 4 of %d active · their share of commits %s", len(stats.Top), fmt.Sprintf("%d%%", stats.TopShare))
 		}
+		few := !a.settings.ContributorsList && len(stats.Top) <= cockpitFewContributors
+		switch {
+		case few && len(stats.Top) == 1:
+			heading = tr("Only contributor in this period")
+		case few:
+			heading = trf("Most active · %d people", len(stats.Top))
+		}
 		ui.Text(heading).Style(s.FontWeight(s.Bold), smallText(1))
+		if few {
+			a.cockpitFewContributors(stats, period.days, open)
+			return
+		}
 		if a.settings.ContributorsList {
 			a.cockpitContributorList(stats.Top[:min(len(stats.Top), cockpitListContributors)], open)
 			return
@@ -1411,10 +1429,10 @@ func (a *app) cockpitContributorsBody(wide bool) {
 			avatar, numberSize = 30, 16
 			padding, gap = s.Padding(6, 8), 7
 		}
-		card := func(rank int, share contributorShare, grow float32) {
+		card := func(rank int, share contributorShare) {
 			name := authorLabel(share.Contributor.Name, share.Contributor.Email)
 			button := navButtonBase().Role(ui.RoleOption).Label(name + " — " + contributorCountLabel(share.Commits))
-			button.Style(s.Width(0), s.Grow(grow), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(cockpitContributorCardMinHeight), s.Gap(gap), padding,
+			button.Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(cockpitContributorCardMinHeight), s.Gap(gap), padding,
 				s.Align(s.Center), s.Justify(s.Center), cockpitRadius(2), s.Background(s.Palette.SurfaceHover.Alpha(0.22)),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.7)),
 				s.Hover(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.Accent.Alpha(0.45))))
@@ -1446,21 +1464,14 @@ func (a *app) cockpitContributorsBody(wide bool) {
 				})
 			})
 		}
-		// The cards sit in the middle of the room they have, however few they
-		// are: a card alone on its row keeps the width of the others.
+		// The cards sit in the middle of the room they have.
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Justify(s.Center), s.Gap(8)).Children(func() {
 			for start := 0; start < len(people); start += columns {
 				pair := people[start:min(start+columns, len(people))]
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.NoShrink(true),
 					s.MinHeight(cockpitContributorCardMinHeight), s.MaxHeight(cockpitContributorCardHeight), s.Gap(8), s.Align(s.Stretch)).Children(func() {
-					if len(pair) < columns {
-						ui.Box().Style(s.Width(0), s.Grow(1))
-						card(start+1, pair[0], 2)
-						ui.Box().Style(s.Width(0), s.Grow(1))
-						return
-					}
 					for offset, share := range pair {
-						card(start+offset+1, share, 1)
+						card(start+offset+1, share)
 					}
 				})
 			}

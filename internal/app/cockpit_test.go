@@ -359,7 +359,7 @@ func TestOverviewShowsContributorStatistics(t *testing.T) {
 	h.waitFor(t, "the contributor statistics", func() bool { return h.app.cockpit.contributors.loaded })
 	h.refresh()
 	texts := h.texts()
-	for _, want := range []string{"Contributors", "Most active", "3 commits"} {
+	for _, want := range []string{"Contributors", "Most active · 2 people", "3 commits"} {
 		if !slices.Contains(texts, want) {
 			t.Errorf("Overview is missing %q: %q", want, texts)
 		}
@@ -889,28 +889,51 @@ func TestOverviewContributorCardsKeepTheirGaps(t *testing.T) {
 }
 
 // Fewer than four people sit in the middle of the room the cards have.
-func TestOverviewFewContributorCardsAreCentred(t *testing.T) {
-	full := overviewWithPeople(t, 4, 1600, 2400)
-	left, right := personCard(t, full, 1, 4), personCard(t, full, 4, 4)
-	midX, midY := (left.X+right.X+right.W)/2, (left.Y+right.Y+right.H)/2
-	for people := 1; people <= 3; people++ {
-		h := overviewWithPeople(t, people, 1600, 2400)
-		first := personCard(t, h, 1, people)
-		last := personCard(t, h, people, people)
-		x := (first.X + first.W/2)
-		if people == 2 {
-			x = (first.X + last.X + last.W) / 2
+// One to three people fill the ranking's half of the card: a profile, or a row
+// each with their share, none cut off.
+func TestOverviewFewContributorsFillTheCard(t *testing.T) {
+	for _, size := range [][2]float32{{1040, 700}, {1280, 560}, {1280, 800}, {1600, 2400}, {2560, 1300}} {
+		for people := 1; people <= cockpitFewContributors; people++ {
+			h := overviewWithPeople(t, people, size[0], size[1])
+			card, ok := h.tester.Find("Contributors")
+			if !ok {
+				t.Fatal("no Contributors card")
+			}
+			var last ui.Rect
+			for rank := 1; rank <= people; rank++ {
+				row := personCard(t, h, rank, people)
+				least := float32(50)
+				if people == 1 {
+					least = 115
+				}
+				if row.H < least-1 || row.Y+row.H > card.Y+card.H+1 || (rank > 1 && row.Y < last.Y+last.H) {
+					t.Errorf("%.0fx%.0f, %d people: person %d is squeezed or cut off: %+v after %+v, card %+v",
+						size[0], size[1], people, rank, row, last, card)
+				}
+				last = row
+			}
 		}
-		if people == 3 {
-			x = last.X + last.W/2
+	}
+	h := overviewWithPeople(t, 1, 1280, 800)
+	for _, text := range []string{"Only contributor in this period", "100% of the period's commits", "1 / 7", "Active days", "Last commit", "Commits per active day", "contributor was active"} {
+		if !h.tester.HasText(text) {
+			t.Errorf("%q is missing: %q", text, h.texts())
 		}
-		y := (first.Y + last.Y + last.H) / 2
-		if x < midX-3 || x > midX+3 || y < midY-3 || y > midY+3 {
-			t.Errorf("%d people are centred on %.0f,%.0f, want %.0f,%.0f (%+v %+v)", people, x, y, midX, midY, first, last)
+	}
+	h = overviewWithPeople(t, 2, 1280, 800)
+	for _, text := range []string{"Most active · 2 people", "66%", "33%"} {
+		if !h.tester.HasText(text) {
+			t.Errorf("%q is missing: %q", text, h.texts())
 		}
-		if first.H > cockpitContributorCardHeight+1 || first.W > left.W+14 {
-			t.Errorf("%d people: a card grew to %+v, four have %+v", people, first, left)
-		}
+	}
+}
+
+func TestContributorActiveDays(t *testing.T) {
+	zone := time.UTC
+	at := func(day, hour int) int64 { return time.Date(2026, 12, day, hour, 0, 0, 0, zone).Unix() }
+	days, last := activeDays([]int64{at(1, 9), at(2, 9), at(2, 23), at(4, 1), at(9, 1)}, at(2, 0), at(8, 0), zone)
+	if days != 2 || last != at(4, 1) {
+		t.Fatalf("activeDays = %d days, newest %v", days, time.Unix(last, 0).In(zone))
 	}
 }
 
