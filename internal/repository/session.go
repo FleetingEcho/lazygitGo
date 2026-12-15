@@ -31,6 +31,8 @@ type gitSession struct {
 	// arrive with StatsPending set, and the caller asks CommitLineStats for the
 	// ones it shows. See SetDeferCommitStats.
 	deferCommitStats atomic.Bool
+	// lineSeen are the commits the line history read last gave (line_history_blame.go).
+	lineSeen lineHistorySeen
 	// topologicalHistory makes the all-refs commit reads order parents after all
 	// their children, which the Graph needs. Off, Git stops after the newest
 	// commits instead of walking the whole history first. See
