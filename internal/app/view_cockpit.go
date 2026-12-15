@@ -24,6 +24,8 @@ type cockpitUIState struct {
 	// tileFit says a card stacked on its own is as high as its content, instead
 	// of taking an equal share of the column's height.
 	tileFit bool
+	// tileMinHeight is the least height of a tile whose content does not give it.
+	tileMinHeight float32
 	// width is the Overview's measured width, so charts can size their bars to it.
 	width float32
 	// contributors is the history statistics the Overview's Contributors card
@@ -824,6 +826,9 @@ func (a *app) cockpitCardWithBadge(id, title string, icon *ui.SVG, badge, action
 	default:
 		card.Style(s.Width(s.Fill), s.Grow(1), s.NoShrink(true))
 	}
+	if a.cockpit.tileMinHeight > 0 {
+		card.Style(s.MinHeight(a.cockpit.tileMinHeight))
+	}
 	a.cockpitCardKeys(id, islandCard(card).Label(tr(title))).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7), s.NoShrink(true), s.Wrap(true)).Children(func() {
 			ui.Box().Style(s.Width(20), s.Height(20), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
@@ -1310,7 +1315,10 @@ func (a *app) cockpitContributorsCard(wide bool) {
 	// A narrow card is as high as its figures and chart, so nothing is squeezed
 	// into overlapping.
 	a.cockpit.tileFit = !wide
-	defer func() { a.cockpit.tileFit = false }()
+	if wide {
+		a.cockpit.tileMinHeight = cockpitContributorsMinHeight
+	}
+	defer func() { a.cockpit.tileFit, a.cockpit.tileMinHeight = false, 0 }()
 	a.cockpitCardWithActions("contributors", "Contributors", personIcon, actions, func() {
 		ui.DynamicOn(func() cockpitContributorsKey { trackUI(); return a.cockpitContributorsKey() }, func(cockpitContributorsKey) {
 			a.cockpitContributorsBody(wide)
@@ -1474,6 +1482,9 @@ func (a *app) cockpitContributorsBody(wide bool) {
 // A row of people is never shorter than its cards, which would then cover the
 // gap to the next row, and a lone row does not stretch down the whole card.
 const (
+	// The wide card's height is set, not left to its content: measured, it
+	// came to the chart's alone and cut off the second row of people.
+	cockpitContributorsMinHeight    = 250
 	cockpitContributorCardMinHeight = 68
 	cockpitContributorCardHeight    = 110
 )

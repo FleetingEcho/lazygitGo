@@ -869,6 +869,10 @@ func TestOverviewContributorCardsKeepTheirGaps(t *testing.T) {
 	for _, size := range [][2]float32{{1040, 700}, {1280, 560}, {1280, 800}, {1600, 2400}, {2560, 1300}} {
 		h := overviewWithPeople(t, 4, size[0], size[1])
 		one, two, three, four := personCard(t, h, 1, 4), personCard(t, h, 2, 4), personCard(t, h, 3, 4), personCard(t, h, 4, 4)
+		// The bounds are of what shows: a card cut off is lower than any.
+		if four.H < cockpitContributorCardMinHeight-1 {
+			t.Errorf("%.0fx%.0f: the fourth person is cut off: %+v", size[0], size[1], four)
+		}
 		card, ok := h.tester.Find("Contributors")
 		if !ok || four.Y+four.H > card.Y+card.H {
 			t.Errorf("%.0fx%.0f: the people run out of their card: %+v, card %+v", size[0], size[1], four, card)
