@@ -50,12 +50,13 @@ command layer, wrapped in a native window with visual tools where they help.
 | 🏢 **Your own Git host** | GitHub, GitLab, Bitbucket and Gitea / Forgejo, including GitHub Enterprise, self-managed GitLab, Bitbucket Data Center and Codeberg. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
-| 🌏 **Your language** | The whole interface is translated into seven languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français. Switch any time in **Settings → Appearance**. |
+| 🪶 **Light on memory** | A native Go app, not a browser shell. It holds about 40 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
+| 🌏 **Your language** | The whole interface is translated into seven languages: English, 简体中文, 繁體中文, 日本語, **한국어 (Korean, new)**, Español and Français. Switch any time in **Settings → Appearance**. |
 
 ## Performance
 
-We measured a Linux kernel checkout at local commit `3d773864`
-(1,509,956 commits, 97,400 tracked files, 7.1 GiB in `.git`). After one
+We measured a Linux kernel checkout at commit `741be8d29b7e`
+(1,510,586 commits, 97,398 tracked files, 6.7 GiB in `.git`). After one
 warm-up run, we took the median of five runs with a warm cache.
 
 **What is timed.** The time from asking lazygitGo's repository layer for the
@@ -63,23 +64,45 @@ data to having it parsed and ready to show. Most of it is Git's own
 time, because lazygitGo runs the `git` command and parses its output. Drawing
 the window is not included.
 
-| Step | lazygitGo |
+| Step | Time |
 | --- | ---: |
-| Open the repository | 19 ms |
-| Load the first 300 commits in History | 37 ms |
-| Scroll to the next 300 commits | 41 ms |
-| Load 300 commits at depth 5,000 | 89 ms |
-| Search commit messages | 36 ms |
-| Load the newest commit, its files and the first file’s diff | 73 ms |
-| Open the Graph (300 commits in topological order) | 673 ms |
-| Load the first 300 commits for `Makefile` | 104 ms |
-| Load the first 300 commits for `Makefile`, following renames | 1.051 s |
+| Open the repository | 29 ms |
+| Load the first 300 commits in History | 43 ms |
+| Scroll to the next 300 commits | 46 ms |
+| Load 300 commits at depth 5,000 | 95 ms |
+| Search commit messages | 38 ms |
+| Load the newest commit, its files and the first file’s diff | 95 ms |
+| Open the Graph (300 commits in topological order) | 693 ms |
+| Load the first 300 commits for `Makefile` | 114 ms |
+| Load the first 300 commits for `Makefile`, following renames | 1.125 s |
 
 Git may need to walk the entire history to order the Graph or follow
 renames. The file history drawer shows results for the current path first,
 then updates the list when Git finishes following renames in the background.
 
-Tested with lazygitGo `771a94d`, Git 2.56.0 and Go 1.27.3 on a MacBook
+**Memory.** The same repository, driven through the app's own pages in a test
+window with the app's garbage-collector setting (`GOGC=50`). *RAM* is what the
+status bar shows: the memory the lazygitGo process itself holds (Go heap, stacks
+and runtime). The `git` processes it starts are separate and are not counted.
+*Peak* is the highest value seen while the step ran.
+
+| Step | RAM | Peak |
+| --- | ---: | ---: |
+| Process start, no repository | 33 MB | |
+| Repository open (Code page) | 38 MB | 37 MB |
+| Overview, with contributors and activity | 66 MB | 88 MB |
+| History, first page | 49 MB | 88 MB |
+| History scrolled to 102,400 commits | 112 MB | 112 MB |
+| History scrolled to 302,400 commits | 216 MB | 216 MB |
+| History scrolled to 802,400 commits | 334 MB | 452 MB |
+| After leaving History for Code | 39–50 MB | |
+
+Reading more history never starts over: each page reads only the commits after
+the ones shown. Leaving History or the Graph stops the read at once, keeps the
+newest 1,000 rows and gives the rest back, so the memory drops within seconds
+instead of staying at the scrolled depth.
+
+Tested with lazygitGo `519244e`, Git 2.56.0 and Go 1.27.3 on a MacBook
 with an Apple M3 Pro (12 cores, 18 GB) running macOS 27.2.1. The repository
 already had a split commit-graph. [Benchmark method and earlier results](docs/performance.md#opening-a-very-large-repository).
 
