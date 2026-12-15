@@ -324,6 +324,22 @@ func (a *app) contributorBranchChoices() []contributorBranchChoice {
 	return choices
 }
 
+// branchPickerText is what a branch menu shows for the branch it holds, in the
+// language the window has now: the label it was stored with is of the language
+// of the time, which a change of language would leave behind. stored empty is
+// a menu that shows its placeholder.
+func (a *app) branchPickerText(branch, stored string) string {
+	if stored == "" {
+		return ""
+	}
+	for _, choice := range a.contributorBranchChoices() {
+		if choice.branch == branch {
+			return choice.label
+		}
+	}
+	return stored
+}
+
 func flatGap(flat bool) float32 {
 	if flat {
 		return 2
@@ -363,7 +379,9 @@ func (a *app) contributorBranchPicker(width float32) {
 // header style.
 func (a *app) cockpitBranchPicker() {
 	a.cockpitFlatPicker(branchPickerSpec{
-		shown: func() string { return a.cockpit.contributors.branchInput },
+		shown: func() string {
+			return a.branchPickerText(a.cockpit.contributors.branch, a.cockpit.contributors.branchInput)
+		},
 		label: tr("Branch for contributors"), placeholder: tr("All branches"),
 		choices: a.contributorBranchChoices, choose: a.selectContributorBranch,
 	})
@@ -406,7 +424,9 @@ type branchPickerSpec struct {
 // branch.
 func (a *app) branchPicker(width float32, flat bool) {
 	a.branchPickerWith(branchPickerSpec{
-		width: width, shown: func() string { return a.cockpit.contributors.branchInput }, flat: flat,
+		width: width, shown: func() string {
+			return a.branchPickerText(a.cockpit.contributors.branch, a.cockpit.contributors.branchInput)
+		}, flat: flat,
 		label: tr("Branch for contributors"), placeholder: tr("All branches"),
 		choices: a.contributorBranchChoices, choose: a.selectContributorBranch,
 	})
@@ -733,6 +753,15 @@ func cockpitRadius(add float32) s.Attr {
 // cockpitChip is a small rounded label: a status the eye can read in passing.
 func cockpitChip(text string, color s.Color, icon *ui.SVG) {
 	cockpitChipTip(text, "", color, icon)
+}
+
+// cockpitReadingChip is a chip that says the history is still being read.
+func cockpitReadingChip(text string) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(2, 9), s.Radius(999), s.NoShrink(true),
+		s.Background(s.Palette.TextMuted.Alpha(0.14))).Label(text).Children(func() {
+		ui.Spinner().Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text(text).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+	})
 }
 
 // cockpitChipTip is a chip that explains itself on hover when tip is not empty.
@@ -1410,6 +1439,13 @@ func (a *app) cockpitContributorsBody(wide bool) {
 		}
 		cockpitMetric(fmt.Sprintf("%d", stats.Active), caption, s.Palette.Text)
 		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+			// The commits read so far are not the commits there are: the count
+			// and what it covers wait until the rest of the history is read.
+			reading := stats.Truncated && state.loading
+			if reading {
+				cockpitReadingChip(tr("reading the rest of the history…"))
+				return
+			}
 			cockpitChip(contributorCountLabel(stats.Commits), s.Palette.Success, nil)
 			if period.days != 0 && stats.PreviousCommits > 0 {
 				change := (stats.Commits - stats.PreviousCommits) * 100 / stats.PreviousCommits
@@ -1426,14 +1462,11 @@ func (a *app) cockpitContributorsBody(wide bool) {
 			switch first := contributorDate(stats.BucketStart); {
 			case stats.Truncated:
 				cockpitChip(trf("latest %s commits read", groupedNumber(summary.TotalCommits)), s.Palette.TextMuted, nil)
-				if state.loading {
-					cockpitChip(tr("reading the rest of the history…"), s.Palette.TextMuted, nil)
-				}
 			case first != "" && period.days == 0:
 				cockpitChip(trf("since %s", first), s.Palette.TextMuted, nil)
 			}
 		})
-		cockpitCommitChart(stats)
+		cockpitCommitChart(stats, stats.Truncated && state.loading)
 	}
 	topColumn := func() {
 		if len(stats.Top) == 0 {
@@ -1648,14 +1681,22 @@ func contributorTrend(stats contributorRangeStats, share contributorShare) {
 
 // cockpitCommitChart draws the period's commits as small bars, newest last,
 // each with its date range and count in its tooltip.
-func cockpitCommitChart(stats contributorRangeStats) {
+func cockpitCommitChart(stats contributorRangeStats, reading bool) {
 	most := 1
 	for _, count := range stats.Buckets {
 		most = max(most, count)
 	}
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Gap(3)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Align(s.Stretch), s.Gap(3), s.MinHeight(44)).
-			Label(tr("Commits over the period")).Children(func() {
+		bars := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Align(s.Stretch), s.Gap(3), s.MinHeight(44)).
+			Label(tr("Commits over the period"))
+		if reading {
+			// The bars change as the rest of the history comes in: they
+			// breathe, to say so.
+			pulse := ui.Keyframes([]ui.Keyframe{{At: 0, Value: 0}, {At: 900 * time.Millisecond, Value: 1}, {At: 1800 * time.Millisecond, Value: 0}},
+				ui.KeyframeOptions{Repeat: ui.RepeatForever})
+			bars.Style(s.Dynamic(func() s.Attr { return s.Opacity(0.55 + 0.45*pulse.Get()) }))
+		}
+		bars.Children(func() {
 			for index, count := range stats.Buckets {
 				percent := float32(3)
 				if count > 0 {

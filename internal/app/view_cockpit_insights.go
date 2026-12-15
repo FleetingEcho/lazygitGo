@@ -61,7 +61,7 @@ func (a *app) cockpitHeatmapCard(width func() float32) {
 		ui.Show(loaded, func() {
 			a.cockpitYearButton()
 			a.cockpitFlatPicker(branchPickerSpec{
-				shown: func() string { return insights.heatSelLabel },
+				shown: func() string { return a.branchPickerText(insights.heatSel, insights.heatSelLabel) },
 				label: tr("Branch for Commit activity"), placeholder: tr("All branches"),
 				choices: a.contributorBranchChoices, choose: a.selectHeatBranch,
 			})
