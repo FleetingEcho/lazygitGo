@@ -258,9 +258,21 @@ func (a *app) saveUntitledThen(documents []*codeDocument, done func(rest []*code
 	})
 }
 
-// takesDroppedFiles says a file dropped on the window opens in the Editor.
-func (a *app) takesDroppedFiles() bool {
-	return a.state == stateReady && a.snapshot.Root != "" && a.workspaceTab == sectionCode && !a.settingsUI.open && a.confirm == nil
+// hasOpenDialog says a question or a form is in front of the page.
+func (a *app) hasOpenDialog() bool { return a.confirm != nil || a.openFormName(true) != "" }
+
+// showDroppedFiles brings the Editor to the front and opens files in it.
+func (a *app) showDroppedFiles(files []string) {
+	if a.settingsUI.open {
+		a.closeSettings()
+	}
+	a.diffFullscreen, a.branchFullscreen = false, false
+	if !a.sectionVisible(sectionCode) {
+		a.setSectionVisible(sectionCode, true)
+		a.saveSettings()
+	}
+	a.setWorkspaceTab(sectionCode)
+	a.openDroppedFiles(files)
 }
 
 // openDroppedFiles opens the files among paths in the focused column and hands

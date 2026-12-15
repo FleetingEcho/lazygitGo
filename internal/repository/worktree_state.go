@@ -69,7 +69,9 @@ func (s *gitSession) WorktreeStateCommit(ctx context.Context, worktreePath strin
 			return "", fmt.Errorf("read the worktree's tree: %w", err)
 		}
 	}
-	if _, err := git(env, "add", "-A"); err != nil {
+	// A file that cannot be read, such as one another user's build left, is left
+	// as the index has it: the worktree still opens with everything else.
+	if output, err := git(env, "add", "-A", "--ignore-errors"); err != nil && len(unreadFiles(output+"\n"+err.Error())) == 0 {
 		return "", fmt.Errorf("read the worktree's files: %w", err)
 	}
 	tree, err := git(env, "write-tree")

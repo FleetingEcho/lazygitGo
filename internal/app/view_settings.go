@@ -799,6 +799,7 @@ func (a *app) behaviorSettings() {
 					a.settings.GraphAllBranches = on
 					a.applyGraphDefaultScope()
 				})
+			inverted("Review commits and files before pushing", "Show what a push will send, with its diffs, instead of a plain confirmation", &a.settings.SimplePushConfirm)
 			inverted("Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &a.settings.NoHighlightChanges)
 			inverted("Fold folders that hold only one folder", "", &a.settings.NoFoldSingleFolders)
 			field("Ignore untracked files", &a.settings.IgnoreUntracked)

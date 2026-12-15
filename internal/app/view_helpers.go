@@ -912,7 +912,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 				if vertical {
 					ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Right(inset.side), s.Top(inset.top),
 						s.Dynamic(func() s.Attr { return s.Height(length() - inset.top) }))
-					restore(s.Of(s.Left(islandGap/2), s.Top(islandGap/2)))
+					restore(stackedRestoreAt)
 					return
 				}
 				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Top(inset.top), s.Bottom(inset.bottom),
@@ -954,7 +954,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 					if vertical {
 						ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Right(inset.side), s.Top(inset.top),
 							s.Dynamic(func() s.Attr { return s.Height(length() - inset.top) }))
-						restore(s.Of(s.Left(islandGap/2), s.Top(islandGap/2)))
+						restore(stackedRestoreAt)
 						return
 					}
 					ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Top(inset.top), s.Bottom(inset.bottom),
@@ -965,7 +965,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Right(inset.side),
 					s.Top(inset.top), s.Height(restoreHeight-inset.top))
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(restoreHeight, 0, 0, 0)).Children(second)
-				restore(s.Of(s.Left(islandGap/2), s.Top(islandGap/2)))
+				restore(stackedRestoreAt)
 			default:
 				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Top(inset.top),
 					s.Bottom(inset.bottom), s.Width(paneRailWidth-inset.side))
@@ -977,6 +977,14 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 		})
 	})
 }
+
+// stackedRestoreAt puts the button of a pane folded above another at the rail's
+// right end, under the button that folded it.
+var stackedRestoreAt = s.Of(s.Right(cardPaneCollapseMargin), s.Top(islandGap/2))
+
+// cardPaneCollapseMargin is the room a header's collapse button keeps from the
+// pane's right edge.
+const cardPaneCollapseMargin float32 = 8
 
 // paneCollapseButton is part of the pane's own header action row, not an
 // overlay: it cannot cover the filter, create, or overflow actions beside it.
@@ -1076,6 +1084,7 @@ func (a *app) closeAllForms() {
 	a.showMoveCommitsForm = false
 	a.showBisectForm = false
 	a.bisectFormError = ""
+	a.closePushReview()
 	a.showExportPatchForm = false
 	a.exportPatchCommits = nil
 	a.commandPromptOpen = false
@@ -1146,6 +1155,7 @@ func (a *app) openFormName(inline bool) string {
 		{a.settingsUI.open && a.settingsUI.customCommandFormOpen, "custom command form"},
 		{a.commandPromptOpen, "commandPromptOpen"},
 		{a.showBisectForm, "showBisectForm"},
+		{a.pushReview.open, "pushReview"},
 		{a.showExportPatchForm, "showExportPatchForm"},
 	} {
 		if form.on {

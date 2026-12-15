@@ -292,6 +292,9 @@ type app struct {
 	// openTerminalOnReady belongs to this tab only. A new open or failed open
 	// cancels it so an earlier worktree request cannot target another root.
 	openTerminalOnReady bool
+	// filesToOpenOnReady are files dropped before there was a repository to
+	// open them in.
+	filesToOpenOnReady []string
 	// agents links durable tasks to this repository family's worktrees.
 	agents           agentUIState
 	agentIntegration agentIntegrationUIState
@@ -608,6 +611,10 @@ type app struct {
 	historyFilter    commitQuery
 	graphFilter      commitQuery
 	graphLayoutCache graphLayoutCacheState
+	// changeReveal is the changes list to scroll to the chosen file.
+	changeReveal *listState
+	// fileStatsCancel stops the counting of changed lines under way.
+	fileStatsCancel context.CancelFunc
 	// historyTopological is set once the Graph has asked the session to read
 	// commits parents-after-children; it lasts as long as the session.
 	historyTopological bool
@@ -1154,6 +1161,12 @@ type app struct {
 	// a slower message read after the form closes or switches to another commit.
 	showCommitRewordForm bool
 	showBisectForm       bool
+	pushReview           pushReviewState
+	// pushMaximized keeps the push dialog at the whole window, once chosen.
+	pushMaximized bool
+	// pushCommitsWidth and pushCommitsCollapsed are the dialog\'s commit list.
+	pushCommitsWidth     float32
+	pushCommitsCollapsed bool
 	bisectRun            bisectRunUI
 	bisectBadCommit      repository.Commit
 	bisectBadRef         string

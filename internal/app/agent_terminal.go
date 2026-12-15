@@ -62,7 +62,7 @@ func (a *app) selectAgentOperationTerminal(operationID string) bool {
 		}
 		a.term.active = index
 		a.selectTerminalGroup(session.groupID)
-		a.term.panelOpen = true
+		a.showTerminalDock()
 		return true
 	}
 	return false
@@ -109,7 +109,7 @@ func (a *app) openAgentOperationTerminalKind(task agentwork.Task, command []stri
 	if a.selectAgentOperationTerminal(operationID) {
 		return true
 	}
-	a.term.panelOpen = true
+	a.showTerminalDock()
 	if a.term.percent <= 0 || a.term.percent >= 100 {
 		a.term.percent = terminalPanelPercent
 	}

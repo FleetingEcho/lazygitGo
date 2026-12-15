@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -11,8 +12,10 @@ type packageUpdateState struct {
 	applying                              bool
 	release                               *packageRelease
 	err                                   string
-	install                               func(context.Context, packageRelease, func()) error
-	restart                               func()
+	// askAgain says the install stopped at the password, which can be retried.
+	askAgain bool
+	install  func(context.Context, packageRelease, func()) error
+	restart  func()
 }
 
 func (p *packageUpdateState) canInstall() bool {
@@ -26,7 +29,7 @@ func (s *shell) startPackageInstall() {
 	}
 	p.installing = true
 	p.applying = false
-	p.err = ""
+	p.err, p.askAgain = "", false
 	release, install := *p.release, p.install
 	go func() {
 		err := install(context.Background(), release, func() {
@@ -35,7 +38,13 @@ func (s *shell) startPackageInstall() {
 		s.update(func() {
 			p.installing = false
 			p.applying = false
-			p.err = safeError(err)
+			p.err, p.askAgain = safeError(err), authorizationRefused(err)
+			switch {
+			case errors.Is(err, errAuthorizationRefused):
+				p.err = tr("The password was not accepted, so the update was not installed.")
+			case errors.Is(err, errAuthorizationCanceled):
+				p.err = tr("The password request was closed, so the update was not installed.")
+			}
 			if err == nil {
 				p.installed = true
 				s.availableUpdate = ""
@@ -69,7 +78,12 @@ func (s *shell) packageUpdateView() {
 func (s *shell) packageUpdateDialog() {
 	p := &s.packageUpdate
 	services := currentServices()
-	closeDialog := handler(func() { p.open = false })
+	closeDialog := handler(func() {
+		p.open = false
+		if !p.installing {
+			discardDebianDownload()
+		}
+	})
 	muted := st.TextColor(st.Palette.TextMuted)
 	back := modalBackdrop()
 	modalEnter(back)
@@ -109,7 +123,7 @@ func (s *shell) packageUpdateDialog() {
 			}
 			ui.Row().Style(st.Gap(8), st.Justify(st.End)).Children(func() {
 				dialogSecondaryButton(tr("Close")).Disabled(p.installing).OnClick(closeDialog)
-				if p.release != nil && p.err != "" && !p.installing {
+				if p.release != nil && p.err != "" && !p.askAgain && !p.installing {
 					dialogSecondaryButton(tr("Open GitHub releases")).OnClick(handler(func() {
 						services.OpenURL(projectRepositoryURL + "/releases")
 					}))
@@ -118,6 +132,8 @@ func (s *shell) packageUpdateDialog() {
 				case p.installed:
 					navPrimaryButton(tr("Restart now")).OnClick(handler(p.restart))
 				case p.checking || p.installing:
+				case p.canInstall() && p.askAgain:
+					navPrimaryButton(tr("Enter password again")).OnClick(handler(s.startPackageInstall))
 				case p.canInstall():
 					navPrimaryButton(tr("Download and install")).OnClick(handler(s.startPackageInstall))
 				case p.release != nil:

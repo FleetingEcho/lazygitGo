@@ -35,7 +35,7 @@ func TestMarkdownImageAppearsWithoutAppRedraw(t *testing.T) {
 	document := &codeDocument{path: "preview.md", state: newCodeEditorState("preview.md", []byte(markdown))}
 	tt := ui.NewTester(func() {
 		newUI()
-		a.codeMarkdownPreview(document)
+		a.codeMarkdownPreview(document, 0)
 	}, 960, 720)
 	t.Cleanup(tt.Close)
 	tt.Advance(time.Second)

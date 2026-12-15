@@ -79,6 +79,16 @@ func (s diffFileSource) indexOf(label string, staged bool) int {
 
 // diffFileSource reads the files of the page the diff belongs to.
 func (a *app) diffFileSource() (diffFileSource, bool) {
+	// The push dialog lies over whatever page is behind it.
+	if a.pushReview.open {
+		d := &a.pushReview.detail
+		return diffFileSource{
+			scope: "push\x00" + d.filesHash, count: len(d.files),
+			label:   func(i int) string { return d.files[i].Path },
+			current: d.selected,
+			choose:  func(i int) { d.selected = i },
+		}, true
+	}
 	if a.fileHistoryOpen {
 		if a.fileHistorySelected < 0 || a.fileHistorySelected >= len(a.fileHistoryCommits) {
 			return diffFileSource{}, false

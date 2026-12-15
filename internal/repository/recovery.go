@@ -631,7 +631,7 @@ func (s *gitSession) applyWorkSnapshot(snapshot WorkSnapshot) error {
 	if err := s.restoreSnapshotPaths(snapshot.Hash, paths); err != nil {
 		return err
 	}
-	if _, err := s.cmd.New([]string{"git", "read-tree", snapshot.Hash + "^2^{tree}"}).RunWithOutput(); err != nil {
+	if _, err := s.cmd.New([]string{"git", "read-tree", "--reset", snapshot.Hash + "^2^{tree}"}).RunWithOutput(); err != nil {
 		return fmt.Errorf("restore recovery index: %w", err)
 	}
 	if err := s.restoreSnapshotUntracked(snapshot); err != nil {

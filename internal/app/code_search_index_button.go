@@ -16,16 +16,17 @@ var indexIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" 
 // large, the text color while there is none.
 func (a *app) codeSearchIndexButton() {
 	type state struct {
-		hidden, unsupported, enabled, paused, building bool
-		status, documents                              int
-		bytes                                          int64
-		skips                                          string
+		hidden, unsupported, enabled, paused, building, truncated bool
+		status, documents                                         int
+		bytes                                                     int64
+		skips                                                     string
 	}
 	ui.DynamicOn(live(func() state {
 		index := a.code.searchIndex
 		out := state{
-			hidden:      a.code.filesTruncated || a.currentZoektRepositoryRoot() == "",
+			hidden:      a.currentZoektRepositoryRoot() == "",
 			unsupported: !codeSearchIndexingSupported(),
+			truncated:   a.code.filesTruncated,
 			enabled:     a.zoektCodeSearchEnabled(), paused: a.codeSearchIndexStopped(),
 			// A check of an index that is already ready (as on switching back to
 			// the tab) is quiet: the icon stays "ready" and does not animate as
@@ -52,6 +53,10 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	var label, tooltip, notice string
 	var run func()
 	switch {
+	case a.code.filesTruncated:
+		color = theme.Danger
+		label = tr("Code search index is not available")
+		tooltip = tr("This folder has too many files to index, so search uses ripgrep.")
 	case unsupported:
 		// Where the index cannot be built (Windows) the icon stays, dimmed,
 		// so the missing index reads as a limit of the platform, not a fault.

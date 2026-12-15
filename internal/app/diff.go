@@ -351,6 +351,15 @@ type shownDiff struct {
 // file even while the diff is being read, so the full-window header stays put
 // as another file is chosen; state is nil until that read lands.
 func (a *app) activeDiff() (shownDiff, bool) {
+	if a.pushReview.open {
+		d := &a.pushReview.detail
+		if d.diffPath == "" {
+			return shownDiff{}, false
+		}
+		commit, _ := a.pushChosen()
+		return shownDiff{title: d.diffPath, subtitle: commit.Subject, path: d.diffPath,
+			patch: d.diffPatch, state: d.diffState, media: d.diffMedia}, true
+	}
 	if a.fileHistoryOpen {
 		if a.fileHistoryDiffPath == "" {
 			return shownDiff{}, false
@@ -496,6 +505,9 @@ func (a *app) activeDiff() (shownDiff, bool) {
 // activeDiffLoading reports whether the section on screen is still reading
 // the diff the full-window view shows.
 func (a *app) activeDiffLoading() bool {
+	if a.pushReview.open {
+		return a.pushReview.detail.diffLoading
+	}
 	if a.fileHistoryOpen {
 		return a.fileHistoryDiffLoading
 	}
@@ -524,6 +536,9 @@ func (a *app) activeDiffLoading() bool {
 // activeDiffError is why the section on screen has no diff to show, "" when
 // the read has not failed.
 func (a *app) activeDiffError() string {
+	if a.pushReview.open {
+		return a.pushReview.detail.diffError
+	}
 	if a.fileHistoryOpen {
 		return a.fileHistoryDiffError
 	}
@@ -835,6 +850,8 @@ func (a *app) reloadOrdinaryDiffs() {
 	a.worktreeChanges.diffHash, a.worktreeChanges.diffPath, a.worktreeChanges.diffPatch = "", "", ""
 	a.worktreeChanges.diffState, a.worktreeChanges.diffMedia = nil, nil
 	a.worktreeChanges.diffLoading, a.worktreeChanges.diffError = false, ""
+
+	a.dropPushDiff()
 
 	a.stashDiffHash, a.stashDiffPath = "", ""
 	a.stashDiffPatch, a.stashDiffError = "", ""

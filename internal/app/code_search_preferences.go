@@ -131,6 +131,7 @@ func (a *app) enableZoekt() {
 			kept = append(kept, disabled)
 		}
 	}
+	a.code.indexAskedRoot = root
 	a.settings.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(kept)
 	a.settingsChanged()
 	a.resetZoektBuildersFor(root)
@@ -180,6 +181,8 @@ func (a *app) startCodeSearchIndexAgain() {
 			kept = append(kept, stopped)
 		}
 	}
+	// Set first: anything below may start the build.
+	a.code.indexAskedRoot = root
 	a.settings.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(kept)
 	a.settingsChanged()
 	a.startCodeSearchIndex()

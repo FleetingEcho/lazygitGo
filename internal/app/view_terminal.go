@@ -324,9 +324,23 @@ func (a *app) openTerminalWhenReady() {
 	}
 }
 
+// terminalPageShown says the Terminal page has the shells. The dock stands
+// aside for it, keeping whether it was open for when the page is left.
+func (a *app) terminalPageShown() bool {
+	return a.workspaceTab == sectionTerminal && a.state == stateReady && !a.editorOnlyWorkspace()
+}
+
+// showTerminalDock opens the dock, unless the Terminal page is showing the
+// shells already.
+func (a *app) showTerminalDock() {
+	if !a.terminalPageShown() {
+		a.term.panelOpen = true
+	}
+}
+
 // openTerminal restores the dock and starts its first shell on demand.
 func (a *app) openTerminal() {
-	a.term.panelOpen = true
+	a.showTerminalDock()
 	if a.term.percent <= 0 || a.term.percent >= 100 {
 		a.term.percent = terminalPanelPercent
 	}
@@ -334,6 +348,10 @@ func (a *app) openTerminal() {
 }
 
 func (a *app) toggleTerminalPanel() {
+	// There is nothing to open or hide on the Terminal page.
+	if a.terminalPageShown() {
+		return
+	}
 	if a.term.panelOpen {
 		a.leaveTerminal()
 		return
@@ -341,14 +359,15 @@ func (a *app) toggleTerminalPanel() {
 	a.openTerminal()
 }
 
-func (a *app) terminalVisible() bool { return a.term.panelOpen }
+// terminalVisible says the shells are on screen, in the dock or on their page.
+func (a *app) terminalVisible() bool { return a.term.panelOpen || a.terminalPageShown() }
 
 // terminalFocused reports whether the keyboard focus sits inside the terminal
 // dock. While it does, the shell owns the keys: the window's own shortcuts
 // must stay out of the way except the global terminal toggle and the
 // terminal's search.
 func (a *app) terminalFocused() bool {
-	return a.term.panelOpen && a.terminalDockHandle.Valid() && a.terminalDockHandle.FocusWithin()
+	return a.terminalVisible() && a.terminalDockHandle.Valid() && a.terminalDockHandle.FocusWithin()
 }
 
 // terminalTakesKey runs a window shortcut pressed while a shell has the focus.
@@ -826,7 +845,7 @@ func (a *app) clearTerminalGroups() {
 
 // terminalButton toggles the terminal dock from the status bar.
 func (a *app) terminalButton() {
-	ui.DynamicOn(live(func() bool { return a.term.panelOpen }), func(open bool) {
+	ui.DynamicOn(live(a.terminalVisible), func(open bool) {
 		var button ui.Element
 		if open {
 			button = compactIconButton(navPrimaryButton(""))
@@ -875,9 +894,61 @@ func (a *app) terminalDockButton() {
 	})
 }
 
-// terminalPaneView keeps page-wide actions separate from each shell's island.
-// Every card owns its title, drag handle, search, rename and immediate-close buttons.
-func (a *app) terminalPaneView() {
+// terminalPageView is the Terminal page: the dock's own tabs and splits, given
+// the whole page. Leaving it ends nothing.
+func (a *app) terminalPageView() {
+	ui.DynamicOn(live(func() bool { return a.terminalSessionCount() == 0 }), func(empty bool) {
+		if !empty {
+			a.terminalPane(true)
+			return
+		}
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+			ui.Text(tr("No terminals are open.")).Style(s.TextColor(s.Palette.TextMuted))
+			navPrimaryButton(tr("New terminal")).OnClick(handler(a.ensureTerminalSession))
+		})
+	})
+}
+
+// requestKillAllTerminals asks before ending every shell, one or many, and
+// then starts a fresh one in their place.
+func (a *app) requestKillAllTerminals() {
+	count := a.terminalSessionCount()
+	if count == 0 {
+		return
+	}
+	message := trf("%d terminals will be killed.", count)
+	if count == 1 {
+		message = tr("The terminal will be killed.")
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Kill all terminals",
+		message:      message,
+		detail:       "Every shell is ended, with whatever is running in it. Unsaved work in those shells is lost.",
+		confirmLabel: "Kill all",
+		destructive:  true,
+		run: func() {
+			killed := a.terminalSessionCount()
+			for len(a.term.sessions) > 0 {
+				a.closeTerminalAt(0)
+			}
+			a.ensureTerminalSession()
+			description := trf("All %d previous terminals were killed. A new one has been opened.", killed)
+			if killed == 1 {
+				description = tr("The previous terminal was killed. A new one has been opened.")
+			}
+			a.notifyTranslated("info", tr("Terminals killed"), description)
+		},
+	})
+}
+
+// terminalPaneView is the dock.
+func (a *app) terminalPaneView() { a.terminalPane(false) }
+
+// terminalPane keeps page-wide actions separate from each shell's island.
+// Every card owns its title, drag handle, search, rename and immediate-close
+// buttons. The page has no edge to move to, nothing to hide and no size to
+// change, so it has only the one action on all shells.
+func (a *app) terminalPane(page bool) {
 	ui.Watch(func() bool { trackUI(); return a.settings.TerminalFollowTheme }, func(bool, bool) {
 		for i := range a.term.sessions {
 			a.applyTerminalScheme(&a.term.sessions[i])
@@ -898,6 +969,10 @@ func (a *app) terminalPaneView() {
 			flatIconButton("Split terminal below", "Open another independent terminal below", splitBelowIcon, 15, 5, noShell, a.splitTerminalBelow)
 			flatIconButton("Search terminal", "Search terminal scrollback", searchIcon, 15, 5, noShell, a.openTerminalSearch)
 			toolbarSeparator()
+			if page {
+				flatIconButton("Kill all terminals", "Kill all terminals", trashIcon, 15, 5, nil, a.requestKillAllTerminals)
+				return
+			}
 			a.terminalDockButton()
 			ui.DynamicOn(live(func() bool { return a.term.panelMaximized }), func(maximized bool) {
 				label, icon := "Maximize terminal", expandIcon
@@ -1027,7 +1102,7 @@ func (a *app) terminalSessionView(id uint64) {
 		// all of them), so only a split keeps a header, to tell its panes apart.
 		ui.Show(liveBool(func() bool {
 			_, session := a.terminalSessionByID(id)
-			return session != nil && !a.term.panelMaximized && a.terminalGroupSize(session.groupID) > 1
+			return session != nil && (!a.term.panelMaximized || a.terminalPageShown()) && a.terminalGroupSize(session.groupID) > 1
 		}), func() { a.terminalSessionHeader(id) })
 		ui.Show(targeted.Get, func() {
 			target := ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Margin(2),

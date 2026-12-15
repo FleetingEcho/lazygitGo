@@ -74,6 +74,10 @@ func (a *app) confirmPush() {
 		a.openAddRemote()
 		return
 	}
+	if a.pushReviewAvailable() {
+		a.openPushReview(false)
+		return
+	}
 	session := a.session
 	generation := a.generation
 	// Preflight only gathers preview information. It must not mark an actual
@@ -146,6 +150,10 @@ func (a *app) pushBranches(stack []string) {
 // confirmPushFollowTags pushes the branch carrying the tags that point at the
 // pushed commits, like git push --follow-tags.
 func (a *app) confirmPushFollowTags() {
+	if a.pushReviewAvailable() {
+		a.openPushReview(true)
+		return
+	}
 	a.confirmAttention("Push with tags", a.snapshot.Branch,
 		"This publishes the branch like a normal push, and also pushes the tags that point at the commits being pushed.", func() {
 			a.beginRepositoryActionMessage(tr("Pushed the branch with its tags"), "", func(ctx context.Context, s repository.Session) error {

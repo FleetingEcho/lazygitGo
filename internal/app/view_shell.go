@@ -29,13 +29,14 @@ const (
 	sectionCompare
 	sectionOverview
 	sectionPullRequests
+	sectionTerminal
 	workspaceSectionCount
 )
 
 var workspaceSections = []string{
 	"Editor", "Changes", "History", "Graph", "Branches", "Stash", "Tags",
 	"Worktrees", "Agent tasks", "Submodules", "Reflog", "Compare refs", "Overview",
-	"Pull Request",
+	"Pull Request", "Terminal",
 }
 
 // workspaceSectionIDs are the stable names of the sections the settings
@@ -44,14 +45,15 @@ var workspaceSections = []string{
 var workspaceSectionIDs = []string{
 	"code", "changes", "history", "graph", "branches", "stash", "tags",
 	"worktrees", "agents", "submodules", "reflog", "compare", "overview",
-	"pull-requests",
+	"pull-requests", "terminal-page",
 }
 
 // defaultVisibleSections shows every workspace section on a fresh install
-// except Agents, a specialist task workbench that Settings turns on. Users can
+// except Agents, a specialist task workbench, and Terminal, which the dock
+// already offers on every page. Settings turns them on. Users can
 // still hide other specialist sections in Settings.
 var defaultVisibleSections = slices.DeleteFunc(slices.Clone(workspaceSectionIDs),
-	func(id string) bool { return id == "agents" })
+	func(id string) bool { return id == "agents" || id == "terminal-page" })
 
 // defaultSectionOrder places the new Overview first without renumbering or
 // rewriting any pre-existing section enum. Non-empty legacy orders append it
@@ -252,6 +254,7 @@ func (a *app) bodyView(topInset float32) {
 	a.terminalRenameModal()
 	a.cloneModal()
 	a.bisectFormModal()
+	a.pushDialog()
 	a.exportPatchFormModal()
 	a.sshWorkspaceModal()
 	a.hostingAccessModal()
@@ -458,7 +461,8 @@ func (a *app) mainArea() {
 		ui.DynamicOn(func() string {
 			trackUI()
 			switch {
-			case !a.term.panelOpen:
+			// The Terminal page shows the same shells, and a shell has one view.
+			case !a.term.panelOpen || a.terminalPageShown():
 				return ""
 			case a.term.panelMaximized:
 				return "max"
@@ -955,6 +959,9 @@ func (a *app) setWorkspaceTab(tab int) {
 	if tab == sectionPullRequests && !a.changeRequests.loaded && !a.changeRequests.loading {
 		a.showChangeRequests()
 	}
+	if tab == sectionTerminal && previous != sectionTerminal && a.terminalPageShown() {
+		a.ensureTerminalSession()
+	}
 	a.syncNavSelection()
 	a.showCommitForm = false
 	a.showCommitPattern = false
@@ -1091,6 +1098,8 @@ func (a *app) workspaceContentView(section int) {
 		a.cockpitView()
 	case sectionPullRequests:
 		a.changeRequestsView()
+	case sectionTerminal:
+		a.terminalPageView()
 	}
 }
 

@@ -945,14 +945,15 @@ func (a *app) lineHistoryFileList() {
 					return s.Hover(s.Background(s.Palette.SurfaceHover))
 				}))
 			button.OnClick(handler(func() { state.pathDraft, state.fileCursor = file, 0 }))
+			button.Tooltip(file)
 			button.Children(func() {
 				fileTypeMark(file, 13, chosen)
-				ui.Text(file).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Dynamic(func() s.Attr {
+				foundPathLabel(file, s.Dynamic(func() s.Attr {
 					if chosen() {
 						return s.TextColor(s.Palette.AccentText)
 					}
 					return s.TextColor(s.Palette.Text)
-				})).Tooltip(file)
+				}))
 			})
 		})
 	// The rows draw which is chosen themselves; the list's own paint of it would

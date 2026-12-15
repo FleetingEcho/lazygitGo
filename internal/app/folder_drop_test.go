@@ -2,10 +2,12 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -58,12 +60,12 @@ func TestShellFileDropOnHomeOpensNewTab(t *testing.T) {
 		t.Fatal("window did not accept dragged files over Home")
 	}
 	tester.Frame()
-	if !s.fileDragOver || !tester.HasText("Drop folder to open in a new tab") {
+	if !s.fileDragOver || !tester.HasText("Drop a file to open it, or a folder for a new tab") {
 		t.Fatalf("drop overlay missing while dragging over window (fileDragOver=%v)", s.fileDragOver)
 	}
 	tester.DragFilesOut()
 	tester.Frame()
-	if s.fileDragOver || tester.HasText("Drop folder to open in a new tab") {
+	if s.fileDragOver || tester.HasText("Drop a file to open it, or a folder for a new tab") {
 		t.Fatalf("drop overlay remained after drag left window (fileDragOver=%v)", s.fileDragOver)
 	}
 
@@ -107,13 +109,114 @@ func TestShellFileDropOnHomeOpensNewTab(t *testing.T) {
 		t.Fatalf("mixed drop active tab = %q, want repo-two", got)
 	}
 
-	// Dropping only a regular file shows the existing non-folder confirmation dialog.
+	// A file dropped on Home opens in an open repository, in its Editor.
+	s.showHome()
+	tester.Frame()
 	if !tester.DropFiles(ui.Point{X: 400, Y: 320}, plainFile) {
 		t.Fatal("window did not handle file-only drop")
 	}
 	tester.Frame()
-	if !tester.HasText("This is a file, not a folder") {
-		t.Fatal("dropping a regular file did not show the non-folder dialog")
+	a := s.activeApp()
+	if len(s.tabs) != 3 || a == nil || a.workspaceTab != sectionCode || a.code.active != externalCodePrefix+plainFile {
+		t.Fatalf("the file did not open in the Editor: %d tabs, %+v", len(s.tabs), tester.Texts())
+	}
+}
+
+// With no repository open, a dropped file opens the folder that holds it and
+// then the file, whatever else that folder is.
+func TestDroppedFileOpensItsFolderFirst(t *testing.T) {
+	folder := t.TempDir()
+	file := filepath.Join(folder, "notes.txt")
+	if err := os.WriteFile(file, []byte("notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := newShell(repository.Opener{})
+	updated := newUpdates()
+	s.update = updated.update
+	s.postMain = updated.update
+	s.invalidate = func() {}
+	t.Cleanup(s.shutdown)
+	s.start("")
+	tester := ui.NewTester(s.view, 1000, 700)
+	t.Cleanup(tester.Close)
+	if !tester.DropFiles(ui.Point{X: 400, Y: 320}, file) {
+		t.Fatal("window did not handle the drop")
+	}
+	a := s.activeApp()
+	waitForTabReady(t, tester, updated, a)
+	tester.Frame()
+	if a.workspaceTab != sectionCode || a.code.active != "notes.txt" {
+		t.Fatalf("section %d, open file %q", a.workspaceTab, a.code.active)
+	}
+	// Only the file was asked for: its folder is not indexed until the user says.
+	if !a.codeSearchIndexStopped() || a.code.searchIndex.busy {
+		t.Fatalf("the folder of a dropped file is being indexed: %+v", a.code.searchIndex)
+	}
+}
+
+// A file too large for the editor is not read, and a pipe is not waited on.
+func TestEditorRefusesLargeFilesAndPipes(t *testing.T) {
+	folder := t.TempDir()
+	large := filepath.Join(folder, "huge.log")
+	if err := os.WriteFile(large, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A sparse file: it takes no room on disk.
+	if err := os.Truncate(large, 3_000_000_000); err != nil {
+		t.Fatal(err)
+	}
+	if size, err := editorFileSize(large, editorLimit(large)); err != nil || size != 3_000_000_000 {
+		t.Fatalf("size = %d, err = %v", size, err)
+	}
+	if runtime.GOOS != "windows" {
+		if _, err := editorFileSize(os.DevNull, maxEditorTextBytes); err == nil {
+			t.Fatal("a device was taken for a file")
+		}
+	}
+	h := &harness{}
+	h.app, h.tester, h.updates = realCommandHarness(t)
+	h.app.showDroppedFiles([]string{large})
+	h.waitFor(t, "the large file's answer", func() bool {
+		document := h.app.code.documents[externalCodePrefix+large]
+		return document != nil && !document.loading
+	})
+	h.refresh()
+	document := h.app.code.documents[externalCodePrefix+large]
+	if document.tooLarge == 0 || document.state.Buffer.LineCount() > 1 || !h.tester.HasText("This file is too large to open here.") {
+		t.Fatalf("tooLarge %d, %q", document.tooLarge, h.tester.Texts())
+	}
+}
+
+func TestEditorLineLimit(t *testing.T) {
+	line := strings.Repeat("a", maxEditorLineBytes)
+	for content, want := range map[string]bool{
+		"":                           false,
+		line:                         false,
+		line + "\n" + line:           false,
+		line + "a":                   true,
+		"first\n" + line + "a\nlast": true,
+	} {
+		if got := hasHugeLine([]byte(content)); got != want {
+			t.Errorf("hasHugeLine of %d bytes = %v, want %v", len(content), got, want)
+		}
+	}
+}
+
+// A folder of countless folders and one of countless files are both bounded.
+func TestPlainFolderScanIsBounded(t *testing.T) {
+	root := t.TempDir()
+	for i := range 60 {
+		if err := os.MkdirAll(filepath.Join(root, fmt.Sprintf("d%02d", i), "deeper"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found, err := scanPlainCodeFolder(root, 5)
+	if err != nil || !found.Truncated || len(found.ExtraDirectories) > 25 {
+		t.Fatalf("err %v, truncated %v, %d directories", err, found.Truncated, len(found.ExtraDirectories))
+	}
+	entries, more, err := readDirUpTo(root, 3)
+	if err != nil || !more || len(entries) != 3 {
+		t.Fatalf("%d entries, more %v, %v", len(entries), more, err)
 	}
 }
 

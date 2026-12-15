@@ -109,6 +109,27 @@ func (a *app) notifyStaged(files []repository.File, done func()) {
 	a.pendingToasts = append(a.pendingToasts, toast)
 }
 
+// skippedFilesNamed is how many of the files left out a notice names.
+const skippedFilesNamed = 5
+
+// notifySkippedFiles reports the files Git could not read while it staged the
+// others, which Undo takes back.
+func (a *app) notifySkippedFiles(files []string) {
+	named := strings.Join(files[:min(len(files), skippedFilesNamed)], "\n")
+	if len(files) > skippedFilesNamed {
+		named += "\n…"
+	}
+	a.pendingToasts = append(a.pendingToasts, appToast{
+		kind:        "error",
+		title:       trf("Not staged: %d files", len(files)),
+		description: tr("Git could not read these, and staged the others. Change their owner or permissions, then stage again.") + "\n" + named,
+		action:      tr("Undo") + " (Ctrl+Z)",
+		onAction:    a.confirmUndo,
+		moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
+		timeout:     20 * time.Second,
+	})
+}
+
 // unstageAllShown is stageAllShown for the staged section.
 func (a *app) unstageAllShown() {
 	files, narrowed := a.shownSectionFiles(true)

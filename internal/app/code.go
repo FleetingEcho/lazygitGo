@@ -73,17 +73,26 @@ type codeDocument struct {
 	views           map[int]*editor.State
 	lineAnnotations []editor.LineAnnotation
 	markdown        *codeMarkdownEditor
+	// markdownViews are the previews of the columns showing the file, by
+	// column, markdown being the last one shown; markdownPlaces are where each
+	// is scrolled to, which outlasts a view made anew.
+	markdownViews  map[int]*codeMarkdownEditor
+	markdownPlaces map[int]ui.TextScrollAnchor
 	// discardedVersion is the buffer version the user chose Don't Save for:
 	// at that version the buffer is kept out of the recovery file.
 	discardedVersion uint64
 	discarded        bool
 	// loaded says the file's contents, rather than just its persistent
 	// editor State, are ready for language services and pending navigation.
-	loaded               bool
-	generation           uint64
-	loading              bool
-	binary               bool
-	imagePreview         *mediaPreview
+	loaded       bool
+	generation   uint64
+	loading      bool
+	binary       bool
+	imagePreview *mediaPreview
+	// tooLarge is the size of a file over the editor's limit, which was not read.
+	tooLarge int64
+	// longLine says the file was read and not shown, for a line over the limit.
+	longLine             bool
 	loadError            string
 	saveError            string
 	branchNotice         string
@@ -312,6 +321,8 @@ type codeState struct {
 	// a codebase the user may never search.
 	hugeIndexNoticeRoot string
 	searchIndexWanted   bool
+	// indexAskedRoot is the folder whose index the user started themselves.
+	indexAskedRoot string
 	// searchIndexActive is installed by the shell. Nil means a standalone
 	// window is active; otherwise it checks visibility, focus and tab identity.
 	searchIndexActive      func() bool
@@ -1041,7 +1052,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 	document.generation++
 	token := document.generation
 	document.loading = true
-	document.binary = false
+	document.binary, document.tooLarge, document.longLine = false, 0, false
 	document.imagePreview = nil
 	document.loadError = ""
 	document.saveError = ""
@@ -1051,14 +1062,17 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 		// A binary file that is no image is told by its name or its first bytes,
 		// and is not read: an archive or an image can be gigabytes.
 		var content []byte
-		var err error
 		binary, unread := false, false
-		if !isMediaPath(path) && sniffBinaryFile(onDisk) {
+		tooLarge, err := editorFileSize(onDisk, editorLimit(path))
+		if err != nil || tooLarge > 0 {
+			unread = true
+		} else if !isMediaPath(path) && sniffBinaryFile(onDisk) {
 			binary, unread = true, true
 		} else {
 			content, err = readWorkingFile(onDisk)
 			binary = err == nil && bytes.IndexByte(content, 0) >= 0
 		}
+		longLine := err == nil && !unread && !binary && !isMediaPath(path) && hasHugeLine(content)
 		var preview *mediaPreview
 		if err == nil && !unread {
 			if binary || isMediaPath(path) {
@@ -1095,6 +1109,13 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 			if !unread {
 				document.localStamp = stampLocalFile(content)
 				document.localStampKnown = true
+			}
+			if tooLarge > 0 {
+				// Shown like a binary file: nothing to edit, search or blame.
+				binary, document.tooLarge = true, tooLarge
+			}
+			if longLine {
+				binary, document.longLine = true, true
 			}
 			if binary {
 				document.binary = true
@@ -1249,10 +1270,15 @@ func (a *app) refreshCleanCodeDocuments() {
 		}
 		stamp, version := document.localStamp, document.state.Buffer.Version()
 		read := readWorkingFile
+		limit := editorLimit(path)
 		go func() {
 			defer a.recoverBackground()
+			// A file that has grown past the limit keeps the text it had.
+			if tooLarge, err := editorFileSize(onDisk, limit); err != nil || tooLarge > 0 {
+				return
+			}
 			content, err := read(onDisk)
-			if err != nil || bytes.IndexByte(content, 0) >= 0 || stampLocalFile(content) == stamp {
+			if err != nil || bytes.IndexByte(content, 0) >= 0 || hasHugeLine(content) || stampLocalFile(content) == stamp {
 				return
 			}
 			a.updateChanged(func() bool {

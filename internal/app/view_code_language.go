@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -10,8 +11,8 @@ import (
 	s "github.com/egoist/mygo/style"
 )
 
-// The language mode of the file in front, on the status bar, and the list it is
-// chosen from, as in VS Code.
+// The language mode of a temporary file, on the status bar, and the list it is
+// chosen from, as in VS Code. A file with a suffix is read as its name says.
 
 type codeLanguagePickerState struct {
 	open     bool
@@ -30,7 +31,8 @@ func (a *app) codeLanguageModeShown() bool {
 		return false
 	}
 	document := a.activeCodeDocument()
-	return document != nil && document.loaded && !document.binary && document.state != nil && document.state.Buffer != nil
+	return document != nil && document.loaded && !document.binary && document.state != nil && document.state.Buffer != nil &&
+		isScratchCodePath(document.path) && filepath.Ext(codePathLabel(document.path)) == ""
 }
 
 func codeLanguageModeName(document *codeDocument) string {

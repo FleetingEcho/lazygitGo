@@ -42,6 +42,44 @@ func TestDebianUpdateVerifiesTheDownloadBeforeInstalling(t *testing.T) {
 	}
 }
 
+// A refused password keeps the verified package, so trying again does not
+// download it a second time.
+func TestDebianUpdateKeepsTheDownloadForAnotherPassword(t *testing.T) {
+	const payload = "package contents"
+	downloads := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		downloads++
+		_, _ = w.Write([]byte(payload))
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(discardDebianDownload)
+	release := packageRelease{DebURL: server.URL, DebDigest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(payload)))}
+	var path string
+	run := func(result error) error {
+		return applyDebianUpdate(context.Background(), server.Client(), release, func(p string) error {
+			path = p
+			return result
+		})
+	}
+	for _, refused := range []error{pkexecRefusal(127, "Error executing command as another user: Not authorized"), pkexecRefusal(126, "")} {
+		if err := run(refused); !authorizationRefused(err) {
+			t.Fatalf("err = %v", err)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("the package was not kept: %v", err)
+		}
+	}
+	if err := run(nil); err != nil || downloads != 1 {
+		t.Fatalf("err = %v, downloads = %d", err, downloads)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the installed package was not removed: %v", err)
+	}
+	if pkexecRefusal(127, "Error getting authority") != nil || pkexecRefusal(100, "Not authorized") != nil {
+		t.Fatal("another failure was taken for the password")
+	}
+}
+
 func TestVersionNewerComparesDottedNumbers(t *testing.T) {
 	for _, test := range []struct {
 		latest, current string

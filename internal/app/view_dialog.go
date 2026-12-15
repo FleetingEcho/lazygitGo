@@ -45,6 +45,12 @@ func (a *app) dialogHeader(icon *ui.SVG, title string, subtitle func() string, c
 
 // dialogHeaderWith is dialogHeader with a heading of the caller's own.
 func (a *app) dialogHeaderWith(icon *ui.SVG, heading func(), closeLabel string, closeForm func()) {
+	a.dialogHeaderActions(icon, heading, nil, closeLabel, closeForm)
+}
+
+// dialogHeaderActions is dialogHeaderWith with buttons of the dialog's own
+// before the close button.
+func (a *app) dialogHeaderActions(icon *ui.SVG, heading, actions func(), closeLabel string, closeForm func()) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 		if icon != nil {
 			ui.Icon(icon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
@@ -52,6 +58,9 @@ func (a *app) dialogHeaderWith(icon *ui.SVG, heading func(), closeLabel string, 
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			heading()
 		})
+		if actions != nil {
+			actions()
+		}
 		iconButton(closeLabel, "Escape", closeIcon, func() bool { return a.actionBusy }, closeForm)
 	})
 }

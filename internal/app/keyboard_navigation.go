@@ -547,7 +547,7 @@ func (a *app) cycleKeyboardPaneFrom(current string, delta int) {
 }
 
 func (a *app) primaryKeyboardPane() string {
-	if a.term.panelOpen {
+	if a.terminalVisible() {
 		if active := a.activeTerminal(); active != nil {
 			if active.searchOpen {
 				return ""
@@ -581,6 +581,8 @@ func (a *app) primaryKeyboardPane() string {
 		return "agent-tasks"
 	case sectionSubmodules:
 		return "submodules"
+	case sectionTerminal:
+		return "terminal-page"
 	case sectionReflog:
 		return "reflog"
 	case sectionCode:
@@ -603,6 +605,7 @@ func (a *app) primaryKeyboardPane() string {
 // afterKeyboardFrame keeps the keyboard somewhere sensible as the page
 // changes. The app's root view has it run after every frame (ui.AfterFrame).
 func (a *app) afterKeyboardFrame() {
+	a.scrollToMovedChange()
 	buttonSink = a
 	a.layoutKeys()
 	if a.blankFocus.Valid() && !a.blankFocus.FocusWithin() {
