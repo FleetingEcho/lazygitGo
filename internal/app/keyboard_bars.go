@@ -315,7 +315,8 @@ func unionRect(a, b ui.Rect) ui.Rect {
 // Shift+Tab go on from there rather than from the start of the page.
 func (a *app) focusNearestToClick() {
 	// This focus is only a keyboard starting point; a new click chooses it
-	// afresh. A press on text the user can select leaves the focus on it:
+	// afresh, and never scrolls: the nearest stop to a click on the status
+	// bar may be a card scrolled under it. A press on text the user can select leaves the focus on it:
 	// moved to a stop nearby, Copy would no longer be the selection's. A press
 	// that opened a menu or a popover leaves the focus in it, as it took it:
 	// moved to a stop nearby, the menu's keys would go to that stop, and so
@@ -351,7 +352,7 @@ func (a *app) focusNearestToClick() {
 	if n, ok := parseRowKey(best); ok {
 		j := a.rowButtonNearest(n, a.clickX)
 		a.buttons[j].handle.FocusRing(false)
-		if a.tryButton(j, ui.FocusOptions{Silent: true}) {
+		if a.tryButton(j, ui.FocusOptions{Silent: true, PreventScroll: true}) {
 			a.quietStop = *a.buttons[j].handle
 			if a.keyWindow != nil && a.keyWindow.FocusTakesText() {
 				a.blankFocus = *a.buttons[j].handle
@@ -359,7 +360,7 @@ func (a *app) focusNearestToClick() {
 		}
 		return
 	}
-	a.focusPane(best)
+	a.focusPaneInPlace(best)
 	if a.keyWindow != nil && a.keyWindow.FocusTakesText() {
 		if handle := a.keyboardHandles[best]; handle != nil {
 			a.blankFocus = *handle

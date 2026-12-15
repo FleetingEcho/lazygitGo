@@ -1192,3 +1192,37 @@ func TestYearHeatmapIncludesMondayAfterDSTStarts(t *testing.T) {
 		t.Fatalf("the last week starts %v, want today %v", lastMonday, dayStart(now))
 	}
 }
+
+// A click on the status bar gives the focus to the nearest card as a place
+// for Tab to start from; the card under the bar must not scroll into view.
+func TestClickingTheStatusBarKeepsTheOverviewInPlace(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	a := h.app
+	a.snapshot.Files = nil
+	a.cockpit.insights.healthLoaded = true
+	frames := func() {
+		h.settle(t)
+		for range 3 {
+			redraw()
+			h.tester.Frame()
+		}
+	}
+	h.tester.SetPreferences(ui.Preferences{ReduceMotion: true})
+	h.tester.Resize(760, 420)
+	a.setWorkspaceTab(sectionOverview)
+	frames()
+	a.cockpit.scroll.ScrollTo(0, 0)
+	frames()
+	if a.cockpit.scroll.MaxY() <= 0 {
+		t.Fatal("the Overview does not scroll at this size")
+	}
+	for _, x := range []float32{250, 400} {
+		h.tester.ClickAt(ui.Point{X: x, Y: 406})
+		frames()
+		a.settleClick()
+		frames()
+		if y := a.cockpit.scroll.Y(); y != 0 {
+			t.Fatalf("clicking the status bar at x=%g scrolled the Overview to %g", x, y)
+		}
+	}
+}
