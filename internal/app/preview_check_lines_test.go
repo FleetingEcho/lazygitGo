@@ -175,9 +175,9 @@ func TestLineHistoryListsSearchesFoldsAndFollowsABranch(t *testing.T) {
 	}
 	h.app.lineHistory.ref = "origin/gone"
 	h.app.runLineHistory()
-	h.waitFor(t, "the removed lines", func() bool { return h.app.lineHistory.err != "" })
-	if !strings.Contains(h.app.lineHistory.err, "origin/gone") {
-		t.Fatalf("the error does not name the branch: %q", h.app.lineHistory.err)
+	h.waitFor(t, "the removed lines", func() bool { return h.app.lineHistory.notice != "" })
+	if h.app.lineHistory.err != "" || !strings.Contains(h.app.lineHistory.notice, "origin/gone") {
+		t.Fatalf("the notice does not name the branch: %q, %q", h.app.lineHistory.notice, h.app.lineHistory.err)
 	}
 }
 

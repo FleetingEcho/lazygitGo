@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +21,16 @@ var ErrLinesNotCommitted = errors.New("these lines are not committed yet")
 // ErrLinesGone says the chosen lines have no counterpart on the branch searched:
 // the branch removed them, or the file.
 var ErrLinesGone = errors.New("these lines no longer exist on that branch")
+
+// ErrFileNotOnBranch says the branch searched has no copy of the file, under
+// this name or one it was renamed from.
+var ErrFileNotOnBranch = errors.New("that branch has no such file")
+
+// ErrBranchGone says the branch or revision searched does not exist.
+var ErrBranchGone = errors.New("that branch was not found")
+
+// ErrLinesPastEnd says the first chosen line is past the end of the file.
+var ErrLinesPastEnd = errors.New("the file has fewer lines than that")
 
 // ErrLinesAddedLocally says the chosen lines were added after the branch
 // searched split from this one, so that branch cannot have changed them.
@@ -136,7 +147,10 @@ func (s *gitSession) lineHistoryFromAt(ctx context.Context, path string, first, 
 	}
 	tip, err := read("rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 	if err != nil {
-		return nil, fmt.Errorf("line history: %w", err)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, ErrBranchGone
 	}
 	if !sinceSplit {
 		return s.lineHistoryOfBranch(ctx, path, first, last, head, tip, skip, publish)
@@ -150,12 +164,9 @@ func (s *gitSession) lineHistoryFromAt(ctx context.Context, path string, first, 
 		return nil, nil
 	}
 	// Working tree to HEAD, HEAD to the split, then the split to the branch.
-	headPath, from, to, ok, err := s.carryLines(ctx, head, "", path, first, last)
+	headPath, from, to, err := s.committedRange(ctx, path, first, last, head)
 	if err != nil {
 		return nil, err
-	}
-	if !ok {
-		return nil, ErrLinesNotCommitted
 	}
 	basePath, from, to, ok, err := s.carryLines(ctx, base, head, headPath, from, to)
 	if err != nil {
@@ -171,7 +182,7 @@ func (s *gitSession) lineHistoryFromAt(ctx context.Context, path string, first, 
 		return nil, err
 	}
 	if !ok {
-		return nil, ErrLinesGone
+		return nil, missingOnBranch(tipPath)
 	}
 	return s.logLines(ctx, tipPath, from, to, base+".."+tip, skip, publish)
 }
@@ -188,25 +199,87 @@ func (s *gitSession) lineHistory(ctx context.Context, path string, first, last i
 	}
 	// Git reads the range in HEAD's copy of the file, so lines are carried
 	// back over what has not been committed.
-	headPath, first, last, ok, err := s.carryLines(ctx, head, "", path, first, last)
+	headPath, first, last, err := s.committedRange(ctx, path, first, last, head)
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, ErrLinesNotCommitted
-	}
 	return s.logLines(ctx, headPath, first, last, head, skip, publish)
+}
+
+// missingOnBranch tells a file the branch lacks from lines it lacks: carrying
+// gives no name for the former.
+func missingOnBranch(path string) error {
+	if path == "" {
+		return ErrFileNotOnBranch
+	}
+	return ErrLinesGone
+}
+
+// committedRange carries the chosen lines of the working tree to head, and
+// ends them where head's copy of the file does.
+func (s *gitSession) committedRange(ctx context.Context, path string, first, last int, head string) (string, int, int, error) {
+	headPath, from, to, ok, err := s.carryLines(ctx, head, "", path, first, last)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	if !ok {
+		return "", 0, 0, ErrLinesNotCommitted
+	}
+	lines, err := s.blobLines(ctx, head, headPath)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	if from > len(lines) {
+		return "", 0, 0, ErrLinesPastEnd
+	}
+	return headPath, from, min(to, len(lines)), nil
+}
+
+// blobLines are the lines of the file at path in revision.
+func (s *gitSession) blobLines(ctx context.Context, revision, path string) ([]string, error) {
+	out, err := s.historyChangeGit(ctx, "", "cat-file", "blob", revision+":"+path)
+	if err != nil {
+		return nil, fmt.Errorf("line history: %w", err)
+	}
+	if out == "" {
+		return nil, nil
+	}
+	return strings.Split(strings.TrimSuffix(out, "\n"), "\n"), nil
+}
+
+// soleBlock is where block starts in lines, counted from 1, or 0 when it is
+// not there exactly once.
+func soleBlock(lines, block []string) int {
+	found := 0
+	for i := 0; i+len(block) <= len(lines); i++ {
+		if lines[i] == block[0] && slices.Equal(lines[i:i+len(block)], block) {
+			if found != 0 {
+				return 0
+			}
+			found = i + 1
+		}
+	}
+	return found
 }
 
 // The settings of a user that would change what a line history finds are
 // overridden by these: renames are followed however many a commit holds.
 var lineHistoryRenames = []string{"-M", "-l0"}
 
+// lineHistoryConfig precedes the log that follows the lines, which takes some
+// of these from the configuration alone: Git's line tracing heeds
+// diff.renameLimit over -l0. The rest decide where its hunks fall and how they
+// are written.
+var lineHistoryConfig = []string{"-c", "diff.renames=true", "-c", "diff.renameLimit=0",
+	"-c", "diff.algorithm=myers", "-c", "diff.interHunkContext=0", "-c", "diff.context=3",
+	"-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "-c", "diff.relative=false"}
+
 // logLines reads the commits of revisions that changed lines first to last of
 // the file at path, as its newest revision has them.
 func (s *gitSession) logLines(ctx context.Context, path string, first, last int, revisions string, skip int, publish func([]LineChange)) ([]LineChange, error) {
 	stream := &lineHistoryStream{publish: publish}
-	args := append([]string{"log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature"}, lineHistoryRenames...)
+	args := append(slices.Clone(lineHistoryConfig), "log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature")
+	args = append(args, lineHistoryRenames...)
 	args = append(args,
 		"--max-count="+strconv.Itoa(LineHistoryLimit), "--skip="+strconv.Itoa(max(skip, 0)),
 		"--format=%x01%x01%H%x02%h%x02%an%x02%ae%x02%at%x02%s%x02%b%x02",
@@ -220,53 +293,180 @@ func (s *gitSession) logLines(ctx context.Context, path string, first, last int,
 // carryLines carries lines first to last of the file at path back from the
 // revision newer, the working tree when empty, to older. It gives the name the
 // file had there, which a rename in between changes, and reports false when the
-// file or all of the lines are not in older.
+// file, then with no name, or all of the lines are not in older.
 func (s *gitSession) carryLines(ctx context.Context, older, newer, path string, first, last int) (string, int, int, bool, error) {
-	diff := func(options []string, paths ...string) (string, error) {
+	// Hunks must hold what changed and no more, and a file Git was told not to
+	// diff still has lines to count. The algorithm is named so that a setting
+	// does not move the lines elsewhere.
+	hunks := []string{"-U0", "--inter-hunk-context=0", "--text", "--diff-algorithm=histogram"}
+	diff := func(options []string, operands ...string) (string, error) {
 		args := append([]string{"--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv"}, lineHistoryRenames...)
-		args = append(append(args, options...), older)
-		if newer != "" {
-			args = append(args, newer)
-		}
-		out, err := s.historyChangeGit(ctx, "", append(append(args, "--"), paths...)...)
+		out, err := s.historyChangeGit(ctx, "", append(append(args, options...), operands...)...)
 		if err != nil {
 			err = fmt.Errorf("line history: %w", err)
 		}
 		return out, err
 	}
-	listed, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "ls-tree", "--name-only", "-z", older, "--", path)
+	revisions := []string{older}
+	if newer != "" {
+		revisions = append(revisions, newer)
+	}
+	exists, err := s.pathIn(ctx, older, path)
 	if err != nil {
-		return "", 0, 0, false, fmt.Errorf("line history: %w", err)
+		return "", 0, 0, false, err
 	}
 	paths, before := []string{path}, path
-	if listed == "" {
+	if !exists {
 		// Not there under this name: renamed since, or new.
-		renames, err := diff([]string{"--name-status", "-z", "--diff-filter=R"})
-		if err != nil {
-			return "", 0, 0, false, err
-		}
-		// Each rename is its score, the old name and the new one.
-		fields := strings.Split(renames, "\x00")
 		before = ""
-		for i := 0; i+2 < len(fields); i += 3 {
-			if fields[i+2] == path {
-				before = fields[i+1]
-				break
+		if newer != "" {
+			// The commit that renamed it shows the old name at once, on
+			// whichever side it was made.
+			if before, err = s.nameBefore(ctx, older, newer, path); err == nil && before == "" {
+				before, err = s.nameAfter(ctx, older, newer, path)
 			}
+			if err != nil {
+				return "", 0, 0, false, err
+			}
+		}
+		if before == "" {
+			// Comparing whole trees finds the rest. Between releases far apart
+			// an unlimited search for renames takes many minutes, so this one is
+			// bounded, and by a number no setting changes.
+			renames, err := diff([]string{"-l1000", "--name-status", "-z", "--diff-filter=R"}, append(revisions, "--")...)
+			if err != nil {
+				return "", 0, 0, false, err
+			}
+			before = renamedFrom(renames, path)
 		}
 		if before == "" {
 			return "", 0, 0, false, nil
 		}
 		paths = []string{before, path}
 	}
-	// Hunks must hold what changed and no more, and a file Git was told not to
-	// diff still has lines to count.
-	out, err := diff([]string{"-U0", "--inter-hunk-context=0", "--text"}, paths...)
+	var out string
+	if newer == "" {
+		out, err = diff(hunks, append(append(revisions, "--"), paths...)...)
+	} else {
+		// Lines still standing together as they were, in one place of each
+		// copy, are there, however much changed around them: a diff of files
+		// far apart can pair them with others that look alike.
+		now, err := s.blobLines(ctx, newer, path)
+		if err != nil {
+			return "", 0, 0, false, err
+		}
+		then, err := s.blobLines(ctx, older, before)
+		if err != nil {
+			return "", 0, 0, false, err
+		}
+		if first >= 1 && first <= last && last <= len(now) {
+			block := now[first-1 : last]
+			if at := soleBlock(then, block); at > 0 && soleBlock(now, block) == first {
+				return before, at, at + len(block) - 1, true, nil
+			}
+		}
+		out, err = diff(hunks, older+":"+before, newer+":"+path)
+		if err != nil {
+			return "", 0, 0, false, err
+		}
+	}
 	if err != nil {
 		return "", 0, 0, false, err
 	}
 	first, last, ok := committedLines(out, first, last)
 	return before, first, last, ok, nil
+}
+
+// pathIn says revision holds path.
+func (s *gitSession) pathIn(ctx context.Context, revision, path string) (bool, error) {
+	listed, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "ls-tree", "--name-only", "-z", revision, "--", path)
+	if err != nil {
+		return false, fmt.Errorf("line history: %w", err)
+	}
+	return listed != "", nil
+}
+
+// renamedFrom is the old name of path among renames listed with -z: each is
+// its score, the old name and the new one.
+func renamedFrom(renames, path string) string {
+	fields := strings.Split(renames, "\x00")
+	for i := 0; i+2 < len(fields); i += 3 {
+		if fields[i+2] == path {
+			return fields[i+1]
+		}
+	}
+	return ""
+}
+
+// renamedTo is renamedFrom the other way: the new name of path.
+func renamedTo(renames, path string) string {
+	fields := strings.Split(renames, "\x00")
+	for i := 0; i+2 < len(fields); i += 3 {
+		if fields[i+1] == path {
+			return fields[i+2]
+		}
+	}
+	return ""
+}
+
+// nameBefore follows the renames that led to path, commit by commit from
+// newer, to a name older holds. It is empty when there is none.
+func (s *gitSession) nameBefore(ctx context.Context, older, newer, path string) (string, error) {
+	// Far more renames than a file goes through.
+	for range 32 {
+		commit, renames, err := s.lastRenames(ctx, "A", older+".."+newer, path)
+		if err != nil || commit == "" {
+			return "", err
+		}
+		if path = renamedFrom(renames, path); path == "" {
+			return "", nil
+		}
+		exists, err := s.pathIn(ctx, older, path)
+		if err != nil || exists {
+			return path, err
+		}
+		newer = commit + "^"
+	}
+	return "", nil
+}
+
+// nameAfter is nameBefore for a file that older's side renamed: it follows
+// the commits that took path away there, to the name older holds.
+func (s *gitSession) nameAfter(ctx context.Context, older, newer, path string) (string, error) {
+	for range 32 {
+		commit, renames, err := s.lastRenames(ctx, "D", newer+".."+older, path)
+		if err != nil || commit == "" {
+			return "", err
+		}
+		if path = renamedTo(renames, path); path == "" {
+			return "", nil
+		}
+		exists, err := s.pathIn(ctx, older, path)
+		if err != nil || exists {
+			return path, err
+		}
+	}
+	return "", nil
+}
+
+// lastRenames finds the newest commit of revisions that added ("A") or removed
+// ("D") path, and lists the renames it made. Both are empty without one.
+func (s *gitSession) lastRenames(ctx context.Context, change, revisions, path string) (string, string, error) {
+	found, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "log", "--max-count=1", "--format=%H",
+		"--no-show-signature", "--no-renames", "--diff-filter="+change, revisions, "--", path)
+	if err != nil {
+		return "", "", fmt.Errorf("line history: %w", err)
+	}
+	commit := strings.TrimSpace(found)
+	if commit == "" {
+		return "", "", nil
+	}
+	args := append([]string{"diff-tree", "-r", "--no-commit-id", "--name-status", "-z", "--diff-filter=R"}, lineHistoryRenames...)
+	renames, err := s.historyChangeGit(ctx, "", append(args, commit)...)
+	if err != nil {
+		return "", "", fmt.Errorf("line history: %w", err)
+	}
+	return commit, renames, nil
 }
 
 // lineHistoryPublishEvery spaces out partial results, so a history that comes
@@ -375,12 +575,9 @@ func committedLines(diff string, first, last int) (int, int, bool) {
 // tip is given: they are carried from the working tree to HEAD, then to the
 // tip's copy of the file, and followed back from there.
 func (s *gitSession) lineHistoryOfBranch(ctx context.Context, path string, first, last int, head, tip string, skip int, publish func([]LineChange)) ([]LineChange, error) {
-	headPath, from, to, ok, err := s.carryLines(ctx, head, "", path, first, last)
+	headPath, from, to, err := s.committedRange(ctx, path, first, last, head)
 	if err != nil {
 		return nil, err
-	}
-	if !ok {
-		return nil, ErrLinesNotCommitted
 	}
 	// HEAD is the newer side here, so the lines come out as the tip has them.
 	tipPath, from, to, ok, err := s.carryLines(ctx, tip, head, headPath, from, to)
@@ -388,7 +585,7 @@ func (s *gitSession) lineHistoryOfBranch(ctx context.Context, path string, first
 		return nil, err
 	}
 	if !ok {
-		return nil, ErrLinesGone
+		return nil, missingOnBranch(tipPath)
 	}
 	return s.logLines(ctx, tipPath, from, to, tip, skip, publish)
 }
