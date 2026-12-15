@@ -1375,6 +1375,16 @@ func diffOptionArgs(options DiffOptions) ([]string, error) {
 	return args, nil
 }
 
+// diffSummaryArgs are diffOptionArgs for a command that lists files or counts
+// their lines. They leave out --unified, which makes Git print the whole patch
+// after the summary: gigabytes between releases far apart.
+func diffSummaryArgs(options DiffOptions) []string {
+	if options.IgnoreWhitespace {
+		return []string{"--ignore-all-space"}
+	}
+	return nil
+}
+
 func (s *gitSession) Diff(ctx context.Context, file File, options DiffOptions) (Diff, error) {
 	if err := ctx.Err(); err != nil {
 		return Diff{}, err
@@ -4623,9 +4633,11 @@ func (s *gitSession) compareArgs(from, to, outputMode string, options DiffOption
 		"git", "diff", "--no-color", "--no-ext-diff",
 		fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
 	}
-	args = append(args, optionArgs...)
 	if outputMode != "" {
+		args = append(args, diffSummaryArgs(options)...)
 		args = append(args, outputMode, "-z")
+	} else {
+		args = append(args, optionArgs...)
 	}
 	return append(args, "--end-of-options", from, to), nil
 }

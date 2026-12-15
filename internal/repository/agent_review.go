@@ -82,9 +82,11 @@ func (s *gitSession) agentReviewDiffArgs(base, outputMode string, options DiffOp
 		"git", "diff", "--no-color", "--no-ext-diff",
 		fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
 	}
-	args = append(args, optionArgs...)
 	if outputMode != "" {
+		args = append(args, diffSummaryArgs(options)...)
 		args = append(args, outputMode, "-z")
+	} else {
+		args = append(args, optionArgs...)
 	}
 	return append(args, "--end-of-options", base, "--"), nil
 }
