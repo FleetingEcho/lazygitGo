@@ -692,10 +692,13 @@ type gitSession struct {
 	prefetched atomic.Pointer[commitPrefetch]
 	// reviewMu keeps a read-modify-write of the repository's review file together.
 	reviewMu sync.Mutex
-	// commitTotalsMu serializes immutable per-hash statistics reads and the
-	// cache that lets History, Graph, Branches and refreshes share them.
-	commitTotalsMu sync.Mutex
-	commitTotals   map[string]commitLineStats
+	// commitStatsReadMu lets one line-statistics read run at a time, so views
+	// asking for the same commits share it. commitTotalsMu only guards the cache,
+	// and is never held over Git: listing commits looks in it.
+	commitStatsReadMu sync.Mutex
+	commitTotalsMu    sync.Mutex
+	commitTotals      map[string]commitLineStats
+	commitTotalsOrder []string // the cached hashes, oldest first
 	// Remote identity is optional for ordinary local sessions. owner is the
 	// session's pool lease (or another lifecycle owner), not necessarily client.
 	sshClient *sshworkspace.Client

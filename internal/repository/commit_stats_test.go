@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -423,5 +424,50 @@ func TestParseCommitLineStats(t *testing.T) {
 	}
 	if _, ok := stats["old/name.go"]; ok {
 		t.Error("a rename was keyed by its old path rather than its new path")
+	}
+}
+
+// Listing commits looks in the cache while another view counts, so it must not
+// wait for that read; a canceled count must not run Git.
+func TestCommitListingDoesNotWaitForAStatisticsRead(t *testing.T) {
+	t.Parallel()
+	dir, session := newHistoryEditingSession(t)
+	writeHistoryCommit(t, dir, "one.txt", "one\n", "root")
+	hash := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	real := session.(*gitSession)
+	real.SetDeferCommitStats(true)
+	real.commitStatsReadMu.Lock() // a read is under way
+	defer real.commitStatsReadMu.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := real.withCommitLineStats(context.Background(), []Commit{{Hash: hash}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("listing waited for the statistics read")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := real.commitStatsGit(ctx, hash+"\n", "diff-tree", "--stdin"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a canceled read returned %v", err)
+	}
+}
+
+func TestCommitTotalsCacheIsBounded(t *testing.T) {
+	t.Parallel()
+	s := &gitSession{}
+	for i := range commitTotalsLimit + 10 {
+		s.storeCommitTotals(fmt.Sprint(i), commitLineStats{added: i})
+	}
+	if len(s.commitTotals) != commitTotalsLimit || len(s.commitTotalsOrder) != commitTotalsLimit {
+		t.Fatalf("kept %d totals, want %d", len(s.commitTotals), commitTotalsLimit)
+	}
+	if _, ok := s.commitTotals["0"]; ok {
+		t.Fatal("kept the oldest total")
 	}
 }

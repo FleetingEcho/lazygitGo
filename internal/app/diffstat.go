@@ -22,6 +22,7 @@ func (a *app) commitDiffStatBlocks(commit repository.Commit, selected func() boo
 		ui.Badge(tr("Recovery"))
 		return
 	}
+	a.wantCommitLineCounts(commit)
 	type stat struct {
 		added, deleted int
 		ready, skipped bool
