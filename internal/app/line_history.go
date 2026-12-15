@@ -37,8 +37,11 @@ type lineHistoryState struct {
 	// exhausted says the last read found nothing past what is listed.
 	exhausted bool
 	err       string
-	changes   []repository.LineChange
-	selected  int
+	// notice says why there is no history to show when nothing went wrong,
+	// such as a branch without the file.
+	notice   string
+	changes  []repository.LineChange
+	selected int
 	// diff is the chosen commit's change to the lines, in the shared viewer.
 	diff       *editor.DiffState
 	diffHash   string
@@ -268,7 +271,7 @@ func (a *app) resetLineHistoryForm() {
 	state.pathDraft, state.firstDraft, state.lastDraft = "", "", ""
 	state.ref, state.refLabel, state.query, state.sinceSplit = "", "", "", false
 	state.changes, state.selected, state.diff, state.diffHash, state.diffFault = nil, 0, nil, "", ""
-	state.loading, state.err, state.fileCursor = false, "", 0
+	state.loading, state.err, state.notice, state.fileCursor = false, "", "", 0
 	state.preview, state.previewPath = nil, ""
 }
 
@@ -333,7 +336,7 @@ func (a *app) readLineHistory(more bool) {
 	}
 	ctx, cancel := context.WithCancel(a.snapshot.ReadContext(a.repositoryWork.Context()))
 	state.token++
-	state.loading, state.err, state.cancel = true, "", cancel
+	state.loading, state.err, state.notice, state.cancel = true, "", "", cancel
 	var listed []repository.LineChange
 	if more {
 		listed = slices.Clone(state.changes)
@@ -381,13 +384,19 @@ func (a *app) readLineHistory(more bool) {
 			state.loading = false
 			switch {
 			case errors.Is(err, repository.ErrLinesNotCommitted):
-				state.err = tr("These lines are not committed yet.")
+				state.notice = tr("These lines are not committed yet.")
+			case errors.Is(err, repository.ErrFileNotOnBranch):
+				state.notice = trf("No file %s was found on %s.", path, ref)
 			case errors.Is(err, repository.ErrLinesGone):
-				state.err = trf("These lines no longer exist on %s.", ref)
+				state.notice = trf("These lines no longer exist on %s.", ref)
+			case errors.Is(err, repository.ErrLinesPastEnd):
+				state.notice = trf("%s has fewer than %d lines.", path, first)
+			case errors.Is(err, repository.ErrBranchGone):
+				state.notice = trf("No branch or commit named %s was found.", ref)
 			case errors.Is(err, repository.ErrLinesAddedLocally):
-				state.err = trf("These lines were added after your branch split from %s, so it cannot have changed them.", ref)
+				state.notice = trf("These lines were added after your branch split from %s, so it cannot have changed them.", ref)
 			case errors.Is(err, repository.ErrNoCommonBase):
-				state.err = trf("%s shares no history with this branch.", ref)
+				state.notice = trf("%s shares no history with this branch.", ref)
 			case errors.Is(err, context.Canceled):
 			case err != nil:
 				state.err = safeError(err)
@@ -631,6 +640,9 @@ func (a *app) lineHistoryModal() {
 		ui.Show(liveBool(func() bool { return state.err != "" }), func() {
 			ui.Text(live(func() string { return state.err })).Style(s.TextColor(s.Palette.Danger)).Selectable()
 		})
+		ui.Show(liveBool(func() bool { return state.notice != "" }), func() {
+			ui.Text(live(func() string { return state.notice })).Style(muted).Selectable()
+		})
 		// Before a search, and when nothing changed the lines, the panes have
 		// nothing to show: one line of text says why.
 		ui.DynamicOn(live(func() int {
@@ -642,9 +654,9 @@ func (a *app) lineHistoryModal() {
 				// empty for a moment and then taken away; the rest of a long
 				// search follows into the list.
 				return 4
-			case !state.loading && state.err == "" && len(state.changes) == 0:
+			case !state.loading && state.err == "" && state.notice == "" && len(state.changes) == 0:
 				return 2
-			case !state.loading && state.err != "" && len(state.changes) == 0:
+			case !state.loading && len(state.changes) == 0:
 				return 3
 			}
 			return 0
