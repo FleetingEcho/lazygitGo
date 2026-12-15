@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -187,6 +189,12 @@ func TestLineHistoryIsRememberedRecordedAndHasAContextMenu(t *testing.T) {
 	h.app.recordLineHistory = func(path string, first, last int, ref string) {
 		recorded = append(recorded, fmt.Sprintf("%s:%d-%d:%s", path, first, last, ref))
 	}
+	// A history is remembered only for a file that can be looked at.
+	h.app.snapshot.Root = t.TempDir()
+	onDisk := filepath.Join(h.app.snapshot.Root, "up.go")
+	if err := os.WriteFile(onDisk, []byte("one\ntwo\nthree\nfour\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	state := &editor.State{Buffer: editor.NewBuffer("one\ntwo\nthree\nfour\n")}
 	state.SetSelections(editor.Selection{Anchor: 4, Head: 14})
 	document := &codeDocument{path: "up.go", state: state}
@@ -209,7 +217,17 @@ func TestLineHistoryIsRememberedRecordedAndHasAContextMenu(t *testing.T) {
 	if reads != 1 {
 		t.Fatalf("Git was asked %d times: %q", reads, calls.all())
 	}
+	// Once the file is saved, lines 2 and 3 may be other lines: Git is asked
+	// again.
+	if err := os.WriteFile(onDisk, []byte("zero\none\ntwo\nthree\nfour\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.app.closeLineHistory()
 	h.app.openLineHistoryWith("up.go", 2, 3, "", false)
+	if len(h.app.lineHistory.changes) != 0 || !h.app.lineHistory.loading {
+		t.Fatal("a history of the file as it was is still shown")
+	}
+	h.waitFor(t, "the history read anew", func() bool { return !h.app.lineHistory.loading })
 	if len(recorded) != 2 || recorded[0] != "up.go:2-3:" {
 		t.Fatalf("recorded %q", recorded)
 	}
@@ -399,5 +417,52 @@ func TestArrowKeysMoveThroughTheLineHistoryFileMatches(t *testing.T) {
 	h.press(t, ui.KeyUp)
 	if h.app.lineHistory.fileCursor != 0 {
 		t.Fatalf("Up did not move the cursor back: %d", h.app.lineHistory.fileCursor)
+	}
+}
+
+// pagedLines is a history of 230 commits, read a page at a time.
+type pagedLines struct{ guardedSession }
+
+func (p pagedLines) LineHistoryFrom(_ context.Context, _ string, _, _ int, _ string, skip int, _ bool, _ func([]repository.LineChange)) ([]repository.LineChange, error) {
+	p.calls.record(fmt.Sprintf("page:%d", skip))
+	var page []repository.LineChange
+	for i := skip; i < min(skip+repository.LineHistoryLimit, 230); i++ {
+		change := repository.LineChange{Commit: repository.Commit{Hash: fmt.Sprintf("c%03d", i), ShortHash: fmt.Sprintf("c%03d", i), Subject: "change"},
+			Patch: "diff --git a/up.go b/up.go\n--- a/up.go\n+++ b/up.go\n@@ -1 +1 @@\n-a\n+b"}
+		if i == 215 {
+			change.Body = "the needle"
+		}
+		page = append(page, change)
+	}
+	return page, nil
+}
+
+// A search covers every commit that changed the lines, not only the page shown.
+func TestLineHistorySearchReadsEveryCommit(t *testing.T) {
+	h, calls := guardedTestApp(t, nil)
+	h.app.session = pagedLines{h.app.session.(guardedSession)}
+	h.app.openLineHistoryAt("up.go", 1, 1, "")
+	h.waitFor(t, "the first page", func() bool {
+		return !h.app.lineHistory.loading && len(h.app.lineHistory.changes) == repository.LineHistoryLimit
+	})
+	h.refresh()
+	if err := h.tester.Click("Search these commits"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Type("needle")
+	h.refresh()
+	h.waitFor(t, "the rest of the history", func() bool {
+		return !h.app.lineHistory.loading && len(h.app.lineHistory.changes) == 230
+	})
+	if rows := h.app.lineHistoryVisible(); len(rows) != 1 || rows[0] != 215 {
+		t.Fatalf("found %v", rows)
+	}
+	if !calls.has("page:100") || !calls.has("page:200") || calls.has("page:230") {
+		t.Fatalf("read %q", calls.all())
+	}
+	// The patch's headers name the file; a search does not match on them.
+	h.app.lineHistory.query = "up.go"
+	if rows := h.app.lineHistoryVisible(); len(rows) != 0 {
+		t.Fatalf("a header matched: %v", rows)
 	}
 }

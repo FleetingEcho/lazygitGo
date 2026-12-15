@@ -153,7 +153,7 @@ func TestCommittedLines(t *testing.T) {
 func TestLineHistoryStreamPublishesWholeCommits(t *testing.T) {
 	t.Parallel()
 	record := func(subject, patch string) string {
-		return "\x01\x01h\x02h\x02a\x02e\x021\x02" + subject + "\x02\n" + patch
+		return "\x01\x01h\x02h\x02a\x02e\x021\x02" + subject + "\x02body\n\x02\n" + patch
 	}
 	var published [][]LineChange
 	stream := &lineHistoryStream{publish: func(changes []LineChange) { published = append(published, changes) }}

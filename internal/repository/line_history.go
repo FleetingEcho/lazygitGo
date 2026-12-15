@@ -34,6 +34,8 @@ type LineChange struct {
 	Commit Commit
 	// Patch is the diff Git reports for the range in this commit.
 	Patch string
+	// Body is the commit message after its subject.
+	Body string
 }
 
 // LineHistorySession follows a range of lines back through the history.
@@ -128,9 +130,6 @@ func (s *gitSession) lineHistoryFromAt(ctx context.Context, path string, first, 
 	if strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, "\x00\n") {
 		return nil, fmt.Errorf("invalid revision %q", ref)
 	}
-	diffArgs := func(from, to string) []string {
-		return []string{"--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", from, to, "--", path}
-	}
 	read := func(args ...string) (string, error) {
 		out, err := s.historyChangeGit(ctx, "", args...)
 		return strings.TrimSpace(out), err
@@ -151,39 +150,30 @@ func (s *gitSession) lineHistoryFromAt(ctx context.Context, path string, first, 
 		return nil, nil
 	}
 	// Working tree to HEAD, HEAD to the split, then the split to the branch.
-	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", head, "--", path)
+	headPath, from, to, ok, err := s.carryLines(ctx, head, "", path, first, last)
 	if err != nil {
-		return nil, fmt.Errorf("line history: %w", err)
+		return nil, err
 	}
-	from, to, ok := committedLines(diff, first, last)
 	if !ok {
 		return nil, ErrLinesNotCommitted
 	}
-	diff, err = s.historyChangeGit(ctx, "", diffArgs(base, head)...)
+	basePath, from, to, ok, err := s.carryLines(ctx, base, head, headPath, from, to)
 	if err != nil {
-		return nil, fmt.Errorf("line history: %w", err)
+		return nil, err
 	}
-	if from, to, ok = committedLines(diff, from, to); !ok {
+	if !ok {
 		return nil, ErrLinesAddedLocally
 	}
-	// The split to the branch: the diff from the branch to the split names the
-	// split's lines on its new side and the branch's on its old side.
-	diff, err = s.historyChangeGit(ctx, "", diffArgs(tip, base)...)
+	// The split is the newer side here, so the lines come out as the branch's
+	// copy of the file has them.
+	tipPath, from, to, ok, err := s.carryLines(ctx, tip, base, basePath, from, to)
 	if err != nil {
-		return nil, fmt.Errorf("line history: %w", err)
+		return nil, err
 	}
-	if from, to, ok = committedLines(diff, from, to); !ok {
+	if !ok {
 		return nil, ErrLinesGone
 	}
-	stream := &lineHistoryStream{publish: publish}
-	err = s.historyChangeGitTo(ctx, "", stream, "log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature",
-		"--max-count="+strconv.Itoa(LineHistoryLimit), "--skip="+strconv.Itoa(max(skip, 0)),
-		"--format=%x01%x01%H%x02%h%x02%an%x02%ae%x02%at%x02%s%x02",
-		fmt.Sprintf("-L%d,%d:%s", from, to, path), base+".."+tip, "--")
-	if err != nil {
-		return nil, fmt.Errorf("line history: %w", err)
-	}
-	return parseLineHistory(stream.output.String()), nil
+	return s.logLines(ctx, tipPath, from, to, base+".."+tip, skip, publish)
 }
 
 // LineHistory reads the commits reachable from HEAD that changed the lines,
@@ -198,23 +188,85 @@ func (s *gitSession) lineHistory(ctx context.Context, path string, first, last i
 	}
 	// Git reads the range in HEAD's copy of the file, so lines are carried
 	// back over what has not been committed.
-	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", head, "--", path)
+	headPath, first, last, ok, err := s.carryLines(ctx, head, "", path, first, last)
 	if err != nil {
-		return nil, fmt.Errorf("line history: %w", err)
+		return nil, err
 	}
-	first, last, ok := committedLines(diff, first, last)
 	if !ok {
 		return nil, ErrLinesNotCommitted
 	}
+	return s.logLines(ctx, headPath, first, last, head, skip, publish)
+}
+
+// The settings of a user that would change what a line history finds are
+// overridden by these: renames are followed however many a commit holds.
+var lineHistoryRenames = []string{"-M", "-l0"}
+
+// logLines reads the commits of revisions that changed lines first to last of
+// the file at path, as its newest revision has them.
+func (s *gitSession) logLines(ctx context.Context, path string, first, last int, revisions string, skip int, publish func([]LineChange)) ([]LineChange, error) {
 	stream := &lineHistoryStream{publish: publish}
-	err = s.historyChangeGitTo(ctx, "", stream, "log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature",
+	args := append([]string{"log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature"}, lineHistoryRenames...)
+	args = append(args,
 		"--max-count="+strconv.Itoa(LineHistoryLimit), "--skip="+strconv.Itoa(max(skip, 0)),
-		"--format=%x01%x01%H%x02%h%x02%an%x02%ae%x02%at%x02%s%x02",
-		fmt.Sprintf("-L%d,%d:%s", first, last, path), head, "--")
-	if err != nil {
+		"--format=%x01%x01%H%x02%h%x02%an%x02%ae%x02%at%x02%s%x02%b%x02",
+		fmt.Sprintf("-L%d,%d:%s", first, last, path), revisions, "--")
+	if err := s.historyChangeGitTo(ctx, "", stream, args...); err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}
 	return parseLineHistory(stream.output.String()), nil
+}
+
+// carryLines carries lines first to last of the file at path back from the
+// revision newer, the working tree when empty, to older. It gives the name the
+// file had there, which a rename in between changes, and reports false when the
+// file or all of the lines are not in older.
+func (s *gitSession) carryLines(ctx context.Context, older, newer, path string, first, last int) (string, int, int, bool, error) {
+	diff := func(options []string, paths ...string) (string, error) {
+		args := append([]string{"--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv"}, lineHistoryRenames...)
+		args = append(append(args, options...), older)
+		if newer != "" {
+			args = append(args, newer)
+		}
+		out, err := s.historyChangeGit(ctx, "", append(append(args, "--"), paths...)...)
+		if err != nil {
+			err = fmt.Errorf("line history: %w", err)
+		}
+		return out, err
+	}
+	listed, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "ls-tree", "--name-only", "-z", older, "--", path)
+	if err != nil {
+		return "", 0, 0, false, fmt.Errorf("line history: %w", err)
+	}
+	paths, before := []string{path}, path
+	if listed == "" {
+		// Not there under this name: renamed since, or new.
+		renames, err := diff([]string{"--name-status", "-z", "--diff-filter=R"})
+		if err != nil {
+			return "", 0, 0, false, err
+		}
+		// Each rename is its score, the old name and the new one.
+		fields := strings.Split(renames, "\x00")
+		before = ""
+		for i := 0; i+2 < len(fields); i += 3 {
+			if fields[i+2] == path {
+				before = fields[i+1]
+				break
+			}
+		}
+		if before == "" {
+			return "", 0, 0, false, nil
+		}
+		paths = []string{before, path}
+	}
+	// Hunks must hold what changed and no more, and a file Git was told not to
+	// diff still has lines to count.
+	out, err := diff([]string{"-U0", "--inter-hunk-context=0", "--text"}, paths...)
+	if err != nil {
+		return "", 0, 0, false, err
+	}
+	first, last, ok := committedLines(out, first, last)
+	return before, first, last, ok, nil
 }
 
 // lineHistoryPublishEvery spaces out partial results, so a history that comes
@@ -247,14 +299,15 @@ func (w *lineHistoryStream) Write(data []byte) (int, error) {
 func parseLineHistory(output string) []LineChange {
 	var changes []LineChange
 	for record := range strings.SplitSeq(output, "\x01\x01") {
-		fields := strings.SplitN(record, "\x02", 7)
-		if len(fields) != 7 {
+		fields := strings.SplitN(record, "\x02", 8)
+		if len(fields) != 8 {
 			continue
 		}
 		when, _ := strconv.ParseInt(fields[4], 10, 64)
 		changes = append(changes, LineChange{
 			Commit: Commit{Hash: fields[0], ShortHash: fields[1], AuthorName: fields[2], AuthorEmail: fields[3], UnixTimestamp: when, Subject: fields[5]},
-			Patch:  strings.Trim(fields[6], "\n"),
+			Body:   strings.TrimSpace(fields[6]),
+			Patch:  strings.Trim(fields[7], "\n"),
 		})
 	}
 	return changes
@@ -322,30 +375,20 @@ func committedLines(diff string, first, last int) (int, int, bool) {
 // tip is given: they are carried from the working tree to HEAD, then to the
 // tip's copy of the file, and followed back from there.
 func (s *gitSession) lineHistoryOfBranch(ctx context.Context, path string, first, last int, head, tip string, skip int, publish func([]LineChange)) ([]LineChange, error) {
-	diff, err := s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", head, "--", path)
+	headPath, from, to, ok, err := s.carryLines(ctx, head, "", path, first, last)
 	if err != nil {
-		return nil, fmt.Errorf("line history: %w", err)
+		return nil, err
 	}
-	from, to, ok := committedLines(diff, first, last)
 	if !ok {
 		return nil, ErrLinesNotCommitted
 	}
-	// The diff from the tip to HEAD names HEAD's lines on its new side and the
-	// tip's on its old side.
-	diff, err = s.historyChangeGit(ctx, "", "--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", tip, head, "--", path)
+	// HEAD is the newer side here, so the lines come out as the tip has them.
+	tipPath, from, to, ok, err := s.carryLines(ctx, tip, head, headPath, from, to)
 	if err != nil {
-		return nil, fmt.Errorf("line history: %w", err)
+		return nil, err
 	}
-	if from, to, ok = committedLines(diff, from, to); !ok {
+	if !ok {
 		return nil, ErrLinesGone
 	}
-	stream := &lineHistoryStream{publish: publish}
-	err = s.historyChangeGitTo(ctx, "", stream, "log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature",
-		"--max-count="+strconv.Itoa(LineHistoryLimit), "--skip="+strconv.Itoa(max(skip, 0)),
-		"--format=%x01%x01%H%x02%h%x02%an%x02%ae%x02%at%x02%s%x02",
-		fmt.Sprintf("-L%d,%d:%s", from, to, path), tip, "--")
-	if err != nil {
-		return nil, fmt.Errorf("line history: %w", err)
-	}
-	return parseLineHistory(stream.output.String()), nil
+	return s.logLines(ctx, tipPath, from, to, tip, skip, publish)
 }
