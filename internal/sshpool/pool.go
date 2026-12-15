@@ -66,6 +66,15 @@ func (m *Manager) Acquire(ctx context.Context, profile sshworkspace.Profile) (*L
 		return nil, ErrClosed
 	}
 	e := m.entries[profile]
+	if e != nil && e.client != nil {
+		// A tab can outlive its SSH connection. Give new leases a fresh
+		// transport while existing leases still refer to the old entry.
+		select {
+		case <-e.client.Done():
+			e = nil
+		default:
+		}
+	}
 	if e == nil {
 		dialContext, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		e = &entry{ready: make(chan struct{}), cancel: cancel}
@@ -173,12 +182,11 @@ func (m *Manager) release(profile sshworkspace.Profile, e *entry) {
 		delete(m.entries, profile)
 	}
 	cancel := e.cancel
-	client := e.client
 	cancelDial := e.refs == 0 && !e.done
-	if unused && (client == nil || e.clientClosed) {
-		client = nil
-	} else if unused {
+	var client *sshworkspace.Client
+	if unused && e.client != nil && !e.clientClosed {
 		e.clientClosed = true
+		client = e.client
 	}
 	m.mu.Unlock()
 	if cancelDial {
