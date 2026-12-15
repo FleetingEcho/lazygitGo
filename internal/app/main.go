@@ -628,6 +628,8 @@ type app struct {
 	graphPan      float32
 	graphPaneSize ui.Reader[ui.Size]
 	graphFocused  graphFocus
+	// graphReordered says the next Graph rows come in a newly chosen order.
+	graphReordered bool
 	// terminalDockHandle identifies the terminal dock's root control across
 	// frames, so the app can tell whether the dock owns the keyboard.
 	terminalDockHandle ui.Element

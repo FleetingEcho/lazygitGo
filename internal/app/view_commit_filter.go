@@ -481,10 +481,12 @@ func (a *app) runCommitFilterQueries(selectedHash string, resetScroll bool, targ
 	graphQuery := false
 	for _, target := range targets {
 		if target == sectionGraph {
-			// graphLayout requires parents after every child and reads best when
-			// Git keeps each branch's commits together instead of interleaving
-			// them by timestamp.
-			filter.Topological = true
+			// Order the walk before Git limits the page. Both orders keep
+			// parents below their children. jj supplies its own graph order.
+			filter.Order = repository.CommitOrderDate
+			if a.settings.GraphTopological || a.jjMode() {
+				filter.Order = repository.CommitOrderTopological
+			}
 			graphQuery = true
 			break
 		}
@@ -562,6 +564,17 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 	}
 	query.matches = commits
 	query.more = len(commits) >= limit
+	if target == sectionGraph {
+		// A new order can leave both ends of a page unchanged, which the
+		// layout cache does not tell apart, and puts a commit on another
+		// lane: lay out and pan again when its rows arrive. A refresh or a
+		// further page keeps both.
+		if a.graphReordered {
+			a.graphReordered = false
+			a.graphLayoutCache.set = false
+			a.graphFocused = graphFocus{}
+		}
+	}
 	if a.workspaceTab != target {
 		return
 	}
