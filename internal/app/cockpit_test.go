@@ -440,6 +440,14 @@ func TestOverviewContributorCardsUseBalancedIdentityAndCounts(t *testing.T) {
 	if commits.X < avatar.X+avatar.W || commits.Y >= avatar.Y+avatar.H || commits.Y+commits.H <= avatar.Y {
 		t.Fatalf("identity and count are not side by side: avatar=%+v commits=%+v", avatar, commits)
 	}
+	for _, text := range []string{"63%", "#4"} {
+		if !slices.ContainsFunc(tester.Texts(), func(shown string) bool { return strings.HasPrefix(shown, text) }) {
+			t.Errorf("missing %q: %q", text, tester.Texts())
+		}
+	}
+	if share := state.stats.Top[0]; len(share.Buckets) != 7 || share.ActiveDays == 0 {
+		t.Errorf("the top contributor's trend = %v over %d days", share.Buckets, share.ActiveDays)
+	}
 	for _, item := range []struct {
 		name, label string
 	}{{"Alice", "Alice — 21 commits"}, {"Bob", "Bob — 8 commits"}, {"Chen", "Chen — 3 commits"}, {"Dana", "Dana — 1 commit"}} {
