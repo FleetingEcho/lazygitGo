@@ -30,6 +30,46 @@ type codeMarkdownEditor struct {
 	spelling *markdownSpelling
 }
 
+// codeMarkdownShown says whether the column of id shows the preview beside a
+// Markdown file, and codeMarkdownEditing whether it edits in the preview.
+func (a *app) codeMarkdownShown(column int) bool {
+	return columnSwitch(a.code.markdownShown, column, a.settings.MarkdownPreview)
+}
+
+func (a *app) codeMarkdownEditing(column int) bool {
+	return columnSwitch(a.code.markdownEditing, column, a.settings.MarkdownEditing)
+}
+
+func (a *app) toggleCodeMarkdown(column int) {
+	a.setColumnSwitch(&a.code.markdownShown, &a.settings.MarkdownPreview, column, !a.codeMarkdownShown(column))
+}
+
+func (a *app) setCodeMarkdownEditing(column int, on bool) {
+	a.setColumnSwitch(&a.code.markdownEditing, &a.settings.MarkdownEditing, column, on)
+}
+
+func columnSwitch(columns map[int]bool, column int, saved bool) bool {
+	if on, ok := columns[column]; ok {
+		return on
+	}
+	return saved
+}
+
+// setColumnSwitch sets a switch of one column, the others staying as they are.
+// The choice is saved as what a column opens with.
+func (a *app) setColumnSwitch(columns *map[int]bool, saved *bool, column int, on bool) {
+	if *columns == nil {
+		*columns = map[int]bool{}
+	}
+	for i := range a.code.columnCount() {
+		id := a.code.columnAt(i).id
+		(*columns)[id] = columnSwitch(*columns, id, *saved)
+	}
+	(*columns)[column] = on
+	*saved = on
+	a.saveSettings()
+}
+
 func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 	type shape struct {
 		buffer           *editor.Buffer
@@ -44,7 +84,7 @@ func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 			buffer = document.state.Buffer
 		}
 		canEdit := !document.readOnly && !document.loading && document.blameRevision == ""
-		return shape{buffer: buffer, canEdit: canEdit, edit: canEdit && a.settings.MarkdownEditing,
+		return shape{buffer: buffer, canEdit: canEdit, edit: canEdit && a.codeMarkdownEditing(column),
 			size: a.settings.MarkdownFontSize, lineHeight: a.markdownLineHeight(), failed: failed.Get()}
 	}), func(current shape) {
 		if current.failed != "" {
@@ -197,7 +237,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 		preset = mdeditor.Notion
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-		a.codeMarkdownToolbar(document, state, canEdit, editing)
+		a.codeMarkdownToolbar(document, state, column, canEdit, editing)
 		view := mdeditor.Editor(state.doc, mdeditor.Options{
 			Preset:  preset,
 			Toolbar: &mdeditor.ToolbarOptions{},
@@ -360,7 +400,7 @@ func markdownIconButton(icon *ui.SVG, label string, disabled func() bool, run fu
 // codeMarkdownToolbar draws the editor's toolbar icons but exports the code
 // buffer, not the editor's normalized Markdown, so Copy and Download keep the
 // file's own text, unsaved edits included.
-func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEditor, canEdit, editing bool) {
+func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEditor, column int, canEdit, editing bool) {
 	window := ui.Current()
 	loading := func() bool { return document.loading }
 	history := func(can func() bool) func() bool {
@@ -376,16 +416,14 @@ func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEdi
 			case editing:
 				// Back replaces the edit button: the way out of the full-width editor.
 				markdownIconButton(markdownFoldIcon, tr("Back to the side-by-side preview"), nil, func() {
-					a.settings.MarkdownEditing = false
-					a.saveSettings()
+					a.setCodeMarkdownEditing(column, false)
 				})
 				markdownIconButton(markdownUndoIcon, tr("Undo"), history(state.doc.Rich().CanUndo), state.doc.Rich().Undo)
 				markdownIconButton(markdownRedoIcon, tr("Redo"), history(state.doc.Rich().CanRedo), state.doc.Rich().Redo)
 			default:
 				// Read-only shows the file: no undo or redo, just the way to edit.
 				markdownIconButton(markdownEditIcon, tr("Edit Markdown preview"), nil, func() {
-					a.settings.MarkdownEditing = true
-					a.saveSettings()
+					a.setCodeMarkdownEditing(column, true)
 				}).Tooltip(tr("Edit in the Markdown preview"))
 			}
 			a.markdownFontSizeControl()

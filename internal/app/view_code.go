@@ -1101,16 +1101,15 @@ func (a *app) codeDocumentHeader(document *codeDocument, column int) {
 			a.codeBlameButton(document, column)
 		})
 		if isMarkdownDocument(document.path) {
-			// One switch for every Markdown file, so it stays on as files change.
-			shown := live(func() bool { return a.settings.MarkdownPreview })
+			// The column's switch, so it stays on as its files change.
+			shown := live(func() bool { return a.codeMarkdownShown(column) })
 			ui.DynamicOn(shown, func(on bool) {
 				tooltip := "Show Markdown preview"
 				if on {
 					tooltip = "Hide Markdown preview"
 				}
 				flatToggleIconButton("Toggle Markdown preview", tooltip, markdownPreviewIcon, 15, 4, shown, func() {
-					a.settings.MarkdownPreview = !a.settings.MarkdownPreview
-					a.saveSettings()
+					a.toggleCodeMarkdown(column)
 				})
 			})
 		}
@@ -1378,7 +1377,7 @@ func (a *app) codeDocumentShape(document *codeDocument, viewOnly bool, column in
 			minimap: settings.EditorMinimap, sticky: settings.EditorStickyScroll,
 			// While the file's blame shows, the source is all there is: neither
 			// preview layout has a blame column.
-			markdown: a.settings.MarkdownPreview && isMarkdownDocument(document.path) && !codeBlameShown(document, a.codeViewState(document, column)),
+			markdown: a.codeMarkdownShown(column) && isMarkdownDocument(document.path) && !codeBlameShown(document, a.codeViewState(document, column)),
 		}
 	}), func(current shape) {
 		switch {
@@ -1481,7 +1480,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 	}
 	// Editing in the preview gives it the whole width.
 	ui.DynamicOn(live(func() bool {
-		return a.settings.MarkdownEditing && !document.readOnly && !document.loading && document.blameRevision == ""
+		return a.codeMarkdownEditing(column) && !document.readOnly && !document.loading && document.blameRevision == ""
 	}), func(editing bool) {
 		if !editing {
 			paneSplitPercent(&a.code.markdownPreviewPercent, content, func() {
