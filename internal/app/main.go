@@ -1054,6 +1054,12 @@ type app struct {
 	commitCounts            map[string]commitLineCount
 	commitCountQueue        []repository.Commit
 	commitCountsBusy        bool
+	commitCountOrder        []string            // the hashes counted, oldest first
+	commitCountRows         map[string]int      // the rows showing each commit's counts
+	commitCountBatch        []repository.Commit // being read
+	commitCountCancel       context.CancelFunc  // stops that read
+	commitCountTimer        *time.Timer
+	commitCountsSettling    bool // the rows changed within commitCountSettle
 	commitCountsGeneration  uint64
 	remoteWebURL            string
 	remoteWebURLError       string

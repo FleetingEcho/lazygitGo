@@ -1,8 +1,10 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"os/exec"
 	"strconv"
 	"strings"
 )
@@ -69,42 +71,45 @@ func (s *gitSession) readCommitLineStats(ctx context.Context, commits []Commit) 
 		return commits, nil
 	}
 
-	// Holding the lock over the read avoids both map races and duplicate
-	// in-flight batches when History and Graph request the same commits.
+	// One read at a time avoids duplicate in-flight batches when History and
+	// Graph request the same commits.
+	s.commitStatsReadMu.Lock()
+	defer s.commitStatsReadMu.Unlock()
+
+	found := make(map[string]commitLineStats, len(commits))
 	s.commitTotalsMu.Lock()
-	defer s.commitTotalsMu.Unlock()
+	for _, commit := range commits {
+		if stat, ok := s.commitTotals[commit.Hash]; ok {
+			found[commit.Hash] = stat
+		}
+	}
+	s.commitTotalsMu.Unlock()
 	// A caller canceled while waiting must not start another Git read after
 	// the previous batch releases the lock.
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if s.commitTotals == nil {
-		s.commitTotals = make(map[string]commitLineStats)
-	}
+
 	var input strings.Builder
 	uncached := make(map[string]bool, len(commits))
 	var pending, jjPending []string
 	for _, commit := range commits {
+		if _, ok := found[commit.Hash]; ok || uncached[commit.Hash] {
+			continue
+		}
+		uncached[commit.Hash] = true
+		// Git sees no useful diff for some jj commits, so jj counts them below.
 		if s.jj.enabled() && commitUsesJJDiff(commit) {
-			// Git sees no useful diff for these, so jj counts them below.
-			if _, ok := s.commitTotals[commit.Hash]; !ok && !uncached[commit.Hash] {
-				uncached[commit.Hash] = true
-				jjPending = append(jjPending, commit.Hash)
-			}
-			continue
-		}
-		if uncached[commit.Hash] {
-			continue
-		}
-		if _, ok := s.commitTotals[commit.Hash]; !ok {
-			uncached[commit.Hash] = true
+			jjPending = append(jjPending, commit.Hash)
+		} else {
 			pending = append(pending, commit.Hash)
 		}
 	}
 	// A commit that changes a huge number of files is never counted: its
 	// totals stay zero, and counting them could freeze the machine.
-	for hash := range s.largeCommitsAmong(pending) {
-		s.commitTotals[hash] = commitLineStats{skipped: true}
+	for hash := range s.largeCommitsAmong(ctx, pending) {
+		found[hash] = commitLineStats{skipped: true}
+		s.storeCommitTotals(hash, found[hash])
 		delete(uncached, hash)
 	}
 	for _, hash := range pending {
@@ -113,26 +118,27 @@ func (s *gitSession) readCommitLineStats(ctx context.Context, commits []Commit) 
 		}
 	}
 	if input.Len() > 0 {
-		output, err := s.cmd.New([]string{
-			"git", "diff-tree", "--stdin", "--root", "-r", "--numstat", "-z",
+		output, err := s.commitStatsGit(ctx, input.String(),
+			"diff-tree", "--stdin", "--root", "-r", "--numstat", "-z",
 			"--no-ext-diff", "--no-textconv", "--diff-merges=first-parent",
-			fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold),
-		}).SetStdin(input.String()).RunWithOutput()
+			fmt.Sprintf("--find-renames=%d%%", s.renameSimilarityThreshold))
 		if err != nil {
 			// Counts are presentation-only metadata. Preserve immutable commits
 			// and already cached totals rather than vetoing all repository details.
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			clearStatsPending(commits)
+			applyCommitTotals(commits, found)
 			return commits, nil
 		}
 		stats := parseCommitTotals(output)
-		for hash := range uncached {
-			// Only newly fetched keys may be replaced. A cache hit was omitted
-			// from this command's input and must never be overwritten by the
-			// zero value of a missing parsed entry.
-			s.commitTotals[hash] = stats[hash]
+		for _, hash := range pending {
+			// Only newly fetched keys are stored: a cache hit was omitted from
+			// this command's input and has no parsed entry.
+			if uncached[hash] {
+				found[hash] = stats[hash]
+				s.storeCommitTotals(hash, found[hash])
+			}
 		}
 	}
 	if len(jjPending) > 0 {
@@ -141,20 +147,78 @@ func (s *gitSession) readCommitLineStats(ctx context.Context, commits []Commit) 
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			clearStatsPending(commits)
+			applyCommitTotals(commits, found)
 			return commits, nil
 		}
 		for _, hash := range jjPending {
-			s.commitTotals[hash] = stats[hash]
+			found[hash] = stats[hash]
+			s.storeCommitTotals(hash, found[hash])
 		}
 	}
+	applyCommitTotals(commits, found)
+	return commits, ctx.Err()
+}
+
+// applyCommitTotals fills the counts read, and stops every commit waiting.
+func applyCommitTotals(commits []Commit, totals map[string]commitLineStats) {
 	for i := range commits {
-		stat := s.commitTotals[commits[i].Hash]
-		commits[i].LinesAdded, commits[i].LinesDeleted = stat.added, stat.deleted
-		commits[i].StatsSkipped = stat.skipped
+		if stat, ok := totals[commits[i].Hash]; ok {
+			commits[i].LinesAdded, commits[i].LinesDeleted = stat.added, stat.deleted
+			commits[i].StatsSkipped = stat.skipped
+		}
 		commits[i].StatsPending = false
 	}
-	return commits, ctx.Err()
+}
+
+// commitTotalsLimit bounds the cache, which only spares reading a commit again
+// when it comes back into view.
+const commitTotalsLimit = 2000
+
+func (s *gitSession) storeCommitTotals(hash string, stat commitLineStats) {
+	s.commitTotalsMu.Lock()
+	defer s.commitTotalsMu.Unlock()
+	if s.commitTotals == nil {
+		s.commitTotals = make(map[string]commitLineStats)
+		s.commitTotalsOrder = nil
+	}
+	if _, ok := s.commitTotals[hash]; !ok {
+		s.commitTotalsOrder = append(s.commitTotalsOrder, hash)
+	}
+	s.commitTotals[hash] = stat
+	for len(s.commitTotalsOrder) > commitTotalsLimit {
+		delete(s.commitTotals, s.commitTotalsOrder[0])
+		s.commitTotalsOrder = s.commitTotalsOrder[1:]
+	}
+}
+
+// commitStatsGit is a Git read that stops when ctx does, so a count nobody is
+// waiting for does not run on. It is in the command log like any other read.
+func (s *gitSession) commitStatsGit(ctx context.Context, stdin string, args ...string) (string, error) {
+	command := s.cmd.New(append([]string{"git"}, args...)).DontLog()
+	if err := s.jj.guard(command.Args()); err != nil {
+		return "", err
+	}
+	command.SetStdin(stdin)
+	s.commandLog.logCommand(command.ToString(), true)
+	built := command.GetCmd()
+	var stdout, stderr bytes.Buffer
+	var err error
+	if s.remote != nil {
+		err = s.remote.execute(ctx, command, built.Stdin, &stdout, &stderr)
+	} else {
+		cmd := exec.CommandContext(ctx, built.Path, built.Args[1:]...)
+		cmd.Dir, cmd.Env, cmd.Stdin = built.Dir, built.Env, built.Stdin
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		configureBackgroundCommand(cmd)
+		err = cmd.Run()
+	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if err != nil {
+		return "", fmt.Errorf("count commit lines: %w%s", err, commandOutputSummary(stderr.String()))
+	}
+	return stdout.String(), nil
 }
 
 // nextNULField returns the next -z record without allocating a slice of

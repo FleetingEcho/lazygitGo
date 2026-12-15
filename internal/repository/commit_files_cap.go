@@ -183,14 +183,13 @@ func (s *gitSession) commitIsLarge(ctx context.Context, commit Commit) bool {
 // than LargeCommitFileLimit files. One read lists every path with no rename
 // detection and no contents. A failed read names none: the caller then does
 // what it always did.
-func (s *gitSession) largeCommitsAmong(hashes []string) map[string]bool {
+func (s *gitSession) largeCommitsAmong(ctx context.Context, hashes []string) map[string]bool {
 	if len(hashes) == 0 {
 		return nil
 	}
-	output, err := s.cmd.New([]string{
-		"git", "diff-tree", "--stdin", "--root", "-r", "--no-renames", "--name-only", "-z",
-		"--no-ext-diff", "--no-textconv", "--diff-merges=first-parent", "--pretty=format:%x01%H",
-	}).SetStdin(strings.Join(hashes, "\n") + "\n").RunWithOutput()
+	output, err := s.commitStatsGit(ctx, strings.Join(hashes, "\n")+"\n",
+		"diff-tree", "--stdin", "--root", "-r", "--no-renames", "--name-only", "-z",
+		"--no-ext-diff", "--no-textconv", "--diff-merges=first-parent", "--pretty=format:%x01%H")
 	if err != nil {
 		return nil
 	}
