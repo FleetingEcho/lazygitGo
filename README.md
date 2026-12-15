@@ -5,7 +5,7 @@
 <h1 align="center">lazygitGo</h1>
 
 <p align="center">
-  <strong>A native desktop client for Git and Jujutsu, with Lazygit's engine, a visual history, and a built-in code editor.</strong>
+  <strong>A lightning-fast, feature-rich native client for Git and Jujutsu: light on memory, built for very large repositories, with a visual history and a built-in code editor.</strong>
 </p>
 
 <p align="center">
