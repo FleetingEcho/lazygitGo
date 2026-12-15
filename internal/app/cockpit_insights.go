@@ -103,7 +103,11 @@ func buildYearHeatmap(summary repository.ContributorSummary, year int, now time.
 		last = today
 	}
 	start := first.AddDate(0, 0, -weekdayIndex(first))
-	weeks := int(last.Sub(start).Hours()/24)/7 + 1
+	// Count civil days, not elapsed 24-hour periods: DST makes some local
+	// weeks shorter or longer, but none removes a calendar week from the grid.
+	startCivil := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
+	lastCivil := time.Date(last.Year(), last.Month(), last.Day(), 0, 0, 0, 0, time.UTC)
+	weeks := int(lastCivil.Sub(startCivil).Hours()/24)/7 + 1
 	if weeks < 1 {
 		weeks = 1
 	}

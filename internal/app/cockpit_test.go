@@ -1170,3 +1170,25 @@ func TestYearHeatmapCoversTheCalendarYear(t *testing.T) {
 		t.Fatalf("31 December is missing from 2025: %+v", got)
 	}
 }
+
+// Calendar weeks do not all have 168 hours when daylight saving time starts.
+// The current Monday must still have a column in the year heat map.
+func TestYearHeatmapIncludesMondayAfterDSTStarts(t *testing.T) {
+	loc, err := time.LoadLocation("America/Denver")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, time.June, 15, 12, 0, 0, 0, loc) // a Monday in MDT
+	committed := time.Date(2026, time.June, 15, 9, 0, 0, 0, loc)
+	summary := repository.ContributorSummary{Contributors: []repository.Contributor{{
+		CommitTimes: []int64{committed.Unix()},
+	}}}
+	heat := buildYearHeatmap(summary, 2026, now)
+	if heat.Total != 1 || heat.ActiveDays != 1 {
+		t.Fatalf("today's commit is missing after a shorter DST week: total=%d active=%d weeks=%d", heat.Total, heat.ActiveDays, len(heat.Weeks))
+	}
+	lastMonday := heat.Weeks[len(heat.Weeks)-1][0].Date
+	if !lastMonday.Equal(dayStart(now)) {
+		t.Fatalf("the last week starts %v, want today %v", lastMonday, dayStart(now))
+	}
+}
