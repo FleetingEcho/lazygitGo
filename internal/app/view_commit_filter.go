@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -45,11 +46,16 @@ type commitQuery struct {
 	// headHash is the commit a detached HEAD sat on when the default last read:
 	// checking out another commit moves the default without a branch changing.
 	headHash string
-	// leftLimit and leftAt are set when the page is left with a commit picked
-	// deeper than the rows kept: how far to read again on return, and the
-	// commit that was chosen.
-	leftLimit int
-	leftAt    string
+	// cancel ends the read in flight, where it is this list's alone.
+	cancel context.CancelFunc
+}
+
+// stop ends the read in flight, and Git with it.
+func (q *commitQuery) stop() {
+	if q.cancel != nil {
+		q.cancel()
+		q.cancel = nil
+	}
 }
 
 // narrows reports whether the list shows the log's own read rather than the
@@ -74,7 +80,7 @@ func (q *commitQuery) reset() {
 	q.defaulted = false
 	q.all = false
 	q.pending = false
-	q.leftLimit, q.leftAt = 0, ""
+	q.stop()
 }
 
 // commitQueryFor returns the list target narrows: History unless the target
@@ -518,7 +524,7 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 	}
 	session := a.session
 	repositoryGeneration := a.generation
-	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
+	ctx, cancel := context.WithCancel(a.snapshot.ReadContext(a.repositoryWork.Context()))
 	tokens := make([]uint64, len(targets))
 	for i, target := range targets {
 		query := a.commitQueryFor(target)
@@ -526,6 +532,12 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 		tokens[i] = query.token
 		query.loading = true
 		query.err = ""
+		// The read this one replaces is not wanted. A read two lists share is
+		// left to finish for the other.
+		query.stop()
+		if len(targets) == 1 {
+			query.cancel = cancel
+		}
 	}
 	publish := func(commits []repository.Commit, err error, statsOnly bool) {
 		a.updateChanged(func() bool {
@@ -565,6 +577,13 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 	}
 	go func() {
 		defer a.recoverBackground()
+		defer func() {
+			// What a stopped read had gathered goes back to the system.
+			if ctx.Err() != nil {
+				releaseMemory()
+			}
+			cancel()
+		}()
 		if progressive, ok := session.(repository.ProgressiveCommitSession); ok {
 			published := false
 			commits, err := progressive.SearchCommitsProgressively(ctx, filter, func(page []repository.Commit) {

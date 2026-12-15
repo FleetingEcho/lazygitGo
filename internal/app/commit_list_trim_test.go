@@ -22,44 +22,53 @@ func TestLeavingACommitPageCutsItsList(t *testing.T) {
 	for i := range commits {
 		commits[i].Hash = fmt.Sprintf("c%d", i)
 	}
-	for _, test := range []struct {
-		name     string
-		selected int
-		checked  string
-		reread   int
-	}{
-		{"nothing picked", 0, "", 0},
-		{"a deep selection", 2500, "", 2501},
-		{"a checked commit", 0, "c3000", 3001},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			a := newApp(fakeOpener{})
-			a.historyFilter = commitQuery{
-				applied: repository.CommitFilter{Branch: "main"},
-				matches: commits, limit: 6400, loading: true, token: 7,
-			}
-			a.selectedCommit = test.selected
-			if test.checked != "" {
-				a.commitSelection = map[string]bool{test.checked: true}
-			}
-			a.trimCommitList(sectionHistory)
-			q := &a.historyFilter
-			if len(q.matches) != commitListKept || cap(q.matches) >= len(commits) {
-				t.Fatalf("kept %d commits in room for %d", len(q.matches), cap(q.matches))
-			}
-			if q.limit != commitListKept || !q.more || q.loading || q.token != 8 || q.leftLimit != test.reread {
-				t.Fatalf("limit=%d more=%v loading=%v token=%d reread=%d", q.limit, q.more, q.loading, q.token, q.leftLimit)
-			}
-		})
+	a := newApp(fakeOpener{})
+	stopped := false
+	a.historyFilter = commitQuery{
+		applied: repository.CommitFilter{Branch: "main"},
+		matches: commits, limit: 6400, loading: true, token: 7, cancel: func() { stopped = true },
 	}
-	if released != 3 {
+	a.selectedCommit = 2500
+	a.commitSelection = map[string]bool{"c5": true, "c3000": true}
+	a.leaveCommitList(sectionHistory, sectionChanges)
+	q := &a.historyFilter
+	if len(q.matches) != commitListKept || cap(q.matches) >= len(commits) {
+		t.Fatalf("kept %d commits in room for %d", len(q.matches), cap(q.matches))
+	}
+	if !stopped || q.limit != commitListKept || !q.more || q.loading || q.token != 8 {
+		t.Fatalf("stopped=%v limit=%d more=%v loading=%v token=%d", stopped, q.limit, q.more, q.loading, q.token)
+	}
+	if a.selectedCommit != -1 || !a.commitSelection["c5"] || a.commitSelection["c3000"] {
+		t.Fatalf("selected=%d checked=%v", a.selectedCommit, a.commitSelection)
+	}
+	if released != 1 {
 		t.Fatalf("memory released %d times", released)
+	}
+
+	// A read past what is kept ends even where the list is still short.
+	stopped = false
+	a.historyFilter = commitQuery{matches: commits[:800], limit: 1600, loading: true, cancel: func() { stopped = true }}
+	a.leaveCommitList(sectionHistory, sectionChanges)
+	if !stopped || a.historyFilter.loading || a.historyFilter.limit != 800 || !a.historyFilter.more {
+		t.Fatalf("stopped=%v query=%+v", stopped, a.historyFilter.limit)
+	}
+
+	// The repository's own list is shared with the Graph.
+	a.historyFilter = commitQuery{}
+	a.snapshot.Commits, a.commitsLoading = commits, true
+	a.leaveCommitList(sectionHistory, sectionGraph)
+	if len(a.snapshot.Commits) != len(commits) || !a.commitsLoading {
+		t.Fatal("the list the Graph shows was cut")
+	}
+	a.leaveCommitList(sectionGraph, sectionChanges)
+	if len(a.snapshot.Commits) != commitListKept || a.commitsLoading || !a.commitsMore {
+		t.Fatalf("kept %d, loading %v", len(a.snapshot.Commits), a.commitsLoading)
 	}
 }
 
-// The list a page held must be collectable once the page is left, and a commit
-// picked deep in it chosen again on return.
-func TestLeftCommitListIsCollectedAndReadAgain(t *testing.T) {
+// Leaving while a long list is being read ends Git's work, and coming back
+// reads nothing: the newest commits are there, from the top.
+func TestReturningToACommitPageReadsNothing(t *testing.T) {
 	restore := releaseMemory
 	releaseMemory = func() {}
 	t.Cleanup(func() { releaseMemory = restore })
@@ -90,7 +99,6 @@ func TestLeftCommitListIsCollectedAndReadAgain(t *testing.T) {
 	a.commitList.Choose(deep)
 	a.commitList.ScrollTo(deep, style.Center)
 	h.refresh()
-	chosen := a.historyFilter.matches[deep].Hash
 	old := weak.Make(&a.historyFilter.matches[0])
 
 	a.setWorkspaceTab(sectionChanges)
@@ -103,14 +111,15 @@ func TestLeftCommitListIsCollectedAndReadAgain(t *testing.T) {
 	if old.Value() != nil {
 		t.Error("the list the page held is still referenced")
 	}
-	if len(a.historyFilter.matches) != commitListKept {
-		t.Fatalf("kept %d commits", len(a.historyFilter.matches))
-	}
 
 	a.setWorkspaceTab(sectionHistory)
-	h.waitFor(t, "the chosen commit again", func() bool {
-		return commitHashAt(a.visibleCommits(), a.selectedCommit) == chosen
-	})
+	for range 4 {
+		h.refresh()
+		h.settle(t)
+	}
+	if a.historyFilter.loading || len(a.historyFilter.matches) != commitListKept || a.selectedCommit != 0 {
+		t.Fatalf("loading=%v rows=%d selected=%d", a.historyFilter.loading, len(a.historyFilter.matches), a.selectedCommit)
+	}
 }
 
 func TestCommitFileRowsAreMadeOnceWhileUnchanged(t *testing.T) {
