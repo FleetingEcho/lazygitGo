@@ -699,6 +699,8 @@ func (a *app) removeTerminalSession(index int) {
 	}
 	if len(a.term.sessions) == 0 {
 		a.clearTerminalGroups()
+		// With no tab left, the next one is the first again.
+		a.term.nextGroupID = 0
 		a.term.panelOpen = false
 		a.leaveTerminal()
 		return
@@ -721,13 +723,18 @@ func (a *app) removeTerminalSession(index int) {
 // requestCloseTerminalAt closes an idle shell immediately. A live foreground
 // command or agent operation requires an explicit choice, captured by stable
 // session ID so a later layout change cannot redirect the destructive action.
-func (a *app) requestCloseTerminalAt(index int) {
+func (a *app) requestCloseTerminalAt(index int) { a.requestCloseTerminalThen(index, func() {}) }
+
+// requestCloseTerminalThen is requestCloseTerminalAt, running then once the
+// shell is closed, which the user may still call off.
+func (a *app) requestCloseTerminalThen(index int, then func()) {
 	if index < 0 || index >= len(a.term.sessions) {
 		return
 	}
 	session := &a.term.sessions[index]
 	if session.agentTaskID == "" && !terminalHasRunningProcess(session.pane) {
 		a.closeTerminalAt(index)
+		then()
 		return
 	}
 	sessionID := session.id
@@ -740,9 +747,24 @@ func (a *app) requestCloseTerminalAt(index int) {
 		run: func() {
 			if current, _ := a.terminalSessionByID(sessionID); current >= 0 {
 				a.closeTerminalAt(current)
+				then()
 			}
 		},
 	})
+}
+
+// replaceLastTerminalTab starts a fresh shell where the only tab was closed,
+// so closing it starts over instead of hiding the terminal.
+func (a *app) replaceLastTerminalTab(maximized bool) {
+	if len(a.term.sessions) > 0 {
+		return
+	}
+	if !a.terminalPageShown() {
+		a.openTerminal()
+		a.term.panelMaximized = maximized
+		return
+	}
+	a.ensureTerminalSession()
 }
 
 // requestCloseTerminalGroup closes one top-level tab and all of its splits.
@@ -753,10 +775,11 @@ func (a *app) requestCloseTerminalGroup(group uint64) {
 	if count == 0 {
 		return
 	}
+	maximized := a.term.panelMaximized
 	if count == 1 {
 		for index := range a.term.sessions {
 			if a.term.sessions[index].groupID == group {
-				a.requestCloseTerminalAt(index)
+				a.requestCloseTerminalThen(index, func() { a.replaceLastTerminalTab(maximized) })
 				return
 			}
 		}
@@ -767,7 +790,10 @@ func (a *app) requestCloseTerminalGroup(group uint64) {
 		detail:       "This closes the selected terminal tab and exits its shells. Unsaved work in those shells will be lost.",
 		confirmLabel: "Close tab",
 		destructive:  true,
-		run:          func() { a.closeTerminalGroup(group) },
+		run: func() {
+			a.closeTerminalGroup(group)
+			a.replaceLastTerminalTab(maximized)
+		},
 	})
 }
 

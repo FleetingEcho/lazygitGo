@@ -613,11 +613,24 @@ func TestTerminalMiddleClickClosesThePointedTabOrSplit(t *testing.T) {
 	}
 	middleClickTab(t, h.tester, "Terminal tab 1")
 	requireTerminalClosed(t, second)
-	if _, visible := h.tester.Find("Terminal tab 1"); visible {
-		t.Fatal("the closed terminal tab is still visible after release")
+	requireFreshOnlyTab(t, h, peers)
+}
+
+// requireFreshOnlyTab says closing the only tab started a new shell in its
+// place, numbered as the first.
+func requireFreshOnlyTab(t *testing.T, h *harness, peers <-chan monitoredTerminalPeer) {
+	t.Helper()
+	h.waitFor(t, "the shell that replaces the last tab", func() bool {
+		return h.app.terminalSessionCount() == 1 && h.app.activeTerminal().pane != nil
+	})
+	fresh := <-peers
+	t.Cleanup(func() { _ = fresh.Close() })
+	if h.app.confirm != nil || !h.app.term.panelOpen || h.app.activeTerminalGroup() != 1 {
+		t.Fatalf("closing the only tab did not start over: confirm=%+v terminal=%+v", h.app.confirm, h.app.term)
 	}
-	if h.app.term.panelOpen || h.app.confirm != nil {
-		t.Fatal("closing the last idle terminal left the panel or a prompt open")
+	h.refresh()
+	if _, visible := h.tester.Find("Terminal tab 1"); !visible {
+		t.Fatal("the new tab is not numbered 1")
 	}
 }
 
@@ -922,10 +935,8 @@ func TestTerminalIndividualCloseNeverRequiresConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.app.confirm != nil || h.app.term.panelOpen || h.app.terminalSessionCount() != 0 {
-		t.Fatalf("closing the last terminal was not immediate: confirm=%+v terminal=%+v", h.app.confirm, h.app.term)
-	}
 	requireTerminalClosed(t, first)
+	requireFreshOnlyTab(t, h, peers)
 }
 
 func TestTerminalCloseAllRequiresConfirmationButIndividualSplitCloseDoesNot(t *testing.T) {
@@ -1165,9 +1176,12 @@ func TestTerminalTabsRenameAndContainTheirActions(t *testing.T) {
 	}
 	h.refresh()
 	h.rightClick(t, "Terminal tab 1")
+	closed := h.app.term.sessions[0].id
 	h.chooseMenuItem(t, "Close terminal tab")
-	if h.app.terminalSessionCount() != 0 || h.app.term.panelOpen {
-		t.Fatalf("the tab context menu did not close its shell: %+v", h.app.term)
+	// The only tab: a fresh shell takes its place, without its name.
+	if h.app.terminalSessionCount() != 1 || h.app.term.sessions[0].id == closed || !h.app.term.panelOpen ||
+		h.app.activeTerminalGroup() != 1 || len(h.app.term.groupNames) != 0 {
+		t.Fatalf("the tab context menu did not start the terminal over: %+v", h.app.term)
 	}
 }
 
