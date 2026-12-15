@@ -111,7 +111,7 @@ func init() {
 		"Commits here are not on the upstream yet. Push to publish them.":       "여기 있는 커밋은 아직 업스트림에 없습니다. 게시하려면 푸시하세요.",
 		"%s has commits this branch does not. Pull to bring them in.":           "%s에는 이 브랜치에 없는 커밋이 있습니다. 가져오려면 풀하세요.",
 		"The upstream has commits this branch does not. Pull to bring them in.": "업스트림에는 이 브랜치에 없는 커밋이 있습니다. 가져오려면 풀하세요.",
-		"A native Git and Jujutsu client, built on Lazygit":                     "Lazygit을 기반으로 만든 네이티브 Git 및 Jujutsu 클라이언트",
+		"A lightning-fast, feature-rich native client for Git and Jujutsu":      "빠르고 기능이 풍부한 네이티브 Git 및 Jujutsu 클라이언트",
 		"Open a repository": "저장소 열기",
 		"Point at a folder and press Enter, or browse to one.": "폴더 경로를 입력하고 Enter를 누르거나 찾아보기로 선택하세요.",
 		"YOUR GIT WORKSPACE": "나의 GIT 작업 공간",
