@@ -229,7 +229,7 @@ func (a *app) keybindingsModal() {
 		back.Children(func() {
 			ui.Column().Role(ui.RoleDialog).Label(tr("Keyboard shortcuts")).Style(s.Width(760), s.MaxWidth(s.Percent(94)),
 				s.MaxHeight(s.Percent(96)), s.Padding(22), s.Gap(14), s.Background(s.Palette.Background),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4)).OnPressOutside(handler(closeModal)).OnHover(func(bool) {}).TabStop(false).AutoFocus(ui.FocusOptions{Silent: true}).Children(func() {
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4)).OnPressOutside(handler(closeModal)).OnHover(safeEvent(func(bool) {})).TabStop(false).AutoFocus(ui.FocusOptions{Silent: true}).Children(func() {
 				a.keybindingsHeader()
 				ui.Divider()
 				a.keybindingsFilterField()
@@ -660,13 +660,13 @@ func (a *app) keySlotRecorder(ref keyCommandRef, slot int, refused bool) {
 		ui.Icon(keyboardIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
 		ui.Text(tr("Press a shortcut")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"))
 	})
-	input.OnKey(func(event ui.KeyEvent) bool {
+	input.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		taken := a.keyCaptureEvent(ref, slot, ui.InputEvent{
 			Kind: ui.InputKeyDown, Key: event.Key, Code: event.Code, Physical: event.Physical, Mods: event.Mods, Repeat: event.Repeat,
 		})
 		redraw()
 		return taken
-	})
+	}))
 }
 
 // keyChipText draws a key in its chip. A single letter is easy to misread at
@@ -736,7 +736,7 @@ func (a *app) keySearchRecorder() {
 			return s.Palette.TextMuted
 		}), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1))
 	})
-	input.OnKey(func(event ui.KeyEvent) bool {
+	input.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		key := event.Key
 		if key == ui.KeyUnknown {
 			key = event.Physical
@@ -756,7 +756,7 @@ func (a *app) keySearchRecorder() {
 		}
 		redraw()
 		return true
-	})
+	}))
 }
 
 // normalizeChord puts a key's spelling in one form, so the keys pressed can be

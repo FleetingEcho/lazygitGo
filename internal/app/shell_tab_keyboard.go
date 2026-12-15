@@ -34,11 +34,11 @@ func (s *shell) focusTabPill(a *app, button int) {
 func (s *shell) tabKeyboard(pill ui.Element, t *tab) {
 	handle := s.tabHandle(t)
 	*handle = pill
-	ui.OnCleanup(func() {
+	ui.OnCleanup(safeEvent0(func() {
 		if *handle == pill {
 			delete(s.tabFocus, t)
 		}
-	})
+	}))
 	move := func(delta int) func() {
 		return func() {
 			at := s.indexOf(t)

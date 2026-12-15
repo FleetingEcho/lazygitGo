@@ -29,7 +29,7 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 			if label != "" {
 				panel.Label(tr(label))
 			}
-			panel.OnPressOutside(dismiss)
+			panel.OnPressOutside(safeEvent0(dismiss))
 			panel.Children(func() { body(panel, back) })
 		})
 	})

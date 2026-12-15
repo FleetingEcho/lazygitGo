@@ -3,12 +3,13 @@ package app
 import (
 	"context"
 	"errors"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/egoist/mygo"
 
@@ -363,7 +364,7 @@ func (a *app) cloneModal() {
 				s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
-			panel.OnPressOutside(cancel)
+			panel.OnPressOutside(safeEvent0(cancel))
 			panel.Children(a.cloneForm)
 		})
 	})
@@ -395,13 +396,13 @@ func (a *app) cloneForm() {
 					a.updateCloneDestination()
 					a.cloneFieldChanged()
 				}))
-				input.OnSubmit(submit)
+				input.OnSubmit(safeEvent0(submit))
 				recordedField(input.Element).Label(tr("Remote repository URL")).AutoFocus().Style(s.Width(s.Fill))
 			}).Error(live(func() string { return a.cloneURLError }))
 			ui.Field(tr("Branch (optional)"), func() {
 				input := ui.TextInput(bind(&a.cloneBranch)).Placeholder(tr("Default branch"))
 				input.OnChange(handler(a.cloneFieldChanged))
-				input.OnSubmit(submit)
+				input.OnSubmit(safeEvent0(submit))
 				recordedField(input.Element).Label(tr("Branch (optional)")).Style(s.Width(s.Fill))
 			}).Error(live(func() string { return a.cloneBranchError }))
 			a.cloneSpeedOptions()
@@ -411,7 +412,7 @@ func (a *app) cloneForm() {
 					a.cloneDestinationManual = true
 					a.cloneFieldChanged()
 				}))
-				input.OnSubmit(submit)
+				input.OnSubmit(safeEvent0(submit))
 				recordedField(input.Element).Label(tr("Destination folder")).Style(s.Width(s.Fill))
 			}).Error(live(func() string { return a.cloneDestinationError }))
 			ui.Row().Style(s.Justify(s.End)).Children(func() {
@@ -435,7 +436,7 @@ func (a *app) cloneForm() {
 	})
 	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 		cloneCancel(tr("Cancel"), "", "Esc", a.closeCloneForm)
-		navPrimaryButton(tr("Clone and open")).Tooltip(tr("Clone and open (C opens this form)")).OnClick(submit)
+		navPrimaryButton(tr("Clone and open")).Tooltip(tr("Clone and open (C opens this form)")).OnClick(safeEvent0(submit))
 	})
 }
 
@@ -495,7 +496,7 @@ func (a *app) cloneSpeedOptions() {
 			ui.Field(tr("Commits to fetch"), func() {
 				input := ui.TextInput(bind(&a.cloneDepth)).Placeholder("1")
 				input.OnChange(handler(a.cloneFieldChanged))
-				input.OnSubmit(submit)
+				input.OnSubmit(safeEvent0(submit))
 				recordedField(input.Element).Label(tr("Commits to fetch")).Style(s.Width(130))
 			}).Error(live(func() string { return a.cloneDepthError }))
 		})
@@ -512,7 +513,7 @@ func (a *app) cloneSpeedOptions() {
 	ui.Field(tr("Sparse checkout folders (optional)"), func() {
 		input := ui.TextInput(bind(&a.cloneSparse)).Placeholder(tr("app, docs/api — empty checks out everything"))
 		input.OnChange(handler(a.cloneFieldChanged))
-		input.OnSubmit(submit)
+		input.OnSubmit(safeEvent0(submit))
 		recordedField(input.Element).Label(tr("Sparse checkout folders (optional)")).Style(s.Width(s.Fill))
 	}).Error(live(func() string { return a.cloneSparseError }))
 }

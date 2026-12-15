@@ -1,18 +1,67 @@
 package app
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
+)
 
 // recoverBackground turns a panic on a background read into a reported
 // failure, so a fault in the Git layer or in a third-party helper stays a
-// failed read instead of taking the process down. Every goroutine the app
-// starts defers it first.
+// failed read instead of taking the process down. Page-owned goroutines defer
+// it first; shell and free-function workers use recoverBackgroundLog.
 func (a *app) recoverBackground() {
 	r := recover()
 	if r == nil {
 		return
 	}
 	reason := describeFault(r)
+	if a.update == nil {
+		// The page may not have been attached to a window yet.
+		reportBackgroundPanic(r)
+		return
+	}
+	// Reporting must not become another uncaught panic.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			reportBackgroundPanic(recovered)
+		}
+	}()
 	a.update(func() { a.reportBackgroundFault(reason) })
+}
+
+// recoverBackgroundLog is a last-resort boundary for goroutines that do not
+// belong to a page. It must be deferred directly.
+func recoverBackgroundLog() {
+	if recovered := recover(); recovered != nil {
+		reportBackgroundPanic(recovered)
+	}
+}
+
+func reportBackgroundPanic(recovered any) {
+	safego.Report(recovered)
+}
+
+func closeLanguageServerConnection(connection languageServerConnection) {
+	defer recoverBackgroundLog()
+	connection.Close()
+}
+
+// updateSafely runs a UI-thread callback and turns a panic into the page's
+// safe screen. It is used for background completions, which arrive outside
+// the frame's own error boundary.
+func (a *app) updateSafely(fn func() bool) (changed bool) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			reportBackgroundPanic(recovered)
+			func() {
+				defer func() { _ = recover() }()
+				a.recoverView(recovered)
+			}()
+			changed = false
+		}
+	}()
+	return fn()
 }
 
 // reportBackgroundFault clears whatever the failed read was filling, records

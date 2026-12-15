@@ -711,7 +711,7 @@ func (a *app) maximizePaneButton() {
 		a.clickPending = false
 		a.toggleMaximizePane()
 		// Runs after the page was made anew, if it was.
-		window.Post(func() { a.paneMaxRefocus = false })
+		window.Post(safeEvent0(func() { a.paneMaxRefocus = false }))
 	}))
 	button.Children(func() {
 		ui.Icon(live(func() *ui.SVG {
@@ -724,7 +724,7 @@ func (a *app) maximizePaneButton() {
 	if a.paneMaxRefocus {
 		a.paneMaxRefocus = false
 		ring := a.paneMaxRing
-		window.Post(func() {
+		window.Post(safeEvent0(func() {
 			if !button.Valid() {
 				return
 			}
@@ -735,7 +735,7 @@ func (a *app) maximizePaneButton() {
 			}
 			button.Focus()
 			a.keyboardFocusVisible = ring
-		})
+		}))
 	}
 }
 
@@ -1762,21 +1762,21 @@ func (a *app) hostDiffView(state *editor.DiffState, wanted func() bool, mount fu
 	// has been taken down.
 	ui.Watch(func() bool { trackUI(); return !shown.Get() && want() && diffViewers[state] == 0 }, func(v, _ bool) {
 		if v {
-			window.Post(show)
+			window.Post(safeEvent0(show))
 		}
 	})
 	if !ui.Untrack(shown.Get) {
-		window.Post(show)
+		window.Post(safeEvent0(show))
 	}
 	host.Children(func() {
 		ui.Show(shown, func() {
 			diffViewers[state]++
-			ui.OnCleanup(func() {
+			ui.OnCleanup(safeEvent0(func() {
 				if diffViewers[state]--; diffViewers[state] <= 0 {
 					delete(diffViewers, state)
 				}
-				window.Post(redraw)
-			})
+				window.Post(safeEvent0(redraw))
+			}))
 			mount()
 		})
 	})

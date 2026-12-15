@@ -516,7 +516,7 @@ func (s *shell) updateAppChanged(a *app, fn func() bool) {
 		repository, path, title = t.repository(), t.path(), t.title()
 	}
 	filesWereLoading := a.code.filesLoading
-	changed := fn()
+	changed := a.updateSafely(fn)
 	if s.activeApp() == a {
 		// File listing can finish while the palette is showing its results
 		// over a page other than the Editor.

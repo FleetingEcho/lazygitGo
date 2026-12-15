@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // Contributor is one person who authored commits in the repository's history,
@@ -134,9 +136,16 @@ func (s *gitSession) ContributorHistory(ctx context.Context, branch string, publ
 	reader, writer := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := s.changesGitTo(ctx, nil, "", writer, args...)
-		writer.CloseWithError(err)
-		done <- err
+		var err error
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				safego.Report(recovered)
+				err = fmt.Errorf("contributor read panic: %v", recovered)
+			}
+			_ = writer.CloseWithError(err)
+			done <- err
+		}()
+		err = s.changesGitTo(ctx, nil, "", writer, args...)
 	}()
 	counted := newContributorCounter()
 	lines := bufio.NewScanner(reader)

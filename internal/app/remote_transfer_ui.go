@@ -269,16 +269,16 @@ var workspaceTransferDropOptions = mygotransfer.DropOptions{
 func (a *app) workspaceTransferDropTarget(element ui.Element, directory string, color s.Color) {
 	accepts := func() bool { return a.state == stateReady && a.snapshot.Root != "" }
 	over := ui.NewSignal(false)
-	element.OnDataDragOver(func(offer mygotransfer.Offer, inside bool) {
+	element.OnDataDragOver(safeEvent2(func(offer mygotransfer.Offer, inside bool) {
 		over.Set(inside && accepts() && workspaceTransferDropAccepts(offer))
-	})
-	element.OnDataDrop(workspaceTransferDropOptions, func(drop mygotransfer.Drop) {
+	}))
+	element.OnDataDrop(workspaceTransferDropOptions, safeEvent(func(drop mygotransfer.Drop) {
 		over.Set(false)
 		if accepts() {
 			a.receiveWorkspaceTransferDrop(drop.Data, directory)
 			a.changed()
 		}
-	})
+	}))
 	element.Style(s.Dynamic(func() s.Attr {
 		if over.Get() {
 			return s.Background(color)
@@ -345,7 +345,7 @@ func (a *app) remoteTransferExplorerHover(parent ui.Element, item fileTreeRow) {
 		return
 	}
 	hovered := ui.NewSignal(false)
-	parent.OnHover(hovered.Set)
+	parent.OnHover(safeEvent(hovered.Set))
 	ui.Show(hovered.Get, func() {
 		label := tr("Download") + " " + item.path
 		button := compactIconButton(navButtonBase()).Label(label).Tooltip(label).

@@ -525,10 +525,10 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 			}
 			return s.Of(s.Left(at), s.Top(0), s.Bottom(0), s.Width(paneResizeHitWidth), s.Cursor(s.CursorResizeEW))
 		}))
-		grip.OnHover(func(in bool) { over.Set(in) })
+		grip.OnHover(safeEvent(func(in bool) { over.Set(in) }))
 		var from, start float32
 		dragging := false
-		grip.OnPointer(func(event ui.PointerEvent) {
+		grip.OnPointer(safeEvent(func(event ui.PointerEvent) {
 			along := event.Window.X
 			if vertical {
 				along = event.Window.Y
@@ -562,7 +562,7 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 				dragging = false
 				held.Set(false)
 			}
-		})
+		}))
 		grip.Children(func() {
 			button := ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(s.Percent(50)), s.Top(s.Percent(50)),
 				s.Align(s.Center), s.Justify(s.Center),
@@ -741,13 +741,13 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 		view = new(float32)
 		*view = *split.value
 		slideTicks[view] = tick
-		ui.OnCleanup(func() { delete(slideTicks, view) })
-		ui.OnCleanup(func() {
+		ui.OnCleanup(safeEvent0(func() { delete(slideTicks, view) }))
+		ui.OnCleanup(safeEvent0(func() {
 			// A view that goes mid-slide must not keep the others waiting.
 			if slide.active.Peek() {
 				paneSlideEnded()
 			}
-		})
+		}))
 		animation := ui.Animation{Duration: paneCollapseDuration, Ease: ui.EaseInOut}
 		slide.pos = ui.NewAnimated(0, animation)
 		slide.rail = axisRail
@@ -1676,11 +1676,11 @@ var (
 // nothing.
 func pressOnBackdrop(back, panel ui.Element, dismiss func()) {
 	inPanel := false
-	panel.OnPressInside(func() { inPanel = true })
-	back.OnPressInside(func() {
+	panel.OnPressInside(safeEvent0(func() { inPanel = true }))
+	back.OnPressInside(safeEvent0(func() {
 		if !inPanel {
 			dismiss()
 		}
 		inPanel = false
-	})
+	}))
 }

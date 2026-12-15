@@ -2,9 +2,10 @@ package app
 
 import (
 	"context"
-	s "github.com/egoist/mygo/style"
 	"path/filepath"
 	"strings"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/ui"
 
@@ -288,7 +289,7 @@ func (a *app) submoduleDetail(submodule repository.Submodule) {
 			title := ui.Text(submodule.Name).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0)).
 				Tooltip(submodule.Name)
 			// The title is text worth taking: a double click copies it.
-			title.OnPointer(onDoubleClick(func() { a.notifyCopied(services, "title", submodule.Name) }))
+			title.OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", submodule.Name) })))
 			ui.Text(tr("Submodule")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
 	})

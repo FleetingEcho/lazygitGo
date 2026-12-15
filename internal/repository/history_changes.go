@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 const (
@@ -176,17 +178,49 @@ func (s *gitSession) SearchHistoryChanges(ctx context.Context, query HistoryChan
 	// result, so the search never runs further ahead than the workers.
 	permits := make(chan struct{}, historyChangeWorkers(remote))
 	go func() {
+		acquired, launched := 0, 0
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				safego.Report(recovered)
+				result := chunkResult{err: fmt.Errorf("history search panic: %v", recovered)}
+				// Complete the producer's protocol so the page is not left
+				// waiting for results or permits that would never arrive.
+				for i := launched; i < chunks; i++ {
+					if i >= acquired {
+						select {
+						case permits <- struct{}{}:
+						case <-searchCtx.Done():
+							return
+						}
+					}
+					select {
+					case results[i] <- result:
+					case <-searchCtx.Done():
+						return
+					}
+				}
+			}
+		}()
 		for i := 0; i < chunks; i++ {
 			select {
 			case permits <- struct{}{}:
+				acquired++
 			case <-searchCtx.Done():
 				return
 			}
 			go func(i int) {
+				var result chunkResult
+				defer func() {
+					if recovered := recover(); recovered != nil {
+						safego.Report(recovered)
+						result.err = fmt.Errorf("history search panic: %v", recovered)
+					}
+					results[i] <- result
+				}()
 				batch := candidates[i*batchSize : min((i+1)*batchSize, total)]
-				output, err := s.historyChangeGit(searchCtx, strings.Join(batch, "\n")+"\n", args...)
-				results[i] <- chunkResult{output, err}
+				result.output, result.err = s.historyChangeGit(searchCtx, strings.Join(batch, "\n")+"\n", args...)
 			}(i)
+			launched = i + 1
 		}
 	}()
 	for i := 0; i < chunks; i++ {

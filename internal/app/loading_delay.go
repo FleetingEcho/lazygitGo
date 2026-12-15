@@ -92,6 +92,6 @@ func (a *app) delayedSpinner(key string, loading func() bool, label string) {
 func afterDelay(content func(), placeholder ...func()) {
 	window := ui.Current()
 	due := ui.NewSignal(false)
-	window.After(spinnerDelay, func() { due.Set(true) })
+	window.After(spinnerDelay, safeEvent0(func() { due.Set(true) }))
 	ui.Show(due.Get, content, placeholder...)
 }

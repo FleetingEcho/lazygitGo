@@ -3,8 +3,9 @@ package app
 import (
 	"context"
 	"errors"
-	s "github.com/egoist/mygo/style"
 	"strings"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/ui"
 
@@ -492,10 +493,10 @@ func (a *app) remoteFormModal() {
 			})
 			ui.Column().Style(s.Gap(10)).Children(func() {
 				name := ui.TextInput(bind(&a.remoteName)).Placeholder(tr("origin"))
-				name.OnSubmit(submit)
+				name.OnSubmit(safeEvent0(submit))
 				recordedField(name.Element).Label(tr("Remote name")).AutoFocus()
 				address := ui.TextInput(bind(&a.remoteURL)).Placeholder(tr("git@example.com:team/project.git"))
-				address.OnSubmit(submit)
+				address.OnSubmit(safeEvent0(submit))
 				recordedField(address.Element).Label(tr("Remote URL"))
 			})
 			busy := liveBool(func() bool { return a.actionBusy })
@@ -514,7 +515,7 @@ func (a *app) remoteFormModal() {
 				}
 				ui.Spacer()
 				dialogSecondaryButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() { a.showRemoteForm = false }))
-				navPrimaryButton(tr(label)).Disabled(liveBool(invalid)).OnClick(submit)
+				navPrimaryButton(tr(label)).Disabled(liveBool(invalid)).OnClick(safeEvent0(submit))
 			})
 		})
 	})

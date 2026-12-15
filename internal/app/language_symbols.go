@@ -319,7 +319,7 @@ func (a *app) languageSymbolDialogView() {
 			s.MaxHeight(s.Percent(88)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background), s.Overflow(s.Clip),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 5) }))
-		panel.OnPressOutside(dismiss)
+		panel.OnPressOutside(safeEvent0(dismiss))
 		panel.Children(func() { a.languageSymbolPanel(document, state) })
 	})
 }
@@ -350,7 +350,7 @@ func (a *app) languageSymbolPanel(document *codeDocument, state *languageSymbols
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
 		input := ui.SearchField(bind(&state.query))
 		input.Placeholder(tr("Search document symbols"))
-		input.OnTextKey(func(key ui.TextKey) bool {
+		input.OnTextKey(safeEventBool(func(key ui.TextKey) bool {
 			if document == nil || (key.Key != ui.KeyDown && (key.Key != ui.KeyEnter || key.Mods != 0)) {
 				return false
 			}
@@ -371,7 +371,7 @@ func (a *app) languageSymbolPanel(document *codeDocument, state *languageSymbols
 			}
 			redraw()
 			return true
-		})
+		}))
 		state.searchFocus = recordedField(input.Element).Label(tr("Search document symbols")).AutoFocus().Style(s.Grow(1), s.MinWidth(0))
 	})
 	a.languageSymbolsFilterButtons()
@@ -474,9 +474,9 @@ func (a *app) languageSymbolList(document *codeDocument, state *languageSymbolsV
 	}, func(e entry) entry { return e }, func(e entry, r ui.ListRow) {
 		a.languageSymbolRow(r, document, symbols, e.row, e.collapsed, e.narrow)
 	})
-	list.OnActivate(func(e entry) {
+	list.OnActivate(safeEvent(func(e entry) {
 		handler(func() { a.openLanguageSymbol(document, symbols[e.row.source]) })()
-	})
+	}))
 	height := float32(count) * languageSymbolRowHeight
 	if available := ui.Untrack(ui.Current().Size().Get).Height; available > 0 {
 		height = min(height, max(languageSymbolRowHeight*2, available-310))

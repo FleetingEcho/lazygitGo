@@ -3,11 +3,12 @@ package app
 import (
 	"context"
 	"errors"
-	s "github.com/egoist/mygo/style"
 	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -243,8 +244,8 @@ func (a *app) historyChangesModal() {
 				a.startHistoryChanges()
 			}
 		})
-		back.OnShortcut(ui.Ctrl, ui.KeyEnter, start)
-		back.OnShortcut(ui.Cmd, ui.KeyEnter, start)
+		back.OnShortcut(ui.Ctrl, ui.KeyEnter, safeEvent0(start))
+		back.OnShortcut(ui.Cmd, ui.KeyEnter, safeEvent0(start))
 		dismiss := handler(func() {
 			if !search.showFilters {
 				a.closeHistoryChanges()
@@ -256,7 +257,7 @@ func (a *app) historyChangesModal() {
 				s.MaxWidth(s.Percent(94)), s.Height(460), s.MaxHeight(s.Percent(94)), s.Padding(18), s.Gap(10),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
-			panel.OnPressOutside(dismiss)
+			panel.OnPressOutside(safeEvent0(dismiss))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Text(tr(historyChangesLabel)).Style(s.Grow(1), s.FontSize(19), s.FontWeight(s.Bold))

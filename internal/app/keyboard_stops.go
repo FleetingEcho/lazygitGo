@@ -43,12 +43,12 @@ func recordStop(el ui.Element, kind buttonKind) ui.Element {
 	}
 	stop := &keyStop{el: el, kind: kind, window: window}
 	keyStops = append(keyStops, stop)
-	ui.OnCleanup(func() {
+	ui.OnCleanup(safeEvent0(func() {
 		keyStops = slices.DeleteFunc(keyStops, func(s *keyStop) bool { return s == stop })
-	})
-	el.OnKey(func(event ui.KeyEvent) bool {
+	}))
+	el.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		return buttonSink != nil && buttonSink.stopKey(stop, event)
-	})
+	}))
 	for _, d := range regionArrows {
 		id := "bar/" + strings.ToLower(d.name)
 		el.DescribeShortcut(ui.ShortcutDescriptor{ID: id, AlreadyRecorded: true}, 0, d.key)
@@ -107,9 +107,9 @@ var keyGroups []*keyGroup
 func recordGroup(el ui.Element) ui.Element {
 	group := &keyGroup{el, ui.Current()}
 	keyGroups = append(keyGroups, group)
-	ui.OnCleanup(func() {
+	ui.OnCleanup(safeEvent0(func() {
 		keyGroups = slices.DeleteFunc(keyGroups, func(g *keyGroup) bool { return g == group })
-	})
+	}))
 	return el
 }
 
@@ -397,12 +397,12 @@ func keepStopArrows(el ui.Element) {
 	if stop == nil {
 		return
 	}
-	el.OnKey(func(event ui.KeyEvent) bool {
+	el.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		if event.Key != ui.KeyUp && event.Key != ui.KeyDown {
 			return false
 		}
 		return buttonSink != nil && buttonSink.stopKey(stop, event)
-	})
+	}))
 }
 
 // barMember records a button of the page being made.
@@ -435,7 +435,7 @@ func recordedField(e ui.Element) ui.Element { return recordStop(e, kindField) }
 func recordedChoice(e ui.Element, selected *int, n int) ui.Element {
 	recordStop(e, kindChoice)
 	if selected != nil && n > 1 {
-		e.OnKey(func(event ui.KeyEvent) bool {
+		e.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 			delta := 0
 			switch {
 			case event.Mods != 0:
@@ -450,7 +450,7 @@ func recordedChoice(e ui.Element, selected *int, n int) ui.Element {
 			*selected = (*selected + delta + n) % n
 			redraw()
 			return true
-		})
+		}))
 	}
 	return e
 }

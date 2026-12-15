@@ -124,6 +124,7 @@ func (s *shell) startAutoRefresh() {
 	stop := make(chan struct{})
 	s.refreshStop = stop
 	go func() {
+		defer recoverBackgroundLog()
 		ticker := time.NewTicker(autoRefreshInterval)
 		defer ticker.Stop()
 		for {

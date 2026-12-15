@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -73,16 +74,16 @@ func (c *Client) OpenTerminal(ctx context.Context, options TerminalOptions) (*Te
 		}
 		return nil, fmt.Errorf("open terminal channel: %w", err)
 	}
-	go ssh.DiscardRequests(requests)
+	safego.Go(func() { ssh.DiscardRequests(requests) })
 
 	setupDone := make(chan struct{})
-	go func() {
+	safego.Go(func() {
 		select {
 		case <-ctx.Done():
 			_ = channel.Close()
 		case <-setupDone:
 		}
-	}()
+	})
 	defer close(setupDone)
 
 	term := options.Term

@@ -2,9 +2,10 @@ package app
 
 import (
 	"context"
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -28,6 +29,14 @@ func (a *app) openCommitRewordForm(commit repository.Commit) {
 	session := a.session
 	ctx := a.repositoryWork.Context()
 	go func() {
+		defer a.recoverBackground()
+		defer func() {
+			a.update(func() {
+				if token == a.commitRewordToken {
+					a.commitRewordLoading = false
+				}
+			})
+		}()
 		message, err := requireHistorySession(session).CommitMessage(ctx, commit)
 		a.update(func() {
 			if token != a.commitRewordToken || !a.showCommitRewordForm {
@@ -90,7 +99,7 @@ func (a *app) commitRewordModal() {
 		window := ui.Current()
 		ui.Watch(live(func() bool { return a.commitRewordLoading }), func(loading, _ bool) {
 			if !loading {
-				window.After(0, func() { summary.Focus() })
+				window.After(0, safeEvent0(func() { summary.Focus() }))
 			}
 		})
 		body := ui.TextArea(bind(&a.commitRewordBody)).Placeholder(tr("Optional details"))

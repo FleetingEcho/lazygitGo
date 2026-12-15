@@ -958,7 +958,7 @@ func (a *app) branchHeaderView(branch repository.Branch) {
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 		ui.Text(branchDisplay(branch)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true)).
 			Tooltip(branchDisplay(branch)).
-			OnPointer(onDoubleClick(func() { a.notifyCopied(services, "title", branchDisplay(branch)) }))
+			OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", branchDisplay(branch)) })))
 		// The rename button sits by the name, so a long note after the badges
 		// cannot push it onto a row of its own.
 		flatIconButton("Rename", "Rename", editIcon, 14, 3, busy, func() {

@@ -102,6 +102,18 @@ func (s *markdownImages) request(services uiServices, key markdownImageKey) {
 	}
 	s.state[key] = markdownImageLoading
 	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				reportBackgroundPanic(recovered)
+				func() {
+					defer func() { _ = recover() }()
+					services.Post(func() {
+						s.state[key] = markdownImageFailed
+						s.revision.Set(s.revision.Peek() + 1)
+					})
+				}()
+			}
+		}()
 		data, err := fetchMarkdownImage(key.base, key.url)
 		var picture markdownPicture
 		if err == nil {

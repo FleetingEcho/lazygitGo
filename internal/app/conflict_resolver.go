@@ -153,7 +153,7 @@ func (a *app) conflictResolverPane() {
 	}
 	updateLines()
 	applied := buffer.Version()
-	ui.AfterFrame(func() {
+	ui.AfterFrame(safeEvent0(func() {
 		if version := buffer.Version(); version != applied {
 			applied = version
 			updateLines()
@@ -163,7 +163,7 @@ func (a *app) conflictResolverPane() {
 			state.SetScrollY(state.LineTop(editor.DiffNew, a.conflictScrollTo))
 			a.conflictScrollTo = -1
 		}
-	})
+	}))
 	a.conflictResolverColumns(state, title, "conflict-editor")
 }
 

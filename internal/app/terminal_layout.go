@@ -234,9 +234,9 @@ func splitWithGrip(label string, value *float32, vertical bool, reset float32, f
 				}
 				return s.Opacity(0)
 			}))
-		grip.OnHover(func(in bool) { hovered.Set(in) })
+		grip.OnHover(safeEvent(func(in bool) { hovered.Set(in) }))
 		var from, start float32
-		grip.OnPointer(func(event ui.PointerEvent) {
+		grip.OnPointer(safeEvent(func(event ui.PointerEvent) {
 			along := event.Window.X
 			if vertical {
 				along = event.Window.Y
@@ -265,7 +265,7 @@ func splitWithGrip(label string, value *float32, vertical bool, reset float32, f
 			case ui.PointerRelease, ui.PointerCancel:
 				held.Set(false)
 			}
-		})
+		}))
 		grip.Children(func() {
 			icon := ui.Icon(moreIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
 			if !vertical {

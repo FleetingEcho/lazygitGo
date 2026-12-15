@@ -107,6 +107,15 @@ func (g *resourceGuard) step(now time.Time, snapshot *resourceSnapshot) {
 }
 
 func (g *resourceGuard) ask(now time.Time, reason guardReason) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			reportBackgroundPanic(recovered)
+			g.mu.Lock()
+			g.prompting = false
+			g.pingOut = false
+			g.mu.Unlock()
+		}
+	}()
 	restart := g.prompt(reason)
 	if restart {
 		g.restart()

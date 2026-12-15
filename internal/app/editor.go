@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	s "github.com/egoist/mygo/style"
 	"os"
 	"os/exec"
 	pathpkg "path"
@@ -10,6 +9,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/ui"
 
@@ -89,7 +90,10 @@ var runEditorTemplate = func(command, path string, line int) error {
 	}
 	// The command hands the file to the editor and returns; it is waited
 	// for on its own so it leaves no zombie behind.
-	go func() { _ = cmd.Wait() }()
+	go func() {
+		defer recoverBackgroundLog()
+		_ = cmd.Wait()
+	}()
 	return nil
 }
 

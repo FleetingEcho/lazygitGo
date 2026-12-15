@@ -64,6 +64,7 @@ func filterCodePathsFzfCancelable(paths []string, query string, cancel *atomic.B
 	}
 	workers := min(runtime.GOMAXPROCS(0), max(1, len(paths)/4096))
 	parts := make([][]scoredPath, workers)
+	var failed atomic.Bool
 	withFzfScheme("path", func(slab *util.Slab) {
 		var wait sync.WaitGroup
 		chunk := (len(paths) + workers - 1) / workers
@@ -75,6 +76,12 @@ func filterCodePathsFzfCancelable(paths []string, query string, cancel *atomic.B
 			wait.Add(1)
 			go func() {
 				defer wait.Done()
+				defer func() {
+					if recovered := recover(); recovered != nil {
+						failed.Store(true)
+						reportBackgroundPanic(recovered)
+					}
+				}()
 				// The scheme is set once, under the lock; scoring only reads it, and
 				// each worker has a slab of its own.
 				local := slab
@@ -96,6 +103,9 @@ func filterCodePathsFzfCancelable(paths []string, query string, cancel *atomic.B
 		}
 		wait.Wait()
 	})
+	if failed.Load() {
+		return nil, false
+	}
 	if cancel != nil && cancel.Load() {
 		return nil, false
 	}

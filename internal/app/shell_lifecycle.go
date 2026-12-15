@@ -138,11 +138,12 @@ func (s *shell) startResourceMonitor() {
 		})
 	}
 	guard := &resourceGuard{
-		ping:    func(pong func()) { mygo.RunOnMain(pong) },
+		ping:    func(pong func()) { mygo.RunOnMain(safeEvent0(pong)) },
 		prompt:  nativePrompt,
 		restart: restartProcess,
 	}
 	go func() {
+		defer recoverBackgroundLog()
 		ticker := time.NewTicker(resourceSampleEvery)
 		defer ticker.Stop()
 		var averager resourceAverager

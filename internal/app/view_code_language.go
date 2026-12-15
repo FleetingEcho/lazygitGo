@@ -121,11 +121,11 @@ func (a *app) codeLanguagePickerView() {
 				s.Height(460), s.MaxHeight(s.Percent(82)), s.Padding(12), s.Gap(8), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
-			panel.OnPressOutside(dismiss)
+			panel.OnPressOutside(safeEvent0(dismiss))
 			panel.Children(func() {
 				input := ui.SearchField(bind(&picker.query))
 				input.Placeholder(tr("Select Language Mode"))
-				input.OnTextKey(func(key ui.TextKey) bool {
+				input.OnTextKey(safeEventBool(func(key ui.TextKey) bool {
 					rows := choices()
 					if len(rows) == 0 || key.Mods != 0 {
 						return false
@@ -146,7 +146,7 @@ func (a *app) codeLanguagePickerView() {
 					picker.list.ScrollIntoView(selected)
 					redraw()
 					return true
-				})
+				}))
 				recordedField(input.Element).Label(tr("Search languages")).AutoFocus().Style(s.Width(s.Fill))
 				// A new search starts at its first match.
 				ui.Watch(func() string { trackUI(); return picker.query }, func(query, previous string) {

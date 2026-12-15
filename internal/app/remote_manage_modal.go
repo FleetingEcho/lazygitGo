@@ -212,13 +212,13 @@ func (a *app) remoteManagerForm(remote repository.Remote, name, url string) {
 		caption("Remote name")
 		nameField := ui.TextInput(bind(&a.remoteManager.name))
 		nameField.Disabled(!editable)
-		nameField.OnSubmit(submit)
+		nameField.OnSubmit(safeEvent0(submit))
 		recordedField(nameField.Element).Label(tr("Remote name"))
 		caption("Remote URL")
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			urlField := ui.TextInput(bind(&a.remoteManager.url))
 			urlField.Disabled(!editable)
-			urlField.OnSubmit(submit)
+			urlField.OnSubmit(safeEvent0(submit))
 			recordedField(urlField.Element).Label(tr("Remote URL")).Style(s.Grow(1), s.MinWidth(0))
 			flatIconButton("Copy URL", "Copy URL", copyIcon, 14, 5, func() bool { return url == "" },
 				func() { a.notifyCopied(services, "remote URL", url) })
@@ -228,7 +228,7 @@ func (a *app) remoteManagerForm(remote repository.Remote, name, url string) {
 				dialogSecondaryButton(tr("Restore original")).Disabled(liveBool(busy)).
 					Tooltip(tr("Restore the remote name and fetch URL saved in Git.")).
 					OnClick(handler(func() { a.remoteManager.name, a.remoteManager.url = name, url }))
-				navPrimaryButton(tr("Save changes")).Disabled(liveBool(invalid)).OnClick(submit)
+				navPrimaryButton(tr("Save changes")).Disabled(liveBool(invalid)).OnClick(safeEvent0(submit))
 			})
 		})
 		caption("Web page")

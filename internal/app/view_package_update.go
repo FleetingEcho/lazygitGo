@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -32,6 +33,21 @@ func (s *shell) startPackageInstall() {
 	p.err, p.askAgain = "", false
 	release, install := *p.release, p.install
 	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				reportBackgroundPanic(recovered)
+				if s.update != nil {
+					func() {
+						defer func() { _ = recover() }()
+						s.update(func() {
+							p.installing = false
+							p.applying = false
+							p.err = describeFault(recovered)
+						})
+					}()
+				}
+			}
+		}()
 		err := install(context.Background(), release, func() {
 			s.update(func() { p.applying = true })
 		})
@@ -122,7 +138,7 @@ func (s *shell) packageUpdateDialog() {
 				})
 			}
 			ui.Row().Style(st.Gap(8), st.Justify(st.End)).Children(func() {
-				dialogSecondaryButton(tr("Close")).Disabled(p.installing).OnClick(closeDialog)
+				dialogSecondaryButton(tr("Close")).Disabled(p.installing).OnClick(safeEvent0(closeDialog))
 				if p.release != nil && p.err != "" && !p.askAgain && !p.installing {
 					dialogSecondaryButton(tr("Open GitHub releases")).OnClick(handler(func() {
 						services.OpenURL(projectRepositoryURL + "/releases")

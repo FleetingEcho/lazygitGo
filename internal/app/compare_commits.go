@@ -3,8 +3,9 @@ package app
 import (
 	"context"
 	"fmt"
-	s "github.com/egoist/mygo/style"
 	"strings"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -550,7 +551,7 @@ func (a *app) compareCommitRow(commit repository.Commit, row ui.ListRow) {
 		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
 	}))
 	hover := ui.NewSignal(false)
-	element.OnHover(func(in bool) { hover.Set(in) })
+	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	element.Children(func() {
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 		detail := func(text string) ui.Element {

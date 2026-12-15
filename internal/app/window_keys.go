@@ -46,10 +46,10 @@ func addWindowKeys(rank int, invoke func(shortcutDefinition, func()), read func(
 	windowKeyTables = append(windowKeyTables, table)
 	slices.SortStableFunc(windowKeyTables, func(a, b *windowKeyTable) int { return cmp.Compare(a.rank, b.rank) })
 	windowKeyRevision.Set(windowKeyRevision.Peek() + 1)
-	ui.OnCleanup(func() {
+	ui.OnCleanup(safeEvent0(func() {
 		windowKeyTables = slices.DeleteFunc(windowKeyTables, func(t *windowKeyTable) bool { return t == table })
 		windowKeyRevision.Set(windowKeyRevision.Peek() + 1)
-	})
+	}))
 }
 
 // boundWindowKeys are the keys the window's tables name now, in a fixed order.
@@ -116,11 +116,11 @@ func installWindowKeys() {
 	}, func(v, _ string) { names.Set(v) })
 	// The focus and the layout change what the tables name, and not every such
 	// change is a change of state.
-	ui.AfterFrame(func() { names.Set(ui.Untrack(read)) })
+	ui.AfterFrame(safeEvent0(func() { names.Set(ui.Untrack(read)) }))
 	ui.DynamicOn(names.Get, func(string) {
 		for _, k := range ui.Untrack(func() []boundKey { return keys }) {
 			ui.DescribeShortcut(ui.ShortcutDescriptor{ID: "window", AlreadyRecorded: true}, k.mods, k.key)
-			ui.Shortcut(k.mods, k.key, func() { runWindowKey(window, k) })
+			ui.Shortcut(k.mods, k.key, safeEvent0(func() { runWindowKey(window, k) }))
 		}
 	})
 }

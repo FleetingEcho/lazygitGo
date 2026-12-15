@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
@@ -122,8 +123,9 @@ func startOpenSSH(t testing.TB) *Server {
 	}
 	process := &openSSHProcess{command: command, done: make(chan struct{})}
 	go func() {
+		defer close(process.done)
+		defer safego.Recover()
 		process.err = command.Wait()
-		close(process.done)
 	}()
 
 	server := &Server{

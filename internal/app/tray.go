@@ -43,13 +43,13 @@ var (
 // setupTray adds the menu bar or notification area icon. It runs once the
 // application is ready, after the window exists.
 func setupTray() {
-	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
+	mygo.App.OnBeforeQuit(safeEvent(func(*mygo.QuitEvent) { quitting = true }))
 	// A Dock icon click on macOS reopens a hidden window.
-	mygo.App.OnActivate(func(visible bool) {
+	mygo.App.OnActivate(safeEvent(func(visible bool) {
 		if !visible {
 			showMainWindow()
 		}
-	})
+	}))
 
 	icon, template, ok := trayIcon()
 	if !ok {
@@ -68,7 +68,7 @@ func setupTray() {
 		return
 	}
 	if runtime.GOOS == "windows" {
-		tray.OnClick(showMainWindow)
+		tray.OnClick(safeEvent0(showMainWindow))
 	}
 	appTray = tray
 	trayReady = true
@@ -269,10 +269,10 @@ func hideWindowForTray(window trayCloseWindow) {
 		return
 	}
 	var off func()
-	off = window.OnLeaveFullScreen(func() {
+	off = window.OnLeaveFullScreen(safeEvent0(func() {
 		off()
 		window.Hide()
-	})
+	}))
 	window.SetFullScreen(false)
 }
 
@@ -294,12 +294,12 @@ func (s *shell) bindWindowClose(win interface {
 	OnClosed(func()) func()
 }) {
 	resumeQuit := mygo.App.Quit
-	stopQuitWatch := mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+	stopQuitWatch := mygo.App.OnBeforeQuit(safeEvent(func(e *mygo.QuitEvent) {
 		resumeQuit = e.Retry
-	})
-	win.OnClosed(stopQuitWatch)
+	}))
+	win.OnClosed(safeEvent0(stopQuitWatch))
 	allowClose := false
-	win.OnClose(func(e *mygo.CloseEvent) {
+	win.OnClose(safeEvent(func(e *mygo.CloseEvent) {
 		if hideOnCloseEnabled() {
 			e.PreventDefault()
 			hideWindowForTray(win)
@@ -335,8 +335,8 @@ func (s *shell) bindWindowClose(win interface {
 				finishClose()
 			})
 		})
-	})
-	win.OnClosed(removeAppTray)
+	}))
+	win.OnClosed(safeEvent0(removeAppTray))
 }
 
 // quitApplication ends the program, as the tray's Quit does.

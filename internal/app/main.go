@@ -88,14 +88,17 @@ func Main() {
 	path := launchPath(os.Args[1:])
 	// Register before Run so folders dropped on the macOS Dock icon during
 	// cold launch are captured and opened once the main window is ready.
-	mygo.App.OnOpenFile(externalOpenFiles.enqueue)
-	mygo.App.WhenReady(func() {
+	mygo.App.OnOpenFile(safeEvent(externalOpenFiles.enqueue))
+	mygo.App.WhenReady(safeEvent0(func() {
 		openAppWindow(opener, path)
 		setupTray()
 		// The DMG has no install step: put the terminal command on PATH
 		// when that needs no password, off the window's startup path.
-		go ensureCLICommand()
-	})
+		go func() {
+			defer recoverBackgroundLog()
+			ensureCLICommand()
+		}()
+	}))
 	deliverAgentDesktopNotification = showAgentDesktopNotification
 	runErr := mygo.App.Run()
 	// OnClosed has already cancelled every page's queue. Let their SFTP
@@ -119,34 +122,34 @@ func openAppWindow(opener repositoryOpener, path string) {
 	// The views follow signals, which only the window's own updates may set:
 	// every callback runs in one, and asks the bindings to read again.
 	s.update = func(fn func()) {
-		win.Update(func() {
+		win.Update(safeEvent0(func() {
 			fn()
 			redraw()
-		})
+		}))
 	}
-	s.postMain = func(fn func()) { win.Update(fn) }
-	s.invalidate = func() { win.Update(redraw) }
+	s.postMain = func(fn func()) { win.Update(safeEvent0(fn)) }
+	s.invalidate = func() { win.Update(safeEvent0(redraw)) }
 	watchUpdater(s)
 	mainWindow = win
 	appShell = s
-	mygo.App.OnSecondInstance(s.openSecondInstance)
+	mygo.App.OnSecondInstance(safeEvent2(s.openSecondInstance))
 	s.bindWindowClose(win)
-	win.OnClosed(func() {
+	win.OnClosed(safeEvent0(func() {
 		externalOpenFiles.detach(s)
 		s.shutdown()
-	})
+	}))
 	// Native events can arrive before handlers are installed, and a window
 	// shown in the background may never receive a blur. Sample the window
 	// itself both at startup and when a queued notification is delivered.
 	syncActivity := func() {
 		s.postMain(func() { s.setWindowActivity(nativeWindowActivity(win)) })
 	}
-	win.OnShow(syncActivity)
-	win.OnFocus(syncActivity)
-	win.OnBlur(syncActivity)
-	win.OnHide(syncActivity)
-	win.OnMinimize(syncActivity)
-	win.OnRestore(syncActivity)
+	win.OnShow(safeEvent0(syncActivity))
+	win.OnFocus(safeEvent0(syncActivity))
+	win.OnBlur(safeEvent0(syncActivity))
+	win.OnHide(safeEvent0(syncActivity))
+	win.OnMinimize(safeEvent0(syncActivity))
+	win.OnRestore(safeEvent0(syncActivity))
 	// The settings and history are read once the window exists, because the
 	// data directory is resolved from it.
 	s.loadPreferences()
@@ -155,7 +158,7 @@ func openAppWindow(opener repositoryOpener, path string) {
 		avatarDirectory = filepath.Join(s.pathCache, "avatars")
 	}
 	s.authorAvatars = newAuthorAvatarStore(avatarDirectory)
-	win.OnClosed(s.authorAvatars.cancel)
+	win.OnClosed(safeEvent0(s.authorAvatars.cancel))
 	installNativeHelpShortcut(s)
 	s.start(path)
 	if queued := externalOpenFiles.attach(s); len(queued) > 0 {

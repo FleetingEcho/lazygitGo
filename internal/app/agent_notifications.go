@@ -94,6 +94,7 @@ func (a *app) notifyAgentAttentions(attentions []agentTaskAttention) {
 // creating another notification about the failed notification.
 func showAgentDesktopNotification(attention agentTaskAttention) {
 	go func() {
+		defer recoverBackgroundLog()
 		notification := mygo.NewNotification(mygo.NotificationOptions{
 			ID:    attention.id,
 			Title: attention.title,

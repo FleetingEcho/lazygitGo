@@ -235,13 +235,13 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(pad, 6+scrollbarGutter(t), pad, 6)
 	}))
-	element.OnScroll(func(ev ui.ScrollEvent) bool { return a.panGraph(ev, lanes.Peek().count) })
+	element.OnScroll(safeEventBool(func(ev ui.ScrollEvent) bool { return a.panGraph(ev, lanes.Peek().count) }))
 	ui.Watch(live(func() float32 { return a.graphPan }), func(_, _ float32) { element.Repaint() })
 	hovered := false
-	element.OnHover(func(in bool) {
+	element.OnHover(safeEvent(func(in bool) {
 		hovered = in
 		element.Repaint()
-	})
+	}))
 	traced := func() *graphTraced {
 		commits := a.visibleCommits()
 		layout, _ := a.graphLayoutFor(commits)
@@ -306,12 +306,12 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	})
 	// A click on the dot follows the commit; anywhere else only chooses it.
 	onDot := false
-	element.OnPointer(func(ev ui.PointerEvent) {
+	element.OnPointer(safeEvent(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerPress && ev.Button == 0 {
 			graph := lanes.Peek()
 			onDot = graphDotHit(ev.X, ev.Y, element.Bounds().H, *graph.row, graph.count, a.graphWindowNow(graph.count))
 		}
-	})
+	}))
 	a.commitRowClick(element, commit, row, func() {
 		if !onDot {
 			return

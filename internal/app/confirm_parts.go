@@ -43,19 +43,19 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 			rows[*chosen].Focus()
 		})
 	}
-	back.OnShortcut(0, ui.KeyUp, move(-1))
-	back.OnShortcut(0, ui.KeyDown, move(1))
+	back.OnShortcut(0, ui.KeyUp, safeEvent0(move(-1)))
+	back.OnShortcut(0, ui.KeyDown, safeEvent0(move(1)))
 	ui.Column().Role(ui.RoleGroup).Label(tr(request.choiceLabel)).Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		for i, choice := range request.choices {
 			on := func() bool { return *chosen == i }
 			row := navButtonBase().Label(choice.label)
 			rows[i] = row
-			row.OnFocus(func(focused bool) {
+			row.OnFocus(safeEvent(func(focused bool) {
 				if focused {
 					*chosen = i
 					redraw()
 				}
-			})
+			}))
 			row.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(9, 12), s.Gap(11), s.Align(s.Center),
 				s.BorderWidth(1), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }),
 				restyled(func(t *ui.Theme) s.Attr {

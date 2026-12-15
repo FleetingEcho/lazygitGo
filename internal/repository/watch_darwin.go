@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/ebitengine/purego"
 )
 
@@ -58,9 +59,10 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 		return nil, err
 	}
 	go func() {
+		defer safego.Recover()
+		defer watch.close()
 		<-ctx.Done()
 		stop()
-		watch.close()
 	}()
 	return debounceRepositoryEvents(watch.changes), nil
 }
@@ -110,6 +112,9 @@ func (w *fsWatch) notify() {
 func (w *fsWatch) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.closed {
+		return
+	}
 	w.closed = true
 	close(w.changes)
 }
@@ -231,6 +236,11 @@ var loadFSEvents = sync.OnceValues(func() (api *fsEventsAPI, err error) {
 // fsEventsCallback runs on a stream's dispatch queue. paths is a C array of
 // C strings and flags an array of the same length.
 func fsEventsCallback(_, info uintptr, count int, paths, flags unsafe.Pointer, _ uintptr) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			safego.Report(recovered)
+		}
+	}()
 	value, ok := fsWatches.Load(info)
 	if !ok || count <= 0 {
 		return

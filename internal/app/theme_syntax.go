@@ -52,10 +52,10 @@ func syn(spec string) map[string]string {
 	for _, entry := range strings.Split(spec, ",") {
 		var key, hex string
 		if _, err := fmt.Sscan(entry, &key, &hex); err != nil || syntaxFieldIndex(key) < 0 {
-			panic("theme syntax palette: bad entry " + entry)
+			continue
 		}
 		if _, ok := parseCustomAccent(hex); !ok {
-			panic("theme syntax palette: bad color " + entry)
+			continue
 		}
 		colors[key] = hex
 	}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"path/filepath"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // repositoryEventDelay joins the small storm of notifications produced by one
@@ -30,8 +32,9 @@ func (s *gitSession) Watch(ctx context.Context) (<-chan struct{}, error) {
 		// have timer and focus refreshes.
 		notifications := make(chan struct{})
 		go func() {
+			defer safego.Recover()
+			defer close(notifications)
 			<-ctx.Done()
-			close(notifications)
 		}()
 		return notifications, nil
 	}
@@ -59,6 +62,7 @@ const fsmonitorDaemonDir = "fsmonitor--daemon"
 func debounceRepositoryEvents(changes <-chan struct{}) <-chan struct{} {
 	notifications := make(chan struct{}, 1)
 	go func() {
+		defer safego.Recover()
 		defer close(notifications)
 		var timer *time.Timer
 		var delayed <-chan time.Time

@@ -129,7 +129,7 @@ func performCodeFileOperation(root string, kind codeFileOperationKind, source, d
 		}
 		return os.Remove(sourcePath)
 	default:
-		panic("unreachable code file operation")
+		return fmt.Errorf("unsupported code file operation %d", kind)
 	}
 }
 

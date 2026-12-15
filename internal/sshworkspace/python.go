@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // StartPython3Probe checks once per SSH transport while Git discovers the
@@ -13,6 +15,12 @@ func (c *Client) StartPython3Probe() {
 		c.pythonReady = make(chan struct{})
 		go func() {
 			defer close(c.pythonReady)
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					safego.Report(recovered)
+					c.DisablePython3Helper()
+				}
+			}()
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			// Require actual interpreter output: a launcher stub can exit zero.

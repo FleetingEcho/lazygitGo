@@ -149,7 +149,7 @@ func (a *app) overviewTimeline(o *overviewState) {
 	})
 	// Near the end, more rows are shown, then more are read. It is asked after
 	// each frame, when the list has been laid out.
-	ui.AfterFrame(func() {
+	ui.AfterFrame(safeEvent0(func() {
 		port, all := view.Bounds(), content.Bounds()
 		if port.H <= 0 || all.Y+all.H > port.Y+port.H+96 {
 			return
@@ -162,7 +162,7 @@ func (a *app) overviewTimeline(o *overviewState) {
 			a.readOverviewPages(o, false)
 			redraw()
 		}
-	})
+	}))
 }
 
 func (a *app) overviewRow(o *overviewState, row overviewCommit, made time.Time) {

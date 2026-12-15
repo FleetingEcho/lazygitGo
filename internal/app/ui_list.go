@@ -168,11 +168,11 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 	made := state.made
 	// The state outlives the list. Held on to, these would keep the list that
 	// is gone, and with it every row it showed.
-	ui.OnCleanup(func() {
+	ui.OnCleanup(safeEvent0(func() {
 		if state.made == made {
 			state.visible, state.scroll, state.focus = nil, nil, nil
 		}
-	})
+	}))
 	if state.pending {
 		state.pending = false
 		list.ScrollTo(state.pendingRow, state.pendingAlign)
