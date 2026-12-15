@@ -59,6 +59,8 @@ type contributorShare struct {
 	// their commits, are counted for the few the card draws in full.
 	ActiveDays int
 	LastCommit int64
+	// Buckets are their commits under each bar of the period's chart.
+	Buckets []int
 }
 
 // contributorRangeStats is everything the card shows for one period.
@@ -168,13 +170,18 @@ func computeContributorRange(summary repository.ContributorSummary, period int, 
 		}
 	}
 	sort.SliceStable(stats.Top, func(i, j int) bool { return stats.Top[i].Commits > stats.Top[j].Commits })
-	if len(stats.Top) <= cockpitFewContributors {
-		for i := range stats.Top {
-			from, to := start, end
-			if spec.days == 0 {
-				from, to = math.MinInt64, math.MaxInt64
+	for i := range stats.Top[:min(len(stats.Top), cockpitTopContributors)] {
+		share := &stats.Top[i]
+		from, to := start, end
+		if spec.days == 0 {
+			from, to = math.MinInt64, math.MaxInt64
+		}
+		share.ActiveDays, share.LastCommit = activeDays(share.Contributor.CommitTimes, from, to, now.Location())
+		share.Buckets = make([]int, buckets)
+		for _, at := range share.Contributor.CommitTimes {
+			if at >= from && at < to {
+				share.Buckets[min(max(int((at-start)/bucketSeconds), 0), buckets-1)]++
 			}
-			stats.Top[i].ActiveDays, stats.Top[i].LastCommit = activeDays(stats.Top[i].Contributor.CommitTimes, from, to, now.Location())
 		}
 	}
 	topCommits := 0

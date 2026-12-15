@@ -1441,11 +1441,19 @@ func (a *app) cockpitContributorsBody(wide bool) {
 				ui.Row().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(gap), s.Align(s.Center)).Children(func() {
 					a.authorAvatar(repository.Commit{AuthorName: share.Contributor.Name, AuthorEmail: share.Contributor.Email}, avatar)
 					ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-						ui.Text(name).Style(s.SingleLine(true), s.Width(s.Fill), s.MinWidth(0))
-						ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-							ui.Text(trf("Rank #%d", rank)).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+						ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
+							ui.Text(name).Style(s.SingleLine(true), s.MinWidth(0))
+							if rank > len(trophyColors) {
+								ui.Textf("#%d", rank).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+							}
 							rankTrophy(rank)
 						})
+						// A compact card has room for the name and the trend.
+						if !compact {
+							detail := fmt.Sprintf("%d%%", share.Commits*100/max(stats.Commits, 1)) + " · " + activeDaysLabel(share.ActiveDays, period.days)
+							ui.Text(detail).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(s.Fill), s.MinWidth(0))
+						}
+						contributorTrend(stats, share)
 					})
 				})
 				// A large, quiet total replaces the activity bar: the exact number
@@ -1533,6 +1541,41 @@ func (a *app) cockpitContributorList(people []contributorShare, open func(contri
 				})
 			}
 		})
+	})
+}
+
+// activeDaysLabel says on how many days of the period someone committed.
+func activeDaysLabel(active, days int) string {
+	switch {
+	case days > 0:
+		// A year of bars starts partway into a day.
+		return trf("Active %d/%d days", min(active, days), days)
+	case active == 1:
+		return tr("Active 1 day")
+	}
+	return trf("Active %d days", active)
+}
+
+// contributorTrend is one person's commits under each bar of the period's
+// chart, against their own highest, so that a few commits still show a rhythm.
+func contributorTrend(stats contributorRangeStats, share contributorShare) {
+	const height = 14
+	most := 1
+	for _, count := range share.Buckets {
+		most = max(most, count)
+	}
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height), s.NoShrink(true), s.Align(s.End), s.Gap(2)).
+		Label(tr("Commits over the period")).Children(func() {
+		for index, count := range share.Buckets {
+			bar, color := float32(2), s.Palette.Border.Alpha(0.8)
+			if count > 0 {
+				bar, color = max(4, height*float32(count)/float32(most)), s.Palette.Accent.Alpha(0.7)
+			}
+			box := ui.Box().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(bar), s.Radius(1), s.Background(color))
+			if count > 0 {
+				box.Tooltip(bucketDate(stats, index).Format("2006-01-02") + " · " + contributorCountLabel(count))
+			}
+		}
 	})
 }
 

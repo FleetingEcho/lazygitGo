@@ -18,8 +18,9 @@ func init() {
 		"Active days": {"活跃天数", "活躍天數", "活動日数", "활동 일수", "Días activos", "Jours actifs"},
 		"Commits per active day": {"每活跃日提交", "每活躍日提交", "活動日あたりのコミット",
 			"활동일당 커밋", "Commits por día activo", "Commits par jour actif"},
-		"Active %d days": {"活跃 %d 天", "活躍 %d 天", "%d 日活動", "%d일 활동", "%d días activos", "%d jours actifs"},
-		"Active 1 day":   {"活跃 1 天", "活躍 1 天", "1 日活動", "1일 활동", "1 día activo", "1 jour actif"},
+		"Active %d days":    {"活跃 %d 天", "活躍 %d 天", "%d 日活動", "%d일 활동", "%d días activos", "%d jours actifs"},
+		"Active %d/%d days": {"活跃 %d/%d 天", "活躍 %d/%d 天", "%d/%d 日活動", "%d/%d일 활동", "%d/%d días activos", "%d/%d jours actifs"},
+		"Active 1 day":      {"活跃 1 天", "活躍 1 天", "1 日活動", "1일 활동", "1 día activo", "1 jour actif"},
 	} {
 		for i, language := range languages {
 			Translations[language][key] = texts[i]

@@ -85,6 +85,9 @@ func (a *app) cockpitFewContributors(stats contributorRangeStats, days int, open
 						rankTrophy(i + 1)
 						ui.Spacer().Style(s.Grow(1))
 						if !compact {
+							ui.Box().Style(s.Width(120), s.NoShrink(true), s.MarginRight(8)).Children(func() {
+								contributorTrend(stats, share)
+							})
 							active := trf("Active %d days", share.ActiveDays)
 							if share.ActiveDays == 1 {
 								active = tr("Active 1 day")
@@ -95,8 +98,8 @@ func (a *app) cockpitFewContributors(stats contributorRangeStats, days int, open
 					})
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
 						ui.Row().Style(s.Width(0), s.Grow(1), s.Height(5), s.Radius(3), s.Overflow(s.Clip), s.Background(s.Palette.Border.Alpha(0.45))).Children(func() {
-							ui.Box().Style(s.Width(0), s.Grow(float32(share.Commits)), s.Background(s.Palette.Accent))
-							ui.Box().Style(s.Width(0), s.Grow(float32(max(stats.Commits-share.Commits, 0))))
+							ui.Box().Style(s.Width(0), s.Height(s.Fill), s.Grow(float32(share.Commits)), s.Background(s.Palette.Accent))
+							ui.Box().Style(s.Width(0), s.Height(s.Fill), s.Grow(float32(max(stats.Commits-share.Commits, 0))))
 						})
 						ui.Text(percent(share)).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 					})
