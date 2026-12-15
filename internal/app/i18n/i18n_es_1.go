@@ -123,7 +123,7 @@ var spanishPart1 = map[string]string{
 	"The upstream has commits this branch does not. Pull to bring them in.": "La rama upstream tiene commits que esta rama no tiene. Haz pull para incorporarlos.",
 
 	// Picker.
-	"A native Git and Jujutsu client, built on Lazygit": "Un cliente nativo de Git y Jujutsu, basado en Lazygit",
+	"A lightning-fast, feature-rich native client for Git and Jujutsu": "Un cliente nativo de Git y Jujutsu, rápido y con muchas funciones",
 	"Open a repository": "Abrir un repositorio",
 	"Point at a folder and press Enter, or browse to one.": "Indica una carpeta y pulsa Enter, o elige una con Examinar.",
 	"YOUR GIT WORKSPACE": "TU ESPACIO DE TRABAJO DE GIT",

@@ -123,7 +123,7 @@ var zhHantPart1 = map[string]string{
 	"The upstream has commits this branch does not. Pull to bring them in.": "上游有此分支尚未包含的提交。拉取後即可同步。",
 
 	// Picker.
-	"A native Git and Jujutsu client, built on Lazygit": "以 Lazygit 為基礎打造的原生 Git 與 Jujutsu 用戶端",
+	"A lightning-fast, feature-rich native client for Git and Jujutsu": "極速、功能豐富的原生 Git 與 Jujutsu 用戶端",
 	"Open a repository": "開啟儲存庫",
 	"Point at a folder and press Enter, or browse to one.": "輸入資料夾路徑並按 Enter，或瀏覽選擇資料夾。",
 	"YOUR GIT WORKSPACE": "你的 Git 工作區",
