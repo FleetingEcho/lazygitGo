@@ -32,6 +32,8 @@ type managedLanguageServer struct {
 	restartUsed    bool
 	documents      map[string]uint64
 	workspaceKey   string
+	// workspaceInputs is what workspaceKey was worked out from.
+	workspaceInputs string
 }
 
 func (a *app) syncAdditionalLanguageServers() {
@@ -100,6 +102,9 @@ func (a *app) syncAdditionalLanguageServers() {
 				server.workspaceKey = key
 			}
 		}
+		if id == oxlintLanguageServerID {
+			a.followOxlintProject(server, documents)
+		}
 		if a.lsp.stopped[id] {
 			continue
 		}
@@ -167,8 +172,13 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 	server.starting = true
 	server.restartPending = false
 	server.error = ""
+	repositoryRoot := a.snapshot.Root
+	root := repositoryRoot
+	if id == oxlintLanguageServerID && server.workspaceKey != "" {
+		root = server.workspaceKey
+	}
 	launch := languageServerLaunch{
-		Program: program, Arguments: arguments, Root: a.snapshot.Root, Env: a.languageServerEnvironmentFor(server.profile),
+		Program: program, Arguments: arguments, Root: root, Env: a.languageServerEnvironmentFor(server.profile),
 		Notify: func(method string, params json.RawMessage) {
 			a.handleManagedLanguageServerNotification(server, sequence, method, params)
 		},
@@ -182,7 +192,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 		}
 		connection, err := connectLanguageServerCandidates(launch, programs)
 		a.updateChanged(func() bool {
-			if a.lsp.additional[server.profile.ID] != server || server.sequence != sequence || a.snapshot.Root != launch.Root {
+			if a.lsp.additional[server.profile.ID] != server || server.sequence != sequence || a.snapshot.Root != repositoryRoot {
 				if connection != nil {
 					go connection.Close()
 				}
