@@ -438,9 +438,11 @@ func (a *app) requestMoreCommits() {
 	a.commitsLoading = true
 	a.commitsError = ""
 	skip := len(a.snapshot.Commits)
-	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
+	ctx, cancel := context.WithCancel(a.snapshot.ReadContext(a.repositoryWork.Context()))
+	a.commitsCancel = cancel
 	go func() {
 		defer a.recoverBackground()
+		defer cancel()
 		commits, err := requireHistorySession(session).RecentCommits(ctx, repository.SnapshotCommitLimit, skip)
 		a.updateChanged(func() bool {
 			if repositoryGeneration != a.generation || token != a.commitsToken {
@@ -456,6 +458,17 @@ func (a *app) requestMoreCommits() {
 			return isCommitSection(a.workspaceTab)
 		})
 	}()
+}
+
+// stopMoreCommits ends the read of older commits in flight.
+func (a *app) stopMoreCommits() {
+	if a.commitsCancel != nil {
+		a.commitsCancel()
+		a.commitsCancel = nil
+	}
+	a.commitsToken++
+	a.commitsLoading = false
+	a.commitsMore = true
 }
 
 // commitListFooter says whether older commits remain, and reports the read of

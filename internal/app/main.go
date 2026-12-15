@@ -606,6 +606,7 @@ type app struct {
 	commitsLoading bool
 	commitsError   string
 	commitsToken   uint64
+	commitsCancel  context.CancelFunc
 	// The History filter narrows the commit list with Git's own search: what
 	// the list shows, the draft the modal edits, and the matches, which page
 	// in by asking for a larger limit as the list reaches its end. The Graph

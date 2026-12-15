@@ -4,6 +4,8 @@ import (
 	"runtime/debug"
 	"slices"
 	"time"
+
+	s "github.com/egoist/mygo/style"
 )
 
 // commitListKept is how many commits a commit page holds on to once it is left.
@@ -17,68 +19,73 @@ var releaseMemory = func() {
 	time.AfterFunc(time.Second, debug.FreeOSMemory)
 }
 
-// trimCommitList cuts target's matches, when its page is left, to its first
-// commitListKept commits. Scrolling to the end of what is kept reads further
-// again. A commit picked deeper than that is read again on return
-// (restoreCommitList): keeping the list up to it would keep nearly all of it.
-func (a *app) trimCommitList(target int) {
+// leaveCommitList ends what target's page was reading past commitListKept and
+// cuts its list to that, as the page is left for the section tab: what is left
+// is not wanted any more. Coming back shows the newest commits, and scrolling
+// to their end reads further again.
+func (a *app) leaveCommitList(target, tab int) {
 	query := a.commitQueryFor(target)
-	commits := query.matches
-	if len(commits) <= commitListKept {
-		return
-	}
-	deepest := -1
-	if a.selectedCommit < len(commits) {
-		deepest = a.selectedCommit
-	}
-	chosen := commitHashAt(commits, a.selectedCommit)
-	for i := len(commits) - 1; i > max(deepest, commitListKept-1); i-- {
-		hash := commits[i].Hash
-		if a.commitSelection[hash] || (target == sectionGraph && hash == a.graphTrace.hash) {
-			deepest = i
-			break
-		}
-	}
-	query.leftLimit, query.leftAt = 0, ""
-	if deepest >= commitListKept {
-		query.leftLimit, query.leftAt = deepest+1, chosen
-	}
-	// A copy, so that the longer array can be collected.
-	query.matches = slices.Clone(commits[:commitListKept])
-	query.limit = commitListKept
-	query.more = true
-	if query.loading {
-		// A read under way would put the whole list back.
+	cut := false
+	// A first read, with nothing yet to show, is left to finish.
+	if query.loading && query.limit > commitListKept && len(query.matches) > 0 {
+		query.stop()
 		query.token++
 		query.loading = false
+		query.limit = len(query.matches)
+		query.more = true
+		cut = true
+	}
+	if len(query.matches) > commitListKept {
+		// A copy, so that the longer array can be collected.
+		query.matches = slices.Clone(query.matches[:commitListKept])
+		query.limit = commitListKept
+		query.more = true
+		cut = true
+	}
+	// History and the Graph share the repository's own list: it is left only
+	// when both are.
+	if !isCommitSection(tab) && len(a.snapshot.Commits) >= commitListKept {
+		if a.commitsLoading {
+			a.stopMoreCommits()
+			cut = true
+		}
+		if len(a.snapshot.Commits) > commitListKept {
+			a.snapshot.Commits = slices.Clone(a.snapshot.Commits[:commitListKept])
+			a.commitsMore = true
+			cut = true
+		}
+	}
+	if !cut {
+		return
+	}
+	a.forgetCutCommits(target)
+	releaseMemory()
+}
+
+// forgetCutCommits drops what points at rows no longer held: a commit checked
+// there would be acted on unseen.
+func (a *app) forgetCutCommits(target int) {
+	commits := a.snapshot.Commits
+	if query := a.commitQueryFor(target); query.narrows() {
+		commits = query.matches
+	}
+	if len(a.commitSelection) > 0 {
+		kept := map[string]bool{}
+		for _, commit := range commits {
+			if a.commitSelection[commit.Hash] {
+				kept[commit.Hash] = true
+			}
+		}
+		a.commitSelection = kept
+	}
+	if a.selectedCommit >= len(commits) {
+		a.selectedCommit = -1
 	}
 	if target == sectionGraph {
 		a.graphLayoutCache = graphLayoutCacheState{}
 		a.graphTrace.cache = graphTraceCache{}
 		a.graphTrace.branches = graphBranchesCache{}
 	}
-	releaseMemory()
-}
-
-// restoreCommitList reads target's list, as its page is entered again, up to
-// the commit that was picked deep in it. carried is the commit chosen on the
-// commit page just left, which wins over the one chosen here before. It says
-// whether a read began, which chooses the commit when it arrives.
-func (a *app) restoreCommitList(target int, carried string) bool {
-	query := a.commitQueryFor(target)
-	limit, chosen := query.leftLimit, query.leftAt
-	query.leftLimit, query.leftAt = 0, ""
-	// A filter changed meanwhile has read its own list.
-	if limit == 0 || a.session == nil || query.loading || !query.narrows() ||
-		query.limit != commitListKept || len(query.matches) != commitListKept {
-		return false
-	}
-	if carried != "" {
-		chosen = carried
-	}
-	query.limit = limit
-	a.selectedCommit = -1
-	a.revealChosenCommit = true
-	a.runCommitFilterMode(target, chosen, false)
-	return true
+	// From the top: the end of what is kept would read further at once.
+	a.commitList.ScrollTo(0, s.Start)
 }
