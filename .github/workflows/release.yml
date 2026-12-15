@@ -120,7 +120,7 @@ jobs:
           ' "$manifest")
       - name: Install NSIS for Windows installers
         if: matrix.name == 'Windows'
-        run: sudo apt-get update && sudo apt-get install -y nsis
+        run: (sudo apt-get update || true) && sudo apt-get install -y nsis
       - name: Build signed updates and upload them to the draft
         env:
           GH_TOKEN: ${{ github.token }}

@@ -43,7 +43,9 @@ jobs:
           go-version-file: go.mod
       - name: Install OpenSSH and race-test prerequisites
         run: |
-          sudo apt-get update
+          # A third-party source on the runner image may refuse the request (HTTP 403);
+          # the Ubuntu mirrors are all these packages need.
+          sudo apt-get update || true
           sudo apt-get install --yes --no-install-recommends build-essential openssh-client openssh-server
       - name: Configure Git for repository fixtures
         run: |
@@ -94,7 +96,9 @@ jobs:
           go-version-file: go.mod
       - name: Install OpenSSH and race-test prerequisites
         run: |
-          sudo apt-get update
+          # A third-party source on the runner image may refuse the request (HTTP 403);
+          # the Ubuntu mirrors are all these packages need.
+          sudo apt-get update || true
           sudo apt-get install --yes --no-install-recommends build-essential openssh-client openssh-server
       - name: Configure Git for repository fixtures
         run: |
