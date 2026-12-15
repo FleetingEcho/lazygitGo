@@ -390,7 +390,7 @@ func (a *app) observeClicks(root ui.Element) ui.Element {
 			a.keyboardFocusVisible = false
 			a.lastInputPointer = true
 			if a.keyWindow != nil {
-				a.keyWindow.Post(a.settleClick)
+				a.keyWindow.Post(safeEvent0(a.settleClick))
 			}
 		case ui.InputKeyDown:
 			a.lastInputPointer = false

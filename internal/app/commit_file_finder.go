@@ -1,10 +1,11 @@
 package app
 
 import (
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -195,14 +196,14 @@ func finderRow(open *bool, query *string, focus *ui.Element, label, clearLabel, 
 			field := recordedField(input.Element).Label(tr(label)).AutoFocus()
 			field.Style(s.Grow(1), s.MinWidth(0))
 			*focus = field
-			field.OnKey(func(key ui.KeyEvent) bool {
+			field.OnKey(safeEventBool(func(key ui.KeyEvent) bool {
 				if key.Key != ui.KeyEscape || key.Mods != 0 {
 					return false
 				}
 				*open, *query = false, ""
 				redraw()
 				return true
-			})
+			}))
 			ui.Show(live(func() bool { return strings.TrimSpace(*query) != "" }), func() {
 				ui.Text(live(func() string {
 					matches, total := counts()

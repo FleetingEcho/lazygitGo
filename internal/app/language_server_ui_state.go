@@ -59,7 +59,7 @@ func (s *languageServerUIState) stopGo() {
 	s.goRestartUsed = false
 	s.goDocs = nil
 	if connection != nil {
-		go connection.Close()
+		go closeLanguageServerConnection(connection)
 	}
 }
 
@@ -83,7 +83,7 @@ func stopManagedLanguageServerConnection(server *managedLanguageServer) {
 	server.restartUsed = false
 	server.documents = nil
 	if connection != nil {
-		go connection.Close()
+		go closeLanguageServerConnection(connection)
 	}
 }
 

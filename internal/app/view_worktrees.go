@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+
 	s "github.com/egoist/mygo/style"
 
 	"path"
@@ -631,7 +632,7 @@ func (a *app) worktreeFormModal() {
 			})
 			field := func(value *string, label, placeholder string) ui.Element {
 				input := ui.TextInput(bind(value)).Placeholder(tr(placeholder))
-				input.OnSubmit(submit)
+				input.OnSubmit(safeEvent0(submit))
 				return recordedField(input.Element).Label(tr(label))
 			}
 			check := func(value *bool, label string, disabled func() bool) {
@@ -684,7 +685,7 @@ func (a *app) worktreeFormModal() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(busy)).
 					OnClick(handler(func() { a.showWorktreeForm = false }))
 				navPrimaryButton(tr("Create worktree")).Disabled(liveBool(func() bool { return a.actionBusy || invalid() })).
-					OnClick(submit)
+					OnClick(safeEvent0(submit))
 			})
 		})
 }
@@ -742,7 +743,7 @@ func (a *app) worktreePruneFormModal() {
 	a.repositoryFormModal(&a.showWorktreePruneForm, 680, "Prune Worktrees",
 		"Preview stale administrative records before removing them.", worktreesIcon, func() {
 			// Every way of closing the dialog retires a preview still being read.
-			ui.OnCleanup(func() { a.worktreePruneToken++ })
+			ui.OnCleanup(safeEvent0(func() { a.worktreePruneToken++ }))
 			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
 				input := ui.TextInput(bind(&a.worktreePruneExpire)).Placeholder(tr("now, 30.days.ago, or never"))
 				input.OnSubmit(handler(func() {
@@ -989,7 +990,7 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 			title := ui.Text(worktree.Name).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).
 				Tooltip(worktree.Name)
 			// The title is text worth taking: a double click copies it.
-			title.OnPointer(onDoubleClick(func() { a.notifyCopied(services, "title", worktree.Name) }))
+			title.OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", worktree.Name) })))
 			ui.Text(worktree.Path).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).
 				Tooltip(worktree.Path)
 		})

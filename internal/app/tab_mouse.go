@@ -13,7 +13,7 @@ func onMiddleClick(enabled func() bool, close func(), elements ...ui.Element) {
 	for _, element := range elements {
 		el := element
 		pressed := false
-		el.OnPointer(func(ev ui.PointerEvent) {
+		el.OnPointer(safeEvent(func(ev ui.PointerEvent) {
 			if ev.Button != middleButton {
 				return
 			}
@@ -33,6 +33,6 @@ func onMiddleClick(enabled func() bool, close func(), elements ...ui.Element) {
 			case ui.PointerCancel:
 				pressed = false
 			}
-		})
+		}))
 	}
 }

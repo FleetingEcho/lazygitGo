@@ -566,7 +566,7 @@ func (a *app) fileHistoryDrawer(overlayTopInset s.Attr) {
 					restyled(func(*ui.Theme) s.Attr { return s.Left(s.Percent(100 - width())) }))
 			var from, start float32
 			dragging := false
-			handle.OnPointer(func(event ui.PointerEvent) {
+			handle.OnPointer(safeEvent(func(event ui.PointerEvent) {
 				switch event.Kind {
 				case ui.PointerPress:
 					dragging, from, start = event.Button == 0, width(), event.Window.X
@@ -578,7 +578,7 @@ func (a *app) fileHistoryDrawer(overlayTopInset s.Attr) {
 				case ui.PointerRelease, ui.PointerCancel:
 					dragging = false
 				}
-			})
+			}))
 		})
 	})
 }
@@ -724,7 +724,7 @@ func (a *app) fileHistoryCommitRow(commit repository.Commit, row ui.ListRow) {
 		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
 	}))
 	hover := ui.NewSignal(false)
-	element.OnHover(func(in bool) { hover.Set(in) })
+	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	element.Children(func() {
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 		a.authorAvatar(commit, 18)

@@ -306,7 +306,7 @@ func performRemoteCodeFileOperation(ctx context.Context, client remoteWorkspaceC
 		}
 		return client.Remove(sourcePath)
 	default:
-		panic("unreachable remote code file operation")
+		return fmt.Errorf("unsupported remote code file operation %d", kind)
 	}
 }
 

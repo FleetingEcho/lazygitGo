@@ -22,7 +22,7 @@ func (a *app) sshHostKeyModal() {
 				panel := ui.Column().Role(ui.RoleDialog).Label(tr("Verify SSH host key"))
 				panel.Style(s.Width(560), s.MaxWidth(s.Percent(92)), s.Padding(24), s.Gap(15), s.Background(s.Palette.Background),
 					s.BorderWidth(1), s.BorderColor(s.Palette.Warning), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
-				panel.OnPressOutside(refuse)
+				panel.OnPressOutside(safeEvent0(refuse))
 				// Another host waiting takes the dialog's place.
 				info := func() (address, fingerprint string) {
 					trackUI()
@@ -53,7 +53,7 @@ func (a *app) sshHostKeyModal() {
 					ui.Text(tr("Verify this fingerprint through a trusted channel before connecting. A different key for a known host is always rejected.")).
 						Style(s.TextColor(s.Palette.TextMuted))
 					ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-						dialogSecondaryButton(tr("Cancel connection")).OnClick(refuse)
+						dialogSecondaryButton(tr("Cancel connection")).OnClick(safeEvent0(refuse))
 						navPrimaryButton(tr("Trust new host")).OnClick(handler(func() { a.respondSSHHostKey(true) }))
 					})
 				})

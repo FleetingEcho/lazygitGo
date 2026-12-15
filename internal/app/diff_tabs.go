@@ -542,11 +542,11 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 		a.showDiffTab(shown)
 	}))
 	tab.Drag(diffTabDrag{label: label})
-	tab.OnDragOver(func(dragged diffTabDrag, is bool) { over.Set(is && dragged.label != label) })
-	tab.OnDrop(func(dragged diffTabDrag, _ ui.Point) {
+	tab.OnDragOver(safeEvent2(func(dragged diffTabDrag, is bool) { over.Set(is && dragged.label != label) }))
+	tab.OnDrop(safeEvent2(func(dragged diffTabDrag, _ ui.Point) {
 		a.diffTabs.move(dragged.label, label)
 		redraw()
-	})
+	}))
 	a.toggleDiffTabOnDoubleClick(tab, label)
 	services := currentServices()
 	tab.PopoverMenu(func(m *ui.Menu) { a.diffTabMenu(m, label, services) })
@@ -576,7 +576,7 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 		closeButton := compactIconButton(navButtonBase()).Label(tr("Close") + " " + label).Tooltip(tr("Close tab")).
 			OnClick(handler(closeTab)).Style(tabCloseFace())
 		hovered := ui.NewSignal(false)
-		closeButton.OnHover(hovered.Set)
+		closeButton.OnHover(safeEvent(hovered.Set))
 		closeButton.Children(func() {
 			ui.DynamicOn(live(func() bool { return dirty() && !hovered.Get() }), func(marked bool) {
 				if marked {

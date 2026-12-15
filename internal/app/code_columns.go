@@ -465,20 +465,20 @@ func (a *app) codeColumnView(id int) {
 		}
 	})
 	zone := ui.NewSignal(codeDropZone{})
-	box.OnDragMove(func(_ codeTabDrag, at ui.Point) { zone.Set(codeDropAt(box.Bounds(), at)) })
-	box.OnDragOver(func(_ codeTabDrag, over bool) {
+	box.OnDragMove(safeEvent2(func(_ codeTabDrag, at ui.Point) { zone.Set(codeDropAt(box.Bounds(), at)) }))
+	box.OnDragOver(safeEvent2(func(_ codeTabDrag, over bool) {
 		if !over {
 			zone.Set(codeDropZone{})
 		}
-	})
-	box.OnDrop(func(dragged codeTabDrag, at ui.Point) {
+	}))
+	box.OnDrop(safeEvent2(func(dragged codeTabDrag, at ui.Point) {
 		zone.Set(codeDropZone{})
 		if side := codeDropAt(box.Bounds(), at).side; side != codeSideNone {
 			a.moveCodeTabBeside(dragged.path, dragged.column, id, side)
 		} else {
 			a.moveCodeTab(dragged.path, dragged.column, id, "")
 		}
-	})
+	}))
 	box.Children(func() {
 		ui.Show(live(func() bool { return len(column().tabs) > 0 }), func() {
 			a.codeTabs(id)

@@ -15,6 +15,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/sirupsen/logrus"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
@@ -280,9 +281,16 @@ func (r *sshCmdObjRunner) RunAndProcessLines(command *oscommands.CmdObj, onLine 
 	go func() {
 		// Only stdout is parsed. Diagnostics on stderr must never become Git
 		// records, warnings, or commit fields in the line consumer.
-		err := r.execute(ctx, command, command.GetCmd().Stdin, writer, &stderr)
-		_ = writer.Close()
-		done <- err
+		var err error
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				safego.Report(recovered)
+				err = fmt.Errorf("SSH command panic: %v", recovered)
+			}
+			_ = writer.Close()
+			done <- err
+		}()
+		err = r.execute(ctx, command, command.GetCmd().Stdin, writer, &stderr)
 	}()
 	scanner := bufio.NewScanner(reader)
 	scanner.Split(utils.ScanLinesAndTruncateWhenLongerThanBuffer(bufio.MaxScanTokenSize))

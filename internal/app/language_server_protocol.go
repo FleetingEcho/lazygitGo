@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"io"
 	"os"
 	"os/exec"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 const (
@@ -334,10 +335,23 @@ func (s *stdioLanguageServer) DidClose(uri string) {
 
 func (s *stdioLanguageServer) Request(method string, params any, result func(json.RawMessage, error)) {
 	go func() {
-		response, err := s.request(method, params, 8*time.Second)
-		if result != nil {
+		delivered := false
+		deliver := func(response json.RawMessage, err error) {
+			if result == nil || delivered {
+				return
+			}
+			delivered = true
+			defer func() { _ = recover() }()
 			result(response, err)
 		}
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				reportBackgroundPanic(recovered)
+				deliver(nil, fmt.Errorf("language server request panic: %v", recovered))
+			}
+		}()
+		response, err := s.request(method, params, 8*time.Second)
+		deliver(response, err)
 	}()
 }
 
@@ -427,6 +441,14 @@ func (s *stdioLanguageServer) interruptWrites() {
 }
 
 func (s *stdioLanguageServer) writeLoop() {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			reportBackgroundPanic(recovered)
+			if s.command != nil && s.command.Process != nil {
+				_ = s.command.Process.Kill()
+			}
+		}
+	}()
 	for {
 		select {
 		case item := <-s.outgoing:
@@ -455,6 +477,15 @@ func (s *stdioLanguageServer) writeData(data []byte) error {
 }
 
 func (s *stdioLanguageServer) readLoop() {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			reportBackgroundPanic(recovered)
+			func() {
+				defer func() { _ = recover() }()
+				s.finish(fmt.Errorf("language server read panic: %v", recovered))
+			}()
+		}
+	}()
 	for {
 		message, err := readLanguageServerMessage(s.reader)
 		if err != nil {

@@ -1,10 +1,11 @@
 package app
 
 import (
-	s "github.com/egoist/mygo/style"
 	"slices"
 	"strconv"
 	"strings"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/ui"
 
@@ -714,7 +715,7 @@ func (a *app) remoteBranchPage(entry remoteBranchEntry) {
 		a.branchPagePanes(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 				ui.Text(entry.ref()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(entry.ref()).
-					OnPointer(onDoubleClick(func() { a.notifyCopied(services, "title", entry.ref()) }))
+					OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", entry.ref()) })))
 				ui.Badge(tr("Remote"))
 				if a.jjMode() {
 					jjBookmarkBadges(entry.branch.JJBookmark, true, nil)

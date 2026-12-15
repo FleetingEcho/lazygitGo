@@ -469,7 +469,7 @@ func (a *app) filesView() {
 						remaining := undoHintWindow - time.Since(time.Unix(record.FinishedAt, 0))
 						if remaining > 0 {
 							shown := ui.NewSignal(true)
-							ui.OnCleanup(window.After(remaining+100*time.Millisecond, func() { shown.Set(false) }))
+							ui.OnCleanup(safeEvent0(window.After(remaining+100*time.Millisecond, safeEvent0(func() { shown.Set(false) }))))
 							ui.Show(shown, func() {
 								ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(8, 0, 0, 0)).Children(func() {
 									ui.Badge(tr("Ctrl+Z")).Style(s.Background(s.Palette.Accent.Alpha(0.14)), s.TextColor(s.Palette.Accent))
@@ -1251,7 +1251,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		return changeCheckable(change) && batch.mode && batch.paths[file.Path]
 	})
 	hover := ui.NewSignal(false)
-	element.OnHover(func(in bool) { hover.Set(in) })
+	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	element.Children(func() {
 		a.changeSelectionCheckbox(change)
 		fileTypeMark(file.Path, 13, row.Selected)

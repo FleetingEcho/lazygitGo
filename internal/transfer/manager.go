@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // Manager owns one sequential FIFO worker and a snapshot delivery goroutine.
@@ -333,12 +335,27 @@ func (m *Manager) worker() {
 
 		if next != nil {
 			m.publish()
-			cancelled, err := m.runBatch(next)
-			m.finish(next, cancelled, err)
+			m.runJob(next)
 			continue
 		}
 		<-m.wake
 	}
+}
+
+// runJob settles a batch even if the worker's own bookkeeping faults. A
+// blanket recover around worker would instead close workerDone while the
+// active job remained unsettled, leaving Close waiting for it forever.
+func (m *Manager) runJob(j *job) {
+	var cancelled bool
+	var err error
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			safego.Report(recovered)
+			cancelled, err = false, fmt.Errorf("transfer: worker panic: %v", recovered)
+		}
+		m.finish(j, cancelled, err)
+	}()
+	cancelled, err = m.runBatch(j)
 }
 
 func (m *Manager) finish(j *job, cancelled bool, runErr error) {
@@ -419,6 +436,7 @@ func (m *Manager) snapshotLocked() Snapshot {
 
 func (m *Manager) notifier() {
 	defer close(m.notifyDone)
+	defer safego.Recover()
 	for {
 		select {
 		case <-m.notify:

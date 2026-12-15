@@ -2,10 +2,11 @@ package app
 
 import (
 	"fmt"
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"strings"
 )
 
 // editorShortcutColumnWidth leaves room for the icon, spacing and the full
@@ -273,11 +274,11 @@ func (a *app) editorShortcutRecorder(action editorShortcutAction, slot int) {
 		ui.Text(tr("Press a shortcut")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Grow(1),
 			s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.End))
 	})
-	input.OnKey(func(event ui.KeyEvent) bool {
+	input.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		taken := a.editorShortcutCaptureEvent(action, slot, ui.InputEvent{
 			Kind: ui.InputKeyDown, Key: event.Key, Code: event.Code, Physical: event.Physical, Mods: event.Mods, Repeat: event.Repeat,
 		})
 		redraw()
 		return taken
-	})
+	}))
 }

@@ -1109,14 +1109,14 @@ func (a *app) terminalSessionView(id uint64) {
 			}
 			return ""
 		}))
-	card.OnDrop(func(dragged terminalTabDrag, _ ui.Point) {
+	card.OnDrop(safeEvent2(func(dragged terminalTabDrag, _ ui.Point) {
 		targeted.Set(false)
 		if index, _ := a.terminalSessionByID(id); index >= 0 {
 			a.moveTerminalTab(dragged.id, index)
 			redraw()
 		}
-	})
-	card.OnDragOver(func(dragged terminalTabDrag, over bool) { targeted.Set(over && dragged.id != id) })
+	}))
+	card.OnDragOver(safeEvent2(func(dragged terminalTabDrag, over bool) { targeted.Set(over && dragged.id != id) }))
 	card.Style(s.Dynamic(func() s.Attr {
 		if targeted.Get() {
 			return s.BorderColor(s.Palette.Accent)
@@ -1302,11 +1302,11 @@ func (a *app) mountTerminal(id uint64, pane *terminal.Terminal) {
 			view.AutoFocus()
 		}
 		a.keyboardPane(fmt.Sprintf("terminal-%d", id), view)
-		ui.OnCleanup(func() {
+		ui.OnCleanup(safeEvent0(func() {
 			if mount.serial != serial {
-				window.Post(func() { mount.remount() })
+				window.Post(safeEvent0(func() { mount.remount() }))
 			}
-		})
+		}))
 	})
 }
 

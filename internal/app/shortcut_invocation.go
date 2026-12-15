@@ -59,7 +59,7 @@ func shortcut(id, chord, label string) shortcutDefinition {
 
 // installShortcutObserver is called by the root view, once.
 func (a *app) installShortcutObserver() {
-	ui.Current().ObserveShortcuts(a.onNativeShortcut)
+	ui.Current().ObserveShortcuts(safeEvent(a.onNativeShortcut))
 }
 
 func cmdShortcutChord() string {
@@ -85,7 +85,7 @@ func (a *app) onElementShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def
 func (a *app) onKeyShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def shortcutDefinition, when func() bool, run func()) {
 	recorded := ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}
 	e.DescribeShortcut(recorded, mods, key)
-	e.OnKey(func(event ui.KeyEvent) bool {
+	e.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		if event.Mods != mods || event.Key != key {
 			return false
 		}
@@ -97,7 +97,7 @@ func (a *app) onKeyShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def sho
 		e.DescribeShortcut(recorded, mods, key)
 		handler(func() { a.invokeShortcut(def, shortcutCallback(run)) })()
 		return true
-	})
+	}))
 }
 
 // onElementSubmit annotates the callback, never the view construction itself.

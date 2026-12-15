@@ -2,9 +2,10 @@ package app
 
 import (
 	"fmt"
-	st "github.com/egoist/mygo/style"
 	"strings"
 	"time"
+
+	st "github.com/egoist/mygo/style"
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/egoist/mygo/ui"
@@ -322,9 +323,9 @@ func (s *shell) activityCenterModal() {
 				}
 				return tr("Search activity by title, repository or state")
 			}))
-			input.OnSubmit(enter)
+			input.OnSubmit(safeEvent0(enter))
 			search := recordedField(input.Element).Ref(&s.activity.search).Label(tr("Search activity")).AutoFocus()
-			search.OnKey(func(event ui.KeyEvent) bool {
+			search.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 				if event.Mods != 0 {
 					return false
 				}
@@ -339,7 +340,7 @@ func (s *shell) activityCenterModal() {
 					return false
 				}
 				return true
-			})
+			}))
 			s.activityFilterChips(contributorsView)
 			ui.Divider()
 			ui.ScrollView().TrackScroll(lazyScroll(&s.activity.scroll)).Style(st.Grow(1), st.MinHeight(0)).Children(func() {

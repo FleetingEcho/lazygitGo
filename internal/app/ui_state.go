@@ -61,11 +61,11 @@ func (u *uiState) changed() {
 
 // on makes an event handler of fn that shows what it changed.
 func (u *uiState) on(fn func()) func() {
-	return func() {
+	return safeEvent0(func() {
 		writeBindings()
 		fn()
 		u.changed()
-	}
+	})
 }
 
 // handler is on for code without the state: run, then redraw. nil stays nil.
@@ -73,11 +73,91 @@ func handler(run func()) func() {
 	if run == nil {
 		return nil
 	}
-	return func() {
+	return safeEvent0(func() {
 		writeBindings()
 		run()
 		redraw()
+	})
+}
+
+// Event wrappers are the last boundary before the platform's event loop.
+// Without one, a panic in a click, key, drop or lifecycle callback would
+// terminate the process instead of reaching the page's safe screen.
+func safeEvent0(fn func()) func() {
+	if fn == nil {
+		return nil
 	}
+	return func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				reportUIEventPanic(recovered)
+				safeRedraw()
+			}
+		}()
+		fn()
+	}
+}
+
+func safeEvent[A any](fn func(A)) func(A) {
+	if fn == nil {
+		return nil
+	}
+	return func(value A) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				reportUIEventPanic(recovered)
+				safeRedraw()
+			}
+		}()
+		fn(value)
+	}
+}
+
+func safeEventBool[A any](fn func(A) bool) func(A) bool {
+	if fn == nil {
+		return nil
+	}
+	return func(value A) (result bool) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				reportUIEventPanic(recovered)
+				safeRedraw()
+			}
+		}()
+		return fn(value)
+	}
+}
+
+func safeEvent2[A, B any](fn func(A, B)) func(A, B) {
+	if fn == nil {
+		return nil
+	}
+	return func(a A, b B) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				reportUIEventPanic(recovered)
+				safeRedraw()
+			}
+		}()
+		fn(a, b)
+	}
+}
+
+func reportUIEventPanic(recovered any) {
+	defer func() { _ = recover() }()
+	reportBackgroundPanic(recovered)
+	if buttonSink != nil {
+		buttonSink.recoverView(recovered)
+	}
+}
+
+func safeRedraw() {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			reportBackgroundPanic(recovered)
+		}
+	}()
+	redraw()
 }
 
 // live is fn as a property binding over plain state: it runs again after every
@@ -180,7 +260,7 @@ func bindFuncTicking[T comparable](get func() T, set func(T), tick func()) *ui.S
 	bindingCount++
 	id := bindingCount
 	pendingBindings[id] = push
-	ui.OnCleanup(func() { delete(pendingBindings, id) })
+	ui.OnCleanup(safeEvent0(func() { delete(pendingBindings, id) }))
 	return signal
 }
 
@@ -231,7 +311,7 @@ func (s uiServices) WriteClipboard(text string) {
 // Post runs fn on the UI thread, from any goroutine.
 func (s uiServices) Post(fn func()) {
 	if s.context != nil && fn != nil {
-		s.context.Post(fn)
+		s.context.Post(safeEvent0(fn))
 	}
 }
 

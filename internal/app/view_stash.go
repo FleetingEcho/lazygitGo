@@ -3,10 +3,11 @@ package app
 import (
 	"context"
 	"fmt"
-	s "github.com/egoist/mygo/style"
 	"os"
 	"strings"
 	"time"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -208,12 +209,12 @@ func (a *app) stashRenameModal() {
 				}
 			})
 			input := ui.TextInput(bind(&a.stashRename))
-			input.OnSubmit(submit)
+			input.OnSubmit(safeEvent0(submit))
 			recordedField(input.Element).Label(tr("New stash name")).AutoFocus()
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 					OnClick(handler(closeForm))
-				navPrimaryButton(tr("Rename")).Disabled(liveBool(func() bool { return !ready() })).OnClick(submit)
+				navPrimaryButton(tr("Rename")).Disabled(liveBool(func() bool { return !ready() })).OnClick(safeEvent0(submit))
 			})
 		})
 }
@@ -716,7 +717,7 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
 	}))
 	hover := ui.NewSignal(false)
-	element.OnHover(func(in bool) { hover.Set(in) })
+	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	tintChecked(row, func() bool { return a.stashSelectionMode && a.stashChecked[stash.Hash] })
 	element.Children(func() {
 		a.stashSelectionCheckbox(stash.Hash)

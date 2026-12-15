@@ -3,10 +3,11 @@ package app
 import (
 	"context"
 	"fmt"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"strings"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -165,7 +166,7 @@ func (a *app) largeCommitBadge(commit repository.Commit, files []repository.Comm
 				ui.Text(live(func() string { return fmt.Sprintf("−%d", state.deletedLines) })).Style(s.TextColor(s.Palette.Danger), smallText(1))
 			})
 	})
-	badge.OnHover(func(in bool) {
+	badge.OnHover(safeEvent(func(in bool) {
 		switch {
 		case !in:
 			state.blocked = false
@@ -173,7 +174,7 @@ func (a *app) largeCommitBadge(commit repository.Commit, files []repository.Comm
 			state.open, state.hovered = true, true
 			redraw()
 		}
-	})
+	}))
 	// A click keeps what pointing opened; the next one closes it.
 	badge.OnClick(handler(func() {
 		keep := !state.open || state.hovered

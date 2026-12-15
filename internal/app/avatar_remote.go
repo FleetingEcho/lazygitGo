@@ -221,26 +221,41 @@ func (s *authorAvatarStore) lookup(source avatarSource, invalidate func()) *ui.B
 }
 
 func (s *authorAvatarStore) load(source avatarSource, key string, entry *avatarEntry, invalidate func()) {
-	publish := func(bitmap *ui.Bitmap, encoded []byte, done bool, retryAt time.Time) {
-		s.mu.Lock()
-		active := s.ctx.Err() == nil && s.entries[key] == entry
-		changed := false
-		if active {
-			if bitmap != nil && (entry.bitmap == nil || entry.digest != sha256.Sum256(encoded)) {
-				entry.bitmap = bitmap
-				entry.digest = sha256.Sum256(encoded)
-				changed = true
-			}
-			if done {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			reportBackgroundPanic(recovered)
+			retryAt := time.Now().Add(avatarRetryAfter)
+			s.mu.Lock()
+			if s.entries[key] == entry {
 				entry.pending = false
 				entry.retryAt = retryAt
 			}
+			s.mu.Unlock()
 		}
-		repaint := active && changed && s.visible && entry.seenFrame == s.frame && !s.repaintPending && invalidate != nil
-		if repaint {
-			s.repaintPending = true
-		}
-		s.mu.Unlock()
+	}()
+	publish := func(bitmap *ui.Bitmap, encoded []byte, done bool, retryAt time.Time) {
+		repaint := false
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			active := s.ctx.Err() == nil && s.entries[key] == entry
+			changed := false
+			if active {
+				if bitmap != nil && (entry.bitmap == nil || entry.digest != sha256.Sum256(encoded)) {
+					entry.bitmap = bitmap
+					entry.digest = sha256.Sum256(encoded)
+					changed = true
+				}
+				if done {
+					entry.pending = false
+					entry.retryAt = retryAt
+				}
+			}
+			repaint = active && changed && s.visible && entry.seenFrame == s.frame && !s.repaintPending && invalidate != nil
+			if repaint {
+				s.repaintPending = true
+			}
+		}()
 		if repaint {
 			invalidate()
 		}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"path"
 	"strings"
@@ -137,6 +138,16 @@ func searchRemoteWorkspaceRipgrepBatch(ctx context.Context, client remoteWorkspa
 	reader, writer := io.Pipe()
 	resultChannel := make(chan remoteRipgrepResult, 1)
 	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				reportBackgroundPanic(recovered)
+				_ = writer.Close()
+				select {
+				case resultChannel <- remoteRipgrepResult{err: fmt.Errorf("remote search panic: %v", recovered)}:
+				default:
+				}
+			}
+		}()
 		result, runErr := client.RunStreaming(commandContext, sshworkspace.ExecOptions{
 			Dir: root, Stdout: writer, Stderr: io.Discard,
 		}, "rg", workspaceSearchRipgrepArguments(options, limit, filenames)...)

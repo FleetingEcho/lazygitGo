@@ -65,14 +65,14 @@ func watchUpdater(s *shell) {
 		LastCheck:        updater.LastCheck(),
 		Enabled:          nativeEnabled,
 	})
-	s.stopUpdateWatch = updater.OnChange(func() {
+	s.stopUpdateWatch = updater.OnChange(safeEvent0(func() {
 		info := appUpdateInfo{
 			AvailableVersion: updater.AvailableVersion(),
 			LastCheck:        updater.LastCheck(),
 			Enabled:          mygo.Updater.Enabled(),
 		}
 		s.update(func() { s.setUpdateInfo(info) })
-	})
+	}))
 }
 
 // nextUpdateCheck is the wait before the next automatic check: the interval
@@ -100,6 +100,17 @@ func watchPackageUpdates(s *shell, check func(context.Context) (*packageRelease,
 		p.release = nil
 		p.err = ""
 		go func() {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					reportBackgroundPanic(recovered)
+					if s.update != nil {
+						func() {
+							defer func() { _ = recover() }()
+							s.update(func() { p.checking = false })
+						}()
+					}
+				}
+			}()
 			release, err := check(context.Background())
 			s.update(func() { s.finishPackageCheck(release, err) })
 		}()
@@ -110,6 +121,7 @@ func watchPackageUpdates(s *shell, check func(context.Context) (*packageRelease,
 	stop := make(chan struct{})
 	s.stopUpdateWatch = func() { close(stop) }
 	go func() {
+		defer recoverBackgroundLog()
 		for {
 			timer := time.NewTimer(nextUpdateCheck(updateCheckInterval))
 			select {

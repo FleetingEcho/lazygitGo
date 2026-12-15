@@ -2,13 +2,14 @@ package app
 
 import (
 	"fmt"
+	"time"
+
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
-	"time"
 )
 
 func codeBlameCardWidth() float32 {
@@ -37,14 +38,14 @@ func (a *app) renderCodeBlameHover(panel ui.Element, hover *editor.HoverCard) {
 	// nobody: the card going is how it is known, and what it was still reading
 	// stops with it.
 	token, services := state.token, currentServices()
-	ui.OnCleanup(func() {
+	ui.OnCleanup(safeEvent0(func() {
 		services.Post(func() {
 			if state.open && state.token == token {
 				a.closeCodeBlameDetails()
 				redraw()
 			}
 		})
-	})
+	}))
 }
 
 // codeBlameDetailsCard stays inside the editor-owned interactive hover, so

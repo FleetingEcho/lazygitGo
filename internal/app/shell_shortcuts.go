@@ -17,7 +17,7 @@ func (s *shell) shortcutApp() *app {
 
 func (s *shell) onElementShortcut(e ui.Element, mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
 	e.DescribeShortcut(ui.ShortcutDescriptor{ID: def.id, Label: def.label, AlreadyRecorded: true}, mods, key)
-	e.OnShortcut(mods, key, s.shortcutHandler(def, run))
+	e.OnShortcut(mods, key, safeEvent0(s.shortcutHandler(def, run)))
 }
 
 func (s *shell) shortcutHandler(def shortcutDefinition, run func()) func() {

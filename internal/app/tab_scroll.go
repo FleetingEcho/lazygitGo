@@ -17,7 +17,7 @@ func tabScroller(state **ui.ScrollState) ui.Element {
 	scroll := lazyScroll(state)
 	// A thin bar, which does not cover the tabs it lies over.
 	view := ui.ScrollView().TrackScroll(scroll).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: 5, ThumbWidth: 3, Flush: true})
-	view.OnScroll(func(event ui.ScrollEvent) bool {
+	view.OnScroll(safeEventBool(func(event ui.ScrollEvent) bool {
 		if event.DX != 0 {
 			return false
 		}
@@ -28,7 +28,7 @@ func tabScroller(state **ui.ScrollState) ui.Element {
 		}
 		scroll.ScrollTo(to, 0)
 		return true
-	})
+	}))
 	view.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		fadeTabEnds(p, r, scroll.X(), scroll.MaxX())
 	})

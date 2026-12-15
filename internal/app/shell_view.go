@@ -41,17 +41,17 @@ func (s *shell) chromeView(chrome float32) {
 func (s *shell) surfaceView(chrome float32) {
 	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), s.surfaceRadius(), st.Overflow(st.Clip),
 		st.Background(st.Palette.Background)).
-		OnFileDragOver(func(over bool) {
+		OnFileDragOver(safeEvent(func(over bool) {
 			if s.fileDragOver != over {
 				s.fileDragOver = over
 				redraw()
 			}
-		}).
-		OnFileDrop(func(paths []string) {
+		})).
+		OnFileDrop(safeEvent(func(paths []string) {
 			s.fileDragOver = false
 			s.dropPaths(paths)
 			redraw()
-		}).
+		})).
 		Children(func() {
 			s.titleBarView()
 			ui.Divider()

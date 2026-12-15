@@ -63,7 +63,7 @@ func (a *app) startGoLanguageServer() {
 		a.updateChanged(func() bool {
 			if sequence != a.lsp.goSeq || a.snapshot.Root != launch.Root {
 				if connection != nil {
-					go connection.Close()
+					go closeLanguageServerConnection(connection)
 				}
 				return false
 			}
@@ -84,6 +84,7 @@ func (a *app) startGoLanguageServer() {
 
 func (a *app) watchGoLanguageServer(connection languageServerConnection, sequence uint64) {
 	go func() {
+		defer a.recoverBackground()
 		err, ok := <-connection.Done()
 		if !ok {
 			err = nil

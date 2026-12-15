@@ -197,6 +197,13 @@ func (s *shell) installCLICommandFromPalette(a *app) {
 	}
 	a.terminalInstalling = true
 	go func() {
+		defer a.recoverBackground()
+		defer func() {
+			a.update(func() {
+				a.terminalInstalling = false
+				a.terminalCardChecked = false
+			})
+		}()
 		err := installCLICommand()
 		s.update(func() {
 			a.terminalInstalling = false

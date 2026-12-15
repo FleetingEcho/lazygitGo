@@ -47,7 +47,12 @@ const (
 
 // cacheCleanupAsync runs repository cache reclamation off the UI thread.
 // Tests replace it with a synchronous runner to assert the effects.
-var cacheCleanupAsync = func(fn func()) { go fn() }
+var cacheCleanupAsync = func(fn func()) {
+	go func() {
+		defer recoverBackgroundLog()
+		fn()
+	}()
+}
 
 // repositoryCacheOwnership is a UI-thread snapshot of everything cache
 // reclamation must preserve: the history cards still present, and the

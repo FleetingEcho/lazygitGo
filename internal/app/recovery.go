@@ -3,10 +3,11 @@ package app
 import (
 	"context"
 	"fmt"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"strings"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -33,7 +34,7 @@ func (a *app) recoveryModal() {
 				s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(88)), s.Padding(20), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
-			panel.OnPressOutside(closeModal)
+			panel.OnPressOutside(safeEvent0(closeModal))
 			panel.Children(func() {
 				a.recoveryHeader()
 				recordedInput(ui.Tabs(bind(&a.savedWorkPanel), tr("Recovery"), tr("Safety Journal")).Element).
@@ -51,7 +52,7 @@ func (a *app) recoveryModal() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
 					a.safetyJournalToggle()
 					ui.Spacer()
-					navPrimaryButton(tr("Done")).OnClick(closeModal)
+					navPrimaryButton(tr("Done")).OnClick(safeEvent0(closeModal))
 				})
 			})
 		})

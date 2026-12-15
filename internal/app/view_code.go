@@ -165,7 +165,7 @@ func codeMoveIsNoop(source, destination string) bool {
 // codeMoveDrop lets an explorer entry be dragged onto element, which moves it
 // into the directory target names.
 func (a *app) codeMoveDrop(element ui.Element, target func() string) {
-	element.OnDrop(func(dragged codeExplorerDrag, _ ui.Point) {
+	element.OnDrop(safeEvent2(func(dragged codeExplorerDrag, _ ui.Point) {
 		if a.code.fileOperationBusy {
 			return
 		}
@@ -178,9 +178,9 @@ func (a *app) codeMoveDrop(element ui.Element, target func() string) {
 		a.code.pendingMoveTarget = target()
 		a.applyPendingCodeActions()
 		a.changed()
-	})
+	}))
 	over := ui.NewSignal(false)
-	element.OnDragOver(func(_ codeExplorerDrag, inside bool) { over.Set(inside) })
+	element.OnDragOver(safeEvent2(func(_ codeExplorerDrag, inside bool) { over.Set(inside) }))
 	element.Style(s.Dynamic(func() s.Attr {
 		if over.Get() {
 			return s.Background(s.Palette.Accent.Alpha(0.16))
@@ -281,7 +281,7 @@ func (a *app) codeFileTree(filtered bool) {
 				})
 				dragging := false
 				guides.decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).DragSlop(codeExplorerDragSlop).
-					OnDragging(func(on bool) { dragging = on; directory.Repaint() })
+					OnDragging(safeEvent(func(on bool) { dragging = on; directory.Repaint() }))
 				if a.remoteTransfersAvailable() {
 					directory.Style(s.MinHeight(38))
 				}
@@ -314,7 +314,7 @@ func (a *app) codeFileTree(filtered bool) {
 				button.Style(s.MinHeight(38))
 			}
 			dragging := false
-			button.OnDragging(func(on bool) { dragging = on; button.Repaint() })
+			button.OnDragging(safeEvent(func(on bool) { dragging = on; button.Repaint() }))
 			// Dropped on a file, an entry joins that file's folder.
 			a.codeMoveDrop(button, func() string { return codeParentDirectory(item.path) })
 			guides.decorateUnless(button, item, row, &dragging).Children(func() {
@@ -442,7 +442,7 @@ func (a *app) codeSearchSidebar() {
 		input := ui.SearchField(bind(&a.code.searchQuery))
 		input.Placeholder(tr("Search in files"))
 		input.OnChange(handler(a.codeSearchQueryChanged))
-		input.OnSubmit(submit)
+		input.OnSubmit(safeEvent0(submit))
 		a.code.searchFocus = recordedField(input.Element).Label(tr("Search in files")).Style(s.Grow(1))
 		focusOnRequest(a.code.searchFocus, &a.code.searchFocusWanted)
 	})
@@ -468,11 +468,11 @@ func (a *app) codeSearchSidebar() {
 	ui.Show(live(func() bool { return a.code.searchFiltersOpen }), func() {
 		include := ui.TextInput(bind(&a.code.searchInclude))
 		include.Placeholder(tr("files to include"))
-		include.OnSubmit(submit)
+		include.OnSubmit(safeEvent0(submit))
 		recordedField(include.Element).Label(tr("Files to include"))
 		exclude := ui.TextInput(bind(&a.code.searchExclude))
 		exclude.Placeholder(tr("files to exclude"))
-		exclude.OnSubmit(submit)
+		exclude.OnSubmit(safeEvent0(submit))
 		recordedField(exclude.Element).Label(tr("Files to exclude"))
 	})
 	// Replacement is the final input row, below both optional file filters.
@@ -922,14 +922,14 @@ func (a *app) codeLanguageServersButton() {
 			}
 			a.code.languageServersOpen = v
 		})
-		button.OnHover(func(hovered bool) {
+		button.OnHover(safeEvent(func(hovered bool) {
 			if !hovered {
 				a.code.languageServersHoverBlocked = false
 			} else if !a.code.languageServersHoverBlocked {
 				a.code.languageServersOpen = true
 				a.changed()
 			}
-		})
+		}))
 		button.OnClick(handler(func() {
 			a.code.languageServersHoverBlocked = false
 			a.code.languageServersOpen = !a.code.languageServersOpen
@@ -1013,9 +1013,9 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 func (a *app) codeEditorPane() {
 	pane := islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))).Style(s.Overflow(s.Clip))
 	save := handler(func() { a.saveCodeDocument(a.activeCodeDocument()) })
-	pane.OnShortcut(ui.Cmd, ui.KeyS, save)
+	pane.OnShortcut(ui.Cmd, ui.KeyS, safeEvent0(save))
 	if ui.Cmd != ui.Ctrl {
-		pane.OnShortcut(ui.Ctrl, ui.KeyS, save)
+		pane.OnShortcut(ui.Ctrl, ui.KeyS, safeEvent0(save))
 	}
 	pane.OnShortcut(ui.Cmd|ui.Shift, ui.KeyS, handler(a.saveCodeEdits))
 	pane.OnShortcut(ui.Alt, ui.KeyLeft, handler(func() { a.navigateCodeHistory(true) }))
@@ -1058,10 +1058,10 @@ func followEditor(read func() string) *ui.Signal[string] {
 	var tick func()
 	tick = func() {
 		again()
-		cancel = window.After(editorFollowEvery, tick)
+		cancel = window.After(editorFollowEvery, safeEvent0(tick))
 	}
-	cancel = window.After(editorFollowEvery, tick)
-	ui.OnCleanup(func() { cancel() })
+	cancel = window.After(editorFollowEvery, safeEvent0(tick))
+	ui.OnCleanup(safeEvent0(func() { cancel() }))
 	return value
 }
 
@@ -1263,12 +1263,12 @@ func (a *app) codeTabs(id int) {
 						Label(tr("Editor tab") + " " + codePathLabel(path))
 					drawShapedTab(tab, index == 0, chosen, func() bool { return a.code.columnAt(0).id == id })
 					overTab := ui.NewSignal(false)
-					tab.OnHover(overTab.Set)
+					tab.OnHover(safeEvent(overTab.Set))
 					made = append(made, tab)
 					tab.PopoverMenu(func(m *ui.Menu) { a.codeTabMenu(m, id, path, index, services) })
 					tab.Drag(codeTabDrag{path: path, column: id})
 					// Dropped on a tab, a tab goes before it.
-					tab.OnDrop(func(dragged codeTabDrag, _ ui.Point) { a.moveCodeTab(dragged.path, dragged.column, id, path) })
+					tab.OnDrop(safeEvent2(func(dragged codeTabDrag, _ ui.Point) { a.moveCodeTab(dragged.path, dragged.column, id, path) }))
 					toggle := handler(func() { a.toggleCodeTabPreview(path) })
 					tab.ObserveInput(func(event ui.InputEvent) {
 						if event.Kind == ui.InputPointerDown && event.Button == 0 && event.Clicks == 2 {
@@ -1296,8 +1296,8 @@ func (a *app) codeTabs(id int) {
 						closeButton = compactIconButton(navButtonBase()).Label(tr("Close") + " " + codePathLabel(path)).
 							Tooltip(tr("Close tab")).Disabled(live(func() bool { return !idle() })).Style(tabCloseFace())
 						hovered := ui.NewSignal(false)
-						closeButton.OnHover(hovered.Set)
-						closeButton.OnClick(closeFile)
+						closeButton.OnHover(safeEvent(hovered.Set))
+						closeButton.OnClick(safeEvent0(closeFile))
 						// Only the chosen tab and the one under the pointer offer to
 						// close; the others keep the room, and show unsaved changes.
 						closeButton.Style(s.Dynamic(func() s.Attr {
@@ -1447,13 +1447,13 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 		if document.path == a.resume.Code {
 			// The first layout replaces estimated line heights. Apply the
 			// saved offset once the editor has measured its viewport.
-			ui.AfterFrame(func() {
+			ui.AfterFrame(safeEvent0(func() {
 				if document.path == a.resume.Code && document.loaded && state.ViewportHeight() > 0 {
 					state.SetScrollY(max(0, a.resume.CodeY))
 					a.resume.Code = ""
 					element.Repaint()
 				}
-			})
+			}))
 		}
 	}
 	source := view
@@ -1525,9 +1525,9 @@ func (a *app) followCodeEdits(document *codeDocument, state *editor.State) {
 			return
 		}
 		stop()
-		cancel = window.After(codeRecoveryIdle, a.syncCodeRecovery)
+		cancel = window.After(codeRecoveryIdle, safeEvent0(a.syncCodeRecovery))
 	})
-	ui.OnCleanup(stop)
+	ui.OnCleanup(safeEvent0(stop))
 }
 
 func codeStickySymbolHeader(document *codeDocument, state *editor.State) {

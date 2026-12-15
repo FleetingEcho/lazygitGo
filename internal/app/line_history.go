@@ -586,10 +586,10 @@ func (a *app) lineHistoryModal() {
 				} else {
 					f.Style(s.Grow(1))
 				}
-				f.OnShortcut(0, ui.KeyEnter, enter)
+				f.OnShortcut(0, ui.KeyEnter, safeEvent0(enter))
 				if enter != nil && value == &state.pathDraft {
-					f.OnShortcut(0, ui.KeyDown, move(1))
-					f.OnShortcut(0, ui.KeyUp, move(-1))
+					f.OnShortcut(0, ui.KeyDown, safeEvent0(move(1)))
+					f.OnShortcut(0, ui.KeyUp, safeEvent0(move(-1)))
 				}
 			}
 			a.branchPickerWith(branchPickerSpec{
@@ -609,7 +609,7 @@ func (a *app) lineHistoryModal() {
 			field(&state.firstDraft, tr("From line"), 90, search, nil)
 			field(&state.lastDraft, tr("To line"), 90, search, nil)
 			iconButton("Start over", "Clear the file, the lines and the results, and start over", undoIcon, nil, a.resetLineHistoryForm)
-			navPrimaryButton(tr("Search")).OnClick(search)
+			navPrimaryButton(tr("Search")).OnClick(safeEvent0(search))
 		})
 		// The files the typed text fuzzily matches, best first, in the look of
 		// Quick open: a scrolling list of a type mark and the whole path.

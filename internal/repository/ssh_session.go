@@ -20,6 +20,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/config"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
@@ -343,14 +344,21 @@ func (f *sshSessionFiles) OpenAppend(name string, mode os.FileMode) (io.WriteClo
 	umask := 0o777 &^ mode.Perm()
 	go func() {
 		var stderr lockedRemoteBuffer
-		_, err := f.client.RunStreaming(ctx, sshworkspace.ExecOptions{
+		var err error
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				safego.Report(recovered)
+				err = fmt.Errorf("append remote file panic: %v", recovered)
+			}
+			_ = reader.Close()
+			done <- err
+		}()
+		_, err = f.client.RunStreaming(ctx, sshworkspace.ExecOptions{
 			Stdin: reader, Stderr: &stderr,
 		}, "sh", "-c", fmt.Sprintf("umask %04o; cat >> %s", umask, sshworkspace.ShellQuote(name)))
 		if err != nil && stderr.String() != "" {
 			err = fmt.Errorf("append remote file: %w: %s", err, strings.TrimSpace(stderr.String()))
 		}
-		_ = reader.Close()
-		done <- err
 	}()
 	return &remoteAppendWriter{writer: writer, cancel: cancel, done: done}, nil
 }

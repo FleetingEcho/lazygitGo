@@ -225,7 +225,7 @@ func (s *shell) tabView(t *tab, width func() float32) {
 	pill := ui.Row().Role(ui.RoleTab).Checked(active).Focusable().FocusRing(true).
 		Label(func() string { trackUI(); return t.title() }).
 		Tooltip(func() string { trackUI(); return t.tooltip() }).
-		OnHover(hovered.Set)
+		OnHover(safeEvent(hovered.Set))
 	pill.Style(st.Height(tabPillHeight), st.Align(st.Center), st.NoShrink(true), st.BorderWidth(1),
 		st.Dynamic(func() st.Attr {
 			w := width()
@@ -277,11 +277,11 @@ func (s *shell) tabView(t *tab, width func() float32) {
 	// itself, not its position, so a drop still lands right if the strip changed.
 	pill.Drag(tabDrag{tab: t})
 	takes := func(dragged tabDrag) bool { return dragged.tab != t && dragged.tab.pinned == t.pinned }
-	pill.OnDragOver(func(dragged tabDrag, over bool) { dragOver.Set(over && takes(dragged)) })
-	pill.OnDrop(func(dragged tabDrag, _ ui.Point) {
+	pill.OnDragOver(safeEvent2(func(dragged tabDrag, over bool) { dragOver.Set(over && takes(dragged)) }))
+	pill.OnDrop(safeEvent2(func(dragged tabDrag, _ ui.Point) {
 		source := dragged.tab
 		handler(func() { s.request(func() { s.moveTab(source, t) }) })()
-	})
+	}))
 	pill.PopoverMenu(func(m *ui.Menu) { s.tabMenu(m, t, currentServices()) })
 	pill.Children(func() {
 		ui.DynamicOn(func() tabFace {

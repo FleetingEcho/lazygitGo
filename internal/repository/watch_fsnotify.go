@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -104,6 +105,7 @@ type repositoryWatcher struct {
 }
 
 func (w *repositoryWatcher) run(ctx context.Context) {
+	defer safego.Recover()
 	defer close(w.changes)
 	defer w.watcher.Close()
 

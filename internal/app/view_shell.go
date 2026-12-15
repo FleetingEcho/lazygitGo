@@ -2,14 +2,15 @@ package app
 
 import (
 	"fmt"
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // The workspace sections, in tab order; the indices match a.workspaceTab and
@@ -178,13 +179,13 @@ func (a *app) bodyView(topInset float32) {
 		}
 	})
 	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) { a.followState(window) })
-	ui.AfterFrame(func() {
+	ui.AfterFrame(safeEvent0(func() {
 		a.keyboardTextFocus = window.FocusTakesText()
 		a.afterKeyboardFrame()
 		// What was queued with no change of state to follow, as before the
 		// page was first made.
 		a.flushToasts(window)
-	})
+	}))
 	overlayTopInset := s.Top(0)
 	if systemWindowControls {
 		// AppKit keeps its traffic lights above window-relative overlays.
@@ -196,7 +197,7 @@ func (a *app) bodyView(topInset float32) {
 		})
 	}
 	root := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
-	root.OnKey(a.helpKeyFromText)
+	root.OnKey(safeEventBool(a.helpKeyFromText))
 	root.Children(func() {
 		ui.DynamicOn(func() int { trackUI(); return a.pageKind() }, func(kind int) {
 			switch kind {
@@ -353,7 +354,7 @@ func (a *app) crashView(retry func()) {
 			a.closeRepository()
 			again()
 		}))
-		navButton(tr("Try again")).OnClick(again)
+		navButton(tr("Try again")).OnClick(safeEvent0(again))
 	})
 }
 
@@ -1140,12 +1141,12 @@ func (a *app) repositoryPathView() {
 		window.WriteClipboard(a.snapshot.Root)
 		at := window.Now()
 		a.pathCopiedAt = at
-		window.After(pathCopiedFor, func() {
+		window.After(pathCopiedFor, safeEvent0(func() {
 			if a.pathCopiedAt == at {
 				a.pathCopiedAt = time.Time{}
 				redraw()
 			}
-		})
+		}))
 	})
 	ui.Show(liveBool(func() bool { return a.snapshot.Root != "" }), func() {
 		// The badge is built anew when the path stops or starts being shortened.
@@ -1159,7 +1160,7 @@ func (a *app) repositoryPathView() {
 func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath func()) {
 	button := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Padding(2, 9), s.Radius(999),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover))).
-		Label(tr("Copy repository path")).OnClick(copyPath)
+		Label(tr("Copy repository path")).OnClick(safeEvent0(copyPath))
 	if shortened {
 		// Only the path: with no title, the icon gives the tip its colour alone.
 		richTooltipFunc(button, tr("Repo path"), func() richTip {

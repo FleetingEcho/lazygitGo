@@ -1105,7 +1105,7 @@ func (a *app) conflictPane() {
 // the marker editor has the focus but no typed text of its own to undo. A
 // window shortcut cannot do it: the editor takes the key first.
 func (a *app) takeConflictUndoKey(view ui.Element) {
-	view.OnKey(func(key ui.KeyEvent) bool {
+	view.OnKey(safeEventBool(func(key ui.KeyEvent) bool {
 		state := a.conflictState
 		if key.Mods != ui.Cmd || key.Key != ui.KeyZ || state == nil || len(state.undo) == 0 ||
 			a.conflictView == nil || a.conflictView.Buffer == nil || a.conflictView.Buffer.Modified() {
@@ -1116,7 +1116,7 @@ func (a *app) takeConflictUndoKey(view ui.Element) {
 				shortcutCallback(a.confirmUndoConflictResolution))
 		})()
 		return true
-	})
+	}))
 }
 
 func (a *app) conflictSaveStatus() {

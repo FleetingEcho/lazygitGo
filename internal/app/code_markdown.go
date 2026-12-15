@@ -2,13 +2,14 @@ package app
 
 import (
 	"fmt"
-	s "github.com/egoist/mygo/style"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -206,7 +207,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 	// A view made anew, as every column's is when one opens or closes, goes
 	// back to where the column was reading.
 	place, restore := document.markdownPlaces[column]
-	ui.AfterFrame(func() {
+	ui.AfterFrame(safeEvent0(func() {
 		rich := state.doc.Rich()
 		viewport, shown := rich.ScrollViewport()
 		switch {
@@ -221,7 +222,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 			}
 			document.markdownPlaces[column] = viewport.Anchor
 		}
-	})
+	}))
 	type seen struct {
 		images  int
 		version uint64
@@ -431,14 +432,14 @@ func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEdi
 		}).Label(tr("Formatting")).Style(s.Grow(1), s.Width(0), s.MinWidth(0))
 		ui.Toolbar(func() {
 			markdownIconButton(markdownCopyIcon, tr("Copy Markdown"), loading, func() {
-				window.WriteClipboardThen(state.buffer.String(), func(err error) {
+				window.WriteClipboardThen(state.buffer.String(), safeEvent(func(err error) {
 					if err != nil {
 						a.notify("error", "Could not copy Markdown", safeError(err))
 					} else {
 						a.notify("success", "Copied Markdown", "")
 					}
 					redraw()
-				})
+				}))
 			})
 			markdownIconButton(markdownDownloadIcon, tr("Download Markdown"), loading, func() {
 				a.downloadCodeMarkdown(document.path, state.buffer.String())

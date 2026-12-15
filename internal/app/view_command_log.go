@@ -36,7 +36,7 @@ func (a *app) commandLogModal() {
 				s.Width(940), s.MaxWidth(s.Percent(94)), s.Height(s.Percent(92)), s.MaxHeight(s.Percent(92)),
 				s.Padding(20), s.Gap(12), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
-			panel.OnPressOutside(leave)
+			panel.OnPressOutside(safeEvent0(leave))
 			panel.Children(func() {
 				a.commandLogHeader()
 				ui.Divider()

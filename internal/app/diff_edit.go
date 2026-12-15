@@ -180,7 +180,7 @@ func (a *app) editOnClick(view ui.Element, path string) {
 	})
 	// The observer hears a click before the diff does. Which side it landed on,
 	// and whether a button took it instead, is known once the frame is done.
-	ui.AfterFrame(func() {
+	ui.AfterFrame(safeEvent0(func() {
 		if a.diffEdit.locked != "" && !a.diffViewerFocused() {
 			a.leaveLockedDiff()
 		}
@@ -208,7 +208,7 @@ func (a *app) editOnClick(view ui.Element, path string) {
 			a.startDiffEdit()
 			redraw()
 		}
-	})
+	}))
 }
 
 func (a *app) diffViewerFocused() bool {
@@ -485,7 +485,7 @@ func (a *app) diffEditPane(path string) {
 			a.hostDiffView(view.diff, nil, func() {
 				view.diff.Theme = a.diffEditorTheme()
 				shownUnsaved := false
-				ui.AfterFrame(func() {
+				ui.AfterFrame(safeEvent0(func() {
 					// Typing only changes the buffer: tell the status line, the
 					// Save button and the tab's dot when it starts to differ
 					// from the file, or no longer does.
@@ -505,7 +505,7 @@ func (a *app) diffEditPane(path string) {
 						view.diff.ExpandUnchanged = true
 						view.diff.Refresh()
 					}
-				})
+				}))
 				a.keyboardPane("diff-editor", editor.DiffView(view.diff).Style(s.Grow(1))).Label(tr("Edit in diff"))
 			})
 		}

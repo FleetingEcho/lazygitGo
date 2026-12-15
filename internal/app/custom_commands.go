@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+
 	"github.com/FleetingEcho/lazygitGo/internal/app/proc"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -482,7 +483,7 @@ func (a *app) commandPromptModal() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(tr("Runs in the repository root; output opens in the command log.")).
 						Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
-					dialogSecondaryButton(tr("Cancel")).OnClick(dismiss)
+					dialogSecondaryButton(tr("Cancel")).OnClick(safeEvent0(dismiss))
 					navPrimaryButton(tr("Run")).OnClick(handler(a.submitCommandPrompt))
 				})
 			})

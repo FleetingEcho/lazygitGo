@@ -12,6 +12,9 @@ import (
 	"sync"
 	"unsafe"
 
+	"fmt"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"golang.org/x/sys/windows"
 )
 
@@ -31,7 +34,18 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 			return nil
 		}
 		ready := make(chan error, 1)
-		readers.Go(func() { readDirectoryTree(ctx, root, relevant, changes, ready) })
+		readers.Go(func() {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					safego.Report(recovered)
+					select {
+					case ready <- fmt.Errorf("directory watch panic: %v", recovered):
+					default:
+					}
+				}
+			}()
+			readDirectoryTree(ctx, root, relevant, changes, ready)
+		})
 		return <-ready // the first read must be armed before Watch returns
 	}
 
@@ -74,6 +88,7 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 		return nil, err
 	}
 	go func() {
+		defer safego.Recover()
 		readers.Wait()
 		cancel()
 		close(changes)

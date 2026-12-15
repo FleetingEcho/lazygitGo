@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
@@ -185,19 +186,39 @@ func openCancelable[T any](ctx context.Context, open func() (T, error), closeVal
 	}
 
 	results := make(chan result)
+	close := func(value T) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				safego.Report(recovered)
+			}
+		}()
+		closeValue(value)
+	}
 	go func() {
+		var opened result
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				safego.Report(recovered)
+				opened.err = fmt.Errorf("SSH open panic: %v", recovered)
+				select {
+				case results <- opened:
+				case <-ctx.Done():
+				}
+			}
+		}()
 		value, err := open()
+		opened = result{value: value, err: err}
 		select {
-		case results <- result{value: value, err: err}:
+		case results <- opened:
 		case <-ctx.Done():
-			closeValue(value)
+			close(value)
 		}
 	}()
 
 	select {
 	case opened := <-results:
 		if err := ctx.Err(); err != nil {
-			closeValue(opened.value)
+			close(opened.value)
 			return zero, err
 		}
 		return opened.value, opened.err
@@ -213,14 +234,14 @@ func runSession(ctx context.Context, session *ssh.Session, command string, combi
 	}
 
 	cancelDone := make(chan struct{})
-	go func() {
+	safego.Go(func() {
 		select {
 		case <-ctx.Done():
 			_ = session.Signal(ssh.SIGKILL)
 			_ = session.Close()
 		case <-cancelDone:
 		}
-	}()
+	})
 	err := session.Run(command)
 	close(cancelDone)
 

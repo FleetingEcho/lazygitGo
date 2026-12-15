@@ -2,8 +2,9 @@ package app
 
 import (
 	"context"
-	s "github.com/egoist/mygo/style"
 	"strings"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/ui"
 
@@ -205,7 +206,7 @@ func (a *app) tagFormModal() {
 		})
 		field := func(value *string, label, placeholder string) ui.Element {
 			input := ui.TextInput(bind(value)).Placeholder(tr(placeholder))
-			input.OnSubmit(submit)
+			input.OnSubmit(safeEvent0(submit))
 			return recordedField(input.Element).Label(tr(label))
 		}
 		ui.Row().Style(s.Gap(10), s.Align(s.End)).Children(func() {
@@ -221,7 +222,7 @@ func (a *app) tagFormModal() {
 			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 				OnClick(handler(func() { a.showTagForm = false }))
 			navPrimaryButton(tr("Create tag")).Disabled(liveBool(func() bool { return a.actionBusy || invalid() })).
-				OnClick(submit)
+				OnClick(safeEvent0(submit))
 		})
 	})
 }

@@ -4,8 +4,10 @@ package sshpool
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
@@ -95,7 +97,18 @@ func (m *Manager) Acquire(ctx context.Context, profile sshworkspace.Profile) (*L
 }
 
 func (m *Manager) connect(ctx context.Context, profile sshworkspace.Profile, e *entry) {
-	client, err := m.dialer.Connect(ctx, profile)
+	// The dial is the only external call before ready is closed, so its
+	// boundary keeps a dialer fault from stranding waiters. Transport Close
+	// is guarded separately below.
+	client, err := func() (client *sshworkspace.Client, err error) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				safego.Report(recovered)
+				client, err = nil, fmt.Errorf("SSH connect panic: %v", recovered)
+			}
+		}()
+		return m.dialer.Connect(ctx, profile)
+	}()
 	if err == nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
@@ -117,8 +130,18 @@ func (m *Manager) connect(ctx context.Context, profile sshworkspace.Profile, e *
 	e.cancel()
 	m.mu.Unlock()
 	if client != nil {
-		_ = client.Close()
+		closeSSHClient(client)
 	}
+}
+
+// closeSSHClient keeps a transport's cleanup from becoming a process fault.
+func closeSSHClient(client *sshworkspace.Client) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			safego.Report(recovered)
+		}
+	}()
+	_ = client.Close()
 }
 
 // Client returns the shared transport. It remains valid until the lease closes.
@@ -162,7 +185,7 @@ func (m *Manager) release(profile sshworkspace.Profile, e *entry) {
 		cancel()
 	}
 	if client != nil {
-		_ = client.Close()
+		closeSSHClient(client)
 	}
 }
 
@@ -189,7 +212,7 @@ func (m *Manager) Close() error {
 	}
 	m.mu.Unlock()
 	for _, client := range clients {
-		_ = client.Close()
+		closeSSHClient(client)
 	}
 	return nil
 }

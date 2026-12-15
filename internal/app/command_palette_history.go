@@ -490,12 +490,12 @@ func (s *shell) paletteHistoryList() {
 			s.paletteHistoryRow(row, entry, func() bool { return list.FocusWithin() })
 		})
 	list.Label(tr("Recent")).Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0))
-	list.OnActivate(func(entry paletteHistoryEntry) {
+	list.OnActivate(safeEvent(func(entry paletteHistoryEntry) {
 		if !h.clear {
 			s.activatePaletteHistoryRow(entry)
 			redraw()
 		}
-	})
+	}))
 	if h.focusList {
 		h.focusList = false
 		list.Element.AutoFocus()
@@ -607,7 +607,7 @@ func (s *shell) paletteHistoryRow(row ui.ListRow, entry paletteHistoryEntry, lis
 		h.list.Choose(row.Index())
 		s.activatePaletteHistoryRow(entry)
 	})
-	button.OnClick(activate).Children(func() {
+	button.OnClick(safeEvent0(activate)).Children(func() {
 		ui.DynamicOn(live(func() bool { return h.multi }), func(multi bool) {
 			if multi {
 				checked := bindFunc(func() bool { return h.selected[entry.ID] }, func(bool) { activate() })

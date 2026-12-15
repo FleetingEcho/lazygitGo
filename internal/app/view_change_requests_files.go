@@ -333,10 +333,10 @@ func (a *app) changeRequestFilesEdge() {
 	hovered := ui.NewSignal(false)
 	edge := ui.Column().Label(tr("Drag to resize")).
 		Style(s.Width(10), s.NoShrink(true), s.Align(s.Center), s.Cursor(s.CursorResizeEW))
-	edge.OnHover(hovered.Set)
+	edge.OnHover(safeEvent(hovered.Set))
 	var from, start float32
 	dragging := false
-	edge.OnPointer(func(event ui.PointerEvent) {
+	edge.OnPointer(safeEvent(func(event ui.PointerEvent) {
 		switch event.Kind {
 		case ui.PointerPress:
 			if event.Button == 0 {
@@ -350,7 +350,7 @@ func (a *app) changeRequestFilesEdge() {
 		case ui.PointerRelease, ui.PointerCancel:
 			dragging = false
 		}
-	})
+	}))
 	edge.Children(func() {
 		ui.Box().Style(s.Width(1), s.Grow(1), s.Dynamic(func() s.Attr {
 			if hovered.Get() {
@@ -427,14 +427,14 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 				input := ui.SearchField(bind(&cr.fileQuery)).Placeholder(tr("Find a file"))
 				edit := recordedField(input.Element).Ref(searchRef).AutoFocus().Label(tr("Find a file")).
 					Style(s.Grow(1), s.MinWidth(0))
-				edit.OnKey(func(key ui.KeyEvent) bool {
+				edit.OnKey(safeEventBool(func(key ui.KeyEvent) bool {
 					if key.Key != ui.KeyEscape || key.Mods != 0 {
 						return false
 					}
 					cr.fileSearchOpen, cr.fileQuery = false, ""
 					redraw()
 					return true
-				})
+				}))
 				ui.Show(liveBool(func() bool { return strings.TrimSpace(cr.fileQuery) != "" }), func() {
 					ui.Text(live(func() string { return fmt.Sprintf("%d / %d", len(shown()), len(detail.Files)) })).
 						Style(muted, smallText(1))
@@ -542,10 +542,10 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 					ui.Text(tr("This diff is shortened.")).Style(s.TextColor(s.Palette.Warning), smallText(1))
 				}
 				view := editor.DiffView(state).Style(s.Grow(1), s.MinHeight(0))
-				ui.AfterFrame(func() {
+				ui.AfterFrame(safeEvent0(func() {
 					a.restoreReadingPlace(state, view)
 					revealChange(state, view)
-				})
+				}))
 			} else if a.changeRequests.diffErr != "" {
 				ui.Text(a.changeRequests.diffErr).Style(s.TextColor(s.Palette.Danger))
 			}
@@ -626,7 +626,7 @@ func (a *app) requestDiffFullscreen(overlayTopInset s.Attr) {
 				widthOf(func(w float32) s.Attr { return s.Left(s.Percent(100 - w)) }))
 			var from, start float32
 			dragging := false
-			handle.OnPointer(func(event ui.PointerEvent) {
+			handle.OnPointer(safeEvent(func(event ui.PointerEvent) {
 				switch event.Kind {
 				case ui.PointerPress:
 					if event.Button == 0 {
@@ -640,7 +640,7 @@ func (a *app) requestDiffFullscreen(overlayTopInset s.Attr) {
 				case ui.PointerRelease, ui.PointerCancel:
 					dragging = false
 				}
-			})
+			}))
 		})
 	})
 }

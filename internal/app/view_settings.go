@@ -90,7 +90,7 @@ func (a *app) themeMenuItems(m *ui.Menu) {
 	}
 	// Not a radio item: a radio mark reserves a wide column that the group
 	// entries below cannot use. The active entry carries the same small dot.
-	system := m.Item(tr("System")).OnClick(choose("System"))
+	system := m.Item(tr("System")).OnClick(safeEvent0(choose("System")))
 	if a.settings.Theme == "System" {
 		system.Icon(activeGroupDot())
 	}
@@ -116,7 +116,7 @@ func (a *app) themeMenuItems(m *ui.Menu) {
 		item := m.Submenu(tr(group.label), func(sub *ui.Menu) {
 			for _, name := range group.names {
 				value := group.prefix + name
-				item := sub.Item(name).Radio(a.settings.Theme == value).OnClick(choose(value))
+				item := sub.Item(name).Radio(a.settings.Theme == value).OnClick(safeEvent0(choose(value)))
 				if group.prefix != "" {
 					// A saved theme carries its own delete button at the right
 					// of its name; the button takes its press, so choosing the
@@ -1365,13 +1365,13 @@ func (a *app) workspaceSectionChips() {
 			}
 			return s.Attr{}
 		}))
-		chip.OnDragOver(func(dragged workspaceSectionDrag, on bool) { over.Set(on && dragged.id != id) })
-		chip.OnDrop(func(dragged workspaceSectionDrag, _ ui.Point) {
+		chip.OnDragOver(safeEvent2(func(dragged workspaceSectionDrag, on bool) { over.Set(on && dragged.id != id) }))
+		chip.OnDrop(safeEvent2(func(dragged workspaceSectionDrag, _ ui.Point) {
 			over.Set(false)
 			if a.moveWorkspaceSection(dragged.id, id) {
 				a.settingsChanged()
 			}
-		})
+		}))
 		chip.Children(func() {
 			ui.Icon(sectionIcons[section]).Style(s.FontSize(14))
 			ui.Text(tr(workspaceSections[section])).Style(s.SingleLine(true))

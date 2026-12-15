@@ -899,13 +899,13 @@ func (s *shell) commandPaletteRow(candidate commandCandidate, selected func() bo
 			}
 			return st.Hover(st.Background(st.Palette.SurfaceHover))
 		}))
-	row.OnHover(func(in bool) {
+	row.OnHover(safeEvent(func(in bool) {
 		if in {
 			hovered.Set(candidate.ID)
 		} else if hovered.Peek() == candidate.ID {
 			hovered.Set("")
 		}
-	})
+	}))
 	filePath := strings.HasPrefix(string(candidate.ID), "files/open/") ||
 		strings.HasPrefix(string(candidate.ID), "files/select/") ||
 		strings.HasPrefix(string(candidate.ID), "files/history/")

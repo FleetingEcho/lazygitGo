@@ -61,12 +61,12 @@ func (a *app) wantCommitLineCounts(commit repository.Commit) {
 	}
 	hash := commit.Hash
 	a.commitCountRows[hash]++
-	ui.OnCleanup(func() {
+	ui.OnCleanup(safeEvent0(func() {
 		if a.commitCountRows[hash]--; a.commitCountRows[hash] <= 0 {
 			delete(a.commitCountRows, hash)
 			a.settleCommitLineCounts()
 		}
-	})
+	}))
 }
 
 // resetStaleCommitCounts forgets the counts of a repository no longer shown.

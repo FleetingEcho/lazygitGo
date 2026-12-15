@@ -463,7 +463,7 @@ func (a *app) docsReader(chapters []docsChapter) {
 				pending, tries = true, 0
 				redraw()
 			})
-			ui.AfterFrame(func() {
+			ui.AfterFrame(safeEvent0(func() {
 				page := a.docsPage
 				if !pending || page.chapter != chapter {
 					return
@@ -472,7 +472,7 @@ func (a *app) docsReader(chapters []docsChapter) {
 				if _, shown := rich.ScrollViewport(); !shown {
 					// The text is laid out a frame or two after it is made.
 					if tries++; tries < 20 {
-						window.After(16*time.Millisecond, redraw)
+						window.After(16*time.Millisecond, safeEvent0(redraw))
 					} else {
 						placed = true
 						redraw()
@@ -491,7 +491,7 @@ func (a *app) docsReader(chapters []docsChapter) {
 				}
 				placed = true
 				redraw()
-			})
+			}))
 		})
 	})
 }

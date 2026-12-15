@@ -353,7 +353,7 @@ func (a *app) codeEditorOutlineShortcuts(pane ui.Element) {
 	// The bindings are read as the key arrives, so one changed in Settings
 	// takes effect on the pane that is already showing.
 	open := handler(func() { a.openLanguageSymbols(a.activeCodeDocument()) })
-	pane.OnKey(func(event ui.KeyEvent) bool {
+	pane.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		for _, binding := range a.outlineShortcutBindings() {
 			if event.Mods == binding.Mods && event.Key == binding.Key {
 				open()
@@ -361,7 +361,7 @@ func (a *app) codeEditorOutlineShortcuts(pane ui.Element) {
 			}
 		}
 		return false
-	})
+	}))
 }
 
 func (a *app) editorShortcutHelpGroup() keyBindingGroup {

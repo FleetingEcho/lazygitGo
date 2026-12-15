@@ -477,11 +477,11 @@ func (a *app) cockpitHeatPlot(points []heatLinePoint, weekCount int, width float
 				insights.zoomHeatLine(weekCount, x/width, scale)
 				redraw()
 			}
-			plot.OnPinch(func(event ui.Pinch) {
+			plot.OnPinch(safeEvent(func(event ui.Pinch) {
 				if event.Scale != 1 {
 					zoom(event.X, event.Scale)
 				}
-			}).OnScroll(func(event ui.ScrollEvent) bool {
+			})).OnScroll(safeEventBool(func(event ui.ScrollEvent) bool {
 				if event.Mods&(ui.Ctrl|ui.Super) != 0 && event.DY != 0 {
 					zoom(event.X, float32(math.Exp(float64(-event.DY)/100)))
 					return true
@@ -492,21 +492,21 @@ func (a *app) cockpitHeatPlot(points []heatLinePoint, weekCount int, width float
 					return true
 				}
 				return false
-			}).Draw(func(p *ui.Painter, r ui.Rect) {
+			})).Draw(func(p *ui.Painter, r ui.Rect) {
 				drawCockpitHeatPlot(p, r, points, maxCount, hovered)
 			})
 			plot.Children(func() {
 				for i, point := range points {
 					tip := point.date.Format("2006-01-02") + " · " + contributorCountLabel(point.count)
 					column := ui.Box().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Tooltip(tip)
-					column.OnHover(func(in bool) {
+					column.OnHover(safeEvent(func(in bool) {
 						if in {
 							hovered = i
 						} else if hovered == i {
 							hovered = -1
 						}
 						plot.Repaint()
-					})
+					}))
 					if point.count > 0 {
 						column.OnClick(handler(func() { a.openHeatRange(point.date, periodDays) }))
 					}

@@ -194,7 +194,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 		a.updateChanged(func() bool {
 			if a.lsp.additional[server.profile.ID] != server || server.sequence != sequence || a.snapshot.Root != repositoryRoot {
 				if connection != nil {
-					go connection.Close()
+					go closeLanguageServerConnection(connection)
 				}
 				return false
 			}
@@ -308,6 +308,15 @@ func resolveRustCargoWorkspaces(projects map[string]bool) map[string]bool {
 		}
 		pending++
 		go func() {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					reportBackgroundPanic(recovered)
+					select {
+					case results <- project:
+					default:
+					}
+				}
+			}()
 			workspace := project
 			command := exec.CommandContext(ctx, cargo, "locate-project", "--workspace", "--manifest-path", project, "--message-format", "plain")
 			command.Dir = filepath.Dir(project)
@@ -362,6 +371,7 @@ func languageServerInitializationOptions(id, dataDir, workspaceRoot string) map[
 
 func (a *app) watchManagedLanguageServer(server *managedLanguageServer, connection languageServerConnection, sequence uint64) {
 	go func() {
+		defer a.recoverBackground()
 		err, ok := <-connection.Done()
 		if !ok {
 			err = nil

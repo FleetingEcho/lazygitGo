@@ -284,16 +284,16 @@ func (a *app) terminalLaunchTooltip(anchor ui.Element) {
 			}
 		case a.terminalCard && a.terminalCardLeft.IsZero():
 			a.terminalCardLeft = time.Now()
-			window.After(terminalCardGrace, update)
+			window.After(terminalCardGrace, safeEvent0(update))
 		case a.terminalCard && time.Since(a.terminalCardLeft) >= terminalCardGrace:
 			a.terminalCard, a.terminalCardHover = false, false
 			open.Set(false)
 		}
 	}
-	anchor.OnHover(func(in bool) {
+	anchor.OnHover(safeEvent(func(in bool) {
 		overAnchor = in
 		update()
-	})
+	}))
 	// A press outside the card or Escape closes it too.
 	ui.Watch(open.Get, func(on, was bool) {
 		if was && !on {
@@ -305,10 +305,10 @@ func (a *app) terminalLaunchTooltip(anchor ui.Element) {
 		tip.Style(s.Padding(10, 12), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }),
 			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 2, Blur: 10, Color: s.RGBA(0, 0, 0, 0.25)}), s.Margin(2, 0, 2, 0))
-		tip.OnHover(func(in bool) {
+		tip.OnHover(safeEvent(func(in bool) {
 			a.terminalCardHover = in
 			update()
-		})
+		}))
 		tip.Children(func() {
 			ui.Column().Style(s.Gap(8)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
@@ -463,11 +463,11 @@ func (a *app) pickerPathView(split, stack bool) {
 	label, placeholder := "Folder path", "/path/to/folder"
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		ui.Text(tr(label)).Style(s.AlignSelf(s.Start), s.FontSize(12), s.FontWeight(s.Bold)).
-			OnClick(func() {
+			OnClick(safeEvent0(func() {
 				if a.pickerPathFocus.Valid() {
 					a.pickerPathFocus.Focus()
 				}
-			})
+			}))
 		fields := ui.Row
 		if stack {
 			fields = ui.Column
@@ -633,7 +633,7 @@ func (a *app) recentSectionView(split, showTime bool) {
 					Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(minRowsHeight), a.homeFill(homeBackdrop))
 				// The chosen row is the list's one stop; for the arrows it
 				// stands for the whole list (recentRowView).
-				ui.AfterFrame(func() { a.homeListRect = list.Bounds() })
+				ui.AfterFrame(safeEvent0(func() { a.homeListRect = list.Bounds() }))
 				list.Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(recentRowGap),
 						s.Padding(recentListPadding, recentListPadding+recentScrollbarGap, recentListPadding, recentListPadding)).Children(func() {
@@ -874,12 +874,12 @@ func (a *app) recentWorktreeMenu(window *ui.Context, button ui.Element, source s
 		}
 		rebuilding = true
 		open.Set(false)
-		window.Post(func() {
+		window.Post(safeEvent0(func() {
 			rebuilding = false
 			if state.dropdown && state.menuOpen && state.source == source {
 				open.Set(true)
 			}
-		})
+		}))
 	})
 }
 
@@ -968,7 +968,7 @@ func (a *app) recentSortHeader(label string, byName bool, width float32) {
 	} else {
 		button.Style(s.Grow(1), s.MinWidth(0))
 	}
-	button.OnHover(func(in bool) { hovered.Set(in) })
+	button.OnHover(safeEvent(func(in bool) { hovered.Set(in) }))
 	button.OnClick(a.on(func() {
 		if active() {
 			a.recentSortReversed = !a.recentSortReversed

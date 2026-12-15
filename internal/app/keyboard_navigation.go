@@ -36,12 +36,12 @@ func (a *app) addPane(entry *paneEntry, e ui.Element, ring bool) ui.Element {
 		a.keyboardHandles = map[string]*ui.Element{}
 	}
 	a.keyboardHandles[id] = handle
-	ui.OnCleanup(func() {
+	ui.OnCleanup(safeEvent0(func() {
 		a.paneEntries = slices.DeleteFunc(a.paneEntries, func(p *paneEntry) bool { return p == entry })
 		if a.keyboardHandles[id] == handle {
 			delete(a.keyboardHandles, id)
 		}
-	})
+	}))
 	// FocusWithin also reports pointer focus. Track the modality separately.
 	e.FocusRing(false).ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
@@ -193,14 +193,14 @@ func (a *app) keyboardList[T any, K comparable](s *listState, items func() []T, 
 	if s == &a.fileList || s == &a.stagedList || s == &a.mergeList {
 		// The Changes page's sections share one chosen file: the list the
 		// keyboard enters chooses its row again.
-		e.OnFocus(func(focused bool) {
+		e.OnFocus(safeEvent(func(focused bool) {
 			if focused && a.keyboardLastList != s {
 				a.keyboardLastList = s
 				if s.Selected != nil && *s.Selected >= 0 && s.Chosen != nil {
 					handler(func() { s.Chosen(*s.Selected) })()
 				}
 			}
-		})
+		}))
 	}
 	enabled := func() bool { return !a.settings.DisableShortcuts }
 	label := tr(keyboardPaneLabel(id))
@@ -208,7 +208,7 @@ func (a *app) keyboardList[T any, K comparable](s *listState, items func() []T, 
 	a.onKeyShortcut(e, 0, ui.KeyK, shortcut("list/"+id+"/previous-k", "k", trf("Move up in %s", label)), enabled, func() { a.moveKeyboardList(s, n(), -1) })
 	enter := shortcut("list/"+id+"/activate", "Enter", trf("Open the chosen item in %s", label))
 	e.DescribeShortcut(ui.ShortcutDescriptor{ID: enter.id, Label: enter.label, AlreadyRecorded: true}, 0, ui.KeyEnter)
-	list.OnActivate(func(T) {
+	list.OnActivate(safeEvent(func(T) {
 		if a.settings.DisableShortcuts {
 			return
 		}
@@ -218,7 +218,7 @@ func (a *app) keyboardList[T any, K comparable](s *listState, items func() []T, 
 				a.keyboardEnter(id)
 			}))
 		})()
-	})
+	}))
 	// The arrows between panes work whether or not the shortcuts are on.
 	a.registerPaneSideKeys(e, id, s, n)
 	// A list takes Up and Down itself, so past its first and last rows the key
@@ -804,7 +804,7 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 	lastHunk, _ := state.CurrentHunk()
 	lastExpanded := state.Expanded()
 	lastBarOpen := state.BarOpen()
-	ui.AfterFrame(func() {
+	ui.AfterFrame(safeEvent0(func() {
 		// The corner buttons make way for the find bar.
 		if open := state.BarOpen(); open != lastBarOpen {
 			lastBarOpen = open
@@ -846,7 +846,7 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 			a.historyDiffTarget = nil
 			e.Repaint()
 		}
-	})
+	}))
 
 	// Left goes back to the list only from the first column, where it has
 	// no caret move to make; elsewhere it keeps moving the caret.
@@ -887,13 +887,13 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 		}
 		return shortcutDefinition{}, nil, false
 	}
-	e.OnKey(func(event ui.KeyEvent) bool {
+	e.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		def, run, ok := diffCommand(event)
 		if ok {
 			handler(func() { a.invokeShortcut(def, shortcutCallback(run)) })()
 		}
 		return ok
-	})
+	}))
 	// The log records these itself; tell the observer of shortcuts so.
 	bound := a.keyResolution()
 	for i, command := range diffKeyboardCommands() {
@@ -1087,7 +1087,7 @@ func (a *app) keyboardPanelTabs(id string, e ui.Element) ui.Element {
 				a.beginDiff()
 			}
 		})
-	e.OnKey(func(event ui.KeyEvent) bool {
+	e.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		if event.Key != ui.KeyTab || event.Mods != 0 && event.Mods != ui.Shift || !enabled() || event.Mods == 0 && sides() {
 			return false
 		}
@@ -1100,7 +1100,7 @@ func (a *app) keyboardPanelTabs(id string, e ui.Element) ui.Element {
 			a.cycleKeyboardPaneFrom(id, delta)
 		})()
 		return true
-	})
+	}))
 	return e
 }
 

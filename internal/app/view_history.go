@@ -1140,12 +1140,12 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 				title := ui.Text(commitSubject(commit)).Tooltip(commitSubject(commit)).
 					Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.AlignSelf(s.Start), s.MinWidth(0))
 				// The title is text worth taking: a double click copies it.
-				title.OnPointer(func(event ui.PointerEvent) {
+				title.OnPointer(safeEvent(func(event ui.PointerEvent) {
 					if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
 						a.notifyCopied(services, "title", commit.Subject)
 						redraw()
 					}
-				})
+				}))
 			})
 			if !metadataOnly && !state.dialog {
 				if shown.tab == sectionCompare {
@@ -1196,12 +1196,12 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 				text := ui.Text(live(func() string {
 					return relTime(commit.UnixTimestamp) + " (" + date + ")"
 				})).Style(muted, s.SingleLine(true)).Tooltip(made.Format("2006-01-02 15:04:05 MST -07:00"))
-				text.OnPointer(func(event ui.PointerEvent) {
+				text.OnPointer(safeEvent(func(event ui.PointerEvent) {
 					if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
 						a.notifyCopied(services, "date", date)
 						redraw()
 					}
-				})
+				}))
 			}
 			if commit.AuthorName != "" || commit.AuthorEmail != "" {
 				person := func(avatar repository.Commit, label, tooltip string, coAuthor bool) {
@@ -1451,7 +1451,7 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
 		s.Padding(6, 8, 6, float32(8+16*item.tree.depth)))
 	hover := ui.NewSignal(false)
-	element.OnHover(func(in bool) { hover.Set(in) })
+	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	guides.decorate(element, item.tree, row).Children(func() {
 		fileTypeMark(file.Path, 13, row.Selected)
 		ui.Text(item.tree.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
