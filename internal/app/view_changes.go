@@ -997,6 +997,7 @@ func (a *app) changesMoreActions() {
 			menu.Separator()
 			menu.Item(tr("Apply patch")).Disabled(busy).OnClick(handler(a.beginPatchImport))
 			menu.Item(tr("Apply mailbox patch")).Disabled(busy).OnClick(handler(a.beginMailboxPatchImport))
+			a.downloadMenu(menu)
 			menu.Separator()
 			menu.Item(tr("Commit with a description")).Disabled(stashUnavailable).
 				OnClick(handler(func() { a.openCommitForm(false) }))
