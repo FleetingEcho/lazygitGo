@@ -5,9 +5,9 @@
 | Avec Git | Avec jj |
 | --- | --- |
 | On indexe les fichiers, puis on valide. | Pas d’index. La copie de travail est déjà un changement, noté **@**. |
-| La branche actuelle avance à chaque commit. | Les **signets** n’avancent pas lors d’un commit. Vous devez les déplacer vous-même. |
+| Les branches avancent d’elles-mêmes. | Les **signets** n’avancent pas lors d’un commit. Vous devez les déplacer vous-même. |
 | Reflog | **Journal des opérations** : chaque opération peut être annulée. |
-| Hash du commit | Un **identifiant de changement** qui ne varie pas quand on le réécrit. |
+| Hash du commit | Un **identifiant de changement** qui ne varie pas quand le changement est réécrit. |
 
 L’insigne **Jujutsu-repo** dans la barre de titre indique que jj lit le dépôt. Installez jj au préalable.
 
@@ -19,7 +19,7 @@ L’insigne **Jujutsu-repo** dans la barre de titre indique que jj lit le dépô
 4. Dans **Historique**, faites un clic droit sur le changement que vous venez de terminer, sous **@**. Choisissez **Déplacer un signet ici**, puis sélectionnez votre signet. Pour en créer un, choisissez **Créer un signet**.
 5. Dans **Signets**, faites un clic droit sur le signet, choisissez **Pousser le signet**, puis sélectionnez le dépôt distant.
 
-Une erreur ? Ouvrez le **Journal des opérations** et cliquez sur **Annuler**.
+Vous avez changé d’avis ? Ouvrez le **Journal des opérations** et cliquez sur **Annuler**.
 
 ## Travailler sur un changement
 
@@ -29,9 +29,9 @@ Une erreur ? Ouvrez le **Journal des opérations** et cliquez sur **Annuler**.
 
 - **Modifier la description** la met à jour sans quitter le changement.
 - **Commit** termine le changement et en commence un autre.
-- Pour ne terminer qu’un fichier, clic droit puis **Valider uniquement ce fichier**. Le reste passe au changement suivant.
+- Pour ne valider qu’un seul fichier, faites un clic droit et choisissez **Valider uniquement ce fichier**. Les autres modifications passent au changement suivant.
 
-Si la copie de travail change pendant qu’un brouillon existe, choisissez **Utiliser le brouillon pour la modification actuelle** ou **Réinitialiser**.
+Si la copie de travail change alors que vous avez un brouillon, choisissez **Utiliser le brouillon pour la modification actuelle** ou **Réinitialiser**.
 
 ### Déplacer, séparer ou retirer une partie
 
@@ -63,8 +63,8 @@ Clic droit sur un commit, puis **Réécrire le changement**. Chaque choix montre
 | **Rebaser le changement** | Le déplace sur un autre ; **Déplacer aussi les descendants** emporte ce qui est au-dessus. |
 | **Fusionner dans le parent** | L’intègre au changement du dessous. |
 | **Scinder le changement** | Le coupe en deux, par fichier. |
-| **Restaurer des fichiers du parent** | Remet les fichiers choisis dans la version du parent. |
-| **Abandonner le changement** | Le supprime ; ses descendants passent sur son parent. |
+| **Restaurer des fichiers du parent** | Remet les fichiers choisis à la version du parent. |
+| **Abandonner le changement** | Le supprime ; ses descendants sont rattachés à son parent. |
 | **Dupliquer le changement** | Le copie. |
 | **Absorber dans les ancêtres** | Porte chaque retouche dans le changement qui a écrit ces lignes en dernier. |
 | **Simplifier les parents** | Retire les parents superflus d’une fusion. |
@@ -93,7 +93,7 @@ Cliquez sur **Récupérer** (`jj git fetch`). Sur un signet distant, clic droit 
 
 - Sur un commit : **Créer un signet** ou **Déplacer un signet ici**.
 - Sur un signet : **Avancer le signet vers @** ou **Déplacer le signet vers @**. Juste après avoir cliqué sur **Commit**, **@** désigne un changement vide sans description que jj ne poussera pas. Choisissez **Déplacer un signet ici** sur le changement que vous venez de terminer.
-- Pour publier : clic droit, **Pousser le signet**, puis le dépôt distant. La boîte de dialogue montre d’abord la simulation ; vérifiez les commits ajoutés ou retirés.
+- Pour publier : clic droit, **Pousser le signet**, puis le dépôt distant. La boîte de dialogue affiche d’abord le résultat de la simulation ; vérifiez les commits ajoutés ou retirés.
 
 Un signet en conflit propose **Choisir la cible du signet**.
 
@@ -107,26 +107,26 @@ Un signet en conflit propose **Choisir la cible du signet**.
 
 ### Résoudre un changement en conflit
 
-jj enregistre les conflits dans le changement sans s’arrêter : vous pouvez continuer et les résoudre plus tard. Les fichiers concernés sont signalés dans **Modifications**. Un clic droit permet de modifier les marqueurs, de garder un côté ou de lancer l’outil défini dans `ui.merge-editor`.
+jj enregistre les conflits dans le changement sans s’arrêter : vous pouvez continuer et les résoudre plus tard. Les fichiers en conflit sont signalés dans **Modifications**. Un clic droit permet de modifier les marqueurs, de garder un côté ou de lancer l’outil de fusion défini dans `ui.merge-editor`.
 
 ## Espaces de travail et fichiers
 
 ### Espaces de travail
 
-L’insigne **Jujutsu-repo** ouvre un menu : **Ajouter un espace de travail**, **Ouvrir dans un nouvel onglet**, **Oublier l’espace de travail** (les fichiers restent sur le disque). Si un autre espace a réécrit votre changement, choisissez **Actualiser la copie de travail périmée**.
+L’insigne **Jujutsu-repo** ouvre un menu : **Ajouter un espace de travail**, **Ouvrir dans un nouvel onglet**, **Oublier l’espace de travail** (les fichiers restent sur le disque). Si un autre espace de travail a réécrit votre changement, choisissez **Actualiser la copie de travail périmée**.
 
 ### Fichiers
 
-- **Chemins partiels**, dans le menu de l’insigne, choisit ce que garde la copie de travail.
-- **Ne plus suivre** vaut pour les fichiers couverts par une règle d’exclusion.
-- **Suivre le fichier** sur un fichier ignoré dans l’**Éditeur** commence à le suivre.
+- L’option **Chemins partiels**, dans le menu de l’insigne, choisit ce que conserve la copie de travail.
+- **Ne plus suivre** sur un fichier modifié fonctionne pour les fichiers correspondant à une règle d’exclusion.
+- **Suivre le fichier** sur un fichier ignoré dans l’**Éditeur** lance son suivi.
 - Le message **Avertissement de jj** indique que jj a ignoré un fichier, par exemple un nouveau fichier très volumineux. Le commit peut réussir sans inclure ce fichier.
 
 ## Git et jj ensemble
 
 ### Passer de l’un à l’autre
 
-Dans un dépôt avec `.jj` et `.git`, choisissez **Ouvrir avec Git** dans le menu de l’insigne ; il devient **Git-repo**, d’où l’on revient. jj laisse HEAD détaché : extrayez une branche avant de valider avec Git, et réglez dans jj les conflits de jj. Un dépôt avec seulement `.jj` utilise toujours jj.
+Dans un dépôt avec `.jj` et `.git`, choisissez **Ouvrir avec Git** dans le menu de l’insigne ; l’insigne devient **Git-repo**, qui permet de revenir à jj. jj laisse HEAD détaché : extrayez une branche avant de valider avec Git, et résolvez dans jj les conflits de jj. Un dépôt avec seulement `.jj` utilise toujours jj.
 
 ### Activer jj dans un dépôt Git
 
@@ -134,4 +134,4 @@ Exécutez **Configurer jj ici** dans la palette de commandes ou cochez **Configu
 
 ### Ce qui diffère
 
-**Stash**, **Arbres de travail**, **Sous-modules** et **Pull Request** sont masqués, et les écritures Git sur les branches et l’index sont désactivées. Les étiquettes restent utilisables. Par SSH, seuls les dépôts qui ont aussi `.git` s’ouvrent avec jj. **Diagnostic jj**, dans le menu de l’insigne, montre la version et les réglages requis.
+**Stash**, **Arbres de travail**, **Sous-modules** et **Pull Request** sont masqués, et les écritures Git sur les branches et l’index sont désactivées. Les étiquettes restent utilisables. Par SSH, seuls les dépôts qui ont aussi `.git` s’ouvrent avec jj. **Diagnostic jj**, dans le menu de l’insigne, montre la version et les réglages sur lesquels l’application s’appuie.

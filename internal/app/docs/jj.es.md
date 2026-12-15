@@ -5,11 +5,11 @@
 | En Git | En jj |
 | --- | --- |
 | Se preparan los archivos y después se confirman. | No hay área de preparación. La copia de trabajo ya es un cambio, marcado **@**. |
-| La rama actual avanza al hacer un commit. | Los **marcadores** no avanzan al hacer un commit. Debes moverlos tú. |
+| Las ramas avanzan solas. | Los **marcadores** no avanzan al hacer un commit. Debes moverlos tú. |
 | Reflog | **Registro de operaciones**: cualquier operación se puede deshacer. |
 | Hash del commit | Un **ID de cambio** que no varía al reescribir el cambio. |
 
-La insignia **Jujutsu-repo** de la barra de título indica que jj lee el repositorio. Instala jj antes.
+La insignia **Jujutsu-repo** de la barra de título indica que el repositorio se lee con jj. Instala jj antes.
 
 ### Una sesión típica
 
@@ -19,7 +19,7 @@ La insignia **Jujutsu-repo** de la barra de título indica que jj lee el reposit
 4. En **Historial**, haz clic derecho en el cambio que acabas de completar, debajo de **@**. Elige **Mover marcador aquí** y selecciona tu marcador. Si necesitas uno nuevo, elige **Crear marcador**.
 5. En **Marcadores**, haz clic derecho en el marcador, elige **Enviar marcador** y selecciona el remoto.
 
-¿Te arrepientes? Abre **Registro de operaciones** y pulsa **Deshacer**.
+¿Cambias de opinión en cualquier paso? Abre **Registro de operaciones** y pulsa **Deshacer**.
 
 ## Trabajar en un cambio
 
@@ -39,7 +39,7 @@ Abre la diferencia de un archivo, pulsa **Seleccionar cambios** y elige un bloqu
 
 - **Mover** incorpora la selección al cambio que aparece debajo (`jj squash`).
 - **Separar** crea un cambio independiente con su propia descripción a partir de la selección (`jj split`).
-- **Descartar** elimina la selección. Puedes recuperarla con **Deshacer** en el registro de operaciones.
+- **Descartar** elimina la selección. Puedes recuperarla con Deshacer en el registro de operaciones.
 
 No está disponible para archivos renombrados o en conflicto, ni por SSH.
 
@@ -60,8 +60,8 @@ Haz clic derecho en un commit y abre **Reescribir cambio**. Cada opción muestra
 
 | Acción | Qué hace |
 | --- | --- |
-| **Rebase del cambio** | Lo mueve sobre otro cambio; **Mover también los descendientes** lleva lo que hay encima. |
-| **Fusionar con el padre** | Lo une al cambio de abajo. |
+| **Rebase del cambio** | Lo mueve sobre otro cambio; **Mover también los descendientes** arrastra lo que hay encima. |
+| **Combinar con el padre** | Lo une al cambio de abajo. |
 | **Dividir cambio** | Lo divide en dos, por archivos. |
 | **Restaurar archivos del padre** | Devuelve los archivos elegidos a la versión del padre. |
 | **Abandonar cambio** | Lo elimina. Sus descendientes pasan al padre. |
@@ -79,7 +79,7 @@ Selecciona varios commits y elige **Acciones en lote → Paralelizar** para que 
 
 **Registro de operaciones** sustituye al reflog. Selecciona una fila para ver el repositorio en ese momento.
 
-- **Deshacer** y **Rehacer** recorren las últimas operaciones.
+- **Deshacer** y **Rehacer** permiten recorrer las últimas operaciones.
 - Haz clic derecho en una operación y elige **Revertir esta operación** para deshacer solo lo que hizo.
 - **Restaurar el repositorio a este punto** devuelve todo a ese momento.
 
@@ -93,13 +93,13 @@ Pulsa **Fetch** (`jj git fetch`). En un marcador remoto, clic derecho: **Seguir 
 
 - En un commit: **Crear marcador** o **Mover marcador aquí**.
 - En un marcador: **Avanzar el marcador a @** o **Mover marcador a @**. Justo después de pulsar **Commit**, **@** es un cambio vacío sin descripción y jj no lo enviará. Usa **Mover marcador aquí** en el cambio que acabas de completar.
-- Para publicar: clic derecho, **Enviar marcador** y el remoto. El diálogo muestra primero la simulación; revisa los commits que se añaden o se pierden.
+- Para publicar: clic derecho, **Enviar marcador** y el remoto. El diálogo muestra primero la simulación; revisa los commits que se añaden o se eliminan.
 
 Un marcador en conflicto ofrece **Elegir destino del marcador**.
 
 ### Eliminar u olvidar
 
-- **Eliminar marcador** borra también el remoto seguido en el siguiente envío.
+- **Eliminar marcador** también elimina el marcador remoto rastreado en el siguiente envío.
 - **Olvidar marcador** solo lo quita en local.
 - **Renombrar marcador** cambia su nombre.
 
@@ -107,26 +107,26 @@ Un marcador en conflicto ofrece **Elegir destino del marcador**.
 
 ### Resolver un cambio en conflicto
 
-jj guarda los conflictos dentro del cambio en lugar de detenerse, así que puedes seguir y resolverlos después. Los archivos en conflicto aparecen marcados en **Cambios**. Con clic derecho puedes editar los marcadores de conflicto, quedarte con un lado o ejecutar la herramienta de `ui.merge-editor`.
+jj guarda los conflictos dentro del cambio en lugar de detenerse, así que puedes seguir y resolverlos después. Los archivos en conflicto aparecen marcados en **Cambios**. Con clic derecho puedes editar los marcadores de conflicto, quedarte con un lado o ejecutar la herramienta de fusión configurada en `ui.merge-editor`.
 
 ## Espacios de trabajo y archivos
 
 ### Espacios de trabajo
 
-La insignia **Jujutsu-repo** abre un menú: **Añadir espacio de trabajo**, **Abrir en una pestaña nueva**, **Olvidar espacio de trabajo** (los archivos se quedan en disco). Si otro espacio reescribió tu cambio, elige **Actualizar copia de trabajo obsoleta**.
+La insignia **Jujutsu-repo** abre un menú: **Añadir espacio de trabajo**, **Abrir en una pestaña nueva**, **Olvidar espacio de trabajo** (los archivos se quedan en disco). Si otro espacio de trabajo reescribió tu cambio, elige **Actualizar copia de trabajo obsoleta**.
 
 ### Archivos
 
-- **Rutas dispersas**, en el menú de la insignia, elige qué conserva la copia de trabajo.
-- **Dejar de rastrear** sirve para archivos que una regla de ignorados cubre.
-- **Seguir el archivo** en un archivo ignorado del **Editor** empieza a rastrearlo.
+- En el menú de la insignia, **Rutas dispersas** permite elegir qué conserva la copia de trabajo.
+- **Dejar de rastrear**, en un archivo modificado, funciona si una regla de ignorados lo cubre.
+- En un archivo ignorado del **Editor**, **Seguir el archivo** empieza a rastrearlo.
 - El mensaje **Advertencia de jj** indica que jj omitió un archivo, por ejemplo porque era nuevo y muy grande. El commit puede completarse sin incluirlo.
 
 ## Git y jj juntos
 
 ### Cambiar de uno a otro
 
-En un repositorio con `.jj` y `.git`, elige **Abrir con Git** en el menú de la insignia; pasa a ser **Git-repo**, desde donde se vuelve. jj deja HEAD desacoplado: cambia a una rama antes de confirmar con Git y resuelve en jj los conflictos de jj. Un repositorio solo con `.jj` siempre usa jj.
+En un repositorio con `.jj` y `.git`, elige **Abrir con Git** en el menú de la insignia; la insignia cambia a **Git-repo**, desde donde puedes volver a jj. jj deja HEAD desacoplado: cambia a una rama antes de confirmar con Git y resuelve en jj los conflictos de jj. Un repositorio solo con `.jj` siempre usa jj.
 
 ### Activar jj en un repositorio Git
 
@@ -134,4 +134,4 @@ Ejecuta **Configurar jj aquí** desde la paleta de comandos o marca **Configurar
 
 ### Qué cambia aquí
 
-**Stash**, **Árboles de trabajo**, **Submódulos** y **Pull Request** se ocultan, y las escrituras de ramas e índice de Git se desactivan. Las etiquetas siguen funcionando. Por SSH, solo los repositorios que también tienen `.git` se abren con jj. **Diagnóstico de jj**, en el menú de la insignia, muestra la versión y los ajustes necesarios.
+**Stash**, **Árboles de trabajo**, **Submódulos** y **Pull Request** se ocultan, y se desactivan las escrituras de ramas y del índice de Git. Las acciones de etiquetas siguen funcionando. Por SSH, solo los repositorios que también tienen `.git` se abren con jj. **Diagnóstico de jj**, en el menú de la insignia, muestra la versión y los ajustes que necesita la aplicación.

@@ -6,14 +6,22 @@ import (
 	"github.com/egoist/mygo/ui/mdeditor"
 )
 
-// markdownEditorMessages localizes the Markdown editor in the languages it has
-// a set for; nil is English.
+// markdownEditorMessages returns the Markdown editor's own message set for the
+// current language. English uses mdeditor's defaults, so it returns nil.
 func markdownEditorMessages() *mdeditor.Messages {
 	switch currentLanguage {
-	case "zh-Hans", "zh-Hant":
+	case "zh-Hans":
 		return chineseEditorMessages()
+	case "zh-Hant":
+		return traditionalChineseEditorMessages()
+	case "ja":
+		return japaneseEditorMessages()
 	case "ko":
 		return koreanEditorMessages()
+	case "es":
+		return spanishEditorMessages()
+	case "fr":
+		return frenchEditorMessages()
 	}
 	return nil
 }
@@ -23,16 +31,16 @@ var chineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.Document, m.Placeholder, m.RawMarkdown = "Markdown 文档", "开始写作…", "Markdown 源码"
 	m.Source, m.SourceTip, m.EditorButton, m.EditorTip = "源码", "显示 Markdown 源码", "编辑器", "返回编辑器"
 	m.PreparingSource = "正在准备 Markdown 源码…"
-	m.Words, m.Characters, m.WordsOf, m.CharactersOf = "%d 词", "%d 字符", "%d / %d 词", "%d / %d 字符"
-	m.EmojiList = "表情"
+	m.Words, m.Characters, m.WordsOf, m.CharactersOf = "%d 字", "%d 字符", "%d / %d 字", "%d / %d 字符"
+	m.EmojiList = "表情符号"
 	m.Find, m.FindPlaceholder, m.ReplacePlaceholder = "查找", "查找", "替换为"
 	m.ReplaceOne, m.ReplaceAll = "替换", "全部替换"
 	m.MatchCase, m.WholeWord, m.UseRegex = "区分大小写", "全字匹配", "正则表达式"
-	m.PreviousMatch, m.NextMatch, m.CloseFind = "上一个", "下一个", "关闭查找"
-	m.ToggleReplace, m.NoMatches, m.InvalidRegex = "显示替换", "无结果", "表达式无效"
+	m.PreviousMatch, m.NextMatch, m.CloseFind = "上一个匹配项", "下一个匹配项", "关闭查找"
+	m.ToggleReplace, m.NoMatches, m.InvalidRegex = "显示替换", "无匹配项", "表达式无效"
 	m.MatchCount, m.MatchCountMore = "第 %d 个，共 %d 个", "第 %d 个，共 %d+ 个"
 	m.Formula, m.FormulaPreview, m.EmptyFormula = "公式", "公式预览", "空公式"
-	m.GoToFootnote, m.GoToReference, m.NoHeadings = "跳到脚注", "返回引用处", "目录：还没有标题"
+	m.GoToFootnote, m.GoToReference, m.NoHeadings = "跳转到脚注", "返回引用处", "目录：还没有标题"
 
 	m.Formatting, m.DocumentActions = "格式", "文档操作"
 	m.CopyMarkdown, m.DownloadMarkdown = "复制 Markdown", "下载 Markdown"
@@ -46,6 +54,8 @@ var chineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.AlignLeft, m.AlignCenter, m.AlignRight, m.Justify = "左对齐", "居中", "右对齐", "两端对齐"
 	m.AddImage, m.Add = "添加图片", "添加"
 	m.ZoomOut, m.ZoomLevel, m.ResetZoom, m.ZoomIn = "缩小", "缩放比例", "重置缩放", "放大"
+	m.LineHeight, m.DecreaseLineHeight, m.IncreaseLineHeight = "行高", "减小行高", "增大行高"
+	m.FontSize, m.DecreaseFontSize, m.IncreaseFontSize = "字体大小", "减小字号", "增大字号"
 
 	m.LinkURL, m.Apply, m.Open, m.Remove, m.Cancel = "网址", "应用", "打开", "移除", "取消"
 
@@ -58,11 +68,11 @@ var chineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 		Blue: "蓝色", Purple: "紫色", Pink: "粉色", Red: "红色"}
 
 	m.PlainText, m.CodeLanguageOf, m.ChangeCodeLanguage = "纯文本", "代码语言：%s", "更改代码语言"
-	m.OtherLanguage, m.CodeLanguage, m.Language = "其他语言", "代码语言", "语言"
+	m.OtherLanguage, m.CodeLanguage, m.Language = "其他语言…", "代码语言", "语言"
 
-	m.BlockMenu, m.BlockMenuTip = "块菜单和拖动", "单击打开选项，按住拖动。"
+	m.BlockMenu, m.BlockMenuTip = "块菜单和拖动", "单击打开选项，按住并拖动。"
 	m.BlockColor, m.BlockTurnInto, m.ResetFormatting = "颜色", "转换为", "清除格式"
-	m.DuplicateNode, m.CopyToClipboard, m.CopyAnchorLink = "复制该块", "复制到剪贴板", "复制锚点链接"
+	m.DuplicateNode, m.CopyToClipboard, m.CopyAnchorLink = "创建副本", "复制到剪贴板", "复制锚点链接"
 	m.Delete, m.InsertBlockBelow = "删除", "在下方插入块"
 	m.SlashStyle, m.SlashFilterHint, m.SlashFilter = "样式", "筛选…", "筛选"
 	m.TableOfContents, m.DocumentOutline, m.InsertBlock = "目录", "文档大纲", "插入块"
@@ -79,7 +89,7 @@ var chineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 		{Title: "表格", Description: "选择行数和列数", Keywords: "table 表", Kind: mdeditor.SlashTable},
 		{Title: "分隔线", Description: "水平分隔线", Keywords: "divider rule hr separator", Kind: mdeditor.SlashRule},
 		{Title: "图片", Description: "选择一张图片", Keywords: "image picture photo upload 照片", Kind: mdeditor.SlashImage},
-		{Title: "提示框", Description: "突出显示的备注", Keywords: "callout note alert info 备注", Kind: mdeditor.SlashCallout, Callout: "NOTE"},
+		{Title: "提示框", Description: "高亮显示的备注", Keywords: "callout note alert info 备注", Kind: mdeditor.SlashCallout, Callout: "NOTE"},
 		{Title: "公式", Description: "TeX 公式", Keywords: "math equation latex tex 数学", Kind: mdeditor.SlashMath},
 		{Title: "脚注", Description: "文末的注释", Keywords: "footnote reference 注释", Kind: mdeditor.SlashFootnote},
 		{Title: "目录", Description: "指向各标题的链接", Keywords: "toc contents outline 大纲", Kind: mdeditor.SlashContents},
@@ -98,12 +108,12 @@ var chineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.DownloadImage = "下载图片"
 	m.ResizeImageLeft, m.ResizeImageRight = "从左侧调整图片大小", "从右侧调整图片大小"
 
-	m.AddImageDialog, m.AddImagesDialog, m.AndMore = "添加图片", "添加 %d 张图片", "以及另外 %d 张"
+	m.AddImageDialog, m.AddImagesDialog, m.AndMore = "添加图片", "添加 %d 张图片", "以及另外 %d 项"
 	m.CopyIntoFolder, m.ImageFolder = "复制到文件夹", "图片文件夹"
-	m.FolderHint, m.FolderCreated = "相对于文档所在的文件夹，不存在时会自动创建。", "不存在时会自动创建，文档里的链接保持相对路径。"
+	m.FolderHint, m.FolderCreated = "相对于文档所在的文件夹，不存在时会自动创建。", "不存在时会自动创建，文档中的链接仍使用相对路径。"
 	m.NameByContent, m.DontAskAgain = "按内容命名（同一张图只存一份）", "以后直接添加，不再询问"
 	m.Settings, m.Done, m.Save, m.AddWithoutAsking = "设置", "完成", "保存", "添加时不再询问"
-	m.FolderNote = "用于之后粘贴的图片和复制进来的文件，已添加的仍在原处。"
+	m.FolderNote = "用于之后粘贴的图片和复制进来的文件，已添加的保持原位。"
 	m.DocumentImages, m.SearchImages, m.NoImages = "文档中的图片（%d）", "搜索图片", "还没有图片"
 	m.UnnamedImage, m.ShowInDocument, m.EditImage = "未命名图片", "在文档中定位", "修改名称和地址"
 	m.ImageName, m.ImageAddress = "名称", "地址"

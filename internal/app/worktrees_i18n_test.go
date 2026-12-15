@@ -16,7 +16,7 @@ func TestWorktreeChineseLabelsAndSearch(t *testing.T) {
 		code, title, placeholder string
 	}{
 		{code: "zh-Hans", title: "工作树", placeholder: "搜索名称、路径、分支或提交"},
-		{code: "zh-Hant", title: "工作樹", placeholder: "搜尋名稱、路徑、分支或提交"},
+		{code: "zh-Hant", title: "工作樹", placeholder: "依名稱、路徑、分支或提交篩選"},
 	} {
 		t.Run(test.code, func(t *testing.T) {
 			currentLanguage = test.code

@@ -17,8 +17,8 @@ func TestReflogChineseLabelsAndSearch(t *testing.T) {
 	for _, test := range []struct {
 		code, title, placeholder string
 	}{
-		{code: "zh-Hans", title: "引用日志", placeholder: "搜索提交哈希、提交说明或作者"},
-		{code: "zh-Hant", title: "參照日誌", placeholder: "搜尋提交雜湊、提交說明或作者"},
+		{code: "zh-Hans", title: "引用日志", placeholder: "按操作、哈希或作者筛选"},
+		{code: "zh-Hant", title: "參照日誌", placeholder: "依操作、雜湊或作者篩選"},
 	} {
 		t.Run(test.code, func(t *testing.T) {
 			currentLanguage = test.code
