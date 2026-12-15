@@ -287,7 +287,7 @@ func (s *gitSession) logLines(ctx context.Context, path string, first, last int,
 	if err := s.historyChangeGitTo(ctx, "", stream, args...); err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}
-	return parseLineHistory(stream.output.String()), nil
+	return s.withBlameWriters(ctx, path, first, last, revisions, skip, parseLineHistory(stream.output.String())), nil
 }
 
 // carryLines carries lines first to last of the file at path back from the
