@@ -159,9 +159,10 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	}
 	empty := graphRow{}
 	lanes := ui.NewMemo(live(func() rowLanes {
-		rows, count := a.graphLayoutFor(a.visibleCommits())
-		if index := row.Index(); index >= 0 && index < len(rows) {
-			return rowLanes{&rows[index], count}
+		commits := a.visibleCommits()
+		layout, count := a.graphLayoutFor(commits)
+		if index := row.Index(); index >= 0 && index < layout.len() {
+			return rowLanes{layout.row(commits, index), count}
 		}
 		return rowLanes{&empty, count}
 	}))
@@ -181,8 +182,8 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	})
 	traced := func() *graphTraced {
 		commits := a.visibleCommits()
-		rows, _ := a.graphLayoutFor(commits)
-		return a.graphTraceFor(commits, rows)
+		layout, _ := a.graphLayoutFor(commits)
+		return a.graphTraceFor(commits, layout)
 	}
 	element.Draw(func(p *ui.Painter, r ui.Rect) {
 		graph := lanes.Peek()
