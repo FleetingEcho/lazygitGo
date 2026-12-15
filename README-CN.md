@@ -34,10 +34,13 @@
 
 ## 为什么选择 lazygitGo？
 
-[Lazygit](https://github.com/jesseduffield/lazygit) 之所以快，是因为手不用离开键盘；
-而当你需要*看清*一段历史、一处冲突或一份差异时，图形界面更直观。
-lazygitGo 两者兼顾：沿用 Lazygit 的 Git 命令层，放进原生窗口，并在真正需要的地方提供可视化工具。
-[Jujutsu（jj）](https://github.com/jj-vcs/jj) 仓库也在同一个窗口里打开。
+lazygitGo 是 Git 和 Jujutsu 的原生桌面客户端，在超大仓库上依然轻快、省内存。
+打开 Linux 内核（150 万个提交）只要 29 ms，占用约 38 MB。除了常规的暂存、分支和历史，
+它把适合“看”的部分做成了可视化：提交图、按行暂存、在差异旁解决冲突、评审 PR，
+代码编辑器和终端也在同一个窗口里。
+
+Git 操作建立在 [Lazygit](https://github.com/jesseduffield/lazygit) 的命令层之上，
+所以做的是你已经信任的那些操作。[Jujutsu（jj）](https://github.com/jj-vcs/jj) 仓库也在同一个窗口里打开。
 
 |  |  |
 | --- | --- |
