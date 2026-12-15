@@ -6,10 +6,14 @@ import (
 	"github.com/egoist/mygo/ui/mdeditor"
 )
 
-// markdownEditorMessages localizes the Markdown editor (the example's zh set); nil is English.
+// markdownEditorMessages localizes the Markdown editor in the languages it has
+// a set for; nil is English.
 func markdownEditorMessages() *mdeditor.Messages {
-	if len(currentLanguage) >= 2 && currentLanguage[:2] == "zh" {
+	switch currentLanguage {
+	case "zh-Hans", "zh-Hant":
 		return chineseEditorMessages()
+	case "ko":
+		return koreanEditorMessages()
 	}
 	return nil
 }

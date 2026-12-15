@@ -14,6 +14,7 @@ func TestLanguageDefaultsToEnglish(t *testing.T) {
 		{Code: "zh-Hans", Name: "简体中文"},
 		{Code: "zh-Hant", Name: "繁體中文"},
 		{Code: "ja", Name: "日本語"},
+		{Code: "ko", Name: "한국어"},
 		{Code: "es", Name: "Español"},
 		{Code: "fr", Name: "Français"},
 	}

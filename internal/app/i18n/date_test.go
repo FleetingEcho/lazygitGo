@@ -17,6 +17,7 @@ func TestLocalizedDateLabels(t *testing.T) {
 		{lang: "zh-Hans", month: "1月", dateTime: "1月2日 15:04", fullDateTime: "2006年1月2日 · 15:04"},
 		{lang: "zh-Hant", month: "1月", dateTime: "1月2日 15:04", fullDateTime: "2006年1月2日 · 15:04"},
 		{lang: "ja", month: "1月", dateTime: "1月2日 15:04", fullDateTime: "2006年1月2日 · 15:04"},
+		{lang: "ko", month: "1월", dateTime: "1월 2일 15:04", fullDateTime: "2006년 1월 2일 · 15:04"},
 		{lang: "es", month: "ene.", dateTime: "2 ene. 15:04", fullDateTime: "2 ene. 2006 · 15:04"},
 		{lang: "fr", month: "janv.", dateTime: "2 janv. 15:04", fullDateTime: "2 janv. 2006 · 15:04"},
 	}

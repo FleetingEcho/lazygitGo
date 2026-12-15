@@ -19,7 +19,7 @@ func TestNewConfirmationTitlesAreLocalized(t *testing.T) {
 		"Apply Fixup Commits", "Apply fixups", "Merge Branch",
 		"Delete Branch", "Rebase Branch", "Force Checkout", "Force checkout",
 	}
-	for _, language := range []string{"zh-Hans", "zh-Hant", "ja", "es", "fr"} {
+	for _, language := range []string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"} {
 		for _, key := range keys {
 			value, ok := i18n.Translations[language][key]
 			if !ok || value == "" {

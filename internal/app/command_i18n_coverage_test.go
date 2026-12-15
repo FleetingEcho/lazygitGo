@@ -113,7 +113,7 @@ var translationSameInLanguage = map[string]bool{
 func TestPaletteStringsAreTranslated(t *testing.T) {
 	missing := map[string][]string{}
 	for text := range paletteStrings(t) {
-		for _, language := range []string{"zh-Hans", "zh-Hant", "ja", "es", "fr"} {
+		for _, language := range []string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"} {
 			if i18n.Tr(text, language) == text && !translationSameInLanguage[text+"|"+language] {
 				missing[text] = append(missing[text], language)
 			}

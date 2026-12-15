@@ -29,13 +29,13 @@ func normalizeLanguage(code string) string { return i18n.Normalize(code) }
 // languageName is the menu label of a stored language code.
 func languageName(code string) string { return i18n.Name(code) }
 
-// hanTextLanguage is the language to draw text in when the chosen interface
-// language writes Han characters, "" otherwise. Text is otherwise in the
-// system's language, which on an English system draws Chinese punctuation and
+// cjkTextLanguage is the language to draw text in when the chosen interface
+// language is Chinese, Japanese or Korean, "" otherwise. Text is otherwise in
+// the system's language, which on an English system draws CJK punctuation and
 // characters with whichever CJK font comes first.
-func hanTextLanguage(language string) string {
+func cjkTextLanguage(language string) string {
 	switch language {
-	case "zh-Hans", "zh-Hant", "ja":
+	case "zh-Hans", "zh-Hant", "ja", "ko":
 		return language
 	}
 	return ""
