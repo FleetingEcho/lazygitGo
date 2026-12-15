@@ -2212,7 +2212,7 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 // requestDiffFullscreen is the drawer for a request's changes, as the file
 // history has one: files and diff side by side, an outward edge to drag, and a
 // click on the dimmed page, Escape or the buttons to close it.
-func (a *app) requestDiffFullscreen(overlayTopInset float32) {
+func (a *app) requestDiffFullscreen(overlayTopInset s.Attr) {
 	cr := &a.changeRequests
 	available := func() bool {
 		_, hasItem := a.selectedChangeRequest()
@@ -2228,7 +2228,7 @@ func (a *app) requestDiffFullscreen(overlayTopInset float32) {
 	})
 	closeDrawer := func() { cr.diffMax = false }
 	modalOverlay(func() bool { return cr.diffMax && available() }, func() {
-		back := ui.Row().Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(overlayTopInset), s.Right(0), s.Bottom(0),
+		back := ui.Row().Modal().Style(s.Position(s.Absolute), s.Left(0), overlayTopInset, s.Right(0), s.Bottom(0),
 			s.Background(s.RGBA(0, 0, 0, 0.3)))
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)

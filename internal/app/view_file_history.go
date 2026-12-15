@@ -531,9 +531,9 @@ func (a *app) loadFileHistoryDiff(commit repository.Commit, file repository.Comm
 // fileHistoryDrawer is the drawer listing the commits that changed a file,
 // the files of the chosen commit, and the diff of the chosen file. Its outward
 // edge and both inner dividers drag.
-func (a *app) fileHistoryDrawer(overlayTopInset float32) {
+func (a *app) fileHistoryDrawer(overlayTopInset s.Attr) {
 	modalOverlay(func() bool { return a.fileHistoryOpen }, func() {
-		back := ui.Row().Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(overlayTopInset), s.Right(0), s.Bottom(0),
+		back := ui.Row().Modal().Style(s.Position(s.Absolute), s.Left(0), overlayTopInset, s.Right(0), s.Bottom(0),
 			s.Background(s.RGBA(0, 0, 0, 0.3)))
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)

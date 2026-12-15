@@ -185,12 +185,15 @@ func (a *app) bodyView(topInset float32) {
 		// page was first made.
 		a.flushToasts(window)
 	})
-	overlayTopInset := float32(0)
+	overlayTopInset := s.Top(0)
 	if systemWindowControls {
 		// AppKit keeps its traffic lights above window-relative overlays.
-		// Leave them the title bar and its divider; other platforms draw
-		// their controls in the overlay-free chrome and keep the old layout.
-		overlayTopInset = topInset
+		// Follow the native title bar, whose height can arrive after this view
+		// is built, and leave its divider clear too. Other platforms keep the
+		// overlays at the window's top edge.
+		overlayTopInset = s.Dynamic(func() s.Attr {
+			return s.Top(max(float32(titleBarHeight), window.TitleBar().Get().Height) + 1)
+		})
 	}
 	root := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
 	root.OnKey(a.helpKeyFromText)
@@ -438,7 +441,7 @@ func (a *app) initPromptView() {
 // appView is the workspace chrome once a repository is open: a compact
 // header, the section sidebar beside the active section, and a status bar,
 // each an island floating on the window's backdrop with the rest of the panes.
-func (a *app) appView(overlayTopInset float32) {
+func (a *app) appView(overlayTopInset s.Attr) {
 	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1),
 		themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) }))
 	a.observeClicks(root).Children(func() {
