@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
 // PullRequestProvider identifies which hosting CLI can act on a repository.
@@ -52,8 +55,21 @@ var runLocalHostingCommand = func(ctx context.Context, directory, program string
 		}
 	}
 	cmd.Env = withProgramDirectoryOnPath(environment, resolved)
-	output, err := cmd.CombinedOutput()
-	return string(output), err
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Run()
+	return hostingText(stdout.String(), stderr.String(), err), err
+}
+
+// hostingText is what a hosting command answered. Its answer is JSON or a link
+// on stdout, which a warning on stderr, such as glab's notice of a new
+// version, must not get into. A failure keeps both, to say what went wrong,
+// and so does a command that answered on stderr alone.
+func hostingText(stdout, stderr string, err error) string {
+	if err == nil && strings.TrimSpace(stdout) != "" {
+		return stdout
+	}
+	return stdout + stderr
 }
 
 type hostingEnvironmentKey struct{}
@@ -342,9 +358,11 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 		}
 		output, err = runGitea(ctx, target, arguments)
 	} else if s.sshClient != nil {
-		result, runErr := s.sshClient.Run(ctx, s.git.RepoPaths.WorktreePath(), program, arguments...)
-		output = string(result.Output)
-		err = runErr
+		var stdout, stderr bytes.Buffer
+		_, err = s.sshClient.RunStreaming(ctx, sshworkspace.ExecOptions{
+			Dir: s.git.RepoPaths.WorktreePath(), Stdout: &stdout, Stderr: &stderr,
+		}, program, arguments...)
+		output = hostingText(stdout.String(), stderr.String(), err)
 	} else {
 		output, err = runLocalHostingCommand(ctx, s.git.RepoPaths.WorktreePath(), program, arguments)
 	}
