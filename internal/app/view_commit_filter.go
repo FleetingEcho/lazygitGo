@@ -479,6 +479,12 @@ func (a *app) runCommitFilterMode(target int, selectedHash string, resetScroll b
 // The two default pages can share one initial query. Each page owns its token
 // and can change its filter or page size while that read is in flight.
 func (a *app) runCommitFilterQueries(selectedHash string, resetScroll bool, targets ...int) {
+	a.readCommitQueries(selectedHash, resetScroll, 0, targets...)
+}
+
+// readCommitQueries reads targets' commits. Above zero, held is how many of the
+// one target's commits stay, the read starting at the last of them.
+func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int, targets ...int) {
 	if a.session == nil || len(targets) == 0 {
 		return
 	}
@@ -506,6 +512,10 @@ func (a *app) runCommitFilterQueries(selectedHash string, resetScroll bool, targ
 	if filter.Limit <= 0 {
 		filter.Limit = repository.SnapshotCommitLimit
 	}
+	limit := filter.Limit
+	if held > 0 {
+		filter.Skip, filter.Limit = held-1, limit-held+1
+	}
 	session := a.session
 	repositoryGeneration := a.generation
 	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
@@ -529,11 +539,26 @@ func (a *app) runCommitFilterQueries(selectedHash string, resetScroll bool, targ
 					continue
 				}
 				changed = true
+				page := commits
+				if held > 0 && err == nil {
+					// The page starts at the last commit held. Another one there
+					// means the history has moved: read it again from the top.
+					if len(query.matches) < held || len(page) == 0 || page[0].Hash != query.matches[held-1].Hash {
+						a.readCommitQueries(selectedHash, resetScroll, 0, target)
+						continue
+					}
+					page = append(query.matches[:held], page[1:]...)
+				}
 				if statsOnly {
-					query.matches = commits
+					query.matches = page
 					continue
 				}
-				a.publishCommitFilter(target, selectedHash, filter.Limit, resetScroll, commits, err)
+				a.publishCommitFilter(target, selectedHash, limit, resetScroll, page, err)
+				// Growing a long list leaves the shorter one behind, tens of
+				// megabytes of it.
+				if held > commitPageLimit/2 {
+					releaseMemory()
+				}
 			}
 			return changed
 		})
@@ -628,20 +653,31 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 	}
 }
 
-// requestMoreFilteredCommits pages target's filtered history in: Git's log
-// has no offset, so the next page is the same search asked for a larger limit,
-// whose first commits are the ones already shown.
+// commitPageLimit bounds a further page of a long history.
+const commitPageLimit = 100000
+
+// requestMoreFilteredCommits pages target's filtered history in. The page is
+// read after the commits held, so that they are not all read, and held, twice.
+// jj's log cannot start part of the way down, and a search for words may lead
+// with the commit they name: those are asked again for a larger limit.
 func (a *app) requestMoreFilteredCommits(target int) {
 	query := a.commitQueryFor(target)
 	if a.session == nil || query.loading || !query.more {
 		return
 	}
-	// A page is read by asking Git again for more from the top, so growing by a
-	// fixed 50 would read the history again and again as the user scrolls: tens of
-	// thousands of commits would mean hundreds of ever longer reads. Doubling
-	// keeps the whole walk to about twice the commits finally shown.
-	query.limit += max(repository.SnapshotCommitLimit, query.limit)
-	a.runCommitFilterMode(target, commitHashAt(a.visibleCommits(), a.selectedCommit), false)
+	held := len(query.matches)
+	if held == 0 || a.jjMode() || query.applied.Query != "" || query.applied.Limit > 0 {
+		held = 0
+	}
+	// Growing by a fixed 50 would walk the history again and again as the user
+	// scrolls, so pages double until they reach their bound.
+	more := max(repository.SnapshotCommitLimit, query.limit)
+	if held > 0 {
+		more = min(more, commitPageLimit)
+		query.limit = held
+	}
+	query.limit += more
+	a.readCommitQueries(commitHashAt(a.visibleCommits(), a.selectedCommit), false, held, target)
 }
 
 // loadCommitAuthors reads the repository's author names for the filter's
