@@ -13,7 +13,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 )
 
 // codeExplorerDrag stays repository-relative and carries no row index. Virtual
@@ -112,8 +111,11 @@ func (a *app) codeTabMenu(m *ui.Menu, id int, path string, index int, services u
 	m.Item(tr("Close All Tabs")).Disabled(a.code.fileOperationBusy || len(a.code.tabs) == 0).OnClick(a.on(func() {
 		a.queueCodeTabClose(codeTabCloseAll, path)
 	}))
-	m.Separator()
-	a.codeCopyPathItems(m, path, services)
+	// A new file has no path to copy yet.
+	if !isScratchCodePath(path) {
+		m.Separator()
+		a.codeCopyPathItems(m, path, services)
+	}
 }
 
 func (a *app) codeExplorerMenu(m *ui.Menu, item fileTreeRow, services uiServices) {
@@ -587,7 +589,7 @@ func (a *app) rekeyCodeDocument(source, destination string) {
 	document.saveError = ""
 	if document.state != nil {
 		document.state.Label = destination
-		document.state.Buffer.SetLanguage(editor.LanguageFor(destination))
+		document.state.Buffer.SetLanguage(codeDocumentLanguage(document))
 	}
 	if !document.loaded {
 		document.loading = false

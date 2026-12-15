@@ -71,6 +71,9 @@ var errBinaryFile = errors.New("binary file")
 // on disk. A path the session already made absolute, or a frame with no
 // repository, is left as it is.
 func (a *app) workingFilePath(path string) string {
+	if isExternalCodePath(path) {
+		return codePathLabel(path)
+	}
 	if a.snapshot.Root == "" || filepath.IsAbs(path) {
 		return path
 	}

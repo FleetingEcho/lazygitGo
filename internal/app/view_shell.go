@@ -248,6 +248,7 @@ func (a *app) bodyView(topInset float32) {
 	a.codeFileFormModal()
 	a.codeWorkspaceFolderModal()
 	a.codeLanguageDialogView()
+	a.codeLanguagePickerView()
 	a.terminalRenameModal()
 	a.cloneModal()
 	a.bisectFormModal()
@@ -1201,6 +1202,7 @@ func (a *app) statusBar() {
 			// One for the window, as in VS Code, and not one a column: it tells
 			// of the file the focused column shows.
 			shown(func() bool { return a.workspaceTab == sectionCode && a.activeCodeDocument() != nil }, a.codeLanguageServersButton)
+			shown(a.codeLanguageModeShown, a.codeLanguageModeButton)
 			shown(a.working, func() {
 				// The island's ordinary text is muted by design. Ongoing work
 				// must not disappear into it: use a quiet but clearly tinted

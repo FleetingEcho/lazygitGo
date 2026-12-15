@@ -138,6 +138,9 @@ func languageServerProfileEnabled(settings map[string]languageServerSettings, pr
 }
 
 func languageServerProfileForPath(profile languageServerProfile, path string) (string, bool) {
+	if isScratchCodePath(path) {
+		return "", false
+	}
 	if language, ok := profile.Filenames[strings.ToLower(filepath.Base(path))]; ok {
 		return language, true
 	}

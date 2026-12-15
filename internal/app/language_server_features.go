@@ -44,6 +44,9 @@ type languageServerTextPosition struct {
 }
 
 func (a *app) configureGoLanguageDocument(document *codeDocument) {
+	if document != nil && isScratchCodePath(document.path) {
+		return
+	}
 	if document != nil && document.state != nil && a.workspaceTab == sectionCode {
 		// A server that is not enabled yet takes no part below, but its file
 		// still earns the offer to install it. Only a file opened in the Editor
@@ -534,7 +537,12 @@ func (a *app) navigateCodeHistory(back bool) {
 	if current.path != "" {
 		*to = append(*to, current)
 	}
-	if filepath.IsAbs(target.path) {
+	if isScratchCodePath(target.path) {
+		// A new file that was closed since is gone for good.
+		if document := a.code.documents[target.path]; document != nil {
+			a.openCodeDocumentLocation(target.path, document.diskPath, false, target.line, target.column, false)
+		}
+	} else if filepath.IsAbs(target.path) {
 		a.openCodeDocumentLocation(target.path, target.path, true, target.line, target.column, false)
 	} else {
 		a.openCodeLocation(target.path, target.line, target.column)

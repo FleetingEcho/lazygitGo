@@ -378,6 +378,7 @@ func (a *app) pageKeys(bind keyBinder) {
 		}
 		bind(ui.Cmd|ui.Shift, ui.KeyF, shortcut("code/search", cmdShortcutChord()+"+Shift+F", tr("Search files")), a.focusCodeSearch)
 		bind(ui.Cmd|ui.Shift, ui.KeyH, shortcut("code/replace", cmdShortcutChord()+"+Shift+H", tr("Search files")), a.focusCodeReplace)
+		bind(ui.Cmd, ui.KeyN, shortcut("code/new-file", cmdShortcutChord()+"+N", tr("New untitled file")), a.newUntitledCodeFile)
 		bind(ui.Cmd, ui.KeyW, shortcut("code/close-file", cmdShortcutChord()+"+W", tr("Close the active tab")), func() {
 			// An empty column has no tab to close, only itself.
 			if a.code.active == "" {

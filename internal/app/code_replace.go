@@ -68,7 +68,7 @@ func (a *app) codeSearchReplaceDirtyPaths(options workspaceSearchOptions) ([]str
 	slices.Sort(paths)
 	var blocked []string
 	for _, name := range paths {
-		if options.pathIncluded(name) {
+		if !isScratchCodePath(name) && options.pathIncluded(name) {
 			blocked = append(blocked, name)
 		}
 	}

@@ -555,7 +555,7 @@ func (a *app) markdownBase(document *codeDocument) string {
 	if a.location.IsRemote() || a.snapshot.Root == "" || document.blameRevision != "" {
 		return ""
 	}
-	return filepath.Dir(filepath.Join(a.snapshot.Root, filepath.FromSlash(document.path)))
+	return filepath.Dir(a.workingFilePath(document.path))
 }
 
 // markdownImageSettings is how files brought into a Markdown file are treated:

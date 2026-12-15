@@ -931,6 +931,9 @@ func (a *app) recentEntryForOpenFolder() *recentRepository {
 // rememberCodeFile keeps the file the Editor page just opened in the folder's
 // history entry. Nothing is written when it is the file already remembered.
 func (a *app) rememberCodeFile(file string) {
+	if isScratchCodePath(file) {
+		return
+	}
 	r := a.recentEntryForOpenFolder()
 	if r == nil || r.LastFile == file {
 		return
