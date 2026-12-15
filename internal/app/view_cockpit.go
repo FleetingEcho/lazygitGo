@@ -1423,7 +1423,7 @@ func (a *app) cockpitContributorsBody(wide bool) {
 				}
 				cockpitChip(text, color, nil)
 			}
-			switch first := contributorDate(summary.FirstCommit); {
+			switch first := contributorDate(stats.BucketStart); {
 			case stats.Truncated:
 				cockpitChip(trf("latest %s commits read", groupedNumber(summary.TotalCommits)), s.Palette.TextMuted, nil)
 				if state.loading {
@@ -1666,7 +1666,9 @@ func cockpitCommitChart(stats contributorRangeStats) {
 					color = s.Palette.Accent
 				}
 				// The bar and the space above it share the slot's height by ratio.
-				ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0)).Tooltip(bucketTip(stats, index, count)).Children(func() {
+				// The tip follows the pointer: a slot is as tall as the chart, and
+				// a short bar is far below its top.
+				ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0)).Tooltip(bucketTip(stats, index, count)).TooltipFollowsPointer().Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(0), s.Grow(100-percent))
 					ui.Box().Style(s.Width(s.Fill), s.Height(0), s.Grow(percent), s.Radius(2), s.Background(color))
 				})

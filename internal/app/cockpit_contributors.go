@@ -146,12 +146,24 @@ func activeDays(times []int64, from, to int64, zone *time.Location) (days int, l
 // holds a few commits dated years earlier, which would stretch the bars over
 // time that was never read.
 func startOfMost(summary repository.ContributorSummary) int64 {
+	return startAfterOldest(summary, 100)
+}
+
+// startAfterOldest is startOfMost for the oldest 1/outliers of the commits,
+// and the first commit's time when that is fewer than one: a history holds a
+// few commits dated long before it began, by a patch's author date or a clock
+// that was never set (Linux has one at the Unix epoch), which would stretch
+// the bars over years in which nothing happened.
+func startAfterOldest(summary repository.ContributorSummary, outliers int) int64 {
 	const month = 30 * secondsPerDay
 	months := map[int64]int{}
 	for _, contributor := range summary.Contributors {
 		addByMonth(months, contributor.CommitTimes, month)
 	}
-	older := summary.TotalCommits / 100
+	older := summary.TotalCommits / outliers
+	if older == 0 {
+		return summary.FirstCommit
+	}
 	for _, at := range slices.Sorted(maps.Keys(months)) {
 		if older -= months[at]; older < 0 {
 			return at * month
@@ -186,6 +198,9 @@ func computeContributorRange(summary repository.ContributorSummary, period int, 
 		start = summary.FirstCommit
 		if stats.Truncated = summary.Truncated; stats.Truncated {
 			start = max(start, startOfMost(summary))
+		} else {
+			// The few commits dated before it count in the first bar.
+			start = max(start, startAfterOldest(summary, 10000))
 		}
 		span := end - start
 		buckets = 24
