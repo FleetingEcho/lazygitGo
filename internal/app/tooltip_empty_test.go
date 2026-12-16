@@ -167,7 +167,7 @@ func TestCommitDetailTooltipDoesNotStickAfterBlankHeaderClick(t *testing.T) {
 	}
 	// Click in the blank space of the Commit detail header, on the same row
 	// as the copy action, to focus that panel rather than the diff body.
-	h.tester.ClickAt(ui.Point{X: copyButton.X + copyButton.W + 250, Y: copyButton.Y + copyButton.H/2})
+	h.tester.ClickAt(ui.Point{X: copyButton.X + copyButton.W + 150, Y: copyButton.Y + copyButton.H/2})
 	if info, focused := focusedButton(h); !focused || info.Name != "Copy commit hash" {
 		t.Fatalf("blank header click did not preserve the keyboard starting point: %+v", info)
 	}

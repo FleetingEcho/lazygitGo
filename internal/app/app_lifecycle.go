@@ -27,7 +27,7 @@ func newApp(opener repositoryOpener) *app {
 		selectedFile:                -1,
 		review:                      newReviewUIState(),
 		fileTreeMode:                true,
-		filePaneWidth:               400,
+		filePaneWidth:               450,
 		navPaneWidth:                navPaneDefault,
 		selectedCommit:              -1,
 		selectedRebaseStep:          -1,

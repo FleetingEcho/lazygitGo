@@ -359,11 +359,35 @@ func (a *app) settingsBody() {
 
 func (a *app) settingsPages() {
 	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(18)).Children(func() {
-		ui.Column().Style(s.Width(158), s.NoShrink(true), s.Gap(4), s.Padding(7),
+		collapsed := func() bool { trackUI(); return a.settingsUI.navCollapsed }
+		ui.Column().Style(s.NoShrink(true), s.Gap(4), s.Padding(7),
 			s.Background(s.Palette.Surface.Alpha(0.55)),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 6) })).Children(func() {
-			ui.Text(tr("PREFERENCES")).Style(smallText(3), s.FontWeight(s.Bold),
-				s.TextColor(s.Palette.TextMuted), s.Padding(4, 8, 9))
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 6) }),
+			s.Dynamic(func() s.Attr {
+				if collapsed() {
+					return s.Width(58)
+				}
+				return s.Width(176)
+			})).Children(func() {
+			// The same fold as the workspace sidebar: the header's toggle
+			// shrinks the list to its icons and brings the names back.
+			ui.DynamicOn(live(collapsed), func(folded bool) {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(2, 2, 6)).Children(func() {
+					if !folded {
+						ui.Text(tr("PREFERENCES")).Style(smallText(3), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.Padding(0, 6))
+					} else {
+						ui.Spacer().Style(s.Grow(1))
+					}
+					label := "Collapse settings menu"
+					if folded {
+						label = "Expand settings menu"
+					}
+					paneCollapseButton(&a.settingsUI.navCollapsed, label)
+					if folded {
+						ui.Spacer().Style(s.Grow(1))
+					}
+				})
+			})
 			a.settingsPageButton(settingsPageAppearance, themeIcon, "Appearance")
 			a.settingsPageButton(settingsPageTypography, fontIcon, "Typography")
 			a.settingsPageButton(settingsPageBehavior, commitIcon, "Behavior")
@@ -419,10 +443,24 @@ func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
 		return a.settingsUI.page == page || page == settingsPageEditor && a.settingsUI.page == settingsPageCodeEditor
 	}
 	button := navButtonBase().Label(trf("%s settings", tr(label))).Checked(liveBool(selected))
-	button.Style(s.Width(s.Fill), s.Height(40), s.Padding(9, 10), s.Gap(10), s.Align(s.Center),
+	folded := func() bool { trackUI(); return a.settingsUI.navCollapsed }
+	button.Tooltip(live(func() string {
+		if folded() {
+			return tr(label)
+		}
+		return ""
+	}))
+	button.Style(s.Width(s.Fill), s.Height(36), s.Padding(8, 10), s.Gap(10), s.Align(s.Center),
+		s.Dynamic(func() s.Attr {
+			if folded() {
+				return s.Justify(s.Center)
+			}
+			return s.Justify(s.Start)
+		}),
 		restyled(func(t *ui.Theme) s.Attr {
 			if selected() {
-				return s.Of(s.Radius(t.Radius+2), s.Background(t.Accent.Alpha(0.13)), s.TextColor(t.Accent))
+				return s.Of(s.Radius(t.Radius+2), s.Background(t.Accent), s.TextColor(t.AccentText),
+					s.Hover(s.Background(t.AccentHover)))
 			}
 			return s.Of(s.Radius(t.Radius+2), s.Hover(s.Background(t.SurfaceHover)))
 		}))
@@ -436,10 +474,9 @@ func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
 		a.settingsUI.searchQuery = ""
 	}))
 	button.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(16))
-		ui.Text(tr(label)).Style(s.Grow(1), s.SingleLine(true))
-		ui.Show(liveBool(selected), func() {
-			ui.Box().Style(s.Width(5), s.Height(5), s.Radius(3), s.Background(s.Palette.Accent))
+		ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true))
+		ui.Show(liveBool(func() bool { return !folded() }), func() {
+			ui.Text(tr(label)).Style(s.Grow(1), s.SingleLine(true))
 		})
 	})
 }

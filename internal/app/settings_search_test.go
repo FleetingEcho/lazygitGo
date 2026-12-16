@@ -157,3 +157,35 @@ func TestSettingsSearchScrollsToTheChosenOption(t *testing.T) {
 		t.Fatalf("the chosen option is not on screen: %+v", shown.Bounds)
 	}
 }
+
+// The page list folds to its icons and opens again, as the workspace sidebar
+// does, and keeps every page reachable by its name.
+func TestSettingsPageListCollapsesToIcons(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.openSettings()
+	h.refresh()
+	if !h.tester.HasText("Appearance") || !h.tester.HasText("PREFERENCES") {
+		t.Fatalf("the page list is not spelled out: %q", h.texts())
+	}
+	if err := h.tester.Click("Collapse settings menu"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !h.app.settingsUI.navCollapsed || h.tester.HasText("PREFERENCES") {
+		t.Fatalf("the list did not fold: %v %q", h.app.settingsUI.navCollapsed, h.texts())
+	}
+	if err := h.tester.Click("Hooks settings"); err != nil {
+		t.Fatalf("a folded page button is unreachable: %v", err)
+	}
+	h.refresh()
+	if h.app.settingsUI.page != settingsPageHooks {
+		t.Fatalf("page = %d", h.app.settingsUI.page)
+	}
+	if err := h.tester.Click("Expand settings menu"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if h.app.settingsUI.navCollapsed || !h.tester.HasText("PREFERENCES") {
+		t.Fatalf("the list did not open again: %q", h.texts())
+	}
+}

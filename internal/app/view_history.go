@@ -716,7 +716,8 @@ func (a *app) historyListHeader() {
 			return !a.jjMode() && !filtered() && !a.historyFilter.defaulted && !a.historyFilter.pending && a.snapshot.Branch != ""
 		}), func() {
 			ui.Row().Children(func() {
-				ui.Badge(tr("All branches")).Tooltip(tr("Showing the commits of every branch. Filter by branch to narrow the list."))
+				ui.Badge(tr("All branches")).Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)).
+					Tooltip(tr("Showing the commits of every branch. Filter by branch to narrow the list."))
 			})
 		})
 	})
