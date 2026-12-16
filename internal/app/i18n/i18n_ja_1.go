@@ -568,6 +568,7 @@ var japanesePart1 = map[string]string{
 	"Commit or stash them first, then come back and check out %s.": "先に変更をコミットまたはスタッシュしてから、%s をチェックアウトしてください。",
 	"Show changes":                        "変更を表示",
 	"Compact rows":                        "コンパクト表示",
+	"Commits only on this branch":         "このブランチにだけあるコミット",
 	"Collapse settings menu":              "設定メニューを折りたたむ",
 	"Expand settings menu":                "設定メニューを展開",
 	"Clear all":                           "すべてクリア",
