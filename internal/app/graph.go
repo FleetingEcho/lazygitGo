@@ -417,7 +417,7 @@ func graphRowInset(rowLanes, lanes int, window graphWindow) float32 {
 // background. Lines run from the row's top edge to its bottom edge, so
 // consecutive rows connect, and the horizontal runs meet at the commit's dot
 // on the row's centre.
-func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, hovered bool, theme *ui.Theme, traced *graphTraced, window graphWindow) {
+func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, hovered, checked bool, theme *ui.Theme, traced *graphTraced, window graphWindow) {
 	// bend is how much of the row a lane transition
 	// takes: VS Code sweeps 80% of it, so a branch leaves its lane in a
 	// long S rather than a short elbow.
@@ -451,6 +451,10 @@ func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, h
 		bg = theme.Accent
 	case hovered:
 		bg = theme.SurfaceHover
+	case checked:
+		// A checked row is tinted (see tintChecked): the fade at the column's
+		// edge must match it, or it shows as a dark bar across the row.
+		bg = theme.Accent.Alpha(0.16).Over(theme.Background)
 	}
 	dim := theme.TextMuted.Alpha(graphTraceDim)
 	column := ui.Rect{X: r.X + graphRowPadX, Y: r.Y, W: window.width(lanes), H: r.H}
