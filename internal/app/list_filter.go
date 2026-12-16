@@ -204,7 +204,7 @@ func (a *app) listFilterChip(state *listFilterState, spec listFilterSpec) {
 			return nil
 		}
 		return state.parts(spec)
-	}, nil)
+	}, func() { clearFilterButton("Clear all filters", func() { a.clearListFilter(state, spec) }) })
 }
 
 func (a *app) applyListFilter(state *listFilterState, spec listFilterSpec) {

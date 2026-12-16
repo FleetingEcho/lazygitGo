@@ -1458,8 +1458,9 @@ func (a *app) changeFileRowButtons(change changeRow) {
 		rowIconButton(trf("Unstage %s", file.Path), "Unstage this file", unstageIcon, func() { a.beginStageFile(file, false) })
 		return
 	}
-	rowIconButton(trf("Stage %s", file.Path), "Stage this file", stageIcon, func() { a.beginStageFile(file, true) })
+	// Discard first, stage last: the safe, usual action stays at the row's edge.
 	rowIconButton(trf("Discard %s", file.Path), "Discard changes", undoIcon, func() { a.confirmDiscardFile(file) })
+	rowIconButton(trf("Stage %s", file.Path), "Stage this file", stageIcon, func() { a.beginStageFile(file, true) })
 }
 
 // displayPathFor is the path a file row shows: the file's name in tree mode,

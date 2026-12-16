@@ -699,9 +699,6 @@ func (a *app) historyListHeader() {
 				})
 			})
 			commitFilterButton("Search and filter the commit list", filtered, func() { a.openCommitFilter(sectionHistory) })
-			ui.Show(live(filtered), func() {
-				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionHistory) })
-			})
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionHistory], "Collapse list pane")
 		})
 		filterBadgeRow(func() []string {
@@ -709,7 +706,9 @@ func (a *app) historyListHeader() {
 				return commitFilterParts(a.historyFilter.applied)
 			}
 			return nil
-		}, nil)
+		}, func() {
+			clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionHistory) })
+		})
 		// Clearing the filter drops the default of the checked-out branch:
 		// the list is every branch's commits, and the page says so.
 		ui.Show(live(func() bool {

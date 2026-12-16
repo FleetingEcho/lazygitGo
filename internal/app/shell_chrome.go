@@ -555,14 +555,14 @@ func (s *shell) windowControlView(label, tip string, icon *ui.SVG, maximize bool
 		button.MaximizeButton()
 	}
 	button.Children(func() {
-		ui.Icon(icon).Style(st.FontSize(13), st.TextColor(st.Palette.TextMuted))
+		ui.Icon(icon).Style(st.FontSize(13), st.TextColor(st.Palette.Text))
 	})
 }
 
 // windowCloseView is the close control, red on hover as every window's is.
 func (s *shell) windowCloseView() {
 	button := chromeButton().Style(st.Width(windowControlSize), st.Height(tabPillHeight),
-		st.TextColor(st.Palette.TextMuted),
+		st.TextColor(st.Palette.Text),
 		st.Hover(st.Background(st.Palette.Danger.Alpha(0.16)), st.TextColor(st.Palette.Danger)))
 	button.Label(tr("Close window")).Tooltip(func() string {
 		trackUI()

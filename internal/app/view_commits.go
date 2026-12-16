@@ -28,7 +28,7 @@ func (a *app) commitHashRowWith(commit repository.Commit, copyLabel string, trai
 			OnClick(handler(func() { a.notifyCopied(services, "commit hash", commit.Hash) }))
 		control.Style(s.Padding(3), s.NoShrink(true))
 		barMember(control)
-		control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted)) })
+		control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
 		if trailing != nil {
 			ui.Box().Style(s.Grow(1))
 			trailing()

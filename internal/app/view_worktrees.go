@@ -1093,7 +1093,7 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 		}
 		control := navButtonBase().Style(s.Padding(3), s.NoShrink(true)).Label(tr("Copy worktree path")).
 			Tooltip(worktree.Path + "\n" + tr("Copy worktree path"))
-		control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted)) })
+		control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text)) })
 		control.OnClick(handler(func() { a.notifyCopied(services, "worktree path", worktree.Path) }))
 	})
 	// The branch line above is about the worktree; the changes below are what is

@@ -458,7 +458,7 @@ func toastCard(toast ui.ToastParts) {
 			})
 		})
 		toast.CloseButton().Label(tr("Dismiss notification")).Style(s.Padding(2)).Children(func() {
-			ui.Icon(closeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Icon(closeIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
 		})
 	})
 }

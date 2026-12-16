@@ -110,9 +110,6 @@ func (a *app) graphListHeader() {
 			ui.Show(live(func() bool { return !a.jjMode() }), a.graphOrderButton)
 			commitFilterButton("Search and filter the commit graph", func() bool { return chosen() && filtered() },
 				func() { a.openCommitFilter(sectionGraph) })
-			ui.Show(live(userFiltered), func() {
-				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionGraph) })
-			})
 			ui.Show(live(func() bool { return roomy() || a.graphMax.on }), func() { a.maximizeGraphButton() })
 			// With the details folded away the list is all there is to show.
 			ui.Show(live(func() bool { return !a.graphDetailCollapsed }), func() {
@@ -160,7 +157,9 @@ func (a *app) graphListHeader() {
 				}
 			})
 			// The filter's own badges have a line of their own.
-			filterBadgesOf(state.summary, nil)
+			filterBadgesOf(state.summary, func() {
+				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionGraph) })
+			})
 		})
 	})
 }

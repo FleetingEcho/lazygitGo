@@ -418,10 +418,18 @@ func paneSplitVerticalInCard(size *float32, first, second func()) ui.Element {
 	return paneSplitCore(size, true, false, 0, true, first, second)
 }
 
+// paneSplitVerticalInCardLined is paneSplitVerticalInCard with its divider
+// drawn at rest too, so the two panes read as two: only the grip at its middle
+// waits for the pointer.
+func paneSplitVerticalInCardLined(size *float32, first, second func()) ui.Element {
+	return paneSplitCore(size, true, false, 0, true, first, second, true)
+}
+
 // paneSplitCore is the split every paneSplit* builds; inCard says the split
 // sits inside a card, so its divider's masked ends take the card's color.
 func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
-	inCard bool, first, second func()) ui.Element {
+	inCard bool, first, second func(), restLine ...bool) ui.Element {
+	atRest := len(restLine) > 0 && restLine[0]
 	if !vertical && !percent && secondMin == 0 {
 		secondMin = paneSecondMinWidth
 	}
@@ -509,6 +517,9 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 		active := func() bool { return over.Get() || held.Get() }
 		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr {
 			if !active() {
+				if atRest && vertical {
+					return s.Of(s.Top(shown()), s.Left(paneResizeLineInset), s.Right(paneResizeLineInset), s.Height(1), s.Background(s.Palette.Border))
+				}
 				return s.Of(s.Width(0), s.Height(0))
 			}
 			at := shown()
@@ -638,6 +649,15 @@ func collapsiblePaneSplitVertical(size *float32, collapsed *bool, expandLabel st
 		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) { paneSplitVerticalInCard(v, hide(first), pad(second)) }})
 }
 
+// collapsiblePaneSplitVerticalLined is collapsiblePaneSplitVertical with its
+// divider's line always drawn, only the grip waiting for the pointer.
+func collapsiblePaneSplitVerticalLined(size *float32, collapsed *bool, expandLabel string, first, second func()) {
+	collapsiblePaneSplitWithAxis(collapsed, expandLabel, true, railInset{}, second,
+		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) {
+			paneSplitVerticalInCardLined(v, hide(first), pad(second))
+		}})
+}
+
 // paneSplitter is a split the collapsible panes draw: value is its size in the
 // unit it keeps (DIPs, or a percent of the host when percent), and draw makes
 // the split over a size it is given, which is value itself while it rests.
@@ -727,7 +747,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 			*collapsed = next
 		}))
 		button.Children(func() {
-			ui.Icon(paneCollapsedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+			ui.Icon(paneCollapsedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
 		})
 	}
 	// Side by side panes slide over when toggled; stacked ones switch at once,
@@ -1037,7 +1057,7 @@ func paneCollapseButton(collapsed *bool, label string) ui.Element {
 	// Pressed again while the pane is still sliding shut, it turns it back.
 	button.OnClick(handler(func() { *collapsed = !*collapsed }))
 	button.Children(func() {
-		ui.Icon(paneExpandedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+		ui.Icon(paneExpandedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
 	})
 	return button
 }

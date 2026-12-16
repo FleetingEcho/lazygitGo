@@ -453,7 +453,7 @@ func (a *app) repositoryExternalEditorButton() {
 			Label(tr("Open repository in external editor")).
 			Tooltip(tr("Open this repository in VS Code, Zed, or another editor"))
 		button.Children(func() {
-			ui.Icon(externalLinkIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+			ui.Icon(externalLinkIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text))
 		})
 		button.PopoverMenuButton(a.repositoryExternalEditorMenu)
 		keepStopArrows(button)

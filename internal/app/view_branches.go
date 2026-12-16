@@ -818,7 +818,7 @@ func (a *app) branchPageView() {
 
 // branchPagePanes lays a branch's summary over its commits and the chosen one.
 func (a *app) branchPagePanes(header func(), branch func() repository.Branch) {
-	paneSplitVerticalInCard(&a.branchHeaderHeight, func() {
+	paneSplitVerticalInCardLined(&a.branchHeaderHeight, func() {
 		ui.ScrollView().Label(tr("Branch summary")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 8, 0)).Children(header)
 		})
@@ -851,7 +851,7 @@ func (a *app) branchPagePanes(header func(), branch func() repository.Branch) {
 				if l.stacked {
 					// Side by side, a narrow window leaves the commits a sliver
 					// and the detail cramped, so the two stack instead.
-					collapsiblePaneSplitVertical(&a.branchCommitsHeight, &a.branchCommitsCollapsed,
+					collapsiblePaneSplitVerticalLined(&a.branchCommitsHeight, &a.branchCommitsCollapsed,
 						"Expand commit list", commits, detail)
 					return
 				}
@@ -900,7 +900,7 @@ func (a *app) escapeBranchFullscreen() {
 
 // branchHeaderRoomyWidth is the width the Branches title row needs for every
 // button.
-const branchHeaderRoomyWidth = float32(360)
+const branchHeaderRoomyWidth = float32(300)
 
 // branchListView is the first column: the local branches. It takes the
 // keyboard as the section opens, so the arrows choose a branch and the other
@@ -924,7 +924,7 @@ func (a *app) branchListView() {
 		busy := func() bool { return a.actionBusy }
 		header.Children(func() {
 			ui.Icon(branchesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			ui.Text(tr(a.sectionLabel(sectionBranches))).Style(s.FontWeight(s.Bold), s.Grow(1))
+			ui.Text(tr(a.sectionLabel(sectionBranches))).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 			listRefreshButton(listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
 				busy: busy, run: func() {
 					a.beginRefresh()
@@ -1118,9 +1118,9 @@ func (a *app) branchCommitsKey(branch string) string {
 	if !commitFilterNarrows(a.branchFilter) {
 		return branch
 	}
-	return branch + "\x00" + a.branchFilter.Query + "\x00" + a.branchFilter.Author + "\x00" + a.branchFilter.Path +
-		"\x00" + a.branchFilter.Since.Format(time.RFC3339) +
-		"\x00" + a.branchFilter.Until.Format(time.RFC3339)
+	f := a.branchFilter
+	return strings.Join([]string{branch, f.Query, f.Author, f.Path, f.Since.Format(time.RFC3339), f.Until.Format(time.RFC3339),
+		f.Base, string(f.Walk), strconv.FormatBool(f.Symmetric), strconv.FormatBool(f.NoMerges), f.Raw}, "\x00")
 }
 
 // requestBranchCommits reads the commits of branch when another branch's are
@@ -1454,9 +1454,6 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 				}
 			})
 			commitFilterButton("Search this branch's commits", filtered, func() { a.openCommitFilter(sectionBranches) })
-			ui.Show(live(filtered), func() {
-				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionBranches) })
-			})
 			paneCollapseButton(&a.branchCommitsCollapsed, "Collapse commit list")
 		})
 		filterBadgeRow(func() []string {
@@ -1464,7 +1461,9 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 				return commitFilterParts(a.branchFilter)
 			}
 			return nil
-		}, nil)
+		}, func() {
+			clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionBranches) })
+		})
 		// Clear of the pane's divider, as the header above it is.
 		ui.Show(live(a.commitSelecting), func() {
 			ui.Row().Style(s.Padding(0, 6, 0, 0)).Children(a.commitSelectionBar)

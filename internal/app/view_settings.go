@@ -134,7 +134,7 @@ func (a *app) themeMenuItems(m *ui.Menu) {
 								Label(trf("Delete %s", name)).Tooltip(tr("Delete this custom theme"))
 							button.OnClick(handler(func() { a.confirmDeleteCustomTheme(name) }))
 							button.Children(func() {
-								ui.Icon(trashIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+								ui.Icon(trashIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 							})
 						})
 					})

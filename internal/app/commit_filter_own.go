@@ -23,12 +23,11 @@ func (a *app) commitFilterOwnCommits(draft *repository.CommitFilter,
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 		if a.filterTargetBranches() {
-			// The Branches page reads one branch already, so it shows just the
-			// base and the switch for merges.
-			card(func() {
-				a.commitFilterBaseField(draft, field, popup, option)
-				a.commitFilterOwnCommitsControls(draft, false)
-			})
+			// The Branches page reads one branch already, so it has no branch to
+			// choose; the base, the way of walking and the merge switches are
+			// the Graph's own.
+			card(func() { a.commitFilterBaseField(draft, field, popup, option) })
+			card(func() { a.commitFilterWalk(draft) })
 			return
 		}
 		// A revision expression replaces the branch and the base, which dim
@@ -67,7 +66,7 @@ func (a *app) commitFilterInternalRefs(draft *repository.CommitFilter) {
 			info := navButtonBase().Label(tr("About internal recovery refs")).Tooltip(tooltip)
 			info.Style(s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center),
 				s.Hover(s.Background(s.Palette.SurfaceHover)))
-			info.Children(func() { ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted)) })
+			info.Children(func() { ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text)) })
 		})
 	})
 }

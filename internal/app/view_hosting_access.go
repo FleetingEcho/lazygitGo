@@ -243,7 +243,7 @@ func (a *app) hostingAccessCard(account hostingAccount, selected, hostMatch bool
 			}
 		}))
 		usage.Style(s.Width(30), s.Height(30), s.Align(s.Center), s.Justify(s.Center), rounded(0), s.Hover(s.Background(s.Palette.SurfaceHover)))
-		usage.Children(func() { ui.Icon(selectCommitsIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted)) })
+		usage.Children(func() { ui.Icon(selectCommitsIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
 		open := bindFunc(func() bool { return state.usageID == account.ID && state.usageOpen }, func(shown bool) {
 			state.usageOpen = shown
 			if !shown {
