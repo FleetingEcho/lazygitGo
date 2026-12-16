@@ -35,7 +35,9 @@ const (
 )
 
 type pushReviewState struct {
-	open       bool
+	open bool
+	// force: opened to force push, so it shows even when there is nothing to send.
+	force      bool
 	loading    bool
 	fetching   bool
 	fetchError string
@@ -128,12 +130,14 @@ func (a *app) pushReviewAvailable() bool {
 	return ok && !a.settings.SimplePushConfirm && !a.jjMode()
 }
 
-func (a *app) openPushReview(followTags bool) {
+func (a *app) openPushReview(followTags bool) { a.openPushReviewFor(followTags, false) }
+
+func (a *app) openPushReviewFor(followTags, force bool) {
 	if a.actionBusy || a.session == nil || a.confirm != nil || a.pushReview.open {
 		return
 	}
 	token := a.pushReview.token + 1
-	a.pushReview = pushReviewState{open: true, loading: true, token: token, followTags: followTags,
+	a.pushReview = pushReviewState{open: true, loading: true, token: token, followTags: followTags, force: force,
 		commit: pushAllCommits}
 	if branch := a.snapshot.HeadBranch; branch != nil {
 		a.pushReview.quiet = !followTags && branch.Ahead == "0"
@@ -184,13 +188,13 @@ func (a *app) readPushReview(token uint64, session repository.PushReviewSession,
 	current := func() bool {
 		return a.pushReview.open && a.pushReview.token == token && a.generation == generation
 	}
-	followTags := a.pushReview.followTags
+	followTags, force := a.pushReview.followTags, a.pushReview.force
 	go func() {
 		defer a.recoverBackground()
 		review, err := session.PushReview(ctx)
 		// With nothing to send, say so at once, in place of the dialog: asking
 		// the remote first keeps the user waiting to be told the same.
-		clean := err == nil && !followTags && nothingToPush(review)
+		clean := err == nil && !followTags && (nothingToPush(review) || onlyBehind(review) && !force)
 		a.update(func() {
 			if !current() {
 				return
@@ -245,10 +249,33 @@ func nothingToPush(r repository.PushReview) bool {
 	return r.Total == 0 && r.BehindTotal == 0 && len(r.Stack) == 0
 }
 
+// onlyBehind says the remote has commits this branch lacks and this branch has
+// none to send: a push has nothing to do, and the way forward is a pull.
+func onlyBehind(r repository.PushReview) bool {
+	return r.Total == 0 && r.BehindTotal > 0 && len(r.Stack) == 0 && !r.NewBranch
+}
+
 // sayNothingToPush closes the dialog for a short answer. A branch the remote
 // does not have yet can still be created there.
 func (a *app) sayNothingToPush(session repository.PushReviewSession, review repository.PushReview) {
 	a.closePushReview()
+	if onlyBehind(review) {
+		message := trf("Nothing to push: %s has no commit that %s lacks. The remote has %d commits this branch does not.", review.Branch, review.Remote+"/"+review.Target, review.BehindTotal)
+		if review.BehindTotal == 1 {
+			message = trf("Nothing to push: %s has no commit that %s lacks. The remote has 1 commit this branch does not.", review.Branch, review.Remote+"/"+review.Target)
+		}
+		a.askConfirm(confirmRequest{
+			title:        "Nothing to push",
+			message:      message,
+			confirmLabel: "Pull",
+			icon:         pushIcon,
+			run:          a.openPullReview,
+			// Dropping the remote's commits on purpose, after a reset, stays possible.
+			alternativeLabel: "Force push…",
+			alternative:      a.confirmForcePushWithLease,
+		})
+		return
+	}
 	if review.NewBranch {
 		a.askConfirm(confirmRequest{
 			title:        "No new commits",
