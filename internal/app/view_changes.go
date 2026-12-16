@@ -746,7 +746,7 @@ func (a *app) changesSectionView(fill bool) {
 // changeRowHeight is the room a file row is given in a section that does not
 // fill its pane. It is the list's measured rows rounded up, so a section
 // sized by its rows does not clip the last one.
-const changeRowHeight float32 = 36
+const changeRowHeight float32 = 30
 
 // changeHeaderHeight is the room a section header takes: its title, badge and
 // actions, with the padding around them.
@@ -1317,7 +1317,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 	window := ui.Current()
 	element := ui.Row().Label(file.Path).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.MinHeight(changeRowHeight),
 		themed(func(theme *ui.Theme) s.Attr {
-			return s.Padding(5, 8+scrollbarGutter(theme), 5, float32(8+16*change.depth))
+			return s.Padding(3, 8+scrollbarGutter(theme), 3, float32(8+16*change.depth))
 		}))
 	guides.decorateSpaced(element, item, row, func() float32 { return changeRowGap })
 	tintChecked(row, func() bool {
