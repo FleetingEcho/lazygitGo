@@ -361,6 +361,11 @@ func (a *app) openCommitFilter(target int) {
 	} else {
 		query := a.commitQueryFor(target)
 		query.draft = query.applied
+		selectedTab := 0
+		if query.draft.NoMerges || strings.TrimSpace(query.draft.Base) != "" {
+			selectedTab = 1
+		}
+		a.ownCommitsTabSignal().Set(selectedTab)
 	}
 	a.loadCommitAuthors()
 }
@@ -704,8 +709,9 @@ func (a *app) requestMoreFilteredCommits(target int) {
 	a.readCommitQueries(commitHashAt(a.visibleCommits(), a.selectedCommit), false, held, target)
 }
 
-// loadCommitAuthors reads the repository's author names for the filter's
-// choices. A read still in flight is replaced by the newer one.
+// loadCommitAuthors reads the author and co-author identities for the
+// filter's choices, scoped to its history where the repository supports that.
+// A read still in flight is replaced by the newer one.
 func (a *app) loadCommitAuthors() {
 	if a.session == nil {
 		return
@@ -713,13 +719,27 @@ func (a *app) loadCommitAuthors() {
 	session := a.session
 	repositoryGeneration := a.generation
 	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
+	readAuthors := requireHistorySession(session).Authors
+	if a.filterOpen && !a.filterTargetBranches() {
+		// Keep suggestions in the same history the filter reads. Authors from
+		// other branches cannot match this branch even when copied exactly.
+		scoped, ok := session.(interface {
+			AuthorsForScope(context.Context, repository.CommitFilter) ([]string, error)
+		})
+		if ok {
+			draft := a.commitQueryFor(a.filterTarget).draft
+			readAuthors = func(ctx context.Context) ([]string, error) {
+				return scoped.AuthorsForScope(ctx, draft)
+			}
+		}
+	}
 	a.authorsToken++
 	token := a.authorsToken
 	a.authorsLoading = true
 	a.authorsError = ""
 	go func() {
 		defer a.recoverBackground()
-		authors, err := requireHistorySession(session).Authors(ctx)
+		authors, err := readAuthors(ctx)
 		a.update(func() {
 			if repositoryGeneration != a.generation || token != a.authorsToken {
 				return
@@ -837,7 +857,7 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 			recordedField(input.Element).Label(tr("Search messages or commit hashes")).AutoFocus()
 		})
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			titled(personIcon, "Author")
+			titled(personIcon, "Author or co-author")
 			combo := ui.ComboboxBase(bind(&draft.Author))
 			combo.Input.Placeholder(tr("Any author"))
 			recordedInput(combo.Input.Element).Label(tr("Filter by author")).Style(field)
@@ -887,12 +907,10 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 			input.OnSubmit(handler(a.applyCommitFilter))
 			recordedField(input.Element).Label(tr("Filter by path"))
 		})
-		// The branch and the base the filter reads, and the merges left out
-		// of them: one section, so a branch is compared with the ref it was
-		// cut from. A branch's commit list is already one branch, so only the
-		// pages that read many choose which branch.
-		a.commitFilterOwnCommits(draft, titled, field, popup, option)
 		a.commitFilterTimeRange(draft)
+		// The branch and the base the filter reads, and the merges left out
+		// of them: the advanced part comes last, inside its own surface.
+		a.commitFilterOwnCommits(draft, field, popup, option)
 		a.commitFilterStatus(draft)
 	})
 }
