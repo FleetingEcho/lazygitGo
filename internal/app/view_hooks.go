@@ -891,15 +891,19 @@ func (a *app) hookRows() {
 								}
 								hookChip(string(event), color)
 							}
-							hookGitChip(h)
+							a.hookGitChip(h)
 						})
 						ui.Text(hookScopeText(h)).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(hookScopeText(h))
 					})
 				})
 				// The actions appear under the pointer. Their room is always kept, so
 				// the row does not change size as the pointer crosses it.
-				ui.Row().Style(s.Width(4*26+3*2), s.NoShrink(true), s.Gap(2), s.Justify(s.End)).Children(func() {
+				ui.Row().Style(s.Width(6*26+5*2), s.NoShrink(true), s.Gap(2), s.Justify(s.End)).Children(func() {
 					ui.Show(hovered.Get, func() {
+						flatIconButton("Install in Git", "Run this hook in this repository's Git hooks too, so the command line and agents are checked", gitInitIcon, 14, 5,
+							func() bool { return !a.gitCanInstall(h) }, func() { a.confirmInstallHookInGit(h) })
+						flatIconButton("Remove from Git", "Take this hook out of this repository's Git hooks. It keeps working in lazygitGo.", abortIcon, 14, 5,
+							func() bool { return !a.gitCanRemove(h) }, func() { a.confirmRemoveHookFromGit(h) })
 						flatIconButton("Test hook", "Run only this hook on the current branch and see what it says", playIcon, 14, 5,
 							func() bool { trackUI(); return !a.hooksAvailable() }, func() { a.openHookTest(&h) })
 						flatIconButton("Download hook", "Save this hook as a JSON file", exportIcon, 14, 5, nil, func() { a.downloadHook(h) })

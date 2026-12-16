@@ -55,7 +55,7 @@ func hookAndFilterCommandSpecs() []commandSpec {
 				return state
 			}, Run: run(func(a *app) {
 				hooksPage(a)
-				a.confirmInstallGitHooks()
+				a.confirmInstallAllInGit()
 			})},
 		{ID: "hooks/git-remove", Label: "Remove Git hooks", Detail: "Take lazygitGo's hook files out of this repository's Git hooks",
 			Keywords: []string{"hooks", "git hooks", "uninstall", "remove", "pre-push", "commit-msg"}, Group: commandGroupApplication, Glyph: hookIcon,
@@ -67,7 +67,7 @@ func hookAndFilterCommandSpecs() []commandSpec {
 				return state
 			}, Run: run(func(a *app) {
 				hooksPage(a)
-				a.confirmRemoveGitHooks()
+				a.confirmRemoveAllFromGit()
 			})},
 		{ID: "hooks/toggle", Label: "Turn hooks on or off", Detail: "Switch every hook off or back on without losing them",
 			Keywords: []string{"hooks", "disable", "enable", "toggle", "off"}, Group: commandGroupApplication, Glyph: hookIcon,

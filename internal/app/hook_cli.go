@@ -84,6 +84,17 @@ func runGitHook(ctx context.Context, name string, args []string, stdin io.Reader
 	if settings.Hooks == nil {
 		run.list = defaultHooks
 	}
+	// A hook file runs the hooks it was written for; one written before a hook
+	// could be chosen runs them all.
+	if ids, ok := os.LookupEnv(repository.GitHookIDsEnv); ok {
+		var chosen []hooks.Hook
+		for _, h := range run.list {
+			if slices.Contains(strings.Split(ids, ","), h.ID) {
+				chosen = append(chosen, h)
+			}
+		}
+		run.list = chosen
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return letThrough(err)
