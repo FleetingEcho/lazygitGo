@@ -376,7 +376,7 @@ func (a *app) confirmForcePushWithLease() {
 	}
 	// The dialog shows what a force push would remove.
 	if a.pushReviewAvailable() {
-		a.openPushReview(false)
+		a.openPushReviewFor(false, true)
 		return
 	}
 	branch := a.snapshot.Branch
