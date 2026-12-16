@@ -161,7 +161,6 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 		message:      trf("Merge %s into %s?", branchDisplay(branch), currentBranch),
 		detail:       "Git will create a merge commit when a fast-forward is not possible.",
 		confirmLabel: "Merge",
-		closable:     true,
 	}
 	chosen := new(int)
 	// What the preview found, and the ways past it the user ticked. They are

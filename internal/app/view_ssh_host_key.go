@@ -43,6 +43,7 @@ func (a *app) sshHostKeyModal() {
 							ui.Text(tr("Verify SSH host key")).Style(s.FontSize(19), s.FontWeight(s.Bold))
 							ui.Text(tr("This host is not in your known hosts yet")).Style(s.TextColor(s.Palette.TextMuted))
 						})
+						iconButton("Close", "Escape", closeIcon, nil, func() { a.respondSSHHostKey(false) })
 					})
 					ui.Text(address).Tooltip(address).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 					ui.Column().Style(s.Gap(5), s.Padding(12), s.Background(s.Palette.Surface), s.BorderWidth(1),

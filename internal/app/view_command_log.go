@@ -42,10 +42,12 @@ func (a *app) commandLogModal() {
 				ui.Divider()
 				a.commandLogTabs()
 				ui.Show(live(func() bool { return a.commandLogNotifications }), a.notificationLog, func() {
-					a.commandLogTools()
-					a.commandLogBody()
-					ui.Divider()
-					a.commandLogFooter()
+					ui.Show(live(func() bool { return a.commandLogHooks }), a.hookHistory, func() {
+						a.commandLogTools()
+						a.commandLogBody()
+						ui.Divider()
+						a.commandLogFooter()
+					})
 				})
 			})
 		})
@@ -72,26 +74,31 @@ func (a *app) commandLogHeader() {
 				if a.commandLogNotifications {
 					return tr("Notifications for this workspace.")
 				}
+				if a.commandLogHooks {
+					return tr("Every time the push hooks ran, for a push or for a test.")
+				}
 				return tr("Git, hosting and custom commands run in this workspace, with what they printed.")
 			})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
-		ui.Show(live(func() bool { return a.commandLogNotifications }), func() {
-			notificationCopyButton("Copy notifications", func() string {
-				var blocks []string
-				for _, record := range a.visibleNotifications() {
-					blocks = append(blocks, record.copyText())
-				}
-				return strings.Join(blocks, "\n\n")
-			}, func() bool { return len(a.visibleNotifications()) == 0 })
-		}, func() {
-			ui.Badge(live(func() string { return strconv.Itoa(len(a.commandLogVisibleEntries())) })).Label(tr("Matching commands"))
-			iconButton("Copy log", "Copy every command and its output", copyIcon, none, func() {
-				entries := a.commandLogVisibleEntries()
-				services.WriteClipboard(formatCommandLog(entries))
-				a.notify("success", "Copied command log", trf("%d commands", len(entries)))
-			})
-			iconButton("Clear log", "Clear the command log", trashIcon, none, func() {
-				a.confirmClearCommandLog(len(a.commandLogVisibleEntries()))
+		ui.Show(live(func() bool { return a.commandLogHooks }), func() {}, func() {
+			ui.Show(live(func() bool { return a.commandLogNotifications }), func() {
+				notificationCopyButton("Copy notifications", func() string {
+					var blocks []string
+					for _, record := range a.visibleNotifications() {
+						blocks = append(blocks, record.copyText())
+					}
+					return strings.Join(blocks, "\n\n")
+				}, func() bool { return len(a.visibleNotifications()) == 0 })
+			}, func() {
+				ui.Badge(live(func() string { return strconv.Itoa(len(a.commandLogVisibleEntries())) })).Label(tr("Matching commands"))
+				iconButton("Copy log", "Copy every command and its output", copyIcon, none, func() {
+					entries := a.commandLogVisibleEntries()
+					services.WriteClipboard(formatCommandLog(entries))
+					a.notify("success", "Copied command log", trf("%d commands", len(entries)))
+				})
+				iconButton("Clear log", "Clear the command log", trashIcon, none, func() {
+					a.confirmClearCommandLog(len(a.commandLogVisibleEntries()))
+				})
 			})
 		})
 		iconButton("Close command log", "Escape", closeIcon, nil, a.closeCommandLog)
@@ -425,6 +432,7 @@ func (a *app) commandLogEntryMenu(entry repository.CommandEntry) {
 func (a *app) commandLogFooter() {
 	more := func() bool { return a.commandLogLimit < len(a.commandLogVisibleEntries()) }
 	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		a.downloadLogButton()
 		ui.Text(live(func() string {
 			total := len(a.commandLogVisibleEntries())
 			if shown := min(a.commandLogLimit, total); shown < total {
@@ -447,6 +455,24 @@ func commandCount(count int) string {
 		return tr("1 command")
 	}
 	return trf("%d commands", count)
+}
+
+// downloadLogButton is the button at the bottom left of every tab of the log.
+// It says it saves only the tab shown.
+func (a *app) downloadLogButton() {
+	flatIconButton("Download this tab's log", "Downloads only the tab you are looking at, as a .log file", downloadIcon, 15, 5,
+		func() bool { trackUI(); return a.commandLogTabEmpty() }, a.downloadLogTab)
+}
+
+// commandLogTabEmpty reports that the tab shown has nothing to save.
+func (a *app) commandLogTabEmpty() bool {
+	switch a.commandLogTab() {
+	case commandLogTabNotifications:
+		return len(a.visibleNotifications()) == 0
+	case commandLogTabHooks:
+		return len(a.hooksRun.log) == 0
+	}
+	return len(a.commandLogVisibleEntries()) == 0
 }
 
 // formatCommandLog includes full local timestamps as well as the complete

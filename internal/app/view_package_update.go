@@ -113,7 +113,8 @@ func (s *shell) packageUpdateDialog() {
 				themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + 4) })).Children(func() {
 			ui.Row().Style(st.Gap(10), st.Align(st.Center)).Children(func() {
 				ui.Icon(updateIcon).Style(st.FontSize(20), st.TextColor(st.Palette.Accent))
-				ui.Text(tr("Software update")).Style(st.FontSize(19), st.FontWeight(st.Bold))
+				ui.Text(tr("Software update")).Style(st.FontSize(19), st.FontWeight(st.Bold), st.Grow(1))
+				iconButton("Close", "Escape", closeIcon, func() bool { return p.installing }, func() { closeDialog() })
 			})
 			switch {
 			case p.checking:

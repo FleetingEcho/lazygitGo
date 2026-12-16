@@ -57,8 +57,6 @@ type confirmRequest struct {
 	// informational shows the dialog as a statement, in the success color, with
 	// a close button at its top right: there is nothing to decide.
 	informational bool
-	// closable adds a close button at the dialog's top right, as Escape.
-	closable bool
 	// icon, when set, stands for the action in place of the usual icon.
 	icon *ui.SVG
 }
@@ -182,9 +180,9 @@ func (a *app) confirmDialog(request *confirmRequest) {
 					ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
 				})
 				ui.Text(request.title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
-				if request.informational || request.closable {
-					iconButton("Close", "Escape", closeIcon, nil, a.cancelConfirm)
-				}
+				// Room for the corner button, which is placed last below so a
+				// question still starts focused on Cancel.
+				ui.Box().Style(s.Width(34), s.NoShrink(true))
 			})
 			ui.Text(live(func() string { return request.message })).Style(s.FontSize(15))
 			if request.input != nil {
@@ -234,16 +232,19 @@ func (a *app) confirmDialog(request *confirmRequest) {
 					ui.Text(label).Style(muted)
 				})
 			})
-			ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Padding(4, 0)).Children(func() {
-				// A statement has one way out besides its close button.
-				if !request.informational {
-					dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.cancelConfirm))
-				}
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(4, 0)).Children(func() {
+				// The other way out stands apart at the left; Cancel and the
+				// action keep the right.
 				if request.alternativeLabel != "" {
 					dialogSecondaryButton(request.alternativeLabel).OnClick(handler(func() {
 						a.confirm = nil
 						request.alternative()
 					}))
+				}
+				ui.Spacer().Style(s.Grow(1))
+				// A statement has one way out besides its close button.
+				if !request.informational {
+					dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.cancelConfirm))
 				}
 				button := navPrimaryButton(request.confirmLabel).
 					Disabled(liveBool(func() bool { return request.disabled })).OnClick(handler(a.acceptConfirm))
@@ -251,6 +252,9 @@ func (a *app) confirmDialog(request *confirmRequest) {
 					button.Style(s.Background(s.Palette.Danger), s.TextColor(accentText(theme.Danger)))
 				}
 			})
+			// Every dialog can be closed from its top right corner.
+			iconButton("Close", "Escape", closeIcon, nil, a.cancelConfirm).
+				Style(s.Position(s.Absolute), s.Top(14), s.Right(14))
 		})
 	})
 }

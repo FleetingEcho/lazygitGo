@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strconv"
@@ -17,7 +18,11 @@ import (
 // hookFormState is the Hooks page's add and edit form, and the other panels
 // it opens above the list.
 type hookFormState struct {
-	open, gallery, importing, confirmReset bool
+	open, gallery, importing, confirmReset, test bool
+	// jsonMode shows the hook as JSON in place of the fields; jsonText is that
+	// text, and enabled is whether the hook is on.
+	jsonMode, enabled bool
+	jsonText          string
 	// edit is the index of the hook being edited, -1 for a new one.
 	edit     int
 	kind     hooks.Kind
@@ -161,10 +166,17 @@ func (a *app) closeHookForm() {
 func (a *app) openHookForm(index int, kind hooks.Kind) {
 	h := hooks.Template(kind)
 	list := a.hookList()
-	form := hookFormState{open: true, edit: -1}
+	edit := -1
 	if index >= 0 && index < len(list) {
-		h, form.edit = list[index], index
+		h, edit = list[index], index
 	}
+	a.settingsUI.hookForm = hookFormFrom(h, edit)
+}
+
+// hookFormFrom is the form holding hook h, which is the one at edit in the list
+// or, with -1, a new one.
+func hookFormFrom(h hooks.Hook, edit int) hookFormState {
+	form := hookFormState{open: true, edit: edit, enabled: h.Enabled}
 	form.kind, form.name, form.severity = h.Kind, h.Name, h.Severity
 	form.branches, form.remotes = strings.Join(h.Branches, ", "), strings.Join(h.Remotes, ", ")
 	form.allow, form.patterns, form.words = h.Params[hooks.ParamAllow], h.Params[hooks.ParamPatterns], h.Params[hooks.ParamWords]
@@ -175,10 +187,12 @@ func (a *app) openHookForm(index int, kind hooks.Kind) {
 	if h.Kind == hooks.KindCommand {
 		form.timeout = strconv.Itoa(h.Timeout)
 	}
-	a.settingsUI.hookForm = form
+	return form
 }
 
-func (a *app) submitHookForm() {
+// hookFromForm is the hook the form describes, and the list it joins. A form
+// that does not hold a valid hook says why and gives none.
+func (a *app) hookFromForm() (hooks.Hook, []hooks.Hook, bool) {
 	form := &a.settingsUI.hookForm
 	list := a.editableHooks()
 	h := hooks.Template(form.kind)
@@ -209,31 +223,31 @@ func (a *app) submitHookForm() {
 		if pattern := strings.TrimSpace(form.regex); pattern != "" {
 			if _, err := regexp.Compile(pattern); err != nil {
 				form.err = trf("That pattern is not valid: %s", err.Error())
-				return
+				return h, list, false
 			}
 		}
 		set(hooks.ParamRegex, form.regex)
 		if n, err := strconv.Atoi(strings.TrimSpace(form.maxSubject)); strings.TrimSpace(form.maxSubject) != "" && (err != nil || n < 0) {
 			form.err = tr("The longest subject must be a number, or 0 for no limit.")
-			return
+			return h, list, false
 		}
 		set(hooks.ParamMaxSubject, form.maxSubject)
 	case hooks.KindCount:
 		if n, err := strconv.Atoi(strings.TrimSpace(form.max)); err != nil || n < 1 {
 			form.err = tr("Enter how many commits a push may carry, at least 1.")
-			return
+			return h, list, false
 		}
 		set(hooks.ParamMax, form.max)
 	case hooks.KindCommand:
 		h.Command = strings.TrimSpace(form.command)
 		if h.Command == "" {
 			form.err = tr("Enter the command to run.")
-			return
+			return h, list, false
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(form.timeout))
 		if err != nil || n < 1 || n > hooks.MaxCommandTime {
 			form.err = trf("Enter the seconds the command may take, from 1 to %d.", hooks.MaxCommandTime)
-			return
+			return h, list, false
 		}
 		h.Timeout = n
 	}
@@ -242,15 +256,26 @@ func (a *app) submitHookForm() {
 	} else {
 		h.Params = nil
 	}
+	h.Enabled = form.enabled
+	form.err = ""
+	return h, list, true
+}
+
+func (a *app) submitHookForm() {
+	form := &a.settingsUI.hookForm
+	h, list, ok := a.hookFromForm()
+	if !ok {
+		return
+	}
 	if form.edit >= 0 && form.edit < len(list) {
-		h.ID, h.Enabled = list[form.edit].ID, list[form.edit].Enabled
+		h.ID = list[form.edit].ID
 		list[form.edit] = h
 	} else {
 		taken := map[string]bool{}
 		for _, other := range list {
 			taken[other.ID] = true
 		}
-		h.ID, h.Enabled = hooks.NewID(taken), true
+		h.ID = hooks.NewID(taken)
 		list = append(list, h)
 	}
 	a.closeHookForm()
@@ -319,6 +344,11 @@ func (a *app) hooksSettings() {
 		}, func() {
 			iconButton("Copy hooks", "Copy every hook to the clipboard as JSON", copyIcon, nil, a.copyHooks)
 		}, func() {
+			iconButton("Test hooks", "Run the enabled hooks on the branch that is checked out", playIcon,
+				func() bool { trackUI(); return !a.hooksAvailable() }, func() {
+					a.openHookTest(nil)
+				})
+		}, func() {
 			iconButton("Reset hooks", "Go back to the built-in hooks", refreshIcon, nil, func() {
 				a.closeHookForm()
 				a.settingsUI.hookForm.confirmReset = true
@@ -342,9 +372,6 @@ func (a *app) hooksSettings() {
 			data, _ := json.Marshal(a.hookList())
 			return string(data)
 		}), func(string) { a.hookRows() })
-
-		a.hookTestPanel()
-		a.hookLogPanel()
 	})
 }
 
@@ -352,7 +379,7 @@ func (a *app) hooksSettings() {
 func (a *app) hookDialogOpen() bool {
 	trackUI()
 	f := a.settingsUI.hookForm
-	return f.gallery || f.importing || f.open || f.confirmReset
+	return f.gallery || f.importing || f.open || f.confirmReset || f.test
 }
 
 // hookDialog shows the dialog the Hooks page asked for, over Settings.
@@ -362,6 +389,8 @@ func (a *app) hookDialog() {
 		trackUI()
 		f := a.settingsUI.hookForm
 		switch {
+		case f.test:
+			return 4
 		case f.open:
 			return 3
 		case f.importing:
@@ -379,6 +408,8 @@ func (a *app) hookDialog() {
 			a.hookImport()
 		case 3:
 			a.hookForm()
+		case 4:
+			a.hookTestDialog()
 		default:
 			a.hookReset()
 		}
@@ -417,6 +448,9 @@ func (a *app) hookPanel(build func()) {
 				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(0, 6, 0, 0)).Children(build)
 				})
+				// Last, so the first focus is the dialog's own, not its corner.
+				iconButton("Close", "Escape", closeIcon, nil, a.closeHookForm).
+					Style(s.Position(s.Absolute), s.Top(14), s.Right(14))
 			})
 		})
 	}
@@ -424,10 +458,7 @@ func (a *app) hookPanel(build func()) {
 
 func (a *app) hookGallery() {
 	a.hookPanel(func() {
-		ui.Row().Style(s.Align(s.Center)).Children(func() {
-			ui.Text(tr("Add a hook")).Style(s.FontWeight(s.Bold), s.Grow(1))
-			flatIconButton("Close", "Close the list of checks", closeIcon, 14, 5, nil, a.closeHookForm)
-		})
+		ui.Text(tr("Add a hook")).Style(s.FontWeight(s.Bold), s.Padding(0, 34, 0, 0))
 		for _, kind := range hooks.Kinds {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Padding(8, 10),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
@@ -459,7 +490,6 @@ func (a *app) hookImport() {
 }
 
 func (a *app) hookForm() {
-	form := &a.settingsUI.hookForm
 	editing := func() bool { trackUI(); return a.settingsUI.hookForm.edit >= 0 }
 	a.hookPanel(func() {
 		ui.Text(live(func() string {
@@ -468,8 +498,122 @@ func (a *app) hookForm() {
 				return trf("Edit hook: %s", name)
 			}
 			return trf("Add hook: %s", name)
-		})).Style(s.FontWeight(s.Bold))
-		ui.Text(hookKindHint(form.kind)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})).Style(s.FontWeight(s.Bold), s.Padding(0, 34, 0, 0))
+		ui.Text(live(func() string { return hookKindHint(a.settingsUI.hookForm.kind) })).
+			Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		recordedInput(ui.Tabs(bindFunc(func() int {
+			trackUI()
+			if a.settingsUI.hookForm.jsonMode {
+				return 1
+			}
+			return 0
+		}, a.showHookFormTab), tr("Form"), tr("JSON")).Element)
+		ui.DynamicOn(live(func() bool { return a.settingsUI.hookForm.jsonMode }), func(asJSON bool) {
+			if asJSON {
+				a.hookJSONFields()
+			} else {
+				a.hookFormFields()
+			}
+		})
+		ui.Show(live(func() bool { return a.settingsUI.hookForm.err != "" }), func() {
+			ui.Text(live(func() string { return a.settingsUI.hookForm.err })).Style(s.TextColor(s.Palette.Danger))
+		})
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeHookForm))
+			ui.DynamicOn(live(editing), func(editing bool) {
+				label := "Add hook"
+				if editing {
+					label = "Save hook"
+				}
+				navPrimaryButton(tr(label)).OnClick(handler(func() {
+					if a.settingsUI.hookForm.jsonMode {
+						a.submitHookJSON()
+						return
+					}
+					a.submitHookForm()
+				}))
+			})
+		})
+	})
+}
+
+// showHookFormTab moves between the fields and the JSON of the hook. The JSON
+// is only taken up while it is valid: a text with an error is left behind and
+// the fields stay as they were.
+func (a *app) showHookFormTab(tab int) {
+	form := &a.settingsUI.hookForm
+	switch {
+	case tab == 1 && !form.jsonMode:
+		h, _, ok := a.hookFromForm()
+		if !ok {
+			return
+		}
+		if form.edit >= 0 {
+			if list := a.hookList(); form.edit < len(list) {
+				h.ID = list[form.edit].ID
+			}
+		}
+		data, err := json.MarshalIndent(fullHookJSON(h), "", "  ")
+		if err != nil {
+			form.err = safeError(err)
+			return
+		}
+		form.jsonText, form.jsonMode, form.err = string(data), true, ""
+	case tab == 0 && form.jsonMode:
+		if h, ok := parseHookJSON(form.jsonText); ok {
+			*form = hookFormFrom(h, form.edit)
+			return
+		}
+		form.jsonMode, form.err = false, ""
+	}
+}
+
+// parseHookJSON reads one hook from text, and says whether it is one.
+func parseHookJSON(text string) (hooks.Hook, bool) {
+	var h hooks.Hook
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&h) != nil || decoder.More() || !h.Kind.Valid() {
+		return h, false
+	}
+	switch h.Severity {
+	case hooks.Info, hooks.Warn, hooks.Block:
+	default:
+		return h, false
+	}
+	return h, true
+}
+
+// submitHookJSON saves the hook the JSON holds, when it is a valid one. The
+// hook goes through the form's checks, so a value the form would refuse is
+// refused here too and nothing is applied.
+func (a *app) submitHookJSON() {
+	form := &a.settingsUI.hookForm
+	h, ok := parseHookJSON(form.jsonText)
+	if !ok {
+		form.err = tr("That is not one valid hook in JSON: check the kind, the severity and the names of the fields.")
+		return
+	}
+	saved := *form
+	a.settingsUI.hookForm = hookFormFrom(h, form.edit)
+	if _, _, ok := a.hookFromForm(); !ok {
+		saved.err = a.settingsUI.hookForm.err
+		a.settingsUI.hookForm = saved
+		return
+	}
+	a.submitHookForm()
+}
+
+func (a *app) hookJSONFields() {
+	form := &a.settingsUI.hookForm
+	ui.Text(tr("Edit the hook as JSON. It is applied when you save, and only if it is valid; back on Form, nothing has changed.")).
+		Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+	ui.TextArea(bind(&form.jsonText)).Label(tr("Hook JSON")).Style(s.Width(s.Fill), s.MinHeight(260), s.MaxHeight(380)).AutoFocus()
+}
+
+func (a *app) hookFormFields() {
+	form := &a.settingsUI.hookForm
+	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 		field := func(row, hint, placeholder string, value *string) {
 			settingRow(row, hint, func() {
 				input := ui.TextInput(bind(value)).Placeholder(placeholder).OnSubmit(handler(a.submitHookForm))
@@ -507,19 +651,6 @@ func (a *app) hookForm() {
 		}
 		field("Only on branches", "Optional. Patterns such as main or release/*; empty means every branch", "main, release/*", &form.branches)
 		field("Only to remotes", "Optional. Remote names; empty means every remote", "origin", &form.remotes)
-		ui.Show(live(func() bool { return a.settingsUI.hookForm.err != "" }), func() {
-			ui.Text(live(func() string { return a.settingsUI.hookForm.err })).Style(s.TextColor(s.Palette.Danger))
-		})
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-			dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeHookForm))
-			ui.DynamicOn(live(editing), func(editing bool) {
-				label := "Add hook"
-				if editing {
-					label = "Save hook"
-				}
-				navPrimaryButton(tr(label)).OnClick(handler(a.submitHookForm))
-			})
-		})
 	})
 }
 
@@ -530,9 +661,13 @@ func (a *app) hookRows() {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		for i, h := range list {
 			i, h := i, h
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Padding(9, 12),
+			hovered := ui.NewSignal(false)
+			row := ui.Row()
+			row.Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Padding(9, 12),
 				s.Background(s.Palette.Surface.Alpha(0.5)), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
+			row.OnHover(safeEvent(hovered.Set))
+			row.Children(func() {
 				ui.Row().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {
 					enabled := bindFunc(func() bool {
 						for _, current := range a.hookList() {
@@ -548,12 +683,27 @@ func (a *app) hookRows() {
 							ui.Text(h.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 							hookChip(hookSeverityName(h.Severity), hookSeverityColor(h.Severity))
 							hookChip(hookKindName(h.Kind), s.Palette.TextMuted)
+							// When it runs, in Git's own name for the stage.
+							event := h.Event
+							if event == "" {
+								event = hooks.EventPrePush
+							}
+							hookChip(string(event), s.Palette.Accent)
 						})
 						ui.Text(hookScopeText(h)).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(hookScopeText(h))
 					})
 				})
-				flatIconButton("Edit hook", "Change this hook", editIcon, 14, 5, nil, func() { a.openHookForm(i, h.Kind) })
-				flatIconButton("Remove hook", "Remove this hook", trashIcon, 14, 5, nil, func() { a.removeHook(h.ID) })
+				// The actions appear under the pointer. Their room is always kept, so
+				// the row does not change size as the pointer crosses it.
+				ui.Row().Style(s.Width(4*26+3*2), s.NoShrink(true), s.Gap(2), s.Justify(s.End)).Children(func() {
+					ui.Show(hovered.Get, func() {
+						flatIconButton("Test hook", "Run only this hook on the current branch and see what it says", playIcon, 14, 5,
+							func() bool { trackUI(); return !a.hooksAvailable() }, func() { a.openHookTest(&h) })
+						flatIconButton("Download hook", "Save this hook as a JSON file", downloadIcon, 14, 5, nil, func() { a.downloadHook(h) })
+						flatIconButton("Edit hook", "Change this hook", editIcon, 14, 5, nil, func() { a.openHookForm(i, h.Kind) })
+						flatIconButton("Remove hook", "Remove this hook", trashIcon, 14, 5, nil, func() { a.removeHook(h.ID) })
+					})
+				})
 			})
 		}
 	})
@@ -598,62 +748,6 @@ func hookScopeText(h hooks.Hook) string {
 	return strings.Join(parts, " · ")
 }
 
-// hookTestPanel runs the hooks on the current branch, without pushing.
-func (a *app) hookTestPanel() {
-	settingsChoiceCard("Try the hooks", "Check this branch the way a push would, without pushing anything", func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-			iconTextButtonState("Test hooks", "Run the enabled hooks on the branch that is checked out", hookIcon, false,
-				func() bool { trackUI(); return a.hooksRun.testing || !a.hooksAvailable() }, a.runHookTest)
-			ui.Show(live(func() bool { return a.hooksRun.testing }), func() {
-				ui.Spinner().Label(tr("Running the hooks"))
-			})
-		})
-		ui.DynamicOn(live(func() string {
-			return fmt.Sprintf("%v|%s|%q", a.hooksRun.testDone, a.hooksRun.testError, a.hooksRun.testLines)
-		}), func(string) {
-			switch {
-			case a.hooksRun.testError != "":
-				ui.Text(trf("The hooks could not check this branch: %s", a.hooksRun.testError)).Style(s.TextColor(s.Palette.Danger))
-			case a.hooksRun.testDone:
-				ui.Column().Style(s.Gap(3)).Children(func() {
-					ui.Text(trf("Result for %s", a.hooksRun.testBranch)).Style(s.FontWeight(s.Bold))
-					for _, line := range a.hooksRun.testLines {
-						ui.Text(line).Style(smallText(1), s.SingleLine(false))
-					}
-				})
-			}
-		})
-	})
-}
-
-// hookLogPanel lists the latest runs of the hooks on a push.
-func (a *app) hookLogPanel() {
-	settingsChoiceCard("Recent pushes", "What the hooks said about the latest pushes made in this app", func() {
-		ui.DynamicOn(live(func() string {
-			var key strings.Builder
-			for _, entry := range a.hooksRun.log {
-				key.WriteString(entry.when.String() + entry.outcome)
-			}
-			return key.String()
-		}), func(string) {
-			if len(a.hooksRun.log) == 0 {
-				ui.Text(tr("No push has been checked yet.")).Style(s.TextColor(s.Palette.TextMuted))
-				return
-			}
-			for _, entry := range a.hooksRun.log {
-				ui.Row().Style(s.Gap(10), s.Align(s.Center), s.MinWidth(0)).Children(func() {
-					ui.Text(entry.when.Format("15:04")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-					ui.Text(entry.branch).Style(smallText(1), s.SingleLine(true), s.NoShrink(true))
-					hookChip(hookOutcomeName(entry.outcome), hookOutcomeColor(entry.outcome))
-					if len(entry.hooks) > 0 {
-						ui.Text(strings.Join(entry.hooks, ", ")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
-					}
-				})
-			}
-		})
-	})
-}
-
 func hookOutcomeColor(outcome string) s.Color {
 	switch outcome {
 	case "Blocked", "Could not run":
@@ -662,4 +756,162 @@ func hookOutcomeColor(outcome string) s.Color {
 		return s.Palette.Warning
 	}
 	return s.Palette.TextMuted
+}
+
+// downloadHook saves the hook as JSON, in a list, which is what Import hooks
+// takes back.
+func (a *app) downloadHook(h hooks.Hook) {
+	data, err := json.MarshalIndent([]hooks.Hook{h}, "", "  ")
+	if err != nil {
+		a.notifyError(err)
+		return
+	}
+	name := sanitizeOverviewFileName(h.Name)
+	if name == "" {
+		name = "hook"
+	}
+	a.saveFile(tr("Save hook"), name+".json", tr("JSON files"), []string{"json"}, "Saved the hook", func(w io.Writer) error {
+		_, err := w.Write(append(data, '\n'))
+		return err
+	})
+}
+
+// openHookTest opens the test dialog and runs it: the hook given, on the
+// branch that is checked out, or with nil every hook that is on for it. A hook
+// tested by name runs whether or not it is on and wherever it is scoped, as
+// the point is to see what it says.
+func (a *app) openHookTest(only *hooks.Hook) {
+	a.closeHookForm()
+	a.settingsUI.hookForm.test = true
+	if only != nil {
+		one := *only
+		one.Enabled, one.Branches, one.Remotes = true, nil, nil
+		a.runHookTest([]hooks.Hook{one}, only.Name)
+		a.hooksRun.test.again = func() { a.openHookTest(only) }
+		return
+	}
+	a.runHookTest(a.activePushHooks(a.snapshot.Branch), tr("Enabled hooks"))
+	a.hooksRun.test.again = func() { a.openHookTest(nil) }
+}
+
+// hookTestDialog shows the result of testing a hook.
+func (a *app) hookTestDialog() {
+	a.hookPanel(func() {
+		run := func() *hookTestRun { trackUI(); return &a.hooksRun.test }
+		ui.Text(live(func() string { return trf("Test: %s", run().title) })).Style(s.FontWeight(s.Bold), s.Padding(0, 34, 0, 0))
+		ui.Text(live(func() string {
+			return trf("Checks %s the way a push would. Nothing is pushed.", run().branch)
+		})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		ui.DynamicOn(live(func() string {
+			r := run()
+			return fmt.Sprintf("%v|%v|%s|%s|%q", r.running, r.done, r.outcome, r.err, r.lines)
+		}), func(string) {
+			r := run()
+			if r.running {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(14, 0)).Children(func() {
+					ui.Spinner().Label(tr("Running the hooks"))
+					ui.Text(tr("Running the hooks")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+				return
+			}
+			if !r.done {
+				return
+			}
+			outcome, color, icon, summary := r.outcome, hookTestColor(r.outcome), hookIcon, ""
+			switch outcome {
+			case "Passed":
+				summary = trf("A push of %s would go through.", r.branch)
+			case "Noted":
+				summary = tr("A push would go through, and this note would be shown.")
+			case "Asked":
+				summary, icon = tr("A push would stop and ask first."), conflictIcon
+			case "Blocked":
+				summary, icon = tr("A push would be stopped."), conflictIcon
+			default:
+				outcome, summary, icon = "Could not run", r.err, conflictIcon
+			}
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12), s.Background(color.Alpha(0.1)),
+				s.BorderWidth(1), s.BorderColor(color.Alpha(0.5)),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
+					ui.Text(hookOutcomeName(outcome)).Style(s.FontWeight(s.Bold), s.TextColor(color))
+				})
+				ui.Text(summary).Style(s.Width(s.Fill))
+				for _, line := range r.lines {
+					ui.Text(line).Style(smallText(1), s.Width(s.Fill)).Selectable()
+				}
+			})
+		})
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			iconTextButtonState("Run again", "Run the test once more", playIcon, false,
+				func() bool { return run().running }, func() {
+					if again := a.hooksRun.test.again; again != nil {
+						again()
+					}
+				})
+			navPrimaryButton(tr("Close")).OnClick(handler(a.closeHookForm))
+		})
+	})
+}
+
+func hookTestColor(outcome string) s.Color {
+	switch outcome {
+	case "Passed":
+		return s.Palette.Success
+	case "Noted":
+		return s.Palette.Accent
+	case "Asked":
+		return s.Palette.Warning
+	}
+	return s.Palette.Danger
+}
+
+// hookJSONView is a hook with every field written out, the empty ones too, so
+// the JSON tab shows what can be filled in.
+type hookJSONView struct {
+	ID       string            `json:"id"`
+	Name     string            `json:"name"`
+	Kind     hooks.Kind        `json:"kind"`
+	Event    hooks.Event       `json:"event"`
+	Enabled  bool              `json:"enabled"`
+	Severity hooks.Severity    `json:"severity"`
+	Branches []string          `json:"branches"`
+	Remotes  []string          `json:"remotes"`
+	Params   map[string]string `json:"params"`
+	Command  string            `json:"command"`
+	Timeout  int               `json:"timeout"`
+}
+
+func fullHookJSON(h hooks.Hook) hookJSONView {
+	v := hookJSONView{ID: h.ID, Name: h.Name, Kind: h.Kind, Event: h.Event, Enabled: h.Enabled, Severity: h.Severity,
+		Branches: h.Branches, Remotes: h.Remotes, Command: h.Command, Timeout: h.Timeout, Params: map[string]string{}}
+	if v.Event == "" {
+		v.Event = hooks.EventPrePush
+	}
+	if v.Branches == nil {
+		v.Branches = []string{}
+	}
+	if v.Remotes == nil {
+		v.Remotes = []string{}
+	}
+	var keys []string
+	switch h.Kind {
+	case hooks.KindAuthors:
+		keys = []string{hooks.ParamForeignOnly}
+	case hooks.KindIdentity:
+		keys = []string{hooks.ParamAllow}
+	case hooks.KindProtected:
+		keys = []string{hooks.ParamPatterns, hooks.ParamForceOnly}
+	case hooks.KindWIP:
+		keys = []string{hooks.ParamWords}
+	case hooks.KindMessage:
+		keys = []string{hooks.ParamRegex, hooks.ParamMaxSubject}
+	case hooks.KindCount:
+		keys = []string{hooks.ParamMax}
+	}
+	for _, key := range keys {
+		v.Params[key] = h.Params[key]
+	}
+	return v
 }

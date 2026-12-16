@@ -196,7 +196,6 @@ func (a *app) confirmStopCodeSearchIndex() {
 		message:      "Indexing stops now and stays stopped until you start it again from the index button. Code search uses ripgrep meanwhile, which is slower on a large repository. You can clear the index cache anytime in Settings → Cache.",
 		confirmLabel: "Stop indexing",
 		destructive:  true,
-		closable:     true,
 		run:          a.stopCodeSearchIndex,
 	})
 }
@@ -206,7 +205,6 @@ func (a *app) confirmStartCodeSearchIndex() {
 		title:        "Start indexing this repository?",
 		message:      "The code search index is built in the background. On a large repository this can take a while; click the index button to stop it at any time. You can clear the cache anytime in Settings → Cache.",
 		confirmLabel: "Start indexing",
-		closable:     true,
 		run:          a.startCodeSearchIndexAgain,
 	})
 }
