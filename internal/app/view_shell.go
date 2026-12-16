@@ -1096,18 +1096,51 @@ func (a *app) contentView() {
 		section int
 		bisect  bool
 	}
+	// History and Graph are one page here, so that moving between them keeps
+	// it and only crossfades what is inside.
 	ui.DynamicOn(func() content {
 		trackUI()
-		return content{a.workspaceTab, a.snapshot.Bisect != nil && a.snapshot.Bisect.Active}
+		section := a.workspaceTab
+		if isCommitSection(section) {
+			section = sectionHistory
+		}
+		return content{section, a.snapshot.Bisect != nil && a.snapshot.Bisect.Active}
 	}, func(key content) {
+		page := func() { a.workspaceContentView(key.section) }
+		if key.section == sectionHistory {
+			page = a.commitModeContentView
+		}
 		if !key.bisect {
-			a.workspaceContentView(key.section)
+			page()
 			return
 		}
 		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(10)).Children(func() {
 			a.bisectBanner()
-			a.workspaceContentView(key.section)
+			page()
 		})
+	})
+}
+
+// commitModeFade is how long History and Graph take to replace each other.
+const commitModeFade = 180 * time.Millisecond
+
+// commitModeContentView shows History or Graph. The one left fades out where
+// it was while the other fades in over it.
+func (a *app) commitModeContentView() {
+	ui.DynamicOn(func() int {
+		trackUI()
+		if a.workspaceTab == sectionGraph {
+			return sectionGraph
+		}
+		return sectionHistory
+	}, func(section int) {
+		page := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
+		if modalMotionEnabled && !modalsRebuilding {
+			page.Style(s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)), ui.Animate(&ui.Transition{
+				Animation: ui.Animation{Duration: commitModeFade, Ease: ui.EaseOut}, Opacity: true,
+			}))
+		}
+		page.Children(func() { a.workspaceContentView(section) })
 	})
 }
 
