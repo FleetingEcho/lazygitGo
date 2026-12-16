@@ -568,6 +568,7 @@ var zhHansPart1 = map[string]string{
 	"Commit or stash them first, then come back and check out %s.": "请先提交或储藏这些更改，再检出 %s。",
 	"Show changes":                            "查看更改",
 	"Compact rows":                            "紧凑行",
+	"%d files changed":                        "%d 个文件有改动",
 	"No commits on protected branches":        "禁止在受保护分支上提交",
 	"Unfinished commit message":               "未完成的提交信息",
 	"Commit message format before committing": "提交前检查信息格式",

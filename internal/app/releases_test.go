@@ -30,7 +30,7 @@ func TestReleaseConfigUsesLazygitGoIdentity(t *testing.T) {
 	if config.Name != appName || config.Windows.DisplayName != appName {
 		t.Errorf("packaged names = %q, %q; want %q", config.Name, config.Windows.DisplayName, appName)
 	}
-	if config.Slug != "lazygitgo" || config.Windows.InstallDirName != appName || config.Linux.Command != appName {
+	if config.Slug != "lazygitgo" || config.Windows.InstallDirName != appName || config.Linux.Command != "lazygitgo" {
 		t.Errorf("distribution slug, Windows installation directory and Linux command = %q, %q, %q",
 			config.Slug, config.Windows.InstallDirName, config.Linux.Command)
 	}

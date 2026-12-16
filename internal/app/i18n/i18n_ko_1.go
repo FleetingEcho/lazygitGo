@@ -541,6 +541,7 @@ func init() {
 		"Commit or stash them first, then come back and check out %s.": "먼저 커밋하거나 스태시한 다음 돌아와서 %s 브랜치를 체크아웃하세요.",
 		"Show changes":                            "변경 사항 보기",
 		"Compact rows":                            "조밀한 행",
+		"%d files changed":                        "파일 %d개 변경",
 		"No commits on protected branches":        "보호된 브랜치에 커밋 금지",
 		"Unfinished commit message":               "미완성 커밋 메시지",
 		"Commit message format before committing": "커밋 전 메시지 형식 검사",
