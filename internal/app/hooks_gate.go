@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -359,7 +360,7 @@ func (a *app) finishHooks(stage hookStage, branch string, facts hooks.Facts, res
 			remember("Asked")
 		}
 	}
-	found := confirmNotice{title: tr("What the hooks found"), items: lines, warn: true}
+	found := confirmNotice{title: tr("What the hooks found"), items: lines, warn: true, rows: hookNoticeRows}
 	request.notice = func() confirmNotice { return found }
 	if worst == hooks.Block && err == nil {
 		request.warning, request.disabled, request.settled = true, true, true
@@ -382,8 +383,11 @@ func (a *app) finishHooks(stage hookStage, branch string, facts hooks.Facts, res
 // hookFindingLines is what the hooks said, one line each: a heading for every
 // finding with its items indented under it.
 func hookFindingLines(result hooks.Result) []string {
+	// What stops the work comes first, so that it is seen before the rest.
+	findings := slices.Clone(result.Findings)
+	slices.SortStableFunc(findings, func(a, b hooks.Finding) int { return severityRank(b.Severity) - severityRank(a.Severity) })
 	var lines []string
-	for _, f := range result.Findings {
+	for _, f := range findings {
 		lines = append(lines, "▸ "+hookFindingTitle(f))
 		for _, it := range f.Items {
 			lines = append(lines, "      "+hookItemText(f, it))
@@ -650,4 +654,17 @@ func (a *app) evaluateForTest(ctx context.Context, push repository.PushHookSessi
 		merged.Ran += result.Ran
 	}
 	return merged, nil
+}
+
+// hookNoticeRows is how many lines of what the hooks found show at once.
+const hookNoticeRows = 10
+
+func severityRank(s hooks.Severity) int {
+	switch s {
+	case hooks.Block:
+		return 2
+	case hooks.Warn:
+		return 1
+	}
+	return 0
 }

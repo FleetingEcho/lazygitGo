@@ -20,6 +20,8 @@ type confirmNotice struct {
 	title      string
 	items      []string
 	commitRows bool
+	// rows is how many items show at once; 0 shows confirmNoticeRows.
+	rows int
 	// warn colors the box as a warning rather than as good news.
 	warn bool
 	// busy shows the title beside a spinner while the finding is looked for.
@@ -156,7 +158,7 @@ func confirmNoticeBox(notice func() confirmNotice) {
 				})
 			}
 			if len(now.items) > 0 {
-				confirmNoticeItems(now.items, now.commitRows)
+				confirmNoticeItems(now.items, now.commitRows, now.rows)
 			}
 		})
 	})
@@ -170,7 +172,10 @@ const (
 
 // confirmNoticeItems lists a notice's items, building only the rows in view: a
 // merge can conflict on thousands of files.
-func confirmNoticeItems(items []string, commits bool) {
+func confirmNoticeItems(items []string, commits bool, shownRows int) {
+	if shownRows <= 0 {
+		shownRows = confirmNoticeRows
+	}
 	icon := fileIcon
 	if commits {
 		icon = commitIcon
@@ -185,7 +190,7 @@ func confirmNoticeItems(items []string, commits bool) {
 			ui.Text(items[row]).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), smallText(1)).Tooltip(items[row])
 		})
 	}).RowHeight(confirmNoticeRowHeight).Label(tr("Details")).Style(s.Width(s.Fill), s.NoShrink(true),
-		s.Height(float32(min(len(items), confirmNoticeRows)*confirmNoticeRowHeight)))
+		s.Height(float32(min(len(items), shownRows)*confirmNoticeRowHeight)))
 }
 
 // confirmSectionLabel is the small heading over a group of controls.
