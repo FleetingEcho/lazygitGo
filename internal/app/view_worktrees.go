@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 
 	s "github.com/egoist/mygo/style"
 
@@ -114,6 +115,120 @@ func (a *app) beginTemporaryWorktree() {
 	a.worktreeBranch = ""
 	a.worktreePath = a.suggestedWorktreePath()
 	a.showWorktreeForm = true
+}
+
+// remoteWorktreeBranch names the local branch a remote branch gets a worktree
+// on. start is the ref to create that branch from, and is empty when it already
+// exists. The branch checked out here is not offered.
+func (a *app) remoteWorktreeBranch(entry remoteBranchEntry) (local, start string, ok bool) {
+	named := false
+	for _, branch := range a.snapshot.Branches {
+		if branch.UpstreamRemote == entry.remote.Name && branch.UpstreamBranch == entry.branch.Name {
+			return branch.Name, "", !branch.Head
+		}
+		named = named || branch.Name == entry.branch.Name
+	}
+	for _, branch := range a.snapshot.Branches {
+		if named && branch.Name == entry.branch.Name {
+			return branch.Name, "", !branch.Head
+		}
+	}
+	return entry.branch.Name, "refs/remotes/" + entry.ref(), true
+}
+
+// branchWorktree is the worktree recorded as having the branch checked out,
+// whether or not its folder is still there.
+func (a *app) branchWorktree(branch string) (repository.Worktree, bool) {
+	for _, worktree := range a.snapshot.Worktrees {
+		if worktree.Branch == branch {
+			return worktree, true
+		}
+	}
+	return repository.Worktree{}, false
+}
+
+// branchWorktreeMenuItem says whether choosing it opens a worktree or adds one.
+func (a *app) branchWorktreeMenuItem(m *ui.Menu, branch, start string, chosen func()) {
+	label, tip := "Open in new worktree", tr("Check this branch out in a separate worktree folder")
+	if worktree, ok := a.branchWorktree(branch); ok && !worktree.Missing {
+		label, tip = "Open worktree", worktree.Path
+	}
+	m.Item(tr(label)).Tooltip(tip).Disabled(a.actionBusy).OnClick(handler(func() {
+		if chosen != nil {
+			chosen()
+		}
+		a.openBranchWorktree(branch, start)
+	}))
+}
+
+// openBranchWorktree opens the worktree that has the branch checked out, first
+// adding one at the suggested path when there is none. A non-empty start
+// creates the branch there, tracking it. A worktree whose folder was deleted is
+// recreated where it was, once confirmed.
+func (a *app) openBranchWorktree(branch, start string) {
+	if a.actionBusy || a.session == nil || branch == "" {
+		return
+	}
+	if worktree, ok := a.branchWorktree(branch); ok {
+		if !worktree.Missing {
+			a.openWorktree(worktree)
+			return
+		}
+		a.confirmAttention("Recreate worktree", worktree.Path,
+			"The folder of this branch's worktree is gone. This removes the old worktree record and checks the branch out there again.", func() {
+				a.addBranchWorktree(repository.WorktreeCreateOptions{Path: worktree.Path, Base: branch}, branch, worktree.Path)
+			})
+		return
+	}
+	options := repository.WorktreeCreateOptions{Path: a.freeWorktreePath(branch), Base: branch}
+	if start != "" {
+		options.Base, options.Branch, options.Track = start, branch, true
+	}
+	a.addBranchWorktree(options, branch, "")
+}
+
+// addBranchWorktree adds the worktree and opens it, first removing the record
+// of a stale one. Git refuses to remove a locked record, which keeps it.
+func (a *app) addBranchWorktree(options repository.WorktreeCreateOptions, branch, stale string) {
+	a.beginRepositoryActionMessage(trf("Added worktree at %s", options.Path), "",
+		func(ctx context.Context, session repository.Session) error {
+			worktrees := requireWorktreeSession(session)
+			if stale != "" {
+				if err := worktrees.DeleteWorktree(ctx, stale, false); err != nil {
+					return err
+				}
+			}
+			return worktrees.CreateWorktree(ctx, options)
+		}, func() {
+			a.openWorktree(repository.Worktree{Path: options.Path, Branch: branch})
+		})
+}
+
+// freeWorktreePath is the suggested path for the branch, numbered when a
+// worktree or, locally, any file already has it.
+func (a *app) freeWorktreePath(branch string) string {
+	root, join, dir, base := filepath.Clean(a.snapshot.Root), filepath.Join, filepath.Dir, filepath.Base
+	if a.location.IsRemote() {
+		root, join, dir, base = path.Clean(a.snapshot.Root), path.Join, path.Dir, path.Base
+	}
+	first := join(dir(root), base(root)+"-"+worktreePathSlug(branch))
+	taken := func(candidate string) bool {
+		for _, worktree := range a.snapshot.Worktrees {
+			if worktree.Path == candidate {
+				return true
+			}
+		}
+		if a.location.IsRemote() {
+			return false
+		}
+		_, err := os.Lstat(candidate)
+		return err == nil
+	}
+	candidate := first
+	for n := 2; taken(candidate); n++ {
+		candidate = fmt.Sprintf("%s-%d", first, n)
+	}
+	return candidate
 }
 
 func (a *app) openSelectedWorktree() {

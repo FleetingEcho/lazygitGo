@@ -544,12 +544,52 @@ func TestPushConfirmationNamesOtherAuthorEmails(t *testing.T) {
 	}
 }
 
-func TestWorktreeFromBranchOpensTheFormOnThatBranch(t *testing.T) {
+func TestBranchWorktreeNaming(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
-	h.app.beginWorktreeAtBranch("feature/x")
-	if !h.app.showWorktreeForm || h.app.worktreeBase != "feature/x" || h.app.worktreeDetach || h.app.worktreeBranch != "" ||
-		!strings.Contains(h.app.worktreePath, "feature-x") {
-		t.Fatalf("form = open %v base %q detach %v branch %q path %q", h.app.showWorktreeForm, h.app.worktreeBase,
-			h.app.worktreeDetach, h.app.worktreeBranch, h.app.worktreePath)
+	a := h.app
+	root := t.TempDir()
+	a.snapshot.Root = filepath.Join(root, "repo")
+	a.snapshot.Branches = []repository.Branch{
+		{Name: "main", Head: true, UpstreamRemote: "origin", UpstreamBranch: "main"},
+		{Name: "mine", UpstreamRemote: "origin", UpstreamBranch: "theirs"},
+	}
+	a.snapshot.Worktrees = nil
+	entry := func(name string) remoteBranchEntry {
+		return remoteBranchEntry{remote: repository.Remote{Name: "origin"}, branch: repository.RemoteBranch{Name: name}}
+	}
+	if _, _, ok := a.remoteWorktreeBranch(entry("main")); ok {
+		t.Fatal("the checked-out branch must not be offered")
+	}
+	if local, start, ok := a.remoteWorktreeBranch(entry("theirs")); !ok || local != "mine" || start != "" {
+		t.Fatalf("tracked branch = %q %q %v", local, start, ok)
+	}
+	if local, start, ok := a.remoteWorktreeBranch(entry("review/x")); !ok || local != "review/x" || start != "refs/remotes/origin/review/x" {
+		t.Fatalf("new branch = %q %q %v", local, start, ok)
+	}
+	first := filepath.Join(root, "repo-review-x")
+	if got := a.freeWorktreePath("review/x"); got != first {
+		t.Fatalf("path = %q", got)
+	}
+	if err := os.Mkdir(first, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.freeWorktreePath("review/x"); got != first+"-2" {
+		t.Fatalf("taken path = %q", got)
+	}
+}
+
+func TestBranchWorktreeExistingAndMissing(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	a := h.app
+	var opened []string
+	a.openTab = func(path string, _ openPolicy) { opened = append(opened, path) }
+	a.snapshot.Worktrees = []repository.Worktree{{Path: "/w/live", Branch: "live"}, {Path: "/w/gone", Branch: "gone", Missing: true}}
+	a.openBranchWorktree("live", "")
+	if len(opened) != 1 || opened[0] != "/w/live" || a.actionBusy {
+		t.Fatalf("opened = %v busy %v", opened, a.actionBusy)
+	}
+	a.openBranchWorktree("gone", "")
+	if a.confirm == nil || a.confirm.message != "/w/gone" || len(opened) != 1 {
+		t.Fatalf("confirm = %+v opened %v", a.confirm, opened)
 	}
 }
